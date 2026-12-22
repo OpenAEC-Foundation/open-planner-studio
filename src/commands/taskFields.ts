@@ -397,13 +397,14 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
     description:
       'In `durationUnit` (default days = working days on the task calendar; a fraction such as 2.5 is kept). ' +
       'FIXED_WORK tasks are stored in hours (days × hours per day). Milestone: 0 (more is refused). Summary task: ' +
-      'derived, omit it.',
+      'derived, omit it. Omitted on a new task: the project default for every `durationType` (5 working days, or 5 hours ' +
+      'when new tasks are in hours).',
   },
   durationUnit: {
     type: 'string', enum: ['days', 'hours'],
     description: 'Always send it with `duration` (omitted = days). `hours` needs a task calendar with working hours.',
   },
-  durationType: { type: 'string', enum: ['WORKTIME', 'ELAPSEDTIME'], description: 'Default WORKTIME; ELAPSEDTIME = calendar time (1 d = 24 h).' },
+  durationType: { type: 'string', enum: ['WORKTIME', 'ELAPSEDTIME'], description: 'Default WORKTIME; ELAPSEDTIME = calendar time (1 d = 24 h). Does not change the default `duration`.' },
   taskType: {
     type: 'string',
     enum: TASK_TYPES,
@@ -412,7 +413,7 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
   customTaskType: {
     type: 'object',
     description: 'Own work category; sets taskType USERDEFINED. An existing id keeps its name.',
-    properties: { id: { type: 'string' }, name: { type: 'string' } },
+    properties: { id: { type: 'string' }, name: { type: ['string', 'null'] } },
     required: ['id', 'name'], additionalProperties: false,
   },
   isMilestone: {

@@ -2,7 +2,12 @@ import type { AppState } from '@/state/appStore';
 import { ancestorIds, flattenOrder } from '@/utils/wbs';
 import type { ReadFreshResult } from './freshness';
 import { CommandError, runRead } from './runtime';
-import { lagLabel, seqAbbrev } from './sequenceFields';
+import { lagLabel, relationView, seqAbbrev } from './sequenceFields';
+import { assignmentView } from './assignmentView';
+import { resourceView } from './resourceView';
+import { nativeDuration, taskFieldsView } from './taskFieldsView';
+import { completionPercent, progressView } from '@/state/mcpValidation';
+import { calendarView } from './calendarView';
 import { externalLinkView, externalRelationCount, inheritedExternalLinkViews } from './externalLinkFields';
 import type { Command, CommandContext } from './command';
 import type { Task } from '@/types/task';
@@ -10,12 +15,6 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { countCriticalActivities } from '@/engine/scheduler/scheduleAnalysis';
 import { shownSpanOverlapsDays } from '@/utils/taskDates';
-
-function nativeDuration(task: Task): number {
-  return taskDurationUnit(task) === 'hours'
-    ? (task.time.durationMinutes ?? 0) / 60
-    : task.time.scheduleDuration;
-}
 import type { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
@@ -35,10 +34,6 @@ function splitReadFields(task: Task, s: AppState): { interruptions?: Interruptio
   if (!task.splitGaps || task.splitGaps.length === 0) return {};
   const { interruptions, editable } = interruptionsOf(task, s);
   return editable && interruptions ? { interruptions } : { splitsEditable: false };
-}
-
-function pct(completion: number): number {
-  return Math.round((completion ?? 0) * 100);
 }
 
 function wbsOf(taskById: Map<string, Task>, id: string): string {
@@ -219,7 +214,7 @@ function getProjectOverview(s: AppState) {
       row.parent = taskById.get(t.parentId)?.wbsCode ?? t.parentId;
       row.parentId = t.parentId;
     }
-    const p = pct(t.time.completion);
+    const p = completionPercent(t.time.completion);
     if (p > 0) row.prog = p;
     if (critUnrecorded?.(t)) row.crit = null;
     else if (t.time.isCritical) row.crit = true;
@@ -292,7 +287,7 @@ function listTasks(s: AppState, args: ListTasksArgs) {
       end: t.time.earlyFinish,
       status: t.status,
     };
-    const p = pct(t.time.completion);
+    const p = completionPercent(t.time.completion);
     if (p > 0) row.prog = p;
     if (critUnrecorded?.(t)) row.crit = null;
     else if (t.time.isCritical) row.crit = true;
@@ -324,43 +319,14 @@ function getTask(s: AppState, args: GetTaskArgs) {
 
   const assignments = s.assignments
     .filter((a) => a.taskId === task.id)
-    .map((a) => ({
-      assignmentId: a.id,
-      resourceId: a.resourceId,
-      resourceName: resById.get(a.resourceId)?.name ?? null,
-      unitsPerDay: a.unitsPerDay,
-      ...(a.plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay: a.plannedUnitsPerDay } : {}),
-      curve: a.curve ?? 'UNIFORM',
-      ...(a.plannedWorkMinutes !== undefined ? { plannedWorkMinutes: a.plannedWorkMinutes } : {}),
-      ...(a.actualWorkMinutes !== undefined ? { actualWorkMinutes: a.actualWorkMinutes } : {}),
-      ...(a.remainingWorkMinutes !== undefined ? { remainingWorkMinutes: a.remainingWorkMinutes } : {}),
-      ...(a.costAmount !== undefined ? { costAmount: a.costAmount } : {}),
-    }));
+    .map((a) => assignmentView(a, resById.get(a.resourceId)));
 
   const predecessors = s.sequences
     .filter((seq) => seq.successorId === task.id)
-    .map((seq) => ({
-      seqId: seq.id,
-      taskId: seq.predecessorId,
-      wbs: wbsOf(taskById, seq.predecessorId),
-      type: seqAbbrev(seq.type),
-      lag: lagLabel(seq),
-      ...(seq.p6StartAtPredecessorFinishBoundary !== undefined
-        ? { p6StartAtPredecessorFinishBoundary: seq.p6StartAtPredecessorFinishBoundary }
-        : {}),
-    }));
+    .map((seq) => ({ ...relationView(seq), wbs: wbsOf(taskById, seq.predecessorId) }));
   const successors = s.sequences
     .filter((seq) => seq.predecessorId === task.id)
-    .map((seq) => ({
-      seqId: seq.id,
-      taskId: seq.successorId,
-      wbs: wbsOf(taskById, seq.successorId),
-      type: seqAbbrev(seq.type),
-      lag: lagLabel(seq),
-      ...(seq.p6StartAtPredecessorFinishBoundary !== undefined
-        ? { p6StartAtPredecessorFinishBoundary: seq.p6StartAtPredecessorFinishBoundary }
-        : {}),
-    }));
+    .map((seq) => ({ ...relationView(seq), wbs: wbsOf(taskById, seq.successorId) }));
 
   const effCal = resolveCalendar(task.calendarId, s.calendars, s.calendar);
 
@@ -369,20 +335,9 @@ function getTask(s: AppState, args: GetTaskArgs) {
   return {
     id: task.id,
     wbs: task.wbsCode,
-    name: task.name,
-    description: task.description,
-    taskType: task.taskType,
-    ...(task.customTaskTypeId ? {
-      customTaskType: {
-        id: task.customTaskTypeId,
-        name: s.customTaskTypes.find(type => type.id === task.customTaskTypeId)?.name ?? null,
-      },
-    } : {}),
+    ...taskFieldsView(task, s),
     status: task.status,
-    isMilestone: task.isMilestone,
-    ...(task.milestoneKind ? { milestoneKind: task.milestoneKind } : {}),
     ...(task.isHammock ? { isHammock: true } : {}),
-    ...(task.mandatory ? { mandatory: true } : {}),
     ...(task.manuallyScheduled ? { manuallyScheduled: true } : {}),
     ...(task.splitGaps && task.splitGaps.length > 0 ? { splitGaps: task.splitGaps } : {}),
     ...splitReadFields(task, s),
@@ -390,7 +345,6 @@ function getTask(s: AppState, args: GetTaskArgs) {
     ...(task.mspTaskType ? { mspTaskType: task.mspTaskType } : {}),
     ...(task.effortDriven ? { effortDriven: true } : {}),
     ...(task.timephasedContours && task.timephasedContours.length > 0 ? { timephasedContours: task.timephasedContours } : {}),
-    ...(task.workRule ? { workRule: task.workRule } : {}),
     ...(task.p6DurationType !== undefined ? { p6DurationType: task.p6DurationType } : {}),
     ...(task.p6ActivityType !== undefined ? { p6ActivityType: task.p6ActivityType } : {}),
     ...(task.p6ProjectId !== undefined ? { p6ProjectId: task.p6ProjectId } : {}),
@@ -401,9 +355,6 @@ function getTask(s: AppState, args: GetTaskArgs) {
     ...(task.p6SuspendResume !== undefined ? { p6SuspendResume: task.p6SuspendResume } : {}),
     parentId: task.parentId,
     childIds: task.childIds,
-    duration: nativeDuration(task),
-    durationUnit: taskDurationUnit(task),
-    durationType: tt.durationType,
     schedule: {
       earlyStart: unrecorded?.includes('earlyStart') ? null : tt.earlyStart,
       earlyFinish: unrecorded?.includes('earlyFinish') ? null : tt.earlyFinish,
@@ -416,28 +367,22 @@ function getTask(s: AppState, args: GetTaskArgs) {
         datesAsRecordedUnrecordedFields: unrecorded,
       } : {}),
     },
-    progress: {
-      completion: pct(tt.completion),
-      ...(tt.actualStart ? { actualStart: tt.actualStart } : {}),
-      ...(tt.actualFinish ? { actualFinish: tt.actualFinish } : {}),
-      ...(tt.completion >= 1 && tt.actualFinish && tt.earlyFinish && tt.earlyFinish !== tt.actualFinish
-        ? {
-            actualFinishAdjusted: {
-              actualFinish: tt.actualFinish,
-              earlyFinish: tt.earlyFinish,
-              reason:
-                `The \`actualFinish\` falls outside the working time of the calendar "${effCal.name}" ` +
-                '(weekend, holiday or construction holiday). The calculated finish is therefore the nearest ' +
-                'working moment on or before the fact; the actual itself stays stored unchanged. If you want ' +
-                'the calculation to follow the fact literally, make that period workable in the calendar ' +
-                '(calendar.update).',
-            },
-          }
-        : {}),
-    },
-    ...(task.constraint ? { constraint: task.constraint } : {}),
+    progress: progressView(tt),
+    ...(tt.completion >= 1 && tt.actualFinish && tt.earlyFinish && tt.earlyFinish !== tt.actualFinish
+      ? {
+          actualFinishAdjusted: {
+            actualFinish: tt.actualFinish,
+            earlyFinish: tt.earlyFinish,
+            reason:
+              `The \`actualFinish\` falls outside the working time of the calendar "${effCal.name}" ` +
+              '(weekend, holiday or construction holiday). The calculated finish is therefore the nearest ' +
+              'working moment on or before the fact; the actual itself stays stored unchanged. If you want ' +
+              'the calculation to follow the fact literally, make that period workable in the calendar ' +
+              '(calendar.update).',
+          },
+        }
+      : {}),
     ...(task.constraint2 ? { constraint2: task.constraint2 } : {}),
-    ...(task.deadline ? { deadline: task.deadline } : {}),
     calendar: {
       effectiveId: effCal.id,
       effectiveName: effCal.name,
@@ -502,13 +447,9 @@ function getCriticalPath(s: AppState, args: PageArgs) {
     .filter((seq): seq is Sequence => !!seq && critSet.has(seq.predecessorId) && critSet.has(seq.successorId))
     .filter((seq) => pageIds === null || pageIds.has(seq.successorId))
     .map((seq) => ({
-      seqId: seq.id,
-      predId: seq.predecessorId,
+      ...relationView(seq),
       predWbs: wbsOf(taskById, seq.predecessorId),
-      succId: seq.successorId,
       succWbs: wbsOf(taskById, seq.successorId),
-      type: seqAbbrev(seq.type),
-      lag: lagLabel(seq),
     })) ?? null;
 
   const fp = s.project.schedulingOptions?.floatPaths;
@@ -552,20 +493,12 @@ function listResources(s: AppState, args: PageArgs) {
     const e = byRes.get(r.id);
     const row: Record<string, unknown> = {
       id: r.id,
-      name: r.name,
-      type: r.type,
-      maxUnits: r.maxUnits,
+      ...resourceView(r),
       assignmentCount: e ? e.assignments : 0,
       assignedTaskCount: e ? e.tasks.size : 0,
       totalUnitsPerDay: e ? Math.round(e.totalUnits * 100) / 100 : 0,
     };
     if (r.type === 'COST') row.totalCostAmount = Math.round((costTotals[r.id] ?? 0) * 100) / 100;
-    if (typeof r.costPerHour === 'number') row.costPerHour = r.costPerHour;
-    if (r.unitOfMeasure) row.unitOfMeasure = r.unitOfMeasure;
-    if (r.calendarId) row.calendarId = r.calendarId;
-    if (r.description) row.description = r.description;
-    if (r.parentId) row.parentId = r.parentId;
-    if (r.availabilitySteps && r.availabilitySteps.length > 0) row.availabilitySteps = r.availabilitySteps;
     if (r.libraryOrigin) {
       const st = s.onOpenStatusForResource(r.id);
       row.library = {
@@ -732,7 +665,7 @@ function getCalendars(s: AppState) {
       isDefault ? (!r.calendarId || r.calendarId === cal.id) : r.calendarId === cal.id,
     ).length;
     return {
-      ...cal,
+      ...calendarView(cal),
       isProjectDefault: isDefault,
       usedByTasks,
       usedByResources,
@@ -903,13 +836,13 @@ export const readCommands: Command[] = [
       ' `externalLinks`: links to a task in another project file, with the frozen `anchorDate`; ' +
       '`sourceMissing: true` = source task not found, the link keeps its anchor. Refresh with ' +
       'externalLink.refresh. A link on a summary task (phase) applies to every task in it ' +
-      '(`inheritedExternalLinks`, with `fromTaskId`). `calendar.effectiveId` is written as `calendarId` (unless ' +
-      '`calendar.isProjectDefault`). `elementLinks` (only for a schedule linked to a building model, read-only): ' +
+      '(`inheritedExternalLinks`, with `fromTaskId`). `calendarId: null` = the project calendar; `calendar` ' +
+      'names the one that applies. Fields named as in task.update can be passed back as read. `elementLinks` (only for a schedule linked to a building model, read-only): ' +
       '`elements` = building elements linked to the task, `notFound` = how many of them are not in the file, `links` = ' +
       'each link with `target` (GlobalId, `#<id>` when not found, or the path in an IFCX schedule), `found` and, only for IFC, ' +
       '`direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct). Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +
       'completed task with `actualFinish` in non-working time ends on the previous working day ' +
-      '(`progress.actualFinishAdjusted`).',
+      '(`actualFinishAdjusted`).',
     policy: 'read',
     params: {
       type: 'object',

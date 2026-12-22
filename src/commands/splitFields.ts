@@ -3,7 +3,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { durationMinutesOf, taskDurationUnit } from '@/engine/scheduler/duration';
 import { isSummaryTask } from '@/engine/scheduler/relationRules';
 import {
-  canSplitTask, completedWorkMinutes, removeAllGaps, splitAt, splitUnitMinutes, toSplitPieces,
+  canSplitTask, completedWorkMinutes, removeAllGaps, splitAt, toSplitPieces,
   type SplitPiece, type SplitEditRefusal, type SplitRefusal,
 } from '@/engine/scheduler/splitEdit';
 import { taskCalendarHoursPerDay } from '@/utils/taskDefaults';
@@ -34,12 +34,41 @@ const EDIT_REFUSAL_TEXT: Record<SplitEditRefusal, string> = {
   'position-out-of-range': 'the position is not within the work of the task (it must lie after the start and before the finish)',
   'position-on-gap': 'the position coincides exactly with another interruption (two interruptions at the same spot)',
   'before-completed-work': 'the position lies in work already performed; only interrupt the remaining part',
-  'work-too-short': 'the piece of work before or after it becomes shorter than one unit',
+  'work-too-short': 'the piece of work before or after it becomes shorter than one minute',
   'index-out-of-range': 'internal index error',
 };
 
+function minutesPerUnitOf(hourUnit: boolean, hoursPerDay: number): number {
+  return hourUnit ? 60 : Math.max(1, hoursPerDay * 60);
+}
+
 function hoursPerDayOf(task: Task, cals: SplitCalendars): number {
   return taskCalendarHoursPerDay(task, cals.calendars, cals.calendar);
+}
+
+interface ExistingGap {
+  workBefore: number;
+  gap: Extract<SplitPiece, { kind: 'gap' }>;
+  shown: Interruption;
+}
+
+const READ_STEPS_PER_UNIT = 10_000;
+
+function shownInterruption(workBefore: number, pause: number, hourUnit: boolean, minutesPerUnit: number): Interruption {
+  const shown = (minutes: number) => Math.round(minutes / minutesPerUnit * READ_STEPS_PER_UNIT) / READ_STEPS_PER_UNIT;
+  return hourUnit
+    ? { afterWorkHours: shown(workBefore), pauseHours: shown(pause) }
+    : { afterWorkDays: shown(workBefore), pauseDays: shown(pause) };
+}
+
+function existingGaps(pieces: readonly SplitPiece[], hourUnit: boolean, minutesPerUnit: number): ExistingGap[] {
+  const out: ExistingGap[] = [];
+  let workBefore = 0;
+  for (const piece of pieces) {
+    if (piece.kind === 'work') { workBefore += piece.minutes; continue; }
+    out.push({ workBefore, gap: piece, shown: shownInterruption(workBefore, piece.minutes, hourUnit, minutesPerUnit) });
+  }
+  return out;
 }
 
 export function interruptionsOf(task: Task, cals: SplitCalendars): { interruptions: Interruption[] | null; editable: boolean } {
@@ -48,22 +77,30 @@ export function interruptionsOf(task: Task, cals: SplitCalendars): { interruptio
   const hourUnit = taskDurationUnit(task) === 'hours';
   const pieces = toSplitPieces(task.splitGaps, durationMinutesOf(task, { isHourMode: hourUnit, hoursPerDay }));
   if (!pieces) return { interruptions: null, editable: false };
-  const per = hourUnit ? 60 : Math.max(1, hoursPerDay * 60);
-  const round = (n: number) => Math.round(n * 1000) / 1000;
-  const out: Interruption[] = [];
-  let work = 0;
-  for (const p of pieces) {
-    if (p.kind === 'work') { work += p.minutes; continue; }
-    out.push(hourUnit
-      ? { afterWorkHours: round(work / per), pauseHours: round(p.minutes / per) }
-      : { afterWorkDays: round(work / per), pauseDays: round(p.minutes / per) });
-  }
-  return { interruptions: out, editable: true };
+  return { interruptions: existingGaps(pieces, hourUnit, minutesPerUnitOf(hourUnit, hoursPerDay)).map(({ shown }) => shown), editable: true };
 }
 
-type SplitPlan =
-  | { ok: true; pieces: SplitPiece[] | null }
+function keptPieces(totalWork: number, kept: readonly ExistingGap[]): SplitPiece[] {
+  const pieces: SplitPiece[] = [];
+  let work = 0;
+  for (const { workBefore, gap } of [...kept].sort((a, b) => a.workBefore - b.workBefore)) {
+    pieces.push({ kind: 'work', minutes: workBefore - work }, gap);
+    work = workBefore;
+  }
+  return [...pieces, { kind: 'work', minutes: totalWork - work }];
+}
+
+export type SplitPlan =
+  | { ok: true; pieces: SplitPiece[] | null; unchanged?: boolean }
   | { ok: false; reason: string };
+
+const SHORTEST_PIECE_MINUTES = 1;
+
+function wholeMinutes(amount: number, minutesPerUnit: number): number | null {
+  const minutes = Math.round(amount * minutesPerUnit);
+  const readingError = minutesPerUnit / READ_STEPS_PER_UNIT;
+  return Math.abs(amount * minutesPerUnit - minutes) <= readingError ? minutes : null;
+}
 
 export function planTaskSplits(task: Task, interruptions: unknown, cals: SplitCalendars): SplitPlan {
   if (!Array.isArray(interruptions)) return { ok: false, reason: '`interruptions` must be an array (empty = clear all interruptions)' };
@@ -73,17 +110,18 @@ export function planTaskSplits(task: Task, interruptions: unknown, cals: SplitCa
     if (refusal !== null && refusal !== 'not-editable') return { ok: false, reason: `task '${task.id}': ${REFUSAL_TEXT[refusal]}` };
     return { ok: true, pieces: null };
   }
-  if (refusal) return { ok: false, reason: `task '${task.id}': ${REFUSAL_TEXT[refusal]}` };
-
   const hourUnit = taskDurationUnit(task) === 'hours';
+  const minutesPerUnit = minutesPerUnitOf(hourUnit, hoursPerDay);
+  const current = toSplitPieces(task.splitGaps, durationMinutesOf(task, { isHourMode: hourUnit, hoursPerDay }));
+  const existing = current ? existingGaps(current, hourUnit, minutesPerUnit) : [];
+  const reusable = [...existing];
   const afterKey = hourUnit ? 'afterWorkHours' : 'afterWorkDays';
   const pauseKey = hourUnit ? 'pauseHours' : 'pauseDays';
   const wrongKeys = hourUnit ? ['afterWorkDays', 'pauseDays'] : ['afterWorkHours', 'pauseHours'];
-  const unitWord = hourUnit ? 'whole hours (hour task)' : 'whole working days (day task)';
-  const unit = splitUnitMinutes(task, hoursPerDay);
-  const per = hourUnit ? 60 : unit;
+  const unitWord = hourUnit ? 'hours (hour task)' : 'working days (day task)';
 
-  const parsed: { index: number; after: number; pause: number }[] = [];
+  const kept: ExistingGap[] = [];
+  const added: { index: number; after: number; minutes: number; pause: number }[] = [];
   for (let index = 0; index < interruptions.length; index++) {
     const item = interruptions[index] as Record<string, unknown> | null;
     const at = `interruptions[${index}]`;
@@ -97,18 +135,26 @@ export function planTaskSplits(task: Task, interruptions: unknown, cals: SplitCa
     const after = item[afterKey];
     const pause = item[pauseKey];
     if (typeof after !== 'number' || typeof pause !== 'number') return { ok: false, reason: `${at}: ${afterKey} and ${pauseKey} are both required (numbers)` };
-    if (!Number.isInteger(after) || !Number.isInteger(pause)) return { ok: false, reason: `${at}: use ${unitWord} — nothing is silently rounded` };
-    if (!(pause > 0)) return { ok: false, reason: `${at}: ${pauseKey} must be at least 1 (an interruption of 0 does not exist)` };
-    parsed.push({ index, after, pause });
+    const same = reusable.findIndex(({ shown }) => shown[afterKey] === after && shown[pauseKey] === pause);
+    if (same >= 0) { kept.push(...reusable.splice(same, 1)); continue; }
+    if (!(pause > 0)) return { ok: false, reason: `${at}: ${pauseKey} must be greater than 0 (an interruption of 0 does not exist)` };
+    const afterMinutes = wholeMinutes(after, minutesPerUnit);
+    const pauseMinutes = wholeMinutes(pause, minutesPerUnit);
+    if (afterMinutes === null || !pauseMinutes) {
+      return { ok: false, reason: `${at}: ${afterKey} and ${pauseKey} must fall on a whole minute (1 = ${minutesPerUnit} minutes of work) — nothing is silently rounded` };
+    }
+    added.push({ index, after, minutes: afterMinutes, pause: pauseMinutes });
   }
 
-  const workMinutes = durationMinutesOf(task, { isHourMode: hourUnit, hoursPerDay });
-  const current = toSplitPieces(task.splitGaps, workMinutes);
+  if (current && added.length === 0 && kept.length === existing.length) return { ok: true, pieces: current, unchanged: true };
+  if (refusal) return { ok: false, reason: `task '${task.id}': ${REFUSAL_TEXT[refusal]}` };
   if (!current) return { ok: false, reason: `task '${task.id}': ${REFUSAL_TEXT['not-editable']}` };
+
   const minOffset = completedWorkMinutes(task, hoursPerDay);
-  let pieces = removeAllGaps(current);
-  for (const p of [...parsed].sort((a, b) => a.after - b.after || a.index - b.index)) {
-    const res = splitAt(pieces, p.after * per, p.pause * per, unit, minOffset);
+  const [allWork] = removeAllGaps(current);
+  let pieces = keptPieces(allWork.minutes, kept);
+  for (const p of added.sort((a, b) => a.after - b.after || a.index - b.index)) {
+    const res = splitAt(pieces, p.minutes, p.pause, SHORTEST_PIECE_MINUTES, minOffset);
     if (!res.ok) return { ok: false, reason: `interruptions[${p.index}] (${afterKey}: ${p.after}): ${EDIT_REFUSAL_TEXT[res.reason]}` };
     pieces = res.pieces;
   }

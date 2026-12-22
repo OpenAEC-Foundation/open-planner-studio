@@ -6,16 +6,17 @@ import { validate } from '@/state/mcpValidation';
 import { isAncestorRelation, relationKey } from '@/state/relationRules';
 import {
   ANCESTOR_RELATION_REJECTION,
+  LAG_FIELD_HINTS,
   LAG_SCHEMA,
-  lagPatchOf,
   lagReport,
   normalizeSeqType,
   parseLag,
+  RELATION_READ_FIELDS,
   selfRelationReason,
   seqAbbrev,
   SEQ_TYPE_SCHEMA,
   unknownTypeReason,
-  type ParsedLag,
+  type LagFields,
 } from './sequenceFields';
 import type { Sequence, SequenceType } from '@/types/sequence';
 import { markDocumentEdited } from '@/state/documentEdited';
@@ -23,32 +24,13 @@ import { hintsUnder } from './check';
 
 const ITEM_KEYS = ['seqId', 'type', 'lag', 'predecessorId', 'successorId'];
 
-const LAG_HINTS = {
-  lagDays: 'use `lag` (number 2/-1 or string "+2d")',
-  lagPercent: 'use `lag: "+50%"` — a percentage lag goes through the same `lag` field',
-  lagUnit:
-    'the lag UNIT (WORKTIME/ELAPSEDTIME) is deliberately not settable via the bridge: the read tools do not ' +
-    'show it, so you could not read the result back',
-  lagMinutes:
-    'a minute-precise lag (from an IFC/P6 import) is deliberately not settable via the bridge: the read ' +
-    'tools do not show it. Give the lag in days (day measure) via `lag` (a fraction such as 0.5 is allowed) — that ' +
-    'CLEARS the minute lag, so the given value is really the effective one',
-};
-
 const UPDATE_HINTS = hintsUnder('updates', {
-  ...LAG_HINTS,
+  ...LAG_FIELD_HINTS,
   id: 'use `seqId`, the sequence id that document.inspect and task.get return after the `#`',
   fields: 'the fields sit directly on the item here (no `fields` block): { seqId, type, lag, … }',
 });
 
-interface SeqFields {
-  predecessorId: string;
-  successorId: string;
-  type: SequenceType;
-  lagDays: number;
-  lagPercent?: number;
-  lagMinutes?: number;
-}
+type SeqFields = Omit<Sequence, 'id' | 'p6StartAtPredecessorFinishBoundary'>;
 
 interface DepCandidate {
   seqId: string;
@@ -56,15 +38,19 @@ interface DepCandidate {
   changes: Record<string, unknown>;
 }
 
-function fieldsOf(seq: Sequence): SeqFields {
+const LAG_KEYS = ['lagUnit', 'lagPercent', 'lagMinutes'] as const;
+
+function lagOf(seq: LagFields): LagFields {
   return {
-    predecessorId: seq.predecessorId,
-    successorId: seq.successorId,
-    type: seq.type,
     lagDays: Number.isFinite(seq.lagDays) ? seq.lagDays : 0,
+    ...(seq.lagUnit !== undefined ? { lagUnit: seq.lagUnit } : {}),
     ...(seq.lagPercent !== undefined ? { lagPercent: seq.lagPercent } : {}),
     ...(seq.lagMinutes !== undefined ? { lagMinutes: seq.lagMinutes } : {}),
   };
+}
+
+function fieldsOf(seq: Sequence): SeqFields {
+  return { predecessorId: seq.predecessorId, successorId: seq.successorId, type: seq.type, ...lagOf(seq) };
 }
 
 function classifyDepUpdates(
@@ -158,19 +144,11 @@ function classifyDepUpdates(
       continue;
     }
 
-    let nextLag: Pick<SeqFields, 'lagDays' | 'lagPercent' | 'lagMinutes'> = {
-      lagDays: cur.lagDays,
-      ...(cur.lagPercent !== undefined ? { lagPercent: cur.lagPercent } : {}),
-      ...(cur.lagMinutes !== undefined ? { lagMinutes: cur.lagMinutes } : {}),
-    };
+    let nextLag = lagOf(cur);
     if (it.lag !== undefined) {
       const parsed = parseLag(it.lag);
       if (!parsed.ok) { rejections.push({ id: seqId, reason: parsed.reason }); continue; }
-      const p = lagPatchOf(parsed.value);
-      nextLag = {
-        lagDays: p.lagDays,
-        ...(p.lagPercent !== undefined ? { lagPercent: p.lagPercent } : {}),
-      };
+      if (lagReport(parsed.value) !== lagReport(cur)) nextLag = parsed.value;
     }
 
     const next: SeqFields = { predecessorId: nextPred, successorId: nextSucc, type: nextType, ...nextLag };
@@ -183,15 +161,7 @@ function classifyDepUpdates(
       changes.successorId = { from: cur.successorId, to: next.successorId };
     }
     if (next.type !== cur.type) changes.type = { from: seqAbbrev(cur.type), to: seqAbbrev(next.type) };
-    const clearedMinutes =
-      cur.lagMinutes !== undefined && cur.lagMinutes !== 0 && next.lagMinutes === undefined;
-    if (next.lagDays !== cur.lagDays || next.lagPercent !== cur.lagPercent || clearedMinutes) {
-      changes.lag = {
-        from: lagReport(cur),
-        to: lagReport(next),
-        ...(clearedMinutes ? { clearedLagMinutes: cur.lagMinutes } : {}),
-      };
-    }
+    if (lagReport(next) !== lagReport(cur)) changes.lag = { from: lagReport(cur), to: lagReport(next) };
     if (Object.keys(changes).length === 0) continue;
 
     const key = relationKey(next);
@@ -234,11 +204,8 @@ function updateDependenciesCore(ctx: CommandContext, updates: unknown[]): Mutati
         seq.predecessorId = c.next.predecessorId;
         seq.successorId = c.next.successorId;
         seq.type = c.next.type;
-        seq.lagDays = c.next.lagDays;
-        if (c.next.lagPercent === undefined) delete seq.lagPercent;
-        else seq.lagPercent = c.next.lagPercent;
-        if (c.next.lagMinutes === undefined) delete seq.lagMinutes;
-        else seq.lagMinutes = c.next.lagMinutes;
+        for (const key of LAG_KEYS) delete seq[key];
+        Object.assign(seq, lagOf(c.next));
       }
       markDocumentEdited(s);
     });
@@ -285,6 +252,7 @@ const updateDependencies: Command = {
             lag: LAG_SCHEMA,
             predecessorId: { type: 'string' },
             successorId: { type: 'string' },
+            ...Object.fromEntries(RELATION_READ_FIELDS.map((key) => [key, { description: 'Read-only (task.get); ignored.' }])),
           },
           additionalProperties: false,
         },
@@ -320,11 +288,11 @@ function classifyDeps(
   st: AppState,
   deps: { predecessorId: string; successorId: string; type: string; lag?: unknown }[],
 ): {
-  candidates: { predecessorId: string; successorId: string; type: SequenceType; lag: ParsedLag }[];
+  candidates: { predecessorId: string; successorId: string; type: SequenceType; lag: LagFields }[];
   rejections: { id: string; reason: string }[];
 } {
   const rejections: { id: string; reason: string }[] = [];
-  const candidates: { predecessorId: string; successorId: string; type: SequenceType; lag: ParsedLag }[] = [];
+  const candidates: { predecessorId: string; successorId: string; type: SequenceType; lag: LagFields }[] = [];
   const seen = new Map(st.sequences.map((s) => [relationKey(s), { seqId: s.id as string | null, lag: lagReport(s) }]));
   const byId = new Map(st.tasks.map((t) => [t.id, t]));
   const lookup = (id: string) => byId.get(id);
@@ -343,12 +311,8 @@ function classifyDeps(
       rejections.push({ id: label, reason: selfRelationReason(d.predecessorId) });
       continue;
     }
-    if (isAncestorRelation(lookup, d)) {
-      rejections.push({ id: label, reason: ANCESTOR_RELATION_REJECTION });
-      continue;
-    }
     const key = relationKey({ predecessorId: d.predecessorId, successorId: d.successorId, type });
-    const lagText = lagReport(lagPatchOf(lag.value));
+    const lagText = lagReport(lag.value);
     const twin = seen.get(key);
     if (twin) {
       if (twin.lag !== lagText) {
@@ -359,6 +323,10 @@ function classifyDeps(
             : `relationship '${twin.seqId}' already exists with lag ${twin.lag}; change its lag with dependency.update`,
         });
       }
+      continue;
+    }
+    if (isAncestorRelation(lookup, d)) {
+      rejections.push({ id: label, reason: ANCESTOR_RELATION_REJECTION });
       continue;
     }
     seen.set(key, { seqId: null, lag: lagText });
@@ -377,13 +345,11 @@ function addDependenciesCore(
   if (cyc) throw new CommandError('CYCLE', `circular dependency detected: ${cyc.join(' → ')}`);
   const added: string[] = [];
   for (const c of candidates) {
-    const lp = lagPatchOf(c.lag);
     const newId = ctx.transactions.draft.addSequence({
       predecessorId: c.predecessorId,
       successorId: c.successorId,
       type: c.type,
-      lagDays: lp.lagDays,
-      ...(lp.lagPercent !== undefined ? { lagPercent: lp.lagPercent } : {}),
+      ...c.lag,
     });
     if (newId) added.push(newId);
     else {
@@ -401,7 +367,7 @@ const addDependencies: Command = {
   description:
     'Add relationships. A summary task as endpoint is ALLOWED (it applies to its leaf tasks). A link to an ' +
     'own ancestor is refused; a cycle fails the whole call.',
-  hints: hintsUnder('dependencies', LAG_HINTS),
+  hints: hintsUnder('dependencies', LAG_FIELD_HINTS),
   policy: 'edit',
   params: {
     type: 'object',

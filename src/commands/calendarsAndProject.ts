@@ -24,11 +24,14 @@ import type { LevelingOptions, LevelingResult } from '@/engine/scheduler/Resourc
 import { isFiniteNumber, isRecord } from '@/utils/guards';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import { withoutRepeated } from '@/utils/withoutRepeated';
+import { assignmentView } from './assignmentView';
+import { calendarView } from './calendarView';
 import { markDocumentEdited } from '@/state/documentEdited';
 import type { ClearableProjectKey } from '@/state/projectPatch';
 import { holidayIssue, ISO_DATE_ONLY } from '@/utils/holidayRange';
 import {
-  calendarScalarBreakIssue, effectiveWorkTimeBands, simpleBreakNetHours, simpleBreakPatch, type ScalarBreakIssue,
+  calendarScalarBreakIssue, effectiveWorkTimeBands, sameHoursToTheMinute, simpleBreakNetHours, simpleBreakPatch, type ScalarBreakIssue,
 } from '@/utils/effectiveWorkTime';
 
 const curveReason = (v: unknown): string =>
@@ -63,6 +66,7 @@ interface CalendarItem {
   generate?: HolidayGenParams;
   rawHolidays?: Holiday[];
   holidaysMode?: 'merge' | 'replace';
+  dayMinusBreakHours?: number;
 }
 
 const CAL_FIELD_KEYS: (keyof CalendarItem)[] = [
@@ -70,6 +74,23 @@ const CAL_FIELD_KEYS: (keyof CalendarItem)[] = [
   'simpleBreakStartMinute', 'simpleBreakDurationMinutes',
   'workTime', 'shift', 'generation', 'holidays', 'generate', 'rawHolidays', 'workingExceptions', 'boundedWorkingTimes',
 ];
+
+const CAL_FIELDS_DERIVED_FROM_CHANGES = {
+  hoursPerDay: [
+    'workStartHour', 'workEndHour', 'simpleBreakStartMinute', 'simpleBreakDurationMinutes', 'workTime', 'workDays',
+  ],
+  workDays: ['workTime'],
+  generation: ['holidays', 'rawHolidays'],
+};
+
+function changedCalendarItem(item: CalendarItem, current: WorkCalendar): CalendarItem {
+  const clearsGeneration = item.holidays !== undefined && item.generation === undefined && current.generation !== undefined;
+  return {
+    ...withoutRepeated(item, calendarView(current), CAL_FIELDS_DERIVED_FROM_CHANGES),
+    ...(clearsGeneration ? { holidays: item.holidays } : {}),
+    id: item.id,
+  };
+}
 
 const ASSIGNMENT_READ_FIELDS = ['resourceName', 'plannedUnitsPerDay', 'plannedWorkMinutes', 'actualWorkMinutes'];
 
@@ -418,16 +439,25 @@ function calendarItemReason(item: CalendarItem): string | null {
 }
 
 type CalendarPlan =
+  | { mode: 'unchanged'; item: CalendarItem; targetId: string }
   | { mode: 'update'; item: CalendarItem; targetId: string; needsPromotion: boolean }
   | { mode: 'create'; item: CalendarItem };
 
 function classifyCalendars(s: StoreState, items: CalendarItem[]): { plans: CalendarPlan[]; rejections: Rejection[] } {
   const plans: CalendarPlan[] = [];
   const rejections: Rejection[] = [];
-  for (const item of items) {
-    const label = typeof item?.id === 'string' ? item.id : String(item?.id);
-    if (!item || typeof item.id !== 'string' || item.id === '') {
+  for (const given of items) {
+    const label = typeof given?.id === 'string' ? given.id : String(given?.id);
+    if (!given || typeof given.id !== 'string' || given.id === '') {
       rejections.push({ id: label, reason: 'every calendar item requires a non-empty string `id`' });
+      continue;
+    }
+    const known = s.calendars.find((c) => c.id === given.id) ?? (given.id === s.calendar.id ? s.calendar : undefined);
+    const changedEarlier = plans.some((plan) => plan.mode === 'update' && plan.targetId === given.id);
+    const item = known && !changedEarlier ? changedCalendarItem(given, known) : given;
+    const hasFields = CAL_FIELD_KEYS.some((k) => given[k] !== undefined);
+    if (known && hasFields && !CAL_FIELD_KEYS.some((k) => item[k] !== undefined) && item.holidaysMode === undefined) {
+      plans.push({ mode: 'unchanged', item, targetId: item.id });
       continue;
     }
     const badShape = calendarItemReason(item);
@@ -437,7 +467,6 @@ function classifyCalendars(s: StoreState, items: CalendarItem[]): { plans: Calen
     }
     const inLibrary = s.calendars.some((c) => c.id === item.id);
     const isProjectCal = item.id === s.calendar.id;
-    const hasFields = CAL_FIELD_KEYS.some((k) => item[k] !== undefined);
     if (inLibrary || isProjectCal) {
       if (!hasFields) {
         rejections.push({
@@ -505,6 +534,10 @@ function mergedBreakReason(item: CalendarItem, existing: CalendarBase): string |
   return issue ? scalarBreakReason(issue, merged) : null;
 }
 
+function keepsReadHoursPerDay(item: CalendarItem, net: number): boolean {
+  return item.dayMinusBreakHours !== undefined && sameHoursToTheMinute(item.dayMinusBreakHours, net);
+}
+
 function hoursLabel(hours: number): string {
   return String(Math.round(hours * 100) / 100);
 }
@@ -523,7 +556,7 @@ function netHoursReason(item: CalendarItem, existing: CalendarBase): string | nu
       '(`simpleBreakStartMinute`/`simpleBreakDurationMinutes`) or the working day ' +
       '(`workStartHour`/`workEndHour`)';
   }
-  if (Math.abs(item.hoursPerDay - net) * 60 < 0.5) return null;
+  if (sameHoursToTheMinute(item.hoursPerDay, net) || keepsReadHoursPerDay(item, net)) return null;
 
   const start = merged.workStartHour * 60;
   const end = merged.workEndHour * 60;
@@ -599,7 +632,7 @@ function calendarFieldPatch(item: CalendarItem, existing: CalendarBase): Partial
   }
   if (item.hoursPerDay !== undefined && !hourCalendar) {
     const net = simpleBreakNetHours({ ...existing, ...patch });
-    if (net !== undefined) patch.hoursPerDay = net;
+    if (net !== undefined) patch.hoursPerDay = keepsReadHoursPerDay(item, net) ? item.hoursPerDay : net;
   }
   return patch;
 }
@@ -633,6 +666,19 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
       const wantsHolidays =
         item.generate !== undefined || item.rawHolidays !== undefined || item.holidays !== undefined;
       const ignoredFields = CAL_READONLY_KEYS.filter((k) => k in (item as unknown as Record<string, unknown>));
+
+      if (plan.mode === 'unchanged') {
+        const s = ctx.app.store.getState();
+        const calendar = s.calendars.find((c) => c.id === plan.targetId) ?? s.calendar;
+        rows.push({
+          id: plan.targetId, created: false, promoted: false, becameLiteral: false,
+          mode: calendarMode(calendar),
+          hoursPerDayEffective: effHoursPerDay(calendar),
+          ...(calendar.shift ? { shift: calendar.shift } : {}),
+          ...(ignoredFields.length > 0 ? { ignoredFields } : {}),
+        });
+        continue;
+      }
 
       if (plan.mode === 'create') {
         const base = newCalendarBase(item);
@@ -834,6 +880,7 @@ const updateCalendar: Command = {
             workStartHour: { type: 'number', description: 'HOURS (0–24).' },
             workEndHour: { type: 'number', description: 'HOURS (0–24).' },
             hoursPerDay: { type: 'number', description: 'Net hours.' },
+            dayMinusBreakHours: { type: 'number', description: 'As read (calendar.list); lets `hoursPerDay` differ from working day minus break.' },
             simpleBreakStartMinute: {
               type: 'integer', minimum: 0, maximum: 1439,
               description: 'MINUTES from midnight (12:30 = 750).',
@@ -999,6 +1046,38 @@ type AssignmentAction =
   | { action: 'move'; assignmentId: string; taskId: string }
   | { action: 'remove'; assignmentId: string };
 
+const ASSIGNMENT_ACTION_FIELDS: Partial<Record<AssignmentAction['action'], readonly string[]>> = {
+  update: ['unitsPerDay', 'curve', 'remainingWorkMinutes', 'costAmount'],
+  move: ['taskId'],
+  remove: [],
+};
+
+const ASSIGNMENT_FIELD_ACTION: Record<string, string> = {
+  taskId: 'another task: `move`',
+  resourceId: 'another resource: `remove` + `add`',
+};
+
+function shownAssignment(s: StoreState, assignmentId: string): ReturnType<typeof assignmentView> | undefined {
+  const current = s.assignments.find((a) => a.id === assignmentId);
+  return current && assignmentView(current, s.resources.find((r) => r.id === current.resourceId));
+}
+
+function strayAssignmentFieldReason(s: StoreState, act: AssignmentAction, taskId: string | undefined): string | null {
+  const own = ASSIGNMENT_ACTION_FIELDS[act.action];
+  if (!own || !('assignmentId' in act)) return null;
+  const changed = Object.keys(withoutRepeated(act, { ...shownAssignment(s, act.assignmentId), taskId, action: act.action }));
+  const stray = changed.find((key) => !own.includes(key));
+  if (stray === undefined) return null;
+  return `\`${stray}\` cannot be changed with \`${act.action}\` (${ASSIGNMENT_FIELD_ACTION[stray] ?? (
+    ASSIGNMENT_READ_FIELDS.includes(stray) ? 'read-only' : 'use `update`')})`;
+}
+
+type AssignmentUpdate = Extract<AssignmentAction, { action: 'update' }>;
+
+function changedAssignmentUpdate(s: StoreState, act: AssignmentUpdate): Partial<AssignmentUpdate> {
+  return withoutRepeated(act, shownAssignment(s, act.assignmentId) ?? {});
+}
+
 interface SimAssignment { id: string; taskId: string; resourceId: string; unitsPerDay: number }
 
 function classifyAssignments(
@@ -1015,6 +1094,12 @@ function classifyAssignments(
   actions.forEach((act, index) => {
     if (!act || typeof (act as { action?: unknown }).action !== 'string') {
       rejections.push({ id: `#${index}`, reason: 'every item requires an `action` (add | update | move | remove)' });
+      return;
+    }
+    const current = 'assignmentId' in act ? sim.find((x) => x.id === act.assignmentId) : undefined;
+    const stray = current && strayAssignmentFieldReason(s, act, current.taskId);
+    if (stray) {
+      rejections.push({ id: current.id, reason: stray });
       return;
     }
     switch (act.action) {
@@ -1065,21 +1150,23 @@ function classifyAssignments(
           rejections.push({ id: String(act.assignmentId), reason: `assignment '${act.assignmentId}' does not exist` });
           return;
         }
-        const hasUnits = act.unitsPerDay !== undefined;
-        const hasCurve = act.curve !== undefined;
-        const hasWork = act.remainingWorkMinutes !== undefined;
+        const changed = changedAssignmentUpdate(s, act);
+        const hasUnits = changed.unitsPerDay !== undefined;
+        const hasCurve = changed.curve !== undefined;
+        const hasWork = changed.remainingWorkMinutes !== undefined;
+        const given = act.unitsPerDay !== undefined || act.curve !== undefined || act.remainingWorkMinutes !== undefined;
         const isCost = s.resources.find((r) => r.id === cur.resourceId)?.type === 'COST';
-        const costBad = costAssignmentReason(isCost, act);
+        const costBad = costAssignmentReason(isCost, changed);
         if (costBad) { rejections.push({ id: act.assignmentId, reason: costBad }); return; }
         if (isCost) {
-          if (act.costAmount === undefined) {
+          if (act.costAmount === undefined && !given) {
             rejections.push({ id: act.assignmentId, reason: 'no `costAmount` given (a COST assignment only has an amount)' });
             return;
           }
           plans.push({ index, action: act });
           return;
         }
-        if (!hasUnits && !hasCurve && !hasWork) {
+        if (!given) {
           rejections.push({ id: act.assignmentId, reason: 'no `unitsPerDay`, `curve` or `remainingWorkMinutes` given' });
           return;
         }
@@ -1190,16 +1277,17 @@ function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[])
           break;
         }
         case 'update': {
-          if (action.costAmount !== undefined) {
-            ctx.transactions.draft.setAssignmentCost(action.assignmentId, action.costAmount ?? undefined);
+          const changed = changedAssignmentUpdate(ctx.app.store.getState(), action);
+          if (changed.costAmount !== undefined) {
+            ctx.transactions.draft.setAssignmentCost(action.assignmentId, changed.costAmount ?? undefined);
             updated.push(action.assignmentId);
             break;
           }
           const patch: { unitsPerDay?: number; curve?: ResourceCurve } = {};
-          if (action.unitsPerDay !== undefined) patch.unitsPerDay = action.unitsPerDay;
-          if (action.curve !== undefined) patch.curve = action.curve;
+          if (changed.unitsPerDay !== undefined) patch.unitsPerDay = changed.unitsPerDay;
+          if (changed.curve !== undefined) patch.curve = changed.curve;
           if (Object.keys(patch).length > 0) ctx.transactions.draft.updateAssignment(action.assignmentId, patch);
-          if (action.remainingWorkMinutes !== undefined) ctx.transactions.draft.setAssignmentWork(action.assignmentId, action.remainingWorkMinutes);
+          if (changed.remainingWorkMinutes !== undefined) ctx.transactions.draft.setAssignmentWork(action.assignmentId, changed.remainingWorkMinutes);
           updated.push(action.assignmentId);
           break;
         }
@@ -1499,8 +1587,10 @@ const PROJECT_REFUSED: Readonly<Record<string, string>> = {
 
 function parseUpdateProject(
   args: unknown,
+  current: Project,
 ): { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] } | string {
-  const a = (args ?? {}) as Record<string, unknown>;
+  const given = (args ?? {}) as Record<string, unknown>;
+  const a = withoutRepeated(given, current);
   const updates: Partial<Project> = {};
   for (const key of ['name', 'description', 'author', 'company'] as const) {
     if (a[key] !== undefined) {
@@ -1558,7 +1648,7 @@ function parseUpdateProject(
     ...(clearProgressMode ? ['progressMode'] : []),
     ...(clearDefaultWorkRule ? ['defaultWorkRule'] : []),
   ];
-  if (touched.length === 0) {
+  if (Object.keys(given).length === 0) {
     return `project.update needs at least one field (${PROJECT_KEYS.join('/')})`;
   }
   return { updates, clearStatusDate, clearProgressMode, clearDefaultWorkRule, touched };
@@ -1574,6 +1664,7 @@ function updateProjectCore(
   ctx: CommandContext,
   p: { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] },
 ): MutationOutcome {
+  if (p.touched.length === 0) return { data: { updated: [] } };
   const clear: ClearableProjectKey[] = [
     ...(p.clearStatusDate ? ['statusDate' as const] : []),
     ...(p.clearProgressMode ? ['progressMode' as const] : []),
@@ -1630,7 +1721,7 @@ const updateProject: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseUpdateProject(args);
+    const parsed = parseUpdateProject(args, ctx.app.store.getState().project);
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const touched = parsed.touched;
 

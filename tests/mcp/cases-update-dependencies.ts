@@ -123,7 +123,7 @@ test('een achtergebleven lagMinutes wordt gewist EN gemeld (anders is de dag-lag
   const data = okData(res);
   assertEq(seqById(s).lagDays, 2, 'de dag-lag staat op 2');
   assert(seqById(s).lagMinutes === undefined, 'de minuut-lag is gewist — anders won die van lagDays');
-  assertEq(data.updated[0].changes.lag.clearedLagMinutes, 240, 'de gewiste minuut-lag wordt EXPLICIET gemeld');
+  assertEq(data.updated[0].changes.lag, { from: '+4h', to: '+2d' }, 'het verschil toont de gewiste minuut-lag');
 });
 
 test('lag in dagen: een fractie wordt geaccepteerd en niet afgerond, en de teksten zeggen dat ook', async () => {
@@ -193,7 +193,7 @@ test('onbekend veld ⇒ VALIDATION die de SLEUTEL noemt, plus de velden die wel 
     const res = await call('dependency.update', { updates: [{ seqId: s1, [key]: value }] });
     const refusal = res.ok ? '' : `${res.code} ${res.error}`;
     assert(refusal.startsWith(`VALIDATION dependency.update: updates[0].${key} is not a parameter`)
-      && refusal.endsWith('It takes: seqId, type, lag, predecessorId, successorId.'),
+      && refusal.includes('It takes: seqId, type, lag, predecessorId, successorId'),
       `${key}: de weigering noemt de sleutel en de velden die wel kunnen: ${refusal}`);
     assertEq(JSON.stringify(createSnapshot(store.getState())), before, `${key}: niets gewijzigd`);
   }
