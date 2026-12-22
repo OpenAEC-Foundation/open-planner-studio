@@ -1,4 +1,4 @@
-import { classOf, classify, hasOwnOrigin, isOwnPsetMember, pinnedPsetOwner, structureNames, type Classification } from './classify';
+import { classOf, classify, hasOwnOrigin, isOwnPsetMember, isUnreadableTaskJson, pinnedPsetOwner, structureNames, type Classification } from './classify';
 import { releaseOfSets } from './registerRelease';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
@@ -175,7 +175,7 @@ function ownNameInOutput(source: StepIndex, sourceClasses: Classification, index
     const type = source.type(parent);
     if (type !== 'IFCPROPERTYSET' && type !== 'IFCPROPERTYSETTEMPLATE') continue;
     if (type === 'IFCPROPERTYSET' && source.inArg(k) === 4 && psetOwners(source, parent).length !== 1) return false;
-    if (!checks.isNewName(source.name(parent) ?? '', name)) return false;
+    if (!checks.isNewName(source.name(parent) ?? '', name) && !isUnreadableTaskJson(source, parent, chunk)) return false;
     parents++;
   }
   if (parents === 0) return false;

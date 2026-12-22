@@ -51,7 +51,7 @@ import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { COMPUTED_DATE_FALLBACKS } from '../ifcTaskSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification } from './classify';
+import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, isUnreadableTaskJson, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -873,7 +873,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const keptD = new Set(keep.values());
   const emptyOwn = emptyOwnPsets(index, cls.classes);
   function buildLines(input: WriteIFCInput, caseAt: (kind: MergePhase2Kind, chunk: number, detail: string) => void, rule: ForeignRuleOutcome,
-    departures: Departures, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set()) {
+    departures: Departures, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set(), clashedAtOpening?: ReadonlySet<number>) {
     // ── 2. Het domein ──
     const comparison = planningIdentityInput(input);
     const sourceIds = planningIdentities(source.opened ?? pristine);
@@ -1386,14 +1386,22 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         }
       }
     }
-    for (const [line, { parent, at, members }] of attached) {
+    const nameClashes = new Set<number>();
+    for (const [line, { parent, at, members: attachedMembers }] of attached) {
       const args = [...line.args];
       const ownIds = refList(args[at]);
+      let members = attachedMembers;
       if (at === 4) {
         const names = new Set(ownIds.map(id => stepText(byId.get(id)?.args[0])));
-        for (const id of members) {
+        for (const id of attachedMembers) {
           const member = index.chunkOf(String(id));
           if (names.has(index.name(member) ?? '')) {
+            nameClashes.add(id);
+            if (clashedAtOpening?.has(id) === false && isUnreadableTaskJson(index, parent, member)) {
+              readAsOwnMembers.add(id);
+              members = members.filter(other => other !== id);
+              continue;
+            }
             caseAt('vreemd-lid', member, `${label(member)} heeft in ${label(parent)} de naam van een property die de writer zelf schrijft`);
           }
         }
@@ -1464,7 +1472,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       else if (key === '_calendar') objects.set(id, `cal:${input.calendar.id}`);
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
-      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, carriedEmpty, carriedPinned, releasedPinned, extraPsets, removedTaskSets,
+      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, nameClashes, carriedEmpty, carriedPinned, releasedPinned, extraPsets, removedTaskSets,
       writtenFieldNames: new Map(fields.map(def => [def.id, def.name])),
       writtenCodeNames: new Map(codes.map(type => [type.id, type.name])),
       returnedSet: (id: number, owner: number) => {
@@ -1509,7 +1517,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   let form = sourceFormWhereUnchanged(input, source.opened, pristine);
   let pending: Parameters<typeof caseAt>[] = [];
   const plannerChanged = changedSourceFields(input, source.opened, pristine);
-  let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
+  let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged, built0.nameClashes);
   for (let round = 0; ; round++) {
     const next = new Set([...newlyLiteral, ...built.literalCalendarIds.filter(id => !literal0.has(domainIds.get(id) ?? id))]);
     if (next.size === newlyLiteral.size) break;
@@ -1517,7 +1525,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     newlyLiteral = next;
     form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral);
     pending = [];
-    built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
+    built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged, built0.nameClashes);
   }
   for (const a of pending) caseAt(...a);
   const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes);
