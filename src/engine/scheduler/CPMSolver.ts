@@ -3,7 +3,7 @@ import type { EffectiveSchedulingOptions } from '@/types/project';
 import { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { dayEndInstant, dayStartInstant, blocksClock, workdayDateOfInstant } from '@/engine/calendar/workdayRules';
-import { calendarForEngine } from '@/utils/effectiveWorkTime';
+import { calendarForEngine, calendarForSolver } from '@/utils/effectiveWorkTime';
 import { CalendarEngine } from './CalendarEngine';
 import { cachedCalendarEngine } from './engineCache';
 import { LevelingQueue } from './levelingQueue';
@@ -151,6 +151,11 @@ function hasFixedDates(task: Task): boolean {
   return isManuallyScheduled(task) || isPinnedComplete(task.time);
 }
 
+function needsWorkingTime(task: Task): boolean {
+  if (hasFixedDates(task) || isElapsedTask(task) || isZeroDurationMilestone(task)) return false;
+  return (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0;
+}
+
 function hasRecurringHours(engine: CalendarEngine): boolean {
   return engine.hasWorkingTime && engine.hasRecurringWorkInBothDirections();
 }
@@ -257,7 +262,7 @@ export class CPMSolver {
 
     this.projectCal = projectCalendar;
     this.registry = registry;
-    this.projectEngine = new CalendarEngine(projectCalendar);
+    this.projectEngine = new CalendarEngine(calendarForSolver(projectCalendar));
     this.engineCache.set(projectCalendar.id, this.projectEngine);
     this.options = withEffectiveProjectEndAnchor(options);
     this.successors = new Map();
@@ -274,7 +279,7 @@ export class CPMSolver {
   }
 
   private engineForCal(cal: WorkCalendar): CalendarEngine {
-    return engineForTaskCalendar(this.engineCache, cal);
+    return engineForTaskCalendar(this.engineCache, calendarForSolver(cal));
   }
 
   private calendarFor(task: Task): CalendarEngine {
@@ -1138,13 +1143,13 @@ export class CPMSolver {
     return finishOfTaskDuration(task, eng, walkStart, workdays, walk);
   }
   private signedFloat(a: Date, b: Date, eng: CalendarEngine, task?: Task): number {
-    if (task?.time.durationType === 'ELAPSEDTIME') return signedElapsedSpan(a, b, eng);
+    if (!eng.hasWorkingTime || task?.time.durationType === 'ELAPSEDTIME') return signedElapsedSpan(a, b, eng);
     if (task && this.countsInWorkdays(task)) return eng.measuredWorkdaysBetween(a, b);
     return eng.workMinutesBetween(a, b) / (eng.hoursPerDay * 60);
   }
 
   private signedFloatMinutes(a: Date, b: Date, eng: CalendarEngine, task?: Task): number {
-    if (task?.time.durationType === 'ELAPSEDTIME') return (b.getTime() - a.getTime()) / MS_PER_MIN;
+    if (!eng.hasWorkingTime || task?.time.durationType === 'ELAPSEDTIME') return (b.getTime() - a.getTime()) / MS_PER_MIN;
     return eng.workMinutesBetween(a, b);
   }
 
@@ -1176,7 +1181,7 @@ export class CPMSolver {
       return emptyResult({ code: 'cycle', cycleNames }, [...new Set(cycle)]);
     }
 
-    if (!this.projectEngine.hasWorkingDays()) {
+    if (!this.projectEngine.hasWorkingDays() && [...this.tasks.values()].some(needsWorkingTime)) {
       return emptyResult({ code: 'noWorkingDays' });
     }
 
@@ -1202,9 +1207,7 @@ export class CPMSolver {
       if (!engine.isHourMode) {
         return emptyResult({ code: 'taskWithoutWorkHours', taskName: task.name });
       }
-      if (!engine.hasWorkingTime && !hasFixedDates(task)
-        && !isElapsedTask(task) && !isZeroDurationMilestone(task)
-        && (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0) {
+      if (!engine.hasWorkingTime && needsWorkingTime(task)) {
         return emptyResult(missingWorkingTime(task, engine));
       }
     }
