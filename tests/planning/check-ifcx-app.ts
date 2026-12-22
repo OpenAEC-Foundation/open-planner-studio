@@ -882,7 +882,7 @@ const kernPlanning = (full: ImportResult): ImportResult => ({
   ...full, resources: [], assignments: [], baselines: [], activeBaselineId: null, comparedBaselineIds: [null, null],
   activityCodeTypes: [], customFieldDefs: [], customTaskTypes: [], libraryPool: undefined,
   project: without(full.project, NOT_IN_KERN_PROJECT_FIELDS),
-  tasks: full.tasks.map(task => ({ ...without(task, NOT_IN_KERN_TASK_FIELDS), resourceIds: [], time: without(task.time, ['progressBeforeRecalculation']) })),
+  tasks: full.tasks.map(task => ({ ...without(task, NOT_IN_KERN_TASK_FIELDS), resourceIds: [], time: without(task.time, ['calculatedFromStart', 'progressBeforeRecalculation']) })),
   sequences: full.sequences.map(sequence => without(sequence, ['p6StartAtPredecessorFinishBoundary'])),
 });
 const planningOf = (input: object) => {

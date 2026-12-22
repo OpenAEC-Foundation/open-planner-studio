@@ -29,8 +29,6 @@ export function parsePlan(text) {
 
 const splitField = (field) => (field ? field.split(SEP) : []);
 
-export const runsAlone = (item) => item.env.includes('OPS_RELAX_PERF=0');
-
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 export function expectedLines(plan) {
@@ -95,18 +93,17 @@ export function allRuns(plan) {
   return plan.items.flatMap(item => [BASE_ZONE, ...(item.matrix ? plan.zones : [])].map(zone => ({ item, zone })));
 }
 
-export function runSeconds(run, durations, zoneCount, jobs) {
+export function runSeconds(run, durations, zoneCount) {
   const total = durations[run.item.id];
   if (typeof total !== 'number') return undefined;
-  const seconds = total / (run.item.matrix ? 1 + zoneCount : 1);
-  return runsAlone(run.item) ? seconds * jobs : seconds;
+  return total / (run.item.matrix ? 1 + zoneCount : 1);
 }
 
-export function runsOfShard(plan, k, n, durations, jobs) {
+export function runsOfShard(plan, k, n, durations) {
   const runs = allRuns(plan);
   const weights = {};
   for (const run of runs) {
-    const seconds = runSeconds(run, durations, plan.zones.length, jobs);
+    const seconds = runSeconds(run, durations, plan.zones.length);
     if (seconds !== undefined) weights[runKey(run)] = seconds;
   }
   const keys = new Set(assignShards(runs.map(runKey), weights, n)[k - 1].files);
@@ -247,7 +244,7 @@ async function commandRun(argv) {
   }
 
   const durations = JSON.parse(readFileSync(join(dirname(expectedPath), 'check-durations.json'), 'utf8'));
-  const shardRuns = runsOfShard(plan, k, n, durations, jobs);
+  const shardRuns = runsOfShard(plan, k, n, durations);
   const inShard = new Set(shardRuns.map(run => run.item));
   const items = plan.items.filter(item => inShard.has(item));
   const shardText = n > 1 ? ` (deel ${k}/${n})` : '';
@@ -276,9 +273,8 @@ async function commandRun(argv) {
   const toRun = shardRuns.filter(run => runnable.has(run.item));
   const baseRuns = toRun.filter(run => run.zone === BASE_ZONE).map(makeRun);
   const zoneRuns = plan.zones.flatMap(zone => toRun.filter(run => run.zone === zone).map(makeRun));
-  const parallel = longestFirst([...baseRuns.filter(run => !runsAlone(run.item)), ...zoneRuns], durations, plan.zones.length);
-  const alone = baseRuns.filter(run => runsAlone(run.item));
-  [...parallel, ...alone].forEach((run, i) => { run.index = i; });
+  const parallel = longestFirst([...baseRuns, ...zoneRuns], durations, plan.zones.length);
+  parallel.forEach((run, i) => { run.index = i; });
 
   const active = new Set();
   const start = async (run) => {
@@ -325,7 +321,6 @@ async function commandRun(argv) {
   }, 60_000);
 
   await runPool(parallel, jobs, start, flush);
-  await runPool(alone, 1, start, flush);
   clearInterval(heartbeat);
 
   const allRuns = [...baseRuns, ...zoneRuns];

@@ -64,7 +64,7 @@ resources, the full gate is also available as:
 npm run verify
 ```
 
-Use `npm test` to run only the five behavioural suites. For a focused scheduling change, run
+Use `npm test` to run only the four behavioural suites. For a focused scheduling change, run
 `npm run test:planning`; it covers CPM and calendar scheduling.
 
 ## Project layout
