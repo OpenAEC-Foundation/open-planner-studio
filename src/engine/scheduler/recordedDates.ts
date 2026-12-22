@@ -168,9 +168,9 @@ export function captureRecordedDates(
   return { times, total: Object.keys(times).length };
 }
 
-export function recordedDatesDeviate(task: Task, rec: RecordedTime): boolean {
+function taskAsRecorded(task: Task, rec: RecordedTime): Task {
   const progress = rec.summaryProgress;
-  const asRecorded: Task = {
+  return {
     ...task,
     time: {
       ...task.time,
@@ -181,6 +181,10 @@ export function recordedDatesDeviate(task: Task, rec: RecordedTime): boolean {
         : {}),
     },
   };
+}
+
+export function recordedDatesDeviate(task: Task, rec: RecordedTime): boolean {
+  const asRecorded = taskAsRecorded(task, rec);
   return shownStart(task) !== shownStart(asRecorded) || shownFinish(task) !== shownFinish(asRecorded);
 }
 
@@ -256,8 +260,8 @@ export function cpmResultFromRecorded(
   }
 
   const bars = tasks.map((task) => {
-    const { start, finish } = times[task.id] ?? { start: task.time.earlyStart, finish: task.time.earlyFinish };
-    return { task, start, finish };
+    const shown = times[task.id] ? taskAsRecorded(task, times[task.id]) : task;
+    return { task, start: shownStart(shown), finish: shownFinish(shown) };
   }).filter(bar => bar.start && bar.finish);
   const [projectStart] = bars.map(bar => bar.start).sort();
   const projectEnd = latestFinish(bars.map(bar => bar.finish));
