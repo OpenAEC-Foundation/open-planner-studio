@@ -1112,6 +1112,10 @@ export class CPMSolver {
     return solveBound();
   }
 
+  private startsAtPredecessorFinish(seq: Sequence): boolean {
+    return seq.p6StartAtPredecessorFinishBoundary === true;
+  }
+
   private latestElapsedFinish(
     successor: { ls: Date; lf: Date }, seq: Sequence, predTask: Task, succTask: Task,
     predCal: CalendarEngine, succCal: CalendarEngine, latestFinish: Date, earlyStart: Date,
@@ -1122,7 +1126,7 @@ export class CPMSolver {
     const successorStaysPut = isManuallyScheduled(succTask) || this.hardPinStart(succTask, succCal) !== null
       || this.hardPinFinish(succTask, succCal) !== null;
     const finishFinishAtStartMilestone = this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal);
-    const keepsBandEnd = seq.p6StartAtPredecessorFinishBoundary === true || (isZeroDurationMilestone(succTask)
+    const keepsBandEnd = this.startsAtPredecessorFinish(seq) || (isZeroDurationMilestone(succTask)
       && !succTask.milestoneKind && (seq.type === 'FINISH_FINISH' || seq.type === 'START_FINISH'));
     const latest = (late: Date, early: Date) => !isElapsedTask(succTask) && early > late
       && succCal.workMinutesBetween(late, early) === 0 ? early : late;
@@ -1808,7 +1812,7 @@ export class CPMSolver {
           driver = this.networkDriver(task, cal, preds, rawMax, networkEarlyStart, beforeConstraints, earlyStart);
         }
         const preserveP6FinishBoundary = preds.some(sequence =>
-          sequence.p6StartAtPredecessorFinishBoundary === true
+          this.startsAtPredecessorFinish(sequence)
           && this.seqConstraint.get(sequence.id)?.getTime() === earlyStart.getTime());
         earlyStart = this.snapSuccessorEarlyStart(
           cal,
