@@ -46,9 +46,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Raakt deze run de Rust-kant of de pakketlijst? Buiten een PR altijd ja. Besluit Ethan (2026-11-02, optie 1
-  # uit PR #763): de Windows- en macOS-build draaien alleen dan; de Ubuntu-build altijd. De regel staat in
-  # scripts/ci-changes.mjs, zodat CodeQL hem ook kan gebruiken.
+  # Raakt deze run de Rust-kant, de pakketlijst of de build zelf (dit bestand, scripts/ci-apt-update.sh)? Buiten een PR
+  # altijd ja. Alleen dan draaien de drie builds: zonder zo'n wijziging bouwen ze dezelfde Rust als main, en de frontend
+  # bouwt al in `verify (static)` (`verify:web-build`). De regel staat in scripts/ci-changes.mjs; CodeQL gebruikt zijn
+  # uitvoer `rust`, die alleen de Rust-kant meetelt.
   changes:
     name: changes
     if: >-
@@ -57,14 +58,14 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     outputs:
-      rust: ${{ steps.diff.outputs.rust }}
+      build: ${{ steps.diff.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
           # De merge-commit van de PR en zijn eerste ouder, de basis.
           fetch-depth: 2
 
-      - name: Does this run touch Rust or the package list?
+      - name: Does this run touch Rust, the package list or the build?
         id: diff
         run: node scripts/ci-changes.mjs "${{ github.event_name }}"
 
@@ -73,14 +74,19 @@ jobs:
   # onder hun eigen naam, als "skipped". De stappen staan één keer, bij build-ubuntu (YAML-anker).
   build-ubuntu:
     name: build (ubuntu-22.04)
+    needs: changes
     # Niet in de browser-only runs (gepland, handmatig) en niet bij een ander label.
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-    # Bevinding O6: zonder limiet loopt een hangende job door tot de 6-uursgrens
-    # van GitHub. De Tauri-build duurt normaal ~15-25 min per OS.
+      && needs.changes.outputs.build == 'true'
+    # Bevinding O6: zonder limiet loopt een hangende job door tot de 6-uursgrens van GitHub.
     timeout-minutes: 45
     runs-on: ubuntu-22.04
+    # Zonder debuginfo: deze builds controleren alleen of de app compileert en linkt. Op jobniveau, zodat rust-cache de
+    # instelling in zijn sleutel meeneemt.
+    env: &tauri-build-env
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps: &tauri-build-steps
       - uses: actions/checkout@v5
 
@@ -104,12 +110,15 @@ jobs:
       # gesigneerde artefact zwaarder dan wandkloktijd, en die jobs dragen de
       # signing-sleutel in hun env.
       - name: Cache Rust build (src-tauri)
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # v1: rust-cache 2.9.1 kende de mapindeling van Cargo 1.100 niet en bewaarde een cache waarmee alles opnieuw
+          # compileerde. Die caches hebben de sleutel v0 en worden zo niet meer gebruikt.
+          prefix-key: v1-rust
           workspaces: 'src-tauri -> target'
-          # De drie builds zijn sinds 2026-11-02 eigen jobs. Zonder vaste sleutel zou de jobnaam in de
-          # cachesleutel komen en begon elke build één keer koud; `build` was de naam van de oude matrixjob.
-          shared-key: build
+          # Een vaste sleutel voor de drie jobs, anders komt de jobnaam in de cachesleutel. `-debug`: deze builds gebruiken
+          # het debugprofiel, de crates van de oude releasebuild passen er niet bij.
+          shared-key: build-debug
 
       # De gedownloade .deb-pakketten blijven bewaard (besluit Ethan 2026-11-02): dat scheelt het downloaden,
       # ongeveer 24 s. `apt-get update` en de installatie zelf blijven; is er intussen een nieuwere versie, dan
@@ -170,8 +179,15 @@ jobs:
         if: runner.os != 'Linux' || steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
+      # Het debugprofiel: het releaseprofiel bouwt met LTO, dat kostte 4,5 min op Ubuntu en vangt niets wat deze controle
+      # zoekt (compileert en linkt de app op elk OS). De release bouwt zelf met het releaseprofiel. Met een lege frontend:
+      # de echte bouwt `verify (static)` al (`verify:web-build`), en `vite build` kostte hier op Windows 23 s.
       - name: Build Tauri app
-        run: npm run tauri build -- --no-bundle
+        shell: bash
+        run: |
+          mkdir -p dist
+          printf '<!doctype html>\n' > dist/index.html
+          npm run tauri build -- --no-bundle --debug --config '{"build":{"beforeBuildCommand":null}}'
 
 
   build-windows:
@@ -180,9 +196,10 @@ jobs:
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.rust == 'true'
+      && needs.changes.outputs.build == 'true'
     timeout-minutes: 45
     runs-on: windows-latest
+    env: *tauri-build-env
     steps: *tauri-build-steps
 
   build-macos:
@@ -191,9 +208,10 @@ jobs:
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.rust == 'true'
+      && needs.changes.outputs.build == 'true'
     timeout-minutes: 45
     runs-on: macos-latest
+    env: *tauri-build-env
     steps: *tauri-build-steps
 
   # De `verify`-poort in parallelle delen. `scripts/verify-parts.mjs` leest de stappen RECHTSTREEKS
@@ -217,23 +235,69 @@ jobs:
         include:
           - part: static
             name: static
-          # De planningssuite in drie jobs, elk met het volle aantal kernen. Elke check draait één keer in UTC,
-          # alleen de checks in tests/planning/zone-checks.txt ook in de andere zones: samen ~22 runnerminuten, dus
-          # ~7 min per job. scripts/planning-pool.mjs verdeelt de checks op gemeten duur
-          # (tests/planning/check-durations.json); samen dekken de shards alles, en de job `test` telt
-          # dat na. Meer of minder shards: alleen deze regels aanpassen. De aanhalingstekens houden de regels
-          # `shard: k/4` uniek voor de browsershards; tests/dev-server/browser-shards.test.mjs muteert die.
+          - part: types
+            name: types
+          # De planningssuite in zestien jobs, elk met twee processen tegelijk. Elke check draait één keer in UTC, alleen de
+          # checks in tests/planning/zone-checks.txt ook in de andere zones. scripts/planning-pool.mjs verdeelt de runs op
+          # gemeten duur (tests/planning/check-durations.json), ook de zones van één check over verschillende jobs; een check
+          # die langer duurt dan een job mag duren, draait in delen (CHECK_SLICES in tests/planning/run.sh). Samen dekken de
+          # shards alles, en de job `test` telt dat na. Twee processen, niet vier: een runner heeft twee kernen met elk twee
+          # threads. Gemeten op 2026-12-22 duurt een run met twee processen 0,58 keer zo lang als met vier, bij 86% van de
+          # doorvoer, en de langste runs bepalen hoe lang een job duurt. Meer of minder shards: alleen deze regels aanpassen.
+          # De aanhalingstekens houden de regels `shard: k/4` uniek voor de browsershards; tests/dev-server/browser-shards.test.mjs
+          # muteert die.
           - part: planning
-            name: planning 1-3
-            shard: '1/3'
+            name: planning 1-16
+            shard: '1/16'
           - part: planning
-            name: planning 2-3
-            shard: '2/3'
+            name: planning 2-16
+            shard: '2/16'
           - part: planning
-            name: planning 3-3
-            shard: '3/3'
+            name: planning 3-16
+            shard: '3/16'
+          - part: planning
+            name: planning 4-16
+            shard: '4/16'
+          - part: planning
+            name: planning 5-16
+            shard: '5/16'
+          - part: planning
+            name: planning 6-16
+            shard: '6/16'
+          - part: planning
+            name: planning 7-16
+            shard: '7/16'
+          - part: planning
+            name: planning 8-16
+            shard: '8/16'
+          - part: planning
+            name: planning 9-16
+            shard: '9/16'
+          - part: planning
+            name: planning 10-16
+            shard: '10/16'
+          - part: planning
+            name: planning 11-16
+            shard: '11/16'
+          - part: planning
+            name: planning 12-16
+            shard: '12/16'
+          - part: planning
+            name: planning 13-16
+            shard: '13/16'
+          - part: planning
+            name: planning 14-16
+            shard: '14/16'
+          - part: planning
+            name: planning 15-16
+            shard: '15/16'
+          - part: planning
+            name: planning 16-16
+            shard: '16/16'
           - part: suites
             name: suites
+          - part: mcp
+            name: mcp
 
     steps:
       - uses: actions/checkout@v5
@@ -265,6 +329,8 @@ jobs:
         run: node scripts/verify-parts.mjs --check-ci .github/workflows/ci.yml
 
       - name: Verify (${{ matrix.name }})
+        env:
+          OPS_PLANNING_JOBS: 2
         run: node scripts/verify-parts.mjs ${{ matrix.part }}${{ matrix.shard && format(' -- --shard={0} --manifest=planning-manifest-{1}.tsv', matrix.shard, strategy.job-index) || '' }}
 
       # AGENTS.md hoogstens 40 regels, CLAUDE.md alleen de verwijzing, en geen nieuw document buiten de plekken
@@ -389,8 +455,8 @@ jobs:
   # uitkomst hebben: een afgebroken deel is rood, en een deel dat onverwacht overslaat ook. Alleen
   # bij een ander label slaat ook deze job over: die run heeft niets om te beoordelen. Geef die
   # lege run een eigen naam, zodat hij de laatste echte `test`-check niet verdringt (#552).
-  # Ook de builds: de Ubuntu-build altijd, Windows en macOS alleen als `changes` zegt dat Rust of de
-  # pakketlijst geraakt is. Een build die overslaat terwijl hij had moeten draaien, is hier rood.
+  # Ook de builds: alle drie alleen als `changes` `build` meldt. Een build die overslaat terwijl hij
+  # had moeten draaien, is hier rood.
   test:
     name: ${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && 'label zonder controles' || 'test' }}
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
@@ -407,21 +473,20 @@ jobs:
           MERGE_TELLING_RESULT: ${{ needs.merge-telling.result }}
           MERGE_TELLING_EXPECTED: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'success' || 'skipped' }}
           CHANGES_RESULT: ${{ needs.changes.result }}
+          CHANGES_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'success' || 'skipped' }}
           UBUNTU_RESULT: ${{ needs.build-ubuntu.result }}
-          BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'success' || 'skipped' }}
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
           MACOS_RESULT: ${{ needs.build-macos.result }}
-          RUST_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.rust == 'true' && 'success' || 'skipped' }}
+          BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.build == 'true' && 'success' || 'skipped' }}
         run: |
           echo "verify: $VERIFY_RESULT (verwacht: $VERIFY_EXPECTED)"
           echo "browser: $BROWSER_RESULT (verwacht: $BROWSER_EXPECTED)"
           echo "merge-telling: $MERGE_TELLING_RESULT (verwacht: $MERGE_TELLING_EXPECTED)"
-          echo "changes: $CHANGES_RESULT, build ubuntu: $UBUNTU_RESULT (verwacht: $BUILD_EXPECTED)"
-          echo "build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $RUST_EXPECTED)"
+          echo "changes: $CHANGES_RESULT (verwacht: $CHANGES_EXPECTED)"
+          echo "build ubuntu: $UBUNTU_RESULT, build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $BUILD_EXPECTED)"
           test "$VERIFY_RESULT" = "$VERIFY_EXPECTED" && test "$BROWSER_RESULT" = "$BROWSER_EXPECTED" \
-            && test "$MERGE_TELLING_RESULT" = "$MERGE_TELLING_EXPECTED" \
-            && test "$CHANGES_RESULT" = "$BUILD_EXPECTED" && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" \
-            && test "$WINDOWS_RESULT" = "$RUST_EXPECTED" && test "$MACOS_RESULT" = "$RUST_EXPECTED"
+            && test "$MERGE_TELLING_RESULT" = "$MERGE_TELLING_EXPECTED" && test "$CHANGES_RESULT" = "$CHANGES_EXPECTED" \
+            && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" && test "$WINDOWS_RESULT" = "$BUILD_EXPECTED" && test "$MACOS_RESULT" = "$BUILD_EXPECTED"
 
       # Elke planningscheck moet precies één keer gedraaid hebben, over alle shards samen. Een check die
       # wegvalt is hier rood, ook als elke shard groen is. Geen setup-node: de runner heeft Node, en dit

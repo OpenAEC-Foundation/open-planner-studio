@@ -21,7 +21,7 @@ import { scanStep } from '@/services/ifc/foreign/stepScanner';
 import { scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -33,7 +33,7 @@ const read = (rel: string) => new Uint8Array(readFileSync(join(ROOT, rel)));
 const rewrite = (d: Domain) => storeEdit(d, state => {
   state.setProject({ description: `${d.project.description} (herschrijfproef)` });
 });
-const latin1 = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+const latin1 = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 const text = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
 const lineOf = (bytes: Uint8Array, id: string) => {
   const index = scanStep(bytes);
@@ -94,8 +94,15 @@ async function merge(label: string, bytes: Uint8Array, edit?: (d: Domain, o: Ope
   return { label, outcome: 'weigert', kinds: r.kinds, details: r.error.cases.map(c => `${c.kind}: ${c.detail}`) };
 }
 const results: Result[] = [];
+let grouped = false;
+async function unit(body: () => Promise<void>) {
+  if (!inSlice()) return;
+  grouped = true;
+  try { await body(); } finally { grouped = false; }
+}
 /** Een proef met de verwachte uitkomst: `schrijft`, of het geval van de weigering. */
 async function proof(plek: string, label: string, bytes: Uint8Array, want: string, edit?: (d: Domain, o: Opened) => void | Domain | Promise<void | Domain>, check?: (out: Uint8Array) => string | undefined | Promise<string | undefined>, only?: RegExp): Promise<Result> {
+  if (!grouped && !inSlice()) return { label: `${plek} · ${label}`, outcome: 'fout', kinds: [], details: [] };
   const r = await merge(`${plek} · ${label}`, bytes, edit);
   if (only && r.outcome === 'weigert') {
     const other = r.details.filter(x => !only.test(x));
@@ -254,13 +261,19 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
     const own = new Set(normIds(text(bytes)));
     return r.out ? Math.min(...normIds(text(r.out)).filter(id => !own.has(id))) : -1;
   };
-  const afterWall = await firstNew(variants[0][1]);
-  ok(`fixronde 8: na de verstopte wand #402 is het eerste nieuwe id ${afterWall}, verwacht boven 402`, Number.isFinite(afterWall) && afterWall > 402);
-  const afterString = await firstNew(variants[3][1]);
-  ok(`fixronde 8: na 'zie #999999' is het eerste nieuwe id ${afterString}, verwacht boven 999999`, Number.isFinite(afterString) && afterString > 999999);
+  await unit(async () => {
+    const afterWall = await firstNew(variants[0][1]);
+    ok(`fixronde 8: na de verstopte wand #402 is het eerste nieuwe id ${afterWall}, verwacht boven 402`, Number.isFinite(afterWall) && afterWall > 402);
+  });
+  await unit(async () => {
+    const afterString = await firstNew(variants[3][1]);
+    ok(`fixronde 8: na 'zie #999999' is het eerste nieuwe id ${afterString}, verwacht boven 999999`, Number.isFinite(afterString) && afterString > 999999);
+  });
   await proof('dubbel id', 'een getal net onder de grens van de scanner', before('/* #2147483600 */\n'), 'schrijft', rewrite, once);
-  const belowLimit = await firstNew(before('/* #2147483600 */\n'));
-  ok(`fixronde 8: na '#2147483600' is het eerste nieuwe id ${belowLimit}, verwacht in het vrije bereik eronder`, Number.isFinite(belowLimit) && belowLimit > 402 && belowLimit < 2147483600);
+  await unit(async () => {
+    const belowLimit = await firstNew(before('/* #2147483600 */\n'));
+    ok(`fixronde 8: na '#2147483600' is het eerste nieuwe id ${belowLimit}, verwacht in het vrije bereik eronder`, Number.isFinite(belowLimit) && belowLimit > 402 && belowLimit < 2147483600);
+  });
 
   const stepIds = (s: string) => [...s.matchAll(/^#(\d+)=/gm)].map(m => Number(m[1]));
   const resource = resBy(eigenOpened, 110);
@@ -341,9 +354,9 @@ const secondRoundSame = async (label: string, r: Result) => {
 await proof('B2, plek 7', 'Terra m1: alleen minuten op 720, afgeleide dagen blijven 3.5: weigert veilig', p2dt12h, 'ongewijzigd-getal', (x, o) => {
   const q = x.tasks.find(z => z.id === cpt(o).id)!; q.time.durationMinutes = 720; q.name = 'Hernoemd';
 }, undefined, /^ongewijzigd-getal: taak .+\.time\.scheduleDuration: 3.5 → 1.5$/);
-await secondRoundSame('regressie 1027 · P2DT12H zonder bewerking',
-  await proof('regressie 1027', 'P2DT12H zonder bewerking: schrijft, elk argument van de taaktijd byte-gelijk', p2dt12h, 'schrijft', undefined, sameTaskTime(p2dt12h)));
-{
+await unit(async () => secondRoundSame('regressie 1027 · P2DT12H zonder bewerking',
+  await proof('regressie 1027', 'P2DT12H zonder bewerking: schrijft, elk argument van de taaktijd byte-gelijk', p2dt12h, 'schrijft', undefined, sameTaskTime(p2dt12h))));
+await unit(async () => {
   const before = cpt(await openForeign(p2dt12h)).time.durationMinutes;
   ok(`regressie 1027: de lezer leest P2DT12H als 1680 minuten (kreeg ${before})`, before === 1680);
   const r = await proof('regressie 1027', 'P2DT12H, de taak hernoemd: schrijft en houdt P2DT12H', p2dt12h, 'schrijft', (x, o) => {
@@ -351,7 +364,7 @@ await secondRoundSame('regressie 1027 · P2DT12H zonder bewerking',
   }, has(/IFCTASKTIME\('Hernoemd Time',\.PREDICTED\.,\$,\.WORKTIME\.,'P2DT12H'/));
   const after = r.out ? (await openForeign(r.out)).tasks.find(q => q.name === 'Hernoemd')?.time.durationMinutes : undefined;
   ok(`regressie 1027: de herlezing leest dezelfde minuten als de lezer (${before} → ${after})`, after === before);
-}
+});
 await proof('B2', 'P0Y0M3D (dagen zonder tijddeel) schrijft', latin1(showcase), 'schrijft', (x, o) => { x.tasks.find(z => z.id === cpt(o).id)!.name = 'Hernoemd'; },
   has(/IFCTASKTIME\('Hernoemd Time',\.PREDICTED\.,\$,\.WORKTIME\.,'P0Y0M3D'/));
 await proof('B2', 'P1W (weken: de lezer leest geen weken)', latin1(showcase.replace(T55, T55.replace("'P0Y0M3D'", "'P1W'"))), 'duur-deels-gelezen');
@@ -368,8 +381,8 @@ const m1 = (x: Domain, o: Opened) => { const q = x.tasks.find(z => z.id === cpt(
 for (const dur of ['P2\\X2\\0044\\X0\\T12H', 'P2\\X\\44T12H', 'P2\\X4\\00000044\\X0\\T12H']) {
   await proof('BLOKKEERT 1, plek 7', `Sol en Terra: ${dur} (P2DT12H in STEP-codering), alleen minuten 720 en de taak hernoemd: weigert veilig`, t55(dur), 'ongewijzigd-getal', m1,
     undefined, /^ongewijzigd-getal: taak .+\.time\.scheduleDuration: 3.5 → 1.5$/);
-  await secondRoundSame(`BLOKKEERT 1 · ${dur} zonder bewerking`,
-    await proof('BLOKKEERT 1, plek 7', `${dur} zonder bewerking: schrijft, elk argument van de taaktijd byte-gelijk`, t55(dur), 'schrijft', undefined, sameTaskTime(t55(dur))));
+  await unit(async () => secondRoundSame(`BLOKKEERT 1 · ${dur} zonder bewerking`,
+    await proof('BLOKKEERT 1, plek 7', `${dur} zonder bewerking: schrijft, elk argument van de taaktijd byte-gelijk`, t55(dur), 'schrijft', undefined, sameTaskTime(t55(dur)))));
 }
 await proof('BLOKKEERT 1', 'P0Y0M\\X\\33D (P0Y0M3D in STEP-codering), de taak hernoemd: schrijft', t55('P0Y0M\\X\\33D'), 'schrijft', rename55);
 
@@ -405,25 +418,35 @@ const slot55 = (set: Record<number, string>, src = showcase) => {
 const reread = async (r: Result) => (r.out ? (await openForeign(r.out)).tasks.find(q => q.name === 'Hernoemd')?.time : undefined);
 const IN_PROGRESS = { 17: '$', 19: '0.5' };
 {
-  const r1 = await proof('5b', "ActualDuration 'P2DT12H', de taak hernoemd: schrijft", slot55({ 15: "'P2DT12H'" }), 'schrijft', rename55, has(/IFCTASKTIME\('Hernoemd Time',(?:[^,]*,){14}'P2DT12H'/));
-  const t1 = await reread(r1);
-  ok(`5b: ActualDuration 'P2DT12H' is na herlezen 3,5 dagen (kreeg ${t1?.actualDuration})`, t1?.actualDuration === 3.5);
-  const r2 = await proof('5b', "RemainingTime 'P2DT12H' van een dagtaak in uitvoering, de taak hernoemd: schrijft", slot55({ ...IN_PROGRESS, 4: "'P0Y0M5D'", 18: "'P2DT12H'" }), 'schrijft', rename55);
-  const t2 = await reread(r2);
-  ok(`5b: de restduur 'P2DT12H' van een dagtaak is na herlezen 3,5 dagen (kreeg ${t2?.remainingTime})`, t2?.remainingTime === 3.5);
-  const r3 = await proof('5b', "RemainingTime 'P2DT12H' van een urentaak in uitvoering, de taak hernoemd: schrijft", slot55({ ...IN_PROGRESS, 4: "'PT40H'", 18: "'P2DT12H'" }), 'schrijft', rename55);
-  const t3 = await reread(r3);
-  ok(`5b: de restduur 'P2DT12H' van een urentaak is na herlezen 1680 minuten (kreeg ${t3?.remainingMinutes})`, t3?.remainingMinutes === 1680);
-  const r4 = await proof('5b', "kalendertijd: ScheduleDuration 'P2DT12H', de taak hernoemd: schrijft", slot55({ 3: '.ELAPSEDTIME.', 4: "'P2DT12H'" }), 'schrijft', rename55);
-  const t4 = await reread(r4);
-  ok(`5b: 'P2DT12H' in kalendertijd is na herlezen 3600 minuten, als 'PT60H' (kreeg ${t4?.durationMinutes})`, t4?.durationMinutes === 3600);
+  await unit(async () => {
+    const r1 = await proof('5b', "ActualDuration 'P2DT12H', de taak hernoemd: schrijft", slot55({ 15: "'P2DT12H'" }), 'schrijft', rename55, has(/IFCTASKTIME\('Hernoemd Time',(?:[^,]*,){14}'P2DT12H'/));
+    const t1 = await reread(r1);
+    ok(`5b: ActualDuration 'P2DT12H' is na herlezen 3,5 dagen (kreeg ${t1?.actualDuration})`, t1?.actualDuration === 3.5);
+  });
+  await unit(async () => {
+    const r2 = await proof('5b', "RemainingTime 'P2DT12H' van een dagtaak in uitvoering, de taak hernoemd: schrijft", slot55({ ...IN_PROGRESS, 4: "'P0Y0M5D'", 18: "'P2DT12H'" }), 'schrijft', rename55);
+    const t2 = await reread(r2);
+    ok(`5b: de restduur 'P2DT12H' van een dagtaak is na herlezen 3,5 dagen (kreeg ${t2?.remainingTime})`, t2?.remainingTime === 3.5);
+  });
+  await unit(async () => {
+    const r3 = await proof('5b', "RemainingTime 'P2DT12H' van een urentaak in uitvoering, de taak hernoemd: schrijft", slot55({ ...IN_PROGRESS, 4: "'PT40H'", 18: "'P2DT12H'" }), 'schrijft', rename55);
+    const t3 = await reread(r3);
+    ok(`5b: de restduur 'P2DT12H' van een urentaak is na herlezen 1680 minuten (kreeg ${t3?.remainingMinutes})`, t3?.remainingMinutes === 1680);
+  });
+  await unit(async () => {
+    const r4 = await proof('5b', "kalendertijd: ScheduleDuration 'P2DT12H', de taak hernoemd: schrijft", slot55({ 3: '.ELAPSEDTIME.', 4: "'P2DT12H'" }), 'schrijft', rename55);
+    const t4 = await reread(r4);
+    ok(`5b: 'P2DT12H' in kalendertijd is na herlezen 3600 minuten, als 'PT60H' (kreeg ${t4?.durationMinutes})`, t4?.durationMinutes === 3600);
+  });
   const T56 = "#56=IFCTASK('3rXhB$Ss9iyKAT8OUYn2nh',#6,'CPT soundings & soil investigation',$,$,'2.1',$,$,$,.F.,";
   ok('5b: de taak #56 staat in de showcase', showcase.includes(T56));
   const milestone = showcase.replace(T56, () => T56.replace('.F.,', '.T.,'));
-  const r5 = await proof('5b', "mijlpaal: ScheduleDuration 'P2DT0H', de taak hernoemd: schrijft", slot55({ 4: "'P2DT0H'" }, milestone), 'schrijft', rename55);
-  const t5 = await reread(r5);
-  const pt16 = cpt(await openForeign(slot55({ 4: "'PT16H'" }, milestone))).time.durationMinutes;
-  ok(`5b: een mijlpaal met 'P2DT0H' leest na herlezen als 'PT16H' (${t5?.durationMinutes} en ${pt16})`, t5?.durationMinutes === 960 && pt16 === 960);
+  await unit(async () => {
+    const r5 = await proof('5b', "mijlpaal: ScheduleDuration 'P2DT0H', de taak hernoemd: schrijft", slot55({ 4: "'P2DT0H'" }, milestone), 'schrijft', rename55);
+    const t5 = await reread(r5);
+    const pt16 = cpt(await openForeign(slot55({ 4: "'PT16H'" }, milestone))).time.durationMinutes;
+    ok(`5b: een mijlpaal met 'P2DT0H' leest na herlezen als 'PT16H' (${t5?.durationMinutes} en ${pt16})`, t5?.durationMinutes === 960 && pt16 === 960);
+  });
 }
 // De speling: alleen hele dagen, zonder tijddeel.
 for (const [k, name] of [[11, 'FreeFloat'], [12, 'TotalFloat']] as const) {
@@ -451,11 +474,11 @@ await proof('5b', "lag zonder DurationType (werktijd) IFCDURATION('P1DT2H'), de 
 await proof('5b', "ongetypte lag in werktijd 'P1DT2H', de taak hernoemd", lag631("'P1DT2H'"), 'duur-deels-gelezen', rename55, undefined, LAG_DAYS);
 await proof('5b', "ongetypte lag 'P1,5D' (de lezer leest 5 dagen), de taak hernoemd", lag631("'P1,5D'"), 'duur-deels-gelezen', rename55, undefined,
   /^duur-deels-gelezen: IFCLAGTIME #631: de lag in werktijd 'P1,5D' staat niet op de lijst van vormen die de lezer exact leest\.$/);
-{
+await unit(async () => {
   const r = await proof('5b', "lag in kalendertijd IFCDURATION('P1DT2H'), de taak hernoemd: schrijft", lag631("IFCDURATION('P1DT2H')", '.ELAPSEDTIME.'), 'schrijft', rename55, has("IFCDURATION('P1DT2H'),.ELAPSEDTIME."));
   const lags = r.out ? lagAt(await openForeign(r.out)) : [];
   ok(`5b: de lag 'P1DT2H' in kalendertijd is na herlezen 1560 minuten (${JSON.stringify(lags.map(q => q.lagMinutes))})`, lags.length === 1 && lags[0].lagMinutes === 1560);
-}
+});
 await proof('5b', "lag in werktijd IFCDURATION('PT26H'), de taak hernoemd: schrijft", lag631("IFCDURATION('PT26H')"), 'schrijft', rename55);
 await proof('5b', "ongetypte lag in werktijd 'PT10H', de taak hernoemd: schrijft", lag631("'PT10H'"), 'schrijft', rename55);
 
@@ -470,10 +493,12 @@ await proof('fixronde 6, BLOKKEERT 1', "oude lagvorm 'PT10H' (de lezer leest 2 w
 {
   // De lag #631 in het domein: de relatie tussen dezelfde twee taken (een lag van 7 dagen wijst haar aan).
   const key = (q: { predecessorId: string; successorId: string }) => `${q.predecessorId}>${q.successorId}`;
-  const marked = (await openForeign(lag631("IFCDURATION('P7D')"))).sequences.filter(q => q.lagDays === 7);
-  ok(`fixronde 6: de lag #631 is te vinden in het domein (${marked.length})`, marked.length === 1);
-  const lag = (await openForeign(oldLag("'P1,5D'"))).sequences.find(q => marked[0] && key(q) === key(marked[0]));
-  ok(`fixronde 6: de lezer leest de oude lagvorm 'P1,5D' als 1,5 dagen (kreeg ${lag?.lagDays})`, lag?.lagDays === 1.5 && lag.lagMinutes === undefined);
+  await unit(async () => {
+    const marked = (await openForeign(lag631("IFCDURATION('P7D')"))).sequences.filter(q => q.lagDays === 7);
+    ok(`fixronde 6: de lag #631 is te vinden in het domein (${marked.length})`, marked.length === 1);
+    const lag = (await openForeign(oldLag("'P1,5D'"))).sequences.find(q => marked[0] && key(q) === key(marked[0]));
+    ok(`fixronde 6: de lezer leest de oude lagvorm 'P1,5D' als 1,5 dagen (kreeg ${lag?.lagDays})`, lag?.lagDays === 1.5 && lag.lagMinutes === undefined);
+  });
   for (const v of ["'P2D'", "'P0Y0M2.5D'", "'P0Y0M-2D'", "'-P2D'"]) {
     await proof('fixronde 6, BLOKKEERT 1', `oude lagvorm ${v} (een vorm van OPS), de taak hernoemd: schrijft`, oldLag(v), 'schrijft', rename55);
   }
@@ -484,20 +509,20 @@ await proof('fixronde 6, BLOKKEERT 2', "ScheduleDuration 'PT-2H', de duur op 120
   const q = x.tasks.find(z => z.id === cpt(o).id)!; q.time.durationMinutes = 120; q.name = 'Hernoemd';
 }, undefined, NOT_LISTED);
 await proof('fixronde 6, BLOKKEERT 2', "lag IFCDURATION('PT-2H'), de taak hernoemd", lag631("IFCDURATION('PT-2H')"), 'duur-deels-gelezen', rename55, undefined, NOT_LISTED);
-{
+await unit(async () => {
   let reason: string | undefined;
   try { await openForeign(lag631("IFCDURATION('PT-2H')")); }
   catch (e) { if (e instanceof IfcParseError) reason = e.reason; else throw e; }
   ok('een lag met een intern minteken weigert al bij openen', reason === 'duration');
-}
-{
+});
+await unit(async () => {
   const r = await proof('fixronde 6, BLOKKEERT 2', "lag IFCDURATION('-PT2H') (het minteken vóór de P), de taak hernoemd: schrijft", lag631("IFCDURATION('-PT2H')"), 'schrijft', rename55, has(/IFCDURATION\('-PT2H(?:0M0S)?'\)/));
   const lags = r.out ? (await openForeign(r.out)).sequences.filter(q => q.lagMinutes === -120) : [];
   ok(`fixronde 6: de lag '-PT2H' is na herlezen -120 minuten (${lags.length})`, lags.length === 1);
-}
+});
 await proof('fixronde 6, BLOKKEERT 2', "lag IFCDURATION('-PT2H0M0S') (zo schrijft OPS een negatieve lag in uren), de taak hernoemd: schrijft", lag631("IFCDURATION('-PT2H0M0S')"), 'schrijft', rename55);
 await proof('fixronde 6, BLOKKEERT 3', "ScheduleDuration 'PT90S', de taak hernoemd", t55('PT90S'), 'duur-deels-gelezen', rename55, undefined, NOT_LISTED);
-{
+await unit(async () => {
   const r = await proof('fixronde 6, BLOKKEERT 3', "ScheduleDuration 'PT90S', de duur op 2 minuten gezet en de taak hernoemd", t55('PT90S'), 'duur-deels-gelezen', (x, o) => {
     const q = x.tasks.find(z => z.id === cpt(o).id)!; q.time.durationMinutes = 2; q.name = 'Hernoemd';
   });
@@ -506,7 +531,7 @@ await proof('fixronde 6, BLOKKEERT 3', "ScheduleDuration 'PT90S', de taak hernoe
   const other = r.details.filter(x => !NOT_LISTED.test(x));
   ok('PT90S: vormenlijst en exact het niet-gedragen duurslot weigeren, zonder andere melding', r.details.length === 2
     && other.length === 1 && other[0] === "niet-gedragen: IFCTASKTIME #55, argument 4 na de bewerking: 'PT90S' → 'PT0H2M0S'");
-}
+});
 await proof('fixronde 6, BLOKKEERT 3', "ScheduleDuration 'PT0.01H' (0,6 minuut), de taak hernoemd", t55('PT0.01H'), 'duur-deels-gelezen', rename55, undefined, NOT_LISTED);
 await proof('fixronde 6, BLOKKEERT 3', "lag IFCDURATION('PT90S'), de taak hernoemd", lag631("IFCDURATION('PT90S')"), 'duur-deels-gelezen', rename55, undefined, NOT_LISTED);
 await proof('fixronde 6, BLOKKEERT 3', "lag in kalendertijd IFCDURATION('PT1M30S'), de taak hernoemd", lag631("IFCDURATION('PT1M30S')", '.ELAPSEDTIME.'), 'duur-deels-gelezen', rename55, undefined, NOT_LISTED);
@@ -560,7 +585,7 @@ await proof('fixronde 6, zoektocht 2', "feestdag '2027-03-26'–'2027-03-27' (ka
 }
 
 // ── B3: een compact XER-archief, via dezelfde ingang als openen ──
-{
+await unit(async () => {
   const xer = readXER(read('tests/browser/fixtures/xer/zonder-bijzonderheden.xer'));
   const result = isMultiDocumentImport(xer) ? xer.results[0] : xer;
   ok('B3: de XER-planning heeft een bronarchief', result.xerSourceArchive !== undefined);
@@ -572,7 +597,7 @@ await proof('fixronde 6, zoektocht 2', "feestdag '2027-03-26'–'2027-03-27' (ka
   ok('B3: het bronarchief komt na de merge terug', sha !== undefined && plain.out !== undefined && (await openForeign(plain.out)).xerSourceArchive?.sha256 === sha);
   await proof('B3, plek 33', 'XER → IFC (compact) + wand, een taak hernoemd', bytes, 'schrijft', (x) => { x.tasks.find(t => t.childIds.length === 0)!.name = 'Hernoemd'; },
     has("'Hernoemd'"));
-}
+});
 
 // ── B4: getallen en duren exact ──
 // Een getal dat de lezer afrondt, is een ander getal: de toets ziet het verschil, en (b) zet de bronwaarde terug (de
@@ -822,9 +847,11 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
         const w = x.calendar.workingExceptions![at(x, '2027-06-12')];
         w.startDate = '2027-06-05'; w.endDate = '2027-06-05';
       };
-      const moved = await proof('zoektocht 2', 'werkende uitzondering: de eerste gewist en de tweede op haar datum', interval, 'niet-eenduidig', wipeMove);
-      ok(`${moved.label}: het patroon met de bronwaarde paart niet eenduidig (${moved.details.slice(0, 2).join(' | ')})`,
-        moved.details.some(x => /^niet-eenduidig: IFCRECURRENCEPATTERN #\d+/.test(x)));
+      await unit(async () => {
+        const moved = await proof('zoektocht 2', 'werkende uitzondering: de eerste gewist en de tweede op haar datum', interval, 'niet-eenduidig', wipeMove);
+        ok(`${moved.label}: het patroon met de bronwaarde paart niet eenduidig (${moved.details.slice(0, 2).join(' | ')})`,
+          moved.details.some(x => /^niet-eenduidig: IFCRECURRENCEPATTERN #\d+/.test(x)));
+      });
       // Zonder bronwaarde schrijven dezelfde bewerkingen. `WorkingExceptionIds` (de STEP-ids van de uitzonderingen) krijgt
       // dan de waarde van de writer: de merge nummert die stukken opnieuw (`ID_LIST_PROPS`). Tot fixronde 4 weigerde het
       // wissen van een werkende uitzondering daarop, en na plek 6 ook een ander blok werktijd.
@@ -886,10 +913,12 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
   await proof('plek 5', 'een resource met Identification, zonder bewerking', bytes, 'schrijft', undefined, has("'BEWAAR-R'"));
   // Een regel met een ander type paart niet (het paren eist hetzelfde type): O1 meldt het stuk als ontbrekend, en geen veld
   // verklaart dat (tot fixronde 4 verklaarde de vrijstelling per object het; alleen `entiteittype` weigerde).
-  const r = await proof('plek 5', 'de planner maakt van de arbeidsresource materieel (ander entiteittype)', bytes, 'niet-gedragen', (x, o) => {
-    x.resources.find(q => q.id === resBy(o, 110).id)!.type = 'EQUIPMENT';
+  await unit(async () => {
+    const r = await proof('plek 5', 'de planner maakt van de arbeidsresource materieel (ander entiteittype)', bytes, 'niet-gedragen', (x, o) => {
+      x.resources.find(q => q.id === resBy(o, 110).id)!.type = 'EQUIPMENT';
+    });
+    ok(`plek 5: O1 meldt de resource als ontbrekend (${r.details.slice(0, 2).join(' | ')})`, r.details.some(x => /^niet-gedragen: IFCLABORRESOURCE #110\b.*ontbreekt in de uitvoer na de bewerking/.test(x)));
   });
-  ok(`plek 5: O1 meldt de resource als ontbrekend (${r.details.slice(0, 2).join(' | ')})`, r.details.some(x => /^niet-gedragen: IFCLABORRESOURCE #110\b.*ontbreekt in de uitvoer na de bewerking/.test(x)));
 }
 
 // ── Plek 19: een tekst met een ongeldige STEP-reeks ──
@@ -926,9 +955,11 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
     return res;
   };
   // Een `$` in ScheduleStart weigert al op dezelfde dag (de bronwaarde `$` geeft na herlezen een andere planning).
-  const day1 = await proof('tijd', 'ScheduleStart $, openen en opslaan op dezelfde dag', noStart, 'niet-gedragen', rename63);
-  const day2 = await nextDay('tijd · ScheduleStart $, openen op dag 1 en opslaan op dag 2', noStart);
-  ok(`tijd: ScheduleStart $ op dag 2 zoals op dag 1 (${day1.outcome}, ${day2.outcome}: ${day2.details.slice(0, 1).join('')})`, day2.outcome === day1.outcome);
+  await unit(async () => {
+    const day1 = await proof('tijd', 'ScheduleStart $, openen en opslaan op dezelfde dag', noStart, 'niet-gedragen', rename63);
+    const day2 = await nextDay('tijd · ScheduleStart $, openen op dag 1 en opslaan op dag 2', noStart);
+    ok(`tijd: ScheduleStart $ op dag 2 zoals op dag 1 (${day1.outcome}, ${day2.outcome}: ${day2.details.slice(0, 1).join('')})`, day2.outcome === day1.outcome);
+  });
   // Zonder CreatedAt en ModifiedAt in `OPS_ProjectSettings` neemt de lezer het moment van lezen (`ifcReader.ts`). De
   // uitvoer krijgt het moment van openen, op dag 1 en op dag 2.
   const created = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('CreatedAt',.*$/m.exec(eigen);
@@ -941,10 +972,12 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
     let noDates = eigen.replace(settingsLine[0], settingsLine[0].replace(`(${settingsLine[1]})`, `(${members})`));
     for (const id of ids) noDates = noDates.replace(new RegExp(`^#${id}=.*\n`, 'm'), '');
     const bytes = latin1(noDates);
-    const a = await proof('tijd', 'zonder CreatedAt en ModifiedAt, op dezelfde dag', bytes, 'schrijft', rename63);
-    const b = await nextDay('tijd · zonder CreatedAt en ModifiedAt, openen op dag 1 en opslaan op dag 2', bytes);
-    const dates = (r: Result) => (r.out ? linesOfType(r.out, 'IFCPROPERTYSINGLEVALUE').filter(l => /'(CreatedAt|ModifiedAt)'/.test(l)).map(l => l.replace(/^#\d+=/, '')).join(' ') : r.details.slice(0, 1).join(''));
-    ok(`tijd: zonder CreatedAt op dag 2 zoals op dag 1 (${dates(a)} | ${dates(b)})`, b.outcome === a.outcome && dates(a) === dates(b));
+    await unit(async () => {
+      const a = await proof('tijd', 'zonder CreatedAt en ModifiedAt, op dezelfde dag', bytes, 'schrijft', rename63);
+      const b = await nextDay('tijd · zonder CreatedAt en ModifiedAt, openen op dag 1 en opslaan op dag 2', bytes);
+      const dates = (r: Result) => (r.out ? linesOfType(r.out, 'IFCPROPERTYSINGLEVALUE').filter(l => /'(CreatedAt|ModifiedAt)'/.test(l)).map(l => l.replace(/^#\d+=/, '')).join(' ') : r.details.slice(0, 1).join(''));
+      ok(`tijd: zonder CreatedAt op dag 2 zoals op dag 1 (${dates(a)} | ${dates(b)})`, b.outcome === a.outcome && dates(a) === dates(b));
+    });
   }
 }
 
@@ -963,14 +996,16 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
   await proof('plek 6', "'ON HOLD', de taak hernoemd (de bronwaarde blijft)", onHold, 'schrijft', (x, o) => { t63(x, o).name = 'Hernoemd'; }, has("'ON HOLD'"));
   await proof('plek 6', "'ON HOLD', het geplande begin een dag later (geen veld van de Status: de bronwaarde blijft)", onHold, 'schrijft',
     (x, o) => { t63(x, o).time.scheduleStart = '2027-05-07'; }, has("'ON HOLD'"));
-  const done = await proof('plek 6', "Trias: 'ON HOLD' en dan voltooid zetten geeft de Status van de writer", onHold, 'schrijft', complete, has("'ON HOLD'", false));
-  if (done.out) {
-    const o = await openForeign(onHold);
-    const d = cloneDomain(o);
-    await complete(d, o);
-    const writer = statusOf(writeIFC(d));
-    ok(`plek 6: de Status na voltooien is die van de writer (${statusOf(text(done.out))} = ${writer})`, writer !== undefined && statusOf(text(done.out)) === writer);
-  }
+  await unit(async () => {
+    const done = await proof('plek 6', "Trias: 'ON HOLD' en dan voltooid zetten geeft de Status van de writer", onHold, 'schrijft', complete, has("'ON HOLD'", false));
+    if (done.out) {
+      const o = await openForeign(onHold);
+      const d = cloneDomain(o);
+      await complete(d, o);
+      const writer = statusOf(writeIFC(d));
+      ok(`plek 6: de Status na voltooien is die van de writer (${statusOf(text(done.out))} = ${writer})`, writer !== undefined && statusOf(text(done.out)) === writer);
+    }
+  });
 }
 
 // ── Fixronde 5, plek 34 (besluit van Trias): een nieuwe pset mag alleen als het een van onze registerpsets is ──
@@ -1043,12 +1078,14 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
   await proof('verstopt stuk', 'gewoon commentaar vóór een eigen taak', latin1(before47(eigen, '/* gewoon commentaar */\n')), 'schrijft');
   const escaped = eigen.replace("'Start of refurbishment',$,", "'Start of refurbishment','a\\S\\'',");
   ok("1050: de bron heeft \\S\\' in de omschrijving van #47", escaped !== eigen);
-  const escapedBytes = latin1(escaped);
-  const opened = await openForeign(escapedBytes);
-  ok('1050: de omschrijving decodeert tot a§ en het model blijft vreemd',
-    taskBy(opened, 47).description === 'a§' && opened.ifcSource?.foreign === true);
-  const unchanged = await proof('1050', 'gecodeerde omschrijving en model ongewijzigd opslaan', escapedBytes, 'schrijft');
-  ok('1050: ongewijzigd opslaan houdt alle bronbytes', unchanged.out !== undefined && sameBytes(unchanged.out, escapedBytes));
+  await unit(async () => {
+    const escapedBytes = latin1(escaped);
+    const opened = await openForeign(escapedBytes);
+    ok('1050: de omschrijving decodeert tot a§ en het model blijft vreemd',
+      taskBy(opened, 47).description === 'a§' && opened.ifcSource?.foreign === true);
+    const unchanged = await proof('1050', 'gecodeerde omschrijving en model ongewijzigd opslaan', escapedBytes, 'schrijft');
+    ok('1050: ongewijzigd opslaan houdt alle bronbytes', unchanged.out !== undefined && sameBytes(unchanged.out, escapedBytes));
+  });
 }
 
 // ── Combinaties: een bewerking met een wijziging van het project, en twee bewerkingen samen ──
@@ -1081,12 +1118,16 @@ for (const [name, bytes] of files) {
     ...plannerEdits(opened, 2).filter(e => e.kind === 'taak-wissen' || e.kind === 'andere-ouder').slice(0, 2),
   ].map(e => ({ label: e.label, apply: e.apply, realDuration: e.kind === 'duur' }));
   const projects = projectEdits(opened);
-  const alone = new Map<string, Result>();
-  for (const e of [...taskEdits, ...projects]) alone.set(e.label, await merge(`${name} · ${e.label}`, bytes, e.apply));
+  const editOf = new Map([...taskEdits, ...projects].map(e => [e.label, e]));
+  const alone = new Map<string, Promise<Result>>();
+  const aloneOf = (label: string) => {
+    if (!alone.has(label)) alone.set(label, merge(`${name} · ${label}`, bytes, editOf.get(label)!.apply));
+    return alone.get(label)!;
+  };
   const pairs: [Edit, Edit][] = [];
   for (const e of taskEdits) for (const p of projects) pairs.push([e, p]);
   for (let a = 0; a < taskEdits.length; a++) for (let b = a + 1; b < taskEdits.length; b++) pairs.push([taskEdits[a], taskEdits[b]]);
-  for (const [e, f] of pairs) {
+  for (const [e, f] of pairs) await unit(async () => {
     const r = await merge(`${name} · ${e.label} + ${f.label}`, bytes, async (x) => {
       const first = await e.apply(x), afterFirst = first ?? x;
       const second = await f.apply(afterFirst);
@@ -1094,7 +1135,7 @@ for (const [name, bytes] of files) {
     });
     combos++;
     if (r.outcome === 'schrijft') combosWritten++;
-    const parts = [alone.get(e.label)!, alone.get(f.label)!];
+    const parts = [await aloneOf(e.label), await aloneOf(f.label)];
     ok(`combinatie ${r.label}: geen fout (${r.details.slice(0, 2).join(' | ')})`, r.outcome !== 'fout');
     if (r.outcome === 'schrijft' && !parts.every(p => p.outcome === 'schrijft') && (e.realDuration || f.realDuration)) {
       const same = canon(await openForeign(r.out!), reseed) === canon(r.shown!, reseed);
@@ -1104,8 +1145,11 @@ for (const [name, bytes] of files) {
       ok(`combinatie ${r.label}: schrijft alleen als elk deel apart schrijft (delen: ${parts.map(p => p.outcome).join(', ')})`,
         r.outcome !== 'schrijft' || parts.every(p => p.outcome === 'schrijft'));
     }
-  }
-  for (const [label, r] of alone) ok(`${name} · ${label}: geen fout (${r.details.slice(0, 2).join(' | ')})`, r.outcome !== 'fout');
+  });
+  for (const label of editOf.keys()) await unit(async () => {
+    const r = await aloneOf(label);
+    ok(`${name} · ${label}: geen fout (${r.details.slice(0, 2).join(' | ')})`, r.outcome !== 'fout');
+  });
 }
 
 // ── De tabel: per proef de uitkomst (voor de PR-body) ──

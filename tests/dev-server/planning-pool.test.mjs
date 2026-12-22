@@ -11,14 +11,14 @@ import {
   durationsFromManifests,
   expectedLines,
   expectedRuns,
-  itemsOfShard,
   longestFirst,
   parseExpected,
   parsePlan,
   parseShard,
   planProblems,
   runsAlone,
-  shardWeights,
+  runSeconds,
+  runsOfShard,
 } from '../../scripts/planning-pool.mjs';
 
 const run = promisify(execFile);
@@ -245,21 +245,27 @@ test('een check die niet bundelt is rood en houdt de andere checks niet tegen', 
   }
 });
 
-test('itemsOfShard verdeelt elke check over precies één deel, onafhankelijk van de planvolgorde', () => {
-  const items = Array.from({ length: 50 }, (_, i) => ({ id: `check-${String(i).padStart(2, '0')}.ts` }));
-  const parts = [1, 2, 3].map(k => itemsOfShard(items, k, 3).map(item => item.id));
-  assert.equal(new Set(parts.flat()).size, 50);
-  assert.equal(parts.flat().length, 50);
-  assert.deepEqual(itemsOfShard([...items].reverse(), 2, 3).map(item => item.id), parts[1]);
+test('runsOfShard verdeelt elke run over precies één deel, onafhankelijk van de planvolgorde', () => {
+  const items = Array.from({ length: 50 }, (_, i) => ({ id: `check-${String(i).padStart(2, '0')}.ts`, matrix: i % 5 === 0, env: [] }));
+  const plan = { zones: ['UTC', 'Pacific/Auckland'], items };
+  const key = (run) => `${run.item.id} ${run.zone}`;
+  const parts = [1, 2, 3].map(k => runsOfShard(plan, k, 3, {}, 4).map(key));
+  assert.equal(new Set(parts.flat()).size, 70);
+  assert.equal(parts.flat().length, 70);
+  assert.deepEqual(runsOfShard({ ...plan, items: [...items].reverse() }, 2, 3, {}, 4).map(key).sort(), [...parts[1]].sort());
 });
 
-test('itemsOfShard zet zware checks in verschillende delen, en een check zonder meting draait ook', () => {
-  const items = ['check-a.ts', 'check-b.ts', 'check-c.ts', 'check-d.ts', 'check-nieuw.ts'].map(id => ({ id }));
-  const durations = { 'check-a.ts': 300, 'check-b.ts': 300, 'check-c.ts': 1, 'check-d.ts': 1 };
-  const parts = [1, 2].map(k => itemsOfShard(items, k, 2, durations).map(item => item.id));
-  assert.equal(parts.flat().length, 5);
-  assert.equal(new Set(parts.flat()).size, 5);
-  assert.notEqual(parts[0].includes('check-a.ts'), parts[0].includes('check-b.ts'));
+test('runsOfShard zet zware runs in verschillende delen, ook de zones van één check, en een run zonder meting draait ook', () => {
+  const items = [
+    { id: 'check-a.ts', matrix: true, env: [] },
+    { id: 'check-c.ts', matrix: false, env: [] },
+    { id: 'check-nieuw.ts', matrix: false, env: [] },
+  ];
+  const plan = { zones: ['UTC'], items };
+  const durations = { 'check-a.ts': 600, 'check-c.ts': 1 };
+  const parts = [1, 2].map(k => runsOfShard(plan, k, 2, durations, 4).map(run => `${run.item.id} ${run.zone}`));
+  assert.equal(parts.flat().length, 4);
+  assert.notEqual(parts[0].includes('check-a.ts -'), parts[0].includes('check-a.ts UTC'));
 });
 
 test('durationsFromManifests telt alle runs van een check op, in hele seconden', () => {
@@ -267,13 +273,16 @@ test('durationsFromManifests telt alle runs van een check op, in hele seconden',
   assert.deepEqual(durations, { 'check-a.ts': 1, 'check-b.ts': 3 });
 });
 
-test('longestFirst zet de zwaarste runs vooraan; shardWeights telt een alleen-check vier keer', () => {
-  const run = (id, matrix, zone = '-') => ({ item: { id, matrix }, zone });
+test('longestFirst zet de zwaarste runs vooraan; runSeconds telt een alleen-check zo vaak als er processen zijn', () => {
+  const run = (id, matrix, zone = '-') => ({ item: { id, matrix, env: [] }, zone });
   const runs = [run('licht.ts', true), run('zwaar.ts', true), run('los.ts', false), run('zwaar.ts', true, 'UTC')];
   const order = longestFirst(runs, { 'licht.ts': 6, 'zwaar.ts': 60, 'los.ts': 5 }, 5).map(r => `${r.item.id}${r.zone}`);
   assert.deepEqual(order, ['zwaar.ts-', 'zwaar.tsUTC', 'los.ts-', 'licht.ts-']);
-  const weights = shardWeights([{ id: 'perf.ts', env: ['OPS_RELAX_PERF=0'] }, { id: 'gewoon.ts', env: [] }], { 'perf.ts': 30, 'gewoon.ts': 30 });
-  assert.deepEqual(weights, { 'perf.ts': 120, 'gewoon.ts': 30 });
+  const durations = { 'perf.ts': 30, 'gewoon.ts': 30 };
+  const perf = { item: { id: 'perf.ts', matrix: false, env: ['OPS_RELAX_PERF=0'] }, zone: '-' };
+  assert.equal(runSeconds(perf, durations, 5, 4), 120);
+  assert.equal(runSeconds(perf, durations, 5, 2), 60);
+  assert.equal(runSeconds({ item: { id: 'gewoon.ts', matrix: false, env: [] }, zone: '-' }, durations, 5, 2), 30);
 });
 
 test('parseShard weigert onzin, planProblems ziet twee checks op één uitvoerpad', () => {
@@ -303,7 +312,8 @@ test('de vastgelegde lijst staat er, en noemt geen check die niet bestaat', () =
   assert.ok(existsSync(path));
   const expected = parseExpected(readFileSync(path, 'utf8'));
   for (const id of expected.kinds.keys()) {
-    if (id.startsWith('check-')) assert.ok(existsSync(join(root, 'tests', 'planning', id)), `${id} staat in de lijst maar niet op schijf`);
+    const file = id.split('#')[0];
+    if (file.startsWith('check-')) assert.ok(existsSync(join(root, 'tests', 'planning', file)), `${id} staat in de lijst maar niet op schijf`);
   }
   assert.equal(expected.zones.length, 4);
 });

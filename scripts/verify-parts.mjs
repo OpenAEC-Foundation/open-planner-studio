@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -8,30 +9,42 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC = 'static';
 
 const ASSIGN = {
+  'typecheck:app': 'types',
+  'typecheck:tests': 'types',
   'test:planning': 'planning',
   'test:browser': 'browser',
   'test:library': 'suites',
-  'test:mcp': 'suites',
+  'test:mcp': 'mcp',
   'test:dev-server': 'suites',
 };
+
+function npmStep(part) {
+  if (part === 'npm test') return 'test';
+  return part.match(/^npm run ([\w:.-]+)$/)?.[1] ?? null;
+}
 
 function chainSteps(scripts, name) {
   const cmd = scripts[name];
   if (typeof cmd !== 'string') throw new Error(`package.json mist het script "${name}"`);
   return cmd.split('&&').map((raw) => {
     const part = raw.trim();
-    if (part === 'npm test') return 'test';
-    const m = part.match(/^npm run ([\w:.-]+)$/);
-    if (!m) {
+    const step = npmStep(part);
+    if (!step) {
       throw new Error(`"${name}" bevat een stap die dit script niet kan indelen: "${part}" — `
         + 'alleen `npm run <script>` en `npm test` worden ondersteund');
     }
-    return m[1];
+    return step;
   });
 }
 
+const isChain = (cmd) => typeof cmd === 'string' && cmd.split('&&').every(part => npmStep(part.trim()));
+
+function leafSteps(scripts, name) {
+  return isChain(scripts[name]) ? chainSteps(scripts, name).flatMap(step => leafSteps(scripts, step)) : [name];
+}
+
 export function verifySteps(scripts) {
-  return chainSteps(scripts, 'verify').flatMap(step => (step === 'test' ? chainSteps(scripts, 'test') : [step]));
+  return chainSteps(scripts, 'verify').flatMap(step => leafSteps(scripts, step));
 }
 
 export function partition(scripts) {
@@ -147,21 +160,69 @@ function main(argv) {
     return 2;
   }
   const steps = parts[part];
-  for (const [i, step] of steps.entries()) {
-    const args = ['run', step, ...(i === steps.length - 1 && extra.length ? ['--', ...extra] : [])];
-    console.log(`\n── verify-parts [${part}] npm ${args.join(' ')} ──`);
-    const res = spawnSync('npm', args, { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
-    if (res.status !== 0) return res.status ?? 1;
-  }
-  return 0;
+  const runs = steps.map((step, i) => ({ args: ['run', step, ...(i === steps.length - 1 && extra.length ? ['--', ...extra] : [])] }));
+  return runSteps(part, runs);
+}
+
+function runStep(run, live) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    const child = spawn('npm', run.args, { cwd: ROOT, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+    child.stdout?.on('data', chunk => chunks.push(chunk));
+    child.stderr?.on('data', chunk => chunks.push(chunk));
+    child.on('error', (err) => { chunks.push(Buffer.from(`XX  ${err.message}\n`)); });
+    child.on('close', (code) => {
+      run.output = Buffer.concat(chunks).toString('utf8');
+      run.code = code ?? 1;
+      resolve();
+    });
+  });
+}
+
+async function runSteps(part, runs) {
+  const started = Date.now();
+  const seconds = (from) => `${Math.round((Date.now() - from) / 1000)} s`;
+  const live = runs.length === 1;
+  const printed = [];
+  const flush = () => {
+    while (printed.length < runs.length && runs[printed.length].code !== undefined) {
+      const run = runs[printed.length];
+      if (!live) {
+        console.log(`\n── verify-parts [${part}] npm ${run.args.join(' ')} (${run.seconds}) ──`);
+        process.stdout.write(run.output);
+      }
+      if (run.code !== 0) console.log(`XX  npm ${run.args.join(' ')}: exit ${run.code}`);
+      printed.push(run);
+    }
+  };
+  const active = new Set();
+  const heartbeat = live ? undefined : setInterval(() => {
+    console.log(`    nog bezig na ${seconds(started)}: ${[...active].map(run => run.args[1]).join(', ')}`);
+  }, 60_000);
+  let next = 0;
+  const worker = async () => {
+    while (next < runs.length) {
+      const run = runs[next++];
+      const t0 = Date.now();
+      active.add(run);
+      if (live) console.log(`── verify-parts [${part}] npm ${run.args.join(' ')} ──`);
+      await runStep(run, live);
+      active.delete(run);
+      run.seconds = seconds(t0);
+      flush();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(availableParallelism(), runs.length) }, worker));
+  clearInterval(heartbeat);
+  const red = runs.filter(run => run.code !== 0);
+  console.log(`${red.length === 0 ? 'OK ' : 'XX '} verify-parts [${part}]: ${runs.length - red.length} van ${runs.length} stappen groen in ${seconds(started)}`);
+  return red.length === 0 ? 0 : 1;
 }
 
 const isCli = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isCli) {
-  try {
-    process.exit(main(process.argv.slice(2)));
-  } catch (err) {
+  Promise.resolve().then(() => main(process.argv.slice(2))).then((code) => { process.exitCode = code; }, (err) => {
     console.log(`XX  verify-parts: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
-  }
+    process.exitCode = 1;
+  });
 }

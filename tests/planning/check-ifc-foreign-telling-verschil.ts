@@ -25,7 +25,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
 };
 const enc = new TextEncoder(), dec = new TextDecoder();
 /** Byte ↔ teken één op één, voor ongeldige UTF-8 in een proef. */
-const latin1 = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+const latin1 = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 const concat = (parts: readonly Uint8Array[]) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
