@@ -21,8 +21,13 @@ function okData(res: CommandResult): any {
   return (res as CommandOk).data as any;
 }
 
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  return (res as CommandOk).itemRejections ?? [];
+function accepted(res: CommandResult): void {
+  assert(res.ok, `verwachtte ok, kreeg: ${JSON.stringify(res)}`);
+}
+
+function refusal(res: CommandResult): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  return res.ok ? '' : res.error;
 }
 
 const calById = (id: string): WorkCalendar => {
@@ -47,7 +52,7 @@ async function hourProjectCalendar(workTime: WorkTimeBands, hoursPerDay?: number
   const res = await call('calendar.update', {
     calendars: [{ id: projId, workTime, ...(hoursPerDay !== undefined ? { hoursPerDay } : {}) }],
   });
-  assertEq(rejections(res), [], 'testvoorwaarde: de uurkalender is aangenomen');
+  accepted(res);
   S().addTask({ name: 'Werk' });
   return projId;
 }
@@ -75,7 +80,7 @@ test('alleen workDays [1..5] op een uurkalender ma–wo ⇒ do/vr krijgen blokke
   const venster = workDaysSetPatch(voor, [1, 2, 3, 4, 5]);
 
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 2, 3, 4, 5], 'de werkdagen zijn ma–vr');
   assertEq(cal.workTime!.byWeekday[4], STANDAARD, 'donderdag krijgt de blokken van de eerste werkdag');
@@ -92,7 +97,7 @@ test('reviewvariant: blok 07–17 met opgegeven hpd 8 ⇒ zelfde uitkomst als he
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], [{ start: 420, end: 1020 }]), 8);
   const venster = workDaysSetPatch(calById(projId), [1, 2, 3, 4, 5]);
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq({ workDays: cal.workDays, workTime: cal.workTime, hoursPerDay: cal.hoursPerDay }, venster,
     'werkdagen, blokken en uren volgen de regel van het venster');
@@ -106,7 +111,7 @@ test('een eigen hoursPerDay in hetzelfde item blijft leidend', async () => {
   const res = await call('calendar.update', {
     calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5], hoursPerDay: 7.5 }],
   });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq(cal.hoursPerDay, 7.5, 'de opgegeven uren per dag staan');
   assertEq(cal.workTime!.byWeekday[5], STANDAARD, 'de blokken volgen wel de regel van het venster');
@@ -120,7 +125,7 @@ test('alleen workDays [1..4] op een uurkalender ma–vr ⇒ vrijdag verliest zij
   const venster = workDaysSetPatch(calById(projId), [1, 2, 3, 4]);
 
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 2, 3, 4], 'de werkdagen zijn ma–do');
   assertEq(cal.workTime!.byWeekday[5], [], 'vrijdag heeft geen blokken meer');
@@ -134,7 +139,7 @@ test('alleen workDays [1..4] op een uurkalender ma–vr ⇒ vrijdag verliest zij
 test('dag eraf én dag erbij in één item: zaterdag kopieert de eerste werkdag, vrijdag vervalt', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3, 4, 5], STANDAARD));
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 6] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq(cal.workTime!.byWeekday[5], [], 'vrijdag zonder blokken');
   assertEq(cal.workTime!.byWeekday[6], STANDAARD, 'zaterdag met de blokken van maandag');
@@ -145,7 +150,7 @@ test('een al tegenstrijdige kalender (werkdag zonder blokken) wordt hersteld doo
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], STANDAARD));
   S().updateCalendar(projId, { workDays: [1, 2, 3, 4, 5] });
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq(cal.workTime!.byWeekday[4], STANDAARD, 'donderdag krijgt alsnog blokken');
   assertConsistent(cal, 'herstel');
@@ -155,7 +160,7 @@ test('een al tegenstrijdige kalender (werkdag zonder blokken) wordt hersteld doo
 test('ongesorteerde workDays met een dubbele dag ⇒ de store bewaart de genormaliseerde lijst', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], STANDAARD));
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [5, 3, 1, 1] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 3, 5], 'letterlijk [1,3,5]: gesorteerd en zonder dubbele dag');
   assertConsistent(cal, 'genormaliseerd');
@@ -170,7 +175,7 @@ test('uurkalender zonder enig blok ⇒ de werkdagen krijgen de eigen enkelvoudig
     simpleBreakStartMinute: undefined, simpleBreakDurationMinutes: undefined,
   });
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   const verwacht: Block[] = [{ start: 360, end: 720 }, { start: 780, end: 900 }];
   for (let d = 1; d <= 5; d++) assertEq(cal.workTime!.byWeekday[d as 1], verwacht, `dag ${d} krijgt 06–12 + 13–15`);
@@ -185,7 +190,7 @@ test('dagkalender: alleen workDays verandert alleen de werkdagen', async () => {
   const voor = calById(projId);
   assert(voor.workTime === undefined, 'testvoorwaarde: dagkalender');
   const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 2, 3, 4], 'de werkdagen zijn ma–do');
   assertEq(cal.workTime, undefined, 'er komen geen blokken bij');
@@ -198,7 +203,7 @@ test('workTime én gelijke workDays in één item (letterlijke lezing): de NIEUW
   const res = await call('calendar.update', {
     calendars: [{ id: projId, workTime: bandsOn([1, 2, 3, 4, 5], nieuw), workDays: [1, 2, 3, 4, 5] }],
   });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res);
   const cal = calById(projId);
   for (let d = 1; d <= 5; d++) assertEq(cal.workTime!.byWeekday[d as 1], nieuw, `dag ${d} krijgt 06–14`);
   assertEq(cal.hoursPerDay, 8, 'de uren per dag volgen de nieuwe blokken');
@@ -211,9 +216,8 @@ test('workTime én tegenstrijdige workDays in één item: de bestaande weigering
   const res = await call('calendar.update', {
     calendars: [{ id: projId, workTime: bandsOn([1, 2, 3], STANDAARD), workDays: [1, 2, 3, 4, 5] }],
   });
-  const rej = rejections(res);
-  assertEq(rej.length, 1, 'één zachte weigering');
-  assert(/contradicts `workTime`/.test(rej[0].reason), `de reden noemt de tegenspraak: ${rej[0].reason}`);
+  const error = refusal(res);
+  assert(error.includes(projId) && /contradicts `workTime`/.test(error), `de reden noemt de kalender en de tegenspraak: ${error}`);
   assertEq(JSON.stringify(calById(projId)), voor, 'de kalender blijft ongewijzigd');
 });
 

@@ -22,7 +22,13 @@ async function rpc(name: string, args: unknown): Promise<any> {
 }
 
 const timeOf = (id: string): TaskTime => S().tasks.find((t) => t.id === id)!.time;
-const reasons = (res: any): string[] => (res.itemRejections ?? []).map((r: { reason: string }) => r.reason);
+function refusal(res: any): string {
+  assert(res.ok === false && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  return res.error;
+}
+function accepted(res: any): void {
+  assert(res.ok === true, `verwachtte ok, kreeg: ${JSON.stringify(res)}`);
+}
 
 function setup(statusDate: string | undefined): { V: string; L: string; M: string } {
   S().newProject();
@@ -40,8 +46,8 @@ test('zonder statusdatum: geweigerd, de reden zegt wat de AI moet doen, er veran
   const { V } = setup(undefined);
   const before = JSON.stringify(timeOf(V));
   const res = await rpc('task.update', { updates: [{ id: V, progress: { completion: 40 } }] });
-  const [reason] = reasons(res);
-  assert(!!reason && /project.update/.test(reason) && /statusDate/.test(reason) && /repeat/.test(reason),
+  const reason = refusal(res);
+  assert(reason.includes(V) && /project.update/.test(reason) && /statusDate/.test(reason) && /repeat/.test(reason),
     `de reden noemt de route (project.update → statusDate) en dat de update herhaald moet worden: ${reason}`);
   assertEq(JSON.stringify(timeOf(V)), before, 'taak ongewijzigd');
   assertEq(S().project.statusDate ?? null, null, 'geen statusdatum gezet — niets automatisch');
@@ -52,8 +58,8 @@ test('later geplande taak zonder actualStart: geweigerd met de vraag om de werke
   assert(timeOf(L).earlyStart! > '2026-06-10', `voorwaarde: geplande start ${timeOf(L).earlyStart} ligt na de statusdatum`);
   const before = JSON.stringify(timeOf(L));
   const res = await rpc('task.update', { updates: [{ id: L, progress: { completion: 40 } }] });
-  const [reason] = reasons(res);
-  assert(!!reason && /progress\.actualStart/.test(reason) && /at the latest 2026-06-10/.test(reason),
+  const reason = refusal(res);
+  assert(reason.includes(L) && /progress\.actualStart/.test(reason) && /at the latest 2026-06-10/.test(reason),
     `de reden vraagt om progress.actualStart, uiterlijk de statusdatum: ${reason}`);
   assertEq(JSON.stringify(timeOf(L)), before, 'taak ongewijzigd');
 });
@@ -61,22 +67,22 @@ test('later geplande taak zonder actualStart: geweigerd met de vraag om de werke
 test('later geplande taak mét actualStart: toegepast, zoals opgegeven', async () => {
   const { L } = setup('2026-06-10');
   const res = await rpc('task.update', { updates: [{ id: L, progress: { completion: 40, actualStart: '2026-06-08' } }] });
-  assertEq(reasons(res), [], 'geen weigering');
+  accepted(res);
   assertEq({ as: timeOf(L).actualStart, c: timeOf(L).completion }, { as: '2026-06-08T07:00', c: 0.4 }, 'start en voortgang');
 });
 
 test('later geplande taak: alleen actualFinish zonder actualStart is ook geweigerd', async () => {
   const { L } = setup('2026-06-10');
   const res = await rpc('task.update', { updates: [{ id: L, progress: { actualFinish: '2026-06-09' } }] });
-  const [reason] = reasons(res);
-  assert(!!reason && /progress\.actualStart/.test(reason) && /at the latest 2026-06-09/.test(reason),
+  const reason = refusal(res);
+  assert(reason.includes(L) && /progress\.actualStart/.test(reason) && /at the latest 2026-06-09/.test(reason),
     `de reden vraagt om een start, uiterlijk het opgegeven einde: ${reason}`);
 });
 
 test('later geplande mijlpaal met een werkelijke datum: gewoon toegepast (start = einde)', async () => {
   const { M } = setup('2026-06-10');
   const res = await rpc('task.update', { updates: [{ id: M, progress: { actualFinish: '2026-06-09' } }] });
-  assertEq(reasons(res), [], 'geen weigering');
+  accepted(res);
   assertEq(timeOf(M).earlyStart?.slice(11), '16:00', 'geplande tijd');
   assertEq({ as: timeOf(M).actualStart, af: timeOf(M).actualFinish }, { as: '2026-06-09T16:00', af: '2026-06-09T16:00' }, 'mijlpaal afgemeld');
 });
@@ -91,7 +97,7 @@ for (const completionValues of [[100], [50, 100]]) {
     S().runCPM();
     assert(timeOf(V).earlyStart > originalStart, 'voorwaarde: de statusdatum schoof open werk op');
     const res = await rpc('task.update', { updates: completionValues.map(completion => ({ id: V, progress: { completion } })) });
-    assertEq(reasons(res), [], 'geen weigering');
+    accepted(res);
     assertEq(timeOf(V).actualStart, originalStart, 'afgeleide start = geplande start vóór verschuiven');
     assertEq(timeOf(V).actualFinish, originalFinish, 'afgeleid einde = geplande einde vóór verschuiven');
     const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).tasks.find(task => task.name === 'Vroeg');
@@ -103,7 +109,6 @@ for (const scenario of [
   { label: 'startdatum', progress: { actualStart: '2026-11-04' }, dates: ['2026-11-04', '2026-11-05'] },
   { label: 'startdatum en 100%', progress: { actualStart: '2026-11-04', completion: 100 }, dates: ['2026-11-04', '2026-11-05'] },
   { label: 'twee geldige datums', progress: { actualStart: '2026-11-04', actualFinish: '2026-11-06' }, dates: ['2026-11-04', '2026-11-06'] },
-  { label: 'ongeldig datumpaar', progress: { actualStart: '2026-11-04', actualFinish: '2026-11-03' }, dates: ['2026-10-28', '2026-10-29'], refusal: /before actualStart/ },
 ]) {
   test(`#998: inkorten in één MCP-item met ${scenario.label}`, async () => {
     S().newProject();
@@ -124,13 +129,27 @@ for (const scenario of [
     const recorded = facts();
     const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
     S().applyLoadedProject(reopened, { linkedOpen: true, recompute: true, filePath: null });
-    const refusals = reasons(result);
+    accepted(result);
     assertEq({ recorded, reopened: facts() }, { recorded: expected, reopened: expected },
       'aanvaarde datums en duur blijven na IFC-heropening');
-    assertEq(refusals.length, scenario.refusal ? 1 : 0, `weigeringen: ${refusals.join(', ')}`);
-    if (scenario.refusal) assert(scenario.refusal.test(refusals[0]), `verwachte reden: ${refusals[0]}`);
   });
 }
+
+test('#998: inkorten met een ongeldig datumpaar weigert het hele item; duur en voortgang blijven', async () => {
+  S().newProject();
+  const today = '2026-11-18';
+  S().setProject({ startDate: '2026-10-28', statusDate: today });
+  const id = S().addTask({ name: 'Montage', time: createDefaultTaskTime('2026-10-28', 4) });
+  S().runCPM();
+  S().enterTaskProgress(id, { field: 'completion', value: 0.5 }, { today });
+  S().runCPM();
+  const before = JSON.stringify(timeOf(id));
+  const reason = refusal(await rpc('task.update', { updates: [{ id,
+    fields: { duration: 2, durationUnit: 'days' }, progress: { actualStart: '2026-11-04', actualFinish: '2026-11-03' },
+  }] }));
+  assert(reason.includes(id) && /before actualStart/.test(reason), `verwachte reden: ${reason}`);
+  assertEq(JSON.stringify(timeOf(id)), before, 'taak ongewijzigd');
+});
 
 test('#998: een onbekend voortgangsveld weigert het hele command; de taak blijft ongewijzigd', async () => {
   S().newProject();
@@ -155,14 +174,15 @@ test('#998: nieuwe startbeperking en percentage in één item vragen om actualSt
   const result = await rpc('task.update', { updates: [{ id: V,
     fields: { constraint: { type: 'SNET', date: '2026-06-22' } }, progress: { completion: 50 },
   }] });
-  assert(reasons(result).some(reason => /progress\.actualStart/.test(reason) && /2026-06-22/.test(reason)),
-    `weigering noemt de nieuwe geplande start en vraagt om actualStart: ${reasons(result)}`);
+  const reason = refusal(result);
+  assert(/progress\.actualStart/.test(reason) && /2026-06-22/.test(reason),
+    `weigering noemt de nieuwe geplande start en vraagt om actualStart: ${reason}`);
   assertEq(timeOf(V).completion, 0, 'percentage geweigerd');
-  assertEq(S().tasks.find(t => t.id === V)?.constraint?.date?.slice(0, 10), '2026-06-22', 'beperking toegepast');
+  assertEq(S().tasks.find(t => t.id === V)?.constraint?.date, undefined, 'beperking ook niet toegepast');
   const earlier = await rpc('task.update', { updates: [{ id: V,
     fields: { constraint: { type: 'SNET', date: '2026-06-04' } }, progress: { completion: 50 },
   }] });
-  assertEq(reasons(earlier), [], 'de nieuwe beperking ligt nu vóór de statusdatum');
+  accepted(earlier);
   assertEq(timeOf(V).actualStart, '2026-06-04T07:00', 'het percentage gebruikt de nieuw geplande start');
 });
 
@@ -175,10 +195,11 @@ test('#998: een eerder gewijzigd voorgangeritem telt mee', async () => {
     { id: V, fields: { constraint: { type: 'SNET', date: '2026-06-22' } } },
     { id: next, progress: { completion: 50 } },
   ] });
-  assert(reasons(res).some(reason => /progress\.actualStart/.test(reason) && /2026-06-29/.test(reason)),
-    `weigering noemt de herberekende begindatum: ${reasons(res)}`);
+  const reason = refusal(res);
+  assert(reason.includes(next) && /progress\.actualStart/.test(reason) && /2026-06-29/.test(reason),
+    `weigering noemt de herberekende begindatum: ${reason}`);
   assertEq(timeOf(next).completion, 0, 'percentage van opvolger geweigerd');
-  assertEq(S().tasks.find(t => t.id === V)?.constraint?.date?.slice(0, 10), '2026-06-22', 'beperking toegepast');
+  assertEq(S().tasks.find(t => t.id === V)?.constraint?.date, undefined, 'beperking ook niet toegepast');
 });
 
 test('#998: een opgegeven werkelijk einde van een voorganger telt mee in hetzelfde verzoek', async () => {
@@ -190,9 +211,10 @@ test('#998: een opgegeven werkelijk einde van een voorganger telt mee in hetzelf
     { id: V, progress: { actualStart: '2026-06-01', actualFinish: '2026-06-10' } },
     { id: next, progress: { completion: 50 } },
   ] });
-  assert(reasons(res).some(reason => /progress\.actualStart/.test(reason) && /2026-06-11/.test(reason)),
-    `de opgegeven werkelijke einddatum verplaatst de start van de opvolger: ${reasons(res)}`);
-  assertEq(timeOf(V).actualFinish, '2026-06-10T16:00', 'opgegeven einde toegepast');
+  const reason = refusal(res);
+  assert(reason.includes(next) && /progress\.actualStart/.test(reason) && /2026-06-11/.test(reason),
+    `de opgegeven werkelijke einddatum verplaatst de start van de opvolger: ${reason}`);
+  assertEq(timeOf(V).actualFinish, undefined, 'opgegeven einde ook niet toegepast');
   assertEq(timeOf(next).completion, 0, 'percentage van opvolger geweigerd');
 });
 
@@ -211,11 +233,12 @@ for (const change of ['actualFinish', 'milestoneKind'] as const) {
       { id: B, progress: { completion: 50 } },
     ] };
     const res = await rpc('task.update', args);
-    assert(reasons(res).some(reason => /progress\.actualStart/.test(reason) && /2026-06-11/.test(reason)),
-      `weigering noemt de nieuwe begindatum: ${reasons(res)}`);
+    const reason = refusal(res);
+    assert(reason.includes(B) && /progress\.actualStart/.test(reason) && /2026-06-11/.test(reason),
+      `weigering noemt de nieuwe begindatum: ${reason}`);
     assertEq(timeOf(B).completion, 0, 'percentage van opvolger geweigerd');
-    if (milestone) assertEq(S().tasks.find(task => task.id === A)?.milestoneKind, 'FINISH', 'mijlpaalsoort gewijzigd');
-    else assertEq(timeOf(A).actualFinish, '2026-06-10T16:00', 'voorganger afgemeld');
+    if (milestone) assertEq(S().tasks.find(task => task.id === A)?.milestoneKind, 'START', 'mijlpaalsoort ongewijzigd');
+    else assertEq(timeOf(A).actualFinish, undefined, 'voorganger niet afgemeld');
   });
 }
 
@@ -236,7 +259,8 @@ for (const [statusDate, actualFinish, want] of [
     const res = await rpc('task.update', {
       updates: [{ id: V, progress: { actualStart: '2026-06-01T08:00', actualFinish } }],
     });
-    assertEq(reasons(res).length, want === null ? 1 : 0, 'weigering volgens statusregel');
+    if (want === null) refusal(res);
+    else accepted(res);
     assertEq(timeOf(V).actualFinish ?? null, want, 'het juiste eindmoment opgeslagen');
     if (want === null) assertEq(JSON.stringify(timeOf(V)), before, 'weigering verandert niets');
     else assertEq(timeOf(V).earlyFinish, want, 'de solver behoudt D6');

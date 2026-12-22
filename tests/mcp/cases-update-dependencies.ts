@@ -3,7 +3,7 @@ import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { RUN_TOOL } from '@/services/mcp/commandTools';
 import { runCommands } from '@/commands/runCommands';
 import { createSnapshot } from '@/state/snapshot';
-import type { CommandContext, CommandOk, CommandResult } from '@/commands/command';
+import type { CommandContext, CommandErr, CommandOk, CommandResult } from '@/commands/command';
 import type { Sequence } from '@/types/sequence';
 import { LAG_SCHEMA, parseLag } from '@/commands/sequenceFields';
 
@@ -28,9 +28,11 @@ function okData(res: CommandResult): any {
   return (res as CommandOk).data as any;
 }
 
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
-  return (res as CommandOk).itemRejections ?? [];
+function refusal(res: CommandResult, id: string): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  const error = (res as CommandErr).error;
+  assert(error.startsWith('Nothing was changed: ') && error.includes(`${id}: `), `de fout noemt ${id}: ${error}`);
+  return error;
 }
 
 const seqById = (id: string) => store.getState().sequences.find((s) => s.id === id)!;
@@ -145,12 +147,11 @@ test('lag in dagen: een fractie wordt geaccepteerd en niet afgerond, en de tekst
   }
 });
 
-test('onzin-lag ("morgen") ⇒ zachte weigering per item, true ⇒ VALIDATION; relatie ongewijzigd', async () => {
+test('onzin-lag ("morgen") ⇒ weigering, true ⇒ VALIDATION; relatie ongewijzigd', async () => {
   const { s1 } = threeChain();
   const res = await call('dependency.update', { updates: [{ seqId: s1, lag: 'morgen' }] });
-  assertEq(okData(res).updated, [], '"morgen": niets gewijzigd');
+  assert(refusal(res, s1).includes("'morgen' is not a valid lag"), '"morgen": geweigerd met reden');
   assertEq(seqById(s1).lagDays, 0, '"morgen": de lag is niet stil op 0/NaN gezet');
-  assertEq(rejections(res).length, 1, '"morgen": één weigering');
   const hard = await call('dependency.update', { updates: [{ seqId: s1, lag: true }] });
   assertEq(hard.ok ? '' : `${hard.code} ${hard.error}`,
     'VALIDATION dependency.update: updates[0].lag must be number or string, got boolean true', 'true: harde weigering');
@@ -175,17 +176,14 @@ test('pariteit: de notatie uit get_project_overview gaat er ONGEWIJZIGD weer in'
   assertEq(seqById(s2).lagPercent, 50, 'de gelezen procent-lag is terugschrijfbaar');
 });
 
-test('onbekend seqId ⇒ ZACHTE weigering; de geldige items uit dezelfde call gaan gewoon door', async () => {
+test('onbekend seqId ⇒ de hele call geweigerd; ook het geldige item uit dezelfde call landt niet', async () => {
   const { s1 } = threeChain();
   const res = await call('dependency.update', {
     updates: [{ seqId: s1, type: 'SS' }, { seqId: 'seq-bestaat-niet', type: 'FF' }],
   });
-  const data = okData(res);
-  assertEq(data.updated.length, 1, 'het geldige item is toegepast');
-  assertEq(seqById(s1).type, 'START_START', 'de geldige wijziging landde');
-  assertEq(rejections(res).length, 1, 'precies één zachte weigering');
-  assertEq(rejections(res)[0].id, 'seq-bestaat-niet', 'de weigering noemt het rotte id');
-  assert(/does not exist/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  const reason = refusal(res, 'seq-bestaat-niet');
+  assert(/does not exist/.test(reason), `reden: ${reason}`);
+  assertEq(seqById(s1).type, 'FINISH_START', 'de geldige wijziging is niet toegepast');
 });
 
 test('onbekend veld ⇒ VALIDATION die de SLEUTEL noemt, plus de velden die wel kunnen', async () => {
@@ -201,44 +199,44 @@ test('onbekend veld ⇒ VALIDATION die de SLEUTEL noemt, plus de velden die wel 
   }
 });
 
-test('dubbele seqId in één call ⇒ zachte weigering (geen stille laatste-wint)', async () => {
+test('dubbele seqId in één call ⇒ weigering (geen stille laatste-wint)', async () => {
   const { s1 } = threeChain();
   const res = await call('dependency.update', {
     updates: [{ seqId: s1, type: 'SS' }, { seqId: s1, type: 'FF' }],
   });
-  assertEq(seqById(s1).type, 'START_START', 'alleen het eerste item landde');
-  assertEq(okData(res).updated.length, 1, 'één wijziging gerapporteerd');
-  assert(/more than once/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  const reason = refusal(res, s1);
+  assert(/more than once/.test(reason), `reden: ${reason}`);
+  assertEq(seqById(s1).type, 'FINISH_START', 'geen van beide items landde');
 });
 
-test('een relatie naar zichzelf ⇒ zachte weigering', async () => {
+test('een relatie naar zichzelf ⇒ weigering', async () => {
   const { a, s1 } = threeChain();
   const res = await call('dependency.update', { updates: [{ seqId: s1, successorId: a }] });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
+  const reason = refusal(res, s1);
   assertEq(seqById(s1).successorId !== a, true, 'de relatie is ongemoeid');
-  assert(/itself/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  assert(/itself/.test(reason), `reden: ${reason}`);
 });
 
-test('onbekend taak-id op een eindpunt ⇒ zachte weigering die het id noemt', async () => {
+test('onbekend taak-id op een eindpunt ⇒ weigering die het id noemt', async () => {
   const { s1 } = threeChain();
   const res = await call('dependency.update', { updates: [{ seqId: s1, predecessorId: 'taak-x' }] });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
-  const reason = rejections(res)[0].reason;
+  const reason = refusal(res, s1);
   assert(reason.includes('taak-x') && reason.includes('predecessorId'), `reden: ${reason}`);
 });
 
 test('een item ZONDER wijzigbaar veld ⇒ weigering, niet stil ok', async () => {
   const { s1 } = threeChain();
   const res = await call('dependency.update', { updates: [{ seqId: s1 }] });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
-  assert(/at least one/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  const reason = refusal(res, s1);
+  assert(/at least one/.test(reason), `reden: ${reason}`);
 });
 
-test('een wijziging die NIETS verandert ⇒ weigering "er valt niets te wijzigen"', async () => {
+test('een wijziging die NIETS verandert ⇒ geslaagd zonder wijziging', async () => {
   const { s1 } = threeChain();
+  const before = JSON.stringify(store.getState().sequences);
   const res = await call('dependency.update', { updates: [{ seqId: s1, type: 'FS', lag: 0 }] });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
-  assert(/nothing to change/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  assertEq(okData(res).updated, [], 'niets gewijzigd gemeld');
+  assertEq(JSON.stringify(store.getState().sequences), before, 'relaties ongewijzigd');
 });
 
 test('nul uitvoerbare items ⇒ GEEN transactie (undo-stack en redo-stack onaangeroerd)', async () => {
@@ -251,26 +249,25 @@ test('nul uitvoerbare items ⇒ GEEN transactie (undo-stack en redo-stack onaang
   const res = await call('dependency.update', {
     updates: [{ seqId: 'nope', type: 'SS' }, { seqId: s1, type: 'FS' }],
   });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
+  assert(refusal(res, 'nope').includes('an item was refused'), 'het onbekende item weigert de opdracht');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoBefore, 'geen spurious undo-snapshot');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'undone').length, redoBefore, 'de redo-stack van de gebruiker is intact');
 });
 
-test('duplicaat: een type-wijziging die een BESTAANDE relatie dubbelt ⇒ zachte weigering die hem noemt', async () => {
+test('duplicaat: een type-wijziging die een BESTAANDE relatie dubbelt ⇒ weigering die hem noemt', async () => {
   store.getState().newProject();
   const a = store.getState().addTask({ name: 'A' });
   const b = store.getState().addTask({ name: 'B' });
   const fs = addSeq({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 });
   const ss = addSeq({ predecessorId: a, successorId: b, type: 'START_START', lagDays: 0 });
   const res = await call('dependency.update', { updates: [{ seqId: ss, type: 'FS' }] });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
+  const reason = refusal(res, ss);
   assertEq(seqById(ss).type, 'START_START', 'de relatie is ongemoeid (store-updateSequence zou dit STIL negeren)');
-  const reason = rejections(res)[0].reason;
   assert(reason.includes(fs), `de weigering noemt de botsende relatie: ${reason}`);
   assertEq(store.getState().sequences.length, 2, 'er zijn nog steeds twee relaties');
 });
 
-test('duplicaat BINNEN dezelfde call ⇒ het tweede item wordt geweigerd', async () => {
+test('duplicaat BINNEN dezelfde call ⇒ het tweede item weigert de hele call', async () => {
   store.getState().newProject();
   const a = store.getState().addTask({ name: 'A' });
   const b = store.getState().addTask({ name: 'B' });
@@ -279,10 +276,10 @@ test('duplicaat BINNEN dezelfde call ⇒ het tweede item wordt geweigerd', async
   const res = await call('dependency.update', {
     updates: [{ seqId: ss, type: 'SF' }, { seqId: ff, type: 'SF' }],
   });
-  assertEq(okData(res).updated.length, 1, 'alleen het eerste item landde');
-  assertEq(seqById(ss).type, 'START_FINISH', 'het eerste item is toegepast');
+  const reason = refusal(res, ff);
+  assert(reason.includes(ss), `de weigering noemt de botsing: ${reason}`);
+  assertEq(seqById(ss).type, 'START_START', 'het eerste item is teruggedraaid');
   assertEq(seqById(ff).type, 'FINISH_FINISH', 'het tweede item is geweigerd, niet stil toegepast');
-  assert(rejections(res)[0].reason.includes(ss), `de weigering noemt de botsing: ${rejections(res)[0].reason}`);
 });
 
 test('kringverwijzing via een verlegd eindpunt ⇒ CYCLE + byte-identieke rollback', async () => {
@@ -391,11 +388,20 @@ test('add_dependencies: verzameltaak-eindpunt toegestaan; alleen een voorouder-r
     'voorwaarde: Fase is echt een verzameltaak (heeft een kind)',
   );
 
+  const refused = await call('dependency.add', {
+    dependencies: [{ predecessorId: kind, successorId: fase, type: 'FINISH_START' }],
+  });
+  const reason = refusal(refused, `${kind}->${fase}`);
+  assert(/ancestor/.test(reason), `de reden noemt "voorouder": ${reason}`);
+  assert(
+    !store.getState().sequences.some((s) => s.predecessorId === kind && s.successorId === fase),
+    'er staat geen Kind→Fase-relatie in de store',
+  );
+
   const res = await call('dependency.add', {
     dependencies: [
       { predecessorId: fase, successorId: los, type: 'FINISH_START' },
       { predecessorId: mp, successorId: los, type: 'FINISH_START' },
-      { predecessorId: kind, successorId: fase, type: 'FINISH_START' },
     ],
   });
   const data = okData(res);
@@ -409,16 +415,6 @@ test('add_dependencies: verzameltaak-eindpunt toegestaan; alleen een voorouder-r
   assert(
     addedSeqs.some((s: Sequence) => s.predecessorId === mp && s.successorId === los),
     'MP→Los is echt aangemaakt (mijlpaal-anker, ongewijzigd)',
-  );
-
-  const rej = rejections(res);
-  assertEq(rej.length, 1, 'precies één zachte weigering');
-  assertEq(rej[0].id, `${kind}->${fase}`, 'de weigering noemt Kind→Fase (de voorouder-relatie)');
-  assert(/ancestor/.test(rej[0].reason), `de reden noemt "voorouder": ${rej[0].reason}`);
-
-  assert(
-    !store.getState().sequences.some((s) => s.predecessorId === kind && s.successorId === fase),
-    'er staat geen Kind→Fase-relatie in de store',
   );
 });
 
@@ -450,7 +446,7 @@ test('update_dependencies: opvolger verhangen naar een verzameltaak slaagt sinds
   assertEq(seqById(s1).successorId, fase, 'de opvolger hangt nu echt aan de verzameltaak');
 });
 
-test('update_dependencies: opvolger verhangen naar de EIGEN (voor)ouder-samenvatting wordt zacht geweigerd, relatie ongemoeid', async () => {
+test('update_dependencies: opvolger verhangen naar de EIGEN (voor)ouder-samenvatting wordt geweigerd, relatie ongemoeid', async () => {
   store.getState().newProject();
   const fase = store.getState().addTask({ name: 'Fase' });
   const kind = store.getState().addTask({ name: 'Kind', parentId: fase });
@@ -458,14 +454,13 @@ test('update_dependencies: opvolger verhangen naar de EIGEN (voor)ouder-samenvat
   const s1 = addSeq({ predecessorId: kind, successorId: los, type: 'FINISH_START', lagDays: 0 });
 
   const res = await call('dependency.update', { updates: [{ seqId: s1, successorId: fase }] });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
-  const reason = rejections(res)[0].reason;
+  const reason = refusal(res, s1);
   assert(/ancestor/.test(reason), `de reden noemt "voorouder": ${reason}`);
   assertEq(seqById(s1).predecessorId, kind, 'de voorganger is ongemoeid');
   assertEq(seqById(s1).successorId, los, 'de opvolger is ongemoeid');
 });
 
-test('update_dependencies: voorganger verhangen naar de EIGEN (voor)ouder-samenvatting wordt zacht geweigerd, relatie ongemoeid', async () => {
+test('update_dependencies: voorganger verhangen naar de EIGEN (voor)ouder-samenvatting wordt geweigerd, relatie ongemoeid', async () => {
   store.getState().newProject();
   const fase = store.getState().addTask({ name: 'Fase' });
   const kind = store.getState().addTask({ name: 'Kind', parentId: fase });
@@ -473,8 +468,7 @@ test('update_dependencies: voorganger verhangen naar de EIGEN (voor)ouder-samenv
   const s1 = addSeq({ predecessorId: los, successorId: kind, type: 'FINISH_START', lagDays: 0 });
 
   const res = await call('dependency.update', { updates: [{ seqId: s1, predecessorId: fase }] });
-  assertEq(okData(res).updated, [], 'niets gewijzigd');
-  const reason = rejections(res)[0].reason;
+  const reason = refusal(res, s1);
   assert(/ancestor/.test(reason), `de reden noemt "voorouder": ${reason}`);
   assertEq(seqById(s1).predecessorId, los, 'de voorganger is ongemoeid');
   assertEq(seqById(s1).successorId, kind, 'de opvolger is ongemoeid');

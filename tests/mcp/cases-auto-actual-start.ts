@@ -45,9 +45,13 @@ function setup(kind: Kind, statusDate: string): string {
 const timeOf = (id: string): TaskTime => S().tasks.find((t) => t.id === id)!.time;
 const statusOf = (id: string) => S().tasks.find((t) => t.id === id)!.status;
 
+function refusal(res: any, label: string): string {
+  assert(res.ok === false && res.code === 'VALIDATION', `${label}: verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  return res.error;
+}
+
 function assertAccepted(res: any, label: string): void {
   assert(res.ok === true, `${label}: tool gaf een fout: ${JSON.stringify(res)}`);
-  assertEq(res.itemRejections ?? [], [], `${label}: geen per-item-weigering`);
 }
 
 const SCENARIOS: readonly {
@@ -61,9 +65,8 @@ const SCENARIOS: readonly {
 
 for (const { kind, statusDate, finish, explicitStart, applied } of SCENARIOS) {
   function assertAskedForActualStart(res: any, t: string, before: string, label: string): void {
-    const rejections: { id: string; reason: string }[] = res.itemRejections ?? [];
-    assertEq(rejections.length, 1, `${label}: precies één per-item-weigering`);
-    assert(/progress\.actualStart/.test(rejections[0]?.reason ?? ''), `${label}: de reden vraagt om actualStart: ${rejections[0]?.reason}`);
+    const reason = refusal(res, label);
+    assert(reason.includes(t) && /progress\.actualStart/.test(reason), `${label}: de reden vraagt om actualStart: ${reason}`);
     assertEq(JSON.stringify(timeOf(t)), before, `${label}: taak ongewijzigd`);
   }
 
@@ -102,9 +105,8 @@ for (const { kind, statusDate, finish, explicitStart, applied } of SCENARIOS) {
     const res = await rpc('task.update', {
       updates: [{ id: t, progress: { actualStart: finish, actualFinish: explicitStart } }],
     });
-    const rejections: { reason: string }[] = res.itemRejections ?? [];
-    assertEq(rejections.length, 1, 'precies één per-item-weigering');
-    assert(/before actualStart/.test(rejections[0]!.reason), `reden noemt de volgorde: ${rejections[0]!.reason}`);
+    const reason = refusal(res, 'omgekeerd datumpaar');
+    assert(reason.includes(t) && /before actualStart/.test(reason), `reden noemt de volgorde: ${reason}`);
     assertEq(JSON.stringify(timeOf(t)), before, 'taak ongemoeid');
   });
 }

@@ -1,5 +1,5 @@
 import type { Command, CommandInfo } from './command';
-import { unsupportedKeywords } from './check';
+import { openObjects, unsupportedKeywords } from './check';
 import { readCommands } from './reads';
 import { xerProvenanceCommands } from './xerProvenance';
 import { taskCommands } from './tasks';
@@ -23,9 +23,9 @@ function register(lists: readonly Command[][]): ReadonlyMap<string, Command> {
       if (!COMMAND_ID.test(command.id)) throw new Error(`Command id '${command.id}' is not group.name`);
       if (byId.has(command.id)) throw new Error(`Command '${command.id}' is registered twice`);
       if (command.description.trim() === '') throw new Error(`Command '${command.id}' has no description`);
-      const params = command.params as { type?: unknown; additionalProperties?: unknown };
-      if (params.type !== 'object' || params.additionalProperties !== false) {
-        throw new Error(`Command '${command.id}' must list every parameter it takes (additionalProperties: false)`);
+      const open = openObjects(command.params);
+      if ((command.params as { type?: unknown }).type !== 'object' || open.length > 0) {
+        throw new Error(`Command '${command.id}' must list every parameter it takes (additionalProperties: false): ${open.join(', ')}`);
       }
       const unchecked = unsupportedKeywords(command.params);
       if (unchecked.length > 0) throw new Error(`Command '${command.id}' uses schema keywords checkParams does not check: ${unchecked.join(', ')}`);

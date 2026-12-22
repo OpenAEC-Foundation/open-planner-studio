@@ -192,13 +192,7 @@ function classifyDepUpdates(
         ...(clearedMinutes ? { clearedLagMinutes: cur.lagMinutes } : {}),
       };
     }
-    if (Object.keys(changes).length === 0) {
-      rejections.push({
-        id: seqId,
-        reason: `relationship '${seqId}' is already ${seqAbbrev(cur.type)}${lagReport(cur) === '0' ? '' : lagReport(cur)} (${cur.predecessorId} → ${cur.successorId}); there is nothing to change`,
-      });
-      continue;
-    }
+    if (Object.keys(changes).length === 0) continue;
 
     const key = relationKey(next);
     let clash: string | null = null;
@@ -331,7 +325,7 @@ function classifyDeps(
 } {
   const rejections: { id: string; reason: string }[] = [];
   const candidates: { predecessorId: string; successorId: string; type: SequenceType; lag: ParsedLag }[] = [];
-  const seen = new Set(st.sequences.map(relationKey));
+  const seen = new Map(st.sequences.map((s) => [relationKey(s), { seqId: s.id as string | null, lag: lagReport(s) }]));
   const byId = new Map(st.tasks.map((t) => [t.id, t]));
   const lookup = (id: string) => byId.get(id);
   for (const d of deps) {
@@ -354,8 +348,20 @@ function classifyDeps(
       continue;
     }
     const key = relationKey({ predecessorId: d.predecessorId, successorId: d.successorId, type });
-    if (seen.has(key)) { rejections.push({ id: label, reason: 'relationship already existed' }); continue; }
-    seen.add(key);
+    const lagText = lagReport(lagPatchOf(lag.value));
+    const twin = seen.get(key);
+    if (twin) {
+      if (twin.lag !== lagText) {
+        rejections.push({
+          id: label,
+          reason: twin.seqId === null
+            ? `this relationship is given twice in this call, with lag ${twin.lag} and ${lagText}`
+            : `relationship '${twin.seqId}' already exists with lag ${twin.lag}; change its lag with dependency.update`,
+        });
+      }
+      continue;
+    }
+    seen.set(key, { seqId: null, lag: lagText });
     candidates.push({ predecessorId: d.predecessorId, successorId: d.successorId, type, lag: lag.value });
   }
   return { candidates, rejections };

@@ -346,7 +346,7 @@ async function main(werkmap: string): Promise<void> {
     assert.ok(!isVerwachteBewerkingWeigering('task.move', 'SCOPE', 'cannot place a task under itself or one of its own descendants'));
   });
 
-  await check('zelfafhankelijkheid: itemRejections opgenomen, geen toegepast, onbewerkte roundtrip', async () => {
+  await check('zelfafhankelijkheid: verwachte weigering, geen toegepast, onbewerkte roundtrip', async () => {
     zetBrowserStub();
     const map = mkdtempSync(join(tmpdir(), 'ops-tm804-zelf-'));
     try {
@@ -366,8 +366,9 @@ async function main(werkmap: string): Promise<void> {
         edits, werkRoot: map, vlaggen: true, pogingsLabel: 'zelftest',
       });
       assert.equal(u.editResultaten.length, 1);
-      assert.ok(u.editResultaten[0].ok, 'de tool answert ok met itemRejections');
-      assert.ok(u.editResultaten[0].itemRejections.length > 0, 'itemRejections opgenomen in het resultaat');
+      const e = u.editResultaten[0];
+      assert.ok(!e.ok && e.code === 'VALIDATION' && e.error?.includes(taakId), `de tool weigert de zelfafhankelijkheid: ${e.error}`);
+      assert.equal(K.onverwachteWeigering(e), null, 'de weigering is verwacht');
       assert.ok(!u.editResultaten[0].toegepast, 'geen toegepaste wijziging');
       assert.equal(u.bewerkt, false, 'ronde telt als onbewerkte roundtrip');
       assert.equal(u.status, 'ok', `ronde moet ok zijn: ${JSON.stringify(u.signature)}`);
@@ -615,16 +616,16 @@ async function main(werkmap: string): Promise<void> {
   });
 
   await check('reken-controle: toolfout en scheduleError in de envelope zijn failures met stage, code en message', () => {
-    const intern: CommandResultaat = { ok: false, data: null, error: 'herberekening gooide', code: 'INTERNAL', itemRejections: [] };
+    const intern: CommandResultaat = { ok: false, data: null, error: 'herberekening gooide', code: 'INTERNAL' };
     const c1 = rekenControle(intern, 'voor-export');
     assert.ok(!c1.ok && c1.code === 'INTERNAL' && c1.error === 'herberekening gooide');
     const metSchedule: CommandResultaat = {
-      ok: true, error: null, code: null, itemRejections: [],
+      ok: true, error: null, code: null,
       data: { envelope: { scheduleError: 'cyclus in relaties' }, data: { schedule: { error: 'cyclus in relaties' } } },
     };
     const c2 = rekenControle(metSchedule, 'heropen-ifc');
     assert.ok(!c2.ok && c2.scheduleError === 'cyclus in relaties', 'scheduleError in de envelope is een failure');
-    const schoon: CommandResultaat = { ok: true, data: { envelope: {}, data: { schedule: {} } }, error: null, code: null, itemRejections: [] };
+    const schoon: CommandResultaat = { ok: true, data: { envelope: {}, data: { schedule: {} } }, error: null, code: null };
     assert.ok(rekenControle(schoon, 'voor-export').ok, 'schone herberekening is ok');
     const u = leegUitkomst();
     u.openOk = true;
@@ -750,7 +751,7 @@ async function main(werkmap: string): Promise<void> {
     assert.ok(taak && ploeg && st().assignments.some(a => a.taskId === taak.id && a.resourceId === ploeg.id));
     const weg: EditSpec = { command: 'assignment.edit', params: { actions: [{ action: 'remove', taskId: taak.id, resourceId: ploeg.id }] } };
     const res = await callCommand(host, weg.command, losEditArgs(weg, st()));
-    assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
+    assert.ok(res.ok, `${res.code} ${res.error}`);
     const uit = join(map, 'uit.ifc');
     assert.ok((await callCommand(host, 'file.export', { path: uit })).ok);
     const tekst = latin1(readFileSync(uit));
@@ -762,7 +763,7 @@ async function main(werkmap: string): Promise<void> {
     const fout = vergelijk(verlies);
     assert.ok(!fout.ok && fout.voorbeelden.some(v => v.startsWith('#151 ')), `dezelfde ploeg blijft in #151: ${fout.voorbeelden.join(' | ')}`);
     const terug = await callCommand(host, weg.command, { actions: [{ action: 'add', taskId: taak.id, resourceId: ploeg.id, unitsPerDay: 1 }] });
-    assert.ok(terug.ok && !terug.itemRejections.length, `${terug.code} ${terug.error}`);
+    assert.ok(terug.ok, `${terug.code} ${terug.error}`);
     const na = vergelijk(tekst);
     assert.ok(!na.ok && na.voorbeelden.some(v => v.startsWith('#120 ')), `na opnieuw toewijzen moet #120 de ploeg houden: ${na.voorbeelden.join(' | ')}`);
   }));
@@ -824,7 +825,7 @@ async function main(werkmap: string): Promise<void> {
     const fout = (command: string) => {
       const u = leegUitkomst();
       u.openOk = true;
-      u.editResultaten.push({ command, params: {}, ok: false, toegepast: false, code: 'INTERNAL', error: 'zelfde fout', itemRejections: [] });
+      u.editResultaten.push({ command, params: {}, ok: false, toegepast: false, code: 'INTERNAL', error: 'zelfde fout' });
       return signatureVan(u);
     };
     assert.ok(!zelfdeSignature(fout('task.add'), fout('task.delete')));
@@ -865,7 +866,7 @@ async function main(werkmap: string): Promise<void> {
     const taak = st().tasks.find(t => bron.stepIds[`task:${t.id}`] === 104)!;
     assert.ok(taak);
     const res = await callCommand(host, 'task.delete', { ids: [taak.id] });
-    assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
+    assert.ok(res.ok, `${res.code} ${res.error}`);
     const uit = join(map, 'uit.ifc');
     assert.ok((await callCommand(host, 'file.export', { path: uit })).ok);
     const tekst = latin1(readFileSync(uit));
@@ -935,7 +936,7 @@ async function main(werkmap: string): Promise<void> {
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
       start: { soort: 'vreemd', bestand: pad, label, genSeed: 0, grootte: 0 }, edits: [edit] });
     const res = await callCommand(host, edit.command, edit.params);
-    assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
+    assert.ok(res.ok, `${res.code} ${res.error}`);
     const vergelijk = (bytes: Uint8Array) => oraakel2(bron, bytes, K.verdweenStepIds(bron.stepIds, st()), K.vertrekrechten(bron, st()));
     return { u, vergelijk, tekst: u.exportOk ? latin1(readFileSync(join(u.rondeMap, 'uit.ifc'))) : '', bron: latin1(bron.bytes) };
   };
@@ -979,7 +980,7 @@ async function main(werkmap: string): Promise<void> {
       assert.equal(stukRegel(106, tekst), vervangEens(stukRegel(106, bronTekst)!, '(#104,#108,#8200)', nests), label);
     }
     const res = await callCommand(host, 'task.move', gevallen[0].edit.params);
-    assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
+    assert.ok(res.ok, `${res.code} ${res.error}`);
     const recht = K.vertrekrechten(bron, st());
     const nest8502 = vervangEens(bronTekst, stukRegel(8502, bronTekst)!, vervangEens(stukRegel(8502, bronTekst)!, '(#131,#8501)', '(#8501)'));
     const vergelijk = (nests: string) => oraakel2(bron,
@@ -1056,7 +1057,7 @@ async function main(werkmap: string): Promise<void> {
       const u = leegUitkomst();
       u.openOk = true;
       u.ankers.domein.set(id, '@edit-0-tasks-tmp-a');
-      u.editResultaten.push({ command: 'task.update', params: {}, ok: false, toegepast: false, code: 'INTERNAL', error: `taak ${id} kapot`, itemRejections: [] });
+      u.editResultaten.push({ command: 'task.update', params: {}, ok: false, toegepast: false, code: 'INTERNAL', error: `taak ${id} kapot` });
       return signatureVan(u);
     };
     assert.ok(zelfdeSignature(melding('task-aaa111'), melding('task-bbb222')));
@@ -1356,14 +1357,17 @@ async function main(werkmap: string): Promise<void> {
     const ids = await bonsaiIds(map);
     const V = K.isVerwachteBewerkingWeigering;
     assert.ok(V('task.move', 'CYCLE', 'circular dependency detected: a → b → a'));
-    assert.ok(V('dependency.add', K.ITEMWEIGERING, "a relationship cannot connect task 'x' to itself"));
+    const items = (...redenen: string[]) => `Nothing was changed: ${redenen.length === 1 ? 'an item was' : `${redenen.length} items were`} refused. ${redenen.map((r, i) => `dep-${i}: ${r}`).join('; ')}`;
+    assert.ok(V('dependency.add', 'VALIDATION', items("a relationship cannot connect task 'x' to itself")));
+    assert.ok(V('dependency.update', 'VALIDATION', items('relationship a → b is already FS; there is nothing to change', 'relationship c → d is already SS; there is nothing to change')));
+    assert.ok(!V('dependency.add', 'VALIDATION', items("a relationship cannot connect task 'x' to itself", "successor 'y' does not exist")), 'één onbekende reden tussen bekende telt');
     assert.ok(!V('task.update', 'NOT_FOUND', "task 'x' does not exist"));
     assert.ok(!V('task.move', 'NOT_FOUND', "new parent 'x' does not exist"));
-    assert.ok(!V('dependency.add', K.ITEMWEIGERING, "successor 'x' does not exist"));
+    assert.ok(!V('dependency.add', 'VALIDATION', items("successor 'x' does not exist")));
     assert.ok(!V('task.add', 'VALIDATION', 'invalid arguments for task.add: tasks[0].tempId must start with tmp-'));
     assert.ok(!V('calendar.update', 'CYCLE', 'circular dependency detected: a → b'), 'een bekende reden bij een andere tool telt niet');
     assert.ok(!V('task.move', 'VALIDATION', 'iets anders'), 'een onbekende reden telt niet');
-    assert.ok(!V('dependency.update', K.ITEMWEIGERING, 'no change given; give at least one of `type`, `lag`, `predecessorId`, `successorId`'), 'een lege wijziging van de generator is een fout');
+    assert.ok(!V('dependency.update', 'VALIDATION', items('no change given; give at least one of `type`, `lag`, `predecessorId`, `successorId`')), 'een lege wijziging van de generator is een fout');
     assert.ok(!V('task.move', null, null));
     const ongeldig: EditSpec = { command: 'task.add', params: { tasks: [{ tempId: 'ongeldig', name: 'Schemafout', duration: 2 }] } };
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'schema',
@@ -1474,7 +1478,7 @@ async function main(werkmap: string): Promise<void> {
           const r = await callCommand(host, edit.command, losEditArgs(edit, host.app.store.getState()));
           bewerkingen++;
           if (edit.command === 'task.delete' && r.ok) wissen++;
-          const redenen = [...(r.ok ? [] : [r.error ?? '']), ...r.itemRejections.map(x => x.reason)];
+          const redenen = r.ok ? [] : [r.error ?? ''];
           for (const reden of redenen.filter(x => /does not exist|would create a duplicate of relationship/.test(x))) fouten.push(`${bestand.split('/').pop()} seed ${seed} ${edit.command}: ${reden}`);
         }
         rmSync(pad, { force: true });
@@ -1573,7 +1577,7 @@ async function main(werkmap: string): Promise<void> {
     copyFileSync(tweeWerkplannen, pad);
     assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const maak = await callCommand(host, 'resource.edit', { actions: [{ action: 'create', tempId: 'tmp-kosten', name: 'Leges', type: 'COST' }] });
-    assert.ok(maak.ok && maak.itemRejections.length === 0, `${maak.error} ${JSON.stringify(maak.itemRejections)}`);
+    assert.ok(maak.ok, `${maak.error}`);
     const kosten = host.app.store.getState().resources.find(r => r.type === 'COST')!;
     const edits = K.genereerEdits(host.app.store.getState(), mulberry32(36));
     const acties = edits.flatMap(e => e.command === 'assignment.edit' ? e.params.actions as Record<string, unknown>[] : []);
@@ -1582,7 +1586,7 @@ async function main(werkmap: string): Promise<void> {
     assert.ok(typeof actie.costAmount === 'number' && !('unitsPerDay' in actie), JSON.stringify(actie));
     for (const edit of edits) {
       const r = await callCommand(host, edit.command, losEditArgs(edit, host.app.store.getState()));
-      assert.ok(!K.onverwachteWeigering({ command: edit.command, ok: r.ok, code: r.code, error: r.error, itemRejections: r.itemRejections }), `${edit.command}: ${r.error} ${JSON.stringify(r.itemRejections)}`);
+      assert.ok(!K.onverwachteWeigering({ command: edit.command, ok: r.ok, code: r.code, error: r.error }), `${edit.command}: ${r.error}`);
     }
     assert.ok(host.app.store.getState().assignments.some(a => a.resourceId === kosten.id), 'de kostentoewijzing staat erin');
   }));

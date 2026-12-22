@@ -40,7 +40,6 @@ test('constraint: null wist ook de secundaire constraint (was: SNET bleef staan,
   assertEq(task(id).time.earlyStart, '2026-04-07T07:00', 'vooraf begrenst de secundaire SNET de start');
   const res = await updateFields(id, { constraint: null });
   assertEq(res.isError ?? false, false, 'de call slaagt');
-  assertEq(res.structuredContent.itemRejections, undefined, 'geen weigering');
   assertEq(task(id).constraint, undefined, 'primair gewist');
   assertEq(task(id).constraint2, undefined, 'secundair óók gewist — zoals paneel en raster');
   assertEq(task(id).time.earlyStart, '2026-03-02T07:00', 'de taak valt terug op de projectstart');
@@ -64,23 +63,22 @@ test('constraint: { type: ALAP } wist de secundaire en bewaart ALAP zonder datum
 test('een geldig nieuw primair laat de secundaire staan', async () => {
   const id = seedPair();
   const res = await updateFields(id, { constraint: { type: 'SNLT', date: '2026-06-01' } });
-  assertEq(res.structuredContent.itemRejections, undefined, 'SNLT (boven) + SNET (onder) is een geldig paar');
+  assertEq(res.isError ?? false, false, 'SNLT (boven) + SNET (onder) is een geldig paar');
   assertEq(task(id).constraint, { type: 'SNLT', date: '2026-06-01T07:00' }, 'primair gezet');
   assertEq(task(id).constraint2, { type: 'SNET', date: '2026-04-06T07:00' }, 'secundair blijft');
 });
 
-test('een ongeldig paar wordt per item geweigerd met reden; de taak blijft ongewijzigd', async () => {
+test('een ongeldig paar wordt geweigerd met reden; de taak blijft ongewijzigd', async () => {
   for (const [constraint, fragment] of [
     [{ type: 'MSO', date: '2026-03-09' }, 'MSO/MFO'],
     [{ type: 'FNET', date: '2026-05-01' }, 'lower bound'],
   ] as const) {
     const id = seedPair();
     const res = await updateFields(id, { constraint });
-    assertEq(res.isError ?? false, false, 'zachte weigering, geen toolfout');
-    const rejections = res.structuredContent.itemRejections as { id: string; reason: string }[];
-    assertEq(rejections?.length, 1, `${constraint.type} naast SNET wordt geweigerd`);
-    assert(rejections[0].reason.includes('secondary constraint') && rejections[0].reason.includes(fragment),
-      `de reden noemt de secundaire constraint en waarom (${fragment}): ${rejections[0].reason}`);
+    assertEq([res.isError, res.structuredContent.code], [true, 'VALIDATION'], `${constraint.type} naast SNET wordt geweigerd`);
+    const error: string = res.structuredContent.error;
+    assert(error.includes(id) && error.includes('secondary constraint') && error.includes(fragment),
+      `de reden noemt de taak, de secundaire constraint en waarom (${fragment}): ${error}`);
     assertEq(task(id).constraint, { type: 'FNLT', date: '2026-06-30T16:00' }, 'primair ongewijzigd');
     assertEq(task(id).constraint2, { type: 'SNET', date: '2026-04-06T07:00' }, 'secundair ongewijzigd');
   }

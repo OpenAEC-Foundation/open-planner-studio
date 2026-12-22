@@ -50,10 +50,10 @@ test('planner_command_run met alleen een voortgangsstap maakt het document ook d
   assertEq(store.getState().isDirty, true, 'dezelfde commit-plek ⇒ ook via planner_command_run dirty');
 });
 
-test('een transactie zonder datawijziging (item geweigerd) laat een opgeslagen document schoon', async () => {
+test('een geweigerd item laat een opgeslagen document schoon', async () => {
   const id = savedProjectWithProgress();
   const res = await call('task.update', { updates: [{ id: 'bestaat-niet', progress: { completion: 60 } }] });
-  assertEq(okData(res).updated, [], 'niets bijgewerkt');
+  assert(!res.ok && res.error.includes('bestaat-niet: '), `geweigerd: ${JSON.stringify(res)}`);
   assertEq(store.getState().tasks.find((t) => t.id === id)!.time.completion, 0.5, 'voortgang onveranderd');
   assertEq(store.getState().isDirty, false, 'niets gewijzigd ⇒ het document blijft schoon');
 });

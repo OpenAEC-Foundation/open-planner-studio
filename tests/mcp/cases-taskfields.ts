@@ -26,10 +26,6 @@ function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : (res as CommandErr).error}`);
   return (res as CommandOk).data as any;
 }
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  assert(res.ok, `verwachtte ok (met zachte weigering), kreeg fout: ${res.ok ? '' : (res as CommandErr).error}`);
-  return (res as CommandOk).itemRejections ?? [];
-}
 function refusal(res: CommandResult): string {
   assert(!res.ok && (res as CommandErr).code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
   return (res as CommandErr).error;
@@ -137,7 +133,6 @@ test('update_tasks: fields.duration wijzigt de duur ECHT (regressie: stille no-o
 
   const res = await call('task.update', { updates: [{ id, fields: { duration: 12 } }] });
   const data = okData(res);
-  assertEq(rejections(res).length, 0, 'geen weigeringen');
   assertEq(data.updated, [id], 'de taak staat in updated');
   const t = taskById(id)!;
   assertEq(t.time.scheduleDuration, 12, 'de duur is ECHT gewijzigd (time.scheduleDuration)');
@@ -242,13 +237,11 @@ test('update_tasks: fields.time wordt geweigerd en laat de hele time-tak intact'
   assertEq(JSON.stringify(taskById(id)!.time), before, 'nog steeds byte-identiek');
 });
 
-test('update_tasks: mijlpaal + duration > 0 ⇒ zachte weigering, mijlpaal blijft 0', async () => {
+test('update_tasks: mijlpaal + duration > 0 ⇒ weigering, mijlpaal blijft 0', async () => {
   reset();
   const id = store.getState().addTask({ name: 'Oplevering', isMilestone: true });
-  const res = await call('task.update', { updates: [{ id, fields: { duration: 7 } }] });
-  const rej = rejections(res);
-  assertEq(rej.length, 1, 'geweigerd');
-  assert(/milestone/i.test(rej[0].reason), `de reden noemt de mijlpaal-regel: ${rej[0].reason}`);
+  const reason = refusal(await call('task.update', { updates: [{ id, fields: { duration: 7 } }] }));
+  assert(reason.includes(id) && /milestone/i.test(reason), `de reden noemt de taak en de mijlpaal-regel: ${reason}`);
   assertEq(taskById(id)!.time.scheduleDuration, 0, 'de mijlpaal houdt duur 0');
 });
 
@@ -312,11 +305,11 @@ test('durationUnit zonder duration en uren zonder werkblokken worden geweigerd z
   store.setState((s) => { delete s.calendar.workTime; s.calendar.workDays = []; });
   const id = seedTask('Dagen', 2);
   const unitOnly = await call('task.update', { updates: [{ id, fields: { durationUnit: 'hours' } }] });
-  assert(/together with `duration`/.test(rejections(unitOnly)[0].reason), 'unit-only legt de atomaire wijzigingsregel uit');
+  assert(/together with `duration`/.test(refusal(unitOnly)), 'unit-only legt de atomaire wijzigingsregel uit');
   const noBlocks = await call('task.update', {
     updates: [{ id, fields: { duration: 12, durationUnit: 'hours' } }],
   });
-  assert(/concrete work blocks/.test(rejections(noBlocks)[0].reason), 'urentaak zonder blokken wordt gericht geweigerd');
+  assert(/concrete work blocks/.test(refusal(noBlocks)), 'urentaak zonder blokken wordt gericht geweigerd');
   assertEq(taskById(id)!.time.durationUnit, 'days', 'de bestaande dagidentiteit bleef behouden');
   assertEq(taskById(id)!.time.scheduleDuration, 2, 'de bestaande daghoeveelheid bleef behouden');
 });
@@ -367,16 +360,16 @@ test('update_tasks: constraint / deadline / calendarId — gevalideerd, niet bli
   assertEq(taskById(id)!.constraint, undefined, 'constraint gewist');
   assertEq(taskById(id)!.deadline, undefined, 'deadline gewist');
 
-  const softlyRejected = [
+  const rejectedItems = [
     { constraint: { type: 'SNET' } },
     { constraint: { type: 'SNET', date: '2026-05-04', hard: true } },
     { deadline: 'volgende week' },
     { calendarId: 'cal-bestaat-niet' },
     { name: '' },
   ];
-  for (const fields of softlyRejected) {
+  for (const fields of rejectedItems) {
     const res = await call('task.update', { updates: [{ id, fields }] });
-    assertEq(rejections(res).length, 1, `geweigerd: ${JSON.stringify(fields)}`);
+    assert(refusal(res).includes(`${id}: `), `geweigerd: ${JSON.stringify(fields)}`);
   }
   const refused: [Record<string, unknown>, string][] = [
     [{ constraint: { type: 'BESTAAT-NIET', date: '2026-05-04' } }, 'task.update: updates[0].fields.constraint.type must be one of ['],
@@ -402,9 +395,8 @@ test('duur op een fase wordt geweigerd zonder schijnsucces of deelwijziging', as
   const before = JSON.stringify(taskById(parent));
   const history = store.getState().historyEvents.length;
   for (const fields of [{ duration: 20, name: 'Mag niet landen' }, { duration: 0 }, { duration: 8, durationUnit: 'hours' }]) {
-    const res = await call('task.update', { updates: [{ id: parent, fields }] });
-    assertEq(okData(res).updated, [], 'fase niet als bijgewerkt gerapporteerd');
-    assert(/summary.*duration.*derived|duration.*summary.*derived/i.test(rejections(res)[0]?.reason ?? ''), 'gerichte reden over afgeleide duur');
+    const reason = refusal(await call('task.update', { updates: [{ id: parent, fields }] }));
+    assert(reason.includes(parent) && /summary.*duration.*derived|duration.*summary.*derived/i.test(reason), `gerichte reden over afgeleide duur: ${reason}`);
     assertEq(JSON.stringify(taskById(parent)), before, 'het hele fields-blok blijft onaangeroerd');
   }
   assertEq(store.getState().historyEvents.length, history, 'alleen weigeren maakt geen undo-stap');
@@ -414,8 +406,7 @@ test('duur op een fase wordt geweigerd zonder schijnsucces of deelwijziging', as
   const empty = store.getState().addTask({ name: 'Lege geïmporteerde WBS' });
   store.setState(st => { st.tasks.find(t => t.id === empty)!.isSummary = true; });
   const res = await call('task.update', { updates: [{ id: empty, fields: { duration: 20 } }] });
-  assertEq(okData(res).updated, [], 'ook expliciete lege samenvatting weigert duur');
-  assertEq(rejections(res).length, 1, 'expliciete fase krijgt één weigering');
+  assert(refusal(res).includes(`${empty}: `), 'ook expliciete lege samenvatting weigert duur');
 });
 
 test('add_tasks weigert een expliciete duur op een nieuwe ouder, ongeacht volgorde', async () => {
@@ -451,7 +442,7 @@ test('add_tasks weigert een expliciete duur op een nieuwe ouder, ongeacht volgor
   assert(!store.getState().tasks.some((t) => t.name === 'Ongeldige fase' || t.name === 'Nieuw kind'), 'niets van de geweigerde opdracht');
 });
 
-test('runCommands meldt de geweigerde faseduur en werkt geldige bladtaken wel bij', async () => {
+test('runCommands: een geweigerde faseduur stopt de run en laat ook de geldige bladtaak staan', async () => {
   reset();
   const res = await runCommands([
     { command: 'task.add', params: { tasks: [
@@ -461,13 +452,11 @@ test('runCommands meldt de geweigerde faseduur en werkt geldige bladtaken wel bi
       { id: 'tmp-phase', fields: { duration: 20 } }, { id: 'tmp-child', fields: { duration: 3 } },
     ] } },
   ], makeCtx());
-  assertEq(res.ok, true, `de run slaagt: ${res.error}`);
-  const second = res.results[1];
-  const rejected = second.ok ? second.itemRejections ?? [] : [];
-  assertEq(rejected.length, 1, 'weigering zichtbaar in het resultaat');
-  assert(/summary.*duration.*derived|duration.*summary.*derived/i.test(rejected[0].reason), 'gerichte reden');
-  assertEq(byName('Kind').time.scheduleDuration, 3, 'geldige bladtaak bijgewerkt');
-  assertEq(byName('Fase').time.scheduleDuration, 3, 'fase volgt het kind, niet de geweigerde 20');
+  assertEq([res.ok, res.code], [false, 'VALIDATION'], `de run faalt op command 2: ${res.error}`);
+  assert(/summary.*duration.*derived|duration.*summary.*derived/i.test(res.error ?? ''), `gerichte reden: ${res.error}`);
+  assertEq(res.results.map((r) => r.ok), [true, false], 'command 1 liep, command 2 niet');
+  assertEq(byName('Kind').time.scheduleDuration, 2, 'ook de geldige bladtaak is niet bijgewerkt');
+  assertEq(byName('Fase').time.scheduleDuration, 2, 'fase volgt het kind, niet de geweigerde 20');
 });
 
 test('update_tasks: isMilestone ⇒ duur 0; verzameltaak/taak-met-toewijzing wordt geweigerd', async () => {
@@ -480,7 +469,7 @@ test('update_tasks: isMilestone ⇒ duur 0; verzameltaak/taak-met-toewijzing wor
   const parent = store.getState().addTask({ name: 'Fase' });
   store.getState().addTask({ name: 'Kind', parentId: parent });
   const res = await call('task.update', { updates: [{ id: parent, fields: { isMilestone: true } }] });
-  assertEq(rejections(res).length, 1, 'een verzameltaak kan geen mijlpaal worden');
+  assert(refusal(res).includes(`${parent}: `), 'een verzameltaak kan geen mijlpaal worden');
   assertEq(taskById(parent)!.isMilestone, false, 'de verzameltaak bleef ongewijzigd');
 
   const emptyWbs = store.getState().addTask({ name: 'Lege P6-WBS' });
@@ -491,22 +480,21 @@ test('update_tasks: isMilestone ⇒ duur 0; verzameltaak/taak-met-toewijzing wor
   const emptyWbsResult = await call('task.update', {
     updates: [{ id: emptyWbs, fields: { isMilestone: true } }],
   });
-  assertEq(rejections(emptyWbsResult).length, 1,
+  assert(refusal(emptyWbsResult).includes(`${emptyWbs}: `),
     'een expliciete lege WBS-samenvatting kan via MCP geen mijlpaal worden');
   assertEq(taskById(emptyWbs)!.isMilestone, false,
     'de expliciete lege WBS-samenvatting bleef ongewijzigd');
 });
 
-test('update_tasks: een geweigerd fields-blok blokkeert het progress-pad van hetzelfde item NIET', async () => {
+test('update_tasks: een geweigerd fields-blok weigert ook het progress-pad van hetzelfde item', async () => {
   reset();
   withStatusDate();
   const id = seedTask('Fundering', 5);
   const res = await call('task.update', {
     updates: [{ id, fields: { calendarId: 'cal-bestaat-niet' }, progress: { completion: 25 } }],
   });
-  assertEq(rejections(res).length, 1, 'het fields-blok is geweigerd');
-  assertEq(okData(res).updated, [id], 'het progress-pad is wél toegepast (bewuste granulariteit)');
-  assertEq(taskById(id)!.time.completion, 0.25, 'de voortgang landde');
+  assert(refusal(res).includes(`${id}: unknown calendarId`), 'het fields-blok is geweigerd');
+  assertEq(taskById(id)!.time.completion, 0, 'de voortgang landde niet');
 });
 
 test('runCommands: task.add-duur + task.update-duur landen, via de tempId-vervanging', async () => {

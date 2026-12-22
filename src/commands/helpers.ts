@@ -1,6 +1,6 @@
 import type { AppState } from '@/state/appStore';
 import type { CommandContext, CommandOk, CommandResult } from './command';
-import { contextEnvelope } from './runtime';
+import { commandError, contextEnvelope, refusedItems, type ItemRejection } from './runtime';
 
 export const TEMP_ID_PATTERN = /^tmp[-_]/;
 
@@ -25,16 +25,8 @@ export function enrichOk(res: CommandResult, build: () => unknown): CommandResul
   return res;
 }
 
-export function okDirect(
-  ctx: CommandContext,
-  data: unknown,
-  rejections: { id: string; reason: string }[],
-): CommandResult {
-  const ok: CommandOk = {
-    ok: true,
-    envelope: okEnvelope(ctx),
-    data,
-    ...(rejections.length > 0 ? { itemRejections: rejections } : {}),
-  };
-  return ok;
+export function okDirect(ctx: CommandContext, data: unknown, rejections: readonly ItemRejection[]): CommandResult {
+  if (rejections.length === 0) return { ok: true, envelope: okEnvelope(ctx), data };
+  const refused = refusedItems(rejections);
+  return commandError(ctx, refused.code, refused.message);
 }

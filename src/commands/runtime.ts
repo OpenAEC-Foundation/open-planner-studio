@@ -13,9 +13,14 @@ import type {
   CommandErr,
 } from './command';
 
+export interface ItemRejection {
+  id: string;
+  reason: string;
+}
+
 export interface MutationOutcome {
   data: unknown;
-  itemRejections?: { id: string; reason: string }[];
+  itemRejections?: ItemRejection[];
 }
 
 export const MCP_UNTITLED_TITLE = 'New schedule';
@@ -105,6 +110,12 @@ export function mapTransactionError(message: string): CommandErrorCode {
   return /circular dependency|kringverwijzing|\bkring\b|cyclus|\bcycle\b/i.test(message) ? 'CYCLE' : 'VALIDATION';
 }
 
+export function refusedItems(refused: readonly ItemRejection[]): CommandError {
+  const code = refused.every((item) => mapTransactionError(item.reason) === 'CYCLE') ? 'CYCLE' : 'VALIDATION';
+  const count = refused.length === 1 ? 'an item was' : `${refused.length} items were`;
+  return new CommandError(code, `Nothing was changed: ${count} refused. ${refused.map((item) => `${item.id}: ${item.reason}`).join('; ')}`);
+}
+
 export function changeGuards(ctx: CommandContext): CommandErr | null {
   if (ctx.by === 'person') return null;
   if (ctx.paused) {
@@ -179,7 +190,9 @@ export function runEdit(
   let stepError: CommandError | undefined;
   const res = ctx.transactions.run(() => {
     try {
-      return fn();
+      const outcome = fn();
+      if (outcome.itemRejections && outcome.itemRejections.length > 0) throw refusedItems(outcome.itemRejections);
+      return outcome;
     } catch (e) {
       if (e instanceof CommandError) stepError = e;
       throw e;
@@ -200,12 +213,7 @@ export function runEdit(
       beforeHours: hours(item.beforeMinutes), afterHours: hours(item.afterMinutes),
     }));
   }
-  const outcome = res.value;
-  const ok: CommandResult = { ok: true, envelope, data: outcome.data };
-  if (outcome.itemRejections && outcome.itemRejections.length > 0) {
-    ok.itemRejections = outcome.itemRejections;
-  }
-  return ok;
+  return { ok: true, envelope, data: res.value.data };
 }
 
 export function bindExpectedDoc(ctx: CommandContext): void {

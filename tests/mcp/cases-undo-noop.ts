@@ -127,22 +127,21 @@ test('update_project met de huidige naam: geen undo-stap (modifiedAt telt niet, 
 test('update_tasks: één item geweigerd, het andere een no-op ⇒ weigering gemeld, verder niets', async () => {
   const { b } = savedProject();
   const before = snap();
-  const res = ok(await rpc('task.update', {
+  const res = await rpc('task.update', {
     updates: [{ id: 'bestaat-niet', progress: { completion: 60 } }, { id: b, fields: { name: 'Fundering' } }],
-  }));
-  assertEq(res.itemRejections?.length, 1, 'de weigering blijft gemeld');
-  assertEq(res.data.updated, [b], 'het no-op-item telt als verwerkt');
+  });
+  assert(res.ok === false && res.error.includes('bestaat-niet'), `de weigering wordt gemeld: ${JSON.stringify(res)}`);
   expectNothingHappened('geweigerd + no-op', before);
 });
 
-test('planner_command_run met alleen no-op-commands (ook een geweigerd item): geen undo-stap', async () => {
+test('planner_command_run met een no-op en een geweigerd command: geen undo-stap', async () => {
   const { a } = savedProject();
   const before = snap();
-  const res = ok(await rpcRun([
+  const res = await rpcRun([
     { command: 'task.update', params: { updates: [{ id: a, fields: { name: 'Grondwerk' } }] } },
     { command: 'task.update', params: { updates: [{ id: 'bestaat-niet', progress: { completion: 60 } }] } },
-  ]));
-  assertEq(res.results[1].itemRejections?.length, 1, 'de weigering uit command 2 blijft gemeld');
+  ]);
+  assert(res.ok === false && res.results[1]?.error?.includes('bestaat-niet'), `de weigering uit command 2 wordt gemeld: ${JSON.stringify(res)}`);
   expectNothingHappened('run van no-ops', before);
 });
 

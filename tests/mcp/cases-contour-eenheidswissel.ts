@@ -61,7 +61,6 @@ const periods = () => S().tasks.find(t => t.id === 't')?.timephasedContours?.[0]
 async function update(fields: Record<string, unknown>): Promise<void> {
   const res = await rpc('task.update', { updates: [{ id: 't', fields }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
-  assertEq(res.itemRejections ?? [], [], 'geen weigering');
 }
 
 test('2 d kalendertijd → 48 u: contour en belasting blijven gelijk', async () => {

@@ -45,8 +45,13 @@ function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
   return (res as CommandOk).data as any;
 }
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  return (res as CommandOk).itemRejections ?? [];
+function accepted(res: CommandResult): void {
+  assert(res.ok, `verwachtte ok, kreeg: ${JSON.stringify(res)}`);
+}
+function refusal(res: CommandResult, id: string): string {
+  assert(!res.ok && res.code === 'VALIDATION' && res.error.includes(`${id}: `),
+    `verwachtte een VALIDATION-weigering die '${id}' noemt, kreeg: ${JSON.stringify(res)}`);
+  return res.ok ? '' : res.error;
 }
 function addTask(name: string, durationDays: number): string {
   const id = store.getState().addTask({ name });
@@ -112,7 +117,7 @@ test('update_calendar: projectkalender-id op vers project ⇒ promotie naar bibl
   const ctx = makeCtx();
   const res = await call('calendar.update', { calendars: [{ id: projCalId, name: 'Gepromoveerd' }] }, ctx);
   const data = okData(res);
-  assertEq(rejections(res).length, 0, 'geen weigering: de projectkalender is een geldig doel');
+  accepted(res);
   assertEq(data.calendars[0].promoted, true, 'de respons meldt de promotie');
   assert(store.getState().calendars.some((c) => c.id === projCalId), 'projectkalender staat nu in de bibliotheek');
   assertEq(store.getState().calendars.find((c) => c.id === projCalId)!.name, 'Gepromoveerd', 'bibliotheek-entry gewijzigd');
@@ -172,7 +177,7 @@ for (const { label, endDate, withCpm, toYear } of [
     const checkGeneration = async (): Promise<void> => {
       const res = await call('calendar.update', args, ctx);
       okData(res);
-      assertEq(rejections(res), [], 'generate geaccepteerd');
+      accepted(res);
       const cal = store.getState().calendars.find((c) => c.id === id)!;
       assertEq(cal.holidays, direct.holidays, 'UI- en MCP-pad materialiseren dezelfde feestdagen');
       assertEq(cal.generation, direct.generation, 'UI- en MCP-pad bewaren dezelfde generatieherkomst');
@@ -211,7 +216,7 @@ test('update_calendar: onwerkbaar venster ⇒ cappedTaskIds als waarschuwing, ge
   assert(cal.holidays.some((h) => h.name === 'blok'), 'de wijziging is ECHT gecommit (geen rollback)');
 });
 
-test('update_calendar: onbekend id zonder create ⇒ zachte weigering, GEEN snapshot en redo ONGEMOEID', async () => {
+test('update_calendar: onbekend id zonder create ⇒ weigering, GEEN snapshot en redo ONGEMOEID', async () => {
   reset();
   store.getState().addTask({ name: 'seed' });
   store.getState().undo();
@@ -221,9 +226,7 @@ test('update_calendar: onbekend id zonder create ⇒ zachte weigering, GEEN snap
 
   const ctx = makeCtx();
   const res = await call('calendar.update', { calendars: [{ id: 'cal-bestaat-niet', name: 'x' }] }, ctx);
-  assert(res.ok, 'all-unknown update_calendar slaagt als no-op met weigeringen');
-  assertEq(rejections(res).length, 1, 'één zachte weigering');
-  assert(/create|does not exist/i.test(rejections(res)[0].reason), 'de reden wijst naar `create`');
+  assert(/create|does not exist/i.test(refusal(res, 'cal-bestaat-niet')), 'de reden wijst naar `create`');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen, 'GEEN nieuwe undo-snapshot');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'undone').length, redoLen, 'redo-stack ONGEMOEID');
 });
@@ -266,7 +269,7 @@ test('manage_assignments: add/update/move/remove met assignmentId/unitsPerDay/cu
     actions: [{ action: 'add', taskId: a, resourceId: r, unitsPerDay: 1, curve: 'BELL' }],
   }, ctx);
   const addData = okData(addRes);
-  assertEq(rejections(addRes).length, 0, 'geen weigering op de happy path');
+  accepted(addRes);
   assertEq(addData.added.length, 1, 'één toewijzing aangemaakt');
   const asgnId = addData.added[0].assignmentId as string;
   assert(typeof asgnId === 'string' && asgnId.length > 0, 'add levert een assignmentId (T18-veldnaam)');
@@ -296,7 +299,7 @@ test('manage_assignments: add/update/move/remove met assignmentId/unitsPerDay/cu
   assertEq(store.getState().assignments.filter((x) => x.id === asgnId).length, 0, 'toewijzing is weg');
 });
 
-test('manage_assignments: dubbele add in één call ⇒ eerste toegepast, tweede zacht geweigerd', async () => {
+test('manage_assignments: dubbele add in één call ⇒ de call wordt geweigerd, niets toegewezen', async () => {
   reset();
   const a = addTask('A', 5);
   const r = store.getState().addResource({ name: 'Kraan', type: 'EQUIPMENT', description: '', maxUnits: 1 });
@@ -307,12 +310,9 @@ test('manage_assignments: dubbele add in één call ⇒ eerste toegepast, tweede
       { action: 'add', taskId: a, resourceId: r, unitsPerDay: 1 },
     ],
   }, ctx);
-  const data = okData(res);
-  assertEq(data.added.length, 1, 'precies één toewijzing aangemaakt');
-  assertEq(rejections(res).length, 1, 'de tweede is zacht geweigerd');
-  assert(/already assigned|double/i.test(rejections(res)[0].reason), 'de reden noemt de dubbeltelling');
-  assertEq(store.getState().assignments.filter((x) => x.taskId === a && x.resourceId === r).length, 1,
-    'de store bevat precies één toewijzing (geen dubbeltelling)');
+  assert(/already assigned|double/i.test(refusal(res, `${a}->${r}`)), 'de reden noemt de dubbeltelling');
+  assertEq(store.getState().assignments.filter((x) => x.taskId === a && x.resourceId === r).length, 0,
+    'de store bevat geen toewijzing');
 });
 
 test('manage_assignments: onbekende curve (add) ⇒ VALIDATION, store byte-identiek, geen undo-stap', async () => {
@@ -596,35 +596,35 @@ test('update_calendar: accepteert regiocodes voor Bolivia en Canada', async () =
   const generate = { country: 'BO', region: 'P' };
   const ctx = makeCtx();
   const result = await call('calendar.update', { calendars: [{ id, generate }] }, ctx);
-  assertEq(rejections(result).length, 0, 'P is een geldige regiocode');
+  accepted(result);
   const before = store.getState().calendar;
   assert(before.holidays.some(h => h.startDate === '2026-11-10'), 'P voegt de vrije dag in Potosí toe');
   const wrongCode = await call('calendar.update', {
     calendars: [{ id, generate: { ...generate, region: 'Potosí' } }],
   }, ctx);
-  assert(rejections(wrongCode)[0]?.reason.includes('P = Potosí'), 'geef bij een weigering de geldige codes');
+  assert(refusal(wrongCode, id).includes('P = Potosí'), 'geef bij een weigering de geldige codes');
   assertEq(store.getState().calendar, before, 'ongeldige regio overschrijft de bestaande kalender niet');
 
   const nunavut = await call('calendar.update', {
     calendars: [{ id, generate: { country: 'CA', region: 'NU' } }],
   }, ctx);
-  assertEq(rejections(nunavut).length, 0, 'NU is een geldige regiocode');
+  accepted(nunavut);
   const regional = store.getState().calendar;
   assert(regional.holidays.some(h => h.name === 'Nunavut Day' && h.startDate === '2026-07-09'), 'Nunavut Day is vrij');
   const federal = await call('calendar.update', {
     calendars: [{ id, generate: { country: 'CA' } }],
   }, ctx);
-  assertEq(rejections(federal).length, 0, 'Canada zonder regio genereert federale dagen');
+  accepted(federal);
   assert(store.getState().calendar.holidays.some(h => h.name === 'Boxing Day' && h.startDate === '2026-12-28'), 'federale vervangende vrije dag');
   assert(!store.getState().calendar.holidays.some(h => h.name === 'Nunavut Day'), 'Nunavut Day ontbreekt in de federale kalender');
   const wrongCanadianCode = await call('calendar.update', {
     calendars: [{ id, generate: { country: 'CA', region: 'Nunavut' } }],
   }, ctx);
-  assert(rejections(wrongCanadianCode)[0]?.reason.includes('NU = Nunavut'), 'Canada weigert een ongeldige code');
+  assert(refusal(wrongCanadianCode, id).includes('NU = Nunavut'), 'Canada weigert een ongeldige code');
   const roundTrip = await call('calendar.update', {
     calendars: [{ id, holidays: regional.holidays, generation: regional.generation }],
   }, ctx);
-  assertEq(rejections(roundTrip).length, 0, 'Canada accepteert eerder gegenereerde dagen en herkomst');
+  accepted(roundTrip);
   assertEq(store.getState().calendar.generation, regional.generation, 'de herkomst blijft bewaard');
 });
 
@@ -637,14 +637,14 @@ test('update_calendar: Mexico landelijk en met de bouwregio OBRA', async () => {
   assert(generator.country.enum.includes('MX'), 'de commandolijst publiceert Mexico in de landenlijst');
   assert(generator.region.description.includes('OBRA = '), 'het schema geeft de regiocode OBRA');
   const national = await call('calendar.update', { calendars: [{ id, generate: { country: 'MX' } }] }, ctx);
-  assertEq(rejections(national).length, 0, 'Mexico zonder regio genereert de LFT-dagen');
+  accepted(national);
   assert(store.getState().calendar.holidays.some(h => h.startDate === '2026-03-16'), 'derde maandag van maart is vrij');
   assert(!store.getState().calendar.holidays.some(h => h.startDate === '2026-12-12'), 'landelijk geen 12 december');
   const obra = await call('calendar.update', { calendars: [{ id, generate: { country: 'MX', region: 'OBRA' } }] }, ctx);
-  assertEq(rejections(obra).length, 0, 'OBRA is een geldige regiocode');
+  accepted(obra);
   assert(store.getState().calendar.holidays.some(h => h.startDate === '2026-12-12'), 'OBRA voegt 12 december toe');
   const wrong = await call('calendar.update', { calendars: [{ id, generate: { country: 'MX', region: 'CDMX' } }] }, ctx);
-  assert(rejections(wrong)[0]?.reason.includes('OBRA = '), 'Mexico weigert een onbekende regio met de geldige code');
+  assert(refusal(wrong, id).includes('OBRA = '), 'Mexico weigert een onbekende regio met de geldige code');
 });
 
 await run();

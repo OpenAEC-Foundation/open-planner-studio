@@ -113,7 +113,8 @@ test('update_tasks isMilestone: fase en taak-met-toewijzing blijven geweigerd (g
     { id: L, fields: { isMilestone: true } },
     { id: P, fields: { isMilestone: true } },
   ] });
-  assertEq((res.structuredContent.itemRejections ?? []).map((r: { id: string }) => r.id), [L, P], 'beide geweigerd');
+  assertEq([res.isError, res.structuredContent.code], [true, 'VALIDATION'], 'de call wordt geweigerd');
+  assert(res.structuredContent.error.includes(`${L}: `) && res.structuredContent.error.includes(`${P}: `), `beide genoemd: ${res.structuredContent.error}`);
   assertEq([task(L).isMilestone, task(P).isMilestone], [false, false], 'niets omgezet');
 });
 

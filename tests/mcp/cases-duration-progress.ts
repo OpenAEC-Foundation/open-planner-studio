@@ -23,6 +23,11 @@ async function rpc(name: string, args: unknown): Promise<any> {
 
 const BAND = [{ start: 480, end: 960 }];
 const timeOf = (id: string): TaskTime => S().tasks.find((t) => t.id === id)!.time;
+function refusal(res: any, id: string): string {
+  assert(res.ok === false && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  assert(res.error.startsWith('Nothing was changed') && res.error.includes(id), `de fout noemt ${id}: ${res.error}`);
+  return res.error;
+}
 
 function setup(kind: 'dag' | 'uur', size: number, completion: number): string {
   S().newProject();
@@ -49,7 +54,6 @@ test('dag: 10 d op 40% → 12 d ⇒ nog 8 d, 33,33% — en het resultaat meldt d
   const t = setup('dag', 10, 0.4);
   const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 12 } }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
-  assertEq(res.itemRejections ?? [], [], 'geen weigering');
   assertEq({ completion: timeOf(t).completion, remainingTime: timeOf(t).remainingTime }, { completion: 0.4 * 10 / 12, remainingTime: 8 },
     'percentage onafgerond, restduur exact');
   assertEq(res.data.progressAdjusted, [{ id: t, completion: 33.33, remaining: 8, durationUnit: 'days' }], 'progressAdjusted');
@@ -59,22 +63,19 @@ test('uur: 10 u op 40% → 12 u ⇒ nog 8 u, in minuten exact', async () => {
   const t = setup('uur', 10, 0.4);
   const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 12, durationUnit: 'hours' } }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
-  assertEq(res.itemRejections ?? [], [], 'geen weigering');
   assertEq({ remainingMinutes: timeOf(t).remainingMinutes, completion: timeOf(t).completion }, { remainingMinutes: 480, completion: 240 / 720 },
     'restduur in minuten');
   assertEq(res.data.progressAdjusted, [{ id: t, completion: 33.33, remaining: 8, durationUnit: 'hours' }], 'progressAdjusted');
 });
 
-test('korter dan het gedane werk: zachte weigering met uitleg, taak ongewijzigd', async () => {
+test('korter dan het gedane werk: weigering met uitleg, taak ongewijzigd', async () => {
   const t = setup('dag', 10, 0.4);
   const before = JSON.stringify(S().tasks.find((x) => x.id === t));
   const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 3 } }] });
-  const rejections: { id: string; reason: string }[] = res.itemRejections ?? [];
-  assertEq(rejections.length, 1, 'precies één weigering');
-  assert(/work done/.test(rejections[0]!.reason) && /at least 4 working days/.test(rejections[0]!.reason),
-    `de reden noemt het gedane werk en de minimale duur: ${rejections[0]!.reason}`);
+  const reason = refusal(res, t);
+  assert(/work done/.test(reason) && /at least 4 working days/.test(reason),
+    `de reden noemt het gedane werk en de minimale duur: ${reason}`);
   assertEq(JSON.stringify(S().tasks.find((x) => x.id === t)), before, 'taak ongewijzigd');
-  assert(res.data.progressAdjusted === undefined, 'geen progressAdjusted bij een weigering');
 });
 
 test('duur én voortgang in één update: de opgegeven voortgang wint', async () => {
@@ -104,7 +105,6 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
     const t = setupRunningType(profile, 'ELAPSEDTIME');
     const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 24, durationUnit: 'hours' } }] });
     assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
-    assertEq(res.itemRejections ?? [], [], 'geen weigering');
     S().runCPM();
     const time = timeOf(t);
     assertEq({ unit: time.durationUnit, minutes: time.durationMinutes, completion: time.completion, rest: time.remainingMinutes, finish: time.earlyFinish },
@@ -116,7 +116,7 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
     const t = setupRunningType(profile, 'ELAPSEDTIME');
     const before = JSON.stringify(S().tasks.find((x) => x.id === t));
     const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 8, durationUnit: 'hours' } }] });
-    assertEq((res.itemRejections ?? []).length, 1, 'precies één weigering');
+    refusal(res, t);
     assertEq(JSON.stringify(S().tasks.find((x) => x.id === t)), before, 'taak ongewijzigd');
   });
 
@@ -124,7 +124,6 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
     const t = setupRunningType(profile, 'WORKTIME');
     const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 24, durationUnit: 'hours' } }] });
     assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
-    assertEq(res.itemRejections ?? [], [], 'geen weigering');
     S().runCPM();
     const time = timeOf(t);
     assertEq({ unit: time.durationUnit, minutes: time.durationMinutes, completion: Number(time.completion.toFixed(6)), rest: Number(time.remainingMinutes!.toFixed(6)), finish: time.earlyFinish },

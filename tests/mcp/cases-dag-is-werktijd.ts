@@ -16,8 +16,6 @@ async function call(name: string, args: unknown): Promise<CommandResult> {
 }
 function okData(res: CommandResult): any {
   if (!res.ok) throw new Error(`verwachtte ok, kreeg fout: ${(res as CommandErr).error}`);
-  const rej = (res as CommandOk).itemRejections ?? [];
-  if (rej.length > 0) throw new Error(`verwachtte geen weigering, kreeg ${JSON.stringify(rej)}`);
   return (res as CommandOk).data as any;
 }
 const taskById = (id: string) => store.getState().tasks.find((t) => t.id === id)!;

@@ -21,8 +21,11 @@ function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
   return (res as CommandOk).data as any;
 }
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  return (res as CommandOk).itemRejections ?? [];
+function refusal(res: CommandResult, id: string): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.includes(`${id}: `), `de fout noemt ${id}: ${error}`);
+  return error;
 }
 function taskById(id: string) {
   return store.getState().tasks.find((t) => t.id === id);
@@ -48,17 +51,15 @@ test('K3: leeg progress-object ⇒ weigering (was: touchesProgress=false ⇒ app
   store.getState().setProject({ statusDate: '2027-01-01' });
 
   const res = await call('task.update', { updates: [{ id, progress: {} }] });
-  assertEq(okData(res).updated, [], 'niets bijgewerkt');
-  assertEq(rejections(res).length, 1, 'één weigering');
-  assert(/empty|at least/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  const reason = refusal(res, id);
+  assert(/empty|at least/.test(reason), `reden: ${reason}`);
 });
 
 test('K3: leeg progress-object omzeilt de STATUSDATUM-guard niet meer', async () => {
   reset();
   const id = store.getState().addTask({ name: 'k3-geen-statusdatum' });
   const res = await call('task.update', { updates: [{ id, progress: {} }] });
-  assertEq(okData(res).updated, [], 'niets bijgewerkt');
-  assertEq(rejections(res).length, 1, 'één weigering');
+  refusal(res, id);
 });
 
 test('K3: geldige progress-sleutels blijven gewoon werken (geen regressie)', async () => {
@@ -69,7 +70,6 @@ test('K3: geldige progress-sleutels blijven gewoon werken (geen regressie)', asy
 
   const res = await call('task.update', { updates: [{ id, progress: { completion: 40 } }] });
   assertEq(okData(res).updated, [id], 'de taak is bijgewerkt');
-  assertEq(rejections(res).length, 0, 'geen weigeringen');
   assertEq(taskById(id)!.time.completion, 0.4, 'completion 40% ⇒ 0.4');
 });
 
@@ -82,7 +82,6 @@ test('K3: actualStart als null blijft de WIS-vorm (geen valse weigering)', async
   assert(taskById(id)!.time.actualStart, 'actualStart is afgeleid');
 
   const res = await call('task.update', { updates: [{ id, progress: { completion: 0, actualStart: null } }] });
-  assertEq(rejections(res), [], `null moet de wis-vorm blijven, kreeg: ${JSON.stringify(rejections(res))}`);
   assertEq(okData(res).updated, [id], 'wissen telt als update');
 });
 
@@ -91,8 +90,8 @@ test('K3: onzin-datum in progress ⇒ weigering met reden (geen stille verdampin
   const id = store.getState().addTask({ name: 'k3-datum' });
   store.getState().setProject({ statusDate: '2027-01-01' });
   const res = await call('task.update', { updates: [{ id, progress: { actualStart: 'gisteren' } }] });
-  assertEq(okData(res).updated, [], 'niets bijgewerkt');
-  assert(/ISO date/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  const reason = refusal(res, id);
+  assert(/ISO date/.test(reason), `reden: ${reason}`);
 });
 
 async function twoTasks(): Promise<[string, string]> {
@@ -132,14 +131,13 @@ test('H2: procent-lag "+50%" wordt GEZET als lagPercent (leeskant-vorm is nu ter
   assertEq(store.getState().sequences[0].lagDays, 0, 'dag-lag blijft 0 (procent sluit dagen uit)');
 });
 
-test('K4: onzin-lag: "morgen" ⇒ zachte weigering per item; true en {} ⇒ VALIDATION', async () => {
+test('K4: onzin-lag: "morgen" ⇒ weigering; true en {} ⇒ VALIDATION', async () => {
   const [a, b] = await twoTasks();
   const res = await call('dependency.add', {
     dependencies: [{ predecessorId: a, successorId: b, type: 'FINISH_START', lag: 'morgen' }],
   });
-  assertEq(okData(res).added, [], '"morgen": niets toegevoegd');
+  assert(refusal(res, `${a}->${b}`).includes("'morgen' is not a valid lag"), '"morgen": geweigerd met reden');
   assertEq(store.getState().sequences.length, 0, '"morgen": store blijft leeg');
-  assertEq(rejections(res).length, 1, '"morgen": één weigering');
 
   for (const [bad, got] of [[true, 'boolean true'], [{}, 'object']] as [unknown, string][]) {
     const [c, d] = await twoTasks();
@@ -180,9 +178,10 @@ test('H1: dedup werkt over de NOTATIEGRENS heen (FS na FINISH_START is een dupli
   const [a, b] = await twoTasks();
   await call('dependency.add', { dependencies: [{ predecessorId: a, successorId: b, type: 'FINISH_START' }] });
   const res = await call('dependency.add', { dependencies: [{ predecessorId: a, successorId: b, type: 'FS' }] });
-  assertEq(okData(res).added, [], 'geen tweede relatie');
+  assert(res.ok, `dezelfde relatie nog eens is geen fout: ${JSON.stringify(res).slice(0, 300)}`);
   assertEq(store.getState().sequences.length, 1, 'nog steeds één relatie');
-  assert(/already existed/.test(rejections(res)[0].reason), `reden: ${rejections(res)[0].reason}`);
+  const other = await call('dependency.add', { dependencies: [{ predecessorId: a, successorId: b, type: 'FS', lag: 2 }] });
+  assert(/already exists with lag 0; change its lag with dependency\.update/.test(refusal(other, `${a}->${b}`)), 'een andere lag wijst naar dependency.update');
 });
 
 test('H1: een écht onbekend type blijft geweigerd, mét de geldige verzameling in de reden', async () => {
@@ -263,7 +262,6 @@ test('M1: ouder ÉN kind in dezelfde ids-array ⇒ beide succes, geen "bestaat n
 
   const res = await call('task.delete', { ids: [parent, kid] });
   const data = okData(res);
-  assertEq(rejections(res), [], 'een volstrekt redelijk verzoek levert GEEN weigering meer op');
   assertEq([...data.deleted].sort(), [parent, kid].sort(), 'beide gevraagde id\'s tellen als verwijderd');
   assertEq(data.deletedTaskCount, 2, 'twee taken echt weg');
   assertEq(store.getState().tasks.length, 0, 'de boom is leeg');
@@ -275,16 +273,14 @@ test('M1: hetzelfde id tweemaal in `ids` ⇒ één keer in het rapport, geen wei
   const res = await call('task.delete', { ids: [a, a] });
   assertEq(okData(res).deleted, [a], 'geen dubbele vermelding');
   assertEq(okData(res).deletedTaskCount, 1, 'één taak echt weg');
-  assertEq(rejections(res), [], 'een dubbel id is geen weigering');
 });
 
-test('M1: een id dat NOOIT bestond blijft een zachte weigering', async () => {
+test('M1: een id dat NOOIT bestond weigert de hele verwijdering', async () => {
   reset();
   const a = store.getState().addTask({ name: 'echt' });
   const res = await call('task.delete', { ids: [a, 'bestaat-niet'] });
-  assertEq(okData(res).deleted, [a], 'alleen het bestaande id');
-  assertEq(rejections(res).length, 1, 'één weigering');
-  assert(rejections(res)[0].id === 'bestaat-niet', 'de weigering noemt het onbekende id');
+  assert(/does not exist/.test(refusal(res, 'bestaat-niet')), 'de weigering noemt het onbekende id');
+  assert(taskById(a) !== undefined, 'ook het bestaande id is niet verwijderd');
 });
 
 test('M1: toewijzingen van de subboom worden geteld', async () => {

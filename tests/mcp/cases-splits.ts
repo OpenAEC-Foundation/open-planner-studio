@@ -188,7 +188,8 @@ test('leeskant: task.get geeft interruptions in de schrijfvorm; set(get) is idem
 test('fields.splitGaps via update_tasks wijst de weg naar de nieuwe tool', async () => {
   const id = await freshTask({ duration: 10 });
   const res = await rpc('task.update', { updates: [{ id, fields: { splitGaps: [] } }] });
-  const reason = JSON.stringify(res.itemRejections ?? res.error ?? '');
+  assert(res.ok === false, `verwachtte een weigering, kreeg: ${JSON.stringify(res)}`);
+  const reason: string = res.error;
   assert(reason.includes('task.setInterruptions'), `de weigering verwijst naar de tool: ${reason}`);
 });
 

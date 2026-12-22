@@ -66,17 +66,16 @@ test('get_task op een fase toont de afgeleide werkelijke datums (vroegste start;
   assertEq(data.status, 'COMPLETED', 'en de fase is COMPLETED');
 });
 
-test('update_tasks: werkelijke datums op een fase ⇒ zachte weigering met uitleg, fase ongemoeid', async () => {
+test('update_tasks: werkelijke datums op een fase ⇒ geweigerd met uitleg, fase ongemoeid', async () => {
   const { P, A } = setup();
   assert(S().setActualStart(A, '2026-03-04'), 'fixture: start A');
   S().runCPM();
   const ctx = makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId });
   const res = await command('task.update', { updates: [{ id: P, progress: { actualStart: '2026-03-02' } }] }, ctx);
-  assert(res.ok, `de call slaagt (zachte per-item-weigering): ${res.ok ? '' : res.error}`);
-  const rejections = (res as CommandOk).itemRejections ?? [];
-  assertEq(rejections.length, 1, 'één zachte weigering');
-  assert(/actual dates/.test(rejections[0]?.reason ?? '') && /leaf tasks/.test(rejections[0]?.reason ?? ''),
-    `de reden noemt dat werkelijke datums uit de bladtaken komen: ${rejections[0]?.reason}`);
+  assert(!res.ok && res.code === 'VALIDATION', `de call wordt geweigerd: ${JSON.stringify(res)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.includes(P) && /actual dates/.test(error) && /leaf tasks/.test(error),
+    `de fout noemt de fase en dat werkelijke datums uit de bladtaken komen: ${error}`);
   const phase = S().tasks.find(t => t.id === P)!;
   assertEq(phase.time.actualStart, '2026-03-04T07:00', 'de fase houdt haar afgeleide start');
 });

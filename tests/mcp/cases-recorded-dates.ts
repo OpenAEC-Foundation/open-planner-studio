@@ -254,7 +254,7 @@ test('mislukte MCP-transactie herstelt "ongewijzigd sinds import" zoals het vÃ³Ã
   });
   async function manage(actions: unknown[]) {
     const res = await command('assignment.edit', { actions }, makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }));
-    assert(res.ok && ((res as CommandOk).itemRejections ?? []).length === 0, `manage_assignments: ${JSON.stringify(res)}`);
+    assert(res.ok, `manage_assignments: ${JSON.stringify(res)}`);
   }
   const costOn = (taskId: string) => S().assignments.find((a) => a.taskId === taskId && a.resourceId === COST);
 

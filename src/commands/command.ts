@@ -70,7 +70,6 @@ export interface CommandOk {
   ok: true;
   envelope: CommandEnvelope;
   data: unknown;
-  itemRejections?: { id: string; reason: string }[];
 }
 
 export type CommandErrorCode =

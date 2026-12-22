@@ -26,6 +26,12 @@ function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
   return (res as CommandOk).data as any;
 }
+function refusal(res: CommandResult, id: string): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.includes(`${id}: `), `de fout noemt ${id}: ${error}`);
+  return error;
+}
 function taskById(id: string) {
   return store.getState().tasks.find((t) => t.id === id);
 }
@@ -59,7 +65,7 @@ test('add_tasks: volledige created-map + earlyStart/earlyFinish per taak + proje
   assertEq(res.ok && res.envelope.scheduleStale, false, 'schedule is vers na add_tasks');
 });
 
-test('update_tasks: 19 geldig + 1 rotte regel ⇒ 19 toegepast, 1 zachte weigering (geen rollback)', async () => {
+test('update_tasks: 19 geldig + 1 rotte regel ⇒ niets toegepast, de rotte regel genoemd', async () => {
   reset();
   const ids: string[] = [];
   for (let i = 0; i < 19; i++) ids.push(store.getState().addTask({ name: `orig-${i}` }));
@@ -69,13 +75,9 @@ test('update_tasks: 19 geldig + 1 rotte regel ⇒ 19 toegepast, 1 zachte weigeri
 
   const ctx = makeCtx();
   const res = await call('task.update', { updates }, ctx);
-  const data = okData(res);
-  assertEq(data.updated.length, 19, '19 geldige items toegepast');
-  assert(Array.isArray(res.ok && res.itemRejections) && (res as CommandOk).itemRejections!.length === 1,
-    'precies één zachte weigering');
-  const rej = (res as CommandOk).itemRejections![0];
-  assertEq(rej.id, 'bestaat-niet', 'de weigering noemt het rotte id');
-  for (let i = 0; i < 19; i++) assertEq(taskById(ids[i])!.name, `nieuw-${i}`, `taak ${i} hernoemd`);
+  const error = refusal(res, 'bestaat-niet');
+  assert(error.startsWith('Nothing was changed: an item was refused.'), `precies één weigering: ${error}`);
+  for (let i = 0; i < 19; i++) assertEq(taskById(ids[i])!.name, `orig-${i}`, `taak ${i} niet hernoemd`);
 });
 
 test('update_tasks progress 40% ⇒ completion 0.4 + STARTED + actualStart (via de tool)', async () => {
@@ -110,16 +112,14 @@ test('update_tasks progress: completion 150 ⇒ VALIDATION die het bereik noemt,
     authoredBefore, 'geweigerd item laat completion/actuals/status ongemoeid');
 });
 
-test('delete_tasks: verwijdert bestaande, onbekend id ⇒ zachte weigering', async () => {
+test('delete_tasks: onbekend id ⇒ weigering, ook de bestaande taken blijven', async () => {
   reset();
   const a = store.getState().addTask({ name: 'del-a' });
   const b = store.getState().addTask({ name: 'del-b' });
   const ctx = makeCtx();
   const res = await call('task.delete', { ids: [a, 'weg', b] }, ctx);
-  const data = okData(res);
-  assertEq(data.deleted.sort(), [a, b].sort(), 'a en b verwijderd');
-  assertEq((res as CommandOk).itemRejections!.length, 1, 'onbekend id ⇒ één zachte weigering');
-  assert(!taskById(a) && !taskById(b), 'a en b zijn weg uit de store');
+  refusal(res, 'weg');
+  assert(!!taskById(a) && !!taskById(b), 'a en b staan nog in de store');
 });
 
 test('delete_tasks: de actieve taak wijst daarna niet naar een verwijderde taak', async () => {
@@ -190,7 +190,7 @@ test('add_dependencies: kring ⇒ CYCLE-stap-fout + volledige rollback (byte-ide
   assertEq(JSON.stringify(createSnapshot(store.getState())), before, 'na rollback byte-identiek');
 });
 
-test('add_dependencies: duplicaat in dezelfde call ⇒ één toegepast, één zachte weigering', async () => {
+test('add_dependencies: dezelfde relatie twee keer in één call ⇒ één relatie', async () => {
   reset();
   const a = store.getState().addTask({ name: 'dd-a' });
   const b = store.getState().addTask({ name: 'dd-b' });
@@ -205,16 +205,12 @@ test('add_dependencies: duplicaat in dezelfde call ⇒ één toegepast, één za
     },
     ctx,
   );
-  const data = okData(res);
-  assertEq(data.added.length, 1, 'precies één relatie toegevoegd');
-  assertEq((res as CommandOk).itemRejections!.length, 1, 'het duplicaat is zacht geweigerd');
-  assert(/already existed|duplicate|already|exist/i.test((res as CommandOk).itemRejections![0].reason),
-    'de reden noemt dat de relatie al bestond');
+  assert(res.ok, `geen fout: ${JSON.stringify(res).slice(0, 300)}`);
   const seqs = store.getState().sequences.filter((s) => s.predecessorId === a && s.successorId === b);
   assertEq(seqs.length, 1, 'store bevat precies één a→b-relatie');
 });
 
-test('add_dependencies: zelfrelatie ⇒ zachte weigering per item, de rest van de call gaat door', async () => {
+test('add_dependencies: zelfrelatie ⇒ weigering, ook de rest van de call landt niet', async () => {
   reset();
   const a = store.getState().addTask({ name: 'self-a' });
   const b = store.getState().addTask({ name: 'self-b' });
@@ -224,14 +220,11 @@ test('add_dependencies: zelfrelatie ⇒ zachte weigering per item, de rest van d
       { predecessorId: a, successorId: b, type: 'FINISH_START' },
     ],
   }, makeCtx());
-  const data = okData(res);
-  assertEq(data.added.length, 1, 'de geldige relatie a→b is toegevoegd');
-  const rej = (res as CommandOk).itemRejections ?? [];
-  assertEq(rej.length, 1, 'precies één weigering: de zelfrelatie');
-  assert(/itself/.test(rej[0]?.reason ?? ''), 'de reden noemt de zelfrelatie (zelfde tekst als update_dependencies)');
+  assert(/itself/.test(refusal(res, `${a}->${a}`)), 'de reden noemt de zelfrelatie (zelfde tekst als update_dependencies)');
+  assertEq(store.getState().sequences.length, 0, 'ook a→b is niet toegevoegd');
 });
 
-test('remove_dependencies: verwijdert op id, onbekend id ⇒ zachte weigering', async () => {
+test('remove_dependencies: onbekend id ⇒ weigering, ook de bestaande relatie blijft', async () => {
   reset();
   const a = store.getState().addTask({ name: 'rm-a' });
   const b = store.getState().addTask({ name: 'rm-b' });
@@ -239,10 +232,8 @@ test('remove_dependencies: verwijdert op id, onbekend id ⇒ zachte weigering', 
   const seqId = store.getState().sequences.find((s) => s.predecessorId === a)!.id;
   const ctx = makeCtx();
   const res = await call('dependency.delete', { ids: [seqId, 'geen-seq'] }, ctx);
-  const data = okData(res);
-  assertEq(data.removed, [seqId], 'de bestaande relatie is verwijderd');
-  assertEq((res as CommandOk).itemRejections!.length, 1, 'onbekend id ⇒ één zachte weigering');
-  assertEq(store.getState().sequences.filter((s) => s.id === seqId).length, 0, 'relatie is echt weg');
+  refusal(res, 'geen-seq');
+  assertEq(store.getState().sequences.filter((s) => s.id === seqId).length, 1, 'de bestaande relatie staat er nog');
 });
 
 test('undo: één tool-mutatie = één undo-stap (add_tasks volledig ongedaan)', async () => {
@@ -326,7 +317,7 @@ test('backup: mislukte backup weigert de mutatie vóór enige wijziging (fail-sa
   assertEq(store.getState().tasks.length, 0, 'geen mutatie na een mislukte backup');
 });
 
-test('delete_tasks all-unknown ⇒ Ok + weigeringen, GEEN snapshot en redo-stack ONGEMOEID', async () => {
+test('delete_tasks all-unknown ⇒ weigering, GEEN snapshot en redo-stack ONGEMOEID', async () => {
   reset();
   store.getState().addTask({ name: 'seed' });
   store.getState().undo();
@@ -336,9 +327,7 @@ test('delete_tasks all-unknown ⇒ Ok + weigeringen, GEEN snapshot en redo-stack
 
   const ctx = makeCtx();
   const res = await call('task.delete', { ids: ['weg-1', 'weg-2'] }, ctx);
-  assert(res.ok, 'all-unknown delete slaagt als no-op met weigeringen');
-  assertEq((res as CommandOk).itemRejections!.length, 2, 'beide onbekende id\'s geweigerd');
-  assertEq(((res as CommandOk).data as any).deleted, [], 'niets verwijderd');
+  assert(refusal(res, 'weg-1').includes('2 items were refused') && refusal(res, 'weg-2') !== '', 'beide onbekende id\'s geweigerd');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen, 'GEEN nieuwe undo-snapshot gepusht');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'undone').length, redoLen, 'redo-stack ONGEMOEID (geen AI-no-op-wipe)');
 });
@@ -388,7 +377,7 @@ test('custom task type: MCP materialiseert id+naam atomisch en behoudt builtin-e
   const conflict = await call('task.update', { updates: [{ id, fields: {
     customTaskType: { id: custom.id, name: 'Andere naam' },
   } }] }, ctx);
-  assert(conflict.ok && conflict.itemRejections?.length === 1, 'zelfde id met andere snapshotnaam wordt zacht geweigerd');
+  refusal(conflict, id);
   assertEq(taskById(id)?.customTaskTypeId, custom.id, 'conflict beschadigt bestaande taak niet');
 
   const nameConflict = await call('task.add', { tasks: [{

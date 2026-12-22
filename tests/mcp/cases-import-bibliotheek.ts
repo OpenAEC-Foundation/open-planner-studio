@@ -94,12 +94,12 @@ test('het bibliotheekslot geldt na een AI-import: tariefwijziging op een bibliot
   const ctx = makeMcpContext(appStoreContext);
   await callOk('file.open', { path: SOURCE }, ctx);
   const resourceId = S().resources[0].id;
-  const res = await callOk('resource.edit', {
+  const res = await callTool('resource.edit', {
     actions: [{ action: 'update', id: resourceId, costPerHour: 999 }],
   }, ctx);
-  const rej = res.itemRejections ?? [];
-  assertEq(rej.length, 1, `de tariefwijziging hoort per item geweigerd te worden, kreeg ${JSON.stringify(rej)}`);
-  assert(rej[0].reason.includes('costPerHour'), `de weigering noemt het veld, kreeg: ${rej[0].reason}`);
+  assert(!res.ok && res.code === 'VALIDATION', `de tariefwijziging hoort geweigerd te worden, kreeg ${JSON.stringify(res)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.includes(resourceId) && error.includes('costPerHour'), `de weigering noemt item en veld, kreeg: ${error}`);
   assertEq(S().resources[0].costPerHour, 65, 'het bibliotheektarief is ongewijzigd');
 });
 

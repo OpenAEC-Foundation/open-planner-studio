@@ -597,7 +597,6 @@ try {
     }), context);
     const result = JSON.parse(response).result?.structuredContent?.results?.[0];
     assert.equal(result?.ok, true, response);
-    assert.deepEqual(result?.itemRejections ?? [], [], response);
     store.getState().setProjectCalendar(imported.id);
     assert.equal(store.getState().calendar.id, imported.id);
     assert.equal(store.getState().calendar.boundedWorkingTimes, undefined);

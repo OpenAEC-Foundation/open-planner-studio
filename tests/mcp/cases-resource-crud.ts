@@ -34,13 +34,17 @@ function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
   return (res as CommandOk).data as any;
 }
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  return (res as CommandOk).itemRejections ?? [];
+function schemaRefusal(res: CommandResult): string {
+  assert(!res.ok && res.code === 'VALIDATION' && res.error.startsWith('resource.edit: '), `verwachtte VALIDATION met pad, kreeg: ${JSON.stringify(res).slice(0, 300)}`);
+  return res.ok ? '' : res.error;
 }
-function soleReason(res: CommandResult): string {
-  const r = rejections(res);
-  assertEq(r.length, 1, `verwachtte precies één weigering, kreeg ${JSON.stringify(r)}`);
-  return r[0].reason;
+
+function refusal(res: CommandResult, id?: string): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res).slice(0, 300)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.startsWith('Nothing was changed'), `de fout zegt dat er niets veranderde: ${error}`);
+  if (id) assert(error.includes(id), `de fout noemt ${id}: ${error}`);
+  return error;
 }
 async function makeResource(fields: Record<string, unknown>): Promise<string> {
   const data = okData(await call('resource.edit', { actions: [{ action: 'create', ...fields }] }));
@@ -74,7 +78,6 @@ test('create: alle schrijfbare velden landen en komen 1-op-1 terug uit list_reso
     }],
   });
   const data = okData(createRes);
-  assertEq(rejections(createRes), [], 'geen weigeringen verwacht');
   assertEq(data.resources.length, 1, 'precies één resource aangemaakt');
   const id = data.resources[0].id as string;
   assertEq(data.created['tmp-kraan'], id, '`created` draagt de tempId→echt-id-map (batch-contract)');
@@ -165,17 +168,18 @@ test('update: availabilitySteps met een stap naar 0 (bv. uit MS Project XML) bli
     `een negatieve stap wordt geweigerd: ${JSON.stringify(neg).slice(0, 300)}`);
 });
 
-test('update zonder velden ⇒ zachte weigering (nooit `ok` zonder effect)', async () => {
+test('update zonder velden ⇒ geweigerd (nooit `ok` zonder effect)', async () => {
   reset();
   const id = await makeResource({ name: 'Timmerman' });
+  const before = JSON.stringify(store.getState().resources);
   const res = await call('resource.edit', { actions: [{ action: 'update', id }] });
-  const reason = soleReason(res);
+  const reason = refusal(res, id);
   assert(reason.includes('no changes'), `de reden benoemt het lege effect: ${reason}`);
   assert(reason.includes('maxUnits'), `de reden noemt de bruikbare velden: ${reason}`);
-  assertEq(okData(res).updated, [], 'niets als gewijzigd gerapporteerd');
+  assertEq(JSON.stringify(store.getState().resources), before, 'niets gewijzigd');
 });
 
-test('onbekend id ⇒ zachte weigering; nul uitvoerbare items betreedt GEEN transactie', async () => {
+test('onbekend id ⇒ geweigerd; nul uitvoerbare items betreedt GEEN transactie', async () => {
   reset();
   addTask('A');
   store.getState().updateTask(store.getState().tasks[0].id, { name: 'A2' });
@@ -185,8 +189,7 @@ test('onbekend id ⇒ zachte weigering; nul uitvoerbare items betreedt GEEN tran
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
   const res = await call('resource.edit', { actions: [{ action: 'update', id: 'res-bestaat-niet', name: 'X' }] });
-  const reason = soleReason(res);
-  assert(reason.includes('res-bestaat-niet'), `de reden noemt het id: ${reason}`);
+  const reason = refusal(res, 'res-bestaat-niet');
   assert(reason.includes('resource.list'), `de reden noemt het alternatief: ${reason}`);
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen, 'geen spurious undo-snapshot');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'undone').length, redoLen, 'de redo-stack van de gebruiker blijft intact');
@@ -198,13 +201,13 @@ test('onbekende sleutel ⇒ weigering die de SLEUTEL noemt én het alternatief o
   const res = await call('resource.edit', {
     actions: [{ action: 'update', id, capacity: 4 }],
   });
-  const reason = soleReason(res);
-  assert(reason.includes('`capacity`'), `de reden noemt de foute sleutel: ${reason}`);
+  const reason = schemaRefusal(res);
+  assert(reason.includes('actions[0].capacity is not a parameter'), `de reden noemt de foute sleutel: ${reason}`);
   assert(reason.includes('maxUnits'), `de reden noemt het juiste veld: ${reason}`);
   assertEq(store.getState().resources.find((r) => r.id === id)!.maxUnits, 1, 'er is niets stil gewijzigd');
 
   const res2 = await call('resource.edit', { actions: [{ action: 'create', name: 'X', units: 2 }] });
-  assert(soleReason(res2).includes('`units`'), 'ook create weigert een onbekende sleutel bij naam');
+  assert(schemaRefusal(res2).includes('actions[0].units is not a parameter'), 'ook create weigert een onbekende sleutel bij naam');
   assertEq(store.getState().resources.length, 1, 'er is geen resource aangemaakt');
 });
 
@@ -224,7 +227,7 @@ test('onbekend `type` en ongeldige `maxUnits` worden geweigerd, met het geldige 
   assertEq(store.getState().resources.map((x) => x.name), [], 'niets aangemaakt');
 });
 
-test('delete van een resource mét toewijzingen wordt zonder `cascade` zacht geweigerd', async () => {
+test('delete van een resource mét toewijzingen wordt zonder `cascade` geweigerd', async () => {
   reset();
   const t1 = addTask('Storten');
   const t2 = addTask('Vlinderen');
@@ -238,7 +241,7 @@ test('delete van een resource mét toewijzingen wordt zonder `cascade` zacht gew
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
   const res = await call('resource.edit', { actions: [{ action: 'delete', id }] });
-  const reason = soleReason(res);
+  const reason = refusal(res, id);
   assert(reason.includes('2 assignment'), `het exacte aantal toewijzingen staat erin: ${reason}`);
   assert(reason.includes('2 task(s)'), `en het aantal taken: ${reason}`);
   assert(reason.includes('cascade: true'), `de weg vooruit staat erin: ${reason}`);
@@ -262,7 +265,6 @@ test('delete met `cascade: true` ⇒ toewijzingen weg, task.resourceIds schoon, 
 
   const res = await call('resource.edit', { actions: [{ action: 'delete', id, cascade: true }] });
   const data = okData(res);
-  assertEq(rejections(res), [], 'geen weigeringen');
   const row = data.deleted[0];
   assertEq(row.id, id, 'het verwijderde id');
   assertEq(row.name, 'Betonpomp', 'de naam van de verdwenen resource staat erbij');
@@ -297,7 +299,7 @@ test('delete van een CREW ⇒ leden raken hun parentId kwijt en dat staat in het
     `er staat een waarschuwing over de verweesde leden: ${JSON.stringify(data.warnings)}`);
 });
 
-test('parentId: onbekend, niet-CREW en zichzelf worden alle drie zacht geweigerd', async () => {
+test('parentId: onbekend, niet-CREW en zichzelf worden alle drie geweigerd', async () => {
   reset();
   const gewoon = await makeResource({ name: 'Metselaar' });
   const zelf = await makeResource({ name: 'Ploeg B', type: 'CREW' });
@@ -309,18 +311,19 @@ test('parentId: onbekend, niet-CREW en zichzelf worden alle drie zacht geweigerd
       { action: 'update', id: zelf, parentId: zelf },
     ],
   });
-  const r = rejections(res);
-  assertEq(r.length, 3, `drie weigeringen verwacht, kreeg ${JSON.stringify(r)}`);
-  assert(r[0].reason.includes('does not exist'), `onbekende ploeg: ${r[0].reason}`);
-  assert(r[1].reason.includes('CREW'), `niet-CREW-ploeg: ${r[1].reason}`);
-  assert(r[2].reason.includes('own crew'), `zelf-ouderschap: ${r[2].reason}`);
+  const error = refusal(res, zelf);
+  assert(error.includes('3 items were refused'), `drie weigeringen verwacht: ${error}`);
+  assert(error.includes('does not exist'), `onbekende ploeg: ${error}`);
+  assert(error.includes('CREW'), `niet-CREW-ploeg: ${error}`);
+  assert(error.includes('own crew'), `zelf-ouderschap: ${error}`);
+  assertEq(store.getState().resources.map((x) => x.parentId), [undefined, undefined], 'geen ploeg gezet');
 });
 
 test('unitOfMeasure geldt alleen voor MATERIAL — óók wanneer het type in dezelfde actie meeverandert', async () => {
   reset();
   const id = await makeResource({ name: 'Zand', type: 'LABOR' });
   const bad = await call('resource.edit', { actions: [{ action: 'update', id, unitOfMeasure: 'm3' }] });
-  assert(soleReason(bad).includes('MATERIAL'), 'de reden noemt de regel');
+  assert(refusal(bad, id).includes('MATERIAL'), 'de reden noemt de regel');
 
   okData(await call('resource.edit', {
     actions: [{ action: 'update', id, type: 'MATERIAL', unitOfMeasure: 'm3' }],
@@ -350,13 +353,19 @@ test('runCommands: onbekende sleutel en onbekend id worden ook binnen een run ge
   const id = await makeResource({ name: 'Kraan', type: 'EQUIPMENT' });
   const res = await runCommands([
     { command: 'resource.edit', params: { actions: [{ action: 'update', id, capacity: 9 }] } },
+    { command: 'resource.edit', params: { actions: [{ action: 'update', id, name: 'Kraan 2' }] } },
+  ], makeCtx());
+  assert(!res.ok && res.code === 'VALIDATION', `de run stopt: ${JSON.stringify(res).slice(0, 300)}`);
+  assert(res.error!.includes('Nothing was run. Command 1: resource.edit: actions[0].capacity is not a parameter'),
+    `de onbekende sleutel wordt ook in de run bij naam geweigerd: ${res.error}`);
+  assertEq(res.results.length, 0, 'geen enkel command draait');
+  assertEq(store.getState().resources.find((r) => r.id === id)!.maxUnits, 1, 'er is niets stil gewijzigd');
+  assertEq(store.getState().resources.find((r) => r.id === id)!.name, 'Kraan', 'ook het volgende command niet');
+
+  const unknown = await runCommands([
     { command: 'resource.edit', params: { actions: [{ action: 'delete', id: 'res-nope' }] } },
   ], makeCtx());
-  assert(res.ok, `de run slaagt: ${res.error}`);
-  const reasons = res.results.flatMap((r) => (r.ok ? r.itemRejections ?? [] : [])).map((x) => x.reason).join(' | ');
-  assert(reasons.includes('`capacity`'), `de onbekende sleutel wordt ook in de run bij naam geweigerd: ${reasons}`);
-  assert(reasons.includes('res-nope'), `en het onbekende id ook: ${reasons}`);
-  assertEq(store.getState().resources.find((r) => r.id === id)!.maxUnits, 1, 'er is niets stil gewijzigd');
+  assert(!unknown.ok && unknown.error!.includes('res-nope'), `en het onbekende id ook: ${unknown.error}`);
 });
 
 test('schemapoort: een onbekende TOP-LEVEL sleutel wordt vóór enige mutatie afgekeurd', async () => {
@@ -477,14 +486,14 @@ test('19e: capaciteitswijziging + ALLEEN een gebruikersgat (source: user) ⇒ GE
 });
 
 
-test('20a: COST aanmaken; tarief/capaciteit/eenheid/kalender/ploeg zacht geweigerd', async () => {
+test('20a: COST aanmaken; tarief/capaciteit/eenheid/kalender/ploeg geweigerd', async () => {
   reset();
   const id = await makeResource({ name: 'Leges', type: 'COST' });
   const r = store.getState().resources.find((x) => x.id === id)!;
   assertEq([r.type, r.maxUnits], ['COST', 1], 'COST met capaciteit 1');
   for (const field of [{ costPerHour: 10 }, { maxUnits: 2 }, { unitOfMeasure: 'st' }]) {
     const res = await call('resource.edit', { actions: [{ action: 'update', id, ...field }] });
-    const reason = soleReason(res);
+    const reason = refusal(res, id);
     assert(/COST/.test(reason), `weigering noemt COST (${JSON.stringify(field)}): ${reason}`);
   }
   assertEq(store.getState().resources.find((x) => x.id === id)!.costPerHour, undefined, 'geen tarief op COST');
@@ -495,7 +504,7 @@ test('20b: typewissel over de COST-grens met toewijzingen geweigerd, zonder toew
   const t = addTask('T');
   const labor = await makeResource({ name: 'Timmerman', type: 'LABOR' });
   okData(await call('assignment.edit', { actions: [{ action: 'add', taskId: t, resourceId: labor, unitsPerDay: 1 }] }));
-  const reason = soleReason(await call('resource.edit', { actions: [{ action: 'update', id: labor, type: 'COST' }] }));
+  const reason = refusal(await call('resource.edit', { actions: [{ action: 'update', id: labor, type: 'COST' }] }), labor);
   assert(/assignment/i.test(reason), `de reden noemt de toewijzingen: ${reason}`);
   assertEq(store.getState().resources.find((x) => x.id === labor)!.type, 'LABOR', 'type blijft LABOR');
   const spare = await makeResource({ name: 'Los', type: 'LABOR', costPerHour: 40 });
@@ -518,12 +527,12 @@ test('20c: manage_assignments: bedrag toevoegen, wijzigen, wissen; inzet/werk/cu
   const onTask = store.getState().assignments.find((a) => a.taskId === t && a.resourceId === cost)!;
   assertEq([onTask.unitsPerDay, onTask.costAmount], [1, 1250.55], 'add zonder unitsPerDay: inzet 1, bedrag');
   assertEq(store.getState().assignments.find((a) => a.taskId === ms)?.costAmount, 0, 'kosten op een mijlpaal');
-  assert(/COST|unitsPerDay/.test(soleReason(await call('assignment.edit', { actions: [{ action: 'add', taskId: t, resourceId: labor }] }))),
+  assert(/COST|unitsPerDay/.test(refusal(await call('assignment.edit', { actions: [{ action: 'add', taskId: t, resourceId: labor }] }))),
     'werkresource zonder unitsPerDay geweigerd');
-  assert(/milestone/i.test(soleReason(await call('assignment.edit', { actions: [{ action: 'add', taskId: ms, resourceId: labor, unitsPerDay: 1 }] }))),
+  assert(/milestone/i.test(refusal(await call('assignment.edit', { actions: [{ action: 'add', taskId: ms, resourceId: labor, unitsPerDay: 1 }] }))),
     'werkresource op een mijlpaal geweigerd');
   for (const bad of [{ unitsPerDay: 2 }, { curve: 'BELL' }, { remainingWorkMinutes: 60 }]) {
-    const reason = soleReason(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: onTask.id, ...bad }] }));
+    const reason = refusal(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: onTask.id, ...bad }] }), onTask.id);
     assert(reason.length > 0, `update ${JSON.stringify(bad)} geweigerd`);
   }
   const negative = await call('assignment.edit', { actions: [{ action: 'update', assignmentId: onTask.id, costAmount: -1 }] });
@@ -538,7 +547,7 @@ test('20c: manage_assignments: bedrag toevoegen, wijzigen, wissen; inzet/werk/cu
   assertEq(store.getState().assignments.find((a) => a.id === onTask.id)?.costAmount, 99.5, 'undo zet het bedrag terug');
   okData(await call('assignment.edit', { actions: [{ action: 'add', taskId: t, resourceId: labor, unitsPerDay: 1 }] }));
   const laborA = store.getState().assignments.find((a) => a.taskId === t && a.resourceId === labor)!;
-  assert(/COST/.test(soleReason(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: laborA.id, costAmount: 5 }] }))),
+  assert(/COST/.test(refusal(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: laborA.id, costAmount: 5 }] }), laborA.id)),
     'costAmount op een werkresource geweigerd');
 });
 

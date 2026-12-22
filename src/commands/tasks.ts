@@ -335,8 +335,7 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
 const updateTasks: Command = {
   id: 'task.update',
   description:
-    'Always pair `duration` with `durationUnit` (omitted = days). Refused `fields` apply nothing; `progress` ' +
-    'is independent, so an id may be both `updated` and in `itemRejections`. ' +
+    'Always pair `duration` with `durationUnit` (omitted = days). One refused item changes nothing at all. ' +
     `${TASK_FIELDS_DOC} \`progress\` needs the user's \`statusDate\` (project.update; ask, never ` +
     'invent it); pass the user\'s actual dates. Otherwise completion > 0 derives actualStart from the planned ' +
     'start; planned start after the status date: refused, pass `actualStart`. No `duration` or `progress` on ' +

@@ -17,9 +17,11 @@ function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : (res as CommandErr).error}`);
   return (res as CommandOk).data as any;
 }
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  assert(res.ok, `verwachtte ok (met zachte weigering), kreeg fout: ${res.ok ? '' : (res as CommandErr).error}`);
-  return ((res as CommandOk).itemRejections ?? []) as { id: string; reason: string }[];
+function refusal(res: CommandResult, id: string): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res).slice(0, 300)}`);
+  const error = (res as CommandErr).error;
+  assert(error.startsWith('Nothing was changed') && error.includes(id), `de fout noemt ${id}: ${error}`);
+  return error;
 }
 const task = (id: string) => store.getState().tasks.find((t) => t.id === id)!;
 const asg = (taskId: string, resourceId: string) => store.getState().assignments.find((a) => a.taskId === taskId && a.resourceId === resourceId)!;
@@ -127,8 +129,8 @@ test('manage_assignments: unitsPerDay onder FIXED_WORK verkort de taak; remainin
   const bad = await call('assignment.edit', { actions: [{ action: 'update', assignmentId: a, remainingWorkMinutes: 0 }] });
   assert(!bad.ok && bad.code === 'VALIDATION' && bad.error.includes('actions[0].remainingWorkMinutes must be > 0, got 0'), `0 geweigerd met reden: ${JSON.stringify(bad)}`);
   const bad2 = await call('assignment.edit', { actions: [{ action: 'update', assignmentId: a }] });
-  const rej = rejections(bad2);
-  assert(rej.length === 1 && rej[0].reason.includes('remainingWorkMinutes'), `lege update noemt het nieuwe veld: ${rej[0]?.reason}`);
+  const reason = refusal(bad2, a);
+  assert(reason.includes('remainingWorkMinutes'), `lege update noemt het nieuwe veld: ${reason}`);
   assertEq(task(t).time.scheduleDuration, 2, 'niets veranderd');
 });
 
@@ -175,7 +177,7 @@ test('runCommands: workRule en daarna unitsPerDay ⇒ duur volgt de nieuwe regel
   assertEq(task(t).workRule, undefined, 'de tweede undo wist de werkregel');
 });
 
-test('manage_assignments: add met remainingWorkMinutes zet het werk in dezelfde stap; hangmat/ELAPSEDTIME zacht geweigerd', async () => {
+test('manage_assignments: add met remainingWorkMinutes zet het werk in dezelfde stap; hangmat/ELAPSEDTIME geweigerd', async () => {
   const { t, r } = seed();
   store.getState().setTaskWorkRule(t, 'FIXED_WORK');
   const r2 = store.getState().addResource({ name: 'r2', type: 'LABOR', description: '', maxUnits: 1 });
@@ -186,8 +188,8 @@ test('manage_assignments: add met remainingWorkMinutes zet het werk in dezelfde 
   assertEq([asg(t, r).unitsPerDay, asg(t, r).remainingWorkMinutes], [0.5, 2 * slot()], 'r1: werk 2 slots blijft, inzet volgt (0,5)');
   const e = store.getState().addTask({ name: 'elapsed', time: { ...createDefaultTaskTime('2026-06-01', 4), durationType: 'ELAPSEDTIME' } });
   const bad = await call('assignment.edit', { actions: [{ action: 'add', taskId: e, resourceId: r2, unitsPerDay: 1, remainingWorkMinutes: 480 }] });
-  const rej = rejections(bad);
-  assert(rej.length === 1 && rej[0].reason.includes('ELAPSEDTIME'), `ELAPSEDTIME zacht geweigerd: ${rej[0]?.reason}`);
+  const reason = refusal(bad, e);
+  assert(reason.includes('ELAPSEDTIME'), `ELAPSEDTIME geweigerd: ${reason}`);
   assert(!store.getState().assignments.some((a) => a.taskId === e), 'geen toewijzing aangemaakt bij weigering');
 });
 
@@ -205,7 +207,7 @@ test('manage_assignments: kostenresource erbij/eraf onder FIXED_WORK laat duur e
   let refused = '';
   try {
     const res = await call('resource.level', { resourceIds: [cost] });
-    refused = res.ok ? JSON.stringify(rejections(res)) : res.error;
+    refused = res.ok ? '' : res.error;
   } catch (e) { refused = e instanceof Error ? e.message : String(e); }
   assert(/COST/.test(refused), `nivelleren op een COST-id geweigerd: ${refused}`);
 });

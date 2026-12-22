@@ -31,8 +31,11 @@ function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
   return (res as CommandOk).data as any;
 }
-function rejections(res: CommandResult): { id: string; reason: string }[] {
-  return (res as CommandOk).itemRejections ?? [];
+function refusal(res: CommandResult, id: string): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.includes(`${id}: `), `de fout noemt ${id}: ${error}`);
+  return error;
 }
 async function read(name: string, args: unknown = {}): Promise<CommandResult> {
   return await command(name, args, makeCtx());
@@ -60,17 +63,15 @@ function cleanProject(holidays: Holiday[] = []): void {
 const VORST: Holiday = { name: 'Vorstverlet', startDate: '2026-06-10', endDate: '2026-06-10' };
 const SLUITING: Holiday = { name: 'Bedrijfssluiting', startDate: '2026-07-20', endDate: '2026-07-24' };
 
-test('K6: `rawHolidays: []` in toevoeg-modus ⇒ zachte weigering, GEEN transactie, feestdagen onaangeroerd', async () => {
+test('K6: `rawHolidays: []` in toevoeg-modus ⇒ weigering, GEEN transactie, feestdagen onaangeroerd', async () => {
   cleanProject([VORST, SLUITING]);
   const calId = S().calendar.id;
   const undoBefore = S().historyEvents.filter(event => event.state === 'applied').length;
 
   const res = await call('calendar.update', { calendars: [{ id: calId, rawHolidays: [] }] });
 
-  const rej = rejections(res);
-  assertEq(rej.length, 1, 'precies één zachte weigering');
-  assert(/empty|replace/i.test(rej[0].reason), `weigering moet de lege lijst benoemen: ${rej[0].reason}`);
-  assertEq(okData(res).calendars.length, 0, 'geen enkele kalender-rij gemeld als gewijzigd');
+  const reason = refusal(res, calId);
+  assert(/empty|replace/i.test(reason), `weigering moet de lege lijst benoemen: ${reason}`);
   assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore, 'lege-batch-snelpad: geen undo-snapshot voor een no-op');
   assertEq(S().calendar.holidays.length, 2, 'feestdagen onaangeroerd');
 });
@@ -83,7 +84,6 @@ test('K6: `holidaysMode: "replace"` VERVANGT de lijst — een feestdag kan echt 
     calendars: [{ id: calId, holidaysMode: 'replace', rawHolidays: [SLUITING] }],
   });
   okData(res);
-  assertEq(rejections(res).length, 0, 'geen weigeringen');
 
   const cal = S().calendars.find((c) => c.id === calId)!;
   assertEq(cal.holidays.map((h) => h.name), ['Bedrijfssluiting'], 'vorstverlet is ECHT verwijderd');
@@ -97,7 +97,6 @@ test('K6: `holidaysMode: "replace"` met een LEGE lijst wist alle feestdagen', as
     calendars: [{ id: calId, holidaysMode: 'replace', rawHolidays: [] }],
   });
   okData(res);
-  assertEq(rejections(res).length, 0, 'lege lijst is in replace-modus juist BETEKENISVOL');
   assertEq(S().calendars.find((c) => c.id === calId)!.holidays.length, 0, 'alle feestdagen weg');
 });
 
@@ -116,13 +115,13 @@ test('K6: de beschrijving BENOEMT de toevoeg-semantiek én de vervang-modus', ()
   assert(/replace/i.test(d), 'description moet `holidaysMode: replace` benoemen (verwijderen/vervangen)');
 });
 
-test('K6: onbruikbare rawHolidays-vorm ⇒ zachte weigering i.p.v. rommel in de store', async () => {
+test('K6: onbruikbare rawHolidays-vorm ⇒ weigering i.p.v. rommel in de store', async () => {
   cleanProject([]);
   const calId = S().calendar.id;
   const res = await call('calendar.update', {
     calendars: [{ id: calId, rawHolidays: [{ name: 'Fout', startDate: '10-06-2026', endDate: '10-06-2026' }] }],
   });
-  assertEq(rejections(res).length, 1, 'één weigering voor de niet-ISO datum');
+  refusal(res, calId);
   assertEq(S().calendar.holidays.length, 0, 'niets in de store beland');
 });
 
@@ -154,7 +153,6 @@ test('H7: `country: "none"` is een GELDIGE waarde en wist de gegenereerde feestd
 
   const res = await call('calendar.update', { calendars: [{ id: calId, generate: { country: 'none' } }] });
   okData(res);
-  assertEq(rejections(res).length, 0, "'none' is geldig");
   assertEq(S().calendars.find((c) => c.id === calId)!.holidays.length, 0, "country 'none' wist de gegenereerde dagen");
 });
 
@@ -503,7 +501,7 @@ test('runCommands: een onbekende `project.update`-sleutel ⇒ niets uitgevoerd, 
   assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore, 'geen undo-stap');
 });
 
-test('runCommands: een lege `rawHolidays` blijft een ZACHTE weigering', async () => {
+test('runCommands: een lege `rawHolidays` laat de run falen met de reden', async () => {
   cleanProject([VORST]);
   const calId = S().calendar.id;
 
@@ -511,11 +509,9 @@ test('runCommands: een lege `rawHolidays` blijft een ZACHTE weigering', async ()
     { command: 'calendar.update', params: { calendars: [{ id: calId, rawHolidays: [] }] } },
   ]);
 
-  assertEq(res.ok, true, `de run slaagt: ${res.error}`);
-  const first = res.results[0];
-  const rej = first.ok ? first.itemRejections ?? [] : [];
-  assert(rej.some((r) => /empty|replace/i.test(r.reason)),
-    `de zachte weigering moet in het resultaat staan: ${JSON.stringify(rej)}`);
+  assertEq([res.ok, res.code], [false, 'VALIDATION'], `de run faalt: ${res.error}`);
+  assert(String(res.error).includes(`${calId}: `) && /empty|replace/i.test(String(res.error)),
+    `de weigering moet in de fout staan: ${res.error}`);
   assertEq(S().calendar.holidays.length, 1, 'feestdagen onaangeroerd');
 });
 

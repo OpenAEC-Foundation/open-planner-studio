@@ -124,7 +124,7 @@ test('runCommands: een kring in command 2 ⇒ CYCLE, command 2 heeft niets achte
   assertEq(JSON.stringify(createSnapshot(S())), afterFirst, 'de store is in de staat van na command 1');
 });
 
-test('runCommands: een per-item-weigering laat de run doorgaan en staat bij het command', async () => {
+test('runCommands: een geweigerd item in command 2 stopt de run, command 1 blijft staan', async () => {
   fresh();
   const ran = await runCommands([
     addTask('tmp-z1', 'zacht-1'),
@@ -132,11 +132,12 @@ test('runCommands: een per-item-weigering laat de run doorgaan en staat bij het 
     addTask('tmp-z2', 'zacht-2'),
   ], makeCtx());
 
-  assert(ran.ok, `een zachte weigering mag de run niet laten falen, kreeg: ${ran.error}`);
-  const second = ran.results[1];
-  assert(second.ok, 'command 2 is gelukt');
-  if (second.ok) assertEq(second.itemRejections?.map((r) => r.id), ['bestaat-niet'], 'de weigering staat bij command 2');
-  assert(taskNamed('zacht-2') !== undefined, 'command 3 is gewoon uitgevoerd');
+  assert(!ran.ok, 'een geweigerd item laat de run falen');
+  assertEq(ran.code, 'VALIDATION', 'code');
+  assert(ran.error!.includes('bestaat-niet'), `de fout noemt het item, kreeg: ${ran.error}`);
+  assertEq(ran.results.map((r) => [r.command, r.ok]), [['task.add', true], ['task.update', false]], 'resultaten tot en met de fout');
+  assert(taskNamed('zacht-1') !== undefined, 'command 1 blijft staan');
+  assertEq(taskNamed('zacht-2'), undefined, 'command 3 is niet uitgevoerd');
 });
 
 test('runCommands: een ongeldig command ⇒ niets uitgevoerd, geen undo-stap, geen backup', async () => {

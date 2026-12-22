@@ -320,7 +320,6 @@ export interface CommandResultaat {
   data: Record<string, unknown> | null;
   error: string | null;
   code: string | null;
-  itemRejections: { id: string; reason: string }[];
 }
 
 export function losEditArgs(edit: EditSpec, st: AppState): Record<string, unknown> {
@@ -338,14 +337,6 @@ export function losEditArgs(edit: EditSpec, st: AppState): Record<string, unknow
 
 let berichtTeller = 0;
 
-function rejectionsOf(answer: Record<string, unknown>): { id: string; reason: string }[] {
-  return Array.isArray(answer.itemRejections)
-    ? answer.itemRejections
-      .filter((x): x is { id: string; reason: string } => !!x && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string' && typeof (x as { reason?: unknown }).reason === 'string')
-      .map(x => ({ id: x.id, reason: x.reason }))
-    : [];
-}
-
 export async function callCommand(host: HeadlessHost, command: string, params: Record<string, unknown>): Promise<CommandResultaat> {
   const body = JSON.stringify({
     jsonrpc: '2.0',
@@ -354,25 +345,25 @@ export async function callCommand(host: HeadlessHost, command: string, params: R
     params: { name: 'planner_command_run', arguments: { commands: [{ command, params }] } },
   });
   const raw = await host.handleMessage(body, host.buildContext());
-  if (!raw) return { ok: false, data: null, error: 'leeg antwoord van de dispatcher', code: 'LEEG', itemRejections: [] };
+  if (!raw) return { ok: false, data: null, error: 'leeg antwoord van de dispatcher', code: 'LEEG' };
   let res: unknown;
   try {
     res = JSON.parse(raw);
   } catch {
-    return { ok: false, data: null, error: 'geen JSON van de dispatcher', code: 'PARSE', itemRejections: [] };
+    return { ok: false, data: null, error: 'geen JSON van de dispatcher', code: 'PARSE' };
   }
   const r = res as { error?: { message?: unknown; code?: unknown }; result?: { structuredContent?: unknown } };
   if (r.error) {
-    return { ok: false, data: null, error: String(r.error.message ?? r.error), code: String(r.error.code ?? 'RPC'), itemRejections: [] };
+    return { ok: false, data: null, error: String(r.error.message ?? r.error), code: String(r.error.code ?? 'RPC') };
   }
   const run = r.result?.structuredContent as { results?: Record<string, unknown>[]; code?: unknown; error?: unknown } | undefined;
   const ran = run?.results?.[0];
   if (!ran) {
-    return { ok: false, data: null, error: String(run?.error ?? 'geen resultaat'), code: String(run?.code ?? 'TOOL'), itemRejections: [] };
+    return { ok: false, data: null, error: String(run?.error ?? 'geen resultaat'), code: String(run?.code ?? 'TOOL') };
   }
   const { command: _ran, ...answer } = ran;
-  if (answer.ok === true) return { ok: true, data: answer, error: null, code: null, itemRejections: rejectionsOf(answer) };
-  return { ok: false, data: answer, error: String(answer.error ?? 'toolfout'), code: String(answer.code ?? 'TOOL'), itemRejections: rejectionsOf(answer) };
+  if (answer.ok === true) return { ok: true, data: answer, error: null, code: null };
+  return { ok: false, data: answer, error: String(answer.error ?? 'toolfout'), code: String(answer.code ?? 'TOOL') };
 }
 
 export async function maakHost(root: string): Promise<HeadlessHost> {
@@ -1460,8 +1451,6 @@ export function isVerwachteExportWeigering(code: string | null, fout: string | n
   return code === 'VALIDATION' && !!fout && (isNogNietOndersteund(fout) || VREEMD_DEEL_PATROON.test(fout));
 }
 
-export const ITEMWEIGERING = 'ITEM';
-
 interface WeigerRegel {
   readonly commands: readonly string[];
   readonly code: string;
@@ -1474,25 +1463,39 @@ export const VERWACHTE_WEIGERINGEN: readonly WeigerRegel[] = [
   { commands: ['task.move'], code: 'VALIDATION', reden: /^task .+ has resource assignments and would become a phase as a result, but none of the new subtasks may carry assignments/ },
   { commands: ['task.move'], code: 'VALIDATION', reden: /^task .+ would become a phase as a result; its assignment of resource .+ cannot move to the first new subtask .+, because that one already has that resource/ },
   { commands: ['calendar.update'], code: 'VALIDATION', reden: /^Task .+ has no valid working hours in its calendar/ },
-  { commands: ['dependency.update'], code: ITEMWEIGERING, reden: /^relationship .+ is already .+; there is nothing to change$/ },
-  { commands: ['dependency.add'], code: ITEMWEIGERING, reden: /^a relationship between a task and its own ancestor summary task \(direct parent or higher\) is not allowed/ },
-  { commands: ['dependency.add'], code: ITEMWEIGERING, reden: /^a relationship cannot connect task .+ to itself$/ },
-  { commands: ['dependency.add'], code: ITEMWEIGERING, reden: /^relationship already existed$/ },
-  { commands: ['assignment.edit'], code: ITEMWEIGERING, reden: /^resource .+ is already assigned to task .+ \(a second assignment would double-count the load\)$/ },
-  { commands: ['assignment.edit'], code: ITEMWEIGERING, reden: /^task .+ is a milestone; a milestone carries no work or material resources/ },
-  { commands: ['assignment.edit'], code: ITEMWEIGERING, reden: /^task .+ is a summary task; assign resources to the leaf tasks$/ },
-  { commands: ['task.update'], code: ITEMWEIGERING, reden: /^an hour task requires a task calendar with concrete work blocks$/ },
-  { commands: ['task.update'], code: ITEMWEIGERING, reden: /^a summary task duration is derived from its subtasks/ },
+  { commands: ['dependency.update'], code: 'VALIDATION', reden: /^relationship .+ is already .+; there is nothing to change$/ },
+  { commands: ['dependency.add'], code: 'VALIDATION', reden: /^a relationship between a task and its own ancestor summary task \(direct parent or higher\) is not allowed/ },
+  { commands: ['dependency.add'], code: 'VALIDATION', reden: /^a relationship cannot connect task .+ to itself$/ },
+  { commands: ['dependency.add'], code: 'VALIDATION', reden: /^relationship already existed$/ },
+  { commands: ['assignment.edit'], code: 'VALIDATION', reden: /^resource .+ is already assigned to task .+ \(a second assignment would double-count the load\)$/ },
+  { commands: ['assignment.edit'], code: 'VALIDATION', reden: /^task .+ is a milestone; a milestone carries no work or material resources/ },
+  { commands: ['assignment.edit'], code: 'VALIDATION', reden: /^task .+ is a summary task; assign resources to the leaf tasks$/ },
+  { commands: ['task.update'], code: 'VALIDATION', reden: /^an hour task requires a task calendar with concrete work blocks$/ },
+  { commands: ['task.update'], code: 'VALIDATION', reden: /^a summary task duration is derived from its subtasks/ },
 ];
 
-export function isVerwachteBewerkingWeigering(command: string, code: string | null, reden: string | null): boolean {
-  return code !== null && reden !== null && VERWACHTE_WEIGERINGEN.some(r => r.code === code && r.commands.includes(command) && r.reden.test(reden));
+const GEWEIGERDE_ITEMS = /^Nothing was changed: (?:an item was|\d+ items were) refused\. ([\s\S]*)$/;
+
+export function geweigerdeItemRedenen(fout: string | null): string[] | null {
+  const items = fout?.match(GEWEIGERDE_ITEMS)?.[1];
+  if (items === undefined) return null;
+  return items.split(/; (?=[^\s:;]+: )/).map(item => item.slice(item.indexOf(': ') + 2));
 }
 
-export function onverwachteWeigering(e: Pick<BewerkResultaat, 'command' | 'ok' | 'code' | 'error' | 'itemRejections'>): { code: string | null; reden: string | null } | null {
-  if (!e.ok) return isVerwachteBewerkingWeigering(e.command, e.code, e.error) ? null : { code: e.code, reden: e.error };
-  const item = e.itemRejections.find(ir => !isVerwachteBewerkingWeigering(e.command, ITEMWEIGERING, ir.reason));
-  return item ? { code: ITEMWEIGERING, reden: `${item.id}: ${item.reason}` } : null;
+function isVerwachteReden(command: string, code: string, reden: string): boolean {
+  return VERWACHTE_WEIGERINGEN.some(r => r.code === code && r.commands.includes(command) && r.reden.test(reden));
+}
+
+export function isVerwachteBewerkingWeigering(command: string, code: string | null, reden: string | null): boolean {
+  if (code === null || reden === null) return false;
+  const items = geweigerdeItemRedenen(reden);
+  if (items === null) return isVerwachteReden(command, code, reden);
+  return (code === 'VALIDATION' || code === 'CYCLE') && items.every(item => isVerwachteReden(command, 'VALIDATION', item) || isVerwachteReden(command, 'CYCLE', item));
+}
+
+export function onverwachteWeigering(e: Pick<BewerkResultaat, 'command' | 'ok' | 'code' | 'error'>): { code: string | null; reden: string | null } | null {
+  if (e.ok || isVerwachteBewerkingWeigering(e.command, e.code, e.error)) return null;
+  return { code: e.code, reden: e.error };
 }
 
 const OPEN_GUARD_PATROONEN = [/IFC open refused:/, /contains building model objects\. Opening is blocked/];
@@ -1507,7 +1510,6 @@ export interface BewerkResultaat {
   ok: boolean;
   code: string | null;
   error: string | null;
-  itemRejections: { id: string; reason: string }[];
   toegepast: boolean;
 }
 
@@ -1771,7 +1773,7 @@ export function signatureVan(u: RondeUitkomst): FaalSignature | null {
   for (const e of u.editResultaten) {
     const fout = onverwachteWeigering(e);
     if (fout) {
-      return { stage: `bewerk-${e.command}`, orakel: null, diffKind: e.ok ? 'itemweigering' : 'toolfout', code: fout.code, message: stabieleReden(fout.reden, u) };
+      return { stage: `bewerk-${e.command}`, orakel: null, diffKind: geweigerdeItemRedenen(e.error) ? 'itemweigering' : 'toolfout', code: fout.code, message: stabieleReden(fout.reden, u) };
     }
   }
   for (const rc of u.rekenControles) {
@@ -1876,8 +1878,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
       const canonNa = canonTekst(st(), basis.ankers);
       const toegepast = r.ok && canonNa !== canonVóór;
       basis.editResultaten.push({
-        command: edit.command, params: edit.params, ok: r.ok, code: r.code, error: r.error,
-        itemRejections: r.itemRejections, toegepast,
+        command: edit.command, params: edit.params, ok: r.ok, code: r.code, error: r.error, toegepast,
       });
       basis.bewerkt ||= toegepast;
       if (onverwachteWeigering(basis.editResultaten[basis.editResultaten.length - 1])) {

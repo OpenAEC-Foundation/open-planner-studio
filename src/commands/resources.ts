@@ -48,11 +48,6 @@ function parseAvailabilitySteps(raw: unknown): AvailabilityStep[] | string {
   for (const s of raw) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return 'every item in `availabilitySteps` must be an object';
     const step = s as Record<string, unknown>;
-    for (const k of Object.keys(step)) {
-      if (k !== 'from' && k !== 'maxUnits') {
-        return `unknown key \`${k}\` in \`availabilitySteps\`; allowed are: from, maxUnits`;
-      }
-    }
     if (typeof step.from !== 'string' || !ISO_DATE_ONLY.test(step.from)) {
       return `\`availabilitySteps.from\` must be an ISO date (YYYY-MM-DD), got '${String(step.from)}'`;
     }
@@ -461,9 +456,11 @@ const manageResources: Command = {
                   from: { type: 'string' },
                   maxUnits: { type: 'number', minimum: 0 },
                 },
+                additionalProperties: false,
               },
             },
           },
+          additionalProperties: false,
         },
       },
     },

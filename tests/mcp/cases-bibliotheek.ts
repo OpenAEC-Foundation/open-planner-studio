@@ -19,14 +19,11 @@ function call(id: string, params: unknown): Promise<CommandResult> {
 }
 function expectOk(res: CommandResult, what: string): CommandOk {
   assert(res.ok, `${what}: verwachtte ok, kreeg ${res.ok ? '' : res.error}`);
-  const rej = (res as CommandOk).itemRejections ?? [];
-  assertEq(rej, [], `${what}: onverwachte per-item-weigering`);
   return res as CommandOk;
 }
-function soleReason(res: CommandResult): string {
-  const rej = (res as CommandOk).itemRejections ?? [];
-  assertEq(rej.length, 1, `verwachtte precies één weigering, kreeg ${JSON.stringify(rej)}`);
-  return rej[0].reason;
+function refusal(res: CommandResult): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res)}`);
+  return res.ok ? '' : res.error;
 }
 
 function commitOpenBoundaryForTest(): { refreshed: number; deviated: number; removed: number } {
@@ -93,9 +90,8 @@ test('MCP-wijziging op een BIBLIOTHEEKVELD wordt geweigerd; niets verandert, gee
   const res0 = await call('resource.edit', {
     actions: [{ action: 'update', id: resourceId, costPerHour: 95 }],
   });
-  assert(res0.ok, 'de call zelf slaagt; de weigering is per item (zachte weigering)');
-  const reden = soleReason(res0);
-  assert(reden.includes('costPerHour'), `de weigering moet het veld NOEMEN, kreeg: ${reden}`);
+  const reden = refusal(res0);
+  assert(reden.includes(resourceId) && reden.includes('costPerHour'), `de weigering moet het veld NOEMEN, kreeg: ${reden}`);
   assert(reden.includes('Testbedrijf'), `de weigering moet de bibliotheek noemen, kreeg: ${reden}`);
   assert(reden.includes('Unlink'), `de weigering moet de losmaak-route noemen, kreeg: ${reden}`);
   assert(reden.includes('maxUnits'), `de weigering moet noemen wat WEL kan, kreeg: ${reden}`);
@@ -116,12 +112,12 @@ test('elk bibliotheekveld wordt geweigerd; een gemengde update wordt in ZIJN GEH
     ['name', 'Kraanmachinist (AI)'], ['type', 'EQUIPMENT'], ['description', 'AI-tekst'], ['costPerHour', 95],
   ] as [string, unknown][]) {
     const r = await call('resource.edit', { actions: [{ action: 'update', id: resourceId, [veld]: waarde }] });
-    assert(soleReason(r).includes(veld), `${veld} hoort geweigerd te worden met vermelding van de veldnaam`);
+    assert(refusal(r).includes(veld), `${veld} hoort geweigerd te worden met vermelding van de veldnaam`);
   }
   const gemengd = await call('resource.edit', {
     actions: [{ action: 'update', id: resourceId, maxUnits: 4, costPerHour: 95 }],
   });
-  assert(soleReason(gemengd).includes('costPerHour'), 'de gemengde update wordt geweigerd op het vastgelegde veld');
+  assert(refusal(gemengd).includes('costPerHour'), 'de gemengde update wordt geweigerd op het vastgelegde veld');
   const res = resource(resourceId)!;
   assertEq(res.maxUnits, 2, 'ook het TOEGESTANE veld mag niet half zijn toegepast');
   assertEq(res.costPerHour, 65, 'en het vastgelegde veld al helemaal niet');

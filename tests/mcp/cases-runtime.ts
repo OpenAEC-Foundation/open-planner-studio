@@ -179,16 +179,19 @@ test('runEdit: niet-kring-transactiefout ⇒ VALIDATION-code', async () => {
   if (!res.ok) assertEq(res.code, 'VALIDATION', 'een niet-kring-fout hoort code VALIDATION te krijgen');
 });
 
-test('runEdit: itemRejections uit de outcome verschijnen in de Ok-respons', async () => {
+test('runEdit: een geweigerd item in de outcome draait de hele mutatie terug', async () => {
   resetFlags();
+  const before = JSON.stringify(createSnapshot(store.getState()));
   const res = runEdit(makeCtx(), () => ({
     data: draft.addTask({ name: 'bulk' }),
     itemRejections: [{ id: 'weg-1', reason: 'onbekend' }],
   }));
-  assert(res.ok, 'de mutatie hoort te slagen (zachte weigering is geen harde fout)');
-  if (res.ok) {
-    assertEq(res.itemRejections, [{ id: 'weg-1', reason: 'onbekend' }], 'de per-item-weigeringen horen mee te komen');
+  assert(!res.ok, 'één geweigerd item laat het hele command falen');
+  if (!res.ok) {
+    assertEq(res.code, 'VALIDATION', 'code');
+    assertEq(res.error, 'Nothing was changed: an item was refused. weg-1: onbekend', 'de fout noemt item en reden');
   }
+  assertEq(JSON.stringify(createSnapshot(store.getState())), before, 'de toegevoegde taak is teruggedraaid');
 });
 
 test('runEdit: user-switch ⇒ DOC_DRIFT met was-X-nu-Y', async () => {

@@ -189,3 +189,16 @@ export function unsupportedKeywords(schema: unknown): string[] {
   visit(schema);
   return [...found].sort();
 }
+
+export function openObjects(schema: unknown, path = ''): string[] {
+  if (!isRecord(schema)) return [];
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  const isObject = types.includes('object') || schema.properties !== undefined;
+  const open = isObject && schema.additionalProperties !== false && !isRecord(schema.additionalProperties) ? [path || '(top)'] : [];
+  const nested = [
+    ...Object.entries(isRecord(schema.properties) ? schema.properties : {}).flatMap(([key, sub]) => openObjects(sub, path ? `${path}.${key}` : key)),
+    ...openObjects(schema.items, `${path}[]`),
+    ...(isRecord(schema.additionalProperties) ? openObjects(schema.additionalProperties, `${path}.*`) : []),
+  ];
+  return [...open, ...nested];
+}

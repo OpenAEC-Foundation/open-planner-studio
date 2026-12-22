@@ -1,5 +1,5 @@
-import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assertEq, run } from './harness';
-import type { CommandResult, CommandOk } from '@/commands/command';
+import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run } from './harness';
+import type { CommandResult } from '@/commands/command';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -14,7 +14,9 @@ S().undo();
 async function call(name: string, args: unknown): Promise<CommandResult> {
   return await rpcCommand(name, args, makeMcpContext(appStoreContext, {}));
 }
-const rejections = (res: CommandResult) => (res as CommandOk).itemRejections ?? [];
+function accepted(res: CommandResult, what: string): void {
+  assert(res.ok, `${what}: ${JSON.stringify(res)}`);
+}
 
 const LATE = [{ start: 840, end: 1440 }];
 function lateWeek(days: number[]): WorkTimeBands {
@@ -30,7 +32,7 @@ async function lateProjectCalendar(hoursPerDay?: number): Promise<string> {
   const res = await call('calendar.update', {
     calendars: [{ id, workTime: lateWeek([1, 2, 3, 4, 5]), ...(hoursPerDay !== undefined ? { hoursPerDay } : {}) }],
   });
-  assertEq(rejections(res), [], 'testvoorwaarde: Late ploeg is aangenomen');
+  accepted(res, 'testvoorwaarde: Late ploeg is aangenomen');
   S().addTask({ name: 'Werk' });
   return id;
 }
@@ -43,7 +45,7 @@ test('Late ploeg 8 u/dag, alleen workDays [1..6] ⇒ 8, gelijk aan de dagknop Za
   const venster = workDayTogglePatch(calById(id), 6, calById(id));
 
   const res = await call('calendar.update', { calendars: [{ id, workDays: [1, 2, 3, 4, 5, 6] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res, 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 8, 'de uren per dag blijven 8');
   assertEq(cal.workTime!.byWeekday[6], LATE, 'zaterdag 14–24, zoals maandag');
@@ -70,13 +72,13 @@ test('volgt: ma–wo 8 u en do/vr 10 u (8 = modaal 8), alleen workDays [2..5] �
   const H10 = [{ start: 420, end: 1020 }];
   const byWeekday = { 1: H8, 2: H8, 3: H8, 4: H10, 5: H10, 6: [], 7: [] } as WorkTimeBands['byWeekday'];
   const opzet = await call('calendar.update', { calendars: [{ id, workTime: { byWeekday } }] });
-  assertEq(rejections(opzet), [], 'testvoorwaarde: de kalender is aangenomen');
+  accepted(opzet, 'testvoorwaarde: de kalender is aangenomen');
   S().addTask({ name: 'Werk' });
   assertEq(calById(id).hoursPerDay, 8, 'testvoorwaarde: 8 u/dag, gelijk aan de modale dagsom');
   const venster = workDaysSetPatch(calById(id), [2, 3, 4, 5], calById(id));
 
   const res = await call('calendar.update', { calendars: [{ id, workDays: [2, 3, 4, 5] }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res, 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 10, 'di/wo 8 u en do/vr 10 u: gelijkspel, de hoogste (10) wint');
   assertEq(fields(cal), fields(venster), 'MCP geeft precies wat dezelfde zet in het venster geeft (workDaysSetPatch)');
@@ -91,7 +93,7 @@ test('Late ploeg 8 u/dag, workTime met een extra Za-blok ⇒ 8, zoals Werktijden
   const venster = hoursPerDayForBlocks(calById(id), calById(id), bands);
 
   const res = await call('calendar.update', { calendars: [{ id, workTime: bands }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res, 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 8, 'de uren per dag blijven 8 (een bewuste afwijking blijft staan)');
   assertEq(cal.workDays, [1, 2, 3, 4, 5, 6], 'de werkdagen volgen de blokken: ma–za');
@@ -110,7 +112,7 @@ test('volgt: Late ploeg 10 u/dag (= de blokken), workTime ma–za 14–22 ⇒ 8,
   const venster = hoursPerDayForBlocks(calById(id), calById(id), { byWeekday });
 
   const res = await call('calendar.update', { calendars: [{ id, workTime: { byWeekday } }] });
-  assertEq(rejections(res), [], 'geen weigering');
+  accepted(res, 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 8, 'de uren per dag volgen de nieuwe blokken: 8');
   assertEq(cal.hoursPerDay, venster, 'MCP geeft wat het blok Werktijden in het venster geeft (hoursPerDayForBlocks)');

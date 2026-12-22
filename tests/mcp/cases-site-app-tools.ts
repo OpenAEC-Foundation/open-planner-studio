@@ -54,7 +54,6 @@ interface Ran {
   ok: boolean;
   data?: any;
   envelope?: any;
-  itemRejections?: { id: string; reason: string }[];
   readOutputOmitted?: boolean;
   links?: Record<string, any>;
 }
@@ -377,20 +376,17 @@ test('compact rapport: 230 restwerkcorrecties in één task.update blijven binne
   assertEq(res.compacted?.shortened['results[0].envelope.remainingWorkRecomputed'], { total: 230, omitted: 230 - kept.length }, 'totaal en aantal weggelaten');
 });
 
-test('compact rapport: 40 onbekende lange ids blijven binnen de grens, met het aantal weigeringen', async () => {
+test('foutpad: 40 onbekende lange ids blijven binnen de grens, met code en het aantal weigeringen', async () => {
   freshDocument();
   const app = install();
   await runOne(app, 'task.add', addTask('bestaat'));
-  const res = await runOne(app, 'task.update', {
+  const fail = await failOne(app, 'task.update', {
     updates: Array.from({ length: 40 }, (_, i) => ({ id: `onbekend-${i}-${'x'.repeat(1000)}`, fields: { name: 'n' } })),
   });
-  assertEq(res.ok, true, 'geslaagd (zachte weigeringen)');
-  assert(fits(res), `past (${JSON.stringify(res).length} tekens)`);
-  assert(res.compacted, 'compact rapport');
-  const rejections = res.results[0].itemRejections ?? [];
-  assert(rejections.length > 0, 'de eerste weigeringen die passen staan erbij');
-  assertEq(res.compacted?.shortened['results[0].itemRejections'], { total: 40, omitted: 40 - rejections.length }, 'totaal en aantal weggelaten');
-  assert(rejections.every((r) => r.id.length > 1000), 'elke getoonde weigering is volledig');
+  assertEq(fail?.code, 'VALIDATION', `code, kreeg ${fail?.message.slice(0, 200) ?? 'geen fout'}`);
+  assert(fail!.message.length <= SITE_APP_MAX_ERROR_CHARS, `melding past (${fail!.message.length} tekens)`);
+  assert(fail!.message.includes('40 items were refused'), `noemt het aantal: ${fail!.message.slice(0, 300)}`);
+  assert(fail!.message.includes(`onbekend-0-${'x'.repeat(1000)}`), 'het eerste id staat er volledig in');
 });
 
 test('compact rapport: 300 taken in één task.add houden de volledige created-map binnen de grens', async () => {
@@ -439,11 +435,10 @@ test('compact rapport: te veel nieuwe ids worden vóór uitvoering geweigerd, me
 test('compact rapport: de vaste ruimte past binnen de reserve van de echte aanroep (100 opdrachten, en één opdracht)', async () => {
   freshDocument();
   const app = install();
-  await chain(app, 2);
+  const ids = await chain(app, 2);
   const command = 'task.update';
-  const res = await runAll(app, Array.from({ length: 100 }, (_, i) => ({
-    command, params: { updates: [{ id: `onbekend-${i}-${'x'.repeat(200)}`, fields: { name: 'n' } }] },
-  })));
+  const updates = ids.map((id) => ({ id, fields: { name: useAppStore.getState().tasks.find((t) => t.id === id)!.name } }));
+  const res = await runAll(app, Array.from({ length: 100 }, () => ({ command, params: { updates } })));
   assertEq(res.ok, true, 'geslaagd');
   assert(res.compacted, 'compact rapport');
   assert(fits(res), `past (${JSON.stringify(res).length} tekens)`);

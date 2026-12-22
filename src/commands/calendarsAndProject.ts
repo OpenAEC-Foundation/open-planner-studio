@@ -3,6 +3,7 @@ import { workRuleApplies } from '@/engine/work/workRuleApply';
 import type { Command, CommandContext, CommandOk } from './command';
 import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
 import { enrichOk, okDirect, projectEndInfo } from './helpers';
+import { hintsUnder } from './check';
 import type { AppState } from '@/state/appStore';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import { validate } from '@/state/mcpValidation';
@@ -70,7 +71,7 @@ const CAL_FIELD_KEYS: (keyof CalendarItem)[] = [
   'workTime', 'shift', 'generation', 'holidays', 'generate', 'rawHolidays', 'workingExceptions', 'boundedWorkingTimes',
 ];
 
-const CAL_ITEM_KEYS: string[] = ['id', 'create', ...(CAL_FIELD_KEYS as string[]), 'holidaysMode'];
+const ASSIGNMENT_READ_FIELDS = ['resourceName', 'plannedUnitsPerDay', 'plannedWorkMinutes', 'actualWorkMinutes'];
 
 const CAL_READONLY_KEYS: string[] = [
   'isProjectDefault', 'usedByTasks', 'usedByResources', 'libraryOrigin',
@@ -134,9 +135,6 @@ function workTimeReason(wt: unknown): string | null {
   if (!wt || typeof wt !== 'object' || Array.isArray(wt)) {
     return '`workTime` must be an object with `byWeekday` (or `null` to go back to a DAY calendar)';
   }
-  for (const k of Object.keys(wt)) {
-    if (k !== 'byWeekday') return `unknown field \`workTime.${k}\`; \`workTime\` only knows \`byWeekday\``;
-  }
   const bw = (wt as { byWeekday?: unknown }).byWeekday;
   if (!bw || typeof bw !== 'object' || Array.isArray(bw)) {
     return '`workTime.byWeekday` must be an object with the weekday keys "1" to "7" (1 = Monday … 7 = Sunday)';
@@ -181,9 +179,6 @@ function bandListReason(list: unknown[], label: string, requiresDisjointBands = 
       return `every band in \`${label}\` must be an object {start, end} (minutes from midnight)`;
     }
     const b = raw as Record<string, unknown>;
-    for (const k of Object.keys(b)) {
-      if (k !== 'start' && k !== 'end') return `unknown field \`${label}[].${k}\`; a band only knows \`start\` and \`end\``;
-    }
     if (!isFiniteNumber(b.start) || !isFiniteNumber(b.end)) {
       return `\`${label}\`: \`start\` and \`end\` must be numbers in MINUTES from midnight (07:00 = 420)`;
     }
@@ -213,11 +208,6 @@ function workingExceptionsReason(list: unknown): string | null {
   const shape = holidayListReason(list, field);
   if (shape) return shape;
   for (const raw of list as Record<string, unknown>[]) {
-    for (const k of Object.keys(raw)) {
-      if (!['name', 'startDate', 'endDate', 'bands'].includes(k)) {
-        return `unknown field \`${field}[].${k}\`; a working exception only knows name, startDate, endDate and (optionally) bands`;
-      }
-    }
     if (raw.bands === undefined) continue;
     if (!Array.isArray(raw.bands)) {
       return `\`${field}[].bands\` must be an array of bands (omitted = the normal working time of the calendar)`;
@@ -228,7 +218,6 @@ function workingExceptionsReason(list: unknown): string | null {
   return null;
 }
 
-const BOUNDED_WORKING_TIME_FIELDS = ['name', 'startDate', 'endDate', 'recurrence', 'weekdays', 'bands'];
 
 function validBoundedDate(value: unknown): value is string {
   if (typeof value !== 'string' || !ISO_DATE_ONLY.test(value)) return false;
@@ -242,8 +231,6 @@ function boundedWorkingTimesReason(list: unknown): string | null {
   for (const [i, rule] of list.entries()) {
     const label = `${field}[${i}]`;
     if (!isRecord(rule)) return `\`${label}\` must be an object`;
-    const unknownKey = Object.keys(rule).find(key => !BOUNDED_WORKING_TIME_FIELDS.includes(key));
-    if (unknownKey !== undefined) return `unknown field \`${label}.${unknownKey}\``;
     if (typeof rule.name !== 'string') return `\`${label}.name\` must be a string`;
     const { startDate, endDate, recurrence, weekdays, bands } = rule;
     if (startDate !== undefined && !validBoundedDate(startDate)) return `\`${label}.startDate\` must be a valid ISO date`;
@@ -296,16 +283,6 @@ function generationReason(gen: unknown): string | null {
       '`region`/`breakChoice`, `generatedFromYear`, `generatedToYear`), or `null` to clear the provenance';
   }
   const g = gen as Record<string, unknown>;
-  const allowed = ['ruleSetId', 'region', 'breakChoice', 'generatedFromYear', 'generatedToYear'];
-  for (const k of Object.keys(g)) {
-    if (!allowed.includes(k)) {
-      if (k === 'country' || k === 'bouwvak') {
-        return `\`generation.${k}\` does not exist; those are the keys of \`generate\` (the GENERATOR). In ` +
-          '`generation` (the read form) they are called `ruleSetId` and `breakChoice`.';
-      }
-      return `unknown field \`generation.${k}\`; allowed: ${allowed.join(', ')}`;
-    }
-  }
   if (!(HOLIDAY_COUNTRIES as readonly string[]).includes(g.ruleSetId as string)) {
     return `unknown \`generation.ruleSetId\` '${String(g.ruleSetId)}'; valid values are ` +
       `${HOLIDAY_COUNTRIES.join(', ')} (case-sensitive; 'none' does not exist here — leave \`generation\` out or ` +
@@ -329,11 +306,6 @@ function generationReason(gen: unknown): string | null {
 }
 
 function calendarItemReason(item: CalendarItem): string | null {
-  for (const key of Object.keys(item)) {
-    if (CAL_ITEM_KEYS.includes(key) || CAL_READONLY_KEYS.includes(key)) continue;
-    return `unknown field \`${key}\`; a calendar item only knows: ${CAL_ITEM_KEYS.join(', ')} (the derived ` +
-      `read fields ${CAL_READONLY_KEYS.join(', ')} may come along but are ignored)`;
-  }
   if (item.name !== undefined && typeof item.name !== 'string') return '`name` must be a string';
   if (item.description !== undefined && typeof item.description !== 'string') return '`description` must be a string';
   if (item.workDays !== undefined) {
@@ -789,7 +761,12 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
 
 const WORKTIME_DAY_SCHEMA = {
   type: 'array',
-  items: { type: 'object', required: ['start', 'end'] },
+  items: {
+    type: 'object',
+    required: ['start', 'end'],
+    properties: { start: { type: 'number' }, end: { type: 'number' } },
+    additionalProperties: false,
+  },
 } as const;
 
 const WORKTIME_SCHEMA = {
@@ -804,6 +781,7 @@ const WORKTIME_SCHEMA = {
       additionalProperties: WORKTIME_DAY_SCHEMA,
     },
   },
+  additionalProperties: false,
 } as const;
 
 const HOLIDAY_ITEM_SCHEMA = {
@@ -814,6 +792,7 @@ const HOLIDAY_ITEM_SCHEMA = {
     startDate: { type: 'string' },
     endDate: { type: 'string' },
   },
+  additionalProperties: false,
 } as const;
 
 const updateCalendar: Command = {
@@ -895,6 +874,7 @@ const updateCalendar: Command = {
                   endDate: { type: 'string' },
                   bands: WORKTIME_DAY_SCHEMA,
                 },
+                additionalProperties: false,
               },
             },
             generate: {
@@ -914,6 +894,7 @@ const updateCalendar: Command = {
                 },
                 bouwvak: { type: 'string', enum: ['geen', 'noord', 'midden', 'zuid'], description: 'NL construction holiday; omitted = `geen` (none).' },
               },
+              additionalProperties: false,
             },
             holidaysMode: {
               type: 'string',
@@ -940,14 +921,28 @@ const updateCalendar: Command = {
               type: ['object', 'null'],
               description:
                 'Provenance only, as read from calendar.list; does NOT generate; null clears it. Not with `generate`.',
+              properties: {
+                ruleSetId: { type: 'string' },
+                region: { type: 'string' },
+                breakChoice: { type: 'string' },
+                generatedFromYear: { type: 'integer' },
+                generatedToYear: { type: 'integer' },
+              },
+              additionalProperties: false,
             },
+            ...Object.fromEntries(CAL_READONLY_KEYS.map((key) => [key, { description: 'Read-only (calendar.list); ignored.' }])),
           },
+          additionalProperties: false,
         },
       },
     },
     required: ['calendars'],
     additionalProperties: false,
   },
+  hints: hintsUnder('generation', {
+    country: 'that is a key of `generate` (the generator); in `generation` (the read form) it is `ruleSetId`',
+    bouwvak: 'that is a key of `generate` (the generator); in `generation` (the read form) it is `breakChoice`',
+  }),
   async run(args, ctx) {
     const items = (args as { calendars: CalendarItem[] }).calendars;
 
@@ -1123,10 +1118,7 @@ function classifyAssignments(
           rejections.push({ id: act.assignmentId, reason: `target task '${act.taskId}' is a milestone/summary task; those carry no resources (a milestone only carries a COST resource)` });
           return;
         }
-        if (cur.taskId === act.taskId) {
-          rejections.push({ id: act.assignmentId, reason: `assignment '${act.assignmentId}' is already on task '${act.taskId}' (resource '${cur.resourceId}'); moving to the same task changes nothing` });
-          return;
-        }
+        if (cur.taskId === act.taskId) return;
         if (sim.some((x) => x.id !== cur.id && x.taskId === act.taskId && x.resourceId === cur.resourceId)) {
           rejections.push({ id: act.assignmentId, reason: `resource '${cur.resourceId}' is already assigned to task '${act.taskId}' (moving would double-count the load)` });
           return;
@@ -1256,7 +1248,9 @@ const manageAssignments: Command = {
               exclusiveMinimum: 0,
               description: 'Work minutes.',
             },
+            ...Object.fromEntries(ASSIGNMENT_READ_FIELDS.map((key) => [key, { description: 'Read-only (task.get); ignored.' }])),
           },
+          additionalProperties: false,
         },
       },
     },
