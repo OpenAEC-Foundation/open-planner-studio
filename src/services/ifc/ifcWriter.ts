@@ -243,6 +243,7 @@ export interface WriterMergeIds {
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
+  readonly sourceWeekRows?: ReadonlyMap<string, readonly SourceWeekRow[]>;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
   readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
@@ -250,6 +251,12 @@ export interface WriterMergeIds {
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
   readonly keptAddresses?: ReadonlyMap<OrganizationAddressKind, HiddenAddressEntries>;
   readonly keptStructureMembers?: KeptStructureMembers;
+}
+
+export interface SourceWeekRow {
+  readonly pattern: number;
+  readonly days: readonly number[];
+  readonly periods: readonly { readonly id: number; readonly start: number; readonly end: number }[];
 }
 
 export interface SourceTaskTime {
@@ -1762,6 +1769,8 @@ function weekBandGroups(workDays: readonly number[], workTime: WorkTimeBands, ca
   return groups;
 }
 
+const weekRowLabel = (days: readonly number[]) => `Standard work week (${days.map(d => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
+
 function calendarClock(minutes: number, endOfDay = false): string {
   const text = minutesToClock(minutes, endOfDay);
   const parsed = parseIfcClock(text);
@@ -1868,12 +1877,37 @@ function writeCalendar(
       `IFCRECURRENCEPATTERN(.WEEKLY.,$,(${days.join(',')}),$,$,$,$,(${ids.map((i) => `#${i}`).join(',')}))`);
     return addLine(ctx, '_worktime', `IFCWORKTIME(${ifcStr(label)},.PREDICTED.,$,#${recurrenceId},$,$)`);
   };
-  if (groups.length > 1) {
+  const writeSourceRows = (rows: readonly SourceWeekRow[]): number[] => {
+    const periodIds = new Map<number, number>(), patternIds = new Map<number, number>();
+    const once = (written: Map<number, number>, source: number, write: () => number): number => {
+      const known = written.get(source);
+      if (known !== undefined) return known;
+      const id = write();
+      written.set(source, id);
+      return id;
+    };
+    return rows.map(({ pattern, days, periods }) => {
+      const dayBands = workTime?.byWeekday[days[0] as 1] ?? [];
+      const recurrenceId = once(patternIds, pattern, () => {
+        const ids = periods.map(period => once(periodIds, period.id, () => {
+          const at = dayBands.findIndex(band => band.start === period.start && band.end === period.end);
+          return writePeriod(calendarPeriodClocks(cal, period, `week:${days[0]}:${at}`), '_timeperiod');
+        }));
+        return addLine(ctx, '_recurrence',
+          `IFCRECURRENCEPATTERN(.WEEKLY.,$,(${days.join(',')}),$,$,$,$,(${ids.map(id => `#${id}`).join(',')}))`);
+      });
+      return addLine(ctx, '_worktime', `IFCWORKTIME(${ifcStr(weekRowLabel(days))},.PREDICTED.,$,#${recurrenceId},$,$)`);
+    });
+  };
+  const sourceRows = ctx.merge?.sourceWeekRows?.get(cal.id);
+  if (sourceRows) {
+    perDayWeek = true;
+    workTimeIds.push(...writeSourceRows(sourceRows));
+  } else if (groups.length > 1) {
     const written = groups.filter((g) => g.bands.length > 0);
     perDayWeek = written.length > 1;
     for (const group of written) {
-      const label = `Standard work week (${group.days.map((d) => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
-      workTimeIds.push(writeWeek(group.days, group.bands, label));
+      workTimeIds.push(writeWeek(group.days, group.bands, weekRowLabel(group.days)));
     }
   } else if (cal.workDays.length > 0 && !omitEmptyBaseWeek) {
     const dayNums = cal.workDays.join(',');
