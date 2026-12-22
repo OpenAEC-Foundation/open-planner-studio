@@ -537,13 +537,13 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('Installateur.ifc');
     Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, writable: true, value: async () => [handle] });
-    const text = File.prototype.text;
-    File.prototype.text = async function (this: File) {
+    const bytes = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function (this: File) {
       if (this.name === handle.name) {
-        File.prototype.text = text;
+        File.prototype.arrayBuffer = bytes;
         await new Promise<void>((resume) => Object.assign(window, { resumeExternalPickerRead: resume }));
       }
-      return text.call(this);
+      return bytes.call(this);
     };
   });
   const pickerReading = () => page.evaluate(() => 'resumeExternalPickerRead' in window);
