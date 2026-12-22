@@ -1390,7 +1390,7 @@ export function OverallocationIndicator() {
       display: 'flex', alignItems: 'center', gap: 6, padding: '2px 8px',
       color: overallocatedCount > 0 ? 'var(--error)' : 'var(--theme-text-dim)',
     }}>
-      {overallocatedCount > 0 && <Icon id="status.resource-overallocated" size={16} />}
+      {overallocatedCount > 0 && (<span className="rp-over"><Icon id="resource.workspace" mono size={18}/></span>)}
       <span>
         {overallocatedCount > 0
           ? tMenu('ribbon.overallocationCount', { count: overallocatedCount })

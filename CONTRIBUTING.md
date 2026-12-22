@@ -91,7 +91,7 @@ Four pitfalls that go wrong more often than the rest.
    the browser version, which is live.
 
 Visible text always goes through `t(...)`. Add new keys to `nl` and `en` with
-`npm run i18n:add`; the other 26 locales fall back to
+`npm run i18n:add`; the other locales fall back to
 English until the translation pipeline fills them. `npm run verify:i18n` requires `en` to be
 complete and checks the CLDR plural families.
 

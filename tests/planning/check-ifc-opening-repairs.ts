@@ -31,7 +31,6 @@ import { checkVoltooid } from './checkKit';
 installDeterminism();
 const encode = (text: string) => new TextEncoder().encode(text);
 const clock = new Date('2026-11-30T12:00:00Z');
-const both = { ifcForeignContent: true };
 const datumgevallen = Uint8Array.from(readFileSync('tests/fixtures/ifcx/eigen/datumgevallen.ifcx'));
 const input = readIfcx(datumgevallen);
 const [a, b, child, other] = input.tasks;
@@ -93,14 +92,13 @@ async function check(name: string, run: () => Promise<void>) {
   catch (error) { failures++; console.error(`XX  ${name}`, error); }
 }
 
-for (const [name, bytes, flags] of [
-  ['hersteld-off.ifc', encode(stepWithBoth), {}],
-  ['hersteld-on.ifc', encode(stepWithBoth), both],
-  ['hersteld.ifcx', encode(serializeIfcx(changedIfcx)), both],
-  ['hersteld-extern.ifcx', encode(serializeIfcx(foreignIfcx)), both],
+for (const [name, bytes] of [
+  ['hersteld.ifc', encode(stepWithBoth)],
+  ['hersteld.ifcx', encode(serializeIfcx(changedIfcx))],
+  ['hersteld-extern.ifcx', encode(serializeIfcx(foreignIfcx))],
 ] as const) {
   await check(`${name}: één melding, dezelfde ouder en GlobalId na beide opslagvormen`, async () => {
-    const { store } = await openInStore(bytes, name, flags);
+    const { store } = await openInStore(bytes, name);
     const state = store.getState();
     const rows = stateOf(store);
     assert.ok(state.isDirty);
@@ -116,13 +114,13 @@ for (const [name, bytes, flags] of [
     assert.equal(rows.find(row => row.id === child.id)?.parent, a.id);
     assert.deepEqual(rows.find(row => row.id === a.id)?.children, [child.id]);
     assert.deepEqual(rows.find(row => row.id === other.id)?.children, []);
-    assert.deepEqual(stateOf((await openInStore(bytes, name, flags)).store), rows);
+    assert.deepEqual(stateOf((await openInStore(bytes, name)).store), rows);
     const saved = buildWriteIFCInput(state, 'planOnly');
     for (const [ext, out] of [
       ['ifc', writeIFCWithChoices(saved, clock).content],
       ['ifcx', writeIfcx({ ...saved, ...state.ifcxReferences }, clock)],
     ] as const) {
-      const { store: back } = await openInStore(encode(out), `opgeslagen.${ext}`, both);
+      const { store: back } = await openInStore(encode(out), `opgeslagen.${ext}`);
       assert.deepEqual(stateOf(back), rows);
       assert.equal(notices(back).length, 0);
       assert.equal(back.getState().isDirty, false);
@@ -146,7 +144,7 @@ await check('een externe bron en een afhankelijke kandidaat tonen dezelfde herst
 });
 
 await check('onbeschadigd eigen IFCX blijft bytegelijk bij dezelfde schrijfklok', async () => {
-  const { store } = await openInStore(encode(modelPlan), 'gezond.ifcx', both);
+  const { store } = await openInStore(encode(modelPlan), 'gezond.ifcx');
   assert.equal(store.getState().isDirty, false);
   assert.equal(notices(store).length, 0);
   assert.equal(writeIfcx(readIfcx(encode(modelPlan)), clock), modelPlan);
@@ -171,7 +169,7 @@ await check('een gedeeltelijke vreemde IFCX-bijdrage werkt dezelfde taak bij', a
         [ATTRIBUTE.opsTask]: privateFields,
       } }],
     };
-    const { store } = await openInStore(encode(serializeIfcx(contribution)), 'bijdrage.ifcx', both);
+    const { store } = await openInStore(encode(serializeIfcx(contribution)), 'bijdrage.ifcx');
     assert.equal(store.getState().tasks.length, input.tasks.length);
     const task = store.getState().tasks.find(t => t.name === updatedName)!;
     assert.ok(task);
@@ -191,7 +189,7 @@ await check('een volgende volledige IFCX-bijdrage blijft bij dezelfde herstelde 
       [ATTRIBUTE.opsTask]: { ...second.attributes[ATTRIBUTE.opsTask], name },
     } }],
   };
-  const { store } = await openInStore(encode(serializeIfcx(source)), 'volledige-bijdragen.ifcx', both);
+  const { store } = await openInStore(encode(serializeIfcx(source)), 'volledige-bijdragen.ifcx');
   const opened = store.getState();
   const written = writeIfcx({ ...buildWriteIFCInput(opened, 'planOnly'), ...opened.ifcxReferences }, clock);
   const reopened = readIfcx(encode(written));
@@ -211,7 +209,7 @@ await check('een volgende volledige IFCX-bijdrage blijft bij dezelfde herstelde 
 
 await check('een opgeslagen externe koppeling ververst onder de oude taak-ID vóór en na IFC-merge', async () => {
   const bytes = Uint8Array.from(readFileSync('tests/fixtures/ifc-foreign/dubbele-globalids.ifc'));
-  const { store } = await openInStore(bytes, 'bron.ifc', both);
+  const { store } = await openInStore(bytes, 'bron.ifc');
   const state = store.getState();
   const sourcePath = '/planningen/bron.ifc';
   const id = 'task-ifc-22icVZXFsEZ1Ius5rjnii6-dup-2';
@@ -219,7 +217,7 @@ await check('een opgeslagen externe koppeling ververst onder de oude taak-ID vó
     anchorDate: '2000-01-03T08:00', sourceMissing: false, sourceRef: { projectId: state.project.id, taskId: id, filePath: sourcePath } } as const;
   const consumer = writeIFCWithChoices({ ...input, tasks: input.tasks.map((task, i) =>
     i === 0 ? { ...task, externalLinks: [link] } : task) }, clock).content;
-  const { store: consumerStore } = await openInStore(encode(consumer), 'afnemer.ifc', both);
+  const { store: consumerStore } = await openInStore(encode(consumer), 'afnemer.ifc');
   const savedLink = () => consumerStore.getState().tasks.find(task => task.id === input.tasks[0].id)?.externalLinks?.[0];
   assert.equal(savedLink()?.sourceRef.taskId, id);
   const refresh = async (version: Uint8Array) => {
@@ -238,7 +236,7 @@ await check('een opgeslagen externe koppeling ververst onder de oude taak-ID vó
   await refresh(bytes);
   const saved = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
   await refresh(saved.bytes);
-  assert.deepEqual(stateOf((await openInStore(saved.bytes, sourcePath, both)).store), stateOf(store));
+  assert.deepEqual(stateOf((await openInStore(saved.bytes, sourcePath)).store), stateOf(store));
 });
 
 await check('een oude crashsnapshot bewijst gedeelde GlobalIds vóór het herstellen van dubbele ouders', async () => {
@@ -246,7 +244,7 @@ await check('een oude crashsnapshot bewijst gedeelde GlobalIds vóór het herste
   const meta = { id: 'oude-crashsnapshot', filePath: null, isDirty: true, datesAsRecorded: false };
   const original = recoveryInputFromParsed(legacy, meta);
   const payload = prepareLoadedPayload(payloadFromInput(original), { recompute: false });
-  const written = writeRecoverySnapshot(recoverySnapshotInput(recoverySourceDocument(meta.id, payload, true).source, true));
+  const written = writeRecoverySnapshot(recoverySnapshotInput(recoverySourceDocument(meta.id, payload).source, true));
   assert.ok(written.identities);
   assert.deepEqual(written.identities.rows.map(row => row.slice(0, 2)), [[`task:${a.id}`, firstGuid], [`task:${b.id}`, firstGuid]]);
   const writtenRead = readIFC(written.ifc);
@@ -254,7 +252,7 @@ await check('een oude crashsnapshot bewijst gedeelde GlobalIds vóór het herste
   assert.ok(rewritesSnapshot(
     recoveryInputFromParsed(withRecoveryIdentities(writtenRead, written.identities.rows), meta), written.ifc, written.identities.rows,
   ));
-  const recovered = await readRecoveryDocument({ ...meta, ifc: written.ifc, mtime: null, snapshotIdentities: written.identities }, new Map(), true);
+  const recovered = await readRecoveryDocument({ ...meta, ifc: written.ifc, mtime: null, snapshotIdentities: written.identities }, new Map());
   assert.equal(recovered.ifcGlobalIds?.[ifcObjectSeed('task', a.id)], firstGuid);
   assert.equal(recovered.ifcGlobalIds?.[ifcObjectSeed('task', b.id)], firstGuid);
   const parents = recovered.tasks.filter(task => task.childIds.includes(child.id)).map(task => task.id);
@@ -275,7 +273,7 @@ await check('een gedeeltelijke IFCX-bijdrage met eigen taak-ID volgt die taak na
         [ATTRIBUTE.activity]: { ...shared.attributes[ATTRIBUTE.activity], description: 'pad zonder taak-ID' },
       } }],
     };
-    const { store } = await openInStore(encode(serializeIfcx(contribution)), `bijdrage-${kind}.ifcx`, both);
+    const { store } = await openInStore(encode(serializeIfcx(contribution)), `bijdrage-${kind}.ifcx`);
     const { tasks, ifcGlobalIds } = store.getState();
     const guidOf = (name: string) => tasks.filter(task => task.name === name).map(task => ifcGlobalIds?.[ifcObjectSeed('task', task.id)]);
     assert.equal(tasks.length, input.tasks.length, kind);
@@ -292,7 +290,7 @@ await check('de melding over een gesplitst IFCX-pad noemt het GlobalId dat de le
   const textPath = pathOfGlobalId('vendor-taak-a');
   for (const [kind, source] of [['eigen', changedIfcx], ['vreemd', foreignIfcx]] as const) {
     const bytes = encode(serializeIfcx(source).split(aPath).join(textPath));
-    const { store } = await openInStore(bytes, `tekstpad-${kind}.ifcx`, both);
+    const { store } = await openInStore(bytes, `tekstpad-${kind}.ifcx`);
     const state = store.getState();
     const first = state.ifcGlobalIds?.[ifcObjectSeed('task', a.id)];
     const second = state.ifcGlobalIds?.[ifcObjectSeed('task', b.id)];
@@ -301,19 +299,6 @@ await check('de melding over een gesplitst IFCX-pad noemt het GlobalId dat de le
     assert.deepEqual(line?.params, { task: b.name, from: first, to: second }, kind);
     assert.notEqual(first, second);
   }
-});
-
-await check('zonder flags opent een gedeelde GlobalId ook met een #id boven de grens van de scanner (bevinding 6)', async () => {
-  const high = '2147483648';
-  const shared = cleanStep.replace(`IFCTASK('${secondGuid}'`, `IFCTASK('${firstGuid}'`)
-    .replace(new RegExp(`#${taskStepId(b.id)}(?!\\d)`, 'g'), `#${high}`);
-  assert.equal(readIFC(shared).tasks.length, 4);
-  const { store } = await openInStore(encode(shared), 'hoog-id.ifc', {});
-  assert.deepEqual(store.getState().tasks.map(task => task.name).sort(), input.tasks.map(task => task.name).sort());
-  assert.equal(notices(store).length, 1);
-  const rows = stateOf(store);
-  assert.equal(rows.find(row => row.name === a.name)?.guid, firstGuid);
-  assert.notEqual(rows.find(row => row.name === b.name)?.guid, firstGuid);
 });
 
 const refusals = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcRepairedMergeRefused');
@@ -368,7 +353,7 @@ async function assertFullSave(store: Store, name: string) {
   assert.ok(bytes, JSON.stringify(store.getState().ui.notifications.map(n => [n.messageKey, n.params])));
   assert.equal(refusals(store).length, 0);
   assertForeignKept(source.bytes, source.classes, bytes);
-  const reopened = await openInStore(bytes, `${name}-opgeslagen.ifc`, both);
+  const reopened = await openInStore(bytes, `${name}-opgeslagen.ifc`);
   assert.deepEqual(planningOf(reopened.store), planningOf(store));
   return { bytes, reopened: reopened.store };
 }
@@ -395,7 +380,7 @@ async function assertPlanningApart(store: Store, name: string, records: string) 
   } finally { resetPlanOnlyAsker(); }
   assert.equal(separate.length, 1);
   assert.deepEqual(store.getState().ifcSource?.bytes, original);
-  const reopened = await openInStore(separate[0], `${name}-planning.ifc`, both);
+  const reopened = await openInStore(separate[0], `${name}-planning.ifc`);
   assert.equal(reopened.store.getState().ifcSource, null);
   assert.deepEqual(planningOf(reopened.store), planningOf(store));
   assert.equal(notices(reopened.store).length, 0);
@@ -454,13 +439,13 @@ const CASES: ConflictCase[] = [
 for (const item of CASES) {
   await check(`${item.name}: ongewijzigd opslaan schrijft het origineel, na een bewerking ${item.edited.full ? 'volledig' : 'planning apart'}`, async () => {
     const source = encode(item.source);
-    const { store } = await openInStore(source, 'conflict.ifc', both);
+    const { store } = await openInStore(source, 'conflict.ifc');
     assert.equal(notices(store).length, 1);
     if (item.tree) {
       const tree = nameTree(store);
       for (const [task, parent] of item.tree) assert.equal(tree[task], parent, `${task} onder ${parent}`);
     }
-    const again = await openInStore(source, 'conflict.ifc', both);
+    const again = await openInStore(source, 'conflict.ifc');
     assert.deepEqual(planningOf(again.store), planningOf(store));
     const unchanged = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
     assert.deepEqual(unchanged.bytes, source, 'ongewijzigd opslaan schrijft het origineel');
@@ -486,17 +471,17 @@ await check('twee taken met dezelfde GlobalId: na een andere volgorde en na het 
     assert.equal(taskRecords(moved, shared), '#108, #104');
     assert.equal(store.getState().ifcGlobalIds?.[kept], shared);
     assert.equal(store.getState().ifcGlobalIds?.[survivor], repaired);
-    assert.deepEqual(planningOf((await openInStore(encode(moved), 'tweeling-volgorde.ifc', both)).store), planningOf(store));
+    assert.deepEqual(planningOf((await openInStore(encode(moved), 'tweeling-volgorde.ifc')).store), planningOf(store));
     store.getState().deleteTask(byName('Wand A bouwen').id);
     const first = new TextDecoder().decode(await saveFileAs(store, join(dir, 'tweeling-opgeslagen.ifc')));
     assert.equal(taskRecords(first, shared), '#108');
     assert.match(first, /^#114=IFCRELASSIGNSTOPRODUCT\('0oHvMxggWNftrR39jeFeUQ',#113,\$,\$,\(#144\),\$,#30\);$/m);
     assert.equal(store.getState().ifcGlobalIds?.[survivor], shared);
-    assert.deepEqual(planningOf((await openInStore(encode(first), 'tweeling-opgeslagen.ifc', both)).store), planningOf(store));
+    assert.deepEqual(planningOf((await openInStore(encode(first), 'tweeling-opgeslagen.ifc')).store), planningOf(store));
     editTask(store, 'Stucwerk');
     const second = await saveFileAs(store, join(dir, 'tweeling-opnieuw.ifc'));
     assert.equal(taskRecords(new TextDecoder().decode(second), shared), '#108');
-    const reopened = await openInStore(second, 'tweeling-opnieuw.ifc', both);
+    const reopened = await openInStore(second, 'tweeling-opnieuw.ifc');
     assert.deepEqual(planningOf(reopened.store), planningOf(store));
     assert.equal(notices(reopened.store).length, 0);
   } finally {
@@ -521,7 +506,7 @@ await check('twee taken met dezelfde GlobalId, één in STEP-escape: na het wiss
     const index = scanForeignStep(saved);
     assert.equal(index.globalId(index.chunkOf('108')), spelled);
     assert.equal(store.getState().ifcGlobalIds?.[survivor], shared);
-    const reopened = await openInStore(saved, 'tweeling-opgeslagen.ifc', both);
+    const reopened = await openInStore(saved, 'tweeling-opgeslagen.ifc');
     assert.deepEqual(planningOf(reopened.store), planningOf(store));
     assert.equal(notices(reopened.store).length, 0);
   } finally {
@@ -549,7 +534,7 @@ await check('na een geslaagde opslag noemt een latere weigering nog de records v
 
 await check('een nest zonder bewijs en een wijziging van de planning gaan apart; het IFC-bestand blijft bytegelijk', async () => {
   const source = encode(atStart(bonsai, nest(90000, 'leeg-nest', 131, '#104')));
-  const { store } = await openInStore(source, 'apart.ifc', both);
+  const { store } = await openInStore(source, 'apart.ifc');
   editTask(store, 'Wand B bouwen');
   await assertPlanningApart(store, 'apart', '#106, #90000');
   assert.deepEqual(store.getState().ifcSource?.bytes, source);
@@ -598,7 +583,7 @@ function wallTaskTypes(owners: string): string {
 for (const kind of ['taaktypes', 'basislijn', 'oude basislijn'] as const) {
   await check(`GlobalId-metadata van ${kind} wijst na openen en na opslaan naar dezelfde taak (bevinding 3)`, async () => {
     const source = duplicateGuidMetadata(kind);
-    const { store } = await openInStore(source, 'gedeelde-id-met-metadata.ifc', both);
+    const { store } = await openInStore(source, 'gedeelde-id-met-metadata.ifc');
     const metadataOf = (opened: Store) => {
       const state = opened.getState();
       const ids = [a, b].map(original => state.tasks.find(task => task.name === original.name)!.id);
@@ -629,7 +614,7 @@ for (const escaped of [false, true]) {
     const spelled = escaped
       ? `\\X2\\${wallGuid.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}\\X0\\${wallGuid.slice(1)}` : wallGuid;
     const source = encode(duplicate.replace("#30=IFCWALL('1aALy$zGOcIqnTsDxwVNtC'", `#30=IFCWALL('${spelled}'`));
-    const { store } = await openInStore(source, 'dubbele-taak-met-wand.ifc', both);
+    const { store } = await openInStore(source, 'dubbele-taak-met-wand.ifc');
     const repaired = store.getState().tasks.find(task => task.name === 'Wand B bouwen')!;
     assert.equal(store.getState().ifcGlobalIds?.[ifcObjectSeed('task', repaired.id)], ifcGuid128(`task-globalid-repair:${taskGuid}:2:1`));
     const unchanged = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
@@ -647,7 +632,7 @@ for (const escaped of [false, true]) {
 for (const [owners, label] of [['#30', 'alleen een wand'], ['#104,#30', 'ook een taak']] as const) {
   await check(`taaktypemetadata van ${label} bij een gedeelde GlobalId`, async () => {
     const source = encode(atStart(duplicate, wallTaskTypes(owners)));
-    const { store } = await openInStore(source, 'wand-taaktypen.ifc', both);
+    const { store } = await openInStore(source, 'wand-taaktypen.ifc');
     const unchanged = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
     assert.deepEqual(unchanged.bytes, source);
     editTask(store, 'Stucwerk');
@@ -753,13 +738,13 @@ await check('de gewone STEP-lezer kiest een eerdere ouder als de laatste keuze e
   checkTree(result);
   const foreign = "#90002=IFCPROPERTYSINGLEVALUE('VendorTag',$,IFCLABEL('bronmetadata'),$);";
   for (const step of [content, content.replace('DATA;\n', `DATA;\n${foreign}\n`)]) {
-    const { store } = await openInStore(encode(step), 'step-oudercyclus.ifc', both);
+    const { store } = await openInStore(encode(step), 'step-oudercyclus.ifc');
     const state = store.getState();
     checkTree(state);
     const source = state.ifcSource;
     assert.equal(source?.foreign, step === content ? undefined : true);
     const saved = source ? (await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), source)).bytes : (await saveAs(store))[0];
-    const reopened = await openInStore(saved, 'step-oudercyclus-heropend.ifc', both);
+    const reopened = await openInStore(saved, 'step-oudercyclus-heropend.ifc');
     checkTree(reopened.store.getState());
     if (source) {
       assert.deepEqual(saved, encode(step));

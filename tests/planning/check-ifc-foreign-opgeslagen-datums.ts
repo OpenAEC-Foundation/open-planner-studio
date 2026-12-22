@@ -62,7 +62,6 @@ async function opened(bytes: Uint8Array): Promise<Store> {
 
 async function importedThenSaved(parsed: ImportResult): Promise<Uint8Array> {
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   store.getState().applyOpenedImport(parsed, { filePath: null, recompute: true });
   assert.equal(store.getState().datesAsRecorded, true, 'de verse import staat in de modus');
   return withWall(writeIFC(buildWriteIFCInput(store.getState(), 'merge')));
@@ -684,7 +683,6 @@ const withoutVillaEarlyDates = (text: string) => [
 
 async function xerArchiveWithoutTimeModel(): Promise<Uint8Array> {
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   store.getState().applyOpenedImport(xerWithEarlyDates(), { filePath: null, recompute: true });
   const task = store.getState().tasks.find(t => !!store.getState().recordedDates?.times[t.id] && !t.childIds.length)!;
   store.getState().updateTask(task.id, { name: `${task.name} (hernoemd)` });
@@ -753,9 +751,9 @@ await check('omzetting ongedaan, crashherstel van een verzameltaak en een taak z
   const s = store.getState();
   assert.equal(s.datesAsRecorded, true, 'ongedaan: de opgenomen datums');
   const recovered = await readRecoveryDocument({ id: 'herstel', ifc: serializeRecoverySnapshot(s), filePath: null,
-    isDirty: true, datesAsRecorded: true, mtime: null }, new Map(), false);
+    isDirty: true, datesAsRecorded: true, mtime: null }, new Map());
   const other = await readRecoveryDocument({ id: 'ander', ifc: serializeRecoverySnapshot(s), filePath: null,
-    isDirty: false, datesAsRecorded: false, mtime: null }, new Map(), false);
+    isDirty: false, datesAsRecorded: false, mtime: null }, new Map());
   for (const active of [true, false]) {
     const app = createAppStoreContext().store;
     assert.deepEqual(app.getState().restoreDocuments([recovered, other], active ? 'herstel' : 'ander').skippedIds, []);
@@ -802,9 +800,9 @@ await check('crashherstel in de modus met een kringverwijzing: actief en op de a
   const snapshot = serializeRecoverySnapshot(s);
   const cyclic = withReversedSequence(snapshot);
   const recovered = await readRecoveryDocument({ id: 'herstel', ifc: cyclic, filePath: null,
-    isDirty: true, datesAsRecorded: true, mtime: null }, new Map(), false);
+    isDirty: true, datesAsRecorded: true, mtime: null }, new Map());
   const other = await readRecoveryDocument({ id: 'ander', ifc: snapshot, filePath: null,
-    isDirty: false, datesAsRecorded: false, mtime: null }, new Map(), false);
+    isDirty: false, datesAsRecorded: false, mtime: null }, new Map());
   for (const active of [true, false]) {
     const app = createAppStoreContext().store;
     assert.deepEqual(app.getState().restoreDocuments([recovered, other], active ? 'herstel' : 'ander').skippedIds, []);

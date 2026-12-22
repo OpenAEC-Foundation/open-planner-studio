@@ -366,9 +366,9 @@ async function main(): Promise<void> {
     const bytes = Buffer.from(pure.toString('utf8').replace(/\nENDSEC;\s*END-ISO-10303-21;/,
       "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;"), 'utf8');
     ok('7g de gemengde variant voegt een applicatie toe', !bytes.equals(pure));
-    for (const [route, foreign] of [['tekst', false], ['bytes', true]] as const) {
+    for (const route of ['tekst', 'bytes'] as const) {
       const doc = route === 'tekst' ? await openIfc(bytes.toString('utf8')) : await openIfcBytes(new Uint8Array(bytes));
-      const { store } = await openInStore(new Uint8Array(bytes), 'oud.ifc', { ifcForeignContent: foreign });
+      const { store } = await openInStore(new Uint8Array(bytes), 'oud.ifc');
       const app = store.getState();
       const notice = app.ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson');
       const calendarIds = [...new Set([app.calendar, ...app.calendars].filter(c => c.name === 'Bouwkalender NL').map(c => c.id))];
@@ -390,7 +390,7 @@ async function main(): Promise<void> {
   {
     const merged = readFileSync(join(root, 'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc'));
     const planningOnly = merged.toString('latin1').split('\n').filter(line => !/^#(?:6=IFCSITE|8=IFCWALL)\(/.test(line)).join('\n');
-    const { store } = await openInStore(new Uint8Array(merged), 'samengevoegd.ifc', { ifcForeignContent: true });
+    const { store } = await openInStore(new Uint8Array(merged), 'samengevoegd.ifc');
     const app = store.getState();
     const notice = app.ui.notifications.filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired');
     const calendarIds = ['Construction calendar NL', 'Tweeploegen'].map(name => [app.calendar, ...app.calendars].find(c => c.name === name)?.id);
@@ -589,14 +589,13 @@ async function main(): Promise<void> {
       error instanceof PlannerCoreError && error.code === 'IFC_WRITE_FAILED' && error.details.reason === 'foreign', String(error));
 
     const app = createAppStoreContext({ emitHostEvents: false });
-    app.store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await app.store.getState().openOpenedFile({ name: 'eigen-plus-model.ifc', content: '', bytes: new Uint8Array(source), ref: null });
-    ok('10g de app met de flag aan opent hetzelfde vreemde deel', app.store.getState().ifcSource?.foreignObjectCount === 90);
+    ok('10g de app opent hetzelfde vreemde deel', app.store.getState().ifcSource?.foreignObjectCount === 90);
     app.store.getState().runCPM();
     const appDates: Dates = Object.fromEntries(app.store.getState().tasks.map(t => [t.id,
       `${t.time.earlyStart}|${t.time.earlyFinish}|${t.time.lateStart}|${t.time.lateFinish}|${t.time.totalFloat}|${t.time.isCritical}`]));
     const diff = firstDiff(datesOf(summary), appDates);
-    ok('10h kern = app met de flag aan voor elke taak naast het model', diff === '' && Object.keys(appDates).length === 20, diff);
+    ok('10h kern = app voor elke taak naast het model', diff === '' && Object.keys(appDates).length === 20, diff);
   }
 
   {
@@ -631,9 +630,8 @@ async function main(): Promise<void> {
 
   const UTF8_BOM = [0xef, 0xbb, 0xbf];
   const startsWithBom = (bytes: Uint8Array): boolean => UTF8_BOM.every((b, i) => bytes[i] === b);
-  async function openInAppWithFlag(name: string, bytes: Uint8Array) {
+  async function openInApp(name: string, bytes: Uint8Array) {
     const app = createAppStoreContext({ emitHostEvents: false });
-    app.store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     const realError = console.error;
     let failure: unknown;
     console.error = (...args: unknown[]) => { failure = args[1]; };
@@ -662,9 +660,9 @@ async function main(): Promise<void> {
       ok('12i zonder vreemd deel schrijft de bytesroute dezelfde IFC als de tekstroute (zonder BOM, zoals main)',
         sameBytes(await atOneWriteTime(() => viaBytes!.toIfcBytes()), encoded(textIfc)));
     }
-    const { app, failure } = await openInAppWithFlag('bom.ifc', withBom);
+    const { app, failure } = await openInApp('bom.ifc', withBom);
     const appDiff = firstDiff(datesOf(textSummary), appDatesOf(app.store.getState().tasks));
-    ok('12j de app met de flag aan opent het voorbeeld met BOM, met dezelfde datums als de kern',
+    ok('12j de app opent het voorbeeld met BOM, met dezelfde datums als de kern',
       failure === undefined && app.store.getState().tasks.length === textSummary.counts.tasks && appDiff === '',
       failure === undefined ? appDiff : String(failure));
   }
@@ -696,8 +694,8 @@ async function main(): Promise<void> {
       doc.schedule();
       ok('15a een modelbestand met BOM komt na schedule() byte-gelijk terug, met de BOM', sameBytes(await doc.toIfcBytes(), withBom));
     }
-    const { app, failure } = await openInAppWithFlag('bom-model.ifc', withBom);
-    ok('15b de app met de flag aan opent het modelbestand met BOM', failure === undefined && app.store.getState().ifcSource?.foreignObjectCount === 90,
+    const { app, failure } = await openInApp('bom-model.ifc', withBom);
+    ok('15b de app opent het modelbestand met BOM', failure === undefined && app.store.getState().ifcSource?.foreignObjectCount === 90,
       String(failure));
     const leaf = app.store.getState().tasks.find(t => t.childIds.length === 0 && !t.isMilestone);
     const newName = `${leaf?.name ?? ''} (gewijzigd)`;
@@ -835,10 +833,10 @@ async function main(): Promise<void> {
     ok('17a dubbele BOM met externe pset: de terugval leest de planning', fallbackDoc.schedule().counts.tasks > 0);
     eqText('17b en schrijven weigert zoals main, met reason foreign', await refusedWrite(() => fallbackDoc.toIfcBytes()), 'IFC_WRITE_FAILED:foreign');
 
-    const { app, failure } = await openInAppWithFlag('oude-kop-bom.ifc', leads[0][1]);
+    const { app, failure } = await openInApp('oude-kop-bom.ifc', leads[0][1]);
     const viaText = (await openIfc(Buffer.from(leads[0][1]).toString('utf8'))).schedule();
     const appDiff = firstDiff(datesOf(viaText), appDatesOf(app.store.getState().tasks));
-    ok('17c de app met de flag aan opent de oude OPS-export met BOM, met dezelfde 20 taken en datums',
+    ok('17c de app opent de oude OPS-export met BOM, met dezelfde 20 taken en datums',
       failure === undefined && app.store.getState().tasks.length === 20 && appDiff === '',
       failure === undefined ? appDiff : String(failure));
   }

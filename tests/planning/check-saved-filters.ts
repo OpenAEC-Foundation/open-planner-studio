@@ -1,4 +1,4 @@
-import { loadSavedFilters, saveSavedFilters } from '@/utils/settingsStore';
+import { loadSavedFilters } from '@/utils/settingsStore';
 import type { SavedFilter } from '@/types/view';
 import { checkVoltooid } from './checkKit';
 
@@ -40,7 +40,7 @@ const startsSoon: SavedFilter = {
   },
 };
 
-await saveSavedFilters([criticalOnly, startsSoon]);
+storage.set('ops-savedFilters', JSON.stringify([criticalOnly, startsSoon]));
 const loaded = await loadSavedFilters();
 ok(loaded.length === 2, 'twee opgeslagen filters overleven een round-trip');
 ok(loaded.map(filter => filter.id).join(',') === 'critical-only,starts-soon', 'volgorde en identiteit blijven behouden');

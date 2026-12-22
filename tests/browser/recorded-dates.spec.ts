@@ -193,7 +193,13 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
   expect((await state(page)).selectedTaskIds).toEqual([ids.earlyOnly]);
 
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ autoCalcCPM: true }));
-  const ownOldIfc = externIfc('b5-browser').replace('DATA;', "DATA;\n#900=IFCAPPLICATION($,'0.2','Open Planner Studio','OPS');");
+  const ownOldIfc = externIfc('b5-browser').replace('ENDSEC;', "FILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;")
+    .replace('DATA;', [
+      'DATA;', "#901=IFCPERSON($,'',$,$,$,$,$,$);", "#902=IFCORGANIZATION($,'',$,$,$);", '#903=IFCPERSONANDORGANIZATION(#901,#902,$);',
+      "#904=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);", "#900=IFCAPPLICATION(#904,'0.2','Open Planner Studio','OPS');",
+      '#906=IFCOWNERHISTORY(#903,#900,$,.NOCHANGE.,$,$,$,1793019563);',
+    ].join('\n'))
+    .replace(/(IFC(?:PROJECT|TASK|RELSEQUENCE)\('[^']*'),\$/g, '$1,#906');
   await openViaFileChooser(page, 'oud-minutenmodel.ifc', 'application/x-step', ownOldIfc);
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().tasks.find(t => t.name === 'B')?.time.earlyStart))
     .toBe('2026-03-09T07:00');
@@ -297,7 +303,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
   await page.waitForTimeout(300);
   const initial6 = await case6();
   expect(initial6).toMatchObject({ name: 'B', start: '2026-03-16T07:00', mode: false, pending: true, stale: true, events: 0 });
-  await page.locator('div:has(> [data-ops-resources-view-toggle])').getByTitle(/^(Close|Sluiten)$/).click();
+  await page.locator(".rp-tools .rp-close").click();
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
   const case6Name = taskCell(page, initial6.id, 'task.name');
   await case6Name.click();

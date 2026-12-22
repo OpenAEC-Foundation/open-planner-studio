@@ -271,7 +271,6 @@ export type NotificationMessageKey =
   | 'notifications.ifcTextReadingBoundaryLine'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
-  | 'notifications.ifcForeignSourceMissingFlagOff'
   | 'notifications.foreignLinksDropped'
   | 'notifications.foreignChangesWritten'
   | 'notifications.foreignChangesDownloaded'
@@ -1033,10 +1032,6 @@ export interface UIState {
    *  hele state-laag en mag niet van `@/extensions` afhangen (verify:cycles). De dialoog cast naar
    *  `ExtensionConsentRequest`. */
   pendingExtensionConsent: unknown | null;
-  /** session — de openstaande vraag naar de werkelijke start (`engine/progressEntry.ts`), of
-   *  `null`. Draagt alleen de VRAAG; het antwoord gaat via de resolver in
-   *  `state/actualStartQuestion.ts` (een promise-resolver hoort niet in state thuis, zoals bij
-   *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingActualStartQuestion: ActualStartQuestionRequest | null;
   /** session — de openstaande vraag "Taak wordt een samenvattingstaak" (`PhaseAssignmentDialog`), of `null`.
    *  Draagt alleen de VRAAG; de handeling die op het antwoord wacht staat in de taakslice

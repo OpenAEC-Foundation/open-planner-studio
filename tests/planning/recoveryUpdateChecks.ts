@@ -23,7 +23,6 @@ import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import * as recoverySource from '@/state/recoverySourceDocument';
 import { untilAllSourcesSettled } from '@/state/documentSource';
-import * as featureFlags from '@/utils/featureFlags';
 import { errorText } from '@/utils/errors';
 import type { UpdateStatus } from '@/services/updater/updaterService';
 import { loadStore } from './ifcAppRoute';
@@ -91,9 +90,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     '@/state/documentSource': { untilAllSourcesSettled },
     '@/services/fileAccess/writeCoordinator': {},
     '@/state/recoveryManifestNotice': { notifyRecoveryError },
-    // #804 1c: dezelfde momentopname en flagpoort als de echte hook.
     '@/state/recoverySourceDocument': recoverySource,
-    '@/utils/featureFlags': featureFlags,
   }, {
     setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
     clearTimeout: (id: number) => timers.delete(id),

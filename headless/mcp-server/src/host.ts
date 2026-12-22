@@ -87,7 +87,6 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   installXmlDomParser();
 
   const app = createAppStoreContext({ emitHostEvents: false });
-  app.store.setState((s) => { s.ui.featureFlags = { ifcForeignContent: true }; });
 
   const appLock = opts.isPathOpenInApp ?? createAppLock(opts.discoveryDirs ?? platformDiscoveryDirs());
   const fileFs = await createNodeFileFs(root, appLock);

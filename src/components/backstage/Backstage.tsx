@@ -1,3 +1,5 @@
+import { useLabel } from '@/components/companyWorkspace/controls';
+import { useCompanyWorkspace } from '@/components/companyWorkspace/state';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
@@ -24,7 +26,6 @@ import { notifyToastLayoutChange } from '@/components/layout/toastPlacement';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import './Backstage.css';
 
 const loadSettingsPanel = () => import('@/components/settings/SettingsPanelContent');
@@ -55,6 +56,7 @@ function SectionLoading({ children }: { children: ReactNode }) {
 }
 
 export function Backstage() {
+  const l = useLabel();
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
@@ -64,9 +66,14 @@ export function Backstage() {
   const { closeWithGuard } = useDocumentActions();
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
 
+  const [backTo] = useState(() => useCompanyWorkspace.getState().backTo);
   const closeBackstage = useCallback(() => {
-    setUI({ activeRibbonTab: 'start' });
-  }, [setUI]);
+    const target = section === 'library' && backTo;
+    setUI({ activeRibbonTab: target || 'start' });
+  }, [backTo, section, setUI]);
+  useEffect(() => {
+    useCompanyWorkspace.setState({backTo:undefined});
+  }, []);
 
   const projectInfoRef = useRef<ProjectInfoPanelContentHandle>(null);
   const [projectInfoDirty, setProjectInfoDirty] = useState(false);
@@ -136,7 +143,7 @@ export function Backstage() {
         {EXTENSIONS_ENABLED && (
           <NavItem icon={<Icon id="extensions.manage" size={14} />} label={tMenu('extensions.title')} active={section === 'extensions'} onClick={() => goTo('extensions')} />
         )}
-        <NavItem icon={<Icon id="company.library" size={14} />} label={tMenu('backstage.library')} active={section === 'library'} onClick={() => goTo('library')} />
+        <NavItem icon={<Icon id="company.library" size={14} />} label={l('companies')} active={section === 'library'} onClick={() => goTo('library')} />
 
         <div className="backstage-nav-divider" />
 
@@ -405,7 +412,7 @@ function ExportSection() {
   const setUI = useAppStore(s => s.setUI);
   const companyId = useAppStore(s => s.project.companyId);
   const [alsoPool, setAlsoPool] = useState(false);
-  const modelPresent = useAppStore(s => hasForeignContent(s.ifcSource) && ifcForeignContentEnabled(s.ui.featureFlags));
+  const modelPresent = useAppStore(s => hasForeignContent(s.ifcSource));
   const [withoutModel, setWithoutModel] = useState(false);
 
   useEffect(() => {

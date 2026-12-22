@@ -4,7 +4,7 @@ import { buildImportLabels } from '@/i18n/importLabels';
 import { useAppStore } from '@/state/appStore';
 import { openedFromFile } from '@/services/fileAccess/webBackend';
 import type { OpenedFile } from '@/services/fileAccess/fileAccessTypes';
-import { binaryExtensions, readOptionsFor } from '@/services/formatRegistry';
+import { binaryExtensions, DOCUMENT_READ_OPTIONS } from '@/services/formatRegistry';
 import type { RibbonTab } from '@/state/slices/types';
 import { FEATURE_FLAGS } from '@/utils/featureFlags';
 import { basename } from '@/utils/filePath';
@@ -32,7 +32,7 @@ async function fetchDevFile(param: string, raw: string, extensions: readonly str
 }
 
 async function openDevFile(raw: string): Promise<void> {
-  const opened = await fetchDevFile('open', raw, binaryExtensions(readOptionsFor(useAppStore.getState().ui.featureFlags)));
+  const opened = await fetchDevFile('open', raw, binaryExtensions(DOCUMENT_READ_OPTIONS));
   await useAppStore.getState().openOpenedFile(opened, buildImportLabels((key) => i18n.t(key, { ns: 'common' })));
 }
 

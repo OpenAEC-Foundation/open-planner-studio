@@ -5,6 +5,7 @@ import type { Resource } from '@/types/resource';
 export type { LibraryOrigin } from '@/types/libraryOrigin';
 
 export interface Company {
+  style?: import('@/utils/houseStyle').HouseStyle;
   id: string;
   name: string;
 }

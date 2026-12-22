@@ -399,26 +399,6 @@ export function getUnicodeString(data: Uint8Array, offset: number, maxLength?: n
   return out;
 }
 
-export function getGUID(data: Uint8Array, offset: number): string | null {
-  if (offset < 0 || offset + 16 > data.length) return null;
-  let allZero = true;
-  for (let i = 0; i < 16; i++) {
-    if (data[offset + i] !== 0) {
-      allZero = false;
-      break;
-    }
-  }
-  if (allZero) return null;
-  const b = (i: number) => data[offset + i];
-  const hex2 = (n: number) => n.toString(16).padStart(2, '0');
-  const p1 = hex2(b(3)) + hex2(b(2)) + hex2(b(1)) + hex2(b(0));
-  const p2 = hex2(b(5)) + hex2(b(4));
-  const p3 = hex2(b(7)) + hex2(b(6));
-  const p4 = hex2(b(8)) + hex2(b(9));
-  const p5 = hex2(b(10)) + hex2(b(11)) + hex2(b(12)) + hex2(b(13)) + hex2(b(14)) + hex2(b(15));
-  return `${p1}-${p2}-${p3}-${p4}-${p5}`;
-}
-
 export type MppTimeUnit =
   | 'minutes' | 'elapsedMinutes'
   | 'hours' | 'elapsedHours'

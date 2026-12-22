@@ -164,7 +164,6 @@ const landed = (store: Store): Promise<void> => new Promise(resolve => {
 
 async function opened(bytes: Uint8Array, name = 'planning.ifc'): Promise<{ store: Store; handle: Handle; ref: FileRef }> {
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const handle = new Handle(name, { bytes });
   const ref: FileRef = { kind: 'handle', handle: handle as unknown as FileSystemFileHandle };
   await openIn(store, handle, ref);
@@ -216,7 +215,7 @@ async function savedWithRecovery(store: Store): Promise<string[]> {
   const unregister = registerRecoveryFlush(async () => {
     await untilAllSourcesSettled(store.getState);
     const { state, docs } = await store.getState().settledOpenDocuments();
-    await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+    await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload)));
   });
   const from = store.getState().ui.notifications.map(n => n.id);
   try {
@@ -272,7 +271,7 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   const unregister = registerRecoveryFlush(async () => {
     await untilAllSourcesSettled(store.getState);
     const { state, docs } = await store.getState().settledOpenDocuments();
-    await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+    await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload)));
   });
   rename(store, 'Bewerkt tijdens de scan');
   const saving = store.getState().saveFile();
@@ -514,7 +513,6 @@ for (const action of ['Opslaan', 'Opslaan als', 'Exporteren'] as const) {
   g3.requestAnimationFrame = (callback: FrameRequestCallback) => frames.push(callback);
   try {
     const { store } = createAppStoreContext();
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     const seeded: string[] = [];
     const stop = giveSaveWorkerDocumentBases(store, {
       seed: id => { seeded.push(id); }, warmIfcx: () => {}, forget: () => {}, generation: 0, onMergeRetired: () => () => {},
@@ -660,7 +658,6 @@ END-ISO-10303-21;
 
   const typing = createPendingTextEdits();
   const { store: focused } = createAppStoreContext({ pendingTextEdits: typing });
-  focused.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const focusedHandle = new Handle('losse-instellingen-invoer.ifc', { bytes: loose });
   await openIn(focused, focusedHandle, { kind: 'handle', handle: focusedHandle as unknown as FileSystemFileHandle });
   const assignment = focused.getState().assignments[0];
@@ -772,7 +769,6 @@ ENDSEC;
 END-ISO-10303-21;
 `));
   const { store: twice } = createAppStoreContext();
-  twice.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   for (const name of ['kring-een.ifc', 'kring-twee.ifc']) {
     const handle = new Handle(name, { bytes: cyclic });
     await openIn(twice, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
@@ -1242,7 +1238,7 @@ END-ISO-10303-21;
   const tracker = new RecoveryDeltaTracker();
   const round = async () => {
     const { state, docs } = await store.getState().settledOpenDocuments();
-    const saved = await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+    const saved = await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload)));
     return { saved, ids: docs.map(doc => doc.id) };
   };
   const frames: FrameRequestCallback[] = [];
@@ -1281,7 +1277,6 @@ END-ISO-10303-21;
 {
   const waiting = await readIfcBytesDetailed(PLAIN, {}, { createWorker: () => null });
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const handle = new Handle('mcp-gewoon.ifc', { bytes: PLAIN });
   store.getState().openAsDocument(waiting.result, { name: handle.name, ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
   const known = store.getState().knownTargetFingerprint;
@@ -1295,7 +1290,6 @@ END-ISO-10303-21;
   const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
   const context = createAppStoreContext();
   const store = context.store;
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const handle = new Handle('mcp.ifc', { bytes: FOREIGN });
   await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
   rename(store, 'Via MCP tijdens de scan');
@@ -1386,7 +1380,6 @@ END-ISO-10303-21;
 
 {
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const handle = new Handle('gestempeld.ifc', { bytes: PLAIN });
   const ref: FileRef = { kind: 'handle', handle: handle as unknown as FileSystemFileHandle };
   const file = await handle.getFile();
@@ -1426,7 +1419,6 @@ END-ISO-10303-21;
   }) as SubtleCrypto['digest'];
   try {
     const { store } = createAppStoreContext();
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     const handle = new Handle('hash.ifc', { bytes: PLAIN.slice() });
     await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
     const atOpen = hereDigests;
@@ -1451,7 +1443,7 @@ END-ISO-10303-21;
     const unregister = registerRecoveryFlush(async () => {
       await untilAllSourcesSettled(store.getState);
       const { state, docs } = await store.getState().settledOpenDocuments();
-      await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id: doc, payload }) => recoverySourceDocument(doc, payload, true)));
+      await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id: doc, payload }) => recoverySourceDocument(doc, payload)));
     });
     rename(store, 'Bewerkt in het venster');
     if (action === 'tabwissel en Opslaan') {
@@ -1495,7 +1487,6 @@ END-ISO-10303-21;
   const showcase = new Uint8Array(readFileSync(join(repo, 'public/examples/showcase-appartementencomplex.ifc')));
   const scans = await retainedPerItem(async () => {
     const { store } = createAppStoreContext();
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'oud.ifc', content: '', bytes: showcase.slice(), ref: null });
     const scan = store.getState().documents.find(document => document.sourceScan)?.sourceScan;
     await releaseScans(() => store.getState().ifcSourceOf(store.getState().activeDocumentId));

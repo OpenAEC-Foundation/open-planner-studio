@@ -1,7 +1,7 @@
 import {
   CONTOUR_SHAPE_VALUES, MSPDI_WORKCONTOUR_CONTOURED, isFlatCurveValues, matchContourShape,
   matchContoursToAssignments, matchCurveValues, normalizeCurveValues, periodsSpanMinutes,
-  periodsToSlotWork, periodsToWorkDaySlots, periodsWorkMinutes, rescaleContourForDuration,
+  periodsToSlotWork, periodsToWorkDaySlots, rescaleContourForDuration,
   rescaleFactor, rescaleSplitGaps, slotWeightsFromValues, taskWorkMinutes, contourIndexForAssignment,
 } from '@/engine/contour/contourEngine';
 import {
@@ -119,7 +119,7 @@ console.log('-- (a) kern: periodes → slots --');
 {
   const periods = [P(0, 480, 240), P(480, 480, 0), P(960, 480, 480)];
   eq('a11 slotwerk per dag (met gat als 0)', periodsToSlotWork(periods, MPD), [240, 0, 480]);
-  eq('a12 spanne en werk', [periodsSpanMinutes(periods), periodsWorkMinutes(periods)], [1440, 720]);
+  eq('a12 spanne', periodsSpanMinutes(periods), 1440);
   eq('a13 periode over een slotgrens wordt naar rato gesplitst', periodsToSlotWork([P(240, 480, 480)], MPD), [240, 240]);
   eq('a14 minSlots vult aan met 0', periodsToSlotWork([P(0, 480, 480)], MPD, 3), [480, 0, 0]);
   eq('a15 uitlijning op werkdagen: het gat-slot verdwijnt', periodsToWorkDaySlots(periods, [{ afterMinutes: 480, gapMinutes: 480 }], MPD), [240, 480]);

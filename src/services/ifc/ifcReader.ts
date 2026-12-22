@@ -1266,6 +1266,10 @@ function projectSettingsSets(entities: StepEntity[], entityMap: Map<string, Step
 
 interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
 
+export function isContactCleared(raw: string | undefined): boolean {
+  return parseTypedValue(raw ?? '') === true;
+}
+
 export function hasProjectParty(props: ReadonlyMap<string, string>): boolean {
   return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
     && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
@@ -1518,11 +1522,13 @@ function extractProject(
     }
   }
   let savedCompany = false;
+  let contactCleared = false;
   for (const set of settingsParty) {
     for (const ref of parseRefs(set.args[4] || '')) {
       const prop = entityMap.get(ref);
       if (prop?.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const name = stripQuotes(prop.args[0] || '');
+      if (name === PROP.ProjectSettings.ContactCleared) contactCleared = isContactCleared(prop.args[2]);
       if (name !== PROP.ProjectSettings.Author && name !== PROP.ProjectSettings.Organization) continue;
       const value = parseTypedValue(prop.args[2] || '');
       if (name === PROP.ProjectSettings.Author) author = typeof value === 'string' ? value : '';
@@ -1532,9 +1538,13 @@ function extractProject(
       }
     }
   }
-  if (options.preferProjectOwner && savedCompany) {
-    const workPlanOrg = organization(ownerParty(projectOwner(wp)));
-    org = [workPlanOrg, org].find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
+  if (savedCompany) {
+    const planOwner = projectOwner(wp);
+    const planOrg = organization(ownerParty(planOwner));
+    const separateApplications = owner && planOwner && parseRef(owner.args[1]) !== parseRef(planOwner.args[1]);
+    const legacyProjectContact = !contactCleared && separateApplications && planOrg && !parseRefs(planOrg.args[4] ?? '').length;
+    const parties = legacyProjectContact ? [org, planOrg] : [planOrg, org];
+    org = parties.find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
   }
   if (org) contact = organizationContact(org, entityMap);
 
@@ -4092,13 +4102,6 @@ function extractTimephasedDurationWalksMeta(
       if (task) task.timephasedDurationWalks = walks;
     }
   }
-}
-
-export function readSchedulingProfile(content: string): SchedulingProfile | undefined {
-  const entities = parseSTEP(content, readStepGrammar(content));
-  const entityMap = new Map<string, StepEntity>();
-  for (const e of entities) entityMap.set(e.id, e);
-  return extractSchedulingProfile(entities, entityMap);
 }
 
 function extractSchedulingProfile(

@@ -199,6 +199,7 @@ test('fileTools exporteert de IFC-state uit B en laat A exact gelijk', async () 
     writeTextFile: async (_path, content) => { written = content; },
     readTextFile: async () => '',
     readFile: async () => new Uint8Array(),
+    scanTarget: async () => null,
   };
   const previousGetFs = fileToolDeps.getFs;
   fileToolDeps.getFs = async () => fakeFs;

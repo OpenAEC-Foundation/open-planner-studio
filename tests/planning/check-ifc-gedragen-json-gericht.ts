@@ -113,12 +113,12 @@ function documentWith(size: number) {
   return { content, noted: [...noted], other: leaves.slice(3, 40).map(task => task.id) };
 }
 
-for (const foreign of [false, true]) {
+{
   const { content, noted, other } = documentWith(120);
-  const opened: Opened = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: foreign });
+  const opened: Opened = await openInStore(new TextEncoder().encode(content), 'plan.ifc');
   const store = opened.store;
   const carried = marks(store.getState().ifcUnreadableJson);
-  eq(`flag ${foreign}: structuur en drie notities worden gedragen`, carried.filter(m => m.endsWith(':gedragen')).length, 4);
+  eq(`structuur en drie notities worden gedragen`, carried.filter(m => m.endsWith(':gedragen')).length, 4);
   const steps: [string, () => void][] = [
     ['naam van een andere taak', () => store.getState().updateTask(pick(other), { name: `Nieuw ${text()}` })],
     ['nog een andere taak', () => store.getState().updateTask(pick(other), { name: `Weer ${text()}` })],
@@ -141,13 +141,13 @@ for (const foreign of [false, true]) {
     const input = opened.snapshot(store) as unknown as WriteIFCInput;
     const reference = before ? survivingUnreadableJsonWith(before, true, generatedJsonArgs(input)) : before;
     if (label === 'ongedaan maken' || label === 'opnieuw') continue;
-    eq(`flag ${foreign}, ${label}: de markering is die van de volledige writer`, marks(after.ifcUnreadableJson), marks(reference));
+    eq(`${label}: de markering is die van de volledige writer`, marks(after.ifcUnreadableJson), marks(reference));
   }
 }
 
 const stringifyCalls = async (size: number) => {
   const { content, other } = documentWith(size);
-  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc');
   const stringify = JSON.stringify;
   let calls = 0;
   JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => { calls++; return stringify(...args); }) as typeof JSON.stringify;
@@ -164,7 +164,7 @@ eq(`een bewerking zonder gedragen eigenaar schrijft niet het hele document (300 
 
 const draftsAfterMarking = async () => {
   const { content, other } = documentWith(300);
-  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc');
   const own = (parent: object, key: PropertyKey): unknown => Object.getOwnPropertyDescriptor(parent, key)?.value;
   const drafts = (draft: AppState) => {
     const fields = Reflect.ownKeys(draft).filter(key => isDraft(own(draft, key))).map(String).sort();
@@ -196,7 +196,7 @@ eq('draftValue verandert niets aan het resultaat', [(draftValues.list as { z: nu
 
 const recordedFloat = async () => {
   const { content, other } = documentWith(120);
-  const { store, snapshot } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const { store, snapshot } = await openInStore(new TextEncoder().encode(content), 'plan.ifc');
   const owner = other[0];
   const broken: CarriedOpsJson = {
     owners: [`task:${owner}`], pset: PSET.Analysis, name: EXACT_FLOAT_PROP, followedBy: [],
@@ -259,7 +259,7 @@ const markingCost = (store: Opened['store'], id: string, name: string) => {
 const fastPath = (cost: ReturnType<typeof markingCost>) => cost.sets === 0 && cost.writes === 0 && cost.scans === 0 && cost.walks === 0;
 for (const size of [300, 3000]) {
   const { content, noted, other } = documentWith(size);
-  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const { store } = await openInStore(new TextEncoder().encode(content), 'plan.ifc');
   const first = markingCost(store, other[0], 'Eerste bewerking');
   eq(`het openen bereidt de markering voor: de eerste bewerking neemt de snelle weg (${size} taken: ${JSON.stringify(first)})`, fastPath(first), true);
   eq(`${size} taken: de snelle weg leest de draft-toestand van de root één keer`, rootReads(store.getState()), 1);

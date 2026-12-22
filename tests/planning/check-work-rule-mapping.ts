@@ -1,6 +1,6 @@
 import {
   MSPDI_TASK_TYPE_CODE, P6_DURATION_TYPE_NAME, XER_DURATION_TYPE_TOKEN, importedWorkFields, mspFromWorkRule,
-  mspTaskTypeFromCode, workRuleFromMsp, workRuleFromP6DurationType, workRuleFromXerDurationType,
+  mspTaskTypeFromCode, workRuleFromMsp, workRuleFromXerDurationType,
 } from '@/engine/work/workRuleMapping';
 import { WORK_RULES } from '@/types/workRule';
 import { deriveImportedWorkRules } from '@/services/importNormalize';
@@ -78,18 +78,11 @@ console.log('-- (a) vertaaltabellen --');
     MSPDI_TASK_TYPE_CODE.FIXED_UNITS, MSPDI_TASK_TYPE_CODE.FIXED_DURATION, MSPDI_TASK_TYPE_CODE.FIXED_WORK,
     mspTaskTypeFromCode(0), mspTaskTypeFromCode(1), mspTaskTypeFromCode(2), mspTaskTypeFromCode(3), mspTaskTypeFromCode(-1), mspTaskTypeFromCode(undefined),
   ], [0, 1, 2, 'FIXED_UNITS', 'FIXED_DURATION', 'FIXED_WORK', undefined, undefined, undefined]);
-  eq('a6 P6-labels ↔ werkregel (P6 EPPM REST-enum), beide kanten', WORK_RULES.map((r) => workRuleFromP6DurationType(P6_DURATION_TYPE_NAME[r])), WORK_RULES);
-  eq('a7 P6-label tolerant voor "&" en hoofdletters; onbekend ⇒ undefined', [
-    workRuleFromP6DurationType('Fixed Duration & Units'), workRuleFromP6DurationType('fixed units/time'), workRuleFromP6DurationType('Fixed Whatever'), workRuleFromP6DurationType(''),
-  ], ['FIXED_DURATION_WORK', 'FIXED_RATE', undefined, undefined]);
   eq('a8 XER-tokens ↔ werkregel (Oracle XER-datamap: Drtn = Duration & Units/Time, DUR2 = Duration & Units)', [
     XER_DURATION_TYPE_TOKEN.FIXED_DURATION_RATE, XER_DURATION_TYPE_TOKEN.FIXED_DURATION_WORK, XER_DURATION_TYPE_TOKEN.FIXED_WORK, XER_DURATION_TYPE_TOKEN.FIXED_RATE,
     workRuleFromXerDurationType('DT_FixedDrtn'), workRuleFromXerDurationType('DT_FixedDUR2'), workRuleFromXerDurationType('DT_FixedQty'), workRuleFromXerDurationType('DT_FixedRate'),
     workRuleFromXerDurationType('DT_FixedDUR'), workRuleFromXerDurationType(undefined),
   ], ['DT_FixedDrtn', 'DT_FixedDUR2', 'DT_FixedQty', 'DT_FixedRate', 'FIXED_DURATION_RATE', 'FIXED_DURATION_WORK', 'FIXED_WORK', 'FIXED_RATE', undefined, undefined]);
-  ok('a9 XER-token en P6-label van dezelfde regel beschrijven hetzelfde type (spec §4.2-tabel)',
-    workRuleFromXerDurationType('DT_FixedDrtn') === workRuleFromP6DurationType('Fixed Duration and Units/Time')
-    && workRuleFromXerDurationType('DT_FixedDUR2') === workRuleFromP6DurationType('Fixed Duration and Units'));
 
   eq('a10 niets in de bron ⇒ niets', importedWorkFields({}, 2400), {});
   eq('a11 bron gelijk aan de afleiding (binnen 1 min) ⇒ niets', importedWorkFields({ plannedMinutes: 2400.5, remainingMinutes: 2400 }, 2400), {});

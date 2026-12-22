@@ -29,12 +29,12 @@ test('resource panel: reset op mount maar niet na een handmatige weergavekeuze',
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.resourcesView))
     .toBe('project');
 
-  await page.getByRole('button', { name: /^(Library|Bibliotheek)$/ }).click();
+  await page.locator('[data-ops-occupancy-view-button]').click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.resourcesView))
-    .toBe('company');
+    .toBe('occupancy');
   await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Onverwante hertekening' }));
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.resourcesView))
-    .toBe('company');
+    .toBe('occupancy');
 });
 
 test('resource panel: pending-new opent één gefocuste draft en viewwissels ruimen alleen de oude variant op', async ({ page, ops: _ops }) => {
@@ -52,12 +52,13 @@ test('resource panel: pending-new opent één gefocuste draft en viewwissels rui
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.pendingNewResource))
     .toBe(false);
 
-  await page.getByRole('button', { name: /^(New resource|Nieuwe resource)$/ }).click();
+  await page.locator('[data-ops-ribbon-item="newResource"]').click();
   await expect(draft).toHaveCount(1);
   await expect(draft.getByPlaceholder(/^(Name|Naam)$/)).toBeFocused();
 
-  await page.getByRole('button', { name: /^(Library|Bibliotheek)$/ }).click();
+  await page.locator('[data-ops-occupancy-view-button]').click();
   await expect(draft).toHaveCount(0);
+  await page.locator('.rp-tools .rp-tabs button').first().click();
   await page.locator('[data-ops-resource-add]').click();
   await expect(draft).toHaveCount(1);
 
@@ -67,8 +68,8 @@ test('resource panel: pending-new opent één gefocuste draft en viewwissels rui
   });
   await expect(draft).toHaveCount(1);
 
-  await page.getByRole('button', { name: /^Project$/ }).click();
+  await page.locator('[data-ops-occupancy-view-button]').click();
   await expect(draft).toHaveCount(0);
-  await page.getByRole('button', { name: /^(Library|Bibliotheek)$/ }).click();
+  await page.locator('.rp-tools .rp-tabs button').first().click();
   await expect(draft).toHaveCount(0);
 });

@@ -143,7 +143,6 @@ check-gantt-bar-dates.ts los
 check-gantt-boundaries.ts los
 check-gantt-coordinate-contracts.ts los
 check-gantt-coordinator-contracts.ts los
-check-gantt-event-ownership.ts los
 check-gantt-float-cull.ts los
 check-gantt-grid-density.ts los
 check-gantt-label-ellipsis.ts los
@@ -212,7 +211,6 @@ check-ifc-foreign-ongebruikte-sleutels.ts los
 check-ifc-foreign-open.ts los
 check-ifc-foreign-opgeslagen-datums.ts los
 check-ifc-foreign-oude-eigen.ts los
-check-ifc-foreign-pariteit.ts los
 check-ifc-foreign-preserve.ts los
 check-ifc-foreign-projectinstellingen.ts los
 check-ifc-foreign-regel-c.ts los

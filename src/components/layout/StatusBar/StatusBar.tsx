@@ -83,7 +83,7 @@ export function StatusBar() {
       onClick={openWarnings}
       title={title}
       className="px-1 rounded hover:bg-surface-hover inline-flex items-center gap-1"
-      style={{ color: 'var(--theme-warning-text)' }}
+      style={{ color: key === 'overallocated' ? 'var(--error)' : 'var(--theme-warning-text)' }}
       data-ops-status-warning={key}
     >
       <Icon id={warningIcon(key)} size={16} className="text-inherit" />{label}

@@ -1,3 +1,4 @@
+import { ReturnToOccupancy } from '@/components/companyWorkspace/ReturnToOccupancy';
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
@@ -363,6 +364,8 @@ export function Ribbon() {
   const densityClass = density === 'compact' ? ' compact' : '';
 
   return (
+    <>
+    <ReturnToOccupancy />
     <div ref={containerRef} className={`ribbon-container${densityClass}`}>
       <div className="ribbon-tabs" data-tour-anchor="ribbon-tabs">
         <button
@@ -405,5 +408,6 @@ export function Ribbon() {
         </div>
       )}
     </div>
+    </>
   );
 }

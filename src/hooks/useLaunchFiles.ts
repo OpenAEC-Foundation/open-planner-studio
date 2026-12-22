@@ -2,12 +2,12 @@ import { useEffect, useRef } from 'react';
 import i18n from '@/i18n/config';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { useAppStore } from '@/state/appStore';
+import { DOCUMENT_READ_OPTIONS } from '@/services/formatRegistry';
 import { isTauri } from '@/utils/platform';
 import { isDocumentLeaveBlocked } from '@/hooks/keyboard/shortcutRegistry';
 import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
 import { fileIdentityFs } from '@/services/fileAccess';
 import { listenForLaunchFiles, openLaunchFiles } from '@/state/launchFiles';
-import { documentReadOptions } from '@/state/openDocumentFor';
 import { appLog } from '@/services/debug/appLog';
 import type { RecoveryState } from './useRecoveryRestore';
 
@@ -25,7 +25,7 @@ export function useLaunchFiles(recoveryResolved: boolean, recovery: RecoveryStat
       }, (paths) => {
         void openLaunchFiles(
           useAppStore, paths, io, buildImportLabels((key) => i18n.t(key, { ns: 'common' })), isDocumentLeaveBlocked,
-          { readOptions: documentReadOptions(useAppStore.getState()), identityFs: fileIdentityFs },
+          { readOptions: DOCUMENT_READ_OPTIONS, identityFs: fileIdentityFs },
         );
       });
     })().catch((err: unknown) => appLog.emit('error', 'launch-files', 'luisteren naar meegegeven bestanden faalde', err));

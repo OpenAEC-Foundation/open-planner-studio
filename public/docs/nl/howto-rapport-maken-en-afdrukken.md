@@ -108,13 +108,13 @@ De app bewaart een kopie op dit apparaat en zet het lettertype in de PDF. Wie de
 
 Klik in de Gantt-afdruk op de kop, voet of legenda. De stap *Kop en voet* opent bij het deel dat je aanklikt.
 
-Klik op een vak op het papier of kies het onder *Plaats en breedte*. In alle drie de vakken van de kop en de voet kun je kiezen wat er komt.
+Klik op een vak op het papier of kies links, midden of rechts in de zijbalk. In alle drie de vakken van de kop en de voet kun je kiezen wat er komt.
 
-- Kies *Projectveld* en dan bijvoorbeeld *Projectnaam*, *Statusdatum* of *Logo*. Klik op *Logo kiezen* in een leeg logovak om een bedrijfslogo aan het project toe te voegen.
+- Kies bij *Inhoud* bijvoorbeeld *Projectnaam*, *Statusdatum* of *Logo*. Klik op *Logo kiezen* in een leeg logovak om een bedrijfslogo aan het project toe te voegen.
 - Kies *Tekst* voor maximaal twee regels en 58 tekens. Typ bijvoorbeeld *Voor uitvoering* en zet *Revisie B* op de tweede regel. Controleer op het papier of alles past.
 - Kies *Afbeelding* om een losse afbeelding toe te voegen, bijvoorbeeld de stempel van de opdrachtgever. Kies de grootte onder de afbeelding. Het bedrijfslogo blijft staan als het in een ander vak staat.
 
-Sleep een vak op het papier naar een ander vak om de inhoud te wisselen. Dat kan ook met *Verplaatsen naar*. Sleep de scheidslijnen om ruimte te verdelen. Met Tab ga je naar een scheidslijn in de zijbalk en met de pijltjestoetsen verplaats je die.
+Sleep een vak op het papier naar een ander vak om de inhoud te wisselen. Dat kan ook met *Verplaatsen naar*. Sleep een scheidslijn op het papier of vul het percentage in bij *Breedte*. Met *Uitlijning* plaats je de inhoud links, in het midden of rechts binnen het vak.
 
 Kies *Legenda*. *Automatisch* volgt de balkkleuren en symbolen van het rapport. Met *Zelf kiezen* kun je bijvoorbeeld de weekendstroken wel afdrukken en alleen hun uitleg weglaten. Kies *Balkkleuren* om de kleuren per resource te verklaren als je de balken op resource kleurt.
 

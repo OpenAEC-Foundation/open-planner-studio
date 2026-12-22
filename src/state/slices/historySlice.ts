@@ -1,3 +1,4 @@
+import { companyManagesStyle, syncCompanyStyle } from '../projectCompanyBinding';
 import { restoreFinishSeed } from '../documentSaveState';
 import { restoreSnapshot } from '../snapshot';
 import {
@@ -96,7 +97,12 @@ function applyHistoryEvent(
 
     for (const target of targets) {
       if (target.kind === 'document-data') {
+        const managedCompany = target.brandingChanged ? undefined : state.companies.find(c =>
+          c.id === state.project.companyId && companyManagesStyle(state.project, c));
         restoreSnapshot(state, target.snapshot, { clearImportPristine: target.clearImportPristine });
+
+        const company = state.companies.find(c => c.id === state.project.companyId);
+        if (company) syncCompanyStyle(state, company, company.id === managedCompany?.id ? null : company);
         if (target.finishSeed !== undefined) restoreFinishSeed(state, target.documentId, target.finishSeed);
         applyDerivedResults(state, target, { copyViewRows: false });
       } else if (target.kind === 'document-view') {
@@ -204,11 +210,13 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
     for (const session of runs) {
       const first = session[0].deltas[0] as DocumentDataHistoryDelta;
       const last = session[session.length - 1].deltas[0] as DocumentDataHistoryDelta;
+      const brandingChanged = session.some(event =>
+        event.deltas.some(delta => delta.kind === 'document-data' && delta.brandingChanged));
       const finishSeed = session.map(event => (event.deltas[0] as DocumentDataHistoryDelta).finishSeed).find(Boolean);
       replaced.set(session[0].id, withoutSessionKey({
         ...session[0],
         label: session.length > 1 ? label : session[0].label,
-        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, ...(finishSeed ? { finishSeed } : {}) }],
+        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, brandingChanged, ...(finishSeed ? { finishSeed } : {}) }],
       }));
       for (const event of session.slice(1)) dropped.add(event.id);
     }

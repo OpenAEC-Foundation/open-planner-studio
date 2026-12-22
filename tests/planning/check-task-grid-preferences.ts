@@ -14,7 +14,6 @@ import {
   normalizePersistedTaskGridPreferences,
   recordRecentTaskColumnId,
   resolveLayoutColumnsForProject,
-  visibleTaskGridColumns,
 } from '@/engine/taskGrid/preferences';
 import {
   loadLayouts,
@@ -142,9 +141,6 @@ async function main(): Promise<void> {
     ],
     scrollX: 45,
   };
-  eq('Project A rendert alleen beschikbare ids',
-    visibleTaskGridColumns(rememberedSurface, new Set([projectAColumn])).map(column => column.id),
-    [projectAColumn]);
   eq('Filteren voor project A vernietigt project B en onbekend niet', rememberedSurface.columns.map(column => column.id),
     [projectAColumn, projectBColumn, 'plugin.unknown']);
 

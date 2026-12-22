@@ -60,7 +60,7 @@ def run(harness, build, fixture, out, variant, size):
                "--format", "ifc", "--model", "none", "--dataset-dir", str(fixture), "--dist", str(build / "dist"),
                "--skip", "interaction,f5,level,autosave,recovery,saveAs", "--step-timeout-s", "160", "--out", str(out)]
     if variant == "head":
-        command += ["--flags", "ifcForeignContent,ifcx"]
+        command += ["--flags", "ifcx"]
     log = out.with_suffix(".log")
     with log.open("w") as stream:
         exit_code = subprocess.run(command, cwd=harness, stdout=stream, stderr=subprocess.STDOUT).returncode

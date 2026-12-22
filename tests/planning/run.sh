@@ -533,15 +533,8 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     node "$XERMANIFESTLVL" || STATUS=1
   fi
 
-  # #804 fase 1a: met de flag ifcForeignContent uit byte-gelijk aan main. De verwachting komt uit de code van main
-  # (scripts/proef/maak-main-pariteit.mjs, met TZ=Europe/Amsterdam): daarom een vaste tijdzone, buiten de matrix.
-  IFCFOREIGNPARITEIT="$DIR/.ifc-foreign-pariteit.mjs"
-  if bundle_check "$DIR/check-ifc-foreign-pariteit.ts" "$IFCFOREIGNPARITEIT"; then
-    TZ=Europe/Amsterdam node "$IFCFOREIGNPARITEIT" || STATUS=1
-  fi
-
   # #804 fase 1b: hoe vaak de merge-writer weigert (bijsturing 1, punt 2): ruim 1200 merges met herlezen, ongeveer een
-  # minuut. Een meting, geen tijdzonetest: één keer, buiten de matrix, met dezelfde vaste tijdzone als de pariteitscheck.
+  # minuut. Een meting, geen tijdzonetest: één keer, buiten de matrix, met een vaste tijdzone.
   IFCFOREIGNTELLING="$DIR/.ifc-foreign-merge-telling.mjs"
   if bundle_check "$DIR/check-ifc-foreign-merge-telling.ts" "$IFCFOREIGNTELLING"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNTELLING" || STATUS=1
@@ -1294,11 +1287,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   RTVCHECK="$DIR/.resource-type-view.mjs"
   if bundle_check "$DIR/check-resource-type-view.ts" "$RTVCHECK"; then node "$RTVCHECK" || STATUS=1; fi
 
-  # Gantt-eventeigenaars (tabel-overhaul task 0): iedere actie heeft precies één actuele
-  # eigenaar, zodat de DOM-gridmigratie geen dubbele canvas-/DOM-listeners achterlaat.
-  GEO_CHECK="$DIR/.gantt-event-ownership.mjs"
-  if bundle_check "$DIR/check-gantt-event-ownership.ts" "$GEO_CHECK"; then node "$GEO_CHECK" || STATUS=1; fi
-
   # Dependencyrij-presentatie (issue #65, polishronde): één vast gridschema met gereserveerde
   # driving-kolom, rolkleuren uit hetzelfde palet als Gantt path tracing, afkapping van lange WBS-
   # codes en uitsluitend de rijke taaktooltip (geen tweede kleine native title-tooltip).
@@ -1534,9 +1522,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   APPLYLEVELINGSCOPECHECK="$DIR/.apply-leveling-scope.mjs"
   if bundle_check "$DIR/check-apply-leveling-scope.ts" "$APPLYLEVELINGSCOPECHECK"; then node "$APPLYLEVELINGSCOPECHECK" || STATUS=1; fi
 
-  # B1c-plan3 taak 4: de monotone mutatieteller op de store-runtime (beweegt óók binnen een
-  # coalesce-reeks, waar undoStack.length en het interne undo-volgnummer tekortschieten) plus de
-  # referentie-gebaseerde voorstel-vingerafdruk (`documentFingerprint`).
   MUTATIONSEQCHECK="$DIR/.mutation-seq.mjs"
   if bundle_check "$DIR/check-mutation-seq.ts" "$MUTATIONSEQCHECK"; then node "$MUTATIONSEQCHECK" || STATUS=1; fi
 

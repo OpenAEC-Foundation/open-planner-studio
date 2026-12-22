@@ -43,7 +43,7 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
 import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import {
-  OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr,
+  OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PROP, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr,
   type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind,
 } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
@@ -69,7 +69,8 @@ import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
 import { keptOrganizationAddresses } from './organizationAddresses';
-import { hasProjectParty, readFileSchemaName } from '../ifcReader';
+import { normalizeContact } from '@/utils/houseStyle';
+import { isContactCleared, hasProjectParty, readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, NAME_POSITION, splitStepArgs, StepIndex } from './stepScanner';
@@ -545,6 +546,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   const pinnedPsetGuids = new Map<string, string>();
   const retainedPsetGuids = new Set<string>();
   let projectPartyInSettings = false;
+  let contactCleared: boolean | null | undefined;
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET') continue;
     const name = index.name(i) ?? '';
@@ -567,6 +569,8 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
         if (m >= 0 && isP(m) && index.type(m) === 'IFCPROPERTYSINGLEVALUE') props.set(index.name(m) ?? '', index.argTokens(m)?.[2] ?? '');
       }
       projectPartyInSettings = hasProjectParty(props);
+      const marker = props.get(PROP.ProjectSettings.ContactCleared);
+      if (marker !== undefined) contactCleared = marker.trim() === '$' ? null : isContactCleared(marker);
     }
     let foreignRel = false;
     let ownRel = -1;
@@ -660,6 +664,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     ...(sourceTaskGlobalIds ? { sourceTaskGlobalIds } : {}),
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
+    contactCleared,
     ...(projectPartyInSettings || carriedHistories.length > 0 ? { projectPartyInSettings: true } : {}),
   };
   return { plan, keep, bySource, reserved, baselineHeads, projects, pinnedPsets, ...(appDuplicate ? { appDuplicate } : {}),
@@ -882,7 +887,8 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const keptMembers = survivingStructureMembers(sourceStructureMembers, rule);
     const current = keptMembers === plan.keptStructureMembers ? plan : { ...plan, keptStructureMembers: keptMembers };
     const formPlan = sourceFormPlan(splitEditedSets(index, current, ids.pinnedPsets, departures), pristine, input, index, source.stepIds);
-    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
+    const clearContact = before && projectHasAddresses && !ids.appDuplicate && pristine.project.contact && !normalizeContact(input.project.contact);
+    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), clearContact ? { ...formPlan, contactCleared: true } : formPlan, writtenAt);
     const lines = written.lines.map(parseLine);
     const newIds = () => freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
     const writerLines = !before && source.opened ? lines.map(({ id, type, args }) => ({ id, type, args })) : undefined;
@@ -1483,7 +1489,18 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
-  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, sourceDepartures(index, cls, source.stepIds, pristine));
+  const planHistory = cls.selection.workPlan >= 0 ? index.refAt(cls.selection.workPlan, 1) : -1;
+  const party = planHistory >= 0 ? index.refAt(planHistory, 0) : -1;
+  const planOrganisation = party >= 0 ? index.refAt(party, 1) : -1;
+  const projectHistory = ids.projects.length ? index.refAt(ids.projects[0], 1) : -1;
+  const separateApplications = projectHistory >= 0 && planHistory >= 0 && index.refAt(projectHistory, 1) !== index.refAt(planHistory, 1);
+  const projectParty = separateApplications ? index.refAt(projectHistory, 0) : -1;
+  const projectOrg = projectParty >= 0 ? index.refAt(projectParty, 1) : -1;
+  const projectHasAddresses = projectOrg >= 0 && index.refsAt(projectOrg, 4).length > 0;
+  const inheritedContact = projectHasAddresses && !!pristine.project.contact && planOrganisation >= 0
+    && index.argTokens(planOrganisation)?.[4]?.trim() === '$';
+  const originalPlan = inheritedContact ? { ...pristine, project: { ...pristine.project, contact: undefined } } : pristine;
+  const built0 = buildLines(originalPlan, () => {}, NOTHING_GONE, sourceDepartures(index, cls, source.stepIds, pristine));
   const departures = departuresOf(index, cls, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input,
     ...(source.opened ? {} : { byRank: true as const }) });
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
@@ -1505,7 +1522,6 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   for (const a of pending) caseAt(...a);
   const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes);
   const adopted = adoptedRelations(index, cls, ruleOut, ids.pinnedPsets, built.idMap, built.byId, built.carriedPinned, built.releasedPinned, built.extraPsets);
-  const planHistory = cls.selection.workPlan < 0 ? -1 : index.refAt(cls.selection.workPlan, 1);
   const adoptedOwner = ids.carriedHistories?.includes(planHistory) && hasOwnOrigin(index, cls.selection.workPlan)
     ? sid(planHistory) : built.owner;
   for (const id of adopted) {
@@ -1588,6 +1604,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const o0 = built0.lines.filter(l => !l.drop);
   let lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
+    inheritedContact,
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,

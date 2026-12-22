@@ -1,3 +1,5 @@
+import { syncCompanyStyle } from './projectCompanyBinding';
+import { markDocumentEdited } from './documentEdited';
 import { normalizeRecordedTimes } from './minuteModelTransition';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
@@ -82,6 +84,7 @@ export function clearLibraryBoundarySignals(s: Pick<ActivationResultsState, 'ui'
   s.ui.libraryRefreshNotice = null;
 }
 
+
 function activationPayload(payload: Readonly<DocumentPayload>): DocumentPayload {
   return {
     ...payload,
@@ -124,6 +127,8 @@ export function materializeBehindOnlyRefresh(input: {
     };
   }
 
+  const company=input.companies.find(c=>c.id===pool.companyId);
+  if (company?.style) syncCompanyStyle(payload, company);
   let resourcesChanged = 0;
   const resources = payload.resources.map(resource => {
     if (resource.libraryOrigin?.companyId !== pool.companyId) return resource;
@@ -152,12 +157,13 @@ export function materializeBehindOnlyRefresh(input: {
     payload.recordedDates = recountShiftedAfterLibraryRefresh(payload);
   }
 
+  if (resourcesChanged || calendarsChanged) markDocumentEdited(payload);
   return {
     payload: keepUnchangedIdentity(payload, input.payload),
     calendarsChanged,
     resourcesChanged,
     workRuleSettle,
-    invalidateRedoScope: calendarsChanged + resourcesChanged > 0,
+    invalidateRedoScope: calendarsChanged + resourcesChanged > 0 || payload.project !== input.payload.project,
   };
 }
 

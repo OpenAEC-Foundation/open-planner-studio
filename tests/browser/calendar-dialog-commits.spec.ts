@@ -236,7 +236,7 @@ test('"+ Resource calendar": Toepassen maakt en koppelt in één undo-stap, met 
   await expect.poll(() => libraryState(page, resourceId)).toEqual(before);
 });
 
-test('"+ Resource calendar" in de Bibliotheekweergave: pas bij Toepassen aangemaakt en gekoppeld', async ({ page, ops: _ops }) => {
+test('"+ Resource calendar" bij bedrijfsresources: pas bij Toepassen aangemaakt en gekoppeld', async ({ page, ops: _ops }) => {
   const { companyId, resourceId } = await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     const cid = s.addCompany('Bouwbedrijf');
@@ -249,7 +249,9 @@ test('"+ Resource calendar" in de Bibliotheekweergave: pas bij Toepassen aangema
     });
     return { companyId: cid, resourceId: rid };
   });
-  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await page.locator('.ribbon-tab--file').click();
+  await page.locator('.backstage-nav-item').filter({ hasText: /^(Companies|Bedrijven)$/ }).click();
+  await page.locator('.library-section .rp-tabs').first().getByRole('button', { name: /^Resources/ }).click();
   const poolState = () => page.evaluate(({ cid, rid }) => {
     const pool = window.__OPS__!.store.getState().pools[cid];
     return {

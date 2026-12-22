@@ -456,7 +456,7 @@ await check('het taakpaneel tussen Ctrl+Z en de volgende opslag toont de koppeli
   doc.close();
 });
 
-await check('flag aan, niets gewist: geen detached en geen teruggezet stuk', async () => {
+await check('niets gewist: geen detached en geen teruggezet stuk', async () => {
   const doc = await route.open(B4D);
   const stuc = doc.store.getState().tasks.find(t => t.name === 'Stucwerk')!;
   doc.store.getState().updateTask(stuc.id, { time: { ...stuc.time, scheduleDuration: stuc.time.scheduleDuration + 1 } });

@@ -1,10 +1,8 @@
 import { writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import type { DocumentFileFormat } from './documentContractTypes';
-import { versionGuarded } from './versionGuard';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import type { FileData } from '@/services/fileAccess/fileAccessTypes';
@@ -45,30 +43,24 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
 }
 
 type WrittenFingerprint = (() => TargetFingerprint | Promise<TargetFingerprint>) | null;
-type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 
-export function documentSaveCompute(
-  featureFlags: FeatureFlags, worker: IfcOutputCompute | undefined, format: DocumentFileFormat,
-): IfcOutputCompute {
+export function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat): IfcOutputCompute {
   if (format === 'ifcx') {
     if (!worker) return () => Promise.reject(new IfcSaveWorkerError('not-started', 'IFCX rekent alleen in de opslagworker.'));
     return (job, stop) => worker(job.kind === 'writer' ? { ...job, format } : job, stop);
   }
   const compute = worker ?? computeIfcOutputHere;
-  if (!ifcForeignContentEnabled(featureFlags)) return compute;
   return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);
 }
 
 export function writtenFingerprint(
-  document: { autoSaveToFile: boolean; knownTargetFingerprint: TargetFingerprint | null; ui: { featureFlags: FeatureFlags; autoSaveByDefault: boolean } },
-  format: DocumentFileFormat, output: IfcOutput, written?: FileData,
+  output: IfcOutput, written?: FileData,
 ): WrittenFingerprint {
-  const autoSave = document.knownTargetFingerprint?.autoSave || (document.autoSaveToFile && document.ui.autoSaveByDefault && format === 'ifc');
-  if (output.prepared || (!autoSave && !versionGuarded(document.ui.featureFlags, format))) return null;
+  if (output.prepared) return null;
   return () => {
     const data = written ?? output.bytes ?? output.content;
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-    const byteLength = bytes.byteLength, bom = { ...bomMark(bytes), ...(autoSave ? { autoSave: true as const } : {}) };
+    const byteLength = bytes.byteLength, bom = bomMark(bytes);
     const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
     return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
       : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
@@ -92,7 +84,7 @@ export function withUtf8Bom(data: FileData): FileData {
 export class IfcWriteBlockedError extends Error {
   readonly code = 'IFC_WRITE_BLOCKED';
   constructor() {
-    super('IFC-uitvoer is geblokkeerd: bron ontbreekt, flag staat uit of alleen planning is gevraagd.');
+    super('IFC-uitvoer is geblokkeerd: bron ontbreekt of alleen planning is gevraagd.');
     this.name = 'IfcWriteBlockedError';
   }
 }
@@ -104,7 +96,7 @@ export function prepareDocumentWrite(
 ): Promise<IfcOutput> {
   const references = format === 'ifcx' ? state.ifcxReferences : null;
   return prepareIfcOutput(state, references ? { ...input, ...references } : input, planOnly,
-    documentSaveCompute(state.ui.featureFlags, worker, format));
+    documentSaveCompute(worker, format));
 }
 
 export function encodedOnce(output: IfcOutput): IfcOutput {
@@ -113,10 +105,10 @@ export function encodedOnce(output: IfcOutput): IfcOutput {
 }
 
 export function planOnlyQuestionApplies(
-  state: Parameters<typeof ifcFullWriteBlocked>[0] & Pick<IFCSaveSource, 'ifcxReferences'>, reason: PlanOnlyReason,
+  state: Parameters<typeof ifcSaveBlocked>[0] & Pick<IFCSaveSource, 'ifcxReferences'>, reason: PlanOnlyReason,
 ): boolean {
   if (reason === 'ifcxModelSaveAsIfc') return !!state.ifcxReferences && !ifcSaveBlocked(state);
-  if (reason === 'ifcxXerArchive' || !ifcForeignContentEnabled(state.ui.featureFlags)) return false;
+  if (reason === 'ifcxXerArchive') return false;
   const missing = state.foreignSourceMark?.sourceMissing === true;
   if (reason === 'ifcxSaveAs') return missing || hasForeignContent(state.ifcSource);
   return reason === 'missingSourceSaveAs'

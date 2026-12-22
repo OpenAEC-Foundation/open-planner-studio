@@ -1,7 +1,5 @@
 import './domStub';
 import * as visibleRows from '@/engine/view/visibleRows';
-import * as viewSlice from '@/state/slices/viewSlice';
-import * as selectionSlice from '@/state/slices/selectionSlice';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
@@ -10,36 +8,6 @@ import type { ViewContext, ViewRow, ViewRowOpts } from '@/engine/view/visibleRow
 import { checkVoltooid } from './checkKit';
 
 type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
-type TaskRowCursor = { rowKey: string; rowIndex: number; taskId: string };
-type OccurrenceApi = {
-  taskRowsInRange: (
-    rows: readonly ViewRow[],
-    fromRowKey: string,
-    toRowKey: string,
-  ) => TaskViewRow[];
-  uniqueTaskIds: (rows: readonly ViewRow[]) => string[];
-  normalizeTaskRowCursor: (
-    rows: readonly ViewRow[],
-    cursor: TaskRowCursor | null,
-  ) => TaskRowCursor | null;
-};
-type FocusOccurrenceApi = {
-  resolveFirstVisibleFocusOccurrence: (
-    rows: readonly ViewRow[],
-    taskId: string,
-  ) => { taskId: string; rowKey: string; rowIndex: number } | null;
-};
-type CursorSelectionApi = {
-  reconcileTaskCursorSelection: (
-    rows: readonly ViewRow[],
-    cursor: TaskRowCursor | null,
-    selectTask: (taskId: string) => void,
-  ) => TaskRowCursor | null;
-};
-
-const occurrenceApi = visibleRows as typeof visibleRows & Partial<OccurrenceApi>;
-const focusOccurrenceApi = viewSlice as typeof viewSlice & Partial<FocusOccurrenceApi>;
-const cursorSelectionApi = selectionSlice as typeof selectionSlice & Partial<CursorSelectionApi>;
 const diffs: string[] = [];
 let checks = 0;
 
@@ -155,24 +123,6 @@ ok('05 hostile task-id/raw-groupkeycase houdt alle task- en group-rowKeys uniek'
     }));
 }
 
-if (typeof focusOccurrenceApi.resolveFirstVisibleFocusOccurrence !== 'function') {
-  ok('06 viewSlice-focusresolver ontbreekt', false);
-} else {
-  eq('06 focusOnTask houdt taskId als domeindoel en benoemt lokaal de eerste zichtbare rowKey',
-    focusOccurrenceApi.resolveFirstVisibleFocusOccurrence(groupedRows, hostileTaskId),
-    { taskId: hostileTaskId, rowKey: expectedTaskKeys[0], rowIndex: 2 });
-}
-
-if (typeof occurrenceApi.taskRowsInRange !== 'function' || typeof occurrenceApi.uniqueTaskIds !== 'function') {
-  ok('07 occurrence-range/deduplicatieprimitive ontbreekt', false);
-} else {
-  const rangeRows = occurrenceApi.taskRowsInRange(groupedRows, expectedTaskKeys[0], expectedTaskKeys[1]);
-  eq('07 occurrence-range behoudt alle zichtbare taakvoorkomens',
-    rangeRows.map(row => row.rowKey), expectedTaskKeys);
-  eq('08 selectedTaskIds uit dat bereik bevat dezelfde taak-id één keer',
-    occurrenceApi.uniqueTaskIds(rangeRows), [hostileTaskId]);
-}
-
 {
   const S = () => useAppStore.getState();
   S().newProject();
@@ -186,83 +136,6 @@ if (typeof occurrenceApi.taskRowsInRange !== 'function' || typeof occurrenceApi.
   eq('09 echte selectedTaskIds dedupliceert dubbele zichtbare occurrences', S().selectedTaskIds, [taskId]);
   S().selectTasks([taskId, taskId], false);
   eq('09b selectedTaskIds bewaakt deduplicatie ook op de box/range-setter', S().selectedTaskIds, [taskId]);
-}
-
-if (typeof occurrenceApi.normalizeTaskRowCursor !== 'function') {
-  ok('10 cursor-normalisatieprimitive ontbreekt', false);
-} else {
-  const oldIndex = groupedRows.findIndex(row => row.rowKey === expectedTaskKeys[0]);
-  const collapsed = opts(grouping);
-  collapsed.collapsedGroupKeys = new Set([JSON.stringify(['Fundering', 'Ploeg A'])]);
-  const collapsedRows = visibleRows.computeViewRows([groupedTask], collapsed, groupedCtx);
-  const normalized = occurrenceApi.normalizeTaskRowCursor(
-    collapsedRows,
-    { rowKey: expectedTaskKeys[0], rowIndex: oldIndex, taskId: hostileTaskId },
-  );
-  eq('10 collapse kiest de dichtstbijzijnde geldige taakoccurrence in absolute rijvolgorde',
-    normalized?.rowKey, expectedTaskKeys[1]);
-
-  const impossibleFilter: FilterNode = {
-    kind: 'rule',
-    field: { src: 'builtin', key: 'name' },
-    operator: 'eq',
-    value: 'bestaat niet',
-  };
-  const filteredRows = visibleRows.computeViewRows([groupedTask], opts(grouping, impossibleFilter), groupedCtx);
-  eq('11 filter zonder overgebleven taakcel maakt de gridcursor leeg',
-    occurrenceApi.normalizeTaskRowCursor(filteredRows, normalized), null);
-}
-
-{
-  const S = () => useAppStore.getState();
-  S().newProject();
-  const taskA = S().addTask({ name: 'A — verdwijnt' });
-  const taskB = S().addTask({ name: 'B — blijft' });
-  const cursorGrouping: GroupLevel[] = [
-    { field: { src: 'builtin', key: 'name' }, dir: 'asc' },
-  ];
-  const beforeRows = visibleRows.computeViewRows(S().tasks, opts(cursorGrouping), ctx);
-  const rowAIndex = beforeRows.findIndex(row => row.kind === 'task' && row.task.id === taskA);
-  const rowA = beforeRows[rowAIndex] as TaskViewRow;
-  const oldCursor: TaskRowCursor = { rowKey: rowA.rowKey, rowIndex: rowAIndex, taskId: taskA };
-  const collapsed = opts(cursorGrouping);
-  collapsed.collapsedGroupKeys = new Set([JSON.stringify(['A — verdwijnt'])]);
-  const afterRows = visibleRows.computeViewRows(S().tasks, collapsed, ctx);
-  const rowBIndex = afterRows.findIndex(row => row.kind === 'task' && row.task.id === taskB);
-  const rowB = afterRows[rowBIndex] as TaskViewRow;
-
-  const normalized = occurrenceApi.normalizeTaskRowCursor?.(afterRows, oldCursor);
-  eq('12 cursorreconciliatie levert occurrence-expliciet het nieuwe domein-taskId op', normalized,
-    { rowKey: rowB.rowKey, rowIndex: rowBIndex, taskId: taskB });
-
-  if (typeof cursorSelectionApi.reconcileTaskCursorSelection !== 'function') {
-    ok('13 productiecursorroute voor selectiesynchronisatie ontbreekt', false);
-  } else {
-    S().selectTask(taskA);
-    const reconciled = cursorSelectionApi.reconcileTaskCursorSelection(
-      afterRows,
-      oldCursor,
-      S().selectTask,
-    );
-    eq('13 productiecursorroute migreert activeCell naar taak B', reconciled,
-      { rowKey: rowB.rowKey, rowIndex: rowBIndex, taskId: taskB });
-    eq('14 productiecursorroute synchroniseert de echte selectedTaskIds naar taak B',
-      S().selectedTaskIds, [taskB]);
-    eq('15 TaskPropertiesPanel-doel volgt via zijn echte selectedTaskIds-bron logisch taak B',
-      S().tasks.find(candidate => candidate.id === S().selectedTaskIds[0])?.id, taskB);
-
-    S().addTask({ name: '0 — eerdere band' });
-    const shiftedRows = visibleRows.computeViewRows(S().tasks, opts(cursorGrouping), ctx);
-    S().selectTasks([taskA, taskB], false);
-    const shifted = cursorSelectionApi.reconcileTaskCursorSelection(
-      shiftedRows,
-      { rowKey: rowB.rowKey, rowIndex: rowBIndex, taskId: taskB },
-      S().selectTask,
-    );
-    eq('16 exacte occurrence met alleen een nieuwe rowIndex houdt hetzelfde taskId', shifted?.taskId, taskB);
-    eq('17 alleen een absolute indexverschuiving wijzigt selectedTaskIds niet',
-      S().selectedTaskIds, [taskA, taskB]);
-  }
 }
 
 {

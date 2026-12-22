@@ -1,6 +1,6 @@
 import { rememberProvisionalStart } from '../finishAdvice';
 import type { IfcSchemaId, Project, ProgressMode, ProjectContact, ProjectLogo, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
-import { normalizeContact, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
+import { normalizeContact, sameHouseStyle } from '@/utils/houseStyle';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
@@ -148,10 +148,10 @@ function projectChanges(current: Project, updates: Partial<Project>): boolean {
     .some((k) => k !== 'modifiedAt' && !sameValue(current[k], updates[k]));
 }
 
-function enteredProjectData(project: Project, appHouseStyle: HouseStyle): boolean {
+function enteredProjectData(project: Project): boolean {
   return project.name !== '' || project.description !== '' || project.author !== ''
     || !!project.showContractWeeks || !!project.contractStartDate
-    || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, appHouseStyle);
+    || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, {});
 }
 
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
@@ -427,7 +427,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj, s.ui.houseStyle);
+      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj);
       payload.view.viewStartDate = initialDate;
       hydratePayload(s, payload);
       if (finishSeed) for (const task of s.tasks) rememberProvisionalStart(s, task);

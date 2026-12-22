@@ -520,7 +520,7 @@ const resourcesTab: RibbonTabConfig = [
       openResourcePanelButton,
       dockResourcePanelButton,
       {
-        kind: 'button', id: 'newResource', icon: <Icon id="resource.new" size={24} />, labelKey: 'menu:ribbon.newResource',
+        kind: 'button', id: 'newResource', icon: <Icon id="company.new" size={24} />, labelKey: 'menu:ribbon.newResource',
         use: uiAction({ showResourcePanel: true, resourcePanelDocked: false, pendingNewResource: true }),
       },
     ],

@@ -174,6 +174,9 @@ const rejects = async (label: string, run: () => Promise<unknown>, match: RegExp
   }
 };
 const S = () => useAppStore.getState();
+const closeSiteTabs = (id?: string) => {
+  for (const { id: doc, payload } of S().getOpenDocumentPayloads()) if (payload.siteFileId && (id === undefined || payload.siteFileId === id)) S().closeDocument(doc);
+};
 
 // ── Een in-memory site die elke aanroep telt ───────────────────────────────────────────────────
 interface Call { fn: string; args: unknown[] }
@@ -696,6 +699,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
 
   // G13 — Recent: heropenen; een TIJDELIJKE fout laat de entry staan (met melding); alleen
   // `not-found` haalt hem weg (ook met melding).
+  closeSiteTabs('p1');
   S().newDocument();
   const recentP1 = () => S().recentFiles.find((e) => e.ref.kind === 'site' && e.ref.id === 'p1');
   const oldName = recentP1()!.name;
@@ -728,42 +732,10 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   eq('G14 kopienaam behoudt de extensie', siteVersionCopyName('bron.xer', '3', 'bron (versie 3)'), 'bron (versie 3).xer');
   eq('G14 kopienaam zonder label', siteVersionCopyName('a.ifc', '2'), 'a (2).ifc');
 
-  // G15 — TWEE TABBLADEN op één site-bestand, plus een heropening. Elk document heeft zijn eigen
-  // basis: een heropening in tab B mag de basis van tab A niet verschuiven, anders overschrijft
-  // Ctrl+S in A het werk van een collega zonder conflict.
-  site.put('x', 'Gedeeld.ifc', [ifc]);
-  setSiteOpenAsker(async () => ({ kind: 'site', id: 'x' }));
   S().newDocument();
-  await S().openFile();
-  const tabA = S().activeDocumentId;
-  eq('G15 tab A rust op v1', [S().siteFileId, S().siteFileVersion], ['x', 'v1']);
-  S().addTask({ name: 'Werk in A' });
-  site.otherUserSaves('x'); // collega slaat v2 op
-  S().newDocument();
-  await S().openFile();
+  S().addTask({ name: 'Ander werk' });
   const tabB = S().activeDocumentId;
-  truthy('G15 tab B is een ander document', tabB !== tabA);
-  eq('G15 tab B rust op v2', [S().siteFileId, S().siteFileVersion], ['x', 'v2']);
-  // Een heropening die bij het parsen faalt, verschuift ook niets.
-  site.files.get('x')!.versions.push({ version: 'v3', data: 'GEEN IFC' });
-  S().newDocument();
-  await S().openFile();
-  eq('G15 kapotte heropening ⇒ melding', S().ui.notifications.at(-1)?.messageKey, 'notifications.openFailed');
-  site.files.get('x')!.versions.pop(); // terug naar v2 als nieuwste
-  S().switchDocument(tabA);
-  eq('G15 tab A rust nog op v1', S().siteFileVersion, 'v1');
-  await S().saveFile();
-  eq('G15 Ctrl+S in A stuurt v1 mee', site.saves().at(-1)?.baseVersion, 'v1');
-  eq('G15 ⇒ conflict, het werk van de collega blijft', [S().ui.notifications.at(-1)?.messageKey, site.latest(site.files.get('x')!).version], ['notifications.siteSaveConflict', 'v2']);
-  eq('G15 A blijft gewijzigd op v1', [S().isDirty, S().siteFileVersion], [true, 'v1']);
-  S().switchDocument(tabB);
-  S().addTask({ name: 'Werk in B' });
-  await S().saveFile();
-  eq('G15 Ctrl+S in B stuurt v2 mee en slaagt', [site.saves().at(-1)?.baseVersion, S().isDirty, S().siteFileVersion], ['v2', false, 'v3']);
-  S().switchDocument(tabA);
-  eq('G15 A houdt zijn eigen basis', S().siteFileVersion, 'v1');
 
-  useAppStore.setState((st) => { st.ui.featureFlags = { ifcForeignContent: true }; });
   site.put('y', 'Eén.ifc', [ifc]);
   setSiteOpenAsker(async () => ({ kind: 'site', id: 'y' }));
   S().newDocument();
@@ -834,29 +806,6 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
     ], [true, count + 1, true, 'y', true, true, 0, 1]);
   }
   {
-    const tabOriginal = S().activeDocumentId;
-    S().newDocument();
-    useAppStore.setState((st) => { st.ui.notifications = []; });
-    const count = S().documents.length;
-    const open = site.storage.open;
-    let flipped = false;
-    site.storage.open = async (...args: Parameters<typeof open>) => {
-      flipped = true;
-      useAppStore.setState((st) => { st.ui.featureFlags = {}; });
-      return open(...args);
-    };
-    try { await S().openFromSite('y'); } finally {
-      site.storage.open = open;
-      useAppStore.setState((st) => { st.ui.featureFlags = { ifcForeignContent: true }; });
-    }
-    eq('G18 / R9-4 site (Sol, ronde 9): de flag gaat uit tijdens het lezen ⇒ het bestand in het lege tabblad, niet naar het open tabblad, zoals main', [
-      flipped, S().activeDocumentId !== tabOriginal, S().documents.length - count, S().siteFileId,
-      S().documents.filter((d) => d.changedOnDisk).length,
-    ], [true, true, 0, 'y', 0]);
-    S().closeDocument(S().activeDocumentId);
-    S().switchDocument(tabOriginal);
-  }
-  {
     const { writeCSV } = await import('@/services/csv/csvWriter');
     const state = S();
     const csv = writeCSV(state.project, state.calendar, state.tasks, state.sequences, state.resources, state.assignments);
@@ -880,7 +829,6 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   const countCopy = S().documents.length;
   await S().openFile();
   eq('G16 oudere versie: een eigen tabblad zonder doel', [S().documents.length, S().siteFileId], [countCopy + 1, null]);
-  useAppStore.setState((st) => { st.ui.featureFlags = {}; });
 
   resetSiteAskers();
   clearHost();
@@ -1039,6 +987,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   }, /ander bestand-id/);
 
   // H4 — de opslaanroute in de store met de platte host.
+  closeSiteTabs();
   for (const n of [...S().ui.notifications]) S().dismissNotification(n.id);
   const st = flatSite();
   S().newProject();

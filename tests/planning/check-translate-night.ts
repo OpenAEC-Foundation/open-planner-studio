@@ -42,12 +42,8 @@ const ok = (label: string, cond: boolean) => { checks++; if (!cond) diffs.push(l
   const r = flagUnitKeys(FEATURE_FLAGS, nl);
   eq('FEATURE_FLAGS.texts: elk item staat in nl', r.errors, []);
   ok('FEATURE_FLAGS: elke flag heeft een veld texts', FEATURE_FLAGS.every(f => Array.isArray(f.texts)));
-  ok('ifcForeignContent: melding uit #804 is uitgesloten', r.keys.has('common:notifications.ifcForeignTargetSave'));
-  ok('ifcForeignContent: dialoog via voorvoegsel', r.keys.has('common:ifcExportWithoutModel.title'));
-  ok('ifcForeignContent: naam uit nameKey', r.keys.has('common:settings.ifcForeignContent'));
-  for (const k of ['Save', 'Export', 'AutoSave']) {
-    ok(`ifcForeignContent: onleesbaar doel (${k}) is uitgesloten`, r.keys.has(`common:notifications.ifcUnreadableTarget${k}`));
-  }
+  ok('demo-topbar-animation: naam uit nameKey', r.keys.has('common:settings.demoTopbarAnimation'));
+  ok('demo-topbar-animation: uitleg uit descriptionKey', r.keys.has('common:settings.demoTopbarAnimationHint'));
 }
 
 {

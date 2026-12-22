@@ -173,7 +173,6 @@ test('Ontbrekend gebouwmodel: Opslaan als vraagt bewust doorgaan, Annuleren heef
     for (const entry of ['herstel', 'backup'] as const) {
       await page.evaluate(async ({ model, entry }) => {
         const store = window.__OPS__!.store;
-        store.getState().setUI({ featureFlags: { ifcForeignContent: true } });
         await store.getState().openOpenedFile({ name: 'met-gebouwmodel.ifc', content: '', bytes: new TextEncoder().encode(model), ref: null });
         store.getState().addTask({ name: 'Planning zonder gevonden gebouwmodel' });
         const inputPath = '/src/state/ifcSaveInput.ts';
@@ -237,7 +236,7 @@ test('Vreemd deel: de schema-keuze in Projectinstellingen staat uit en toont de 
   const model = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8');
   await page.evaluate(async (text) => {
     const store = window.__OPS__!.store;
-    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    store.getState().setUI({ foreignChangesQuestion: false });
     await store.getState().openOpenedFile({ name: 'model-ifc4.ifc', content: '', bytes: new TextEncoder().encode(text), ref: null });
   }, model);
   await expect.poll(() => state(page).then(s => s.filePath)).toBe('model-ifc4.ifc');
@@ -276,7 +275,7 @@ test('Herstelde planning met gebouwmodel: Ctrl+S na een bewerking weigert, Plann
   const bonsai = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8');
   const nest = "#90000=IFCRELNESTS('1Vd9NNHB1rB0zUxVyY8Ylm',#168,$,$,#131,(#104));";
   const source = Buffer.from(bonsai.replace('DATA;\n', `DATA;\n${nest}\n`));
-  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false }));
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ foreignChangesQuestion: false }));
   await openFile(page, 'herstelde-planning.ifc', source);
   const tree = () => page.evaluate(() => {
     const tasks = window.__OPS__!.store.getState().tasks;

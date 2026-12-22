@@ -111,11 +111,13 @@ test('IFC-schema: kiezen en opslaan, undo houdt het schema; schrijffout vóór t
       const copy = await root.getFileHandle('schemaproef-kopie.ifc', { create: true });
       const store = window.__OPS__!.store;
       store.getState().addTask({ name: 'Bewaar na fout' });
+      const onDisk = await (await fetch('/examples/10-villa-wassenaar.ifc')).blob();
       store.setState({
         filePath: 'vergrendeld.ifc',
         fileHandle: {
           name: 'vergrendeld.ifc',
           queryPermission: async () => 'granted',
+          getFile: async () => new File([onDisk], 'vergrendeld.ifc'),
           createWritable: async () => { throw new DOMException('Bestand vergrendeld', 'NoModificationAllowedError'); },
         },
         ui: { ...store.getState().ui, notifications: [] },

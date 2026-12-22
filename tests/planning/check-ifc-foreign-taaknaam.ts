@@ -38,7 +38,6 @@ const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen
 reseed(804);
 const original = await readIfcBytes(bytes);
 const { store } = createAppStoreContext();
-store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
 store.getState().openAsDocument(original, { name: 'bron.ifc', ref: null });
 const initial = store.getState().ifcSource!;
 const task = store.getState().tasks.find(item => !item.childIds.length)!;
@@ -158,7 +157,7 @@ let heldSnapshot: { project: string; entered: () => void; aborted: boolean } | u
 const unregisterRecovery = registerRecoveryFlush(async () => {
   const state = app.getState();
   await runRecoveryTick(tracker, state.activeDocumentId,
-    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)),
+    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)),
     async (source, _identities, stop) => {
       if (heldSnapshot?.project === source.project.name) {
         const held = heldSnapshot;
@@ -182,7 +181,6 @@ try {
   const end = text.lastIndexOf('ENDSEC;');
   const added = "#90008=IFCRELASSIGNSTORESOURCE('1VreemdeToewijzing____',$,$,$,(#55,#57),$,#109);\n";
   const foreign = new TextEncoder().encode(text.slice(0, end) + added + text.slice(end));
-  app.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await checkLifecycle('alleen een activerende openpoging draagt het openingsbewijs over', async () => {
     const externalPath = join(fileDirectory, 'externe-bron.ifc');
     writeFileSync(externalPath, foreign);
@@ -229,15 +227,6 @@ try {
     await app.getState().openOpenedFile({ ...open, bytes: new TextEncoder().encode('Geen IFC') });
     await finishReleases();
     assert.equal(retained(), 0, 'Een mislukte lezing laat geen scan achter.');
-
-    app.setState(state => { state.ui.featureFlags = {}; });
-    const before = scanCount();
-    try { await app.getState().openOpenedFile({ ...open, content: text, bytes }); }
-    finally { app.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; }); }
-    assert.equal(app.getState().activeDocumentId, document);
-    assert.equal(app.getState().ifcSource, null);
-    assert.equal(scanCount(), before, 'De modelweigering met de vlag uit gebruikt de openingsworker niet.');
-    assert.equal(retained(), 0);
   });
   await app.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: foreign, ref: null });
   const leaf = app.getState().tasks.find(t => t.name === 'Earthworks for extension')!;
@@ -414,8 +403,8 @@ try {
       assert.equal(doc.ifcSource?.pendingSha256, expected.sha256);
       assert.ok(doc.ifc.includes('OPS_RecoveryForeignSource'));
       assert.ok(!doc.ifc.includes('Vreemde koppeling'));
-      const recovered = await readRecoveryDocument(doc, crashed.archives, true);
-      const oracle = await readRecoveryDocument({ ...doc, ifc: knownSnapshot }, crashed.archives, true);
+      const recovered = await readRecoveryDocument(doc, crashed.archives);
+      const oracle = await readRecoveryDocument({ ...doc, ifc: knownSnapshot }, crashed.archives);
       assert.deepEqual([recovered.project, recovered.tasks, recovered.resources, recovered.sequences, recovered.ifcGlobalIds],
         [oracle.project, oracle.tasks, oracle.resources, oracle.sequences, oracle.ifcGlobalIds]);
       assert.deepEqual(recovered.assignments.map(({ id: _id, ...fields }) => fields),
@@ -424,9 +413,6 @@ try {
       assert.equal(recovered.sourceRestored ?? false, !!version);
       assert.equal(recovered.filePath, version ? nativePath : null);
       if (version) assert.equal(recovered.ifcSource?.sha256, await precomputeSha256(version));
-      const flagOff = await readRecoveryDocument(doc, crashed.archives, false);
-      assert.equal(flagOff.filePath, null);
-      assert.equal(flagOff.recoveryForeignSource?.sha256, previous.sha256);
     };
     internals.invoke = async (...args) => {
       if (args[0] !== 'place_file_exclusive') return invoke(...args);
@@ -492,7 +478,6 @@ try {
         assert.notEqual(header, savedHeader);
         const invalid = new TextEncoder().encode(decoder.decode(saved).replace(savedHeader, header));
         const { store: invalidApp } = createAppStoreContext();
-        invalidApp.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
         invalidApp.getState().openAsDocument(await readIfcBytes(invalid), { name: 'afwijkende-kop.ifc', ref: null });
         assert.equal(nativeRenameIndex(invalidApp.getState().ifcSource!), undefined,
           'Een ongeldige FILE_NAME-klok of afwijkend ander kopveld levert geen hernoembewijs.');

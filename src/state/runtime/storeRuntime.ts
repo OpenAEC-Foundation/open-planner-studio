@@ -1,3 +1,4 @@
+import { sameHouseStyle } from '@/utils/houseStyle';
 import { assertMinuteModelTaskDates } from '../migrations/minuteModel';
 import { createSnapshot, type Snapshot } from '../snapshot';
 import { currentAppState } from '../immerDraft';
@@ -134,6 +135,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
   const replaceCoalescedAfter = (
     state: AppState,
     marker: CoalesceMarker,
+    before: Snapshot,
     after: Snapshot,
   ): boolean => {
     const index = state.historyEvents.findIndex(event => event.id === marker.eventId);
@@ -145,7 +147,8 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
     if (deltaIndex < 0) return false;
     const deltas = event.deltas.map((delta, currentIndex) => {
       if (currentIndex !== deltaIndex || delta.kind !== 'document-data') return delta;
-      return { ...delta, after };
+      const brandingChanged = delta.brandingChanged || !sameHouseStyle(before.project, after.project);
+      return { ...delta, after, brandingChanged };
     }) as [SessionHistoryEvent['deltas'][number], ...SessionHistoryEvent['deltas'][number][]];
     state.historyEvents[index] = { ...event, deltas };
     return true;
@@ -190,7 +193,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
         && coalesce?.key === pending.coalesceKey
         && coalesce.documentId === pending.documentId
         && state.nextHistorySequence === coalesce.sequence + 1
-        && replaceCoalescedAfter(state, coalesce, after);
+        && replaceCoalescedAfter(state, coalesce, pending.before, after);
       if (compatible) {
         return state.historyEvents.find(event => event.id === coalesce?.eventId) ?? null;
       }

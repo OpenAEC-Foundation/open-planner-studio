@@ -283,8 +283,8 @@ test('zonder app: geen runtime.json → de headless planner op de werkmap; dezel
     assert(instructions.startsWith(MCP_INSTRUCTIONS) && instructions.includes('Headless mode')
       && instructions.endsWith(bundleInstructions(root)), 'instructies: app, headless uitleg, bundeluitleg');
     const tools = (await s.client.listTools()).tools as unknown as Json[];
-    const shape = (list: Json[]) => list.map((t) => JSON.stringify([t.name, t.description, t.inputSchema, t.annotations])).sort();
-    assertEq(shape(tools), shape(appTools), 'dezelfde tools, beschrijvingen, schema\'s en annotaties als met de app');
+    const shape = (list: Json[]) => list.map((t) => JSON.stringify([t.name, t.name === 'planner_export_ifc' ? null : t.description, t.inputSchema, t.annotations])).sort();
+    assertEq(shape(tools), shape(appTools), 'dezelfde tools, schema\'s en annotaties als met de app, en dezelfde beschrijvingen behalve die van de IFC-export');
     const fresh = await call(s, 'planner_get_project_info');
     assert(!fresh.isError && fresh.structured.ok === true, `leestool zonder app: ${fresh.text}`);
     const opened = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
