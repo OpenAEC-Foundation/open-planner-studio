@@ -65,7 +65,6 @@ import type { PaperPick, PaperTarget, PaperZoom } from './ReportPaperView';
 import { samePaperInfo, StudioPaper, type PaperInfo } from './StudioPaper';
 import { ColumnsEditor, type ReportColumnsSource } from './ColumnsEditor';
 import type { ColumnChooserLabels } from '@/components/task-grid/ColumnChooser';
-import { markReportInput } from './studioPerf';
 
 import './reportStudio.css';
 
@@ -238,7 +237,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
     if (next) remember(next);
   }, [layoutsLoaded, legacyResourcePeriod, layouts, sourceKey, remember]);
   const choosePeriod = useCallback(
-    (next: ReportingPeriod) => patch(periodChoicePatch(next), 'period'), [patch]);
+    (next: ReportingPeriod) => patch(periodChoicePatch(next)), [patch]);
   const noneLabel = tTask('structure.none');
   const taskTypeSort = useTaskTypeSort();
   const resourceTypeLabels = useResourceTypeLabels();
@@ -294,7 +293,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
 
   const chooseSource = useCallback((next: GanttTaskSource) => {
     if (taskSourceKey(next) === sourceKey) return;
-    patch(taskSourcePatch(next), 'taskSource');
+    patch(taskSourcePatch(next));
   }, [sourceKey, patch]);
 
   const layoutDiff = useMemo(() => {
@@ -319,8 +318,8 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
       return t(columns && bars ? 'studio.tasks.appliedBoth' : columns ? 'studio.tasks.appliedColumns' : 'studio.tasks.appliedBars', { layout });
     }, `layout:${layoutDiff.id}`);
   }, [layoutDiff, chosenLayout, availableColumnIds, applyWithUndo, t]);
-  const patchResourceOptions = useCallback((next: Partial<ResourceGanttReportOptions>, input: string) => {
-    patch({ resourceGantt: next }, input);
+  const patchResourceOptions = useCallback((next: Partial<ResourceGanttReportOptions>) => {
+    patch({ resourceGantt: next });
   }, [patch]);
 
   const copyColumns = useCallback((from: ReportColumnsSource) => {
@@ -356,7 +355,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const fabRef = useRef<HTMLButtonElement>(null);
 
   const [selection, selectBand] = useState<BandSelection>({ band: 'header', position: 'left' });
-  const changeZones = useCallback<ZoneControls['change']>(zones => patch({ zones }, 'zones'), [patch]);
+  const changeZones = useCallback<ZoneControls['change']>(zones => patch({ zones }), [patch]);
   const { picker, pickImage, pending, refusal } = useZoneImages(settings.zones, changeZones);
   const zoneControls = useMemo<ZoneControls>(() => ({
     zones: settings.zones, selection, selectBand, change: changeZones, pickImage, pending, refusal, hasLogo: !!project.logo,
@@ -370,7 +369,6 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
     }
     const assignmentColumn = pick.target === 'columns' && !!pick.column && ASSIGNMENT_COLUMN_KEYS.has(pick.column);
     const step = assignmentColumn ? 'tasks' : TARGET_STEP[pick.target];
-    markReportInput('paper-click');
     remember({ paperHintSeen: true });
     setFocusColumn(pick.column && !assignmentColumn ? { id: paperKeyToId(pick.column), seq: Date.now() } : null);
     setFocusOption(assignmentColumn ? { key: 'showAssignmentColumns', seq: Date.now() } : null);
@@ -389,7 +387,6 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   }, [setOpenStep]);
 
   const toggleStep = useCallback((step: StudioStepId) => {
-    markReportInput('step');
     openStepDirect(openStepRef.current === step ? null : step);
   }, [openStepDirect]);
 
@@ -401,7 +398,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
 
   const setSidebar = useCallback((mode: ReportSettings['sidebar']) => {
     setPopover(null);
-    patch({ sidebar: mode }, 'sidebar');
+    patch({ sidebar: mode });
   }, [patch]);
 
   useEffect(() => {
@@ -500,13 +497,12 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
     void runExport();
   }, [scheduleStale, fontPending, columnsPending, runExport, options]);
 
-  const recalculateReport = useCallback((input = 'recalculate') => {
-    markReportInput(input);
+  const recalculateReport = useCallback(() => {
     useAppStore.getState().recalculate();
   }, []);
   const chooseStatusDate = useCallback((date: string) => {
     setStatusDate(date);
-    recalculateReport('statusDate');
+    recalculateReport();
   }, [setStatusDate, recalculateReport]);
 
   const lastReset = api.lastReset;
@@ -643,7 +639,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
       <button type="button" className="ops-textlink" onClick={() => chooseSource({ kind: 'view' })}>{t('studio.tasks.view')}</button>
     ) : null)
     : !settings.autoFit && atMinDayWidth ? (
-      <button type="button" className="ops-textlink" onClick={() => patch({ autoFit: true }, 'autoFit')}>{t('studio.page.fitWidth')}</button>
+      <button type="button" className="ops-textlink" onClick={() => patch({ autoFit: true })}>{t('studio.page.fitWidth')}</button>
     ) : null;
 
   const fieldCtx = useFieldCatalogCtx();
@@ -740,7 +736,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                       checked={fromLayout ? true : resourceOptions[key]}
                       disabled={fromLayout}
                       title={fromLayout ? t('studio.tasks.typeLevelFromLayout') : undefined}
-                      onChange={v => patchResourceOptions({ [key]: v }, key)}
+                      onChange={v => patchResourceOptions({ [key]: v })}
                       label={t(`resourceGantt.${key}`, assignmentColumnNames)}
                       dataKey={key}
                       focusSeq={focusOption?.key === key ? focusOption.seq : undefined}
@@ -770,11 +766,11 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
               <StudioNotice
                 dataKey="table-wide"
                 actions={settings.truncateTaskNames && settings.taskNameColumnWidth > NAME_COLUMN_WIDTH_MIN + 20 ? (
-                  <button type="button" className="ops-textlink" onClick={() => patch({ taskNameColumnWidth: Math.max(NAME_COLUMN_WIDTH_MIN, settings.taskNameColumnWidth - 40) }, 'name-narrower')}>
+                  <button type="button" className="ops-textlink" onClick={() => patch({ taskNameColumnWidth: Math.max(NAME_COLUMN_WIDTH_MIN, settings.taskNameColumnWidth - 40) })}>
                     {t('studio.columns.narrowerName')}
                   </button>
                 ) : !settings.truncateTaskNames ? (
-                  <button type="button" className="ops-textlink" onClick={() => patch({ truncateTaskNames: true }, 'truncate')}>
+                  <button type="button" className="ops-textlink" onClick={() => patch({ truncateTaskNames: true })}>
                     {t('studio.columns.truncateInstead')}
                   </button>
                 ) : null}
@@ -785,7 +781,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
             <ColumnsEditor
               ids={columnIds}
               readOnlyHint={columnsFollowView ? t('studio.columns.followsView') : undefined}
-              onChange={(ids, input) => patch({ columns: ids }, input)}
+              onChange={ids => patch({ columns: ids })}
               available={domain.availableColumns}
               recentIds={recentTaskColumns}
               chooserLabels={chooserLabels}
@@ -802,7 +798,6 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   type="button"
                   className="ops-textlink"
                   onClick={() => {
-                    markReportInput('step');
                     setFocusColumn(null);
                     const seq = Date.now();
                     if (popover) setPopover({ ...popover, step: 'tasks' });
@@ -824,7 +819,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
               <StudioSegmented
                 ariaLabel={t('studio.columns.nameGroup')}
                 value={settings.truncateTaskNames ? 'cut' : 'full'}
-                onChange={v => patch({ truncateTaskNames: v === 'cut' }, 'truncate')}
+                onChange={v => patch({ truncateTaskNames: v === 'cut' })}
                 options={[
                   { value: 'cut', label: t('studio.columns.nameCut') },
                   { value: 'full', label: t('studio.columns.nameFull') },
@@ -842,7 +837,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                       max={NAME_COLUMN_WIDTH_MAX}
                       step={5}
                       value={settings.taskNameColumnWidth}
-                      onChange={e => patch({ taskNameColumnWidth: Number(e.target.value) }, 'name-width')}
+                      onChange={e => patch({ taskNameColumnWidth: Number(e.target.value) })}
                       aria-valuetext={nameWidthText}
                       data-rs-option="taskNameColumnWidth"
                     />
@@ -859,11 +854,11 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
         return (
           <>
             <StudioGroup label={t('studio.bars.onBars')}>
-              <StudioSwitch checked={settings.showTaskNames} onChange={v => patch({ showTaskNames: v }, 'showTaskNames')} label={t('studio.bars.names')} dataKey="showTaskNames" />
-              <StudioSwitch checked={settings.showBarDates} onChange={v => patch({ showBarDates: v }, 'showBarDates')} label={t('studio.bars.dates')} title={t('studio.bars.datesSub')} dataKey="showBarDates" />
-              <StudioSwitch checked={settings.showCompletion} onChange={v => patch({ showCompletion: v }, 'showCompletion')} label={t('studio.bars.completion')} title={t('studio.bars.completionSub')} dataKey="showCompletion" />
-              <StudioSwitch checked={settings.showFloat} onChange={v => patch({ showFloat: v }, 'showFloat')} label={t('showFloat')} dataKey="showFloat" />
-              <StudioSwitch checked={settings.showBaselineOverlay} onChange={v => patch({ showBaselineOverlay: v }, 'showBaselineOverlay')} label={t('showBaselineOverlay')} dataKey="showBaselineOverlay" />
+              <StudioSwitch checked={settings.showTaskNames} onChange={v => patch({ showTaskNames: v })} label={t('studio.bars.names')} dataKey="showTaskNames" />
+              <StudioSwitch checked={settings.showBarDates} onChange={v => patch({ showBarDates: v })} label={t('studio.bars.dates')} title={t('studio.bars.datesSub')} dataKey="showBarDates" />
+              <StudioSwitch checked={settings.showCompletion} onChange={v => patch({ showCompletion: v })} label={t('studio.bars.completion')} title={t('studio.bars.completionSub')} dataKey="showCompletion" />
+              <StudioSwitch checked={settings.showFloat} onChange={v => patch({ showFloat: v })} label={t('showFloat')} dataKey="showFloat" />
+              <StudioSwitch checked={settings.showBaselineOverlay} onChange={v => patch({ showBaselineOverlay: v })} label={t('showBaselineOverlay')} dataKey="showBaselineOverlay" />
               <div className="rs-field-row">
                 <span className="rs-field-label">{t('studio.bars.colors')}</span>
                 <Select
@@ -872,9 +867,9 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   value={paperBarColors.mode}
                   disabled={columnsFollowView}
                   onChange={value => {
-                    if (value === 'critical' || value === 'auto' || value === 'wbsLevel') { patch({ barColors: changeBarColorMode(paperBarColors, { mode: value }) }, 'barColor'); return; }
+                    if (value === 'critical' || value === 'auto' || value === 'wbsLevel') { patch({ barColors: changeBarColorMode(paperBarColors, { mode: value }) }); return; }
                     const field = barColorControl.effective.mode === 'category' ? barColorControl.effective.field : barColorFields[0]?.field;
-                    if (field) patch({ barColors: changeBarColorMode(paperBarColors, { mode: 'category', field }) }, 'barColor');
+                    if (field) patch({ barColors: changeBarColorMode(paperBarColors, { mode: 'category', field }) });
                   }}
                   options={[
                     { value: 'critical', label: t('barColorMode_critical') },
@@ -885,7 +880,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                 />
               </div>
               {paperBarColors.mode === 'wbsLevel' && !columnsFollowView && (
-                <WbsLevelColorsEditor selection={paperBarColors} onChange={barColors => patch({ barColors }, 'barColor')} />
+                <WbsLevelColorsEditor selection={paperBarColors} onChange={barColors => patch({ barColors })} />
               )}
               {paperBarColors.mode === 'category' && barColorControl.effective.mode === 'category' && (
                 <Select
@@ -893,7 +888,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   aria-label={t('barColorFieldLabel')}
                   value={encodeFieldRef(barColorControl.effective.field)}
                   disabled={columnsFollowView}
-                  onChange={value => patch({ barColors: changeBarColorMode(paperBarColors, { mode: 'category', field: decodeFieldRef(value) }) }, 'barColor')}
+                  onChange={value => patch({ barColors: changeBarColorMode(paperBarColors, { mode: 'category', field: decodeFieldRef(value) }) })}
                   options={barColorFields.map(option => ({ value: encodeFieldRef(option.field), label: option.label }))}
                 />
               )}
@@ -901,15 +896,15 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
               <p className="rs-hint" data-rs-bar-colors-hint>{t(columnsFollowView ? 'studio.bars.colorsFollowView' : 'studio.bars.colorHint')}</p>
             </StudioGroup>
             <StudioGroup label={t('studio.bars.lines')}>
-              <StudioSwitch checked={effectiveDeps} disabled={multiBand} onChange={v => patch({ showDeps: v }, 'showDeps')} label={t('showDependencies')} dataKey="showDeps" />
-              <StudioSwitch checked={effectiveCritical} disabled={multiBand} onChange={v => patch({ showCritical: v }, 'showCritical')} label={t('showCriticalPath')} title={t('studio.bars.criticalSub')} dataKey="showCritical" />
+              <StudioSwitch checked={effectiveDeps} disabled={multiBand} onChange={v => patch({ showDeps: v })} label={t('showDependencies')} dataKey="showDeps" />
+              <StudioSwitch checked={effectiveCritical} disabled={multiBand} onChange={v => patch({ showCritical: v })} label={t('showCriticalPath')} title={t('studio.bars.criticalSub')} dataKey="showCritical" />
               {multiBand && <p className="rs-hint" data-rs-relations-off>{t('studio.bars.relationsOffBands')}</p>}
               <div className="rs-field">
                 <span className="rs-field-label">{t('studio.bars.statusLine')}</span>
                 <StudioSegmented
                   ariaLabel={t('studio.bars.statusLine')}
                   value={settings.statusLine}
-                  onChange={v => patch({ statusLine: v }, 'statusLine')}
+                  onChange={v => patch({ statusLine: v })}
                   options={[
                     { value: 'none', label: t('statusLine_none') },
                     { value: 'statusDate', label: t('statusLine_statusDate') },
@@ -944,8 +939,8 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
               )}
             </StudioGroup>
             <StudioGroup label={t('studio.bars.timeline')}>
-              <StudioSwitch checked={settings.showWeekends} onChange={v => patch({ showWeekends: v }, 'showWeekends')} label={t('showWeekends')} dataKey="showWeekends" />
-              <StudioSwitch checked={settings.compressNonWorkdays} onChange={v => patch({ compressNonWorkdays: v }, 'compressNonWorkdays')} label={tCommon('settings.compressNonWorkdays')} dataKey="compressNonWorkdays" />
+              <StudioSwitch checked={settings.showWeekends} onChange={v => patch({ showWeekends: v })} label={t('showWeekends')} dataKey="showWeekends" />
+              <StudioSwitch checked={settings.compressNonWorkdays} onChange={v => patch({ compressNonWorkdays: v })} label={tCommon('settings.compressNonWorkdays')} dataKey="compressNonWorkdays" />
             </StudioGroup>
           </>
         );
@@ -959,13 +954,13 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   className="w-full min-w-0 !py-1.5 !px-2.5"
                   ariaLabel={t('studio.page.paper')}
                   value={settings.paperSize}
-                  onChange={v => patch({ paperSize: v }, 'paperSize')}
+                  onChange={v => patch({ paperSize: v })}
                 />
               </div>
               <StudioSegmented
                 ariaLabel={t('studio.page.orientation')}
                 value={settings.orientation}
-                onChange={v => patch({ orientation: v }, 'orientation')}
+                onChange={v => patch({ orientation: v })}
                 options={[
                   { value: 'landscape', label: t('studio.page.landscape') },
                   { value: 'portrait', label: t('studio.page.portrait') },
@@ -976,7 +971,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                 <StudioNotice
                   dataKey="table-wide-page"
                   actions={(
-                    <button type="button" className="ops-textlink" onClick={() => { markReportInput('step'); openStepDirect('columns'); }}>
+                    <button type="button" className="ops-textlink" onClick={() => openStepDirect('columns')}>
                       {t('studio.page.toColumns')}
                     </button>
                   )}
@@ -991,9 +986,9 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                 value={settings.autoFit ? 'fit' : 'scale'}
                 onChange={v => {
                   if (v === 'scale' && paperInfo && paperInfo.dayWidth > 0) {
-                    patch({ autoFit: false, customZoom: fixedScaleStartDayWidth(paperInfo.dayWidth) }, 'autoFit');
+                    patch({ autoFit: false, customZoom: fixedScaleStartDayWidth(paperInfo.dayWidth) });
                   } else {
-                    patch({ autoFit: v === 'fit' }, 'autoFit');
+                    patch({ autoFit: v === 'fit' });
                   }
                 }}
                 options={[
@@ -1008,11 +1003,11 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   <span className="rs-field-label">{t('studio.page.across')}</span>
                   <div className="rs-stepper" role="group" aria-label={t('studio.page.across')}>
                     <button type="button" className="rs-icon-btn" disabled={settings.timelineColumns <= 1}
-                      onClick={() => patch({ timelineColumns: settings.timelineColumns - 1 }, 'timelineColumns')}
+                      onClick={() => patch({ timelineColumns: settings.timelineColumns - 1 })}
                       aria-label={t('studio.page.fewer')} data-rs-option="timelineColumns-less">−</button>
                     <output aria-live="polite" data-rs-value="timelineColumns">{t('timelineColumns', { count: settings.timelineColumns })}</output>
                     <button type="button" className="rs-icon-btn" disabled={settings.timelineColumns >= 8}
-                      onClick={() => patch({ timelineColumns: settings.timelineColumns + 1 }, 'timelineColumns')}
+                      onClick={() => patch({ timelineColumns: settings.timelineColumns + 1 })}
                       aria-label={t('studio.page.more')} data-rs-option="timelineColumns-more">+</button>
                   </div>
                 </div>
@@ -1021,7 +1016,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   <span className="rs-field-label">{t('studio.page.dayWidth')}</span>
                   <div className="rs-range">
                     <input type="range" min={0} max={DAY_SLIDER_STEPS} value={daySliderPos(settings.customZoom)}
-                      onChange={e => patch({ customZoom: daySliderValue(Number(e.target.value)) }, 'customZoom')}
+                      onChange={e => patch({ customZoom: daySliderValue(Number(e.target.value)) })}
                       aria-label={t('studio.page.dayWidth')} aria-valuetext={dayWidthText} data-rs-option="customZoom" />
                     <output data-rs-value="customZoom">{dayWidthValue}</output>
                   </div>
@@ -1036,12 +1031,12 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
               <ReportFontSelect
                 className="w-full min-w-0 !py-1.5 !px-2.5"
                 value={settings.reportFontFamily}
-                onChange={v => patch({ reportFontFamily: v }, 'reportFontFamily')}
+                onChange={v => patch({ reportFontFamily: v })}
               />
               <StudioSegmented
                 ariaLabel={t('studio.page.fontScale')}
                 value={String(settings.reportFontScale)}
-                onChange={v => patch({ reportFontScale: Number(v) }, 'reportFontScale')}
+                onChange={v => patch({ reportFontScale: Number(v) })}
                 options={REPORT_FONT_SCALES.map(n => ({ value: String(n), label: `${n}%` }))}
                 dataKey="reportFontScale"
               />
@@ -1092,7 +1087,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
       aria-label={t('reportType.label')}
       value="gantt"
       onChange={v => {
-        patch({ ...(settings.reportType === 'resourceGantt' ? taskSourcePatch(source) : {}), reportType: v as ReportType }, 'reportType');
+        patch({ ...(settings.reportType === 'resourceGantt' ? taskSourcePatch(source) : {}), reportType: v as ReportType });
       }}
       options={[
         { value: 'gantt', label: t('reportType.gantt') },
@@ -1132,7 +1127,6 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   data-warn={summaries[step].warn ? 'true' : undefined}
                   data-rs-rail-step={step}
                   onClick={e => {
-                    markReportInput('step');
                     setFocusColumn(null);
                     setFocusOption(null);
                     const rect = e.currentTarget.getBoundingClientRect();
@@ -1245,7 +1239,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
           closeLabel={t('studio.close')}
           openInSidebarLabel={t('studio.openInSidebar')}
           onClose={closePopover}
-          onOpenInSidebar={() => { const step = popover.step; setPopover(null); setOpenStep(step); patch({ sidebar: 'open' }, 'sidebar'); }}
+          onOpenInSidebar={() => { const step = popover.step; setPopover(null); setOpenStep(step); patch({ sidebar: 'open' }); }}
           dataKey={popover.step}
           avoidRef={fabRef}
           headAction={stepReset(popover.step)}

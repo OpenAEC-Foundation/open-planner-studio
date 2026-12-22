@@ -23,15 +23,6 @@ import {
 
 export const XER_TASK_REPLAY_MEMORY_MODEL = 'one-manifest-entry-and-one-project-solve-clone-at-a-time' as const;
 
-export interface XerTaskReplayEntryResult {
-  label: string;
-  schemaFingerprint: string;
-  projects: number;
-  tasks: number;
-  projectsSolvedSequentially: number;
-  replay: XerTaskReplayResult;
-}
-
 export interface XerTaskReplayCorpusSummary {
   candidateId: string;
   manifestEntries: number;
@@ -48,7 +39,6 @@ export interface XerTaskReplayCorpusOptions {
   corpusRoot: string;
   manifest: XerCorpusManifest;
   candidate: XerTaskReplayCandidate;
-  onEntry?: (entry: XerTaskReplayEntryResult) => void;
 }
 
 interface HashGroup {
@@ -170,19 +160,10 @@ export function runXerTaskReplayCorpus(options: XerTaskReplayCorpusOptions): Xer
       predicate: product.predicate.filter(log => !resolved.projects.has(log.projectId)
         && !resolved.taskKeys.has(exclusionTaskKey(log.projectId, log.sourceTaskId))),
     });
-    const entry: XerTaskReplayEntryResult = {
-      label,
-      schemaFingerprint: xerSchemaFingerprint(fileTruth),
-      projects: new Set(truth.tasks.map(task => task.projectId)).size,
-      tasks: truth.tasks.length,
-      projectsSolvedSequentially: product.projectsSolvedSequentially,
-      replay,
-    };
-    projects += entry.projects;
-    tasks += entry.tasks;
+    projects += new Set(truth.tasks.map(task => task.projectId)).size;
+    tasks += truth.tasks.length;
     addAggregate(aggregate, replay.aggregate);
     maxRssBytes = Math.max(maxRssBytes, process.memoryUsage.rss());
-    options.onEntry?.(entry);
   }
 
   return {
