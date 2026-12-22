@@ -186,11 +186,13 @@ test('datumkiezer in een dialoog: Escape, Enter en klikken blijven bij de kiezer
   await button.click();
   await day(page, '2026-10-05').click();
   await expect(segments(field).nth(0)).toHaveValue('05');
+  await segments(field).nth(0).click();
+  await page.keyboard.type('06-11-2026');
 
   await dialog.getByRole('button', { name: /^(Calculate preview|Voorbeeld berekenen)$/ }).click();
   await dialog.getByRole('button', { name: /^(Move|Verplaatsen)$/ }).click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(projectStart).toBe('2026-10-05');
+  await expect.poll(projectStart).toBe('2026-11-06');
 });
 
 test('datumkiezer in een tabelcel: kiezen legt de cel vast, Escape laat de editor open', async ({ page, ops: _ops }) => {
