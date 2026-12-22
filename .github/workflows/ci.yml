@@ -179,11 +179,14 @@ jobs:
         run: npm ci
 
       # Het debugprofiel: het releaseprofiel bouwt met LTO, dat kostte 4,5 min op Ubuntu en vangt niets wat deze controle
-      # zoekt (compileert en linkt de app op elk OS). De release bouwt zelf met het releaseprofiel. `vite build` zonder
-      # `tsc` ervoor: de typecheck draait al in `verify (types)`.
+      # zoekt (compileert en linkt de app op elk OS). De release bouwt zelf met het releaseprofiel. Met een lege frontend:
+      # de echte bouwt `verify (static)` al (`verify:web-build`), en `vite build` kostte hier op Windows 23 s.
       - name: Build Tauri app
         shell: bash
-        run: npm run tauri build -- --no-bundle --debug --config '{"build":{"beforeBuildCommand":"npx vite build"}}'
+        run: |
+          mkdir -p dist
+          printf '<!doctype html>\n' > dist/index.html
+          npm run tauri build -- --no-bundle --debug --config '{"build":{"beforeBuildCommand":null}}'
 
 
   build-windows:
