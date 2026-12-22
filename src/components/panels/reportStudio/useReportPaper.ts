@@ -5,7 +5,7 @@ import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { PrintOptions } from '@/services/print/printPreview';
 import type { TileLayout } from '@/services/print/tileLayout';
-import { createReportPaperRecorder } from '@/services/print/reportPaperModel';
+import { createReportPaperRecorder, printedDayWidth } from '@/services/print/reportPaperModel';
 import { reportPageSvg, reportPaperRegions, type PageRegions } from '@/services/print/reportPaper';
 import type { ReportTextMetrics } from '@/services/pdf/reportTextMeasure';
 import { ensurePaperFontRules } from './paperFontRules';
@@ -65,7 +65,7 @@ export function useReportPaper(input: ReportPaperInput, visibleHint: { readonly 
       totalPages: layout.rows * layout.cols,
       tableWidth: result.tableWidth,
       headerHeight: result.headerHeight,
-      dayWidth: result.dayWidth ?? 0,
+      dayWidth: printedDayWidth(result, layout),
       assignmentColumnsDropped: result.assignmentColumnsDropped === true,
       legendEntries: result.legendEntries ?? [],
       pageSvg: (pageIndex: number) => {
