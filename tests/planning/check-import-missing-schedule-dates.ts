@@ -214,7 +214,10 @@ function blankTaskTimeSlots(ifc: string, name: string, slots: number[]): string 
   S().recalculate();
   eq('6c XER na F5: taak begint op de statusdatum', byName(S().tasks, 'Zonder start').time.earlyStart, '2015-01-08T08:00');
   eq('6c XER na F5: eerdere projectstart blijft behouden', S().project.startDate, '2015-01-05T08:00');
-  check('6d XER zonder projectdatums ⇒ vroegste aanwezige start', open(xer(['plan_end_date'], [''], '2015-01-14')), '2015-01-14');
+  const zonderDatums = open(xer(['plan_end_date'], [''], '2015-01-14'));
+  check('6d XER zonder projectdatums ⇒ vroegste aanwezige start', zonderDatums, '2015-01-14');
+  eq('6d XER: het einde volgt uit start en duur (24 uur vanaf woensdag)',
+    byName(zonderDatums.tasks, 'Zonder start').time.scheduleFinish, '2015-01-16T16:00');
   const complete = open(xer(['plan_start_date'], ['2015-01-05 08:00'], '2015-01-12'));
   ok('6e XER: taak mét start telt niet mee', byName(complete.tasks, 'Normaal').time.scheduleStart.startsWith('2015-01-12'));
   eq('6f XER-openingsmelding noemt de vervangen start',

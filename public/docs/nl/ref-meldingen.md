@@ -139,6 +139,7 @@ De lijst hieronder is een keuze, gegroepeerd naar onderwerp. Waar het niet staat
 - **Relaties vallen weg na verplaatsen** (info) — *Na het verplaatsen verbinden N relaties een taak met zijn eigen samenvattingstaak; die tellen niet meer mee in de berekening.*
 - **Relaties overgeslagen bij invoegen** (fout) — *N relaties zijn niet aangemaakt: ongeldige koppeling…*, bij het plakken of invoegen van een tak. Eronder staat welke relaties, bijvoorbeeld *Niet aangemaakt: Fundering → Metselwerk.*
 - **Relaties niet meegerekend na import** (info) — *N relatie(s) konden niet worden meegerekend. Controleer de voorganger- en opvolgerkolommen.*
+- **Toewijzingen tellen niet mee na import** (info) — *N toewijzingen staan op samenvattingstaken en tellen niet mee in belasting, kosten en rapporten. Verplaats ze bij Eigenschappen naar een gewone taak, of verwijder ze.*
 - **Dubbele id's na import** (info) — *Objecten met een dubbel id in dit bestand: N. Ze hebben een eigen id gekregen…*
 
 ### Taken bewerken

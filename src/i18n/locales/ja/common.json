@@ -256,7 +256,7 @@
       "holidayNames_other": "祝日の名前{{count}}件(日付そのものは含まれます)",
       "projectDetails": "プロジェクトの説明、作成者、会社",
       "truncatedNames_other": "P6が許す長さに短縮された名前またはコード{{count}}件",
-      "changedIds_other": "空または重複していたWBSコード{{count}}件は、新しいアクティビティIDを受け取りました",
+      "changedIds_other": "空または重複していたコード{{count}}件（アクティビティID、WBSコード、リソースID）を、一意のコードに置き換えました",
       "nonLatinText_other": "Windows-1252に収まらない文字が{{count}}文字あります。ファイルはUTF-8で保存されています。P6への取り込み後にテキストを確認してください。",
       "sourceDetails": "元のXERファイルのデータのうち、アプリが使わないもの(不明なテーブルや生のカーブなど)"
     },

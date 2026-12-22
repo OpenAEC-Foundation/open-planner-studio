@@ -390,6 +390,7 @@ export type NotificationMessageKey =
   // geweigerd — zie `hierarchyChange.ts`. Parameter `cycle`: de taaknamen, "A → B → A".
   | 'notifications.hierarchyCycle'
   | 'notifications.summaryRelationsDropped'
+  | 'notifications.uncountedSummaryAssignments'
   | 'notifications.duplicateIdsRenamed'
   | 'notifications.relationsSkippedOnInsert'
   | 'notifications.relationsSkippedOnDissolve'

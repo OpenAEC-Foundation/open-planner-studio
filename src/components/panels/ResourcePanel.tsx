@@ -119,6 +119,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const resources = useAppStore(s => s.resources);
   const resourceCalendars = useAppStore(s => s.calendars);
   const assignments = useAppStore(s => s.assignments);
+  const tasks = useAppStore(s => s.tasks);
   const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
   const addResource = useAppStore(s => s.addResource);
   const updateResource = useAppStore(s => s.updateResource);
@@ -296,8 +297,8 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   );
 
   const costByResource = useMemo(
-    () => resourceCostTotals(resources, assignments, resourceLoadResult?.hours),
-    [resources, assignments, resourceLoadResult],
+    () => resourceCostTotals(resources, assignments, resourceLoadResult?.hours, tasks),
+    [resources, assignments, resourceLoadResult, tasks],
   );
 
   const grandTotal = useMemo(() => {

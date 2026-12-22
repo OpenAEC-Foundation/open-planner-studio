@@ -353,8 +353,8 @@
       "projectDetails": "Projektbeskrivning, författare och företag",
       "truncatedNames_one": "{{count}} namn eller kod har kortats ner till den längd P6 tillåter",
       "truncatedNames_other": "{{count}} namn eller koder har kortats ner till den längd P6 tillåter",
-      "changedIds_one": "{{count}} tom eller dubbel WBS-kod fick ett nytt aktivitets-ID",
-      "changedIds_other": "{{count}} tomma eller dubbla WBS-koder fick nya aktivitets-ID",
+      "changedIds_one": "{{count}} tom eller dubbel kod ersattes med en unik kod (aktivitets-ID, WBS-kod eller resurs-ID)",
+      "changedIds_other": "{{count}} tomma eller dubbla koder ersattes med en unik kod (aktivitets-ID, WBS-kod eller resurs-ID)",
       "nonLatinText_one": "{{count}} tecken ryms inte i Windows-1252: filen är sparad i UTF-8. Kontrollera texten efter importen i P6.",
       "nonLatinText_other": "{{count}} tecken ryms inte i Windows-1252: filen är sparad i UTF-8. Kontrollera texten efter importen i P6.",
       "sourceDetails": "Data från den ursprungliga XER-filen som appen inte använder, till exempel okända tabeller och råa kurvor"

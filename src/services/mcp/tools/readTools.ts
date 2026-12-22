@@ -27,6 +27,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { interruptionsOf, type Interruption } from './splitFields';
 import { RESOURCE_DIFF_FIELDS, isResourceFieldLocked } from '@/services/library/libraryOps';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
+import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { unrecordedExportGate } from '@/state/recordedDatesSelectors';
 import { effectiveSchedulingOptions, resolveConventions } from '@/engine/scheduler/conventions/registry';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
@@ -595,14 +596,14 @@ function listResources(s: AppState, args: PageArgs) {
   requireOnlyKeys(args, PAGE_KEYS, 'list_resources');
   requirePageArgs(args);
   const costIds = new Set(s.resources.filter((r) => r.type === 'COST').map((r) => r.id));
-  const byRes = new Map<string, { assignments: number; tasks: Set<string>; totalUnits: number; totalCost: number }>();
+  const costTotals = resourceCostTotals(s.resources, s.assignments, undefined, s.tasks);
+  const byRes = new Map<string, { assignments: number; tasks: Set<string>; totalUnits: number }>();
   for (const a of s.assignments) {
     let e = byRes.get(a.resourceId);
-    if (!e) { e = { assignments: 0, tasks: new Set(), totalUnits: 0, totalCost: 0 }; byRes.set(a.resourceId, e); }
+    if (!e) { e = { assignments: 0, tasks: new Set(), totalUnits: 0 }; byRes.set(a.resourceId, e); }
     e.assignments += 1;
     e.tasks.add(a.taskId);
-    if (costIds.has(a.resourceId)) e.totalCost += a.costAmount ?? 0;
-    else e.totalUnits += a.unitsPerDay;
+    if (!costIds.has(a.resourceId)) e.totalUnits += a.unitsPerDay;
   }
   const paged = paginate(s.resources, args);
   const rows = paged.items.map((r) => {
@@ -616,7 +617,7 @@ function listResources(s: AppState, args: PageArgs) {
       assignedTaskCount: e ? e.tasks.size : 0,
       totalUnitsPerDay: e ? Math.round(e.totalUnits * 100) / 100 : 0,
     };
-    if (r.type === 'COST') row.totalCostAmount = e ? Math.round(e.totalCost * 100) / 100 : 0;
+    if (r.type === 'COST') row.totalCostAmount = Math.round((costTotals[r.id] ?? 0) * 100) / 100;
     if (typeof r.costPerHour === 'number') row.costPerHour = r.costPerHour;
     if (r.unitOfMeasure) row.unitOfMeasure = r.unitOfMeasure;
     if (r.calendarId) row.calendarId = r.calendarId;
@@ -1010,7 +1011,7 @@ export const readTools: McpToolDef[] = [
     description:
       'Resources with capacity and an assignment summary, paged like planner_list_tasks; field names as in ' +
       'planner_manage_resources. A COST resource has no units; it gets `totalCostAmount` (sum of its ' +
-      '`costAmount`).',
+      '`costAmount`; summary tasks do not count).',
     kind: 'read',
     batchable: true,
     inputSchema: {

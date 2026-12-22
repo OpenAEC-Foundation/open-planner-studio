@@ -62,6 +62,7 @@ import { isFiniteNumber } from '@/utils/guards';
 import { ownValue } from '@/utils/collections';
 import { isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import { formatReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
+import { isSummaryTask } from '@/utils/taskHierarchy';
 
 export const TASK_COLUMN_CATEGORY_ORDER: readonly TaskColumnCategory[] = [
   'task', 'planning', 'constraints', 'relations', 'resources',
@@ -946,7 +947,7 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
     editableColumn({ id: 'task.manuallyScheduled', labelKey: 'taskGrid.columns.manuallyScheduled', category: 'planning', valueKind: 'boolean', editorKind: 'boolean', route: 'task-schedule', read: task => isManuallyScheduled(task), readOnly: task => manualSchedulingRefusal(task, true) !== null, readOnlyReason: task => manualSchedulingRefusalCode(task), parse: parseBoolean, validate: validateBoolean }),
     readonlyColumn({ id: 'task.mspTaskType', labelKey: 'taskGrid.columns.mspTaskType', category: 'technical', valueKind: 'enum', read: task => task.mspTaskType }),
     readonlyColumn({ id: 'task.effortDriven', labelKey: 'taskGrid.columns.effortDriven', category: 'technical', valueKind: 'boolean', read: task => task.effortDriven }),
-    editableColumn({ id: 'task.workRule', labelKey: 'taskGrid.columns.workRule', category: 'planning', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('workRule', WORK_RULES, true), route: 'task-field', available: ctx => ctx.taskTypesUnlocked === true, read: task => (task.isMilestone || task.childIds.length > 0 || task.isHammock === true ? undefined : task.workRule), readOnly: task => task.isMilestone || task.childIds.length > 0 || task.isHammock === true, parse: enumParser(WORK_RULES, true), validate: enumValidator(WORK_RULES, true) }),
+    editableColumn({ id: 'task.workRule', labelKey: 'taskGrid.columns.workRule', category: 'planning', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('workRule', WORK_RULES, true), route: 'task-field', available: ctx => ctx.taskTypesUnlocked === true, read: task => (task.isMilestone || isSummaryTask(task) || task.isHammock === true ? undefined : task.workRule), readOnly: task => task.isMilestone || isSummaryTask(task) || task.isHammock === true, parse: enumParser(WORK_RULES, true), validate: enumValidator(WORK_RULES, true) }),
     readonlyColumn({
       id: 'task.p6Provenance', labelKey: 'taskGrid.columns.p6Provenance', category: 'technical', valueKind: 'technical',
       read: task => p6ProvenanceOf(task),
@@ -1128,7 +1129,7 @@ function fixedAssignmentColumns(): TaskColumnDescriptor[] {
     editableColumn({
       id: 'assignment.resources', labelKey: 'taskGrid.columns.assignedResources', category: 'resources', valueKind: 'tokens', editorKind: 'autocomplete', defaultWidth: 220,
       read: assignmentTokens,
-      readOnly: task => task.childIds.length > 0,
+      readOnly: (task, ctx) => isSummaryTask(task) && assignments(task, ctx).length === 0,
       format: (value, _task, ctx) => Array.isArray(value) && value.length
         ? value.map(raw => {
           const token = raw as TaskAssignmentToken;
@@ -1153,7 +1154,7 @@ function fixedAssignmentColumns(): TaskColumnDescriptor[] {
     editableColumn({
       id: 'assignment.unitsPerDay', labelKey: 'properties.assignments.units', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
       read: assignmentTokens,
-      readOnly: (task, ctx) => task.isMilestone || task.childIds.length > 0 || workAssignments(task, ctx).length === 0,
+      readOnly: (task, ctx) => task.isMilestone || isSummaryTask(task) || workAssignments(task, ctx).length === 0,
       format: (value, _task, ctx) => Array.isArray(value) && value.length ? value.map(raw => {
         const item = raw as { resourceId: string; unitsPerDay: number };
         const units = isCostAssignment(item, ctx) ? '—' : unitsText(item.unitsPerDay, ctx.numberLocale);
@@ -1176,7 +1177,7 @@ function fixedAssignmentColumns(): TaskColumnDescriptor[] {
     editableColumn({
       id: 'assignment.curve', labelKey: 'taskGrid.columns.assignmentCurve', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
       read: assignmentTokens,
-      readOnly: (task, ctx) => task.isMilestone || task.childIds.length > 0 || workAssignments(task, ctx).length === 0,
+      readOnly: (task, ctx) => task.isMilestone || isSummaryTask(task) || workAssignments(task, ctx).length === 0,
       format: (value, _task, ctx) => Array.isArray(value) && value.length ? value.map(raw => {
         const item = raw as { resourceId: string; curve: ResourceCurve };
         const curve = item.curve ?? 'UNIFORM';
