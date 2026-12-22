@@ -2333,7 +2333,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplikacja przejęła zadania ze strukturą, a także relacje, ograniczenia, kalendarze, zasoby, przydziały, postęp, datę statusu i plan bazowy 0.",
-        "limited": "Aplikacja odczytuje pola tekstowe niestandardowe. Inne pola niestandardowe, kody czynności i notatki nie są uwzględniane. Projekt oblicza według profilu obliczeń Open Planner Studio.",
+        "limited": "Aplikacja odczytuje niestandardowe pola tekstowe i przejmuje notatkę zadania jako jego opis. Inne pola niestandardowe, kody czynności oraz notatki zasobów i przydziałów nie są uwzględniane. Projekt oblicza według profilu obliczeń Open Planner Studio.",
         "save": "Zapis tworzy nowy plik IFC: twój plik XML się nie zmienia. Zapisać z powrotem możesz przez Eksport › MS Project XML."
       },
       "p6xml": {

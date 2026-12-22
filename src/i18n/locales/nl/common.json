@@ -2054,7 +2054,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "De app nam taken met structuur over, plus relaties, constraints, kalenders, resources, toewijzingen, voortgang, de statusdatum en baseline 0.",
-        "limited": "De app leest eigen tekstvelden. Andere eigen velden, activiteitcodes en aantekeningen komen niet mee. Het project rekent met het profiel Open Planner Studio.",
+        "limited": "De app leest eigen tekstvelden, en neemt de aantekening van een taak over als beschrijving. Andere eigen velden, activiteitcodes en aantekeningen bij resources en toewijzingen komen niet mee. Het project rekent met het profiel Open Planner Studio.",
         "save": "Opslaan schrijft een nieuw IFC-bestand: je XML-bestand verandert niet. Terugschrijven kan met Exporteren › MS Project XML."
       },
       "p6xml": {

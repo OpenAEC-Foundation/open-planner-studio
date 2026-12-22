@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Appen tog över uppgifter med struktur, samt samband, restriktioner, kalendrar, resurser, tilldelningar, framdrift, rapportdatumet och baslinje 0.",
-        "limited": "Appen läser egna textfält. Andra egna fält, uppgiftskoder och anteckningar tas inte med. Projektet beräknar med beräkningsprofilen ”Open Planner Studio”.",
+        "limited": "Appen läser egna textfält och tar med en uppgifts anteckning som dess beskrivning. Andra egna fält, uppgiftskoder och anteckningar för resurser och tilldelningar tas inte med. Projektet beräknar med beräkningsprofilen ”Open Planner Studio”.",
         "save": "Spara skriver en ny IFC-fil: din XML-fil ändras inte. Du kan skriva tillbaka med Exportera › ”MS Project XML”."
       },
       "p6xml": {

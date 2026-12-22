@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Appen overtog opgaver med struktur, samt afhængigheder, begrænsninger, kalendere, ressourcer, tildelinger, fremdrift, statusdatoen og den oprindelige plan 0.",
-        "limited": "Appen læser brugerdefinerede tekstfelter. Andre brugerdefinerede felter, opgavekoder og noter medtages ikke. Projektet beregner med beregningsprofilen Open Planner Studio.",
+        "limited": "Appen læser brugerdefinerede tekstfelter og overtager en opgaves note som dens beskrivelse. Andre brugerdefinerede felter, opgavekoder og noter til ressourcer og tildelinger medtages ikke. Projektet beregner med beregningsprofilen Open Planner Studio.",
         "save": "Gem skriver en ny IFC-fil: din XML-fil ændres ikke. Du kan skrive tilbage med Eksporter › »MS Project XML«."
       },
       "p6xml": {

@@ -38,9 +38,9 @@ const canon = (v: Json): Json => {
 
 {
   const text = '{"a":{"b":"x","c":"y"},"d":"z"}';
-  const once = formatLocale(text, text);
+  const once = formatLocale(text, text, 'nl');
   eq('één sleutel per regel', once.trimEnd().split('\n').length, 7);
-  eq('idempotent', formatLocale(once, once), once);
+  eq('idempotent', formatLocale(once, once, 'nl'), once);
   ok('eindigt op een regeleinde', once.endsWith('}\n'));
 }
 
@@ -123,15 +123,15 @@ const canon = (v: Json): Json => {
   const dir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'i18n', 'locales');
   for (const ns of NAMESPACES) {
     const nlSource = readFileSync(join(dir, 'nl', `${ns}.json`), 'utf8');
-    const nlFormatted = formatLocale(nlSource, nlSource);
+    const nlFormatted = formatLocale(nlSource, nlSource, 'nl');
     for (const loc of LOCALES) {
       const source = readFileSync(join(dir, loc, `${ns}.json`), 'utf8');
-      const formatted = loc === 'nl' ? nlFormatted : formatLocale(source, nlFormatted);
+      const formatted = loc === 'nl' ? nlFormatted : formatLocale(source, nlFormatted, loc);
       checks++;
       if (JSON.stringify(canon(JSON.parse(formatted) as Json)) !== JSON.stringify(canon(JSON.parse(source) as Json))) {
         diffs.push(`${loc}/${ns}.json: opmaken veranderde de inhoud`);
       }
-      eq(`${loc}/${ns}.json: opmaken is idempotent`, formatLocale(formatted, nlFormatted) === formatted, true);
+      eq(`${loc}/${ns}.json: opmaken is idempotent`, formatLocale(formatted, nlFormatted, loc) === formatted, true);
     }
   }
   eq('serialize is gewone JSON', JSON.parse(serialize({ a: 'é "q"' })), { a: 'é "q"' });
