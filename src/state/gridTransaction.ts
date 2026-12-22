@@ -16,7 +16,6 @@ import {
 import {
   planTaskCellEdits,
   resolveManualRow,
-  rowFinishAnchor,
   WRITABILITY_CONTROLLER_COLUMN_IDS as CONTROLLER_COLUMN_IDS,
   type TaskEditPlanEnvironment,
 } from '@/engine/taskGrid/taskEditPlan';
@@ -80,7 +79,8 @@ import type {
 } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import { markDocumentEdited } from '@/state/documentEdited';
-import { placementOf, type PlacementOf } from '@/state/currentPlacement';
+import { placementOf, startsForTypedFinishes, type PlacementOf } from '@/state/currentPlacement';
+import { shownFinish, startAwaitsCalculation } from '@/utils/taskDates';
 import { refusalNotice, refusedNamesLine } from './refusalNotice';
 
 export interface PreparedGridMutation {
@@ -571,6 +571,7 @@ function applyCellEdits(
   statusDateOverride?: string,
   deferDurationCompletion?: boolean,
   placement?: PlacementOf,
+  startForTypedFinish?: string,
 ): GridResult<{
   timephasedGuidanceLost: boolean;
   skippedReadOnlyCount: number;
@@ -635,6 +636,7 @@ function applyCellEdits(
   const environment: TaskEditPlanEnvironment = {
     ...buildTaskEditPlanEnvironment(state, taskForCalendar),
     ...(placement ? { placementOf: placement } : {}),
+    ...(startForTypedFinish === undefined ? {} : { startForTypedFinish }),
     deferDurationCompletion,
     ...(statusDateOverride ? { statusDate: statusDateOverride } : {}),
     ...(validatedEdits.some(edit => TYPED_START_COLUMN_IDS.has(String(edit.columnId)))
@@ -771,7 +773,6 @@ function applyCellEdits(
   const manualCalendar = () => resolveCalendar(state.tasks[taskIndex].calendarId, state.calendars, state.calendar);
   const countsWorkdays = effectiveSchedulingOptions(state.project).workdayDurationMeasure === true;
   let manualFinish: string | undefined;
-  const finishAnchor = steps.length > 1 ? rowFinishAnchor(afterCalendar, rowEdits, environment) : undefined;
   let progressStart: string | undefined;
   let startNotice: StartEditNotice | undefined;
   let placementMoved = calendarEdits.length > 0 && changed;
@@ -805,7 +806,6 @@ function applyCellEdits(
     const workRuleBefore = current.workRule;
     const planned = planTaskCellEdits(current, step.edits, {
       ...environment,
-      ...(finishAnchor !== undefined && step.edits.some(edit => String(edit.columnId) === 'task.time.finish') ? { finishAnchor } : {}),
       manualRow,
       plannedDates: edited => {
         const dates = plannedDates(edited);
@@ -918,12 +918,72 @@ function progressStartQuestion(
   () => plannedStart);
 }
 
+type PreparedGridWrites = GridResult<
+  Omit<PreparedGridMutation, 'derivedAfter' | 'before' | 'after'> & { isolated: AppState }, readonly CellValidationError[]>;
+
+function calculatedStartsForFinishes(
+  state: Readonly<AppState>,
+  intents: readonly GridIntent[],
+  options?: GridMutationOptions,
+  progressAfterPlacement?: ReadonlyMap<string, readonly CellEditIntent[]>,
+): ReadonlyMap<string, string> {
+  const normalized = normalizeWrites(flattenIntents(intents));
+  if (!normalized.ok) return new Map();
+  const typed = new Map<string, string>();
+  const others: GridWriteIntent[] = [];
+  for (const write of normalized.value) {
+    if (write.kind === 'cell-edit' && String(write.columnId) === 'task.time.finish' && typeof write.value === 'string') {
+      typed.set(write.taskId, write.value);
+    } else others.push(write);
+  }
+  if (typed.size === 0) return typed;
+  if (typed.size === 1 && others.length === 0 && !state.scheduleStale && !state.datesAsRecorded) return new Map();
+  const placed = others.length === 0 ? state : withoutTypedFinishes(state, intents, others, options, progressAfterPlacement);
+  if (!placed) return new Map();
+  const clocks = new DayClockCache(placed.calendar, placed.calendars);
+  const taskById = new Map(placed.tasks.map(task => [task.id, task]));
+  const finishes = new Map<string, string>();
+  for (const [id, value] of typed) {
+    const task = taskById.get(id);
+    if (task) finishes.set(id, normalizeTaskDateInput(value, 'earlyFinish', taskDateContext(task, clocks)) ?? value);
+  }
+  const starts = startsForTypedFinishes(placed, finishes);
+  return new Map([...starts].filter(([id]) => {
+    const task = taskById.get(id)!;
+    return finishes.get(id) !== shownFinish(task) || startAwaitsCalculation(task);
+  }));
+}
+
+function withoutTypedFinishes(
+  state: Readonly<AppState>,
+  intents: readonly GridIntent[],
+  others: readonly GridWriteIntent[],
+  options?: GridMutationOptions,
+  progressAfterPlacement?: ReadonlyMap<string, readonly CellEditIntent[]>,
+): AppState | undefined {
+  const allowSkippingReadOnlyCells = intents.some(intent => intent.kind === 'paste' && intent.allowSkippingReadOnlyCells === true);
+  const planned = planGridWrites(state, [{ kind: 'paste', writes: others, allowSkippingReadOnlyCells }],
+    new Map(), options, progressAfterPlacement);
+  return planned.ok ? planned.value.isolated : undefined;
+}
+
 function prepareGridWrites(
   state: Readonly<AppState>,
   intents: readonly GridIntent[],
   options?: GridMutationOptions,
   progressAfterPlacement?: ReadonlyMap<string, readonly CellEditIntent[]>,
-): GridResult<Omit<PreparedGridMutation, 'derivedAfter' | 'before' | 'after'> & { isolated: AppState }, readonly CellValidationError[]> {
+): PreparedGridWrites {
+  const startsForFinishes = calculatedStartsForFinishes(state, intents, options, progressAfterPlacement);
+  return planGridWrites(state, intents, startsForFinishes, options, progressAfterPlacement);
+}
+
+function planGridWrites(
+  state: Readonly<AppState>,
+  intents: readonly GridIntent[],
+  startsForFinishes: ReadonlyMap<string, string>,
+  options?: GridMutationOptions,
+  progressAfterPlacement?: ReadonlyMap<string, readonly CellEditIntent[]>,
+): PreparedGridWrites {
   const flattened = flattenIntents(intents);
   const normalized = normalizeWrites(flattened);
   if (!normalized.ok) return normalized;
@@ -1024,6 +1084,7 @@ function prepareGridWrites(
           plansStatusDateToday ? today : undefined,
           progressAfterPlacement?.has(write.taskId),
           placement,
+          startsForFinishes.get(write.taskId),
         );
         if (!applied.ok || applied.value.placementMoved) placementVersion++;
         if (!applied.ok) errors.push(...applied.errors);

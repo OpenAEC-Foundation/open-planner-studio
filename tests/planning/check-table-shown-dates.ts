@@ -158,6 +158,20 @@ function setup(): { a: string; b: string } {
 
 {
   const { b } = setup();
+  type(b, 'task.time.start', '02-06-2026');
+  type(b, 'task.time.finish', '17-06-2026');
+  S().runCPM();
+  eq('Eerst een Start die de voorganger niet toelaat, dan een Einde: na F5 het ingevoerde Einde', shownFinish(task(b)), '2026-06-17T16:00');
+
+  type(b, 'task.time.start', '03-06-2026');
+  const days = task(b).time.scheduleDuration;
+  S().setTasksManuallyScheduled([b], true);
+  eq('Handmatig plannen houdt de zojuist ingevoerde Start met het Einde dat erbij hoort',
+    [task(b).time.scheduleStart, task(b).time.scheduleFinish, days], ['2026-06-03T07:00', '2026-06-12T16:00', 8]);
+}
+
+{
+  const { b } = setup();
   const finishCell = cell(b, 'task.time.scheduleFinish');
   eq('Gepland einde (automatisch gepland): alleen-lezen', finishCell?.readOnly, true);
   eq('Gepland einde (automatisch gepland): reden in de cel',

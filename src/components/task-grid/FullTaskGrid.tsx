@@ -28,7 +28,7 @@ import type { SelectionAnchor } from '@/state/slices/types';
 import { taskNameFixedWidth, taskNameIndent } from '@/engine/taskGrid/nameIndent';
 import { GRID_CLIP_ATTRIBUTE } from '@/engine/taskGrid/cellTitle';
 import { shouldCancelTaskGridEdit } from '@/engine/taskGrid/editLifecycle';
-import { opensListEditor } from '@/engine/taskGrid/editors';
+import { formatGridDateTime, opensListEditor } from '@/engine/taskGrid/editors';
 import {
   computeTaskGridAutoFitWidth,
   defaultTaskGridSurfaceColumns,
@@ -793,14 +793,16 @@ export function TaskGridSurface({
   // toch (nieuwe code zonder tekst), dan valt de melding terug op een VERTAALDE algemene tekst in
   // plaats van op een Nederlandse `defaultValue`.
   const validationMessage = useCallback((
-    error: { messageKey: string } | undefined,
+    error: Pick<CellValidationError, 'messageKey' | 'startsFrom'> | undefined,
     fallbackKey: 'taskGrid.validation.clearNotPossible' | 'taskGrid.validation.clearFailed'
       | 'taskGrid.validation.pasteNotPossible' | 'taskGrid.validation.pasteFailed'
       | 'taskGrid.validation.invalid',
   ): string => {
     const fallback = tTask(fallbackKey);
-    return error ? tTask(error.messageKey, { defaultValue: fallback }) : fallback;
-  }, [tTask]);
+    return error ? tTask(error.messageKey, {
+      defaultValue: fallback, date: formatGridDateTime(error.startsFrom, dateNotation, timeNotation),
+    }) : fallback;
+  }, [dateNotation, tTask, timeNotation]);
 
   const clipboardEnvironment = useCallback((): TaskGridClipboardEnvironment => ({
     selection,
@@ -1123,7 +1125,7 @@ export function TaskGridSurface({
             initialText={editing.replacement}
             previousCell={editorNeighbour(cell, rowIndex.taskRows, -1)}
             nextCell={editorNeighbour(cell, rowIndex.taskRows, 1)}
-            messageForError={messageKey => validationMessage({ messageKey }, 'taskGrid.validation.invalid')}
+            messageForError={(_messageKey, error) => validationMessage(error, 'taskGrid.validation.invalid')}
             labelForOption={(labelKey, value) => labelKey.startsWith('resource.curve.')
               ? tCommon(labelKey, { defaultValue: value })
               : tTask(labelKey, { defaultValue: value })}

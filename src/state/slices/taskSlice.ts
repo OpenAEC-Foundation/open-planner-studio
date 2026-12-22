@@ -37,7 +37,7 @@ import { setPendingPhaseAssignmentQuestion } from '@/state/uiFields';
 import { setTaskTypesVisible, touchProjectStatusDate } from '@/state/projectPatch';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
 import {
-  applyManualScheduling, isManuallyScheduled, manualSchedulingRefusal, withManualScheduling, type ManualSchedulingRefusal,
+  applyManualScheduling, isManuallyScheduled, manualSchedulingRefusal, withManualScheduling, type DurationClock, type ManualSchedulingRefusal,
 } from '@/utils/manualScheduling';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from '@/state/refusalNotice';
@@ -769,7 +769,11 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           mode = false;
         }
       }
-      const base = mode === null ? task : normalizeTaskDates(withManualScheduling(task, mode), s);
+      const clock: DurationClock = {
+        calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
+        workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
+      };
+      const base = mode === null ? task : normalizeTaskDates(withManualScheduling(task, mode, clock), s);
       const next = normalizeTaskDates(mergeTaskUpdate(base, updates), s);
       if (updates.time && routeFixedWorkDurationToHours(next, base.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
@@ -780,7 +784,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         && taskHasActiveTimephasedSteering(base);
       if (!replaceStart && sameValue(base, next)) {
         if (mode === null) return false;
-        applyManualScheduling(task, mode);
+        applyManualScheduling(task, mode, clock);
         Object.assign(task, normalizeTaskDates(task, s));
         return { stale: true };
       }
@@ -793,7 +797,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         }
       }
       if (mode !== null) {
-        applyManualScheduling(task, mode);
+        applyManualScheduling(task, mode, clock);
         Object.assign(task, normalizeTaskDates(task, s));
       }
       const { time, workRule, calendarId, ...rest } = updates;

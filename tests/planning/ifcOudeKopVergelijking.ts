@@ -132,7 +132,11 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
     const rest = ifcUnreadableJson === null ? planning : { ...planning, ifcUnreadableJson };
     if (fileFormat !== 'ifc') throw new Error(`oude kop: een STEP-bestand werd een ${fileFormat}-document`);
     if ('ifcxReferences' in captured && ifcxReferences !== null) throw new Error('oude kop: een STEP-bestand kreeg IFCX-verwijzingen');
-    return sha(JSON.stringify(stable({ ...rest, assignments: rest.assignments.map(({ id: _id, ...a }) => a) })));
+    const tasks = rest.tasks.map(({ time: { calculatedFromStart, ...time }, ...task }) => {
+      if (calculatedFromStart !== time.scheduleStart) throw new Error('oude kop: een geopende taak is niet vanaf haar eigen start berekend');
+      return { ...task, time };
+    });
+    return sha(JSON.stringify(stable({ ...rest, tasks, assignments: rest.assignments.map(({ id: _id, ...a }) => a) })));
   };
   const open = async (text: string, file: ReturnType<typeof memoryFile>) => {
     reseed(804); const store = createAppStoreContext().store;

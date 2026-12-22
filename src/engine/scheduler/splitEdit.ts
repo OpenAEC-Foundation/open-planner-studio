@@ -181,7 +181,7 @@ export function splitUnitMinutes(task: Task, hoursPerDay: number, hourSnapMinute
   return taskDurationUnit(task) === 'hours' ? hourSnapMinutes : minutesPerWorkDay(hoursPerDay);
 }
 
-export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean): SplitRefusal | null {
+export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean, shortestPieceMinutes = splitUnitMinutes(task, hoursPerDay)): SplitRefusal | null {
   if (task.isMilestone) return 'milestone';
   if (isSummary) return 'summary';
   if (task.isHammock) return 'hammock';
@@ -189,7 +189,7 @@ export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean
   if (task.manuallyScheduled) return 'manual';
   const work = durationMinutesOf(task, durCal(task, hoursPerDay));
   if (!isWellFormedSplit(task.splitGaps, work)) return 'not-editable';
-  if (work < 2 * splitUnitMinutes(task, hoursPerDay) - EPS) return 'too-short';
+  if (!task.splitGaps?.length && work < 2 * shortestPieceMinutes - EPS) return 'too-short';
   return null;
 }
 

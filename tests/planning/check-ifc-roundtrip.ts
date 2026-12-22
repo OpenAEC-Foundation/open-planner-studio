@@ -170,6 +170,7 @@ const TIME_CANON = {
   remainingMinutes: KEEP,
   completion: KEEP,
   progressBeforeRecalculation: { skip: 'tijdelijke rekenbasis tot F5, geen planningsdata voor IFC' },
+  calculatedFromStart: { skip: 'hoort bij de laatste berekening, geen planningsdata voor IFC' },
   resume: KEEP, stop: KEEP,
 } satisfies CanonSpec<TaskTime>;
 

@@ -78,11 +78,31 @@ export const validate = {
   },
 };
 
+const MAX_SIGNIFICANT_DIGITS = 15;
+
+export function completionPercent(completion: number): number {
+  return Number(((completion ?? 0) * 100).toPrecision(MAX_SIGNIFICANT_DIGITS));
+}
+
+interface ProgressFields {
+  completion?: number;
+  actualStart?: string;
+  actualFinish?: string;
+}
+
+export function progressView(time: TaskTime): ProgressFields {
+  return {
+    completion: completionPercent(time.completion),
+    ...(time.actualStart ? { actualStart: time.actualStart } : {}),
+    ...(time.actualFinish ? { actualFinish: time.actualFinish } : {}),
+  };
+}
+
 export const progress = {
   applyProgressUpdate(
     draftState: ProgressState,
     taskId: string,
-    update: { completion?: number; actualStart?: string; actualFinish?: string },
+    update: ProgressFields,
     statusDate: string | undefined,
     getPlannedDates?: (task: Task) => PlannedProgressDates | undefined,
     beforeDuration?: TaskTime,

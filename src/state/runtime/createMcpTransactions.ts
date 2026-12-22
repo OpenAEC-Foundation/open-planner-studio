@@ -33,7 +33,7 @@ import { notifyTimephasedLoss, notifyLevelingDelayRounded } from '../timephasedL
 import { notifyWorkRuleDurationsChanged } from '../taskTypesNotice';
 import { assignmentsByTask, tasksOnCalendar } from '../calendarTasks';
 import type { McpTransactionLease } from './storeRuntime';
-import type { DurationType, Task, TimephasedContourPeriod } from '@/types/task';
+import type { DurationType, Task, TaskTime, TimephasedContourPeriod } from '@/types/task';
 import {
   acceptedAssignmentPatch, acceptedCostAmount, acceptedCostResourcePatch, applyAssignmentCost, isCostAssignment,
   settleCostResourceFields,
@@ -81,7 +81,8 @@ export interface McpTransactions {
   isActive(): boolean;
 }
 
-export type BulkTaskItem = Partial<Task> & {
+export type BulkTaskItem = Partial<Omit<Task, 'time'>> & {
+  time?: Partial<TaskTime>;
   name: string;
   tempId: string;
   position?: number;
@@ -114,7 +115,7 @@ function createMcpDraft(
   };
 
   const rawDraft = {
-  addTask(partial: Partial<Task> & { name: string }): string {
+  addTask(partial: Partial<Omit<Task, 'time'>> & { name: string; time?: Partial<TaskTime> }): string {
     const id = generateId('task');
     store.setState((s) => {
       const now = newTaskStart(s) || localTodayIso();
@@ -168,9 +169,9 @@ function createMcpDraft(
     }
 
     for (const item of items) {
-      if (item.isMilestone && item.time && item.time.scheduleDuration > 0) {
+      if (item.isMilestone && (item.time?.scheduleDuration ?? 0) > 0) {
         throw new Error(
-          `draft.addTasks: milestone '${item.tempId}' may not have a duration > 0 (scheduleDuration=${item.time.scheduleDuration})`,
+          `draft.addTasks: milestone '${item.tempId}' may not have a duration > 0 (scheduleDuration=${item.time?.scheduleDuration})`,
         );
       }
     }
@@ -442,13 +443,13 @@ function createMcpDraft(
     return outcome;
   },
 
-  setTaskSplits(taskId: string, pieces: SplitPiece[] | null): SplitRefusal | null {
+  setTaskSplits(taskId: string, pieces: SplitPiece[] | null, shortestPieceMinutes: number): SplitRefusal | null {
     let refusal: SplitRefusal | null = null;
     store.setState((s) => {
       const task = s.tasks.find((t) => t.id === taskId);
       if (!task) throw new Error(`draft.setTaskSplits: unknown taskId '${taskId}'`);
       const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      refusal = taskSplitRefusal(task, pieces, hoursPerDay);
+      refusal = taskSplitRefusal(task, pieces, hoursPerDay, shortestPieceMinutes);
       if (refusal) return;
       const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
       if (outcome.timephasedLost) recordTimephasedLoss(taskId);

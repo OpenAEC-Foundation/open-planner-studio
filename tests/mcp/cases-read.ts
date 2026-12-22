@@ -7,6 +7,8 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
 import { holdAutoCalc } from '@/state/editHold';
 import { countCriticalActivities } from '@/engine/scheduler/scheduleAnalysis';
+import { createSnapshot, documentDataChanged } from '@/state/snapshot';
+import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 
 const S = () => useAppStore.getState();
 
@@ -39,6 +41,131 @@ function cleanProject(): void {
   S().setCalendar({ ...base, workDays: [...CLEAN_WORKDAYS], holidays: [] } as WorkCalendar);
   S().setProject({ startDate: '2026-06-01', name: 'Schoon testproject' });
 }
+
+function writableFields(id: string, ...path: string[]): string[] {
+  const params = getCommand(id)!.params as Record<string, any>;
+  return Object.keys(path.reduce((node, key) => node.properties[key].items ?? node.properties[key], params).properties);
+}
+
+function writable(read: Record<string, unknown>, fields: string[]): Record<string, unknown> {
+  return Object.fromEntries(fields.filter((field) => field in read).map((field) => [field, read[field]]));
+}
+
+function projectWithUnroundedValues(): { task: string; copy: string } {
+  cleanProject();
+  S().setProject({ statusDate: '2026-06-20' });
+  const band = [{ start: 450, end: 720 }, { start: 750, end: 960 }];
+  S().setCalendar({
+    ...S().calendar, workStartHour: 7.5, workEndHour: 16, hoursPerDay: 8, simpleBreakStartMinute: 720, simpleBreakDurationMinutes: 60,
+    holidays: [{ name: 'Laat', startDate: '2026-12-25', endDate: '2026-12-25' }, { name: 'Vroeg', startDate: '2026-01-01', endDate: '2026-01-01' }],
+  });
+  const hours = S().addCalendar({ ...S().calendar, name: 'Uren', workTime: { byWeekday: { 1: band, 2: band, 3: band, 4: band, 5: band, 6: [], 7: [] } } });
+  const time = { ...createDefaultTaskTime('2026-06-01', 16, 'hours', S().calendars.find((c) => c.id === hours)), completion: 0.996, actualStart: '2026-06-01T07:30' };
+  const [task, copy] = ['Origineel', 'Kopie'].map((name) => S().addTask({ name, calendarId: hours, time: { ...time } }));
+  const other = S().addTask({ name: 'Ander', time: createDefaultTaskTime('2026-06-01', 3) });
+  for (const lag of [{ lagDays: 0, lagPercent: 0 }, { lagDays: 0, lagMinutes: 240 }, { lagDays: 2, lagUnit: 'ELAPSEDTIME' as const }, { lagDays: 1 / 3 }]) {
+    const predecessorId = S().addTask({ name: 'Voorganger', time: createDefaultTaskTime('2026-05-01', 1) });
+    S().addSequence({ predecessorId, successorId: other, type: 'FINISH_START', ...lag });
+  }
+  const crew = S().addResource({ name: 'Ploeg', type: 'CREW', description: '', maxUnits: 1 });
+  S().assignResource(other, crew, 1 / 3);
+  useAppStore.setState((s) => {
+    s.tasks.find((t) => t.id === task)!.splitGaps = [{ afterMinutes: 135, gapMinutes: 15, source: 'user' }];
+    for (const id of [task, copy]) s.tasks.find((t) => t.id === id)!.status = 'STARTED';
+  });
+  S().runCPM();
+  return { task, copy };
+}
+
+test('wat een leesopdracht teruggeeft, neemt de schrijfopdracht aan zonder iets te wijzigen', async () => {
+  projectWithUnroundedValues();
+  const steps = () => historyDepthsForActiveScope(S()).undoDepth;
+  const unchanged = async (id: string, params: unknown) => {
+    const before = { data: createSnapshot(S()), steps: steps(), dirty: S().isDirty };
+    await callOk(id, params);
+    assert(!documentDataChanged(before.data, createSnapshot(S())), `${id} wijzigt niets: ${JSON.stringify(params)}`);
+    assertEq({ steps: steps(), dirty: S().isDirty }, { steps: before.steps, dirty: before.dirty }, `${id}: geen stap, niet gewijzigd`);
+  };
+  for (const { id } of S().tasks) {
+    const read = await callOk('task.get', { taskId: id });
+    await unchanged('task.update', { updates: [{ id, fields: writable(read, writableFields('task.update', 'updates', 'fields')), progress: read.progress }] });
+    if (read.interruptions) await unchanged('task.setInterruptions', { taskId: id, interruptions: read.interruptions });
+    for (const relation of read.predecessors) await unchanged('dependency.update', { updates: [relation] });
+    for (const assignment of read.assignments) await unchanged('assignment.edit', { actions: [{ action: 'update', ...assignment }] });
+  }
+  for (const calendar of (await callOk('calendar.list')).calendars) await unchanged('calendar.update', { calendars: [calendar] });
+  for (const resource of (await callOk('resource.list')).resources) {
+    await unchanged('resource.edit', { actions: [{ action: 'update', ...writable(resource, writableFields('resource.edit', 'actions')) }] });
+  }
+  await unchanged('project.update', writable((await callOk('project.get')).project, writableFields('project.update')));
+});
+
+test('één wijziging met de rest zoals gelezen geeft precies wat die wijziging alleen geeft', async () => {
+  const { task } = projectWithUnroundedValues();
+  const start = S();
+  const result = async (id: string, params: unknown) => {
+    useAppStore.setState(start, true);
+    const { calendars: _rows, ...answer } = await callOk(id, params);
+    const { project: { modifiedAt: _time, ...project }, ...document } = createSnapshot(S());
+    return JSON.parse(JSON.stringify({ answer, project, document, steps: historyDepthsForActiveScope(S()).undoDepth }));
+  };
+  const same = async (id: string, list: string, read: Record<string, unknown>, key: string, ...changes: Record<string, unknown>[]) => {
+    const alone = await result(id, { [list]: changes.map((change) => ({ [key]: read[key], ...change })) });
+    assertEq(await result(id, { [list]: changes.map((change) => ({ ...read, ...change })) }), alone, `${id} ${JSON.stringify(changes)}`);
+  };
+  const { progress, ...shown } = await callOk('task.get', { taskId: task });
+  const fields = writable(shown, writableFields('task.update', 'updates', 'fields'));
+  const longer = { duration: 20, durationUnit: 'hours' };
+  const finished = { actualFinish: '2026-06-19' };
+  const taskUpdate = (changes: { fields?: object; progress?: object }[], rest: boolean) => ({
+    updates: changes.map((change) => (rest
+      ? { id: task, fields: { ...fields, ...change.fields }, progress: { ...progress, ...change.progress } }
+      : { id: task, ...change })),
+  });
+  for (const changes of [[{ fields: longer }], [{ progress: finished }], [{ fields: longer }, { progress: finished }]]) {
+    assertEq(await result('task.update', taskUpdate(changes, true)), await result('task.update', taskUpdate(changes, false)), JSON.stringify(changes));
+  }
+  useAppStore.setState(start, true);
+  for (const calendar of (await callOk('calendar.list')).calendars) {
+    const band = [{ start: 420, end: 1020 }];
+    const workTime = { byWeekday: { 1: band, 2: band, 3: band, 4: band, 5: [], 6: [], 7: [] } };
+    await same('calendar.update', 'calendars', calendar, 'id', { workDays: [1, 2, 3, 4, 5, 6] });
+    await same('calendar.update', 'calendars', calendar, 'id', { workTime });
+    await same('calendar.update', 'calendars', calendar, 'id', { name: 'Nieuw' }, { workDays: [1, 2, 3] });
+  }
+});
+
+test('een taak van één dag is halverwege te onderbreken', async () => {
+  cleanProject();
+  const taskId = S().addTask({ name: 'Kort', time: createDefaultTaskTime('2026-06-01', 1) });
+  await callOk('task.setInterruptions', { taskId, interruptions: [{ afterWorkDays: 0.5, pauseDays: 1 }] });
+  assertEq(S().tasks.find((t) => t.id === taskId)!.time.earlyFinish.slice(0, 10), '2026-06-02', 'de pauze telt mee in het einde');
+});
+
+test('gelezen onderbrekingen, relaties en kalenders zijn over te nemen op een ander item', async () => {
+  const { task, copy } = projectWithUnroundedValues();
+  useAppStore.setState((s) => { for (const t of s.tasks) if (t.id === copy) t.time.completion = 0; });
+  const splits = (await callOk('task.get', { taskId: task })).interruptions;
+  await callOk('task.setInterruptions', { taskId: copy, interruptions: splits });
+  const gapsOf = (id: string) => S().tasks.find((t) => t.id === id)!.splitGaps;
+  assertEq(gapsOf(copy), gapsOf(task), 'zelfde onderbreking');
+
+  for (const source of S().sequences.map((s) => s.id)) {
+    const read = (await callOk('task.get', { taskId: S().sequences.find((s) => s.id === source)!.successorId })).predecessors
+      .find((relation: { seqId: string }) => relation.seqId === source);
+    const target = S().addSequence({ predecessorId: read.predecessorId, successorId: copy, type: 'FINISH_START', lagDays: 7 })!;
+    await callOk('dependency.update', { updates: [{ seqId: target, type: read.type, lag: read.lag }] });
+    const lagOf = (id: string) => (({ lagDays, lagMinutes, lagUnit }) => ({ lagDays: Number(lagDays.toFixed(6)), lagMinutes, lagUnit }))(S().sequences.find((s) => s.id === id)!);
+    assertEq(lagOf(target), lagOf(source), `zelfde lag ${read.lag}`);
+  }
+
+  const { calendars, projectDefaultId } = await callOk('calendar.list');
+  const read = calendars.find((calendar: WorkCalendar) => calendar.id === projectDefaultId);
+  S().newDocument();
+  const [row] = (await callOk('calendar.update', { calendars: [{ ...read, create: true }] })).calendars;
+  const created = S().calendars.find((calendar) => calendar.id === row.id)!;
+  assertEq([created.workStartHour, created.hoursPerDay], [7.5, 8], 'halve uren en uren per dag blijven');
+});
 
 test('get_project_info: aantallen kloppen exact met de store', async () => {
   loadBenchmark(100);
@@ -221,7 +348,7 @@ test('get_task: detail incl. assignments (resource/units/curve) + voorganger/opv
   assertEq(data.assignments[0].curve, 'FRONT_LOADED', 'toewijzing curve');
   assertEq(data.assignments[0].resourceName, 'Ploeg', 'toewijzing resource-naam');
   assertEq(data.predecessors.length, 1, 'één voorganger');
-  assertEq(data.predecessors[0].taskId, a, 'voorganger id');
+  assertEq(data.predecessors[0].predecessorId, a, 'voorganger id');
   assertEq(data.predecessors[0].type, 'FS', 'voorganger type-afkorting');
   assertEq(data.predecessors[0].lag, '+1d', 'voorganger lag-label');
   assertEq(data.calendar.isProjectDefault, true, 'kalender is projectdefault');
@@ -307,8 +434,8 @@ test('get_critical_path: driving-relaties hebben BEIDE eindpunten kritiek', asyn
   assert(data.criticalTasks.length > 0, 'niet-lege kritieke set');
   const critIds = new Set(data.criticalTasks.map((t: any) => t.id));
   for (const rel of data.drivingRelations) {
-    assert(critIds.has(rel.predId), `driving-relatie ${rel.seqId}: voorganger niet kritiek`);
-    assert(critIds.has(rel.succId), `driving-relatie ${rel.seqId}: opvolger niet kritiek`);
+    assert(critIds.has(rel.predecessorId), `driving-relatie ${rel.seqId}: voorganger niet kritiek`);
+    assert(critIds.has(rel.successorId), `driving-relatie ${rel.seqId}: opvolger niet kritiek`);
   }
   assertEq(data.pathsMode, 'merged', 'zonder floatPaths ⇒ merged');
   assert(!('criticalPaths' in data), 'criticalPaths ontbreekt in merged-modus');

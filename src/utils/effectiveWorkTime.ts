@@ -108,6 +108,17 @@ export function simpleBreakNetHours(
   return (end - start - (calendar.simpleBreakDurationMinutes ?? 0)) / 60;
 }
 
+const HALF_MINUTE_IN_HOURS = 0.5 / 60;
+
+export function sameHoursToTheMinute(a: number, b: number): boolean {
+  return Math.abs(a - b) < HALF_MINUTE_IN_HOURS;
+}
+
+export function deviatingDayMinusBreakHours(calendar: WorkCalendar): number | undefined {
+  const net = calendar.workTime ? undefined : simpleBreakNetHours(calendar);
+  return net === undefined || sameHoursToTheMinute(net, calendar.hoursPerDay) ? undefined : net;
+}
+
 type ScalarCalendar = Pick<WorkCalendar,
   'workStartHour' | 'workEndHour' | 'hoursPerDay' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'workTime'>;
 

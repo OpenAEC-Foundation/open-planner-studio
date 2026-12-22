@@ -6,7 +6,8 @@ import type { AppState } from '@/state/appStore';
 import { hasEditableSelection } from '@/state/editableSelection';
 import { hintsUnder } from './check';
 import type { BulkTaskItem } from '@/state/runtime/createMcpTransactions';
-import { validate, progress } from '@/state/mcpValidation';
+import { completionPercent, validate, progress, progressView } from '@/state/mcpValidation';
+import { withoutRepeated } from '@/utils/withoutRepeated';
 import { progressCanShiftOtherTasks, progressPlannedDates, taskPlacementChanged } from '@/state/progressPlannedDates';
 import {
   parseProgress,
@@ -36,8 +37,9 @@ import { ancestorIds } from '@/utils/wbs';
 import { hasConcreteWorkBlocks } from '@/services/subdayIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
-import type { SplitPiece } from '@/engine/scheduler/splitEdit';
-import { interruptionsOf, planTaskSplits } from './splitFields';
+import { interruptionsOf, planTaskSplits, SHORTEST_PIECE_MINUTES, type SplitPlan } from './splitFields';
+import { changedTaskFields } from './taskFieldsView';
+import { isRecord } from '@/utils/guards';
 import { hasMilestoneBlockingAssignments } from '@/engine/taskMilestoneTransition';
 
 const PHASE_TRANSITION_DOC = 'A task that gets its first subtask passes its assignments to the first eligible new leaf (`phaseTransitions`).';
@@ -107,17 +109,19 @@ function addTasksCore(ctx: CommandContext, items: ParsedAddItem[]): MutationOutc
   const bulk: BulkTaskItem[] = items.map((it) => {
     const top = it.patch.top;
     const tp = it.patch.time;
-    let time: Task['time'] | undefined;
-    if (tp) {
-      const unit = tp.durationUnit ?? 'days';
-      const nativeAmount = unit === 'hours'
-        ? (tp.durationMinutes ?? 0) / 60
-        : (tp.scheduleDuration ?? (top.isMilestone ? 0 : 5));
-      time = createDefaultTaskTime(anchor, nativeAmount, unit,
-        resolveCalendar(typeof top.calendarId === 'string' ? top.calendarId : undefined, st.calendars, st.calendar));
-      if (tp.scheduleDuration !== undefined) time.scheduleDuration = tp.scheduleDuration;
-      if (tp.durationMinutes !== undefined) time.durationMinutes = tp.durationMinutes;
-      if (tp.durationType !== undefined) time.durationType = tp.durationType;
+    let time: Partial<TaskTime> | undefined;
+    if (tp?.scheduleDuration !== undefined) {
+      const { scheduleDuration, durationMinutes, durationUnit = 'days', durationType = 'WORKTIME' } = tp;
+      const nativeAmount = durationUnit === 'hours' ? (durationMinutes ?? 0) / 60 : scheduleDuration;
+      time = {
+        ...createDefaultTaskTime(anchor, nativeAmount, durationUnit,
+          resolveCalendar(typeof top.calendarId === 'string' ? top.calendarId : undefined, st.calendars, st.calendar)),
+        scheduleDuration,
+        durationType,
+        ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+      };
+    } else if (tp?.durationType !== undefined) {
+      time = { durationType: tp.durationType };
     }
     return {
       ...top,
@@ -143,7 +147,7 @@ const addTasks: Command = {
   id: 'task.add',
   description:
     'Create tasks, a nested WBS in one call (items in any order); `parentId` = a task id or a `tempId` from ' +
-    'this call. Without `duration`: the project default (normally 5 working days). One invalid item fails ' +
+    'this call. Without `duration`: the project default (5 working days, or 5 hours when new tasks are in hours). One invalid item fails ' +
     `the whole call. ${PHASE_TRANSITION_DOC} Returns \`created\` (tempId → id).`,
   hints: hintsUnder('tasks', TASK_FIELD_HINTS),
   policy: 'edit',
@@ -205,12 +209,22 @@ function resolveFieldsPatch(
   state: AppState,
   id: string,
   fields: unknown,
-): { ok: true; patch: TaskFieldPatch } | { ok: false; reason: string } {
+  shown: AppState = state,
+): { ok: true; patch: TaskFieldPatch | null } | { ok: false; reason: string } {
   const forbidden = FORBIDDEN_PROGRESS_IN_FIELDS(fields);
   if (forbidden) return { ok: false, reason: forbidden };
   const task = state.tasks.find((t) => t.id === id);
-  const res = parseTaskFields(fields, fieldContext(state, task));
+  const given = task && isRecord(fields) && Object.keys(fields).length > 0;
+  const changed = given ? changedTaskFields(fields, shown.tasks.find((t) => t.id === id) ?? task, shown) : fields;
+  if (given && Object.keys(changed as object).length === 0) return { ok: true, patch: null };
+  const res = parseTaskFields(changed, fieldContext(state, task));
   return res.ok ? { ok: true, patch: res.patch } : { ok: false, reason: res.reason };
+}
+
+function resolveProgress(shown: AppState, id: string, raw: unknown): ReturnType<typeof parseProgress> {
+  const parsed = parseProgress(raw);
+  const task = shown.tasks.find((t) => t.id === id);
+  return parsed.ok && task ? { ok: true, value: withoutRepeated(parsed.value, progressView(task.time)) } : parsed;
 }
 
 function classifyUpdate(
@@ -276,13 +290,17 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
     let touched = false;
     let rejectedHere = false;
     let beforeDuration: TaskTime | undefined;
+    const sentProgress = u.progress === undefined ? null : resolveProgress(initial, id, u.progress);
+    const changesProgress = sentProgress?.ok === true && Object.keys(sentProgress.value).length > 0;
+    if (sentProgress?.ok) touched = true;
     if (u.fields !== undefined) {
-      const res = resolveFieldsPatch(ctx.app.store.getState(), id, u.fields);
+      const res = resolveFieldsPatch(beforeState, id, u.fields, initial);
       if (!res.ok) { rejections.push({ id, reason: res.reason }); rejectedHere = true; }
+      else if (res.patch === null) touched = true;
       else {
         const before = beforeState.tasks.find(task => task.id === id);
         const completionBefore = before?.time.completion ?? 0;
-        const outcome = ctx.transactions.draft.patchTaskFields(id, res.patch.top, res.patch.time, u.progress !== undefined);
+        const outcome = ctx.transactions.draft.patchTaskFields(id, res.patch.top, res.patch.time, changesProgress);
         if (outcome && 'refused' in outcome) {
           rejections.push({ id, reason: durationBelowDoneWorkReason(outcome.refused, completionBefore) });
           rejectedHere = true;
@@ -295,7 +313,7 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
             const hours = outcome.progress.remainingMinutes !== undefined;
             progressAdjusted.push({
               id,
-              completion: round2(outcome.progress.completion * 100),
+              completion: completionPercent(outcome.progress.completion),
               remaining: hours ? round2(outcome.progress.remainingMinutes! / 60) : round2(outcome.progress.remainingTime),
               durationUnit: hours ? 'hours' : 'days',
             });
@@ -304,15 +322,15 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
         }
       }
     }
-    if (u.progress !== undefined) {
-      const shape = parseProgress(u.progress);
+    if (sentProgress && !sentProgress.ok) {
+      rejections.push({ id, reason: sentProgress.reason });
+      rejectedHere = true;
+    } else if (sentProgress && changesProgress) {
       const before = ctx.app.store.getState().tasks.find(task => task.id === id);
-      let refusal = shape.ok ? undefined : shape.reason;
+      let refusal: string | undefined;
       ctx.app.store.setState((s) => {
-        if (shape.ok) {
-          const update = progress.applyProgressUpdate(s, id, shape.value, statusDate, plannedDates, beforeDuration);
-          if (!update.applied) refusal = update.reason;
-        }
+        const update = progress.applyProgressUpdate(s, id, sentProgress.value, statusDate, plannedDates, beforeDuration);
+        if (!update.applied) refusal = update.reason;
         if (refusal && beforeDuration && before && before.time.completion >= 1 && !before.time.actualFinish) {
           const task = s.tasks.find(task => task.id === id)!;
           finishDurationProgress(task, beforeDuration, statusDate, resolveCalendar(task.calendarId, s.calendars, s.calendar),
@@ -320,7 +338,6 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
         }
       });
       if (refusal) { rejections.push({ id, reason: refusal }); rejectedHere = true; }
-      else touched = true;
       refreshPlannedDates(before, true);
     }
     if (touched) applied.push(id);
@@ -548,7 +565,7 @@ const moveTask: Command = {
 function planSplitsFor(
   st: AppState,
   p: { taskId: string; interruptions: unknown[] },
-): { ok: true; pieces: SplitPiece[] | null } | { ok: false; code: 'NOT_FOUND' | 'VALIDATION'; reason: string } {
+): SplitPlan & { ok: true } | { ok: false; code: 'NOT_FOUND' | 'VALIDATION'; reason: string } {
   const task = st.tasks.find((t) => t.id === p.taskId);
   if (!task) return { ok: false, code: 'NOT_FOUND', reason: `task '${p.taskId}' does not exist` };
   const plan = planTaskSplits(task, p.interruptions, st);
@@ -558,7 +575,8 @@ function planSplitsFor(
 function setTaskSplitsCore(ctx: CommandContext, p: { taskId: string; interruptions: unknown[] }): MutationOutcome {
   const plan = planSplitsFor(ctx.app.store.getState(), p);
   if (!plan.ok) throw new CommandError(plan.code, plan.reason);
-  const refusal = ctx.transactions.draft.setTaskSplits(p.taskId, plan.pieces);
+  if (plan.unchanged) return { data: splitsReport(ctx.app.store.getState(), p.taskId) };
+  const refusal = ctx.transactions.draft.setTaskSplits(p.taskId, plan.pieces, SHORTEST_PIECE_MINUTES);
   if (refusal) throw new CommandError('VALIDATION', `task '${p.taskId}': interruption refused (${refusal})`);
   return { data: splitsReport(ctx.app.store.getState(), p.taskId) };
 }
@@ -580,7 +598,7 @@ const setTaskSplits: Command = {
   description:
     'Replace one task\'s work interruptions ([] clears) instead of splitting the task. Positions exclude ' +
     'pauses and count WORK from task start: `{afterWorkDays: 5, pauseDays: 3}`; hour tasks use ' +
-    '`afterWorkHours`/`pauseHours`. Whole units only; pauses extend duration. No milestones, summary tasks, ' +
+    '`afterWorkHours`/`pauseHours`. A fraction must be a whole minute (2.25 h); pauses extend duration. Interruptions passed as read stay as they are. No milestones, summary tasks, ' +
     'hammocks, ELAPSEDTIME or manually scheduled tasks.',
   policy: 'edit',
   params: {
