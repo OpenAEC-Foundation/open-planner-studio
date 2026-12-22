@@ -239,7 +239,7 @@ export function hoortBijTag(ctx, run, tag) {
 }
 
 function meldMislukteSnapSync(ctx, regels) {
-  const laatste = runs(ctx, 'snap-stable-sync.yml', { status: 'completed' })[0];
+  const laatste = runs(ctx, 'snap-stable-sync.yml', { event: 'schedule', status: 'completed' })[0];
   if (laatste?.conclusion !== 'failure') return;
   const tekst = `De laatste snap-stable-sync.yml is mislukt (${laatste.html_url}); de Snap Store loopt mogelijk achter.`;
   regels.push(tekst);
