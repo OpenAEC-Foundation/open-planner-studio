@@ -199,10 +199,15 @@ export function lever(ctx, { tag, sha }, regels) {
     return jobs.flatMap(j => j.steps ?? []).find(s => s.name === naam)?.conclusion ?? 'ontbreekt';
   };
   const snap = vervolg('snap.yml', 'snap.yml', 'snap-mislukt',
-    run => (run.conclusion === 'success' && stapVan(run, 'Publish to Snap Store') === 'success') || snapLoginVerlopen(ctx, run),
+    run => (run.conclusion === 'success' && ['success', 'skipped'].includes(stapVan(run, 'Publish to Snap Store'))) || snapLoginVerlopen(ctx, run),
     'snap-ontbreekt');
   if (snap.conclusion === 'success') {
-    regels.push(`Snap: [${snap.id}](${snap.html_url}) groen, Publish to Snap Store gelukt.`);
+    if (stapVan(snap, 'Publish to Snap Store') === 'success') {
+      regels.push(`Snap: [${snap.id}](${snap.html_url}) groen, Publish to Snap Store gelukt.`);
+    } else {
+      regels.push(`Snap: [${snap.id}](${snap.html_url}) groen; publiceren naar de Snap Store doet snap-stable-sync.yml, elke zes uur.`);
+      meldMislukteSnapSync(ctx, regels);
+    }
   } else {
     const tekst = `Snap ${tag}: de .snap is gebouwd, maar de Snap Store weigert de verlopen login (${snap.html_url}); de Snap Store kreeg ${tag} niet.`;
     regels.push(tekst);
@@ -231,6 +236,14 @@ export function hoortBijTag(ctx, run, tag) {
   const regel = `HEAD_BRANCH: ${tag}`;
   return jobs.filter(j => j.conclusion && j.conclusion !== 'skipped')
     .some(j => jobLog(ctx, j.id).split('\n').some(r => r.replace(/^\S+\s+/, '').trim() === regel));
+}
+
+function meldMislukteSnapSync(ctx, regels) {
+  const laatste = runs(ctx, 'snap-stable-sync.yml', { event: 'schedule', status: 'completed' })[0];
+  if (laatste?.conclusion !== 'failure') return;
+  const tekst = `De laatste snap-stable-sync.yml is mislukt (${laatste.html_url}); de Snap Store loopt mogelijk achter.`;
+  regels.push(tekst);
+  ctx.meld('snap-sync', tekst);
 }
 
 export const SNAP_LOGIN_VERLOPEN = 'credentials are no longer valid for the Snap Store';
