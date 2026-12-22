@@ -2993,20 +2993,52 @@ const outsideHome = (c: { dir: string }) => {
   ipc.faults.forbiddenMeta = true;
 };
 
-await check('1902, Ctrl+S op het eigen pad buiten de thuismap: alleen Opslaan als, niets geschreven, het herstelrecord meteen weg; de volgende start meldt niets', async () => {
-  const c = await opened();
-  try {
-    outsideHome(c);
-    clearNotices(c);
-    const from = ipc.calls.length;
-    await c.store.getState().saveFile();
-    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignReplaceSaveAsOnly'], 'de melding van alleen Opslaan als');
-    assert.deepEqual(disk(c), { 'model.ifc': hash(bytes) }, 'niets geschreven');
-    assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote && call.path?.startsWith(c.dir)), [], 'nul schrijfacties in de map');
-    assert.deepEqual(recordsOnDisk(), [], 'het herstelrecord is meteen weg');
-    assert.deepEqual(await nextRound(), [], 'de volgende start meldt geen achtergebleven bestanden');
-  } finally { await tidy(c); }
-});
+const archivesOnDisk = () => readdirSync(appData).filter(name => name.includes('.xerarchive.') && name.endsWith('.bin'));
+
+for (const [label, writes] of [
+  ['lukt', 'ok'], ['valt halverwege uit en de oude inhoud kan terug', 'once'],
+  ['valt uit en ook terugzetten lukt niet', 'always'], ['de kopie op de eigen computer lukt niet', 'no-copy'],
+] as const) {
+  await check(`Ctrl+S op het eigen pad buiten de thuismap: ${label}`, async () => {
+    const c = await opened();
+    const invoke = internal.invoke;
+    try {
+      outsideHome(c);
+      if (writes === 'no-copy') {
+        const helpers = ipc.faults.forbidden!;
+        ipc.faults.forbidden = path => helpers(path) || path.includes('.xerarchive.');
+      }
+      clearNotices(c);
+      const copiesAtWrite: string[][] = [];
+      internal.invoke = (command, ...args) => {
+        if (command === 'plugin:fs|write_file') {
+          const aim = decodeURIComponent((args[1] as { headers?: { path?: string } } | undefined)?.headers?.path ?? '');
+          if (aim === c.path) copiesAtWrite.push(archivesOnDisk().map(name => hash(readFileSync(join(appData, name)))));
+          ipc.faults.writeErrorAfter = aim === c.path && (writes === 'always' || (writes === 'once' && copiesAtWrite.length === 1)) ? 100 : null;
+        }
+        return invoke(command, ...args);
+      };
+      await c.store.getState().saveFile();
+      assert.deepEqual(errorKeys(c), {
+        ok: [], once: ['notifications.ifcForeignReplaceFailed'], always: ['notifications.ifcForeignPlaceUnknown'],
+        'no-copy': ['notifications.ifcForeignReplaceSaveAsOnly'],
+      }[writes]);
+      const copy = [hash(bytes)];
+      assert.deepEqual(copiesAtWrite, { ok: [copy], once: [copy, copy], always: [copy, copy], 'no-copy': [] }[writes], 'de kopie staat er vóór elke schrijfactie');
+      assert.deepEqual(files(c), ['model.ifc'], 'geen hulpbestand');
+      if (writes === 'always') assert.equal(readFileSync(c.path).length, 100);
+      else assert.equal(fileHash(c, 'model.ifc'), writes === 'ok' ? c.prepared.sha256 : hash(bytes));
+      assert.equal(c.store.getState().isDirty, writes !== 'ok');
+      assert.deepEqual(recordsOnDisk(), [], 'geen herstelrecord blijft achter');
+      internal.invoke = invoke; ipc.faults.writeErrorAfter = null;
+      if (writes === 'ok') assert.deepEqual(archivesOnDisk(), [], 'na het opslaan is de kopie opgeruimd');
+      const { notices, restored } = await recover(c);
+      assert.deepEqual(notices, [], 'de volgende start meldt niets');
+      assert.equal(restored.ifcSource?.sha256, writes === 'ok' ? c.prepared.sha256 : hash(bytes), 'herstel geeft het gebouwmodel terug');
+      assert.equal(restored.filePath, writes === 'always' ? null : c.path);
+    } finally { internal.invoke = invoke; await tidy(c); }
+  });
+}
 
 await check('1902: een record met hulpnamen buiten het bereik blijft stil staan (uitgesteld herstel); met toegang ruimt de start het op', async () => {
   const c = await opened();

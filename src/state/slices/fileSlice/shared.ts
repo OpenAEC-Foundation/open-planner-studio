@@ -218,7 +218,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         source: { bytes: current, sha256: await precomputeSha256(current) }, stopBeforeWrite,
         refuseBeforePlace: placement.refuseBeforePlace,
         planningChanged: replacement.planningChanged,
-        overwriteWithoutHelpers: true,
+        mayOverwriteWithoutHelpers: async () => true,
         commit: () => replacement.commit(path, { sha256: prepared.sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) }),
       });
       for (const notice of replacement.notices(result, path)) get().notify(notice);

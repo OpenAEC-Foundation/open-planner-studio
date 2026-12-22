@@ -13,7 +13,7 @@ import { fingerprintPlaced, plainTargetAt, siteStamp, type StampOut } from '@/se
 import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
   IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE,
-  IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
+  IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceCopySecured, sourceReferencesSecured, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
   downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, protectIfcxModels, refusedTargetIdentity, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
@@ -401,6 +401,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         source: { bytes: state.ifcSource!.bytes, sha256: state.ifcSource!.sha256 },
         stopBeforeWrite: () => documentTargetCheck(state, write, true, { securesSources: true })(ref),
+        mayOverwriteWithoutHelpers: () => sourceCopySecured({ documentId, sha256: state.ifcSource!.sha256 }),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
       });
