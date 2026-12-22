@@ -87,12 +87,15 @@ interface PhaseAssignmentOptions {
   answered?: boolean;
 }
 
+type NewTaskInput = Partial<Task> & {
+  name: string;
+  position?: { anchorId: string; where: 'above' | 'below' };
+};
+
 export interface TaskSlice {
   tasks: Task[];
-  addTask: (task: Partial<Task> & {
-    name: string;
-    position?: { anchorId: string; where: 'above' | 'below' };
-  }, opts?: PhaseAssignmentOptions) => string;
+  addTask: (task: NewTaskInput, opts?: PhaseAssignmentOptions) => string;
+  addTasks: (task: NewTaskInput, count: number, opts?: PhaseAssignmentOptions) => string[];
   updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string; startEdited?: boolean }) => void;
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
   setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
@@ -637,8 +640,13 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     run(choice);
   },
 
-  addTask: (partial, opts) => {
-    const id = generateId('task');
+  addTask: (partial, opts) => get().addTasks(partial, 1, opts)[0] ?? '',
+
+  addTasks: (partial, count, opts) => {
+    const ids = Array.from({ length: count }, () => generateId('task'));
+    const pending = new Map<string, PendingChild>(ids.map(id => [id, {
+      name: partial.name, isMilestone: !!partial.isMilestone, hasChildren: false,
+    }]));
     const outcome = emptyOutcome();
     const mode = opts?.phaseAssignments ?? 'ask';
     const asked: { question: PhaseAssignmentQuestion | null } = { question: null };
@@ -647,9 +655,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const st = get();
       const anchor = partial.position ? st.tasks.find(t => t.id === partial.position!.anchorId) : undefined;
       const parentId = anchor ? anchor.parentId : (partial.parentId || null);
-      return phaseAssignmentQuestion(st, firstChildGains(st.tasks, [{ childId: id, parentId }]), new Map([[id, {
-        name: partial.name, isMilestone: !!partial.isMilestone, hasChildren: false,
-      }]]));
+      return phaseAssignmentQuestion(st, firstChildGains(st.tasks, ids.map(childId => ({ childId, parentId }))), pending);
     };
     runtime.mutate(set, (s) => {
       const anchorTask = partial.position
@@ -658,10 +664,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const parentId = anchorTask ? anchorTask.parentId : (partial.parentId || null);
       const parentTask = parentId ? s.tasks.find(t => t.id === parentId) : undefined;
 
-      const pending = new Map<string, PendingChild>([[id, {
-        name: partial.name, isMilestone: !!partial.isMilestone, hasChildren: false,
-      }]]);
-      const gains = firstChildGains(s.tasks, [{ childId: id, parentId }]);
+      const gains = firstChildGains(s.tasks, ids.map(childId => ({ childId, parentId })));
       if (mode === 'ask') {
         asked.question = phaseAssignmentQuestion(s, gains, pending);
         if (asked.question) return false;
@@ -676,60 +679,63 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
 
       const now = newTaskStart(s) || localTodayIso();
       const effectiveNewTaskCalendar = resolveCalendar(partial.calendarId, s.calendars, s.calendar);
-      const initialTime = mergeTaskTime(createDefaultTaskTime(
-        now,
-        partial.isMilestone ? 0 : 5,
-        newTaskTimeUnit(s.project),
-        effectiveNewTaskCalendar,
-      ), partial.time);
-      deriveScheduleDurationFromMinutes(initialTime, effHoursPerDay(effectiveNewTaskCalendar));
+      const created = ids.map((id) => {
+        const initialTime = mergeTaskTime(createDefaultTaskTime(
+          now,
+          partial.isMilestone ? 0 : 5,
+          newTaskTimeUnit(s.project),
+          effectiveNewTaskCalendar,
+        ), partial.time);
+        deriveScheduleDurationFromMinutes(initialTime, effHoursPerDay(effectiveNewTaskCalendar));
 
-      const task = buildNewTask(partial, {
-        id, parentId, parentTask, constructionMode: s.ui.constructionMode, time: initialTime,
+        const task = buildNewTask(partial, {
+          id, parentId, parentTask, constructionMode: s.ui.constructionMode, time: initialTime,
+        });
+        const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
+        seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
+        Object.assign(task, normalizeTaskDates(task, s));
+        rememberProvisionalStart(s, task, partial.time?.scheduleStart);
+        return task;
       });
-      const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
-      seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
-      Object.assign(task, normalizeTaskDates(task, s));
-      rememberProvisionalStart(s, task, partial.time?.scheduleStart);
       if (partial.workRule !== undefined) setTaskTypesVisible(s, true);
 
       if (anchorTask) {
         const anchorIdx = s.tasks.findIndex(t => t.id === anchorTask.id);
         const insertAt = partial.position!.where === 'above' ? anchorIdx : anchorIdx + 1;
-        s.tasks.splice(insertAt, 0, task);
+        s.tasks.splice(insertAt, 0, ...created);
       } else {
-        s.tasks.push(task);
+        s.tasks.push(...created);
       }
 
-      if (task.parentId) {
-        const parent = s.tasks.find(t => t.id === task.parentId);
+      if (parentId) {
+        const parent = s.tasks.find(t => t.id === parentId);
         if (parent) {
           if (anchorTask) {
             const anchorChildIdx = parent.childIds.indexOf(anchorTask.id);
             const insertAt = anchorChildIdx >= 0
               ? (partial.position!.where === 'above' ? anchorChildIdx : anchorChildIdx + 1)
               : parent.childIds.length;
-            parent.childIds.splice(insertAt, 0, id);
+            parent.childIds.splice(insertAt, 0, ...ids);
           } else {
-            parent.childIds.push(id);
+            parent.childIds.push(...ids);
           }
         }
       }
 
-      if (s.project.wbsAutoNumber || !partial.wbsCode) assignInsertedWbsCodes(s, [id]);
+      if (s.project.wbsAutoNumber || !partial.wbsCode) assignInsertedWbsCodes(s, ids);
 
       settlePhaseTransitions(s, phasePlan.transitions, outcome, opts);
     }, { stale: true });
     if (asked.question) {
       askPhaseAssignments(asked.question, (choice) => {
-        get().addTask(partial, { phaseAssignments: choice, answered: true });
+        get().addTasks(partial, count, { phaseAssignments: choice, answered: true });
       }, recheck);
-      return '';
+      return [];
     }
     finishStructural(get, outcome);
-    if (refused) return '';
+    if (refused) return [];
     get().recomputeViewRows();
-    return id;
+    return ids;
   },
 
   updateTask: (id, updates, opts) => {

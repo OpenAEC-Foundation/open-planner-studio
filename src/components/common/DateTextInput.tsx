@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Icon } from '@/components/icons';
 import { DATE_PICKER_ICONS, DatePickerPanel } from './DatePicker';
-import { parsePersonalDate } from '@/utils/displayDate';
+import { parsePersonalDate, parsePersonalDateTime } from '@/utils/displayDate';
 import type { DateNotation } from '@/state/slices/types';
 
 export function parseFlexibleDate(raw: string): string | null {
@@ -126,10 +126,15 @@ const SEP_STYLE: React.CSSProperties = {
   opacity: 0.55, padding: '0 1px', userSelect: 'none', flexShrink: 0,
 };
 
+function isFullySelected(el: HTMLInputElement): boolean {
+  return el.selectionStart === 0 && el.selectionEnd === el.value.length;
+}
+
 interface DateTextInputProps {
   value: string;
   onCommit: (iso: string) => void | false;
   required?: boolean;
+  acceptsTime?: boolean;
   invalid?: boolean;
   onDraftValidChange?: (valid: boolean) => void;
   className?: string;
@@ -144,7 +149,7 @@ interface DateTextInputProps {
 
 export function DateTextInput({
   value, onCommit, className = '', style, ariaLabel, title, disabled, placeholder, id,
-  commitMode = 'blur', required = false, invalid = false, onDraftValidChange,
+  commitMode = 'blur', required = false, acceptsTime = false, invalid = false, onDraftValidChange,
 }: DateTextInputProps) {
   const { t } = useTranslation('common');
   const notation = useAppStore(s => s.ui.dateNotation);
@@ -256,7 +261,8 @@ export function DateTextInput({
     }
     if (e.key === '-' || e.key === '/' || e.key === '.') {
       e.preventDefault();
-      if (val.length > 0 && i < order.length - 1) focusSeg(i + 1, 'start');
+      const nothingTypedYet = isFullySelected(el);
+      if (!nothingTypedYet && i < order.length - 1) focusSeg(i + 1, 'all');
       return;
     }
     if (e.key === 'Backspace') {
@@ -273,15 +279,20 @@ export function DateTextInput({
     }
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    const text = e.clipboardData.getData('text');
-    const iso = parseFlexibleDate(text.trim());
-    if (!iso) return;
+  const handlePaste = (i: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text').trim();
+    const fitsSegment = /^\d*$/.test(text) && text.length <= order[i].maxLen;
+    if (fitsSegment) return;
     e.preventDefault();
-    const segs = isoToSegments(iso);
-    setSeg(segs);
+    const pasted = parsePersonalDateTime(text, notation);
+    const hasTime = pasted !== null && splitDateValue(pasted).time !== '';
+    if (pasted === null || (hasTime && !acceptsTime)) {
+      setShowError(true);
+      return;
+    }
+    setSeg(isoToSegments(pasted));
     setShowError(false);
-    const next = dateCommitValue(iso, value);
+    const next = hasTime ? pasted : dateCommitValue(pasted, value);
     if (next !== null && onCommit(next) === false) setSeg(isoToSegments(value));
   };
 
@@ -368,11 +379,14 @@ export function DateTextInput({
               onFocus={() => setActiveKind(def.kind)}
               onMouseUp={e => {
                 const el = e.currentTarget;
-                if (el.value.length > 0 && el.selectionStart === el.selectionEnd) el.select();
+                const draggedOverPart = el.selectionStart !== el.selectionEnd && !isFullySelected(el);
+                if (draggedOverPart) return;
+                e.preventDefault();
+                el.select();
               }}
               onChange={e => handleChange(i, e.target.value)}
               onKeyDown={e => handleKeyDown(i, e)}
-              onPaste={handlePaste}
+              onPaste={e => handlePaste(i, e)}
             />
           </Fragment>
         ))}

@@ -89,6 +89,7 @@ export function BaselinesProgressGroupContent() {
         <DateTextInput
           value={statusDate ?? ''}
           onCommit={v => setStatusDate(v || undefined)}
+          acceptsTime={showTime}
           ariaLabel={tMenu('ribbon.statusDate')}
           className="!text-body"
           style={{
