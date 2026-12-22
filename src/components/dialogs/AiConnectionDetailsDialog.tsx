@@ -111,7 +111,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
       .catch(err => { console.error('[Verbindingsgegevens] setup-prompt uit Help laden mislukt:', err); });
     return () => { cancelled = true; };
   }, [i18n.language]);
-  const { copiedKey: copied, copy, resetCopied } = useCopyFeedback(1500);
+  const { copiedKey: copied, failedKey, copy, resetCopied } = useCopyFeedback(1500);
 
   const local = localSetup(client, t('ai.mcpProfile'), paths);
   const pathInput = (key: keyof typeof paths, label: string, placeholder: string) => (
@@ -140,7 +140,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
   const promptReal = promptFor(token);
   const promptShown = showToken ? promptReal : promptFor(MASK);
 
-  const copyButton = (text: string, key: string) => (
+  const copyButton = (text: string, key: string) => (<>
     <button
       type="button"
       onClick={() => { void copy(text, key); }}
@@ -150,7 +150,8 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
     >
       {copied === key ? <Icon id="status.success" size={14} /> : <Icon id="edit.copy" size={14} />}
     </button>
-  );
+    {failedKey === key && <span role="alert" className="basis-full !text-body text-text-primary">{t('notifications.copyFailed')}</span>}
+  </>);
 
   const toggleButton = (
     <button
@@ -216,7 +217,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
                 {pathInput('node', t('ai.mcpNode'), '<NODE>')}
                 {pathInput('bundle', t('ai.mcpBundle'), '<MCP_DIR>')}
                 {pathInput('root', t('ai.mcpRoot'), '<WORK_DIR>')}
-                <div className="flex items-start gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <pre dir="ltr" className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
                     {local.config}
                   </pre>
@@ -229,7 +230,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
               {section(
                 t('ai.endpoint'),
                 t('ai.endpointHint'),
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {codeLine(endpoint)}
                   {copyButton(endpoint, 'endpoint')}
                 </div>,
@@ -238,7 +239,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
               {section(
                 t('ai.auth'),
                 t('ai.authHint'),
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {codeLine(authShown)}
                   {toggleButton}
                   {copyButton(authReal, 'auth')}
@@ -248,7 +249,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
               {section(
                 t('ai.configSnippet'),
                 t('ai.configSnippetHint'),
-                <div className="flex items-start gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <pre className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
                     {snippetShown}
                   </pre>
@@ -259,7 +260,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
               {section(
                 t('ai.connectPrompt'),
                 t('ai.connectPromptHint'),
-                <div className="flex items-start gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <p className="flex-1 min-w-0 px-2 py-1 !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] select-all">
                     {promptShown}
                   </p>

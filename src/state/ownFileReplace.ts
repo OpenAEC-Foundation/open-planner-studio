@@ -188,7 +188,7 @@ export function exportReplaceNotices(result: OwnPathReplaceResult, path: string)
 
 export const exportReplaceFailedNotice = (detail: string | undefined): NotifyInput => ({
   severity: 'error', messageKey: 'notifications.exportReplaceFailed', detail,
-  dedupeKey: 'export-replace-failed', replaceOnDedupe: true,
+  dedupeKey: 'export-replace-failed',
 });
 
 const otherVersionNotice = (file: string, copy: string): NotifyInput => ({

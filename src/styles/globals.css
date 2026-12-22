@@ -2487,7 +2487,13 @@ body {
   background: var(--error);
 }
 
+@keyframes toast-count-in {
+  from { transform: scale(2); }
+}
+
 .ops-toast-count {
+  display: inline-block;
+  animation: toast-count-in 0.3s ease-out;
   font-size: var(--text-body);
   opacity: 0.8;
   margin-inline-start: var(--sp-2);
