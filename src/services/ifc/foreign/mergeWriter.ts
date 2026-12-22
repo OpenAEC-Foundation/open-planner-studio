@@ -2293,7 +2293,9 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   // Alleen de objectidentiteit en haar verwijzingen; geen getal wordt genormaliseerd.
   const view = (value: WriteIFCInput) => {
     const normalized = planningIdentityInput(value, 'number-check');
-    return { ...normalized, resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
+    return { ...normalized,
+      sequences: normalized.sequences.map(sequence => sequence.lagDays === 0 ? { ...sequence, lagMinutes: sequence.lagMinutes ?? 0 } : sequence),
+      resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
   };
   [input, opened, wanted, shown] = [input, opened, wanted, shown].map(view);
   const field = (value: unknown, key: string): unknown => value !== null && typeof value === 'object'
