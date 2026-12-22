@@ -244,12 +244,8 @@ export class CalendarEngine {
       return date ? { date, capped: false } : { date: new Date(startDate.getTime()), capped: true };
     }
 
-    let current = new Date(startDate.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, 1);
-      if (++scan > CalendarEngine.MAX_SCAN) return { date: current, capped: true };
-    }
+    let current = this.workDayFrom(startDate, 1);
+    if (!current) return { date: new Date(startDate.getTime()), capped: true };
 
     let remaining = workDays - 1;
     const fastOffset = this.offsetOfNthWorkday(current, remaining, 1);
@@ -331,60 +327,34 @@ export class CalendarEngine {
     return this.countSortedIdxInRange(this.workingExceptionOnNonWorkWeekdayIdxSorted, startIdx, lastIdx);
   }
 
-  nextWorkDay(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(date, 1, 1) ?? new Date(date.getTime());
-    let current = new Date(date.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, 1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
+  private workDayFrom(date: Date, step: 1 | -1): Date | null {
+    if (this.bounded.length > 0) return this.boundedWorkday(date, 1, step);
+    let current = date;
+    for (let scan = 0; scan <= CalendarEngine.MAX_SCAN; scan++) {
+      if (this.isWorkDay(current)) return new Date(current.getTime());
+      current = addCalendarDays(current, step);
     }
-    return current;
+    return null;
+  }
+
+  nextWorkDay(date: Date): Date {
+    return this.workDayFrom(date, 1) ?? new Date(date.getTime());
   }
 
   nextWorkDayAfter(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(addCalendarDays(date, 1), 1, 1) ?? new Date(date.getTime());
-    let current = addCalendarDays(date, 1);
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, 1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
-    return current;
-  }
-
-  prevWorkDay(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(date, 1, -1) ?? new Date(date.getTime());
-    let current = new Date(date.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, -1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
-    return current;
+    return this.workDayFrom(addCalendarDays(date, 1), 1) ?? new Date(date.getTime());
   }
 
   prevWorkDayBefore(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(addCalendarDays(date, -1), 1, -1) ?? new Date(date.getTime());
-    let current = addCalendarDays(date, -1);
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, -1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
-    return current;
+    return this.workDayFrom(addCalendarDays(date, -1), -1) ?? new Date(date.getTime());
   }
 
   subtractWorkDays(endDate: Date, workDays: number): Date {
     if (workDays <= 0) return new Date(endDate.getTime());
     if (this.bounded.length > 0) return this.boundedWorkday(endDate, Math.ceil(workDays), -1) ?? new Date(endDate.getTime());
 
-    let current = new Date(endDate.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, -1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
+    let current = this.workDayFrom(endDate, -1);
+    if (!current) return new Date(endDate.getTime());
 
     let remaining = workDays - 1;
     const fastOffset = this.offsetOfNthWorkday(current, remaining, -1);
@@ -402,7 +372,8 @@ export class CalendarEngine {
 
   addWorkingDaysSigned(date: Date, n: number): Date {
     if (this.bounded.length > 0) return this.addWorkingDaysSignedChecked(date, n).date;
-    let current = this.nextWorkDay(new Date(date.getTime()));
+    let current = this.workDayFrom(date, 1);
+    if (!current) return new Date(date.getTime());
     if (n === 0) return current;
     const step = n > 0 ? 1 : -1;
     let remaining = Math.abs(n);

@@ -95,12 +95,19 @@ const AMOUNTS = () => {
 let n = 0;
 {
   const empty = new CalendarEngine({ ...randomCalendar(), workDays: [], workingExceptions: undefined } as WorkCalendar);
-  for (const amount of [3, -3, 0.5]) {
-    const d = parseDate('2026-03-02');
-    checks += 3;
-    if (JSON.stringify(empty.addWorkDaysChecked(d, amount)) !== JSON.stringify(oldAddWorkDaysChecked(empty, d, amount))) diffs.push(`leeg addWorkDaysChecked ${amount}`);
-    if (empty.subtractWorkDays(d, amount).getTime() !== oldSubtractWorkDays(empty, d, amount).getTime()) diffs.push(`leeg subtractWorkDays ${amount}`);
-    if (empty.addWorkingDaysSigned(d, amount).getTime() !== oldAddWorkingDaysSigned(empty, d, amount).getTime()) diffs.push(`leeg addWorkingDaysSigned ${amount}`);
+  const d = parseDate('2026-03-02');
+  const moved = {
+    nextWorkDay: empty.nextWorkDay(d), nextWorkDayAfter: empty.nextWorkDayAfter(d),
+    prevWorkDayBefore: empty.prevWorkDayBefore(d),
+    ...Object.fromEntries([3, -3, 0.5].flatMap(amount => [
+      [`addWorkDays ${amount}`, empty.addWorkDays(d, amount)],
+      [`subtractWorkDays ${amount}`, empty.subtractWorkDays(d, amount)],
+      [`addWorkingDaysSigned ${amount}`, empty.addWorkingDaysSigned(d, amount)],
+    ])),
+  };
+  for (const [name, date] of Object.entries(moved)) {
+    checks++;
+    if (date.getTime() !== d.getTime()) diffs.push(`calendar without working days, ${name}: ${formatDate(date)}`);
   }
 }
 for (let c = 0; c < 200; c++) {

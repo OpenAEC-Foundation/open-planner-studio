@@ -138,10 +138,10 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     let freeFloatSource: CpmFreeFloatSource = 'derivedFromSuccessor';
     const succs = successors.get(taskId) || [];
     const inWorkdays = countsInWorkdays(taskObj);
-    const ownCalendarSpan = (a: Date, b: Date): { days: number; minutes: number } => {
-      const minutes = cal.workMinutesBetween(a, b);
-      return { minutes, days: inWorkdays ? cal.measuredWorkdaysBetween(a, b) : minutes / (cal.hoursPerDay * 60) };
-    };
+    const ownCalendarSpan = (a: Date, b: Date): { days: number; minutes: number } => ({
+      minutes: signedFloatMinutes(a, b, cal),
+      days: cal.hasWorkingTime && inWorkdays ? cal.measuredWorkdaysBetween(a, b) : signedFloat(a, b, cal),
+    });
     if (succs.length === 0) {
       freeFloat = signedFloat(early.ef, late.lf, cal, taskObj);
       freeFloatMinutes = signedFloatMinutes(early.ef, late.lf, cal, taskObj);

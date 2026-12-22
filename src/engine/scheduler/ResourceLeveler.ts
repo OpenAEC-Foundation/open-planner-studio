@@ -630,7 +630,6 @@ export function levelResources(
     poolBlockedOnly = ledger !== undefined;
 
     const axis = candidateAxis(task, pf);
-    const bounded = engineForTask(task).hasBoundedWorkingTimes();
     let k = 0;
     let cand = axis.at(0);
 
@@ -647,7 +646,7 @@ export function levelResources(
       if (!calendarFeasibleSeen && calendarOk(byRes, occ)) calendarFeasibleSeen = true;
       if (occ.length > 0 && fits(byRes, occ)) return { start: cand, skipped: k, unresolved: [] };
       const next = axis.at(k + 1);
-      if ((bounded && next <= cand) || (limit && next > limit)) break;
+      if (next <= cand || (limit && next > limit)) break;
       if (guard >= scanLimit && !(horizonDate && next <= horizonDate)) { horizonExhausted = true; break; }
       cand = next;
       k++;
