@@ -1570,10 +1570,13 @@ function extractProject(
   };
 }
 
-function stepTextList(token: string | undefined): string[] {
+function stepTextEntries(token: string | undefined): string[] {
   const raw = (token ?? '').trim();
-  if (!raw.startsWith('(') || !raw.endsWith(')')) return [];
-  return splitArgs(raw.slice(1, -1)).map(ifcSlotText).filter(Boolean);
+  return raw.startsWith('(') && raw.endsWith(')') ? splitArgs(raw.slice(1, -1)).map(ifcSlotText) : [];
+}
+
+function stepTextList(token: string | undefined): string[] {
+  return stepTextEntries(token).filter(Boolean);
 }
 
 function organizationContact(org: StepEntity, entityMap: Map<string, StepEntity>): ProjectContact | undefined {
@@ -1586,8 +1589,8 @@ function organizationContact(org: StepEntity, entityMap: Map<string, StepEntity>
     town: postal ? ifcSlotText(postal.args[6]) || undefined : undefined,
     postalCode: postal ? ifcSlotText(postal.args[8]) || undefined : undefined,
     country: postal ? ifcSlotText(postal.args[9]) || undefined : undefined,
-    phone: telecom ? stepTextList(telecom.args[3])[0] : undefined,
-    email: telecom ? stepTextList(telecom.args[6])[0] : undefined,
+    phone: telecom ? stepTextEntries(telecom.args[3])[0] : undefined,
+    email: telecom ? stepTextEntries(telecom.args[6])[0] : undefined,
     website: telecom ? ifcSlotText(telecom.args[7]) || undefined : undefined,
   };
   return normalizeContact(contact);

@@ -28,7 +28,7 @@ import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
 import { normalizeContact } from '@/utils/houseStyle';
-import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, type AddressType } from './organizationAddresses';
+import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, hiddenListEntries, holdsMoreThanTheEditor, type AddressType } from './organizationAddresses';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -2834,8 +2834,12 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   }
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
   if ((ADDRESS_TYPES as readonly string[]).includes(type)) {
-    const slotField = ADDRESS_SLOT_FIELDS[type as AddressType][arg];
-    return field('contact') && (d.whole || (slotField !== undefined && field(`contact.${slotField}`))) ? 'contactgegevens' : undefined;
+    const address = type as AddressType;
+    if (!field('contact')) return undefined;
+    if (d.whole) return holdsMoreThanTheEditor(index, s, address) ? undefined : 'contactgegevens';
+    const slotField = ADDRESS_SLOT_FIELDS[address][arg];
+    return slotField !== undefined && field(`contact.${slotField}`)
+      && hiddenListEntries(address, arg, d.source).join() === hiddenListEntries(address, arg, d.out).join() ? 'contactgegevens' : undefined;
   }
   if (d.whole) return undefined;
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
