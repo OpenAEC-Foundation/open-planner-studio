@@ -355,7 +355,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
   for (const { es } of earlyDates.values()) {
     if (!projStart || es < projStart) projStart = es;
   }
-  const projectDuration = projectDurationOf(projectEngine, projStart, projectEnd, tasks.values());
+  const containsWork = [...tasks.values()].some(t => !t.isMilestone && t.time.scheduleDuration > 0);
+  const projectDuration = projectDurationOf(projectEngine, projStart, projectEnd, containsWork);
 
   let criticalPaths: string[][] = [criticalPath];
   const floatPathByTask: Record<string, number> = {};
