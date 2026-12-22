@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-22T18:01:16.959Z",
-  "downloads": 7850,
+  "generatedAt": "2026-12-22T20:00:36.487Z",
+  "downloads": 7862,
   "releases": [
     {
       "tag": "v2026.52.0",
@@ -11,12 +11,12 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 123,
-          "update": 104,
+          "install": 132,
+          "update": 108,
           "both": 0,
           "byKind": {
-            "exe": 123,
-            "nsis.zip": 104
+            "exe": 132,
+            "nsis.zip": 108
           }
         },
         "macos": {
@@ -29,18 +29,18 @@
           }
         },
         "linux": {
-          "install": 3,
+          "install": 4,
           "update": 0,
-          "both": 75,
+          "both": 77,
           "byKind": {
-            "snap": 3,
+            "snap": 4,
             "rpm": 7,
-            "AppImage": 38,
-            "deb": 30
+            "AppImage": 39,
+            "deb": 31
           }
         }
       },
-      "polls": 924
+      "polls": 966
     },
     {
       "tag": "v2026.50.1",
@@ -1113,12 +1113,12 @@
   ],
   "totals": {
     "windows": {
-      "install": 4362,
-      "update": 2561,
+      "install": 4371,
+      "update": 2565,
       "both": 0,
       "byKind": {
-        "exe": 4362,
-        "nsis.zip": 2561
+        "exe": 4371,
+        "nsis.zip": 2565
       }
     },
     "macos": {
@@ -1131,18 +1131,18 @@
       }
     },
     "linux": {
-      "install": 179,
+      "install": 180,
       "update": 0,
-      "both": 2462,
+      "both": 2464,
       "byKind": {
-        "snap": 179,
+        "snap": 180,
         "rpm": 332,
-        "AppImage": 1281,
-        "deb": 849
+        "AppImage": 1282,
+        "deb": 850
       }
     }
   },
-  "polls": 28801,
+  "polls": 28843,
   "unknown": [
     "v2026.52.0: open-planner-studio-2026.52.0.mcpb",
     "v2026.52.0: open-planner-studio-mcp-2026.52.0.zip",
