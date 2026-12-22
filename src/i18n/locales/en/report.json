@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} column: {{list}}",
       "summaryList_other": "{{count}} columns: {{list}}",
       "wideWarning": "The table takes {{share}}% of the width; the timeline gets narrow.",
+      "wideNotRepeated": "The table is {{share}}% of the sheet width: too wide to repeat on every sheet. The table is only on the first sheets, followed by the timeline alone.",
+      "wideShrunk": "The table is {{share}}% of the sheet width. The report is printed smaller so that the timeline fits next to it.",
       "narrowerName": "Narrower name column",
       "truncateInstead": "Truncate names",
       "missing_one": "{{count}} column does not exist in this project. The report leaves it out.",

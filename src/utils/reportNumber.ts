@@ -69,3 +69,7 @@ export function localizeDecimalPoint(text: string, locale?: string): string {
   const sep = decimalSeparatorOf(locale);
   return sep === '.' ? text : text.replace(/(\d)\.(\d)/g, `$1${sep}$2`);
 }
+
+export function fixedAmountText(amount: number | undefined, label: string, locale: string | undefined): string {
+  return amount === undefined ? '—' : `${label} ${formatReportNumber(amount, locale)}`;
+}

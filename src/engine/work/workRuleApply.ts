@@ -15,7 +15,7 @@ import { formatInstant, parseInstant } from '@/utils/dateUtils';
 import { durationHoursPerDay, effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import {
   applyDurationChangeRules, contourKeepsWork, effectiveEffortDriven,
-  hourInputFinishBasis, reconcileHourInputFinish, rescaleTaskContours,
+  hourInputFinishBasis, invalidateForCalendarChange, reconcileHourInputFinish, rescaleTaskContours,
   type HourInputFinishBasis,
 } from '@/utils/taskDefaults';
 import {
@@ -622,6 +622,18 @@ export function settleCalendarChange(
   }
   reconcileContourWork(task, assignments, assignments.filter((a) => a.taskId === task.id).map((a) => a.id), ctx);
   return { durationChanged, timephasedLost };
+}
+
+export function changeTaskCalendar(
+  task: Task,
+  calendarId: string | undefined,
+  assignments: ResourceAssignment[],
+  deps: WorkRuleDeps,
+): boolean {
+  const before = captureCalendarChange(task, assignments, deps);
+  task.calendarId = calendarId;
+  const { timephasedLost } = settleCalendarChange(task, assignments, before, deps);
+  return invalidateForCalendarChange(task) || timephasedLost;
 }
 
 export type DurationEditProgress =

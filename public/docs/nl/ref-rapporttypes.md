@@ -41,7 +41,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 - **Elke resource op een nieuwe pagina** — Standaard: uit. Effect: elke resource begint op een nieuwe pagina, zodat je een blad per ploeg of medewerker kunt uitdelen.
 - **Taken zonder resource meenemen** — Standaard: uit. Effect: de taken zonder resource komen als laatste band, om te zien wat nog niemand heeft.
 - **Groeperen op resourcetype** — Standaard: uit. Effect: eerst een band per resourcetype (arbeid, ploeg, onderaannemer, materieel, materiaal), daarbinnen per resource.
-- **Kolommen Inzet en Curve tonen** — Standaard: aan. Effect: de kolommen *Inzet* en *Curve* achter de taaknaam. Is er te weinig ruimte voor de tijdlijn, dan laat het rapport de kolommen weg en meldt *De kolommen Inzet en Curve zijn weggelaten: …*.
+- **Kolommen Inzet en Curve tonen** — Standaard: aan. Effect: de kolommen *Inzet* en *Curve* achter de taaknaam. Is er te weinig ruimte voor de tijdlijn, dan laat het rapport de kolommen weg en meldt *De kolommen Inzet en Curve zijn weggelaten: …*. Bij een kostenresource staat in *Inzet* het vaste bedrag, met *Bedrag* ervoor.
 
 ### Kolommen
 
@@ -79,7 +79,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Lettergrootte** — grootte van tekst en tabel. Keuze uit 90%, 100%, 110% en 125%. Standaard: 100%. Effect: bij een grotere letter groeien tekst, rijen en tabel en levert de tijdlijn breedte in.
 
-**Passen** — *Op de breedte* of *Vaste schaal*. Standaard: *Op de breedte*. Effect: *Op de breedte* past de hele tijdlijn op de bladbreedte; met *Tijdlijn over* (1 tot en met 8 pagina's) spreid je hem over meer bladen naast elkaar. *Vaste schaal* geeft elke dag een vaste *Breedte per dag*.
+**Passen** — *Op de breedte* of *Vaste schaal*. Standaard: *Op de breedte*. Effect: *Op de breedte* past de hele tijdlijn op de bladbreedte; met *Tijdlijn over* (1 tot en met 8 pagina's) spreid je hem over meer bladen naast elkaar. *Vaste schaal* geeft elke dag een vaste *Breedte per dag*. Op *Vaste schaal* herhaalt elk blad de tabel. Is de tabel zo breed dat er ernaast te weinig ruimte voor de tijdlijn overblijft, dan staat hij alleen op de eerste bladen en gaan de bladen daarna verder met alleen de tijdlijn. Bij *Op de breedte* drukt de app zo'n rapport kleiner af. De stappen *Kolommen* en *Pagina* melden dat.
 
 ### Kop en voet
 
@@ -209,7 +209,7 @@ Per resource de activiteiten waaraan hij hangt: wat doet deze ploeg of kraan? Op
 
 **Voltooide taken meenemen** — Standaard: uit. Effect: aan neemt ook de toewijzingen van voltooide activiteiten mee.
 
-De rijen staan per resource, en binnen een resource op start. Het blok *Overzicht* telt *Resources*, *Toewijzingen* en *Taken zonder resource*. De kolommen zijn *Resource*, *Type*, *WBS*, *Naam*, *Start*, *Einde*, *Rest*, *Inzet*, *Volt.*, *Kritiek* en *Status*. *Resource* en *Type* staan alleen op de eerste rij van een resource. De status per rij is dezelfde als bij het Voortgangsrapport: *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
+De rijen staan per resource, en binnen een resource op start. Het blok *Overzicht* telt *Resources*, *Toewijzingen* en *Taken zonder resource*. De kolommen zijn *Resource*, *Type*, *WBS*, *Naam*, *Start*, *Einde*, *Rest*, *Inzet*, *Volt.*, *Kritiek* en *Status*. *Resource* en *Type* staan alleen op de eerste rij van een resource. Bij een kostenresource staat in *Inzet* het vaste bedrag, met *Bedrag* ervoor. De status per rij is dezelfde als bij het Voortgangsrapport: *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
 
 ## WBS-samenvatting
 

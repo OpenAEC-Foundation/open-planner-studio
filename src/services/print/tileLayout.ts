@@ -22,6 +22,17 @@ export function printableWidthLogicalPx(
   return printableWidthPt(paperSize, orientation, marginPt) / LOGICAL_PX_TO_PT;
 }
 
+const MIN_TIMELINE_WIDTH_FRACTION = 0.2;
+const MIN_TIMELINE_WIDTH_FLOOR_PX = 160;
+
+export function minTimelineWidthPx(sheetWidthPx: number): number {
+  return Math.max(MIN_TIMELINE_WIDTH_FLOOR_PX, sheetWidthPx * MIN_TIMELINE_WIDTH_FRACTION);
+}
+
+export function timelineFitsBesideTable(sheetWidthPx: number, tableWidthPx: number): boolean {
+  return sheetWidthPx - tableWidthPx >= minTimelineWidthPx(sheetWidthPx);
+}
+
 export const PAGE_NUMBER_PT = 14;
 
 export function pageImprint(layout: TileLayout) {
@@ -220,17 +231,19 @@ function sheetColumns(input: SheetColumnInput): SheetColumns {
     scale = LOGICAL_PX_TO_PT;
   }
 
-  const repeatsFrozen = input.mode === 'actual' || timelineCols > 1;
+  const col0Bodypx = printW / scale;
+  const repeatsFrozen = input.mode === 'actual'
+    ? timelineFitsBesideTable(col0Bodypx, frozenRequestedPx)
+    : timelineCols > 1;
   const frozenPx = repeatsFrozen ? frozenRequestedPx : 0;
   const frozenPtW = frozenPx * scale;
 
-  const col0Bodypx = printW / scale;
   const laterColBodypx = (printW - frozenPtW) / scale;
 
   let cols: number;
   if (input.mode === 'fit-width') {
     cols = timelineCols;
-  } else if (cw > col0Bodypx && laterColBodypx > 0) {
+  } else if (cw > col0Bodypx) {
     cols = 1 + Math.ceil((cw - col0Bodypx) / laterColBodypx);
   } else {
     cols = 1;

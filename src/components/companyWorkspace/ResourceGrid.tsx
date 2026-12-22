@@ -2,7 +2,9 @@ import {
   Children,
   Fragment,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type MouseEvent,
@@ -13,6 +15,7 @@ import type { Resource } from '@/types/resource';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 import { appStoreContext, useAppStore } from '@/state/appStore';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
+import { placeMenuInViewport } from '@/components/canvas/ContextMenu';
 import { Columns, drag, useLayout } from './GridControls';
 import { Picker, useLabel } from './controls';
 import { typeKeys } from './ResourceTools';
@@ -127,6 +130,11 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const [bulk, edit] = useState('');
   const [value, setValue] = useState('');
   const [menu, open] = useState<{ x: number; y: number; id: string; actions: Actions }>();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 });
+  useLayoutEffect(() => {
+    if (menu && menuRef.current) setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
+  }, [menu]);
   type Actions = {
     remove: () => void;
     steps: () => void;
@@ -322,8 +330,8 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         e.preventDefault();
         if (!selected.includes(r.id)) select([r.id]);
         open({
-          x: Math.max(0, Math.min(e.clientX, window.innerWidth - 235)),
-          y: Math.max(0, Math.min(e.clientY, window.innerHeight - 430)),
+          x: e.clientX,
+          y: e.clientY,
           id: r.id,
           actions,
         });
@@ -421,8 +429,9 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
             }}
           >
             <div
+              ref={menuRef}
               className="rp-company-menu rg-menu"
-              style={{ left: menu.x, top: menu.y }}
+              style={menuPosition}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={() => open(undefined)}
             >
