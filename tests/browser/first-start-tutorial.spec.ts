@@ -4,10 +4,6 @@ import { completeTour, freshStart, startTourFromWelcome,  tutorialOffer } from '
 
 const CATALOG = 'https://raw.githubusercontent.com/**';
 
-async function catalogUnavailable(page: Page): Promise<void> {
-  await page.route(CATALOG, route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }));
-}
-
 const offer = tutorialOffer;
 const answered = (page: Page) => page.evaluate(() => localStorage.getItem('ops-tutorialOfferAnswered'));
 
