@@ -383,9 +383,10 @@ test('release: een verlopen Snap Store-login is een melding en geen stop; elke a
   assert.throws(() => release(anders(log, [{ name: 'Build snap', conclusion: 'failure' }, { name: 'Publish to Snap Store', conclusion: 'failure' }])), e => e.code === 'snap-mislukt', 'ook de bouw faalde');
 });
 
-test('release: Snap groen maar de Store-stap overgeslagen is geen uitlevering', () => {
-  const { ctx } = nep({ git: GIT_BASIS, gh: [...GH_BASIS, ...uitgeleverd({ snapStap: 'skipped' }), [/issues\/969\/comments/, []]], run: RUN_BASIS, http: HTTP, droog: true });
-  assert.throws(() => release(ctx), e => e instanceof ReleaseStop && e.code === 'snap-mislukt');
+test('release: Snap groen met de Store-stap overgeslagen gaat door; een ontbrekende Store-stap stopt', () => {
+  const met = opties => nep({ git: [...GIT_BASIS, ['rev-list --count', '0']], gh: [...GH_BASIS, ...uitgeleverd(opties), [/issues\/969\/comments/, []]], run: RUN_BASIS, http: HTTP, droog: true }).ctx;
+  assert.equal(release(met({ snapStap: 'skipped' })), 'niets veranderd sinds v2026.47.0');
+  assert.throws(() => release(met({ snapStappen: [] })), e => e instanceof ReleaseStop && e.code === 'snap-mislukt');
 });
 
 test('release (droog): ontbrekende release zonder run stopt vóór de dispatch', () => {

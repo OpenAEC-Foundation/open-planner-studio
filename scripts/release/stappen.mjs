@@ -199,10 +199,13 @@ export function lever(ctx, { tag, sha }, regels) {
     return jobs.flatMap(j => j.steps ?? []).find(s => s.name === naam)?.conclusion ?? 'ontbreekt';
   };
   const snap = vervolg('snap.yml', 'snap.yml', 'snap-mislukt',
-    run => (run.conclusion === 'success' && stapVan(run, 'Publish to Snap Store') === 'success') || snapLoginVerlopen(ctx, run),
+    run => (run.conclusion === 'success' && ['success', 'skipped'].includes(stapVan(run, 'Publish to Snap Store'))) || snapLoginVerlopen(ctx, run),
     'snap-ontbreekt');
   if (snap.conclusion === 'success') {
-    regels.push(`Snap: [${snap.id}](${snap.html_url}) groen, Publish to Snap Store gelukt.`);
+    const store = stapVan(snap, 'Publish to Snap Store') === 'success'
+      ? 'Publish to Snap Store gelukt'
+      : 'snap-stable-sync.yml zet hem binnen zes uur in de Snap Store';
+    regels.push(`Snap: [${snap.id}](${snap.html_url}) groen, ${store}.`);
   } else {
     const tekst = `Snap ${tag}: de .snap is gebouwd, maar de Snap Store weigert de verlopen login (${snap.html_url}); de Snap Store kreeg ${tag} niet.`;
     regels.push(tekst);

@@ -36,9 +36,10 @@ dat wordt per run door GitHub zelf uitgegeven.
 | `APPLE_API_KEY` | idem | Key-ID van die API-key | idem |
 | `APPLE_API_KEY_CONTENT` | `release.yml` (stap *Write App Store Connect API key*), `macos-sign-check.yml` | Inhoud van de `.p8`-privésleutel; de workflow schrijft hem naar `$RUNNER_TEMP/apple-api-key.p8` | idem |
 | `SNAPCRAFT_STORE_CREDENTIALS` | `snap.yml` (publish-stap) | Publiceren naar het `stable`-kanaal van de Snap Store | Herstelbaar: opnieuw exporteren. Verlopen credentials laten de publish-stap falen terwijl de rest van de release slaagt |
+| `SNAP_STABLE_CREDENTIALS` | `snap-stable-sync.yml` (publish-stap) | Elke zes uur de nieuwste release naar het `stable`-kanaal van de Snap Store brengen; zolang dit secret bestaat, publiceert `snap.yml` niet zelf | Herstelbaar: opnieuw exporteren met `snapcraft export-login`. Bij verlopen credentials faalt `snap-stable-sync.yml` |
 | `DEPLOY_SSH_KEY` | `live.yml` (deploy-job) | `rsync` van `dist/` naar `open-planner-studio.open-aec.com` | Herstelbaar: nieuw sleutelpaar, publieke helft op de server |
 
-Van deze zeventien is er precies één die je niet opnieuw kunt maken: de minisign-sleutel (twee secrets: sleutel en wachtwoord).
+Van deze achttien is er precies één die je niet opnieuw kunt maken: de minisign-sleutel (twee secrets: sleutel en wachtwoord).
 
 ## 2. De minisign-sleutel — de enige echte SPOF
 
