@@ -1,9 +1,8 @@
 import { isTauri } from '@/utils/platform';
 import type { CompanyLibrary } from '@/types/library';
-import { createDefaultLibrary } from '@/types/library';
 import { writeTextFileAtomic } from '@/services/fileAccess/atomicWrite';
 import { createSerialQueue } from '@/services/asyncUtil';
-import { idbGet, idbPutOrThrow } from '@/utils/idb';
+import { idbGetOrThrow, idbPutOrThrow } from '@/utils/idb';
 
 const LIBRARY_FILE = 'ops-library.json';
 
@@ -14,28 +13,44 @@ const RECORD_KEY = 'library';
 
 interface LibraryRecord {
   key: string;
-  value: CompanyLibrary;
+  value: unknown;
 }
 
-async function loadWeb(): Promise<CompanyLibrary | null> {
-  const record = await idbGet<LibraryRecord>(DB, STORE, RECORD_KEY, KEY_PATH);
+async function loadWeb(): Promise<unknown> {
+  if (typeof indexedDB === 'undefined') return null;
+  const record = await idbGetOrThrow<LibraryRecord>(DB, STORE, RECORD_KEY, KEY_PATH);
   return record?.value ?? null;
+}
+
+async function keepCopyWeb(stamp: string): Promise<null> {
+  await idbPutOrThrow(DB, STORE, { key: `${RECORD_KEY}-unreadable-${stamp}`, value: await loadWeb() }, KEY_PATH);
+  return null;
 }
 
 async function saveWeb(lib: CompanyLibrary): Promise<void> {
   await idbPutOrThrow(DB, STORE, { key: RECORD_KEY, value: lib }, KEY_PATH);
 }
 
-async function loadTauri(): Promise<CompanyLibrary | null> {
+async function loadTauri(): Promise<unknown> {
   const { readTextFile, exists } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
   const path = await join(await appDataDir(), LIBRARY_FILE);
   if (!(await exists(path))) return null;
+  const text = await readTextFile(path);
   try {
-    return JSON.parse(await readTextFile(path)) as CompanyLibrary;
+    return JSON.parse(text) as unknown;
   } catch {
-    return null;
+    return text;
   }
+}
+
+async function keepCopyTauri(stamp: string): Promise<string> {
+  const { copyFile } = await import('@tauri-apps/plugin-fs');
+  const { appDataDir, join } = await import('@tauri-apps/api/path');
+  const dir = await appDataDir();
+  const copy = await join(dir, `ops-library-unreadable-${stamp}.json`);
+  await copyFile(await join(dir, LIBRARY_FILE), copy);
+  return copy;
 }
 
 async function saveTauri(lib: CompanyLibrary): Promise<void> {
@@ -46,9 +61,13 @@ async function saveTauri(lib: CompanyLibrary): Promise<void> {
   await writeTextFileAtomic(dir, LIBRARY_FILE, JSON.stringify(lib));
 }
 
-export async function loadLibrary(): Promise<CompanyLibrary> {
-  const loaded = isTauri() ? await loadTauri() : await loadWeb();
-  return loaded ?? createDefaultLibrary();
+export function loadLibrary(): Promise<unknown> {
+  return isTauri() ? loadTauri() : loadWeb();
+}
+
+export function keepUnreadableLibraryCopy(): Promise<string | null> {
+  const stamp = new Date().toISOString().replace(/\D/g, '');
+  return isTauri() ? keepCopyTauri(stamp) : keepCopyWeb(stamp);
 }
 
 const saveQueue = createSerialQueue();

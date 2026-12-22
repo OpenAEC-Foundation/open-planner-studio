@@ -10,6 +10,7 @@ import { CalendarEngine } from './CalendarEngine';
 import { parseInstant } from '@/utils/dateUtils';
 import { latestFinish, shownFinish, shownStart } from '@/utils/taskDates';
 import { projectDurationOf } from './projectDuration';
+import { recordById } from '@/utils/collections';
 
 export interface RecordedTime {
   start: string;
@@ -82,7 +83,7 @@ export function leafRecordedTimes(
   times: Record<string, RecordedTime>,
 ): Record<string, RecordedTime> {
   const summaries = new Set(tasks.filter((t) => t.childIds.length > 0).map((t) => t.id));
-  const out: Record<string, RecordedTime> = {};
+  const out: Record<string, RecordedTime> = recordById();
   for (const [id, rec] of Object.entries(times)) if (!summaries.has(id)) out[id] = rec;
   return out;
 }
@@ -122,7 +123,7 @@ export function captureRecordedDates(
 ): RecordedDates {
   if (recordedTimes) {
     const byId = new Map(tasks.map((t) => [t.id, t]));
-    const times: Record<string, RecordedTime> = {};
+    const times: Record<string, RecordedTime> = recordById();
     for (const [id, rec] of Object.entries(recordedTimes)) {
       const task = byId.get(id);
       if (!task) continue;
@@ -131,7 +132,7 @@ export function captureRecordedDates(
     return { times, total: Object.keys(times).length };
   }
 
-  const times: Record<string, RecordedTime> = {};
+  const times: Record<string, RecordedTime> = recordById();
   if (!recordedFields) return { times, total: 0 };
 
   for (const task of tasks) {
@@ -299,13 +300,13 @@ export function cpmResultFromRecorded(
     criticalPaths: [criticalPath],
     drivingSequenceIds: [],
     drivingUnknown: true,
-    sequenceFreeFloat: {},
+    sequenceFreeFloat: recordById(),
     truncatedLeadSequenceIds: [],
     violatedConstraintTaskIds: [],
     missedDeadlineTaskIds,
     outOfSequenceSequenceIds: [],
     nearCriticalTaskIds: [],
-    floatPathByTask: {},
+    floatPathByTask: recordById(),
     hammockNoFinishDriverTaskIds: [],
     projectEnd,
     projectDuration,

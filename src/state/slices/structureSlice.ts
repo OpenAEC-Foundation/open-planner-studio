@@ -9,6 +9,7 @@ import { pruneViewGroupSort } from '../viewArrangement';
 import { pruneTaskActivityCode, pruneTaskCustomField } from '../collectionFields';
 import type { AppState } from '../appStore';
 import type { AppSliceFactory } from './types';
+import { ownValue } from '@/utils/collections';
 
 export interface StructureSlice {
   activityCodeTypes: ActivityCodeType[];
@@ -164,7 +165,7 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
     runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === taskId);
       if (!task) return false;
-      const current = task.activityCodes?.[typeId];
+      const current = ownValue(task.activityCodes, typeId);
       if ((valueId ?? undefined) === current) return false;
       assignTaskActivityCode(task, typeId, valueId ?? undefined);
     });
@@ -203,7 +204,7 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
     runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === taskId);
       if (!task) return false;
-      const current = task.customFields?.[defId];
+      const current = ownValue(task.customFields, defId);
       if ((value ?? undefined) === current) return false;
       assignTaskCustomField(task, defId, value ?? undefined);
     });

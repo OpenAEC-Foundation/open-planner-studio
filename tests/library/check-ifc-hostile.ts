@@ -7,6 +7,8 @@ import {
 } from '@/services/library/libraryOps';
 import { createDefaultProject } from '@/state/slices/projectSlice';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
+import { documentDataFromImport } from '@/services/documentData';
+import { createDefaultLibrary } from '@/types/library';
 import type { ImportResult } from '@/services/importTypes';
 import type { Project } from '@/types/project';
 import type { WorkCalendar } from '@/types/calendar';
@@ -252,6 +254,12 @@ function samplePool(overrides: Partial<CompanyPool> = {}): CompanyPool {
   assert(!didThrow, 'F2: readIFC gooit niet op een numerieke syncedHash in het kalender-libraryOrigin-pset');
   assert(calOut?.libraryOrigin?.syncedHash === undefined, 'F2 (kalender): numerieke syncedHash wordt weggelaten');
   assert(calOut?.libraryOrigin?.companyId === 'c1' && calOut?.libraryOrigin?.libraryItemId === 'pc1' && calOut?.libraryOrigin?.poolVersion === 5, 'F2 (kalender): de rest van de stempel blijft intact naast de weggelaten syncedHash');
+}
+
+for (const id of ['constructor', '__proto__', 'toString']) {
+  const bound = readIFC(writeIFC(minimalFixture({ project: baseProject({ companyId: id, companyName: 'X' }) })));
+  assert(documentDataFromImport(bound).project.companyId === undefined, `#1234: bibliotheek-id ${id} uit een bestand valt weg`);
+  assert(createDefaultLibrary().pools[id] === undefined, `#1234: ${id} levert geen bibliotheek op`);
 }
 
 console.log(`ifc-hostile: ${checks - fails}/${checks} groen`);
