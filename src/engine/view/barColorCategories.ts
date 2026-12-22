@@ -4,7 +4,7 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { CustomTaskType, Task } from '@/types/task';
 import type { FieldRef } from '@/types/view';
-import { ownValue } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 
 interface BarColorFieldContext {
   activityCodeTypes: ReadonlyArray<ActivityCodeType>;

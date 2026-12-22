@@ -1,4 +1,5 @@
 import { isCostResource, type Resource, type ResourceAssignment } from '@/types/resource';
+import { recordById } from '@/utils/collections';
 
 export function workCost(resource: Resource | undefined, hours: number | undefined): number | undefined {
   if (!resource || isCostResource(resource) || hours === undefined || resource.costPerHour == null) return undefined;
@@ -20,7 +21,7 @@ export function resourceCostTotals(
     const amount = fixedCost(resourceById.get(a.resourceId), a);
     if (amount !== undefined) fixedSums.set(a.resourceId, (fixedSums.get(a.resourceId) ?? 0) + amount);
   }
-  const map: Record<string, number | undefined> = Object.create(null);
+  const map: Record<string, number | undefined> = recordById();
   for (const r of resources) map[r.id] = isCostResource(r) ? fixedSums.get(r.id) : workCost(r, hours?.[r.id]);
   return map;
 }

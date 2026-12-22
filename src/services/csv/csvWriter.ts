@@ -10,7 +10,7 @@ import type { CustomTaskType } from '@/types/taskType';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { formatLagShort } from '@/utils/lagFormat';
-import { ownValue } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 
 const BOM = '\uFEFF';
 

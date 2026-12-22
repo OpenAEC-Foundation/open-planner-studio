@@ -53,9 +53,8 @@ import {
 import { IFC_RESOURCE_SLOTS } from './ifcResourceSlots';
 import { IFC_LAG_TIME_SLOTS, IFC_SEQUENCE_SLOTS } from './ifcSequenceSlots';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
-import { groupBy } from '@/utils/collections';
+import { groupBy, ownValue } from '@/utils/collections';
 import { effHoursPerDay } from '@/utils/taskDuration';
-import { ownValue } from '@/utils/guards';
 import {
   DAY_MEASURE_LAGS_PROP, ELAPSED_MINUTES_PER_DAY, EXACT_MINUTE_LAGS_PROP, dayMeasureRecord, dayTaskWritesMinutes, exactFloatRecord,
   exactMinutesRecord, isWholeDays, taskMinutesPerDay,

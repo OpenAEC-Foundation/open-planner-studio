@@ -37,6 +37,7 @@ import {
 } from './relationMath';
 import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/durationMeasure';
 import { isFiniteNumber } from '@/utils/guards';
+import { recordById } from '@/utils/collections';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { isHardPin } from '@/engine/scheduler/constraintValidation';
 import { asapFromNetwork, isUnstartedAsap } from './asap';
@@ -167,14 +168,14 @@ function emptyResult(errorInfo: ScheduleErrorInfo, cycleTaskIds?: string[]): CPM
     tasks: new Map(),
     criticalPath: [],
     drivingSequenceIds: [],
-    sequenceFreeFloat: {},
+    sequenceFreeFloat: recordById(),
     truncatedLeadSequenceIds: [],
     violatedConstraintTaskIds: [],
     missedDeadlineTaskIds: [],
     outOfSequenceSequenceIds: [],
     nearCriticalTaskIds: [],
     criticalPaths: [[]],
-    floatPathByTask: {},
+    floatPathByTask: recordById(),
     hammockNoFinishDriverTaskIds: [],
     projectEnd: '',
     projectDuration: 0,
@@ -1383,7 +1384,7 @@ export class CPMSolver {
     const guardResult = this.prepareSolve();
     if (guardResult) return guardResult;
 
-    this.dateDrivers = this.options.traceDateDrivers ? Object.create(null) : null;
+    this.dateDrivers = this.options.traceDateDrivers ? recordById() : null;
     const order = this.topologicalSort();
     const earlyDates = this.forwardPass(order);
     if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
@@ -1445,7 +1446,7 @@ export class CPMSolver {
       result.plannedFloorTraceByTaskId = { ...this.plannedFloorTraceByTaskId };
     }
     if (this.dateDrivers) result.dateDriverByTaskId = this.dateDrivers;
-    if (this.remainingStarts.size > 0) result.remainingStartByTaskId = Object.fromEntries(this.remainingStarts);
+    if (this.remainingStarts.size > 0) result.remainingStartByTaskId = recordById(this.remainingStarts);
     if (this.backwardFloatTrace) {
       result.backwardFloatTrace = {
         projectEndSource: this.backwardFloatTrace.projectEndSource,

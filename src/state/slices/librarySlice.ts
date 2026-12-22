@@ -7,8 +7,9 @@ import i18next from 'i18next';
 import type { AppSlice, AppSliceFactory, NotifyInput } from './types';
 import type { Company, CompanyPool, CompanyLibrary } from '@/types/library';
 import { calendarClockLayoutAllowsSync, copyCalendarSyncFields, createNameMatcher } from '@/services/library/libraryOps';
-import { createDefaultLibrary, createEmptyPool, DEFAULT_COMPANY_ID, poolsById } from '@/types/library';
+import { createDefaultLibrary, createEmptyPool, DEFAULT_COMPANY_ID } from '@/types/library';
 import { isRecord } from '@/utils/guards';
+import { recordById } from '@/utils/collections';
 import { generateId } from '@/utils/id';
 import { clearCostResourceFields, isCostResource } from '@/types/resource';
 import { sameValue } from '@/utils/sameValue';
@@ -156,33 +157,50 @@ function libraryLabel(companyId: string, pool: unknown): string {
   return isRecord(pool) && typeof pool.companyName === 'string' && pool.companyName.trim() ? pool.companyName : companyId;
 }
 
-function holdsItems(pool: unknown): boolean {
-  if (!isRecord(pool)) return pool !== undefined && pool !== null;
-  return [pool.calendars, pool.resources].some((list) => Array.isArray(list) ? list.length > 0 : isRecord(list));
+function holdsItems(pool: Record<string, unknown>): boolean {
+  return [pool.calendars, pool.resources].some((list) => Array.isArray(list) ? list.length > 0 : list !== undefined && list !== null);
+}
+
+function entryDetailsLabel(name: string): string {
+  return i18next.t('companyLibrary.entryDetails', { ns: 'common', name });
+}
+
+function readableCompanies(stored: unknown, pools: ReadonlyMap<string, unknown>, unreadable: string[]): Company[] {
+  const companies: Company[] = [];
+  const entries: unknown[] = Array.isArray(stored) ? stored : stored === undefined || stored === null ? [] : [stored];
+  entries.forEach((entry, index) => {
+    const company = isRecord(entry) ? entry : {};
+    const { id } = company;
+    const name = typeof company.name === 'string' && company.name.trim() ? company.name : undefined;
+    const known = typeof id === 'string' && id !== '' && !companies.some((c) => c.id === id);
+    const readableStyle = company.style === undefined || company.style === null || isRecord(company.style);
+    if (!known || !readableStyle) unreadable.push(entryDetailsLabel(name ?? `#${index + 1}`));
+    if (known) companies.push({ ...company, id, name: name ?? libraryLabel(id, pools.get(id)) });
+  });
+  const listIsDamaged = companies.length < entries.length;
+  for (const [id, pool] of pools) {
+    if (!isRecord(pool) || companies.some((c) => c.id === id) || !(listIsDamaged || holdsItems(pool))) continue;
+    const name = libraryLabel(id, pool);
+    unreadable.push(entryDetailsLabel(name));
+    companies.push({ id, name });
+  }
+  return companies.length > 0 ? companies : createDefaultLibrary().companies;
 }
 
 export function normalizeLoadedLibrary(
   stored: { companies?: unknown; defaultCompanyId?: unknown; pools?: unknown }, unreadable: string[] = [],
 ): CompanyLibrary {
   const rawPools = new Map(Object.entries(isRecord(stored.pools) ? stored.pools : {}));
-  const companies: Company[] = [];
-  for (const raw of Array.isArray(stored.companies) ? stored.companies as unknown[] : []) {
-    if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id || companies.some((c) => c.id === raw.id)) continue;
-    companies.push({ ...raw, id: raw.id, name: typeof raw.name === 'string' ? raw.name : libraryLabel(raw.id, rawPools.get(raw.id)) });
-  }
-  if (companies.length === 0) companies.push(...createDefaultLibrary().companies);
+  const companies = readableCompanies(stored.companies, rawPools, unreadable);
   if (stored.pools !== null && stored.pools !== undefined && !isRecord(stored.pools)) unreadable.push(...companies.map((c) => c.name));
   const pools: [string, CompanyPool][] = [];
   for (const [cid, raw] of rawPools) {
-    const known = companies.some((c) => c.id === cid);
-    if (!known || !(raw === null || isRecord(raw))) {
-      if (holdsItems(raw)) unreadable.push(libraryLabel(cid, raw));
-      continue;
-    }
-    pools.push([cid, normalizePoolShape(cid, raw, companies, unreadable)]);
+    const company = companies.find((c) => c.id === cid);
+    if (company && isRecord(raw)) pools.push([cid, normalizePoolShape(cid, raw, companies, unreadable)]);
+    else if (raw !== null && !isRecord(raw)) unreadable.push(company?.name ?? cid);
   }
   const defaultCompanyId = companies.find((c) => c.id === stored.defaultCompanyId)?.id ?? companies[0].id;
-  return { companies, defaultCompanyId, pools: poolsById(pools) };
+  return { companies, defaultCompanyId, pools: recordById(pools) };
 }
 
 type LibraryPersistenceState = {
@@ -699,7 +717,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       ...normalizePoolShape(companyId, pool, state.companies),
       companyName: company.name,
     };
-    const pools = poolsById([...Object.entries(state.pools), [companyId, normalized]]);
+    const pools = recordById([...Object.entries(state.pools), [companyId, normalized]]);
     const activation = materializeLibraryBoundary({
       payload: capturePayload(state),
       companies: state.companies,
@@ -728,7 +746,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const company: Company = { id, name };
     const companies = [...state.companies, company];
     const normalized = { ...normalizePoolShape(id, pool, companies), companyName: name };
-    const pools = poolsById([...Object.entries(state.pools), [id, normalized]]);
+    const pools = recordById([...Object.entries(state.pools), [id, normalized]]);
     const activation = materializeLibraryBoundary({
       payload: capturePayload(state),
       companies,

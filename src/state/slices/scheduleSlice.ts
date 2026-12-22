@@ -30,6 +30,7 @@ import { HOST_EVENTS } from '@/services/extensionEvents';
 import { notifyLevelingDelayRounded } from '../timephasedLossNotice';
 import { clearLevelingOutput, hasLevelingOutput, writeLevelingResult } from '@/utils/taskDefaults';
 import type { AppSliceFactory } from './types';
+import { recordById } from '@/utils/collections';
 
 function sameTaskTime(a: TaskTime, b: TaskTime): boolean {
   const keys = Object.keys(a) as (keyof TaskTime)[];
@@ -220,7 +221,10 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     const input = get().levelingInput(options);
     if (!input) {
       const end = get().cpmResult?.projectEnd ?? '';
-      return { delays: {}, unresolved: {}, unresolvedReasons: {}, shifts: {}, projectEndBefore: end, projectEndAfter: end, gaps: {} };
+      return {
+        delays: recordById(), unresolved: recordById(), unresolvedReasons: recordById(), shifts: recordById(),
+        projectEndBefore: end, projectEndAfter: end, gaps: recordById(),
+      };
     }
     return computeLeveling(...input);
   },

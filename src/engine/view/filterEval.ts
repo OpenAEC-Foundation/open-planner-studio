@@ -4,10 +4,9 @@ import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource, ResourceAssignment, ResourceType } from '@/types/resource';
-import { groupBy } from '@/utils/collections';
+import { groupBy, ownValue } from '@/utils/collections';
 import type { FieldRef, FilterNode, FilterOperator } from '@/types/view';
 import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDates';
-import { ownValue } from '@/utils/guards';
 
 export interface ViewContext {
   taskTypeCollator?: Intl.Collator;

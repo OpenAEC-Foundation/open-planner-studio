@@ -58,7 +58,8 @@ import {
   durationHoursPerDay, formatRemainingDurationText, formatTaskDurationText, formatWorkDaysText, type DurationTextFormat,
 } from '@/utils/taskDuration';
 import { isStrictIsoDateTime } from '@/utils/dateUtils';
-import { isFiniteNumber, ownValue } from '@/utils/guards';
+import { isFiniteNumber } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 import { isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import { formatReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 

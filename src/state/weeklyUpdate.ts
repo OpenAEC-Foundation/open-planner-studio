@@ -21,7 +21,7 @@ import { buildTaskEditPlanEnvironment } from './gridTransaction';
 import { assignInsertedWbsCodes } from './insertedBranch';
 import { DayClockCache, normalizeTaskDateInput, normalizeTaskDates, taskDateContext } from './migrations/minuteModel';
 import { defaultTaskMeasure, settleNewTaskMeasure } from './newTaskMeasure';
-import { ownValue } from '@/utils/guards';
+import { ownValue, recordById } from '@/utils/collections';
 
 type Reason = 'missing' | 'longKey' | 'duplicate' | 'invalid' | 'incomplete' | 'protected' | 'range';
 type Entry = { number?: number; key: string; name: string };
@@ -119,7 +119,7 @@ export function previewWeekly(s: AppState, sheet: WeeklySheet, mapping: WeeklyMa
     }
     if (!original && (!start || !finish || !name)) { block('incomplete'); continue; }
     const task = original ?? newTask(s, name, start, target === 'wbs' ? key : '');
-    const customFields = { ...task.customFields };
+    const customFields = recordById(Object.entries(task.customFields ?? {}));
     if (!original && target !== 'wbs') customFields[keyField] = key;
     const edits: Difference[] = [];
     if (original && name && name !== task.name) edits.push({ role: 'name', before: task.name, after: name });

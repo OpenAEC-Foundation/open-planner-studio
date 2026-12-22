@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource } from '@/types/resource';
+import { recordById } from '@/utils/collections';
 
 export type { LibraryOrigin } from '@/types/libraryOrigin';
 
@@ -46,17 +47,11 @@ export function createEmptyPool(company: Company): CompanyPool {
   };
 }
 
-export function poolsById(entries: Iterable<readonly [string, CompanyPool]>): Record<string, CompanyPool> {
-  const pools: Record<string, CompanyPool> = Object.create(null);
-  for (const [companyId, pool] of entries) pools[companyId] = pool;
-  return pools;
-}
-
 export function createDefaultLibrary(): CompanyLibrary {
   const company = createDefaultCompany();
   return {
     companies: [company],
     defaultCompanyId: company.id,
-    pools: poolsById([[company.id, createEmptyPool(company)]]),
+    pools: recordById([[company.id, createEmptyPool(company)]]),
   };
 }

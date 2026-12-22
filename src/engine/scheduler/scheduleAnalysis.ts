@@ -15,6 +15,7 @@ import {
   explainDisplayActualLateEligibility,
   explainP6CompletedLateRemainingWindowEligibilityResolved,
 } from './p6CompletedRouteTrace';
+import { recordById } from '@/utils/collections';
 
 interface ScheduleAnalysisInput {
   order: string[];
@@ -62,8 +63,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
   const taskResults = new Map<string, CPMTaskResult>();
   const criticalPath: string[] = [];
 
-  const sequenceFreeFloat: Record<string, number> = Object.create(null);
-  const sequenceFreeFloatMinutes: Record<string, number> = Object.create(null);
+  const sequenceFreeFloat: Record<string, number> = recordById();
+  const sequenceFreeFloatMinutes: Record<string, number> = recordById();
   const drivingSequenceIds: string[] = [];
   const violatedConstraintTaskIds: string[] = [];
   const missedDeadlineTaskIds: string[] = [];
@@ -359,7 +360,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
   const projectDuration = projectDurationOf(projectEngine, projStart, projectEnd, containsWork);
 
   let criticalPaths: string[][] = [criticalPath];
-  const floatPathByTask: Record<string, number> = Object.create(null);
+  const floatPathByTask: Record<string, number> = recordById();
   const fpOpt = so?.floatPaths;
   if (fpOpt?.enabled) {
     const maxPaths = Math.max(0, Math.floor(fpOpt.maxPaths));

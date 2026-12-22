@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Field, CustomFieldInput } from './shared';
 import { Select } from '@/components/common/Select';
-import { ownValue } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 
 export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
   const { t } = useTranslation('task');

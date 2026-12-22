@@ -9,7 +9,7 @@ import { pruneViewGroupSort } from '../viewArrangement';
 import { pruneTaskActivityCode, pruneTaskCustomField } from '../collectionFields';
 import type { AppState } from '../appStore';
 import type { AppSliceFactory } from './types';
-import { ownValue } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 
 export interface StructureSlice {
   activityCodeTypes: ActivityCodeType[];

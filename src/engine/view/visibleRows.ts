@@ -9,7 +9,7 @@ import {
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
-import { ownValue } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 
 export type { ViewContext } from './filterEval';
 

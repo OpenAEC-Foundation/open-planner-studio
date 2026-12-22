@@ -1,7 +1,6 @@
 import { withRegeneratedJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { WithheldTaskTimeField } from '@/services/ifc/ifcTaskSlots';
 import type { ReadImportResult, RecordedTimesOrigin } from '@/services/importTypes';
-import { isSafeFileCompanyId } from '@/services/library/libraryOps';
 import type { DocumentPayload } from '@/state/documentContract';
 import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { unrecordedExportFields } from '@/state/recordedDatesSelectors';
@@ -9,6 +8,8 @@ import { hasTaskTypeData } from '@/state/taskTypesVisibility';
 import { normalizeComparedBaselines } from '@/types/baseline';
 import type { Project } from '@/types/project';
 import { projectForWbsRoundTrip } from '@/utils/wbs';
+import { isInheritedKey } from '@/utils/guards';
+import { recordById } from '@/utils/collections';
 
 type ImportedDocumentData = Pick<DocumentPayload,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
@@ -17,7 +18,7 @@ type ImportedDocumentData = Pick<DocumentPayload,
   | 'taskTypesVisible' | 'importPristine' | 'xerArchiveIssue' | 'ifcGlobalIds' | 'ifcLiteralCalendarIds' | 'ifcUnreadableJson' | 'minuteModelPending'>;
 
 function withoutUnsafeCompany(project: Project): Project {
-  if (!project.companyId || isSafeFileCompanyId(project.companyId)) return project;
+  if (!project.companyId || !isInheritedKey(project.companyId)) return project;
   const { companyId: _companyId, companyName: _companyName, ...rest } = project;
   return rest;
 }
@@ -107,7 +108,7 @@ const ALL_COMPUTED_SLOTS: readonly WithheldTaskTimeField[] = [
 function withheldFieldsFor(src: IFCSaveSource): WriteIFCInput['withheldTaskTimeFields'] {
   const recorded = src.recordedDates;
   if (!src.datesAsRecorded || !recorded) return undefined;
-  const out: Record<string, readonly WithheldTaskTimeField[]> = Object.create(null);
+  const out: Record<string, readonly WithheldTaskTimeField[]> = recordById();
   for (const task of src.tasks) {
     const rec = recorded.times[task.id];
     const fields = rec ? unrecordedExportFields(rec) : ALL_COMPUTED_SLOTS;

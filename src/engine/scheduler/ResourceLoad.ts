@@ -1,6 +1,6 @@
 import { contourSiblings, costResourceIds, resourceHasLoad, type Resource, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import { exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
-import { groupBy } from '@/utils/collections';
+import { groupBy, recordById } from '@/utils/collections';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import type { Task, TaskTimephasedContour } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
@@ -345,12 +345,12 @@ export function computeResourceLoad(
   ) => void,
   progress?: LoadProgress,
 ): ResourceLoadResult {
-  const load: Record<string, DailyLoad> = Object.create(null);
-  const capacity: Record<string, DailyLoad> = Object.create(null);
-  const overallocatedDays: Record<string, string[]> = Object.create(null);
-  const overallocatedReasons: Record<string, Record<string, OverallocationReason>> = Object.create(null);
-  const hours: Record<string, number> = Object.create(null);
-  const nonWorkingDaysByResource: Record<string, Set<string>> = Object.create(null);
+  const load: Record<string, DailyLoad> = recordById();
+  const capacity: Record<string, DailyLoad> = recordById();
+  const overallocatedDays: Record<string, string[]> = recordById();
+  const overallocatedReasons: Record<string, Record<string, OverallocationReason>> = recordById();
+  const hours: Record<string, number> = recordById();
+  const nonWorkingDaysByResource: Record<string, Set<string>> = recordById();
 
   const taskById = new Map(tasks.map(t => [t.id, t]));
   const { forTask: engineForTask } = createTaskEngineCache(resourceCalendars, projectCalendar);

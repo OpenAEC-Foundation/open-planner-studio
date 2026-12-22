@@ -41,10 +41,9 @@ import {
 } from '@/utils/dateUtils';
 import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
-import { invertRecord } from '@/utils/collections';
+import { invertRecord, ownValue } from '@/utils/collections';
 import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
 import { MSPDI_TASK_TYPE_CODE, mspFromWorkRule } from '@/engine/work/workRuleMapping';
-import { ownValue } from '@/utils/guards';
 
 export const OPS_DURATION_UNIT_FIELD_ID = '188744016';
 export const OPS_DURATION_UNIT_LEGACY_FIELD_ID = '188743760';

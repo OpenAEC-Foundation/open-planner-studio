@@ -3,6 +3,7 @@ import type { Sequence } from '@/types/sequence';
 import type { CPMResult } from './CPMSolver';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { taskDurationUnit } from './duration';
+import { recordById } from '@/utils/collections';
 
 export const MAX_EXPANDED_RELATIONS = 50_000;
 
@@ -238,7 +239,7 @@ export function foldSyntheticSequenceIds(result: CPMResult): void {
     result.droppedSequenceIds = dedupOriginal(result.droppedSequenceIds);
   }
 
-  const foldedFreeFloat: Record<string, number> = Object.create(null);
+  const foldedFreeFloat: Record<string, number> = recordById();
   for (const [id, freeFloat] of Object.entries(result.sequenceFreeFloat)) {
     const orig = originalSequenceId(id);
     foldedFreeFloat[orig] = orig in foldedFreeFloat

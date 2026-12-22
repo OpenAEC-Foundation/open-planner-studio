@@ -9,7 +9,7 @@ import {
 } from '@/utils/dateUtils';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import { isSummaryProgressDerived } from '@/engine/scheduler/summaryProgress';
-import { ownValue } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 
 type MoveVerdict = 'shift' | 'keep' | 'derived' | 'n/a';
 

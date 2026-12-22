@@ -6,7 +6,8 @@ import { DEFAULT_COMPANY_ID } from '@/types/library';
 import { DEMO_COMPANY_ID } from './demoLibrary';
 import { firstBlockScalarVariant, withRepairedFirstBlockScalar } from '@/services/subdayIo';
 import { withoutXerCalendarFields } from '@/services/xerCalendarFields';
-import { isFiniteNumber, isInheritedKey, isRecord } from '@/utils/guards';
+import { isInheritedKey, isRecord } from '@/utils/guards';
+import { readCalendar, readResource } from './readableItems';
 import { ifcCalendarBandLayout, invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from '@/services/ifc/ifcClock';
 
 export const RESERVED_COMPANY_IDS: ReadonlySet<string> = new Set([DEFAULT_COMPANY_ID, DEMO_COMPANY_ID]);
@@ -45,53 +46,19 @@ export function bumpPool(pool: CompanyPool): CompanyPool {
   return { ...pool, poolVersion: pool.poolVersion + 1, modifiedAt: new Date().toISOString() };
 }
 
-function isListOf(value: unknown, accepts: (item: unknown) => boolean): boolean {
-  return Array.isArray(value) && value.every(accepts);
-}
-
-function isAbsentOr(value: unknown, accepts: (item: unknown) => boolean): boolean {
-  return value === undefined || value === null || accepts(value);
-}
-
-function isBandList(value: unknown): boolean {
-  return isListOf(value, (band) => isRecord(band) && isFiniteNumber(band.start) && isFiniteNumber(band.end));
-}
-
-function isWeekOfBands(value: unknown): boolean {
-  return isRecord(value) && isRecord(value.byWeekday)
-    && Object.values(value.byWeekday).every((day) => isAbsentOr(day, isBandList));
-}
-
-function isDatedListWithBands(value: unknown): boolean {
-  return isListOf(value, (item) => isRecord(item) && isAbsentOr(item.bands, isBandList));
-}
-
-function isReadableCalendar(raw: unknown): raw is WorkCalendar {
-  return isRecord(raw) && typeof raw.id === 'string' && typeof raw.name === 'string'
-    && isListOf(raw.workDays, isFiniteNumber)
-    && isListOf(raw.holidays, isRecord)
-    && isAbsentOr(raw.workTime, isWeekOfBands)
-    && isAbsentOr(raw.workingExceptions, isDatedListWithBands)
-    && isAbsentOr(raw.boundedWorkingTimes, isDatedListWithBands);
-}
-
-function isReadableResource(raw: unknown): raw is Resource {
-  return isRecord(raw) && typeof raw.id === 'string' && typeof raw.name === 'string'
-    && isAbsentOr(raw.availabilitySteps, (steps) => isListOf(steps, (step) => isRecord(step) && typeof step.from === 'string'));
-}
-
 function readableItems<T>(
-  raw: unknown, isReadable: (item: unknown) => item is T, libraryName: string, unreadable: string[],
+  raw: unknown, read: (item: unknown) => T | undefined, libraryName: string, unreadable: string[],
 ): T[] {
   if (!Array.isArray(raw)) {
     if (raw !== undefined && raw !== null) unreadable.push(libraryName);
     return [];
   }
-  return raw.filter((item): item is T => {
-    if (isReadable(item)) return true;
-    const name = isRecord(item) && typeof item.name === 'string' ? item.name.trim() : '';
+  return raw.flatMap((stored: unknown) => {
+    const item = read(stored);
+    if (item) return [item];
+    const name = isRecord(stored) && typeof stored.name === 'string' ? stored.name.trim() : '';
     unreadable.push(name ? `${name} (${libraryName})` : libraryName);
-    return false;
+    return [];
   });
 }
 
@@ -112,8 +79,8 @@ export function normalizePoolShape(
     ...(typeof p.seedVersion === 'number' && Number.isInteger(p.seedVersion) && p.seedVersion >= 0
       ? { seedVersion: p.seedVersion }
       : {}),
-    calendars: readableItems(p.calendars, isReadableCalendar, companyName, unreadable).map(storedLibraryCalendar),
-    resources: readableItems(p.resources, isReadableResource, companyName, unreadable),
+    calendars: readableItems(p.calendars, readCalendar, companyName, unreadable).map(storedLibraryCalendar),
+    resources: readableItems(p.resources, readResource, companyName, unreadable),
   };
 }
 

@@ -4,7 +4,7 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { DayClockCache, normalizeTaskDate, taskDateContext, type TaskDateField } from '@/state/migrations/minuteModel';
 import { parseImportedInstant } from '@/services/importDates';
 import { formatInstant, isStrictIsoDateTime } from '@/utils/dateUtils';
-import { ownValue } from '@/utils/guards';
+import { ownValue } from '@/utils/collections';
 import type { TaskTimeReading } from '../ifcReader';
 import type { WriteIFCInput } from '../ifcWriter';
 import { IFC_TIME_ANCHOR } from '../ifcConstants';

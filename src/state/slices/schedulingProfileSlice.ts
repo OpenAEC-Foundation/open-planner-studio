@@ -11,6 +11,7 @@ import { isLeafTask } from '@/utils/taskHierarchy';
 import {
   hasValidProfileName, normalizeOptions, normalizeProfile, sameSettings, type SchedulingSettingsDraft,
 } from '@/state/schedulingProfileDraft';
+import { recordById } from '@/utils/collections';
 
 type SchedulingSettings = SchedulingSettingsDraft;
 type ApplyResult = { changed: boolean; shifted: number | null };
@@ -39,7 +40,7 @@ export const createSchedulingProfileSlice: AppSliceFactory<SchedulingProfileSlic
       return { changed: true, shifted: null };
     }
 
-    const times: Record<string, RecordedTime> = Object.create(null);
+    const times: Record<string, RecordedTime> = recordById();
     for (const task of before.tasks) {
       if (isLeafTask(task) && task.time.earlyStart && task.time.earlyFinish) {
         times[task.id] = { start: task.time.earlyStart, finish: task.time.earlyFinish };
