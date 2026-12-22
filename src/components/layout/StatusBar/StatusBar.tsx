@@ -143,7 +143,6 @@ export function StatusBar() {
         dir="auto"
         title={filePath ?? documentName}
         className={`${folded('roomForFullName') ? 'min-w-0' : 'flex-none'} max-w-[40%] truncate font-semibold text-text-primary`}
-        data-ops-status-document
       >
         {documentName}
       </span>
