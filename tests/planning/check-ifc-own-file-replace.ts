@@ -664,7 +664,7 @@ async function crashAt(
   const dead = <A extends unknown[], R>(step: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => (diskAtCrash ? crash() : step(...args));
   const fs: OwnFileReplaceFs = {
-    lstat: dead(steps.lstat), createNew: dead(steps.createNew), remove: dead(steps.remove),
+    lstat: dead(steps.lstat), createNew: dead(steps.createNew), overwrite: dead(steps.overwrite), remove: dead(steps.remove),
     place: dead(steps.place), content: dead(steps.content),
   };
   const records: ReplaceRecordStore = { ...realRecords, remove: dead(realRecords.remove) };
@@ -2425,18 +2425,16 @@ for (const [label, prepare] of [
   ['stap 3 unsupported (een bestandssysteem zonder exclusieve stap)', () => placeCalls({ 1: () => reject('unsupported') })],
   ['stap 3 refused/scope', () => placeCalls({ 1: () => reject('refused', { reason: 'scope' }) })],
 ] as const) {
-  await check(`Opslaan als, ${label}: de bestaande melding, het doel onveranderd, geen terugval`, async () => {
+  await check(`Opslaan als, ${label}: het bevestigde doel wordt rechtstreeks geschreven, het document staat daar`, async () => {
     const c = await opened();
     try {
       const target = otherFile(c);
       clearNotices(c);
-      const source = c.store.getState().ifcSource, from = ipc.calls.length;
       prepare();
       await saveAsTo(c.store, target.path);
-      assert.deepEqual(errorKeys(c), ['notifications.ifcForeignNewTargetOnly']);
-      assert.deepEqual(disk(c), { 'ander.ifc': hash(plain), 'model.ifc': hash(bytes) }, 'het doel onveranderd, geen hulpbestand');
-      documentUnchanged(c, source);
-      assert.deepEqual(projectWriteFiles(c, from).filter(call => !isTempPath(call.path!)), [], 'nooit een schrijfactie op het doel');
+      assert.deepEqual(errorKeys(c), []);
+      assert.deepEqual(disk(c), { 'ander.ifc': c.prepared.sha256, 'model.ifc': hash(bytes) }, 'het doel vervangen, geen hulpbestand');
+      assert.deepEqual([c.store.getState().filePath, c.store.getState().isDirty], [target.path, false]);
       assert.deepEqual(recordsOnDisk(), []);
     } finally { await tidy(c); }
   });
@@ -2995,25 +2993,20 @@ const outsideHome = (c: { dir: string }) => {
   ipc.faults.forbiddenMeta = true;
 };
 
-for (const route of ['Opslaan als over een bestaande naam', 'Ctrl+S op het eigen pad'] as const) {
-  await check(`1902, ${route} buiten de thuismap: alleen Opslaan als, niets geschreven, het herstelrecord meteen weg; de volgende start meldt niets`, async () => {
-    const c = await opened();
-    try {
-      const target = route === 'Ctrl+S op het eigen pad' ? null : otherFile(c);
-      outsideHome(c);
-      clearNotices(c);
-      const from = ipc.calls.length;
-      if (target) await saveAsTo(c.store, target.path);
-      else await c.store.getState().saveFile();
-      assert.deepEqual(errorKeys(c), [target ? 'notifications.ifcForeignNewTargetOnly' : 'notifications.ifcForeignReplaceSaveAsOnly'],
-        'de melding van alleen Opslaan als');
-      assert.deepEqual(disk(c), target ? { 'ander.ifc': hash(plain), 'model.ifc': hash(bytes) } : { 'model.ifc': hash(bytes) }, 'niets geschreven');
-      assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote && call.path?.startsWith(c.dir)), [], 'nul schrijfacties in de map');
-      assert.deepEqual(recordsOnDisk(), [], 'het herstelrecord is meteen weg');
-      assert.deepEqual(await nextRound(), [], 'de volgende start meldt geen achtergebleven bestanden');
-    } finally { await tidy(c); }
-  });
-}
+await check('1902, Ctrl+S op het eigen pad buiten de thuismap: alleen Opslaan als, niets geschreven, het herstelrecord meteen weg; de volgende start meldt niets', async () => {
+  const c = await opened();
+  try {
+    outsideHome(c);
+    clearNotices(c);
+    const from = ipc.calls.length;
+    await c.store.getState().saveFile();
+    assert.deepEqual(errorKeys(c), ['notifications.ifcForeignReplaceSaveAsOnly'], 'de melding van alleen Opslaan als');
+    assert.deepEqual(disk(c), { 'model.ifc': hash(bytes) }, 'niets geschreven');
+    assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote && call.path?.startsWith(c.dir)), [], 'nul schrijfacties in de map');
+    assert.deepEqual(recordsOnDisk(), [], 'het herstelrecord is meteen weg');
+    assert.deepEqual(await nextRound(), [], 'de volgende start meldt geen achtergebleven bestanden');
+  } finally { await tidy(c); }
+});
 
 await check('1902: een record met hulpnamen buiten het bereik blijft stil staan (uitgesteld herstel); met toegang ruimt de start het op', async () => {
   const c = await opened();
@@ -3136,7 +3129,7 @@ await check('stap 8: een ronde van Automatisch opslaan terwijl een ander program
 function edgeCalls(from: number, dir: string, own: string, target: string): string[] {
   const label = (path: string | undefined) => path === undefined ? '-' : path === target ? 'doel' : path === own ? 'eigen'
     : isTempPath(path) ? 'tijdelijk' : path.includes('.ops-vorige-') ? 'vorige'
-      : path.startsWith(appData) ? `herstel/${basename(path).replace(/[0-9a-z]{8,}/g, '<id>').replace(/-\d+-[0-9a-z]+\.ifc/g, '-<n>.ifc')}`
+      : path.startsWith(appData) ? `herstel/${basename(path).replace(/[0-9a-z]{8,}/g, '<id>').replace(/-[0-9a-z]+-[0-9a-z]+\.ifc/g, '-<n>.ifc')}`
         : path.startsWith(dir) ? basename(path) : path;
   return ipc.calls.slice(from).filter(call => call.command.startsWith('plugin:fs|') || call.command === 'place_file_exclusive')
     .map(call => `${call.command} ${label(call.path)}`);
@@ -3432,6 +3425,45 @@ for (const [label, during] of [
       }
       assert.deepEqual(recordsOnDisk(), []);
     } finally { await tidy(c); }
+  });
+}
+
+for (const [label, writes] of [
+  ['lukt', 'ok'], ['valt halverwege uit en de oude inhoud kan terug', 'once'], ['valt uit en ook terugzetten lukt niet', 'always'],
+  ['een ander programma schreef het doel tussentijds', 'changed'],
+] as const) {
+  await check(`Opslaan als over een bestaande naam buiten de thuismap: ${label}`, async () => {
+    const c = await opened();
+    const invoke = internal.invoke;
+    try {
+      const target = otherFile(c);
+      outsideHome(c);
+      clearNotices(c);
+      let writesOnTarget = 0;
+      ipc.faults.beforeOpen = p => { if (writes === 'changed' && isTempPath(p)) writeFileSync(target.path, changedPlain); };
+      internal.invoke = (command, ...args) => {
+        if (command === 'plugin:fs|write_file') {
+          const aim = decodeURIComponent((args[1] as { headers?: { path?: string } } | undefined)?.headers?.path ?? '');
+          const fails = aim === target.path && (writes === 'always' || (writes === 'once' && ++writesOnTarget === 1));
+          ipc.faults.writeErrorAfter = fails ? 100 : null;
+        }
+        return invoke(command, ...args);
+      };
+      await saveAsTo(c.store, target.path);
+      assert.deepEqual(errorKeys(c), {
+        ok: [], once: ['notifications.ifcForeignReplaceFailed'], always: ['notifications.ifcForeignPlaceUnknown'],
+        changed: ['notifications.ifcForeignTargetChanged'],
+      }[writes]);
+      assert.deepEqual(files(c), ['ander.ifc', 'model.ifc'], 'geen hulpbestand');
+      assert.equal(fileHash(c, 'model.ifc'), hash(bytes), 'het eigen bestand blijft');
+      if (writes === 'always') assert.equal(readFileSync(target.path).length, 100, 'het doel is afgekapt, en de melding zegt dat');
+      else assert.equal(fileHash(c, 'ander.ifc'), { ok: c.prepared.sha256, once: hash(plain), changed: hash(changedPlain) }[writes]);
+      const s = c.store.getState();
+      assert.deepEqual([s.filePath, s.isDirty], writes === 'ok' ? [target.path, false] : [c.path, true]);
+      assert.deepEqual(recordsOnDisk(), [], 'geen herstelrecord blijft achter');
+      internal.invoke = invoke; ipc.faults.beforeOpen = null; ipc.faults.writeErrorAfter = null;
+      assert.deepEqual(await nextRound(), [], 'de volgende start meldt niets');
+    } finally { internal.invoke = invoke; await tidy(c); }
   });
 }
 
