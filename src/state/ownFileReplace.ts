@@ -31,7 +31,7 @@ interface OwnPathReplaceInput {
   stopBeforeWrite: () => Promise<boolean>;
   refuseBeforePlace: RefuseBeforePlace;
   planningChanged?: () => boolean;
-  overwriteWithoutHelpers?: boolean;
+  mayOverwriteWithoutHelpers?: () => Promise<boolean>;
   fs?: OwnFileReplaceFs;
   records?: ReplaceRecordStore;
   now?: Date;
@@ -72,7 +72,7 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
           planningChanged: input.planningChanged,
         });
         nothingWritten = outcome.code === 'save-as-only' && outcome.nothingWritten === true;
-        if (input.overwriteWithoutHelpers && outcome.code === 'save-as-only' && outcome.helpersImpossible) {
+        if (outcome.code === 'save-as-only' && outcome.helpersImpossible && await input.mayOverwriteWithoutHelpers?.()) {
           if (nothingWritten) await dropRecord();
           outcome = await overwriteOwnFileBytes(fs, {
             path: input.path, bytes: input.prepared.bytes, source: input.source.bytes,
