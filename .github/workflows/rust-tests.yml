@@ -43,8 +43,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust build (src-tauri)
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # v1: rust-cache 2.9.1 kende de mapindeling van Cargo 1.100 niet en bewaarde een cache waarmee alles opnieuw
+          # compileerde. Die caches hebben de sleutel v0 en worden zo niet meer gebruikt.
+          prefix-key: v1-rust
           workspaces: 'src-tauri -> target'
 
       - name: Install Tauri-afhankelijkheden (Linux)
