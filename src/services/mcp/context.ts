@@ -1,20 +1,21 @@
 import type { AppStoreContext } from '@/state/appStoreFactory';
 import type { McpTransactions } from '@/state/runtime/createMcpTransactions';
-import type { McpBackupBinding, McpContext } from './contracts';
+import type { CommandContext } from '@/commands/command';
+import type { McpBackupBinding } from './contracts';
 
 export function createMcpContext(
   app: AppStoreContext,
   transactions: McpTransactions,
   backup: McpBackupBinding,
-  connectionMode: McpContext['connectionMode'] = 'app',
-): McpContext {
+  connectionMode: CommandContext['connectionMode'] = 'app',
+): CommandContext {
   const ui = app.store.getState().ui;
   return {
+    by: 'assistant',
     app,
     connectionMode,
     transactions,
     expectedDocId: null,
-    tempIdMap: new Map<string, string>(),
     paused: ui.aiPaused,
     readOnly: ui.aiReadOnly,
     ensureBackup: backup.ensureBackup,

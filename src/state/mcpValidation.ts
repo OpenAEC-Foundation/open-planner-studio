@@ -137,7 +137,7 @@ export const progress = {
         applied: false,
         reason: 'no status date set: progress/actuals are measured up to the status date and cannot be ' +
           'recorded without one. First set the status date (the reporting date of this progress) with ' +
-          'planner_update_project → `statusDate` and then repeat this update; the AI connection does not ' +
+          'project.update → `statusDate` and then repeat this update; the AI connection does not ' +
           'choose that date itself',
       };
     }

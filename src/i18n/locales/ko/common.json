@@ -256,7 +256,7 @@
       "holidayNames_other": "공휴일 이름 {{count}}개 (날짜 자체는 포함됩니다)",
       "projectDetails": "프로젝트 설명, 작성자 및 회사",
       "truncatedNames_other": "P6가 허용하는 길이에 맞춰 줄어든 이름 또는 코드 {{count}}개",
-      "changedIds_other": "비어 있거나 중복된 WBS 코드 {{count}}개는 새 활동 ID를 받았습니다",
+      "changedIds_other": "비어 있거나 중복된 코드 {{count}}개(활동 ID, WBS 코드 또는 리소스 ID)를 고유한 코드로 바꿨습니다",
       "nonLatinText_other": "Windows-1252에 맞지 않는 문자 {{count}}개: 파일은 UTF-8로 저장되었습니다. P6에서 가져온 뒤 텍스트를 확인하세요.",
       "sourceDetails": "앱이 사용하지 않는 원본 XER 파일 데이터(예: 알 수 없는 테이블과 원시 곡선)"
     },

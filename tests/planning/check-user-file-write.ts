@@ -654,9 +654,9 @@ async function main(): Promise<void> {
     // #804 stap 6: tekst en bytes gaan door één hulp met de laatste controle (`writeUserFileTauri`).
     truthy('8b tauriBackend: Opslaan, Opslaan als en export via writeUserFileTauri',
       (backend.match(/writeUserFileTauri\(/g) ?? []).length >= 2);
-    const fileTools = read('services/mcp/tools/fileTools.ts');
-    truthy('8c MCP export_ifc (overwrite) via writeUserTextFileTauri', fileTools.includes('writeUserTextFileTauri(')
-      && !/\bwriteTextFile\(p,/.test(fileTools));
+    const fileCommands = read('commands/files.ts');
+    truthy('8c file.export (overwrite) via writeUserTextFileTauri', fileCommands.includes('writeUserTextFileTauri(')
+      && !/\bwriteTextFile\(p,/.test(fileCommands));
   }
 
   // 8. Identiteitsbewaking vóór een stille MCP-export. `stat` volgt links; de fixture beschrijft

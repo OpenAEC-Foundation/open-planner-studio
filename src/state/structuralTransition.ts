@@ -232,12 +232,12 @@ export function describePhaseRefusal(
   if (refusal.kind === 'noAssignableChild') {
     return `task ${phase} has resource assignments and would become a phase as a result, but none of the new ` +
       'subtasks may carry assignments (only milestones or phases); a phase itself carries no assignments. ' +
-      'Move or remove the assignments first (planner_manage_assignments) — nothing was changed';
+      'Move or remove the assignments first (assignment.edit) — nothing was changed';
   }
   return `task ${phase} would become a phase as a result; its assignment of resource '` +
     `${resourceName(s, refusal.resourceId)}' cannot move to the first new subtask '` +
     `${taskName(s, refusal.childId, pending)}', because that one already has that resource (one assignment ` +
-    'per resource per task). Adjust the assignments first (planner_manage_assignments) — nothing was changed';
+    'per resource per task). Adjust the assignments first (assignment.edit) — nothing was changed';
 }
 
 export function phaseTransitionNotices(

@@ -109,7 +109,7 @@ const cell = (taskId: string, columnId: string, value: unknown): CellEditIntent 
     id = tx.draft.addTask({ name: 'M', time: part({ durationUnit: 'hours', durationMinutes: 300, scheduleDuration: 0.625 }) });
   });
   eq('11 MCP draft.addTask: nieuwe urentaak krijgt start + 5 werkuren', [res.ok, sf(c, id)], [true, '2026-09-07T14:00']);
-  eq('11a planner_add_tasks-vorm: createDefaultTaskTime(start, 5, hours, kalender)',
+  eq('11a task.add-vorm: createDefaultTaskTime(start, 5, hours, kalender)',
     createDefaultTaskTime('2026-09-07', 5, 'hours', H8).scheduleFinish, '2026-09-07T14:00');
   eq('11b zonder kalender (lezerpad, einde wordt direct overschreven): ongewijzigd',
     createDefaultTaskTime('2026-09-07', 5, 'hours').scheduleFinish, '2026-09-11');

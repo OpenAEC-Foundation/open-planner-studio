@@ -26,8 +26,8 @@ async function main(): Promise<void> {
   const { tauriOpenIO } = await import('@/services/fileAccess/tauriOpenPath');
   const { readOpenedPath, fileIdentityFs } = await import('@/services/fileAccess');
   const { allReadFormats, DOCUMENT_READ_OPTIONS } = await import('@/services/formatRegistry');
-  const { fileToolDeps, realFs } = await import('@/services/mcp/tools/fileTools');
-  const { getTool } = await import('@/services/mcp/toolRegistry');
+  const { fileToolDeps, realFs } = await import('@/commands/files');
+  const { execute } = await import('@/commands/execute');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
   type Store = ReturnType<typeof createAppStoreContext>['store'];
 
@@ -66,8 +66,8 @@ async function main(): Promise<void> {
     return { wait, open: () => open() };
   }
   const mcpContext = (app: ReturnType<typeof createAppStoreContext>, expectedDocId: string | null) => ({
-    connectionMode: 'app' as const,
-    app, transactions: createMcpTransactions(app), expectedDocId, tempIdMap: new Map(),
+    by: 'assistant' as const, connectionMode: 'app' as const,
+    app, transactions: createMcpTransactions(app), expectedDocId,
     paused: false, readOnly: false, ensureBackup: async () => null, markDuplicateBorn: () => {},
   });
 
@@ -455,7 +455,7 @@ async function main(): Promise<void> {
           const fs = await realFs();
           fileToolDeps.getFs = async () => ({ ...fs, homeDir: async () => dir, stat: async (path: string) => { await holdStat(path); return fs.stat(path); } });
           let opening: Promise<unknown>;
-          if (route === 'MCP') opening = Promise.resolve(getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, T().activeDocumentId)));
+          if (route === 'MCP') opening = execute('file.open', { path: kantoor }, mcpContext(app, T().activeDocumentId));
           else if (route === 'recent') opening = T().openRecentFile('k', labels);
           else opening = openVia(st, route, kantoor);
           try {
@@ -498,13 +498,13 @@ async function main(): Promise<void> {
         });
         try {
           const ctx = mcpContext(app, kantoorTab);
-          const result = await getTool('planner_import_schedule')!.handler({ path: link }, ctx);
+          const result = await execute('file.open', { path: link }, ctx);
           const data = result.ok ? result.data as { documentId: string; alreadyOpen?: boolean } : null;
-          const updated = await getTool('planner_update_project')!.handler({ name: 'Nieuwe projectnaam' }, ctx);
+          const updated = await execute('project.update', { name: 'Nieuwe projectnaam' }, ctx);
           const exportedPath = join(dir, 'uitvoer-d2.ifc');
-          const exported = await getTool('planner_export_ifc')!.handler({ path: exportedPath }, ctx);
+          const exported = await execute('file.export', { path: exportedPath }, ctx);
           const bytes = readFileSync(exportedPath, 'utf8');
-          const deleted = await getTool('planner_delete_tasks')!.handler({ ids: [T().tasks[0].id] }, ctx);
+          const deleted = await execute('task.delete', { ids: [T().tasks[0].id] }, ctx);
           await T().saveFile();
           const kantoorAfter = readFileSync(kantoor, 'utf8');
           eq('D2 MCP, een link die tijdens het lezen naar School gaat (Sol, ronde 6): alles blijft bij School, zoals main', [
@@ -546,7 +546,7 @@ async function main(): Promise<void> {
         };
         try {
           let importDone = false;
-          const importing = Promise.resolve(getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, writerId))).finally(() => { importDone = true; });
+          const importing = execute('file.open', { path: kantoor }, mcpContext(app, writerId)).finally(() => { importDone = true; });
           await new Promise<void>(r => setTimeout(r, 120));
           const first = importDone ? 'import voltooid' : waitingAtStat ? 'toets wacht' : 'onverwachte fase';
           const openBeforeSave = T().getOpenDocumentPayloads().some(d => d.payload.filePath === kantoor);
@@ -711,7 +711,7 @@ async function main(): Promise<void> {
             const count = T().documents.length;
             let mcpAnswer: [boolean, boolean | undefined, boolean] | null = null;
             if (route === 'MCP') {
-              const r = await getTool('planner_import_schedule')!.handler({ path: groot }, mcpContext(app, schoolTab)) as { ok: boolean; data?: { alreadyOpen?: boolean; notice?: string } };
+              const r = await execute('file.open', { path: groot }, mcpContext(app, schoolTab)) as { ok: boolean; data?: { alreadyOpen?: boolean; notice?: string } };
               mcpAnswer = [r.ok, r.data?.alreadyOpen, /larger than/.test(r.data?.notice ?? '')];
             } else if (route === 'recent') {
               st.setState(s => { s.recentFiles = [{ id: 'g', ref: { kind: 'path', path: groot }, name: 'model-groot.ifc', addedAt: 1 }]; });
@@ -791,10 +791,10 @@ async function main(): Promise<void> {
             };
           };
           clearNotices(st);
-          let result: Awaited<ReturnType<NonNullable<ReturnType<typeof getTool>>['handler']>>;
+          let result: Awaited<ReturnType<typeof execute>>;
           let bytesWhenAnswered = '';
           try {
-            result = await getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, savingTab));
+            result = await execute('file.open', { path: kantoor }, mcpContext(app, savingTab));
             bytesWhenAnswered = readFileSync(kantoor, 'utf8');
           } finally {
             releasePlacement.open();
@@ -854,9 +854,9 @@ async function main(): Promise<void> {
           };
           const getFs = fileToolDeps.getFs;
           fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
-          let result: Awaited<ReturnType<NonNullable<ReturnType<typeof getTool>>['handler']>>;
+          let result: Awaited<ReturnType<typeof execute>>;
           try {
-            const importing = getTool('planner_import_schedule')!.handler({ path: kantoor }, ctx);
+            const importing = execute('file.open', { path: kantoor }, ctx);
             await reachedMcp.wait;
             dialogAnswer = school;
             const opening = T().openFile(labels);
@@ -889,8 +889,8 @@ async function main(): Promise<void> {
           ], [kantoorId, kantoor, true, kantoorId, 3]);
           const exportPath = join(dir, `kruisend-export-${uiAt === school ? 's' : 'k'}-${String(offset).replace(/ /g, '-')}.ifc`);
           try {
-            const edit = await getTool('planner_update_project')!.handler({ name: 'Bewerkt door MCP' }, ctx);
-            const exported = await getTool('planner_export_ifc')!.handler({ path: exportPath }, ctx);
+            const edit = await execute('project.update', { name: 'Bewerkt door MCP' }, ctx);
+            const exported = await execute('file.export', { path: exportPath }, ctx);
             const onKantoor = T().activeDocumentId === kantoorId;
             const written = exported.ok ? readFileSync(exportPath, 'utf8') : '';
             eq(`R5 kruisend ${uiAt === school ? 'school' : 'kantoor'} ${offset}: bewerking en export op Kantoor, of een driftweigering`, [
@@ -1039,7 +1039,7 @@ async function main(): Promise<void> {
           fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
           events = [];
           try {
-            if (route === 'MCP') await getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, T().activeDocumentId));
+            if (route === 'MCP') await execute('file.open', { path: kantoor }, mcpContext(app, T().activeDocumentId));
             else if (route === 'start') await openLaunchFiles(st, [kantoor], io, labels, () => false, { readOptions: DOCUMENT_READ_OPTIONS, identityFs: fileIdentityFs });
             else if (route === 'recent') await T().openRecentFile('r', labels);
             else await openVia(st, route);
@@ -1071,7 +1071,7 @@ async function main(): Promise<void> {
         const reopen = async (app: App, route: Route): Promise<Record<string, unknown> | null> => {
           const st = app.store;
           if (route === 'MCP') {
-            const r = await getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, st.getState().activeDocumentId));
+            const r = await execute('file.open', { path: kantoor }, mcpContext(app, st.getState().activeDocumentId));
             return r.ok ? r.data as Record<string, unknown> : { fout: r };
           }
           if (route === 'start') await openLaunchFiles(st, [kantoor], io, labels, () => false, { readOptions: DOCUMENT_READ_OPTIONS, identityFs: fileIdentityFs });

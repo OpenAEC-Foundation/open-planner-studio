@@ -1,5 +1,5 @@
 import { makeMcpContext } from '../mcp/harness';
-import { getTool } from '@/services/mcp/toolRegistry';
+import { execute } from '@/commands/execute';
 import './domStub';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
@@ -30,8 +30,8 @@ function setup() {
   return { ctx, S, id, task };
 }
 
-type Route = 'updateTask' | 'planner_update_tasks';
-const ROUTES: Route[] = ['updateTask', 'planner_update_tasks'];
+type Route = 'updateTask' | 'task.update';
+const ROUTES: Route[] = ['updateTask', 'task.update'];
 
 async function edit(route: Route, f: ReturnType<typeof setup>, fields: Record<string, unknown>): Promise<void> {
   if (route === 'updateTask') {
@@ -39,7 +39,7 @@ async function edit(route: Route, f: ReturnType<typeof setup>, fields: Record<st
     f.S().runCPM();
     return;
   }
-  const outcome = await getTool('planner_update_tasks')!.handler({ updates: [{ id: f.id, fields }] }, makeMcpContext(f.ctx));
+  const outcome = await execute('task.update', { updates: [{ id: f.id, fields }] }, makeMcpContext(f.ctx));
   eq(`${route}: de tool slaagt`, (outcome as { ok?: boolean }).ok, true);
 }
 

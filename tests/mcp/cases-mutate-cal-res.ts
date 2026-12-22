@@ -1,8 +1,9 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
+import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
+import type { CommandContext, CommandResult, CommandOk } from '@/commands/command';
+import { execute } from '@/commands/execute';
+import { getCommand } from '@/commands/registry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
+import { LIST_TOOL } from '@/services/mcp/commandTools';
 import { createSnapshot } from '@/state/snapshot';
 import { shiftIso } from '@/engine/moveProject';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -18,27 +19,39 @@ function reset(): void {
   store.getState().newProject();
 }
 
-function makeCtx(overrides: McpContextOverrides = {}): McpContext {
+function makeCtx(overrides: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, {
     expectedDocId: store.getState().activeDocumentId,
     ...overrides,
   });
 }
 
-function tool(name: string) {
-  const def = calendarResourceTools.find((t) => t.name === name);
-  if (!def) throw new Error(`tool ontbreekt: ${name}`);
+function tool(id: string) {
+  const def = getCommand(id);
+  if (!def) throw new Error(`command ontbreekt: ${id}`);
   return def;
 }
-async function call(name: string, args: unknown, ctx: McpContext): Promise<McpToolResult> {
-  return await tool(name).handler(args, ctx);
+async function call(id: string, params: unknown, ctx: CommandContext): Promise<CommandResult> {
+  return await execute(id, params, ctx);
 }
-function okData(res: McpToolResult): any {
+async function listedParams(id: string, ctx: CommandContext): Promise<any> {
+  const raw = await handleMcpMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: LIST_TOOL, arguments: {} } }), ctx);
+  const commands: any[] = JSON.parse(raw).result.structuredContent.commands;
+  const listed = commands.find((c) => c.id === id);
+  assert(listed, `${id} staat in de commandolijst`);
+  return listed.params;
+}
+function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data as any;
+  return (res as CommandOk).data as any;
 }
-function rejections(res: McpToolResult): { id: string; reason: string }[] {
-  return (res as McpToolOk).itemRejections ?? [];
+function accepted(res: CommandResult): void {
+  assert(res.ok, `verwachtte ok, kreeg: ${JSON.stringify(res)}`);
+}
+function refusal(res: CommandResult, id: string): string {
+  assert(!res.ok && res.code === 'VALIDATION' && res.error.includes(`${id}: `),
+    `verwachtte een VALIDATION-weigering die '${id}' noemt, kreeg: ${JSON.stringify(res)}`);
+  return res.ok ? '' : res.error;
 }
 function addTask(name: string, durationDays: number): string {
   const id = store.getState().addTask({ name });
@@ -67,14 +80,14 @@ test('update_calendar: bulk over 2 kalenders ⇒ één undo-stap, beide wijzigin
   const projCalId = store.getState().project.calendarId;
   const ctx = makeCtx();
   const created = okData(
-    await call('planner_update_calendar', { calendars: [{ id: 'ploeg-2', create: true, name: 'Ploeg 2' }] }, ctx),
+    await call('calendar.update', { calendars: [{ id: 'ploeg-2', create: true, name: 'Ploeg 2' }] }, ctx),
   );
   const secondId = created.calendars[0].id as string;
   assert(typeof secondId === 'string' && secondId.length > 0, 'create levert een echt kalender-id');
 
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
   const res = await call(
-    'planner_update_calendar',
+    'calendar.update',
     {
       calendars: [
         { id: projCalId, name: 'Hoofdkalender' },
@@ -102,9 +115,9 @@ test('update_calendar: projectkalender-id op vers project ⇒ promotie naar bibl
     'testvoorwaarde: projectkalender staat nog niet in de bibliotheek');
 
   const ctx = makeCtx();
-  const res = await call('planner_update_calendar', { calendars: [{ id: projCalId, name: 'Gepromoveerd' }] }, ctx);
+  const res = await call('calendar.update', { calendars: [{ id: projCalId, name: 'Gepromoveerd' }] }, ctx);
   const data = okData(res);
-  assertEq(rejections(res).length, 0, 'geen weigering: de projectkalender is een geldig doel');
+  accepted(res);
   assertEq(data.calendars[0].promoted, true, 'de respons meldt de promotie');
   assert(store.getState().calendars.some((c) => c.id === projCalId), 'projectkalender staat nu in de bibliotheek');
   assertEq(store.getState().calendars.find((c) => c.id === projCalId)!.name, 'Gepromoveerd', 'bibliotheek-entry gewijzigd');
@@ -121,7 +134,7 @@ test('update_calendar: generator (NL-bouwvak) + rawHolidays ⇒ merge, generatio
 
   const ctx = makeCtx();
   const res = await call(
-    'planner_update_calendar',
+    'calendar.update',
     {
       calendars: [
         {
@@ -162,9 +175,9 @@ for (const { label, endDate, withCpm, toYear } of [
     const id = store.getState().project.calendarId;
     const args = { calendars: [{ id, generate: { country: 'NL', bouwvak: 'geen' } }] };
     const checkGeneration = async (): Promise<void> => {
-      const res = await call('planner_update_calendar', args, ctx);
+      const res = await call('calendar.update', args, ctx);
       okData(res);
-      assertEq(rejections(res), [], 'generate geaccepteerd');
+      accepted(res);
       const cal = store.getState().calendars.find((c) => c.id === id)!;
       assertEq(cal.holidays, direct.holidays, 'UI- en MCP-pad materialiseren dezelfde feestdagen');
       assertEq(cal.generation, direct.generation, 'UI- en MCP-pad bewaren dezelfde generatieherkomst');
@@ -191,7 +204,7 @@ test('update_calendar: onwerkbaar venster ⇒ cappedTaskIds als waarschuwing, ge
 
   const ctx = makeCtx();
   const res = await call(
-    'planner_update_calendar',
+    'calendar.update',
     { calendars: [{ id: projCalId, rawHolidays: [{ name: 'blok', startDate: start, endDate: blokEnd }] }] },
     ctx,
   );
@@ -203,7 +216,7 @@ test('update_calendar: onwerkbaar venster ⇒ cappedTaskIds als waarschuwing, ge
   assert(cal.holidays.some((h) => h.name === 'blok'), 'de wijziging is ECHT gecommit (geen rollback)');
 });
 
-test('update_calendar: onbekend id zonder create ⇒ zachte weigering, GEEN snapshot en redo ONGEMOEID', async () => {
+test('update_calendar: onbekend id zonder create ⇒ weigering, GEEN snapshot en redo ONGEMOEID', async () => {
   reset();
   store.getState().addTask({ name: 'seed' });
   store.getState().undo();
@@ -212,10 +225,8 @@ test('update_calendar: onbekend id zonder create ⇒ zachte weigering, GEEN snap
   assert(redoLen >= 1, 'de redo-stack is geseed');
 
   const ctx = makeCtx();
-  const res = await call('planner_update_calendar', { calendars: [{ id: 'cal-bestaat-niet', name: 'x' }] }, ctx);
-  assert(res.ok, 'all-unknown update_calendar slaagt als no-op met weigeringen');
-  assertEq(rejections(res).length, 1, 'één zachte weigering');
-  assert(/create|does not exist/i.test(rejections(res)[0].reason), 'de reden wijst naar `create`');
+  const res = await call('calendar.update', { calendars: [{ id: 'cal-bestaat-niet', name: 'x' }] }, ctx);
+  assert(/create|does not exist/i.test(refusal(res, 'cal-bestaat-niet')), 'de reden wijst naar `create`');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen, 'GEEN nieuwe undo-snapshot');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'undone').length, redoLen, 'redo-stack ONGEMOEID');
 });
@@ -226,7 +237,7 @@ test('update_calendar: create:true ⇒ nieuwe kalender met generator-basis en ge
   const ctx = makeCtx();
   const before = store.getState().calendars.length;
   const res = await call(
-    'planner_update_calendar',
+    'calendar.update',
     { calendars: [{ id: 'nieuw', create: true, name: 'Onderaannemer', workDays: [1, 2, 3, 4], generate: { country: 'NL', bouwvak: 'geen' } }] },
     ctx,
   );
@@ -254,11 +265,11 @@ test('manage_assignments: add/update/move/remove met assignmentId/unitsPerDay/cu
   const r = store.getState().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 2 });
   const ctx = makeCtx();
 
-  const addRes = await call('planner_manage_assignments', {
+  const addRes = await call('assignment.edit', {
     actions: [{ action: 'add', taskId: a, resourceId: r, unitsPerDay: 1, curve: 'BELL' }],
   }, ctx);
   const addData = okData(addRes);
-  assertEq(rejections(addRes).length, 0, 'geen weigering op de happy path');
+  accepted(addRes);
   assertEq(addData.added.length, 1, 'één toewijzing aangemaakt');
   const asgnId = addData.added[0].assignmentId as string;
   assert(typeof asgnId === 'string' && asgnId.length > 0, 'add levert een assignmentId (T18-veldnaam)');
@@ -266,14 +277,14 @@ test('manage_assignments: add/update/move/remove met assignmentId/unitsPerDay/cu
   assertEq(asgn.unitsPerDay, 1, 'unitsPerDay geschreven');
   assertEq(asgn.curve, 'BELL', 'curve geschreven');
 
-  okData(await call('planner_manage_assignments', {
+  okData(await call('assignment.edit', {
     actions: [{ action: 'update', assignmentId: asgnId, unitsPerDay: 0.5, curve: 'UNIFORM' }],
   }, ctx));
   asgn = store.getState().assignments.find((x) => x.id === asgnId)!;
   assertEq(asgn.unitsPerDay, 0.5, 'unitsPerDay bijgewerkt');
   assertEq(asgn.curve, 'UNIFORM', 'curve bijgewerkt');
 
-  okData(await call('planner_manage_assignments', {
+  okData(await call('assignment.edit', {
     actions: [{ action: 'move', assignmentId: asgnId, taskId: b }],
   }, ctx));
   asgn = store.getState().assignments.find((x) => x.id === asgnId)!;
@@ -281,33 +292,30 @@ test('manage_assignments: add/update/move/remove met assignmentId/unitsPerDay/cu
   assertEq(store.getState().tasks.find((t) => t.id === a)!.resourceIds, [], 'resourceIds op A opgeruimd');
   assertEq(store.getState().tasks.find((t) => t.id === b)!.resourceIds, [r], 'resourceIds op B bijgewerkt');
 
-  const rmRes = await call('planner_manage_assignments', {
+  const rmRes = await call('assignment.edit', {
     actions: [{ action: 'remove', assignmentId: asgnId }],
   }, ctx);
   assertEq(okData(rmRes).removed, [asgnId], 'verwijderde assignmentId gerapporteerd');
   assertEq(store.getState().assignments.filter((x) => x.id === asgnId).length, 0, 'toewijzing is weg');
 });
 
-test('manage_assignments: dubbele add in één call ⇒ eerste toegepast, tweede zacht geweigerd', async () => {
+test('manage_assignments: dubbele add in één call ⇒ de call wordt geweigerd, niets toegewezen', async () => {
   reset();
   const a = addTask('A', 5);
   const r = store.getState().addResource({ name: 'Kraan', type: 'EQUIPMENT', description: '', maxUnits: 1 });
   const ctx = makeCtx();
-  const res = await call('planner_manage_assignments', {
+  const res = await call('assignment.edit', {
     actions: [
       { action: 'add', taskId: a, resourceId: r, unitsPerDay: 1 },
       { action: 'add', taskId: a, resourceId: r, unitsPerDay: 1 },
     ],
   }, ctx);
-  const data = okData(res);
-  assertEq(data.added.length, 1, 'precies één toewijzing aangemaakt');
-  assertEq(rejections(res).length, 1, 'de tweede is zacht geweigerd');
-  assert(/already assigned|double/i.test(rejections(res)[0].reason), 'de reden noemt de dubbeltelling');
-  assertEq(store.getState().assignments.filter((x) => x.taskId === a && x.resourceId === r).length, 1,
-    'de store bevat precies één toewijzing (geen dubbeltelling)');
+  assert(/already assigned|double/i.test(refusal(res, `${a}->${r}`)), 'de reden noemt de dubbeltelling');
+  assertEq(store.getState().assignments.filter((x) => x.taskId === a && x.resourceId === r).length, 0,
+    'de store bevat geen toewijzing');
 });
 
-test('manage_assignments: onbekende curve (add) ⇒ zachte weigering, store byte-identiek, geen undo-stap', async () => {
+test('manage_assignments: onbekende curve (add) ⇒ VALIDATION, store byte-identiek, geen undo-stap', async () => {
   reset();
   const a = addTask('curve-a', 5);
   const r = store.getState().addResource({ name: 'Stukadoor', type: 'LABOR', description: '', maxUnits: 2 });
@@ -315,57 +323,52 @@ test('manage_assignments: onbekende curve (add) ⇒ zachte weigering, store byte
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
   const ctx = makeCtx();
-  const res = await call('planner_manage_assignments', {
+  const res = await call('assignment.edit', {
     actions: [{ action: 'add', taskId: a, resourceId: r, unitsPerDay: 1, curve: 'SPIRAAL' }],
   }, ctx);
 
-  assert(res.ok, 'de call levert een NORMAAL McpToolResult (geen uncaught crash)');
-  assertEq(okData(res).added, [], 'niets toegevoegd');
-  assertEq(rejections(res).length, 1, 'precies één zachte weigering');
-  assert(/SPIRAAL/.test(rejections(res)[0].reason), 'de reden noemt de foute waarde');
-  assert(/UNIFORM/.test(rejections(res)[0].reason) && /BELL/.test(rejections(res)[0].reason),
-    'de reden somt de geldige waarden op');
+  assert(!res.ok && res.code === 'VALIDATION', `de call wordt geweigerd met VALIDATION: ${JSON.stringify(res).slice(0, 300)}`);
+  const reason = res.ok ? '' : res.error;
+  assert(reason.includes('actions[0].curve') && /SPIRAAL/.test(reason), `de reden noemt het veld en de foute waarde: ${reason}`);
+  assert(/UNIFORM/.test(reason) && /BELL/.test(reason), 'de reden somt de geldige waarden op');
   assertEq(store.getState().assignments.length, 0, 'geen toewijzing in de store');
   assertEq(JSON.stringify(createSnapshot(store.getState())), before, 'store byte-identiek');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen, 'geen undo-stap gepusht');
 });
 
-test('manage_assignments: kleine-letter-curve ("bell") ⇒ geweigerd; geldig item in dezelfde call WEL toegepast', async () => {
+test('manage_assignments: kleine-letter-curve ("bell") ⇒ de hele call geweigerd, ook het geldige item niet toegepast', async () => {
   reset();
   const a = addTask('curve-mix-a', 5);
   const b = addTask('curve-mix-b', 5);
   const r = store.getState().addResource({ name: 'Metselaar', type: 'LABOR', description: '', maxUnits: 3 });
   const ctx = makeCtx();
-  const res = await call('planner_manage_assignments', {
+  const res = await call('assignment.edit', {
     actions: [
       { action: 'add', taskId: a, resourceId: r, unitsPerDay: 1, curve: 'bell' },
       { action: 'add', taskId: b, resourceId: r, unitsPerDay: 1, curve: 'BELL' },
     ],
   }, ctx);
-  const data = okData(res);
-  assertEq(data.added.length, 1, 'alleen het geldige item is toegepast');
-  assertEq(data.added[0].taskId, b, 'en dat is het item op taak B');
-  assertEq(rejections(res).length, 1, 'het kleine-letter-item is zacht geweigerd');
+  assert(!res.ok && res.code === 'VALIDATION' && res.error.includes('actions[0].curve'),
+    `de call wordt geweigerd op het kleine-letter-item: ${JSON.stringify(res).slice(0, 300)}`);
   assertEq(store.getState().assignments.filter((x) => x.taskId === a).length, 0, 'niets op taak A');
-  assertEq(store.getState().assignments.find((x) => x.taskId === b)!.curve, 'BELL', 'taak B heeft de geldige curve');
+  assertEq(store.getState().assignments.filter((x) => x.taskId === b).length, 0, 'niets op taak B');
 });
 
-test('manage_assignments: onbekende curve (update) ⇒ zachte weigering, bestaande toewijzing ongemoeid', async () => {
+test('manage_assignments: onbekende curve (update) ⇒ VALIDATION, bestaande toewijzing ongemoeid', async () => {
   reset();
   const a = addTask('curve-upd', 5);
   const r = store.getState().addResource({ name: 'Voeger', type: 'LABOR', description: '', maxUnits: 1 });
   const ctx = makeCtx();
-  const asgnId = okData(await call('planner_manage_assignments', {
+  const asgnId = okData(await call('assignment.edit', {
     actions: [{ action: 'add', taskId: a, resourceId: r, unitsPerDay: 1, curve: 'FRONT_LOADED' }],
   }, ctx)).added[0].assignmentId as string;
 
   const before = JSON.stringify(createSnapshot(store.getState()));
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
-  const res = await call('planner_manage_assignments', {
+  const res = await call('assignment.edit', {
     actions: [{ action: 'update', assignmentId: asgnId, curve: 'ZIGZAG' }],
   }, ctx);
-  assert(res.ok, 'normaal McpToolResult');
-  assertEq(rejections(res).length, 1, 'zachte weigering op de update-tak');
+  assert(!res.ok && res.code === 'VALIDATION' && /ZIGZAG/.test(res.error), `VALIDATION op de update-tak: ${JSON.stringify(res).slice(0, 300)}`);
   assertEq(store.getState().assignments.find((x) => x.id === asgnId)!.curve, 'FRONT_LOADED', 'curve ongewijzigd');
   assertEq(JSON.stringify(createSnapshot(store.getState())), before, 'store byte-identiek');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen, 'geen undo-stap gepusht');
@@ -387,7 +390,7 @@ test('level_resources dryRun: store byte-identiek + VOLLEDIG LevelingResult in d
   const before = JSON.stringify(createSnapshot(store.getState()));
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
   const ctx = makeCtx();
-  const res = await call('planner_level_resources', { constrainToFloat: false, dryRun: true }, ctx);
+  const res = await call('resource.level', { constrainToFloat: false, dryRun: true }, ctx);
   const data = okData(res);
   assertEq(data.dryRun, true, 'de respons meldt dat het een preview was');
   for (const key of ['delays', 'unresolved', 'unresolvedReasons', 'shifts', 'projectEndBefore', 'projectEndAfter']) {
@@ -405,7 +408,7 @@ test('level_resources: botsende pins melden conflictdagen zonder verplichte zoek
   store.getState().assignResource(movable, r, 1);
   store.getState().runCPM();
   const before = JSON.stringify(createSnapshot(store.getState()));
-  const data = okData(await call('planner_level_resources', { constrainToFloat: false, dryRun: true }, makeCtx()));
+  const data = okData(await call('resource.level', { constrainToFloat: false, dryRun: true }, makeCtx()));
   for (const id of [a, b]) {
     assert(data.unresolved[id].length > 0, 'pinconflictdagen staan in unresolved');
     assertEq(data.unresolvedReasons[id], undefined, 'geen zoekreden verzonnen voor pin');
@@ -421,7 +424,7 @@ test('level_resources apply: delays geschreven, ÉÉN undo-stap, before/after ge
   const { b } = levelingFixture();
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
   const ctx = makeCtx();
-  const res = await call('planner_level_resources', { constrainToFloat: false }, ctx);
+  const res = await call('resource.level', { constrainToFloat: false }, ctx);
   const data = okData(res);
   assertEq(data.dryRun, false, 'geen preview: echt toegepast');
   assert(Object.keys(data.delays).length >= 1, 'minstens één taak krijgt een levelingDelay');
@@ -444,7 +447,7 @@ test('level_resources: stale planning ⇒ eerst herrekend (WP8-guardpatroon)', a
   store.getState().addTask({ name: 'maakt stale' });
   assertEq(store.getState().scheduleStale, true, 'testvoorwaarde: planning is stale');
   const ctx = makeCtx();
-  const res = await call('planner_level_resources', { constrainToFloat: true, dryRun: true }, ctx);
+  const res = await call('resource.level', { constrainToFloat: true, dryRun: true }, ctx);
   const data = okData(res);
   assertEq(data.recomputed, true, 'de respons meldt dat er eerst is herrekend');
   assertEq(store.getState().scheduleStale, false, 'de planning is nu vers');
@@ -454,10 +457,10 @@ test('level_resources: stale planning ⇒ eerst herrekend (WP8-guardpatroon)', a
 test('clear_leveling: wist alle levelingDelays in één undo-stap', async () => {
   levelingFixture();
   const ctx = makeCtx();
-  okData(await call('planner_level_resources', { constrainToFloat: false }, ctx));
+  okData(await call('resource.level', { constrainToFloat: false }, ctx));
   assert(store.getState().tasks.some((t) => t.levelingDelay !== undefined), 'voorwaarde: er staan delays');
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
-  const res = await call('planner_clear_leveling', {}, ctx);
+  const res = await call('resource.clearLeveling', {}, ctx);
   const data = okData(res);
   assert(data.cleared >= 1, 'het aantal gewiste delays wordt gemeld');
   assertEq(store.getState().tasks.filter((t) => t.levelingDelay !== undefined).length, 0, 'alle delays weg');
@@ -479,7 +482,7 @@ test('clear_leveling: ziet dezelfde nivelleeruitvoer als de store (sub-dag-delay
     'voorwaarde: geen enkele hele-dag-levelingDelay');
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
-  const data = okData(await call('planner_clear_leveling', {}, makeCtx()));
+  const data = okData(await call('resource.clearLeveling', {}, makeCtx()));
   assertEq(data.cleared, 2, 'beide taken tellen mee (vóór de fix: 0, en er gebeurde niets)');
   const after = store.getState().tasks;
   assertEq(after.find((t) => t.id === subDay)!.levelingDelayMinutes, undefined, 'sub-dag-delay gewist');
@@ -501,7 +504,7 @@ test('update_project: statusdatum landt; startDate is GEEN volledige Δ-verschui
   const statusDatum = store.getState().project.startDate;
 
   const ctx = makeCtx();
-  const res = await call('planner_update_project', {
+  const res = await call('project.update', {
     name: 'Renovatie Kade', statusDate: statusDatum, startDate: nieuweStart,
   }, ctx);
   const data = okData(res);
@@ -520,17 +523,17 @@ test('update_project: statusdatum landt; startDate is GEEN volledige Δ-verschui
   assertEq(data.anchorsClamped, 1, 'de respons meldt het geklemde aantal');
   assertEq(store.getState().tasks.find((t) => t.id === b)!.time.scheduleStart, bStartBefore,
     'de opvolger (heeft een voorganger) is NIET verschoven door startDate');
-  assert(/move_project/i.test(JSON.stringify(data)) || /move_project/i.test(tool('planner_update_project').description),
-    'de tool verwijst naar move_project voor het écht volledig verschuiven van de hele planning');
+  assert(/project\.move/.test(JSON.stringify(data)) || /project\.move/.test(tool('project.update').description),
+    'het command verwijst naar project.move voor het écht volledig verschuiven van de hele planning');
 });
 
 test('update_project: statusDate null ⇒ sleutel ECHT verwijderd (niet als undefined blijven staan)', async () => {
   reset();
   addTask('sd', 5);
   const ctx = makeCtx();
-  okData(await call('planner_update_project', { statusDate: store.getState().project.startDate }, ctx));
+  okData(await call('project.update', { statusDate: store.getState().project.startDate }, ctx));
   assert('statusDate' in store.getState().project, 'voorwaarde: de statusdatum staat er');
-  const res = await call('planner_update_project', { statusDate: null }, ctx);
+  const res = await call('project.update', { statusDate: null }, ctx);
   const data = okData(res);
   assertEq(data.updated, ['statusDate'], 'de gewiste sleutel wordt gerapporteerd');
   assertEq('statusDate' in store.getState().project, false, 'de sleutel is ECHT weg (delete, geen undefined-sleutel)');
@@ -546,7 +549,7 @@ test('move_project: verschuift de bestaande planning in één undo-stap', async 
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
   const ctx = makeCtx();
-  const res = await call('planner_move_project', { newStartDate: nieuweStart }, ctx);
+  const res = await call('project.move', { newStartDate: nieuweStart }, ctx);
   const data = okData(res);
   assertEq(data.moved, true, 'moved:true');
   assertEq(data.deltaDays, 14, 'delta van 14 kalenderdagen');
@@ -556,15 +559,14 @@ test('move_project: verschuift de bestaande planning in één undo-stap', async 
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen + 1, 'precies één undo-stap');
 });
 
-test('save_baseline: stale ⇒ eerst herrekenen, baseline op VERSE datums, batchable:false', async () => {
+test('save_baseline: stale ⇒ eerst herrekenen, baseline op VERSE datums', async () => {
   reset();
   const a = addTask('bl', 5);
   assertEq(store.getState().scheduleStale, true, 'testvoorwaarde: planning is stale');
-  assertEq(tool('planner_save_baseline').batchable, false, 'save_baseline is uitgesloten van batch');
 
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
   const ctx = makeCtx();
-  const res = await call('planner_save_baseline', { name: 'Nulmeting' }, ctx);
+  const res = await call('baseline.save', { name: 'Nulmeting' }, ctx);
   const data = okData(res);
   assertEq(data.recomputed, true, 'de respons meldt dat er eerst is herrekend');
   assertEq(store.getState().scheduleStale, false, 'planning is vers');
@@ -577,38 +579,13 @@ test('save_baseline: stale ⇒ eerst herrekenen, baseline op VERSE datums, batch
     'baseline-startdatum = de herrekende earlyStart');
 });
 
-test('registratie: zeven T20-tools met prefix, description, vier annotaties en JSON-schema', async () => {
-  registerToolModules([calendarResourceTools]);
-  const raw = await handleMcpMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), makeCtx());
-  const msg = JSON.parse(raw);
-  const tools: any[] = msg.result.tools;
-  assertEq(tools.length, 7, 'zeven tools (calendar/assignments/level/clear/project/move/baseline)');
-  const namen = tools.map((t) => t.name).sort();
-  assertEq(namen, [
-    'planner_clear_leveling', 'planner_level_resources', 'planner_manage_assignments',
-    'planner_move_project', 'planner_save_baseline', 'planner_update_calendar', 'planner_update_project',
-  ], 'exact de zeven verwachte namen');
-  for (const t of tools) {
-    assert(t.name.startsWith('planner_'), `prefix op ${t.name}`);
-    assert(typeof t.description === 'string' && t.description.trim().length > 0, `description op ${t.name}`);
-    assert(t.inputSchema && typeof t.inputSchema === 'object', `inputSchema op ${t.name}`);
-    const an = t.annotations;
-    assert(an && typeof an.readOnlyHint === 'boolean' && typeof an.destructiveHint === 'boolean'
-      && typeof an.idempotentHint === 'boolean' && typeof an.openWorldHint === 'boolean',
-      `vier annotaties op ${t.name}`);
-    assertEq(an.openWorldHint, false, `openWorldHint false op ${t.name}`);
-  }
-  assertEq(tools.find((t) => t.name === 'planner_update_calendar').annotations.destructiveHint, true,
-    'update_calendar is destructief (spec §Naamgeving & annotaties)');
-  const generator = tools.find((t) => t.name === 'planner_update_calendar')
-    .inputSchema.properties.calendars.items.properties.generate.properties;
-  assert(generator.country.enum.includes('BO'), 'de dispatcher publiceert Bolivia in de landenlijst');
+test('commandolijst: calendar.update publiceert de landen- en regiocodes van de generator', async () => {
+  const generator = (await listedParams('calendar.update', makeCtx())).properties.calendars.items.properties.generate.properties;
+  assert(generator.country.enum.includes('BO'), 'de commandolijst publiceert Bolivia in de landenlijst');
   assert(generator.region.description.includes('P = Potosí'), 'het schema geeft de regiocode voor Potosí');
-  assert(generator.country.enum.includes('CA'), 'de dispatcher publiceert Canada in de landenlijst');
+  assert(generator.country.enum.includes('CA'), 'de commandolijst publiceert Canada in de landenlijst');
   assert(generator.region.description.includes('NU = Nunavut'), 'het schema geeft de regiocode voor Nunavut');
-  assertEq(tools.find((t) => t.name === 'planner_clear_leveling').annotations.destructiveHint, false,
-    'clear_leveling draagt GEEN destructiveHint (afgeleide, herberekenbare waarden)');
-  assert(/resets earlier leveling itself/i.test(tool('planner_level_resources').description),
+  assert(/resets earlier leveling itself/i.test(tool('resource.level').description),
     'level_resources-beschrijving legt uit dat het zelf eerdere nivellering wist');
 });
 
@@ -618,36 +595,36 @@ test('update_calendar: accepteert regiocodes voor Bolivia en Canada', async () =
   const id = store.getState().project.calendarId;
   const generate = { country: 'BO', region: 'P' };
   const ctx = makeCtx();
-  const result = await call('planner_update_calendar', { calendars: [{ id, generate }] }, ctx);
-  assertEq(rejections(result).length, 0, 'P is een geldige regiocode');
+  const result = await call('calendar.update', { calendars: [{ id, generate }] }, ctx);
+  accepted(result);
   const before = store.getState().calendar;
   assert(before.holidays.some(h => h.startDate === '2026-11-10'), 'P voegt de vrije dag in Potosí toe');
-  const wrongCode = await call('planner_update_calendar', {
+  const wrongCode = await call('calendar.update', {
     calendars: [{ id, generate: { ...generate, region: 'Potosí' } }],
   }, ctx);
-  assert(rejections(wrongCode)[0]?.reason.includes('P = Potosí'), 'geef bij een weigering de geldige codes');
+  assert(refusal(wrongCode, id).includes('P = Potosí'), 'geef bij een weigering de geldige codes');
   assertEq(store.getState().calendar, before, 'ongeldige regio overschrijft de bestaande kalender niet');
 
-  const nunavut = await call('planner_update_calendar', {
+  const nunavut = await call('calendar.update', {
     calendars: [{ id, generate: { country: 'CA', region: 'NU' } }],
   }, ctx);
-  assertEq(rejections(nunavut).length, 0, 'NU is een geldige regiocode');
+  accepted(nunavut);
   const regional = store.getState().calendar;
   assert(regional.holidays.some(h => h.name === 'Nunavut Day' && h.startDate === '2026-07-09'), 'Nunavut Day is vrij');
-  const federal = await call('planner_update_calendar', {
+  const federal = await call('calendar.update', {
     calendars: [{ id, generate: { country: 'CA' } }],
   }, ctx);
-  assertEq(rejections(federal).length, 0, 'Canada zonder regio genereert federale dagen');
+  accepted(federal);
   assert(store.getState().calendar.holidays.some(h => h.name === 'Boxing Day' && h.startDate === '2026-12-28'), 'federale vervangende vrije dag');
   assert(!store.getState().calendar.holidays.some(h => h.name === 'Nunavut Day'), 'Nunavut Day ontbreekt in de federale kalender');
-  const wrongCanadianCode = await call('planner_update_calendar', {
+  const wrongCanadianCode = await call('calendar.update', {
     calendars: [{ id, generate: { country: 'CA', region: 'Nunavut' } }],
   }, ctx);
-  assert(rejections(wrongCanadianCode)[0]?.reason.includes('NU = Nunavut'), 'Canada weigert een ongeldige code');
-  const roundTrip = await call('planner_update_calendar', {
+  assert(refusal(wrongCanadianCode, id).includes('NU = Nunavut'), 'Canada weigert een ongeldige code');
+  const roundTrip = await call('calendar.update', {
     calendars: [{ id, holidays: regional.holidays, generation: regional.generation }],
   }, ctx);
-  assertEq(rejections(roundTrip).length, 0, 'Canada accepteert eerder gegenereerde dagen en herkomst');
+  accepted(roundTrip);
   assertEq(store.getState().calendar.generation, regional.generation, 'de herkomst blijft bewaard');
 });
 
@@ -656,22 +633,18 @@ test('update_calendar: Mexico landelijk en met de bouwregio OBRA', async () => {
   store.getState().setProject({ startDate: '2026-01-01' });
   const id = store.getState().project.calendarId;
   const ctx = makeCtx();
-  registerToolModules([calendarResourceTools]);
-  const listed = JSON.parse(await handleMcpMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), ctx));
-  const tools: any[] = listed.result.tools;
-  const generator = tools.find((t) => t.name === 'planner_update_calendar')
-    .inputSchema.properties.calendars.items.properties.generate.properties;
-  assert(generator.country.enum.includes('MX'), 'de dispatcher publiceert Mexico in de landenlijst');
+  const generator = (await listedParams('calendar.update', ctx)).properties.calendars.items.properties.generate.properties;
+  assert(generator.country.enum.includes('MX'), 'de commandolijst publiceert Mexico in de landenlijst');
   assert(generator.region.description.includes('OBRA = '), 'het schema geeft de regiocode OBRA');
-  const national = await call('planner_update_calendar', { calendars: [{ id, generate: { country: 'MX' } }] }, ctx);
-  assertEq(rejections(national).length, 0, 'Mexico zonder regio genereert de LFT-dagen');
+  const national = await call('calendar.update', { calendars: [{ id, generate: { country: 'MX' } }] }, ctx);
+  accepted(national);
   assert(store.getState().calendar.holidays.some(h => h.startDate === '2026-03-16'), 'derde maandag van maart is vrij');
   assert(!store.getState().calendar.holidays.some(h => h.startDate === '2026-12-12'), 'landelijk geen 12 december');
-  const obra = await call('planner_update_calendar', { calendars: [{ id, generate: { country: 'MX', region: 'OBRA' } }] }, ctx);
-  assertEq(rejections(obra).length, 0, 'OBRA is een geldige regiocode');
+  const obra = await call('calendar.update', { calendars: [{ id, generate: { country: 'MX', region: 'OBRA' } }] }, ctx);
+  accepted(obra);
   assert(store.getState().calendar.holidays.some(h => h.startDate === '2026-12-12'), 'OBRA voegt 12 december toe');
-  const wrong = await call('planner_update_calendar', { calendars: [{ id, generate: { country: 'MX', region: 'CDMX' } }] }, ctx);
-  assert(rejections(wrong)[0]?.reason.includes('OBRA = '), 'Mexico weigert een onbekende regio met de geldige code');
+  const wrong = await call('calendar.update', { calendars: [{ id, generate: { country: 'MX', region: 'CDMX' } }] }, ctx);
+  assert(refusal(wrong, id).includes('OBRA = '), 'Mexico weigert een onbekende regio met de geldige code');
 });
 
 await run();

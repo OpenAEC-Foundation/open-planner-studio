@@ -39,7 +39,7 @@ Below the buttons it says *Exporting is also your backup: keep the file somewher
 ### Import a library
 
 1. Choose *••• › Import company…*.
-2. Click *Choose file…* and pick the `.ifc` file of an export. If the file does not contain a library, it says *This IFC file does not contain a resource library.*
+2. Click *Choose file…* and pick the `.ifc` file of an export. If the file does not contain a library, it says *This IFC file does not contain a resource library.* If calendars or resources in the file are damaged, the app names them and imports the rest.
 3. The app shows what is in it, for example *2 calendars, 5 resources (version 3).*
 4. Choose what you want to do with it, see below.
 5. Click *Add* or *Replace*, or *Cancel* to stop.

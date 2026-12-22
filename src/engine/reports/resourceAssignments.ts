@@ -1,5 +1,6 @@
 import type { MeasuredDuration } from '@/utils/taskDuration';
 import type { Resource } from '@/types/resource';
+import { isLeafTask } from '@/utils/taskHierarchy';
 import {
   type ReportContext, type ProgressState, activityTasks, overlapsWindow, progressState,
   remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, scheduleSlip, taskFinish, taskStart,
@@ -50,7 +51,7 @@ export function computeResourceAssignments(ctx: ReportContext, opts: ResourceAss
   for (const a of ctx.assignments) {
     const t = taskById.get(a.taskId);
     const r = resById.get(a.resourceId);
-    if (!t || !r || t.childIds.length > 0) continue;
+    if (!t || !r || !isLeafTask(t)) continue;
     assignedTaskIds.add(t.id);
     const state = progressState(t);
     if (!opts.includeCompleted && state === 'complete') continue;

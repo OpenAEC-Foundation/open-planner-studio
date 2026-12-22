@@ -256,7 +256,7 @@
       "holidayNames_other": "{{count}} 个假日名称（日期本身会保留）",
       "projectDetails": "项目描述、作者和公司",
       "truncatedNames_other": "{{count}} 个名称或代码已按 P6 允许的长度截短",
-      "changedIds_other": "{{count}} 个空白或重复的 WBS 代码获得了新的活动 ID",
+      "changedIds_other": "{{count}} 个空白或重复的代码（活动 ID、WBS 代码或资源 ID）已替换为唯一代码",
       "nonLatinText_other": "{{count}} 个字符无法放入 Windows-1252：文件已以 UTF-8 保存。导入 P6 后请检查文本。",
       "sourceDetails": "原始 XER 文件中应用不使用的数据，例如未知表和原始曲线"
     },

@@ -14,6 +14,7 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import {   parseDate, parseInstant , MS_PER_DAY , dayOf } from '@/utils/dateUtils';
 import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDates';
 import { taskDateLabelIn, type TaskDateLabelOptions } from '@/utils/taskDateLabel';
+import { isLeafTask } from '@/utils/taskHierarchy';
 import { isDateOnly, isInstant, type InstantSide } from '@/engine/calendar/workdayRules';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { progressState, taskWeightDays, taskWorkDays, type ProgressState } from '@/engine/scheduler/summaryProgress';
@@ -50,7 +51,7 @@ export function makeTaskDateLabeler(ctx: Pick<ReportContext, 'tasks' | 'calendar
 }
 
 export function activityTasks(tasks: readonly Task[]): Task[] {
-  return tasks.filter(t => t.childIds.length === 0 && !t.isHammock);
+  return tasks.filter(t => isLeafTask(t) && !t.isHammock);
 }
 
 export function referenceDay(ctx: ReportContext): { day: string; statusDateMissing: boolean } {

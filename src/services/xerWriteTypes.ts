@@ -8,7 +8,7 @@ export type XerWriteLossCode =
   | 'taskDescriptions' | 'activityCodes' | 'customFields' | 'externalLinks' | 'baselines'
   | 'deadlines' | 'customTaskTypes' | 'taskCategories' | 'manualTasks' | 'elapsedDurations'
   | 'levelingDelays' | 'splits' | 'percentLags' | 'elapsedLags' | 'summaryRelations'
-  | 'summaryAssignments' | 'summaryConstraints' | 'resourceTypes' | 'libraryLinks' | 'holidayNames' | 'noteStatus'
+  | 'summaryAssignments' | 'summaryConstraints' | 'summaryCalendars' | 'resourceTypes' | 'libraryLinks' | 'holidayNames' | 'noteStatus'
   | 'truncatedNames' | 'changedIds' | 'nonLatinText' | 'projectDetails' | 'schedulingRules'
   | 'summaryNotes' | 'priorities' | 'calendarKinds' | 'durationMilestones' | 'mandatoryMilestones'
   | 'costResources';
@@ -40,7 +40,7 @@ export interface XerWriteResult {
 }
 
 export const LOSS_ORDER: readonly XerWriteLossCode[] = [
-  'schedulingRules', 'calendarKinds', 'baselines', 'summaryRelations', 'summaryAssignments', 'summaryConstraints', 'percentLags', 'elapsedLags',
+  'schedulingRules', 'calendarKinds', 'baselines', 'summaryRelations', 'summaryAssignments', 'summaryConstraints', 'summaryCalendars', 'percentLags', 'elapsedLags',
   'elapsedDurations', 'manualTasks', 'durationMilestones', 'mandatoryMilestones', 'levelingDelays', 'splits', 'deadlines', 'externalLinks',
   'activityCodes', 'customFields', 'customTaskTypes', 'taskCategories', 'priorities', 'taskDescriptions',
   'summaryNotes', 'noteStatus',

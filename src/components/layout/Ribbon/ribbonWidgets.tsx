@@ -56,7 +56,8 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { linkTasksInChain, requestRelationAssign, selectionInView } from '@/state/relationActions';
+import { linkTasksInChain, requestRelationAssign } from '@/state/relationActions';
+import { selectionInView } from '@/state/editableSelection';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';

@@ -1,16 +1,15 @@
 import type { AppState } from '@/state/appStore';
 import { ancestorIds, flattenOrder } from '@/utils/wbs';
-import type { ReadFreshResult } from '../freshness';
-import { McpStepError, runReadTool } from './runtime';
+import type { ReadFreshResult } from './freshness';
+import { CommandError, runRead } from './runtime';
 import { lagLabel, seqAbbrev } from './sequenceFields';
 import { externalLinkView, externalRelationCount, inheritedExternalLinkViews } from './externalLinkFields';
-import type { McpContext, McpToolDef } from '../contracts';
+import type { Command, CommandContext } from './command';
 import type { Task } from '@/types/task';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { countCriticalActivities } from '@/engine/scheduler/scheduleAnalysis';
 import { shownSpanOverlapsDays } from '@/utils/taskDates';
-import { booleanArgReason, READ_ANNOTATIONS, unknownArgsReason } from './helpers';
 
 function nativeDuration(task: Task): number {
   return taskDurationUnit(task) === 'hours'
@@ -27,6 +26,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { interruptionsOf, type Interruption } from './splitFields';
 import { RESOURCE_DIFF_FIELDS, isResourceFieldLocked } from '@/services/library/libraryOps';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
+import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { unrecordedExportGate } from '@/state/recordedDatesSelectors';
 import { effectiveSchedulingOptions, resolveConventions } from '@/engine/scheduler/conventions/registry';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
@@ -61,44 +61,6 @@ interface Paged<T> {
   next_offset: number | null;
 }
 
-const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}/;
-const TASK_STATUSES = ['NOT_STARTED', 'STARTED', 'COMPLETED'];
-
-function requireOnlyKeys(args: unknown, allowed: readonly string[], toolName: string): void {
-  const reason = unknownArgsReason(args, allowed, toolName);
-  if (reason) throw new McpStepError('VALIDATION', `${reason}.`);
-}
-
-const PAGE_KEYS = ['limit', 'offset'] as const;
-const LIST_TASKS_KEYS = ['kritiek', 'status', 'van', 'tot', 'zonder_relaties', 'externe_relaties', ...PAGE_KEYS] as const;
-const HISTOGRAM_KEYS = ['resourceIds', 'van', 'tot', 'bucket'] as const;
-
-function requireBool(v: unknown, name: string): void {
-  if (v !== undefined && typeof v !== 'boolean') {
-    throw new McpStepError('VALIDATION', `${booleanArgReason(v, name)}.`);
-  }
-}
-
-function requireIsoDate(v: unknown, name: string): void {
-  if (v === undefined) return;
-  if (typeof v !== 'string' || !ISO_DATE_ONLY.test(v)) {
-    throw new McpStepError('VALIDATION', `\`${name}\` must be an ISO date (YYYY-MM-DD), got '${String(v)}'.`);
-  }
-}
-
-function requirePageArgs(args: PageArgs): void {
-  if (args.limit !== undefined) {
-    if (typeof args.limit !== 'number' || !Number.isInteger(args.limit) || args.limit < 1 || args.limit > 1000) {
-      throw new McpStepError('VALIDATION', `\`limit\` must be an integer from 1 to 1000, got '${String(args.limit)}'.`);
-    }
-  }
-  if (args.offset !== undefined) {
-    if (typeof args.offset !== 'number' || !Number.isInteger(args.offset) || args.offset < 0) {
-      throw new McpStepError('VALIDATION', `\`offset\` must be an integer ≥ 0, got '${String(args.offset)}'.`);
-    }
-  }
-}
-
 function paginate<T>(items: T[], args: PageArgs): Paged<T> {
   const rawLimit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.floor(args.limit) : 50;
   const limit = Math.max(1, Math.min(rawLimit, 1000));
@@ -111,7 +73,6 @@ function paginate<T>(items: T[], args: PageArgs): Paged<T> {
 }
 
 function optionalPage<T>(items: T[], args: PageArgs): Paged<T> | null {
-  requirePageArgs(args);
   if (args.limit === undefined && args.offset === undefined) return null;
   return paginate(items, args);
 }
@@ -285,17 +246,6 @@ interface ListTasksArgs extends PageArgs {
 }
 
 function listTasks(s: AppState, args: ListTasksArgs) {
-  requireOnlyKeys(args, LIST_TASKS_KEYS, 'list_tasks');
-  requireBool(args.kritiek, 'kritiek');
-  requireBool(args.zonder_relaties, 'zonder_relaties');
-  requireBool(args.externe_relaties, 'externe_relaties');
-  if (args.status !== undefined && !TASK_STATUSES.includes(args.status as string)) {
-    throw new McpStepError('VALIDATION',
-      `\`status\` must be one of ${TASK_STATUSES.join(', ')} (case-sensitive), got '${String(args.status)}'.`);
-  }
-  requireIsoDate(args.van, 'van');
-  requireIsoDate(args.tot, 'tot');
-  requirePageArgs(args);
 
   let filtered = s.tasks;
 
@@ -365,13 +315,9 @@ interface GetTaskArgs {
 }
 
 function getTask(s: AppState, args: GetTaskArgs) {
-  requireOnlyKeys(args, ['taskId'], 'get_task');
-  if (typeof args.taskId !== 'string' || args.taskId === '') {
-    throw new McpStepError('VALIDATION', 'get_task requires a `taskId` (string).');
-  }
   const task = s.tasks.find((t) => t.id === args.taskId);
   if (!task) {
-    throw new McpStepError('NOT_FOUND', `Unknown task id: ${args.taskId}`);
+    throw new CommandError('NOT_FOUND', `Unknown task id: ${args.taskId}`);
   }
   const taskById = new Map(s.tasks.map((t) => [t.id, t]));
   const resById = new Map(s.resources.map((r) => [r.id, r]));
@@ -459,8 +405,8 @@ function getTask(s: AppState, args: GetTaskArgs) {
     durationUnit: taskDurationUnit(task),
     durationType: tt.durationType,
     schedule: {
-      earlyStart: tt.earlyStart,
-      earlyFinish: tt.earlyFinish,
+      earlyStart: unrecorded?.includes('earlyStart') ? null : tt.earlyStart,
+      earlyFinish: unrecorded?.includes('earlyFinish') ? null : tt.earlyFinish,
       lateStart: unrecorded?.includes('lateStart') ? null : tt.lateStart,
       lateFinish: unrecorded?.includes('lateFinish') ? null : tt.lateFinish,
       totalFloat: unrecorded?.includes('totalFloat') ? null : tt.totalFloat,
@@ -484,7 +430,7 @@ function getTask(s: AppState, args: GetTaskArgs) {
                 '(weekend, holiday or construction holiday). The calculated finish is therefore the nearest ' +
                 'working moment on or before the fact; the actual itself stays stored unchanged. If you want ' +
                 'the calculation to follow the fact literally, make that period workable in the calendar ' +
-                '(planner_update_calendar).',
+                '(calendar.update).',
             },
           }
         : {}),
@@ -517,7 +463,6 @@ function elementLinkFields(s: AppState, taskId: string) {
 }
 
 function getCriticalPath(s: AppState, args: PageArgs) {
-  requirePageArgs(args);
   const cpm = s.cpmResult;
   if (!cpm || cpm.error) {
     return {
@@ -592,17 +537,15 @@ function getCriticalPath(s: AppState, args: PageArgs) {
 }
 
 function listResources(s: AppState, args: PageArgs) {
-  requireOnlyKeys(args, PAGE_KEYS, 'list_resources');
-  requirePageArgs(args);
   const costIds = new Set(s.resources.filter((r) => r.type === 'COST').map((r) => r.id));
-  const byRes = new Map<string, { assignments: number; tasks: Set<string>; totalUnits: number; totalCost: number }>();
+  const costTotals = resourceCostTotals(s.resources, s.assignments, undefined, s.tasks);
+  const byRes = new Map<string, { assignments: number; tasks: Set<string>; totalUnits: number }>();
   for (const a of s.assignments) {
     let e = byRes.get(a.resourceId);
-    if (!e) { e = { assignments: 0, tasks: new Set(), totalUnits: 0, totalCost: 0 }; byRes.set(a.resourceId, e); }
+    if (!e) { e = { assignments: 0, tasks: new Set(), totalUnits: 0 }; byRes.set(a.resourceId, e); }
     e.assignments += 1;
     e.tasks.add(a.taskId);
-    if (costIds.has(a.resourceId)) e.totalCost += a.costAmount ?? 0;
-    else e.totalUnits += a.unitsPerDay;
+    if (!costIds.has(a.resourceId)) e.totalUnits += a.unitsPerDay;
   }
   const paged = paginate(s.resources, args);
   const rows = paged.items.map((r) => {
@@ -616,7 +559,7 @@ function listResources(s: AppState, args: PageArgs) {
       assignedTaskCount: e ? e.tasks.size : 0,
       totalUnitsPerDay: e ? Math.round(e.totalUnits * 100) / 100 : 0,
     };
-    if (r.type === 'COST') row.totalCostAmount = e ? Math.round(e.totalCost * 100) / 100 : 0;
+    if (r.type === 'COST') row.totalCostAmount = Math.round((costTotals[r.id] ?? 0) * 100) / 100;
     if (typeof r.costPerHour === 'number') row.costPerHour = r.costPerHour;
     if (r.unitOfMeasure) row.unitOfMeasure = r.unitOfMeasure;
     if (r.calendarId) row.calendarId = r.calendarId;
@@ -650,32 +593,19 @@ interface HistogramArgs {
   bucket?: unknown;
 }
 
-function getResourceHistogram(ctx: McpContext, args: HistogramArgs, freshen: () => ReadFreshResult) {
-  requireOnlyKeys(args, HISTOGRAM_KEYS, 'get_resource_histogram');
-  if (args.bucket !== undefined && args.bucket !== 'dag' && args.bucket !== 'week' && args.bucket !== 'maand') {
-    throw new McpStepError('VALIDATION',
-      `\`bucket\` must be 'dag', 'week' or 'maand' (Dutch values for day, week, month), got '${String(args.bucket)}'.`);
-  }
-  requireIsoDate(args.van, 'van');
-  requireIsoDate(args.tot, 'tot');
+function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen: () => ReadFreshResult) {
   let resourceIds: string[] | undefined;
   if (args.resourceIds !== undefined) {
-    if (!Array.isArray(args.resourceIds)) {
-      throw new McpStepError('VALIDATION', '`resourceIds` must be an array of resource id strings.');
-    }
-    if (args.resourceIds.some((x) => typeof x !== 'string' || x === '')) {
-      throw new McpStepError('VALIDATION', '`resourceIds` may only contain non-empty resource id strings.');
-    }
     const known = new Set(ctx.app.store.getState().resources.map((r) => r.id));
     const unknown = (args.resourceIds as string[]).filter((id) => !known.has(id));
     if (unknown.length > 0) {
-      throw new McpStepError('VALIDATION',
-        `unknown resource id(s): ${unknown.join(', ')} — get valid ids with planner_list_resources.`);
+      throw new CommandError('VALIDATION',
+        `unknown resource id(s): ${unknown.join(', ')} — get valid ids with resource.list.`);
     }
     const costIds = new Set(ctx.app.store.getState().resources.filter((r) => r.type === 'COST').map((r) => r.id));
     const cost = (args.resourceIds as string[]).filter((id) => costIds.has(id));
     if (cost.length > 0) {
-      throw new McpStepError('VALIDATION',
+      throw new CommandError('VALIDATION',
         `resource(s) ${cost.join(', ')} are COST resources: a fixed amount per assignment, no load and no ` +
         'histogram. Leave them out of `resourceIds`.');
     }
@@ -755,7 +685,7 @@ function getResourceHistogram(ctx: McpContext, args: HistogramArgs, freshen: () 
   const bucketCount = histogramWindows(s.tasks, from, to, bucket).length
     * (resourceIds && resourceIds.length > 0 ? resourceIds.length : s.resources.length);
   if (bucketCount > MAX_HISTOGRAM_BUCKETS) {
-    throw new McpStepError('VALIDATION',
+    throw new CommandError('VALIDATION',
       `this histogram would produce ${bucketCount} buckets (limit ${MAX_HISTOGRAM_BUCKETS}); choose a ` +
       'smaller window (`van`/`tot`), fewer `resourceIds` or a coarser `bucket` (\'week\'/\'maand\'), or ' +
       'leave everything out for the aggregate.');
@@ -814,9 +744,9 @@ function getCalendars(s: AppState) {
 function compareBaseline(s: AppState, args: PageArgs) {
   const baseline = activeBaseline(s);
   if (!baseline) {
-    throw new McpStepError('VALIDATION',
-      'No active baseline. Save one with planner_save_baseline, or choose an existing one with ' +
-      'planner_activate_baseline (planner_list_baselines shows which exist).');
+    throw new CommandError('VALIDATION',
+      'No active baseline. Save one with baseline.save, or choose an existing one with ' +
+      'baseline.activate (baseline.list shows which exist).');
   }
   const cal = new CalendarEngine(s.calendar);
   const currentEnd = s.cpmResult?.projectEnd || undefined;
@@ -854,10 +784,10 @@ function compactVarianceRow(r: VarianceRow) {
 function analyzeDelay(s: AppState, args: PageArgs) {
   const baseline = activeBaseline(s);
   if (!baseline) {
-    throw new McpStepError('VALIDATION',
-      'No active baseline. planner_analyze_delay requires a baseline from before the delay: activate one ' +
-      'with planner_activate_baseline (planner_list_baselines shows which exist), or record one now with ' +
-      'planner_save_baseline — that one then only measures from now on.');
+    throw new CommandError('VALIDATION',
+      'No active baseline. schedule.analyzeDelay requires a baseline from before the delay: activate one ' +
+      'with baseline.activate (baseline.list shows which exist), or record one now with ' +
+      'baseline.save — that one then only measures from now on.');
   }
   const cpm = s.cpmResult;
   const cal = new CalendarEngine(s.calendar);
@@ -889,7 +819,7 @@ function analyzeDelay(s: AppState, args: PageArgs) {
     ...(hasDelta
       ? {}
       : { note: 'The baseline has no calculated project end — the delivery impact is unknown (not 0). Save a new ' +
-          'baseline (planner_save_baseline recalculates the schedule first) to measure this.' }),
+          'baseline (baseline.save recalculates the schedule first) to measure this.' }),
     criticalShifterCount: shifters.length,
     criticalShifters: page ? page.items : shifters,
     ...(page ? pageFields(page) : {}),
@@ -900,12 +830,16 @@ const FRESH = { freshSchedule: true } as const;
 
 const NO_ARGS_SCHEMA = { type: 'object', properties: {}, additionalProperties: false } as const;
 
+const PAGE_PROPERTIES = {
+  limit: { type: 'integer', minimum: 1, maximum: 1000 },
+  offset: { type: 'integer', minimum: 0 },
+} as const;
+
+const ISO_DATE = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}', description: 'ISO date (YYYY-MM-DD).' } as const;
+
 const OPTIONAL_PAGE_SCHEMA = {
   type: 'object',
-  properties: {
-    limit: { type: 'number' },
-    offset: { type: 'number' },
-  },
+  properties: PAGE_PROPERTIES,
   additionalProperties: false,
 } as const;
 
@@ -914,9 +848,9 @@ const FLOAT_UNIT_NOTE = 'Float is in working days of the task calendar, also on 
 const optionalPageNote = (list: string): string =>
   ` Pages \`${list}\`: integer \`limit\` 1–1000 (default 50), \`offset\` ≥ 0; omit both for all.`;
 
-export const readTools: McpToolDef[] = [
+export const readCommands: Command[] = [
   {
-    name: 'planner_get_project_info',
+    id: 'project.get',
     description:
       'Project metadata, counts (`criticalTasks`: leaf tasks), calendars, status date, `schedule.projectEnd`/' +
       '`projectDuration`. Reads of dates, float, critical path or load refresh a stale schedule first (no undo ' +
@@ -924,58 +858,51 @@ export const readTools: McpToolDef[] = [
       'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
       'without progress; use it for progress. Imported `schedulingOptions.leveling` is inactive. `statistics.externalRelations` ' +
       'counts links to tasks in other project files; `externalSources`: links and missing source tasks per source project.',
-    kind: 'read',
-    batchable: true,
-    inputSchema: NO_ARGS_SCHEMA,
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => { requireOnlyKeys(args, [], 'get_project_info'); return getProjectInfo(s); }, FRESH),
+    policy: 'read',
+    params: NO_ARGS_SCHEMA,
+    run: (_params, ctx) => runRead(ctx, (s) => getProjectInfo(s), FRESH),
   },
   {
-    name: 'planner_get_project_overview',
+    id: 'document.inspect',
     description:
-      'Whole WBS tree with every relationship, in one call. Use ' +
-      '`id` in mutating tools and `parentId` (not `parent`) for the tree. In "→2.3 FS+2d #seq-7", `seq-7` is ' +
-      'the seqId for planner_update_dependencies/planner_remove_dependencies. Large; planner_list_tasks pages.',
-    kind: 'read',
-    batchable: true,
-    inputSchema: NO_ARGS_SCHEMA,
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => { requireOnlyKeys(args, [], 'get_project_overview'); return getProjectOverview(s); }, FRESH),
+      'Read the whole document: the WBS tree with every relationship, in one call. Use ' +
+      '`id` in other commands and `parentId` (not `parent`) for the tree. In "→2.3 FS+2d #seq-7", `seq-7` is ' +
+      'the seqId for dependency.update/dependency.delete. Large; task.list pages.',
+    policy: 'read',
+    params: NO_ARGS_SCHEMA,
+    run: (_params, ctx) => runRead(ctx, (s) => getProjectOverview(s), FRESH),
   },
   {
-    name: 'planner_list_tasks',
+    id: 'task.list',
     description:
       'Paged task list (integer `limit` 1–1000, default 50; integer `offset` ≥ 0); filters combine with AND: `kritiek` (critical; ' +
       'summary tasks count too, marked `summary: true`), `status`, `van`/`tot` (ISO dates; tasks overlapping ' +
       'the window, both inclusive), `zonder_relaties` (leaf tasks without relationships, also none on an ' +
       'ancestor; external ones count), `externe_relaties` (true: tasks with a link to another project file, own ' +
       'or on a summary task above, count in `ext`; false: tasks without).',
-    kind: 'read',
-    batchable: true,
-    inputSchema: {
+    policy: 'read',
+    params: {
       type: 'object',
       properties: {
         kritiek: { type: 'boolean' },
         status: { type: 'string', enum: ['NOT_STARTED', 'STARTED', 'COMPLETED'] },
-        van: { type: 'string' },
-        tot: { type: 'string' },
+        van: ISO_DATE,
+        tot: ISO_DATE,
         zonder_relaties: { type: 'boolean' },
         externe_relaties: { type: 'boolean' },
-        limit: { type: 'number' },
-        offset: { type: 'number' },
+        ...PAGE_PROPERTIES,
       },
       additionalProperties: false,
     },
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => listTasks(s, (args ?? {}) as ListTasksArgs), FRESH),
+    run: (params, ctx) => runRead(ctx, (s) => listTasks(s, params as ListTasksArgs), FRESH),
   },
   {
-    name: 'planner_get_task',
+    id: 'task.get',
     description:
       'One task in full: early/late dates, total and free float, assignments, relationships. ' + FLOAT_UNIT_NOTE +
       ' `externalLinks`: links to a task in another project file, with the frozen `anchorDate`; ' +
       '`sourceMissing: true` = source task not found, the link keeps its anchor. Refresh with ' +
-      'planner_refresh_external_links. A link on a summary task (phase) applies to every task in it ' +
+      'externalLink.refresh. A link on a summary task (phase) applies to every task in it ' +
       '(`inheritedExternalLinks`, with `fromTaskId`). `calendar.effectiveId` is written as `calendarId` (unless ' +
       '`calendar.isProjectDefault`). `elementLinks` (only for a schedule linked to a building model, read-only): ' +
       '`elements` = building elements linked to the task, `notFound` = how many of them are not in the file, `links` = ' +
@@ -983,103 +910,82 @@ export const readTools: McpToolDef[] = [
       '`direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct). Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +
       'completed task with `actualFinish` in non-working time ends on the previous working day ' +
       '(`progress.actualFinishAdjusted`).',
-    kind: 'read',
-    batchable: true,
-    inputSchema: {
+    policy: 'read',
+    params: {
       type: 'object',
-      properties: { taskId: { type: 'string' } },
+      properties: { taskId: { type: 'string', minLength: 1 } },
       required: ['taskId'],
       additionalProperties: false,
     },
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => getTask(s, (args ?? {}) as GetTaskArgs), FRESH),
+    run: (params, ctx) => runRead(ctx, (s) => getTask(s, params as GetTaskArgs), FRESH),
   },
   {
-    name: 'planner_get_critical_path',
+    id: 'schedule.criticalPath',
     description:
       'Critical tasks in topological order with total float, and the driving relationships between them ' +
       '(`drivingRelations`: null = unknown, [] = none). ' + FLOAT_UNIT_NOTE + optionalPageNote('criticalTasks'),
-    kind: 'read',
-    batchable: true,
-    inputSchema: OPTIONAL_PAGE_SCHEMA,
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => { requireOnlyKeys(args, PAGE_KEYS, 'get_critical_path'); return getCriticalPath(s, (args ?? {}) as PageArgs); }, FRESH),
+    policy: 'read',
+    params: OPTIONAL_PAGE_SCHEMA,
+    run: (params, ctx) => runRead(ctx, (s) => getCriticalPath(s, params as PageArgs), FRESH),
   },
   {
-    name: 'planner_list_resources',
+    id: 'resource.list',
     description:
-      'Resources with capacity and an assignment summary, paged like planner_list_tasks; field names as in ' +
-      'planner_manage_resources. A COST resource has no units; it gets `totalCostAmount` (sum of its ' +
-      '`costAmount`).',
-    kind: 'read',
-    batchable: true,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: { type: 'number' },
-        offset: { type: 'number' },
-      },
-      additionalProperties: false,
-    },
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => listResources(s, (args ?? {}) as PageArgs)),
+      'Resources with capacity and an assignment summary, paged like task.list; field names as in ' +
+      'resource.edit. A COST resource has no units; it gets `totalCostAmount` (sum of its ' +
+      '`costAmount`; summary tasks do not count).',
+    policy: 'read',
+    params: OPTIONAL_PAGE_SCHEMA,
+    run: (params, ctx) => runRead(ctx, (s) => listResources(s, params as PageArgs)),
   },
   {
-    name: 'planner_get_resource_histogram',
+    id: 'resource.histogram',
     description:
       'Resource load against capacity; COST resources have no load (a COST id is refused). Without `resourceIds` and `van`/`tot` (ISO dates) a summary per ' +
       'resource (`peakLoad`, `overallocatedDayCount`); with either, buckets per period (`load` = sum over the ' +
       'bucket). Week buckets snap to whole ISO weeks (Mon–Sun), so days outside [van, tot] can count.',
-    kind: 'read',
-    batchable: true,
-    inputSchema: {
+    policy: 'read',
+    params: {
       type: 'object',
       properties: {
-        resourceIds: { type: 'array', items: { type: 'string' } },
-        van: { type: 'string' },
-        tot: { type: 'string' },
+        resourceIds: { type: 'array', items: { type: 'string', minLength: 1 } },
+        van: ISO_DATE,
+        tot: ISO_DATE,
         bucket: { type: 'string', enum: ['dag', 'week', 'maand'], description: 'Day, week (default) or month.' },
       },
       additionalProperties: false,
     },
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (_s, freshen) => getResourceHistogram(ctx, (args ?? {}) as HistogramArgs, freshen)),
+    run: (params, ctx) => runRead(ctx, (_s, freshen) => getResourceHistogram(ctx, params as HistogramArgs, freshen)),
   },
   {
-    name: 'planner_get_calendars',
+    id: 'calendar.list',
     description:
-      'Complete calendars; pass an object unchanged to planner_update_calendar (`create: true` in another ' +
+      'Complete calendars; pass an object unchanged to calendar.update (`create: true` in another ' +
       'document). Edit the project calendar at id `projectDefaultId`; changing the default requires the app.',
-    kind: 'read',
-    batchable: true,
-    inputSchema: NO_ARGS_SCHEMA,
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => { requireOnlyKeys(args, [], 'get_calendars'); return getCalendars(s); }),
+    policy: 'read',
+    params: NO_ARGS_SCHEMA,
+    run: (_params, ctx) => runRead(ctx, (s) => getCalendars(s)),
   },
   {
-    name: 'planner_compare_baseline',
+    id: 'baseline.compare',
     description:
       'Tasks whose start or finish deviates from the ACTIVE baseline (refused without one), plus `new`/`dropped` ' +
       'tasks and `projectEndDelta`. `status` follows the finish (`late`/`early`/`onSchedule`), so a task that only ' +
       'starts later is listed as `onSchedule` with its `deltaStart`. Deltas are working days with one decimal (working minutes on the CURRENT project ' +
       'calendar divided by its workday, later is positive; under 0.05 d counts as on schedule): after a ' +
       'calendar change trust the direction, not the size.' + optionalPageNote('deviations'),
-    kind: 'read',
-    batchable: true,
-    inputSchema: OPTIONAL_PAGE_SCHEMA,
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => { requireOnlyKeys(args, PAGE_KEYS, 'compare_baseline'); return compareBaseline(s, (args ?? {}) as PageArgs); }, FRESH),
+    policy: 'read',
+    params: OPTIONAL_PAGE_SCHEMA,
+    run: (params, ctx) => runRead(ctx, (s) => compareBaseline(s, params as PageArgs), FRESH),
   },
   {
-    name: 'planner_analyze_delay',
+    id: 'schedule.analyzeDelay',
     description:
       'Delay against the ACTIVE baseline (refused without one). The delivery impact is `projectEndDelta` ' +
       '(working days with one decimal; `projectEndDeltaAvailable: false` = unknown, not 0); NEVER add up the deltas of ' +
       '`criticalShifters` (that double-counts a cascade).' + optionalPageNote('criticalShifters'),
-    kind: 'read',
-    batchable: true,
-    inputSchema: OPTIONAL_PAGE_SCHEMA,
-    annotations: READ_ANNOTATIONS,
-    handler: (args, ctx) => runReadTool(ctx, (s) => { requireOnlyKeys(args, PAGE_KEYS, 'analyze_delay'); return analyzeDelay(s, (args ?? {}) as PageArgs); }, FRESH),
+    policy: 'read',
+    params: OPTIONAL_PAGE_SCHEMA,
+    run: (params, ctx) => runRead(ctx, (s) => analyzeDelay(s, params as PageArgs), FRESH),
   },
 ];

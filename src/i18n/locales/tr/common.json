@@ -353,8 +353,8 @@
       "projectDetails": "Proje açıklaması, yazar ve şirket",
       "truncatedNames_one": "{{count}} ad veya kod, P6 tarafından izin verilen uzunluğa kısaltıldı",
       "truncatedNames_other": "{{count}} ad veya kod, P6 tarafından izin verilen uzunluğa kısaltıldı",
-      "changedIds_one": "{{count}} boş veya yinelenen WBS kodu yeni bir görev kimliği aldı",
-      "changedIds_other": "{{count}} boş veya yinelenen WBS kodu yeni görev kimlikleri aldı",
+      "changedIds_one": "{{count}} boş veya yinelenen kod benzersiz bir kodla değiştirildi (görev kimliği, WBS kodu veya kaynak kimliği)",
+      "changedIds_other": "{{count}} boş veya yinelenen kod benzersiz kodlarla değiştirildi (görev kimliği, WBS kodu veya kaynak kimliği)",
       "nonLatinText_one": "{{count}} karakter Windows-1252 içine sığmıyor: dosya UTF-8 olarak kaydedildi. Metni P6 içinde içe aktardıktan sonra kontrol edin.",
       "nonLatinText_other": "{{count}} karakter Windows-1252 içine sığmıyor: dosya UTF-8 olarak kaydedildi. Metni P6 içinde içe aktardıktan sonra kontrol edin.",
       "sourceDetails": "Orijinal XER dosyasındaki, uygulamanın kullanmadığı veriler, örneğin bilinmeyen tablolar ve ham eğriler"

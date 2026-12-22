@@ -13,7 +13,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import type { WorkTimeBands } from '@/types/calendar';
-import { createAppStoreContext, useAppStore } from '@/state/appStore';
+import { appStoreContext, createAppStoreContext, useAppStore } from '@/state/appStore';
 import { payloadFromImport, recoveryInputFromParsed } from '@/state/documentContract';
 import { LOCALES } from '../../scripts/i18n-tools';
 import { recordedDatesActiveKey, recordedDatesTaskMissingKey, recordedDatesTaskShownKey } from '@/components/layout/recordedDatesNoticeText';
@@ -36,7 +36,7 @@ import {
 import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import { currentRecordedTimes } from '@/state/minuteModelTransition';
 import { markScheduleStale } from '@/state/transaction';
-import { ensureFreshSchedule } from '@/services/mcp/staleGuard';
+import { ensureFreshSchedule } from '@/commands/freshness';
 import type { ExternalLink } from '@/types/task';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
@@ -898,7 +898,7 @@ async function main(): Promise<void> {
 
     const undoVoor = S().historyEvents.filter(event => event.state === 'applied').length;
     const bId = idOfWbs('1.2');
-    const res = ensureFreshSchedule();
+    const res = ensureFreshSchedule(appStoreContext);
     eq('10C-4 ensureFreshSchedule herrekent niet in de modus', res.recomputed, false);
     eq('10C-5 …raakt de undo-stack niet', S().historyEvents.filter(event => event.state === 'applied').length, undoVoor);
     eq('10C-6 …laat de modus staan', S().datesAsRecorded, true);

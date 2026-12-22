@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { Select } from '@/components/common/Select';
-import { getTools, TOOL_PREFIX } from '@/services/mcp/toolRegistry';
+import { COMMAND_TOOLS } from '@/services/mcp/commandTools';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { AI_CONNECTION_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { PromptBlock } from '@/components/common/PromptBlock';
@@ -134,8 +134,8 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
     name: SERVER_KEY,
     url: endpoint,
     token: tok,
-    count: getTools().length,
-    prefix: TOOL_PREFIX,
+    count: COMMAND_TOOLS.length,
+    prefix: 'planner_command_',
   });
   const promptReal = promptFor(token);
   const promptShown = showToken ? promptReal : promptFor(MASK);

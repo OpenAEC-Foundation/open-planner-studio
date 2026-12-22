@@ -47,8 +47,8 @@ import {
 } from '@/services/xmlInterchange';
 import {
   canonicalizeBands, clockToMinutes, isSubDayMinutes,
-  milestoneKindAt, opsDayWithBreak, promoteHourCalendars, registerCalendarBands, workDayFromBlocks,
-  deriveHoursPerDay, sameBlocks, scalarHourFromClock, sharedWeekBlocks,
+  milestoneKindAt, opsDayWithBreak, promoteHourCalendars, registerCalendarBands, keepSingleBlockWithoutBreak, workDayFromBlocks, workDayFromSingleBlock,
+  deriveHoursPerDay, sameBlocks, scalarHourFromClock,
 } from '@/services/subdayIo';
 
 import {
@@ -992,6 +992,7 @@ function readLegacyDayExceptions(calEl: Element): RawException[] {
 function applyCalendarBody(
   calEl: Element, calendar: WorkCalendar, budget: HolidayBudget,
   inherit: { declared: boolean; base: WorkCalendar | null }, week: WeekEntry[] | null, opsFile: boolean,
+  fileHoursPerDay: number | undefined,
 ): void {
   const workDays: number[] = [];
   const rawByWeekday: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, { start: number; end: number }[]>> = {};
@@ -1015,19 +1016,17 @@ function applyCalendarBody(
   }
 
   const { bands, deviates } = canonicalizeBands(rawByWeekday);
-  const shared = sharedWeekBlocks(bands);
   const dayWithBreak = opsFile ? opsDayWithBreak(bands) : undefined;
-  const hourShape = (deviates && !dayWithBreak) || shared === 'verschilt';
 
   const blocked = firstDayBands && firstDayBands.length > 1 ? workDayFromBlocks(firstDayBands) : undefined;
-  const singleBand = firstDayBands?.length === 1 ? canonicalExceptionBands(firstDayBands)[0] : undefined;
+  const singleBlock = firstDayBands && workDayFromSingleBlock(firstDayBands);
   if (dayWithBreak) {
     const [first, second] = dayWithBreak;
     const net = (first.end - first.start) + (second.end - second.start);
     calendar.workStartHour = first.start / 60;
     calendar.workEndHour = second.end / 60;
     calendar.hoursPerDay = net / 60;
-    if (!sameBlocks(seedScalarBands(first.start, second.end, net / 60), dayWithBreak)) {
+    if (!sameBlocks(seedScalarBands(first.start, second.end, fileHoursPerDay ?? net / 60), dayWithBreak)) {
       calendar.simpleBreakStartMinute = first.end;
       calendar.simpleBreakDurationMinutes = second.start - first.end;
     }
@@ -1035,10 +1034,8 @@ function applyCalendarBody(
     calendar.workStartHour = blocked.startHour;
     calendar.workEndHour = blocked.endHour;
     calendar.hoursPerDay = deriveHoursPerDay(bands, blocked.netHours);
-  } else if (singleBand) {
-    calendar.workStartHour = singleBand.start / 60;
-    calendar.workEndHour = singleBand.end / 60;
-    calendar.hoursPerDay = (singleBand.end - singleBand.start) / 60;
+  } else if (singleBlock) {
+    Object.assign(calendar, singleBlock);
   } else if (firstWorkingTime) {
     const fromTime = firstWorkingTime.from;
     const toTime = firstWorkingTime.to;
@@ -1054,7 +1051,9 @@ function applyCalendarBody(
     if (calendar.hoursPerDay <= 0) calendar.hoursPerDay = 8;
   }
 
-  registerCalendarBands(calendar, { canonical: bands, deviates: hourShape });
+  if (fileHoursPerDay !== undefined) calendar.hoursPerDay = fileHoursPerDay;
+  keepSingleBlockWithoutBreak(calendar, bands);
+  registerCalendarBands(calendar, { canonical: bands, deviates: deviates && !dayWithBreak });
 
   const rawExceptions = readRawMspdiExceptions(calEl);
   let parsed: { holidays: WorkCalendar['holidays']; workingExceptions: NonNullable<WorkCalendar['workingExceptions']> } | null = null;
@@ -1171,10 +1170,8 @@ function readCalendars(root: Element, budget: HolidayBudget): {
       cal.name = getElementText(calEl, 'Name') || cal.name;
     }
     delete cal.generation;
-    applyCalendarBody(calEl, cal, budget, { declared: declaredBase, base }, week, opsFile);
-    if (uid === projectCalUid) {
-      if (projectFileHoursPerDay !== undefined) cal.hoursPerDay = projectFileHoursPerDay;
-    }
+    applyCalendarBody(calEl, cal, budget, { declared: declaredBase, base }, week, opsFile,
+      uid === projectCalUid ? projectFileHoursPerDay : undefined);
     resolved.set(uid, cal);
     weekOf.set(uid, week);
     return cal;

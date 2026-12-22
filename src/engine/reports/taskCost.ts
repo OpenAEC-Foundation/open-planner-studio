@@ -228,9 +228,8 @@ export function computeTaskCosts(
 
   for (const a of ctx.assignments) {
     const task = taskById.get(a.taskId);
-    if (!task || task.childIds.length > 0) continue;
-    const cost = fixedCost(resourceById.get(a.resourceId), a);
-    if (cost === undefined || !Number.isFinite(cost) || cost === 0) continue;
+    const cost = fixedCost(resourceById.get(a.resourceId), a, task);
+    if (!task || cost === undefined || !Number.isFinite(cost) || cost === 0) continue;
     add(task, spread(allWork(task), cost, finishOf(task)));
   }
 

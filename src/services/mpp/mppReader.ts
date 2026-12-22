@@ -13,7 +13,7 @@ import { normalizeImportedProgress, deriveImportedWorkRules, reconstructResource
 import { emptyMissingScheduleDates, resolveMissingScheduleDates } from '@/services/importDates';
 import { mspCodeToConstraint } from '@/services/msproject/mspdiReader';
 import { statusDateFromXml, toXmlDateTime } from '@/services/xmlInterchange';
-import { hasNonAnchorTime, isSubDayMinutes, milestoneKindAt } from '@/services/subdayIo';
+import { hasNonAnchorTime, isSubDayMinutes, milestoneKindAt, minutesToClock } from '@/services/subdayIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { assignmentRemainingMinutes } from '@/engine/work/workTriangle';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -154,7 +154,7 @@ function readTimestampField(data: Uint8Array, offset: number | null, ctx: string
 }
 
 function mppAnchorClock(cal: WorkCalendar): string {
-  return `${String(cal.workStartHour).padStart(2, '0')}:00:00`;
+  return minutesToClock(cal.workStartHour * 60);
 }
 
 export function countScheduleNotes(
