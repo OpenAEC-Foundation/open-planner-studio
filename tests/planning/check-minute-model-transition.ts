@@ -1,9 +1,9 @@
 import { makeMcpContext } from '../mcp/harness';
 import { resolveEffectiveLagDays } from '@/engine/scheduler/CPMSolver';
-import { getTool } from '@/services/mcp/toolRegistry';
+import { execute } from '@/commands/execute';
 import type { DistributionProposal } from '@/services/library/distribute';
 import type { TaskColumnId } from '@/types/taskGrid';
-import type { McpToolResult } from '@/services/mcp/contracts';
+import { runCommands } from '@/commands/runCommands';
 import { capturePayload, hydratePayload } from '@/state/documentContract';
 import { freshPayload } from '@/state/documentContract';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
@@ -269,14 +269,14 @@ for (const id of ['ops', 'p6', 'msproject'] as const) {
 async function finish() {
   store.getState().undo();
   const ctx = makeMcpContext(context);
-  const nameResult = await getTool('planner_update_tasks')!.handler({ updates: [{ id: bId, fields: { name: 'B via tool' } }] }, ctx) as McpToolResult;
+  const nameResult = await execute('task.update', { updates: [{ id: bId, fields: { name: 'B via tool' } }] }, ctx);
   eq('echte tool naam slaagt', nameResult.ok, true);
   eq('echte tool naam houdt modus', [bStart(), store.getState().datesAsRecorded], ['2026-03-16T07:00', true]);
   store.getState().undo();
-  const batch = await getTool('planner_batch')!.handler({ steps: [
-    { tool: 'planner_update_tasks', args: { updates: [{ id: bId, fields: { name: 'B in batch' } }] } },
-    { tool: 'planner_get_task', args: { taskId: bId } },
-  ] }, ctx) as McpToolResult;
+  const batch = await runCommands([
+    { command: 'task.update', params: { updates: [{ id: bId, fields: { name: 'B in batch' } }] } },
+    { command: 'task.get', params: { taskId: bId } },
+  ], ctx);
   eq('batch met metadata en lezen slaagt', batch.ok, true);
   eq('lezen in batch houdt modus', [bStart(), store.getState().datesAsRecorded], ['2026-03-16T07:00', true]);
   store.getState().undo();
@@ -292,7 +292,7 @@ async function finish() {
   ui.setState(s => hydratePayload(s, capturePayload(store.getState())));
   const beforeRule = structuredClone({ task: store.getState().tasks.find(t => t.id === bId), assignments: store.getState().assignments });
   ui.getState().setTaskWorkRule(bId, 'FIXED_WORK');
-  const ruleResult = await getTool('planner_update_tasks')!.handler({ updates: [{ id: bId, fields: { workRule: 'FIXED_WORK' } }] }, ctx) as McpToolResult;
+  const ruleResult = await execute('task.update', { updates: [{ id: bId, fields: { workRule: 'FIXED_WORK' } }] }, ctx);
   eq('echte tool werkregel slaagt', ruleResult.ok, true);
   eq('werkregel met afwijkende contour houdt modus', [bStart(), store.getState().datesAsRecorded], ['2026-03-16T07:00', true]);
   eq('werkregel geeft hetzelfde restwerk als UI', store.getState().assignments, ui.getState().assignments);
@@ -300,10 +300,10 @@ async function finish() {
   store.getState().undo();
   eq('werkregel undo herstelt taak, contour en restwerk',
     { task: store.getState().tasks.find(t => t.id === bId), assignments: store.getState().assignments }, beforeRule);
-  const ruleBatch = await getTool('planner_batch')!.handler({ steps: [
-    { tool: 'planner_update_tasks', args: { updates: [{ id: bId, fields: { workRule: 'FIXED_WORK' } }] } },
-    { tool: 'planner_get_task', args: { taskId: bId } },
-  ] }, ctx) as McpToolResult;
+  const ruleBatch = await runCommands([
+    { command: 'task.update', params: { updates: [{ id: bId, fields: { workRule: 'FIXED_WORK' } }] } },
+    { command: 'task.get', params: { taskId: bId } },
+  ], ctx);
   eq('werkregelbatch met echte leesstap slaagt', ruleBatch.ok, true);
   eq('werkregelbatch met leesstap houdt datum en modus',
     [bStart(), store.getState().datesAsRecorded], ['2026-03-16T07:00', true]);
@@ -313,7 +313,7 @@ async function finish() {
   store.getState().undo();
   eq('werkregelbatch undo herstelt taak, contour en restwerk',
     { task: store.getState().tasks.find(t => t.id === bId), assignments: store.getState().assignments }, beforeRule);
-  const planResult = await getTool('planner_update_tasks')!.handler({ updates: [{ id: bId, fields: { duration: 2, durationUnit: 'days', workRule: 'FIXED_WORK' } }] }, ctx) as McpToolResult;
+  const planResult = await execute('task.update', { updates: [{ id: bId, fields: { duration: 2, durationUnit: 'days', workRule: 'FIXED_WORK' } }] }, ctx);
   eq('duur en werkregel samen slaagt', planResult.ok, true);
   eq('duur plus werkregel verlaat modus', store.getState().datesAsRecorded, false);
   eq('MCP planning rondt de omzetting af', store.getState().minuteModelPending, false);

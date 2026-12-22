@@ -74,7 +74,7 @@ function plannedCosts(ctx: ReportContext, tasks: ReadonlyMap<string, Task>) {
       if (!task || !isLeafTask(task)) continue;
       const resource = resources.get(a.resourceId);
       if (isCostResource(resource)) {
-        add(task.id, fixedCost(resource, a));
+        add(task.id, fixedCost(resource, a, task));
       } else if (!task.isMilestone) {
         const duration = durationMeasure(task);
         const zero = duration.unit === 'hours' ? duration.minutes === 0 : duration.days === 0;

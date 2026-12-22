@@ -42,12 +42,12 @@ import { changedOnDiskShown } from '@/state/openDocumentFor';
 import { taskElementLinks, uncheckedModelLinks } from '@/state/taskElementLinks';
 import { createSnapshot, documentDataChanged } from '@/state/snapshot';
 import { setSiteSaveAsker, resetSiteAskers } from '@/services/fileAccess/siteDialogs';
-import { fileToolDeps, realFs } from '@/services/mcp/tools/fileTools';
+import { fileToolDeps, realFs } from '@/commands/files';
 import { backupTimeOf, createAppBackupService } from '@/services/mcp/backupService';
 import { resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { fixture as maximalFixture } from './ifcRoundtripFixture';
-import { getTool } from '@/services/mcp/toolRegistry';
+import { execute } from '@/commands/execute';
 import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
 import type { FileRef } from '@/services/fileAccess';
 import type { Task } from '@/types/task';
@@ -163,14 +163,14 @@ const shown = (tasks: readonly Task[]) => JSON.stringify(tasks.map(t => [t.id,
   t.time.scheduleStart, t.time.scheduleFinish, t.time.earlyStart, t.time.earlyFinish, t.time.lateStart, t.time.lateFinish,
   t.time.scheduleDuration, t.time.totalFloat]));
 const mcpContext = (app: App) => ({
-  connectionMode: 'app' as const,
-  app, transactions: createMcpTransactions(app), expectedDocId: app.store.getState().activeDocumentId, tempIdMap: new Map(),
+  by: 'assistant' as const, connectionMode: 'app' as const,
+  app, transactions: createMcpTransactions(app), expectedDocId: app.store.getState().activeDocumentId,
   paused: false, readOnly: false, ensureBackup: async () => null, markDuplicateBorn: () => {},
 });
 async function exportViaMcp(app: App, path: string) {
   const getFs = fileToolDeps.getFs;
   fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
-  try { return await getTool('planner_export_ifc')!.handler({ path, overwrite: true }, mcpContext(app)); }
+  try { return await execute('file.export', { path, overwrite: true }, mcpContext(app)); }
   finally { fileToolDeps.getFs = getFs; }
 }
 async function recoverInto(store: Store): Promise<Store> {
@@ -741,7 +741,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       assert.deepEqual(store.getState().ifcxReferences, refs);
       assert.equal(store.getState().fileFormat, 'ifc');
       const service = createAppBackupService(app, { autoBackupEnabled: async () => true });
-      for (const backup of [await service.makeManualBackup(), await service.ensureBackup(store.getState().activeDocumentId, 'mutate')]) {
+      for (const backup of [await service.makeManualBackup(), await service.ensureBackup(store.getState().activeDocumentId)]) {
         assert(backup && backup.endsWith('.ifcx') && backupTimeOf(basename(backup)) !== null);
         const copy = readIfcx(bytesAt(backup));
         assert.deepEqual(copy.modelSource, refs.modelSource);
@@ -1949,7 +1949,7 @@ await check('Exporteren → IFC van een IFCX-document blijft STEP; het eigen IFC
     const getFs = fileToolDeps.getFs;
     fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
     try {
-      const imported = await getTool('planner_import_schedule')!.handler({ path }, mcpContext(app));
+      const imported = await execute('file.open', { path }, mcpContext(app));
       assert(imported.ok, JSON.stringify(imported).slice(0, 300));
       assert.equal((imported.data as { format?: string }).format, 'IFCX', 'de MCP-import meldt het gelezen formaat');
     } finally { fileToolDeps.getFs = getFs; }

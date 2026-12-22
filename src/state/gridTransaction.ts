@@ -49,6 +49,7 @@ import {
 } from '@/utils/taskDefaults';
 import { generateId } from '@/utils/id';
 import { sameValue } from '@/utils/sameValue';
+import { isSummaryTask } from '@/utils/taskHierarchy';
 import { actualStartQuestionFor, hasRecordedProgress } from '@/engine/progressEntry';
 import { progressPlacementForBatch, progressPlannedDates } from './progressPlannedDates';
 import { statusDateSetTodayNotice } from './progressEntryNotice';
@@ -1127,8 +1128,6 @@ function planGridWrites(
           : { ok: true as const, value: write };
         if (!planned.ok) { errors.push(...planned.errors); continue; }
         if (!planned.value) continue;
-        wroteTaskIds.add(write.taskId);
-        assignmentValidationTaskIds.add(write.taskId);
         const applied = applyAssignmentSet(
           draft,
           planned.value,
@@ -1138,6 +1137,13 @@ function planGridWrites(
           assignmentApplyIndexes,
           write.kind === 'assignment-work-paste',
         );
+        if (!applied.ok && skipReadOnlyCells && task && isSummaryTask(task)) {
+          skippedReadOnlyFromTransaction++;
+          skippedReadOnlyTaskIds.add(write.taskId);
+          continue;
+        }
+        wroteTaskIds.add(write.taskId);
+        assignmentValidationTaskIds.add(write.taskId);
         if (!applied.ok) errors.push(...applied.errors);
         else for (const taskId of applied.value.timephasedGuidanceLostTaskIds) {
           timephasedLossTaskIds.add(taskId);
@@ -1230,6 +1236,7 @@ function planGridWrites(
             resourceId: assignment.resourceId,
             unitsPerDay: assignment.unitsPerDay,
             curve: assignment.curve,
+            ...(assignment.costAmount !== undefined ? { costAmount: assignment.costAmount } : {}),
           })),
           tasks: draft.tasks,
           resources: draft.resources,

@@ -110,6 +110,23 @@ export function sharedWeekBlocks(bands: WorkTimeBands): ReadonlyArray<{ start: n
   return shared;
 }
 
+export function keepSingleBlockWithoutBreak(cal: WorkCalendar, bands: WorkTimeBands): void {
+  const shared = sharedWeekBlocks(bands);
+  if (!Array.isArray(shared) || shared.length !== 1) return;
+  if (sameBlocks(shared, seedScalarBands(cal.workStartHour * 60, cal.workEndHour * 60, cal.hoursPerDay))) return;
+  cal.simpleBreakDurationMinutes = 0;
+}
+
+function withBlocksOnWorkDays(bands: WorkTimeBands, workDays: readonly number[]): WorkTimeBands {
+  const defaultDay = firstBlockedDay(bands);
+  if (!defaultDay) return bands;
+  const byWeekday = { ...bands.byWeekday };
+  for (const day of workDays) {
+    if (byWeekday[day as 1]?.length === 0) byWeekday[day as 1] = defaultDay.map(block => ({ ...block }));
+  }
+  return { byWeekday };
+}
+
 export function opsDayWithBreak(bands: WorkTimeBands): ReadonlyArray<{ start: number; end: number }> | undefined {
   const shared = sharedWeekBlocks(bands);
   return Array.isArray(shared) && shared.length === 2
@@ -145,6 +162,15 @@ export function workDayFromBlocks(dayBlocks: ReadonlyArray<{ start: number; end:
     blocks: blocks.length,
     firstBlockEndHour: Math.floor(Math.min(first.end, MIN_PER_DAY) / 60),
   };
+}
+
+export function workDayFromSingleBlock(
+  dayBlocks: ReadonlyArray<{ start: number; end: number }>,
+): Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay'> | undefined {
+  if (dayBlocks.length !== 1) return undefined;
+  const [{ start, end: rawEnd }] = dayBlocks;
+  const end = rawEnd <= start ? rawEnd + MIN_PER_DAY : rawEnd;
+  return { workStartHour: start / 60, workEndHour: end / 60, hoursPerDay: (end - start) / 60 };
 }
 
 export { firstBlockedDay };
@@ -269,11 +295,12 @@ export function promoteHourCalendar(
   signaled: boolean,
   preferCanonicalWhenEmpty: boolean,
 ): boolean {
-  if (!((info?.deviates ?? false) || signaled)) return false;
+  const needsOwnBlocks = !!info && (info.deviates || sharedWeekBlocks(info.canonical) === 'verschilt');
+  if (!needsOwnBlocks && !signaled) return false;
   if (cal.workTime) return true;
   const canonical = info?.canonical;
   const useCanonical = !!canonical && (preferCanonicalWhenEmpty || workDaysFromBands(canonical).length > 0);
-  const bands = useCanonical ? canonical! : synthBandsFromScalar(cal);
+  const bands = useCanonical ? withBlocksOnWorkDays(canonical!, cal.workDays) : synthBandsFromScalar(cal);
   cal.workTime = bands;
   const wd = workDaysFromBands(bands);
   if (wd.length > 0) cal.workDays = wd;

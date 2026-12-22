@@ -1336,7 +1336,8 @@ async function main(): Promise<void> {
   const { createCloseDocumentDialogActions: backupCloseActions } = await import('@/components/layout/DocumentChrome/closeDocumentActions');
   const { createMcpContext } = await import('@/services/mcp/context');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
-  const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
+  const { fileToolDeps } = await import('@/commands/files');
+  const { execute } = await import('@/commands/execute');
   const { setSiteSaveAsker, resetSiteAskers } = await import('@/services/fileAccess/siteDialogs');
   for (const route of ['handle', 'pad'] as const) for (const foreign of [true, false]) {
     const label = `backup 9d, ${route}, ${foreign ? 'gebouwmodel' : 'gewone planning'}`;
@@ -1445,7 +1446,7 @@ async function main(): Promise<void> {
           readTextFile: async () => '', readFile: async () => new Uint8Array(),
         });
         try {
-          const result = await fileTools.find(t => t.name === 'planner_export_ifc')!.handler({ path: '/home/proef/nieuw.ifc' },
+          const result = await execute('file.export', { path: '/home/proef/nieuw.ifc' },
             createMcpContext(ctxB, createMcpTransactions(ctxB), { ensureBackup: async () => null, markDuplicateBorn: () => {} }));
           eq(`${label}: MCP-export weigert vóór schrijven`, [result.ok, !result.ok && result.code, mcpWrites], [false, 'VALIDATION', 0]);
         } finally { fileToolDeps.getFs = oldFs; }
@@ -1571,7 +1572,7 @@ async function main(): Promise<void> {
         stat: async () => { throw new Error('bestaat niet'); }, scanTarget: async () => null,
         writeTextFile: async () => { mcpWrites++; }, readTextFile: async () => '', readFile: async () => new Uint8Array() });
       try {
-        const result = await fileTools.find(t => t.name === 'planner_export_ifc')!.handler({ path: '/home/proef/9e.ifc' },
+        const result = await execute('file.export', { path: '/home/proef/9e.ifc' },
           createMcpContext(mcpContext, createMcpTransactions(mcpContext), { ensureBackup: async () => null, markDuplicateBorn: () => {} }));
         eq(`${label}: MCP-export weigert zonder vraag`, [result.ok, mcpWrites, questions], [false, 0, beforeQuestions]);
       } finally { fileToolDeps.getFs = oldFs; }

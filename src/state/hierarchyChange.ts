@@ -1,6 +1,7 @@
 import { introducedCycle, type RelationTree } from '@/engine/scheduler/relationRules';
 import { isSelfOrDescendant, reparentTask } from '@/state/taskTree';
 import type { Task } from '@/types/task';
+import type { PhaseGain } from '@/state/structuralTransition';
 
 interface HierarchyEditResult {
   changed: boolean;
@@ -21,6 +22,15 @@ export function hierarchyChangeVerdict(state: RelationTree, edit: HierarchyEdit)
   if (!result.changed) return { ok: true, ...result };
   const cycle = introducedCycle(state, { tasks: trial, sequences: state.sequences });
   return cycle ? { ok: false, reason: 'cycle', cycle } : { ok: true, ...result };
+}
+
+export function hierarchyPhaseGains(tasks: readonly Task[], edit: HierarchyEdit): PhaseGain[] {
+  const trial = tasks.map(task => ({ ...task, childIds: [...task.childIds] }));
+  edit(trial);
+  const hadChildren = new Map(tasks.map(task => [task.id, task.childIds.length > 0]));
+  return trial
+    .filter(task => hadChildren.get(task.id) === false && task.childIds.length > 0)
+    .map(task => ({ phaseId: task.id, childIds: [...task.childIds] }));
 }
 
 export function moveTaskEdit(id: string, newParentId: string | null, position?: number): HierarchyEdit {

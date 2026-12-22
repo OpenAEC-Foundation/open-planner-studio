@@ -4,7 +4,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { detectXerExportLoss } from '@/services/xerExportLoss';
 import { exportP6XmlLossNotice, type P6XmlLossInput } from '@/state/p6XmlExportNotice';
 import { withSchedulingProfileNotice } from '@/state/schedulingProfileNotice';
-import { writeP6XML } from '@/services/p6/p6xmlWriter';
+import { writeP6XML, writeP6XMLWithReport } from '@/services/p6/p6xmlWriter';
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { createDefaultProject } from '@/state/defaults';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
@@ -62,6 +62,10 @@ const seq = (id: string, extra: Partial<Sequence>): Sequence => ({ id, predecess
 one('samenvattingstaak', { tasks: [summary, kind, task('Gewoon')], sequences: [seq('s', { predecessorId: 'Fase' })],
   assignments: [{ id: 'a', taskId: 'Fase', resourceId: 'r' }] as unknown as P6XmlLossInput['assignments'] },
 [`${P}summaryRelations:1`, `${X}summaryAssignments:1`, `${X}summaryConstraints:2`, `${X}taskDescriptions:1`]);
+one('eigen kalender op een samenvattingstaak', { tasks: [
+  task('Fase', { isSummary: true, childIds: ['Kind'], calendarId: 'fase' }), task('Projectkalender', { isSummary: true, calendarId: 'cal' }), kind,
+] }, [`${X}summaryCalendars:1`]);
+one('aangepaste codes', { changedIds: 2 }, [`${X}changedIds:2`]);
 one('lags', { sequences: [seq('p', { lagPercent: 50 }), seq('e', { lagUnit: 'ELAPSEDTIME' })] }, [`${X}percentLags:1`, `${X}elapsedLags:1`]);
 one('taken', { tasks: [
   task('Klok', {}, { durationType: 'ELAPSEDTIME' }),
@@ -127,6 +131,19 @@ eq('hammock: Level of Effort, en terug een hammock', [
   /<Type>Level of Effort<\/Type>/.test(hammockXml), readP6XML(hammockXml).tasks.find(t => t.name === 'Hangmat')?.isHammock,
 ], [true, true]);
 eq('de rekenopties staan in <ScheduleOptions>', /<ScheduleOptions>[\s\S]*<RelationshipLagCalendar>/.test(xml), true);
+
+{
+  const phase = (id: string, wbsCode: string, child: string) => task(id, { wbsCode, isSummary: true, childIds: [child], calendarId: 'fase' });
+  const written = writeP6XMLWithReport(project, calendar, [
+    phase('Fase 1', 'F', 'a'), task('a', { wbsCode: 'DUP', parentId: 'Fase 1' }),
+    phase('Fase 2', 'F', 'b'), task('b', { wbsCode: 'DUP ', parentId: 'Fase 2' }),
+    task('c', { wbsCode: 'DUP-2' }), task('d', { wbsCode: '' }),
+  ], [], [], [], [{ ...calendar, id: 'fase', name: 'Faseweek' }]);
+  const back = readP6XML(written.xml);
+  eq('codes zijn uniek, een eigen code blijft staan', [back.tasks.map(t => t.wbsCode), written.changedIds],
+    [['F', 'DUP', 'F-2', 'DUP-3', 'DUP-2', 'A60'], 3]);
+  eq('een kalender die alleen een samenvattingstaak gebruikt, blijft in het project', back.resourceCalendars?.map(c => c.name), ['Faseweek']);
+}
 
 const opened = await parseOpenedFile({ name: 'p.xml', text: xml }) as OpenedImport;
 const results: ImportResult[] = [activeImportResult(opened)];

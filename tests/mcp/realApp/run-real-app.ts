@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_PROTOCOL_VERSION, MCP_INSTRUCTIONS, MCP_SERVER_NAME } from '@/services/mcp/dispatcher';
-import { getTools } from '@/services/mcp/toolRegistry';
+import { COMMAND_TOOLS, RUN_TOOL } from '@/services/mcp/commandTools';
 import { connectClient, externalClientChecks, type AppProbe } from '../externalClient';
 import { readOpenFilesFile, readRuntimeFile, MCP_DISCOVERY_DIR } from '@/services/mcp/discoveryContract';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -92,7 +92,7 @@ const checks = externalClientChecks({
     version: APP_VERSION,
     protocolVersion: DEFAULT_PROTOCOL_VERSION,
     instructions: MCP_INSTRUCTIONS,
-    tools: getTools().map((t) => ({ name: t.name, annotations: t.annotations })),
+    tools: COMMAND_TOOLS.map((t) => ({ name: t.name, annotations: t.annotations })),
   },
 });
 for (const check of checks) test(`echte app: ${check.name}`, check.fn);
@@ -151,8 +151,8 @@ test('echte app: open-files.json bestaat met hetzelfde pid en 0600', async () =>
 });
 
 /** Tekst van een tool-antwoord van de bundel. */
-async function bundleCall(client: Client, name: string): Promise<{ isError: boolean; texts: string[] }> {
-  const res = await client.callTool({ name, arguments: {} }, undefined, { timeout: 60_000 });
+async function bundleCall(client: Client, command: string): Promise<{ isError: boolean; texts: string[] }> {
+  const res = await client.callTool({ name: RUN_TOOL, arguments: { commands: [{ command, params: {} }] } }, undefined, { timeout: 60_000 });
   const content = (res.content ?? []) as Array<{ type: string; text?: string }>;
   return { isError: res.isError === true, texts: content.filter((c) => c.type === 'text').map((c) => c.text ?? '') };
 }
@@ -183,9 +183,9 @@ test('echte app: de Claude Desktop-bundel gaat via de bridge, en na stoppen erva
   await client.connect(transport);
   try {
     const tools = (await client.listTools()).tools.map((t) => t.name);
-    assertEq(tools.length, getTools().length, `toollijst via de bundel: ${tools.join(', ')}`);
-    const viaApp = await bundleCall(client, 'planner_get_project_info');
-    assert(!viaApp.isError, `leestool via de app: ${viaApp.texts.join('\n')}`);
+    assertEq(tools, COMMAND_TOOLS.map((t) => t.name), 'toollijst via de bundel');
+    const viaApp = await bundleCall(client, 'project.get');
+    assert(!viaApp.isError, `project.get via de app: ${viaApp.texts.join('\n')}`);
     assert(log.includes('found the app'), `logregel van de bundel bij de app:\n${log}`);
 
     await ops('mcpStop');
@@ -193,9 +193,9 @@ test('echte app: de Claude Desktop-bundel gaat via de bridge, en na stoppen erva
       assertEq(discoveryFile('runtime'), null, 'runtime-bestand na stop');
       assert(discoveryFile('open-files'), 'register blijft staan zolang de app draait');
     });
-    const withoutApp = await bundleCall(client, 'planner_get_project_info');
+    const withoutApp = await bundleCall(client, 'project.get');
     assertEq(withoutApp.texts[0], switchToHeadlessNote(root), 'melding van de wissel naar zonder app');
-    assert(!withoutApp.isError, `leestool zonder app: ${withoutApp.texts.join('\n')}`);
+    assert(!withoutApp.isError, `project.get zonder app: ${withoutApp.texts.join('\n')}`);
     assert(log.includes('switched to working without the app') && log.includes('starting the planner without the app'),
       `logregels van de wissel:\n${log}`);
   } finally {
@@ -225,23 +225,25 @@ test('echte app: Opslaan van een geopend IFC-bestand schrijft via de gewone rout
   }
 });
 
-test('echte app: planner_export_ifc met een gebouwmodel naar een nieuwe naam (place_file_exclusive)', async () => {
+test('echte app: file.export met een gebouwmodel naar een nieuwe naam (place_file_exclusive)', async () => {
   const dir = mkdtempSync(join(homedir(), 'ops-real-app-'));
   // De bundeltest hierboven stopte de bridge; start hem weer zoals Stop/Start op het AI-tabblad.
   await ops('mcpRestart');
   const live = await waitLive();
   const { client } = await connectClient(`http://127.0.0.1:${live.port}/mcp`, { Authorization: `Bearer ${live.token}` });
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const res = await client.callTool({ name, arguments: args }, undefined, { timeout: 60_000 });
-    return (res.structuredContent ?? {}) as { ok?: boolean; error?: string; data?: Record<string, unknown> };
+  type Outcome = { ok?: boolean; error?: string; data?: Record<string, unknown> };
+  const call = async (command: string, params: Record<string, unknown>): Promise<Outcome> => {
+    const res = await client.callTool({ name: RUN_TOOL, arguments: { commands: [{ command, params }] } }, undefined, { timeout: 60_000 });
+    const ran = (res.structuredContent ?? {}) as Outcome & { results?: Outcome[] };
+    return ran.results?.[0] ?? ran;
   };
   try {
     const source = join(dir, 'model.ifc'), target = join(dir, 'export.ifc');
     const bytes = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'));
     writeFileSync(source, bytes);
-    const imported = await call('planner_import_schedule', { path: source });
+    const imported = await call('file.open', { path: source });
     assert(imported.ok, `openen met gebouwmodel: ${imported.error}`);
-    const exported = await call('planner_export_ifc', { path: target, overwrite: false });
+    const exported = await call('file.export', { path: target, overwrite: false });
     assert(exported.ok, `export naar een nieuwe naam: ${exported.error}`);
     assertEq(exported.data?.byteLength, bytes.length, 'de bytes-route schreef (byteLength)');
     assert(readFileSync(target).equals(bytes), 'ongewijzigd document: precies de bronbytes op de nieuwe naam');
@@ -252,11 +254,11 @@ test('echte app: planner_export_ifc met een gebouwmodel naar een nieuwe naam (pl
     assertEq(ways.length, 1, `precies één weg voor dit doel; het kanaal: ${JSON.stringify(lines)}`);
     assert(['geplaatst (placed)', 'geplaatst (dir-not-synced)'].includes(ways[0]),
       `het echte place_file_exclusive plaatste het bestand, geen directe aanmaak: ${ways[0]}`);
-    const refused = await call('planner_export_ifc', { path: target, overwrite: false });
+    const refused = await call('file.export', { path: target, overwrite: false });
     assert(!refused.ok, 'zonder overwrite weigert een bestaande naam');
     const previous = join(dir, 'vorige-week.ifc');
     copyFileSync(join(ROOT, 'public/examples/03-kantoorgebouw-zuidas.ifc'), previous);
-    const replaced = await call('planner_export_ifc', { path: previous, overwrite: true });
+    const replaced = await call('file.export', { path: previous, overwrite: true });
     assert(replaced.ok, `met overwrite vervangen: ${replaced.error}`);
     assertEq(replaced.data?.overwritten, true, 'het antwoord meldt het vervangen');
     assert(readFileSync(previous).equals(bytes), 'het bestaande bestand heeft nu precies de export');

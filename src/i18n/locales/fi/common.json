@@ -353,8 +353,8 @@
       "projectDetails": "Projektin kuvaus, tekijä ja yritys",
       "truncatedNames_one": "{{count}} nimi tai koodi on lyhennetty P6:n sallimaan pituuteen",
       "truncatedNames_other": "{{count}} nimeä tai koodia on lyhennetty P6:n sallimaan pituuteen",
-      "changedIds_one": "{{count}} tyhjä tai kaksoiskappale WBS-koodi sai uuden tehtävätunnuksen",
-      "changedIds_other": "{{count}} tyhjää tai kaksoiskappaletta WBS-koodia saivat uuden tehtävätunnuksen",
+      "changedIds_one": "{{count}} tyhjä tai päällekkäinen koodi korvattiin yksilöllisellä koodilla (tehtävätunnus, WBS-koodi tai resurssitunnus)",
+      "changedIds_other": "{{count}} tyhjää tai päällekkäistä koodia korvattiin yksilöllisellä koodilla (tehtävätunnus, WBS-koodi tai resurssitunnus)",
       "nonLatinText_one": "{{count}} merkki ei mahdu Windows-1252-merkistöön: tiedosto on tallennettu UTF-8-muodossa. Tarkista teksti P6:ssa tuonnin jälkeen.",
       "nonLatinText_other": "{{count}} merkkiä ei mahdu Windows-1252-merkistöön: tiedosto on tallennettu UTF-8-muodossa. Tarkista teksti P6:ssa tuonnin jälkeen.",
       "sourceDetails": "Tiedot alkuperäisestä XER-tiedostosta, joita sovellus ei käytä, kuten tuntemattomat taulukot ja raakakäyrät"

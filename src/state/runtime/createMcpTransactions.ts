@@ -12,6 +12,7 @@ import {
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
 import { replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
+import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
 import { localTodayIso } from '@/utils/dateUtils';
 import {
@@ -75,6 +76,7 @@ type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 
 export interface McpTransactions {
   run<T>(fn: () => Synchronous<T>): McpTransactionResult<T>;
+  undoGroup<T>(fn: () => Promise<T>): Promise<T>;
   draft: McpDraft;
   isActive(): boolean;
 }
@@ -277,6 +279,23 @@ function createMcpDraft(
       markDocumentEdited(s);
     });
     return reports;
+  },
+
+  applyHierarchyEdit(edit: HierarchyEdit): { changed: boolean; phaseTransitions: PhaseTransitionReport[] } {
+    let outcome = { changed: false, phaseTransitions: [] as PhaseTransitionReport[] };
+    store.setState((s) => {
+      const verdict = hierarchyChangeVerdict(s, edit);
+      if (!verdict.ok) throw new Error(`circular dependency detected: ${verdict.cycle.join(' → ')}`);
+      if (!verdict.changed) return;
+      const plan = planPhaseTransitions(s, hierarchyPhaseGains(s.tasks, edit));
+      if (!plan.ok) throw new Error(describePhaseRefusal(s, plan.refusal));
+      edit(s.tasks);
+      if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
+      for (const lostId of applyPhaseTransitions(s, plan.transitions)) recordTimephasedLoss(lostId);
+      outcome = { changed: true, phaseTransitions: describePhaseTransitions(s, plan.transitions) };
+      markDocumentEdited(s);
+    });
+    return outcome;
   },
 
   addSequence(seq: Omit<Sequence, 'id'>): string | null {
@@ -733,6 +752,17 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
   };
 
   const draft = createMcpDraft(context, requireCurrentLease);
+  let undoGroupEvents: Map<string, string> | null = null;
+
+  const undoGroup: McpTransactions['undoGroup'] = async (fn) => {
+    if (undoGroupEvents !== null) return fn();
+    undoGroupEvents = new Map();
+    try {
+      return await fn();
+    } finally {
+      undoGroupEvents = null;
+    }
+  };
 
   const run: McpTransactions['run'] = <T>(
     fn: () => Synchronous<T>,
@@ -801,7 +831,8 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
 
       runtime.resetUndoCoalescing();
       store.setState((state) => {
-        runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking');
+        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking', undoGroupEvents?.get(documentId));
+        if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
         markDocumentEdited(state);
       });
       const lostCount = runtime.countMcpTimephasedLoss(lease);
@@ -820,5 +851,5 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
-  return { run, draft, isActive: () => currentLease !== null };
+  return { run, undoGroup, draft, isActive: () => currentLease !== null };
 }

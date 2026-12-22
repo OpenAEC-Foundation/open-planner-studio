@@ -6,6 +6,8 @@ import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotic
 import type { Task, TaskSplitGap } from '@/types/task';
 import type { AssignmentSetIntent, TaskAssignmentToken } from '@/types/taskGrid';
 import { checkVoltooid } from './checkKit';
+import { resourceCostTotals } from '@/utils/resourceCostTotals';
+import { computeResourceGanttRows } from '@/engine/reports';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -211,6 +213,34 @@ for (const withMsp of [true, false]) {
   eq('C removeResource zonder toewijzingen: geen enkele taak geraakt',
     [f.t1, f.t2, f.t3, f.t4].map((id) => steering(taskOf(f.store, id))), before);
   eq('C removeResource zonder toewijzingen: geen melding', notices(f.store), []);
+}
+
+{
+  const store = createAppStore();
+  const S = () => store.getState();
+  const phase = S().addTask({ name: 'Lege fase', time: createDefaultTaskTime('2026-06-01', 5) });
+  const work = S().addTask({ name: 'Werk', time: createDefaultTaskTime('2026-06-01', 5) });
+  const fee = S().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+  const crane = S().addResource({ name: 'Kraan', type: 'EQUIPMENT', description: '', maxUnits: 1 });
+  const crew = S().addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 1 });
+  S().assignResource(work, fee, 1, undefined, 100);
+  S().assignResource(phase, fee, 1, undefined, 500);
+  S().assignResource(phase, crane, 1, 'UNIFORM');
+  store.setState((s) => { s.tasks.find((t) => t.id === phase)!.isSummary = true; });
+  const onPhase = () => S().assignments.filter((a) => a.taskId === phase).map((a) => a.resourceId);
+  const keepFee: TaskAssignmentToken = { resourceId: fee, unitsPerDay: 1, costAmount: 500 };
+  const keepCrane: TaskAssignmentToken = { resourceId: crane, unitsPerDay: 1 };
+  const write = (tokens: TaskAssignmentToken[]) => S().runGridMutation([assignmentIntent(phase, tokens)]).ok;
+
+  eq('D lege fase: buiten het kostentotaal', resourceCostTotals(S().resources, S().assignments, undefined, S().tasks)[fee], 100);
+  eq('D lege fase: buiten de resourceplanning',
+    computeResourceGanttRows(S(), { includeUnassigned: true, noneLabel: '(geen)', locale: 'nl' }).rows
+      .flatMap((row) => (row.kind === 'task' ? [row.task.name] : [])), ['Werk']);
+  eq('D lege fase: raster weigert toevoegen en wijzigen',
+    [write([keepFee, keepCrane, { resourceId: crew, unitsPerDay: 1 }]), write([keepFee, { ...keepCrane, unitsPerDay: 2 }]),
+      write([{ ...keepFee, costAmount: 600 }, keepCrane]), onPhase()], [false, false, false, [fee, crane]]);
+  eq('D lege fase: raster haalt één toewijzing weg', [write([keepFee, keepCrane]), write([keepFee]), onPhase()], [true, true, [fee]]);
+  eq('D lege fase: raster maakt de cel leeg', [write([]), onPhase()], [true, []]);
 }
 
 if (diffs.length) {

@@ -1,12 +1,12 @@
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext } from '@/commands/command';
 
 export interface StdioOptions {
   input: Readable;
   output: Writable;
-  buildContext: () => McpContext;
-  handleMessage: (body: string, ctx: McpContext) => Promise<string>;
+  buildContext: () => CommandContext;
+  handleMessage: (body: string, ctx: CommandContext) => Promise<string>;
 }
 
 function method(raw: string): string | null {

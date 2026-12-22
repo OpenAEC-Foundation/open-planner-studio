@@ -1,11 +1,6 @@
 import type { AppState } from '@/state/appStore';
-import { bindExpectedDoc, buildEnvelope, guardNonTransactional, mcpDocumentTitle, preBackupGuards, runReadTool, toolError } from './runtime';
-import type { McpContext, McpToolDef, McpToolErr, McpToolResult } from '../contracts';
-import { READ_ANNOTATIONS, WRITE_ANNOTATIONS } from './helpers';
-
-export function guardBridgeFlags(ctx: McpContext): McpToolErr | null {
-  return preBackupGuards(ctx);
-}
+import { bindExpectedDoc, buildEnvelope, commandError, mcpDocumentTitle, runRead } from './runtime';
+import type { Command, CommandResult } from './command';
 
 interface DocumentRow {
   id: string;
@@ -52,31 +47,25 @@ function listDocuments(s: AppState): { activeDocumentId: string; documents: Docu
   return { activeDocumentId: s.activeDocumentId, documents };
 }
 
-export const documentTools: McpToolDef[] = [
+export const documentCommands: Command[] = [
   {
-    name: 'planner_list_documents',
+    id: 'document.list',
     description:
       'Open documents (tabs) with id, project end and which is active. `title` is a ' +
       'display title, not the project name. Only the active document is recalculated; others may be ' +
       '`scheduleStale`.',
-    kind: 'document',
-    batchable: false,
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: READ_ANNOTATIONS,
-    handler: (_args, ctx) => runReadTool(ctx, (s) => listDocuments(s), { freshSchedule: true }),
+    policy: 'read',
+    params: { type: 'object', properties: {}, additionalProperties: false },
+    run: (_args, ctx) => runRead(ctx, (s) => listDocuments(s), { freshSchedule: true }),
   },
   {
-    name: 'planner_new_document',
+    id: 'file.new',
     description:
       'Open a new empty document and make it active; later calls go there. For a copy use ' +
-      'planner_duplicate_document.',
-    kind: 'document',
-    batchable: false,
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: WRITE_ANNOTATIONS,
-    handler: (_args, ctx): McpToolResult => {
-      const blocked = guardBridgeFlags(ctx);
-      if (blocked) return blocked;
+      'document.duplicate.',
+    policy: 'tab',
+    params: { type: 'object', properties: {}, additionalProperties: false },
+    run: (_args, ctx): CommandResult => {
       const s = ctx.app.store.getState();
       const documentId = s.newDocument();
       bindExpectedDoc(ctx);
@@ -89,27 +78,20 @@ export const documentTools: McpToolDef[] = [
     },
   },
   {
-    name: 'planner_duplicate_document',
+    id: 'document.duplicate',
     description:
       'Copy the ACTIVE document into a new active tab, for what-if variants. Later calls go to the copy: switch back before making another variant. Leave closing to the user.',
-    kind: 'document',
-    batchable: false,
-    inputSchema: {
+    policy: 'write',
+    params: {
       type: 'object',
       properties: {
         name: { type: 'string' },
       },
       additionalProperties: false,
     },
-    annotations: WRITE_ANNOTATIONS,
-    handler: (args, ctx): McpToolResult => {
-      const blocked = guardNonTransactional(ctx);
-      if (blocked) return blocked;
-      const raw = (args ?? {}) as { name?: unknown };
-      if (raw.name !== undefined && typeof raw.name !== 'string') {
-        return toolError(ctx, 'VALIDATION', 'Parameter \'name\' must be text when you pass it.');
-      }
-      const name = typeof raw.name === 'string' && raw.name.trim() !== '' ? raw.name.trim() : undefined;
+    run: (args, ctx): CommandResult => {
+      const { name: given } = args as { name?: string };
+      const name = given?.trim() || undefined;
       const documentId = ctx.app.store.getState().duplicateDocument(name);
       ctx.markDuplicateBorn(documentId);
       bindExpectedDoc(ctx);
@@ -128,32 +110,24 @@ export const documentTools: McpToolDef[] = [
     },
   },
   {
-    name: 'planner_switch_document',
+    id: 'document.switch',
     description:
       'Make another open document active. Also resolves DOC_DRIFT (the user switched tabs): confirm the target ' +
       'here.',
-    kind: 'document',
-    batchable: false,
-    inputSchema: {
+    policy: 'tab',
+    params: {
       type: 'object',
       properties: {
-        documentId: { type: 'string' },
+        documentId: { type: 'string', minLength: 1 },
       },
       required: ['documentId'],
       additionalProperties: false,
     },
-    annotations: { ...WRITE_ANNOTATIONS, idempotentHint: true },
-    handler: (args, ctx): McpToolResult => {
-      const blocked = guardBridgeFlags(ctx);
-      if (blocked) return blocked;
-      const raw = (args ?? {}) as { documentId?: unknown };
-      if (typeof raw.documentId !== 'string' || raw.documentId.trim() === '') {
-        return toolError(ctx, 'VALIDATION', 'Parameter \'documentId\' (text) is required; get valid ids with planner_list_documents.');
-      }
-      const documentId = raw.documentId;
+    run: (args, ctx): CommandResult => {
+      const { documentId } = args as { documentId: string };
       const s = ctx.app.store.getState();
       if (!s.documents.some((d) => d.id === documentId)) {
-        return toolError(ctx, 'NOT_FOUND', `Unknown document id '${documentId}'; open documents are: ${s.documents.map((d) => d.id).join(', ')}`);
+        return commandError(ctx, 'NOT_FOUND', `Unknown document id '${documentId}'; open documents are: ${s.documents.map((d) => d.id).join(', ')}`);
       }
       s.switchDocument(documentId);
       bindExpectedDoc(ctx);
