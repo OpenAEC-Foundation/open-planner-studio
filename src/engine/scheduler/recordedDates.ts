@@ -228,7 +228,7 @@ export function cpmResultFromRecorded(
     if (rec.isCritical) criticalPath.push(task.id);
     if (task.deadline) {
       const eng = engineForTaskCalendar(engines, resolveCalendar(task.calendarId, calendars, calendar));
-      if (missesDeadline(parseInstant(rec.finish), task.deadline, eng)) missedDeadlineTaskIds.push(task.id);
+      if (missesDeadline(parseInstant(rec.finish), task, eng)) missedDeadlineTaskIds.push(task.id);
     }
     if (!projectStart || rec.start < projectStart) projectStart = rec.start;
     if (rec.finish > projectEnd) projectEnd = rec.finish;

@@ -17,7 +17,7 @@ import {
   taskDurationUnit, writeDerivedSpan, isPinnedComplete, isPinnedInProgress, isElapsedTask, finishOfTaskDuration,
 } from './duration';
 import { computeScheduleResults } from './scheduleAnalysis';
-import { deadlineBound } from './deadlineBound';
+import { deadlineBound, finishLimitOfDate } from './deadlineBound';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import {
   explainP6CompletedDataDateWindowResolved,
@@ -33,7 +33,6 @@ import { explainOpenXerLoeTargetSpanEligibilityResolved } from './p6OpenLoeTarge
 import {
   forwardConstraint, forwardFinishFloor, forwardBoundedFinishFloor, backwardConstraint, type RelationDeps,
   dayTaskRequiredFinish, finishFinishRequirement, finishStartLaggedStart, previousBlockEndIfSame, relationBoundaryFlags,
-  keepsElapsedFsBoundary,
 } from './relationMath';
 import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/durationMeasure';
 import { isFiniteNumber } from '@/utils/guards';
@@ -2122,7 +2121,7 @@ export class CPMSolver {
         const day = parseInstant(raw);
         return Number.isNaN(day.getTime()) ? null : this.dayLastBandEnd(eng, day) ?? day;
       }
-      return deadlineBound(raw, eng);
+      return finishLimitOfDate(raw, eng);
     }
     const d = parseInstant(raw);
     return isNaN(d.getTime()) ? null : d;
@@ -2558,7 +2557,7 @@ export class CPMSolver {
         if (bound && bound < lf) lf = bound;
       }
     }
-    const dlW = deadlineBound(task.deadline, eng, this.requiredFinishAtShiftOpening.has(task.id));
+    const dlW = deadlineBound(task, eng, this.requiredFinishAtShiftOpening.has(task.id));
     if (dlW && dlW < lf) lf = dlW;
     return lf;
   }
@@ -2979,9 +2978,7 @@ export class CPMSolver {
       let lateFinish = this.usesLastProjectDayStart(task, taskId, earlyDates.get(taskId)?.es)
         ? this.lastProjectDayStart(predCal, projectEnd, projectEndOpensDay) : projectEnd;
       let leveledLateStart: Date | undefined;
-      let boundedSuccessorLimitsFinish = false;
       let lateFinishSource: CpmLateFinishSource = 'projectEnd';
-      let keepClockBoundary = false;
       for (const seq of succs) {
         const succResult = results.get(seq.successorId);
         const succTask = this.tasks.get(seq.successorId);
@@ -3015,19 +3012,15 @@ export class CPMSolver {
         if (constraintDate < lateFinish) {
           lateFinish = constraintDate;
           leveledLateStart = leveled?.ls;
-          boundedSuccessorLimitsFinish = succCal.hasBoundedWorkingTimes();
           lateFinishSource = 'successorConstraint';
-          keepClockBoundary = keepsElapsedFsBoundary(this.relDeps, lateSeq, remainingTask, succTask);
         } else if (constraintDate.getTime() === lateFinish.getTime()) {
-          if (keepClockBoundary) keepClockBoundary = keepsElapsedFsBoundary(this.relDeps, lateSeq, remainingTask, succTask);
           if (leveled && (!leveledLateStart || leveled.ls < leveledLateStart)) leveledLateStart = leveled.ls;
         }
       }
 
       const successorBound = lateFinish;
       lateFinish = this.applyBackwardBound(task, lateFinish, predCal);
-      if (!keepClockBoundary && lateFinishSource === 'successorConstraint' && lateFinish.getTime() === successorBound.getTime()
-        && !(boundedSuccessorLimitsFinish && isElapsedTask(task))) {
+      if (!isElapsedTask(task) && lateFinishSource === 'successorConstraint' && lateFinish.getTime() === successorBound.getTime()) {
         lateFinish = this.lateFinishOnOwnCalendar(predCal, lateFinish);
       }
       if (this.p6ZeroDurationActivityUsesBoundaryPair(task, predCal)) {

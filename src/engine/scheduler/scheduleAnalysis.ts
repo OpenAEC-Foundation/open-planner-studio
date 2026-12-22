@@ -306,7 +306,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
           if (!violatedConstraintTaskIds.includes(taskId)) violatedConstraintTaskIds.push(taskId);
         }
       }
-      if (missesDeadline(early.ef, task.deadline, cal, exactFinishLimits.has(taskId))) missedDeadlineTaskIds.push(taskId);
+      if (missesDeadline(early.ef, task, cal, exactFinishLimits.has(taskId))) missedDeadlineTaskIds.push(taskId);
     }
 
     const displayActualLateDecision = explainDisplayActualLateEligibility(taskObj, dataDate, so);
