@@ -1625,10 +1625,9 @@ function parseUpdateProject(
 }
 
 const STATUS_DATE_NOTE =
-  'The status date is the DATA DATE: work with completion 0 can never start before this date and is pushed ' +
-  'forward to it. Even WITHOUT any recorded progress the whole schedule (including the first milestone) ' +
-  'therefore shifts to the status date and the project end moves by the same amount; `startDate` stays ' +
-  'untouched. Clear the status date (null) to undo that.';
+  'The status date is the DATA DATE. In profiles that use it as a lower limit, unstarted work moves forward ' +
+  'to that date unless it stays on a mandatory start or finish. This applies even without recorded progress. ' +
+  '`startDate` stays unchanged; clear the status date (null) to remove that lower limit.';
 
 function updateProjectCore(
   ctx: McpContext,
@@ -1655,8 +1654,8 @@ const updateProject: BatchStepTool = {
   description:
     'Change project details. Set `startDate` before planner_add_tasks: it anchors new tasks; a later start ' +
     'clamps roots without predecessor/constraint forward (`anchorsClamped`), leaving the rest. Shift all ' +
-    'with planner_move_project. `statusDate` (DATA DATE) pushes unstarted work (completion 0) forward, ' +
-    'moving the end even without progress; set it only for progress (`statusDateEffect`). Clearing it ' +
+    'with planner_move_project. `statusDate` (DATA DATE) can push unstarted work (completion 0) forward, ' +
+    'except work that stays on a mandatory start or finish. It can move the end (`statusDateEffect`). Clearing it ' +
     'makes actuals inert. `endDate` enforces nothing; it can extend generated-holiday coverage.',
   kind: 'mutate',
   batchable: true,

@@ -228,8 +228,9 @@ export function cpmResultFromRecorded(
     if (rec.isCritical) criticalPath.push(task.id);
     if (task.deadline) {
       const eng = engineForTaskCalendar(engines, resolveCalendar(task.calendarId, calendars, calendar));
-      const bound = deadlineBound(task.deadline, eng);
       const finish = parseInstant(rec.finish);
+      const meetsExactDeadline = task.deadline.includes('T') && parseInstant(task.deadline).getTime() === finish.getTime();
+      const bound = deadlineBound(task.deadline, eng, meetsExactDeadline);
       if (bound && !isNaN(finish.getTime()) && finish > bound) missedDeadlineTaskIds.push(task.id);
     }
     if (!projectStart || rec.start < projectStart) projectStart = rec.start;

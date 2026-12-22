@@ -75,7 +75,7 @@ Nu neem je de stand op. De statusdatum is woensdag 9 juni. De fundering is begon
 
 Het restwerk van de fundering begint op de statusdatum: woensdag 9 en donderdag 10 juni. De vroegste start blijft de werkelijke start, maandag 7 juni. Het vroegste einde is donderdag 10 juni. *Muren metselen* loopt van vrijdag 11 tot en met donderdag 17 juni en *Dak plaatsen* op vrijdag 18 en maandag 21 juni.
 
-*Kozijnen bestellen* was gepland voor maandag 7 juni, maar is niet begonnen. Werk dat niet begonnen is, kan niet in het verleden liggen. De app schuift het daarom naar de statusdatum: woensdag 9 tot en met vrijdag 11 juni, met 4 werkdagen totale speling. De oplevering is maandag 21 juni.
+*Kozijnen bestellen* was gepland voor maandag 7 juni, maar is niet begonnen. Deze taak heeft geen verplichte datum. De app schuift haar daarom naar de statusdatum: woensdag 9 tot en met vrijdag 11 juni, met 4 werkdagen totale speling. De oplevering is maandag 21 juni.
 
 ### Primavera P6
 
@@ -93,7 +93,7 @@ Hier verschillen de datums. Twee conventies in de groep *Voortgang zoals Microso
 
 **De fundering staat op 20 % in plaats van 60 %.** Het restwerk is dan 4 werkdagen. Onder alle drie de profielen eindigt de fundering op maandag 14 juni en is de oplevering woensdag 23 juni. De Microsoft Project-conventie voor het restwerk geeft hier geen verschil: maandag 7 juni plus 1 verstreken werkdag is dinsdag 8 juni, en dat ligt vóór de statusdatum. Zo'n conventie is een ondergrens die het restwerk alleen later kan maken. *Kozijnen bestellen* en de vroegste start onder Primavera P6 verschillen nog wel, zoals hierboven. Onder Microsoft Project heeft *Kozijnen bestellen* dan 8 werkdagen totale speling.
 
-**Je zet alleen een statusdatum en vult geen voortgang in.** Onder Open Planner Studio en Primavera P6 schuift het hele netwerk naar woensdag 9 juni. De fundering loopt dan van woensdag 9 tot en met dinsdag 15 juni en de oplevering wordt donderdag 24 juni: twee werkdagen later dan zonder statusdatum. Onder Microsoft Project blijft alles staan en is de oplevering dinsdag 22 juni.
+**Je zet alleen een statusdatum en vult geen voortgang in.** Onder Open Planner Studio en Primavera P6 schuift dit netwerk, zonder verplichte begin- of einddatums, naar woensdag 9 juni. De fundering loopt dan van woensdag 9 tot en met dinsdag 15 juni en de oplevering wordt donderdag 24 juni: twee werkdagen later dan zonder statusdatum. Onder Microsoft Project blijft alles staan en is de oplevering dinsdag 22 juni.
 
 **Je stelt zelf een profiel samen.** Maak onder Open Planner Studio met *Nieuw profiel* een eigen profiel, *Kopie van Open Planner Studio*, en zet daarin alleen *Niet-gestarte taken niet naar de statusdatum* aan. Met de voortgang van 60 % houdt de fundering dan de datums van Open Planner Studio (einde donderdag 10 juni, oplevering maandag 21 juni). *Kozijnen bestellen* blijft wel van maandag 7 tot en met woensdag 9 juni staan, met 6 werkdagen totale speling. Een profiel is dus een bundel losse schakelaars, en je kunt ze los omzetten.
 

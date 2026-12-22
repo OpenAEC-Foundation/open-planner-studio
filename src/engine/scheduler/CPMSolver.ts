@@ -1553,6 +1553,7 @@ export class CPMSolver {
       let sfFinishFloorPredecessorId: string | null = null;
       let boundedFinishFloor: Date | null = null;
       let ffShiftOpening: { at: Date; predecessorId: string } | null = null;
+      let inheritedExactFinish: Date | null = null;
       let timephasedFinishFloorIsDegenerateResnap = false;
 
       const timephasedStartAnchor = task.timephasedStartAnchor;
@@ -1625,6 +1626,15 @@ export class CPMSolver {
               this.p6ZeroDurationUsesFinishBoundary(task, cal),
             )));
           if (!constraintDate) continue;
+          const inheritedFinish = requiredFinish && (isElapsedTask(task) || isZeroDurationMilestone(task))
+            ? requiredFinish
+            : relSeq.type === 'FINISH_START' && isZeroDurationMilestone(task)
+              && task.milestoneKind === 'FINISH' && this.requiredFinishAtShiftOpening.has(predTask.id)
+              && constraintDate.getTime() === predResult.ef.getTime()
+              ? predResult.ef : null;
+          if (inheritedFinish && (!inheritedExactFinish || inheritedFinish > inheritedExactFinish)) {
+            inheritedExactFinish = inheritedFinish;
+          }
           if (exactFinishStart && requiredFinish) {
             if (hardFinishPin && task.constraint?.type === 'MFO' && requiredFinish > hardFinishPin
               && !this.hardPinRespectedByActual(task, cal)) {
@@ -1742,7 +1752,8 @@ export class CPMSolver {
 
       const undelayedEarlyStart = earlyStart;
       earlyStart = this.leveledEarlyStart(cal, task, earlyStart, !noPreds);
-      if (earlyStart.getTime() !== undelayedEarlyStart.getTime()) driver = DRIVER.leveling;
+      const shiftedByLeveling = earlyStart.getTime() !== undelayedEarlyStart.getTime();
+      if (shiftedByLeveling) driver = DRIVER.leveling;
 
       const dataDate = this.dataDate;
       const progressCal = this.progressCalendarFor(task, cal);
@@ -1871,7 +1882,8 @@ export class CPMSolver {
           results.set(taskId, { es: displayedEarlyStart, ef });
           continue;
         }
-        if (dataDate && t.completion === 0 && !hardFinishPin && !this.options.schedulingOptions?.unstartedIgnoresStatusDate) {
+        if (dataDate && t.completion === 0 && (!hardFinishPin || shiftedByLeveling)
+          && !this.options.schedulingOptions?.unstartedIgnoresStatusDate) {
           const networkStart = asapFromNetwork(this.options.schedulingOptions) && isUnstartedAsap(task);
           const floor = networkStart ? this.rawDataDate : dataDate;
           if (floor && earlyStart < floor) {
@@ -1943,7 +1955,8 @@ export class CPMSolver {
         if (drivers) driver = { kind: 'relation', predecessorIds: [ffShiftOpening.predecessorId] };
       }
       if ((finishPinAfterIdleGap && earlyFinish.getTime() === finishPinAfterIdleGap.getTime())
-        || ffFinishAfterIdleGap) {
+        || ffFinishAfterIdleGap
+        || (inheritedExactFinish && earlyFinish.getTime() === inheritedExactFinish.getTime())) {
         this.requiredFinishAtShiftOpening.add(taskId);
       }
 
