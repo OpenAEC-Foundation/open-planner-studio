@@ -455,8 +455,8 @@ jobs:
   # uitkomst hebben: een afgebroken deel is rood, en een deel dat onverwacht overslaat ook. Alleen
   # bij een ander label slaat ook deze job over: die run heeft niets om te beoordelen. Geef die
   # lege run een eigen naam, zodat hij de laatste echte `test`-check niet verdringt (#552).
-  # Ook de builds: alle drie alleen als `changes` zegt dat Rust of de pakketlijst geraakt is. Een build die
-  # overslaat terwijl hij had moeten draaien, is hier rood.
+  # Ook de builds: alle drie alleen als `changes` `build` meldt. Een build die overslaat terwijl hij
+  # had moeten draaien, is hier rood.
   test:
     name: ${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && 'label zonder controles' || 'test' }}
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
