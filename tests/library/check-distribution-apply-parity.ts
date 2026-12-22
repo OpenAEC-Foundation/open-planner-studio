@@ -133,8 +133,8 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
         const fixedResult = proposal.docs.find(doc => doc.docId === fixed.docId)!;
         assert(fixedResult.cannotMove);
         assert.equal(fixedResult.projectEndAfter, fixedResult.projectEndBefore, 'het overgeslagen document voorspelt geen verplaatsing');
-        assert.deepEqual(fixedResult.delays, {});
-        assert.deepEqual(fixedResult.gaps, {});
+        assert.deepEqual(Object.keys(fixedResult.delays), []);
+        assert.deepEqual(Object.keys(fixedResult.gaps), []);
         assert.deepEqual(occupancy(context).conflictDays, [], 'het toegepaste resultaat past in capaciteit één');
         recalculateAll(context);
         assertAppliedLoad(context, proposal);
@@ -187,7 +187,7 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
                   constrainToFloat: false, scopeTaskIds: [],
                   poolLedger: { poolItemOf: () => 'kraan', residualOn: () => 0, book: () => {}, horizonIso: null },
                 }, fixedInput.levelInput.options);
-              assert.deepEqual(outsideScope.unresolved, {}, 'vaste taken buiten de scope krijgen geen nieuw tekort toegewezen');
+              assert.deepEqual(Object.keys(outsideScope.unresolved), [], 'vaste taken buiten de scope krijgen geen nieuw tekort toegewezen');
             }
             recalculateAll(context);
             assertAppliedLoad(context, proposal);

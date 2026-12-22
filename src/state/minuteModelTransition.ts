@@ -13,7 +13,7 @@ import { markDocumentUnsaved } from './documentEdited';
 export function normalizeRecordedTimes(payload: Pick<DocumentPayload, 'tasks' | 'calendar' | 'calendars'>,
   recorded: RecordedDates): RecordedDates {
   const clocks = new DayClockCache(payload.calendar, payload.calendars);
-  const times: Record<string, RecordedTime> = {};
+  const times: Record<string, RecordedTime> = Object.create(null);
   for (const task of payload.tasks) {
     const rec = recorded.times[task.id];
     if (!rec) continue;
@@ -33,7 +33,7 @@ export function normalizeRecordedTimes(payload: Pick<DocumentPayload, 'tasks' | 
 }
 
 export function currentRecordedTimes(payload: Pick<DocumentPayload, 'tasks'>): RecordedDates {
-  const times: Record<string, RecordedTime> = {};
+  const times: Record<string, RecordedTime> = Object.create(null);
   for (const t of payload.tasks) {
     times[t.id] = { start: shownStart(t), finish: shownFinish(t),
       lateStart: t.time.lateStart, lateFinish: t.time.lateFinish,

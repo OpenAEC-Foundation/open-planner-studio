@@ -6,6 +6,14 @@ export function hasOwn(record: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key);
 }
 
+export function ownValue<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record && hasOwn(record, key) ? record[key] : undefined;
+}
+
+export function isInheritedKey(key: string): boolean {
+  return key in Object.prototype;
+}
+
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }

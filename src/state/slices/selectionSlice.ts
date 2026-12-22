@@ -190,7 +190,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       );
       const assignments = s.assignments.filter(a => idSet.has(a.taskId));
       const usedResourceIds = new Set(assignments.map(a => a.resourceId));
-      const resourceKinds: Record<string, TaskAssignmentResourceKind> = {};
+      const resourceKinds: Record<string, TaskAssignmentResourceKind> = Object.create(null);
       for (const r of s.resources) if (usedResourceIds.has(r.id)) resourceKinds[r.id] = isCostResource(r) ? 'cost' : 'work';
 
       s.taskClipboard = JSON.parse(JSON.stringify({ documentId: s.activeDocumentId, tasks, sequences, assignments, resourceKinds,

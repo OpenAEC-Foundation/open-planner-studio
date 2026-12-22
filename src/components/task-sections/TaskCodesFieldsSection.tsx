@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Field, CustomFieldInput } from './shared';
 import { Select } from '@/components/common/Select';
+import { ownValue } from '@/utils/guards';
 
 export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
   const { t } = useTranslation('task');
@@ -23,7 +24,7 @@ export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
         <Field key={type.id} label={type.name}>
           <Select
             aria-label={type.name}
-            value={task.activityCodes?.[type.id] ?? ''}
+            value={ownValue(task.activityCodes, type.id) ?? ''}
             valueLabel={t('structure.none')}
             onChange={v => setTaskActivityCode(taskId, type.id, v || null)}
             className="!text-small !leading-4 !px-2.5 !py-1.5"
@@ -41,7 +42,7 @@ export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
         <Field key={def.id} label={def.name}>
           <CustomFieldInput
             def={def}
-            value={task.customFields?.[def.id]}
+            value={ownValue(task.customFields, def.id)}
             onCommit={value => setTaskCustomField(taskId, def.id, value)}
           />
         </Field>

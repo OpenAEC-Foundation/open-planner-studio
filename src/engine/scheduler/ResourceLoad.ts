@@ -345,12 +345,12 @@ export function computeResourceLoad(
   ) => void,
   progress?: LoadProgress,
 ): ResourceLoadResult {
-  const load: Record<string, DailyLoad> = {};
-  const capacity: Record<string, DailyLoad> = {};
-  const overallocatedDays: Record<string, string[]> = {};
-  const overallocatedReasons: Record<string, Record<string, OverallocationReason>> = {};
-  const hours: Record<string, number> = {};
-  const nonWorkingDaysByResource: Record<string, Set<string>> = {};
+  const load: Record<string, DailyLoad> = Object.create(null);
+  const capacity: Record<string, DailyLoad> = Object.create(null);
+  const overallocatedDays: Record<string, string[]> = Object.create(null);
+  const overallocatedReasons: Record<string, Record<string, OverallocationReason>> = Object.create(null);
+  const hours: Record<string, number> = Object.create(null);
+  const nonWorkingDaysByResource: Record<string, Set<string>> = Object.create(null);
 
   const taskById = new Map(tasks.map(t => [t.id, t]));
   const { forTask: engineForTask } = createTaskEngineCache(resourceCalendars, projectCalendar);

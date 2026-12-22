@@ -55,6 +55,7 @@ import { IFC_LAG_TIME_SLOTS, IFC_SEQUENCE_SLOTS } from './ifcSequenceSlots';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { groupBy } from '@/utils/collections';
 import { effHoursPerDay } from '@/utils/taskDuration';
+import { ownValue } from '@/utils/guards';
 import {
   DAY_MEASURE_LAGS_PROP, ELAPSED_MINUTES_PER_DAY, EXACT_MINUTE_LAGS_PROP, dayMeasureRecord, dayTaskWritesMinutes, exactFloatRecord,
   exactMinutesRecord, isWholeDays, taskMinutesPerDay,
@@ -436,7 +437,7 @@ export function writeIfcTaskTimeRows(input: WriteIFCInput, tasks: Task[], litera
   const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
   const calendar = effectiveCalendarByTask(view.tasks, input.calendar, input.resourceCalendars ?? []);
   return view.tasks.map(task => ifcTaskTimeRow(projectIfcTaskTime(task, input.project.statusDate,
-    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, input.withheldTaskTimeFields?.[task.id]).slots));
+    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, ownValue(input.withheldTaskTimeFields, task.id)).slots));
 }
 
 export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: WorkCalendar, owner: number, firstId: number,
@@ -663,7 +664,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     taskRecords.set(task.id, writeTask(
       ctx, task, ownerHistId, project.statusDate, effHoursPerDay(effCal),
       customTaskTypes.find(type => type.id === task.customTaskTypeId)?.name,
-      withheldTaskTimeFields?.[task.id],
+      ownValue(withheldTaskTimeFields, task.id),
     ));
   }
 

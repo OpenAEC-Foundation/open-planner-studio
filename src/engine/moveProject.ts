@@ -9,6 +9,7 @@ import {
 } from '@/utils/dateUtils';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import { isSummaryProgressDerived } from '@/engine/scheduler/summaryProgress';
+import { ownValue } from '@/utils/guards';
 
 type MoveVerdict = 'shift' | 'keep' | 'derived' | 'n/a';
 
@@ -290,7 +291,7 @@ export function computeMoveImpact(
     if (hasActual) impact.actualCount++;
     impact.externalLinkCount += links.length;
     for (const defId of dateDefIds) {
-      const v = t.customFields?.[defId];
+      const v = ownValue(t.customFields, defId);
       if (v !== undefined && v !== null && v !== '') impact.dateCustomFieldCount++;
     }
   }

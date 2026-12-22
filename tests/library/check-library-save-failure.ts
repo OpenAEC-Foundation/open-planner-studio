@@ -30,6 +30,7 @@ const newLib: CompanyLibrary = {
   },
 };
 
+let readFails = false;
 let writeMode: 'ok' | 'fail-error' | 'fail-abort' = 'fail-error';
 const records = new Map<string, unknown>([['library', { key: 'library', value: oldLib }]]);
 
@@ -59,7 +60,11 @@ function makeTx(): FakeTx {
     objectStore: () => ({
       get: (key: string) => {
         const req: FakeRequest = { result: records.get(key), error: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
-        queueMicrotask(() => req.onsuccess?.());
+        queueMicrotask(() => {
+          if (!readFails) { req.onsuccess?.(); return; }
+          req.error = new Error('fake-leesfout');
+          req.onerror?.();
+        });
         return req;
       },
       put: (value: unknown) => {
@@ -104,14 +109,17 @@ g.indexedDB = {
 };
 
 const { loadLibrary, saveLibrary } = await import('@/services/library/libraryStore');
-const { persistLibrary } = await import('@/state/slices/librarySlice');
+const { normalizeLoadedLibrary, persistLibrary } = await import('@/state/slices/librarySlice');
+const { createAppStore } = await import('@/state/appStore');
 const { appLog } = await import('@/services/debug/appLog');
+
+const storedLibrary = async () => normalizeLoadedLibrary(await loadLibrary() as CompanyLibrary);
 
 async function withTimeout<T>(p: Promise<T>, ms = 250): Promise<T | 'pending-timeout'> {
   return await Promise.race([p, new Promise<'pending-timeout'>((resolve) => setTimeout(() => resolve('pending-timeout'), ms))]);
 }
 
-const before = await loadLibrary();
+const before = await storedLibrary();
 assert(before.companies[0]?.name === 'Oude naam BV', 'fake IDB: loadLibrary leest de ge-seede oude record');
 
 let saveErr: Error | undefined;
@@ -132,12 +140,12 @@ assert(notification?.dedupeKey === 'library-save', 'review #1544: dedupeKey libr
 const logHit = appLog.snapshot().find(e => e.level === 'error' && e.channel === 'library' && e.text.includes('saveLibrary faalde'));
 assert(!!logHit && logHit.text.includes('quota'), 'review #1544: debug-log slikt de gefaalde saveLibrary niet stil');
 
-const afterFail = await loadLibrary();
+const afterFail = await storedLibrary();
 assert(afterFail.companies[0]?.name === 'Oude naam BV', 'na gefaalde write: herladen geeft de oude naam terug (nu wél gemeld)');
 
 writeMode = 'ok';
 await saveLibrary(newLib);
-const afterOk = await loadLibrary();
+const afterOk = await storedLibrary();
 assert(afterOk.companies[0]?.name === 'Nieuwe naam BV', 'controle: bij een slaande write landt de nieuwe naam wél');
 
 notification = undefined;
@@ -169,8 +177,37 @@ assert(!!abortLog && abortLog.text.includes('afgebroken') && !abortLog.text.ends
 writeMode = 'ok';
 const retry = await withTimeout(saveLibrary(newLib));
 assert(retry !== 'pending-timeout', 'round 2: een ná de commit-abort gequeueerde save loopt door (queue niet gestald)');
-const afterAbort = await loadLibrary();
+const afterAbort = await storedLibrary();
 assert(afterAbort.companies[0]?.name === 'Nieuwe naam BV', 'round 2: de retry landt in de store (nieuwe naam teruggelezen)');
+
+const calendar = { id: 'cal-goed', name: 'Goed', description: '', workDays: [1], workStartHour: 7, workEndHour: 16, hoursPerDay: 8, holidays: [] };
+const brokenWeek = { byWeekday: { 1: [null], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] } };
+const damaged = {
+  companies: oldLib.companies, defaultCompanyId: 'bedrijf-oud',
+  pools: { 'bedrijf-oud': { ...oldLib.pools['bedrijf-oud'], calendars: [calendar, { ...calendar, id: 'cal-stuk', name: 'Stuk', workTime: brokenWeek }] } },
+};
+records.set('library', { key: 'library', value: damaged });
+
+readFails = true;
+const unread = createAppStore();
+await unread.getState().initLibrary();
+readFails = false;
+unread.getState().addCompany('Mag niet landen');
+await new Promise(resolve => setTimeout(resolve, 0));
+assert(records.get('library') !== undefined && (records.get('library') as { value: unknown }).value === damaged, '#1235: na een mislukte lezing blijft de opgeslagen bibliotheek onaangeroerd');
+assert(unread.getState().ui.notifications.some(n => n.messageKey === 'notifications.libraryLoadFailed'), '#1235: een mislukte lezing wordt gemeld');
+
+const opened = createAppStore();
+await opened.getState().initLibrary();
+assert(opened.getState().ui.notifications.some(n => n.messageKey === 'notifications.libraryItemsUnreadable' && n.params?.items === 'Stuk (Oude naam BV)'), '#1235: de melding noemt de kapotte kalender');
+assert([...records].some(([key, record]) => key !== 'library' && (record as { value: unknown }).value === damaged), '#1235: het origineel blijft als kopie bewaard');
+opened.getState().renameCompany('bedrijf-oud', 'Na de schade');
+await new Promise(resolve => setTimeout(resolve, 0));
+const reopened = createAppStore();
+await reopened.getState().initLibrary();
+assert(reopened.getState().pools['bedrijf-oud'].companyName === 'Na de schade', '#1235: een latere bewerking staat er na herladen nog');
+assert(reopened.getState().pools['bedrijf-oud'].calendars.map(c => c.name).join() === 'Goed', '#1235: de gezonde kalender blijft');
+assert(reopened.getState().ui.notifications.length === 0, '#1235: de volgende start meldt niets meer');
 
 console.log(`library-save-failure: ${checks - fails}/${checks} groen`);
 process.exit(fails > 0 ? 1 : 0);

@@ -35,7 +35,7 @@ let checks = 0;
 const failures: string[] = [];
 function eq(label: string, actual: unknown, expected: unknown): void {
   checks++;
-  if (!isDeepStrictEqual(actual, expected)) failures.push(`${label}: kreeg ${JSON.stringify(actual)}, verwacht ${JSON.stringify(expected)}`);
+  if (!isDeepStrictEqual(structuredClone(actual), structuredClone(expected))) failures.push(`${label}: kreeg ${JSON.stringify(actual)}, verwacht ${JSON.stringify(expected)}`);
 }
 function task(id: string, start: string, finish: string, duration = 1,
   extra: Partial<Omit<Task, 'time'>> & { time?: Partial<Task['time']> } = {}): Task {

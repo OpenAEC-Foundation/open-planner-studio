@@ -122,7 +122,7 @@ export function captureRecordedDates(
 ): RecordedDates {
   if (recordedTimes) {
     const byId = new Map(tasks.map((t) => [t.id, t]));
-    const times: Record<string, RecordedTime> = {};
+    const times: Record<string, RecordedTime> = Object.create(null);
     for (const [id, rec] of Object.entries(recordedTimes)) {
       const task = byId.get(id);
       if (!task) continue;
@@ -131,7 +131,7 @@ export function captureRecordedDates(
     return { times, total: Object.keys(times).length };
   }
 
-  const times: Record<string, RecordedTime> = {};
+  const times: Record<string, RecordedTime> = Object.create(null);
   if (!recordedFields) return { times, total: 0 };
 
   for (const task of tasks) {

@@ -200,7 +200,7 @@ export function computeDistribution(
     afterLoadByDay[booking.docId] = { ...booking.dailyLoad };
   }
 
-  const placedByItem: Record<string, Record<string, number>> = {};
+  const placedByItem: Record<string, Record<string, number>> = Object.create(null);
   const bookPlaced = (itemId: string, iso: string, units: number, docId: string) => {
     const bucket = placedByItem[itemId] ?? (placedByItem[itemId] = {});
     bucket[iso] = (bucket[iso] ?? 0) + units;

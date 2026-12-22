@@ -298,7 +298,7 @@ export function levelResources(
     }
   }
 
-  const booked: Record<string, Record<string, number>> = {};
+  const booked: Record<string, Record<string, number>> = Object.create(null);
   const book = (resId: string, iso: string, amount: number) => {
     if (!booked[resId]) booked[resId] = {};
     booked[resId][iso] = (booked[resId][iso] ?? 0) + amount;
@@ -355,12 +355,12 @@ export function levelResources(
     pinnedStartDate.set(id, start);
   }
 
-  const delays: Record<string, number> = {};
-  const delayMinutes: Record<string, number> = {};
-  const unresolved: Record<string, string[]> = {};
-  const unresolvedReasons: Record<string, LevelingReason> = {};
-  const intrinsicOverruns: Record<string, LevelingIntrinsicOverrun> = {};
-  const gapsOut: Record<string, TaskSplitGap[]> = {};
+  const delays: Record<string, number> = Object.create(null);
+  const delayMinutes: Record<string, number> = Object.create(null);
+  const unresolved: Record<string, string[]> = Object.create(null);
+  const unresolvedReasons: Record<string, LevelingReason> = Object.create(null);
+  const intrinsicOverruns: Record<string, LevelingIntrinsicOverrun> = Object.create(null);
+  const gapsOut: Record<string, TaskSplitGap[]> = Object.create(null);
 
   const allPredsPlaced = (id: string) => predsOf.get(id)!.every(p => placed.has(p));
 
@@ -593,7 +593,7 @@ export function levelResources(
     }
   }
 
-  const shifts: Record<string, LevelingShift> = {};
+  const shifts: Record<string, LevelingShift> = Object.create(null);
   for (const t of tasks) {
     const cur = t.time.earlyStart;
     const tr = trial.tasks.get(t.id)?.earlyStart;

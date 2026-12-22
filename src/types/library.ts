@@ -46,11 +46,17 @@ export function createEmptyPool(company: Company): CompanyPool {
   };
 }
 
+export function poolsById(entries: Iterable<readonly [string, CompanyPool]>): Record<string, CompanyPool> {
+  const pools: Record<string, CompanyPool> = Object.create(null);
+  for (const [companyId, pool] of entries) pools[companyId] = pool;
+  return pools;
+}
+
 export function createDefaultLibrary(): CompanyLibrary {
   const company = createDefaultCompany();
   return {
     companies: [company],
     defaultCompanyId: company.id,
-    pools: { [company.id]: createEmptyPool(company) },
+    pools: poolsById([[company.id, createEmptyPool(company)]]),
   };
 }

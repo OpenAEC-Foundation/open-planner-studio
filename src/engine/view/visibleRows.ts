@@ -9,6 +9,7 @@ import {
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
+import { ownValue } from '@/utils/guards';
 
 export type { ViewContext } from './filterEval';
 
@@ -116,7 +117,7 @@ function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue, ctx: V
 }
 
 function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldValue {
-  const valueId = task.activityCodes?.[typeId];
+  const valueId = ownValue(task.activityCodes, typeId);
   if (!valueId) return undefined;
   const type = ctx.activityCodeTypes.find(t => t.id === typeId);
   const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
@@ -182,7 +183,7 @@ function bucketsForLeaf(field: FieldRef, task: Task, ctx: ViewContext, scope: Ba
     }));
   }
   if (field.src === 'activityCode') {
-    const valueId = task.activityCodes?.[field.typeId];
+    const valueId = ownValue(task.activityCodes, field.typeId);
     if (!valueId) return [noneBucket(ctx)];
     const type = ctx.activityCodeTypes.find(t => t.id === field.typeId);
     const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;

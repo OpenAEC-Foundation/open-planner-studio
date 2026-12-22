@@ -1383,7 +1383,7 @@ export class CPMSolver {
     const guardResult = this.prepareSolve();
     if (guardResult) return guardResult;
 
-    this.dateDrivers = this.options.traceDateDrivers ? {} : null;
+    this.dateDrivers = this.options.traceDateDrivers ? Object.create(null) : null;
     const order = this.topologicalSort();
     const earlyDates = this.forwardPass(order);
     if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);

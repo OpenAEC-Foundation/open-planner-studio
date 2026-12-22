@@ -338,6 +338,9 @@ export type NotificationMessageKey =
   // De site gaf de nieuwste versie als alleen-lezen (#818): geopend zonder opslagdoel. Parameter `name`.
   | 'notifications.siteFileReadOnly'
   | 'notifications.librarySaveFailed'
+  | 'notifications.libraryLoadFailed'
+  | 'notifications.libraryUnreadable'
+  | 'notifications.libraryItemsUnreadable'
   | 'notifications.savedViaDownload'
   // Opslaan in een browser die niet terugschrijft — zie `browserSaveNotice.ts` (één keer per sessie).
   | 'notifications.browserCannotOverwrite'

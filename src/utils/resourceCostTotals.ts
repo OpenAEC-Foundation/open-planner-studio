@@ -20,7 +20,7 @@ export function resourceCostTotals(
     const amount = fixedCost(resourceById.get(a.resourceId), a);
     if (amount !== undefined) fixedSums.set(a.resourceId, (fixedSums.get(a.resourceId) ?? 0) + amount);
   }
-  const map: Record<string, number | undefined> = {};
+  const map: Record<string, number | undefined> = Object.create(null);
   for (const r of resources) map[r.id] = isCostResource(r) ? fixedSums.get(r.id) : workCost(r, hours?.[r.id]);
   return map;
 }

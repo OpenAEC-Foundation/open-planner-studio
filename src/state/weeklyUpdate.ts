@@ -21,6 +21,7 @@ import { buildTaskEditPlanEnvironment } from './gridTransaction';
 import { assignInsertedWbsCodes } from './insertedBranch';
 import { DayClockCache, normalizeTaskDateInput, normalizeTaskDates, taskDateContext } from './migrations/minuteModel';
 import { defaultTaskMeasure, settleNewTaskMeasure } from './newTaskMeasure';
+import { ownValue } from '@/utils/guards';
 
 type Reason = 'missing' | 'longKey' | 'duplicate' | 'invalid' | 'incomplete' | 'protected' | 'range';
 type Entry = { number?: number; key: string; name: string };
@@ -81,7 +82,7 @@ export function previewWeekly(s: AppState, sheet: WeeklySheet, mapping: WeeklyMa
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   for (const task of s.tasks) {
-    const key = String(target === 'wbs' ? task.wbsCode : task.customFields?.[keyField] ?? '').trim();
+    const key = String(target === 'wbs' ? task.wbsCode : ownValue(task.customFields, keyField) ?? '').trim();
     if (!key) {
       changes.push({ kind: 'blocked', key, name: task.name, reason: 'missing', differences: [] });
       continue;
@@ -124,8 +125,9 @@ export function previewWeekly(s: AppState, sheet: WeeklySheet, mapping: WeeklyMa
     if (original && name && name !== task.name) edits.push({ role: 'name', before: task.name, after: name });
     for (const { i, id, role } of text) {
       const after = cells[i];
-      if (!after?.trim() || customFields[id] === after) continue;
-      edits.push({ role, before: String(customFields[id] ?? ''), after });
+      const before = ownValue(customFields, id);
+      if (!after?.trim() || before === after) continue;
+      edits.push({ role, before: String(before ?? ''), after });
       customFields[id] = after;
     }
     const updated = { ...task, name: name || task.name, customFields };

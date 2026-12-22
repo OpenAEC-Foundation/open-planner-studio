@@ -39,7 +39,7 @@ export const createSchedulingProfileSlice: AppSliceFactory<SchedulingProfileSlic
       return { changed: true, shifted: null };
     }
 
-    const times: Record<string, RecordedTime> = {};
+    const times: Record<string, RecordedTime> = Object.create(null);
     for (const task of before.tasks) {
       if (isLeafTask(task) && task.time.earlyStart && task.time.earlyFinish) {
         times[task.id] = { start: task.time.earlyStart, finish: task.time.earlyFinish };

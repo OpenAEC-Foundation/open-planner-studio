@@ -58,7 +58,7 @@ import {
   durationHoursPerDay, formatRemainingDurationText, formatTaskDurationText, formatWorkDaysText, type DurationTextFormat,
 } from '@/utils/taskDuration';
 import { isStrictIsoDateTime } from '@/utils/dateUtils';
-import { isFiniteNumber } from '@/utils/guards';
+import { isFiniteNumber, ownValue } from '@/utils/guards';
 import { isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import { formatReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 
@@ -1249,15 +1249,15 @@ function activityCodeColumns(input: TaskColumnRegistryInput): TaskColumnDescript
       ],
       route: 'activity-code',
       available: ctx => ctx.projectId === input.projectId,
-      read: task => task.activityCodes?.[type.id],
-      editText: task => task.activityCodes?.[type.id] ?? '',
+      read: task => ownValue(task.activityCodes, type.id),
+      editText: task => ownValue(task.activityCodes, type.id) ?? '',
       format: value => {
         if (value === undefined) return '—';
         const item = type.values.find(candidate => candidate.id === value);
         return item ? item.code : String(value);
       },
       copy: task => {
-        const valueId = task.activityCodes?.[type.id];
+        const valueId = ownValue(task.activityCodes, type.id);
         if (valueId === undefined) return '';
         const visible = type.values.find(value => value.id === valueId)?.code ?? valueId;
         return structuredClipboardText(visible, ACTIVITY_CODE_CLIPBOARD_MARKER, valueId);
@@ -1325,7 +1325,7 @@ function customFieldColumns(input: TaskColumnRegistryInput): TaskColumnDescripto
     editorKind: customEditorKind(def),
     route: 'custom-field',
     available: ctx => ctx.projectId === input.projectId,
-    read: task => task.customFields?.[def.id],
+    read: task => ownValue(task.customFields, def.id),
     parse: customFieldParser(def),
     validate: customFieldValidator(def),
   }));

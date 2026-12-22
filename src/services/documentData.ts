@@ -1,11 +1,13 @@
 import { withRegeneratedJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { WithheldTaskTimeField } from '@/services/ifc/ifcTaskSlots';
 import type { ReadImportResult, RecordedTimesOrigin } from '@/services/importTypes';
+import { isSafeFileCompanyId } from '@/services/library/libraryOps';
 import type { DocumentPayload } from '@/state/documentContract';
 import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { unrecordedExportFields } from '@/state/recordedDatesSelectors';
 import { hasTaskTypeData } from '@/state/taskTypesVisibility';
 import { normalizeComparedBaselines } from '@/types/baseline';
+import type { Project } from '@/types/project';
 import { projectForWbsRoundTrip } from '@/utils/wbs';
 
 type ImportedDocumentData = Pick<DocumentPayload,
@@ -14,9 +16,15 @@ type ImportedDocumentData = Pick<DocumentPayload,
   | 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId' | 'ifcSource' | 'foreignSourceMark' | 'ifcxReferences'
   | 'taskTypesVisible' | 'importPristine' | 'xerArchiveIssue' | 'ifcGlobalIds' | 'ifcLiteralCalendarIds' | 'ifcUnreadableJson' | 'minuteModelPending'>;
 
+function withoutUnsafeCompany(project: Project): Project {
+  if (!project.companyId || isSafeFileCompanyId(project.companyId)) return project;
+  const { companyId: _companyId, companyName: _companyName, ...rest } = project;
+  return rest;
+}
+
 export function documentDataFromImport(parsed: ReadImportResult): ImportedDocumentData {
   const data: ImportedDocumentData = {
-    project: parsed.project,
+    project: withoutUnsafeCompany(parsed.project),
     calendar: parsed.calendar,
     tasks: parsed.tasks,
     sequences: parsed.sequences,
@@ -99,7 +107,7 @@ const ALL_COMPUTED_SLOTS: readonly WithheldTaskTimeField[] = [
 function withheldFieldsFor(src: IFCSaveSource): WriteIFCInput['withheldTaskTimeFields'] {
   const recorded = src.recordedDates;
   if (!src.datesAsRecorded || !recorded) return undefined;
-  const out: Record<string, readonly WithheldTaskTimeField[]> = {};
+  const out: Record<string, readonly WithheldTaskTimeField[]> = Object.create(null);
   for (const task of src.tasks) {
     const rec = recorded.times[task.id];
     const fields = rec ? unrecordedExportFields(rec) : ALL_COMPUTED_SLOTS;

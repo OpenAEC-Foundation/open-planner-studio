@@ -238,7 +238,7 @@ export function foldSyntheticSequenceIds(result: CPMResult): void {
     result.droppedSequenceIds = dedupOriginal(result.droppedSequenceIds);
   }
 
-  const foldedFreeFloat: Record<string, number> = {};
+  const foldedFreeFloat: Record<string, number> = Object.create(null);
   for (const [id, freeFloat] of Object.entries(result.sequenceFreeFloat)) {
     const orig = originalSequenceId(id);
     foldedFreeFloat[orig] = orig in foldedFreeFloat

@@ -4,6 +4,7 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { CustomTaskType, Task } from '@/types/task';
 import type { FieldRef } from '@/types/view';
+import { ownValue } from '@/utils/guards';
 
 interface BarColorFieldContext {
   activityCodeTypes: ReadonlyArray<ActivityCodeType>;
@@ -92,7 +93,7 @@ export function resolveBarCategoryValues(
   }
 
   if (field.src === 'activityCode') {
-    const valueId = task.activityCodes?.[field.typeId];
+    const valueId = ownValue(task.activityCodes, field.typeId);
     if (!valueId) return [noneValue(field, ctx.noneLabel)];
     const type = ctx.activityCodeTypes.find(candidate => candidate.id === field.typeId);
     const value = type?.values.find(candidate => candidate.id === valueId);
@@ -108,7 +109,7 @@ export function resolveBarCategoryValues(
   if (field.src === 'resourceType') return [noneValue(field, ctx.noneLabel)];
 
   if (field.src === 'customField') {
-    const value = task.customFields?.[field.defId];
+    const value = ownValue(task.customFields, field.defId);
     if (value === undefined || value === null || value === '') {
       return [noneValue(field, ctx.noneLabel)];
     }

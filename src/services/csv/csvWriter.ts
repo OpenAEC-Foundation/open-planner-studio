@@ -10,6 +10,7 @@ import type { CustomTaskType } from '@/types/taskType';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { formatLagShort } from '@/utils/lagFormat';
+import { ownValue } from '@/utils/guards';
 
 const BOM = '\uFEFF';
 
@@ -102,7 +103,7 @@ export function writeCSV(
       unrecorded?.includes('isCritical') ? '' : (task.time.isCritical ? 'Yes' : 'No'),
       unrecorded?.includes('totalFloat') ? '' : numberCell(task.time.totalFloat),
       escapeCSV(task.description),
-      ...textFields.map(field => escapeCSV(String(task.customFields?.[field.id] ?? ''))),
+      ...textFields.map(field => escapeCSV(String(ownValue(task.customFields, field.id) ?? ''))),
     ];
     rows.push(row.join(delimiter));
   }
