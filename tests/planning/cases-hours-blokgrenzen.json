@@ -545,6 +545,36 @@
           "C": { "es": "2026-02-06T14:00", "ls": "2026-02-06T14:00", "tf": 0 }
         }
       }
+    },
+    {
+      "id": "elapsed-late-finish-until-successor-moves",
+      "title": "An elapsed-time task that ends at night may run on until the next opening, because only then its work successor moves.",
+      "anchor": "2026-02-09",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "tasks": [
+        { "name": "A", "dur": "12h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00" },
+        { "name": "W", "dur": "4h" },
+        { "name": "X", "dur": "8h" }
+      ],
+      "links": [
+        { "pred": "A", "succ": "W", "type": "FINISH_FINISH" },
+        { "pred": "W", "succ": "X", "type": "FINISH_START" }
+      ],
+      "expect": { "tasks": { "A": { "ef": "2026-02-09T20:00", "lf": "2026-02-10T07:00" } } }
+    },
+    {
+      "id": "elapsed-late-finish-zero-lag-calendar",
+      "title": "A lag of zero follows the calendar of the predecessor: from 16:00 the successor moves to the next morning, which is too late.",
+      "anchor": "2026-02-09",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "calendars": [{ "name": "Day and night", "workTime": { "byWeekday": { "1": [{ "start": 0, "end": 1440 }], "2": [{ "start": 0, "end": 1440 }], "3": [{ "start": 0, "end": 1440 }], "4": [{ "start": 0, "end": 1440 }], "5": [{ "start": 0, "end": 1440 }], "6": [{ "start": 0, "end": 1440 }], "7": [{ "start": 0, "end": 1440 }] } } }],
+      "tasks": [
+        { "name": "A", "dur": "4h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00" },
+        { "name": "W", "dur": "8h", "calendar": "Day and night" },
+        { "name": "Z", "dur": "13h", "start": "2026-02-09T07:00" }
+      ],
+      "links": [{ "pred": "A", "succ": "W", "type": "FINISH_START" }],
+      "expect": { "tasks": { "A": { "ef": "2026-02-09T12:00", "lf": "2026-02-09T15:59" }, "W": { "es": "2026-02-09T12:00" } } }
     }
   ]
 }

@@ -128,61 +128,17 @@ export function backwardConstraint(
   const flags = finishFinishAtStartMilestoneLateFinish && seq.type === 'FINISH_FINISH'
     ? { ...boundaryFlags, succIsStartMs: false }
     : boundaryFlags;
-  if (isElapsedTask(predTask)) {
-    return elapsedPredecessorLateFinish(deps, succResult, seq, predTask, succTask, predEng, succEng, flags);
-  }
   return backwardHour(deps, succResult, seq, predTask, predEng, succEng, flags);
 }
 
-function elapsedPredecessorLateFinish(
-  deps: RelationDeps, succResult: { ls: Date; lf: Date }, seq: Sequence, predTask: Task, succTask: Task,
-  pe: CalendarEngine, se: CalendarEngine, flags: RelationBoundaryFlags,
+export function relationMomentBeforeSnap(
+  deps: RelationDeps, predResult: { es: Date; ef: Date }, predTask: Task, seq: Sequence, lagEng: CalendarEngine,
 ): Date {
-  const succLimit = latestSuccessorMoment(deps, succResult, seq, predTask, succTask, se, flags);
-  const predLimit = latestMomentBeforeLag(deps, succLimit, seq, predTask, pe, se);
-  return seq.type === 'START_START' || seq.type === 'START_FINISH'
-    ? deps.finishFromStart(pe, predLimit, predTask)
-    : predLimit;
-}
-
-function latestSuccessorMoment(
-  deps: RelationDeps, succResult: { ls: Date; lf: Date }, seq: Sequence, predTask: Task, succTask: Task,
-  se: CalendarEngine, flags: RelationBoundaryFlags,
-): Date {
-  const { ls, lf } = succResult;
-  const elapsedLag = seq.lagUnit === 'ELAPSEDTIME';
-  const succElapsed = isElapsedTask(succTask);
-  const succIsMilestone = isZeroDurationMilestone(succTask);
-  switch (seq.type) {
-    case 'START_START':
-      return succIsMilestone ? latestWorkOpening(se, ls) : ls;
-    case 'FINISH_FINISH':
-      if (flags.succIsStartMs) return deps.snapStrictBefore(se, latestWorkOpening(se, lf));
-      if (succIsMilestone) return latestWorkOpening(se, lf);
-      return elapsedLag && !succElapsed ? se.nextWorkInstant(lf) : lf;
-    case 'START_FINISH':
-      return succElapsed ? lf : latestWorkOpening(se, lf);
-    case 'FINISH_START':
-    default: {
-      const keepsClockTime = succElapsed && elapsedLag && deps.resolveElapsedMinutes(seq, predTask) > 0;
-      return keepsClockTime ? ls : latestWorkOpening(se, ls);
-    }
-  }
-}
-
-function latestWorkOpening(eng: CalendarEngine, moment: Date): Date {
-  return eng.nextWorkInstant(moment).getTime() === moment.getTime() ? moment : eng.prevWorkInstant(moment);
-}
-
-function latestMomentBeforeLag(
-  deps: RelationDeps, moment: Date, seq: Sequence, predTask: Task, pe: CalendarEngine, se: CalendarEngine,
-): Date {
+  const anchor = seq.type === 'FINISH_START' || seq.type === 'FINISH_FINISH' ? predResult.ef : predResult.es;
   if (seq.lagUnit === 'ELAPSEDTIME') {
-    return new Date(moment.getTime() - elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask)));
+    return new Date(anchor.getTime() + elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask)));
   }
-  const lagEng = deps.lagEngine(pe, se);
-  if (deps.isZeroWorkLag(seq, predTask, lagEng)) return moment;
-  return lagEng.nextWorkInstant(deps.shiftLagPred(lagEng, moment, seq, predTask, -1));
+  return deps.isZeroWorkLag(seq, predTask, lagEng) ? anchor : deps.shiftLagPred(lagEng, anchor, seq, predTask, 1);
 }
 
 function isInsideBlock(eng: CalendarEngine, d: Date): boolean {
