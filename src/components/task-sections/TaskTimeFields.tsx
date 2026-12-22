@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import type { WorkCalendar } from '@/types/calendar';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
-import { shownStart, startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
+import { shownStart, startIsActual } from '@/utils/taskDates';
 import {
   constraintBlockingStart,
   calculatedStartIds,
@@ -15,6 +16,15 @@ import { Field } from './shared';
 import { TaskDurationField } from './TaskDurationField';
 import { TaskRecordedDatesNotice } from './TaskRecordedDatesNotice';
 
+interface EnteredStart {
+  taskId: string;
+  scheduleStart: string;
+}
+
+function recordedStart(taskId: string): string | undefined {
+  return useAppStore.getState().tasks.find(task => task.id === taskId)?.time.scheduleStart;
+}
+
 export function TaskTimeFields({ task, onChange }: {
   task: Task;
   onChange: (patch: Partial<Task>) => void;
@@ -24,8 +34,12 @@ export function TaskTimeFields({ task, onChange }: {
   const projectCal = useAppStore(s => s.calendar);
 
   const cal: WorkCalendar = effectiveCalendarOf(task, projectCal, calendars);
-  const shown = shownStart(task);
+  const scheduleStale = useAppStore(s => s.scheduleStale);
+  const [entered, setEntered] = useState<EnteredStart | null>(null);
   const actualLocked = startIsActual(task);
+  const awaitsCalculation = scheduleStale && !actualLocked
+    && entered?.taskId === task.id && entered.scheduleStart === task.time.scheduleStart;
+  const shown = awaitsCalculation ? task.time.scheduleStart : shownStart(task);
 
   return (
     <>
@@ -47,9 +61,7 @@ export function TaskTimeFields({ task, onChange }: {
             required
             disabled={actualLocked}
             onCommit={v => {
-              if (!v || actualLocked) return;
-              const anchor = startAnchorAfterEdit(task, v);
-              if (anchor === undefined) return;
+              if (!v || actualLocked || v === shown) return;
               const state = useAppStore.getState();
               const driven = calculatedStartIds(state.tasks, state.sequences, state.project).has(task.id);
               const blocking = constraintBlockingStart(task, driven);
@@ -57,11 +69,14 @@ export function TaskTimeFields({ task, onChange }: {
                 notifyStartEdit(state.notify, [{ kind: 'blocked', name: task.name, constraint: blocking, taskId: task.id }], state.ui.dateNotation, state.ui.timeNotation);
                 return false;
               }
-              const snet = startConstraintAfterEdit(task, anchor, driven);
-              if (!snet && anchor === task.time.scheduleStart) return;
-              onChange({ time: { ...task.time, scheduleStart: anchor }, ...(snet ? { constraint: snet.constraint } : {}) });
+              const snet = startConstraintAfterEdit(task, v, driven);
+              if (snet || v !== task.time.scheduleStart) {
+                onChange({ time: { ...task.time, scheduleStart: v }, ...(snet ? { constraint: snet.constraint } : {}) });
+              }
+              const scheduleStart = recordedStart(task.id);
+              if (scheduleStart) setEntered({ taskId: task.id, scheduleStart });
               if (snet) {
-                notifyStartEdit(state.notify, [{ kind: 'snet', name: task.name, date: anchor, change: snet.change }], state.ui.dateNotation, state.ui.timeNotation);
+                notifyStartEdit(state.notify, [{ kind: 'snet', name: task.name, date: v, change: snet.change }], state.ui.dateNotation, state.ui.timeNotation);
               }
             }}
           />

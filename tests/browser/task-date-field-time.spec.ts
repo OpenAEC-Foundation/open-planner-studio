@@ -119,8 +119,13 @@ test('paneel: een andere datum typen of plakken op Start behoudt het tijddeel', 
   await start.locator('input').first().click();
   await page.keyboard.press('Control+V');
   await page.keyboard.press('Tab');
-  await expect.poll(() => segments(start)).toBe('13-05-2027');
+  await expect.poll(() => segments(start)).toBe('20-05-2027');
   expect((await taskFacts(page, id)).scheduleStart).toBe('2027-05-20T10:00');
+
+  const time = page.locator('[data-ops-task-date-time-input="start"]').first();
+  await time.fill('11:00');
+  await time.press('Tab');
+  await expect.poll(() => taskFacts(page, id).then(task => task.scheduleStart)).toBe('2027-05-20T11:00');
   await recalc(page);
   expect(await cpmError(page)).toBeNull();
 });
