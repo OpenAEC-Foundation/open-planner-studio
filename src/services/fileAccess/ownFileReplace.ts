@@ -1,4 +1,4 @@
-import { createOwnTemp, isForbiddenPathError, tauriUserFileFs, userFileDir, userFileTempPath } from './atomicWrite';
+import { createOwnTemp, isForbiddenPathError, OwnFileWriteError, tauriUserFileFs, userFileDir, userFileTempPath } from './atomicWrite';
 import { errorText } from '@/utils/errors';
 import { missingTarget } from './fileIdentity';
 import type { RefuseBeforePlace } from './fileAccessTypes';
@@ -13,6 +13,7 @@ export interface OwnFileReplaceFs {
   lstat(path: string): Promise<{ isSymlink: boolean; nlink: number | null; mode: number | null }>;
   /** Zie `UserFileFs.createNew`: alleen een `OwnFileWriteError` geeft eigendom van een onvolledig bestand. */
   createNew(path: string, data: Uint8Array, mode?: number): Promise<void>;
+  overwrite(path: string, data: Uint8Array): Promise<void>;
   remove(path: string): Promise<void>;
   place(from: string, to: string): Promise<PlaceFileOutcome>;
   /** Staat op `path` precies `expected`? (`sourceTargetContent`) */
@@ -80,14 +81,14 @@ export type OwnFileReplaceOutcome =
   | { code: 'replaced'; otherVersion: string | null; leftOver: string | null }
   /** Stap 2: op het doel staat niet meer de bron. Niets veranderd, het eigen tijdelijke bestand is weg. */
   | { code: 'target-changed'; content: Exclude<SourceTargetContent, 'same'> }
-  | { code: 'save-as-only'; why: string; nothingWritten?: true }
+  | { code: 'save-as-only'; why: string; nothingWritten?: true; helpersImpossible?: true }
   /** De laatste controle van de aanroeper (`refuseBeforePlace`) weigerde na stap 2: niets verplaatst, het eigen
    *  tijdelijke bestand is weg (of blijft achter als verwijderen mislukte). De controle meldde zelf waarom. */
   | { code: 'stopped' }
   /** Niet vervangen; het doel staat er zoals het stond (stap 1, stap 3, of stap 4 na het terugzetten). */
   | { code: 'failed'; detail: string }
   /** `source-changed` in stap 3 of 4: de stand op schijf is onbekend. Niets teruggezet, niets opgeruimd. */
-  | { code: 'unknown' }
+  | { code: 'unknown'; damagedByOwnWrite?: true }
   /** Stap 4: er stond weer een bestand op het doel. Alle drie de bestanden blijven staan. */
   | { code: 'target-taken'; target: string; temp: string; previous: string }
   /** Stap 4 faalde om een andere reden en ook het terugzetten van de vorige versie lukte niet: die staat in `previous`. */
@@ -135,7 +136,7 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
 
   // Stap 1. Geen terugval naar een directe aanmaak: dit is geen nieuwe naam.
   const created = await createOwnTemp(fs, temp, bytes, input.mode);
-  if (created.failed === 'forbidden') return { code: 'save-as-only', why: 'forbidden path', nothingWritten: true };
+  if (created.failed === 'forbidden') return { code: 'save-as-only', why: 'forbidden path', nothingWritten: true, helpersImpossible: true };
   if (created.failed) return { code: 'failed', detail: errorText(created.cause) };
 
   // Stap 2.
@@ -154,7 +155,10 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
   if (!placedOk(aside)) {
     if (aside.code === 'source-changed') return { code: 'unknown' };
     await removeOwnTemp();
-    if (aside.code === 'unsupported' || aside.code === 'refused') return { code: 'save-as-only', why: describePlace(aside) };
+    if (aside.code === 'unsupported' || (aside.code === 'refused' && aside.reason === 'scope')) {
+      return { code: 'save-as-only', why: describePlace(aside), helpersImpossible: true };
+    }
+    if (aside.code === 'refused') return { code: 'save-as-only', why: describePlace(aside) };
     return { code: 'failed', detail: describePlace(aside) };
   }
 
@@ -197,6 +201,25 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
     if (copy) return { code: 'replaced', otherVersion: copy, leftOver: null };
   }
   return { code: 'replaced', otherVersion: null, leftOver: previous };
+}
+
+export async function overwriteOwnFileBytes(
+  fs: Pick<OwnFileReplaceFs, 'content' | 'overwrite'>,
+  input: Pick<OwnFileReplaceInput, 'path' | 'bytes' | 'source' | 'refuseBeforePlace' | 'planningChanged'>,
+): Promise<OwnFileReplaceOutcome> {
+  const { path, bytes, source } = input;
+  const content = await fs.content(path, source);
+  if (content !== 'same') return { code: 'target-changed', content };
+  if (input.refuseBeforePlace()) return { code: 'stopped' };
+  if (input.planningChanged?.()) return { code: 'planning-changed' };
+  try {
+    await fs.overwrite(path, bytes);
+    return { code: 'replaced', otherVersion: null, leftOver: null };
+  } catch (error) {
+    if (!(error instanceof OwnFileWriteError)) return { code: 'failed', detail: errorText(error) };
+    try { await fs.overwrite(path, source); } catch { return { code: 'unknown', damagedByOwnWrite: true }; }
+    return await fs.content(path, source) === 'same' ? { code: 'failed', detail: errorText(error.cause) } : { code: 'unknown' };
+  }
 }
 
 // ── Restbestanden na een crash (§4.10) ──────────────────────────────────────────────────────────────────────────
@@ -272,8 +295,8 @@ export async function settleReplaceRemnants(
 export async function tauriOwnFileReplaceFs(): Promise<OwnFileReplaceFs> {
   const fs = await import('@tauri-apps/plugin-fs');
   const { invoke } = await import('@tauri-apps/api/core');
-  const { lstat, createNew, remove } = tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o));
-  return { lstat, createNew, remove, place: (from, to) => placeFileExclusiveWith(invoke, from, to), content: sourceTargetContentOfPathTauri };
+  const { lstat, createNew, overwrite, remove } = tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o));
+  return { lstat, createNew, overwrite, remove, place: (from, to) => placeFileExclusiveWith(invoke, from, to), content: sourceTargetContentOfPathTauri };
 }
 
 /** Het opruimen op plugin-fs: een ontbrekend bestand is `null`, een link wordt niet gelezen. */

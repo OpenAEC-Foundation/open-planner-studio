@@ -141,17 +141,21 @@ type TauriFs = typeof import('@tauri-apps/plugin-fs');
 export const WRITE_AFTER_CREATE_ERROR = 'failed to write bytes to file at path:';
 type TauriWriteOptions = import('@tauri-apps/plugin-fs').WriteFileOptions;
 
-export function tauriUserFileFs<D>(fs: TauriFs, write: (path: string, data: D, options?: TauriWriteOptions) => Promise<void>): UserFileFs<D> {
+export function tauriUserFileFs<D>(
+  fs: TauriFs, write: (path: string, data: D, options?: TauriWriteOptions) => Promise<void>,
+): UserFileFs<D> & { overwrite(path: string, data: D): Promise<void> } {
+  const writeOnceOpened = async (path: string, data: D, options: TauriWriteOptions) => {
+    try {
+      await write(path, data, options);
+    } catch (err) {
+      if (String(err instanceof Error ? err.message : err).startsWith(WRITE_AFTER_CREATE_ERROR)) throw new OwnFileWriteError(err);
+      throw err;
+    }
+  };
   return {
     lstat: p => fs.lstat(p),
-    createNew: async (p, data, mode) => {
-      try {
-        await write(p, data, { createNew: true, ...(mode === undefined ? {} : { mode }) });
-      } catch (err) {
-        if (String(err instanceof Error ? err.message : err).startsWith(WRITE_AFTER_CREATE_ERROR)) throw new OwnFileWriteError(err);
-        throw err;
-      }
-    },
+    createNew: (p, data, mode) => writeOnceOpened(p, data, { createNew: true, ...(mode === undefined ? {} : { mode }) }),
+    overwrite: (p, data) => writeOnceOpened(p, data, { create: false }),
     write: (p, data, mode) => write(p, data, mode === undefined ? undefined : { mode }),
     rename: (a, b) => fs.rename(a, b),
     remove: p => fs.remove(p),

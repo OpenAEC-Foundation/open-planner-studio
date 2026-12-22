@@ -75,7 +75,7 @@ Now you record the status. The status date is Wednesday 9 June. The foundation s
 
 The remaining work of the foundation starts on the status date: Wednesday 9 and Thursday 10 June. The early start stays the actual start, Monday 7 June. The early finish is Thursday 10 June. *Lay walls* runs from Friday 11 to Thursday 17 June and *Fit roof* on Friday 18 and Monday 21 June.
 
-*Order window frames* was planned for Monday 7 June, but has not started. Work that has not started cannot lie in the past. So the app moves it to the status date: Wednesday 9 to Friday 11 June, with 4 work days of total float. The handover is Monday 21 June.
+*Order window frames* was planned for Monday 7 June, but has not started. This task has no mandatory date, so the app moves it to the status date: Wednesday 9 to Friday 11 June, with 4 work days of total float. The handover is Monday 21 June.
 
 ### Primavera P6
 
@@ -93,7 +93,7 @@ Here the dates differ. Two conventions in the group *Progress as in Microsoft Pr
 
 **The foundation is at 20 % instead of 60 %.** The remaining work is then 4 work days. Under all three profiles the foundation finishes on Monday 14 June and the handover is Wednesday 23 June. The Microsoft Project convention for the remaining work makes no difference here: Monday 7 June plus 1 elapsed work day is Tuesday 8 June, and that is before the status date. Such a convention is a lower limit that can only make the remaining work later. *Order window frames* and the early start under Primavera P6 still differ, as above. Under Microsoft Project, *Order window frames* then has 8 work days of total float.
 
-**You only set a status date and enter no progress.** Under Open Planner Studio and Primavera P6 the whole network moves to Wednesday 9 June. The foundation then runs from Wednesday 9 to Tuesday 15 June and the handover becomes Thursday 24 June: two work days later than without a status date. Under Microsoft Project everything stays where it was and the handover is Tuesday 22 June.
+**You only set a status date and enter no progress.** Under Open Planner Studio and Primavera P6 this network, which has no mandatory start or finish dates, moves to Wednesday 9 June. The foundation then runs from Wednesday 9 to Tuesday 15 June and the handover becomes Thursday 24 June: two work days later than without a status date. Under Microsoft Project everything stays where it was and the handover is Tuesday 22 June.
 
 **You put together a profile yourself.** Under Open Planner Studio, make a custom profile with *New profile*, *Copy of Open Planner Studio*, and switch on only *Don't move unstarted tasks to the status date* in it. With the 60 % progress the foundation then keeps the Open Planner Studio dates (finish Thursday 10 June, handover Monday 21 June). *Order window frames* does stay from Monday 7 to Wednesday 9 June, with 6 work days of total float. So a profile is a bundle of separate switches, and you can change them one by one.
 

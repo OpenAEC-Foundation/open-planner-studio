@@ -63,6 +63,7 @@ export type DesktopPlacement = {
     readonly commit: (path: string, written: TargetFingerprint) => void;
     readonly notices: (result: OwnPathReplaceResult, path: string) => NotifyInput[];
     readonly failed: (error: unknown) => NotifyInput;
+    readonly targetDamaged?: (path: string) => void;
   };
   readonly create: (place: () => Promise<boolean>, outcome: SaveOutcome, bytes: Uint8Array) => Promise<boolean>;
 };
@@ -217,9 +218,11 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         source: { bytes: current, sha256: await precomputeSha256(current) }, stopBeforeWrite,
         refuseBeforePlace: placement.refuseBeforePlace,
         planningChanged: replacement.planningChanged,
+        mayOverwriteWithoutHelpers: async () => true,
         commit: () => replacement.commit(path, { sha256: prepared.sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) }),
       });
       for (const notice of replacement.notices(result, path)) get().notify(notice);
+      if (result.code === 'unknown' && result.damagedByOwnWrite) replacement.targetDamaged?.(path);
       return result.code === 'replaced';
     } catch (err) {
       get().notify(replacement.failed(err));

@@ -4,7 +4,7 @@ The app tells you what is going on in four places: the status bar at the bottom,
 
 ## The difference between the four
 
-- **Status bar** — a fixed line with counters. They come from the last calculation and stay until you calculate again.
+- **Status bar** — a fixed line with the name of the file you are working on and counters. The counters come from the last calculation and stay until you calculate again.
 - **Warnings panel** — the list behind those counters, with everything the last calculation found, and a click takes you to the task, relation or resource. It is derived from the last calculation; nothing is stored.
 - **Notifications** — short messages about something you just did (saving failed, relation refused, import read). An info disappears again, an error stays until you close it. They are not in the panel.
 - **Strip under the ribbon** — a coloured strip with an explanation and one button. It belongs to a state of the document or of a mode and stays as long as that state applies. See *The strips under the ribbon*.
@@ -13,12 +13,13 @@ The app tells you what is going on in four places: the status bar at the bottom,
 
 The bar at the bottom shows, from left to right:
 
+- **The file name** — the name of the file you are working on, so you can tell tabs with similar names apart. The tooltip gives the full path in the desktop app. A project you have not saved yet shows the same name as its tab.
 - **Tasks:** — the number of leaf tasks (summary tasks do not count).
 - **Milestones:** — the number of milestones.
 - **Critical path: N tasks, N work days** — the number of critical tasks and the project duration. Only visible after a calculation.
 - **End:** — the project finish from the calculation. Only visible after a calculation; an empty project has none.
 - **N deadline(s) missed**, **N constraint(s) violated**, **N out-of-sequence relation(s)**, **N external successor(s) too tight** and **N resource(s) overallocated** — each a button with a warning sign, only visible when the counter is above 0 and there is a calculation. A click opens the *Warnings* panel (tooltip: *Open the Warnings panel (details and navigation)*). If you are on the *IFC* or *Report* tab, the app jumps to *Home* at the same time, because the right-hand column does not exist there. The *resource(s) overallocated* counter also refreshes after changes to resources and assignments; the other counters only change after *Calculate*. The five counters are a selection: what the panel shows in addition (truncated lead, ignored relation, hammock without a finish driver, capped finish date, external lag in the own calendar, schedule error) is not in the status bar.
-- **N warning(s)** and the **⋯** button — the status bar is always one line. If not everything fits, it folds up, in this order: *Scale* and *Zoom*, the baseline names (the colours stay), the five counters under this one heading, *Tasks* and *Milestones*, *Critical path*, *Selection*, *End*, the save status and *Out of date*. The heading always stays: its tooltip lists the five counters and a click opens the *Warnings* panel. Anything else that is hidden is in the tooltip of the **⋯** button. Make the window wider and everything comes back.
+- **N warning(s)** and the **⋯** button — the status bar is always one line. If not everything fits, it folds up, in this order: *Scale* and *Zoom*, the baseline names (the colours stay), the five counters under this one heading, *Tasks* and *Milestones*, *Critical path*, *Selection*, *End*, the save status, *Out of date* and the zoom buttons. A long file name is cut off with … and shortens further only after that; its tooltip still gives the whole name. The heading always stays: its tooltip lists the five counters and a click opens the *Warnings* panel. Anything else that is hidden is in the tooltip of the **⋯** button, except the zoom buttons: use *Zoom +* and *Zoom -* on the *Home* tab instead. Make the window wider and everything comes back.
 - **Out of date — recalculate (F5)** — with a warning sign (tooltip: *Schedule out of date — recalculate (F5)*). Visible as soon as you change something that affects the schedule and have not recalculated. If *Calculate automatically* is on it stays away, except when the calculation gave an error: then it stays. While it shows, the bar colours, the float and the *Critical path* counter belong to the previous calculation.
 - **Selection: N task(s)** — the number of selected tasks; only visible with a selection.
 - **Scale:** and **Zoom: Npx/day** — the time scale of the timeline and the zoom level. The scale follows from the zoom.

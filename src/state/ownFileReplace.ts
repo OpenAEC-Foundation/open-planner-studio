@@ -1,6 +1,6 @@
 import { replaceWithRecoveryPending } from '@/services/recovery/recoveryPendingSource';
 import {
-  linkedOwnFile, replaceHelpersGone, replaceOwnFileBytes, tauriOwnFileReplaceFs,
+  linkedOwnFile, overwriteOwnFileBytes, replaceHelpersGone, replaceOwnFileBytes, tauriOwnFileReplaceFs,
   type OwnFileReplaceFs, type OwnFileReplaceOutcome, type RemnantEvent,
 } from '@/services/fileAccess/ownFileReplace';
 import { tauriReplaceRecords, whileReplaceRuns, type ReplaceRecordStore } from '@/services/fileAccess/replaceRecords';
@@ -31,6 +31,7 @@ interface OwnPathReplaceInput {
   stopBeforeWrite: () => Promise<boolean>;
   refuseBeforePlace: RefuseBeforePlace;
   planningChanged?: () => boolean;
+  mayOverwriteWithoutHelpers?: () => Promise<boolean>;
   fs?: OwnFileReplaceFs;
   records?: ReplaceRecordStore;
   now?: Date;
@@ -51,6 +52,12 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
     }
     let outcome: OwnFileReplaceOutcome | undefined;
     let nothingWritten = false;
+    let recordDropped = false;
+    const dropRecord = async () => {
+      if (recordDropped) return;
+      recordDropped = true;
+      await records.remove(id).catch(error => console.error('Herstelrecord van de vervanging niet gewist:', error));
+    };
     const steps = {
       replace: async () => {
         if (await input.stopBeforeWrite()) {
@@ -65,6 +72,13 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
           planningChanged: input.planningChanged,
         });
         nothingWritten = outcome.code === 'save-as-only' && outcome.nothingWritten === true;
+        if (outcome.code === 'save-as-only' && outcome.helpersImpossible && await input.mayOverwriteWithoutHelpers?.()) {
+          if (nothingWritten) await dropRecord();
+          outcome = await overwriteOwnFileBytes(fs, {
+            path: input.path, bytes: input.prepared.bytes, source: input.source.bytes,
+            refuseBeforePlace: input.refuseBeforePlace, planningChanged: input.planningChanged,
+          });
+        }
         return outcome.code === 'replaced';
       },
       commit: input.commit,
@@ -74,7 +88,7 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
       : await steps.replace() ? (steps.commit(), 'replaced' as const) : 'not-replaced' as const;
     if (recorded === 'not-recorded' || nothingWritten
       || (outcome!.code !== 'unknown' && await replaceHelpersGone(fs, input.path, id))) {
-      await records.remove(id).catch(error => console.error('Herstelrecord van de vervanging niet gewist:', error));
+      await dropRecord();
     }
     return recorded === 'not-recorded' ? { code: 'not-recorded' } : outcome!;
   });

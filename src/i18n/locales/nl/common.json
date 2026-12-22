@@ -89,6 +89,7 @@
     "ifcUnreadableTargetExport": "De app kan dit bestand niet goed lezen; het kan een gebouwmodel bevatten. Kies een ander bestand om naar te exporteren.",
     "ifcUnreadableTargetAutoSave": "Automatisch opslaan is gestopt: de app kan dit bestand niet goed lezen; het kan een gebouwmodel bevatten. Kies een ander bestand om op te slaan.",
     "ifcForeignAutoSaveTargetChanged": "Automatisch opslaan is gestopt: het bestand is intussen gewijzigd, verplaatst of verwijderd. Je wijzigingen staan nog in de app. Kies Opslaan als om ze in een nieuw bestand te bewaren.",
+    "ifcForeignAutoSaveUseSave": "Automatisch opslaan werkt niet voor dit bestand op deze plek. Je wijzigingen staan nog in de app. Sla ze steeds zelf op met Ctrl+S.",
     "ifcForeignAutoSaveSaveAsOnly": "Automatisch opslaan is gestopt: dit bestand kan op deze plek niet veilig worden vervangen. Je wijzigingen staan nog in de app. Kies Opslaan als om ze in een nieuw bestand te bewaren.",
     "ifcForeignAutoSaveNotRecorded": "Automatisch opslaan is gestopt: het bestand kan nu niet veilig worden vervangen, omdat het crashherstel niet kan worden bijgewerkt. Je wijzigingen staan nog in de app. Kies Opslaan als om ze in een nieuw bestand te bewaren.",
     "ifcForeignAutoSaveRemnant": "Automatisch opslaan is gestopt: een eerdere opslag van dit bestand is niet afgerond. Je wijzigingen staan nog in de app. Sla op met Ctrl+S; na een herstart handelt de app die eerdere opslag af.",

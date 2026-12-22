@@ -10,6 +10,7 @@ import { BaselineLegend, useBaselineLegendLayers } from '@/components/canvas/Bas
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
 import { formatClock } from '@/utils/displayTime';
 import { saveStatusOf } from '@/state/documentSaveState';
+import { useDocumentCards } from '@/components/layout/DocumentChrome/useDocumentCards';
 import { useStatusFold } from './useStatusFold';
 import { StatusZoomButton } from './StatusZoomControls';
 
@@ -24,6 +25,7 @@ const FOLD_ORDER = [
   'saveState',
   'stale',
   'zoomControls',
+  'roomForFullName',
 ] as const;
 
 export function StatusBar() {
@@ -48,6 +50,10 @@ export function StatusBar() {
   const setUI = useAppStore(s => s.setUI);
   const dd = useDisplayDate();
   const projectCalendar = useAppStore(s => s.calendar);
+
+  const filePath = useAppStore(s => s.filePath);
+  const activeCard = useDocumentCards().find(card => card.isActive);
+  const documentName = activeCard?.fileName ?? activeCard?.title ?? '';
 
   const barRef = useRef<HTMLDivElement>(null);
   const baselineLayers = useBaselineLegendLayers();
@@ -110,7 +116,7 @@ export function StatusBar() {
   const baselineNames = baselineLayers.map(l => l.name);
 
   const level = useStatusFold(barRef, FOLD_ORDER.length, [
-    tasksText, milestonesText, criticalText, endText, staleText, selectionText, scaleText, saveStateText,
+    documentName, tasksText, milestonesText, criticalText, endText, staleText, selectionText, scaleText, saveStateText,
     ...baselineNames, ...activeWarnings.map(w => w.label), aiMode, debugTerminalEnabled,
   ].join('|'), zoomText);
   const folded = (part: typeof FOLD_ORDER[number]) => FOLD_ORDER.indexOf(part) < level;
@@ -129,10 +135,17 @@ export function StatusBar() {
   return (
     <div
       ref={barRef}
-      className="flex items-center overflow-hidden whitespace-nowrap bg-surface-alt border-t border-border px-3 !text-body text-text-secondary select-none gap-4"
+      className={`flex items-center overflow-hidden whitespace-nowrap bg-surface-alt border-t border-border px-3 !text-body text-text-secondary select-none ${folded('roomForFullName') ? 'gap-2' : 'gap-4'}`}
       style={{ height: 'var(--statusbar-height)' }}
       data-tour-anchor="status-bar"
     >
+      <span
+        dir="auto"
+        title={filePath ?? documentName}
+        className={`${folded('roomForFullName') ? 'min-w-0' : 'flex-none'} max-w-[40%] truncate font-semibold text-text-primary`}
+      >
+        {documentName}
+      </span>
       {!folded('counts') && <span>{tasksText}</span>}
       {!folded('counts') && <span>{milestonesText}</span>}
       {criticalText && !folded('critical') && <span style={{ color: 'var(--theme-critical-text)' }}>{criticalText}</span>}

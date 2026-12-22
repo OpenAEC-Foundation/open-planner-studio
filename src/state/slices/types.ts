@@ -319,6 +319,7 @@ export type NotificationMessageKey =
   // #804 stap 8: Automatisch opslaan bij een gebouwmodel stopt veilig (`state/modelAutoSaveNotices.ts`).
   | 'notifications.ifcForeignAutoSaveTargetChanged'
   | 'notifications.ifcForeignAutoSaveSaveAsOnly'
+  | 'notifications.ifcForeignAutoSaveUseSave'
   | 'notifications.ifcForeignAutoSaveNotRecorded'
   | 'notifications.ifcForeignAutoSaveRemnant'
   // Inzet/werk (blok Toewijzingen): "1,500" in en of "1.500" in nl is dubbelzinnig (1500 of 1,5)

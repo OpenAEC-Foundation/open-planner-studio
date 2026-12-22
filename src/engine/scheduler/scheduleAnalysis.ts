@@ -7,7 +7,7 @@ import { formatInstant } from '@/utils/dateUtils';
 import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
 import { isElapsedTask, isZeroDurationMilestone } from './duration';
-import { deadlineBound } from './deadlineBound';
+import { missesDeadline } from './deadlineBound';
 import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { explainP6CompletedDataDateWindowResolved } from '@/engine/scheduler/p6CompletedTargetWindow';
@@ -29,6 +29,7 @@ interface ScheduleAnalysisInput {
   dataDate: Date | null;
   truncatedLeadIds: string[];
   hardPinViolatedIds: string[];
+  exactFinishLimits: ReadonlySet<string>;
   hammockNoFinishDriverIds: string[];
   projectEngine: CalendarEngine;
   calendarFor: (task: Task) => CalendarEngine;
@@ -50,7 +51,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     order, earlyDates, lateDates, outOfSequenceSequenceIds,
     tasks, sequences, successors, seqConstraint,
     schedulingOptions, dataDate,
-    truncatedLeadIds, hardPinViolatedIds, hammockNoFinishDriverIds,
+    truncatedLeadIds, hardPinViolatedIds, exactFinishLimits, hammockNoFinishDriverIds,
     projectEngine,
     calendarFor, progressCalendarFor, signedFloat, signedFloatMinutes, countsInWorkdays,
     constraintInstant, snapOnOrAfter, snapOnOrBefore, milestoneLateMoment,
@@ -282,7 +283,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
         const cd = constraintInstant(cc, cal);
         if (!cd) continue;
         const moment = milestoneLateMoment(task, cc, cal);
-        const dW = moment ?? snapOnOrBefore(cal, cd);
+        const exactFinishLimit = exactFinishLimits.has(taskId) && (cc.type === 'FNLT' || cc.type === 'MFO') && cc.date?.includes('T') && cal.isWorkInstant(cd);
+        const dW = moment ?? (exactFinishLimit ? cd : snapOnOrBefore(cal, cd));
         const dS = moment ?? (!isElapsedTask(task) && !isZeroDurationMilestone(task)
           ? snapOnOrAfter(cal, cd)
           : dW);
@@ -292,8 +294,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
           if (!violatedConstraintTaskIds.includes(taskId)) violatedConstraintTaskIds.push(taskId);
         }
       }
-      const dlW = deadlineBound(task.deadline, cal);
-      if (dlW && early.ef > dlW) missedDeadlineTaskIds.push(taskId);
+      if (missesDeadline(early.ef, task.deadline, cal, exactFinishLimits.has(taskId))) missedDeadlineTaskIds.push(taskId);
     }
 
     const displayActualLateDecision = explainDisplayActualLateEligibility(taskObj, dataDate, so);

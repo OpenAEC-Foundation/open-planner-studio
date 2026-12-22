@@ -332,6 +332,10 @@ async function securedSources(
   return await startSecuring(others) && others.every(hasCommittedSourceCopy);
 }
 
+export function sourceCopySecured(reference: SourceReference): Promise<boolean> {
+  return securedSources([reference], null);
+}
+
 export async function sourceReferencesSecured(
   s: WriteTargetState, target: FileRef, writer: string,
   identityFs: () => Promise<FileIdentityFs | undefined>,

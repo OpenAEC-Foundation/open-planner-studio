@@ -14,7 +14,7 @@ export function ColumnsEditor({
 }: {
   ids: readonly string[];
   readOnlyHint?: string;
-  onChange: (ids: string[], input: string) => void;
+  onChange: (ids: string[]) => void;
   available: readonly TaskGridAdapterColumn[];
   recentIds: readonly TaskColumnId[];
   chooserLabels: ColumnChooserLabels;
@@ -54,7 +54,7 @@ export function ColumnsEditor({
       e.preventDefault();
       const delta = e.key === 'ArrowUp' ? -1 : 1;
       if (move) {
-        onChange(moveReportColumn(ids, id, delta), 'column-move');
+        onChange(moveReportColumn(ids, id, delta));
         focusRow(id);
       } else {
         focusRow(ids[index + delta]);
@@ -64,7 +64,7 @@ export function ColumnsEditor({
       focusRow(e.key === 'Home' ? ids[0] : ids[ids.length - 1]);
     } else if (!readOnly && (e.key === 'Delete' || e.key === 'Backspace') && id !== REPORT_REQUIRED_COLUMN) {
       e.preventDefault();
-      onChange(removeReportColumn(ids, id), 'column-remove');
+      onChange(removeReportColumn(ids, id));
       focusRow(ids[index + 1] ?? ids[index - 1]);
     }
   };
@@ -94,7 +94,7 @@ export function ColumnsEditor({
     if (!drag) return;
     const from = ids.indexOf(drag.id);
     const to = drag.over > from ? drag.over - 1 : drag.over;
-    if (to !== from) onChange(placeReportColumn(ids, drag.id, to), 'column-drag');
+    if (to !== from) onChange(placeReportColumn(ids, drag.id, to));
     setDrag(null);
   };
 
@@ -118,7 +118,7 @@ export function ColumnsEditor({
         onChoose={option => {
           const id = String(option.id);
           if (full || ids.includes(id)) return false;
-          onChange(addReportColumn(ids, id), 'column-add');
+          onChange(addReportColumn(ids, id));
           setFlashId(id);
           return true;
         }}
@@ -197,12 +197,12 @@ export function ColumnsEditor({
                 {!readOnly && (
                 <span className="rs-col-actions">
                   <button type="button" className="rs-icon-btn" tabIndex={-1} data-reveal
-                    disabled={i === 0} onClick={() => { onChange(moveReportColumn(ids, id, -1), 'column-move'); focusRow(id); }}
+                    disabled={i === 0} onClick={() => { onChange(moveReportColumn(ids, id, -1)); focusRow(id); }}
                     title={t('studio.columns.moveUp')} aria-label={t('studio.columns.moveUp')}>
                     <span aria-hidden="true">↑</span>
                   </button>
                   <button type="button" className="rs-icon-btn" tabIndex={-1} data-reveal
-                    disabled={i === ids.length - 1} onClick={() => { onChange(moveReportColumn(ids, id, 1), 'column-move'); focusRow(id); }}
+                    disabled={i === ids.length - 1} onClick={() => { onChange(moveReportColumn(ids, id, 1)); focusRow(id); }}
                     title={t('studio.columns.moveDown')} aria-label={t('studio.columns.moveDown')}>
                     <span aria-hidden="true">↓</span>
                   </button>
@@ -213,7 +213,7 @@ export function ColumnsEditor({
                     </button>
                   ) : (
                     <button type="button" className="rs-icon-btn" tabIndex={-1}
-                      onClick={() => onChange(removeReportColumn(ids, id), 'column-remove')}
+                      onClick={() => onChange(removeReportColumn(ids, id))}
                       title={t('studio.columns.remove')} aria-label={t('studio.columns.remove')} data-rs-remove={id}>
                       <Icon id="list.item-remove" size={14} />
                     </button>
