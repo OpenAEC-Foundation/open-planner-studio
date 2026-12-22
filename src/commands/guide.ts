@@ -1,8 +1,7 @@
 import { errorText } from '@/utils/errors';
 import { fetchTextAsset, type TextAssetFetch } from '@/utils/textAsset';
-import { buildEnvelope, toolError } from './runtime';
-import type { McpContext, McpToolDef, McpToolResult } from '../contracts';
-import { READ_ANNOTATIONS } from './helpers';
+import { buildEnvelope, commandError } from './runtime';
+import type { Command, CommandContext, CommandResult } from './command';
 
 export const GUIDE_PUBLIC_BASE = 'https://open-planner-studio.open-aec.com';
 
@@ -21,14 +20,11 @@ export function publicAssetUrl(path: string): string {
   return `${GUIDE_PUBLIC_BASE}/${path}`;
 }
 
-type GuideLanguage = 'nl' | 'en';
-
 export const GUIDE_PARTS = {
   'goed-plannen': { guide: true, skills: ['goed-plannen'], install: true },
   'progress-update': { guide: false, skills: ['progress-update'], install: false },
   guide: { guide: true, skills: [], install: false },
   skill: { guide: false, skills: ['goed-plannen', 'progress-update'], install: true },
-  both: { guide: true, skills: ['goed-plannen', 'progress-update'], install: true },
 } as const satisfies Record<string, { guide: boolean; skills: readonly AgentSkillName[]; install: boolean }>;
 
 type GuidePart = keyof typeof GUIDE_PARTS;
@@ -56,8 +52,7 @@ interface MissingAsset {
 }
 
 interface PlanningGuidePayload {
-  connectionMode: McpContext['connectionMode'];
-  languageNote?: string;
+  connectionMode: CommandContext['connectionMode'];
   guide?: string;
   skills?: { name: AgentSkillName; text: string }[];
   missing?: MissingAsset[];
@@ -104,37 +99,30 @@ export async function loadPlanningGuide(
 
 export const guideToolDeps: { fetchImpl?: TextAssetFetch } = {};
 
-export const guideTools: McpToolDef[] = [
+export const guideCommands: Command[] = [
   {
-    name: 'planner_get_planning_guide',
+    id: 'guide.get',
     description:
       'Read before building or restructuring; for progress, `part: "progress-update"`.',
-    kind: 'read',
-    batchable: false,
-    inputSchema: {
+    policy: 'look',
+    params: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        language: {
-          type: 'string',
-          enum: ['nl', 'en'],
-          description: 'Ignored (compatibility).',
-        },
         part: {
           type: 'string',
           enum: Object.keys(GUIDE_PARTS),
-          description: '"goed-plannen" (guide + skill) or "skill" (both skills): to install; "both": legacy.',
+          description: '"goed-plannen" (guide + skill) or "skill" (both skills): to install.',
         },
       },
     },
-    annotations: READ_ANNOTATIONS,
-    handler: async (args, ctx: McpContext): Promise<McpToolResult> => {
-      const a = (args ?? {}) as { language?: GuideLanguage; part?: GuidePart };
+    run: async (args, ctx: CommandContext): Promise<CommandResult> => {
+      const a = args as { part?: GuidePart };
       const part = a.part ?? DEFAULT_GUIDE_PART;
       const texts = await loadPlanningGuide(part, guideToolDeps.fetchImpl);
       if (texts.guide === undefined && (texts.skills?.length ?? 0) === 0) {
         const missing = texts.missing ?? [];
-        return toolError(
+        return commandError(
           ctx,
           'NOT_FOUND',
           `The planning guide could not be read from the app assets (${missing.map((m) => `${m.path}: ${m.reason}`).join('; ')}). ` +
@@ -143,9 +131,6 @@ export const guideTools: McpToolDef[] = [
       }
       const data: PlanningGuidePayload = { connectionMode: ctx.connectionMode, ...texts };
       if (GUIDE_PARTS[part].install) data.install = SKILL_INSTALL_HINT;
-      if (a.language !== undefined && a.language !== 'en') {
-        data.languageNote = 'English only; `language` is ignored.';
-      }
       return { ok: true, envelope: buildEnvelope(ctx), data };
     },
   },

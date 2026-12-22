@@ -10,7 +10,7 @@ import { localTodayIso } from '@/utils/dateUtils';
 import { planStoredProgressEdit } from '@/state/slices/taskSlice';
 import { progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { askActualStart, type ActualStartAnswers } from '@/state/pendingQuestion';
-import { selectionInView } from '@/state/relationActions';
+import { selectionInView } from '@/state/editableSelection';
 
 export function contextMenuOutlineScope(taskId: string): string[] {
   const selected = useAppStore.getState().selectedTaskIds;

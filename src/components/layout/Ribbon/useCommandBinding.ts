@@ -1,11 +1,11 @@
 import { useAppStore } from '@/state/appStore';
-import { isCommandEnabled, type Command } from '@/state/commands';
+import { isCommandEnabled, runner } from '@/state/runCommand';
 import type { RibbonButtonBinding } from './ribbonTypes';
 
-export function useCommandBinding(cmd: Command): RibbonButtonBinding {
-  const enabled = useAppStore(s => isCommandEnabled(cmd, s));
+export function useCommandBinding(id: string): RibbonButtonBinding {
+  const enabled = useAppStore(s => isCommandEnabled(id, s));
   return {
-    onClick: () => cmd.run(useAppStore.getState()),
+    onClick: runner(id),
     disabled: !enabled,
   };
 }

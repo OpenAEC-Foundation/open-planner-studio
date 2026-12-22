@@ -1,6 +1,7 @@
 import { makeMcpContext } from '../mcp/harness';
-import { getTool } from '@/services/mcp/toolRegistry';
-import type { McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { execute } from '@/commands/execute';
+import { runCommands } from '@/commands/runCommands';
+import type { CommandOk } from '@/commands/command';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFactory';
@@ -246,23 +247,23 @@ async function mcp() {
   {
     const f = fixture();
     const before = applied(f);
-    const res = await getTool('planner_update_project')!.handler({ defaultWorkRule: 'FIXED_WORK' }, makeMcpContext(f.context)) as McpToolResult;
-    eq('m1 planner_update_project: slaagt', res.ok, true);
-    const data = (res as McpToolOk).data as { hourMeasureTaskIds?: string[] };
-    eq('m1 planner_update_project: noemt de omgezette taken', data.hourMeasureTaskIds, [f.vId, f.aId, f.bId]);
-    expectSwitched('m1 planner_update_project', f);
-    eq('m1 planner_update_project: één undo-stap', applied(f), before + 1);
-    expectUndone('m1 planner_update_project', f, before);
+    const res = await execute('project.update', { defaultWorkRule: 'FIXED_WORK' }, makeMcpContext(f.context));
+    eq('m1 project.update: slaagt', res.ok, true);
+    const data = (res as CommandOk).data as { hourMeasureTaskIds?: string[] };
+    eq('m1 project.update: noemt de omgezette taken', data.hourMeasureTaskIds, [f.vId, f.aId, f.bId]);
+    expectSwitched('m1 project.update', f);
+    eq('m1 project.update: één undo-stap', applied(f), before + 1);
+    expectUndone('m1 project.update', f, before);
   }
   {
     const f = fixture();
     const before = applied(f);
-    const res = await getTool('planner_batch')!.handler({ steps: [
-      { tool: 'planner_update_project', args: { defaultWorkRule: 'FIXED_WORK' } },
-      { tool: 'planner_get_task', args: { taskId: f.aId } },
-    ] }, makeMcpContext(f.context)) as McpToolResult;
+    const res = await runCommands([
+      { command: 'project.update', params: { defaultWorkRule: 'FIXED_WORK' } },
+      { command: 'task.get', params: { taskId: f.aId } },
+    ], makeMcpContext(f.context));
     eq('m2 batch: slaagt', res.ok, true);
-    const read = res.ok ? JSON.stringify((res.data as { steps: unknown[] }).steps[1]) : '';
+    const read = res.ok ? JSON.stringify(res.results[1]) : '';
     eq('m2 batch: de leesstap ziet de urenmaat en het einde ma 09:00',
       [/"durationUnit":"hours"/.test(read), read.match(/"earlyFinish":"([^"]+)"/)?.[1] ?? null], [true, MA_0900]);
     expectSwitched('m2 batch', f);
@@ -279,12 +280,12 @@ async function mcp() {
   }
   {
     const f = fixture();
-    await getTool('planner_update_project')!.handler({ defaultWorkRule: 'FIXED_WORK' }, makeMcpContext(f.context));
-    const res = await getTool('planner_update_project')!.handler({ defaultWorkRule: null }, makeMcpContext(f.context)) as McpToolResult;
+    await execute('project.update', { defaultWorkRule: 'FIXED_WORK' }, makeMcpContext(f.context));
+    const res = await execute('project.update', { defaultWorkRule: null }, makeMcpContext(f.context));
     const st = stand(f);
     eq('m4 terugweg MCP: de sleutel is weg en A blijft 24 u urenmaat met einde ma 09:00',
       [res.ok, 'defaultWorkRule' in f.context.store.getState().project, st.a, st.aFinish], [true, false, ['hours', 1440, 3], MA_0900]);
-    eq('m4 terugweg MCP: geen taken omgezet', ((res as McpToolOk).data as { hourMeasureTaskIds?: string[] }).hourMeasureTaskIds, undefined);
+    eq('m4 terugweg MCP: geen taken omgezet', ((res as CommandOk).data as { hourMeasureTaskIds?: string[] }).hourMeasureTaskIds, undefined);
   }
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
