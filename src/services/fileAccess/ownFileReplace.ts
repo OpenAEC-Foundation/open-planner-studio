@@ -88,7 +88,7 @@ export type OwnFileReplaceOutcome =
   /** Niet vervangen; het doel staat er zoals het stond (stap 1, stap 3, of stap 4 na het terugzetten). */
   | { code: 'failed'; detail: string }
   /** `source-changed` in stap 3 of 4: de stand op schijf is onbekend. Niets teruggezet, niets opgeruimd. */
-  | { code: 'unknown' }
+  | { code: 'unknown'; damagedByOwnWrite?: true }
   /** Stap 4: er stond weer een bestand op het doel. Alle drie de bestanden blijven staan. */
   | { code: 'target-taken'; target: string; temp: string; previous: string }
   /** Stap 4 faalde om een andere reden en ook het terugzetten van de vorige versie lukte niet: die staat in `previous`. */
@@ -217,7 +217,7 @@ export async function overwriteOwnFileBytes(
     return { code: 'replaced', otherVersion: null, leftOver: null };
   } catch (error) {
     if (!(error instanceof OwnFileWriteError)) return { code: 'failed', detail: errorText(error) };
-    try { await fs.overwrite(path, source); } catch { return { code: 'unknown' }; }
+    try { await fs.overwrite(path, source); } catch { return { code: 'unknown', damagedByOwnWrite: true }; }
     return await fs.content(path, source) === 'same' ? { code: 'failed', detail: errorText(error.cause) } : { code: 'unknown' };
   }
 }

@@ -468,7 +468,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           console.error('Save As failed:', err);
           return { severity: 'error', messageKey: 'notifications.ifcForeignReplaceFailed', detail: saveErrorDetail(err) };
         },
-        targetUnsettled: path => {
+        targetDamaged: path => {
           const own = saveTargetRef(state);
           if (own && sameFileRefSync(own, { kind: 'path', path })) get().forgetKnownTargetFingerprint(documentId);
         },
