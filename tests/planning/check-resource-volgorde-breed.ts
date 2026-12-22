@@ -31,9 +31,11 @@ async function wideSource(n: number): Promise<{ bytes: Uint8Array; relations: re
   const members = list.split(','), half = members.length / 2;
   const firstHalf = line.replace(`(${list})`, () => `(${members.slice(0, half).join(',')},#999001)`);
   const secondHalf = line.replace(`#${id}=`, () => '#999002=').replace(/IFCRELASSIGNSTOPROCESS\('[^']*'/, () => "IFCRELASSIGNSTOPROCESS('2BreedRelatieTweede001'")
-    .replace(`(${list})`, () => `(${members.slice(half).join(',')},#999003)`);
+    .replace(`(${list})`, () => `(${members.slice(half + 1).join(',')},#999003)`);
+  const own = line.replace(`#${id}=`, () => '#999004=').replace(/IFCRELASSIGNSTOPROCESS\('[^']*'/, () => "IFCRELASSIGNSTOPROCESS('2BreedRelatieEigen0001'")
+    .replace(`(${list})`, () => `(${members[half]})`);
   const walls = [`#999001=IFCWALL('2BreedWandBreedWand001',${owner},'Wand',$,$,$,$,$,$);`, `#999003=IFCWALL('2BreedWandTweedeWand01',${owner},'Wand',$,$,$,$,$,$);`];
-  const bytes = new TextEncoder().encode(text.replace(line, () => `${firstHalf}\n${secondHalf}`)
+  const bytes = new TextEncoder().encode(text.replace(line, () => `${firstHalf}\n${own}\n${secondHalf}`)
     .replace(/ENDSEC;(\s*END-ISO-10303-21;)/, (_m, tail: string) => [...walls, `ENDSEC;${tail}`].join('\n')));
   return { bytes, relations: [firstHalf, secondHalf] };
 }
@@ -54,7 +56,7 @@ async function calls<T>(run: () => Promise<T>): Promise<{ value: T; calls: numbe
 
 const counted = new Map<number, { save: number; reopen: number }>();
 for (const n of SIZES) {
-  const label = `merge-route (flag aan), één taak met ${n} resources in twee gemengde relaties met elk een wand, alleen de omschrijving van de taak gewijzigd`;
+  const label = `merge-route (flag aan), één taak met ${n} resources in twee gemengde relaties met elk een wand en een eigen toewijzing ertussen, alleen de omschrijving van de taak gewijzigd`;
   const { bytes, relations } = await wideSource(n);
   const opened = await openForeign(bytes);
   const edited: Domain = await storeEdit(cloneDomain(opened), (s) => { s.updateTask(s.tasks.find(t => t.name === 'T')!.id, { description: 'breed' }); });
