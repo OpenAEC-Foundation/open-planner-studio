@@ -1123,24 +1123,34 @@ export class CPMSolver {
   ): Date {
     const lagCal = this.relDeps.lagEngine(predCal, succCal);
     const finishMilestone = this.p6ZeroDurationUsesFinishBoundary(succTask, succCal);
-    const successorStaysPut = isManuallyScheduled(succTask) || this.hardPinStart(succTask, succCal) !== null
-      || this.hardPinFinish(succTask, succCal) !== null;
     const finishFinishAtStartMilestone = this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal);
     const keepsBandEnd = this.startsAtPredecessorFinish(seq) || (isZeroDurationMilestone(succTask)
       && !succTask.milestoneKind && (seq.type === 'FINISH_FINISH' || seq.type === 'START_FINISH'));
-    const latest = (late: Date, early: Date) => !isElapsedTask(succTask) && early > late
-      && succCal.workMinutesBetween(late, early) === 0 ? early : late;
+    const slipsOverBreak = (late: Date, early: Date) => !isElapsedTask(succTask) && early > late
+      && succCal.workMinutesBetween(late, early) === 0;
+    const latest = (late: Date, early: Date) => slipsOverBreak(late, early)
+      && this.snapOnOrBefore(succCal, late).getTime() === late.getTime() ? early : late;
     const latestStart = latest(successor.ls, successorEarly.es);
     const latestEnd = latest(successor.lf, successorEarly.ef);
-    const lateMoment = seq.type === 'FINISH_START' || seq.type === 'START_START' ? successor.ls : successor.lf;
+    const successorStaysPut = isManuallyScheduled(succTask) || this.hardPinStart(succTask, succCal) !== null
+      || (latestStart === successor.ls && slipsOverBreak(successor.ls, successorEarly.es));
+    const drivesStart = seq.type === 'FINISH_START' || seq.type === 'START_START';
+    const lateMoment = drivesStart ? successor.ls : successor.lf;
+    const startCounts = drivesStart || !isManuallyScheduled(succTask);
+    const finishCounts = !drivesStart || !isManuallyScheduled(succTask);
     const fits = (ef: Date): boolean => this.probeCalendarWalk(() => {
       const dates = { es: this.startFromFinish(predCal, ef, predTask), ef };
       if (successorStaysPut
         && relationMomentBeforeSnap(this.relDeps, dates, predTask, seq, lagCal) <= lateMoment) return true;
-      const start = this.snapSuccessorEarlyStart(succCal, forwardConstraint(
+      const relationStart = forwardConstraint(
         this.relDeps, dates, predTask, seq, succTask, predCal, succCal, finishMilestone, finishFinishAtStartMilestone,
-      ), succTask, keepsBandEnd);
-      if (start > latestStart && this.finishFromStart(succCal, start, succTask) > latestEnd) return false;
+      );
+      const inTime = [relationStart, this.startFromOwnBounds(succTask, relationStart, succCal)].some(moment => {
+        const start = this.snapSuccessorEarlyStart(succCal, moment, succTask, keepsBandEnd);
+        return (startCounts && start <= latestStart)
+          || (finishCounts && this.finishFromStart(succCal, start, succTask) <= latestEnd);
+      });
+      if (!inTime) return false;
       const finishFloor = forwardFinishFloor(
         this.relDeps, dates.es, predTask, seq, succTask, predCal, succCal, finishMilestone,
       );
@@ -1153,7 +1163,7 @@ export class CPMSolver {
       this.relDeps, successor, seq, predTask, succTask, predCal, succCal, finishMilestone, finishFinishAtStartMilestone,
     )) ?? earlyFinish;
     const found = this.latestFittingMoment(guess < latestFinish ? guess : earlyFinish, latestFinish, fits) ?? latestFinish;
-    return found < earlyFinish && fits(earlyFinish) ? earlyFinish : found;
+    return found;
   }
 
   private latestFittingMoment(guess: Date, tooLate: Date, fits: (moment: Date) => boolean): Date | null {
@@ -2589,7 +2599,11 @@ export class CPMSolver {
       if (internalLate || externalLate) this.registerHardPinViolation(task.id);
       return pin;
     }
-    let es = earlyStart;
+    return this.startFromOwnBounds(task, earlyStart, eng);
+  }
+
+  private startFromOwnBounds(task: Task, earliest: Date, eng: CalendarEngine): Date {
+    let es = earliest;
     for (const cc of [task.constraint, task.constraint2]) {
       const bound = this.forwardBoundOf(task, cc, eng, es);
       if (bound && bound > es) es = bound;
