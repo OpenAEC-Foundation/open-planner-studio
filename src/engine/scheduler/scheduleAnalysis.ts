@@ -76,10 +76,10 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     const succCal = calendarFor(succTask);
     const reqStart = snapOnOrAfter(succCal, cRaw);
     const predTask = tasks.get(seq.predecessorId);
-    let relMinutes = succCal.workMinutesBetween(reqStart, succEarly.es);
-    let relFloat = predTask && countsInWorkdays(predTask)
+    let relMinutes = signedFloatMinutes(reqStart, succEarly.es, succCal);
+    let relFloat = succCal.hasWorkingTime && predTask && countsInWorkdays(predTask)
       ? succCal.measuredWorkdaysBetween(reqStart, succEarly.es)
-      : relMinutes / (succCal.hoursPerDay * 60);
+      : signedFloat(reqStart, succEarly.es, succCal);
     const predFinish = earlyDates.get(seq.predecessorId)?.ef;
     const elapsedLag = predTask && seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME' && isElapsedTask(succTask)
       ? elapsedMilliseconds(resolveElapsedMinutes(seq, predTask))
@@ -138,10 +138,10 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     let freeFloatSource: CpmFreeFloatSource = 'derivedFromSuccessor';
     const succs = successors.get(taskId) || [];
     const inWorkdays = countsInWorkdays(taskObj);
-    const ownCalendarSpan = (a: Date, b: Date): { days: number; minutes: number } => {
-      const minutes = cal.workMinutesBetween(a, b);
-      return { minutes, days: inWorkdays ? cal.measuredWorkdaysBetween(a, b) : minutes / (cal.hoursPerDay * 60) };
-    };
+    const ownCalendarSpan = (a: Date, b: Date): { days: number; minutes: number } => ({
+      minutes: signedFloatMinutes(a, b, cal),
+      days: cal.hasWorkingTime && inWorkdays ? cal.measuredWorkdaysBetween(a, b) : signedFloat(a, b, cal),
+    });
     if (succs.length === 0) {
       freeFloat = signedFloat(early.ef, late.lf, cal, taskObj);
       freeFloatMinutes = signedFloatMinutes(early.ef, late.lf, cal, taskObj);
@@ -355,7 +355,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
   for (const { es } of earlyDates.values()) {
     if (!projStart || es < projStart) projStart = es;
   }
-  const projectDuration = projectDurationOf(projectEngine, projStart, projectEnd, tasks.values());
+  const containsWork = [...tasks.values()].some(t => !t.isMilestone && t.time.scheduleDuration > 0);
+  const projectDuration = projectDurationOf(projectEngine, projStart, projectEnd, containsWork);
 
   let criticalPaths: string[][] = [criticalPath];
   const floatPathByTask: Record<string, number> = {};

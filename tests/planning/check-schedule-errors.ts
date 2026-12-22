@@ -124,6 +124,12 @@ eq('1 cycle: de technische error-tekst is Engels', cyc.error, `Circular dependen
 // mee (DOM nodig), dus hier de regex zelf — de MCP-suite dekt de functie.
 truthy('1 cycle: MCP herkent de kring nog aan de tekst', /circular dependency/i.test(cyc.error ?? ''));
 eq('1 geen fout ⇒ geen errorInfo', solve([task('a', 'Fundering')]).errorInfo, undefined);
+{
+  const drogen = (id: string) => task(id, 'Drogen', { durationType: 'ELAPSEDTIME', scheduleStart: '2026-03-02T09:00' });
+  const chain = (lag: Partial<Sequence>) => solve([drogen('a'), drogen('b')], [{ ...fs('s1', 'a', 'b'), ...lag }], noWorkDays);
+  eq('1 alleen kloktijd op een kalender zonder werkdagen rekent door', chain({}).tasks.get('b')?.earlyFinish, '2026-03-12T09:00');
+  eq('1 een werktijdlag op die kalender blijft een fout', chain({ lagDays: 2 }).errorInfo?.code, 'calendarWithoutWorkTime');
+}
 
 // ── 2. Elke code heeft in alle talen een tekst met de juiste placeholder ──────────────
 const COMMON: Record<string, { scheduleErrors?: Record<string, unknown> }> = {

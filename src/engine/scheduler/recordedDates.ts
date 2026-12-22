@@ -8,7 +8,7 @@ import { resolveCalendar } from './resolveCalendar';
 import { writeSummaryProgress, type SummaryProgress } from './summaryProgress';
 import { CalendarEngine } from './CalendarEngine';
 import { parseInstant } from '@/utils/dateUtils';
-import { shownFinish, shownStart } from '@/utils/taskDates';
+import { latestFinish, shownFinish, shownStart } from '@/utils/taskDates';
 import { projectDurationOf } from './projectDuration';
 
 export interface RecordedTime {
@@ -168,9 +168,9 @@ export function captureRecordedDates(
   return { times, total: Object.keys(times).length };
 }
 
-export function recordedDatesDeviate(task: Task, rec: RecordedTime): boolean {
+function taskAsRecorded(task: Task, rec: RecordedTime): Task {
   const progress = rec.summaryProgress;
-  const asRecorded: Task = {
+  return {
     ...task,
     time: {
       ...task.time,
@@ -181,6 +181,10 @@ export function recordedDatesDeviate(task: Task, rec: RecordedTime): boolean {
         : {}),
     },
   };
+}
+
+export function recordedDatesDeviate(task: Task, rec: RecordedTime): boolean {
+  const asRecorded = taskAsRecorded(task, rec);
   return shownStart(task) !== shownStart(asRecorded) || shownFinish(task) !== shownFinish(asRecorded);
 }
 
@@ -207,8 +211,6 @@ export function cpmResultFromRecorded(
   const criticalPath: string[] = [];
   const missedDeadlineTaskIds: string[] = [];
   const engines = new Map<string, CalendarEngine>();
-  let projectEnd = '';
-  let projectStart = '';
 
   const recorded = tasks.filter((t) => times[t.id]);
 
@@ -230,8 +232,6 @@ export function cpmResultFromRecorded(
       const eng = engineForTaskCalendar(engines, resolveCalendar(task.calendarId, calendars, calendar));
       if (missesDeadline(parseInstant(rec.finish), task, eng)) missedDeadlineTaskIds.push(task.id);
     }
-    if (!projectStart || rec.start < projectStart) projectStart = rec.start;
-    if (rec.finish > projectEnd) projectEnd = rec.finish;
   }
 
   const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -259,11 +259,16 @@ export function cpmResultFromRecorded(
     });
   }
 
-  let projectDuration = 0;
-  if (projectStart && projectEnd) {
-    const engine = new CalendarEngine(calendar);
-    projectDuration = projectDurationOf(engine, projectStart, projectEnd, recorded);
-  }
+  const bars = tasks.map((task) => {
+    const shown = times[task.id] ? taskAsRecorded(task, times[task.id]) : task;
+    return { task, start: shownStart(shown), finish: shownFinish(shown) };
+  }).filter(bar => bar.start && bar.finish);
+  const [projectStart] = bars.map(bar => bar.start).sort();
+  const projectEnd = latestFinish(bars.map(bar => bar.finish));
+  const containsWork = bars.some(({ task, start, finish }) =>
+    isLeafTask(task) && !task.isMilestone && (task.time.scheduleDuration > 0 || start !== finish));
+  const projectDuration = projectStart
+    ? projectDurationOf(new CalendarEngine(calendar), projectStart, projectEnd, containsWork) : 0;
 
   return {
     tasks: out,
