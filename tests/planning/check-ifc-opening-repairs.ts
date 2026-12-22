@@ -27,6 +27,7 @@ import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { openAt, saveAs as saveFileAs } from './recoveryIdentityFixture';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
+import { olderIfcx } from './ifcxProof';
 
 installDeterminism();
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -52,7 +53,7 @@ const stepWithBoth = cleanStep.replace('DATA;\n', `DATA;\n${extraNest}\n`)
   .replace(`IFCTASK('${secondGuid}'`, `IFCTASK('${firstGuid}'`);
 const modelSource = { fileName: 'model.ifcx', sha256: 'a'.repeat(64) };
 const modelPlan = writeIfcx({ ...input, modelSource }, clock);
-const damagedIfcx: IfcxDocument = JSON.parse(modelPlan);
+const damagedIfcx: IfcxDocument = JSON.parse(olderIfcx({ ...input, modelSource }, clock));
 const aPath = pathOfGlobalId(firstGuid), bPath = pathOfGlobalId(secondGuid);
 const otherPath = pathOfGlobalId(input.ifcGlobalIds![ifcObjectSeed('task', other.id)]);
 const childEntry = damagedIfcx.data.find(e => e.attributes[ATTRIBUTE.opsTask]?.id === child.id)!;
@@ -654,7 +655,7 @@ const cyclicIfcxFixture = (own: boolean, bothChoicesCyclic: boolean) => {
   root.parentId = null;
   root.childIds = [first.id];
   const inputPlanning = { ...input, tasks, sequences: [] };
-  const canonical: IfcxDocument = JSON.parse(writeIfcx(inputPlanning, clock));
+  const canonical: IfcxDocument = JSON.parse(olderIfcx(inputPlanning, clock));
   const preferred = own ? ATTRIBUTE.opsTask : ATTRIBUTE.activity;
   const alternate = own ? ATTRIBUTE.activity : ATTRIBUTE.opsTask;
   const document = {
@@ -706,7 +707,7 @@ await check('IFCX bewaart de kindervolgorde als ouderkeuzes twee groepen verande
   sibling.childIds = [];
   root.parentId = null;
   root.childIds = [sibling.id, first.id];
-  const canonical: IfcxDocument = JSON.parse(writeIfcx({ ...input, tasks, sequences: [] }, clock));
+  const canonical: IfcxDocument = JSON.parse(olderIfcx({ ...input, tasks, sequences: [] }, clock));
   assert.ok(canonical.data.some(entry => entry.attributes[ATTRIBUTE.opsTask]?.place !== undefined));
   const data = canonical.data.map(entry => {
     const ops = entry.attributes[ATTRIBUTE.opsTask];

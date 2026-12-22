@@ -12,8 +12,15 @@ export const IFC_TIME_PERIOD_PROFILE_VERSION = '1.8.0';
 export const EXPLICIT_HOUR_TIME_PROFILE_VERSION = '1.9.0';
 export const SOURCE_IDENTITY_PROFILE_VERSION = '1.10.0';
 export const SCHEMA_IMPORT_PROFILE_VERSION = '1.11.0';
-export const LATEST_PROFILE_VERSION = SCHEMA_IMPORT_PROFILE_VERSION;
+export const ONE_FACT_PROFILE_VERSION = '2.0.0';
+export const LATEST_PROFILE_VERSION = ONE_FACT_PROFILE_VERSION;
 export const OPENAEC_SCHEMA_VERSION = '2026.52.1';
+
+export type IfcxLayout = 'legacy' | 'one-fact';
+
+export function layoutOf(version: string | undefined): IfcxLayout {
+  return profileAtLeast(version, ONE_FACT_PROFILE_VERSION) ? 'one-fact' : 'legacy';
+}
 
 export function profileAtLeast(version: string | undefined, minimum: string): boolean {
   if (version === undefined) return false;
@@ -36,6 +43,7 @@ export const ATTRIBUTE = {
   resource: 'openaec::planning::resource',
   assignment: 'openaec::planning::assignment',
   baseline: 'openaec::planning::baseline',
+  metadata: 'openaec::project::metadata',
   document: 'openaec::ops::document',
   modelSource: 'openaec::ops::modelSource',
   sourceIdentity: 'openaec::ops::sourceIdentity',
@@ -48,6 +56,24 @@ export const ATTRIBUTE = {
   opsResource: 'openaec::ops::resource',
   opsAssignment: 'openaec::ops::assignment',
   opsBaseline: 'openaec::ops::baseline',
+  oneFactDocument: 'openaec::ops::v2::document',
+  oneFactCalendar: 'openaec::ops::v2::calendar',
+  oneFactTask: 'openaec::ops::v2::task',
+  oneFactSequence: 'openaec::ops::v2::sequence',
+  oneFactResource: 'openaec::ops::v2::resource',
+  oneFactAssignment: 'openaec::ops::v2::assignment',
+  oneFactBaseline: 'openaec::ops::v2::baseline',
 } as const;
 
 export type IfcxAttributeName = typeof ATTRIBUTE[keyof typeof ATTRIBUTE];
+
+export const OWN_ATTRIBUTE = {
+  legacy: {
+    document: ATTRIBUTE.document, calendar: ATTRIBUTE.opsCalendar, task: ATTRIBUTE.opsTask, sequence: ATTRIBUTE.opsSequence,
+    resource: ATTRIBUTE.opsResource, assignment: ATTRIBUTE.opsAssignment, baseline: ATTRIBUTE.opsBaseline,
+  },
+  'one-fact': {
+    document: ATTRIBUTE.oneFactDocument, calendar: ATTRIBUTE.oneFactCalendar, task: ATTRIBUTE.oneFactTask, sequence: ATTRIBUTE.oneFactSequence,
+    resource: ATTRIBUTE.oneFactResource, assignment: ATTRIBUTE.oneFactAssignment, baseline: ATTRIBUTE.oneFactBaseline,
+  },
+} as const satisfies Record<IfcxLayout, Record<string, IfcxAttributeName>>;

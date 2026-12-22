@@ -2,6 +2,8 @@
 
 `datumgevallen.ifcx` en `verbouwing-eengezinswoning-kern.ifcx` zijn de bestaande voorbeelden uit
 `check-ifcx-kern.ts`. De proef vergelijkt ze met de uitvoer van de schrijver op een vast tijdstip.
+`datumgevallen-1.11.ifcx` is dezelfde planning zoals profiel 1.11 haar schreef, vóór de indeling waarin
+elk gegeven één keer staat. De proef opent hem en verwacht bij opslaan precies `datumgevallen.ifcx`.
 
 `planning-met-model.ifcx` is gemaakt door `writeIfcx` met de ingelezen planning uit `datumgevallen.ifcx`
 en dezelfde vaste klok. De eerste taak heeft twee uitvoerkoppelingen. De kale UUID is het muurpad uit

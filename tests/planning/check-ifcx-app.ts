@@ -224,10 +224,10 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   assert.deepEqual(errors(versionStore), ['ifcx.open.unsupportedVersion']);
 
   const profileDoc = JSON.parse(text(own));
-  const documentEntry = profileDoc.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.['openaec::ops::document']);
+  const documentEntry = profileDoc.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.[ATTRIBUTE.oneFactDocument]);
   const profilePath = join(dir, 'nieuwer-profiel.ifcx');
   for (const future of [NEXT_MINOR_PROFILE, NEXT_MAJOR_PROFILE]) {
-    documentEntry.attributes[ATTRIBUTE.document].formatVersion = future;
+    documentEntry.attributes[ATTRIBUTE.oneFactDocument].formatVersion = future;
     writeFileSync(profilePath, JSON.stringify(profileDoc));
     assert.deepEqual(errors(await openAt(profilePath)), ['ifcx.open.newer']);
   }
@@ -469,7 +469,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     assert.deepEqual(paths(ATTRIBUTE.assignment), ['/inzet']);
     assert.deepEqual(paths(ATTRIBUTE.baseline), ['/nulmeting']);
     assert.deepEqual(data.find(e => e.path === '/nulmeting')?.attributes[ATTRIBUTE.baseline],
-      { name: 'Contract', start: '2027-03-01', finish: '2027-03-05' });
+      { name: 'Contract', start: '2027-03-01', finish: '2027-03-05', projectFinish: '2027-03-05T00:00' });
     const reopened = await openAt(plan);
     checkPlanning(reopened);
     const saved = bytesAt(plan);
@@ -1210,8 +1210,9 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
 
     const canadaBase = readIfcx(own);
     const generated = materializeHolidays({ country: 'CA', region: 'QC', bouwvak: 'geen' }, 2029, 2029);
-    const canadaText = olderIfcx(buildWriteIFCInput(documentDataFromImport({ ...canadaBase, calendar: { ...canadaBase.calendar, ...generated } }), 'merge'), new Date());
-    const canadaDocument = JSON.parse(canadaText);
+    const canadaInput = buildWriteIFCInput(documentDataFromImport({ ...canadaBase, calendar: { ...canadaBase.calendar, ...generated } }), 'merge');
+    const canadaText = olderIfcx(canadaInput, new Date());
+    const currentDocument = JSON.parse(writeIfcx(canadaInput, new Date()));
     const legacyCanada = canadaText.replace('            "wbsAutoNumber": {', [
       '            "ifcSchemaUnconfirmed": {', '              "dataType": "String",', '              "optional": true',
       '            },', '            "wbsAutoNumber": {',
@@ -1231,7 +1232,8 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
     assert(isIfcxText(savedCanada));
     assert.ok(!text(savedCanada).includes('"ifcSchemaUnconfirmed"'), 'na opslaan is de teruggezette definitie weg');
     const savedDocument = JSON.parse(text(savedCanada));
-    assert.deepEqual(savedDocument.schemas[ATTRIBUTE.document], canadaDocument.schemas[ATTRIBUTE.document], 'na opslaan is het documentschema het huidige');
+    assert.ok(currentDocument.schemas[ATTRIBUTE.oneFactDocument]);
+    assert.deepEqual(savedDocument.schemas[ATTRIBUTE.oneFactDocument], currentDocument.schemas[ATTRIBUTE.oneFactDocument], 'na opslaan is het documentschema het huidige');
     const caReopened = await openAt(canadaPath);
     assert.deepEqual(errors(caReopened), []);
     assert.deepEqual(caReopened.getState().calendar, caCalendar, 'de Canadese kalender komt met dezelfde feestdagen terug');

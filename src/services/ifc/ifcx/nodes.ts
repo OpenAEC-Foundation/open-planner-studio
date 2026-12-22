@@ -1,6 +1,6 @@
 import type { WriteIFCInput } from '../ifcWriter';
 import { ifc5ValueDescription, membersOf, NON_EMPTY_TEXT, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
-import { ATTRIBUTE, type IfcxAttributeName } from './profile';
+import { ATTRIBUTE, type IfcxAttributeName, type IfcxLayout } from './profile';
 import { LINKS_VALUE, MODEL_SOURCE_VALUE, WORK_REFERENCES_VALUE, WORK_VALUE } from './modelReferences';
 import { DOCUMENT_FIELDS, DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_KEYS_CARRIED, CALENDAR_SHARED_FIELDS, calendarSchemaValue } from './fields/calendarFields';
@@ -13,13 +13,21 @@ import {
 } from './fields/baselineFields';
 import { HOUSE_STYLE_KEYS } from './fields/houseStyleFields';
 import { withoutAsapOption } from './fields/schedulingFields';
+import { WORKPLAN_LAYOUT } from './fields/documentFields';
+import { CALENDAR_LAYOUT } from './fields/calendarFields';
+import { TASK_LAYOUT } from './fields/activityFields';
+import { SEQUENCE_LAYOUT } from './fields/sequenceFields';
+import { RESOURCE_LAYOUT } from './fields/resourceFields';
+import { ASSIGNMENT_LAYOUT } from './fields/assignmentFields';
+import { BASELINE_LAYOUT } from './fields/baselineFields';
 
 export type NodeKind = 'workplan' | 'schedule' | 'calendar' | 'task' | 'sequence' | 'resource' | 'assignment' | 'baseline';
 export type ModelKey = keyof WriteIFCInput;
 
-interface AttributeRegistration {
+export interface AttributeRegistration {
   readonly name: IfcxAttributeName;
   readonly fields: readonly (IfcxMember & { readonly key: string })[];
+  readonly optional?: boolean;
 }
 
 interface CarriedObjectKeys {
@@ -104,6 +112,28 @@ export const NODES: readonly NodeRegistration[] = [
   },
 ];
 
+export const ONE_FACT_ATTRIBUTES: Readonly<Record<NodeKind, readonly AttributeRegistration[]>> = {
+  workplan: [
+    { name: ATTRIBUTE.workplan, fields: WORKPLAN_LAYOUT.workplan },
+    { name: ATTRIBUTE.metadata, fields: WORKPLAN_LAYOUT.metadata, optional: true },
+    { name: ATTRIBUTE.oneFactDocument, fields: WORKPLAN_LAYOUT.own },
+  ],
+  schedule: [{ name: ATTRIBUTE.schedule, fields: SCHEDULE_SHARED_FIELDS }],
+  calendar: [{ name: ATTRIBUTE.calendar, fields: CALENDAR_LAYOUT.shared }, { name: ATTRIBUTE.oneFactCalendar, fields: CALENDAR_LAYOUT.own, optional: true }],
+  task: [{ name: ATTRIBUTE.activity, fields: TASK_LAYOUT.shared }, { name: ATTRIBUTE.oneFactTask, fields: TASK_LAYOUT.own, optional: true }],
+  sequence: [{ name: ATTRIBUTE.sequence, fields: SEQUENCE_LAYOUT.shared }, { name: ATTRIBUTE.oneFactSequence, fields: SEQUENCE_LAYOUT.own, optional: true }],
+  resource: [{ name: ATTRIBUTE.resource, fields: RESOURCE_LAYOUT.shared }, { name: ATTRIBUTE.oneFactResource, fields: RESOURCE_LAYOUT.own, optional: true }],
+  assignment: [
+    { name: ATTRIBUTE.assignment, fields: ASSIGNMENT_LAYOUT.shared },
+    { name: ATTRIBUTE.oneFactAssignment, fields: ASSIGNMENT_LAYOUT.own, optional: true },
+  ],
+  baseline: [{ name: ATTRIBUTE.baseline, fields: BASELINE_LAYOUT.shared }, { name: ATTRIBUTE.oneFactBaseline, fields: BASELINE_LAYOUT.own, optional: true }],
+};
+
+export function attributesOfKind(layout: IfcxLayout, kind: NodeKind): readonly AttributeRegistration[] {
+  return layout === 'one-fact' ? ONE_FACT_ATTRIBUTES[kind] : NODES.find(node => node.kind === kind)!.attributes;
+}
+
 export const PATH_MODEL_KEYS: readonly ModelKey[] = ['ifcGlobalIds'];
 
 export const LOAD_BOUNDARY_MODEL_KEYS: readonly ModelKey[] = ['milestonesAtDayEnd'];
@@ -128,27 +158,48 @@ const CARRIED_MODEL_KEYS = new Set<ModelKey>([...NODES.flatMap(node => node.mode
 
 export const STEP_WRITER_INPUT_NOT_CARRIED: readonly ModelKey[] = ALL_MODEL_KEYS.filter(key => !CARRIED_MODEL_KEYS.has(key));
 
-export const OWN_ATTRIBUTE_VALUES: ReadonlyMap<IfcxAttributeName, IfcxValue> = new Map([
-  ...NODES.flatMap(node => node.attributes.map(attribute => [attribute.name, objectOf(membersOf(attribute.fields))] as const)),
+const REFERENCE_ATTRIBUTE_VALUES: readonly (readonly [IfcxAttributeName, IfcxValue])[] = [
   [ATTRIBUTE.modelSource, MODEL_SOURCE_VALUE],
   [ATTRIBUTE.sourceIdentity, objectOf({ globalId: { value: NON_EMPTY_TEXT }, sourcePath: { value: NON_EMPTY_TEXT, optional: true } })],
   [ATTRIBUTE.links, LINKS_VALUE],
   [ATTRIBUTE.work, WORK_VALUE],
   [ATTRIBUTE.workReference, WORK_REFERENCES_VALUE],
+];
+
+export const OWN_ATTRIBUTE_VALUES: ReadonlyMap<IfcxAttributeName, IfcxValue> = new Map([
+  ...NODES.flatMap(node => node.attributes.map(attribute => [attribute.name, objectOf(membersOf(attribute.fields))] as const)),
+  ...REFERENCE_ATTRIBUTE_VALUES,
 ]);
+
+export const ONE_FACT_ATTRIBUTE_VALUES: ReadonlyMap<IfcxAttributeName, IfcxValue> = new Map([
+  ...Object.values(ONE_FACT_ATTRIBUTES).flatMap(attributes => attributes.map(attribute => [attribute.name, objectOf(membersOf(attribute.fields))] as const)),
+  ...REFERENCE_ATTRIBUTE_VALUES,
+]);
+
+export function attributeValuesOf(layout: IfcxLayout): ReadonlyMap<IfcxAttributeName, IfcxValue> {
+  return layout === 'one-fact' ? ONE_FACT_ATTRIBUTE_VALUES : OWN_ATTRIBUTE_VALUES;
+}
 
 const EXTRA_ATTRIBUTES: Partial<Record<NodeKind, readonly IfcxAttributeName[]>> = {
   workplan: [ATTRIBUTE.modelSource],
   task: [ATTRIBUTE.links, ATTRIBUTE.workReference],
 };
 
-export const NODE_SHAPES = NODES.map(({ kind, attributes }) => {
-  const required = attributes.map(attribute => attribute.name);
-  return { kind, required, allowed: new Set([...required, ...EXTRA_ATTRIBUTES[kind] ?? [], ATTRIBUTE.sourceIdentity, ATTRIBUTE.work]) };
-});
+function shapeOf(kind: NodeKind, attributes: readonly AttributeRegistration[]) {
+  const required = attributes.filter(attribute => !attribute.optional).map(attribute => attribute.name);
+  const named = attributes.map(attribute => attribute.name);
+  return { kind, required, allowed: new Set([...named, ...EXTRA_ATTRIBUTES[kind] ?? [], ATTRIBUTE.sourceIdentity, ATTRIBUTE.work]) };
+}
 
-export function isOwnAttributeName(name: string): name is IfcxAttributeName {
-  return OWN_ATTRIBUTE_VALUES.has(name as IfcxAttributeName);
+export const NODE_SHAPES = NODES.map(({ kind, attributes }) => shapeOf(kind, attributes));
+const ONE_FACT_NODE_SHAPES = NODES.map(({ kind }) => shapeOf(kind, ONE_FACT_ATTRIBUTES[kind]));
+
+export function nodeShapesOf(layout: IfcxLayout): typeof NODE_SHAPES {
+  return layout === 'one-fact' ? ONE_FACT_NODE_SHAPES : NODE_SHAPES;
+}
+
+export function isOwnAttributeName(name: string, layout: IfcxLayout = 'legacy'): name is IfcxAttributeName {
+  return attributeValuesOf(layout).has(name as IfcxAttributeName);
 }
 
 export interface SchemaChoice {
@@ -170,6 +221,12 @@ function definitionFor(name: IfcxAttributeName, value: IfcxValue, choice: Schema
   if (name === ATTRIBUTE.opsCalendar) return calendarSchemaValue(choice);
   if (name === ATTRIBUTE.opsBaseline && !choice.baselineCosts) return BASELINE_VALUE_1_0;
   return value;
+}
+
+export function oneFactSchemas(used: ReadonlySet<string>): Record<string, { value: Record<string, unknown> }> {
+  const schemas: Record<string, { value: Record<string, unknown> }> = {};
+  for (const [name, value] of ONE_FACT_ATTRIBUTE_VALUES) if (used.has(name)) schemas[name] = { value: ifc5ValueDescription(value) };
+  return schemas;
 }
 
 export function ownSchemas(used: ReadonlySet<string>, choice: SchemaChoice): Record<string, { value: Record<string, unknown> }> {

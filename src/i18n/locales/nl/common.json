@@ -577,6 +577,7 @@
     "languageHint": "De weergavetaal van de app, direct toegepast.",
     "version": "Versie",
     "versionHint": "Het huidige versienummer van de app.",
+    "ifcxVersion": "IFCX: gedeeld schema {{schema}}, profiel {{profile}}",
     "experimentalSection": "Experimenteel",
     "experimentalEmpty": "Er zijn nu geen experimentele functies.",
     "experimentalHide": "Verbergen",

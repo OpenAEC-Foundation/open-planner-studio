@@ -89,7 +89,7 @@ assert.deepEqual(nodesWith(saved(store), ATTRIBUTE.work), sourceWork, 'gedeeld w
 state().undo();
 const edited = saved(store);
 assert.deepEqual(valuesOf(edited, ATTRIBUTE.workReference), [first, second, first]);
-assert.equal(documentOf(edited).data[0].attributes[ATTRIBUTE.document].formatVersion, LATEST_PROFILE_VERSION);
+assert.equal(documentOf(edited).data[0].attributes[ATTRIBUTE.oneFactDocument].formatVersion, LATEST_PROFILE_VERSION);
 
 const { store: reopened } = await openInStore(encode(edited), 'planning.ifcx');
 assert.equal(saved(reopened), edited);
