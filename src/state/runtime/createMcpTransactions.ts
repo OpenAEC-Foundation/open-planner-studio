@@ -389,6 +389,7 @@ function createMcpDraft(
         if (tp.durationMinutes !== undefined) time.durationMinutes = tp.durationMinutes;
         if (tp.durationType !== undefined) time.durationType = tp.durationType;
         if (tp.clearDurationMinutes) delete time.durationMinutes;
+        if (top.isMilestone && !task.isMilestone && time.actualFinish) time.actualStart = time.actualFinish;
         return time;
       };
       const next = normalizeTaskDates({ ...task, ...top, time: patchTime(top.time ?? task.time) }, s);

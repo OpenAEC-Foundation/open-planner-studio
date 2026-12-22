@@ -11,6 +11,7 @@ import { resolveCalendar } from './resolveCalendar';
 import { 
   parseDate, formatDate, parseInstant, utcDayStart, MS_PER_DAY,
   formatInstant, MS_PER_MIN } from '@/utils/dateUtils';
+import { effectiveActualStart } from '@/utils/taskDates';
 import {
   durationMinutesOf, elapsedMinutesOf, elapsedMilliseconds, addElapsedMinutes, subtractElapsedMinutes,
   signedElapsedSpan, isZeroDurationMilestone, splitTotalSpanMinutes, splitTotalSpanDays,
@@ -2149,9 +2150,11 @@ export class CPMSolver {
       const pred = this.tasks.get(seq.predecessorId);
       const succ = this.tasks.get(seq.successorId);
       if (!pred || !succ) continue;
-      const succAS = succ.time.actualStart ? parseInstant(succ.time.actualStart) : null;
+      const succStart = effectiveActualStart(succ);
+      const predStart = effectiveActualStart(pred);
+      const succAS = succStart ? parseInstant(succStart) : null;
       const succAF = succ.time.actualFinish ? parseInstant(succ.time.actualFinish) : null;
-      const predAS = pred.time.actualStart ? parseInstant(pred.time.actualStart) : null;
+      const predAS = predStart ? parseInstant(predStart) : null;
       const predAF = pred.time.actualFinish ? parseInstant(pred.time.actualFinish) : null;
       const predEF = earlyDates.get(seq.predecessorId)?.ef ?? null;
       switch (seq.type) {
@@ -2576,7 +2579,8 @@ export class CPMSolver {
         if (link.direction !== 'successor') continue;
         const shift = this.externalSuccessorShift(task, link, eng);
         if (!shift) continue;
-        const actualStart = !shift.finishSide && task.time.actualStart ? parseInstant(task.time.actualStart) : null;
+        const recordedStart = shift.finishSide ? '' : effectiveActualStart(task);
+        const actualStart = recordedStart ? parseInstant(recordedStart) : null;
         const own = actualStart && !isNaN(actualStart.getTime()) ? actualStart : shift.finishSide ? early.ef : early.es;
         if (own.getTime() <= shift.at.getTime()) continue;
         const late = isElapsedTask(task) || (!shift.finishSide && this.usesBoundedPlacement(task, eng))

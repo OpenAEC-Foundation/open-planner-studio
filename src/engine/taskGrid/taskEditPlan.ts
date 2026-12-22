@@ -14,8 +14,9 @@ import {
   assignTaskActivityCode,
   assignTaskCustomField,
   datesForProgress,
+  enterActualDate,
   fillMissingActualStart,
-  isTaskActualPastStatusDate, normalizeActualDate, rememberProgressBeforeRecalculation, type PlannedProgressDates,
+  isTaskActualPastStatusDate, keepMilestoneOnOneMoment, normalizeActualDate, rememberProgressBeforeRecalculation, type PlannedProgressDates,
 } from '@/engine/taskMutationRules';
 import type { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import type {
@@ -666,8 +667,7 @@ function applyStatus(
     task.time.actualStart = undefined;
     task.time.actualFinish = undefined;
   } else if (status === 'STARTED') {
-    if (task.time.completion >= 1) task.time.completion = 0;
-    task.time.actualFinish = undefined;
+    applyCompletionEdit(task, task.time.completion >= 1 ? 0 : task.time.completion, statusDate, calendar);
     fillMissingActualStart(task, statusDate, calendar);
   } else {
     task.time.completion = 1;
@@ -731,11 +731,8 @@ function applyProgressEdit(
         edit.value, environment.statusDate, calendar)) {
       return failure('actualAfterStatusDate', edit);
     }
-    if (id === 'task.time.actualStart') task.time.actualStart = edit.value || undefined;
-    else {
-      task.time.actualFinish = edit.value || undefined;
-      if (!edit.value && task.time.completion >= 1) task.time.completion = 0;
-    }
+    const field = id === 'task.time.actualFinish' ? 'actualFinish' : 'actualStart';
+    enterActualDate(task, field, edit.value);
     if (task.time.actualStart && task.time.actualFinish
       && parseInstant(task.time.actualFinish).getTime() < parseInstant(task.time.actualStart).getTime()) {
       return failure('actualFinishBeforeStart', edit);
@@ -975,6 +972,13 @@ function applyProgressEdits(
     }
     desiredCompletion ??= task.time.completion >= 1 ? 0 : task.time.completion;
   }
+  const desiredActuals = {
+    completion: desiredCompletion ?? task.time.completion, actualStart: desiredActualStart, actualFinish: desiredActualFinish,
+  };
+  keepMilestoneOnOneMoment(task, desiredActuals, {
+    actualStart: !!actualStartEdit, actualFinish: !!actualFinishEdit && desiredStatus !== 'STARTED',
+  });
+  ({ actualStart: desiredActualStart, actualFinish: desiredActualFinish } = desiredActuals);
   if (desiredActualStart && desiredActualFinish
     && parseInstant(desiredActualFinish).getTime() < parseInstant(desiredActualStart).getTime()) {
     return failure('actualFinishBeforeStart', actualFinishEdit ?? actualStartEdit ?? first);
@@ -986,8 +990,8 @@ function applyProgressEdits(
       : (actualDurationEdit.value as number) / (durationHoursPerDay(task, environment.effectiveHoursPerDay) * 60);
   }
   if (remainingEdit) writeRemaining(task, remainingEdit.value as number | undefined, environment);
-  if (actualStartEdit) task.time.actualStart = desiredActualStart;
-  if (actualFinishEdit) task.time.actualFinish = desiredActualFinish;
+  task.time.actualStart = desiredActualStart;
+  task.time.actualFinish = desiredActualFinish;
   if (desiredCompletion !== undefined) {
     task.time.completion = desiredCompletion;
     if (desiredCompletion < 1 && !actualFinishEdit) task.time.actualFinish = undefined;

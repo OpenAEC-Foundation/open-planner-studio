@@ -219,6 +219,12 @@ for (const profile of PROFILES) {
   f.S().runCPM();
   eq(`${profile}: en via MCP op 5-6-2026 ook`, enter(f, 'MCP', f.oplevering, 'actualFinish', '2026-06-05'), '2026-06-05T09:30');
 }
+for (const route of ROUTES) {
+  const f = fixture('ops', undefined, { midden: false, los: false, taak: false });
+  f.S().setActualFinish(f.oplevering, '2026-06-03T09:30');
+  f.S().runCPM();
+  eq(`${route}: een afgemelde mijlpaal kan een dag eerder`, enter(f, route, f.oplevering, 'actualFinish', '2026-06-02'), '2026-06-02T09:30');
+}
 
 for (const profile of PROFILES) {
   const f = fixture(profile);

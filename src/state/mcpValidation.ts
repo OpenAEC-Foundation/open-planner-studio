@@ -4,7 +4,7 @@ import type { AppState } from './appStore';
 import type { Task, TaskTime } from '@/types/task';
 import {
   applyProgressInvariants, datesForProgress, fillMissingActualStart, isActualFinishBeforeStart, isTaskActualPastStatusDate,
-  normalizeActualDate, rememberProgressBeforeRecalculation,
+  keepMilestoneOnOneMoment, normalizeActualDate, rememberProgressBeforeRecalculation,
   type PlannedProgressDates,
 } from '@/engine/taskMutationRules';
 import { captureProgressWork, durationCompletionDates, settleProgressWork } from '@/engine/work/workRuleApply';
@@ -131,6 +131,13 @@ export const progress = {
     const suppliedActualFinish = time.actualFinish;
 
     if (update.completion !== undefined && time.completion < 1) time.actualFinish = undefined;
+    if ('actualFinish' in update && !update.actualFinish && update.completion === undefined && time.completion >= 1) {
+      time.completion = 0;
+    }
+    keepMilestoneOnOneMoment(task, time, {
+      actualStart: 'actualStart' in update,
+      actualFinish: 'actualFinish' in update && time.actualFinish === suppliedActualFinish,
+    });
 
     if (statusDate) {
       if (update.actualStart && isTaskActualPastStatusDate(task, 'actualStart', suppliedActualStart!, statusDate, calendar)) {
@@ -139,10 +146,6 @@ export const progress = {
       if (update.actualFinish && isTaskActualPastStatusDate(task, 'actualFinish', suppliedActualFinish!, statusDate, calendar)) {
         return { applied: false, reason: `actualFinish ${update.actualFinish} lies after the status date ${statusDate}` };
       }
-    }
-
-    if ('actualFinish' in update && !update.actualFinish && update.completion === undefined && time.completion >= 1) {
-      time.completion = 0;
     }
 
     if (isActualFinishBeforeStart(time)) {

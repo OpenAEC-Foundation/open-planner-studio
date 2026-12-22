@@ -141,7 +141,7 @@ export function TaskCellEditor({
   const descriptor = adapter.descriptorsById.get(cell.columnId);
   const isListEditor = opensListEditor(descriptor);
   const listTypeahead = isListEditor && initialText ? initialText : undefined;
-  const touchedRef = useRef(initialText !== undefined || cell.rowKey === GHOST_ROW_KEY);
+  const touchedRef = useRef((initialText !== undefined && !isListEditor) || cell.rowKey === GHOST_ROW_KEY);
   const touching = <T,>(set: Dispatch<SetStateAction<T>>): Dispatch<SetStateAction<T>> => value => {
     touchedRef.current = true;
     set(value);
