@@ -27,7 +27,7 @@ assert.deepEqual({
   days: proposal.delays[second],
   minutes: proposal.delayMinutes?.[second],
   target: proposal.shifts[second]?.newStart.slice(0, 10),
-  conflicts: proposal.unresolved,
+  conflicts: { ...proposal.unresolved },
   starts: starts(),
   overloaded: state().resourceLoadResult?.overallocatedDays[resource],
 }, {
@@ -40,7 +40,7 @@ assert.deepEqual({
 });
 const repeat = state().levelResources({ constrainToFloat: false });
 assert.deepEqual(repeat.delayMinutes, proposal.delayMinutes);
-assert.deepEqual(repeat.shifts, {});
+assert.deepEqual(Object.keys(repeat.shifts), []);
 
 state().newProject();
 state().setProject({ startDate: '2026-06-01' });
@@ -66,7 +66,7 @@ const assertExistingPlacement = () => {
   const task = reopened().tasks.find(task => task.name === 'B');
   assert.equal(task?.levelingDelayMinutes, 480);
   assert.equal(task?.time.earlyStart.slice(0, 10), '2026-06-02');
-  assert.deepEqual(reopened().resourceLoadResult?.overallocatedDays, {});
+  assert.deepEqual(Object.keys(reopened().resourceLoadResult!.overallocatedDays), []);
 };
 assertExistingPlacement();
 reopened().runCPM();
@@ -118,7 +118,7 @@ const assertRelatedPlacement = (current: ReturnType<typeof related>) => {
     predecessorFinish: pred?.earlyFinish,
     predecessorLateFinish: pred?.lateFinish,
     predecessorFloatMinutes: pred?.totalFloatMinutes,
-    overloaded: current.resourceLoadResult?.overallocatedDays,
+    overloaded: { ...current.resourceLoadResult!.overallocatedDays },
   }, {
     successorStart: '2026-06-03T13:00',
     predecessorFinish: '2026-06-02T14:00',
@@ -179,7 +179,7 @@ for (const withBreak of [true, false]) {
   const sfProposal = schedule().levelResources({ constrainToFloat: false });
   assert.equal(sfProposal.delayMinutes?.[finishTask], withBreak ? 480 : 720);
   schedule().applyLeveling(sfProposal);
-  assert.deepEqual(schedule().resourceLoadResult?.overallocatedDays, {});
+  assert.deepEqual(Object.keys(schedule().resourceLoadResult!.overallocatedDays), []);
   if (withBreak) schedule().setStatusDate(originalStart);
   schedule().updateTask(finishTask, { constraint: { type: 'FNLT', date: limit } });
   schedule().runCPM();
@@ -193,7 +193,7 @@ for (const withBreak of [true, false]) {
   startFinishResults.push(snapshot());
   sfReopened().runCPM();
   startFinishResults.push(snapshot());
-  assert.deepEqual(sfReopened().resourceLoadResult?.overallocatedDays, {});
+  assert.deepEqual(Object.keys(sfReopened().resourceLoadResult!.overallocatedDays), []);
 
   const movePredecessor = (scheduleStart: string) => {
     sfReopened().updateTask(pred().id, { time: { ...pred().time, scheduleStart } });

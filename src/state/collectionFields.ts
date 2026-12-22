@@ -5,6 +5,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { LibraryOrigin } from '@/types/libraryOrigin';
 import type { Resource } from '@/types/resource';
 import type { Task } from '@/types/task';
+import { hasOwn } from '@/utils/guards';
 
 export function appendTasks(s: { tasks: Task[] }, tasks: readonly Task[]): void {
   for (const task of tasks) s.tasks.push(task);
@@ -52,14 +53,14 @@ export function assignTaskTimephasedContoursAt(s: { tasks: Task[] }, index: numb
 
 export function pruneTaskActivityCode(s: { tasks: Task[] }, typeId: string, valueId?: string): void {
   for (const task of s.tasks) {
-    if (!task.activityCodes || !(typeId in task.activityCodes)) continue;
+    if (!task.activityCodes || !hasOwn(task.activityCodes, typeId)) continue;
     if (valueId === undefined || task.activityCodes[typeId] === valueId) delete task.activityCodes[typeId];
   }
 }
 
 export function pruneTaskCustomField(s: { tasks: Task[] }, defId: string): void {
   for (const task of s.tasks) {
-    if (task.customFields && defId in task.customFields) delete task.customFields[defId];
+    if (task.customFields && hasOwn(task.customFields, defId)) delete task.customFields[defId];
   }
 }
 

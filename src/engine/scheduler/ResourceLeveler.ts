@@ -20,7 +20,7 @@ import { workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 import {  parseDate, parseInstant, formatDate, formatInstant, addCalendarDays, diffCalendarDays , MS_PER_MIN } from '@/utils/dateUtils';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
-import { maxOf } from '@/utils/collections';
+import { maxOf, recordById } from '@/utils/collections';
 
 import type { LevelingReason, LevelingShift, LevelingIntrinsicOverrun, LevelingResult } from './levelingTypes';
 export type { LevelingReason, LevelingResult } from './levelingTypes';
@@ -163,8 +163,8 @@ export function levelResources(
   if (baseline.error) {
     const end = cpmResult.projectEnd;
     return {
-      delays: {}, delayMinutes: {}, unresolved: {}, unresolvedReasons: {}, shifts: {},
-      projectEndBefore: end, projectEndAfter: end, gaps: {},
+      delays: recordById(), delayMinutes: recordById(), unresolved: recordById(), unresolvedReasons: recordById(), shifts: recordById(),
+      projectEndBefore: end, projectEndAfter: end, gaps: recordById(),
     };
   }
   const baseEs = (id: string): string =>
@@ -298,7 +298,7 @@ export function levelResources(
     }
   }
 
-  const booked: Record<string, Record<string, number>> = {};
+  const booked: Record<string, Record<string, number>> = recordById();
   const book = (resId: string, iso: string, amount: number) => {
     if (!booked[resId]) booked[resId] = {};
     booked[resId][iso] = (booked[resId][iso] ?? 0) + amount;
@@ -355,12 +355,12 @@ export function levelResources(
     pinnedStartDate.set(id, start);
   }
 
-  const delays: Record<string, number> = {};
-  const delayMinutes: Record<string, number> = {};
-  const unresolved: Record<string, string[]> = {};
-  const unresolvedReasons: Record<string, LevelingReason> = {};
-  const intrinsicOverruns: Record<string, LevelingIntrinsicOverrun> = {};
-  const gapsOut: Record<string, TaskSplitGap[]> = {};
+  const delays: Record<string, number> = recordById();
+  const delayMinutes: Record<string, number> = recordById();
+  const unresolved: Record<string, string[]> = recordById();
+  const unresolvedReasons: Record<string, LevelingReason> = recordById();
+  const intrinsicOverruns: Record<string, LevelingIntrinsicOverrun> = recordById();
+  const gapsOut: Record<string, TaskSplitGap[]> = recordById();
 
   const allPredsPlaced = (id: string) => predsOf.get(id)!.every(p => placed.has(p));
 
@@ -593,7 +593,7 @@ export function levelResources(
     }
   }
 
-  const shifts: Record<string, LevelingShift> = {};
+  const shifts: Record<string, LevelingShift> = recordById();
   for (const t of tasks) {
     const cur = t.time.earlyStart;
     const tr = trial.tasks.get(t.id)?.earlyStart;

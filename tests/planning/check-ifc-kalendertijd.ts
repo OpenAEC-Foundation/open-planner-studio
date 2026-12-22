@@ -8,7 +8,7 @@ import { decodeStepText } from '@/services/ifc/stepText';
 import { parseIfcClock } from '@/services/ifc/ifcClock';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { stepFileGrammar } from '@/services/ifc/stepFileGrammar';
-import { effectiveWorkTimeBands, calendarForEngine, simpleBreakPatch, scalarTimesValid } from '@/utils/effectiveWorkTime';
+import { effectiveWorkTimeBands, makeBands, calendarForEngine, simpleBreakPatch, scalarTimesValid } from '@/utils/effectiveWorkTime';
 import { parseInstant } from '@/utils/dateUtils';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
@@ -189,6 +189,30 @@ function memoryFile(initial: string) {
   } catch (error) {
     eq('Een ongeldige oude offset wordt bij toevoegen van een datumregel geweigerd',
       error instanceof IfcCalendarTimePrecisionError, true);
+  }
+}
+
+for (const [start, end, hours] of [
+  ['07:30 AM', '04:00 PM', [450, 960]], ['12:00 a.m.', '12:30 p.m.', [0, 750]],
+  ['07:30+01', '16:00+01', null], ['07:30 UTC', '16:00 UTC', null],
+] as const) {
+  const { calendar, ...input } = readIFC(source.replace(period, `IFCTIMEPERIOD('${start}','${end}')`));
+  const mondayOf = (cal: WorkCalendar) => {
+    const day = effectiveWorkTimeBands(cal)?.byWeekday[1];
+    return day ? [day[0].start, day.at(-1)!.end] : [cal.workStartHour * 60, cal.workEndHour * 60];
+  };
+  if (hours) eq(`${start}-${end}: gelezen uren`, mondayOf(calendar), hours);
+  const bands = makeBands(calendar.workDays, [{ start: calendar.workStartHour * 60, end: calendar.workEndHour * 60 }]);
+  bands.byWeekday[1] = [{ start: calendar.workStartHour * 60 + 60, end: calendar.workEndHour * 60 }];
+  const changes: Partial<WorkCalendar>[] = [{ workTime: bands }, { boundedWorkingTimes: [{
+    name: 'Extra', startDate: '2026-02-01', endDate: '2026-03-01', recurrence: 'WEEKLY', weekdays: [6], bands: [{ start: 480, end: 720 }],
+  }] }];
+  for (const change of changes) {
+    const changed = { ...calendar, ...change };
+    let saved: unknown;
+    try { saved = mondayOf(readIFC(writeIFC({ ...input, calendar: changed })).calendar); }
+    catch (error) { saved = error instanceof IfcCalendarTimePrecisionError ? 'geweigerd' : String(error); }
+    eq(`${start}-${end}: opslaan na ${Object.keys(change)[0]}`, saved, hours ? mondayOf(changed) : 'geweigerd');
   }
 }
 

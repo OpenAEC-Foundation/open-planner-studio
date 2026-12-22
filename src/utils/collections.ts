@@ -17,8 +17,14 @@ export function invertRecord<K extends PropertyKey, V extends PropertyKey>(recor
   return inverse;
 }
 
-export function ownValue<V>(record: Readonly<Record<string, V>>, key: string): V | undefined {
-  return hasOwn(record, key) ? record[key] : undefined;
+export function ownValue<V>(record: Readonly<Record<string, V>> | undefined, key: string): V | undefined {
+  return record && hasOwn(record, key) ? record[key] : undefined;
+}
+
+export function recordById<T>(entries: Iterable<readonly [string, T]> = []): Record<string, T> {
+  const record: Record<string, T> = Object.create(null);
+  for (const [id, value] of entries) record[id] = value;
+  return record;
 }
 
 export function minOf(values: Iterable<number>): number {

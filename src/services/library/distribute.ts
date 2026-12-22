@@ -15,6 +15,7 @@ import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/ex
 import { computeLibraryOccupancy, solveClone, type OccupancyDocInput, type OccupancySolveInput } from './occupancy';
 import { parseDate, formatDate, addCalendarDays } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import { recordById } from '@/utils/collections';
 
 export interface DistributionDocInput extends OccupancyDocInput {
   rank: number;
@@ -201,7 +202,7 @@ export function computeDistribution(
     afterLoadByDay[booking.docId] = { ...booking.dailyLoad };
   }
 
-  const placedByItem: Record<string, Record<string, number>> = {};
+  const placedByItem: Record<string, Record<string, number>> = recordById();
   const bookPlaced = (itemId: string, iso: string, units: number, docId: string) => {
     const bucket = placedByItem[itemId] ?? (placedByItem[itemId] = {});
     bucket[iso] = (bucket[iso] ?? 0) + units;

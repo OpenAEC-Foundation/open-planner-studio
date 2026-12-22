@@ -3,6 +3,7 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
 import { IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingReferenceError } from './ifcErrors';
 import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
+import { periodMinutes } from './workTimeRead';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { Resource } from '@/types/resource';
@@ -53,7 +54,7 @@ import {
 import { IFC_RESOURCE_SLOTS } from './ifcResourceSlots';
 import { IFC_LAG_TIME_SLOTS, IFC_SEQUENCE_SLOTS } from './ifcSequenceSlots';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
-import { groupBy } from '@/utils/collections';
+import { groupBy, ownValue } from '@/utils/collections';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import {
   DAY_MEASURE_LAGS_PROP, ELAPSED_MINUTES_PER_DAY, EXACT_MINUTE_LAGS_PROP, dayMeasureRecord, dayTaskWritesMinutes, exactFloatRecord,
@@ -436,7 +437,7 @@ export function writeIfcTaskTimeRows(input: WriteIFCInput, tasks: Task[], litera
   const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
   const calendar = effectiveCalendarByTask(view.tasks, input.calendar, input.resourceCalendars ?? []);
   return view.tasks.map(task => ifcTaskTimeRow(projectIfcTaskTime(task, input.project.statusDate,
-    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, input.withheldTaskTimeFields?.[task.id]).slots));
+    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, ownValue(input.withheldTaskTimeFields, task.id)).slots));
 }
 
 export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: WorkCalendar, owner: number, firstId: number,
@@ -663,7 +664,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     taskRecords.set(task.id, writeTask(
       ctx, task, ownerHistId, project.statusDate, effHoursPerDay(effCal),
       customTaskTypes.find(type => type.id === task.customTaskTypeId)?.name,
-      withheldTaskTimeFields?.[task.id],
+      ownValue(withheldTaskTimeFields, task.id),
     ));
   }
 
@@ -1807,7 +1808,7 @@ function calendarPeriodClocks(cal: WorkCalendar, band: { start: number; end: num
           if (Math.abs((period.end - period.start) - (band.end - band.start)) <= SOURCE_PERIOD_TOLERANCE_MINUTES) return text;
         }
       }
-      if (/(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) throw new IfcCalendarTimePrecisionError(band[side]);
+      if (parseIfcClock(text)?.zoned ?? true) throw new IfcCalendarTimePrecisionError(band[side]);
     }
     return calendarClock(band[side], side === 'end');
   };
@@ -1834,8 +1835,8 @@ function writeCalendar(
     const protectedSource = cal.ifcTimePeriods?.find(p => !p.binding.startsWith('bounded:') && [p.startText, p.endText].some((text, side) => {
       if (!text) return false;
       const clock = parseIfcClock(text);
-      if (!clock || /(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return true;
-      if (clock.legacyBand || /[.e]/i.test(text.split(':')[0])) return false;
+      if (!clock || clock.zoned) return true;
+      if (clock.twelveHour || clock.legacyBand || /[.e]/i.test(text.split(':')[0])) return false;
       return clock.preserve && calendarClock(clock.minutes, side === 1) !== text;
     }));
     if (protectedSource) throw new IfcCalendarTimePrecisionError(protectedSource.start);
@@ -1892,8 +1893,8 @@ function writeCalendar(
       const timePeriodId = writePeriod([startTime, endTime], '_timeperiod');
       timePeriodRefs = `#${timePeriodId}`;
       firstPeriod = [startTime, endTime];
-      const s = clockToMinutes(startTime);
-      const e = clockToMinutes(endTime);
+      const s = periodMinutes(startTime);
+      const e = periodMinutes(endTime);
       scalarPeriodReadsAsHour = parseIfcClock(startTime)?.legacyBand === true
         || parseIfcClock(endTime)?.legacyBand === true
         || (s != null && e != null && canonicalizeBands({ 1: [{ start: s, end: e }] }).deviates);

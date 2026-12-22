@@ -8,6 +8,7 @@ import { MINUTE_MODEL_TIME_MODEL, migrateToMinuteModel, TIME_FIELDS } from '@/st
 import { inferWbsAutoNumberOnOpen } from '@/utils/wbs';
 import { sameValue } from '@/utils/sameValue';
 import { firstById } from '@/utils/firstById';
+import { ownValue, recordById } from '@/utils/collections';
 import { ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
 import { RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '../ifcTaskSlots';
 import { planningIdentities } from './planningIdentity';
@@ -212,13 +213,13 @@ export function sourceFormWhereUnchanged(domain: WriteIFCInput, opened: WriteIFC
 }
 
 function emptySourceSlots(domain: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult): Record<string, WithheldTaskTimeField[]> {
-  const out: Record<string, WithheldTaskTimeField[]> = {};
+  const out: Record<string, WithheldTaskTimeField[]> = recordById();
   if (!domain.recordedSourceFormat) return out;
   const openedTasks = byId(opened.tasks);
   for (const d of domain.tasks) {
     const o = openedTasks.get(d.id), present = pristine.recordedFields?.[d.id];
     if (!o || !present) continue;
-    const withheld = domain.withheldTaskTimeFields?.[d.id] ?? [];
+    const withheld = ownValue(domain.withheldTaskTimeFields, d.id) ?? [];
     const keys = RECORDED_SLOT_KEYS.filter(k => !present.includes(k) && !withheld.includes(k) && sameValue(d.time[k], o.time[k]));
     if (keys.length > 0) out[d.id] = keys;
   }
@@ -228,8 +229,8 @@ function emptySourceSlots(domain: WriteIFCInput, opened: WriteIFCInput, pristine
 function withEmptySlots(input: WriteIFCInput, empty: Readonly<Record<string, readonly WithheldTaskTimeField[]>>): WriteIFCInput {
   const ids = Object.keys(empty);
   if (ids.length === 0) return input;
-  const withheld: Record<string, readonly WithheldTaskTimeField[]> = { ...input.withheldTaskTimeFields };
-  for (const id of ids) withheld[id] = [...(withheld[id] ?? []), ...empty[id]];
+  const withheld = recordById(Object.entries(input.withheldTaskTimeFields ?? {}));
+  for (const id of ids) withheld[id] = [...(ownValue(withheld, id) ?? []), ...empty[id]];
   return { ...input, withheldTaskTimeFields: withheld };
 }
 
