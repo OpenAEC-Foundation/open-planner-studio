@@ -97,7 +97,7 @@ function manualFinishFollowsEdits(task: Task): boolean {
   return task.manuallyScheduled === true && !task.isSummary && task.childIds.length === 0 && !task.isHammock;
 }
 
-function manualInputFinish(
+export function manualInputFinish(
   task: Task, before: HourInputFinishBasis, calendar: WorkCalendar, workdayDurationMeasure: boolean,
 ): string | undefined {
   const start = parseInstant(task.time.scheduleStart);

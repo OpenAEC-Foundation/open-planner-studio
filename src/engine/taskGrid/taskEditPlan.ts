@@ -5,7 +5,7 @@ import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
   durationCompletionDates, effectiveWorkRule, routeFixedWorkDurationToHours, settleEditedDuration, workRuleApplies,
 } from '@/engine/work/workRuleApply';
-import { isHardPin, validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
+import { validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
 import { milestoneRefusal, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { decodeDynamicTaskColumnId } from '@/engine/taskGrid/fieldIds';
 import {
@@ -59,14 +59,15 @@ import {
 import { sameValue } from '@/utils/sameValue';
 import { durationHoursPerDay } from '@/utils/taskDuration';
 import {
-  editableStart, finishIsActual, shownFinish, shownStart, startAnchorAfterEdit, startIsActual, timeWithEnteredStart,
+  editableStart, finishIsActual, shownFinish, startAnchorAfterEdit, startAwaitsCalculation, startIsActual,
+  timeWithEnteredStart,
 } from '@/utils/taskDates';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isFiniteNumber } from '@/utils/guards';
-import { applyManualScheduling, isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
+import { applyManualScheduling, fixesEnteredStart, isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import {
   constraintBlockingStart,
   startConstraintAfterEdit,
@@ -106,7 +107,7 @@ export interface TaskEditPlanEnvironment {
   defaultWorkRule?: WorkRule;
   startDrivenByPredecessor?: boolean;
   placementOf?: (taskId: string) => TaskPlacement | null | undefined;
-  finishAnchor?: string;
+  startForTypedFinish?: string;
   manualRow?: ResolvedManualRow;
   progressFromRow?: boolean;
 }
@@ -387,8 +388,9 @@ export function resolveManualRow(before: Task, edits: readonly CellEditIntent[])
   const finishes = edits.filter(edit => isManualFinishEdit(edit) && typeof edit.value === 'string');
   if (finishes.length === 0) return { edits: [...edits] };
   const changing = finishes.filter(edit => edit.value !== shownFinishOfColumn(before, edit));
+  const finishMoves = fixesEnteredStart(before, manual) || edits.some(edit => movesManualFinish(String(edit.columnId)));
   const measured = changing.length > 0 ? changing[changing.length - 1]
-    : edits.some(edit => movesManualFinish(String(edit.columnId))) ? finishes[finishes.length - 1] : undefined;
+    : finishMoves ? finishes[finishes.length - 1] : undefined;
   const rest = edits.filter(edit => !finishes.includes(edit)
     && !(measured && (String(edit.columnId) === 'task.time.scheduleDuration' || edit.route === 'task-progress')));
   return measured
@@ -544,10 +546,10 @@ function applyScheduleEdit(
   } else if (id === 'task.time.finish' && !isManuallyScheduled(task)) {
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
-    const typedStart = environment.finishAnchor;
-    if (typedStart === undefined && edit.value === shownFinish(task)) return { ok: true, value: false };
+    const calculatedStart = environment.startForTypedFinish;
+    if (calculatedStart === undefined && edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
-    const start = typedStart ?? editableStart(task);
+    const start = calculatedStart ?? editableStart(task);
     if (dayOf(edit.value) < dayOf(start)) return failure('finishBeforeStart', edit);
     if (isPinnedComplete(task.time)) return failure('finishIsActual', edit);
     if (isZeroDurationMilestone(task) || task.time.durationType === 'ELAPSEDTIME'
@@ -580,7 +582,9 @@ function applyScheduleEdit(
     if (manual === null) return failure('boolean', edit);
     const refusal = manualSchedulingRefusal(task, manual);
     if (refusal) return failure(MANUAL_SCHEDULING_REFUSAL_CODES[refusal], edit);
-    applyManualScheduling(task, manual);
+    applyManualScheduling(task, manual, environment.effectiveCalendar && {
+      calendar: environment.effectiveCalendar, workdayDurationMeasure: environment.workdayDurationMeasure,
+    });
     return { ok: true, value: false };
   } else if (id === 'task.calendarId') {
     if (!optionalString(edit.value)) return failure('calendar', edit);
@@ -734,7 +738,7 @@ function applyProgressEdit(
       if (remaining) writeRemaining(task, edit.value, environment);
       else task.time.actualDuration = edit.value / (hoursPerDay * 60);
       const completion = completionFromDuration(task, edit.value, remaining, environment);
-      if (completion >= 1) planned = datesForProgress(task, completion, environment.plannedDates);
+      if (completion >= 1 || startAwaitsCalculation(task)) planned = datesForProgress(task, completion, environment.plannedDates);
       applyCompletionEdit(task, completion, environment.statusDate, calendar, planned);
     }
   } else {
@@ -978,7 +982,7 @@ function applyProgressEdits(
   }
   const afterDuration = task.time.completion >= 1 && !task.time.actualFinish
     ? durationCompletionDates(task, beforeDuration, calendar, environment.workdayDurationMeasure) : undefined;
-  const planned = afterDuration ?? (completionEdit || desiredCompletion === 1
+  const planned = afterDuration ?? (completionEdit || desiredCompletion === 1 || startAwaitsCalculation(task)
     ? datesForProgress(task, task.time.completion, environment.plannedDates)
     : undefined);
   if ((desiredCompletion ?? 0) > 0 || desiredStatus === 'STARTED') {
@@ -1128,51 +1132,6 @@ function constraintEditsInOrder(edits: readonly CellEditIntent[]): CellEditInten
     .map(item => item.edit);
 }
 
-function startsTyped(task: Task, edits: readonly CellEditIntent[]): boolean {
-  return edits.some(edit => {
-    const id = String(edit.columnId);
-    if (typeof edit.value !== 'string') return false;
-    if (id === 'task.time.start') return startAnchorAfterEdit(task, edit.value) !== undefined;
-    return id === 'task.time.scheduleStart' && edit.value !== task.time.scheduleStart;
-  });
-}
-
-function softStartFloor(task: Task, start: string): string {
-  return [task.constraint, task.constraint2].reduce((floor, constraint) =>
-    constraint?.date && !constraint.hard && (constraint.type === 'SNET' || constraint.type === 'MSO')
-      && dayOf(constraint.date) > dayOf(floor) ? constraint.date : floor, start);
-}
-
-function startTheSchedulerUses(draft: Task, startTyped: boolean): string | undefined {
-  if (isManuallyScheduled(draft)) return draft.time.scheduleStart;
-  if (startIsActual(draft)) return shownStart(draft);
-  if (isHardPin(draft.constraint)) return draft.constraint.type === 'MSO' ? draft.constraint.date : undefined;
-  return startTyped ? softStartFloor(draft, draft.time.scheduleStart) : undefined;
-}
-
-function finishAnchorOfRow(
-  task: Task,
-  edits: readonly CellEditIntent[],
-  environment: TaskEditPlanEnvironment,
-  beforeDuration: TaskTime | undefined,
-): string | undefined {
-  const others = edits.filter(edit => String(edit.columnId) !== 'task.time.finish');
-  if (others.length === edits.length || others.length === 0) return undefined;
-  const draft = planTaskCellEdits(task, others, environment, beforeDuration);
-  if (!draft.ok) return undefined;
-  const startMoved = startsTyped(task, others) && draft.value.task.time.scheduleStart !== task.time.scheduleStart;
-  const start = startTheSchedulerUses(draft.value.task, startMoved);
-  return start === undefined || start === editableStart(task) ? undefined : start;
-}
-
-export function rowFinishAnchor(
-  task: Task,
-  edits: readonly CellEditIntent[],
-  environment: TaskEditPlanEnvironment,
-): string | undefined {
-  return finishAnchorOfRow(task, edits, environment, undefined);
-}
-
 export function planTaskCellEdits(
   task: Task,
   rowEdits: readonly CellEditIntent[],
@@ -1210,8 +1169,7 @@ export function planTaskCellEdits(
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
-  const finishAnchor = environment.finishAnchor ?? finishAnchorOfRow(task, edits, environment, beforeDuration);
-  const loopEnvironment = { ...editEnvironment, manualRow, ...(finishAnchor === undefined ? {} : { finishAnchor }) };
+  const loopEnvironment = { ...editEnvironment, manualRow };
   let manualFinish: string | undefined;
   for (const edit of edits) {
     if (edit.route === 'task-constraint' || edit.route === 'task-progress') continue;

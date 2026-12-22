@@ -34,7 +34,7 @@ export function finishIsActual(task: Task): boolean {
   return task.childIds.length === 0 && isPinnedComplete(task.time);
 }
 
-function startAwaitsCalculation(task: Task): boolean {
+export function startAwaitsCalculation(task: Task): boolean {
   return !startIsActual(task) && task.childIds.length === 0
     && task.time.calculatedFromStart !== task.time.scheduleStart;
 }
