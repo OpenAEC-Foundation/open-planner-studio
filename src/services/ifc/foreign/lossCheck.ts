@@ -290,6 +290,16 @@ const NAME_SLOT: Readonly<Record<string, number>> = {
   IFCPROPERTYSINGLEVALUE: 0, IFCPROPERTYENUMERATEDVALUE: 0, IFCSIMPLEPROPERTYTEMPLATE: 2, IFCPROPERTYSETTEMPLATE: 2,
   IFCWORKTIME: 0, IFCSIUNIT: 1, IFCCONVERSIONBASEDUNIT: 1, IFCDERIVEDUNIT: 1,
 };
+const weekdaysOf = (worktime: readonly string[] | undefined, pattern: readonly string[] | undefined): string | undefined =>
+  worktime?.[4] === '$' && worktime[5] === '$' && pattern?.[0] === '.WEEKLY.' && pattern[2]?.startsWith('(')
+    ? splitStepArgs(pattern[2].slice(1, -1)).map(day => day.trim()).sort().join() : undefined;
+const sharedDays = (a: string, b: string): number => {
+  const days = new Set(a.split(',')), others = new Set(b.split(','));
+  const both = [...days].filter(day => others.has(day)).length;
+  return both / (days.size + others.size - both);
+};
+const isWeekRow = (index: StepIndex, worktime: number): boolean =>
+  index.type(worktime) === 'IFCWORKTIME' && weekdaysOf(index.argTokens(worktime), index.argTokens(index.refAt(worktime, 3))) !== undefined;
 const NAME_ONLY: ReadonlySet<string> = new Set(['IFCPROPERTYSINGLEVALUE', 'IFCPROPERTYENUMERATEDVALUE', 'IFCSIMPLEPROPERTYTEMPLATE']);
 /** Hulpstukken zonder naam die eerst op hun inhoud paren, dan op positie: een blok werktijd paart zo met hetzelfde blok,
  *  ook als de writer de blokken anders ordent (de vergelijking ziet dan de andere volgorde). */
@@ -436,11 +446,13 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       // (dezelfde tabellen per veld als de uitleg van O1), dan vervalt de bronwaarde en geldt de waarde van de writer, ook
       // als die gelijk bleef. Bij een soort die de lezer deels draagt, gaat dan een deel verloren: weigeren.
       if (explainO1(ctx1, after) !== undefined) {
-        if ((PARTIAL_KINDS.has(r.kind) && !plannerReplacedDate(ctx1, r) && !accountsForEveryEntry(input.contact, r.chunk, r.arg))
+        const replaced = plannerReplacedDate(ctx1, r) || plannerReplacedWeekdays(ctx1, r) || accountsForEveryEntry(input.contact, r.chunk, r.arg);
+        if ((PARTIAL_KINDS.has(r.kind) && !replaced)
           || (r.kind === 'duur' && !ctx1.carried(r.chunk, r.outArg))) say(after, true);
         continue;
       }
-      if (normRefs(input, now, p1) === normRefs(input, line0.args[r.outArg], p0)) {
+      const writerLabel = r.outArg === NAME_SLOT.IFCWORKTIME && isWeekRow(index, r.chunk);
+      if (writerLabel || normRefs(input, now, p1) === normRefs(input, line0.args[r.outArg], p0)) {
         const token = mapToken(input, r.token, p1);
         if (token === undefined) say(after, true); // een verwijzing van de bron heeft in O1 geen tegenhanger meer
         else edits.push({ id: o1!, arg: r.outArg, token, chunk: r.chunk, ...(PARTIAL_KINDS.has(r.kind) ? { partial: true as const } : {}) });
@@ -766,6 +778,26 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         });
         left = left.filter(x => !taken.has(x));
       };
+      const takeWeekRows = (srcDays: (t: number) => string | undefined, outDays: (line: OutLine) => string | undefined) => {
+        const matches = todo.flatMap(t => left.map(o => ({ t, o, days: srcDays(t), written: outDays(out.get(o)!) })))
+          .flatMap(({ t, o, days, written }) => (days === undefined || written === undefined ? [] : [{ t, o, shared: sharedDays(days, written) }]))
+          .filter(match => match.shared > 0)
+          .sort((a, b) => b.shared - a.shared);
+        const placed = new Set<number>();
+        for (const { t, o } of matches) {
+          if (placed.has(t) || taken.has(o)) continue;
+          placed.add(t);
+          taken.add(o);
+          pair(t, o);
+        }
+        todo = todo.filter(t => !placed.has(t));
+        left = left.filter(x => !taken.has(x));
+      };
+      const severalWeekRows = type === 'IFCWORKTIME' && !exceptions && (todo.length > 1 || left.length > 1);
+      if (type === 'IFCWORKTIME' && !exceptions) {
+        takeWeekRows(t => weekdaysOf(index.argTokens(t), index.argTokens(index.refAt(t, 3))),
+          line => weekdaysOf(line.args, out.get(refOf(line.args[3]) ?? -1)?.args));
+      }
       const nameSlot = NAME_SLOT[type];
       if (nameSlot !== undefined) {
         // Een tekst gedecodeerd; een ander token (een UnitType als `.LENGTHUNIT.`) zoals het er staat.
@@ -791,7 +823,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
       // die niet op naam en datum paarde (dat kan een andere feestdag zijn: plek 27). De werkweek van een kalender heeft
       // een vast label van de writer (`Standard work week`); daar is de plek de sleutel.
       const named = nameSlot !== undefined && (type !== 'IFCWORKTIME' || exceptions);
-      const several = todo.length > 1 || left.length > 1 || named;
+      const several = severalWeekRows || todo.length > 1 || left.length > 1 || named;
       for (let j = 0; j < Math.min(todo.length, left.length); j++) {
         if (several) ambiguous[todo[j]] = 1;
         pair(todo[j], left[j]);
@@ -2385,6 +2417,8 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
   }
   if (kind === 'cal') {
     if (way === 'self') return type === 'IFCWORKCALENDAR' && !d.whole ? any(CAL_SLOT_FIELDS[arg]) : undefined;
+    if (way === 'slot:6' && !d.whole && arg === NAME_SLOT.IFCWORKTIME && isWeekRow(index, d.chunk) && ctx.p.pairedOut.has(d.chunk)
+      && !ctx.carried(d.chunk, arg)) return undefined;
     if (way === 'slot:6') return any(WEEK_FIELDS) ?? literalWriterForm(ctx, d, type, arg, scope);
     if (way === 'slot:7') return any(EXCEPTION_FIELDS);
     if (way === `pset:${PSET.Calendar}`) return any(prop !== undefined ? CAL_PROP_FIELDS[prop] : Object.values(CAL_PROP_FIELDS).flat());
@@ -2485,6 +2519,18 @@ function plannerReplacedDate(ctx: O1Context, r: SlotRestore): boolean {
     const bar = scope.indexOf('|');
     return scope.startsWith('task:') && ctx.plannerChanged.has(`${scope.slice(0, bar)}#${field}`);
   });
+}
+
+function plannerReplacedWeekdays(ctx: O1Context, r: SlotRestore): boolean {
+  const { index } = ctx.input;
+  if (index.type(r.chunk) !== 'IFCRECURRENCEPATTERN' || r.outArg !== 2) return false;
+  const row = onlyParent(index, r.chunk);
+  if (row < 0 || !isWeekRow(index, row)) return false;
+  const days = weekdaysOf(index.argTokens(row), index.argTokens(r.chunk))!.split(',');
+  const scopes = [...ctx.scopes.get(r.chunk) ?? []];
+  return days.every(day => /^[1-7]$/.test(day)) && scopes.length > 0 && scopes.every(scope =>
+    scope.startsWith('cal:') && scope.endsWith('|slot:6')
+    && WEEK_FIELDS.some(field => ctx.plannerChanged.has(`${scope.slice(0, scope.lastIndexOf('|'))}#${field}`)));
 }
 
 /** Minuten per dag van de bron-taak van dit slot; gedeelde slots moeten dezelfde maat hebben. */
