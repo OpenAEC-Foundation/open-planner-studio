@@ -42,8 +42,6 @@ function fixture(start = 480, end = 960) {
   return { context, S, id, task, calendar, cell, draft };
 }
 
-// Punt 1: gebruik het geplande einde (#998) en behoud de werkelijke start, ook als die
-// later ligt. Bij 10:00 loopt het resterende halve werk van de start tot 14:00.
 for (const [day, start, finish, ownCalendar] of [
   ['2026-06-03', '2026-06-03T10:00', '2026-06-03T14:00', false],
   ['2026-06-03', '2026-06-03T18:00', '2026-06-03T18:00', false],
