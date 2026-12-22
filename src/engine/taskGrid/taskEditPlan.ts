@@ -67,6 +67,7 @@ import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/du
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isFiniteNumber } from '@/utils/guards';
+import { taskDateLabel } from '@/utils/taskDateLabel';
 import { applyManualScheduling, fixesEnteredStart, isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import {
   constraintBlockingStart,
@@ -420,6 +421,20 @@ function applyManualFinish(
   return { ok: true, value: measured.value || lost };
 }
 
+function finishTooEarly(
+  task: Task, edit: CellEditIntent, start: string, { effectiveCalendar }: TaskEditPlanEnvironment,
+): GridResult<never, readonly CellValidationError[]> {
+  if (start === editableStart(task)) return failure('finishBeforeStart', edit);
+  const startsFrom = effectiveCalendar ? taskDateLabel(task, start, 'start', effectiveCalendar) : start;
+  return {
+    ok: false,
+    errors: [{
+      code: 'finishBeforeCalculatedStart', messageKey: 'taskGrid.validation.finishBeforeCalculatedStart',
+      taskId: edit.taskId, columnId: edit.columnId, value: edit.value, startsFrom,
+    }],
+  };
+}
+
 function durationForFinish(
   task: Task,
   startIso: string,
@@ -550,13 +565,16 @@ function applyScheduleEdit(
     if (calculatedStart === undefined && edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
     const start = calculatedStart ?? editableStart(task);
-    if (dayOf(edit.value) < dayOf(start)) return failure('finishBeforeStart', edit);
+    if (dayOf(edit.value) < dayOf(start)) return finishTooEarly(task, edit, start, environment);
     if (isPinnedComplete(task.time)) return failure('finishIsActual', edit);
     if (isZeroDurationMilestone(task) || task.time.durationType === 'ELAPSEDTIME'
       || (task.splitGaps?.length ?? 0) > 0) return failure('finishFromDuration', edit);
     if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
     const duration = durationForFinish(task, start, edit.value, environment.effectiveCalendar, environment);
-    if (!duration.ok) return failure(duration.code, edit);
+    if (!duration.ok) {
+      return duration.code === 'finishBeforeStart'
+        ? finishTooEarly(task, edit, start, environment) : failure(duration.code, edit);
+    }
     return applyParsedDuration(task, duration.value, edit, environment, timeBefore);
   } else if (id === 'task.time.finish') {
     if (!optionalString(edit.value)) return failure('date', edit);

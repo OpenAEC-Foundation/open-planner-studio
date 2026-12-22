@@ -80,7 +80,7 @@ import type {
 import type { ViewRow } from '@/engine/view/visibleRows';
 import { markDocumentEdited } from '@/state/documentEdited';
 import { placementOf, startsForTypedFinishes, type PlacementOf } from '@/state/currentPlacement';
-import { shownFinish, shownStart, startAwaitsCalculation } from '@/utils/taskDates';
+import { shownFinish, startAwaitsCalculation } from '@/utils/taskDates';
 import { refusalNotice, refusedNamesLine } from './refusalNotice';
 
 export interface PreparedGridMutation {
@@ -948,10 +948,9 @@ function calculatedStartsForFinishes(
     if (task) finishes.set(id, normalizeTaskDateInput(value, 'earlyFinish', taskDateContext(task, clocks)) ?? value);
   }
   const starts = startsForTypedFinishes(placed, finishes);
-  return new Map([...starts].filter(([id, start]) => {
+  return new Map([...starts].filter(([id]) => {
     const task = taskById.get(id)!;
-    return finishes.get(id) !== shownFinish(task)
-      || (state.datesAsRecorded ? startAwaitsCalculation(task) : start !== shownStart(task));
+    return finishes.get(id) !== shownFinish(task) || startAwaitsCalculation(task);
   }));
 }
 
