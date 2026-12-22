@@ -170,7 +170,9 @@ export function keepMilestoneOnOneMoment(
     const completed = !!next.actualFinish || next.completion >= 1;
     if (completed && !edited.actualFinish && next.actualStart) next.actualFinish = next.actualStart;
   } else if (edited.actualFinish) {
-    if (next.actualFinish || reopened) next.actualStart = next.actualFinish;
+    const staysInProgress = next.completion > 0 && next.completion < 1;
+    if (next.actualFinish) next.actualStart = next.actualFinish;
+    else if (reopened) next.actualStart = staysInProgress ? task.time.actualFinish : undefined;
   } else if (reopened) {
     next.actualStart = task.time.actualFinish;
   }

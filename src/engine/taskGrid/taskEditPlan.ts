@@ -975,7 +975,9 @@ function applyProgressEdits(
   const desiredActuals = {
     completion: desiredCompletion ?? task.time.completion, actualStart: desiredActualStart, actualFinish: desiredActualFinish,
   };
-  keepMilestoneOnOneMoment(task, desiredActuals, { actualStart: !!actualStartEdit, actualFinish: !!actualFinishEdit });
+  keepMilestoneOnOneMoment(task, desiredActuals, {
+    actualStart: !!actualStartEdit, actualFinish: !!actualFinishEdit && desiredStatus !== 'STARTED',
+  });
   ({ actualStart: desiredActualStart, actualFinish: desiredActualFinish } = desiredActuals);
   if (desiredActualStart && desiredActualFinish
     && parseInstant(desiredActualFinish).getTime() < parseInstant(desiredActualStart).getTime()) {
