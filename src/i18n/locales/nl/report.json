@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} kolom: {{list}}",
       "summaryList_other": "{{count}} kolommen: {{list}}",
       "wideWarning": "De tabel neemt {{share}} % van de breedte; de tijdlijn wordt smal.",
+      "wideNotRepeated": "De tabel is {{share}} % van de bladbreedte: te breed om op elk blad te herhalen. De tabel staat alleen op de eerste bladen, daarna volgt alleen de tijdlijn.",
+      "wideShrunk": "De tabel is {{share}} % van de bladbreedte. Het rapport wordt kleiner afgedrukt, zodat de tijdlijn ernaast past.",
       "narrowerName": "Naamkolom smaller",
       "truncateInstead": "Namen afkappen",
       "missing_one": "{{count}} kolom bestaat niet in dit project. Het rapport laat hem weg.",

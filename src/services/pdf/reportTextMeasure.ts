@@ -1,6 +1,6 @@
 import type { TextBaseline } from './draw2d';
 import {
-  isArabicScriptCp, isBidiControlCp, isNeutralCp, shapeAndPlace, stripBidiControls, type ShapeFontkitFont, type ShapingFonts,
+  isArabicScriptCp, isInvisibleCp, isNeutralCp, shapeAndPlace, stripInvisibles, type ShapeFontkitFont, type ShapingFonts,
 } from './bidiShape';
 import { hasRtlText } from './reportFont';
 
@@ -56,30 +56,30 @@ export function fontAdvanceWidth(font: MeasureFont, text: string, size: number):
 
 export interface FallbackRun { fallback: number; str: string }
 
-export function fallbackIndexFor(fonts: Pick<ReportMeasureFonts, 'fallbacks'>, cp: number): number {
-  for (let i = 0; i < fonts.fallbacks.length; i++) {
-    const f = fonts.fallbacks[i];
-    if (f.covers(cp) && f.regular.hasGlyphForCodePoint(cp)) return i;
-  }
-  return -1;
+function weightOf(fonts: { regular: MeasureFont; bold: MeasureFont }, bold: boolean): MeasureFont {
+  return bold ? fonts.bold : fonts.regular;
 }
 
-export function needsFallback(fonts: ReportMeasureFonts, text: string): boolean {
+function fallbackIndexFor(fonts: ReportMeasureFonts, cp: number, bold: boolean): number {
+  return fonts.fallbacks.findIndex(f => f.covers(cp) && weightOf(f, bold).hasGlyphForCodePoint(cp));
+}
+
+export function needsFallback(fonts: ReportMeasureFonts, text: string, bold: boolean): boolean {
   if (fonts.fallbacks.length === 0) return false;
+  const main = weightOf(fonts, bold);
   for (const ch of text) {
-    const cp = ch.codePointAt(0);
-    if (cp === undefined) continue;
-    if (!fonts.regular.hasGlyphForCodePoint(cp) && fallbackIndexFor(fonts, cp) >= 0) return true;
+    const cp = ch.codePointAt(0)!;
+    if (!main.hasGlyphForCodePoint(cp) && fallbackIndexFor(fonts, cp, bold) >= 0) return true;
   }
   return false;
 }
 
-export function splitFallbackRuns(fonts: ReportMeasureFonts, text: string): FallbackRun[] {
+export function splitFallbackRuns(fonts: ReportMeasureFonts, text: string, bold: boolean): FallbackRun[] {
+  const main = weightOf(fonts, bold);
   const runs: FallbackRun[] = [];
   for (const ch of text) {
-    const cp = ch.codePointAt(0);
-    if (cp === undefined) continue;
-    const fallback = fonts.regular.hasGlyphForCodePoint(cp) ? -1 : fallbackIndexFor(fonts, cp);
+    const cp = ch.codePointAt(0)!;
+    const fallback = main.hasGlyphForCodePoint(cp) ? -1 : fallbackIndexFor(fonts, cp, bold);
     const last = runs[runs.length - 1];
     if (last && last.fallback === fallback) last.str += ch;
     else runs.push({ fallback, str: ch });
@@ -88,9 +88,7 @@ export function splitFallbackRuns(fonts: ReportMeasureFonts, text: string): Fall
 }
 
 export function fallbackRunWidth(fonts: ReportMeasureFonts, run: FallbackRun, bold: boolean, size: number): number {
-  if (run.fallback < 0) return fontAdvanceWidth(bold ? fonts.bold : fonts.regular, run.str, size);
-  const f = fonts.fallbacks[run.fallback];
-  return fontAdvanceWidth(bold ? f.bold : f.regular, run.str, size);
+  return fontAdvanceWidth(weightOf(run.fallback < 0 ? fonts : fonts.fallbacks[run.fallback], bold), run.str, size);
 }
 
 export function measureReportText(fonts: ReportMeasureFonts, text: string, bold: boolean, size: number): number {
@@ -99,31 +97,26 @@ export function measureReportText(fonts: ReportMeasureFonts, text: string, bold:
     for (const run of shapeAndPlace(text, fonts.baseDir, size, fonts.shaping, bold)) width += run.width;
     return width;
   }
-  const plain = stripBidiControls(text);
-  if (needsFallback(fonts, plain)) {
+  const plain = stripInvisibles(text);
+  if (needsFallback(fonts, plain, bold)) {
     let width = 0;
-    for (const run of splitFallbackRuns(fonts, plain)) width += fallbackRunWidth(fonts, run, bold, size);
+    for (const run of splitFallbackRuns(fonts, plain, bold)) width += fallbackRunWidth(fonts, run, bold, size);
     return width;
   }
-  return fontAdvanceWidth(bold ? fonts.bold : fonts.regular, plain, size);
+  return fontAdvanceWidth(weightOf(fonts, bold), plain, size);
 }
 
-function coversReportText(fonts: ReportMeasureFonts, text: string): boolean {
+export function uncoveredReportCodepoints(fonts: ReportMeasureFonts, text: string, bold: boolean): number[] {
   const shaping = hasRtlText(text) ? fonts.shaping : undefined;
+  const main = weightOf(fonts, bold);
   const arabicHas = (cp: number) => shaping?.arabicRegular.hasGlyphForCodePoint?.(cp) ?? false;
   const covered = (cp: number): boolean => {
-    const inMain = fonts.regular.hasGlyphForCodePoint(cp);
-    if (!shaping) return inMain || fallbackIndexFor(fonts, cp) >= 0;
+    if (isInvisibleCp(cp)) return true;
+    if (!shaping) return main.hasGlyphForCodePoint(cp) || fallbackIndexFor(fonts, cp, bold) >= 0;
     if (isArabicScriptCp(cp)) return arabicHas(cp);
-    if (isNeutralCp(cp)) return inMain || arabicHas(cp);
-    return inMain;
+    return main.hasGlyphForCodePoint(cp) || (isNeutralCp(cp) && arabicHas(cp));
   };
-  for (const ch of text) {
-    const cp = ch.codePointAt(0);
-    if (cp === undefined || isBidiControlCp(cp)) continue;
-    if (!covered(cp)) return false;
-  }
-  return true;
+  return Array.from(text, ch => ch.codePointAt(0)!).filter(cp => !covered(cp));
 }
 
 export function fontVerticalMetrics(font: MeasureFont): { ascentEm: number; descentEm: number } {
@@ -135,7 +128,7 @@ export function fontVerticalMetrics(font: MeasureFont): { ascentEm: number; desc
 
 function reportBaselineShift(fonts: ReportMeasureFonts, bold: boolean, size: number, baseline: TextBaseline): number {
   if (baseline === 'alphabetic') return 0;
-  const { ascentEm, descentEm } = fontVerticalMetrics(bold ? fonts.bold : fonts.regular);
+  const { ascentEm, descentEm } = fontVerticalMetrics(weightOf(fonts, bold));
   const ascentPx = ascentEm * size;
   const descentPx = descentEm * size;
   return baseline === 'middle' ? (ascentPx + descentPx) / 2 : descentPx;
@@ -156,7 +149,7 @@ export function createReportTextMetrics(fonts: ReportMeasureFonts, uncovered?: P
       const cached = perFont.get(text);
       if (cached !== undefined) return cached;
       const { bold, size } = parseReportFont(font);
-      const width = uncovered && !coversReportText(fonts, text)
+      const width = uncovered && uncoveredReportCodepoints(fonts, text, bold).length > 0
         ? uncovered.measure(text, font)
         : measureReportText(fonts, text, bold, size);
       if (perFont.size > 50_000) perFont.clear();
