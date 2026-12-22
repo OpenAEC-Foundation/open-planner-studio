@@ -128,13 +128,17 @@ export function backwardConstraint(
   const flags = finishFinishAtStartMilestoneLateFinish && seq.type === 'FINISH_FINISH'
     ? { ...boundaryFlags, succIsStartMs: false }
     : boundaryFlags;
-  return backwardHour(deps, succResult, seq, predTask, predEng, succEng, flags,
-    keepsElapsedFsBoundary(deps, seq, predTask, succTask));
+  return backwardHour(deps, succResult, seq, predTask, predEng, succEng, flags);
 }
 
-export function keepsElapsedFsBoundary(deps: RelationDeps, seq: Sequence, predTask: Task, succTask: Task): boolean {
-  return seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME'
-    && isElapsedTask(predTask) && isElapsedTask(succTask) && deps.resolveElapsedMinutes(seq, predTask) > 0;
+export function relationMomentBeforeSnap(
+  deps: RelationDeps, predResult: { es: Date; ef: Date }, predTask: Task, seq: Sequence, lagEng: CalendarEngine,
+): Date {
+  const anchor = seq.type === 'FINISH_START' || seq.type === 'FINISH_FINISH' ? predResult.ef : predResult.es;
+  if (seq.lagUnit === 'ELAPSEDTIME') {
+    return new Date(anchor.getTime() + elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask)));
+  }
+  return deps.isZeroWorkLag(seq, predTask, lagEng) ? anchor : deps.shiftLagPred(lagEng, anchor, seq, predTask, 1);
 }
 
 function isInsideBlock(eng: CalendarEngine, d: Date): boolean {
@@ -319,13 +323,11 @@ function backwardHour(
   pe: CalendarEngine,
   se: CalendarEngine,
   flags: RelationBoundaryFlags,
-  keepElapsedFsBoundary: boolean,
 ): Date {
   const elapsed = seq.lagUnit === 'ELAPSEDTIME';
   const lagEng = deps.lagEngine(pe, se);
   const { predEndsBeginOfDay, predStartsNextDay, succIsFinishMs, succIsStartMs } = flags;
   const elapsedMin = () => elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask));
-  const predElapsed = isElapsedTask(predTask);
 
   switch (seq.type) {
     case 'START_START': {
@@ -360,8 +362,7 @@ function backwardHour(
     case 'FINISH_START':
     default: {
       if (elapsed) {
-        const target = new Date(succResult.ls.getTime() - elapsedMin());
-        return keepElapsedFsBoundary ? target : deps.snapOnOrBefore(pe, target);
+        return deps.snapOnOrBefore(pe, new Date(succResult.ls.getTime() - elapsedMin()));
       }
       const lagged = deps.shiftLagPred(lagEng, succResult.ls, seq, predTask, -1);
       const lagIsZero = deps.isZeroWorkLag(seq, predTask, lagEng);
@@ -369,7 +370,6 @@ function backwardHour(
         ? succResult.ls
         : lagged;
       if (predEndsBeginOfDay) return target;
-      if (predElapsed) return target;
       return pe.prevWorkInstant(target);
     }
   }

@@ -62,7 +62,7 @@ import {
   type ExactMinutesKey, type ExactMinutesRecord,
 } from './dayMeasureIo';
 import type { PerTaskWriteOptions } from './ifcPsets';
-import type { OrganizationAddressKind } from './foreign/organizationAddresses';
+import type { HiddenAddressEntries, OrganizationAddressKind } from './foreign/organizationAddresses';
 
 export const WRITER_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'IFCPERSON', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCAPPLICATION', 'IFCOWNERHISTORY',
@@ -130,6 +130,11 @@ function ifcLabelList(values: readonly (string | undefined)[]): string {
   return present.length > 0 ? `(${present.map(ifcStr).join(',')})` : '$';
 }
 
+function ifcFirstOfList(value: string | undefined, hidden: readonly string[] = []): string {
+  const entries = [...(value ? [ifcStr(value)] : []), ...hidden];
+  return entries.length > 0 ? `(${entries.join(',')})` : '$';
+}
+
 function ifcOptionalStr(value: string | undefined): string {
   return value ? ifcStr(value) : '$';
 }
@@ -144,8 +149,9 @@ function writeOrganizationAddresses(ctx: WriteContext, raw: Project['contact']):
       `IFCPOSTALADDRESS(.OFFICE.,$,$,$,${ifcLabelList(lines)},$,${ifcOptionalStr(contact.town)},$,${ifcOptionalStr(contact.postalCode)},${ifcOptionalStr(contact.country)})`));
   }
   if (contact.phone || contact.email || contact.website || kept?.has('telecom')) {
+    const hidden = kept?.get('telecom');
     ids.push(addLine(ctx, '_org_telecom',
-      `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcLabelList([contact.phone])},$,$,${ifcLabelList([contact.email])},${ifcOptionalStr(contact.website)},$)`));
+      `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcFirstOfList(contact.phone, hidden?.phone)},$,$,${ifcFirstOfList(contact.email, hidden?.email)},${ifcOptionalStr(contact.website)},$)`));
   }
   return ids;
 }
@@ -241,7 +247,7 @@ export interface WriterMergeIds {
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
-  readonly keptAddresses?: ReadonlySet<OrganizationAddressKind>;
+  readonly keptAddresses?: ReadonlyMap<OrganizationAddressKind, HiddenAddressEntries>;
   readonly keptStructureMembers?: KeptStructureMembers;
 }
 

@@ -831,17 +831,22 @@ export function distinctPropertyNames(labels: readonly string[], options: {
   readonly reserved?: Iterable<string>;
   readonly keepsLabel?: (index: number) => boolean;
   readonly needsValueId?: (index: number) => boolean;
+  readonly boundTo?: (index: number) => string | undefined;
 } = {}): string[] {
   const lastAt = new Map<string, number>();
   labels.forEach((label, i) => lastAt.set(label, i));
-  const taken = new Set<string>([...labels, ...(options.reserved ?? [])]);
+  const bound = labels.map((_, i) => options.boundTo?.(i));
+  const boundNames = new Set(bound.filter((name): name is string => name !== undefined));
+  const taken = new Set<string>([...labels, ...(options.reserved ?? []), ...boundNames]);
   const next = new Map<string, number>();
   return labels.map((label, i) => {
+    const boundName = bound[i];
+    if (boundName !== undefined) return boundName;
     const withId = options.needsValueId?.(i);
     const limit = IFC_NAME_LIMIT - (withId ? ACTIVITY_CODE_ID_SUFFIX.length : 0);
     const freeId = (name: string) => !withId || !taken.has(name + ACTIVITY_CODE_ID_SUFFIX);
     if (lastAt.get(label) === i && (label.length <= limit || [...label].length <= limit)
-      && freeId(label) && (options.keepsLabel?.(i) ?? true)) return label;
+      && !boundNames.has(label) && freeId(label) && (options.keepsLabel?.(i) ?? true)) return label;
     let n = next.get(label) ?? 2;
     let written = suffixed(label, n, limit);
     while (taken.has(written) || !freeId(written)) written = suffixed(label, ++n, limit);
@@ -863,6 +868,17 @@ export interface KeptSetMember {
 export interface KeptStructureMembers {
   readonly members: ReadonlyMap<string, readonly KeptSetMember[]>;
   readonly sourceFieldIds: ReadonlySet<string>;
+  readonly sharedNames: ReadonlyMap<string, SharedDefinitionName>;
+}
+
+export interface SharedDefinitionName {
+  readonly title: string;
+  readonly written: string;
+}
+
+function sharedNameOf(structure: KeptStructureMembers | undefined, def: { readonly id: string; readonly name: string }): string | undefined {
+  const shared = structure?.sharedNames.get(def.id);
+  return shared && (def.name === shared.title || def.name === shared.written) ? shared.written : undefined;
 }
 
 export function customFieldWrittenNames(
@@ -871,7 +887,8 @@ export function customFieldWrittenNames(
   structure?: KeptStructureMembers,
 ): string[] | undefined {
   const kept = structure?.members.get(PSET.CustomFields) ?? [];
-  if (kept.length === 0) {
+  const boundTo = (i: number) => sharedNameOf(structure, defs[i]);
+  if (kept.length === 0 && defs.every((_, i) => boundTo(i) === undefined)) {
     const labels = defs.map(def => def.name);
     return new Set(labels).size === labels.length && labels.every(l => l.length <= IFC_NAME_LIMIT) ? undefined : distinctPropertyNames(labels);
   }
@@ -882,11 +899,12 @@ export function customFieldWrittenNames(
   return distinctPropertyNames(defs.map(def => def.name), {
     reserved: kept.map(member => member.name),
     keepsLabel: i => kept.every(member => member.name !== defs[i].name || replaces(member, defs[i].id)),
+    boundTo,
   });
 }
 
 export function activityCodeWrittenNames(
-  types: readonly { readonly name: string; readonly values: readonly { readonly code: string }[] }[],
+  types: readonly { readonly id: string; readonly name: string; readonly values: readonly { readonly code: string }[] }[],
   structure?: KeptStructureMembers,
 ): string[] | undefined {
   if (!types.length) return undefined;
@@ -898,11 +916,13 @@ export function activityCodeWrittenNames(
     }
   }
   const labels = types.map(type => type.name);
-  if (!kept.size && new Set(labels).size === labels.length
+  const boundTo = (i: number) => sharedNameOf(structure, types[i]);
+  if (!kept.size && types.every((_, i) => boundTo(i) === undefined) && new Set(labels).size === labels.length
     && labels.every(l => l.length <= IFC_NAME_LIMIT - ACTIVITY_CODE_ID_SUFFIX.length && !l.endsWith(ACTIVITY_CODE_ID_SUFFIX))) return undefined;
   return distinctPropertyNames(labels, {
     reserved: kept,
     keepsLabel: i => !kept.has(labels[i]),
+    boundTo,
     needsValueId: i => {
       const values = types[i].values;
       return values.length > 1 && new Set(values.map(v => v.code)).size !== values.length;

@@ -14,6 +14,8 @@ import { projectDurationOf } from './projectDuration';
 export interface RecordedTime {
   start: string;
   finish: string;
+  startFromPlan?: true;
+  finishFromPlan?: true;
   lateStart?: string;
   lateFinish?: string;
   totalFloat?: number;
@@ -104,6 +106,14 @@ export interface RecordedDatesState extends RecordedDates {
 
 export type RecordedSourceFormat = NonNullable<RecordedDatesState['sourceFormat']>;
 
+const COMPUTED_KEYS = [
+  'earlyStart', 'earlyFinish', 'lateStart', 'lateFinish', 'totalFloat', 'freeFloat', 'isCritical',
+] as const satisfies readonly (keyof TaskTimeComputed)[];
+
+export function isPartlyFromPlan(rec: RecordedTime): boolean {
+  return rec.startFromPlan === true || rec.finishFromPlan === true;
+}
+
 export function captureRecordedDates(
   tasks: Task[],
   recordedFields: Record<string, readonly (keyof TaskTimeComputed | keyof TaskTimeInput)[]> | undefined,
@@ -132,12 +142,23 @@ export function captureRecordedDates(
 
     let start: string;
     let finish: string;
+    let startFromPlan = false;
+    let finishFromPlan = false;
     if (has.has('earlyStart') && has.has('earlyFinish')) {
       start = t.earlyStart;
       finish = t.earlyFinish;
     } else if (opts.scheduleLayer !== false && has.has('scheduleStart') && has.has('scheduleFinish')) {
       start = t.scheduleStart;
       finish = t.scheduleFinish;
+    } else if (opts.scheduleLayer === false && isLeafTask(task) && COMPUTED_KEYS.some(key => has.has(key))
+      && (has.has('earlyStart') || has.has('scheduleStart')) && (has.has('earlyFinish') || has.has('scheduleFinish'))) {
+      startFromPlan = !has.has('earlyStart');
+      finishFromPlan = !has.has('earlyFinish');
+      start = startFromPlan ? t.scheduleStart : t.earlyStart;
+      finish = finishFromPlan ? t.scheduleFinish : t.earlyFinish;
+      const reversed = finish.slice(0, start.length) < start.slice(0, finish.length);
+      if (reversed && startFromPlan) start = finish;
+      else if (reversed && finishFromPlan) finish = start;
     } else {
       continue;
     }
@@ -145,6 +166,8 @@ export function captureRecordedDates(
     times[task.id] = {
       start,
       finish,
+      ...(startFromPlan ? { startFromPlan: true as const } : {}),
+      ...(finishFromPlan ? { finishFromPlan: true as const } : {}),
       lateStart: has.has('lateStart') ? t.lateStart : undefined,
       lateFinish: has.has('lateFinish') ? t.lateFinish : undefined,
       totalFloat: has.has('totalFloat') ? t.totalFloat : undefined,
@@ -196,7 +219,7 @@ export function shiftedTaskIds(tasks: Task[], times: Record<string, RecordedTime
   const ids: string[] = [];
   for (const task of tasks) {
     const rec = times[task.id];
-    if (rec && recordedDatesDeviate(task, rec)) ids.push(task.id);
+    if (rec && !isPartlyFromPlan(rec) && recordedDatesDeviate(task, rec)) ids.push(task.id);
   }
   return ids;
 }
@@ -230,7 +253,7 @@ export function cpmResultFromRecorded(
     if (rec.isCritical) criticalPath.push(task.id);
     if (task.deadline) {
       const eng = engineForTaskCalendar(engines, resolveCalendar(task.calendarId, calendars, calendar));
-      if (missesDeadline(parseInstant(rec.finish), task.deadline, eng)) missedDeadlineTaskIds.push(task.id);
+      if (missesDeadline(parseInstant(rec.finish), task, eng)) missedDeadlineTaskIds.push(task.id);
     }
   }
 
