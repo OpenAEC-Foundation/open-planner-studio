@@ -429,8 +429,7 @@
     "helpTutorialsInstall": "チュートリアルをインストール",
     "helpDraft": "下書き",
     "helpCopyPrompt": "プロンプトをコピー",
-    "helpPromptCopied": "コピーしました。プロンプトを AI アシスタントに貼り付けてください。",
-    "helpPromptCopyFailed": "コピーできませんでした。下のテキストを選択して、ご自身でコピーしてください。"
+    "helpPromptCopied": "コピーしました。プロンプトを AI アシスタントに貼り付けてください。"
   },
   "export": {
     "progressFileSuffix": "進捗",

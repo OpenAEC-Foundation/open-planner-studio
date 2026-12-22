@@ -429,8 +429,7 @@
     "helpTutorialsInstall": "ຕິດຕັ້ງບົດຮຽນ",
     "helpDraft": "ຮ່າງ",
     "helpCopyPrompt": "ຄັດລອກຄຳສັ່ງ",
-    "helpPromptCopied": "ຄັດລອກແລ້ວ. ວາງ prompt ໃນຕົວຊ່ວຍ AI ຂອງທ່ານ.",
-    "helpPromptCopyFailed": "ການຄັດລອກບໍ່ສຳເລັດ. ກະລຸນາເລືອກຂໍ້ຄວາມດ້ານລຸ່ມ ແລ້ວຄັດລອກດ້ວຍຕົນທ່ານເອງ."
+    "helpPromptCopied": "ຄັດລອກແລ້ວ. ວາງ prompt ໃນຕົວຊ່ວຍ AI ຂອງທ່ານ."
   },
   "export": {
     "progressFileSuffix": "ຄວາມຄືບໜ້າ",

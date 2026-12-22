@@ -55,8 +55,14 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
 
   const tokenControl = page.locator('input[type="password"]').locator('..');
   await expect(tokenControl).toBeVisible();
-  await page.evaluate(() => { (window as CopyLogWindow).__opsA1RejectNextCopy = true; });
+  await page.evaluate(() => {
+    (window as CopyLogWindow).__opsA1RejectNextCopy = true;
+    document.execCommand = () => false;
+  });
   await tokenControl.getByRole('button', { name: /^(Copy|Kopiëren)$/ }).click();
+  const copyFailed = page.locator('.ops-toast.toast-error', { hasText: /Copying did not work|Kopiëren lukte niet/ });
+  await expect(copyFailed).toBeVisible();
+  await copyFailed.locator('[data-ops-toast-close]').click();
   await expect(tokenControl.locator('svg[data-icon="status.success"]')).toHaveCount(0);
   await tokenControl.getByRole('button', { name: /^(Copy|Kopiëren)$/ }).click();
 

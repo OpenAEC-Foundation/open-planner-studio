@@ -431,8 +431,7 @@
     "helpTutorialsInstall": "Installera självstudier",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopiera prompt",
-    "helpPromptCopied": "Kopierat. Klistra in prompten i din AI-assistent.",
-    "helpPromptCopyFailed": "Det gick inte att kopiera. Markera texten nedan och kopiera den själv."
+    "helpPromptCopied": "Kopierat. Klistra in prompten i din AI-assistent."
   },
   "export": {
     "progressFileSuffix": "framdrift",

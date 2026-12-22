@@ -431,8 +431,7 @@
     "helpTutorialsInstall": "Инсталирай уроци",
     "helpDraft": "чернова",
     "helpCopyPrompt": "Копирай промпта",
-    "helpPromptCopied": "Копирано. Поставете подканата във вашия AI асистент.",
-    "helpPromptCopyFailed": "Копирането не успя. Изберете текста по-долу и го копирайте сами."
+    "helpPromptCopied": "Копирано. Поставете подканата във вашия AI асистент."
   },
   "export": {
     "progressFileSuffix": "напредък",

@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useTranslation } from 'react-i18next';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -106,9 +107,7 @@ function IFCDocumentEditor({ documentId, draft, updateDraft }: {
     })();
   }, [draft, documentId, updateDraft, applyProjectEdit, notify, tCommon]);
 
-  const handleCopy = useCallback(() => {
-    void navigator.clipboard.writeText(content);
-  }, [content]);
+  const { copiedKey, copy } = useCopyFeedback(2000);
 
   const lineCount = content.split('\n').length;
 
@@ -138,11 +137,11 @@ function IFCDocumentEditor({ documentId, draft, updateDraft }: {
           {t('ifc.apply')}
         </button>
         <button
-          onClick={handleCopy}
+          onClick={() => { void copy(content); }}
           className="px-3 py-1 text-small leading-4 hover:bg-surface-hover"
           style={{ border: '1px solid var(--theme-control-border)', borderRadius: 'var(--radius-md)' }}
         >
-          {t('ifc.copy')}
+          {copiedKey ? tCommon('updates.copied') : t('ifc.copy')}
         </button>
         <span className="!text-small" style={{ color: 'var(--theme-text-muted)' }}>{lineCount} {t('ifc.lines')}</span>
       </div>

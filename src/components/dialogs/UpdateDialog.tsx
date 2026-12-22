@@ -102,6 +102,7 @@ export function UpdateDialog() {
   const isSnap = installKind === 'snap';
   const isAur = installKind === 'aur';
   const isDeb = installKind === 'deb';
+  const canInstallDebByHand = isDeb && status?.kind === 'error' && !status.recoveryBlockedDocuments;
   const canAutoInstall = installKind !== null && !isSnap && !isAur;
 
   return (
@@ -231,7 +232,7 @@ export function UpdateDialog() {
             </div>
           )}
 
-          {status?.kind === 'error' && isDeb && (
+          {canInstallDebByHand && (
             <div className="flex flex-col gap-2">
               <span className="text-text-secondary">{t('updates.debExplanation')}</span>
               <div className="flex flex-col gap-1">
@@ -274,7 +275,7 @@ export function UpdateDialog() {
             </button>
           )}
 
-          {status?.kind === 'error' && isDeb && (
+          {canInstallDebByHand && (
             <button
               onClick={handleOpenDownloads}
               className="btn btn--sm btn--secondary flex items-center gap-1.5"

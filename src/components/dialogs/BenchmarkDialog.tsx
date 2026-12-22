@@ -10,7 +10,7 @@ import {
   type BenchmarkResult, type ProgressUpdate, type PhaseId,
 } from '@/services/benchmark/runner';
 import { formatBytes } from '@/utils/formatBytes';
-import { copyViaTextarea, useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 
 const LARGE_SIZE_THRESHOLD = 2500;
 
@@ -39,7 +39,7 @@ export function BenchmarkDialog() {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ProgressUpdate | null>(null);
   const [result, setResult] = useState<BenchmarkResult | null>(null);
-  const { copiedKey, copy: copyToClipboard, markCopied, resetCopied } = useCopyFeedback(2000);
+  const { copiedKey, copy, resetCopied } = useCopyFeedback(2000);
   const copied = copiedKey !== null;
 
   const phaseLabel = (phase: PhaseId) => t(`benchmark.phase.${phase}`);
@@ -63,13 +63,6 @@ export function BenchmarkDialog() {
       setProgress(null);
     }
   }, [size, resourceCount, resetCopied]);
-
-  const copy = useCallback(async () => {
-    if (!result) return;
-    const text = formatResultsMarkdown(result);
-    if (await copyToClipboard(text)) return;
-    if (copyViaTextarea(text)) markCopied('copied');
-  }, [result, copyToClipboard, markCopied]);
 
   const pct = progress ? Math.round((progress.iteration / progress.iterations) * 100) : 0;
 
@@ -175,7 +168,7 @@ export function BenchmarkDialog() {
           <div className="flex flex-col gap-3" data-ops-benchmark-result>
             <div className="flex items-center justify-between">
               <div className="font-semibold">{t('benchmark.resultsTitle')}</div>
-              <button onClick={() => { void copy(); }} className="btn btn--sm btn--secondary flex items-center gap-1.5" data-ops-benchmark-copy>
+              <button onClick={() => { void copy(formatResultsMarkdown(result)); }} className="btn btn--sm btn--secondary flex items-center gap-1.5" data-ops-benchmark-copy>
                 {copied ? <Icon id="status.success" size={13} /> : <Icon id="edit.copy" size={13} />}
                 {copied ? t('benchmark.copied') : t('benchmark.copy')}
               </button>

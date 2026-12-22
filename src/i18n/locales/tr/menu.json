@@ -431,8 +431,7 @@
     "helpTutorialsInstall": "Eğitimleri yükle",
     "helpDraft": "taslak",
     "helpCopyPrompt": "İstemi kopyalayın",
-    "helpPromptCopied": "Kopyalandı. İstemi yapay zeka asistanınıza yapıştırın.",
-    "helpPromptCopyFailed": "Kopyalanamadı. Aşağıdaki metni seçin ve kendiniz kopyalayın."
+    "helpPromptCopied": "Kopyalandı. İstemi yapay zeka asistanınıza yapıştırın."
   },
   "export": {
     "progressFileSuffix": "ilerleme",

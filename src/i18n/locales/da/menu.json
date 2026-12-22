@@ -431,8 +431,7 @@
     "helpTutorialsInstall": "Installer selvstudier",
     "helpDraft": "kladde",
     "helpCopyPrompt": "Kopiér prompt",
-    "helpPromptCopied": "Kopieret. Indsæt prompten i din AI-assistent.",
-    "helpPromptCopyFailed": "Kopiering lykkedes ikke. Markér teksten nedenfor, og kopiér den selv."
+    "helpPromptCopied": "Kopieret. Indsæt prompten i din AI-assistent."
   },
   "export": {
     "progressFileSuffix": "fremdrift",

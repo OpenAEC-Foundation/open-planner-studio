@@ -431,8 +431,7 @@
     "helpTutorialsInstall": "Installer opplæringer",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopier prompt",
-    "helpPromptCopied": "Kopiert. Lim prompten inn i KI-assistenten din.",
-    "helpPromptCopyFailed": "Kopiering mislyktes. Merk teksten nedenfor og kopier den selv."
+    "helpPromptCopied": "Kopiert. Lim prompten inn i KI-assistenten din."
   },
   "export": {
     "progressFileSuffix": "fremdrift",

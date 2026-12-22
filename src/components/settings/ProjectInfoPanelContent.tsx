@@ -1,7 +1,7 @@
 import { companyManagesStyle } from '@/state/projectCompanyBinding';
 import { companyNameIssue } from '@/components/companyWorkspace/CompanyName';
 import { useLabel } from '@/components/companyWorkspace/controls';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import { sourceScanPending } from '@/state/documentSource';
 import { useAppStore } from '@/state/appStore';
@@ -82,6 +82,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const setUI = useAppStore(s => s.setUI);
     const applyProjectInfo = useAppStore(s => s.applyProjectInfo);
 
+    const fieldId = useId();
     const [name, setName] = useState(isNew ? '' : project.name);
     const [description, setDescription] = useState(isNew ? '' : project.description);
     const [author, setAuthor] = useState(isNew ? '' : project.author);
@@ -379,23 +380,24 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     return (
       <div className="flex flex-col gap-3 text-small leading-4" data-ops-project-info-panel>
         <div className="flex flex-col gap-1">
-          <label className="text-text-secondary font-medium">{tMenu('projectInfo.name')}</label>
-          <input data-ops-project-name value={name} onChange={e => setName(e.target.value)} placeholder={tCommon('project.untitled')} className={inputCls} autoFocus={autoFocusName} />
+          <label htmlFor={`${fieldId}-name`} className="text-text-secondary font-medium">{tMenu('projectInfo.name')}</label>
+          <input id={`${fieldId}-name`} data-ops-project-name value={name} onChange={e => setName(e.target.value)} placeholder={tCommon('project.untitled')} className={inputCls} autoFocus={autoFocusName} />
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-text-secondary font-medium">{tMenu('projectInfo.description')}</label>
-          <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className={`${inputCls} resize-none`} />
+          <label htmlFor={`${fieldId}-description`} className="text-text-secondary font-medium">{tMenu('projectInfo.description')}</label>
+          <textarea id={`${fieldId}-description`} value={description} onChange={e => setDescription(e.target.value)} rows={2} className={`${inputCls} resize-none`} />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-text-secondary font-medium">{tMenu('projectInfo.author')}</label>
-            <input value={author} onChange={e => setAuthor(e.target.value)} className={inputCls} />
+            <label htmlFor={`${fieldId}-author`} className="text-text-secondary font-medium">{tMenu('projectInfo.author')}</label>
+            <input id={`${fieldId}-author`} value={author} onChange={e => setAuthor(e.target.value)} className={inputCls} />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-text-secondary font-medium">{l('linkedCompany')}</label>
+            <label htmlFor={`${fieldId}-linked-company`} className="text-text-secondary font-medium">{l('linkedCompany')}</label>
             <select
+              id={`${fieldId}-linked-company`}
               value={(creatingCompany || pendingNewCompany) ? NEW_COMPANY_OPTION : linkedCompanyId}
               onChange={e => handleCompanySelectChange(e.target.value)}
               className={inputCls}
@@ -470,8 +472,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
         {managedStyle ?
           <p className="settings-hint">{l('thisProjectUsesTheLinkedCompany')}</p> : <>
         <div className="flex flex-col gap-1">
-          <label className="text-text-secondary font-medium">{l('companyNameOnReport')}</label>
-          <input value={company} onChange={e => setCompany(e.target.value)} className={inputCls} data-ops-project-company />
+          <label htmlFor={`${fieldId}-company`} className="text-text-secondary font-medium">{l('companyNameOnReport')}</label>
+          <input id={`${fieldId}-company`} value={company} onChange={e => setCompany(e.target.value)} className={inputCls} data-ops-project-company />
           <p className="settings-hint">{l('thisNameIsAlsoSavedIn')}</p>
         </div>
 

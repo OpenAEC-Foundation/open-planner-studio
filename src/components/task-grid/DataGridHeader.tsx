@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@/components/icons';
-import { CONTEXT_MENU_CONTAINER_CLASS, CONTEXT_MENU_ITEM_CLASS } from '@/components/canvas/ContextMenu';
+import { CONTEXT_MENU_CONTAINER_CLASS, CONTEXT_MENU_ITEM_CLASS, placeMenuInViewport } from '@/components/canvas/ContextMenu';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import type { TaskColumnId } from '@/types/taskGrid';
 import type { DataGridColumnModel, DataGridLabels } from './taskGridContext';
@@ -195,10 +195,7 @@ export function DataGridHeader({
     if (!contextMenu) return;
     const menu = contextMenuRef.current;
     if (!menu) return;
-    setContextMenuPosition({
-      left: Math.max(0, Math.min(contextMenu.x, window.innerWidth - menu.offsetWidth)),
-      top: Math.max(0, Math.min(contextMenu.y, window.innerHeight - menu.offsetHeight)),
-    });
+    setContextMenuPosition(placeMenuInViewport(menu, contextMenu.x, contextMenu.y));
     menu.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
   }, [contextMenu]);
 
