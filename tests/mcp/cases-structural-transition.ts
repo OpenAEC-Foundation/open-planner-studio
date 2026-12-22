@@ -1,10 +1,8 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 
 const store = useAppStore;
-registerAllTools();
 
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
@@ -16,12 +14,13 @@ const undoDepth = () => historyDepthsForActiveScope(S()).undoDepth;
 
 async function rpc(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } } }),
     makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
   );
   const msg = JSON.parse(raw);
   assert(msg.result, `verwachtte een JSON-RPC-result, kreeg: ${raw.slice(0, 300)}`);
-  return msg.result;
+  const ran = msg.result.structuredContent;
+  return { isError: msg.result.isError, structuredContent: ran.results[0] ?? ran };
 }
 
 function seed() {
@@ -39,7 +38,7 @@ function seed() {
 test('move_task onder een taak met toewijzing: toewijzing verhuist, antwoord meldt het, geen UI-melding', async () => {
   const { L, R, N, assignmentId } = seed();
   const before = undoDepth();
-  const res = await rpc('planner_move_task', { id: N, newParentId: L });
+  const res = await rpc('task.move', { id: N, newParentId: L });
   assertEq(res.isError ?? false, false, 'de call slaagt');
   assertEq(assignmentsOf(N).map(a => [a.id, a.resourceId, a.unitsPerDay]), [[assignmentId, R, 0.5]], 'zelfde toewijzing, nu op N');
   assertEq(assignmentsOf(L).length, 0, 'de fase draagt niets meer');
@@ -59,7 +58,7 @@ test('move_task via draft.moveTask houdt de relatiemelding van #207 (relatie wor
   const { L, N } = seed();
   S().addSequence({ predecessorId: L, successorId: N, type: 'FINISH_START', lagDays: 0 });
   store.setState((s) => { s.ui.notifications = []; });
-  const res = await rpc('planner_move_task', { id: N, newParentId: L });
+  const res = await rpc('task.move', { id: N, newParentId: L });
   assertEq(res.isError ?? false, false, 'de call slaagt');
   assertEq(S().ui.notifications.map(n => [n.messageKey, n.params]),
     [['notifications.relationsExcludedByHierarchy', { count: 1 }]], 'de relatiemelding blijft, de verhuizing staat in het antwoord');
@@ -67,7 +66,7 @@ test('move_task via draft.moveTask houdt de relatiemelding van #207 (relatie wor
 
 test('add_tasks met parentId: de eerste nieuwe subtaak die toewijzingen mag dragen krijgt ze', async () => {
   const { L, R } = seed();
-  const res = await rpc('planner_add_tasks', { tasks: [
+  const res = await rpc('task.add', { tasks: [
     { tempId: 'tmp-keuring', name: 'Keuring', parentId: L, isMilestone: true },
     { tempId: 'tmp-lagen', name: 'Eerste lagen', parentId: L },
   ] });
@@ -80,7 +79,7 @@ test('add_tasks met parentId: de eerste nieuwe subtaak die toewijzingen mag drag
 test('add_tasks met alleen een mijlpaal onder een taak met toewijzing: VALIDATION, niets gewijzigd', async () => {
   const { L, assignmentId } = seed();
   const count = S().tasks.length;
-  const res = await rpc('planner_add_tasks', { tasks: [{ tempId: 'tmp-keuring', name: 'Keuring', parentId: L, isMilestone: true }] });
+  const res = await rpc('task.add', { tasks: [{ tempId: 'tmp-keuring', name: 'Keuring', parentId: L, isMilestone: true }] });
   assertEq(res.isError, true, 'de call faalt');
   assertEq(res.structuredContent.code, 'VALIDATION', 'foutcode VALIDATION');
   assert(String(res.structuredContent.error).includes('none of the new subtasks'), `reden noemt het probleem: ${res.structuredContent.error}`);
@@ -90,7 +89,7 @@ test('add_tasks met alleen een mijlpaal onder een taak met toewijzing: VALIDATIO
 test('move_task naar een taak waarvan de eerste nieuwe subtaak dezelfde resource al heeft: VALIDATION', async () => {
   const { L, R, N } = seed();
   S().assignResource(N, R, 1);
-  const res = await rpc('planner_move_task', { id: N, newParentId: L });
+  const res = await rpc('task.move', { id: N, newParentId: L });
   assertEq(res.isError, true, 'de call faalt');
   assert(String(res.structuredContent.error).includes('Metselaar'), `reden noemt de resource: ${res.structuredContent.error}`);
   assertEq([task(N).parentId, assignmentsOf(L).length, assignmentsOf(N).length], [null, 1, 1], 'niets gewijzigd');
@@ -100,7 +99,7 @@ test('een mijlpaal die via move_task een kind krijgt verliest zijn mijlpaalvlag'
   S().newProject();
   const M = S().addTask({ name: 'Oplevering', isMilestone: true });
   const N = S().addTask({ name: 'Nazorg' });
-  const res = await rpc('planner_move_task', { id: N, newParentId: M });
+  const res = await rpc('task.move', { id: N, newParentId: M });
   assertEq(res.isError ?? false, false, 'de call slaagt');
   assertEq(task(M).isMilestone, false, 'mijlpaalvlag eraf (anders tekent de Gantt een ruit)');
   assertEq(res.structuredContent.data.phaseTransitions?.[0]?.milestoneCleared, true, 'het antwoord meldt het');
@@ -110,7 +109,7 @@ test('update_tasks isMilestone: fase en taak-met-toewijzing blijven geweigerd (g
   const { L } = seed();
   const P = S().addTask({ name: 'Fase' });
   S().addTask({ name: 'Kind', parentId: P });
-  const res = await rpc('planner_update_tasks', { updates: [
+  const res = await rpc('task.update', { updates: [
     { id: L, fields: { isMilestone: true } },
     { id: P, fields: { isMilestone: true } },
   ] });

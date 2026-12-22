@@ -1,25 +1,20 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { taskTools } from '@/services/mcp/tools/taskTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { appStoreContext, command, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
+import { runCommands } from '@/commands/runCommands';
+import type { CommandContext, CommandResult, CommandOk } from '@/commands/command';
 
 const store = useAppStore;
-registerToolModules([taskTools, batchTools]);
 
-function makeCtx(): McpContext {
+function makeCtx(): CommandContext {
   return makeMcpContext(appStoreContext, { expectedDocId: store.getState().activeDocumentId });
 }
 
-async function call(name: string, args: unknown): Promise<McpToolResult> {
-  const def = [...taskTools, ...batchTools].find((t) => t.name === name);
-  if (!def) throw new Error(`tool ontbreekt: ${name}`);
-  return await def.handler(args, makeCtx());
+function call(id: string, params: unknown): Promise<CommandResult> {
+  return command(id, params, makeCtx());
 }
 
-function okData(res: McpToolResult): any {
+function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data as any;
+  return (res as CommandOk).data as any;
 }
 
 function savedProjectWithProgress(): string {
@@ -40,26 +35,24 @@ test('update_tasks progress 50% → 60% maakt een opgeslagen document dirty', as
   assertEq(store.getState().isDirty, false, 'voorwaarde: het document is opgeslagen');
   const eventsBefore = store.getState().historyEvents.length;
 
-  const data = okData(await call('planner_update_tasks', { updates: [{ id, progress: { completion: 60 } }] }));
+  const data = okData(await call('task.update', { updates: [{ id, progress: { completion: 60 } }] }));
   assertEq(data.updated, [id], 'de taak is bijgewerkt');
   assertEq(store.getState().tasks.find((t) => t.id === id)!.time.completion, 0.6, 'voortgang staat op 60%');
   assert(store.getState().historyEvents.length > eventsBefore, 'de wijziging is een undo-stap (voorwaarde)');
   assertEq(store.getState().isDirty, true, 'een echte voortgangswijziging hoort het document dirty te maken');
 });
 
-test('planner_batch met alleen een voortgangsstap maakt het document ook dirty', async () => {
+test('planner_command_run met alleen een voortgangsstap maakt het document ook dirty', async () => {
   const id = savedProjectWithProgress();
-  const res = await call('planner_batch', {
-    steps: [{ tool: 'planner_update_tasks', args: { updates: [{ id, progress: { completion: 60 } }] } }],
-  });
-  okData(res);
+  const ran = await runCommands([{ command: 'task.update', params: { updates: [{ id, progress: { completion: 60 } }] } }], makeCtx());
+  assert(ran.ok, `verwachtte ok, kreeg ${ran.error}`);
   assertEq(store.getState().tasks.find((t) => t.id === id)!.time.completion, 0.6, 'voortgang staat op 60%');
-  assertEq(store.getState().isDirty, true, 'dezelfde commit-plek ⇒ ook via de batch dirty');
+  assertEq(store.getState().isDirty, true, 'dezelfde commit-plek ⇒ ook via planner_command_run dirty');
 });
 
 test('een transactie zonder datawijziging (item geweigerd) laat een opgeslagen document schoon', async () => {
   const id = savedProjectWithProgress();
-  const res = await call('planner_update_tasks', { updates: [{ id, progress: { completion: 150 } }] });
+  const res = await call('task.update', { updates: [{ id: 'bestaat-niet', progress: { completion: 60 } }] });
   assertEq(okData(res).updated, [], 'niets bijgewerkt');
   assertEq(store.getState().tasks.find((t) => t.id === id)!.time.completion, 0.5, 'voortgang onveranderd');
   assertEq(store.getState().isDirty, false, 'niets gewijzigd ⇒ het document blijft schoon');

@@ -1,5 +1,5 @@
-import { ScopeEscapeError } from '@/services/mcp/fileScopeError';
-export { ScopeEscapeError } from '@/services/mcp/fileScopeError';
+import { ScopeEscapeError } from '@/commands/fileScopeError';
+export { ScopeEscapeError } from '@/commands/fileScopeError';
 import {
   closeSync, constants as fsConstants, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync,
   promises as fsp, readFileSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync,

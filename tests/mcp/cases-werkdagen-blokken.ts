@@ -1,10 +1,5 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import { readTools } from '@/services/mcp/tools/readTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run } from './harness';
+import type { CommandResult, CommandOk } from '@/commands/command';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -17,26 +12,17 @@ const S = () => store.getState();
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
 
-registerToolModules([readTools, calendarResourceTools, batchTools]);
-
-let rpcId = 0;
-async function call(name: string, args: unknown): Promise<McpToolResult> {
-  const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
-    makeMcpContext(appStoreContext, {}),
-  );
-  const msg = JSON.parse(raw);
-  assert(msg.result !== undefined, `dispatch gaf een fout: ${raw.slice(0, 400)}`);
-  return JSON.parse(msg.result.content[0].text) as McpToolResult;
+async function call(name: string, args: unknown): Promise<CommandResult> {
+  return await rpcCommand(name, args, makeMcpContext(appStoreContext, {}));
 }
 
-function okData(res: McpToolResult): any {
+function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data as any;
+  return (res as CommandOk).data as any;
 }
 
-function rejections(res: McpToolResult): { id: string; reason: string }[] {
-  return (res as McpToolOk).itemRejections ?? [];
+function rejections(res: CommandResult): { id: string; reason: string }[] {
+  return (res as CommandOk).itemRejections ?? [];
 }
 
 const calById = (id: string): WorkCalendar => {
@@ -58,7 +44,7 @@ async function hourProjectCalendar(workTime: WorkTimeBands, hoursPerDay?: number
   S().newProject();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id: projId, workTime, ...(hoursPerDay !== undefined ? { hoursPerDay } : {}) }],
   });
   assertEq(rejections(res), [], 'testvoorwaarde: de uurkalender is aangenomen');
@@ -88,7 +74,7 @@ test('alleen workDays [1..5] op een uurkalender ma–wo ⇒ do/vr krijgen blokke
   const voor = calById(projId);
   const venster = workDaysSetPatch(voor, [1, 2, 3, 4, 5]);
 
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 2, 3, 4, 5], 'de werkdagen zijn ma–vr');
@@ -105,7 +91,7 @@ test('alleen workDays [1..5] op een uurkalender ma–wo ⇒ do/vr krijgen blokke
 test('reviewvariant: blok 07–17 met opgegeven hpd 8 ⇒ zelfde uitkomst als het venster, IFC gelijk', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], [{ start: 420, end: 1020 }]), 8);
   const venster = workDaysSetPatch(calById(projId), [1, 2, 3, 4, 5]);
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   assertEq({ workDays: cal.workDays, workTime: cal.workTime, hoursPerDay: cal.hoursPerDay }, venster,
@@ -117,7 +103,7 @@ test('reviewvariant: blok 07–17 met opgegeven hpd 8 ⇒ zelfde uitkomst als he
 
 test('een eigen hoursPerDay in hetzelfde item blijft leidend', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], STANDAARD));
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5], hoursPerDay: 7.5 }],
   });
   assertEq(rejections(res), [], 'geen weigering');
@@ -133,7 +119,7 @@ test('alleen workDays [1..4] op een uurkalender ma–vr ⇒ vrijdag verliest zij
   const projId = await hourProjectCalendar(wt);
   const venster = workDaysSetPatch(calById(projId), [1, 2, 3, 4]);
 
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [1, 2, 3, 4] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 2, 3, 4], 'de werkdagen zijn ma–do');
@@ -147,7 +133,7 @@ test('alleen workDays [1..4] op een uurkalender ma–vr ⇒ vrijdag verliest zij
 
 test('dag eraf én dag erbij in één item: zaterdag kopieert de eerste werkdag, vrijdag vervalt', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3, 4, 5], STANDAARD));
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 6] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 6] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   assertEq(cal.workTime!.byWeekday[5], [], 'vrijdag zonder blokken');
@@ -158,7 +144,7 @@ test('dag eraf én dag erbij in één item: zaterdag kopieert de eerste werkdag,
 test('een al tegenstrijdige kalender (werkdag zonder blokken) wordt hersteld door alleen workDays', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], STANDAARD));
   S().updateCalendar(projId, { workDays: [1, 2, 3, 4, 5] });
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   assertEq(cal.workTime!.byWeekday[4], STANDAARD, 'donderdag krijgt alsnog blokken');
@@ -168,7 +154,7 @@ test('een al tegenstrijdige kalender (werkdag zonder blokken) wordt hersteld doo
 
 test('ongesorteerde workDays met een dubbele dag ⇒ de store bewaart de genormaliseerde lijst', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], STANDAARD));
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [5, 3, 1, 1] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [5, 3, 1, 1] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 3, 5], 'letterlijk [1,3,5]: gesorteerd en zonder dubbele dag');
@@ -183,7 +169,7 @@ test('uurkalender zonder enig blok ⇒ de werkdagen krijgen de eigen enkelvoudig
     workTime: bandsOn([], []), workDays: [], workStartHour: 6, workEndHour: 15, hoursPerDay: 8,
     simpleBreakStartMinute: undefined, simpleBreakDurationMinutes: undefined,
   });
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   const verwacht: Block[] = [{ start: 360, end: 720 }, { start: 780, end: 900 }];
@@ -198,7 +184,7 @@ test('dagkalender: alleen workDays verandert alleen de werkdagen', async () => {
   S().ensureProjectCalendarInLibrary();
   const voor = calById(projId);
   assert(voor.workTime === undefined, 'testvoorwaarde: dagkalender');
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workDays: [1, 2, 3, 4] }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workDays: [1, 2, 3, 4] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId);
   assertEq(cal.workDays, [1, 2, 3, 4], 'de werkdagen zijn ma–do');
@@ -209,7 +195,7 @@ test('dagkalender: alleen workDays verandert alleen de werkdagen', async () => {
 test('workTime én gelijke workDays in één item (letterlijke lezing): de NIEUWE blokken gelden', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3, 4, 5], STANDAARD));
   const nieuw: Block[] = [{ start: 360, end: 840 }];
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id: projId, workTime: bandsOn([1, 2, 3, 4, 5], nieuw), workDays: [1, 2, 3, 4, 5] }],
   });
   assertEq(rejections(res), [], 'geen weigering');
@@ -222,34 +208,13 @@ test('workTime én gelijke workDays in één item (letterlijke lezing): de NIEUW
 test('workTime én tegenstrijdige workDays in één item: de bestaande weigering blijft', async () => {
   const projId = await hourProjectCalendar(bandsOn([1, 2, 3], STANDAARD));
   const voor = JSON.stringify(calById(projId));
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id: projId, workTime: bandsOn([1, 2, 3], STANDAARD), workDays: [1, 2, 3, 4, 5] }],
   });
   const rej = rejections(res);
   assertEq(rej.length, 1, 'één zachte weigering');
   assert(/contradicts `workTime`/.test(rej[0].reason), `de reden noemt de tegenspraak: ${rej[0].reason}`);
   assertEq(JSON.stringify(calById(projId)), voor, 'de kalender blijft ongewijzigd');
-});
-
-test('alleen workDays via planner_batch volgt dezelfde regel', async () => {
-  const projId = await hourProjectCalendar(bandsOn([1, 2, 3], STANDAARD));
-  const raw = await handleMcpMessage(
-    JSON.stringify({
-      jsonrpc: '2.0', id: 1, method: 'tools/call',
-      params: {
-        name: 'planner_batch',
-        arguments: { steps: [{ tool: 'planner_update_calendar', args: { calendars: [{ id: projId, workDays: [1, 2, 3, 4, 5] }] } }] },
-      },
-    }),
-    makeMcpContext(appStoreContext, {}),
-  );
-  const msg = JSON.parse(raw);
-  assert(msg.result !== undefined, `batch gaf een fout: ${raw.slice(0, 400)}`);
-  const payload = JSON.parse(msg.result.content[0].text);
-  assert(payload.ok !== false, `batch niet ok: ${JSON.stringify(payload).slice(0, 400)}`);
-  const cal = calById(projId);
-  assertEq(cal.workTime!.byWeekday[4], STANDAARD, 'donderdag krijgt blokken (via de batch)');
-  assertConsistent(cal, 'batch');
 });
 
 await run();

@@ -1,5 +1,5 @@
 import { test, assert, assertEq, run } from './harness';
-import { resolveCalendarHolidays } from '@/services/mcp/calendarGenerate';
+import { resolveCalendarHolidays } from '@/commands/calendarGenerate';
 import {
   materializeHolidays,
   computeGenerateSpan,

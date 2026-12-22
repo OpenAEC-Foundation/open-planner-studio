@@ -138,7 +138,7 @@ for (const release of held.splice(0)) release();
 check('2a de app start na het antwoord van de host', await waitFor(() => store() !== undefined && g.__startOrderRendered === true, 5_000));
 check('2b window.__OPDS_APP__ staat er na de hostlezing', siteApp() !== undefined);
 const names = siteApp() ? (await siteApp()!.definitions()).map((definition) => definition.name) : [];
-check('2c definitions() geeft de planner-tools', names.includes('planner_list_tasks'));
+eq('2c definitions() geeft de twee planner-tools', names, ['planner_command_list', 'planner_command_run']);
 eq('2d de bouwmodus van de host staat in localStorage', storage.getItem('ops-constructionMode'), 'false');
 const calendar = store()?.getState().calendar;
 eq('2e de startkalender volgt de bouwmodus van de host', [calendar?.name, calendar?.holidays.length], ['Standaardkalender', 0]);

@@ -1,5 +1,5 @@
 import type { Command, CommandContext, CommandOk } from './command';
-import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { CommandError, runEdit, type MutationOutcome } from './runtime';
 import { enrichOk, okDirect, projectEndInfo, TEMP_ID_PATTERN } from './helpers';
 import type { AppState } from '@/state/appStore';
 import { RESOURCE_TYPES as ALL_RESOURCE_TYPES, type AvailabilityStep, type Resource, type ResourceType } from '@/types/resource';
@@ -329,14 +329,6 @@ function classifyResources(
   return { plans, rejections };
 }
 
-function parseManageResources(args: unknown): ResourceAction[] | string {
-  const a = (args ?? {}) as { actions?: unknown };
-  if (!Array.isArray(a.actions) || a.actions.length === 0) {
-    return 'manage_resources requires a non-empty `actions` array';
-  }
-  return a.actions as ResourceAction[];
-}
-
 function buildNewResource(fields: FieldPatch): Omit<Resource, 'id'> {
   const res: Omit<Resource, 'id'> = {
     name: fields.name as string,
@@ -479,9 +471,7 @@ const manageResources: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseManageResources(args);
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
-    const actions = parsed;
+    const actions = (args as { actions: ResourceAction[] }).actions;
 
     {
       const state = ctx.app.store.getState();

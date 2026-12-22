@@ -1,5 +1,4 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
@@ -8,17 +7,16 @@ const S = () => useAppStore.getState();
 
 S().addTask({ name: 'warmup' });
 S().undo();
-registerAllTools();
 
 let rpcId = 0;
 async function rpc(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } } }),
     makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
   );
   const parsed = JSON.parse(raw!);
   assert(parsed.result?.structuredContent, `geen structuredContent voor ${name}: ${raw}`);
-  return parsed.result.structuredContent;
+  return parsed.result.structuredContent.results[0] ?? parsed.result.structuredContent;
 }
 
 const BAND = [{ start: 480, end: 960 }];
@@ -54,7 +52,7 @@ const workNoticeKeys = () => S().ui.notifications.map((n) => n.messageKey).filte
 
 test('update_tasks: 80 → 72 h ⇒ restwerk 320 → 72 h, de envelop noemt het, één melding', async () => {
   const { taskIds: [t], assignmentIds: [a], resourceId } = setup([320]);
-  const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 72, durationUnit: 'hours' } }] });
+  const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 72, durationUnit: 'hours' } }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
   assertEq(S().assignments.find((x) => x.id === a)!.remainingWorkMinutes, 72 * H, 'restwerk = inzet × nieuwe restduur');
   assertEq(S().tasks.find((x) => x.id === t)!.time.remainingMinutes, 72 * H, 'restduur volgt');
@@ -66,31 +64,31 @@ test('update_tasks: 80 → 72 h ⇒ restwerk 320 → 72 h, de envelop noemt het,
 
 test('update_tasks: restwerk dat al klopte ⇒ geen veld, geen melding', async () => {
   const { taskIds: [t] } = setup([80]);
-  const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 72, durationUnit: 'hours' } }] });
+  const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 72, durationUnit: 'hours' } }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
   assert(!('remainingWorkRecomputed' in res.envelope), `veld afwezig (kreeg: ${JSON.stringify(res.envelope)})`);
   assertEq(workNoticeKeys(), [], 'geen melding');
 });
 
-test('planner_batch met twee taken: één transactie ⇒ één melding met het aantal, de envelop noemt beide', async () => {
+test('update_tasks met twee taken: één transactie ⇒ één melding met het aantal, de envelop noemt beide', async () => {
   const { taskIds: [t1, t2] } = setup([320, 160]);
-  const res = await rpc('planner_batch', {
-    steps: [
-      { tool: 'planner_update_tasks', args: { updates: [{ id: t1, fields: { duration: 72, durationUnit: 'hours' } }] } },
-      { tool: 'planner_update_tasks', args: { updates: [{ id: t2, fields: { duration: 40, durationUnit: 'hours' } }] } },
+  const res = await rpc('task.update', {
+    updates: [
+      { id: t1, fields: { duration: 72, durationUnit: 'hours' } },
+      { id: t2, fields: { duration: 40, durationUnit: 'hours' } },
     ],
   });
-  assert(res.ok === true, `batch gaf een fout: ${JSON.stringify(res)}`);
+  assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
   assertEq((res.envelope.remainingWorkRecomputed ?? []).map((r: any) => [r.taskId, r.beforeHours, r.afterHours]),
     [[t1, 320, 72], [t2, 160, 40]], 'beide in de envelop');
   assertEq(workNoticeKeys(), ['notifications.remainingWorkRecomputedMany'], 'één melding met het aantal');
   assertEq(S().ui.notifications.find((n) => n.messageKey === 'notifications.remainingWorkRecomputedMany')?.params, { count: 2 }, 'count 2');
 });
 
-test('planner_undo zet het bewaarde restwerk terug', async () => {
+test('edit.undo zet het bewaarde restwerk terug', async () => {
   const { taskIds: [t], assignmentIds: [a] } = setup([320]);
-  await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 72, durationUnit: 'hours' } }] });
-  const res = await rpc('planner_undo', {});
+  await rpc('task.update', { updates: [{ id: t, fields: { duration: 72, durationUnit: 'hours' } }] });
+  const res = await rpc('edit.undo', {});
   assert(res.ok === true, `undo gaf een fout: ${JSON.stringify(res)}`);
   assertEq(S().assignments.find((x) => x.id === a)!.remainingWorkMinutes, 320 * H, '320 h terug');
 });

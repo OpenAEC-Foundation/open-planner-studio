@@ -16,7 +16,7 @@ import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import * as K from '../../scripts/testmachine-804/kern';
 import * as A from '../../scripts/testmachine-804/artefacten';
 import type { AppState } from '@/state/appStoreFactory';
-import type { BronKern, EditSpec, FaalSignature, SpeelFn, ToolResultaat } from '../../scripts/testmachine-804/kern';
+import type { BronKern, EditSpec, FaalSignature, SpeelFn, CommandResultaat } from '../../scripts/testmachine-804/kern';
 
 interface RekenControleLokaal {
   fase: string;
@@ -26,7 +26,7 @@ interface RekenControleLokaal {
   scheduleError: string | null;
 }
 
-const callTool = K.callTool;
+const callCommand = K.callCommand;
 const canonDeel = K.canonDeel;
 const failed = K.failed;
 const gegenereerdeIfc = K.gegenereerdeIfc;
@@ -42,7 +42,7 @@ const mulberry32 = K.mulberry32;
 const oraakel1 = K.oraakel1;
 const oraakel2 = K.oraakel2;
 const regelDiff = K.regelDiff;
-const rekenControle = (K as unknown as Record<string, unknown>).rekenControle as (res: ToolResultaat, fase: string) => RekenControleLokaal;
+const rekenControle = (K as unknown as Record<string, unknown>).rekenControle as (res: CommandResultaat, fase: string) => RekenControleLokaal;
 const speelRonde = K.speelRonde;
 const signatureVan = K.signatureVan;
 const subsetsOpGrootte = K.subsetsOpGrootte;
@@ -339,11 +339,11 @@ async function main(werkmap: string): Promise<void> {
     assert.ok(isVerwachteExportWeigering('VALIDATION', 'The active document contains a building model or data from other programs. The app cannot save or export it as IFC yet, because the IFC would lose that content.'));
     assert.ok(!isVerwachteExportWeigering('INTERNAL', 'would not be fully preserved'));
     assert.ok(!isVerwachteExportWeigering('VALIDATION', 'A file already exists at ...'));
-    assert.ok(isVerwachteBewerkingWeigering('planner_add_dependencies', 'CYCLE', 'circular dependency detected: a → b → a'));
-    assert.ok(isVerwachteBewerkingWeigering('planner_move_task', 'VALIDATION', 'cannot place a task under itself or one of its own descendants'));
-    assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'NOT_FOUND', "task 'x' does not exist"), 'de generator raakt nooit iets dat weg is');
-    assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'INTERNAL', 'circular dependency detected: a → b'));
-    assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'SCOPE', 'cannot place a task under itself or one of its own descendants'));
+    assert.ok(isVerwachteBewerkingWeigering('dependency.add', 'CYCLE', 'circular dependency detected: a → b → a'));
+    assert.ok(isVerwachteBewerkingWeigering('task.move', 'VALIDATION', 'cannot place a task under itself or one of its own descendants'));
+    assert.ok(!isVerwachteBewerkingWeigering('task.move', 'NOT_FOUND', "task 'x' does not exist"), 'de generator raakt nooit iets dat weg is');
+    assert.ok(!isVerwachteBewerkingWeigering('task.move', 'INTERNAL', 'circular dependency detected: a → b'));
+    assert.ok(!isVerwachteBewerkingWeigering('task.move', 'SCOPE', 'cannot place a task under itself or one of its own descendants'));
   });
 
   await check('zelfafhankelijkheid: itemRejections opgenomen, geen toegepast, onbewerkte roundtrip', async () => {
@@ -353,12 +353,12 @@ async function main(werkmap: string): Promise<void> {
       const startPad = join(map, 'start.ifc');
       writeFileSync(startPad, gegenereerdeIfc(42, 8));
       const host = await maakHost(map);
-      const open = await callTool(host, 'planner_import_schedule', { path: startPad });
+      const open = await callCommand(host, 'file.open', { path: startPad });
       assert.ok(open.ok, `openen moet lukken: ${open.error}`);
       const taakId = host.app.store.getState().tasks[0].id;
       const edits: EditSpec[] = [{
-        tool: 'planner_add_dependencies',
-        args: { dependencies: [{ predecessorId: taakId, successorId: taakId, type: 'FINISH_START' }] },
+        command: 'dependency.add',
+        params: { dependencies: [{ predecessorId: taakId, successorId: taakId, type: 'FINISH_START' }] },
       }];
       const u = await speelRonde({
         round: 0, rng: mulberry32(1),
@@ -408,25 +408,25 @@ async function main(werkmap: string): Promise<void> {
   });
 
   await check('shrink: kleinste subset met dezelfde signature wint, map uit die replay', async () => {
-    const edits: EditSpec[] = [{ tool: 't', args: { i: 0 } }, { tool: 't', args: { i: 1 } }, { tool: 't', args: { i: 2 } }];
+    const edits: EditSpec[] = [{ command: 't', params: { i: 0 } }, { command: 't', params: { i: 1 } }, { command: 't', params: { i: 2 } }];
     const sig: FaalSignature = { stage: 'ifc', orakel: 'oraakel2', diffKind: 'gewijzigd', code: null, message: null };
     const speel: SpeelFn = async (lst, label) => {
       const u = leegUitkomst();
       u.rondeMap = `map-${label}`;
-      const match = lst.length === 3 || (lst.length === 1 && (lst[0].args.i as number) === 1);
+      const match = lst.length === 3 || (lst.length === 1 && (lst[0].params.i as number) === 1);
       u.signature = match ? sig : null;
       u.status = match ? 'FAIL' : 'ok';
       return u;
     };
     const r = await shrink({ round: 0, start: leegUitkomst().start, edits, werkRoot: '', vlaggen: true, signature: sig }, speel, { teller: 0 });
     assert.equal(r.edits.length, 1, 'eén edit is genoeg');
-    assert.equal(r.edits[0].args.i, 1);
+    assert.equal(r.edits[0].params.i, 1);
     assert.ok(r.map.startsWith('map-k'), 'de map is die van de winnende replay');
     assert.ok(r.reproductie);
   });
 
   await check('shrink: de lege lijst wordt als eerste prooi geprobeerd en kan winnen', async () => {
-    const edits: EditSpec[] = [{ tool: 't', args: { i: 0 } }, { tool: 't', args: { i: 1 } }];
+    const edits: EditSpec[] = [{ command: 't', params: { i: 0 } }, { command: 't', params: { i: 1 } }];
     const sig: FaalSignature = { stage: 'ifc', orakel: 'oraakel1', diffKind: 'regels-afwijken', code: null, message: null };
     const speel: SpeelFn = async (lst, label) => {
       const u = leegUitkomst();
@@ -442,7 +442,7 @@ async function main(werkmap: string): Promise<void> {
   });
 
   await check('shrink: een subset met een andere signature telt niet mee', async () => {
-    const edits: EditSpec[] = [{ tool: 't', args: { i: 0 } }, { tool: 't', args: { i: 1 } }, { tool: 't', args: { i: 2 } }];
+    const edits: EditSpec[] = [{ command: 't', params: { i: 0 } }, { command: 't', params: { i: 1 } }, { command: 't', params: { i: 2 } }];
     const sigA: FaalSignature = { stage: 'ifc', orakel: 'oraakel2', diffKind: 'gewijzigd', code: null, message: null };
     const sigB: FaalSignature = { stage: 'ifcx', orakel: 'oraakel1', diffKind: 'regels-afwijken', code: null, message: null };
     const speel: SpeelFn = async (lst) => {
@@ -548,16 +548,16 @@ async function main(werkmap: string): Promise<void> {
       copyFileSync(bonsai, startPad);
       for (let hostNr = 0; hostNr < 2; hostNr++) {
         const host = await maakHost(map);
-        const open = await callTool(host, 'planner_import_schedule', { path: startPad });
+        const open = await callCommand(host, 'file.open', { path: startPad });
         assert.ok(open.ok, `openen moet lukken (host ${hostNr}): ${open.error}`);
         const st = host.app.store.getState();
         const res = st.resources.find(r => r.name === 'Metselploeg');
         const tw = st.assignments.find(a => a.resourceId === res?.id);
         assert.ok(res && tw, 'de Metselploeg-toewijzing moet bestaan');
-        const edit: EditSpec = { tool: 'planner_manage_assignments', args: { actions: [{ action: 'remove', taskId: tw.taskId, resourceId: tw.resourceId }] } };
+        const edit: EditSpec = { command: 'assignment.edit', params: { actions: [{ action: 'remove', taskId: tw.taskId, resourceId: tw.resourceId }] } };
         const args = losEditArgs(edit, st);
         assert.ok(JSON.stringify(args).includes(`"${tw.id}"`), `losEditArgs moet de huidige assignmentId oplossen: ${JSON.stringify(args)}`);
-        const r = await callTool(host, edit.tool, args);
+        const r = await callCommand(host, edit.command, args);
         assert.ok(r.ok, `verwijderen moet lukken in verse host ${hostNr}: ${r.code} ${r.error}`);
         assert.ok(!host.app.store.getState().assignments.some(a => a.id === tw.id), 'de toewijzing is weg na de verwijdering');
       }
@@ -592,7 +592,7 @@ async function main(werkmap: string): Promise<void> {
   });
 
   await check('shrink: budget telt per failure — na 60 eerdere pogingen wordt de lege lijst nog beproefd', async () => {
-    const edits: EditSpec[] = [{ tool: 't', args: { i: 0 } }, { tool: 't', args: { i: 1 } }];
+    const edits: EditSpec[] = [{ command: 't', params: { i: 0 } }, { command: 't', params: { i: 1 } }];
     const sig: FaalSignature = { stage: 'ifc', orakel: 'oraakel1', diffKind: 'regels-afwijken#abc', code: null, message: null };
     const speel: SpeelFn = async (lst, label) => {
       const u = leegUitkomst();
@@ -615,16 +615,16 @@ async function main(werkmap: string): Promise<void> {
   });
 
   await check('reken-controle: toolfout en scheduleError in de envelope zijn failures met stage, code en message', () => {
-    const intern: ToolResultaat = { ok: false, data: null, error: 'herberekening gooide', code: 'INTERNAL', itemRejections: [] };
+    const intern: CommandResultaat = { ok: false, data: null, error: 'herberekening gooide', code: 'INTERNAL', itemRejections: [] };
     const c1 = rekenControle(intern, 'voor-export');
     assert.ok(!c1.ok && c1.code === 'INTERNAL' && c1.error === 'herberekening gooide');
-    const metSchedule: ToolResultaat = {
+    const metSchedule: CommandResultaat = {
       ok: true, error: null, code: null, itemRejections: [],
       data: { envelope: { scheduleError: 'cyclus in relaties' }, data: { schedule: { error: 'cyclus in relaties' } } },
     };
     const c2 = rekenControle(metSchedule, 'heropen-ifc');
     assert.ok(!c2.ok && c2.scheduleError === 'cyclus in relaties', 'scheduleError in de envelope is een failure');
-    const schoon: ToolResultaat = { ok: true, data: { envelope: {}, data: { schedule: {} } }, error: null, code: null, itemRejections: [] };
+    const schoon: CommandResultaat = { ok: true, data: { envelope: {}, data: { schedule: {} } }, error: null, code: null, itemRejections: [] };
     assert.ok(rekenControle(schoon, 'voor-export').ok, 'schone herberekening is ok');
     const u = leegUitkomst();
     u.openOk = true;
@@ -742,17 +742,17 @@ async function main(werkmap: string): Promise<void> {
     const pad = join(map, 'start.ifc');
     copyFileSync(bonsai, pad);
     const host = await maakHost(map);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
     const taak = st().tasks.find(t => bron.stepIds[`task:${t.id}`] === 104)!;
     const ploeg = st().resources.find(r => r.name === 'Metselploeg')!;
     assert.ok(taak && ploeg && st().assignments.some(a => a.taskId === taak.id && a.resourceId === ploeg.id));
-    const weg: EditSpec = { tool: 'planner_manage_assignments', args: { actions: [{ action: 'remove', taskId: taak.id, resourceId: ploeg.id }] } };
-    const res = await callTool(host, weg.tool, losEditArgs(weg, st()));
+    const weg: EditSpec = { command: 'assignment.edit', params: { actions: [{ action: 'remove', taskId: taak.id, resourceId: ploeg.id }] } };
+    const res = await callCommand(host, weg.command, losEditArgs(weg, st()));
     assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
     const uit = join(map, 'uit.ifc');
-    assert.ok((await callTool(host, 'planner_export_ifc', { path: uit })).ok);
+    assert.ok((await callCommand(host, 'file.export', { path: uit })).ok);
     const tekst = latin1(readFileSync(uit));
     assert.ok(/#120=IFCRELASSIGNSTOPROCESS\([^\n]*\(#30\)/.test(tekst), 'de export haalt de ploeg uit #120');
     const verlies = tekst.replace(/(#151=IFCRELASSIGNSTOPROCESS[^\n]*?\()#118,(#\d+\))/, '$1$2');
@@ -761,7 +761,7 @@ async function main(werkmap: string): Promise<void> {
     assert.ok(vergelijk(tekst).ok, `de echte export met alleen het vertrek uit #120: ${vergelijk(tekst).voorbeelden.join(' | ')}`);
     const fout = vergelijk(verlies);
     assert.ok(!fout.ok && fout.voorbeelden.some(v => v.startsWith('#151 ')), `dezelfde ploeg blijft in #151: ${fout.voorbeelden.join(' | ')}`);
-    const terug = await callTool(host, weg.tool, { actions: [{ action: 'add', taskId: taak.id, resourceId: ploeg.id, unitsPerDay: 1 }] });
+    const terug = await callCommand(host, weg.command, { actions: [{ action: 'add', taskId: taak.id, resourceId: ploeg.id, unitsPerDay: 1 }] });
     assert.ok(terug.ok && !terug.itemRejections.length, `${terug.code} ${terug.error}`);
     const na = vergelijk(tekst);
     assert.ok(!na.ok && na.voorbeelden.some(v => v.startsWith('#120 ')), `na opnieuw toewijzen moet #120 de ploeg houden: ${na.voorbeelden.join(' | ')}`);
@@ -771,7 +771,7 @@ async function main(werkmap: string): Promise<void> {
     const pad = join(map, 'kalender.ifc');
     metWand(join(root, 'public/examples/showcase-appartementencomplex.ifc'), pad);
     const host = await maakHost(map);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const st = host.app.store.getState();
     const ids = st.ifcSource!.stepIds;
     assert.ok(st.calendars.some(c => ids?.[`cal:${c.id}`] === 984));
@@ -798,11 +798,11 @@ async function main(werkmap: string): Promise<void> {
     const pad = join(map, 'oud.ifc');
     metWand(join(root, 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'), pad);
     const host = await maakHost(map);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const st = host.app.store.getState();
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'kop',
       start: { soort: 'vreemd', bestand: pad, label: 'historische kop', genSeed: 0, grootte: 0 },
-      edits: [{ tool: 'planner_update_tasks', args: { updates: [{ id: st.tasks[0].id, fields: { name: 'Kopproef' } }] } }] });
+      edits: [{ command: 'task.update', params: { updates: [{ id: st.tasks[0].id, fields: { name: 'Kopproef' } }] } }] });
     assert.ok(u.bewerkt && u.exportOk && u.heropenIfcOk && u.oraakel2.vanToepassing && u.oraakel2.ok, JSON.stringify(u.signature));
     const tekst = latin1(readFileSync(join(u.rondeMap, 'uit.ifc')));
     assert.ok(tekst.includes("O'Hara Tower.ifc"));
@@ -810,7 +810,7 @@ async function main(werkmap: string): Promise<void> {
   }));
 
   await check('R3.8 shrink onderscheidt oorzaak, operatie en MCP-tool met behoud van relatieve bestandsnamen', async () => {
-    const edit = { tool: 'planner_update_tasks', args: {} };
+    const edit = { command: 'task.update', params: {} };
     const speel: SpeelFn = async (edits, label) => {
       const u = leegUitkomst();
       u.rondeMap = `/tmp/proef/${label}-ronde-3`;
@@ -821,23 +821,23 @@ async function main(werkmap: string): Promise<void> {
     const r = await shrink({ round: 3, start: leegUitkomst().start, edits: [edit], werkRoot: '', vlaggen: true, signature: sig }, speel, { teller: 0 });
     assert.ok(r.reproductie, 'zelfde reden met een andere pogingsmap');
     assert.deepEqual(r.edits, [edit], 'andere reden bij de lege replay');
-    const fout = (tool: string) => {
+    const fout = (command: string) => {
       const u = leegUitkomst();
       u.openOk = true;
-      u.editResultaten.push({ tool, args: {}, ok: false, toegepast: false, code: 'INTERNAL', error: 'zelfde fout', itemRejections: [] });
+      u.editResultaten.push({ command, params: {}, ok: false, toegepast: false, code: 'INTERNAL', error: 'zelfde fout', itemRejections: [] });
       return signatureVan(u);
     };
-    assert.ok(!zelfdeSignature(fout('planner_add_tasks'), fout('planner_delete_tasks')));
+    assert.ok(!zelfdeSignature(fout('task.add'), fout('task.delete')));
   });
 
   await check('R3.9 dezelfde fout op een nieuwe MCP-taak heeft over verse hosts een stabiele, waardespecifieke signature', () => metMap(async map => {
     const signatures = async (label: string) => {
       const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
         start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
-        edits: [{ tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-nieuw', name: 'Unieke testtaak', duration: 3 }] } }] });
+        edits: [{ command: 'task.add', params: { tasks: [{ tempId: 'tmp-nieuw', name: 'Unieke testtaak', duration: 3 }] } }] });
       assert.ok(u.exportOk && u.heropenIfcOk && u.bewerkt);
       const host = await maakHost(u.rondeMap);
-      assert.ok((await callTool(host, 'planner_import_schedule', { path: join(u.rondeMap, 'uit.ifc') })).ok);
+      assert.ok((await callCommand(host, 'file.open', { path: join(u.rondeMap, 'uit.ifc') })).ok);
       const st = host.app.store.getState;
       const voor = K.canonTekst(st());
       const nieuw = st().tasks.find(t => t.name === 'Unieke testtaak')!;
@@ -859,15 +859,15 @@ async function main(werkmap: string): Promise<void> {
     const pad = join(map, 'start.ifc');
     copyFileSync(latin1MetWerkweek, pad);
     const host = await maakHost(map);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
     const taak = st().tasks.find(t => bron.stepIds[`task:${t.id}`] === 104)!;
     assert.ok(taak);
-    const res = await callTool(host, 'planner_delete_tasks', { ids: [taak.id] });
+    const res = await callCommand(host, 'task.delete', { ids: [taak.id] });
     assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
     const uit = join(map, 'uit.ifc');
-    assert.ok((await callTool(host, 'planner_export_ifc', { path: uit })).ok);
+    assert.ok((await callCommand(host, 'file.export', { path: uit })).ok);
     const tekst = latin1(readFileSync(uit));
     const verdween = K.verdweenStepIds(bron.stepIds, st());
     assert.ok(verdween.has(104) && !verdween.has(144));
@@ -927,14 +927,14 @@ async function main(werkmap: string): Promise<void> {
   };
   const verplaatsStucwerk = async (map: string, pad: string, label: string) => {
     const host = await maakHost(map);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
     const taak = (step: number) => st().tasks.find(t => bron.stepIds[`task:${t.id}`] === step)!.id;
-    const edit: EditSpec = { tool: 'planner_move_task', args: { id: taak(131), newParentId: taak(100), position: 2 } };
+    const edit: EditSpec = { command: 'task.move', params: { id: taak(131), newParentId: taak(100), position: 2 } };
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
       start: { soort: 'vreemd', bestand: pad, label, genSeed: 0, grootte: 0 }, edits: [edit] });
-    const res = await callTool(host, edit.tool, edit.args);
+    const res = await callCommand(host, edit.command, edit.params);
     assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
     const vergelijk = (bytes: Uint8Array) => oraakel2(bron, bytes, K.verdweenStepIds(bron.stepIds, st()), K.vertrekrechten(bron, st()));
     return { u, vergelijk, tekst: u.exportOk ? latin1(readFileSync(join(u.rondeMap, 'uit.ifc'))) : '', bron: latin1(bron.bytes) };
@@ -961,14 +961,14 @@ async function main(werkmap: string): Promise<void> {
   await check('R4.2b een verplaatsing naar of binnen een gemengde Nests mag de blijvers vertrekken laten, nooit het vreemde lid', () => metMap(async map => {
     const pad = tweedeSchema(map, true);
     const host = await maakHost(map);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
     const taak = (step: number) => st().tasks.find(t => bron.stepIds[`task:${t.id}`] === step)!.id;
     const bronTekst = latin1(bron.bytes);
     const gevallen = [
-      { label: 'erbij', edit: { tool: 'planner_move_task', args: { id: taak(131), newParentId: taak(100), position: 2 } }, nests: '(#8200)' },
-      { label: 'binnen', edit: { tool: 'planner_move_task', args: { id: taak(108), newParentId: taak(100), position: 0 } }, nests: '(#104,#8200)' },
+      { label: 'erbij', edit: { command: 'task.move', params: { id: taak(131), newParentId: taak(100), position: 2 } }, nests: '(#8200)' },
+      { label: 'binnen', edit: { command: 'task.move', params: { id: taak(108), newParentId: taak(100), position: 0 } }, nests: '(#104,#8200)' },
     ];
     for (const { label, edit, nests } of gevallen) {
       const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
@@ -978,7 +978,7 @@ async function main(werkmap: string): Promise<void> {
       const tekst = latin1(readFileSync(join(u.rondeMap, 'uit.ifc')));
       assert.equal(stukRegel(106, tekst), vervangEens(stukRegel(106, bronTekst)!, '(#104,#108,#8200)', nests), label);
     }
-    const res = await callTool(host, 'planner_move_task', gevallen[0].edit.args);
+    const res = await callCommand(host, 'task.move', gevallen[0].edit.params);
     assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
     const recht = K.vertrekrechten(bron, st());
     const nest8502 = vervangEens(bronTekst, stukRegel(8502, bronTekst)!, vervangEens(stukRegel(8502, bronTekst)!, '(#131,#8501)', '(#8501)'));
@@ -1024,7 +1024,7 @@ async function main(werkmap: string): Promise<void> {
   });
 
   await check('R4.4 shrink herkent dezelfde fout als de GlobalId van een nieuwe taak per replay anders is', () => metMap(async map => {
-    const nieuweTaak: EditSpec = { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-g', name: 'GlobalId-proef', duration: 2 }] } };
+    const nieuweTaak: EditSpec = { command: 'task.add', params: { tasks: [{ tempId: 'tmp-g', name: 'GlobalId-proef', duration: 2 }] } };
     let teller = 0;
     const herschrijf = (beschrijving: boolean): NonNullable<K.SpeelOpties['naHeropenen']> => (formaat, host) => {
       if (formaat !== 'ifc') return;
@@ -1056,7 +1056,7 @@ async function main(werkmap: string): Promise<void> {
       const u = leegUitkomst();
       u.openOk = true;
       u.ankers.domein.set(id, '@edit-0-tasks-tmp-a');
-      u.editResultaten.push({ tool: 'planner_update_tasks', args: {}, ok: false, toegepast: false, code: 'INTERNAL', error: `taak ${id} kapot`, itemRejections: [] });
+      u.editResultaten.push({ command: 'task.update', params: {}, ok: false, toegepast: false, code: 'INTERNAL', error: `taak ${id} kapot`, itemRejections: [] });
       return signatureVan(u);
     };
     assert.ok(zelfdeSignature(melding('task-aaa111'), melding('task-bbb222')));
@@ -1184,9 +1184,9 @@ async function main(werkmap: string): Promise<void> {
     const hostA = await maakHost(map);
     const startPad = join(map, 'bonsai.ifc');
     copyFileSync(bonsai, startPad);
-    assert.ok((await callTool(hostA, 'planner_import_schedule', { path: startPad })).ok);
+    assert.ok((await callCommand(hostA, 'file.open', { path: startPad })).ok);
     const taak = hostA.app.store.getState().tasks.find(t => t.name === 'Wand A bouwen')!;
-    const hernoem: EditSpec = { tool: 'planner_update_tasks', args: { updates: [{ id: taak.id, fields: { name: 'Wand A metselen' } }] } };
+    const hernoem: EditSpec = { command: 'task.update', params: { updates: [{ id: taak.id, fields: { name: 'Wand A metselen' } }] } };
     const ronde = (label: string, mutatie?: (tekst: string) => string) => speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map,
       vlaggen: true, pogingsLabel: label, start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [hernoem],
       naExport: mutatie ? (formaat, pad) => { if (formaat === 'ifc') writeFileSync(pad, latin1Bytes(mutatie(latin1(readFileSync(pad))))); } : undefined });
@@ -1247,7 +1247,7 @@ async function main(werkmap: string): Promise<void> {
     const host = await maakHost(map);
     const pad = join(map, 'ids.ifc');
     copyFileSync(bonsai, pad);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     const st = host.app.store.getState();
     const stap = (n: number) => st.tasks.find(t => st.ifcSource!.stepIds[`task:${t.id}`] === n)!.id;
     return { t104: stap(104), t108: stap(108), t131: stap(131), ploeg: st.resources.find(r => r.name === 'Metselploeg')!.id, seq: st.sequences[0].id };
@@ -1264,15 +1264,15 @@ async function main(werkmap: string): Promise<void> {
   };
   type Herschrijving = { soort: string; wat: 'GlobalId' | 'id'; anker: string; edits: EditSpec[]; oud: (u: K.RondeUitkomst) => string };
   const soorten = (ids: Awaited<ReturnType<typeof bonsaiIds>>): Herschrijving[] => [
-    { soort: 'tasks', wat: 'GlobalId', anker: '@edit-0-tasks-tmp-g', edits: [{ tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-g', name: 'GlobalId-proef', duration: 2 }] } }],
+    { soort: 'tasks', wat: 'GlobalId', anker: '@edit-0-tasks-tmp-g', edits: [{ command: 'task.add', params: { tasks: [{ tempId: 'tmp-g', name: 'GlobalId-proef', duration: 2 }] } }],
       oud: u => ankerGuid(u, 'task_@edit-0-tasks-tmp-g') },
-    { soort: 'tasks', wat: 'id', anker: '@edit-0-tasks-tmp-i', edits: [{ tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-i', name: 'Id-proef', duration: 2 }] } }],
+    { soort: 'tasks', wat: 'id', anker: '@edit-0-tasks-tmp-i', edits: [{ command: 'task.add', params: { tasks: [{ tempId: 'tmp-i', name: 'Id-proef', duration: 2 }] } }],
       oud: u => domeinId(u, '@edit-0-tasks-tmp-i') },
-    { soort: 'sequences', wat: 'GlobalId', anker: '@edit-0-sequences-0', edits: [{ tool: 'planner_add_dependencies', args: { dependencies: [{ predecessorId: ids.t104, successorId: ids.t131, type: 'FINISH_START', lag: 2 }] } }],
+    { soort: 'sequences', wat: 'GlobalId', anker: '@edit-0-sequences-0', edits: [{ command: 'dependency.add', params: { dependencies: [{ predecessorId: ids.t104, successorId: ids.t131, type: 'FINISH_START', lag: 2 }] } }],
       oud: u => ankerGuid(u, 'seq_@edit-0-sequences-0') },
     { soort: 'resources', wat: 'GlobalId', anker: GLOBALID, edits: [], oud: () => '1RAmjWsPoBqSfsFswNCJJX' },
     { soort: 'calendars', wat: 'GlobalId', anker: GLOBALID, edits: [], oud: () => '0tAf9Pro8HXUDjm$Q9TnIV' },
-    { soort: 'baselines', wat: 'id', anker: '@edit-0-baselines-0', edits: [{ tool: 'planner_save_baseline', args: { name: 'Proefbasis' } }],
+    { soort: 'baselines', wat: 'id', anker: '@edit-0-baselines-0', edits: [{ command: 'baseline.save', params: { name: 'Proefbasis' } }],
       oud: u => domeinId(u, '@edit-0-baselines-0') },
   ];
 
@@ -1308,7 +1308,7 @@ async function main(werkmap: string): Promise<void> {
 
   await check('R5.4c een toewijzing heeft geen eigen GlobalId; haar willekeurige id wordt na heropenen aan haar edit- of open-identiteit gekoppeld', () => metMap(async map => {
     const ids = await bonsaiIds(map);
-    const edits: EditSpec[] = [{ tool: 'planner_manage_assignments', args: { actions: [{ action: 'add', taskId: ids.t108, resourceId: ids.ploeg, unitsPerDay: 1.25 }] } }];
+    const edits: EditSpec[] = [{ command: 'assignment.edit', params: { actions: [{ action: 'add', taskId: ids.t108, resourceId: ids.ploeg, unitsPerDay: 1.25 }] } }];
     const ronde = async (label: string) => {
       const heropend: string[] = [];
       const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
@@ -1334,7 +1334,7 @@ async function main(werkmap: string): Promise<void> {
 
   await check('R6.1 een vreemd stuk op een vrijgekomen planning-id of met een dubbel id is nieuw, ook als het id in de bron bestond', () => metMap(async map => {
     const ids = await bonsaiIds(map);
-    const wis: EditSpec = { tool: 'planner_delete_tasks', args: { ids: [ids.t108] } };
+    const wis: EditSpec = { command: 'task.delete', params: { ids: [ids.t108] } };
     const ronde = (label: string, mutatie?: (tekst: string) => string) => speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map,
       vlaggen: true, pogingsLabel: label, start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [wis],
       naExport: mutatie ? (formaat, pad) => { if (formaat === 'ifc') writeFileSync(pad, latin1Bytes(mutatie(latin1(readFileSync(pad))))); } : undefined });
@@ -1355,30 +1355,30 @@ async function main(werkmap: string): Promise<void> {
   await check('R6.2 een bewerking geldt alleen als verwachte weigering bij een bekende tool, code en reden', () => metMap(async map => {
     const ids = await bonsaiIds(map);
     const V = K.isVerwachteBewerkingWeigering;
-    assert.ok(V('planner_move_task', 'CYCLE', 'circular dependency detected: a → b → a'));
-    assert.ok(V('planner_add_dependencies', K.ITEMWEIGERING, "a relationship cannot connect task 'x' to itself"));
-    assert.ok(!V('planner_update_tasks', 'NOT_FOUND', "task 'x' does not exist"));
-    assert.ok(!V('planner_move_task', 'NOT_FOUND', "new parent 'x' does not exist"));
-    assert.ok(!V('planner_add_dependencies', K.ITEMWEIGERING, "successor 'x' does not exist"));
-    assert.ok(!V('planner_add_tasks', 'VALIDATION', 'invalid arguments for planner_add_tasks: tasks[0].tempId must start with tmp-'));
-    assert.ok(!V('planner_update_calendar', 'CYCLE', 'circular dependency detected: a → b'), 'een bekende reden bij een andere tool telt niet');
-    assert.ok(!V('planner_move_task', 'VALIDATION', 'iets anders'), 'een onbekende reden telt niet');
-    assert.ok(!V('planner_update_dependencies', K.ITEMWEIGERING, 'no change given; give at least one of `type`, `lag`, `predecessorId`, `successorId`'), 'een lege wijziging van de generator is een fout');
-    assert.ok(!V('planner_move_task', null, null));
-    const ongeldig: EditSpec = { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'ongeldig', name: 'Schemafout', duration: 2 }] } };
+    assert.ok(V('task.move', 'CYCLE', 'circular dependency detected: a → b → a'));
+    assert.ok(V('dependency.add', K.ITEMWEIGERING, "a relationship cannot connect task 'x' to itself"));
+    assert.ok(!V('task.update', 'NOT_FOUND', "task 'x' does not exist"));
+    assert.ok(!V('task.move', 'NOT_FOUND', "new parent 'x' does not exist"));
+    assert.ok(!V('dependency.add', K.ITEMWEIGERING, "successor 'x' does not exist"));
+    assert.ok(!V('task.add', 'VALIDATION', 'invalid arguments for task.add: tasks[0].tempId must start with tmp-'));
+    assert.ok(!V('calendar.update', 'CYCLE', 'circular dependency detected: a → b'), 'een bekende reden bij een andere tool telt niet');
+    assert.ok(!V('task.move', 'VALIDATION', 'iets anders'), 'een onbekende reden telt niet');
+    assert.ok(!V('dependency.update', K.ITEMWEIGERING, 'no change given; give at least one of `type`, `lag`, `predecessorId`, `successorId`'), 'een lege wijziging van de generator is een fout');
+    assert.ok(!V('task.move', null, null));
+    const ongeldig: EditSpec = { command: 'task.add', params: { tasks: [{ tempId: 'ongeldig', name: 'Schemafout', duration: 2 }] } };
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'schema',
       start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [ongeldig] });
     assert.equal(u.status, 'FAIL', `een schemafout in een bewerking is geen geslaagde ronde: ${JSON.stringify(u.editResultaten)}`);
-    assert.equal(u.signature?.stage, 'bewerk-planner_add_tasks');
+    assert.equal(u.signature?.stage, 'bewerk-task.add');
     assert.equal(u.exportStatus, null, 'na een onverwachte weigering wordt niet geëxporteerd');
-    const leeg: EditSpec = { tool: 'planner_update_dependencies', args: { updates: [{ seqId: ids.seq }] } };
+    const leeg: EditSpec = { command: 'dependency.update', params: { updates: [{ seqId: ids.seq }] } };
     const w = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'leeg',
       start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [leeg] });
     assert.ok(w.status === 'FAIL' && w.signature?.diffKind === 'itemweigering', `een onbekende itemweigering is een fout: ${JSON.stringify(w.signature)} ${JSON.stringify(w.editResultaten)}`);
     for (let seed = 1; seed <= 400; seed++) {
       for (const e of K.genereerEdits({ tasks: [{ id: 't1', childIds: [] }, { id: 't2', childIds: [] }], calendar: { id: 'c' }, calendars: [], resources: [], sequences: [{ id: 's1' }], assignments: [] } as unknown as AppState, mulberry32(seed))) {
-        if (e.tool !== 'planner_update_dependencies') continue;
-        const upd = (e.args.updates as Record<string, unknown>[])[0];
+        if (e.command !== 'dependency.update') continue;
+        const upd = (e.params.updates as Record<string, unknown>[])[0];
         assert.ok(Object.keys(upd).some(k => k !== 'seqId'), `seed ${seed}: de generator geeft elke relatiewijziging minstens één veld`);
       }
     }
@@ -1389,13 +1389,13 @@ async function main(werkmap: string): Promise<void> {
     const host = await maakHost(map);
     const pad = join(map, 'model.ifc');
     copyFileSync(model, pad);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
     assert.equal(host.app.store.getState().tasks.length, 0, 'het model heeft geen taken');
     for (let seed = 1; seed <= 20; seed++) {
       const edits = K.genereerEdits(host.app.store.getState(), mulberry32(seed));
       assert.equal(edits.length, 1, `seed ${seed}`);
-      assert.equal(edits[0].tool, 'planner_add_tasks');
-      assert.ok(!('parentId' in (edits[0].args.tasks as Record<string, unknown>[])[0]), 'een taak in de wortel');
+      assert.equal(edits[0].command, 'task.add');
+      assert.ok(!('parentId' in (edits[0].params.tasks as Record<string, unknown>[])[0]), 'een taak in de wortel');
     }
     const taken: Record<string, string[]> = {};
     const u = await speelRonde({ round: 0, rng: mulberry32(7), werkRoot: map, vlaggen: true, pogingsLabel: 'model',
@@ -1404,7 +1404,7 @@ async function main(werkmap: string): Promise<void> {
     assert.ok(u.edits.length === 1 && u.editResultaten[0].ok && u.editResultaten[0].toegepast && u.bewerkt, JSON.stringify(u.editResultaten));
     assert.ok(u.exportOk && u.heropenIfcOk && u.ifcxOk && u.heropenIfcxOk, `${u.exportError} ${u.heropenIfcError} ${u.ifcxError} ${u.heropenIfcxError}`);
     assert.ok(u.oraakel1Ifc?.ok && u.oraakel1Ifcx?.ok && u.oraakel2.ok && u.signature === null, JSON.stringify(u.signature));
-    const naam = (u.edits[0].args.tasks as { name: string }[])[0].name;
+    const naam = (u.edits[0].params.tasks as { name: string }[])[0].name;
     assert.deepEqual(taken, { ifc: [naam], ifcx: [naam] });
   }));
 
@@ -1451,7 +1451,7 @@ async function main(werkmap: string): Promise<void> {
   await check('R7.1 run.ts --seed 319 --start twee-werkplannen (ronde 0): geen bewerking op een gewiste taak, en de ronde haalt export en heropenen', () => metMap(async map => {
     const u = await speelRonde({ round: 0, rng: mulberry32((319 ^ Math.imul(1, 0x9e3779b9)) >>> 0), werkRoot: map, vlaggen: true, pogingsLabel: 'seed319',
       start: { soort: 'vreemd', bestand: tweeWerkplannen, label: 'twee-werkplannen', genSeed: 0, grootte: 0 } });
-    const gewist = u.edits.filter(e => e.tool === 'planner_delete_tasks');
+    const gewist = u.edits.filter(e => e.command === 'task.delete');
     assert.ok(gewist.length > 0, `seed 319 wist nog steeds een taak: ${JSON.stringify(u.edits)}`);
     assert.ok(u.editResultaten.every(e => !K.onverwachteWeigering(e)), JSON.stringify(u.editResultaten));
     assert.ok(u.exportOk && u.heropenIfcOk && u.ifcxOk && u.heropenIfcxOk, `${JSON.stringify(u.signature)} ${u.exportError} ${u.heropenIfcError}`);
@@ -1467,15 +1467,15 @@ async function main(werkmap: string): Promise<void> {
         const host = await maakHost(map);
         const pad = join(map, `r72-${seed}-${bestand.split('/').pop()}`);
         copyFileSync(bestand, pad);
-        assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+        assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
         const edits = K.genereerEdits(host.app.store.getState(), mulberry32(seed));
         rondes++;
         for (const edit of edits) {
-          const r = await callTool(host, edit.tool, losEditArgs(edit, host.app.store.getState()));
+          const r = await callCommand(host, edit.command, losEditArgs(edit, host.app.store.getState()));
           bewerkingen++;
-          if (edit.tool === 'planner_delete_tasks' && r.ok) wissen++;
+          if (edit.command === 'task.delete' && r.ok) wissen++;
           const redenen = [...(r.ok ? [] : [r.error ?? '']), ...r.itemRejections.map(x => x.reason)];
-          for (const reden of redenen.filter(x => /does not exist|would create a duplicate of relationship/.test(x))) fouten.push(`${bestand.split('/').pop()} seed ${seed} ${edit.tool}: ${reden}`);
+          for (const reden of redenen.filter(x => /does not exist|would create a duplicate of relationship/.test(x))) fouten.push(`${bestand.split('/').pop()} seed ${seed} ${edit.command}: ${reden}`);
         }
         rmSync(pad, { force: true });
       }
@@ -1489,8 +1489,8 @@ async function main(werkmap: string): Promise<void> {
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'half',
       start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
       edits: [
-        { tool: 'planner_update_tasks', args: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } },
-        { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'ongeldig', name: 'Schemafout', duration: 2 }] } },
+        { command: 'task.update', params: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } },
+        { command: 'task.add', params: { tasks: [{ tempId: 'ongeldig', name: 'Schemafout', duration: 2 }] } },
       ] });
     assert.equal(u.status, 'FAIL');
     assert.ok(u.editResultaten[0].toegepast, JSON.stringify(u.editResultaten));
@@ -1520,7 +1520,7 @@ async function main(werkmap: string): Promise<void> {
     const start = K.kiesStart(rng);
     assert.ok(start.label.endsWith('r5sol-parallelle-relaties.ifc'), start.label);
     const u = await speelRonde({ round: 12, rng, start, werkRoot: map, vlaggen: false, pogingsLabel: 'r75' });
-    assert.ok(u.edits.some(e => e.tool === 'planner_update_dependencies'), JSON.stringify(u.edits));
+    assert.ok(u.edits.some(e => e.command === 'dependency.update'), JSON.stringify(u.edits));
     assert.ok(u.status === 'ok' && u.signature === null, `${JSON.stringify(u.signature)} ${JSON.stringify(u.editResultaten)}`);
   }));
 
@@ -1533,7 +1533,7 @@ async function main(werkmap: string): Promise<void> {
     const fout = new MergeNeedsPhase2Error(controle.problems.map(detail => ({ kind: 'uitvoer-controle' as const, detail })));
     const voor = 'IFC export refused (';
     const na = '): the building model or data from other programs would not be fully preserved. Undo the last change or export the schedule to another format.';
-    const exportBron = readFileSync(join(root, 'src/services/mcp/tools/fileTools.ts'), 'utf8');
+    const exportBron = readFileSync(join(root, 'src/commands/files.ts'), 'utf8');
     assert.ok(exportBron.includes("`IFC export refused (${error.message}): the building model or data from other programs would not be fully preserved. ` +\n          'Undo the last change or export the schedule to another format.'"), 'de tekst van de exporttool');
     const melding = (soorten: string) => `${voor}${soorten}${na}`;
     assert.ok(!K.isVerwachteExportWeigering('VALIDATION', melding(fout.message)), melding(fout.message));
@@ -1544,15 +1544,18 @@ async function main(werkmap: string): Promise<void> {
     const ids = await bonsaiIds(map);
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'uitvoercontrole',
       start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
-      edits: [{ tool: 'planner_update_tasks', args: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } }],
+      edits: [{ command: 'task.update', params: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } }],
       voorExport: host => {
         const echt = host.handleMessage;
         host.handleMessage = async (body, ctx) => {
           const raw = await echt(body, ctx);
-          const vraag = JSON.parse(body) as { params?: { name?: string } };
-          if (!raw || vraag.params?.name !== 'planner_export_ifc') return raw;
+          const vraag = JSON.parse(body) as { params?: { arguments?: { commands?: { command?: string }[] } } };
+          if (!raw || vraag.params?.arguments?.commands?.[0]?.command !== 'file.export') return raw;
           const antwoord = JSON.parse(raw) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: boolean } };
-          antwoord.result.structuredContent = { ok: false, code: 'VALIDATION', error: melding(fout.message) };
+          antwoord.result.structuredContent = {
+            ok: false, code: 'VALIDATION', error: melding(fout.message),
+            results: [{ command: 'file.export', ok: false, code: 'VALIDATION', error: melding(fout.message) }],
+          };
           antwoord.result.content = [{ text: melding(fout.message) }];
           antwoord.result.isError = true;
           return JSON.stringify(antwoord);
@@ -1568,18 +1571,18 @@ async function main(werkmap: string): Promise<void> {
     const host = await maakHost(map);
     const pad = join(map, 'kosten.ifc');
     copyFileSync(tweeWerkplannen, pad);
-    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
-    const maak = await callTool(host, 'planner_manage_resources', { actions: [{ action: 'create', tempId: 'tmp-kosten', name: 'Leges', type: 'COST' }] });
+    assert.ok((await callCommand(host, 'file.open', { path: pad })).ok);
+    const maak = await callCommand(host, 'resource.edit', { actions: [{ action: 'create', tempId: 'tmp-kosten', name: 'Leges', type: 'COST' }] });
     assert.ok(maak.ok && maak.itemRejections.length === 0, `${maak.error} ${JSON.stringify(maak.itemRejections)}`);
     const kosten = host.app.store.getState().resources.find(r => r.type === 'COST')!;
     const edits = K.genereerEdits(host.app.store.getState(), mulberry32(36));
-    const acties = edits.flatMap(e => e.tool === 'planner_manage_assignments' ? e.args.actions as Record<string, unknown>[] : []);
+    const acties = edits.flatMap(e => e.command === 'assignment.edit' ? e.params.actions as Record<string, unknown>[] : []);
     const actie = acties.find(a => a.action === 'add' && a.resourceId === kosten.id);
     assert.ok(actie, `seed 36 kiest de COST-resource: ${JSON.stringify(edits)}`);
     assert.ok(typeof actie.costAmount === 'number' && !('unitsPerDay' in actie), JSON.stringify(actie));
     for (const edit of edits) {
-      const r = await callTool(host, edit.tool, losEditArgs(edit, host.app.store.getState()));
-      assert.ok(!K.onverwachteWeigering({ tool: edit.tool, ok: r.ok, code: r.code, error: r.error, itemRejections: r.itemRejections }), `${edit.tool}: ${r.error} ${JSON.stringify(r.itemRejections)}`);
+      const r = await callCommand(host, edit.command, losEditArgs(edit, host.app.store.getState()));
+      assert.ok(!K.onverwachteWeigering({ command: edit.command, ok: r.ok, code: r.code, error: r.error, itemRejections: r.itemRejections }), `${edit.command}: ${r.error} ${JSON.stringify(r.itemRejections)}`);
     }
     assert.ok(host.app.store.getState().assignments.some(a => a.resourceId === kosten.id), 'de kostentoewijzing staat erin');
   }));
@@ -1602,10 +1605,13 @@ async function main(werkmap: string): Promise<void> {
     const echt = host.handleMessage;
     host.handleMessage = async (body, ctx) => {
       const raw = await echt(body, ctx);
-      const vraag = JSON.parse(body) as { params?: { name?: string } };
-      if (!raw || vraag.params?.name !== 'planner_export_ifc') return raw;
+      const vraag = JSON.parse(body) as { params?: { arguments?: { commands?: { command?: string }[] } } };
+      if (!raw || vraag.params?.arguments?.commands?.[0]?.command !== 'file.export') return raw;
       const antwoord = JSON.parse(raw) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: boolean } };
-      antwoord.result.structuredContent = { ok: false, code: 'VALIDATION', error: melding };
+      antwoord.result.structuredContent = {
+        ok: false, code: 'VALIDATION', error: melding,
+        results: [{ command: 'file.export', ok: false, code: 'VALIDATION', error: melding }],
+      };
       antwoord.result.content = [{ text: melding }];
       antwoord.result.isError = true;
       return JSON.stringify(antwoord);
@@ -1632,8 +1638,8 @@ async function main(werkmap: string): Promise<void> {
     const b = metExportFout(verwijzing.message, '/ronde/k3');
     assert.ok(a.signature && zelfdeSignature(a.signature, b.signature), 'de shrinker kan ze niet uit elkaar houden');
     const edits: EditSpec[] = [
-      { tool: 'planner_update_tasks', args: { updates: [{ id: 'a', fields: { name: 'A' } }] } },
-      { tool: 'planner_update_tasks', args: { updates: [{ id: 'b', fields: { name: 'B' } }] } },
+      { command: 'task.update', params: { updates: [{ id: 'a', fields: { name: 'A' } }] } },
+      { command: 'task.update', params: { updates: [{ id: 'b', fields: { name: 'B' } }] } },
     ];
     a.edits = edits;
     let replays = 0;
@@ -1656,7 +1662,7 @@ async function main(werkmap: string): Promise<void> {
     anders.signature = signatureVan(anders);
     assert.equal(K.krimpOvergeslagen(anders.signature!), null, 'een andere exportfout krimpt gewoon');
     const gewoon = await shrink({ round: 0, start: a.start, edits, werkRoot: '', vlaggen: true, signature: anders.signature!, uitkomst: anders },
-      async sub => { const u = metExportFout('', '/x'); u.edits = sub; if (!sub.some(e => JSON.stringify(e.args).includes('"B"'))) { u.exportOk = true; u.exportStatus = 'geschreven'; u.exportCode = null; u.exportError = null; } else { u.exportCode = 'INTERNAL'; u.exportError = anders.exportError; } u.signature = signatureVan(u); return u; }, { teller: 0 });
+      async sub => { const u = metExportFout('', '/x'); u.edits = sub; if (!sub.some(e => JSON.stringify(e.params).includes('"B"'))) { u.exportOk = true; u.exportStatus = 'geschreven'; u.exportCode = null; u.exportError = null; } else { u.exportCode = 'INTERNAL'; u.exportError = anders.exportError; } u.signature = signatureVan(u); return u; }, { teller: 0 });
     assert.ok(gewoon.edits.length === 1 && gewoon.edits[0] === edits[1] && gewoon.overgeslagen === null && gewoon.reproductie === true, JSON.stringify(gewoon.edits));
     assert.deepEqual(K.faalRapport({ nummer: 2, seed: 1, round: 0, vlaggen: true, start: a.start, uitkomst: anders, gekrompen: gewoon, pogingen: 0, bijlagen: [] }).krimpen, { overgeslagen: false });
   });
@@ -1666,7 +1672,7 @@ async function main(werkmap: string): Promise<void> {
     const fout = new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: 'stuk #30 (IFCWALL) is anders dan in de bron' }]);
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'ifcx-gooit',
       start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
-      edits: [{ tool: 'planner_update_tasks', args: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } }],
+      edits: [{ command: 'task.update', params: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } }],
       voorExport: weigerExport(exportMelding(fout.message)),
       foutInjectie: fase => (fase === 'ifcx-schrijfinvoer' ? new Error('IFCX gooit hier') : null) });
     assert.equal(u.status, 'FAIL');
@@ -1754,7 +1760,7 @@ async function main(werkmap: string): Promise<void> {
     const zonderLid = oraakel2(sb, latin1Bytes(vervangEens(metVreemd, "'IfcTask',(#578,#9000));", "'IfcTask',(#578));")));
     assert.ok(!zonderLid.ok && zonderLid.losgemaakt >= 1 && zonderLid.aangehecht === 0 && zonderLid.ontbrekend + zonderLid.gewijzigd === 0, `sjabloonlid weg, sjabloon zelf intact: ${zonderLid.diffKind} ${zonderLid.voorbeelden.join(' | ')}`);
 
-    const taak: EditSpec = { tool: 'planner_update_tasks', args: { updates: [{ id: 'task-ifc-urgPb5NfMvjfZ9SFNfwJQl', fields: { name: 'Externe bronactiviteit hernoemd' } }] } };
+    const taak: EditSpec = { command: 'task.update', params: { updates: [{ id: 'task-ifc-urgPb5NfMvjfZ9SFNfwJQl', fields: { name: 'Externe bronactiviteit hernoemd' } }] } };
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r12',
       start: { soort: 'vreemd', bestand: pad, label: 'onbekende-property', genSeed: 0, grootte: 0 }, edits: [taak] });
     assert.ok(u.editResultaten[0]?.ok && u.exportStatus === 'geschreven' && u.heropenIfcOk && u.oraakel2?.vanToepassing,
@@ -1773,7 +1779,7 @@ async function main(werkmap: string): Promise<void> {
     const dubbel = metWerkweek('dubbele-globalids.ifc');
     const tweeling = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r12-dubbel',
       start: { soort: 'vreemd', bestand: dubbel, label: 'dubbele-globalids', genSeed: 0, grootte: 0 },
-      edits: [{ tool: 'planner_delete_tasks', args: { ids: ['task-ifc-22icVZXFsEZ1Ius5rjnii6'] } }] });
+      edits: [{ command: 'task.delete', params: { ids: ['task-ifc-22icVZXFsEZ1Ius5rjnii6'] } }] });
     assert.ok(tweeling.editResultaten[0]?.ok && tweeling.exportStatus === 'geschreven' && tweeling.oraakel2?.vanToepassing, JSON.stringify(tweeling.editResultaten));
     assert.equal(tweeling.oraakel2.losgemaakt + tweeling.oraakel2.aangehecht, 0, `wissen van één van twee taken met dezelfde GlobalId (seed 102 ronde 49): ${tweeling.oraakel2.voorbeelden.join(' | ')}`);
 
@@ -1826,7 +1832,7 @@ async function main(werkmap: string): Promise<void> {
   await check('R13.3 de schrijver kiest zelf welke owner history zijn planningsstukken dragen, ook verder in de keten (seed 101 ronde 66)', () => metMap(async map => {
     const pad = join(root, 'tests/fixtures/ifc-foreign/council/r5sol-gedeelde-calendar-pset.ifc');
     const bron = latin1(readFileSync(pad));
-    const taak: EditSpec = { tool: 'planner_update_tasks', args: { updates: [{ id: 'task-ifc-urgPb5NfMvjfZ9SFNfwJQl', fields: { description: 'Beschrijving 586' } }] } };
+    const taak: EditSpec = { command: 'task.update', params: { updates: [{ id: 'task-ifc-urgPb5NfMvjfZ9SFNfwJQl', fields: { description: 'Beschrijving 586' } }] } };
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r13',
       start: { soort: 'vreemd', bestand: pad, label: 'gedeelde-calendar-pset', genSeed: 0, grootte: 0 }, edits: [taak] });
     assert.ok(u.editResultaten[0]?.ok && u.exportStatus === 'geschreven' && u.oraakel2?.vanToepassing, JSON.stringify({ export: u.exportStatus, fout: u.exportError }));
@@ -1842,7 +1848,7 @@ async function main(werkmap: string): Promise<void> {
     const vreemd = vreemdeStukken(b);
     const product = "#905=IFCRELASSIGNSTOPRODUCT('3O2Fr$t4X7Zf8NOew3FLOH',#903,$,$,(#57),$,#904);";
     assert.ok(vreemd.has(product), 'de productrelatie is een vreemd stuk');
-    const taak: EditSpec = { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-r14', name: 'Tweede taak', duration: 2, durationUnit: 'days' }] } };
+    const taak: EditSpec = { command: 'task.add', params: { tasks: [{ tempId: 'tmp-r14', name: 'Tweede taak', duration: 2, durationUnit: 'days' }] } };
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r14',
       start: { soort: 'vreemd', bestand: pad, label: 'onbekende-property', genSeed: 0, grootte: 0 }, edits: [taak] });
     assert.ok(u.editResultaten[0]?.ok && u.exportStatus === 'geschreven' && u.oraakel2?.vanToepassing && u.oraakel2.ok,

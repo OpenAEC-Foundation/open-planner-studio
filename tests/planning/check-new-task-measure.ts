@@ -1,6 +1,5 @@
 import { makeMcpContext } from '../mcp/harness';
-import { getTool } from '@/services/mcp/toolRegistry';
-import type { McpToolResult } from '@/services/mcp/contracts';
+import { execute } from '@/commands/execute';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Project } from '@/types/project';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFactory';
@@ -99,10 +98,10 @@ for (const [label, profile] of [['P6', P6], ['MSP', MSP]] as const) {
 async function rest() {
   {
     const c = app({ schedulingProfile: P6 });
-    const res = await getTool('planner_add_tasks')!.handler({ tasks: [
+    const res = await execute('task.add', { tasks: [
       { tempId: 'tmp-a', name: 'zonder duur' },
       { tempId: 'tmp-b', name: 'met duur', duration: 3 },
-    ] }, makeMcpContext(c)) as McpToolResult;
+    ] }, makeMcpContext(c));
     eq('m1 add_tasks onder P6 slaagt', res.ok, true);
     const created = res.ok ? (res.data as { created: Record<string, string> }).created : {};
     eq('m2 add_tasks onder P6 zonder duur: 5 werkdagen in de urenmaat', timeOf(c, created['tmp-a']), HOURS_40);
@@ -110,10 +109,10 @@ async function rest() {
   }
   {
     const c = app();
-    const res = await getTool('planner_add_tasks')!.handler({ tasks: [
+    const res = await execute('task.add', { tasks: [
       { tempId: 'tmp-a', name: 'vast werk', duration: 3, workRule: 'FIXED_WORK' },
       { tempId: 'tmp-b', name: 'gewoon' },
-    ] }, makeMcpContext(c)) as McpToolResult;
+    ] }, makeMcpContext(c));
     const created = res.ok ? (res.data as { created: Record<string, string> }).created : {};
     eq('m4 add_tasks met vast werk en 3 d: 24 u urenmaat (B1a), einde start + 24 werkuren',
       [res.ok, timeOf(c, created['tmp-a'])], [true, { unit: 'hours', minutes: 1440, days: 3, finish: '2026-06-03T16:00' }]);
@@ -121,7 +120,7 @@ async function rest() {
   }
   {
     const c = app({ defaultTaskDurationUnit: 'hours' });
-    const res = await getTool('planner_add_tasks')!.handler({ tasks: [{ tempId: 'tmp-a', name: 'a' }] }, makeMcpContext(c)) as McpToolResult;
+    const res = await execute('task.add', { tasks: [{ tempId: 'tmp-a', name: 'a' }] }, makeMcpContext(c));
     const created = res.ok ? (res.data as { created: Record<string, string> }).created : {};
     eq('m6 add_tasks volgt de gekozen urenmaat zoals de store (5 u)', timeOf(c, created['tmp-a']).minutes, 300);
   }

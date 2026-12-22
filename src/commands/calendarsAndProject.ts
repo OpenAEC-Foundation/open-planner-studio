@@ -292,7 +292,7 @@ function scalarBreakReason(issue: ScalarBreakIssue, cal: Pick<WorkCalendar, 'wor
 
 function generationReason(gen: unknown): string | null {
   if (!gen || typeof gen !== 'object' || Array.isArray(gen)) {
-    return '`generation` must be an object as get_calendars returns it (`ruleSetId`, optionally ' +
+    return '`generation` must be an object as calendar.list returns it (`ruleSetId`, optionally ' +
       '`region`/`breakChoice`, `generatedFromYear`, `generatedToYear`), or `null` to clear the provenance';
   }
   const g = gen as Record<string, unknown>;
@@ -385,7 +385,7 @@ function calendarItemReason(item: CalendarItem): string | null {
     if (bad) return bad;
     if (item.rawHolidays !== undefined) {
       return 'give `holidays` OR `rawHolidays`, not both: `holidays` sets the COMPLETE list exactly (the ' +
-        'read form of get_calendars), `rawHolidays` adds individual exceptions';
+        'read form of calendar.list), `rawHolidays` adds individual exceptions';
     }
     if (item.holidaysMode !== undefined) {
       return '`holidaysMode` belongs to `rawHolidays`; `holidays` replaces the list exactly by definition';
@@ -647,14 +647,6 @@ function resolveHolidaysForItem(
     return { holidays, becameLiteral: existing.generation !== undefined };
   }
   return resolveCalendarHolidays({ generate: item.generate, rawHolidays: item.rawHolidays }, span, existing);
-}
-
-function parseUpdateCalendar(args: unknown): CalendarItem[] | string {
-  const a = (args ?? {}) as { calendars?: unknown };
-  if (!Array.isArray(a.calendars) || a.calendars.length === 0) {
-    return 'update_calendar requires a non-empty `calendars` array';
-  }
-  return a.calendars as CalendarItem[];
 }
 
 function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): MutationOutcome {
@@ -957,9 +949,7 @@ const updateCalendar: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseUpdateCalendar(args);
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
-    const items = parsed;
+    const items = (args as { calendars: CalendarItem[] }).calendars;
 
     {
       const state = ctx.app.store.getState();
@@ -1181,14 +1171,6 @@ function costAssignmentReason(
   return null;
 }
 
-function parseAssignments(args: unknown): AssignmentAction[] | string {
-  const a = (args ?? {}) as { actions?: unknown };
-  if (!Array.isArray(a.actions) || a.actions.length === 0) {
-    return 'manage_assignments requires a non-empty `actions` array';
-  }
-  return a.actions as AssignmentAction[];
-}
-
 function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[]): MutationOutcome {
     const { plans, rejections } = classifyAssignments(ctx.app.store.getState(), actions);
     const added: Record<string, unknown>[] = [];
@@ -1282,9 +1264,7 @@ const manageAssignments: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsedActions = parseAssignments(args);
-    if (typeof parsedActions === 'string') return commandError(ctx, 'VALIDATION', parsedActions);
-    const actions = parsedActions;
+    const actions = (args as { actions: AssignmentAction[] }).actions;
 
     {
       const state = ctx.app.store.getState();
@@ -1488,7 +1468,7 @@ const PROJECT_KEYS = [
   'defaultWorkRule',
 ] as const;
 
-const PROJECT_REFUSED: Record<string, string> = {
+const PROJECT_REFUSED: Readonly<Record<string, string>> = {
   schedulingOptions:
     'the calculation options (`schedulingOptions`, including `floatPaths`, `criticalDefinition`, ' +
     '`lagCalendar`, `startToStartLagFrom`) are NOT settable via the bridge: together with the calculation ' +
@@ -1512,7 +1492,7 @@ const PROJECT_REFUSED: Record<string, string> = {
     '(calendar library → Set as project default). If you want to change the CONTENT of the project calendar ' +
     '(or align it with that of another document), write with `calendar.update` to the id from ' +
     '`calendar.list.projectDefaultId`; attaching a task to another calendar is done with ' +
-    '`update_tasks.calendarId`. Calendar ids are per document.',
+    '`calendarId` in task.update. Calendar ids are per document.',
   wbsAutoNumber: 'automatic WBS numbering is a document setting in the app, not via the bridge.',
   id: '`id` is the stable project identity and is never overwritten.',
   createdAt: 'timestamps are managed by the app.',
@@ -1523,11 +1503,6 @@ function parseUpdateProject(
   args: unknown,
 ): { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] } | string {
   const a = (args ?? {}) as Record<string, unknown>;
-  for (const key of Object.keys(a)) {
-    if ((PROJECT_KEYS as readonly string[]).includes(key)) continue;
-    if (PROJECT_REFUSED[key]) return `\`${key}\` is not written: ${PROJECT_REFUSED[key]}`;
-    return `unknown field \`${key}\`; update_project only knows: ${PROJECT_KEYS.join(', ')}`;
-  }
   const updates: Partial<Project> = {};
   for (const key of ['name', 'description', 'author', 'company'] as const) {
     if (a[key] !== undefined) {
@@ -1586,7 +1561,7 @@ function parseUpdateProject(
     ...(clearDefaultWorkRule ? ['defaultWorkRule'] : []),
   ];
   if (touched.length === 0) {
-    return `update_project requires at least one field (${PROJECT_KEYS.join('/')})`;
+    return `project.update needs at least one field (${PROJECT_KEYS.join('/')})`;
   }
   return { updates, clearStatusDate, clearProgressMode, clearDefaultWorkRule, touched };
 }
@@ -1626,6 +1601,7 @@ const updateProject: Command = {
     'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
     'without progress; set it only for progress (`statusDateEffect`). Clearing it ' +
     'makes actuals inert. `endDate` enforces nothing; it can extend generated-holiday coverage.',
+  hints: PROJECT_REFUSED,
   policy: 'edit',
   params: {
     type: 'object',

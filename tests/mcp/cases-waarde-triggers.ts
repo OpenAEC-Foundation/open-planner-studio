@@ -1,8 +1,7 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
+import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { mcpTransactions } from '@/state/mcpTransaction';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext } from '@/commands/command';
 import type { TaskSplitGap } from '@/types/task';
 
 const store = useAppStore;
@@ -10,20 +9,19 @@ const S = () => store.getState();
 
 S().addTask({ name: 'warmup' });
 S().undo();
-registerAllTools();
 
-function makeCtx(overrides: McpContextOverrides = {}): McpContext {
+function makeCtx(overrides: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId, ...overrides });
 }
 
 async function rpc(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } } }),
     makeCtx(),
   );
   const msg = JSON.parse(raw);
   assert(msg.result, `verwachtte een JSON-RPC-result, kreeg: ${raw.slice(0, 200)}`);
-  return msg.result.structuredContent;
+  return msg.result.structuredContent.results[0] ?? msg.result.structuredContent;
 }
 
 function okResult(res: any): any {
@@ -40,7 +38,7 @@ type Layer = 'laag3' | 'laag4';
 async function freshTask(layer: Layer): Promise<string> {
   S().newProject();
   S().setProject({ startDate: '2026-06-01' });
-  const created = okResult(await rpc('planner_add_tasks', {
+  const created = okResult(await rpc('task.add', {
     tasks: [{ tempId: 'tmp-t', name: 'Metselwerk', duration: 5, constraint: { type: 'SNET', date: '2026-06-01' } }],
   }));
   const id: string = created.data.created['tmp-t'];
@@ -66,20 +64,20 @@ const steeringOf = (id: string) => ({
 });
 
 for (const layer of ['laag3', 'laag4'] as const) {
-  test(`${layer}: planner_update_tasks met exact de huidige duur laat de sturing en de nivelleergaten staan`, async () => {
+  test(`${layer}: task.update met exact de huidige duur laat de sturing en de nivelleergaten staan`, async () => {
     const id = await freshTask(layer);
     const before = steeringOf(id);
     assertEq(task(id).time.scheduleDuration, 5, 'opzet: duur 5');
-    const res = okResult(await rpc('planner_update_tasks', { updates: [{ id, fields: { duration: 5 } }] }));
+    const res = okResult(await rpc('task.update', { updates: [{ id, fields: { duration: 5 } }] }));
     assertEq(res.envelope.timephasedGuidanceLost, undefined, 'geen timephasedGuidanceLost in de envelop');
     assertEq(steeringOf(id), before, 'MSP-sturing blijft');
     assertEq(task(id).splitGaps, [IMPORT_SPLIT, LEVELING_GAP], 'importsplit én nivelleergat blijven');
     assertEq(S().ui.notifications.map((n) => n.messageKey), [], 'geen K8a-melding');
   });
 
-  test(`${layer}: planner_update_tasks met een ándere duur ontkoppelt zoals altijd`, async () => {
+  test(`${layer}: task.update met een ándere duur ontkoppelt zoals altijd`, async () => {
     const id = await freshTask(layer);
-    const res = okResult(await rpc('planner_update_tasks', { updates: [{ id, fields: { duration: 9 } }] }));
+    const res = okResult(await rpc('task.update', { updates: [{ id, fields: { duration: 9 } }] }));
     assertEq(res.envelope.timephasedGuidanceLost, 1, 'timephasedGuidanceLost === 1');
     assertEq(steeringOf(id), { floor: null, anchor: null, walks: 0 }, 'MSP-sturing losgelaten');
     assertEq(task(id).splitGaps, [IMPORT_SPLIT], 'nivelleergat gewist, importsplit blijft');
@@ -87,33 +85,23 @@ for (const layer of ['laag3', 'laag4'] as const) {
   });
 }
 
-test('planner_update_tasks met dezelfde constraint laat het nivelleergat staan; een andere wist het', async () => {
+test('task.update met dezelfde constraint laat het nivelleergat staan; een andere wist het', async () => {
   const id = await freshTask('laag3');
-  const same = okResult(await rpc('planner_update_tasks', {
+  const same = okResult(await rpc('task.update', {
     updates: [{ id, fields: { constraint: { date: '2026-06-01', type: 'SNET' } } }],
   }));
   assertEq(same.envelope.timephasedGuidanceLost, undefined, 'geen timephasedGuidanceLost');
   assertEq(task(id).splitGaps, [IMPORT_SPLIT, LEVELING_GAP], 'ongewijzigde constraint: gaten blijven');
-  okResult(await rpc('planner_update_tasks', {
+  okResult(await rpc('task.update', {
     updates: [{ id, fields: { constraint: { type: 'SNET', date: '2026-06-03' } } }],
   }));
   assertEq(task(id).splitGaps, [IMPORT_SPLIT], 'andere constraint: nivelleergat gewist');
   assertEq(steeringOf(id).floor, '2026-06-05T17:00', 'een constraint is geen Z8-trigger: laag 3 blijft');
 });
 
-test('planner_batch: dezelfde duur via een batchstap laat de sturing staan', async () => {
-  const id = await freshTask('laag3');
-  const res = okResult(await rpc('planner_batch', {
-    steps: [{ tool: 'planner_update_tasks', args: { updates: [{ id, fields: { duration: 5 } }] } }],
-  }));
-  assertEq(res.envelope.timephasedGuidanceLost, undefined, 'geen timephasedGuidanceLost via de batch');
-  assertEq(steeringOf(id).floor, '2026-06-05T17:00', 'laag 3 blijft');
-  assertEq(task(id).splitGaps, [IMPORT_SPLIT, LEVELING_GAP], 'gaten blijven');
-});
-
 const cleanDoc = (): void => { store.setState((s) => { s.isDirty = false; }); };
 
-test('planner_update_tasks met alleen de huidige waarden laat het document ongewijzigd', async () => {
+test('task.update met alleen de huidige waarden laat het document ongewijzigd', async () => {
   const id = await freshTask('laag3');
   S().runCPM();
   const payloads: Record<string, unknown>[] = [
@@ -125,13 +113,13 @@ test('planner_update_tasks met alleen de huidige waarden laat het document ongew
   for (const fields of payloads) {
     cleanDoc();
     const before = JSON.stringify(task(id));
-    const res = okResult(await rpc('planner_update_tasks', { updates: [{ id, fields }] }));
+    const res = okResult(await rpc('task.update', { updates: [{ id, fields }] }));
     assertEq(res.data.updated, [id], `${JSON.stringify(fields)}: het item telt als verwerkt`);
     assertEq(S().isDirty, false, `${JSON.stringify(fields)}: document niet gewijzigd`);
     assertEq(JSON.stringify(task(id)), before, `${JSON.stringify(fields)}: taak onveranderd`);
   }
   cleanDoc();
-  okResult(await rpc('planner_update_tasks', { updates: [{ id, fields: { name: 'Metselwerk 1e verdieping' } }] }));
+  okResult(await rpc('task.update', { updates: [{ id, fields: { name: 'Metselwerk 1e verdieping' } }] }));
   assertEq(S().isDirty, true, 'echte naamwijziging: document gewijzigd');
 });
 
@@ -153,7 +141,7 @@ test('draft.updateTaskFields met de huidige waarden: geen isDirty; een echte wij
 test('progress met de huidige waarde laat het nivelleergat staan; een andere waarde wist het', async () => {
   const id = await freshTask('laag3');
   store.setState((s) => { s.project.statusDate = '2026-06-03'; });
-  okResult(await rpc('planner_update_tasks', { updates: [{ id, progress: { completion: 50 } }] }));
+  okResult(await rpc('task.update', { updates: [{ id, progress: { completion: 50 } }] }));
   store.setState((s) => { s.tasks.find((x) => x.id === id)!.splitGaps = [IMPORT_SPLIT, LEVELING_GAP]; });
   S().runCPM();
   const actualStart = task(id).time.actualStart;
@@ -161,13 +149,13 @@ test('progress met de huidige waarde laat het nivelleergat staan; een andere waa
 
   for (const progress of [{ completion: 50 }, { actualStart }, { completion: 50, actualStart }]) {
     const before = JSON.stringify(task(id));
-    const res = okResult(await rpc('planner_update_tasks', { updates: [{ id, progress }] }));
+    const res = okResult(await rpc('task.update', { updates: [{ id, progress }] }));
     assertEq(res.data.updated, [id], `${JSON.stringify(progress)}: het item telt als verwerkt`);
     assertEq(task(id).splitGaps, [IMPORT_SPLIT, LEVELING_GAP], `${JSON.stringify(progress)}: nivelleergat blijft`);
     assertEq(JSON.stringify(task(id)), before, `${JSON.stringify(progress)}: taak onveranderd`);
   }
 
-  okResult(await rpc('planner_update_tasks', { updates: [{ id, progress: { completion: 60 } }] }));
+  okResult(await rpc('task.update', { updates: [{ id, progress: { completion: 60 } }] }));
   assertEq(task(id).time.completion, 0.6, 'echte voortgang: 60%');
   assertEq(task(id).splitGaps, [IMPORT_SPLIT], 'echte voortgang: nivelleergat gewist, importsplit blijft');
 });

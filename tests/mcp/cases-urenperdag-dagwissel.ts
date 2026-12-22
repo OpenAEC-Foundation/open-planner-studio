@@ -1,10 +1,5 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import { readTools } from '@/services/mcp/tools/readTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assertEq, run } from './harness';
+import type { CommandResult, CommandOk } from '@/commands/command';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -16,19 +11,10 @@ const S = () => useAppStore.getState();
 S().addTask({ name: 'warmup' });
 S().undo();
 
-registerToolModules([readTools, calendarResourceTools, batchTools]);
-
-let rpcId = 0;
-async function call(name: string, args: unknown): Promise<McpToolResult> {
-  const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
-    makeMcpContext(appStoreContext, {}),
-  );
-  const msg = JSON.parse(raw);
-  assert(msg.result !== undefined, `dispatch gaf een fout: ${raw.slice(0, 400)}`);
-  return JSON.parse(msg.result.content[0].text) as McpToolResult;
+async function call(name: string, args: unknown): Promise<CommandResult> {
+  return await rpcCommand(name, args, makeMcpContext(appStoreContext, {}));
 }
-const rejections = (res: McpToolResult) => (res as McpToolOk).itemRejections ?? [];
+const rejections = (res: CommandResult) => (res as CommandOk).itemRejections ?? [];
 
 const LATE = [{ start: 840, end: 1440 }];
 function lateWeek(days: number[]): WorkTimeBands {
@@ -41,7 +27,7 @@ async function lateProjectCalendar(hoursPerDay?: number): Promise<string> {
   S().newProject();
   const id = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id, workTime: lateWeek([1, 2, 3, 4, 5]), ...(hoursPerDay !== undefined ? { hoursPerDay } : {}) }],
   });
   assertEq(rejections(res), [], 'testvoorwaarde: Late ploeg is aangenomen');
@@ -56,7 +42,7 @@ test('Late ploeg 8 u/dag, alleen workDays [1..6] ⇒ 8, gelijk aan de dagknop Za
   assertEq(calById(id).hoursPerDay, 8, 'testvoorwaarde: 8 u/dag');
   const venster = workDayTogglePatch(calById(id), 6, calById(id));
 
-  const res = await call('planner_update_calendar', { calendars: [{ id, workDays: [1, 2, 3, 4, 5, 6] }] });
+  const res = await call('calendar.update', { calendars: [{ id, workDays: [1, 2, 3, 4, 5, 6] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 8, 'de uren per dag blijven 8');
@@ -70,9 +56,9 @@ test('Late ploeg 8 u/dag, alleen workDays [1..6] ⇒ 8, gelijk aan de dagknop Za
 test('Late ploeg 10 u/dag (= de blokken), alleen workDays [1..6] en terug ⇒ 10', async () => {
   const id = await lateProjectCalendar();
   assertEq(calById(id).hoursPerDay, 10, 'testvoorwaarde: afgeleid uit de blokken');
-  await call('planner_update_calendar', { calendars: [{ id, workDays: [1, 2, 3, 4, 5, 6] }] });
+  await call('calendar.update', { calendars: [{ id, workDays: [1, 2, 3, 4, 5, 6] }] });
   assertEq(calById(id).hoursPerDay, 10, 'na workDays [1..6]: 10');
-  await call('planner_update_calendar', { calendars: [{ id, workDays: [1, 2, 3, 4, 5] }] });
+  await call('calendar.update', { calendars: [{ id, workDays: [1, 2, 3, 4, 5] }] });
   assertEq(calById(id).hoursPerDay, 10, 'na workDays [1..5]: 10');
 });
 
@@ -83,13 +69,13 @@ test('volgt: ma–wo 8 u en do/vr 10 u (8 = modaal 8), alleen workDays [2..5] �
   const H8 = [{ start: 420, end: 900 }];
   const H10 = [{ start: 420, end: 1020 }];
   const byWeekday = { 1: H8, 2: H8, 3: H8, 4: H10, 5: H10, 6: [], 7: [] } as WorkTimeBands['byWeekday'];
-  const opzet = await call('planner_update_calendar', { calendars: [{ id, workTime: { byWeekday } }] });
+  const opzet = await call('calendar.update', { calendars: [{ id, workTime: { byWeekday } }] });
   assertEq(rejections(opzet), [], 'testvoorwaarde: de kalender is aangenomen');
   S().addTask({ name: 'Werk' });
   assertEq(calById(id).hoursPerDay, 8, 'testvoorwaarde: 8 u/dag, gelijk aan de modale dagsom');
   const venster = workDaysSetPatch(calById(id), [2, 3, 4, 5], calById(id));
 
-  const res = await call('planner_update_calendar', { calendars: [{ id, workDays: [2, 3, 4, 5] }] });
+  const res = await call('calendar.update', { calendars: [{ id, workDays: [2, 3, 4, 5] }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 10, 'di/wo 8 u en do/vr 10 u: gelijkspel, de hoogste (10) wint');
@@ -104,7 +90,7 @@ test('Late ploeg 8 u/dag, workTime met een extra Za-blok ⇒ 8, zoals Werktijden
   const bands = lateWeek([1, 2, 3, 4, 5, 6]);
   const venster = hoursPerDayForBlocks(calById(id), calById(id), bands);
 
-  const res = await call('planner_update_calendar', { calendars: [{ id, workTime: bands }] });
+  const res = await call('calendar.update', { calendars: [{ id, workTime: bands }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 8, 'de uren per dag blijven 8 (een bewuste afwijking blijft staan)');
@@ -123,7 +109,7 @@ test('volgt: Late ploeg 10 u/dag (= de blokken), workTime ma–za 14–22 ⇒ 8,
   const byWeekday = { 1: H1422, 2: H1422, 3: H1422, 4: H1422, 5: H1422, 6: H1422, 7: [] } as WorkTimeBands['byWeekday'];
   const venster = hoursPerDayForBlocks(calById(id), calById(id), { byWeekday });
 
-  const res = await call('planner_update_calendar', { calendars: [{ id, workTime: { byWeekday } }] });
+  const res = await call('calendar.update', { calendars: [{ id, workTime: { byWeekday } }] });
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(id);
   assertEq(cal.hoursPerDay, 8, 'de uren per dag volgen de nieuwe blokken: 8');

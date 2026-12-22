@@ -215,7 +215,7 @@ const editGroup: RibbonGroupSpec = {
         },
         {
           kind: 'small', id: 'delete', icon: <Icon id="edit.delete" size={16} />, labelKey: 'menu:ribbon.delete', danger: true,
-          use: () => useCommandBinding('edit.delete'),
+          use: () => useCommandBinding('task.delete'),
         },
       ],
     },

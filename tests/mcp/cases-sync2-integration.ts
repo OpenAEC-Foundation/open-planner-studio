@@ -5,73 +5,36 @@ const backing = new Map<string, string>();
   removeItem: (k: string) => { backing.delete(k); },
 };
 
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { getTool, getTools } from '@/services/mcp/toolRegistry';
+import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
+import { getCommand } from '@/commands/registry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
 import { createBackupService } from '@/services/mcp/backup';
-import { initMcpRuntime } from '@/services/mcp/server';
-import type { McpContext, McpToolDef, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
-import type { BatchStepTool } from '@/services/mcp/tools/batchTool';
+import type { CommandContext } from '@/commands/command';
+import type { CommandsRan } from '@/commands/runCommands';
 
 const S = () => useAppStore.getState();
 
-function makeCtx(over: McpContextOverrides = {}): McpContext {
+function makeCtx(over: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, {
     ...over,
   });
 }
 
-test('tools/list levert via de dispatcher exact de geregistreerde toolstelling', async () => {
+async function runOverRpc(commands: { command: string; params?: unknown }[], ctx: CommandContext = makeCtx()): Promise<CommandsRan> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    makeCtx(),
+    JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands } } }),
+    ctx,
   );
   const resp = JSON.parse(raw);
-  assert(resp.result !== undefined, `tools/list gaf een fout terug: ${raw.slice(0, 300)}`);
-  const tools = resp.result.tools as { name: string; description?: string; annotations?: unknown }[];
-  assert(tools.length > 0, 'tools/list is leeg');
-  assertEq(
-    tools.map((t) => t.name).sort(),
-    getTools().map((t) => t.name).sort(),
-    'tools/list toont precies de tools uit de registry',
-  );
-});
-
-test('élke tool draagt planner_-prefix, een niet-lege description en alle VIER de annotaties', async () => {
-  const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
-    makeCtx(),
-  );
-  const tools = JSON.parse(raw).result.tools as {
-    name: string;
-    description?: string;
-    annotations?: Record<string, unknown>;
-  }[];
-  const ANNOT = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'];
-  for (const t of tools) {
-    assert(t.name.startsWith('planner_'), `tool '${t.name}' mist de planner_-prefix`);
-    assert(
-      typeof t.description === 'string' && t.description.trim() !== '',
-      `tool '${t.name}' heeft een lege description (de AI kiest tools op beschrijving)`,
-    );
-    for (const key of ANNOT) {
-      assert(
-        t.annotations !== undefined && typeof t.annotations[key] === 'boolean',
-        `tool '${t.name}' mist de annotatie '${key}'`,
-      );
-    }
-  }
-});
-
-test('geen dubbele toolnamen over de zes modules heen', async () => {
-  const names = getTools().map((t) => t.name);
-  assertEq(new Set(names).size, names.length, 'alle toolnamen zijn uniek');
-});
+  assert(resp.result !== undefined, `${RUN_TOOL} gaf een JSON-RPC-fout: ${raw.slice(0, 600)}`);
+  return JSON.parse(resp.result.content[0].text) as CommandsRan;
+}
 
 test('add_dependencies/update_dependencies-descriptions beloven de HUIDIGE weigering, niet de oude', async () => {
-  for (const name of ['planner_add_dependencies', 'planner_update_dependencies']) {
-    const def = getTool(name);
-    assert(def !== undefined, `tool '${name}' ontbreekt in de registry`);
+  for (const name of ['dependency.add', 'dependency.update']) {
+    const def = getCommand(name);
+    assert(def !== undefined, `command '${name}' ontbreekt in de registry`);
     const desc = def!.description ?? '';
     assert(
       /ancestor/i.test(desc),
@@ -86,13 +49,6 @@ test('add_dependencies/update_dependencies-descriptions beloven de HUIDIGE weige
       `'${name}': description belooft nog steeds dat een verzameltaak-eindpunt geweigerd wordt: ${desc}`,
     );
   }
-});
-
-test('initMcpRuntime is idempotent en herstelt een afgeknotte registratie', async () => {
-  const before = getTools().length;
-  initMcpRuntime();
-  assertEq(getTools().length, before, 'een tweede aanroep verandert de registratie niet');
-  assert(getTool('planner_batch') !== undefined, 'planner_batch is opzoekbaar na de init');
 });
 
 test('een duplicate-born document slaat de auto-backup over', async () => {
@@ -112,141 +68,63 @@ test('een duplicate-born document slaat de auto-backup over', async () => {
     now: () => 1_700_000_000_000,
   });
 
-  await svc.ensureBackup('doc-normaal', 'mutate');
+  await svc.ensureBackup('doc-normaal');
   assertEq(writes, 1, 'een gewoon document krijgt wél een auto-backup');
 
   svc.markDuplicateBorn('doc-dup');
-  await svc.ensureBackup('doc-dup', 'mutate');
+  await svc.ensureBackup('doc-dup');
   assertEq(writes, 1, 'een duplicate-born document krijgt GEEN extra auto-backup');
 });
 
-const NO_CORE_EXPECTED = new Set([
-  'planner_save_baseline',
-  'planner_undo', 'planner_redo',
-  'planner_export_ifc', 'planner_import_schedule',
-  'planner_new_document', 'planner_switch_document', 'planner_duplicate_document', 'planner_list_documents',
-  'planner_batch',
-]);
-
-test('élke batchbare mutatietool draagt een synchrone batchStep-kern', async () => {
-  const missing: string[] = [];
-  for (const def of getTools() as BatchStepTool[]) {
-    if (def.kind === 'read' || NO_CORE_EXPECTED.has(def.name)) continue;
-    if ((def as McpToolDef & { batchable?: boolean }).batchable === false) continue;
-    if (typeof def.batchStep !== 'function') missing.push(def.name);
-  }
-  assertEq(missing, [], `deze batchbare mutatietools missen een batchStep-kern: ${missing.join(', ')}`);
-});
-
-test('save_baseline heeft bewust GEEN kern (batchable: false)', async () => {
-  const def = getTool('planner_save_baseline') as BatchStepTool;
-  assert(def !== undefined, 'planner_save_baseline is geregistreerd');
-  assertEq((def as McpToolDef & { batchable?: boolean }).batchable, false, 'save_baseline is niet batchbaar');
-  assertEq(def.batchStep, undefined, 'save_baseline draagt bewust geen batchStep-kern');
-});
-
-test('spec-usecase 1: bestek → planning in ÉÉN batch (tasks + relaties + kalender + project)', async () => {
+test('spec-usecase 1: bestek → planning in één run (tasks + relaties + kalender + project)', async () => {
   S().newProject();
-  const ctx = makeCtx();
   const before = S().tasks.length;
 
-  const raw = await handleMcpMessage(
-    JSON.stringify({
-      jsonrpc: '2.0',
-      id: 9,
-      method: 'tools/call',
+  const ran = await runOverRpc([
+    { command: 'project.update', params: { name: 'Bestek A', startDate: '2026-03-02' } },
+    { command: 'calendar.update', params: { calendars: [{ id: 'cal-bouw', create: true, name: 'Bouwkalender', hoursPerDay: 8 }] } },
+    {
+      command: 'task.add',
       params: {
-        name: 'planner_batch',
-        arguments: {
-          steps: [
-            { tool: 'planner_update_project', args: { name: 'Bestek A', startDate: '2026-03-02' } },
-            {
-              tool: 'planner_update_calendar',
-              args: { calendars: [{ id: 'cal-bouw', create: true, name: 'Bouwkalender', hoursPerDay: 8 }] },
-            },
-            {
-              tool: 'planner_add_tasks',
-              args: {
-                tasks: [
-                  { tempId: 'tmp-fundering', name: 'Fundering', duration: 10 },
-                  { tempId: 'tmp-ruwbouw', name: 'Ruwbouw', duration: 20 },
-                ],
-              },
-            },
-            {
-              tool: 'planner_add_dependencies',
-              args: {
-                dependencies: [
-                  { predecessorId: 'tmp-fundering', successorId: 'tmp-ruwbouw', type: 'FINISH_START' },
-                ],
-              },
-            },
-          ],
-        },
+        tasks: [
+          { tempId: 'tmp-fundering', name: 'Fundering', duration: 10 },
+          { tempId: 'tmp-ruwbouw', name: 'Ruwbouw', duration: 20 },
+        ],
       },
-    }),
-    ctx,
-  );
+    },
+    { command: 'dependency.add', params: { dependencies: [{ predecessorId: 'tmp-fundering', successorId: 'tmp-ruwbouw', type: 'FINISH_START' }] } },
+  ]);
 
-  const resp = JSON.parse(raw);
-  assert(resp.result !== undefined, `de batch faalde: ${raw.slice(0, 600)}`);
-  const payload = JSON.parse(resp.result.content[0].text) as McpToolResult;
-  assert(payload.ok === true, `de batch gaf een fout terug: ${raw.slice(0, 600)}`);
-  const data = (payload as McpToolOk).data as { stepCount: number; steps: { status: string }[] };
-  assertEq(data.stepCount, 4, 'alle vier de stappen zijn ingezonden');
-  assertEq(
-    data.steps.map((s) => s.status),
-    ['uitgevoerd', 'uitgevoerd', 'uitgevoerd', 'uitgevoerd'],
-    'alle vier de stappen zijn uitgevoerd',
-  );
-
-  assertEq(S().project.name, 'Bestek A', 'update_project (baan f2) landde');
-  assert(S().calendars.some((c) => c.name === 'Bouwkalender'), 'update_calendar (baan f2) landde');
-  assertEq(S().tasks.length, before + 2, 'add_tasks (baan f2) landde');
-  assertEq(S().sequences.length, 1, 'add_dependencies (baan f2) landde');
+  assert(ran.ok === true, `de run gaf een fout terug: ${ran.error}`);
+  assertEq(ran.results.map((r) => r.ok), [true, true, true, true], 'alle vier de commands zijn uitgevoerd');
+  assertEq(S().project.name, 'Bestek A', 'project.update landde');
+  assert(S().calendars.some((c) => c.name === 'Bouwkalender'), 'calendar.update landde');
+  assertEq(S().tasks.length, before + 2, 'task.add landde');
+  assertEq(S().sequences.length, 1, 'dependency.add landde');
   const fundering = S().tasks.find((t) => t.name === 'Fundering')!;
   const ruwbouw = S().tasks.find((t) => t.name === 'Ruwbouw')!;
   assertEq(S().sequences[0].predecessorId, fundering.id, 'de tempId van de voorganger is opgelost');
   assertEq(S().sequences[0].successorId, ruwbouw.id, 'de tempId van de opvolger is opgelost');
-  assert(S().historyEvents.filter(event => event.state === 'applied').length >= 1, 'de batch pushte een undo-snapshot');
 });
 
-test('de OVERIGE batchStep-kernen draaien echt als stap (niet alleen aanwezig)', async () => {
+test('de overige wijzigende commands draaien in één run na elkaar', async () => {
   S().newProject();
-  const ctx = makeCtx();
 
-  const prep = await handleMcpMessage(
-    JSON.stringify({
-      jsonrpc: '2.0', id: 20, method: 'tools/call',
+  const prep = await runOverRpc([
+    { command: 'project.update', params: { startDate: '2026-03-02' } },
+    {
+      command: 'task.add',
       params: {
-        name: 'planner_batch',
-        arguments: {
-          steps: [
-            { tool: 'planner_update_project', args: { startDate: '2026-03-02' } },
-            {
-              tool: 'planner_add_tasks',
-              args: {
-                tasks: [
-                  { tempId: 'tmp-a', name: 'Taak A', duration: 5 },
-                  { tempId: 'tmp-b', name: 'Taak B', duration: 5 },
-                  { tempId: 'tmp-ouder', name: 'Fase', duration: 1 },
-                ],
-              },
-            },
-            {
-              tool: 'planner_add_dependencies',
-              args: { dependencies: [{ predecessorId: 'tmp-a', successorId: 'tmp-b', type: 'FINISH_START' }] },
-            },
-          ],
-        },
+        tasks: [
+          { tempId: 'tmp-a', name: 'Taak A', duration: 5 },
+          { tempId: 'tmp-b', name: 'Taak B', duration: 5 },
+          { tempId: 'tmp-ouder', name: 'Fase', duration: 1 },
+        ],
       },
-    }),
-    ctx,
-  );
-  assert(
-    (JSON.parse(JSON.parse(prep).result.content[0].text) as McpToolResult).ok === true,
-    'de voorbereidende batch slaagde',
-  );
+    },
+    { command: 'dependency.add', params: { dependencies: [{ predecessorId: 'tmp-a', successorId: 'tmp-b', type: 'FINISH_START' }] } },
+  ]);
+  assert(prep.ok === true, `de voorbereidende run slaagde niet: ${prep.error}`);
 
   const taskA = S().tasks.find((t) => t.name === 'Taak A')!;
   const taskB = S().tasks.find((t) => t.name === 'Taak B')!;
@@ -254,65 +132,44 @@ test('de OVERIGE batchStep-kernen draaien echt als stap (niet alleen aanwezig)',
   const seqId = S().sequences[0].id;
   const resourceId = S().resources[0]?.id;
 
-  const steps: { tool: string; args: unknown }[] = [
-    { tool: 'planner_update_tasks', args: { updates: [{ id: taskA.id, fields: { name: 'Taak A (herzien)' } }] } },
-    { tool: 'planner_move_task', args: { id: taskB.id, newParentId: fase.id } },
-    { tool: 'planner_remove_dependencies', args: { ids: [seqId] } },
-    { tool: 'planner_clear_leveling', args: {} },
-    { tool: 'planner_level_resources', args: { constrainToFloat: true } },
-    { tool: 'planner_move_project', args: { newStartDate: '2026-04-01' } },
-    { tool: 'planner_delete_tasks', args: { ids: [taskA.id] } },
+  const commands: { command: string; params: unknown }[] = [
+    { command: 'task.update', params: { updates: [{ id: taskA.id, fields: { name: 'Taak A (herzien)' } }] } },
+    { command: 'task.move', params: { id: taskB.id, newParentId: fase.id } },
+    { command: 'dependency.delete', params: { ids: [seqId] } },
+    { command: 'resource.clearLeveling', params: {} },
+    { command: 'resource.level', params: { constrainToFloat: true } },
+    { command: 'project.move', params: { newStartDate: '2026-04-01' } },
+    { command: 'task.delete', params: { ids: [taskA.id] } },
   ];
   if (resourceId) {
-    steps.splice(3, 0, {
-      tool: 'planner_manage_assignments',
-      args: { actions: [{ action: 'add', taskId: taskB.id, resourceId, unitsPerDay: 1 }] },
+    commands.splice(3, 0, {
+      command: 'assignment.edit',
+      params: { actions: [{ action: 'add', taskId: taskB.id, resourceId, unitsPerDay: 1 }] },
     });
   }
 
-  const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'planner_batch', arguments: { steps } } }),
-    ctx,
-  );
-  const payload = JSON.parse(JSON.parse(raw).result.content[0].text) as McpToolResult;
-  assert(payload.ok === true, `de batch met de overige kernen faalde: ${raw.slice(0, 800)}`);
-  const data = (payload as McpToolOk).data as { steps: { tool: string; status: string; error?: string }[] };
-  const gefaald = data.steps.filter((s) => s.status !== 'uitgevoerd');
-  assertEq(gefaald, [], `alle stappen moeten uitgevoerd zijn; gefaald: ${JSON.stringify(gefaald)}`);
-
-  assertEq(S().sequences.length, 0, 'remove_dependencies-kern verwijderde de relatie');
-  assertEq(S().project.startDate, '2026-04-01', 'move_project-kern verschoof het project');
-  assert(!S().tasks.some((t) => t.id === taskA.id), 'delete_tasks-kern verwijderde Taak A');
+  const ran = await runOverRpc(commands);
+  assert(ran.ok === true, `de run faalde: ${ran.error}`);
+  assertEq(ran.results.filter((r) => !r.ok).map((r) => r.command), [], 'alle commands zijn uitgevoerd');
+  assertEq(S().sequences.length, 0, 'dependency.delete verwijderde de relatie');
+  assertEq(S().project.startDate, '2026-04-01', 'project.move verschoof het project');
+  assert(!S().tasks.some((t) => t.id === taskA.id), 'task.delete verwijderde Taak A');
 });
 
-test('een batch met een onbekende tool rolt ALLES terug (de vangrail werkt over de banen heen)', async () => {
+test('een run met een onbekend command voert niets uit', async () => {
   S().newProject();
   const before = S().tasks.length;
-  const raw = await handleMcpMessage(
-    JSON.stringify({
-      jsonrpc: '2.0',
-      id: 10,
-      method: 'tools/call',
-      params: {
-        name: 'planner_batch',
-        arguments: {
-          steps: [
-            { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-x', name: 'Wordt teruggedraaid', duration: 5 }] } },
-            { tool: 'planner_bestaat_niet', args: {} },
-          ],
-        },
-      },
-    }),
-    makeCtx(),
-  );
-  const payload = JSON.parse(JSON.parse(raw).result.content[0].text) as McpToolResult;
-  assertEq(payload.ok, false, 'de batch weigert');
-  assertEq(S().tasks.length, before, 'de eerste (geslaagde) stap is teruggedraaid');
+  const ran = await runOverRpc([
+    { command: 'task.add', params: { tasks: [{ tempId: 'tmp-x', name: 'Wordt niet gemaakt', duration: 5 }] } },
+    { command: 'task.bestaatNiet', params: {} },
+  ]);
+  assertEq(ran.ok, false, 'de run weigert');
+  assertEq(ran.code, 'VALIDATION', 'code');
+  assertEq(S().tasks.length, before, 'ook het eerste command is niet uitgevoerd');
 });
 
-test('batchStep-pad: een onbekende curve wordt óók binnen planner_batch zacht geweigerd', async () => {
+test('een onbekende curve weigert het hele assignment.edit-command; er komt geen onbekende curve in de store', async () => {
   S().newProject();
-  const ctx = makeCtx();
 
   const addTask = (name: string): string => {
     const id = S().addTask({ name });
@@ -324,41 +181,20 @@ test('batchStep-pad: een onbekende curve wordt óók binnen planner_batch zacht 
   const taskB = addTask('Curve-taak-B');
   const resourceId = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 2 });
 
-  const raw = await handleMcpMessage(
-    JSON.stringify({
-      jsonrpc: '2.0', id: 30, method: 'tools/call',
-      params: {
-        name: 'planner_batch',
-        arguments: {
-          steps: [
-            {
-              tool: 'planner_manage_assignments',
-              args: {
-                actions: [
-                  { action: 'add', taskId, resourceId, unitsPerDay: 1, curve: 'bell' },
-                  { action: 'add', taskId: taskB, resourceId, unitsPerDay: 1, curve: 'BELL' },
-                ],
-              },
-            },
-          ],
-        },
-      },
-    }),
-    ctx,
-  );
+  const ran = await runOverRpc([{
+    command: 'assignment.edit',
+    params: {
+      actions: [
+        { action: 'add', taskId, resourceId, unitsPerDay: 1, curve: 'bell' },
+        { action: 'add', taskId: taskB, resourceId, unitsPerDay: 1, curve: 'BELL' },
+      ],
+    },
+  }]);
 
-  const payload = JSON.parse(JSON.parse(raw).result.content[0].text) as McpToolResult;
-  assertEq(payload.ok, true, `de batch hoort te slagen (zachte weigering), kreeg: ${raw.slice(0, 500)}`);
-
-  const asgns = S().assignments;
-  assertEq(asgns.filter((x) => x.taskId === taskId).length, 0, 'het item met de ongeldige curve is NIET aangemaakt');
-  const goed = asgns.find((x) => x.taskId === taskB);
-  assert(!!goed, 'het geldige item in dezelfde batchstap is wél aangemaakt');
-  assertEq(goed!.curve, 'BELL', 'en draagt de geldige curve');
-  assert(
-    !asgns.some((x) => x.curve !== undefined && !['UNIFORM', 'FRONT_LOADED', 'BACK_LOADED', 'BELL', 'EARLY_PEAK', 'LATE_PEAK', 'DOUBLE_PEAK', 'TURTLE'].includes(x.curve)),
-    'er staat na de batch geen enkele onbekende curve in de store',
-  );
+  assertEq(ran.ok, false, 'het command wordt geweigerd');
+  assertEq(ran.code, 'VALIDATION', 'code');
+  assert(ran.error!.includes('actions[0].curve must be one of'), `de fout noemt de curve, kreeg ${ran.error}`);
+  assertEq(S().assignments.length, 0, 'geen enkele toewijzing aangemaakt');
 });
 
 run();

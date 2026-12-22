@@ -1,27 +1,28 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { getTool } from '@/services/mcp/toolRegistry';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { appStoreContext, command, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
+import { getCommand } from '@/commands/registry';
+import { runCommands } from '@/commands/runCommands';
+import type { CommandContext, CommandOk } from '@/commands/command';
 import type { WorkCalendar } from '@/types/calendar';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 
 const S = () => useAppStore.getState();
 
-function makeCtx(): McpContext {
+function makeCtx(): CommandContext {
   return makeMcpContext(appStoreContext, {
     expectedDocId: S().activeDocumentId,
   });
 }
 
 function def(name: string) {
-  const t = getTool(name);
-  assert(!!t, `tool ${name} niet geregistreerd`);
+  const t = getCommand(name);
+  assert(!!t, `command ${name} bestaat niet`);
   return t!;
 }
 
 async function callOk(name: string, args: unknown = {}): Promise<any> {
-  const res = (await def(name).handler(args, makeCtx())) as McpToolResult;
+  const res = await command(name, args, makeCtx());
   assert(res.ok, `tool ${name} gaf een fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data;
+  return (res as CommandOk).data;
 }
 
 function planningZonderVoortgang(holidays: WorkCalendar['holidays'] = []): string[] {
@@ -46,7 +47,7 @@ test('statusdatum op nul voortgang: de planning schuift ECHT op en de respons me
   assertEq(eindVoor, '2026-08-28T16:00', 'voorwaarde: projecteinde zonder statusdatum');
   assertEq(eersteVoor, '2026-07-27T07:00', 'voorwaarde: de mijlpaal staat op de projectstart');
 
-  const data = await callOk('planner_update_project', { statusDate: '2026-08-17' });
+  const data = await callOk('project.update', { statusDate: '2026-08-17' });
 
   assertEq(S().tasks.find((t) => t.id === ids[0])!.time.earlyStart, '2026-08-17T07:00',
     'de niet-gestarte mijlpaal is naar de statusdatum geschoven');
@@ -63,10 +64,10 @@ test('statusdatum op nul voortgang: de planning schuift ECHT op en de respons me
 
 test('statusdatum wissen: het effect wordt óók gemeld, en de planning valt exact terug', async () => {
   const ids = planningZonderVoortgang();
-  await callOk('planner_update_project', { statusDate: '2026-08-17' });
+  await callOk('project.update', { statusDate: '2026-08-17' });
   assertEq(S().cpmResult!.projectEnd, '2026-09-18T16:00', 'voorwaarde: opgeschoven');
 
-  const data = await callOk('planner_update_project', { statusDate: null });
+  const data = await callOk('project.update', { statusDate: null });
   assertEq(S().tasks.find((t) => t.id === ids[0])!.time.earlyStart, '2026-07-27T07:00', 'de mijlpaal staat terug');
   assertEq(S().cpmResult!.projectEnd, '2026-08-28T16:00', 'het projecteinde staat exact terug');
   assertEq(data.statusDateEffect.projectEndBefore, '2026-09-18T16:00', 'voor-meting');
@@ -77,58 +78,57 @@ test('statusdatum wissen: het effect wordt óók gemeld, en de planning valt exa
 
 test('een call ZONDER statusDate krijgt géén statusDateEffect (geen ruis)', async () => {
   planningZonderVoortgang();
-  const data = await callOk('planner_update_project', { name: 'Renovatie school' });
+  const data = await callOk('project.update', { name: 'Renovatie school' });
   assertEq(data.statusDateEffect, undefined, 'geen effect-blok wanneer de statusdatum niet is geraakt');
 });
 
-test('batch-pad: de stap meldt het mechanisme (daar is geen enrichOk en dus geen voor/ná-getal)', async () => {
+test('runCommands: het commando meldt het data-date-mechanisme', async () => {
   planningZonderVoortgang();
-  const data = await callOk('planner_batch', {
-    steps: [{ tool: 'planner_update_project', args: { statusDate: '2026-08-17' } }],
-  });
-  const blob = JSON.stringify(data);
-  assert(/DATA DATE/.test(blob), `de batch-stap verzwijgt het mechanisme: ${blob}`);
-  assertEq(S().cpmResult!.projectEnd, '2026-09-18T16:00', 'de batch heeft de verschuiving ook echt doorgevoerd');
+  const ran = await runCommands([{ command: 'project.update', params: { statusDate: '2026-08-17' } }], makeCtx());
+  assert(ran.ok, `runCommands faalde: ${ran.error}`);
+  const blob = JSON.stringify(ran.results[0].data);
+  assert(/DATA DATE/.test(blob), `het commando in de run verzwijgt het mechanisme: ${blob}`);
+  assertEq(S().cpmResult!.projectEnd, '2026-09-18T16:00', 'de run heeft de verschuiving ook echt doorgevoerd');
 });
 
 test('beschrijvingen: update_project én get_project_info benoemen de data-date-werking', () => {
-  const up = def('planner_update_project').description;
+  const up = def('project.update').description;
   assert(/DATA DATE/.test(up), 'update_project noemt de data-date niet');
   assert(/completion 0/.test(up), 'update_project legt de vloer op niet-gestart werk niet uit');
   assert(/statusDateEffect/.test(up), 'update_project verwijst niet naar het gerapporteerde effect');
-  const sd = (def('planner_update_project').inputSchema as any).properties.statusDate.description as string;
+  const sd = (def('project.update').params as any).properties.statusDate.description as string;
   assert(/DATA DATE/.test(sd), 'het statusDate-schemaveld zegt nog steeds alleen "ISO-datum of null"');
 
-  const gi = def('planner_get_project_info').description;
+  const gi = def('project.get').description;
   assert(/DATA DATE/.test(gi), 'get_project_info noemt de data-date niet');
 });
 
 async function callErr(name: string, args: unknown): Promise<string> {
-  const res = (await def(name).handler(args, makeCtx())) as McpToolResult;
+  const res = await command(name, args, makeCtx());
   assert(!res.ok, `tool ${name} had moeten weigeren: ${JSON.stringify(args)}`);
   return res.ok ? '' : res.error;
 }
 
 test('update_project: statusDate met tijd (uurplanning) wordt geaccepteerd en zo opgeslagen', async () => {
   planningZonderVoortgang();
-  await callOk('planner_update_project', { statusDate: '2026-08-17T10:00' });
+  await callOk('project.update', { statusDate: '2026-08-17T10:00' });
   assertEq(S().project.statusDate, '2026-08-17T10:00', 'de statusdatum met tijd staat in het project');
 });
 
 test('update_project: de datummelding noemt precies wat de controle accepteert', async () => {
   planningZonderVoortgang();
   for (const statusDate of ['2026-08-17xyz', '2026-08-17T10:00:00', '2026-02-31', '17-08-2026']) {
-    const err = await callErr('planner_update_project', { statusDate });
+    const err = await callErr('project.update', { statusDate });
     assert(/YYYY-MM-DD\b/.test(err) && /YYYY-MM-DDTHH:mm/.test(err),
       `statusDate ${statusDate}: melding noemt niet beide vormen: ${err}`);
   }
   assertEq(S().project.statusDate, undefined, 'geen enkele geweigerde statusdatum is opgeslagen');
   for (const [key, value] of [['startDate', '2026-08-17T10:00'], ['startDate', '2026-02-31'], ['endDate', '2026-08-17 extra']]) {
-    const err = await callErr('planner_update_project', { [key]: value });
+    const err = await callErr('project.update', { [key]: value });
     assert(/YYYY-MM-DD/.test(err), `${key} ${value}: melding noemt de vorm niet: ${err}`);
   }
   assertEq(S().project.startDate, '2026-07-27', 'de geweigerde startdatum is niet opgeslagen');
-  const sd = (def('planner_update_project').inputSchema as any).properties.statusDate.description as string;
+  const sd = (def('project.update').params as any).properties.statusDate.description as string;
   assert(/YYYY-MM-DDTHH:mm/.test(sd), `het statusDate-schemaveld noemt de datum-tijdvorm niet: ${sd}`);
 });
 
@@ -157,7 +157,7 @@ function voltooidInBouwvak(actualStart: string, actualFinish: string): { asbest:
 
 test('get_task meldt het verschil tussen de gerekende finish en de actualFinish', async () => {
   const { asbest } = voltooidInBouwvak('2026-07-29', '2026-08-04');
-  const data = await callOk('planner_get_task', { taskId: asbest });
+  const data = await callOk('task.get', { taskId: asbest });
 
   assertEq(data.schedule.earlyFinish, '2026-07-31T16:00', 'de gerekende finish snapt terug naar vr 31 juli');
   assertEq(data.progress.actualFinish, '2026-08-04T16:00', 'de actual zelf blijft ongewijzigd bewaard');
@@ -167,12 +167,12 @@ test('get_task meldt het verschil tussen de gerekende finish en de actualFinish'
   assertEq(adj.actualFinish, '2026-08-04T16:00', 'het effect noemt het feit');
   assertEq(adj.earlyFinish, '2026-07-31T16:00', 'het effect noemt de gerekende finish');
   assert(/outside the working time/.test(adj.reason), `de reden legt de kalender-oorzaak uit: ${adj.reason}`);
-  assert(/planner_update_calendar/.test(adj.reason), 'de reden noemt de uitweg (kalender werkbaar maken)');
+  assert(/calendar.update/.test(adj.reason), 'de reden noemt de uitweg (kalender werkbaar maken)');
 });
 
 test('valt de actualFinish gewoon op een werkdag, dan is er niets te melden', async () => {
   const { asbest } = voltooidInBouwvak('2026-07-29', '2026-07-31');
-  const data = await callOk('planner_get_task', { taskId: asbest });
+  const data = await callOk('task.get', { taskId: asbest });
   assertEq(data.schedule.earlyFinish, '2026-07-31T16:00', 'gerekende finish = de actual');
   assertEq(data.progress.actualFinishAdjusted, undefined, 'geen effect-blok wanneer er niets afwijkt');
 });
@@ -186,12 +186,12 @@ test('een voltooide taak landt NOOIT ná zijn actualFinish, ook niet als het hel
   assertEq(S().tasks.find((x) => x.id === nieuwbouw)!.time.earlyStart, '2026-08-24T07:00',
     'de opvolger start op de eerste werkdag ná het bouwvak, niet een dag later');
 
-  const data = await callOk('planner_get_task', { taskId: asbest });
+  const data = await callOk('task.get', { taskId: asbest });
   assert(data.progress.actualFinishAdjusted, 'ook dit randgeval wordt gemeld');
 });
 
 test('get_task-beschrijving verklaart de twee datums die er fout uitzien', () => {
-  const d = def('planner_get_task').description;
+  const d = def('task.get').description;
   assert(/actualFinishAdjusted/.test(d), 'de beschrijving noemt het nieuwe meldveld niet');
   assert(/NEGATIVE `totalFloat`/.test(d), 'de beschrijving verklaart late-vóór-vroege datums niet');
 });

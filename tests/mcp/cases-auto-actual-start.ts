@@ -1,5 +1,4 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
@@ -9,17 +8,16 @@ const S = () => useAppStore.getState();
 
 S().addTask({ name: 'warmup' });
 S().undo();
-registerAllTools();
 
 let rpcId = 0;
 async function rpc(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } } }),
     makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
   );
   const parsed = JSON.parse(raw!);
   assert(parsed.result?.structuredContent, `geen structuredContent voor ${name}: ${raw}`);
-  return parsed.result.structuredContent;
+  return parsed.result.structuredContent.results[0] ?? parsed.result.structuredContent;
 }
 
 type Kind = 'dag' | 'uur';
@@ -74,7 +72,7 @@ for (const { kind, statusDate, finish, explicitStart, applied } of SCENARIOS) {
     const es = timeOf(t).earlyStart;
     assert(es > statusDate, `voorwaarde: vroege start (${es}) ligt ná de statusdatum (${statusDate})`);
     const before = JSON.stringify(timeOf(t));
-    const res = await rpc('planner_update_tasks', { updates: [{ id: t, progress: { completion: 100 } }] });
+    const res = await rpc('task.update', { updates: [{ id: t, progress: { completion: 100 } }] });
     assertAskedForActualStart(res, t, before, 'completion 100');
     assertEq(statusOf(t), 'NOT_STARTED', 'taak niet gestart');
   });
@@ -82,25 +80,15 @@ for (const { kind, statusDate, finish, explicitStart, applied } of SCENARIOS) {
   test(`${kind}: completion 100 + actualFinish zonder actualStart ⇒ ook geweigerd (geen verzonnen start)`, async () => {
     const t = setup(kind, statusDate);
     const before = JSON.stringify(timeOf(t));
-    const res = await rpc('planner_update_tasks', {
+    const res = await rpc('task.update', {
       updates: [{ id: t, progress: { completion: 100, actualFinish: finish } }],
     });
     assertAskedForActualStart(res, t, before, 'completion 100 + actualFinish');
   });
 
-  test(`${kind}: completion 100 via planner_batch ⇒ dezelfde weigering`, async () => {
-    const t = setup(kind, statusDate);
-    const before = JSON.stringify(timeOf(t));
-    const res = await rpc('planner_batch', {
-      steps: [{ tool: 'planner_update_tasks', args: { updates: [{ id: t, progress: { completion: 100 } }] } }],
-    });
-    assert(res.ok === true, `batch gaf een fout: ${JSON.stringify(res)}`);
-    assertEq(JSON.stringify(timeOf(t)), before, 'taak ongewijzigd (batch)');
-  });
-
   test(`${kind}: een OPGEGEVEN actualStart blijft onaangeroerd`, async () => {
     const t = setup(kind, statusDate);
-    const res = await rpc('planner_update_tasks', {
+    const res = await rpc('task.update', {
       updates: [{ id: t, progress: { completion: 100, actualStart: explicitStart } }],
     });
     assertAccepted(res, 'completion 100 + actualStart');
@@ -111,7 +99,7 @@ for (const { kind, statusDate, finish, explicitStart, applied } of SCENARIOS) {
   test(`${kind}: opgegeven actualStart ná opgegeven actualFinish blijft geweigerd (geen stille klem)`, async () => {
     const t = setup(kind, statusDate);
     const before = JSON.stringify(timeOf(t));
-    const res = await rpc('planner_update_tasks', {
+    const res = await rpc('task.update', {
       updates: [{ id: t, progress: { actualStart: finish, actualFinish: explicitStart } }],
     });
     const rejections: { reason: string }[] = res.itemRejections ?? [];

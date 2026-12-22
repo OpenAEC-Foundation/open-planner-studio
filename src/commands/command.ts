@@ -20,6 +20,7 @@ export interface Command {
   policy: CommandPolicy;
   needsApp?: true;
   enabled?: (state: AppState) => boolean;
+  hints?: Readonly<Record<string, string>>;
   run: CommandRun;
 }
 

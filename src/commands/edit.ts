@@ -1,7 +1,5 @@
 import type { Command, CommandContext, CommandResult } from './command';
 import { canRedo, canUndo, historyDepthsForActiveScope } from '@/state/sessionHistory';
-import { hasEditableSelection } from '@/state/editableSelection';
-import { commandError } from './runtime';
 import { okEnvelope } from './helpers';
 
 const NO_PARAMS = { type: 'object', properties: {}, additionalProperties: false } as const;
@@ -28,16 +26,6 @@ function historyStep(ctx: CommandContext, dir: 'undo' | 'redo'): CommandResult {
   };
 }
 
-const deleteSelection: Command['run'] = (_params, ctx) => {
-  const s = ctx.app.store.getState();
-  if (!hasEditableSelection(s)) {
-    return commandError(ctx, 'VALIDATION', 'No tasks are selected in the visible task list. Delete tasks by id with task.delete.');
-  }
-  const ids = [...s.selectedTaskIds];
-  s.deleteTasksBulk(ids);
-  return { ok: true, envelope: okEnvelope(ctx), data: { deleted: ids } };
-};
-
 export const editCommands: Command[] = [
   {
     id: 'edit.undo',
@@ -56,16 +44,5 @@ export const editCommands: Command[] = [
     params: NO_PARAMS,
     enabled: canRedo,
     run: (_params, ctx) => historyStep(ctx, 'redo'),
-  },
-  {
-    id: 'edit.delete',
-    description:
-      'Delete the tasks the user selected in the app, with their subtrees, as the Delete key does. To delete ' +
-      'tasks by id, use task.delete.',
-    policy: 'edit',
-    needsApp: true,
-    params: NO_PARAMS,
-    enabled: hasEditableSelection,
-    run: deleteSelection,
   },
 ];

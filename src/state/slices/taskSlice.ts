@@ -46,12 +46,12 @@ import { relationAddVerdict } from '@/state/relationRules';
 import {
   applyPhaseTransitions, firstChildGains, manualSchedulingRefusalNotices, milestoneRefusalNotices, phaseAssignmentQuestion, phaseRefusalNotice,
   phaseTransitionNotices, planPhaseTransitions, type PendingChild, type PhaseAssignmentChoice,
-  type PhaseAssignmentMode, type PhaseGain, type PhaseTransition,
+  type PhaseAssignmentMode, type PhaseTransition,
 } from '@/state/structuralTransition';
 import { assignInsertedWbsCodes, insertRemappedRelations, notifyRelationsSkipped } from '@/state/insertedBranch';
 import { notifyHierarchyCycle, watchAncestorRelations } from '@/state/hierarchyRelationNotice';
 import {
-  hierarchyChangeVerdict, moveTaskEdit, NO_HIERARCHY_CHANGE, type HierarchyEdit,
+  hierarchyChangeVerdict, hierarchyPhaseGains, moveTaskEdit, NO_HIERARCHY_CHANGE, type HierarchyEdit,
 } from '@/state/hierarchyChange';
 import { notifyTimephasedLoss } from '../timephasedLossNotice';
 import {
@@ -365,7 +365,7 @@ function moveTasksToEdit(ids: string[], target: { parentId: string | null; child
   };
 }
 
-function indentEdit(ids: string[]): HierarchyEdit {
+export function indentEdit(ids: string[]): HierarchyEdit {
   return (tasks) => {
     const selected = new Set(ids);
     let changed = false;
@@ -394,7 +394,7 @@ function indentEdit(ids: string[]): HierarchyEdit {
   };
 }
 
-function outdentEdit(ids: string[]): HierarchyEdit {
+export function outdentEdit(ids: string[]): HierarchyEdit {
   return (tasks) => {
     const order = flattenOrder(tasks).map(t => t.id);
     const sorted = [...ids].sort((a, b) => order.indexOf(b) - order.indexOf(a));
@@ -487,15 +487,6 @@ function applyHierarchyEdit(
   finishStructural(get, outcome);
   reportAncestorRelations(get());
   get().recomputeViewRows();
-}
-
-function hierarchyPhaseGains(tasks: readonly Task[], edit: HierarchyEdit): PhaseGain[] {
-  const trial = tasks.map(task => ({ ...task, childIds: [...task.childIds] }));
-  edit(trial);
-  const hadChildren = new Map(tasks.map(task => [task.id, task.childIds.length > 0]));
-  return trial
-    .filter(task => hadChildren.get(task.id) === false && task.childIds.length > 0)
-    .map(task => ({ phaseId: task.id, childIds: [...task.childIds] }));
 }
 
 export { applyProgressInvariants };

@@ -74,12 +74,6 @@ if (leaks.length > 0) {
   process.exit(1);
 }
 assertNoIfcComparison(readFileSync(join(outDir, 'server.mjs'), 'utf8'), 'de MCP-serverbundel');
-const commandModules = readdirSync(join(root, 'src/commands')).filter((f) => f.endsWith('.ts'));
-const missingCommands = commandModules.filter((f) => !inputs.some((p) => p.endsWith(`src/commands/${f}`)));
-if (missingCommands.length > 0) {
-  console.error(`XX opdrachtmodules ontbreken in de bundel: ${missingCommands.join(', ')}`);
-  process.exit(1);
-}
 chmodSync(join(outDir, 'server.mjs'), 0o755);
 
 let notices;

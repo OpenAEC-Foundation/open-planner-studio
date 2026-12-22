@@ -1,8 +1,10 @@
-import type { Command, CommandContext, CommandOk } from './command';
+import type { Command, CommandContext, CommandOk, CommandResult } from './command';
 import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
 import { enrichOk, freshDates, okDirect, okEnvelope, projectEndInfo } from './helpers';
 import { isTreeMode } from '@/engine/view/visibleRows';
 import type { AppState } from '@/state/appStore';
+import { hasEditableSelection } from '@/state/editableSelection';
+import { hintsUnder } from './check';
 import type { BulkTaskItem } from '@/state/runtime/createMcpTransactions';
 import { validate, progress } from '@/state/mcpValidation';
 import { progressCanShiftOtherTasks, progressPlannedDates, taskPlacementChanged } from '@/state/progressPlannedDates';
@@ -13,12 +15,15 @@ import {
   SUMMARY_DURATION_READ_ONLY,
   TASK_FIELD_SCHEMA_PROPERTIES,
   TASK_FIELD_SCHEMA_PROPERTIES_BARE,
+  TASK_FIELD_HINTS,
+  PROGRESS_FIELD_HINTS,
   type TaskFieldContext,
   type TaskFieldPatch,
 } from './taskFields';
 import type { Task, TaskTime } from '@/types/task';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { moveTaskVerdict } from '@/state/hierarchyChange';
+import { indentEdit, outdentEdit } from '@/state/slices/taskSlice';
 import type { PhaseTransitionReport } from '@/state/structuralTransition';
 import { watchAncestorRelations } from '@/state/hierarchyRelationNotice';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
@@ -67,27 +72,12 @@ interface ParsedAddItem {
 }
 
 function parseAddTasks(args: unknown, state: AppState): ParsedAddItem[] | string {
-  const a = (args ?? {}) as { tasks?: unknown };
-  if (!Array.isArray(a.tasks) || a.tasks.length === 0) {
-    return 'add_tasks requires a non-empty `tasks` array';
-  }
   const seenTemp = new Set<string>();
   const parsed: ParsedAddItem[] = [];
-  for (const it of a.tasks) {
-    if (!it || typeof it !== 'object' || Array.isArray(it)) return 'every task item must be an object';
-    const raw = it as Record<string, unknown>;
-    if (typeof raw.tempId !== 'string' || typeof raw.name !== 'string') {
-      return 'every task item requires a string `tempId` and `name`';
-    }
+  for (const raw of (args as { tasks: (Record<string, unknown> & { tempId: string })[] }).tasks) {
     const tid = raw.tempId;
     if (seenTemp.has(tid)) return `duplicate tempId '${tid}' within the call`;
     seenTemp.add(tid);
-    if (raw.parentId !== undefined && typeof raw.parentId !== 'string') {
-      return `task '${tid}': \`parentId\` must be a string (existing task id or tempId from this call)`;
-    }
-    if (raw.position !== undefined && (typeof raw.position !== 'number' || !Number.isInteger(raw.position))) {
-      return `task '${tid}': \`position\` must be an integer`;
-    }
     const { tempId: _t, parentId: _p, position: _pos, ...fields } = raw;
     void _t; void _p; void _pos;
     const res = parseTaskFields(fields, fieldContext(state));
@@ -155,6 +145,7 @@ const addTasks: Command = {
     'Create tasks, a nested WBS in one call (items in any order); `parentId` = a task id or a `tempId` from ' +
     'this call. Without `duration`: the project default (normally 5 working days). One invalid item fails ' +
     `the whole call. ${PHASE_TRANSITION_DOC} Returns \`created\` (tempId → id).`,
+  hints: hintsUnder('tasks', TASK_FIELD_HINTS),
   policy: 'edit',
   params: {
     type: 'object',
@@ -239,14 +230,6 @@ function classifyUpdate(
         ? progRes.reason
         : 'no `fields` or `progress` given';
   return { executable: false, rejection: { id: u.id, reason } };
-}
-
-function parseUpdateTasks(args: unknown): { id: string; fields?: any; progress?: any }[] | string {
-  const a = (args ?? {}) as { updates?: unknown };
-  if (!Array.isArray(a.updates) || a.updates.length === 0) {
-    return 'update_tasks requires a non-empty `updates` array';
-  }
-  return a.updates as { id: string; fields?: any; progress?: any }[];
 }
 
 interface ProgressAdjusted {
@@ -361,6 +344,7 @@ const updateTasks: Command = {
     'started, unfinished task a new duration keeps the work done (10 d at 40% → 12 d: 8 d left, 33%; ' +
     '`progressAdjusted`); less than the work done is refused. Report `remainingWorkRecomputed`. Hypothetical ' +
     'delay: change duration or constraint, not `progress`.',
+  hints: { ...hintsUnder('fields', TASK_FIELD_HINTS), ...hintsUnder('progress', PROGRESS_FIELD_HINTS) },
   policy: 'edit',
   params: {
     type: 'object',
@@ -398,9 +382,7 @@ const updateTasks: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseUpdateTasks(args);
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
-    const updates = parsed;
+    const updates = (args as { updates: { id: string; fields?: any; progress?: any }[] }).updates;
     {
       const st = ctx.app.store.getState();
       const staticRej: { id: string; reason: string }[] = [];
@@ -425,14 +407,6 @@ const updateTasks: Command = {
     });
   },
 };
-
-export function parseIdList(args: unknown, toolLabel: string): string[] | string {
-  const a = (args ?? {}) as { ids?: unknown };
-  if (!Array.isArray(a.ids) || a.ids.length === 0) {
-    return `${toolLabel} requires a non-empty \`ids\` array`;
-  }
-  return a.ids as string[];
-}
 
 function deleteTasksCore(ctx: CommandContext, ids: string[]): MutationOutcome {
   const before = ctx.app.store.getState();
@@ -471,21 +445,23 @@ function deleteTasksCore(ctx: CommandContext, ids: string[]): MutationOutcome {
   };
 }
 
+const TASK_IDS = { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } } as const;
+
 const deleteTasks: Command = {
   id: 'task.delete',
   description:
-    'Delete tasks WITH their whole subtree, relationships and assignments; check `cascadedTaskIds`.',
+    'Delete tasks WITH their whole subtree, relationships and assignments; check `cascadedTaskIds`. Without ' +
+    '`ids` the app deletes the tasks the user selected, as the Delete key does; an assistant always passes `ids`.',
   policy: 'edit',
   params: {
     type: 'object',
-    properties: { ids: { type: 'array', minItems: 1, items: { type: 'string' } } },
-    required: ['ids'],
+    properties: { ids: TASK_IDS },
     additionalProperties: false,
   },
+  enabled: hasEditableSelection,
   async run(args, ctx) {
-    const parsed = parseIdList(args, 'delete_tasks');
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
-    const ids = parsed;
+    const { ids } = args as { ids?: string[] };
+    if (ids === undefined) return deleteSelection(ctx);
     {
       const st = ctx.app.store.getState();
       const staticRej = validate.tasksExist(st, ids);
@@ -513,21 +489,6 @@ const deleteTasks: Command = {
   },
 };
 
-function parseMoveTask(args: unknown): { id: string; newParentId: string | null; position?: number } | string {
-  const a = (args ?? {}) as { id?: unknown; newParentId?: unknown; position?: unknown };
-  if (typeof a.id !== 'string') return 'move_task requires a string `id`';
-  if (!(a.newParentId === null || typeof a.newParentId === 'string')) {
-    return '`newParentId` must be a string or null';
-  }
-  if (a.position !== undefined && (typeof a.position !== 'number' || !Number.isInteger(a.position))) {
-    return '`position` must be an integer (insertion index within the parent)';
-  }
-  return {
-    id: a.id,
-    newParentId: a.newParentId as string | null,
-    ...(typeof a.position === 'number' ? { position: a.position } : {}),
-  };
-}
 
 function moveTaskCore(ctx: CommandContext, p: { id: string; newParentId: string | null; position?: number }): MutationOutcome {
   const { id, newParentId, position } = p;
@@ -573,8 +534,7 @@ const moveTask: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseMoveTask(args);
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    const parsed = args as { id: string; newParentId: string | null; position?: number };
     const id = parsed.id;
     const res = await runEdit(ctx, (): MutationOutcome => moveTaskCore(ctx, parsed));
     return enrichOk(res, () => ({
@@ -585,13 +545,6 @@ const moveTask: Command = {
     }));
   },
 };
-
-function parseSetTaskSplits(args: unknown): { taskId: string; interruptions: unknown[] } | string {
-  const a = (args ?? {}) as { taskId?: unknown; interruptions?: unknown };
-  if (typeof a.taskId !== 'string' || a.taskId === '') return 'set_task_splits requires a `taskId`';
-  if (!Array.isArray(a.interruptions)) return 'set_task_splits requires an `interruptions` array (empty = clear all interruptions)';
-  return { taskId: a.taskId, interruptions: a.interruptions };
-}
 
 function planSplitsFor(
   st: AppState,
@@ -634,7 +587,7 @@ const setTaskSplits: Command = {
   params: {
     type: 'object',
     properties: {
-      taskId: { type: 'string' },
+      taskId: { type: 'string', minLength: 1 },
       interruptions: {
         type: 'array',
         items: {
@@ -653,8 +606,7 @@ const setTaskSplits: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseSetTaskSplits(args);
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    const parsed = args as { taskId: string; interruptions: unknown[] };
     const plan = planSplitsFor(ctx.app.store.getState(), parsed);
     if (!plan.ok) return commandError(ctx, plan.code, plan.reason);
     const res = await runEdit(ctx, (): MutationOutcome => setTaskSplitsCore(ctx, parsed));
@@ -669,26 +621,53 @@ const setTaskSplits: Command = {
   },
 };
 
-function shiftSelection(direction: 'indent' | 'outdent'): Command['run'] {
-  return (_params, ctx) => {
+function deleteSelection(ctx: CommandContext): CommandResult {
+  if (ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'task.delete: ids is required.');
+  const s = ctx.app.store.getState();
+  if (!hasEditableSelection(s)) return commandError(ctx, 'VALIDATION', 'No tasks are selected in the visible task list.');
+  const ids = [...s.selectedTaskIds];
+  s.deleteTasksBulk(ids);
+  return { ok: true, envelope: okEnvelope(ctx), data: { deleted: ids } };
+}
+
+function shiftTasks(direction: 'indent' | 'outdent'): Command['run'] {
+  return (params, ctx) => {
+    const given = (params as { ids?: string[] }).ids;
+    if (given === undefined && ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', `task.${direction}: ids is required.`);
     const s = ctx.app.store.getState();
-    if (s.selectedTaskIds.length === 0) {
-      return commandError(ctx, 'VALIDATION', `No tasks are selected in the app. Move tasks by id with task.move.`);
-    }
+    const ids = given ?? [...s.selectedTaskIds];
+    if (ids.length === 0) return commandError(ctx, 'VALIDATION', 'No tasks are selected in the app.');
+    const missing = ids.filter((id) => !s.tasks.some((task) => task.id === id));
+    if (missing.length > 0) return commandError(ctx, 'VALIDATION', `Unknown task id(s): ${missing.join(', ')}; get valid ids with task.list.`);
     if (!isTreeMode(s.view)) {
       if (ctx.by === 'person') s.notifyStructureLocked();
       return commandError(ctx, 'VALIDATION', 'The task list is filtered, grouped or sorted, so its structure cannot change now.');
     }
-    const ids = [...s.selectedTaskIds];
-    if (direction === 'indent') s.indentTasks(ids);
-    else s.outdentTasks(ids);
-    return { ok: true, envelope: okEnvelope(ctx), data: { [direction === 'indent' ? 'indented' : 'outdented']: ids } };
+    const key = direction === 'indent' ? 'indented' : 'outdented';
+    if (given === undefined) {
+      if (direction === 'indent') s.indentTasks(ids);
+      else s.outdentTasks(ids);
+      return { ok: true, envelope: okEnvelope(ctx), data: { [key]: ids } };
+    }
+    return runEdit(ctx, (): MutationOutcome => {
+      const shifted = ctx.transactions.draft.applyHierarchyEdit(direction === 'indent' ? indentEdit(ids) : outdentEdit(ids));
+      return {
+        data: {
+          [key]: shifted.changed ? ids : [],
+          ...(shifted.phaseTransitions.length > 0 ? { phaseTransitions: shifted.phaseTransitions } : {}),
+        },
+      };
+    });
   };
 }
 
 const canShiftSelection = (s: AppState): boolean => s.selectedTaskIds.length > 0 && isTreeMode(s.view);
 
-const NO_PARAMS = { type: 'object', properties: {}, additionalProperties: false } as const;
+const TASK_IDS_PARAMS = {
+  type: 'object',
+  properties: { ids: { ...TASK_IDS, description: 'Omitted: the tasks the user selected (the app only).' } },
+  additionalProperties: false,
+} as const;
 
 export const taskCommands: Command[] = [
   addTasks,
@@ -698,20 +677,18 @@ export const taskCommands: Command[] = [
   setTaskSplits,
   {
     id: 'task.indent',
-    description: 'Indent the tasks the user selected in the app: each becomes a subtask of the task above it.',
+    description: 'Indent tasks: each becomes a subtask of the task above it.',
     policy: 'edit',
-    needsApp: true,
-    params: NO_PARAMS,
+    params: TASK_IDS_PARAMS,
     enabled: canShiftSelection,
-    run: shiftSelection('indent'),
+    run: shiftTasks('indent'),
   },
   {
     id: 'task.outdent',
-    description: 'Outdent the tasks the user selected in the app: each moves one level up in the structure.',
+    description: 'Outdent tasks: each moves one level up in the structure.',
     policy: 'edit',
-    needsApp: true,
-    params: NO_PARAMS,
+    params: TASK_IDS_PARAMS,
     enabled: canShiftSelection,
-    run: shiftSelection('outdent'),
+    run: shiftTasks('outdent'),
   },
 ];

@@ -1,39 +1,30 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { resourceTools } from '@/services/mcp/tools/resourceTools';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { readTools } from '@/services/mcp/tools/readTools';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { appStoreContext, command, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
+import type { CommandContext, CommandResult, CommandOk } from '@/commands/command';
 import { computeResourceHash, computeCalendarHash } from '@/services/library/libraryOps';
 import { capturePayload, hydratePayload } from '@/state/documentContract';
 import { materializeLibraryBoundary } from '@/state/documentActivation';
 
 const store = useAppStore;
-const ALL = [...resourceTools, ...calendarResourceTools, ...batchTools, ...readTools];
-registerAllTools();
 
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
 
-function makeCtx(): McpContext {
+function makeCtx(): CommandContext {
   return makeMcpContext(appStoreContext, {
     expectedDocId: store.getState().activeDocumentId,
   });
 }
-async function call(name: string, args: unknown): Promise<McpToolResult> {
-  const def = ALL.find((t) => t.name === name);
-  if (!def) throw new Error(`tool ontbreekt: ${name}`);
-  return await def.handler(args, makeCtx());
+function call(id: string, params: unknown): Promise<CommandResult> {
+  return command(id, params, makeCtx());
 }
-function expectOk(res: McpToolResult, what: string): McpToolOk {
+function expectOk(res: CommandResult, what: string): CommandOk {
   assert(res.ok, `${what}: verwachtte ok, kreeg ${res.ok ? '' : res.error}`);
-  const rej = (res as McpToolOk).itemRejections ?? [];
+  const rej = (res as CommandOk).itemRejections ?? [];
   assertEq(rej, [], `${what}: onverwachte per-item-weigering`);
-  return res as McpToolOk;
+  return res as CommandOk;
 }
-function soleReason(res: McpToolResult): string {
-  const rej = (res as McpToolOk).itemRejections ?? [];
+function soleReason(res: CommandResult): string {
+  const rej = (res as CommandOk).itemRejections ?? [];
   assertEq(rej.length, 1, `verwachtte precies één weigering, kreeg ${JSON.stringify(rej)}`);
   return rej[0].reason;
 }
@@ -99,7 +90,7 @@ test('nulmeting: vers gematerialiseerde resource is in-sync en draagt de juiste 
 
 test('MCP-wijziging op een BIBLIOTHEEKVELD wordt geweigerd; niets verandert, geen afwijking', async () => {
   const { resourceId, hashBijMaterialisatie } = setupResource();
-  const res0 = await call('planner_manage_resources', {
+  const res0 = await call('resource.edit', {
     actions: [{ action: 'update', id: resourceId, costPerHour: 95 }],
   });
   assert(res0.ok, 'de call zelf slaagt; de weigering is per item (zachte weigering)');
@@ -124,10 +115,10 @@ test('elk bibliotheekveld wordt geweigerd; een gemengde update wordt in ZIJN GEH
   for (const [veld, waarde] of [
     ['name', 'Kraanmachinist (AI)'], ['type', 'EQUIPMENT'], ['description', 'AI-tekst'], ['costPerHour', 95],
   ] as [string, unknown][]) {
-    const r = await call('planner_manage_resources', { actions: [{ action: 'update', id: resourceId, [veld]: waarde }] });
+    const r = await call('resource.edit', { actions: [{ action: 'update', id: resourceId, [veld]: waarde }] });
     assert(soleReason(r).includes(veld), `${veld} hoort geweigerd te worden met vermelding van de veldnaam`);
   }
-  const gemengd = await call('planner_manage_resources', {
+  const gemengd = await call('resource.edit', {
     actions: [{ action: 'update', id: resourceId, maxUnits: 4, costPerHour: 95 }],
   });
   assert(soleReason(gemengd).includes('costPerHour'), 'de gemengde update wordt geweigerd op het vastgelegde veld');
@@ -138,12 +129,12 @@ test('elk bibliotheekveld wordt geweigerd; een gemengde update wordt in ZIJN GEH
 
 test('een stempel-loze (projecteigen) resource blijft volledig bewerkbaar', async () => {
   setupResource();
-  const created = await call('planner_manage_resources', {
+  const created = await call('resource.edit', {
     actions: [{ action: 'create', name: 'Eigen kracht', type: 'LABOR', costPerHour: 40 }],
   });
-  const eigenId = (created as McpToolOk).data as { resources: { id: string }[] };
+  const eigenId = (created as CommandOk).data as { resources: { id: string }[] };
   const id = eigenId.resources[0].id;
-  expectOk(await call('planner_manage_resources', {
+  expectOk(await call('resource.edit', {
     actions: [{ action: 'update', id, costPerHour: 55, name: 'Eigen kracht (bijgewerkt)' }],
   }), 'projecteigen resource wijzigen');
   const res = resource(id)!;
@@ -153,7 +144,7 @@ test('een stempel-loze (projecteigen) resource blijft volledig bewerkbaar', asyn
 
 test('list_resources toont de herkomst en precies welke velden op slot zitten', async () => {
   const { resourceId } = setupResource();
-  const data = (await call('planner_list_resources', {}) as McpToolOk).data as {
+  const data = (await call('resource.list', {}) as CommandOk).data as {
     resources: { id: string; library?: { company: string; status: string; lockedFields: string[] } }[];
   };
   const rij = data.resources.find((r) => r.id === resourceId)!;
@@ -162,10 +153,10 @@ test('list_resources toont de herkomst en precies welke velden op slot zitten', 
   assertEq(rij.library!.status, 'in-sync', 'de status staat erbij');
   assertEq(rij.library!.lockedFields, ['name', 'type', 'description', 'costPerHour', 'unitOfMeasure'],
     'exact de velden die de tool weigert — dezelfde lijst, geen tweede administratie');
-  const created = (await call('planner_manage_resources', {
+  const created = (await call('resource.edit', {
     actions: [{ action: 'create', name: 'Eigen kracht', type: 'LABOR' }],
-  }) as McpToolOk).data as { resources: { id: string }[] };
-  const na = (await call('planner_list_resources', {}) as McpToolOk).data as {
+  }) as CommandOk).data as { resources: { id: string }[] };
+  const na = (await call('resource.list', {}) as CommandOk).data as {
     resources: { id: string; library?: unknown }[];
   };
   assert(!na.resources.find((r) => r.id === created.resources[0].id)!.library,
@@ -176,7 +167,7 @@ test('losmaken van de bibliotheek maakt de vastgelegde velden weer schrijfbaar',
   const { resourceId } = setupResource();
   store.getState().unlinkResourceFromLibrary(resourceId);
   assert(!resource(resourceId)!.libraryOrigin, 'losmaken haalt de stempel weg');
-  expectOk(await call('planner_manage_resources', {
+  expectOk(await call('resource.edit', {
     actions: [{ action: 'update', id: resourceId, costPerHour: 95 }],
   }), 'na losmaken');
   assertEq(resource(resourceId)!.costPerHour, 95, 'na losmaken is het veld projecteigen en schrijfbaar');
@@ -185,7 +176,7 @@ test('losmaken van de bibliotheek maakt de vastgelegde velden weer schrijfbaar',
 
 test('MCP-wijziging op PROJECTINZET (maxUnits) veroorzaakt geen afwijking', async () => {
   const { resourceId, hashBijMaterialisatie } = setupResource();
-  expectOk(await call('planner_manage_resources', {
+  expectOk(await call('resource.edit', {
     actions: [{ action: 'update', id: resourceId, maxUnits: 4 }],
   }), 'maxUnits-wijziging');
 
@@ -200,7 +191,7 @@ test('MCP-wijziging op PROJECTINZET (maxUnits) veroorzaakt geen afwijking', asyn
 
 test('create in een gekoppeld project levert een PROJECTEIGEN resource (geen stempel)', async () => {
   const { companyId } = setupResource();
-  expectOk(await call('planner_manage_resources', {
+  expectOk(await call('resource.edit', {
     actions: [{ action: 'create', name: 'Nieuwe hulpkracht', type: 'LABOR', costPerHour: 40 }],
   }), 'create');
 
@@ -213,7 +204,7 @@ test('create in een gekoppeld project levert een PROJECTEIGEN resource (geen ste
 
 test('delete van een gestempelde resource laat de bedrijfspool ongemoeid', async () => {
   const { companyId, resourceId } = setupResource();
-  expectOk(await call('planner_manage_resources', {
+  expectOk(await call('resource.edit', {
     actions: [{ action: 'delete', id: resourceId }],
   }), 'delete');
 
@@ -223,9 +214,9 @@ test('delete van een gestempelde resource laat de bedrijfspool ongemoeid', async
   assert(!store.getState().ui.showLibraryLinkDialog, 'verwijderen levert geen afwijkingsvraag op');
 });
 
-test('planner_update_calendar op een gestempelde kalender: stempel intact, hash ongewijzigd, deviated', async () => {
+test('calendar.update op een gestempelde kalender: stempel intact, hash ongewijzigd, deviated', async () => {
   const { calendarId, hashBijMaterialisatie } = setupCalendar();
-  expectOk(await call('planner_update_calendar', {
+  expectOk(await call('calendar.update', {
     calendars: [{ id: calendarId, hoursPerDay: 6 }],
   }), 'kalenderwijziging');
 
@@ -237,37 +228,6 @@ test('planner_update_calendar op een gestempelde kalender: stempel intact, hash 
   assertEq(store.getState().onOpenStatusForCalendar(calendarId), 'deviated', 'gewijzigde kalenderinhoud is een afwijking');
   assertEq(commitOpenBoundaryForTest(), { refreshed: 0, deviated: 1, removed: 0 }, 'de grens telt precies één afwijking');
   assertEq(store.getState().calendars.find((c) => c.id === calendarId)!.hoursPerDay, 6, 'de grens draait de wijziging niet stil terug');
-});
-
-test('planner_batch omzeilt de bibliotheek-gating niet', async () => {
-  const { resourceId, hashBijMaterialisatie } = setupResource();
-  const res0 = await call('planner_batch', {
-    steps: [{
-      tool: 'planner_manage_resources',
-      args: { actions: [{ action: 'update', id: resourceId, costPerHour: 120 }] },
-    }],
-  });
-  assert(res0.ok, 'de batch zelf slaagt; de weigering is per item');
-  assert(JSON.stringify(res0).includes('costPerHour'), 'het draaiboekrapport noemt het geweigerde veld');
-
-  const res = resource(resourceId)!;
-  assertEq(res.costPerHour, 65, 'ook via het draaiboekpad verandert er niets');
-  assert(!!res.libraryOrigin, 'stempel blijft staan');
-  assertEq(res.libraryOrigin!.syncedHash, hashBijMaterialisatie, 'hash blijft staan');
-  assertEq(store.getState().onOpenStatusForResource(resourceId), 'in-sync', 'geen afwijking via de achterdeur');
-  assertEq(commitOpenBoundaryForTest(), { refreshed: 0, deviated: 0, removed: 0 }, 'zelfde grens-uitkomst als direct');
-});
-
-test('projectinzet blijft ook via planner_batch gewoon schrijfbaar', async () => {
-  const { resourceId } = setupResource();
-  expectOk(await call('planner_batch', {
-    steps: [{
-      tool: 'planner_manage_resources',
-      args: { actions: [{ action: 'update', id: resourceId, maxUnits: 4 }] },
-    }],
-  }), 'maxUnits via batch');
-  assertEq(resource(resourceId)!.maxUnits, 4, 'projectinzet landt gewoon');
-  assertEq(store.getState().onOpenStatusForResource(resourceId), 'in-sync', 'en veroorzaakt geen afwijking');
 });
 
 test('de poolroute laat beide kanten meebewegen en blijft in-sync', () => {

@@ -1,6 +1,7 @@
 import { makeMcpContext, test, assert, assertEq, run } from './harness';
-import type { McpToolDef, McpToolResult, McpContext } from '@/services/mcp/contracts';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
+import type { CommandContext } from '@/commands/command';
+import { getCommand } from '@/commands/registry';
+import { LIST_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
 import {
   handleMcpMessage,
   MCP_SERVER_NAME,
@@ -8,79 +9,11 @@ import {
   DEFAULT_PROTOCOL_VERSION,
 } from '@/services/mcp/dispatcher';
 
-const stubEnvelope = {
-  activeDocumentId: 'doc-1',
-  documentTitle: 'Teststub',
-  scheduleStale: false,
-  paused: false,
-  readOnly: false,
-};
-
-const echoTool: McpToolDef = {
-  name: 'planner_echo',
-  description: 'Echoot de meegegeven waarde terug (teststub).',
-  kind: 'read',
-  batchable: true,
-  inputSchema: {
-    type: 'object',
-    description: 'schema-omschrijving (mag NIET in tools/list belanden)',
-    properties: { value: { type: 'string' } },
-  },
-  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  handler: (args): McpToolResult => ({ ok: true, envelope: stubEnvelope, data: { received: args } }),
-};
-
-const failTool: McpToolDef = {
-  name: 'planner_fail',
-  description: 'Faalt altijd (teststub).',
-  kind: 'mutate',
-  batchable: false,
-  inputSchema: { type: 'object', properties: {} },
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  handler: (): McpToolResult => ({ ok: false, envelope: stubEnvelope, error: 'stub-fout', code: 'VALIDATION' }),
-};
-
-const throwTool: McpToolDef = {
-  name: 'planner_throw',
-  description: 'Gooit synchroon (teststub).',
-  kind: 'mutate',
-  batchable: false,
-  inputSchema: { type: 'object', properties: {} },
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  handler: (): McpToolResult => {
-    throw new Error('GEHEIM-INTERN-detail met stack die NOOIT naar de client mag');
-  },
-};
-
-const rejectTool: McpToolDef = {
-  name: 'planner_reject',
-  description: 'Rejectet asynchroon (teststub).',
-  kind: 'mutate',
-  batchable: false,
-  inputSchema: { type: 'object', properties: {} },
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  handler: (): Promise<McpToolResult> => Promise.reject(new Error('GEHEIM-ASYNC-detail dat NOOIT lekt')),
-};
-
-registerToolModules([[echoTool], [failTool], [throwTool], [rejectTool]]);
-
-const ctx: McpContext = makeMcpContext();
+const ctx: CommandContext = makeMcpContext();
 
 async function send(body: unknown): Promise<any> {
   const raw = await handleMcpMessage(typeof body === 'string' ? body : JSON.stringify(body), ctx);
   return raw;
-}
-
-function assertThrows(fn: () => void, needle: string, label: string): void {
-  let threw = false;
-  try {
-    fn();
-  } catch (e) {
-    threw = true;
-    const m = e instanceof Error ? e.message : String(e);
-    assert(m.includes(needle), `${label}: verwachtte foutmelding met "${needle}", kreeg "${m}"`);
-  }
-  assert(threw, `${label}: verwachtte een throw, maar er werd niets gegooid`);
 }
 
 test('initialize echoot een bekende client-protocolversie', async () => {
@@ -105,54 +38,59 @@ test('notifications/initialized geeft een lege string (geen respons)', async () 
   assertEq(raw, '', 'lege string bij notificatie');
 });
 
-test('tools/list bevat de stubs met schema + annotations en alle namen dragen planner_', async () => {
-  const raw = await send({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-  const msg = JSON.parse(raw);
+test('tools/list bevat precies de twee tools, met schema, annotations en beschrijving', async () => {
+  const msg = JSON.parse(await send({ jsonrpc: '2.0', id: 3, method: 'tools/list' }));
   const tools: any[] = msg.result.tools;
-  assert(Array.isArray(tools) && tools.length >= 2, 'tools-array met minstens 2 stubs');
+  assertEq(tools.map((t) => t.name), [LIST_TOOL, RUN_TOOL], 'de twee tools');
   for (const t of tools) {
-    assert(typeof t.name === 'string' && t.name.startsWith('planner_'), `naam mist planner_-prefix: ${t.name}`);
-    assert(t.inputSchema != null && typeof t.inputSchema === 'object', `inputSchema ontbreekt op ${t.name}`);
+    assert(t.inputSchema != null && t.inputSchema.type === 'object', `inputSchema ontbreekt op ${t.name}`);
     assert(t.annotations != null && typeof t.annotations.readOnlyHint === 'boolean', `annotations ontbreekt op ${t.name}`);
-    assert(typeof t.description === 'string', `description ontbreekt op ${t.name}`);
+    assert(typeof t.description === 'string' && t.description.length > 0, `description ontbreekt op ${t.name}`);
   }
-  const echo = tools.find((t) => t.name === 'planner_echo');
-  assertEq(echo.description, 'Echoot de meegegeven waarde terug (teststub).', 'echo-description uit het def-veld');
-  assertEq(echo.annotations.readOnlyHint, true, 'echo readOnlyHint');
+  assertEq(tools[0].annotations.readOnlyHint, true, `${LIST_TOOL} leest alleen`);
+  assertEq(tools[1].annotations.readOnlyHint, false, `${RUN_TOOL} kan wijzigen`);
 });
 
-test('tools/call routeert args naar de stub en verpakt een ok-resultaat', async () => {
-  const raw = await send({
+test(`tools/call ${RUN_TOOL} routeert params naar het command en verpakt een ok-resultaat`, async () => {
+  const msg = JSON.parse(await send({
     jsonrpc: '2.0', id: 4, method: 'tools/call',
-    params: { name: 'planner_echo', arguments: { value: 'hoi' } },
-  });
-  const msg = JSON.parse(raw);
+    params: { name: RUN_TOOL, arguments: { commands: [{ command: 'task.list', params: { limit: 1 } }] } },
+  }));
   assertEq(msg.result.isError, false, 'ok ⇒ isError false');
-  assertEq(msg.result.structuredContent.data.received, { value: 'hoi' }, 'args gerouteerd naar handler');
+  assertEq(msg.result.structuredContent.ok, true, 'structuredContent.ok');
+  assertEq(msg.result.structuredContent.results[0].command, 'task.list', 'het resultaat noemt het command');
+  assertEq(msg.result.structuredContent.results[0].ok, true, 'het command is gelukt');
   assert(Array.isArray(msg.result.content) && msg.result.content[0].type === 'text', 'content[0] is text');
-  const parsed = JSON.parse(msg.result.content[0].text);
-  assertEq(parsed.ok, true, 'content-text bevat het ok-resultaat');
-  assertEq(msg.result.structuredContent.ok, true, 'structuredContent = het rauwe resultaat');
+  assertEq(JSON.parse(msg.result.content[0].text).ok, true, 'content-text bevat het ok-resultaat');
 });
 
-test('tools/call verpakt een error-resultaat met isError true', async () => {
-  const raw = await send({
+test(`tools/call ${RUN_TOOL} verpakt een fout met isError true`, async () => {
+  const msg = JSON.parse(await send({
     jsonrpc: '2.0', id: 5, method: 'tools/call',
-    params: { name: 'planner_fail', arguments: {} },
-  });
-  const msg = JSON.parse(raw);
+    params: { name: RUN_TOOL, arguments: { commands: [{ command: 'task.get', params: { taskId: 'bestaat-niet' } }] } },
+  }));
   assertEq(msg.result.isError, true, 'niet-ok ⇒ isError true');
   assertEq(msg.result.structuredContent.ok, false, 'structuredContent.ok false');
-  assertEq(msg.result.structuredContent.code, 'VALIDATION', 'error-code doorgegeven');
+  assertEq(msg.result.structuredContent.code, 'NOT_FOUND', 'error-code doorgegeven');
 });
 
-test('tools/call op een onbekende tool geeft JSON-RPC -32602', async () => {
-  const raw = await send({
+test(`tools/call met ongeldige argumenten voor ${RUN_TOOL} ⇒ VALIDATION, isError true`, async () => {
+  const msg = JSON.parse(await send({
+    jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands: [] } },
+  }));
+  assertEq(msg.result.isError, true, 'isError');
+  assertEq(msg.result.structuredContent.code, 'VALIDATION', 'code');
+});
+
+test('tools/call op een onbekende tool geeft JSON-RPC -32602 die de twee tools noemt', async () => {
+  const msg = JSON.parse(await send({
     jsonrpc: '2.0', id: 6, method: 'tools/call',
-    params: { name: 'planner_bestaat_niet', arguments: {} },
-  });
-  const msg = JSON.parse(raw);
+    params: { name: 'planner_get_project_info', arguments: {} },
+  }));
   assertEq(msg.error.code, -32602, 'onbekende tool ⇒ -32602');
+  assertEq(msg.error.message,
+    'Unknown tool: planner_get_project_info. Open Planner Studio has two tools: planner_command_list and planner_command_run.',
+    'de melding wijst naar de twee tools');
   assert(msg.result === undefined, 'geen result-veld bij een fout');
 });
 
@@ -194,49 +132,21 @@ test('ping zonder id (notification) geeft een lege string', async () => {
   assertEq(raw, '', 'notification ⇒ geen respons');
 });
 
-test('een synchroon gooiende handler geeft -32603 zonder info-lek', async () => {
-  const raw = await send({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'planner_throw', arguments: {} } });
-  const msg = JSON.parse(raw);
-  assertEq(msg.error.code, -32603, 'throw ⇒ -32603');
-  assertEq(msg.id, 42, 'id blijft behouden bij een crash');
-  assert(msg.result === undefined, 'geen result-veld bij een crash');
-  assert(!msg.error.message.includes('GEHEIM'), `foutmelding lekt intern detail: ${msg.error.message}`);
-  assert(!msg.error.message.toLowerCase().includes('stack'), 'foutmelding mag geen stack noemen');
-  assert(msg.error.message.includes('planner_throw'), 'melding benoemt wél de tool-naam');
-});
-
-test('een rejectende (async) handler geeft -32603 zonder info-lek', async () => {
-  const raw = await send({ jsonrpc: '2.0', id: 43, method: 'tools/call', params: { name: 'planner_reject', arguments: {} } });
-  const msg = JSON.parse(raw);
-  assertEq(msg.error.code, -32603, 'reject ⇒ -32603');
-  assertEq(msg.id, 43, 'id blijft behouden bij een rejection');
-  assert(!msg.error.message.includes('GEHEIM'), `foutmelding lekt intern detail: ${msg.error.message}`);
-});
-
-test('dubbele toolnaam bij registratie gooit hard', () => {
-  assertThrows(
-    () => registerToolModules([[echoTool], [echoTool]]),
-    'Dubbele',
-    'dubbele registratie',
-  );
-});
-
-test('een toolnaam zonder planner_-prefix gooit bij registratie', () => {
-  const badTool: McpToolDef = { ...echoTool, name: 'echo_zonder_prefix' };
-  assertThrows(
-    () => registerToolModules([[badTool]]),
-    'prefix',
-    'ontbrekende prefix',
-  );
-});
-
-test('een lege description gooit bij registratie', () => {
-  const badTool: McpToolDef = { ...echoTool, name: 'planner_leeg', description: '   ' };
-  assertThrows(
-    () => registerToolModules([[badTool]]),
-    'description',
-    'lege description',
-  );
+test('een command dat gooit wordt een INTERNAL-resultaat, geen crash van de verbinding', async () => {
+  const command = getCommand('project.get')!;
+  const original = command.run;
+  command.run = () => { throw new Error('kapot'); };
+  try {
+    const msg = JSON.parse(await send({
+      jsonrpc: '2.0', id: 42, method: 'tools/call',
+      params: { name: RUN_TOOL, arguments: { commands: [{ command: 'project.get' }] } },
+    }));
+    assertEq(msg.id, 42, 'id blijft behouden');
+    assertEq(msg.result.isError, true, 'isError');
+    assertEq(msg.result.structuredContent.code, 'INTERNAL', 'code');
+  } finally {
+    command.run = original;
+  }
 });
 
 await run();

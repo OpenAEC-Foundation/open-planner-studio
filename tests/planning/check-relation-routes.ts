@@ -7,8 +7,8 @@ import {
   createRelationWithFeedback,
   linkTasksInChain,
   requestRelationAssign,
-  selectionInView,
 } from '@/state/relationActions';
+import { selectionInView } from '@/state/editableSelection';
 import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { liveSelectionAnchor, shiftAnchor } from '@/state/slices/selectionSlice';
 import type { RelationSetIntent } from '@/types/taskGrid';

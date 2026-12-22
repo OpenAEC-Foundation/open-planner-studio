@@ -1,8 +1,6 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { baselineTools } from '@/services/mcp/tools/baselineTools';
-import { getTool, registerAllTools } from '@/services/mcp/toolRegistry';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext, McpToolResult, McpToolOk, McpToolErr } from '@/services/mcp/contracts';
+import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, command, rpcCommand, type CommandContextOverrides } from './harness';
+import { runCommands } from '@/commands/runCommands';
+import type { CommandContext, CommandResult, CommandOk, CommandErr } from '@/commands/command';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { prepareLoadedPayload } from '@/state/documentActivation';
 import { payloadFromImport } from '@/state/documentContract';
@@ -14,34 +12,30 @@ import { formatDate, parseDate } from '@/utils/dateUtils';
 const store = useAppStore;
 const S = () => store.getState();
 
-registerAllTools();
-
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
 
-function makeCtx(over: McpContextOverrides = {}): McpContext {
+function makeCtx(over: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, {
     expectedDocId: S().activeDocumentId,
     ...over,
   });
 }
 
-async function call(name: string, args: unknown = {}, ctx: McpContext = makeCtx()): Promise<McpToolResult> {
-  const def = getTool(name);
-  assert(!!def, `tool ${name} niet geregistreerd`);
-  return await def!.handler(args, ctx);
+async function call(name: string, args: unknown = {}, ctx: CommandContext = makeCtx()): Promise<CommandResult> {
+  return await command(name, args, ctx);
 }
 
-async function callOk(name: string, args: unknown = {}, ctx: McpContext = makeCtx()): Promise<any> {
+async function callOk(name: string, args: unknown = {}, ctx: CommandContext = makeCtx()): Promise<any> {
   const res = await call(name, args, ctx);
   assert(res.ok, `tool ${name} gaf een fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data as any;
+  return (res as CommandOk).data as any;
 }
 
-async function callErr(name: string, args: unknown = {}, ctx: McpContext = makeCtx()): Promise<McpToolErr> {
+async function callErr(name: string, args: unknown = {}, ctx: CommandContext = makeCtx()): Promise<CommandErr> {
   const res = await call(name, args, ctx);
-  assert(!res.ok, `tool ${name} had geweigerd moeten worden maar slaagde: ${JSON.stringify((res as McpToolOk).data)}`);
-  return res as McpToolErr;
+  assert(!res.ok, `tool ${name} had geweigerd moeten worden maar slaagde: ${JSON.stringify((res as CommandOk).data)}`);
+  return res as CommandErr;
 }
 
 function reset(n = 3): string[] {
@@ -58,24 +52,24 @@ function reset(n = 3): string[] {
 }
 
 async function save(name: string): Promise<string> {
-  const data = await callOk('planner_save_baseline', { name });
+  const data = await callOk('baseline.save', { name });
   return data.baselineId as string;
 }
 
 test('1. list_baselines op een document zonder baselines ⇒ count 0 + bruikbare hint', async () => {
   reset(0);
-  const d = await callOk('planner_list_baselines');
+  const d = await callOk('baseline.list');
   assertEq(d.count, 0, 'geen baselines');
   assertEq(d.baselines, [], 'lege lijst');
   assertEq(d.activeBaselineId, null, 'geen actieve');
-  assert(typeof d.hint === 'string' && d.hint.includes('planner_save_baseline'),
-    `hint moet planner_save_baseline noemen, kreeg: ${String(d.hint)}`);
+  assert(typeof d.hint === 'string' && d.hint.includes('baseline.save'),
+    `hint moet baseline.save noemen, kreeg: ${String(d.hint)}`);
 });
 
 test('2. save_baseline → list_baselines toont id, naam, taskCount en actief-markering', async () => {
   reset(3);
   const id = await save('Nulmeting');
-  const d = await callOk('planner_list_baselines');
+  const d = await callOk('baseline.list');
   assertEq(d.count, 1, 'één baseline');
   assertEq(d.activeBaselineId, id, 'save_baseline activeert direct (bestaand gedrag)');
   const row = d.baselines[0];
@@ -94,14 +88,14 @@ test('3. activate_baseline maakt de gekozen baseline actief én compare_baseline
   const second = await save('Tweede');
   assertEq(S().activeBaselineId, second, 'de laatst opgeslagen is actief');
 
-  const d = await callOk('planner_activate_baseline', { baselineId: first });
+  const d = await callOk('baseline.activate', { baselineId: first });
   assertEq(d.changed, true, 'er is echt iets veranderd');
   assertEq(d.activeBaselineId, first, 'nieuwe actieve gemeld');
   assertEq(d.previousActiveBaselineId, second, 'vorige actieve gemeld');
   assertEq(d.previousActiveBaselineName, 'Tweede', 'vorige naam gemeld');
   assertEq(S().activeBaselineId, first, 'de STORE is echt gewijzigd');
 
-  const cmp = await callOk('planner_compare_baseline');
+  const cmp = await callOk('baseline.compare');
   assertEq(cmp.baselineId, first, 'compare_baseline meet tegen de geactiveerde baseline');
   assertEq(cmp.baselineName, 'Eerste', 'en noemt zijn naam');
 
@@ -110,7 +104,7 @@ test('3. activate_baseline maakt de gekozen baseline actief én compare_baseline
   const t0 = S().tasks.find((x) => x.id === ids[0])!;
   S().updateTask(ids[0], { constraint: { type: 'SNET', date: later }, time: { ...t0.time, scheduleDuration: 4 } });
   S().runCPM();
-  const shifted = await callOk('planner_compare_baseline');
+  const shifted = await callOk('baseline.compare');
   const row = shifted.deviations.find((r: { taskId: string }) => r.taskId === ids[0]);
   assert(!!row, `een taak die alleen later start staat in de vergelijking, kreeg: ${JSON.stringify(shifted.deviations)}`);
   assertEq([row.status, row.deltaStart, row.deltaFinish], ['onSchedule', 1, 0], 'status volgt het einde, deltaStart toont de verschuiving');
@@ -126,7 +120,7 @@ test('4. activate van de al-actieve baseline ⇒ changed:false zonder undo-stap 
   const redoBefore = S().historyEvents.filter(event => event.state === 'undone').length;
   assert(redoBefore > 0, 'testopzet: er moet een redo-stack liggen');
 
-  const d = await callOk('planner_activate_baseline', { baselineId: id });
+  const d = await callOk('baseline.activate', { baselineId: id });
   assertEq(d.changed, false, 'niets veranderd');
   assert(typeof d.reason === 'string' && d.reason.length > 0, 'de reden staat erbij');
   assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore, 'geen extra undo-stap voor een no-op');
@@ -137,33 +131,33 @@ test('4. activate van de al-actieve baseline ⇒ changed:false zonder undo-stap 
 test('5. activate null ⇒ geen actieve baseline; compare_baseline noemt de tools die wél bestaan', async () => {
   reset(2);
   await save('Nulmeting');
-  const d = await callOk('planner_activate_baseline', { baselineId: null });
+  const d = await callOk('baseline.activate', { baselineId: null });
   assertEq(d.changed, true, 'de actieve is losgelaten');
   assertEq(d.activeBaselineId, null, 'geen actieve meer');
   assertEq(S().activeBaselineId, null, 'store klopt');
-  assert(typeof d.note === 'string' && d.note.includes('planner_compare_baseline'), 'de note waarschuwt voor het gevolg');
+  assert(typeof d.note === 'string' && d.note.includes('baseline.compare'), 'de note waarschuwt voor het gevolg');
 
-  const err = await callErr('planner_compare_baseline');
+  const err = await callErr('baseline.compare');
   assertEq(err.code, 'VALIDATION', 'nette VALIDATION, geen crash');
-  assert(err.error.includes('planner_activate_baseline'), `fout moet planner_activate_baseline noemen: ${err.error}`);
-  assert(err.error.includes('planner_list_baselines'), `fout moet planner_list_baselines noemen: ${err.error}`);
+  assert(err.error.includes('baseline.activate'), `fout moet baseline.activate noemen: ${err.error}`);
+  assert(err.error.includes('baseline.list'), `fout moet baseline.list noemen: ${err.error}`);
 
-  const l = await callOk('planner_list_baselines');
-  assert(typeof l.hint === 'string' && l.hint.includes('planner_activate_baseline'),
+  const l = await callOk('baseline.list');
+  assert(typeof l.hint === 'string' && l.hint.includes('baseline.activate'),
     `hint moet naar activate wijzen: ${String(l.hint)}`);
 });
 
-test('6. onbekend baselineId ⇒ VALIDATION met verwijzing naar planner_list_baselines', async () => {
+test('6. onbekend baselineId ⇒ VALIDATION met verwijzing naar baseline.list', async () => {
   reset(1);
   const id = await save('Echt');
   for (const [tool, args] of [
-    ['planner_activate_baseline', { baselineId: 'baseline-bestaat-niet' }],
-    ['planner_rename_baseline', { baselineId: 'baseline-bestaat-niet', name: 'X' }],
-    ['planner_delete_baseline', { baselineId: 'baseline-bestaat-niet' }],
+    ['baseline.activate', { baselineId: 'baseline-bestaat-niet' }],
+    ['baseline.rename', { baselineId: 'baseline-bestaat-niet', name: 'X' }],
+    ['baseline.delete', { baselineId: 'baseline-bestaat-niet' }],
   ] as const) {
     const err = await callErr(tool, args);
     assertEq(err.code, 'VALIDATION', `${tool}: VALIDATION`);
-    assert(err.error.includes('planner_list_baselines'), `${tool} moet naar de lijst-tool wijzen: ${err.error}`);
+    assert(err.error.includes('baseline.list'), `${tool} moet naar de lijst-tool wijzen: ${err.error}`);
     assert(err.error.includes('baseline-bestaat-niet'), `${tool} moet het afgewezen id noemen: ${err.error}`);
   }
   assertEq(S().baselines.length, 1, 'er is niets verdwenen');
@@ -173,23 +167,23 @@ test('6. onbekend baselineId ⇒ VALIDATION met verwijzing naar planner_list_bas
 test('7. rename_baseline: hernoemt echt, weigert leeg, no-opt op dezelfde naam, waarschuwt bij dubbel', async () => {
   reset(1);
   const a = await save('Oud');
-  const d = await callOk('planner_rename_baseline', { baselineId: a, name: 'Nieuw' });
+  const d = await callOk('baseline.rename', { baselineId: a, name: 'Nieuw' });
   assertEq(d.changed, true, 'hernoemd');
   assertEq(d.previousName, 'Oud', 'oude naam gemeld');
   assertEq(S().baselines.find((b) => b.id === a)!.name, 'Nieuw', 'de STORE draagt de nieuwe naam');
 
-  const leeg = await callErr('planner_rename_baseline', { baselineId: a, name: '   ' });
+  const leeg = await callErr('baseline.rename', { baselineId: a, name: '   ' });
   assertEq(leeg.code, 'VALIDATION', 'lege naam geweigerd');
-  assert(leeg.error.includes('`name`'), `de weigering noemt het veld: ${leeg.error}`);
+  assert(leeg.error.includes('baseline.rename: name does not match the pattern'), `de weigering noemt het veld: ${leeg.error}`);
   assertEq(S().baselines.find((b) => b.id === a)!.name, 'Nieuw', 'naam ongewijzigd na de weigering');
 
   const undoBefore = S().historyEvents.filter(event => event.state === 'applied').length;
-  const same = await callOk('planner_rename_baseline', { baselineId: a, name: 'Nieuw' });
+  const same = await callOk('baseline.rename', { baselineId: a, name: 'Nieuw' });
   assertEq(same.changed, false, 'zelfde naam ⇒ geen wijziging');
   assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore, 'en dus geen undo-stap');
 
   const b = await save('Nieuw');
-  const dup = await callOk('planner_rename_baseline', { baselineId: b, name: 'Nieuw' });
+  const dup = await callOk('baseline.rename', { baselineId: b, name: 'Nieuw' });
   assert(typeof dup.warning === 'string' && dup.warning.includes('Nieuw'), `botsing moet gemeld worden: ${JSON.stringify(dup)}`);
 });
 
@@ -199,7 +193,7 @@ test('8. delete_baseline van een niet-actieve ⇒ actieve blijft, telling klopt'
   const nieuw = await save('Nieuw');
   assertEq(S().activeBaselineId, nieuw, 'testopzet: de nieuwe is actief');
 
-  const d = await callOk('planner_delete_baseline', { baselineId: oud });
+  const d = await callOk('baseline.delete', { baselineId: oud });
   assertEq(d.deletedBaselineId, oud, 'gemeld wat er weg is');
   assertEq(d.deletedName, 'Oud', 'met naam');
   assertEq(d.wasActive, false, 'was niet de actieve');
@@ -213,43 +207,43 @@ test('9. delete van de ACTIEVE ⇒ terugval op de laatst overgebleven, eerlijk g
   reset(2);
   const a = await save('A');
   const b = await save('B');
-  await callOk('planner_activate_baseline', { baselineId: a });
+  await callOk('baseline.activate', { baselineId: a });
   assertEq(S().activeBaselineId, a, 'testopzet: A is actief');
 
-  const d = await callOk('planner_delete_baseline', { baselineId: a });
+  const d = await callOk('baseline.delete', { baselineId: a });
   assertEq(d.wasActive, true, 'de verwijderde was de actieve');
   assertEq(d.previousActiveBaselineId, a, 'vorige actieve gemeld');
   assertEq(d.activeBaselineId, b, 'terugval op de overgebleven baseline');
   assertEq(d.activeBaselineName, 'B', 'met naam');
   assertEq(d.remainingCount, 1, 'één over');
-  assert(typeof d.note === 'string' && d.note.includes('planner_activate_baseline'),
+  assert(typeof d.note === 'string' && d.note.includes('baseline.activate'),
     `de note moet de meetlat-verschuiving uitleggen: ${String(d.note)}`);
   assertEq(S().activeBaselineId, d.activeBaselineId, 'rapport == store (actieve)');
   assertEq(S().baselines.length, d.remainingCount, 'rapport == store (telling)');
 
-  const cmp = await callOk('planner_compare_baseline');
+  const cmp = await callOk('baseline.compare');
   assertEq(cmp.baselineId, b, 'compare_baseline meet nu tegen de teruggevallen baseline');
 });
 
 test('10. delete van de laatste baseline ⇒ geen actieve; compare/analyze geven nette VALIDATION', async () => {
   reset(2);
   const enige = await save('Enige');
-  const d = await callOk('planner_delete_baseline', { baselineId: enige });
+  const d = await callOk('baseline.delete', { baselineId: enige });
   assertEq(d.wasActive, true, 'was actief');
   assertEq(d.activeBaselineId, null, 'er is er geen meer');
   assertEq(d.remainingCount, 0, 'niets over');
-  assert(typeof d.note === 'string' && d.note.includes('planner_save_baseline'),
+  assert(typeof d.note === 'string' && d.note.includes('baseline.save'),
     `de note moet de weg vooruit noemen: ${String(d.note)}`);
   assertEq(S().baselines.length, 0, 'store leeg');
   assertEq(S().activeBaselineId, null, 'store: geen actieve');
 
-  for (const tool of ['planner_compare_baseline', 'planner_analyze_delay']) {
+  for (const tool of ['baseline.compare', 'schedule.analyzeDelay']) {
     const err = await callErr(tool);
     assertEq(err.code, 'VALIDATION', `${tool}: nette VALIDATION, geen INTERNAL/crash`);
-    assert(err.error.includes('planner_'), `${tool} moet een bestaande tool noemen: ${err.error}`);
+    assert(err.error.includes('baseline.save'), `${tool} moet een bestaande opdracht noemen: ${err.error}`);
   }
-  const err = await callErr('planner_analyze_delay');
-  assert(err.error.includes('planner_activate_baseline'), `analyze_delay moet activate noemen: ${err.error}`);
+  const err = await callErr('schedule.analyzeDelay');
+  assert(err.error.includes('baseline.activate'), `analyze_delay moet activate noemen: ${err.error}`);
 
   S().undo();
   assertEq(S().baselines.length, 1, 'undo herstelt de baseline');
@@ -260,7 +254,7 @@ test('11. delete met onbekend id laat geen undo-stap of wijziging achter', async
   reset(1);
   const id = await save('Blijft');
   const undoBefore = S().historyEvents.filter(event => event.state === 'applied').length;
-  const err = await callErr('planner_delete_baseline', { baselineId: 'nope' });
+  const err = await callErr('baseline.delete', { baselineId: 'nope' });
   assertEq(err.code, 'VALIDATION', 'VALIDATION');
   assertEq(S().baselines.length, 1, 'niets verwijderd');
   assertEq(S().activeBaselineId, id, 'actieve ongewijzigd');
@@ -271,10 +265,10 @@ test('12. onbekend argument ⇒ weigering die de sleutel noemt (tool zelf)', asy
   reset(1);
   const id = await save('X');
   const cases: [string, Record<string, unknown>, string][] = [
-    ['planner_list_baselines', { verbose: true }, 'verbose'],
-    ['planner_activate_baseline', { baselineId: id, force: true }, 'force'],
-    ['planner_rename_baseline', { baselineId: id, name: 'Y', trim: true }, 'trim'],
-    ['planner_delete_baseline', { baselineId: id, cascade: true }, 'cascade'],
+    ['baseline.list', { verbose: true }, 'verbose'],
+    ['baseline.activate', { baselineId: id, force: true }, 'force'],
+    ['baseline.rename', { baselineId: id, name: 'Y', trim: true }, 'trim'],
+    ['baseline.delete', { baselineId: id, cascade: true }, 'cascade'],
   ];
   for (const [tool, args, key] of cases) {
     const err = await callErr(tool, args);
@@ -284,113 +278,98 @@ test('12. onbekend argument ⇒ weigering die de sleutel noemt (tool zelf)', asy
   assertEq(S().baselines.find((b) => b.id === id)!.name, 'X', 'geen enkele weigering muteerde iets');
 });
 
-test('12b. de schemapoort in de dispatcher weigert dezelfde sleutels (additionalProperties: false)', async () => {
+test('12b. planner_command_run weigert dezelfde sleutels en laat null door', async () => {
   reset(1);
   const id = await save('X');
   const ctx = makeCtx();
-  const raw = await handleMcpMessage(JSON.stringify({
-    jsonrpc: '2.0', id: 1, method: 'tools/call',
-    params: { name: 'planner_delete_baseline', arguments: { baselineId: id, cascade: true } },
-  }), ctx);
-  const resp = JSON.parse(raw);
-  assertEq(resp.result.isError, true, 'de dispatcher weigert');
-  const sc = resp.result.structuredContent;
-  assertEq(sc.code, 'VALIDATION', 'VALIDATION');
-  assert(String(sc.error).includes('cascade'), `de sleutel staat in de fout: ${sc.error}`);
+  const refused = await rpcCommand('baseline.delete', { baselineId: id, cascade: true }, ctx);
+  assertEq(refused.ok, false, 'de run weigert');
+  assertEq((refused as CommandErr).code, 'VALIDATION', 'VALIDATION');
+  assert((refused as CommandErr).error.includes('cascade'), `de sleutel staat in de fout: ${(refused as CommandErr).error}`);
   assertEq(S().baselines.length, 1, 'niets verwijderd');
 
-  const raw2 = await handleMcpMessage(JSON.stringify({
-    jsonrpc: '2.0', id: 2, method: 'tools/call',
-    params: { name: 'planner_activate_baseline', arguments: { baselineId: null } },
-  }), ctx);
-  const resp2 = JSON.parse(raw2);
-  assertEq(resp2.result.isError, false, `null moet de schemapoort passeren: ${JSON.stringify(resp2.result.structuredContent)}`);
+  const passed = await rpcCommand('baseline.activate', { baselineId: null }, ctx);
+  assertEq(passed.ok, true, `null moet de parametercontrole passeren: ${JSON.stringify(passed)}`);
   assertEq(S().activeBaselineId, null, 'en echt landen in de store');
 });
 
 test('12c. ontbrekend verplicht veld ⇒ weigering die het veld noemt', async () => {
   reset(1);
   await save('X');
-  const a = await callErr('planner_activate_baseline', {});
+  const a = await callErr('baseline.activate', {});
   assert(a.error.includes('baselineId'), `activate moet baselineId eisen: ${a.error}`);
-  const r = await callErr('planner_rename_baseline', { baselineId: S().baselines[0].id });
+  const r = await callErr('baseline.rename', { baselineId: S().baselines[0].id });
   assert(r.error.includes('name'), `rename moet name eisen: ${r.error}`);
-  const d = await callErr('planner_delete_baseline', {});
+  const d = await callErr('baseline.delete', {});
   assert(d.error.includes('baselineId'), `delete moet baselineId eisen: ${d.error}`);
 });
 
-test('13. batch met activate + rename + delete ⇒ één undo-stap, alles uitgevoerd', async () => {
+test('13. runCommands met activate + rename + delete ⇒ een undo-stap per opdracht, alles uitgevoerd', async () => {
   reset(2);
   const a = await save('A');
   const b = await save('B');
   const undoBefore = S().historyEvents.filter(event => event.state === 'applied').length;
 
-  const data = await callOk('planner_batch', {
-    steps: [
-      { tool: 'planner_activate_baseline', args: { baselineId: a } },
-      { tool: 'planner_rename_baseline', args: { baselineId: a, name: 'A-hernoemd' } },
-      { tool: 'planner_delete_baseline', args: { baselineId: b } },
-      { tool: 'planner_list_baselines' },
-    ],
-  });
-  assertEq(data.stepCount, 4, 'vier stappen');
-  assertEq(data.steps.every((s: any) => s.status === 'uitgevoerd'), true, `alle stappen uitgevoerd: ${JSON.stringify(data.steps)}`);
+  const ran = await runCommands([
+    { command: 'baseline.activate', params: { baselineId: a } },
+    { command: 'baseline.rename', params: { baselineId: a, name: 'A-hernoemd' } },
+    { command: 'baseline.delete', params: { baselineId: b } },
+    { command: 'baseline.list' },
+  ], makeCtx());
+  assertEq(ran.ok, true, `alle opdrachten uitgevoerd: ${JSON.stringify(ran)}`);
+  assertEq(ran.results.length, 4, 'vier resultaten');
   assertEq(S().baselines.length, 1, 'B is weg');
   assertEq(S().baselines[0].name, 'A-hernoemd', 'A is hernoemd');
   assertEq(S().activeBaselineId, a, 'A is actief');
-  assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore + 1, 'precies ÉÉN undo-stap voor de hele batch');
+  assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore + 3, 'een undo-stap per wijzigende opdracht');
 
-  const last = data.substeps[data.substeps.length - 1];
-  assert(String(last.resultJson).includes('A-hernoemd'), `de leesstap ziet de nieuwe naam: ${last.resultJson}`);
+  const last = ran.results[3];
+  assert(JSON.stringify(last.ok ? last.data : null).includes('A-hernoemd'), `de leesopdracht ziet de nieuwe naam: ${JSON.stringify(last)}`);
 
   S().undo();
   assertEq(S().baselines.length, 2, 'undo brengt B terug');
+  S().undo();
   assertEq(S().baselines.find((x) => x.id === a)!.name, 'A', 'en de oude naam');
+  S().undo();
   assertEq(S().activeBaselineId, b, 'en de oude actieve');
 });
 
-test('14. batch met een onbekende sleutel of een onbekend id rolt ALLES terug', async () => {
+test('14. runCommands: een onbekende sleutel ⇒ niets uitgevoerd; een onbekend id ⇒ stopt daar', async () => {
   reset(2);
   const a = await save('A');
   await save('B');
-  await callOk('planner_activate_baseline', { baselineId: a });
+  await callOk('baseline.activate', { baselineId: a });
   const before = JSON.stringify({ b: S().baselines, act: S().activeBaselineId });
   const undoBefore = S().historyEvents.filter(event => event.state === 'applied').length;
 
-  const bad = await callErr('planner_batch', {
-    steps: [
-      { tool: 'planner_rename_baseline', args: { baselineId: a, name: 'Zou-niet-mogen' } },
-      { tool: 'planner_delete_baseline', args: { baselineId: a, cascade: true } },
-    ],
-  });
-  assertEq(bad.code, 'VALIDATION', 'schemafout in stap 2');
-  assert(bad.error.includes('cascade'), `de sleutel wordt genoemd: ${bad.error}`);
-  assertEq(JSON.stringify({ b: S().baselines, act: S().activeBaselineId }), before, 'stap 1 is teruggedraaid');
-  assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore, 'geen undo-stap na een teruggedraaide batch');
+  const bad = await runCommands([
+    { command: 'baseline.rename', params: { baselineId: a, name: 'Zou-niet-mogen' } },
+    { command: 'baseline.delete', params: { baselineId: a, cascade: true } },
+  ], makeCtx());
+  assertEq(bad.ok, false, 'geweigerd');
+  assertEq(bad.code, 'VALIDATION', 'parameterfout in opdracht 2');
+  assert(String(bad.error).startsWith('Nothing was run. Command 2:') && String(bad.error).includes('cascade'), `de sleutel wordt genoemd: ${bad.error}`);
+  assertEq(bad.results.length, 0, 'geen resultaten');
+  assertEq(JSON.stringify({ b: S().baselines, act: S().activeBaselineId }), before, 'opdracht 1 is niet uitgevoerd');
+  assertEq(S().historyEvents.filter(event => event.state === 'applied').length, undoBefore, 'geen undo-stap');
 
-  const bad2 = await callErr('planner_batch', {
-    steps: [
-      { tool: 'planner_rename_baseline', args: { baselineId: a, name: 'Zou-niet-mogen' } },
-      { tool: 'planner_activate_baseline', args: { baselineId: 'bestaat-niet' } },
-    ],
-  });
-  assertEq(bad2.code, 'VALIDATION', 'onbekend id in stap 2');
-  assert(bad2.error.includes('planner_list_baselines'), `ook binnen een batch wijst de fout de weg: ${bad2.error}`);
-  assertEq(JSON.stringify({ b: S().baselines, act: S().activeBaselineId }), before, 'niets gewijzigd');
-});
-
-test('14b. save_baseline blijft uitgesloten van planner_batch (ongewijzigd spec-gedrag)', async () => {
-  reset(1);
-  const err = await callErr('planner_batch', { steps: [{ tool: 'planner_save_baseline', args: { name: 'X' } }] });
-  assertEq(err.code, 'VALIDATION', 'uitgesloten');
-  assert(err.error.includes('save_baseline'), `de melding noemt de tool: ${err.error}`);
+  const bad2 = await runCommands([
+    { command: 'baseline.rename', params: { baselineId: a, name: 'Wel-uitgevoerd' } },
+    { command: 'baseline.activate', params: { baselineId: 'bestaat-niet' } },
+  ], makeCtx());
+  assertEq(bad2.ok, false, 'geweigerd');
+  assertEq(bad2.code, 'VALIDATION', 'onbekend id in opdracht 2');
+  assert(String(bad2.error).includes('baseline.list'), `de fout wijst de weg: ${bad2.error}`);
+  assertEq(bad2.results.map((r) => r.ok), [true, false], 'opdracht 1 uitgevoerd, opdracht 2 niet');
+  assertEq(S().baselines.find((x) => x.id === a)!.name, 'Wel-uitgevoerd', 'opdracht 1 blijft staan');
+  assertEq(S().activeBaselineId, a, 'de actieve baseline is ongewijzigd');
 });
 
 test('15. baselines (meerdere, namen met apostrof) + actief-markering overleven writeIFC→readIFC', async () => {
   reset(3);
   const a = await save("Nulmeting 'A', v2");
   const b = await save('Tweede meting');
-  await callOk('planner_activate_baseline', { baselineId: a });
+  await callOk('baseline.activate', { baselineId: a });
 
   const ifc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   const back = prepareLoadedPayload(payloadFromImport(readIFC(ifc), null), { recompute: false });
@@ -406,40 +385,10 @@ test('15. baselines (meerdere, namen met apostrof) + actief-markering overleven 
 test('15b. "geen actieve baseline" round-trippt óók (activate null blijft null na herladen)', async () => {
   reset(2);
   await save('Eén');
-  await callOk('planner_activate_baseline', { baselineId: null });
+  await callOk('baseline.activate', { baselineId: null });
   const back = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
   assertEq(back.baselines?.length, 1, 'de baseline blijft bestaan');
   assertEq(back.activeBaselineId, null, 'en er is nog steeds geen actieve');
-});
-
-test('16. vier baselinetools: prefix, description, vier annotaties, batch-kern waar nodig', async () => {
-  registerAllTools();
-  assertEq(baselineTools.length, 4, 'vier tools in de module');
-  const names = baselineTools.map((t) => t.name);
-  assertEq(names, [
-    'planner_list_baselines',
-    'planner_activate_baseline',
-    'planner_rename_baseline',
-    'planner_delete_baseline',
-  ], 'namen + volgorde');
-
-  for (const t of baselineTools) {
-    assert(t.name.startsWith('planner_'), `${t.name}: prefix`);
-    assert(t.description.trim().length > 40, `${t.name}: een description waarop de AI kan kiezen`);
-    for (const k of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const) {
-      assertEq(typeof t.annotations[k], 'boolean', `${t.name}: annotatie ${k}`);
-    }
-    assertEq(t.batchable, true, `${t.name}: batchable`);
-    assert(!!getTool(t.name), `${t.name} is geregistreerd`);
-    const schema = t.inputSchema as any;
-    assertEq(schema.additionalProperties, false, `${t.name}: schema sluit onbekende sleutels uit`);
-    if (t.kind === 'mutate') {
-      assert(typeof (t as any).batchStep === 'function', `${t.name}: synchrone batch-kern aanwezig`);
-    }
-  }
-  assertEq(getTool('planner_list_baselines')!.annotations.readOnlyHint, true, 'list is een leestool');
-  assertEq(getTool('planner_delete_baseline')!.annotations.destructiveHint, true, 'delete is eerlijk destructief');
-  assertEq(getTool('planner_activate_baseline')!.annotations.readOnlyHint, false, 'activate muteert');
 });
 
 test('17. pauze / alleen-lezen weigeren zowel de echte mutatie als het no-op-snelpad', async () => {
@@ -448,20 +397,20 @@ test('17. pauze / alleen-lezen weigeren zowel de echte mutatie als het no-op-sne
   const b = await save('B');
 
   for (const flag of ['paused', 'readOnly'] as const) {
-    const ctx = makeCtx({ [flag]: true } as McpContextOverrides);
-    const noop = await callErr('planner_activate_baseline', { baselineId: b }, ctx);
+    const ctx = makeCtx({ [flag]: true } as CommandContextOverrides);
+    const noop = await callErr('baseline.activate', { baselineId: b }, ctx);
     assertEq(noop.code, flag === 'paused' ? 'PAUSED' : 'READ_ONLY', `${flag}: no-op-pad geweigerd`);
-    const mut = await callErr('planner_activate_baseline', { baselineId: a }, ctx);
+    const mut = await callErr('baseline.activate', { baselineId: a }, ctx);
     assertEq(mut.code, flag === 'paused' ? 'PAUSED' : 'READ_ONLY', `${flag}: mutatie-pad geweigerd`);
-    const del = await callErr('planner_delete_baseline', { baselineId: a }, ctx);
+    const del = await callErr('baseline.delete', { baselineId: a }, ctx);
     assertEq(del.code, flag === 'paused' ? 'PAUSED' : 'READ_ONLY', `${flag}: delete geweigerd`);
-    const ren = await callErr('planner_rename_baseline', { baselineId: b, name: 'B' }, ctx);
+    const ren = await callErr('baseline.rename', { baselineId: b, name: 'B' }, ctx);
     assertEq(ren.code, flag === 'paused' ? 'PAUSED' : 'READ_ONLY', `${flag}: rename-no-op geweigerd`);
   }
   assertEq(S().baselines.length, 2, 'niets verwijderd');
   assertEq(S().activeBaselineId, b, 'niets geactiveerd');
 
-  const l = await callOk('planner_list_baselines', {}, makeCtx({ paused: true, readOnly: true }));
+  const l = await callOk('baseline.list', {}, makeCtx({ paused: true, readOnly: true }));
   assertEq(l.count, 2, 'list_baselines blijft beschikbaar');
 });
 

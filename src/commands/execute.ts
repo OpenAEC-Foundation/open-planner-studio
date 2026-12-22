@@ -7,7 +7,7 @@ import { changeGuards, CommandError, commandError, dialogGuard, driftGuard, post
 export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext): CommandErr | Command {
   const command = getCommand(id);
   if (!command) return commandError(ctx, 'VALIDATION', unknownCommandMessage(id));
-  const invalid = checkParams(command.id, command.params, params);
+  const invalid = checkParams(command.id, command.params, params, command.hints);
   if (invalid) return commandError(ctx, 'VALIDATION', invalid);
   if (command.needsApp && ctx.connectionMode === 'headless') {
     return commandError(ctx, 'NEEDS_APP', `${command.id} works in the open app; Open Planner Studio runs without a window here.`);

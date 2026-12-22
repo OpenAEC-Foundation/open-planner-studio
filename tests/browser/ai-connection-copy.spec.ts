@@ -126,6 +126,8 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   expect(copied![3]).not.toContain(MASK);
   expect(copied![4]).toContain(`Authorization: Bearer ${SYNTHETIC_TOKEN}`);
   expect(copied![4]).toContain(ENDPOINT);
+  expect(copied![4]).toMatch(/\b2 tools\b[^.]*\bplanner_command_/);
+  expect(copied![4]).toContain('guide.get');
   expect(copied![4]).not.toContain(MASK);
 
   await dialog.getByRole('button', { name: /^(Close|Sluiten)$/ }).last().click();
@@ -155,7 +157,7 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   const setup = dialog.locator('[data-ops-ai-setup-prompt]');
   const setupText = await setup.locator('[data-help-prompt] pre').textContent();
   expect(setupText).toContain('open-planner-studio-mcp-');
-  expect(setupText).toContain('planner_get_planning_guide');
+  expect(setupText).toContain('guide.get');
   expect(setupText).not.toContain(SYNTHETIC_TOKEN);
   await setup.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ }).click();
   await expect(setup.getByRole('status')).toHaveText(/^(Copied|Gekopieerd)\./);

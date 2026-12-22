@@ -8,6 +8,7 @@ import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/s
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { ownCorpus, type HeadlessStand } from './headlessCorpus';
 import { BACKUP_WITHHELD } from '../../headless/mcp-server/src/host';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const MAIN = process.env.OPS_MAIN_WORKTREE;
@@ -82,7 +83,14 @@ class Session {
   }
 }
 
-interface Step { readonly tool: string; readonly response: string }
+interface Step { readonly command: string; readonly response: string }
+
+type Ran = { ok?: boolean; code?: string; data?: Record<string, unknown>; envelope?: Record<string, unknown> };
+const runArgs = (command: string, params: Record<string, unknown>) => ({ name: RUN_TOOL, arguments: { commands: [{ command, params }] } });
+const ranOf = (response: unknown): Ran | undefined => {
+  const structured = (response as { result?: { structuredContent?: Ran & { results?: Ran[] } } }).result?.structuredContent;
+  return structured?.results?.[0] ?? structured;
+};
 interface Run { head: string[]; cases: Step[][]; files: Map<string, Buffer> }
 
 function renamedIds(lines: readonly string[]): string[] {
@@ -110,24 +118,24 @@ async function replay(server: string, work: string, cases: Case[], preload: stri
     session.notify('notifications/initialized');
     head.push(JSON.stringify(await session.request('tools/list')));
     for (const [i] of cases.entries()) {
-      const call = async (tool: string, args: Record<string, unknown>) => {
-        const response = await session.request('tools/call', { name: tool, arguments: args });
-        steps[i].push({ tool, response: JSON.stringify(response) });
-        return (response as { result?: { structuredContent?: { ok?: boolean; data?: Record<string, unknown> } } }).result?.structuredContent;
+      const call = async (command: string, params: Record<string, unknown>) => {
+        const response = await session.request('tools/call', runArgs(command, params));
+        steps[i].push({ command, response: JSON.stringify(response) });
+        return ranOf(response);
       };
       const dir = join(work, String(i));
-      await session.request('tools/call', { name: 'planner_new_document', arguments: {} });
-      const opened = await call('planner_import_schedule', { path: join(dir, 'plan.ifc') });
+      await session.request('tools/call', runArgs('file.new', {}));
+      const opened = await call('file.open', { path: join(dir, 'plan.ifc') });
       if (opened?.ok !== true) continue;
-      const listed = await call('planner_list_tasks', { limit: 1000 });
+      const listed = await call('task.list', { limit: 1000 });
       const tasks = (listed?.data?.tasks ?? []) as Array<{ id: string; summary?: boolean; milestone?: boolean }>;
       const leaf = tasks.find(t => !t.summary && !t.milestone);
-      if (leaf) await call('planner_update_tasks', { updates: [{ id: leaf.id, fields: { name: 'Pariteit met main', duration: 7 } }] });
-      await call('planner_get_critical_path', {});
-      await call('planner_export_ifc', { path: join(dir, 'kopie.ifc') });
-      await call('planner_export_ifc', { path: join(dir, 'plan.ifc'), overwrite: true });
-      await call('planner_import_schedule', { path: join(dir, 'kopie.ifc') });
-      await call('planner_get_project_overview', {});
+      if (leaf) await call('task.update', { updates: [{ id: leaf.id, fields: { name: 'Pariteit met main', duration: 7 } }] });
+      await call('schedule.criticalPath', {});
+      await call('file.export', { path: join(dir, 'kopie.ifc') });
+      await call('file.export', { path: join(dir, 'plan.ifc'), overwrite: true });
+      await call('file.open', { path: join(dir, 'kopie.ifc') });
+      await call('document.inspect', {});
     }
   } finally {
     await session.close();
@@ -143,10 +151,12 @@ function withoutWithheld(response: string): { rest: string; withheld: unknown[] 
   const message = JSON.parse(response) as { result?: { structuredContent?: unknown; content?: Array<{ type: string; text?: string }> } };
   const withheld: unknown[] = [];
   const strip = (value: unknown) => {
-    const envelope = (value as { envelope?: Record<string, unknown> } | undefined)?.envelope;
-    if (envelope && 'backupWithheld' in envelope) {
-      withheld.push(envelope.backupWithheld);
-      delete envelope.backupWithheld;
+    for (const ran of (value as { results?: Ran[] } | undefined)?.results ?? []) {
+      const envelope = ran.envelope;
+      if (envelope && 'backupWithheld' in envelope) {
+        withheld.push(envelope.backupWithheld);
+        delete envelope.backupWithheld;
+      }
     }
   };
   strip(message.result?.structuredContent);
@@ -160,7 +170,7 @@ function withoutWithheld(response: string): { rest: string; withheld: unknown[] 
   return { rest: JSON.stringify(message), withheld };
 }
 
-const codeOf = (response: string) => (JSON.parse(response) as { result?: { structuredContent?: { code?: string } } }).result?.structuredContent?.code;
+const codeOf = (response: string) => ranOf(JSON.parse(response))?.code;
 
 if (!MAIN) {
   console.log('  overgeslagen: OPS_MAIN_WORKTREE is niet gezet (een werkmap van main met node_modules; de proef draait lokaal)');
@@ -191,7 +201,7 @@ if (!MAIN) {
         if (!mainOpened || c.stand === 'eigen') {
           const [m, b] = [renamedIds(main.map(s => s.response)), renamedIds(branch.map(s => s.response))];
           const differs = Array.from({ length: Math.max(m.length, b.length) }, (_, k) => k).find(k => m[k] !== b[k]) ?? -1;
-          assert(differs < 0, `${label}, stap ${differs} (${main[differs]?.tool ?? branch[differs]?.tool}) verschilt:\nmain:   ${m[differs]?.slice(0, 1200)}\nbranch: ${b[differs]?.slice(0, 1200)}`);
+          assert(differs < 0, `${label}, stap ${differs} (${main[differs]?.command ?? branch[differs]?.command}) verschilt:\nmain:   ${m[differs]?.slice(0, 1200)}\nbranch: ${b[differs]?.slice(0, 1200)}`);
           for (const name of ['plan.ifc', 'kopie.ifc']) {
             const [mainFile, branchFile] = [expected.files.get(`${i}/${name}`), actual.files.get(`${i}/${name}`)];
             assert(mainFile === undefined ? branchFile === undefined : branchFile?.equals(mainFile) === true, `${label}: ${name} anders dan main`);
@@ -201,11 +211,11 @@ if (!MAIN) {
         }
         const [mainSteps, branchSteps] = [main.slice(0, 4), branch.slice(0, 4)].map(steps => steps.map(s => withoutWithheld(s.response)));
         assertEq(mainSteps.flatMap(s => s.withheld), [], `${label}: main meldt geen backupWithheld`);
-        assert(branchSteps.every((s, k) => (branch[k].tool === 'planner_update_tasks'
+        assert(branchSteps.every((s, k) => (branch[k].command === 'task.update'
           ? s.withheld.length > 0 && s.withheld.every(w => w === BACKUP_WITHHELD) : s.withheld.length === 0)),
         `${label}: alleen de wijziging meldt backupWithheld, met de afgesproken tekst`);
         assertEq(renamedIds(branchSteps.map(s => s.rest)), renamedIds(mainSteps.map(s => s.rest)), `${label}: openen, lezen, wijzigen en rekenen zoals main, op backupWithheld na`);
-        const exports = branch.filter(s => s.tool === 'planner_export_ifc');
+        const exports = branch.filter(s => s.command === 'file.export');
         assertEq(exports.map(s => codeOf(s.response)), ['VALIDATION', 'VALIDATION'], `${label}: elke IFC-export weigert`);
         assertEq(actual.files.get(`${i}/kopie.ifc`), undefined, `${label}: geen kopie`);
         assert(actual.files.get(`${i}/plan.ifc`)!.equals(c.bytes), `${label}: de bron is bytegelijk`);

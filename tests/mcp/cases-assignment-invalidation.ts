@@ -1,12 +1,10 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext } from '@/commands/command';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task, TaskSplitGap } from '@/types/task';
 
 const store = useAppStore;
-registerAllTools();
 
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
@@ -16,19 +14,22 @@ const LEVELING_GAP: TaskSplitGap = { afterMinutes: 1440, gapMinutes: 480, source
 const LOST_KEY = 'notifications.mppTimephasedSteeringLost';
 const CLEARED = { splitGaps: [IMPORT_SPLIT], floor: null, anchor: null, walks: null };
 
-function makeCtx(): McpContext {
+function makeCtx(): CommandContext {
   return makeMcpContext(appStoreContext, { expectedDocId: store.getState().activeDocumentId });
 }
 
 let rpcId = 0;
 async function dispatch(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({
+      jsonrpc: '2.0', id: ++rpcId, method: 'tools/call',
+      params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } },
+    }),
     makeCtx(),
   );
   const msg = JSON.parse(raw);
   assert(msg.result && !msg.result.isError, `${name} faalde: ${raw}`);
-  return msg.result.structuredContent;
+  return msg.result.structuredContent.results[0];
 }
 
 function taskOf(id: string): Task {
@@ -85,7 +86,7 @@ for (const withMsp of [true, false]) {
   test(`manage_assignments remove ${tag} — referentie: wist nivelleerpauze + laag 3/4 en telt het verlies`, async () => {
     const f = fixture(withMsp);
     const a1 = store.getState().assignments.find((a) => a.taskId === f.t1 && a.resourceId === f.r1)!;
-    const res = await dispatch('planner_manage_assignments', { actions: [{ action: 'remove', assignmentId: a1.id }] });
+    const res = await dispatch('assignment.edit', { actions: [{ action: 'remove', assignmentId: a1.id }] });
     assertEq(steering(f.t1), CLEARED, 'T1: nivelleerpauze + laag 3/4 weg, importsplit blijft');
     assertEq(res.envelope.timephasedGuidanceLost, withMsp ? 1 : undefined, 'envelope.timephasedGuidanceLost');
     assertEq(notices(), withMsp ? [1] : [], 'K8a-melding alleen bij verloren MSP-sturing');
@@ -95,7 +96,7 @@ for (const withMsp of [true, false]) {
     const f = fixture(withMsp);
     const bystanders = [steering(f.t3), steering(f.t4)];
     const efBystanders = [taskOf(f.t3).time.earlyFinish, taskOf(f.t4).time.earlyFinish];
-    const res = await dispatch('planner_manage_resources', { actions: [{ action: 'delete', id: f.r1, cascade: true }] });
+    const res = await dispatch('resource.edit', { actions: [{ action: 'delete', id: f.r1, cascade: true }] });
     const row = res.data.deleted[0];
     assertEq(row.affectedTaskIds.slice().sort(), [f.t1, f.t2].sort(), 'rapport noemt de geraakte taken');
     assertEq(store.getState().resources.some((r) => r.id === f.r1), false, 'R1 is weg');
@@ -115,7 +116,7 @@ for (const withMsp of [true, false]) {
   test(`manage_resources delete ${tag} — één undo herstelt resource, toewijzingen en de gewiste sturing`, async () => {
     const f = fixture(withMsp);
     const before = [f.t1, f.t2].map(steering);
-    await dispatch('planner_manage_resources', { actions: [{ action: 'delete', id: f.r1, cascade: true }] });
+    await dispatch('resource.edit', { actions: [{ action: 'delete', id: f.r1, cascade: true }] });
     store.getState().undo();
     assertEq(store.getState().resources.some((r) => r.id === f.r1), true, 'R1 is terug');
     assertEq([f.t1, f.t2].map(steering), before, 'gaten en laag 3/4 zijn terug');
@@ -133,18 +134,18 @@ test('kostenresource via MCP: add/update/move/remove/delete wissen geen sturing 
     assertEq([f.t1, f.t2].map(steering), kept, `${label}: sturing blijft`);
     assertEq(notices(), [], `${label}: geen verliesmelding`);
   };
-  await dispatch('planner_manage_assignments', { actions: [{ action: 'add', taskId: f.t1, resourceId: cost, costAmount: 100 }] });
+  await dispatch('assignment.edit', { actions: [{ action: 'add', taskId: f.t1, resourceId: cost, costAmount: 100 }] });
   check('add');
   assertEq(S().scheduleStale, false, 'add: planning niet verouderd');
   const a = S().assignments.find((x) => x.resourceId === cost)!;
-  await dispatch('planner_manage_assignments', { actions: [{ action: 'update', assignmentId: a.id, costAmount: 250 }] });
+  await dispatch('assignment.edit', { actions: [{ action: 'update', assignmentId: a.id, costAmount: 250 }] });
   check('update');
-  await dispatch('planner_manage_assignments', { actions: [{ action: 'move', assignmentId: a.id, taskId: f.t2 }] });
+  await dispatch('assignment.edit', { actions: [{ action: 'move', assignmentId: a.id, taskId: f.t2 }] });
   check('move');
-  await dispatch('planner_manage_assignments', { actions: [{ action: 'remove', assignmentId: a.id }] });
+  await dispatch('assignment.edit', { actions: [{ action: 'remove', assignmentId: a.id }] });
   check('remove');
-  await dispatch('planner_manage_assignments', { actions: [{ action: 'add', taskId: f.t2, resourceId: cost, costAmount: 1 }] });
-  await dispatch('planner_manage_resources', { actions: [{ action: 'delete', id: cost, cascade: true }] });
+  await dispatch('assignment.edit', { actions: [{ action: 'add', taskId: f.t2, resourceId: cost, costAmount: 1 }] });
+  await dispatch('resource.edit', { actions: [{ action: 'delete', id: cost, cascade: true }] });
   check('delete (cascade)');
 });
 

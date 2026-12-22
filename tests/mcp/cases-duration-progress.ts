@@ -1,5 +1,4 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
@@ -10,17 +9,16 @@ const S = () => useAppStore.getState();
 
 S().addTask({ name: 'warmup' });
 S().undo();
-registerAllTools();
 
 let rpcId = 0;
 async function rpc(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } } }),
     makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
   );
   const parsed = JSON.parse(raw!);
   assert(parsed.result?.structuredContent, `geen structuredContent voor ${name}: ${raw}`);
-  return parsed.result.structuredContent;
+  return parsed.result.structuredContent.results[0] ?? parsed.result.structuredContent;
 }
 
 const BAND = [{ start: 480, end: 960 }];
@@ -49,7 +47,7 @@ function setup(kind: 'dag' | 'uur', size: number, completion: number): string {
 
 test('dag: 10 d op 40% → 12 d ⇒ nog 8 d, 33,33% — en het resultaat meldt dat', async () => {
   const t = setup('dag', 10, 0.4);
-  const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 12 } }] });
+  const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 12 } }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
   assertEq(res.itemRejections ?? [], [], 'geen weigering');
   assertEq({ completion: timeOf(t).completion, remainingTime: timeOf(t).remainingTime }, { completion: 0.4 * 10 / 12, remainingTime: 8 },
@@ -59,7 +57,7 @@ test('dag: 10 d op 40% → 12 d ⇒ nog 8 d, 33,33% — en het resultaat meldt d
 
 test('uur: 10 u op 40% → 12 u ⇒ nog 8 u, in minuten exact', async () => {
   const t = setup('uur', 10, 0.4);
-  const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 12, durationUnit: 'hours' } }] });
+  const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 12, durationUnit: 'hours' } }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
   assertEq(res.itemRejections ?? [], [], 'geen weigering');
   assertEq({ remainingMinutes: timeOf(t).remainingMinutes, completion: timeOf(t).completion }, { remainingMinutes: 480, completion: 240 / 720 },
@@ -70,7 +68,7 @@ test('uur: 10 u op 40% → 12 u ⇒ nog 8 u, in minuten exact', async () => {
 test('korter dan het gedane werk: zachte weigering met uitleg, taak ongewijzigd', async () => {
   const t = setup('dag', 10, 0.4);
   const before = JSON.stringify(S().tasks.find((x) => x.id === t));
-  const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 3 } }] });
+  const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 3 } }] });
   const rejections: { id: string; reason: string }[] = res.itemRejections ?? [];
   assertEq(rejections.length, 1, 'precies één weigering');
   assert(/work done/.test(rejections[0]!.reason) && /at least 4 working days/.test(rejections[0]!.reason),
@@ -79,18 +77,9 @@ test('korter dan het gedane werk: zachte weigering met uitleg, taak ongewijzigd'
   assert(res.data.progressAdjusted === undefined, 'geen progressAdjusted bij een weigering');
 });
 
-test('binnen planner_batch: dezelfde regel', async () => {
-  const t = setup('dag', 10, 0.4);
-  const res = await rpc('planner_batch', {
-    steps: [{ tool: 'planner_update_tasks', args: { updates: [{ id: t, fields: { duration: 12 } }] } }],
-  });
-  assert(res.ok === true, `batch gaf een fout: ${JSON.stringify(res)}`);
-  assertEq(timeOf(t).remainingTime, 8, 'restduur 8 d (batch)');
-});
-
 test('duur én voortgang in één update: de opgegeven voortgang wint', async () => {
   const t = setup('dag', 10, 0.4);
-  const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 12 }, progress: { completion: 50 } }] });
+  const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 12 }, progress: { completion: 50 } }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
   assertEq({ completion: timeOf(t).completion, remainingTime: timeOf(t).remainingTime }, { completion: 0.5, remainingTime: 6 },
     '50% van 12 d ⇒ nog 6 d');
@@ -113,7 +102,7 @@ function setupRunningType(profile: 'ops' | 'p6' | 'msproject', type: DurationTyp
 for (const profile of ['ops', 'p6', 'msproject'] as const) {
   test(`${profile}: lopende kalendertijdtaak, 24 uur ⇒ 12 u verricht blijft, 50 %`, async () => {
     const t = setupRunningType(profile, 'ELAPSEDTIME');
-    const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 24, durationUnit: 'hours' } }] });
+    const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 24, durationUnit: 'hours' } }] });
     assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
     assertEq(res.itemRejections ?? [], [], 'geen weigering');
     S().runCPM();
@@ -126,14 +115,14 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
   test(`${profile}: lopende kalendertijdtaak, 8 uur (korter dan 12 u verricht) ⇒ geweigerd, taak ongewijzigd`, async () => {
     const t = setupRunningType(profile, 'ELAPSEDTIME');
     const before = JSON.stringify(S().tasks.find((x) => x.id === t));
-    const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 8, durationUnit: 'hours' } }] });
+    const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 8, durationUnit: 'hours' } }] });
     assertEq((res.itemRejections ?? []).length, 1, 'precies één weigering');
     assertEq(JSON.stringify(S().tasks.find((x) => x.id === t)), before, 'taak ongewijzigd');
   });
 
   test(`${profile}: lopende werktijdtaak, 24 uur ⇒ 4 u verricht blijft, 16,67 % (ongewijzigd gedrag)`, async () => {
     const t = setupRunningType(profile, 'WORKTIME');
-    const res = await rpc('planner_update_tasks', { updates: [{ id: t, fields: { duration: 24, durationUnit: 'hours' } }] });
+    const res = await rpc('task.update', { updates: [{ id: t, fields: { duration: 24, durationUnit: 'hours' } }] });
     assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
     assertEq(res.itemRejections ?? [], [], 'geen weigering');
     S().runCPM();

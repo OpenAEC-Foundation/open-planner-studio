@@ -1,11 +1,8 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import { readTools } from '@/services/mcp/tools/readTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
+import { execute } from '@/commands/execute';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import type { CommandContext, CommandResult, CommandOk } from '@/commands/command';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine, effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { parseDate } from '@/utils/dateUtils';
@@ -22,38 +19,35 @@ const S = () => store.getState();
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
 
-registerToolModules([readTools, calendarResourceTools, batchTools]);
-
-function ctx(): McpContext {
+function ctx(): CommandContext {
   return makeMcpContext(appStoreContext, {});
 }
 
-async function call(name: string, args: unknown): Promise<McpToolResult> {
-  const def = [...calendarResourceTools, ...readTools, ...batchTools].find((t) => t.name === name);
-  if (!def) throw new Error(`tool ontbreekt: ${name}`);
-  return await def.handler(args, ctx());
+async function call(name: string, args: unknown): Promise<CommandResult> {
+  return await execute(name, args, ctx());
 }
 
-async function dispatch(name: string, args: unknown): Promise<McpToolResult> {
+async function dispatch(name: string, args: unknown): Promise<CommandResult> {
   const raw = await handleMcpMessage(JSON.stringify({
-    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } },
   }), ctx());
   const msg = JSON.parse(raw);
   assert(msg.result?.structuredContent, `verwacht MCP-resultaat voor ${name}: ${raw.slice(0, 400)}`);
-  return msg.result.structuredContent;
+  return msg.result.structuredContent.results[0] ?? msg.result.structuredContent;
 }
 
-function okData(res: McpToolResult): any {
+function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data as any;
+  return (res as CommandOk).data as any;
 }
 
-function rejections(res: McpToolResult): { id: string; reason: string }[] {
-  return (res as McpToolOk).itemRejections ?? [];
+function rejections(res: CommandResult): { id: string; reason: string }[] {
+  return (res as CommandOk).itemRejections ?? [];
 }
 
 async function readCalendar(id: string): Promise<any> {
-  const cal = okData(await call('planner_get_calendars', {})).calendars.find((c: any) => c.id === id);
+  const cal = okData(await call('calendar.list', {})).calendars.find((c: any) => c.id === id);
   assert(!!cal, `get_calendars kent '${id}' niet`);
   return cal;
 }
@@ -93,7 +87,7 @@ const CONTENT_FIELDS = (Object.keys(FIELD_ROLE) as (keyof WorkCalendar)[]).filte
 async function assertLiteralRoundTrip(srcId: string, label: string): Promise<void> {
   const src = await readCalendar(srcId);
   store.getState().newDocument();
-  const res = await call('planner_update_calendar', { calendars: [{ ...src, create: true }] });
+  const res = await call('calendar.update', { calendars: [{ ...src, create: true }] });
   assertEq(rejections(res), [], `${label}: geen enkele weigering op de letterlijke lezing`);
   const row = okData(res).calendars[0];
   assertEq(row.created, true, `${label}: aangemaakt in het tweede document`);
@@ -159,11 +153,11 @@ test('datumgebonden IFC-werkzaterdag letterlijk overzetten via de MCP-dispatcher
   const imported = S().calendars.find(calendar => calendar.name === 'Kalender uit IFC');
   assertEq(imported?.boundedWorkingTimes, [saturday], 'testvoorwaarde: de werkzaterdag komt uit een IFC-bestand');
 
-  const sources = okData(await dispatch('planner_get_calendars', {})).calendars as WorkCalendar[];
+  const sources = okData(await dispatch('calendar.list', {})).calendars as WorkCalendar[];
   const source = sources.find(calendar => calendar.id === imported?.id);
   assert(source, 'de gelezen kalender zit in het MCP-antwoord');
   S().newDocument();
-  const res = await dispatch('planner_update_calendar', { calendars: [{ ...source, create: true }] });
+  const res = await dispatch('calendar.update', { calendars: [{ ...source, create: true }] });
   assertEq(rejections(res), [], 'de ongewijzigde lezing mag naar het nieuwe document');
   const row = okData(res).calendars[0];
   assertEq(row.created, true, 'de kalender is in het nieuwe document aangemaakt');
@@ -175,7 +169,7 @@ test('datumgebonden IFC-werkzaterdag letterlijk overzetten via de MCP-dispatcher
   assertEq(minutesOn('2026-06-06'), 0, 'de eerdere zaterdag blijft vrij');
   assertEq(minutesOn('2026-06-13'), 240, 'alleen op de geïmporteerde zaterdag staan vier werkuren');
   assertEq(minutesOn('2026-06-20'), 0, 'de volgende zaterdag blijft vrij');
-  const cleared = await dispatch('planner_update_calendar', { calendars: [{ id: row.id, boundedWorkingTimes: [] }] });
+  const cleared = await dispatch('calendar.update', { calendars: [{ id: row.id, boundedWorkingTimes: [] }] });
   assertEq(rejections(cleared), [], 'een lege lijst wist de regels');
   assertEq(calById(row.id).boundedWorkingTimes, undefined, 'de kalender heeft geen datumgebonden regels meer');
 });
@@ -207,7 +201,7 @@ test('MCP-datumbewerking bewaart IFC-bronklokken in opslag en crashherstel', asy
   assert(calendar, 'de bronkalender is werkelijk ingelezen');
   const targetId = calendar!.id;
   const update = (boundedWorkingTimes: WorkCalendar['boundedWorkingTimes']) =>
-    dispatch('planner_update_calendar', { calendars: [{ id: targetId, boundedWorkingTimes }] });
+    dispatch('calendar.update', { calendars: [{ id: targetId, boundedWorkingTimes }] });
   const offsets = (loaded: WorkCalendar | undefined) => loaded?.ifcTimePeriods?.filter(clock => clock.binding.startsWith('bounded:'))
     .map(clock => [clock.binding, clock.startText, clock.endText]);
   const first = ['bounded:0:0', '08:00:00+02:00', '12:00:00+02:00'];
@@ -297,7 +291,7 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
     assert(calendar, 'de bronkalender is werkelijk ingelezen');
     assertEq(clocks(calendar), expected, label + ': beide bronzones zijn aanwezig');
     const edited = { ...shift, ...change };
-    const result = await dispatch('planner_update_calendar', { calendars: [{ id: calendar!.id, boundedWorkingTimes: [edited] }] });
+    const result = await dispatch('calendar.update', { calendars: [{ id: calendar!.id, boundedWorkingTimes: [edited] }] });
     assertEq(rejections(result), [], label + ': MCP accepteert de bewerkte regel');
     const saved = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).resourceCalendars?.find(candidate => candidate.name === name);
     assertEq(saved?.boundedWorkingTimes, [{ ...edited, weekdays: [...edited.weekdays].sort((a, b) => a - b) }],
@@ -307,7 +301,7 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
 
   S().applyLoadedProject(readIFC(source), { filePath: null, recompute: false });
   const original = S().calendars.find(candidate => candidate.name === name)!;
-  const ambiguous = await dispatch('planner_update_calendar', { calendars: [{
+  const ambiguous = await dispatch('calendar.update', { calendars: [{
     id: original.id,
     boundedWorkingTimes: [{ ...shift, weekdays: [1, 4, 6] }, { ...shift, weekdays: [1, 5, 6] }],
   }] });
@@ -322,7 +316,7 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
     [{ ...shift, name: renamed, bands: laterClosing },
       { ...shift, name: 'Andere hernoemde ploeg', bands: [{ start: 481, end: 759 }, shift.bands[1]] }],
   ]) {
-    const result = await dispatch('planner_update_calendar', { calendars: [{ id: original.id, boundedWorkingTimes: rules }] });
+    const result = await dispatch('calendar.update', { calendars: [{ id: original.id, boundedWorkingTimes: rules }] });
     const rejectionsForEdit = rejections(result);
     assertEq(rejectionsForEdit.length, 1, 'onzekere vervanging van ploeg of werkblok wordt geweigerd');
     assert(rejectionsForEdit[0]?.reason.includes('preserved IFC clocks'), 'geen keuze tussen twee passende bronklokken');
@@ -363,7 +357,7 @@ test('MCP houdt bronklokken bij de seizoenen als twee gelijknamige ploegen hun w
   assertEq(getClocks(calendar), [
     ['bounded:0:0', '08:00:00+02:00', '12:00:00+02:00'], ['bounded:1:0', '08:00:00+03:00', '12:00:00+03:00'],
   ], 'beide seizoenen zijn met hun eigen origineel ingelezen');
-  const result = await dispatch('planner_update_calendar', { calendars: [{ id: calendar.id, boundedWorkingTimes: edited }] });
+  const result = await dispatch('calendar.update', { calendars: [{ id: calendar.id, boundedWorkingTimes: edited }] });
   assertEq(rejections(result), [], 'de ongewijzigde datumgrenzen koppelen de ploegen opnieuw');
   const saved = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).resourceCalendars?.find(candidate => candidate.name === name);
   assertEq(saved?.boundedWorkingTimes, edited, 'de weekdagen, volgorde en sluitingstijden zijn opgeslagen');
@@ -376,7 +370,7 @@ test('pauzeduur alleen: de legacy-pauze wordt expliciet (12:00) en de netto uren
   reset();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, simpleBreakDurationMinutes: 30 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, simpleBreakDurationMinutes: 30 }] });
   assertEq(rejections(res), [], 'geaccepteerd');
   const cal = calById(projId);
   assertEq({ start: cal.simpleBreakStartMinute, duration: cal.simpleBreakDurationMinutes, hpd: cal.hoursPerDay },
@@ -389,7 +383,7 @@ test('pauzebegin alleen: de bestaande netto uren blijven (legacy-duur wordt expl
   reset();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, simpleBreakStartMinute: 750 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, simpleBreakStartMinute: 750 }] });
   assertEq(rejections(res), [], 'geaccepteerd');
   const cal = calById(projId);
   assertEq({ start: cal.simpleBreakStartMinute, duration: cal.simpleBreakDurationMinutes, hpd: cal.hoursPerDay },
@@ -403,7 +397,7 @@ test('werkdag verlengen op een kalender MET pauze: netto uren volgen (review r3c
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
   S().updateCalendar(projId, { simpleBreakStartMinute: 720, simpleBreakDurationMinutes: 60, hoursPerDay: 8 });
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workEndHour: 17 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workEndHour: 17 }] });
   assertEq(rejections(res), [], 'geaccepteerd');
   const cal = calById(projId);
   assertEq(cal.hoursPerDay, 9, 'hoursPerDay afgeleid uit 07–17 met 60 min pauze');
@@ -416,12 +410,12 @@ test('werkende uitzonderingen: schrijfbaar, maken de dag werkend, [] wist ze', a
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
   const saturday = { name: 'Inhaalzaterdag', startDate: '2026-06-06', endDate: '2026-06-06' };
-  let res = await call('planner_update_calendar', { calendars: [{ id: projId, workingExceptions: [saturday] }] });
+  let res = await call('calendar.update', { calendars: [{ id: projId, workingExceptions: [saturday] }] });
   assertEq(rejections(res), [], 'geaccepteerd');
   assertEq(calById(projId).workingExceptions, [saturday], 'opgeslagen');
   assertEq(new CalendarEngine(calendarForEngine(calById(projId))).isWorkDay(parseDate('2026-06-06')), true,
     'de zaterdag is voor de engine een werkdag');
-  res = await call('planner_update_calendar', { calendars: [{ id: projId, workingExceptions: [] }] });
+  res = await call('calendar.update', { calendars: [{ id: projId, workingExceptions: [] }] });
   assertEq(rejections(res), [], 'wissen geaccepteerd');
   assertEq('workingExceptions' in calById(projId), false, 'leeg = afwezig, zoals de lezers het opslaan');
 });
@@ -431,7 +425,7 @@ test('libraryOrigin op het update-pad: gemeld, niet geschreven', async () => {
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
   const fake = { companyId: 'x', libraryItemId: 'y', syncedVersion: 1, syncedHash: 'z' };
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, name: 'Hernoemd', libraryOrigin: fake }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, name: 'Hernoemd', libraryOrigin: fake }] });
   assertEq(rejections(res), [], 'geaccepteerd');
   assertEq(okData(res).calendars[0].ignoredFields, ['libraryOrigin'], 'gemeld');
   assertEq(calById(projId).libraryOrigin, undefined, 'geen vervalste bibliotheekstempel');
@@ -446,7 +440,6 @@ test('ongeldige pauze of werkende uitzondering ⇒ zachte weigering met reden, k
   const cases: [Record<string, unknown>, RegExp][] = [
     [{ simpleBreakStartMinute: 900, simpleBreakDurationMinutes: 90 }, /within the working day/],
     [{ simpleBreakStartMinute: 420, simpleBreakDurationMinutes: 540 }, /whole working day/],
-    [{ simpleBreakDurationMinutes: 12.5 }, /whole number of minutes/],
     [{ workStartHour: 13, simpleBreakStartMinute: 720, simpleBreakDurationMinutes: 60 }, /within the working day/],
     [{ workingExceptions: [{ name: 'Omgekeerd', startDate: '2026-06-13', endDate: '2026-06-06' }] }, /lies before startDate/],
     [{ workingExceptions: [{ name: 'Band', startDate: '2026-06-13', endDate: '2026-06-13', bands: [{ start: 720, end: 420 }] }] }, /does not lie after/],
@@ -454,21 +447,30 @@ test('ongeldige pauze of werkende uitzondering ⇒ zachte weigering met reden, k
     [{ boundedWorkingTimes: [{ name: 'Geen grens', recurrence: 'DAILY' }] }, /at least one date bound/],
     [{ boundedWorkingTimes: [{ name: 'Ongeldige dag', startDate: '2026-02-30', recurrence: 'DAILY' }] }, /valid ISO date/],
     [{ boundedWorkingTimes: [{ name: 'Omgekeerd', startDate: '2026-06-13', endDate: '2026-06-06' }] }, /lies before startDate/],
-    [{ boundedWorkingTimes: [{ name: 'Week', startDate: '2026-06-13', recurrence: 'WEEKLY', weekdays: [] }] }, /ISO weekday/],
     [{ boundedWorkingTimes: [{ name: 'Geen herhaling', startDate: '2026-06-13', bands: [] }] }, /without recurrence/],
     [{ boundedWorkingTimes: [{ name: 'Te lang', startDate: '2026-06-13', recurrence: 'DAILY',
       bands: [{ start: 480, end: 2400 }] }] }, /more than 24 hours/],
   ];
   for (const [fields, reason] of cases) {
-    const res = await call('planner_update_calendar', { calendars: [{ id: projId, ...fields }] });
+    const res = await call('calendar.update', { calendars: [{ id: projId, ...fields }] });
     const rej = rejections(res);
     assertEq(rej.length, 1, `precies één weigering voor ${JSON.stringify(fields)}`);
     assert(reason.test(rej[0].reason), `reden voor ${JSON.stringify(fields)} noemt het probleem: ${rej[0].reason}`);
     assertEq(JSON.stringify(calById(projId)), before, `kalender onaangeroerd na ${JSON.stringify(fields)}`);
   }
+  const refused: [Record<string, unknown>, string][] = [
+    [{ simpleBreakDurationMinutes: 12.5 }, 'calendars[0].simpleBreakDurationMinutes must be integer, got number 12.5'],
+    [{ boundedWorkingTimes: [{ name: 'Week', startDate: '2026-06-13', recurrence: 'WEEKLY', weekdays: [] }] },
+      'calendars[0].boundedWorkingTimes[0].weekdays needs at least 1 item(s), got 0'],
+  ];
+  for (const [fields, message] of refused) {
+    const res = await call('calendar.update', { calendars: [{ id: projId, ...fields }] });
+    assertEq(res.ok ? null : [res.code, res.error], ['VALIDATION', `calendar.update: ${message}`], `VALIDATION voor ${JSON.stringify(fields)}`);
+    assertEq(JSON.stringify(calById(projId)), before, `kalender onaangeroerd na ${JSON.stringify(fields)}`);
+  }
 });
 
-test('letterlijke lezing met pauze en werkende uitzondering via planner_batch', async () => {
+test('letterlijke lezing met pauze en werkende uitzondering via planner_command_run', async () => {
   reset();
   const srcId = S().addCalendar({
     name: 'Kantoor', description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 8, workEndHour: 17,
@@ -477,18 +479,9 @@ test('letterlijke lezing met pauze en werkende uitzondering via planner_batch', 
   });
   const src = await readCalendar(srcId);
   store.getState().newDocument();
-  const raw = await handleMcpMessage(JSON.stringify({
-    jsonrpc: '2.0', id: 1, method: 'tools/call',
-    params: { name: 'planner_batch', arguments: { steps: [
-      { tool: 'planner_update_calendar', args: { calendars: [{ ...src, create: true }] } },
-    ] } },
-  }), ctx());
-  const msg = JSON.parse(raw);
-  assert(msg.result !== undefined, `batch gaf een fout: ${raw.slice(0, 400)}`);
-  const payload = JSON.parse(msg.result.content[0].text);
-  assert(payload.ok !== false, `batch niet ok: ${JSON.stringify(payload).slice(0, 400)}`);
-  assertEq(payload.itemRejections ?? [], [], 'geen weigeringen in de batch');
-  const copy = calById(payload.data.steps[0].data.calendars[0].id);
+  const res = await dispatch('calendar.update', { calendars: [{ ...src, create: true }] });
+  assertEq(rejections(res), [], 'geen weigeringen');
+  const copy = calById(okData(res).calendars[0].id);
   assertEq({ start: copy.simpleBreakStartMinute, duration: copy.simpleBreakDurationMinutes, hpd: copy.hoursPerDay, we: copy.workingExceptions },
     { start: 750, duration: 30, hpd: 8.5, we: src.workingExceptions }, 'pauze en werkende uitzondering overgekomen');
 });
@@ -511,7 +504,7 @@ test('los hoursPerDay dat niet klopt met werkdag − pauze ⇒ zachte weigering 
   const projId = projectCalendarWithBreak(750, 60);
   const before = JSON.stringify(calById(projId));
   const depth = undoDepth();
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, hoursPerDay: 6 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, hoursPerDay: 6 }] });
   const rej = rejections(res);
   assertEq(rej.length, 1, 'precies één weigering (review r3c-c: de opgave won stil, respons 6 tegen engine 8)');
   for (const field of ['hoursPerDay', 'workStartHour', 'workEndHour', 'simpleBreakDurationMinutes']) {
@@ -528,7 +521,7 @@ test('hoursPerDay op een kalender met een ONGELDIGE opgeslagen pauze ⇒ weigeri
   const projId = projectCalendarWithBreak(750, 60);
   S().updateCalendar(projId, { simpleBreakStartMinute: 900, simpleBreakDurationMinutes: 120 });
   const before = JSON.stringify(calById(projId));
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, hoursPerDay: 8 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, hoursPerDay: 8 }] });
   const rej = rejections(res);
   assertEq(rej.length, 1, 'geweigerd');
   assert(/within the working day/.test(rej[0].reason) && /fix the break first/.test(rej[0].reason),
@@ -540,7 +533,7 @@ test('gelijke hoursPerDay (ook op twee decimalen, zoals de dialoog hem toont) �
   const projId = projectCalendarWithBreak(750, 40);
   const before = JSON.stringify(calById(projId));
   for (const hoursPerDay of [500 / 60, 8.33]) {
-    const res = await call('planner_update_calendar', { calendars: [{ id: projId, hoursPerDay }] });
+    const res = await call('calendar.update', { calendars: [{ id: projId, hoursPerDay }] });
     assertEq(rejections(res), [], `hoursPerDay ${hoursPerDay} is gelijk aan werkdag − pauze: geen weigering`);
     assertEq(okData(res).calendars[0].hoursPerDayEffective, 500 / 60, `respons voor ${hoursPerDay}: de afgeleide waarde`);
     assertEq(JSON.stringify(calById(projId)), before, `kalender onaangeroerd na ${hoursPerDay}`);
@@ -550,12 +543,12 @@ test('gelijke hoursPerDay (ook op twee decimalen, zoals de dialoog hem toont) �
 test('werkdag en hoursPerDay samen: afwijkend ⇒ weigering, kloppend ⇒ toegepast', async () => {
   const projId = projectCalendarWithBreak(720, 60);
   const before = JSON.stringify(calById(projId));
-  let res = await call('planner_update_calendar', { calendars: [{ id: projId, workEndHour: 17, hoursPerDay: 8 }] });
+  let res = await call('calendar.update', { calendars: [{ id: projId, workEndHour: 17, hoursPerDay: 8 }] });
   let rej = rejections(res);
   assertEq(rej.length, 1, 'afwijkende opgave geweigerd (anders zegt het veld 8 en rekent de engine 9)');
   assert(rej[0].reason.includes('9'), `de reden noemt de afgeleide 9 u: ${rej[0].reason}`);
   assertEq(JSON.stringify(calById(projId)), before, 'kalender onaangeroerd: ook workEndHour is niet toegepast');
-  res = await call('planner_update_calendar', { calendars: [{ id: projId, workEndHour: 17, hoursPerDay: 9 }] });
+  res = await call('calendar.update', { calendars: [{ id: projId, workEndHour: 17, hoursPerDay: 9 }] });
   rej = rejections(res);
   assertEq(rej, [], 'kloppende opgave geaccepteerd');
   const cal = calById(projId);
@@ -570,12 +563,12 @@ test('aanmaken met pauze en afwijkende hoursPerDay ⇒ weigering, niets aangemaa
     id: 'kantoor', create: true, name: 'Kantoor', workStartHour: 8, workEndHour: 17,
     simpleBreakStartMinute: 750, simpleBreakDurationMinutes: 30,
   };
-  let res = await call('planner_update_calendar', { calendars: [{ ...item, hoursPerDay: 8 }] });
+  let res = await call('calendar.update', { calendars: [{ ...item, hoursPerDay: 8 }] });
   const rej = rejections(res);
   assertEq(rej.length, 1, '8 u klopt niet met 08:00–17:00 min 30 min pauze (8,5 u)');
   assert(rej[0].reason.includes('8.5') || rej[0].reason.includes('8,5'), `de reden noemt de afgeleide 8,5 u: ${rej[0].reason}`);
   assertEq(S().calendars.length, count, 'niets aangemaakt');
-  res = await call('planner_update_calendar', { calendars: [item] });
+  res = await call('calendar.update', { calendars: [item] });
   assertEq(rejections(res), [], 'zonder hoursPerDay geaccepteerd');
   const created = calById(okData(res).calendars[0].id);
   assertEq({ veld: created.hoursPerDay, engine: engineHoursPerDay(created) }, { veld: 8.5, engine: 8.5 }, 'netto uren afgeleid');
@@ -585,7 +578,7 @@ test('legacy-kalender zonder pauzevelden: hoursPerDay blijft de opgave (buiten d
   reset();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, hoursPerDay: 7.5 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, hoursPerDay: 7.5 }] });
   assertEq(rejections(res), [], 'geaccepteerd');
   const cal = calById(projId);
   assertEq({ start: cal.simpleBreakStartMinute, duration: cal.simpleBreakDurationMinutes, veld: cal.hoursPerDay, engine: engineHoursPerDay(cal) },

@@ -176,9 +176,7 @@ test('de bundel: manifest, basispad in index.html, geen catalogus-URL', () => {
 
   const tools = JSON.parse(readFileSync(join(OUT_DIR, 'mcp-tools.json'), 'utf8')) as { name: string }[];
   const names = tools.map((tool) => tool.name);
-  expect(names).toContain('planner_add_tasks');
-  expect(names).not.toContain('planner_export_ifc');
-  expect(names).not.toContain('planner_import_schedule');
+  expect(names).toEqual(['planner_command_list', 'planner_command_run']);
 });
 
 test('de app op het subpad: icoon, leeg document, geen MCP-tabblad, geen token', async ({ page }) => {
@@ -470,8 +468,9 @@ test('werkplek: in een sandbox-frame met CSP openen, opslaan, instellingen en de
   }
   const startCalendar = await frame.evaluate(async () => {
     const app = (window as unknown as { __OPDS_APP__: { run(name: string, args?: object): Promise<unknown> } }).__OPDS_APP__;
-    const result = await app.run('planner_get_calendars', {}) as { data: { calendars: { name: string; holidays?: unknown[]; isProjectDefault?: boolean }[] } };
-    const calendar = result.data.calendars.find((candidate) => candidate.isProjectDefault);
+    const result = await app.run('planner_command_run', { commands: [{ command: 'calendar.list', params: {} }] }) as
+      { results: { data: { calendars: { name: string; holidays?: unknown[]; isProjectDefault?: boolean }[] } }[] };
+    const calendar = result.results[0].data.calendars.find((candidate) => candidate.isProjectDefault);
     return calendar ? [calendar.name, calendar.holidays?.length ?? 0] : null;
   });
   expect(startCalendar).toEqual(['Standaardkalender', 0]);
@@ -495,24 +494,29 @@ test('werkplek: in een sandbox-frame met CSP openen, opslaan, instellingen en de
     if (!app) return null;
     const definitions = await app.definitions();
     const tools = await app.tools();
-    const list = await app.run('planner_list_tasks', { limit: 5 }) as { ok: boolean; data: { tasks: { name: string }[]; total: number } };
+    const listed = await app.run('planner_command_list', {}) as { commands: { id: string }[] };
+    const run = await app.run('planner_command_run', { commands: [{ command: 'task.list', params: { limit: 5 } }] }) as
+      { ok: boolean; results: { data: { tasks: { name: string }[]; total: number } }[] };
+    const list = { ok: run.ok, data: run.results[0].data };
     let refusal: { message: string; code: unknown } | null = null;
-    try { await app.run('planner_export_ifc', {}); } catch (error) {
+    try { await app.run('planner_command_run', { commands: [{ command: 'file.export', params: { path: '/home/plan.ifc' } }] }); } catch (error) {
       refusal = { message: (error as Error).message, code: (error as { code?: unknown }).code };
     }
     return {
       names: definitions.map((definition) => definition.name),
       schemas: definitions.every((definition) => typeof definition.description === 'string' && typeof definition.inputSchema === 'object'),
       tools,
+      commands: listed.commands.map((command) => command.id),
       list: { ok: list.ok, count: list.data.tasks.length, total: list.data.total, names: list.data.tasks.map((task) => task.name) },
       refusal,
     };
   });
   expect(assistant, 'window.__OPDS_APP__ staat in het frame').not.toBeNull();
-  expect(assistant!.names.length).toBeGreaterThan(10);
-  expect(assistant!.names.every((name) => name.startsWith('planner_'))).toBe(true);
-  expect(assistant!.names).not.toContain('planner_export_ifc');
-  expect(assistant!.names).not.toContain('planner_import_schedule');
+  expect(assistant!.names).toEqual(['planner_command_list', 'planner_command_run']);
+  expect(assistant!.commands.length).toBeGreaterThan(10);
+  expect(assistant!.commands).toContain('task.list');
+  expect(assistant!.commands).not.toContain('file.export');
+  expect(assistant!.commands).not.toContain('file.open');
   expect(assistant!.schemas).toBe(true);
   expect(assistant!.tools).toEqual(assistant!.names);
   expect(assistant!.list.ok).toBe(true);
@@ -520,7 +524,7 @@ test('werkplek: in een sandbox-frame met CSP openen, opslaan, instellingen en de
   expect(assistant!.list.total).toBeGreaterThan(5);
   expect(assistant!.list.names).toContain(WORKPLACE_TASK);
   expect(assistant!.refusal?.code).toBe('niet_in_browser');
-  expect(assistant!.refusal?.message).toMatch(/^niet_in_browser: planner_export_ifc/);
+  expect(assistant!.refusal?.message).toMatch(/^niet_in_browser: file\.export/);
   const toolsFile = await page.request.get(`${origin}${BASE}mcp-tools.json`);
   expect(toolsFile.status()).toBe(200);
   expect(((await toolsFile.json()) as { name: string }[]).map((tool) => tool.name)).toEqual(assistant!.names);

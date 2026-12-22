@@ -1,10 +1,9 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import { readTools } from '@/services/mcp/tools/readTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
+import { appStoreContext, command, makeMcpContext, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
+import { getCommand } from '@/commands/registry';
+import type { CommandCall, CommandsRan } from '@/commands/runCommands';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
+import type { CommandContext, CommandResult, CommandOk } from '@/commands/command';
 import { shiftPresetPatch } from '@/utils/shiftPresets';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
@@ -17,38 +16,47 @@ const S = () => store.getState();
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
 
-registerToolModules([readTools, calendarResourceTools, batchTools]);
-
-function makeCtx(overrides: McpContextOverrides = {}): McpContext {
+function makeCtx(overrides: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, {
     ...overrides,
   });
 }
 
 function toolDef(name: string) {
-  const def = [...calendarResourceTools, ...readTools, ...batchTools].find((t) => t.name === name);
-  if (!def) throw new Error(`tool ontbreekt: ${name}`);
+  const def = getCommand(name);
+  if (!def) throw new Error(`command ontbreekt: ${name}`);
   return def;
 }
 
-async function call(name: string, args: unknown, ctx: McpContext = makeCtx()): Promise<McpToolResult> {
-  return await toolDef(name).handler(args, ctx);
+async function call(name: string, args: unknown, ctx: CommandContext = makeCtx()): Promise<CommandResult> {
+  return await command(name, args, ctx);
 }
 
-function okData(res: McpToolResult): any {
+let rpcId = 0;
+async function rpcRun(commands: CommandCall[]): Promise<CommandsRan> {
+  const raw = await handleMcpMessage(
+    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands } } }),
+    makeCtx(),
+  );
+  const msg = JSON.parse(raw);
+  assert(msg.result !== undefined, `de run gaf een fout: ${raw.slice(0, 400)}`);
+  return msg.result.structuredContent as CommandsRan;
+}
+
+function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data as any;
+  return (res as CommandOk).data as any;
 }
 
-function rejections(res: McpToolResult): { id: string; reason: string }[] {
-  return (res as McpToolOk).itemRejections ?? [];
+function rejections(res: CommandResult): { id: string; reason: string }[] {
+  return (res as CommandOk).itemRejections ?? [];
 }
 
 async function readCalendars(): Promise<any> {
-  return okData(await call('planner_get_calendars', {}));
+  return okData(await call('calendar.list', {}));
 }
 
-function soleRejection(res: McpToolResult): string {
+function soleRejection(res: CommandResult): string {
   const rej = rejections(res);
   assertEq(rej.length, 1, `precies één weigering verwacht, kreeg ${JSON.stringify(rej)}`);
   return rej[0].reason;
@@ -121,7 +129,7 @@ test('uurkalender uit doc A letterlijk terugschrijven in doc B ⇒ veld voor vel
   store.getState().newDocument();
   assertEq(S().calendars.some((c) => c.id === srcId), false, 'doc B kent dit kalender-id nog niet');
 
-  const res = await call('planner_update_calendar', { calendars: [{ ...src, create: true }] });
+  const res = await call('calendar.update', { calendars: [{ ...src, create: true }] });
   const data = okData(res);
   assertEq(rejections(res), [], 'geen enkele weigering op de letterlijke lezing');
   const row = data.calendars[0];
@@ -158,7 +166,7 @@ test('projectkalender gelijkmaken aan een lezing uit een ander document (update-
   const targetId = readB.projectDefaultId;
   assertEq(calById(targetId)!.workTime, undefined, 'doc B start met een DAG-kalender');
 
-  const res = await call('planner_update_calendar', { calendars: [{ ...src, id: targetId }] });
+  const res = await call('calendar.update', { calendars: [{ ...src, id: targetId }] });
   const row = okData(res).calendars[0];
   assertEq(rejections(res), [], 'geen weigeringen');
   assertEq(row.created, false, 'geen create: de projectkalender bestond al');
@@ -197,7 +205,7 @@ test('ongeldige uurbanden ⇒ weigering met uitleg; de kalender blijft onaangero
     const undoVoor = S().historyEvents.filter(event => event.state === 'applied').length;
     const item: Record<string, unknown> = { id: projId, workTime: g.workTime };
     if (g.naam === 'workTime spreekt workDays tegen') item.workDays = [1, 2, 3, 4, 5];
-    const res = await call('planner_update_calendar', { calendars: [item] });
+    const res = await call('calendar.update', { calendars: [item] });
     const reden = soleRejection(res);
     assert(g.verwacht.test(reden), `[${g.naam}] onbruikbare weigeringsreden: ${reden}`);
     assertEq(JSON.stringify(S().calendars), voor, `[${g.naam}] de kalender is ONAANGEROERD gebleven`);
@@ -214,7 +222,7 @@ test('een uur-kalender zónder één band ⇒ harde fout + VOLLEDIGE rollback (g
   const voor = JSON.stringify(S().calendars);
   const undoVoor = S().historyEvents.filter(event => event.state === 'applied').length;
   const leeg = { byWeekday: { '1': [], '2': [], '3': [], '4': [], '5': [], '6': [], '7': [] } };
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workTime: leeg }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workTime: leeg }] });
   assertEq(res.ok, false, 'de call faalt hard i.p.v. een onbruikbare kalender te committen');
   assertEq((res as any).error, 'Calendar has no working days configured', 'begrijpelijke Engelse kalenderfout');
   assertEq(JSON.stringify(S().calendars), voor, 'de kalender is volledig teruggerold');
@@ -225,7 +233,7 @@ test('een item met alleen afgeleide leesvelden is een no-op ⇒ zachte weigering
   reset();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, isProjectDefault: true, usedByTasks: 3 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, isProjectDefault: true, usedByTasks: 3 }] });
   const reden = soleRejection(res);
   assert(/no changes given/.test(reden) && /workTime/.test(reden) && /holidays/.test(reden),
     `de weigering somt de bruikbare velden op: ${reden}`);
@@ -238,7 +246,7 @@ test('dag→uur op de projectkalender ⇒ native taakduren blijven behouden', as
   const halve = addTask('Halve dag werk', 2, 240);
   const gewoon = addTask('Gewone taak', 3);
 
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id: projId, workTime: bands8to16() }],
   });
   const data = okData(res);
@@ -270,7 +278,7 @@ test('uur→dag met bestaande urentaak ⇒ effectieve scalaire blokken behouden 
   S().updateCalendar(projId, { workTime: bands8to16(), hoursPerDay: 8, workDays: [1, 2, 3, 4, 5] });
   const halve = addTask('Halve dag werk', 2, 240);
 
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workTime: null }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workTime: null }] });
   okData(res);
   const hourTask = S().tasks.find((t) => t.id === halve)!;
   assertEq(hourTask.time.durationUnit, 'hours', 'urentaak blijft uren');
@@ -290,11 +298,11 @@ test('speling van een uurtaak staat in werkdagen: 4 uur naast een taak van 8 uur
   S().addSequence({ predecessorId: kort, successorId: eind, type: 'FINISH_START', lagDays: 0 });
   S().addSequence({ predecessorId: lang, successorId: eind, type: 'FINISH_START', lagDays: 0 });
   S().runCPM();
-  const data = okData(await call('planner_get_task', { taskId: kort }));
+  const data = okData(await call('task.get', { taskId: kort }));
   assertEq(data.durationUnit, 'hours', 'testvoorwaarde: een uurtaak');
   assertEq(data.schedule.freeFloat, 0.5, 'vrije speling van 4 werkuren op een dag van 8 uur = 0.5 werkdag');
   assertEq(data.schedule.totalFloat, 0.5, 'totale speling idem');
-  for (const name of ['planner_get_task', 'planner_get_critical_path']) {
+  for (const name of ['task.get', 'schedule.criticalPath']) {
     assert(/Float is in working days/.test(toolDef(name).description), `${name} noemt de eenheid van de speling`);
   }
 });
@@ -304,19 +312,20 @@ test('`shift` is schrijfbaar, leesbaar en wisbaar', async () => {
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
 
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, shift: 'THIRD' }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, shift: 'THIRD' }] });
   assertEq(okData(res).calendars[0].shift, 'THIRD', 'de respons meldt de ploeg');
   assertEq(calById(projId)!.shift, 'THIRD', 'de ploeg staat in de store');
   const gelezen = (await readCalendars()).calendars.find((c: any) => c.id === projId);
   assertEq(gelezen.shift, 'THIRD', 'de leeskant geeft hem terug');
 
-  const weg = await call('planner_update_calendar', { calendars: [{ id: projId, shift: null }] });
+  const weg = await call('calendar.update', { calendars: [{ id: projId, shift: null }] });
   assertEq(rejections(weg), [], 'wissen mag');
   assertEq('shift' in (calById(projId) as object), false, '`shift` is echt verwijderd');
 
-  const fout = await call('planner_update_calendar', { calendars: [{ id: projId, shift: 'NIGHT' }] });
-  assert(/unknown `shift` 'NIGHT'.*FIRST, SECOND, THIRD, USERDEFINED/s.test(soleRejection(fout)),
-    'een onbekende ploeg wordt geweigerd MÉT de geldige waarden');
+  const fout = await call('calendar.update', { calendars: [{ id: projId, shift: 'NIGHT' }] });
+  assert(!fout.ok && fout.code === 'VALIDATION'
+    && fout.error.includes('calendars[0].shift must be one of ["FIRST", "SECOND", "THIRD", "USERDEFINED", null], got "NIGHT"'),
+    `een onbekende ploeg wordt geweigerd MÉT de geldige waarden: ${JSON.stringify(fout)}`);
 });
 
 test('generation: de leesvorm is schrijfbaar, wisbaar, en de generator-sleutels wijzen de weg', async () => {
@@ -325,7 +334,7 @@ test('generation: de leesvorm is schrijfbaar, wisbaar, en de generator-sleutels 
   S().ensureProjectCalendarInLibrary();
 
   const gen = { ruleSetId: 'DE', region: 'Bayern', breakChoice: 'zuid', generatedFromYear: 2025, generatedToYear: 2028 };
-  const ok = await call('planner_update_calendar', {
+  const ok = await call('calendar.update', {
     calendars: [{ id: projId, generation: gen, holidays: [{ name: 'Neujahr', startDate: '2026-01-01', endDate: '2026-01-01' }] }],
   });
   assertEq(rejections(ok), [], 'de leesvorm wordt geaccepteerd');
@@ -334,27 +343,27 @@ test('generation: de leesvorm is schrijfbaar, wisbaar, en de generator-sleutels 
   assertEq((await readCalendars()).calendars.find((c: any) => c.id === projId).generation, gen,
     'lezen levert exact hetzelfde object op — de round-trip sluit');
 
-  const weg = await call('planner_update_calendar', { calendars: [{ id: projId, generation: null }] });
+  const weg = await call('calendar.update', { calendars: [{ id: projId, generation: null }] });
   assertEq(rejections(weg), [], 'null wist de herkomst');
   assertEq('generation' in (calById(projId) as object), false, '`generation` is echt verwijderd');
 
-  const drift = await call('planner_update_calendar', {
+  const drift = await call('calendar.update', {
     calendars: [{ id: projId, generation: { country: 'NL', bouwvak: 'noord', generatedFromYear: 2025, generatedToYear: 2028 } }],
   });
   const reden = soleRejection(drift);
   assert(/`generation.country` does not exist/.test(reden) && /ruleSetId/.test(reden),
     `de weigering wijst naar de juiste sleutel: ${reden}`);
 
-  const beide = await call('planner_update_calendar', {
+  const beide = await call('calendar.update', {
     calendars: [{ id: projId, generate: { country: 'NL', bouwvak: 'geen' }, generation: { ruleSetId: 'NL', generatedFromYear: 2025, generatedToYear: 2028 } }],
   });
   assert(/`generate` OR `generation`/.test(soleRejection(beide)), 'de tegenstrijdigheid wordt uitgelegd');
 
-  const jaren = await call('planner_update_calendar', {
+  const jaren = await call('calendar.update', {
     calendars: [{ id: projId, generation: { ruleSetId: 'NL', generatedFromYear: 2030, generatedToYear: 2025 } }],
   });
   assert(/lies before `generatedFromYear`/.test(soleRejection(jaren)), 'omgekeerde jaarspanne geweigerd');
-  const land = await call('planner_update_calendar', {
+  const land = await call('calendar.update', {
     calendars: [{ id: projId, generation: { ruleSetId: 'none', generatedFromYear: 2025, generatedToYear: 2028 } }],
   });
   assert(/unknown `generation.ruleSetId` 'none'/.test(soleRejection(land)), "'none' bestaat niet in de leesvorm");
@@ -370,14 +379,14 @@ test('`holidays` vervangt de lijst exact en botst niet met rawHolidays/generate'
     { name: 'Bedrijfssluiting', startDate: '2026-07-20', endDate: '2026-08-07' },
     { name: 'Nieuwjaar', startDate: '2026-01-01', endDate: '2026-01-01' },
   ];
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, holidays: lijst }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, holidays: lijst }] });
   assertEq(rejections(res), [], 'de leesvorm wordt geaccepteerd');
   assertEq(calById(projId)!.holidays.map((h) => h.name), ['Nieuwjaar', 'Bedrijfssluiting'],
     'de lijst is EXACT vervangen (en canoniek op startdatum gesorteerd)');
   assertEq(okData(res).calendars[0].becameLiteral, true, 'zonder herkomst wordt de kalender letterlijk');
   assertEq('generation' in (calById(projId) as object), false, 'de generator-herkomst is vervallen');
 
-  const leeg = await call('planner_update_calendar', { calendars: [{ id: projId, holidays: [] }] });
+  const leeg = await call('calendar.update', { calendars: [{ id: projId, holidays: [] }] });
   assertEq(rejections(leeg), [], 'een lege leeslijst is een geldige opdracht');
   assertEq(calById(projId)!.holidays, [], 'alle feestdagen weg');
 
@@ -388,7 +397,7 @@ test('`holidays` vervangt de lijst exact en botst niet met rawHolidays/generate'
     [{ id: projId, holidays: [{ name: '', startDate: '2026-01-01', endDate: '2026-01-01' }] }, /non-empty `name`/],
     [{ id: projId, holidays: [{ name: 'X', startDate: '2026-01-05', endDate: '2026-01-01' }] }, /lies before startDate/],
   ] as [Record<string, unknown>, RegExp][]) {
-    const bad = await call('planner_update_calendar', { calendars: [item] });
+    const bad = await call('calendar.update', { calendars: [item] });
     assert(patroon.test(soleRejection(bad)), `verwacht ${patroon}, kreeg: ${soleRejection(bad)}`);
   }
 });
@@ -397,7 +406,7 @@ test('een onbekend kalenderveld wordt geweigerd, niet stil weggegooid', async ()
   reset();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id: projId, name: 'Nieuw', workingHours: 8 }],
   });
   const reden = soleRejection(res);
@@ -406,7 +415,7 @@ test('een onbekend kalenderveld wordt geweigerd, niet stil weggegooid', async ()
   assertEq(calById(projId)!.name !== 'Nieuw', true, 'de rest van het item is NIET half toegepast');
 });
 
-test('kalender overzetten binnen een draaiboek (planner_batch, via de dispatcher)', async () => {
+test('kalender overzetten binnen één run (planner_command_run, via de dispatcher)', async () => {
   reset();
   const preset = shiftPresetPatch('continuous');
   const srcId = S().addCalendar({
@@ -417,61 +426,36 @@ test('kalender overzetten binnen een draaiboek (planner_batch, via de dispatcher
   const src = (await readCalendars()).calendars.find((c: any) => c.id === srcId);
 
   store.getState().newDocument();
-  const raw = await handleMcpMessage(
-    JSON.stringify({
-      jsonrpc: '2.0', id: 1, method: 'tools/call',
-      params: {
-        name: 'planner_batch',
-        arguments: {
-          steps: [
-            { tool: 'planner_update_calendar', args: { calendars: [{ ...src, create: true }] } },
-            { tool: 'planner_get_calendars' },
-          ],
-        },
-      },
-    }),
-    makeCtx(),
-  );
-  const msg = JSON.parse(raw);
-  assert(msg.result !== undefined, `batch gaf een fout: ${raw.slice(0, 400)}`);
-  const payload = JSON.parse(msg.result.content[0].text);
-  assert(payload.ok !== false, `batch niet ok: ${JSON.stringify(payload).slice(0, 400)}`);
-  const stap1 = payload.data.steps[0].data;
-  assertEq(stap1.calendars[0].mode, 'hour', 'de overgezette kalender is uur-modus (via de batch)');
+  const payload = await rpcRun([
+    { command: 'calendar.update', params: { calendars: [{ ...src, create: true }] } },
+    { command: 'calendar.list' },
+  ]);
+  assert(payload.ok, `run niet ok: ${JSON.stringify(payload).slice(0, 400)}`);
+  const stap1 = payload.results[0].data as any;
+  assertEq(stap1.calendars[0].mode, 'hour', 'de overgezette kalender is uur-modus (via de run)');
   const kopie = calById(stap1.calendars[0].id);
-  assertEq(calShape(kopie), calShape(src as WorkCalendar), 'veld voor veld identiek — ook via de batch');
-  const gelezen = payload.data.steps[1].data.calendars.find((c: any) => c.id === stap1.calendars[0].id);
-  assert(!!gelezen && !!gelezen.workTime, 'de leesstap in dezelfde batch ziet de uurbanden');
+  assertEq(calShape(kopie), calShape(src as WorkCalendar), 'veld voor veld identiek — ook via de run');
+  const gelezen = (payload.results[1].data as any).calendars.find((c: any) => c.id === stap1.calendars[0].id);
+  assert(!!gelezen && !!gelezen.workTime, 'het leescommando in dezelfde run ziet de uurbanden');
 });
 
-test('ongeldige banden binnen een batch: zachte weigering, de batch loopt door', async () => {
+test('ongeldige banden binnen een run: zachte weigering, de run loopt door', async () => {
   reset();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
   const voor = JSON.stringify(S().calendars);
-  const raw = await handleMcpMessage(
-    JSON.stringify({
-      jsonrpc: '2.0', id: 2, method: 'tools/call',
-      params: {
-        name: 'planner_batch',
-        arguments: {
-          steps: [
-            { tool: 'planner_update_calendar', args: { calendars: [{ id: projId, workTime: { byWeekday: { '1': [{ start: 960, end: 480 }] } } }] } },
-            { tool: 'planner_update_project', args: { name: 'Loopt door' } },
-          ],
-        },
-      },
-    }),
-    makeCtx(),
-  );
-  const payload = JSON.parse(JSON.parse(raw).result.content[0].text);
-  assert(payload.ok !== false, `batch niet ok: ${JSON.stringify(payload).slice(0, 300)}`);
-  const rej = (payload.itemRejections ?? []) as { reason: string }[];
-  assertEq(rej.length, 1, `precies één zachte weigering, kreeg ${JSON.stringify(rej)}`);
-  assert(/step 1 \(planner_update_calendar\)/.test(rej[0].reason), 'de weigering noemt de stap');
+  const payload = await rpcRun([
+    { command: 'calendar.update', params: { calendars: [{ id: projId, workTime: { byWeekday: { '1': [{ start: 960, end: 480 }] } } }] } },
+    { command: 'project.update', params: { name: 'Loopt door' } },
+  ]);
+  assert(payload.ok, `run niet ok: ${JSON.stringify(payload).slice(0, 300)}`);
+  assertEq(payload.results.map((r) => r.command), ['calendar.update', 'project.update'], 'beide commando’s gedraaid');
+  const [kalender] = payload.results;
+  const rej = (kalender.ok ? kalender.itemRejections ?? [] : []) as { reason: string }[];
+  assertEq(rej.length, 1, `precies één zachte weigering bij calendar.update, kreeg ${JSON.stringify(rej)}`);
   assert(/ALL weekdays|does not lie after/.test(rej[0].reason), `inhoudelijke reden: ${rej[0].reason}`);
   assertEq(JSON.stringify(S().calendars), voor, 'de kalender is onaangeroerd');
-  assertEq(S().project.name, 'Loopt door', 'de volgende stap is gewoon uitgevoerd');
+  assertEq(S().project.name, 'Loopt door', 'het volgende commando is gewoon uitgevoerd');
 });
 
 test('IFC-round-trip: generation, shift en per-weekdag-verschillende banden overleven', async () => {
@@ -488,7 +472,7 @@ test('IFC-round-trip: generation, shift en per-weekdag-verschillende banden over
       6: [], 7: [],
     },
   } as WorkTimeBands;
-  await call('planner_update_calendar', {
+  await call('calendar.update', {
     calendars: [{
       id: projId, name: 'Ploegen 2x8', workTime: tweeBanden, shift: 'SECOND',
       generation: { ruleSetId: 'NL', breakChoice: 'noord', generatedFromYear: 2025, generatedToYear: 2028 },
@@ -521,7 +505,7 @@ test('IFC: één gewone band per dag overleeft — ook op een kalender zonder ge
   reset();
   const projId = S().project.calendarId;
   S().ensureProjectCalendarInLibrary();
-  await call('planner_update_calendar', { calendars: [{ id: projId, workTime: bands8to16() }] });
+  await call('calendar.update', { calendars: [{ id: projId, workTime: bands8to16() }] });
   addTask('Hele dagen', 2);
   assert(!!calById(projId)!.workTime, 'testvoorwaarde: in de store is het een uur-kalender');
 
@@ -530,7 +514,7 @@ test('IFC: één gewone band per dag overleeft — ook op een kalender zonder ge
   assertEq(terug.calendar.workTime!.byWeekday[1], [{ start: 480, end: 960 }], 'de band komt exact terug');
 
   reset();
-  const res = await call('planner_update_calendar', {
+  const res = await call('calendar.update', {
     calendars: [{ id: 'los', create: true, name: 'Ongebruikte uurkalender', workTime: bands8to16(), holidays: [] }],
   });
   const losId = okData(res).calendars[0].id;
@@ -539,7 +523,7 @@ test('IFC: één gewone band per dag overleeft — ook op een kalender zonder ge
   const ongebruikt = zonderGebruikers.resourceCalendars?.find((c) => c.name === 'Ongebruikte uurkalender');
   assert(!!ongebruikt, 'een bibliotheek-kalender ZONDER taak/resource komt sinds de A2-fix terug uit IFC');
   assertEq(ongebruikt!.workTime?.byWeekday[1], [{ start: 480, end: 960 }], 'ongebruikte kalender behoudt ook zijn uurbanden');
-  const description = toolDef('planner_update_calendar').description;
+  const description = toolDef('calendar.update').description;
   assert(!/does NOT survive save\+reload/.test(description), 'geen achterhaalde waarschuwing voor kalenderverlies');
 
   const t = addTask('Werk op de ploegenkalender', 2);
@@ -562,7 +546,7 @@ test('uur→dag met pauzeduur 30 ⇒ pauze 12:00, netto 8,5 h (07–11 + 11:30�
   S().ensureProjectCalendarInLibrary();
   S().updateCalendar(projId, { workTime: twoBlocks([420, 660], [690, 960]), workStartHour: 7, workEndHour: 16,
     hoursPerDay: 8.5, workDays: [1, 2, 3, 4, 5], simpleBreakStartMinute: undefined, simpleBreakDurationMinutes: undefined });
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workTime: null, simpleBreakDurationMinutes: 30 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workTime: null, simpleBreakDurationMinutes: 30 }] });
   okData(res);
   assertEq(rejections(res), [], 'geen weigering');
   const cal = calById(projId)!;
@@ -577,7 +561,7 @@ test('uur→dag met pauzeduur 30 bij 05–09 + 09:30–11 ⇒ zachte weigering, 
   S().updateCalendar(projId, { workTime: twoBlocks([300, 540], [570, 660]), workStartHour: 5, workEndHour: 11,
     hoursPerDay: 5.5, workDays: [1, 2, 3, 4, 5], simpleBreakStartMinute: undefined, simpleBreakDurationMinutes: undefined });
   const before = JSON.stringify(calById(projId));
-  const res = await call('planner_update_calendar', { calendars: [{ id: projId, workTime: null, simpleBreakDurationMinutes: 30 }] });
+  const res = await call('calendar.update', { calendars: [{ id: projId, workTime: null, simpleBreakDurationMinutes: 30 }] });
   const reason = soleRejection(res);
   assert(/simpleBreakStartMinute/.test(reason), `de melding noemt simpleBreakStartMinute: ${reason}`);
   assertEq(JSON.stringify(calById(projId)), before, 'de kalender blijft ongewijzigd');

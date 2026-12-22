@@ -1287,7 +1287,8 @@ END-ISO-10303-21;
 {
   const { createMcpContext } = await import('@/services/mcp/context');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
-  const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
+  const { fileToolDeps } = await import('@/commands/files');
+  const { execute } = await import('@/commands/execute');
   const context = createAppStoreContext();
   const store = context.store;
   const handle = new Handle('mcp.ifc', { bytes: FOREIGN });
@@ -1305,8 +1306,8 @@ END-ISO-10303-21;
   });
   try {
     let done = false;
-    const exporting = Promise.resolve(fileTools.find(t => t.name === 'planner_export_ifc')!.handler({ path: '/home/proef/mcp.ifc' },
-      createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} })))
+    const exporting = execute('file.export', { path: '/home/proef/mcp.ifc' },
+      createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} }))
       .then(result => { done = true; return result; });
     await pause();
     check('MCP-export wacht op de scan', !done && written === '');
@@ -1314,8 +1315,8 @@ END-ISO-10303-21;
     check('MCP-export na de scan schrijft de planning met het vreemde deel', result.ok && written.includes(FOREIGN_MARK)
       && written.includes('Via MCP tijdens de scan'), JSON.stringify(result).slice(0, 300));
 
-    const exportIn = (path: string) => Promise.resolve(fileTools.find(t => t.name === 'planner_export_ifc')!.handler({ path },
-      createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} })));
+    const exportIn = (path: string) => execute('file.export', { path },
+      createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} }));
     const a = new Handle('mcp-a.ifc', { bytes: FOREIGN });
     await openIn(store, a, { kind: 'handle', handle: a as unknown as FileSystemFileHandle });
     const aId = store.getState().activeDocumentId;

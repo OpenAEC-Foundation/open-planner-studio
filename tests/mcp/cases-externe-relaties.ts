@@ -1,7 +1,6 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext, McpToolResult, McpToolOk, McpToolErr } from '@/services/mcp/contracts';
-import { fileToolDeps, type McpFileFs } from '@/services/mcp/tools/fileTools';
+import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
+import type { CommandContext, CommandResult, CommandOk, CommandErr } from '@/commands/command';
+import { fileToolDeps, type McpFileFs } from '@/commands/files';
 import { createAppStoreContext } from '@/state/appStore';
 import { readExternalSource } from '@/state/externalSource';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -11,26 +10,20 @@ import type { ExternalLink } from '@/types/task';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 
 const S = () => useAppStore.getState();
-const ctxWith = (over: McpContextOverrides = {}): McpContext => makeMcpContext(appStoreContext, over);
+const ctxWith = (over: CommandContextOverrides = {}): CommandContext => makeMcpContext(appStoreContext, over);
 
-let rpcId = 0;
-async function rpc(name: string, args: unknown = {}, ctx: McpContext = ctxWith()): Promise<McpToolResult> {
-  const raw = await handleMcpMessage(JSON.stringify({
-    jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args },
-  }), ctx);
-  const response = JSON.parse(raw);
-  assert(response.result !== undefined, `JSON-RPC-fout in plaats van toolresultaat: ${raw}`);
-  return response.result.structuredContent as McpToolResult;
+function rpc(name: string, args: unknown = {}, ctx: CommandContext = ctxWith()): Promise<CommandResult> {
+  return rpcCommand(name, args, ctx);
 }
-async function ok(name: string, args: unknown = {}, ctx?: McpContext): Promise<any> {
+async function ok(name: string, args: unknown = {}, ctx?: CommandContext): Promise<any> {
   const res = await rpc(name, args, ctx);
-  assert(res.ok, `${name} gaf een fout: ${res.ok ? '' : `${(res as McpToolErr).code} ${(res as McpToolErr).error}`}`);
-  return (res as McpToolOk).data;
+  assert(res.ok, `${name} gaf een fout: ${res.ok ? '' : `${(res as CommandErr).code} ${(res as CommandErr).error}`}`);
+  return (res as CommandOk).data;
 }
-async function err(name: string, args: unknown = {}, ctx?: McpContext): Promise<McpToolErr> {
+async function err(name: string, args: unknown = {}, ctx?: CommandContext): Promise<CommandErr> {
   const res = await rpc(name, args, ctx);
   assert(!res.ok, `${name} had een fout moeten geven maar slaagde`);
-  return res as McpToolErr;
+  return res as CommandErr;
 }
 
 const HOME = '/home/tester';
@@ -136,7 +129,7 @@ const anchorOf = (taskId: string, linkId: string) => linkOf(taskId, linkId).anch
 const appliedSteps = () => S().historyEvents.filter(e => e.state === 'applied').length;
 
 test('get_task: eigen koppelingen met richting, type, wachttijd, anker en bron', async () => {
-  const data = await ok('planner_get_task', { taskId: ids.vloer });
+  const data = await ok('task.get', { taskId: ids.vloer });
   assertEq(data.externalLinks.length, 1, 'één eigen koppeling');
   const view = data.externalLinks[0];
   assertEq(view.linkId, ids.vloerLink, 'linkId');
@@ -152,7 +145,7 @@ test('get_task: eigen koppelingen met richting, type, wachttijd, anker en bron',
 });
 
 test('get_task: een taak in de fase erft de koppeling van de fase, met de fase erbij', async () => {
-  const data = await ok('planner_get_task', { taskId: ids.stuc });
+  const data = await ok('task.get', { taskId: ids.stuc });
   assertEq(data.externalLinks, [], 'geen eigen koppeling ⇒ lege lijst');
   assertEq(data.inheritedExternalLinks.length, 1, 'één geërfde koppeling');
   assertEq(data.inheritedExternalLinks[0].linkId, ids.afbouwLink, 'de koppeling van Afbouw');
@@ -161,7 +154,7 @@ test('get_task: een taak in de fase erft de koppeling van de fase, met de fase e
 });
 
 test('get_task: een taak zonder koppeling heeft een lege lijst en geen geërfde', async () => {
-  const data = await ok('planner_get_task', { taskId: ids.los });
+  const data = await ok('task.get', { taskId: ids.los });
   assertEq(data.externalLinks, [], 'lege lijst');
   assertEq(data.inheritedExternalLinks, undefined, 'geen geërfde');
 });
@@ -170,7 +163,7 @@ const names = (rows: Array<{ id: string }>) =>
   rows.map(r => S().tasks.find(t => t.id === r.id)!.name).sort();
 
 test('list_tasks: externe_relaties true geeft de taken met een eigen of geërfde koppeling', async () => {
-  const data = await ok('planner_list_tasks', { externe_relaties: true });
+  const data = await ok('task.list', { externe_relaties: true });
   assertEq(names(data.tasks), ['Afbouw', 'Dak', 'Gevel', 'Schilderwerk', 'Stucwerk', 'Vloer'], 'met externe relatie');
   const byName = new Map(data.tasks.map((r: any) => [S().tasks.find(t => t.id === r.id)!.name, r]));
   assertEq((byName.get('Stucwerk') as any).ext, 1, 'Stucwerk: ext 1 (geërfd)');
@@ -178,23 +171,23 @@ test('list_tasks: externe_relaties true geeft de taken met een eigen of geërfde
 });
 
 test('list_tasks: externe_relaties false geeft alleen de taak zonder', async () => {
-  const data = await ok('planner_list_tasks', { externe_relaties: false });
+  const data = await ok('task.list', { externe_relaties: false });
   assertEq(names(data.tasks), ['Los'], 'zonder externe relatie');
   assertEq(data.tasks[0].ext, undefined, 'geen ext-veld zonder externe relatie');
 });
 
 test('list_tasks: zonder_relaties telt een externe relatie als relatie, ook op een fase', async () => {
-  const data = await ok('planner_list_tasks', { zonder_relaties: true });
+  const data = await ok('task.list', { zonder_relaties: true });
   assertEq(names(data.tasks), ['Los'], 'alleen Los is een wees');
 });
 
 test('list_tasks: externe_relaties moet een boolean zijn', async () => {
-  const e = await err('planner_list_tasks', { externe_relaties: 'ja' });
+  const e = await err('task.list', { externe_relaties: 'ja' });
   assertEq(e.code, 'VALIDATION', 'VALIDATION');
 });
 
 test('get_project_info: aantal externe relaties en de bronprojecten', async () => {
-  const data = await ok('planner_get_project_info');
+  const data = await ok('project.get');
   assertEq(data.statistics.externalRelations, 4, 'vier koppelingen');
   const sources = [...data.externalSources].sort((a: any, b: any) => `${a.projectId}${a.filePath ?? ''}`.localeCompare(`${b.projectId}${b.filePath ?? ''}`));
   assertEq(sources.length, 3, 'drie bronnen: Installateur met pad, Installateur zonder pad, Sloper');
@@ -207,13 +200,13 @@ test('get_project_info: aantal externe relaties en de bronprojecten', async () =
 
 test('refresh: weigert bij pauze en bij alleen-lezen, zonder iets te lezen', async () => {
   reads.length = 0;
-  assertEq((await err('planner_refresh_external_links', {}, ctxWith({ paused: true }))).code, 'PAUSED', 'pauze');
-  assertEq((await err('planner_refresh_external_links', {}, ctxWith({ readOnly: true }))).code, 'READ_ONLY', 'alleen-lezen');
+  assertEq((await err('externalLink.refresh', {}, ctxWith({ paused: true }))).code, 'PAUSED', 'pauze');
+  assertEq((await err('externalLink.refresh', {}, ctxWith({ readOnly: true }))).code, 'READ_ONLY', 'alleen-lezen');
   assertEq(reads, [], 'geen bron gelezen');
 });
 
 test('refresh: weigert onbekende argumenten', async () => {
-  const res = await rpc('planner_refresh_external_links', { pad: SOURCE });
+  const res = await rpc('externalLink.refresh', { pad: SOURCE });
   assert(!res.ok, 'een onbekend argument is een fout');
 });
 
@@ -223,7 +216,7 @@ test('refresh: DOC_DRIFT als het actieve document wisselt tijdens het lezen; het
   let other: string | null = null;
   onRead = () => { other ??= S().newDocument(); };
   try {
-    const e = await err('planner_refresh_external_links');
+    const e = await err('externalLink.refresh');
     assertEq(e.code, 'DOC_DRIFT', 'DOC_DRIFT');
   } finally {
     onRead = null;
@@ -243,7 +236,7 @@ test('refresh: zet de ankers uit de bron in één undo-stap en meldt de wijzigin
   });
   S().setUI({ externalSourceUpdates: [bar(SOURCE), bar(OUTSIDE)] });
   const steps = appliedSteps();
-  const data = await ok('planner_refresh_external_links');
+  const data = await ok('externalLink.refresh');
   assertEq(S().ui.externalSourceUpdates.map(u => u.locator.kind === 'path' ? u.locator.filePath : null), [OUTSIDE], 'balk van de gelezen bron weg, de andere blijft');
   S().setUI({ externalSourceUpdates: [] });
   assertEq(reads.filter(p => p === SOURCE).length, 1, 'de bron is één keer gelezen');
@@ -276,7 +269,7 @@ test('refresh: zet de ankers uit de bron in één undo-stap en meldt de wijzigin
 
 test('refresh: een tweede aanroep op dezelfde bron verandert niets', async () => {
   const steps = appliedSteps();
-  const data = await ok('planner_refresh_external_links');
+  const data = await ok('externalLink.refresh');
   assertEq(data.changes, [], 'geen wijzigingen');
   assertEq(data.refreshed, 3, 'wel drie koppelingen gecontroleerd');
   assertEq(appliedSteps(), steps, 'geen nieuwe undo-stap');
@@ -293,7 +286,7 @@ test('refresh: undo zet de oude ankers terug', async () => {
 test('refresh: een nieuwe versie van de bron schuift het anker; een verdwenen brontaak geeft sourceMissing', async () => {
   B().updateTask(installId, { time: createDefaultTaskTime('2027-03-01', 7, 'days') });
   writeSource();
-  const data = await ok('planner_refresh_external_links');
+  const data = await ok('externalLink.refresh');
   assertEq(anchorOf(ids.afbouw, ids.afbouwLink), '2027-03-09T16:00', 'Afbouw volgt de nieuwe bron');
   assertEq(linkOf(ids.afbouw, ids.afbouwLink).sourceVersion, mtimes.get(SOURCE)!.toISOString(), 'Afbouw: nieuwe bronversie');
   assert(data.changes.some((c: any) => c.linkId === ids.afbouwLink && c.anchorBefore === '2027-03-05T16:00'), 'change van Afbouw');
@@ -301,7 +294,7 @@ test('refresh: een nieuwe versie van de bron schuift het anker; een verdwenen br
   const vloerBefore = anchorOf(ids.vloer, ids.vloerLink);
   B().deleteTask(testId);
   writeSource();
-  const after = await ok('planner_refresh_external_links');
+  const after = await ok('externalLink.refresh');
   const vloer = after.changes.find((c: any) => c.linkId === ids.vloerLink);
   assertEq(vloer?.sourceMissing, true, 'Vloer: brontaak ontbreekt');
   assertEq(vloer?.anchorAfter, vloerBefore, 'Vloer houdt het laatst bekende anker');
@@ -315,7 +308,7 @@ test('refresh: een koppeling op de site houdt haar anker en telt als siteLinks',
   });
   void _id;
   const siteLink = S().addExternalLink(ids.los, fields);
-  const data = await ok('planner_refresh_external_links');
+  const data = await ok('externalLink.refresh');
   assertEq(data.siteLinks, 1, 'één koppeling op de site');
   assertEq(data.manualLinks, 0, 'de koppeling op de site telt niet als met de hand ingevoerd');
   assertEq(anchorOf(ids.los, siteLink), '2027-03-01T16:00', 'koppeling op de site: anker onveranderd');
@@ -328,7 +321,7 @@ test('refresh: zonder externe relaties leest de tool niets en verandert niets', 
   S().addTask({ name: 'Alleen', time: createDefaultTaskTime('2027-03-01', 1, 'days') });
   reads.length = 0;
   const steps = appliedSteps();
-  const data = await ok('planner_refresh_external_links');
+  const data = await ok('externalLink.refresh');
   assertEq(data, { sources: [], refreshed: 0, missing: 0, manualLinks: 0, siteLinks: 0, changes: [] }, 'leeg resultaat');
   assertEq(reads, [], 'niets gelezen');
   assertEq(appliedSteps(), steps, 'geen undo-stap');
@@ -365,7 +358,7 @@ for (const [label, pathB] of [['outOfScope', '/elders/Installateur-B.ifc'], ['un
     const startOf = (taskId: string) => S().tasks.find(t => t.id === taskId)!.time.earlyStart;
     assertEq(startOf(viaB), '2027-03-15T07:00', 'opzet: Via B begint ma 15 maart');
 
-    const data = await ok('planner_refresh_external_links');
+    const data = await ok('externalLink.refresh');
     const statusOf = new Map(data.sources.map((x: any) => [x.path, x.status]));
     assertEq(statusOf.get(SOURCE_A), 'read', 'bron A gelezen');
     assertEq(statusOf.get(pathB), label, `bron B: ${label}`);
@@ -402,7 +395,7 @@ test('refresh: een koppeling die tijdens het lezen naar een andere bron gaat, ho
   };
   let data: any;
   try {
-    data = await ok('planner_refresh_external_links');
+    data = await ok('externalLink.refresh');
   } finally {
     onRead = null;
   }
@@ -440,7 +433,7 @@ test('refresh: een geweigerde verversing (kringverwijzing) laat de balk staan', 
   });
   const steps = appliedSteps();
   try {
-    const e = await err('planner_refresh_external_links');
+    const e = await err('externalLink.refresh');
     assertEq(e.code, 'CYCLE', `CYCLE, kreeg ${e.code}: ${e.error}`);
     assertEq(S().tasks.find(t => t.id === p)!.externalLinks!.find(l => l.id === linkP)!.anchorDate, '2027-03-01T16:00', 'anker teruggerold');
     assertEq(appliedSteps(), steps, 'geen undo-stap');
@@ -478,7 +471,7 @@ test('#1504: een oudere MCP-lezing overschrijft een nieuwere handmatige verversi
     await pauseSecondSource(path);
     return previousReadText(path);
   };
-  const pending = ok('planner_refresh_external_links');
+  const pending = ok('externalLink.refresh');
   try {
     await Promise.race([
       enteredSecondSource,

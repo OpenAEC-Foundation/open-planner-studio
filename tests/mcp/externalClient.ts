@@ -94,13 +94,22 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
     // 30 s i.p.v. de SDK-standaard (60 s): een hangend request moet de run snel en herkenbaar laten falen.
     res = await client.callTool({ name, arguments: args }, undefined, { timeout: 30_000 });
   } catch (error) {
-    const first = (args as { tasks?: Array<{ name?: string }> }).tasks?.[0]?.name;
-    throw new Error(`${name}${first ? ` (${first})` : ''}: ${String(error)}`);
+    const commands = (args as { commands?: Array<{ command?: string }> }).commands?.map((c) => c.command).join(', ');
+    throw new Error(`${name}${commands ? ` (${commands})` : ''}: ${String(error)}`);
   }
   return {
     isError: res.isError === true,
     structured: (res.structuredContent ?? {}) as ToolOutcome['structured'],
   };
+}
+
+const LIST_TOOL = 'planner_command_list';
+const RUN_TOOL = 'planner_command_run';
+
+async function runCommand(client: Client, command: string, params: Record<string, unknown>): Promise<ToolOutcome> {
+  const res = await callTool(client, RUN_TOOL, { commands: [{ command, params }] });
+  const [result] = (res.structured.results ?? []) as ToolOutcome['structured'][];
+  return { isError: res.isError, structured: result ?? res.structured };
 }
 
 /** Een kale JSON-RPC-POST (buiten de SDK om), met of zonder sessie-header. */
@@ -127,7 +136,7 @@ export function externalClientChecks(
   env: ExternalClientEnv,
   extra: {
     afterWrite?: () => Promise<void> | void;
-    afterBatch?: () => Promise<void> | void;
+    afterRun?: () => Promise<void> | void;
     beforeMutation?: () => Promise<void> | void;
     /** Direct na elke geweigerde mutatie: de route toetst dat er niets veranderde sinds `beforeMutation`. */
     afterRefusal?: (label: string) => Promise<void> | void;
@@ -216,71 +225,79 @@ export function externalClientChecks(
       },
     },
     {
-      name: 'leestool planner_get_project_info',
+      name: 'planner_command_list noemt de opdrachten; project.get leest',
       fn: async () => {
-        const res = await callTool(client, 'planner_get_project_info', {});
-        assert(!res.isError && res.structured.ok === true, `leestool faalde: ${JSON.stringify(res.structured)}`);
+        const list = await callTool(client, LIST_TOOL, { search: 'project' });
+        assert(!list.isError && list.structured.ok === true, `lijst faalde: ${JSON.stringify(list.structured)}`);
+        const ids = (list.structured.commands as Array<{ id: string }>).map((c) => c.id);
+        assert(ids.includes('project.get') && ids.includes('project.update'), `lijst mist project-opdrachten: ${ids.join(', ')}`);
+        const res = await runCommand(client, 'project.get', {});
+        assert(!res.isError && res.structured.ok === true, `project.get faalde: ${JSON.stringify(res.structured)}`);
       },
     },
     {
-      name: 'schrijftool planner_add_tasks is met één undo terug te draaien',
+      name: 'task.add is met één undo terug te draaien',
       fn: async () => {
         await extra.beforeMutation?.();
         const before = await env.probe.taskCount();
-        const res = await callTool(client, 'planner_add_tasks', TWO_TASKS);
-        assert(!res.isError && res.structured.ok === true, `add_tasks faalde: ${JSON.stringify(res.structured)}`);
-        assertSame(await env.probe.taskCount(), before + 2, 'taken na add_tasks');
+        const res = await runCommand(client, 'task.add', TWO_TASKS);
+        assert(!res.isError && res.structured.ok === true, `task.add faalde: ${JSON.stringify(res.structured)}`);
+        assertSame(await env.probe.taskCount(), before + 2, 'taken na task.add');
         await extra.afterWrite?.();
         await env.probe.undo();
         assertSame(await env.probe.taskCount(), before, 'taken na één undo');
       },
     },
     {
-      name: 'planner_batch (add_tasks + update_tasks) is één undo-stap',
+      name: 'planner_command_run (task.add + task.update met tempId): elke opdracht een eigen undo-stap',
       fn: async () => {
         await extra.beforeMutation?.();
         const before = await env.probe.taskCount();
-        const res = await callTool(client, 'planner_batch', {
-          steps: [
-            { tool: 'planner_add_tasks', args: TWO_TASKS },
-            { tool: 'planner_update_tasks', args: { updates: [{ id: 'tmp-a', fields: { name: 'Externe client A2' } }] } },
+        const res = await callTool(client, RUN_TOOL, {
+          commands: [
+            { command: 'task.add', params: TWO_TASKS },
+            { command: 'task.update', params: { updates: [{ id: 'tmp-a', fields: { name: 'Externe client A2' } }] } },
           ],
         });
-        assert(!res.isError && res.structured.ok === true, `batch faalde: ${JSON.stringify(res.structured)}`);
-        assertSame(await env.probe.taskCount(), before + 2, 'taken na batch');
-        await extra.afterBatch?.();
+        assert(!res.isError && res.structured.ok === true, `run faalde: ${JSON.stringify(res.structured)}`);
+        const results = res.structured.results as Array<{ command: string; ok: boolean }>;
+        assertSame(results.map((r) => [r.command, r.ok]), [['task.add', true], ['task.update', true]], 'beide opdrachten liepen');
+        assertSame(await env.probe.taskCount(), before + 2, 'taken na de run');
+        await extra.afterRun?.();
         await env.probe.undo();
-        assertSame(await env.probe.taskCount(), before, 'taken na één undo van de batch');
+        assertSame(await env.probe.taskCount(), before + 2, 'de eerste undo draait alleen task.update terug');
+        await env.probe.undo();
+        assertSame(await env.probe.taskCount(), before, 'de tweede undo draait task.add terug');
       },
     },
     {
-      name: 'aiReadOnly: schrijftool geweigerd (READ_ONLY), leestool werkt',
+      name: 'aiReadOnly: task.add geweigerd (READ_ONLY), project.get werkt',
       fn: async () => {
         await extra.beforeMutation?.();
         await env.probe.setSafety({ aiReadOnly: true });
         try {
           const before = await env.probe.taskCount();
-          const res = await callTool(client, 'planner_add_tasks', TWO_TASKS);
-          assert(res.isError, 'add_tasks hoort isError te geven in alleen-lezen');
+          const res = await runCommand(client, 'task.add', TWO_TASKS);
+          assert(res.isError, 'task.add hoort isError te geven in alleen-lezen');
           assertSame(res.structured.code, 'READ_ONLY', 'foutcode');
           assertSame(await env.probe.taskCount(), before, 'geen taken bij weigering');
           await extra.afterRefusal?.('READ_ONLY');
-          const read = await callTool(client, 'planner_get_project_info', {});
-          assert(!read.isError, 'leestool hoort te werken in alleen-lezen');
+          const read = await runCommand(client, 'project.get', {});
+          assert(!read.isError, 'project.get hoort te werken in alleen-lezen');
         } finally {
           await env.probe.setSafety({ aiReadOnly: false });
         }
       },
     },
     {
-      name: 'aiPaused: schrijftool geweigerd (PAUSED)',
+      name: 'aiPaused: task.add geweigerd (PAUSED)',
       fn: async () => {
         await extra.beforeMutation?.();
         await env.probe.setSafety({ aiPaused: true });
         try {
           const before = await env.probe.taskCount();
-          const res = await callTool(client, 'planner_add_tasks', TWO_TASKS);
-          assert(res.isError, 'add_tasks hoort isError te geven bij pauze');
+          const res = await runCommand(client, 'task.add', TWO_TASKS);
+          assert(res.isError, 'task.add hoort isError te geven bij pauze');
           assertSame(res.structured.code, 'PAUSED', 'foutcode');
           assertSame(await env.probe.taskCount(), before, 'geen taken bij weigering');
           await extra.afterRefusal?.('PAUSED');
@@ -298,7 +315,7 @@ export function externalClientChecks(
         let docA: string | null = null;
         try {
           const before = await env.probe.taskCount();
-          const first = await callTool(a.client, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a1', name: 'Sessie A', duration: 1 }] });
+          const first = await runCommand(a.client, 'task.add', { tasks: [{ tempId: 'tmp-a1', name: 'Sessie A', duration: 1 }] });
           assert(!first.isError, `A: eerste mutatie faalde: ${JSON.stringify(first.structured)}`);
           docA = first.structured.envelope?.activeDocumentId ?? null;
           assert(docA, 'A: envelop zonder activeDocumentId');
@@ -306,7 +323,7 @@ export function externalClientChecks(
 
           docB = await env.probe.newDocument();
           assert(docB !== docA, 'nieuw document hoort een ander id te hebben');
-          const drift = await callTool(a.client, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a2', name: 'Sessie A drift', duration: 1 }] });
+          const drift = await runCommand(a.client, 'task.add', { tasks: [{ tempId: 'tmp-a2', name: 'Sessie A drift', duration: 1 }] });
           assertSame(drift.structured.code, 'DOC_DRIFT', 'A na tabwissel');
 
           // Review 3: meer nieuwe sessies dan de tabel kan houden verdringen A niet (A heeft een anker).
@@ -318,7 +335,7 @@ export function externalClientChecks(
               throw new Error(`extra sessie ${i + 1} van 40: ${String(error)}`);
             }
           }
-          const afterFlood = await callTool(a.client, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a5', name: 'Sessie A na 40 sessies', duration: 1 }] });
+          const afterFlood = await runCommand(a.client, 'task.add', { tasks: [{ tempId: 'tmp-a5', name: 'Sessie A na 40 sessies', duration: 1 }] });
           assertSame(afterFlood.structured.code, 'DOC_DRIFT', 'A na 40 nieuwe sessies: geen 404, nog steeds DOC_DRIFT');
 
           // Review 3: een bridge-herstart behoudt de sessie van A en haar anker.
@@ -327,7 +344,7 @@ export function externalClientChecks(
           } catch (error) {
             throw new Error(`bridge-herstart: ${String(error)}`);
           }
-          const afterRestart = await callTool(a.client, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a6', name: 'Sessie A na herstart', duration: 1 }] });
+          const afterRestart = await runCommand(a.client, 'task.add', { tasks: [{ tempId: 'tmp-a6', name: 'Sessie A na herstart', duration: 1 }] });
           assertSame(afterRestart.structured.code, 'DOC_DRIFT', 'A na bridge-herstart: nog steeds DOC_DRIFT');
           assertSame(await env.probe.taskCount(), 0, 'niets van A in het tweede document');
 
@@ -336,20 +353,23 @@ export function externalClientChecks(
           try {
             assert(b.transport.sessionId && b.transport.sessionId !== a.transport.sessionId,
               'B hoort een eigen sessie-id te krijgen');
-            const again = await callTool(a.client, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a3', name: 'Sessie A na B', duration: 1 }] });
+            const again = await runCommand(a.client, 'task.add', { tasks: [{ tempId: 'tmp-a3', name: 'Sessie A na B', duration: 1 }] });
             assertSame(again.structured.code, 'DOC_DRIFT', 'A na initialize van B: anker van A hoort te blijven');
 
             // Review 2: een initialize ZONDER id (notificatie) maakt geen sessie en raakt het anker van A niet.
             const bareInit = await rawPost(env.url, auth, { jsonrpc: '2.0', method: 'initialize', params: {} });
             assert(bareInit.headers.get('mcp-session-id') === null, 'initialize zonder id hoort geen sessie te geven');
-            const stillDrift = await callTool(a.client, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a4', name: 'Sessie A na kale init', duration: 1 }] });
+            const stillDrift = await runCommand(a.client, 'task.add', { tasks: [{ tempId: 'tmp-a4', name: 'Sessie A na kale init', duration: 1 }] });
             assertSame(stillDrift.structured.code, 'DOC_DRIFT', 'A na initialize zonder id: anker blijft');
 
             // Review 2: dezelfde mutatie zonder sessie-header (een client die de header weglaat, of een
             // headerloze client) wordt geweigerd met 400 en landt nergens.
             const addCall = {
               jsonrpc: '2.0', id: 77, method: 'tools/call',
-              params: { name: 'planner_add_tasks', arguments: { tasks: [{ tempId: 'tmp-x', name: 'Zonder sessie', duration: 1 }] } },
+              params: {
+                name: RUN_TOOL,
+                arguments: { commands: [{ command: 'task.add', params: { tasks: [{ tempId: 'tmp-x', name: 'Zonder sessie', duration: 1 }] } }] },
+              },
             };
             const noHeader = await rawPost(env.url, auth, addCall);
             assertSame(noHeader.status, 400, 'mutatie zonder sessie-header');
@@ -361,7 +381,7 @@ export function externalClientChecks(
             assertSame(withHeaderBody.result?.structuredContent?.code, 'DOC_DRIFT', 'en krijgt DOC_DRIFT');
             assertSame(await env.probe.taskCount(), 0, 'niets van A of zonder sessie in het tweede document');
 
-            const fromB = await callTool(b.client, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-b1', name: 'Sessie B', duration: 1 }] });
+            const fromB = await runCommand(b.client, 'task.add', { tasks: [{ tempId: 'tmp-b1', name: 'Sessie B', duration: 1 }] });
             assert(!fromB.isError, `B: mutatie faalde: ${JSON.stringify(fromB.structured)}`);
             assertSame(fromB.structured.envelope?.activeDocumentId, docB, 'B werkt in het actieve (tweede) document');
             assertSame(await env.probe.taskCount(), 1, 'taak van B in het tweede document');

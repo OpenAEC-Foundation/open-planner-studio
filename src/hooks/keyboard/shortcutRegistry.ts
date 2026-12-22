@@ -120,7 +120,7 @@ function isEditShortcutBlocked(): boolean {
 }
 
 function canDeleteFromKeyboard(): boolean {
-  return !isEditShortcutBlocked() && isCommandEnabled('edit.delete', useAppStore.getState());
+  return !isEditShortcutBlocked() && isCommandEnabled('task.delete', useAppStore.getState());
 }
 
 /** Zie `isTaskListInView` (`state/ganttVisibility.ts`), gedeeld met het lint. */
@@ -299,7 +299,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'context.delete',
     when: canDeleteFromKeyboard,
-    run: runner('edit.delete'),
+    run: runner('task.delete'),
   },
   {
     id: 'edit.deleteBackspace',
@@ -307,7 +307,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'context.delete',
     when: canDeleteFromKeyboard,
-    run: runner('edit.delete'),
+    run: runner('task.delete'),
   },
   // Let op volgorde: MOET na `view.exitFullscreen` staan (zie bestandskop).
   {

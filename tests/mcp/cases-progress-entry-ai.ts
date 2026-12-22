@@ -1,5 +1,4 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -10,17 +9,16 @@ import type { TaskTime } from '@/types/task';
 const S = () => useAppStore.getState();
 S().addTask({ name: 'warmup' });
 S().undo();
-registerAllTools();
 
 let rpcId = 0;
 async function rpc(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } } }),
     makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
   );
   const parsed = JSON.parse(raw!);
   assert(parsed.result?.structuredContent, `geen structuredContent voor ${name}: ${raw}`);
-  return parsed.result.structuredContent;
+  return parsed.result.structuredContent.results[0] ?? parsed.result.structuredContent;
 }
 
 const timeOf = (id: string): TaskTime => S().tasks.find((t) => t.id === id)!.time;
@@ -41,10 +39,10 @@ function setup(statusDate: string | undefined): { V: string; L: string; M: strin
 test('zonder statusdatum: geweigerd, de reden zegt wat de AI moet doen, er verandert niets', async () => {
   const { V } = setup(undefined);
   const before = JSON.stringify(timeOf(V));
-  const res = await rpc('planner_update_tasks', { updates: [{ id: V, progress: { completion: 40 } }] });
+  const res = await rpc('task.update', { updates: [{ id: V, progress: { completion: 40 } }] });
   const [reason] = reasons(res);
-  assert(!!reason && /planner_update_project/.test(reason) && /statusDate/.test(reason) && /repeat/.test(reason),
-    `de reden noemt de route (planner_update_project → statusDate) en dat de update herhaald moet worden: ${reason}`);
+  assert(!!reason && /project.update/.test(reason) && /statusDate/.test(reason) && /repeat/.test(reason),
+    `de reden noemt de route (project.update → statusDate) en dat de update herhaald moet worden: ${reason}`);
   assertEq(JSON.stringify(timeOf(V)), before, 'taak ongewijzigd');
   assertEq(S().project.statusDate ?? null, null, 'geen statusdatum gezet — niets automatisch');
 });
@@ -53,7 +51,7 @@ test('later geplande taak zonder actualStart: geweigerd met de vraag om de werke
   const { L } = setup('2026-06-10');
   assert(timeOf(L).earlyStart! > '2026-06-10', `voorwaarde: geplande start ${timeOf(L).earlyStart} ligt na de statusdatum`);
   const before = JSON.stringify(timeOf(L));
-  const res = await rpc('planner_update_tasks', { updates: [{ id: L, progress: { completion: 40 } }] });
+  const res = await rpc('task.update', { updates: [{ id: L, progress: { completion: 40 } }] });
   const [reason] = reasons(res);
   assert(!!reason && /progress\.actualStart/.test(reason) && /at the latest 2026-06-10/.test(reason),
     `de reden vraagt om progress.actualStart, uiterlijk de statusdatum: ${reason}`);
@@ -62,14 +60,14 @@ test('later geplande taak zonder actualStart: geweigerd met de vraag om de werke
 
 test('later geplande taak mét actualStart: toegepast, zoals opgegeven', async () => {
   const { L } = setup('2026-06-10');
-  const res = await rpc('planner_update_tasks', { updates: [{ id: L, progress: { completion: 40, actualStart: '2026-06-08' } }] });
+  const res = await rpc('task.update', { updates: [{ id: L, progress: { completion: 40, actualStart: '2026-06-08' } }] });
   assertEq(reasons(res), [], 'geen weigering');
   assertEq({ as: timeOf(L).actualStart, c: timeOf(L).completion }, { as: '2026-06-08T07:00', c: 0.4 }, 'start en voortgang');
 });
 
 test('later geplande taak: alleen actualFinish zonder actualStart is ook geweigerd', async () => {
   const { L } = setup('2026-06-10');
-  const res = await rpc('planner_update_tasks', { updates: [{ id: L, progress: { actualFinish: '2026-06-09' } }] });
+  const res = await rpc('task.update', { updates: [{ id: L, progress: { actualFinish: '2026-06-09' } }] });
   const [reason] = reasons(res);
   assert(!!reason && /progress\.actualStart/.test(reason) && /at the latest 2026-06-09/.test(reason),
     `de reden vraagt om een start, uiterlijk het opgegeven einde: ${reason}`);
@@ -77,7 +75,7 @@ test('later geplande taak: alleen actualFinish zonder actualStart is ook geweige
 
 test('later geplande mijlpaal met een werkelijke datum: gewoon toegepast (start = einde)', async () => {
   const { M } = setup('2026-06-10');
-  const res = await rpc('planner_update_tasks', { updates: [{ id: M, progress: { actualFinish: '2026-06-09' } }] });
+  const res = await rpc('task.update', { updates: [{ id: M, progress: { actualFinish: '2026-06-09' } }] });
   assertEq(reasons(res), [], 'geen weigering');
   assertEq(timeOf(M).earlyStart?.slice(11), '16:00', 'geplande tijd');
   assertEq({ as: timeOf(M).actualStart, af: timeOf(M).actualFinish }, { as: '2026-06-09T16:00', af: '2026-06-09T16:00' }, 'mijlpaal afgemeld');
@@ -89,10 +87,10 @@ for (const completionValues of [[100], [50, 100]]) {
     S().addSequence({ predecessorId: V, successorId: L, type: 'FINISH_START', lagDays: 0 });
     S().runCPM();
     const { earlyStart: originalStart, earlyFinish: originalFinish } = timeOf(V);
-    await rpc('planner_update_project', { statusDate: '2026-06-10' });
+    await rpc('project.update', { statusDate: '2026-06-10' });
     S().runCPM();
     assert(timeOf(V).earlyStart > originalStart, 'voorwaarde: de statusdatum schoof open werk op');
-    const res = await rpc('planner_update_tasks', { updates: completionValues.map(completion => ({ id: V, progress: { completion } })) });
+    const res = await rpc('task.update', { updates: completionValues.map(completion => ({ id: V, progress: { completion } })) });
     assertEq(reasons(res), [], 'geen weigering');
     assertEq(timeOf(V).actualStart, originalStart, 'afgeleide start = geplande start vóór verschuiven');
     assertEq(timeOf(V).actualFinish, originalFinish, 'afgeleid einde = geplande einde vóór verschuiven');
@@ -106,7 +104,6 @@ for (const scenario of [
   { label: 'startdatum en 100%', progress: { actualStart: '2026-11-04', completion: 100 }, dates: ['2026-11-04', '2026-11-05'] },
   { label: 'twee geldige datums', progress: { actualStart: '2026-11-04', actualFinish: '2026-11-06' }, dates: ['2026-11-04', '2026-11-06'] },
   { label: 'ongeldig datumpaar', progress: { actualStart: '2026-11-04', actualFinish: '2026-11-03' }, dates: ['2026-10-28', '2026-10-29'], refusal: /before actualStart/ },
-  { label: 'ongeldig voortgangsveld', progress: { percent: 100 }, dates: ['2026-10-28', '2026-10-29'], refusal: /percent/ },
 ]) {
   test(`#998: inkorten in één MCP-item met ${scenario.label}`, async () => {
     S().newProject();
@@ -116,7 +113,7 @@ for (const scenario of [
     S().runCPM();
     S().enterTaskProgress(id, { field: 'completion', value: 0.5 }, { today });
     S().runCPM();
-    const result = await rpc('planner_update_tasks', { updates: [{ id,
+    const result = await rpc('task.update', { updates: [{ id,
       fields: { duration: 2, durationUnit: 'days' }, progress: scenario.progress,
     }] });
     const facts = () => {
@@ -135,60 +132,61 @@ for (const scenario of [
   });
 }
 
-test('binnen planner_batch: dezelfde weigering, de taak blijft ongewijzigd', async () => {
-  const { L } = setup('2026-06-10');
-  const before = JSON.stringify(timeOf(L));
-  const res = await rpc('planner_batch', {
-    steps: [{ tool: 'planner_update_tasks', args: { updates: [{ id: L, progress: { completion: 40 } }] } }],
-  });
-  assert(res.ok === true, `batch gaf een fout: ${JSON.stringify(res)}`);
-  assertEq(JSON.stringify(timeOf(L)), before, 'taak ongewijzigd (batch)');
+test('#998: een onbekend voortgangsveld weigert het hele command; de taak blijft ongewijzigd', async () => {
+  S().newProject();
+  const today = '2026-11-18';
+  S().setProject({ startDate: '2026-10-28', statusDate: today });
+  const id = S().addTask({ name: 'Montage', time: createDefaultTaskTime('2026-10-28', 4) });
+  S().runCPM();
+  S().enterTaskProgress(id, { field: 'completion', value: 0.5 }, { today });
+  S().runCPM();
+  const before = JSON.stringify(timeOf(id));
+  const result = await rpc('task.update', { updates: [{ id,
+    fields: { duration: 2, durationUnit: 'days' }, progress: { percent: 100 },
+  }] });
+  assertEq({ ok: result.ok, code: result.code }, { ok: false, code: 'VALIDATION' }, 'VALIDATION');
+  assert(String(result.error).includes('task.update: updates[0].progress.percent is not a parameter: use `completion` (PERCENT 0–100). It takes: completion, actualStart, actualFinish.'),
+    `de fout noemt het veld: ${result.error}`);
+  assertEq(JSON.stringify(timeOf(id)), before, 'taak ongewijzigd');
 });
 
 test('#998: nieuwe startbeperking en percentage in één item vragen om actualStart', async () => {
   const { V } = setup('2026-06-10');
-  const result = await rpc('planner_update_tasks', { updates: [{ id: V,
+  const result = await rpc('task.update', { updates: [{ id: V,
     fields: { constraint: { type: 'SNET', date: '2026-06-22' } }, progress: { completion: 50 },
   }] });
   assert(reasons(result).some(reason => /progress\.actualStart/.test(reason) && /2026-06-22/.test(reason)),
     `weigering noemt de nieuwe geplande start en vraagt om actualStart: ${reasons(result)}`);
   assertEq(timeOf(V).completion, 0, 'percentage geweigerd');
   assertEq(S().tasks.find(t => t.id === V)?.constraint?.date?.slice(0, 10), '2026-06-22', 'beperking toegepast');
-  const earlier = await rpc('planner_update_tasks', { updates: [{ id: V,
+  const earlier = await rpc('task.update', { updates: [{ id: V,
     fields: { constraint: { type: 'SNET', date: '2026-06-04' } }, progress: { completion: 50 },
   }] });
   assertEq(reasons(earlier), [], 'de nieuwe beperking ligt nu vóór de statusdatum');
   assertEq(timeOf(V).actualStart, '2026-06-04T07:00', 'het percentage gebruikt de nieuw geplande start');
 });
 
-for (const batch of [false, true]) {
-  test(`#998: een eerder gewijzigd voorgangeritem telt mee (batch: ${batch})`, async () => {
-    const { V } = setup('2026-06-10');
-    const next = S().addTask({ name: 'Opvolger', time: createDefaultTaskTime('2026-06-01', 2) });
-    S().addSequence({ predecessorId: V, successorId: next, type: 'FINISH_START', lagDays: 0 });
-    S().runCPM();
-    const args = { updates: [
-      { id: V, fields: { constraint: { type: 'SNET', date: '2026-06-22' } } },
-      { id: next, progress: { completion: 50 } },
-    ] };
-    if (batch) {
-      await rpc('planner_batch', { steps: [{ tool: 'planner_update_tasks', args }] });
-    } else {
-      const res = await rpc('planner_update_tasks', args);
-      assert(reasons(res).some(reason => /progress\.actualStart/.test(reason) && /2026-06-29/.test(reason)),
-        `weigering noemt de herberekende begindatum: ${reasons(res)}`);
-    }
-    assertEq(timeOf(next).completion, 0, 'percentage van opvolger geweigerd');
-    assertEq(S().tasks.find(t => t.id === V)?.constraint?.date?.slice(0, 10), '2026-06-22', 'beperking toegepast');
-  });
-}
+test('#998: een eerder gewijzigd voorgangeritem telt mee', async () => {
+  const { V } = setup('2026-06-10');
+  const next = S().addTask({ name: 'Opvolger', time: createDefaultTaskTime('2026-06-01', 2) });
+  S().addSequence({ predecessorId: V, successorId: next, type: 'FINISH_START', lagDays: 0 });
+  S().runCPM();
+  const res = await rpc('task.update', { updates: [
+    { id: V, fields: { constraint: { type: 'SNET', date: '2026-06-22' } } },
+    { id: next, progress: { completion: 50 } },
+  ] });
+  assert(reasons(res).some(reason => /progress\.actualStart/.test(reason) && /2026-06-29/.test(reason)),
+    `weigering noemt de herberekende begindatum: ${reasons(res)}`);
+  assertEq(timeOf(next).completion, 0, 'percentage van opvolger geweigerd');
+  assertEq(S().tasks.find(t => t.id === V)?.constraint?.date?.slice(0, 10), '2026-06-22', 'beperking toegepast');
+});
 
 test('#998: een opgegeven werkelijk einde van een voorganger telt mee in hetzelfde verzoek', async () => {
   const { V } = setup('2026-06-10');
   const next = S().addTask({ name: 'Opvolger', time: createDefaultTaskTime('2026-06-01', 2) });
   S().addSequence({ predecessorId: V, successorId: next, type: 'FINISH_START', lagDays: 0 });
   S().runCPM();
-  const res = await rpc('planner_update_tasks', { updates: [
+  const res = await rpc('task.update', { updates: [
     { id: V, progress: { actualStart: '2026-06-01', actualFinish: '2026-06-10' } },
     { id: next, progress: { completion: 50 } },
   ] });
@@ -198,32 +196,27 @@ test('#998: een opgegeven werkelijk einde van een voorganger telt mee in hetzelf
   assertEq(timeOf(next).completion, 0, 'percentage van opvolger geweigerd');
 });
 
-for (const batch of [false, true]) {
-  for (const change of ['actualFinish', 'milestoneKind'] as const) {
-    test(`#998: ${change} van voorganger telt mee (batch: ${batch})`, async () => {
-      S().newProject();
-      S().setProject({ startDate: '2026-06-08', statusDate: '2026-06-10' });
-      const milestone = change === 'milestoneKind';
-      const A = S().addTask({ name: 'A', isMilestone: milestone, ...(milestone ? { milestoneKind: 'START' } : {}),
-        time: createDefaultTaskTime(milestone ? '2026-06-10' : '2026-06-08', milestone ? 0 : 1) });
-      const B = S().addTask({ name: 'B', time: createDefaultTaskTime('2026-06-08', 2) });
-      S().addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: 0 });
-      S().runCPM();
-      const args = { updates: [
-        milestone ? { id: A, fields: { milestoneKind: 'FINISH' } } : { id: A, progress: { actualStart: '2026-06-08', actualFinish: '2026-06-10' } },
-        { id: B, progress: { completion: 50 } },
-      ] };
-      if (batch) await rpc('planner_batch', { steps: [{ tool: 'planner_update_tasks', args }] });
-      else {
-        const res = await rpc('planner_update_tasks', args);
-        assert(reasons(res).some(reason => /progress\.actualStart/.test(reason) && /2026-06-11/.test(reason)),
-          `weigering noemt de nieuwe begindatum: ${reasons(res)}`);
-      }
-      assertEq(timeOf(B).completion, 0, 'percentage van opvolger geweigerd');
-      if (milestone) assertEq(S().tasks.find(task => task.id === A)?.milestoneKind, 'FINISH', 'mijlpaalsoort gewijzigd');
-      else assertEq(timeOf(A).actualFinish, '2026-06-10T16:00', 'voorganger afgemeld');
-    });
-  }
+for (const change of ['actualFinish', 'milestoneKind'] as const) {
+  test(`#998: ${change} van voorganger telt mee`, async () => {
+    S().newProject();
+    S().setProject({ startDate: '2026-06-08', statusDate: '2026-06-10' });
+    const milestone = change === 'milestoneKind';
+    const A = S().addTask({ name: 'A', isMilestone: milestone, ...(milestone ? { milestoneKind: 'START' } : {}),
+      time: createDefaultTaskTime(milestone ? '2026-06-10' : '2026-06-08', milestone ? 0 : 1) });
+    const B = S().addTask({ name: 'B', time: createDefaultTaskTime('2026-06-08', 2) });
+    S().addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: 0 });
+    S().runCPM();
+    const args = { updates: [
+      milestone ? { id: A, fields: { milestoneKind: 'FINISH' } } : { id: A, progress: { actualStart: '2026-06-08', actualFinish: '2026-06-10' } },
+      { id: B, progress: { completion: 50 } },
+    ] };
+    const res = await rpc('task.update', args);
+    assert(reasons(res).some(reason => /progress\.actualStart/.test(reason) && /2026-06-11/.test(reason)),
+      `weigering noemt de nieuwe begindatum: ${reasons(res)}`);
+    assertEq(timeOf(B).completion, 0, 'percentage van opvolger geweigerd');
+    if (milestone) assertEq(S().tasks.find(task => task.id === A)?.milestoneKind, 'FINISH', 'mijlpaalsoort gewijzigd');
+    else assertEq(timeOf(A).actualFinish, '2026-06-10T16:00', 'voorganger afgemeld');
+  });
 }
 
 for (const [statusDate, actualFinish, want] of [
@@ -240,7 +233,7 @@ for (const [statusDate, actualFinish, want] of [
     S().updateTask(V, { time: { ...timeOf(V), durationUnit: 'hours', durationMinutes: 2400 } });
     S().runCPM();
     const before = JSON.stringify(timeOf(V));
-    const res = await rpc('planner_update_tasks', {
+    const res = await rpc('task.update', {
       updates: [{ id: V, progress: { actualStart: '2026-06-01T08:00', actualFinish } }],
     });
     assertEq(reasons(res).length, want === null ? 1 : 0, 'weigering volgens statusregel');

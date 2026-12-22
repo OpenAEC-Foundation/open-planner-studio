@@ -70,8 +70,8 @@ export const TASK_FIELD_NAMES = [
   'workRule',
 ] as const;
 
-const REJECT_HINTS: Record<string, string> = {
-  time: 'set the duration with `duration` and its measure with `durationUnit` (`days` = day measure, a fraction such as 2.5 is allowed; `hours` = hour measure) and the duration type with `durationType` (ELAPSEDTIME = calendar time, 1 d = 24 h) — the `time` branch itself is not settable (that would clear CPM dates, floats and actuals)',
+export const TASK_FIELD_HINTS: Readonly<Record<string, string>> = {
+  time: 'set the duration with `duration` and its measure with `durationUnit` (`days` = day measure, a fraction such as 2.5 is allowed; `hours` = hour measure) and the duration type with `durationType` (ELAPSEDTIME = calendar time, 1 d = 24 h) — the `time` branch itself is not settable (that would clear CPM dates, floats and actuals); progress goes in `progress`',
   scheduleDuration: 'use `duration` with `durationUnit` (`days` = day measure, a fraction such as 2.5 is allowed; `hours` = hour measure)',
   durationMinutes: 'use `duration` with `durationUnit: "hours"`; the bridge calculates and stores the exact minute source itself',
   status: 'use `progress` (progress path), not `fields.status`',
@@ -109,17 +109,6 @@ const REJECT_HINTS: Record<string, string> = {
 type TaskFieldResult =
   | { ok: true; patch: TaskFieldPatch }
   | { ok: false; reason: string };
-
-function allowedList(): string {
-  return TASK_FIELD_NAMES.join(', ');
-}
-
-function rejectUnknown(key: string): string {
-  const hint = REJECT_HINTS[key];
-  return hint
-    ? `unknown field '${key}': ${hint}. Allowed: ${allowedList()}`
-    : `unknown field '${key}'; allowed: ${allowedList()}`;
-}
 
 function isIsoDate(v: unknown): v is string {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([T ].*)?$/.test(v) && !Number.isNaN(new Date(v).getTime());
@@ -184,10 +173,6 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
   if (!isRecord(raw)) return { ok: false, reason: '`fields` must be an object' };
   const keys = Object.keys(raw);
   if (keys.length === 0) return { ok: false, reason: '`fields` is empty' };
-
-  for (const k of keys) {
-    if (!(TASK_FIELD_NAMES as readonly string[]).includes(k)) return { ok: false, reason: rejectUnknown(k) };
-  }
 
   const top: Partial<Task> = {};
   const time: TaskTimePatch = {};
@@ -344,7 +329,7 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
 
 const PROGRESS_FIELD_NAMES = ['completion', 'actualStart', 'actualFinish'] as const;
 
-const PROGRESS_REJECT_HINTS: Record<string, string> = {
+export const PROGRESS_FIELD_HINTS: Readonly<Record<string, string>> = {
   percent: 'use `completion` (PERCENT 0–100)',
   percentage: 'use `completion` (PERCENT 0–100)',
   percentComplete: 'use `completion` (PERCENT 0–100)',
@@ -378,17 +363,6 @@ export function parseProgress(raw: unknown): ProgressParseResult {
   const allowed = PROGRESS_FIELD_NAMES.join(', ');
   if (keys.length === 0) {
     return { ok: false, reason: `\`progress\` is empty; give at least one of: ${allowed}` };
-  }
-  for (const k of keys) {
-    if (!(PROGRESS_FIELD_NAMES as readonly string[]).includes(k)) {
-      const hint = PROGRESS_REJECT_HINTS[k];
-      return {
-        ok: false,
-        reason: hint
-          ? `unknown field '${k}' in \`progress\`: ${hint}. Allowed: ${allowed}`
-          : `unknown field '${k}' in \`progress\`; allowed: ${allowed}`,
-      };
-    }
   }
 
   const value: ProgressPatch = {};

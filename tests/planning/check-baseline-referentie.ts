@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appStoreContext, useAppStore } from '@/state/appStore';
-import { getTool, registerAllTools } from '@/services/mcp/toolRegistry';
-import type { McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { execute } from '@/commands/execute';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { computeVariance, varianceWorkDays } from '@/engine/variance';
 import { computeWbsSummary } from '@/engine/reports/wbsSummary';
@@ -34,8 +33,6 @@ const J = (v: unknown) => JSON.stringify(v);
 const ok = (cond: boolean, msg: string) => { checks++; if (!cond) { console.log(`   XX ${msg}`); failures++; } };
 const eq = (got: unknown, want: unknown, msg: string) => ok(J(got) === J(want), `${msg}: verwacht ${J(want)}, kreeg ${J(got)}`);
 
-registerAllTools();
-
 const activeOf = (): Baseline | null => {
   const s = S();
   return s.activeBaselineId ? s.baselines.find(b => b.id === s.activeBaselineId) ?? null : null;
@@ -48,8 +45,8 @@ const reportCtx = (): ReportContext => ({
   baseline: activeOf(), statusDate: S().project.statusDate, today: '2026-10-30',
 });
 async function mcp(name: string): Promise<unknown> {
-  const res = await getTool(name)!.handler({}, makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId })) as McpToolResult;
-  return res.ok ? (res as McpToolOk).data : { error: (res as { error?: unknown }).error };
+  const res = await execute(name, {}, makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }));
+  return res.ok ? res.data : { error: res.error };
 }
 function mspdiBaselines(): Record<string, string | null> {
   const s = S();
@@ -87,8 +84,8 @@ async function referentieBeeld() {
     variance: variance(),
     wbs: computeWbsSummary(reportCtx(), { maxLevel: 0, includeActivities: true }),
     progress: computeProgressReport(reportCtx(), { period: { preset: 'project' }, nearCriticalDays: 5 }),
-    compare: await mcp('planner_compare_baseline'),
-    delay: await mcp('planner_analyze_delay'),
+    compare: await mcp('baseline.compare'),
+    delay: await mcp('schedule.analyzeDelay'),
     mspdi: mspdiBaselines(),
     grid: gridCells(),
   };
@@ -248,7 +245,7 @@ eq([S().activeBaselineId, S().comparedBaselineIds], [blA, [blB, blC]], 'K3 undo 
 for (const file of [
   'src/engine/variance.ts', 'src/components/panels/VarianceReport.tsx', 'src/components/panels/reports/useTableReportSpec.tsx',
   'src/engine/reports/reportCommon.ts', 'src/engine/reports/wbsSummary.ts', 'src/engine/reports/progressReport.ts',
-  'src/services/mcp/tools/readTools.ts', 'src/services/mcp/tools/baselineTools.ts', 'src/services/msproject/mspdiWriter.ts',
+  'src/commands/reads.ts', 'src/commands/baselines.ts', 'src/services/msproject/mspdiWriter.ts',
   'src/engine/taskGrid/taskColumnRegistry.ts', 'src/services/csv/csvWriter.ts', 'src/services/p6/p6xmlWriter.ts',
 ]) {
   const src = readFileSync(join(ROOT, file), 'utf8');
@@ -400,7 +397,7 @@ eq(J(await referentieBeeld()), J(voor), 'K4 na alle undo: tabel, rapporten, MCP 
     const naamVan = activeOf()!.name;
     eq([beeld.grid[`${naamVan}/varianceStart/${naam}`]?.[0], beeld.grid[`${naamVan}/varianceFinish/${naam}`]?.[0]], ['0duration.suffixDay', '0duration.suffixDay'], `showcase ${naam}: tabelkolommen start- en eindafwijking`);
     eq(beeld.wbs.rows.find(r => r.taskId === bt.taskId)?.finishVarianceDays, 0, `showcase ${naam}: WBS-samenvatting`);
-    ok(!(beeld.compare as { deviations: { taskId: string }[] }).deviations.some(r => r.taskId === bt.taskId), `showcase ${naam}: niet in planner_compare_baseline`);
+    ok(!(beeld.compare as { deviations: { taskId: string }[] }).deviations.some(r => r.taskId === bt.taskId), `showcase ${naam}: niet in baseline.compare`);
   }
 }
 

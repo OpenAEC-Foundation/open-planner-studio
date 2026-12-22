@@ -2,7 +2,8 @@ import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { collectScheduleWarnings, summarizeScheduleWarnings, hasScheduleWarningTarget } from '@/engine/scheduler/scheduleWarnings';
 import { revealScheduleWarning } from '@/state/warningNavigation';
-import { COMMANDS } from '@/state/commands';
+import { execute } from '@/commands/execute';
+import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { checkVoltooid } from './checkKit';
@@ -18,6 +19,17 @@ const eq = (label: string, got: unknown, want: unknown) => {
 
 const ctx = createAppStoreContext();
 const S = () => ctx.store.getState();
+const toggleWarnings = () => execute('view.warnings', {}, {
+  by: 'person',
+  connectionMode: 'app',
+  app: ctx,
+  transactions: createMcpTransactions(ctx),
+  expectedDocId: null,
+  paused: false,
+  readOnly: false,
+  ensureBackup: async () => null,
+  markDuplicateBorn: () => {},
+});
 
 S().newProject();
 S().setProject({ name: 'Waarschuwingen', startDate: '2026-09-07' });
@@ -229,10 +241,10 @@ S().runCPM();
 {
   eq('50 paneel staat standaard uit', S().ui.showWarningsPanel, false);
   S().setUI({ rightPanelCollapsed: true });
-  COMMANDS.toggleWarningsPanel.run(S());
+  await toggleWarnings();
   eq('51 aanzetten klapt de ingeklapte rail uit (invariant 1b)',
     [S().ui.showWarningsPanel, S().ui.rightPanelCollapsed], [true, false]);
-  COMMANDS.toggleWarningsPanel.run(S());
+  await toggleWarnings();
   eq('52 commando togglet terug', S().ui.showWarningsPanel, false);
   S().setUI({ showPropertiesPanel: false, resourcePanelDocked: false, showResourcePanel: false, showWarningsPanel: true });
   S().setUI({ rightPanelCollapsed: true });

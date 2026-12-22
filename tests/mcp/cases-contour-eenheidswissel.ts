@@ -1,7 +1,6 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
+import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext } from '@/commands/command';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskTime, TimephasedContourPeriod } from '@/types/task';
 import { makeBands } from '@/utils/effectiveWorkTime';
@@ -11,20 +10,19 @@ const S = () => store.getState();
 
 S().addTask({ name: 'warmup' });
 S().undo();
-registerAllTools();
 
-function makeCtx(overrides: McpContextOverrides = {}): McpContext {
+function makeCtx(overrides: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId, ...overrides });
 }
 
 async function rpc(name: string, args: unknown): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'planner_command_run', arguments: { commands: [{ command: name, params: args }] } } }),
     makeCtx(),
   );
   const msg = JSON.parse(raw);
   assert(msg.result, `verwachtte een JSON-RPC-result, kreeg: ${raw.slice(0, 200)}`);
-  return msg.result.structuredContent;
+  return msg.result.structuredContent.results[0] ?? msg.result.structuredContent;
 }
 
 const CAL: WorkCalendar = {
@@ -61,7 +59,7 @@ function fixture(time: TaskTime): void {
 const periods = () => S().tasks.find(t => t.id === 't')?.timephasedContours?.[0]?.periods;
 
 async function update(fields: Record<string, unknown>): Promise<void> {
-  const res = await rpc('planner_update_tasks', { updates: [{ id: 't', fields }] });
+  const res = await rpc('task.update', { updates: [{ id: 't', fields }] });
   assert(res.ok === true, `tool gaf een fout: ${JSON.stringify(res)}`);
   assertEq(res.itemRejections ?? [], [], 'geen weigering');
 }

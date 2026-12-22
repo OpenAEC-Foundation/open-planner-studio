@@ -1,7 +1,6 @@
-import { useAppStore, makeMcpContext, test, assert, assertEq, run } from './harness';
-import { getTool } from '@/services/mcp/toolRegistry';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext, McpToolErr, McpToolOk, McpToolResult } from '@/services/mcp/contracts';
+import { useAppStore, command, makeMcpContext, rpcCommand, test, assert, assertEq, run } from './harness';
+import { getCommand } from '@/commands/registry';
+import type { CommandContext, CommandErr, CommandOk, CommandResult } from '@/commands/command';
 import {
   XER_SOURCE_ARCHIVE_CHUNK_BYTES,
   createEmptyXerArchiveDiagnostics,
@@ -12,34 +11,26 @@ import { reconstructXerSourceFromBytes } from '@/services/xer/xerReader';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 
 const S = () => useAppStore.getState();
-const TOOL = 'planner_inspect_xer_provenance';
+const TOOL = 'xer.inspect';
 
-function ctx(): McpContext {
+function ctx(): CommandContext {
   return makeMcpContext();
 }
 
-function call(name: string, args: unknown = {}): McpToolResult {
-  const tool = getTool(name);
-  assert(!!tool, `tool ${name} ontbreekt`);
-  return tool!.handler(args, ctx()) as McpToolResult;
+function call(id: string, params: unknown = {}): Promise<CommandResult> {
+  return command(id, params, ctx());
 }
 
-async function callAsync(name: string, args: unknown = {}): Promise<McpToolResult> {
-  const tool = getTool(name);
-  assert(!!tool, `tool ${name} ontbreekt`);
-  return await tool!.handler(args, ctx());
-}
-
-function ok(name: string, args: unknown = {}): any {
-  const result = call(name, args);
+async function ok(name: string, args: unknown = {}): Promise<any> {
+  const result = await call(name, args);
   assert(result.ok, `${name} gaf een fout: ${result.ok ? '' : result.error}`);
-  return (result as McpToolOk).data;
+  return (result as CommandOk).data;
 }
 
-function err(name: string, args: unknown): McpToolErr {
-  const result = call(name, args);
+async function err(name: string, args: unknown): Promise<CommandErr> {
+  const result = await call(name, args);
   assert(!result.ok, `${name} moest falen`);
-  return result as McpToolErr;
+  return result as CommandErr;
 }
 
 function reset(): void {
@@ -195,17 +186,7 @@ function attachArchive(): XerSourceArchive {
   return archive;
 }
 
-test('registratie: XER-provenance is read-only, gesloten en NIET batchable', () => {
-  const tool = getTool(TOOL);
-  assert(!!tool, 'XER-provenance-tool geregistreerd');
-  assertEq(tool!.kind, 'read', 'kind read');
-  assertEq(tool!.batchable, false, 'niet batchable (P1-fix): read-only-belofte mag een batch niet omzeilen');
-  assertEq(tool!.annotations.readOnlyHint, true, 'readOnlyHint');
-  assertEq(tool!.annotations.openWorldHint, false, 'openWorldHint');
-  assertEq((tool!.inputSchema as any).additionalProperties, false, 'unknown keys gesloten');
-});
-
-test('planner_get_task: alle acht P6-velden en relationele finish-boundary behouden aanwezigheid, ook false', () => {
+test('task.get: alle acht P6-velden en relationele finish-boundary behouden aanwezigheid, ook false', async () => {
   reset();
   const predecessor = S().addTask({ name: 'Synthetic predecessor', isMilestone: false, parentId: null, time: createDefaultTaskTime('2026-06-01', 1) });
   const successor = S().addTask({ name: 'Synthetic successor', isMilestone: false, parentId: null, time: createDefaultTaskTime('2026-06-01', 1) });
@@ -223,7 +204,7 @@ test('planner_get_task: alle acht P6-velden en relationele finish-boundary behou
     task.p6SuspendResume = false;
     state.sequences.find((item) => item.id === sequenceId)!.p6StartAtPredecessorFinishBoundary = false;
   });
-  const data = ok('planner_get_task', { taskId: successor });
+  const data = await ok('task.get', { taskId: successor });
   assertEq(data.p6DurationType, 'DT_FixedRate', 'p6DurationType');
   assertEq(data.p6ActivityType, 'TT_Task', 'p6ActivityType');
   assertEq(data.p6ProjectId, 'PROJ-A', 'p6ProjectId');
@@ -234,7 +215,7 @@ test('planner_get_task: alle acht P6-velden en relationele finish-boundary behou
   assertEq(data.p6SuspendResume, false, 'false presence suspend/resume');
   assertEq(data.predecessors[0].p6StartAtPredecessorFinishBoundary, false, 'false presence relation boundary');
   const ordinary = S().addTask({ name: 'Synthetic ordinary', isMilestone: false, parentId: null, time: createDefaultTaskTime('2026-06-01', 1) });
-  const ordinaryData = ok('planner_get_task', { taskId: ordinary });
+  const ordinaryData = await ok('task.get', { taskId: ordinary });
   for (const field of ['p6DurationType', 'p6ActivityType', 'p6ProjectId', 'p6TaskId', 'p6ExplicitTargetWindow', 'p6CompletePctType', 'p6ExpectedFinish', 'p6SuspendResume']) {
     assert(!(field in ordinaryData), `${field} ontbreekt zonder bronaanwezigheid`);
   }
@@ -249,18 +230,18 @@ test('P6-velden blijven via update_tasks allemaal read-only met gerichte hints',
   };
   const before = JSON.stringify(S().tasks);
   for (const [field, value] of Object.entries(fields)) {
-    const result = await callAsync('planner_update_tasks', { updates: [{ id, fields: { [field]: value } }] });
-    assert(result.ok, `${field}: update call zelf blijft een zachte weigering`);
-    const rejection = (result as McpToolOk).itemRejections?.[0];
-    assert(!!rejection && rejection.reason.includes(`unknown field '${field}'`), `${field}: REJECT_HINTS is gericht`);
-    assert(/P6|\.xer|importdata/.test(rejection!.reason), `${field}: hint benoemt bronsemantiek`);
+    const result = await call('task.update', { updates: [{ id, fields: { [field]: value } }] });
+    assert(!result.ok && result.code === 'VALIDATION', `${field}: geweigerd: ${JSON.stringify(result)}`);
+    const reason = result.ok ? '' : result.error;
+    assert(reason.includes(`fields.${field} is not a parameter: `), `${field}: de hint is gericht: ${reason}`);
+    assert(/P6|\.xer/.test(reason), `${field}: hint benoemt bronsemantiek: ${reason}`);
   }
   assertEq(JSON.stringify(S().tasks), before, 'geen P6-mutatie');
 });
 
-test('summary: veilig, volledig geteld en zonder raw bytes of vrije raw rows', () => {
+test('summary: veilig, volledig geteld en zonder raw bytes of vrije raw rows', async () => {
   const archive = attachArchive();
-  const data = ok(TOOL);
+  const data = await ok(TOOL);
   assertEq(data.sourcePresent, true, 'bron aanwezig');
   assertEq(data.source.byteLength, archive.byteLength, 'byteLength');
   assertEq(data.source.sha256, archive.sha256, 'digest');
@@ -277,9 +258,9 @@ test('summary: veilig, volledig geteld en zonder raw bytes of vrije raw rows', (
   assert(!serialized.includes('synthetic-free-cell-'), 'summary bevat geen vrije raw task-row');
 });
 
-test('P2 #2 (N3): summary loopt door dezelfde poort — currencyCode afgekapt, importReport geen alias, responsgrens', () => {
+test('P2 #2 (N3): summary loopt door dezelfde poort — currencyCode afgekapt, importReport geen alias, responsgrens', async () => {
   const archive = attachArchive();
-  const data = ok(TOOL);
+  const data = await ok(TOOL);
   assertEq(data.numberFormat.currencyCode.length, LABEL_TRUNCATED_LENGTH, 'currencyCode (SAFE_LABEL_KEYS) afgekapt op 200 tekens, óók in summary (N3)');
   assert(
     data.importReport !== archive.diagnostics.file.importReport,
@@ -294,10 +275,10 @@ test('P2 #2 (N3): summary loopt door dezelfde poort — currencyCode afgekapt, i
   assert(byteLength <= 256 * 1024, `summary blijft binnen de responsgrens (N3), kreeg ${byteLength} bytes`);
 });
 
-test('resourceCatalog: alle collecties zijn afzonderlijk gepagineerd', () => {
+test('resourceCatalog: alle collecties zijn afzonderlijk gepagineerd', async () => {
   attachArchive();
   for (const collection of ['resources', 'identities', 'resourceSources', 'roleSources', 'rates', 'curves', 'assignmentSources', 'issues']) {
-    const data = ok(TOOL, { section: 'resourceCatalog', collection, limit: 1, offset: 0 });
+    const data = await ok(TOOL, { section: 'resourceCatalog', collection, limit: 1, offset: 0 });
     assertEq(data.section, 'resourceCatalog', `${collection}: section`);
     assertEq(data.collection, collection, `${collection}: collection`);
     assertEq(data.total, 1, `${collection}: total`);
@@ -305,181 +286,158 @@ test('resourceCatalog: alle collecties zijn afzonderlijk gepagineerd', () => {
   }
 });
 
-test('resourceCatalog: rawRow-cellen alleen achter includeRawRows, met afkapping', () => {
+test('resourceCatalog: rawRow-cellen alleen achter includeRawRows, met afkapping', async () => {
   attachArchive();
-  const closed = ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', limit: 1 });
+  const closed = await ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', limit: 1 });
   assert(!('cells' in closed.items[0].rawRow), 'zonder opt-in geen cellen in rawRow');
   assertEq(closed.items[0].rawRow.fieldCount, 3, 'fieldCount i.p.v. cellen');
   assertEq(closed.items[0].sourceId, 'R-1', 'niet-vrije velden blijven zichtbaar zonder opt-in');
   const serializedClosed = JSON.stringify(closed);
   assert(!serializedClosed.includes('synthetic-free-cell-'), 'geen vrije brontekst zonder opt-in');
 
-  const opened = ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', limit: 1, includeRawRows: true, includeResourceNames: true });
+  const opened = await ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', limit: 1, includeRawRows: true, includeResourceNames: true });
   assertEq(opened.items[0].rawRow.cells.rsrc_id, 'R-1', 'korte cel ongewijzigd met opt-in');
   assertEq(opened.items[0].rawRow.cells.rsrc_notes.length, LONG_CELL_TRUNCATED_LENGTH, 'grote vrije cel afgekapt, niet volledig');
   assert(opened.items[0].rawRow.cells.rsrc_notes.endsWith('truncated at 2000 characters)'), 'afkapmarker aanwezig');
 
-  assertEq(err(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', includeRawRows: true, limit: 101 }).code, 'VALIDATION', 'opt-in-paginalimiet 100');
-  assertEq(err(TOOL, { section: 'summary', includeRawRows: true }).code, 'VALIDATION', 'includeRawRows alleen bij eigen sections');
+  assertEq((await err(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', includeRawRows: true, limit: 101 })).code, 'VALIDATION', 'opt-in-paginalimiet 100');
+  assertEq((await err(TOOL, { section: 'summary', includeRawRows: true })).code, 'VALIDATION', 'includeRawRows alleen bij eigen sections');
 });
 
-test('metadataCatalog: activity codes, UDF-defs, projecties en retained brondata leesbaar', () => {
+test('metadataCatalog: activity codes, UDF-defs, projecties en retained brondata leesbaar', async () => {
   attachArchive();
   for (const collection of ['activityCodeTypes', 'customFieldDefs', 'taskProjections', 'issues', 'ACTVTYPE', 'ACTVCODE', 'TASKACTV', 'UDFTYPE', 'UDFVALUE', 'MEMOTYPE', 'TASKNOTE', 'TASKMEMO', 'TASK_NOTES', 'deferredUdfValues', 'unknownUdfTypes']) {
-    const data = ok(TOOL, { section: 'metadataCatalog', collection, limit: 1 });
+    const data = await ok(TOOL, { section: 'metadataCatalog', collection, limit: 1 });
     assertEq(data.collection, collection, `${collection}: collection`);
     assertEq(data.total, 1, `${collection}: total`);
     assertEq(data.items.length, 1, `${collection}: item`);
   }
 });
 
-test('metadataCatalog: retained brondata (TASKMEMO) alleen achter includeRawRows, met afkapping', () => {
+test('metadataCatalog: retained brondata (TASKMEMO) alleen achter includeRawRows, met afkapping', async () => {
   attachArchive();
-  const closed = ok(TOOL, { section: 'metadataCatalog', collection: 'TASKMEMO', limit: 1 });
+  const closed = await ok(TOOL, { section: 'metadataCatalog', collection: 'TASKMEMO', limit: 1 });
   assert(!('cells' in closed.items[0]), 'zonder opt-in geen cellen');
   assertEq(closed.items[0].fieldCount, 2, 'fieldCount i.p.v. cellen');
   const serializedClosed = JSON.stringify(closed);
   assert(!serializedClosed.includes('synthetic-free-cell-'), 'geen vrije notitietekst zonder opt-in');
 
-  const opened = ok(TOOL, { section: 'metadataCatalog', collection: 'TASKMEMO', limit: 1, includeRawRows: true });
+  const opened = await ok(TOOL, { section: 'metadataCatalog', collection: 'TASKMEMO', limit: 1, includeRawRows: true });
   assertEq(opened.items[0].cells.task_memo.length, LONG_CELL_TRUNCATED_LENGTH, 'grote notitiecel afgekapt met opt-in');
 
-  const normalized = ok(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', limit: 1, includeRawRows: true });
+  const normalized = await ok(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', limit: 1, includeRawRows: true });
   assertEq(normalized.items[0].id, 'UDF-1', 'genormaliseerde collectie ongewijzigd door includeRawRows');
 });
 
-test('taskSourceRowsByProject: expliciete selector, standaard geen cellen, opt-in afgekapt', () => {
+test('taskSourceRowsByProject: expliciete selector, standaard geen cellen, opt-in afgekapt', async () => {
   attachArchive();
-  const closed = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 10 });
+  const closed = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 10 });
   assertEq(closed.total, 2, 'total task source rows');
   assert(!('cells' in closed.items[0]), 'zonder includeRawRows geen cellen');
   assertEq(closed.items[0].fieldCount, 3, 'fieldCount i.p.v. cellen (task_id/task_name/task_notes)');
   const serializedClosed = JSON.stringify(closed);
   assert(!serializedClosed.includes('synthetic-free-cell-'), 'geen vrije task-row zonder opt-in (P1)');
 
-  const opened = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 1, includeRawRows: true });
+  const opened = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 1, includeRawRows: true });
   assertEq(opened.items.length, 1, 'eerste pagina');
   assertEq(opened.items[0].cells.task_name.length, LONG_CELL_TRUNCATED_LENGTH, 'grote raw cel afgekapt, niet volledig (P1)');
   assert(opened.items[0].cells.task_name.endsWith('truncated at 2000 characters)'), 'afkapmarker aanwezig');
-  const second = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 1, includeRawRows: true, offset: opened.next_offset });
+  const second = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 1, includeRawRows: true, offset: opened.next_offset });
   assertEq(second.items[0].cells.task_id, 'TASK-B', 'volgende pagina zonder overlap');
 
-  assertEq(err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-UNKNOWN' }).code, 'NOT_FOUND', 'unknown project');
-  assertEq(err(TOOL, { section: 'taskSourceRowsByProject' }).code, 'VALIDATION', 'project-id verplicht');
-  assertEq(err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', includeRawRows: true, limit: 101 }).code, 'VALIDATION', 'opt-in-paginalimiet 100');
+  assertEq((await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-UNKNOWN' })).code, 'NOT_FOUND', 'unknown project');
+  assertEq((await err(TOOL, { section: 'taskSourceRowsByProject' })).code, 'VALIDATION', 'project-id verplicht');
+  assertEq((await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', includeRawRows: true, limit: 101 })).code, 'VALIDATION', 'opt-in-paginalimiet 100');
 });
 
-test("taskSourceRowsByProject: responsgrens vangt grote pagina's ondanks per-cel-afkapping", () => {
+test("taskSourceRowsByProject: responsgrens vangt grote pagina's ondanks per-cel-afkapping", async () => {
   attachArchive();
-  const tooLarge = err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-BIG', includeRawRows: true, limit: 100 });
+  const tooLarge = await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-BIG', includeRawRows: true, limit: 100 });
   assertEq(tooLarge.code, 'VALIDATION', 'responsgrens (P1): 100 rijen × 3 afgekapte cellen > 256 kB');
   assert(/responsgrens|limit/.test(tooLarge.error), 'foutmelding hint naar limit/offset');
-  const smaller = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-BIG', includeRawRows: true, limit: 10 });
+  const smaller = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-BIG', includeRawRows: true, limit: 10 });
   assertEq(smaller.items.length, 10, 'kleinere pagina blijft onder de responsgrens');
 });
 
-test('diagnostics: archive-, unknown-table-, import-report- en documentviewinformatie', () => {
+test('diagnostics: archive-, unknown-table-, import-report- en documentviewinformatie', async () => {
   attachArchive();
   for (const collection of ['tableIssues', 'unknownTables', 'unknownFields', 'scheduleOptions', 'relationResolutionIssues', 'resourceCatalogIssues', 'metadataCatalogIssues']) {
-    const data = ok(TOOL, { section: 'diagnostics', collection, limit: 1 });
+    const data = await ok(TOOL, { section: 'diagnostics', collection, limit: 1 });
     assertEq(data.total, 1, `${collection}: total`);
     assertEq(data.items.length, 1, `${collection}: item`);
   }
-  const documentViews = ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1 });
+  const documentViews = await ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1 });
   assertEq(documentViews.total, 2, 'documentViews: total');
   assertEq(documentViews.items.length, 1, 'documentViews: item');
-  const report = ok(TOOL, { section: 'diagnostics', collection: 'importReport' });
+  const report = await ok(TOOL, { section: 'diagnostics', collection: 'importReport' });
   assertEq(report.report.externalLinksPreserved, 2, 'importReport diagnostics');
 });
 
-test('rawSource: alleen opt-in, hard begrensd en paginaerbaar over grote payload', () => {
+test('rawSource: alleen opt-in, hard begrensd en paginaerbaar over grote payload', async () => {
   attachArchive();
-  const denied = err(TOOL, { section: 'rawSource' });
+  const denied = await err(TOOL, { section: 'rawSource' });
   assertEq(denied.code, 'VALIDATION', 'opt-in verplicht');
   assert(/free notes|source bytes/.test(denied.error), 'privacyhint');
-  const first = ok(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 8 });
+  const first = await ok(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 8 });
   assertEq(first.chunks.length, 8, 'harde eerste pagina');
   assertEq(first.totalChunks, 10, 'alle chunks geteld');
   assertEq(first.has_more, true, 'volgende chunkpagina');
-  const second = ok(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 8, offset: first.next_offset });
+  const second = await ok(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 8, offset: first.next_offset });
   assertEq(second.chunks.length, 2, 'laatste pagina');
   assertEq(second.chunks[0].index, 8, 'chunk-index');
-  assertEq(err(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 9 }).code, 'VALIDATION', 'geen onbeperkte base64');
-  assertEq(err(TOOL, { section: 'rawSource', includeRawSource: false }).code, 'VALIDATION', 'false is geen opt-in');
+  assertEq((await err(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 9 })).code, 'VALIDATION', 'geen onbeperkte base64');
+  assertEq((await err(TOOL, { section: 'rawSource', includeRawSource: false })).code, 'VALIDATION', 'false is geen opt-in');
   assert(Math.ceil(first.chunkSizeBytes / 3) * 4 * 8 > 256 * 1024, 'volle rawSource-pagina > 256 kB bij echte chunkgrootte');
-  const limitDesc = String(((getTool(TOOL)?.inputSchema as any)?.properties?.limit?.description) ?? '');
+  const limitDesc = String(((getCommand(TOOL)?.params as any)?.properties?.limit?.description) ?? '');
   assert(/rawSource ≤ 8 chunks of ~256 kB/.test(limitDesc), `param limit noemt de grootte van een rawSource-pagina: ${limitDesc}`);
 });
 
-test('invalid args worden runtime geweigerd zonder storemutatie', () => {
+test('invalid args worden runtime geweigerd zonder storemutatie', async () => {
   attachArchive();
   const before = JSON.stringify({ tasks: S().tasks, sequences: S().sequences, archive: S().xerSourceArchive });
-  assertEq(err(TOOL, { unexpected: true }).code, 'VALIDATION', 'unknown top-level key');
-  assertEq(err(TOOL, { section: 'not-a-section' }).code, 'VALIDATION', 'unknown section');
-  assertEq(err(TOOL, { section: 'resourceCatalog' }).code, 'VALIDATION', 'collection verplicht');
-  assertEq(err(TOOL, { section: 'summary', projectId: 7 }).code, 'VALIDATION', 'project-id type');
-  assertEq(err(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', includeRawSource: true }).code, 'VALIDATION', 'raw opt-in alleen eigen section');
-  assertEq(err(TOOL, { section: 'diagnostics', collection: 'importReport', limit: 1 }).code, 'VALIDATION', 'geen paging op scalar report');
-  assertEq(err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 0 }).code, 'VALIDATION', 'limit');
-  assertEq(err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', offset: -1 }).code, 'VALIDATION', 'offset');
-  assertEq(err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', includeRawRows: 'yes' as any }).code, 'VALIDATION', 'includeRawRows type');
-  assertEq(err(TOOL, { section: 'rawSource', includeRawSource: true, includeRawRows: true }).code, 'VALIDATION', 'includeRawRows hoort niet bij rawSource (dat heeft includeRawSource)');
+  assertEq((await err(TOOL, { unexpected: true })).code, 'VALIDATION', 'unknown top-level key');
+  assertEq((await err(TOOL, { section: 'not-a-section' })).code, 'VALIDATION', 'unknown section');
+  assertEq((await err(TOOL, { section: 'resourceCatalog' })).code, 'VALIDATION', 'collection verplicht');
+  assertEq((await err(TOOL, { section: 'summary', projectId: 7 })).code, 'VALIDATION', 'project-id type');
+  assertEq((await err(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', includeRawSource: true })).code, 'VALIDATION', 'raw opt-in alleen eigen section');
+  assertEq((await err(TOOL, { section: 'diagnostics', collection: 'importReport', limit: 1 })).code, 'VALIDATION', 'geen paging op scalar report');
+  assertEq((await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', limit: 0 })).code, 'VALIDATION', 'limit');
+  assertEq((await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', offset: -1 })).code, 'VALIDATION', 'offset');
+  assertEq((await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-A', includeRawRows: 'yes' as any })).code, 'VALIDATION', 'includeRawRows type');
+  assertEq((await err(TOOL, { section: 'rawSource', includeRawSource: true, includeRawRows: true })).code, 'VALIDATION', 'includeRawRows hoort niet bij rawSource (dat heeft includeRawSource)');
   assertEq(JSON.stringify({ tasks: S().tasks, sequences: S().sequences, archive: S().xerSourceArchive }), before, 'geen storemutatie door leespad');
 });
 
-test('P1: planner_batch weigert deze tool vóór enige mutatie, transactie of herberekening', async () => {
-  attachArchive();
-  useAppStore.setState((state) => {
-    state.isDirty = false;
-    state.scheduleStale = true;
-    state.cpmResult = null;
-  });
-  const before = { isDirty: S().isDirty, scheduleStale: S().scheduleStale, cpmResult: S().cpmResult };
-
-  const validArgsBatch = await callAsync('planner_batch', { steps: [{ tool: TOOL, args: { section: 'summary' } }] });
-  assertEq(validArgsBatch.ok, false, 'geldige args helpen niet: de tool zelf is uitgesloten');
-  assertEq((validArgsBatch as McpToolErr).code, 'VALIDATION', 'batchable:false ⇒ VALIDATION vóór de transactie');
-  assert(/not batchable|excluded/.test((validArgsBatch as McpToolErr).error), 'foutmelding noemt de uitsluiting');
-
-  const invalidArgsBatch = await callAsync('planner_batch', { steps: [{ tool: TOOL, args: { unexpected: true } }] });
-  assertEq(invalidArgsBatch.ok, false, 'ook met ongeldige args blijft de weigering VALIDATION');
-  assertEq((invalidArgsBatch as McpToolErr).code, 'VALIDATION', 'ongeldige args veranderen de foutcode niet');
-
-  assertEq(S().isDirty, before.isDirty, 'isDirty ongewijzigd: checkExclusions weigert vóór runInMcpTransaction');
-  assertEq(S().scheduleStale, before.scheduleStale, 'scheduleStale ongewijzigd: geen eindherberekening gedraaid');
-  assertEq(S().cpmResult, before.cpmResult, 'cpmResult ongewijzigd: geen runCPM gedraaid');
-});
-
-test('no-XER document: veilige summary meldt afwezigheid, inhoudsectie geeft NOT_FOUND', () => {
+test('no-XER document: veilige summary meldt afwezigheid, inhoudsectie geeft NOT_FOUND', async () => {
   reset();
-  const data = ok(TOOL);
+  const data = await ok(TOOL);
   assertEq(data.sourcePresent, false, 'geen XER-bron');
-  assertEq(err(TOOL, { section: 'resourceCatalog', collection: 'resources' }).code, 'NOT_FOUND', 'catalogus zonder bron');
+  assertEq((await err(TOOL, { section: 'resourceCatalog', collection: 'resources' })).code, 'NOT_FOUND', 'catalogus zonder bron');
 });
 
-test('archief onbruikbaar bij openen: summary zegt "geen archief (onbruikbaar bij openen: <code>)", niet "nooit een XER-bron"', () => {
+test('archief onbruikbaar bij openen: summary zegt "geen archief (onbruikbaar bij openen: <code>)", niet "nooit een XER-bron"', async () => {
   reset();
-  const neverData = ok(TOOL);
+  const neverData = await ok(TOOL);
   assertEq(neverData.archiveIssue, null, 'geen issue zonder weggelaten archief');
   useAppStore.setState((state) => {
     state.xerArchiveIssue = { code: 'bytes-missing', detail: "Ongeldig OPS_XerSourceArchive: property 'geheim' ontbreekt" };
   });
-  const data = ok(TOOL);
+  const data = await ok(TOOL);
   assertEq(data.sourcePresent, false, 'nog steeds geen bron');
   assertEq(JSON.stringify(data.archiveIssue), JSON.stringify({ code: 'bytes-missing' }), 'alleen de gesloten code, geen technische detail');
   assert(String(data.note).startsWith('No archive (unusable on opening: bytes-missing).'), `note noemt de code: ${data.note}`);
   assert(!JSON.stringify(data).includes('geheim'), 'bestandsgestuurde validatortekst lekt niet');
-  const missing = err(TOOL, { section: 'resourceCatalog', collection: 'resources' });
+  const missing = await err(TOOL, { section: 'resourceCatalog', collection: 'resources' });
   assertEq(missing.code, 'NOT_FOUND', 'inhoudsectie blijft NOT_FOUND');
   assert(missing.error.includes('unusable on opening: bytes-missing'), `NOT_FOUND noemt de reden: ${missing.error}`);
   useAppStore.setState((state) => { state.xerArchiveIssue = null; });
 });
 
-test('P3 (R9): sourcePresent:false loopt ook door de poort — currentProjectId afgekapt', () => {
+test('P3 (R9): sourcePresent:false loopt ook door de poort — currentProjectId afgekapt', async () => {
   reset();
   const hugeId = 'X'.repeat(9009);
   useAppStore.setState((state) => { state.xerSourceProjectId = hugeId; });
-  const data = ok(TOOL);
+  const data = await ok(TOOL);
   assertEq(data.sourcePresent, false, 'geen XER-bron');
   assertEq(data.selector.currentProjectId.length, LABEL_TRUNCATED_LENGTH, 'currentProjectId afgekapt op 200 tekens, ook zonder archief (R9)');
   assertEq(
@@ -489,9 +447,9 @@ test('P3 (R9): sourcePresent:false loopt ook door de poort — currentProjectId 
   );
 });
 
-test('P2 (R8): sleutels in de generieke objecttak worden ook afgekapt en begroot', () => {
+test('P2 (R8): sleutels in de generieke objecttak worden ook afgekapt en begroot', async () => {
   attachArchive();
-  const data = ok(TOOL);
+  const data = await ok(TOOL);
   const catalogKeys = Object.keys(data.catalogCounts.taskSourceRowsByProject);
   const longKey = catalogKeys.find((k: string) => k.startsWith('P'.repeat(50)));
   assert(!!longKey, 'testopzet: de 80.000-tekens-project-id staat als sleutel in catalogCounts');
@@ -508,10 +466,10 @@ test('P2 (R8): sleutels in de generieke objecttak worden ook afgekapt en begroot
   );
 });
 
-test('P1 #2: vrije tekst buiten rawRow verdwijnt zonder opt-in; labels blijven zichtbaar maar afgekapt', () => {
+test('P1 #2: vrije tekst buiten rawRow verdwijnt zonder opt-in; labels blijven zichtbaar maar afgekapt', async () => {
   attachArchive();
 
-  const roleClosed = ok(TOOL, { section: 'resourceCatalog', collection: 'roleSources', limit: 1 });
+  const roleClosed = await ok(TOOL, { section: 'resourceCatalog', collection: 'roleSources', limit: 1 });
   assert(!('description' in roleClosed.items[0]), 'roleSources.description verdwijnt zonder opt-in');
   assert(!JSON.stringify(roleClosed).includes(FREE_TEXT_SECRET.slice(0, 50)), 'geen spoor van de vrije tekst zonder opt-in');
   for (const key of ALIAS_KEYS) {
@@ -519,18 +477,18 @@ test('P1 #2: vrije tekst buiten rawRow verdwijnt zonder opt-in; labels blijven z
   }
   assert(!JSON.stringify(roleClosed).includes(ALIAS_SECRET.slice(0, 30)), 'geen spoor van alias-sleutelinhoud zonder opt-in (N2)');
 
-  const resourcesClosed = ok(TOOL, { section: 'resourceCatalog', collection: 'resources', limit: 1 });
+  const resourcesClosed = await ok(TOOL, { section: 'resourceCatalog', collection: 'resources', limit: 1 });
   assert(!('description' in resourcesClosed.items[0]), 'resources.description verdwijnt zonder opt-in');
   assert(!JSON.stringify(resourcesClosed).includes(FREE_TEXT_SECRET.slice(0, 50)), 'geen spoor van de vrije tekst zonder opt-in');
 
-  const projectionsClosed = ok(TOOL, { section: 'metadataCatalog', collection: 'taskProjections', limit: 1 });
+  const projectionsClosed = await ok(TOOL, { section: 'metadataCatalog', collection: 'taskProjections', limit: 1 });
   assertEq(projectionsClosed.items[0].notes[0].id, 'note-1', 'notes[].id (label) blijft zichtbaar');
   assert(!('text' in projectionsClosed.items[0].notes[0]), 'notes[].text verdwijnt zonder opt-in (N1)');
   assertEq(projectionsClosed.items[0].notes[0].done, false, 'notes[].done (boolean) blijft ongemoeid');
   assertEq(projectionsClosed.items[0].customFields.fieldCount, 1, 'customFields wordt een fieldCount-projectie, geen waarden');
   assert(!JSON.stringify(projectionsClosed).includes(FREE_TEXT_SECRET.slice(0, 50)), 'geen spoor van customFields-waarden zonder opt-in');
 
-  const roleOpened = ok(TOOL, { section: 'resourceCatalog', collection: 'roleSources', limit: 1, includeRawRows: true });
+  const roleOpened = await ok(TOOL, { section: 'resourceCatalog', collection: 'roleSources', limit: 1, includeRawRows: true });
   assertEq(roleOpened.items[0].description.length, LONG_CELL_TRUNCATED_LENGTH, 'description afgekapt op 2.000 tekens, niet de volle 9.000');
   assert(!JSON.stringify(roleOpened).includes(FREE_TEXT_SECRET), 'ook mét opt-in blijft de VOLLE 9.000-tekens-secret buiten bereik');
   for (const key of ALIAS_KEYS) {
@@ -538,15 +496,15 @@ test('P1 #2: vrije tekst buiten rawRow verdwijnt zonder opt-in; labels blijven z
   }
   assert(!JSON.stringify(roleOpened).includes(ALIAS_SECRET), 'ook mét opt-in blijft de volle alias-sleutelinhoud buiten bereik (N2)');
 
-  const projectionsOpened = ok(TOOL, { section: 'metadataCatalog', collection: 'taskProjections', limit: 1, includeRawRows: true });
+  const projectionsOpened = await ok(TOOL, { section: 'metadataCatalog', collection: 'taskProjections', limit: 1, includeRawRows: true });
   assertEq(projectionsOpened.items[0].notes[0].text.length, LONG_CELL_TRUNCATED_LENGTH, 'notes[].text afgekapt op 2.000 tekens met opt-in (N1)');
   assertEq(projectionsOpened.items[0].customFields['UDF-1'].length, LONG_CELL_TRUNCATED_LENGTH, 'customFields-waarde afgekapt op 2.000 tekens met opt-in');
 
-  const curvesClosed = ok(TOOL, { section: 'resourceCatalog', collection: 'curves', limit: 1 });
+  const curvesClosed = await ok(TOOL, { section: 'resourceCatalog', collection: 'curves', limit: 1 });
   assertEq(curvesClosed.items[0].name.length, LABEL_TRUNCATED_LENGTH, 'curves.name afgekapt op 200 tekens, altijd zichtbaar');
   assert(curvesClosed.items[0].name.startsWith('LABEL-SECRET-'), 'een label-prefix mag zichtbaar zijn (bewuste keuze, geen notitie)');
 
-  const defsClosed = ok(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', limit: 1 });
+  const defsClosed = await ok(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', limit: 1 });
   assertEq(defsClosed.items[0].name.length, LABEL_TRUNCATED_LENGTH, 'customFieldDefs.name afgekapt op 200 tekens, altijd zichtbaar');
 });
 
@@ -556,7 +514,7 @@ function collectStrings(value: unknown, out: string[]): void {
   if (value && typeof value === 'object') { Object.values(value as Record<string, unknown>).forEach((item) => collectStrings(item, out)); }
 }
 
-test('P1 #2: generieke walker — zonder opt-in geen string > 2.000 tekens en geen notitie-inhoud, over alle secties', () => {
+test('P1 #2: generieke walker — zonder opt-in geen string > 2.000 tekens en geen notitie-inhoud, over alle secties', async () => {
   attachArchive();
   const calls: Array<[string, Record<string, unknown>]> = [
     ['summary', {}],
@@ -573,7 +531,7 @@ test('P1 #2: generieke walker — zonder opt-in geen string > 2.000 tekens en ge
     ['diagnostics/importReport', { section: 'diagnostics', collection: 'importReport' }],
   ];
   for (const [label, args] of calls) {
-    const data = ok(TOOL, args);
+    const data = await ok(TOOL, args);
     const strings: string[] = [];
     collectStrings(data, strings);
     assert(strings.length > 0, `${label}: testopzet — de respons moet minstens één string bevatten`);
@@ -651,19 +609,19 @@ function attachRealArchive(archive: XerSourceArchive, projectId: string): void {
   });
 }
 
-test('P1 #1: diagnostics/documentViews gated net als de andere secties (echte lezer, geen stub)', () => {
+test('P1 #1: diagnostics/documentViews gated net als de andere secties (echte lezer, geen stub)', async () => {
   const archive = buildRealArchiveFixture();
   const view = archive.diagnostics.documentViews['P-REAL'] as any;
   assert(!!view?.resources?.assignments?.[0]?.rawRow, 'testopzet: de echte lezer levert een assignment-rawRow op');
   assert(view.resources.assignments[0].rawRow.cells.free_secret_field.includes('REAL-SECRET-'), 'testopzet: de secretkolom staat echt in de rawRow');
   attachRealArchive(archive, 'P-REAL');
 
-  const closed = ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1 });
+  const closed = await ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1 });
   const closedStr = JSON.stringify(closed);
   assert(!closedStr.includes('REAL-SECRET-'), 'zonder opt-in mag de vrije TASKRSRC-cel niet verschijnen (P1 #1)');
   assert(closedStr.length < 5000, 'zonder opt-in blijft de documentview-pagina klein (geen 50.000-tekens-lek)');
 
-  const opened = ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1, includeRawRows: true });
+  const opened = await ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1, includeRawRows: true });
   const openedStr = JSON.stringify(opened);
   assert(!openedStr.includes(REAL_ARCHIVE_SECRET), 'zelfs met opt-in blijft de cel afgekapt, nooit de volle 50.000 tekens');
   const cell = opened.items[0].view.resources.assignments[0].rawRow.cells.free_secret_field;
@@ -671,93 +629,85 @@ test('P1 #1: diagnostics/documentViews gated net als de andere secties (echte le
   assert(cell.startsWith('REAL-SECRET-'), 'het zichtbare prefix bevestigt dat dit dezelfde cel is');
 });
 
-test('P3 #6: cap op cellen per rij + budget-tijdens-projectie voorkomt een megabytes-tussenstring', () => {
+test('P3 #6: cap op cellen per rij + budget-tijdens-projectie voorkomt een megabytes-tussenstring', async () => {
   const archive = buildManyCellsArchiveFixture();
   const view = archive.diagnostics.documentViews['P-MANYCELLS'] as any;
   assertEq(Object.keys(view.resources.assignments[0].rawRow.cells).length, 258, 'testopzet: 250 extra + 8 kernvelden');
   attachRealArchive(archive, 'P-MANYCELLS');
 
-  const tooMany = err(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1, includeRawRows: true });
+  const tooMany = await err(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1, includeRawRows: true });
   assertEq(tooMany.code, 'VALIDATION', 'responsgrens grijpt in vóór de respons de deur uit gaat');
   assert(/responsgrens|limit/.test(tooMany.error), 'foutmelding hint naar limit/offset');
 
-  const closed = ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1 });
+  const closed = await ok(TOOL, { section: 'diagnostics', collection: 'documentViews', limit: 1 });
   const closedLength = JSON.stringify(closed).length;
   assert(closedLength < 50000, `zonder opt-in blijft de pagina klein ongeacht het celaantal, kreeg ${closedLength}`);
 });
 
-test('P2 #4: de responsgrens meet ECHTE UTF-8-bytes, niet UTF-16-code-units (CJK)', () => {
+test('P2 #4: de responsgrens meet ECHTE UTF-8-bytes, niet UTF-16-code-units (CJK)', async () => {
   attachArchive();
-  const tooManyBytes = err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-CJK', includeRawRows: true, limit: 50 });
+  const tooManyBytes = await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-CJK', includeRawRows: true, limit: 50 });
   assertEq(tooManyBytes.code, 'VALIDATION', 'CJK-pagina met te veel ECHTE bytes wordt geweigerd');
 
-  const smaller = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-CJK', includeRawRows: true, limit: 10 });
+  const smaller = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-CJK', includeRawRows: true, limit: 10 });
   assertEq(smaller.items.length, 10, 'kleinere CJK-pagina blijft toegestaan');
 });
 
-test('P2 #5: één selectorbron — een project alleen in taskSourceRowsByProject is toch bereikbaar', () => {
+test('P2 #5: één selectorbron — een project alleen in taskSourceRowsByProject is toch bereikbaar', async () => {
   attachArchive();
-  const summaryData = ok(TOOL);
+  const summaryData = await ok(TOOL);
   assert(
     summaryData.selector.availableProjectIds.includes('PROJ-ONLY-IN-TASKROWS'),
     'summary adverteert het project (unie van documentViews én taskSourceRowsByProject)',
   );
-  const rows = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-ONLY-IN-TASKROWS', limit: 10 });
+  const rows = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-ONLY-IN-TASKROWS', limit: 10 });
   assertEq(rows.total, 1, 'de tool accepteert exact het project dat de summary adverteert — geen zelftegenspraak meer');
 });
 
-test('P2 #5 (N5): rijdetectie op vorm (line + string-cells), niet op exact 2 sleutels', () => {
+test('P2 #5 (N5): rijdetectie op vorm (line + string-cells), niet op exact 2 sleutels', async () => {
   attachArchive();
-  const closed = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-SHAPE', limit: 1 });
+  const closed = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-SHAPE', limit: 1 });
   assert(!('cells' in closed.items[0]), 'cellen blijven volledig weg zonder opt-in, ook bij een 3-sleutelrij (N5)');
   assertEq(closed.items[0].fieldCount, 1, 'fieldCount i.p.v. cellen (N5)');
   assertEq(closed.items[0].table, 'PROJECT', 'overige velden (table) blijven gewoon zichtbaar als label (N5)');
   assert(!JSON.stringify(closed).includes(N5_SECRET.slice(0, 50)), 'geen spoor van de bronrij-inhoud zonder opt-in (N5)');
 
-  const opened = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-SHAPE', limit: 1, includeRawRows: true });
+  const opened = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-SHAPE', limit: 1, includeRawRows: true });
   assertEq(opened.items[0].cells.secret_col.length, LONG_CELL_TRUNCATED_LENGTH, 'met opt-in: cel afgekapt op 2.000 tekens, niet leesbaar als los label (N5)');
 });
 
-test('P2 #4 (N4): cel-/veldNAMEN worden afgekapt én meegeteld in het budget', () => {
+test('P2 #4 (N4): cel-/veldNAMEN worden afgekapt én meegeteld in het budget', async () => {
   attachArchive();
-  const opened = ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-LONGKEY', includeRawRows: true, limit: 1 });
+  const opened = await ok(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-LONGKEY', includeRawRows: true, limit: 1 });
   const keys = Object.keys(opened.items[0].cells);
   assertEq(keys.length, 1, 'testopzet: precies één cel');
   assert(keys[0].length <= LABEL_TRUNCATED_LENGTH, `kolomnaam blijft afgekapt (kreeg ${keys[0].length} tekens), niet verbatim 60.001 (N4)`);
 
-  const tooManyLongKeys = err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-LONGKEY-BUDGET', includeRawRows: true, limit: 10 });
+  const tooManyLongKeys = await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-LONGKEY-BUDGET', includeRawRows: true, limit: 10 });
   assertEq(tooManyLongKeys.code, 'VALIDATION', 'lange kolomnamen alléén (triviale waarden) raken de responsgrens (N4)');
   assert(!tooManyLongKeys.error.includes('serialized'), 'de weigering komt van de budget-tijdens-projectie (kolomnamen tellen mee), niet pas van finalizeBounded (N4)');
 });
 
-test('P3 (M4): het ByteBudget-effect is gepind — de weigering komt van vóór, niet ná, de serialisatie', () => {
+test('P3 (M4): het ByteBudget-effect is gepind — de weigering komt van vóór, niet ná, de serialisatie', async () => {
   attachArchive();
-  const tooLarge = err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-BIG', includeRawRows: true, limit: 100 });
+  const tooLarge = await err(TOOL, { section: 'taskSourceRowsByProject', projectId: 'PROJ-BIG', includeRawRows: true, limit: 100 });
   assertEq(tooLarge.code, 'VALIDATION', 'responsgrens grijpt in');
   assert(!tooLarge.error.includes('serialized'), 'de weigering komt van de budget-tijdens-projectie, vóór volledige serialisatie (M4)');
 });
 
-test('P3 #8: loopt via de ECHTE dispatch-weg (handleMcpMessage), niet alleen def.handler', async () => {
+test('P3 #8: loopt via de ECHTE dispatch-weg (planner_command_run), niet alleen execute', async () => {
   attachArchive();
   const dispatchCtx = makeMcpContext(undefined, { expectedDocId: S().activeDocumentId });
-  const rpcCall = async (args: unknown) => {
-    const raw = await handleMcpMessage(
-      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: TOOL, arguments: args } }),
-      dispatchCtx,
-    );
-    return JSON.parse(raw);
-  };
+  const badLimitType = await rpcCommand(TOOL, { limit: '5' }, dispatchCtx);
+  assertEq(badLimitType.ok, false, 'de schemapoort weigert limit als string');
+  assertEq((badLimitType as CommandErr).code, 'VALIDATION', 'VALIDATION via de dispatcher (limit)');
 
-  const badLimitType = await rpcCall({ limit: '5' });
-  assert(badLimitType.result?.isError === true, 'de schemapoort in de dispatcher weigert limit als string');
-  assertEq(badLimitType.result.structuredContent.code, 'VALIDATION', 'VALIDATION via de dispatcher (limit)');
+  const badIncludeRawRowsType = await rpcCommand(TOOL, { includeRawRows: 'yes' }, dispatchCtx);
+  assertEq(badIncludeRawRowsType.ok, false, 'de schemapoort weigert includeRawRows als string');
+  assertEq((badIncludeRawRowsType as CommandErr).code, 'VALIDATION', 'VALIDATION via de dispatcher (includeRawRows)');
 
-  const badIncludeRawRowsType = await rpcCall({ includeRawRows: 'yes' });
-  assert(badIncludeRawRowsType.result?.isError === true, 'de schemapoort weigert includeRawRows als string');
-  assertEq(badIncludeRawRowsType.result.structuredContent.code, 'VALIDATION', 'VALIDATION via de dispatcher (includeRawRows)');
-
-  const validCall = await rpcCall({ section: 'summary' });
-  assertEq(validCall.result?.isError, false, 'een geldige summary-call passeert de dispatcher ongehinderd');
+  const validCall = await rpcCommand(TOOL, { section: 'summary' }, dispatchCtx);
+  assertEq(validCall.ok, true, 'een geldige summary-call passeert de dispatcher ongehinderd');
 });
 
 const PERSON_NAME = 'Jan de Vries';
@@ -789,18 +739,18 @@ function buildPersonArchiveFixture(): XerSourceArchive {
   return reconstructXerSourceFromBytes(source).archive;
 }
 
-test('resourcenamen: zonder includeResourceNames nergens een persoonsnaam, codes wel (eigenaarsbesluit 22-09)', () => {
+test('resourcenamen: zonder includeResourceNames nergens een persoonsnaam, codes wel (eigenaarsbesluit 22-09)', async () => {
   const archive = buildPersonArchiveFixture();
   assert(JSON.stringify(archive.readModel.resourceCatalog.resources).includes(PERSON_NAME), 'testopzet: de lezer draagt de persoonsnaam echt in resources[].name');
   attachRealArchive(archive, 'P-NAAM');
 
-  const resources = ok(TOOL, { section: 'resourceCatalog', collection: 'resources', limit: 10 });
+  const resources = await ok(TOOL, { section: 'resourceCatalog', collection: 'resources', limit: 10 });
   assertEq(resources.items.length, 1, 'één resource');
   assert(!('name' in resources.items[0]), 'resources[].name verdwijnt zonder includeResourceNames');
   assertEq(resources.items[0].nameHidden, true, 'vaste markering: de naam is bewust weggelaten');
   assertEq(resources.items[0].code, PERSON_CODE, 'de resourcecode (rsrc_short_name) blijft altijd zichtbaar');
 
-  const sources = ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', limit: 10 });
+  const sources = await ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', limit: 10 });
   assertEq(sources.items[0].code, PERSON_CODE, 'resourceSources draagt de code ook zonder opt-in');
 
   const calls: Array<Record<string, unknown>> = [
@@ -814,36 +764,36 @@ test('resourcenamen: zonder includeResourceNames nergens een persoonsnaam, codes
     { section: 'taskSourceRowsByProject', projectId: 'P-NAAM', includeRawRows: true },
   ];
   for (const args of calls) {
-    const text = JSON.stringify(ok(TOOL, args));
+    const text = JSON.stringify(await ok(TOOL, args));
     assert(!text.includes(PERSON_NAME), `geen persoonsnaam zonder includeResourceNames: ${JSON.stringify(args)}`);
   }
-  const rawDenied = err(TOOL, { section: 'rawSource', includeRawSource: true });
+  const rawDenied = await err(TOOL, { section: 'rawSource', includeRawSource: true });
   assertEq(rawDenied.code, 'VALIDATION', 'rawSource zonder includeResourceNames geweigerd');
   assert(rawDenied.error.includes('includeResourceNames'), 'de fout noemt de ontbrekende opt-in');
 });
 
-test('resourcenamen: mét includeResourceNames zichtbaar (afgekapt label), codes blijven', () => {
+test('resourcenamen: mét includeResourceNames zichtbaar (afgekapt label), codes blijven', async () => {
   attachRealArchive(buildPersonArchiveFixture(), 'P-NAAM');
-  const resources = ok(TOOL, { section: 'resourceCatalog', collection: 'resources', includeResourceNames: true });
+  const resources = await ok(TOOL, { section: 'resourceCatalog', collection: 'resources', includeResourceNames: true });
   assertEq(resources.items[0].name, PERSON_NAME, 'met toestemming komt de naam terug');
   assert(!('nameHidden' in resources.items[0]), 'geen markering als de naam zichtbaar is');
   assertEq(resources.items[0].code, PERSON_CODE, 'code blijft');
 
-  const rowsWithoutNames = ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', includeRawRows: true });
+  const rowsWithoutNames = await ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', includeRawRows: true });
   assert(!('cells' in rowsWithoutNames.items[0].rawRow), 'RSRC-cellen blijven dicht met alleen includeRawRows');
-  const rowsWithNames = ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', includeRawRows: true, includeResourceNames: true });
+  const rowsWithNames = await ok(TOOL, { section: 'resourceCatalog', collection: 'resourceSources', includeRawRows: true, includeResourceNames: true });
   assertEq(rowsWithNames.items[0].rawRow.cells.rsrc_name, PERSON_NAME, 'beide opt-ins ⇒ RSRC-cel zichtbaar');
 
-  const raw = ok(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 1 });
+  const raw = await ok(TOOL, { section: 'rawSource', includeRawSource: true, includeResourceNames: true, limit: 1 });
   assertEq(raw.chunks.length, 1, 'rawSource met beide opt-ins werkt');
 
-  assertEq(err(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', includeResourceNames: true }).code, 'VALIDATION', 'includeResourceNames alleen bij resourceCatalog/rawSource');
-  assertEq(err(TOOL, { section: 'resourceCatalog', collection: 'resources', includeResourceNames: 'ja' }).code, 'VALIDATION', 'includeResourceNames moet boolean zijn');
+  assertEq((await err(TOOL, { section: 'metadataCatalog', collection: 'customFieldDefs', includeResourceNames: true })).code, 'VALIDATION', 'includeResourceNames alleen bij resourceCatalog/rawSource');
+  assertEq((await err(TOOL, { section: 'resourceCatalog', collection: 'resources', includeResourceNames: 'ja' })).code, 'VALIDATION', 'includeResourceNames moet boolean zijn');
 });
 
-test('resourcenamen: toolbeschrijving laat de AI-client eerst de gebruiker om toestemming vragen', () => {
-  const tool = getTool(TOOL)!;
-  const option = (tool.inputSchema as any).properties.includeResourceNames;
+test('resourcenamen: toolbeschrijving laat de AI-client eerst de gebruiker om toestemming vragen', async () => {
+  const tool = getCommand(TOOL)!;
+  const option = (tool.params as any).properties.includeResourceNames;
   assert(!!option, 'includeResourceNames staat in het invoerschema');
   assertEq(option.type, 'boolean', 'boolean');
   assertEq(option.default, false, 'standaard false');

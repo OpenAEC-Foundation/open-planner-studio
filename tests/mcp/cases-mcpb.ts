@@ -12,11 +12,11 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ToolListChangedNotificationSchema, type JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { createAppStoreContext } from '@/state/appStore';
 import { buildMcpContext, createMcpSessionTable, type McpSessionTable } from '@/services/mcp/server';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext } from '@/commands/command';
 import { handleMcpMessage, MCP_INSTRUCTIONS, MCP_SERVER_NAME } from '@/services/mcp/dispatcher';
 import { buildOpenFilesFile, buildRuntimeFile, serializeDiscoveryFile } from '@/services/mcp/discoveryContract';
-import { fileToolDeps } from '@/services/mcp/tools/fileTools';
-import { getTools } from '@/services/mcp/toolRegistry';
+import { fileToolDeps } from '@/commands/files';
+import { COMMAND_TOOLS, LIST_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
 import { parseZipEntries } from '@/services/zip';
 import { startBridgeMirror, type BridgeMirror } from './bridgeMirror';
 import {
@@ -50,7 +50,7 @@ const TOKEN = 'c'.repeat(64);
 const backup = { ensureBackup: async () => null, markDuplicateBorn: () => {} };
 const startMirror = (
   port?: number,
-  extra: { sessions?: McpSessionTable; handleMessage?: (body: string, ctx: McpContext) => Promise<string> } = {},
+  extra: { sessions?: McpSessionTable; handleMessage?: (body: string, ctx: CommandContext) => Promise<string> } = {},
 ) => startBridgeMirror({
   token: TOKEN,
   buildContext: () => buildMcpContext(app, undefined, backup),
@@ -164,11 +164,24 @@ const startWithApp = (port: number) => {
 
 interface ToolResult { isError: boolean; text: string; texts: string[]; structured: Json }
 
-async function call(session: Session, name: string, args: Json = {}): Promise<ToolResult> {
+async function callTool(session: Session, name: string, args: Json = {}): Promise<ToolResult> {
   const res = await session.client.callTool({ name, arguments: args }, undefined, { timeout: 30_000 });
   const content = (res.content ?? []) as Array<{ type: string; text?: string }>;
   const texts = content.filter((c) => c.type === 'text').map((c) => c.text ?? '');
   return { isError: res.isError === true, text: texts.join('\n'), texts, structured: (res.structuredContent ?? {}) as Json };
+}
+
+const runArgs = (command: string, params: Json = {}) => ({ commands: [{ command, params }] });
+
+async function call(session: Session, command: string, params: Json = {}): Promise<ToolResult> {
+  const res = await callTool(session, RUN_TOOL, runArgs(command, params));
+  return { ...res, structured: res.structured.results?.[0] ?? res.structured };
+}
+
+async function commandList(session: Session): Promise<Json[]> {
+  const res = await callTool(session, LIST_TOOL);
+  assert(!res.isError && res.structured.ok === true, `${LIST_TOOL}: ${res.text}`);
+  return res.structured.commands as Json[];
 }
 
 async function toolNames(session: Session): Promise<string[]> {
@@ -251,6 +264,7 @@ test('instellingen: werkmap, een letterlijke manifestvariabele en de dev-slug', 
 
 let mirror: BridgeMirror;
 let appTools: Json[] = [];
+let appCommands: Json[] = [];
 
 test('met de app: runtime.json → de bridge; instructies, toollijst en een leestool van de app', async () => {
   mirror = await startMirror();
@@ -263,9 +277,10 @@ test('met de app: runtime.json → de bridge; instructies, toollijst en een lees
     assertEq(s.client.getInstructions(), MCP_INSTRUCTIONS + bundleInstructions(root), 'instructies van de bridge plus de bundeluitleg');
     assertEq(s.client.getServerCapabilities()?.tools?.listChanged, true, 'listChanged ook bij een online initialize (review r1, 3)');
     appTools = (await s.client.listTools()).tools as unknown as Json[];
-    assertEq(appTools.length, getTools().length, 'aantal tools');
-    assert(appTools.every((t) => String(t.name).startsWith('planner_')), 'alleen planner_-tools');
-    const res = await call(s, 'planner_get_project_info');
+    assertEq(appTools.map((t) => t.name), COMMAND_TOOLS.map((t) => t.name), 'de twee tools van de app');
+    appCommands = await commandList(s);
+    assert(appCommands.some((c) => c.id === 'project.get'), 'de opdrachtenlijst komt van de app');
+    const res = await call(s, 'project.get');
     assert(!res.isError && res.structured.ok === true, `leestool faalde: ${res.text}`);
     assertEq(projectName(res), APP_PROJECT, 'het antwoord komt uit de app');
     assert(s.stderr().includes(`mode: the app (http://127.0.0.1:${mirror.port}/mcp)`), `logregel van de stand:\n${s.stderr()}`);
@@ -283,13 +298,16 @@ test('zonder app: geen runtime.json → de headless planner op de werkmap; dezel
     assert(instructions.startsWith(MCP_INSTRUCTIONS) && instructions.includes('Headless mode')
       && instructions.endsWith(bundleInstructions(root)), 'instructies: app, headless uitleg, bundeluitleg');
     const tools = (await s.client.listTools()).tools as unknown as Json[];
-    const shape = (list: Json[]) => list.map((t) => JSON.stringify([t.name, t.name === 'planner_export_ifc' ? null : t.description, t.inputSchema, t.annotations])).sort();
-    assertEq(shape(tools), shape(appTools), 'dezelfde tools, schema\'s en annotaties als met de app, en dezelfde beschrijvingen behalve die van de IFC-export');
-    const fresh = await call(s, 'planner_get_project_info');
+    const toolShape = (list: Json[]) => list.map((t) => JSON.stringify([t.name, t.description, t.inputSchema, t.annotations])).sort();
+    assertEq(toolShape(tools), toolShape(appTools), 'dezelfde twee tools als met de app');
+    const commandShape = (list: Json[]) => list.map((c) => JSON.stringify([c.id, c.id === 'file.export' ? null : c.description, c.params, c.changes])).sort();
+    assertEq(commandShape(await commandList(s)), commandShape(appCommands),
+      'dezelfde opdrachten en parameters als met de app, en dezelfde beschrijvingen behalve die van de IFC-export');
+    const fresh = await call(s, 'project.get');
     assert(!fresh.isError && fresh.structured.ok === true, `leestool zonder app: ${fresh.text}`);
-    const opened = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
+    const opened = await call(s, 'file.open', { path: '~/plan.ifc' });
     assert(!opened.isError && opened.structured.ok === true, `plan openen: ${opened.text}`);
-    const info = await call(s, 'planner_get_project_info');
+    const info = await call(s, 'project.get');
     assertEq(projectName(info), EXAMPLE_NAME, 'het antwoord komt uit het bestand in de werkmap');
     assert(s.stderr().includes(`mode: without the app (the working folder '${root}')`), `logregel van de stand:\n${s.stderr()}`);
     assert(/headless: \[ops-mcp\] version \S+; working folder /.test(s.stderr()), 'de logregels van de headless planner gaan mee');
@@ -309,7 +327,7 @@ test('achtergebleven runtime.json (dood pid), geen verbinding of een geweigerd t
     await prepare(discovery);
     const s = await startExtension({ discovery, root: newRoot() });
     try {
-      const res = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
+      const res = await call(s, 'file.open', { path: '~/plan.ifc' });
       assert(!res.isError && res.structured.ok === true, `${label}: zonder app openen: ${res.text}`);
       assert(s.stderr().includes('mode: without the app'), `${label}: stand zonder app:\n${s.stderr()}`);
       assert(logLine.test(s.stderr()), `${label}: logregel ${logLine}:\n${s.stderr()}`);
@@ -329,28 +347,28 @@ test('wissel app → zonder app tijdens een sessie: melding, list_changed, wijzi
   const before = app.store.getState().tasks.length;
   try {
     await toolNames(s);
-    const inApp = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-app', name: 'In de app', duration: 1 }] });
+    const inApp = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-app', name: 'In de app', duration: 1 }] });
     assert(!inApp.isError && inApp.structured.ok === true, `wijziging in de app: ${inApp.text}`);
     assertEq(app.store.getState().tasks.length, before + 1, 'de taak staat in de app');
 
     removeRuntime(discovery);
     await bridge.close();
     open = false;
-    const read = await call(s, 'planner_get_project_info');
+    const read = await call(s, 'project.get');
     assert(!read.isError, `lezen na de wissel: ${read.text}`);
     assertEq(read.texts[0], switchToHeadlessNote(root), 'melding vooraan het eerste antwoord');
     assert(projectName(read) !== APP_PROJECT, 'het antwoord komt niet meer uit de app');
     await waitFor(() => s.listChanged() >= 1);
     assertEq(s.listChanged(), 1, 'list_changed bij de wissel');
-    const refused = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-x', name: 'Hoort bij de app', duration: 1 }] });
+    const refused = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-x', name: 'Hoort bij de app', duration: 1 }] });
     assertEq(refused.text, switchToHeadlessMessage(root), 'wijziging na de wissel geweigerd');
     assertEq(app.store.getState().tasks.length, before + 1, 'het werk in de app is onaangeroerd');
 
-    const opened = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
+    const opened = await call(s, 'file.open', { path: '~/plan.ifc' });
     assert(!opened.isError && opened.structured.ok === true, `bestand openen: ${opened.text}`);
-    const added = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-h', name: 'Zonder app 1', duration: 1 }] });
+    const added = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-h', name: 'Zonder app 1', duration: 1 }] });
     assert(!added.isError && added.structured.ok === true, `wijziging zonder app: ${added.text}`);
-    const saved = await call(s, 'planner_export_ifc', { path: '~/plan-claude.ifc' });
+    const saved = await call(s, 'file.export', { path: '~/plan-claude.ifc' });
     assert(!saved.isError && saved.structured.ok === true, `opslaan: ${saved.text}`);
     assert(readFileSync(join(root, 'plan-claude.ifc'), 'utf8').includes("'Zonder app 1'"), 'de taak staat in het bestand');
     assert(s.stderr().includes('switched to working without the app'), `logregel van de wissel:\n${s.stderr()}`);
@@ -369,44 +387,44 @@ test('wissel zonder app → app: niet weggeschreven werk houdt de aanvraag zonde
   const before = app.store.getState().tasks.length;
   try {
     await toolNames(s);
-    const opened = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
+    const opened = await call(s, 'file.open', { path: '~/plan.ifc' });
     assert(!opened.isError && opened.structured.ok === true, `bestand openen: ${opened.text}`);
-    const added = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-u', name: 'Nog niet opgeslagen', duration: 1 }] });
+    const added = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-u', name: 'Nog niet opgeslagen', duration: 1 }] });
     assert(!added.isError && added.structured.ok === true, `wijziging zonder app: ${added.text}`);
 
     bridge = await startMirror();
     writeRuntime(discovery, bridge.port);
-    const read = await call(s, 'planner_get_project_info');
+    const read = await call(s, 'project.get');
     assertEq(read.texts[0], UNSAVED_STAY_NOTE, 'melding: blijft zonder app tot het werk is weggeschreven');
     assertEq(projectName(read), EXAMPLE_NAME, 'nog steeds de headless planner');
-    const more = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-v', name: 'Ook nog zonder app', duration: 1 }] });
+    const more = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-v', name: 'Ook nog zonder app', duration: 1 }] });
     assert(!more.isError && more.structured.ok === true, `tweede wijziging zonder app: ${more.text}`);
     assertEq(app.store.getState().tasks.length, before, 'niets in de app gezet');
 
     const original = readFileSync(join(root, 'plan.ifc'), 'utf8');
     writeOpenFiles(discovery, [join(root, 'plan.ifc')]);
-    const locked = await call(s, 'planner_export_ifc', { path: '~/plan.ifc', overwrite: true });
+    const locked = await call(s, 'file.export', { path: '~/plan.ifc', overwrite: true });
     assert(locked.structured.ok === false && locked.text.includes('does not replace the existing file'),
       `overschrijven van een bestaand bestand terwijl de app draait hoort geweigerd: ${locked.text}`);
     assertEq(readFileSync(join(root, 'plan.ifc'), 'utf8'), original, 'plan.ifc onveranderd');
-    const stillHere = await call(s, 'planner_get_project_info');
+    const stillHere = await call(s, 'project.get');
     assertEq(projectName(stillHere), EXAMPLE_NAME, 'na de weigering nog steeds de headless planner');
 
-    const saved = await call(s, 'planner_export_ifc', { path: '~/plan-claude.ifc' });
+    const saved = await call(s, 'file.export', { path: '~/plan-claude.ifc' });
     assert(!saved.isError && saved.structured.ok === true, `opslaan onder een andere naam: ${saved.text}`);
     const written = readFileSync(join(root, 'plan-claude.ifc'), 'utf8');
     assert(written.includes("'Nog niet opgeslagen'") && written.includes("'Ook nog zonder app'"), 'beide taken staan in het bestand');
 
-    const next = await call(s, 'planner_get_project_info');
+    const next = await call(s, 'project.get');
     assertEq(next.texts[0], SWITCH_TO_APP_NOTE, 'na het opslaan: melding van de wissel naar de app');
     assertEq(projectName(next), APP_PROJECT, 'het antwoord komt uit de app');
     await waitFor(() => s.listChanged() >= 1);
     assertEq(s.listChanged(), 1, 'list_changed bij de wissel');
-    const refused = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-w', name: 'Zonder keuze', duration: 1 }] });
+    const refused = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-w', name: 'Zonder keuze', duration: 1 }] });
     assertEq(refused.text, SWITCH_TO_APP_MESSAGE, 'wijziging na de wissel geweigerd');
-    const chosen = await call(s, 'planner_switch_document', { documentId: app.store.getState().activeDocumentId });
+    const chosen = await call(s, 'document.switch', { documentId: app.store.getState().activeDocumentId });
     assert(!chosen.isError && chosen.structured.ok === true, `document kiezen: ${chosen.text}`);
-    const inApp = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a2', name: 'Bewust in de app', duration: 1 }] });
+    const inApp = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-a2', name: 'Bewust in de app', duration: 1 }] });
     assert(!inApp.isError && inApp.structured.ok === true, `wijziging in de app: ${inApp.text}`);
     assertEq(app.store.getState().tasks.length, before + 1, 'één taak in de app');
     assert(s.stderr().includes('staying without the app') && s.stderr().includes('stopped the planner without the app')
@@ -428,34 +446,39 @@ test('wijziging zonder app zonder antwoord op tijd: telt bij het juiste document
   let checks = 0;
   let releaseCheck: (() => void) | null = null;
   const answer = (msg: Json, result: Json) => ({ type: 'reply' as const, json: { jsonrpc: '2.0', id: msg.id, result } });
-  const toolResult = (docId: string) => {
-    const structured = { ok: true, envelope: { activeDocumentId: docId } };
+  const toolResult = (command: string, docId: string) => {
+    const structured = { ok: true, results: [{ command, ok: true, data: {}, envelope: { activeDocumentId: docId } }] };
     return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured };
   };
-  const tool = (name: string, readOnly: boolean) => ({ name, inputSchema: { type: 'object' }, annotations: { readOnlyHint: readOnly } });
+  const commandsAnswer = () => {
+    const structured = { ok: true, connectionMode: 'headless', commands: [
+      { id: 'project.get', changes: false }, { id: 'document.list', changes: false },
+      { id: 'task.add', changes: true }, { id: 'file.export', changes: true }, { id: 'file.new', changes: true },
+    ] };
+    return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured };
+  };
+  const commandOf = (msg: Json): string => msg.params?.name === RUN_TOOL ? String(msg.params.arguments?.commands?.[0]?.command) : String(msg.params?.name);
   const channel: HeadlessChannel = {
     alive: true,
     async request(message) {
       const msg = message as Json;
-      const name = msg.method === 'tools/call' ? String(msg.params?.name) : String(msg.method);
+      const name = msg.method === 'tools/call' ? commandOf(msg) : String(msg.method);
       toChild.push(name);
       if (msg.method === 'initialize') {
         return answer(msg, { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'headless', version: 't' }, instructions: 'h' });
       }
       if (msg.id === undefined) return { type: 'none' };
-      if (msg.method === 'tools/list') {
-        return answer(msg, { tools: [tool('planner_get_project_info', true), tool('planner_list_documents', true),
-          tool('planner_add_tasks', false), tool('planner_export_ifc', false), tool('planner_new_document', false)] });
-      }
-      if (name === 'planner_add_tasks') return { type: 'timeout' };
-      if (name === 'planner_list_documents') {
+      if (msg.method === 'tools/list') return answer(msg, { tools: COMMAND_TOOLS });
+      if (name === LIST_TOOL) return answer(msg, commandsAnswer());
+      if (name === 'task.add') return { type: 'timeout' };
+      if (name === 'document.list') {
         checks++;
         if (checks === 1) return { type: 'timeout' };
         if (checks === 2) await new Promise<void>((resolve) => { releaseCheck = resolve; });
       }
-      if (name === 'planner_new_document') active = 'doc-B';
-      if (name === 'planner_export_ifc') exported.push(active);
-      return answer(msg, toolResult(active));
+      if (name === 'file.new') active = 'doc-B';
+      if (name === 'file.export') exported.push(active);
+      return answer(msg, toolResult(name, active));
     },
     async close() { closed = true; },
   };
@@ -468,44 +491,45 @@ test('wijziging zonder app zonder antwoord op tijd: telt bij het juiste document
       const msg = JSON.parse(String(init?.body)) as Json;
       const result = msg.method === 'initialize'
         ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'app', version: 't' }, instructions: 'a' }
-        : msg.method === 'tools/call' ? toolResult('doc-app') : {};
+        : msg.method === 'tools/call' ? (msg.params?.name === LIST_TOOL ? commandsAnswer() : toolResult(commandOf(msg), 'doc-app')) : {};
       return new Response(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }),
         { status: 200, headers: { 'content-type': 'application/json', 'mcp-session-id': 'sessie-app' } });
     },
     log: () => {},
   }, async (message) => { sent.push(message as unknown as Json); });
   const reply = (id: number) => sent.find((m) => m.id === id)?.result as Json;
-  const callTool = (id: number, name: string) => proxy.handle({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } });
+  const runCommand = (id: number, command: string) =>
+    proxy.handle({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: RUN_TOOL, arguments: runArgs(command) } });
   const count = (name: string) => toChild.filter((n) => n === name).length;
   try {
     await proxy.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
     await proxy.handle({ jsonrpc: '2.0', method: 'notifications/initialized' });
     await proxy.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-    await callTool(3, 'planner_add_tasks');
+    await runCommand(3, 'task.add');
     assert(reply(3).isError === true && String(reply(3).content[0].text).includes('did not answer within'), `time-out: ${JSON.stringify(reply(3))}`);
 
     appOpen = true;
-    await callTool(4, 'planner_new_document');
+    await runCommand(4, 'file.new');
     assertEq(reply(4).content.at(-1).text, HEADLESS_BUSY_MESSAGE, 'nieuw document geweigerd zolang het onzeker is');
-    assertEq([count('planner_new_document'), active], [0, 'doc-A'], 'het kindproces kreeg geen documentwissel');
+    assertEq([count('file.new'), active], [0, 'doc-A'], 'het kindproces kreeg geen documentwissel');
     assertEq(closed, false, 'het kindproces blijft draaien');
 
-    const pending = callTool(5, 'planner_add_tasks');
+    const pending = runCommand(5, 'task.add');
     await waitFor(() => releaseCheck !== null);
     const cancelled = proxy.handle({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 5 } });
     (releaseCheck as unknown as () => void)();
     await Promise.all([pending, cancelled]);
-    assertEq(count('planner_add_tasks'), 1, 'de geannuleerde wijziging bereikte het kindproces niet');
+    assertEq(count('task.add'), 1, 'de geannuleerde wijziging bereikte het kindproces niet');
     assertEq(reply(5), undefined, 'geen antwoord op een geannuleerde aanvraag');
 
-    await callTool(6, 'planner_get_project_info');
+    await runCommand(6, 'project.get');
     assertEq(reply(6).content[0].text, UNSAVED_STAY_NOTE, 'blijft zonder app: de wijziging in A kan uitgevoerd zijn');
-    await callTool(7, 'planner_get_project_info');
+    await runCommand(7, 'project.get');
     assertEq(closed, false, 'nog steeds zonder app tot het opslaan');
 
-    await callTool(8, 'planner_export_ifc');
+    await runCommand(8, 'file.export');
     assertEq(exported, ['doc-A'], 'het juiste document is weggeschreven');
-    await callTool(9, 'planner_get_project_info');
+    await runCommand(9, 'project.get');
     assertEq(closed, true, 'na het opslaan van A naar de app');
     assertEq(reply(9).content[0].text, SWITCH_TO_APP_NOTE, 'melding van de wissel');
   } finally {
@@ -525,7 +549,8 @@ test('verloren antwoord van de app: een wijziging gaat niet twee keer, een leesa
     req.on('end', () => {
       void (async () => {
         const body = Buffer.concat(chunks).toString('utf8');
-        const name = (JSON.parse(body) as Json).params?.name;
+        const params = (JSON.parse(body) as Json).params;
+        const name = params?.name === RUN_TOOL ? params.arguments?.commands?.[0]?.command : params?.name;
         const headers: Record<string, string> = {};
         for (const h of ['content-type', 'accept', 'authorization', 'mcp-session-id', 'mcp-protocol-version']) {
           const v = req.headers[h];
@@ -533,11 +558,11 @@ test('verloren antwoord van de app: een wijziging gaat niet twee keer, een leesa
         }
         const up = await fetch(bridge.url, { method: 'POST', headers, body });
         const text = await up.text();
-        if (name === 'planner_add_tasks') {
+        if (name === 'task.add') {
           addPosts++;
           if (dropAdd) { dropAdd = false; res.destroy(); return; }
         }
-        if (name === 'planner_get_project_info') {
+        if (name === 'project.get') {
           readPosts++;
           if (dropRead) { dropRead = false; res.destroy(); return; }
         }
@@ -556,15 +581,15 @@ test('verloren antwoord van de app: een wijziging gaat niet twee keer, een leesa
   const s = await startWithApp((front.address() as AddressInfo).port);
   try {
     await toolNames(s);
-    const lost = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-l', name: 'Antwoord kwijt', duration: 1 }] });
+    const lost = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-l', name: 'Antwoord kwijt', duration: 1 }] });
     assert(lost.isError, 'de client krijgt een fout');
     assertEq(lost.text, UNKNOWN_OUTCOME_MESSAGE, 'afloop onbekend, niet opnieuw gestuurd');
     assertEq(addPosts, 1, 'één tool-POST');
     assertEq(app.store.getState().tasks.length, before + 1, 'precies één taak in de app');
-    const read = await call(s, 'planner_get_project_info');
+    const read = await call(s, 'project.get');
     assert(!read.isError && projectName(read) === APP_PROJECT, `leesaanvraag opnieuw en geslaagd: ${read.text}`);
     assertEq(readPosts, 2, 'de leesaanvraag ging één keer opnieuw');
-    const next = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-m', name: 'Daarna gewoon', duration: 1 }] });
+    const next = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-m', name: 'Daarna gewoon', duration: 1 }] });
     assert(!next.isError && next.structured.ok === true, `volgende wijziging: ${next.text}`);
     assertEq([addPosts, app.store.getState().tasks.length], [2, before + 2], 'één POST en één taak erbij');
     assert(s.stderr().includes('not sending it again'), `logregel:\n${s.stderr()}`);
@@ -581,20 +606,20 @@ test('de headless planner stopt onverwacht: melding, en wijzigen pas na opnieuw 
   const s = await startExtension({ discovery: newDiscoveryDir(), root });
   try {
     await toolNames(s);
-    const opened = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
+    const opened = await call(s, 'file.open', { path: '~/plan.ifc' });
     assert(!opened.isError && opened.structured.ok === true, `bestand openen: ${opened.text}`);
     const pid = Number(/starting the planner without the app \(pid (\d+)\)/.exec(s.stderr())?.[1]);
     assert(Number.isInteger(pid) && pid > 0, `pid van het kindproces in de log:\n${s.stderr()}`);
     process.kill(pid, 'SIGKILL');
     await waitFor(() => { try { process.kill(pid, 0); return false; } catch { return true; } });
     await sleep(100);
-    const read = await call(s, 'planner_get_project_info');
+    const read = await call(s, 'project.get');
     assertEq(read.texts[0], HEADLESS_RESTART_NOTE, 'melding na de herstart');
-    const refused = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-k', name: 'Na de crash', duration: 1 }] });
+    const refused = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-k', name: 'Na de crash', duration: 1 }] });
     assertEq(refused.text, headlessLostMessage(root, 'the process ended'), 'wijziging geweigerd tot opnieuw openen');
-    const again = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
+    const again = await call(s, 'file.open', { path: '~/plan.ifc' });
     assert(!again.isError && again.structured.ok === true, `opnieuw openen: ${again.text}`);
-    const added = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-l', name: 'Na opnieuw openen', duration: 1 }] });
+    const added = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-l', name: 'Na opnieuw openen', duration: 1 }] });
     assert(!added.isError && added.structured.ok === true, `wijziging na opnieuw openen: ${added.text}`);
   } finally {
     await s.client.close();
@@ -611,27 +636,27 @@ test('app-herstart (sessie kwijt): leestool wordt herhaald, schrijftool niet', a
       mirror = await startMirror(port);
     };
     await restart();
-    const read = await call(s, 'planner_get_project_info');
+    const read = await call(s, 'project.get');
     assert(!read.isError && read.structured.ok === true, `leestool na herstart: ${read.text}`);
 
     await restart();
     const before = app.store.getState().tasks.length;
     const args = { tasks: [{ tempId: 'tmp-mcpb', name: 'Via de bundel', duration: 1 }] };
-    const refused = await call(s, 'planner_add_tasks', args);
+    const refused = await call(s, 'task.add', args);
     assert(refused.isError, 'schrijftool na sessieverlies hoort een fout te geven');
     assertEq(refused.text, SESSION_RESET_MESSAGE, 'heldere fout na sessieverlies');
     assertEq(app.store.getState().tasks.length, before, 'de wijziging is niet uitgevoerd');
 
-    const blocked = await call(s, 'planner_add_tasks', args);
+    const blocked = await call(s, 'task.add', args);
     assertEq(blocked.text, SESSION_RESET_MESSAGE, 'ook de volgende wijziging blijft geweigerd tot het plan gelezen is');
     assertEq(app.store.getState().tasks.length, before, 'ook die wijziging is niet uitgevoerd');
-    const info = await call(s, 'planner_get_project_info');
+    const info = await call(s, 'project.get');
     assert(!info.isError && info.structured.ok === true, `plan lezen: ${info.text}`);
-    const stillBlocked = await call(s, 'planner_add_tasks', args);
+    const stillBlocked = await call(s, 'task.add', args);
     assertEq(stillBlocked.text, SESSION_RESET_MESSAGE, 'lezen alleen heft de blokkade niet op (review r2)');
-    const chosen = await call(s, 'planner_switch_document', { documentId: app.store.getState().activeDocumentId });
+    const chosen = await call(s, 'document.switch', { documentId: app.store.getState().activeDocumentId });
     assert(!chosen.isError && chosen.structured.ok === true, `document kiezen: ${chosen.text}`);
-    const again = await call(s, 'planner_add_tasks', args);
+    const again = await call(s, 'task.add', args);
     assert(!again.isError && again.structured.ok === true, `schrijftool na de documentkeuze: ${again.text}`);
     assertEq(app.store.getState().tasks.length, before + 1, 'de herhaalde wijziging is één keer uitgevoerd');
     app.store.getState().undo();
@@ -649,9 +674,9 @@ test('nieuwe runtime.json (andere bridge) tijdens de sessie: nieuwe sessie, wijz
   try {
     await toolNames(s);
     writeRuntime(discovery, other.port);
-    const read = await call(s, 'planner_get_project_info');
+    const read = await call(s, 'project.get');
     assert(!read.isError && read.structured.ok === true, `lezen bij de nieuwe bridge: ${read.text}`);
-    const refused = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-n', name: 'Nieuwe bridge', duration: 1 }] });
+    const refused = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-n', name: 'Nieuwe bridge', duration: 1 }] });
     assertEq(refused.text, SESSION_RESET_MESSAGE, 'wijziging na een nieuwe bridge geweigerd');
     assertEq(app.store.getState().tasks.length, before, 'niets uitgevoerd');
     assert(s.stderr().includes(`port ${other.port}`), `logregel noemt de nieuwe poort:\n${s.stderr()}`);
@@ -667,7 +692,7 @@ test('app-herstart met een ander plan actief, ontdekt door een ping: wachtende e
   let docB: string | null = null;
   try {
     await toolNames(s);
-    const bind = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-a', name: 'Op plan A', duration: 1 }] });
+    const bind = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-a', name: 'Op plan A', duration: 1 }] });
     assert(!bind.isError && bind.structured.ok === true, `sessie binden aan plan A: ${bind.text}`);
 
     const port = mirror.port;
@@ -677,16 +702,16 @@ test('app-herstart met een ander plan actief, ontdekt door een ping: wachtende e
     const tasksB = app.store.getState().tasks.length;
 
     const later = { tasks: [{ tempId: 'tmp-b', name: 'Hoort bij plan A', duration: 1 }] };
-    const [, waiting] = await Promise.all([s.client.ping(), call(s, 'planner_add_tasks', later)]);
+    const [, waiting] = await Promise.all([s.client.ping(), call(s, 'task.add', later)]);
     assertEq(waiting.text, SESSION_RESET_MESSAGE, 'wachtende wijziging na een ping met 404');
-    const next = await call(s, 'planner_add_tasks', later);
+    const next = await call(s, 'task.add', later);
     assertEq(next.text, SESSION_RESET_MESSAGE, 'volgende wijziging na een ping met 404');
     assertEq(app.store.getState().activeDocumentId, docB, 'plan B is actief');
     assertEq(app.store.getState().tasks.length, tasksB, 'niets op plan B gezet');
 
-    const chosen = await call(s, 'planner_switch_document', { documentId: docB });
+    const chosen = await call(s, 'document.switch', { documentId: docB });
     assert(!chosen.isError && chosen.structured.ok === true, `plan B kiezen: ${chosen.text}`);
-    const allowed = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-c', name: 'Bewust op plan B', duration: 1 }] });
+    const allowed = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-c', name: 'Bewust op plan B', duration: 1 }] });
     assert(!allowed.isError && allowed.structured.ok === true, `wijziging na de documentkeuze: ${allowed.text}`);
     assertEq(app.store.getState().tasks.length, tasksB + 1, 'die ene wijziging staat op plan B');
   } finally {
@@ -701,7 +726,7 @@ test('na sessieverlies: lezen heft niets op, expliciete documentkeuze wel; daarn
   const docA = app.store.getState().activeDocumentId;
   const opened: string[] = [];
   const count = () => app.store.getState().tasks.length;
-  const add = (name: string) => call(s, 'planner_add_tasks', { tasks: [{ tempId: `tmp-${name}`, name, duration: 1 }] });
+  const add = (name: string) => call(s, 'task.add', { tasks: [{ tempId: `tmp-${name}`, name, duration: 1 }] });
   try {
     await toolNames(s);
     const bind = await add('Op plan A');
@@ -714,7 +739,7 @@ test('na sessieverlies: lezen heft niets op, expliciete documentkeuze wel; daarn
     mirror = await startMirror(port);
     const tasksB = count();
 
-    const [read, waiting] = await Promise.all([call(s, 'planner_get_project_info'), add('Hoort bij plan A')]);
+    const [read, waiting] = await Promise.all([call(s, 'project.get'), add('Hoort bij plan A')]);
     assert(!read.isError && read.structured.ok === true, `leesaanvraag na herstart: ${read.text}`);
     assertEq(waiting.text, SESSION_RESET_MESSAGE, '(a) wachtende wijziging na een herhaalde lezing');
     assertEq(count(), tasksB, '(a) niets op plan B');
@@ -726,7 +751,7 @@ test('na sessieverlies: lezen heft niets op, expliciete documentkeuze wel; daarn
     assertEq(onC.text, SESSION_RESET_MESSAGE, '(b) wijziging na lezen en tabwissel');
     assertEq(count(), tasksC, '(b) niets op plan C');
 
-    const chosen = await call(s, 'planner_switch_document', { documentId: docB });
+    const chosen = await call(s, 'document.switch', { documentId: docB });
     assert(!chosen.isError && chosen.structured.ok === true, `(c) plan B kiezen: ${chosen.text}`);
     assertEq(app.store.getState().activeDocumentId, docB, '(c) plan B is actief');
     assertEq(count(), tasksB, '(c) plan B is nog onaangeroerd');
@@ -751,7 +776,7 @@ test('sessieherstel via nieuw/import: alleen expliciet, alleen na succes en zond
   const beforeIds = new Set(app.store.getState().getOpenDocuments().map(d => d.id));
   const previousFs = fileToolDeps.getFs;
   const count = () => app.store.getState().getOpenDocuments().length;
-  const add = () => call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-recovery', name: 'Na herstel', duration: 1 }] });
+  const add = () => call(s, 'task.add', { tasks: [{ tempId: 'tmp-recovery', name: 'Na herstel', duration: 1 }] });
   const restart = async () => {
     const port = mirror.port;
     await mirror.close();
@@ -774,29 +799,29 @@ test('sessieherstel via nieuw/import: alleen expliciet, alleen na succes en zond
     await toolNames(s);
     await restart();
     const before = count();
-    const lostNew = await call(s, 'planner_new_document');
+    const lostNew = await call(s, 'file.new');
     assertEq(lostNew.text, SESSION_RESET_MESSAGE, 'nieuw dat sessieverlies ontdekt wordt niet herhaald');
     assertEq(count(), before, 'geen extra document bij de geweigerde aanvraag');
-    const duplicate = await call(s, 'planner_duplicate_document');
+    const duplicate = await call(s, 'document.duplicate');
     assertEq(duplicate.text, SESSION_RESET_MESSAGE, 'kopie van toevallig actief document blijft geblokkeerd');
     app.store.getState().setUI({ aiReadOnly: true });
-    const failedNew = await call(s, 'planner_new_document');
+    const failedNew = await call(s, 'file.new');
     assert(failedNew.isError, 'alleen-lezen weigert nieuw document');
     app.store.getState().setUI({ aiReadOnly: false });
     assertEq((await add()).text, SESSION_RESET_MESSAGE, 'mislukt nieuw heft blokkade niet op');
-    const fresh = await call(s, 'planner_new_document');
+    const fresh = await call(s, 'file.new');
     assert(!fresh.isError && fresh.structured.ok === true, `expliciet nieuw: ${fresh.text}`);
     assertEq(count(), before + 1, 'precies één nieuw document');
     assert((await add()).structured.ok === true, 'wijziging op expliciet nieuw document toegestaan');
 
     await restart();
-    const lostImport = await call(s, 'planner_import_schedule', { path: '/home/test/plan.csv' });
+    const lostImport = await call(s, 'file.open', { path: '/home/test/plan.csv' });
     assertEq(lostImport.text, SESSION_RESET_MESSAGE, 'import die sessieverlies ontdekt wordt niet herhaald');
     assertEq(reads, 0, 'geen bestandslezing bij automatische herverbinding');
-    const failedImport = await call(s, 'planner_import_schedule', { path: '/home/test/missing.csv' });
+    const failedImport = await call(s, 'file.open', { path: '/home/test/missing.csv' });
     assert(failedImport.isError && failedImport.structured.code === 'NOT_FOUND', 'werkelijke importfout doorgestuurd');
     assertEq((await add()).text, SESSION_RESET_MESSAGE, 'mislukte import heft blokkade niet op');
-    const imported = await call(s, 'planner_import_schedule', { path: '/home/test/plan.csv' });
+    const imported = await call(s, 'file.open', { path: '/home/test/plan.csv' });
     assert(!imported.isError && imported.structured.ok === true, `expliciete import: ${imported.text}`);
     assertEq(reads, 2, 'elk expliciet importverzoek precies eenmaal gelezen');
     assert(app.store.getState().tasks.some(t => t.name === 'Imported'), 'echte CSV-parser en documentroute uitgevoerd');
@@ -820,7 +845,7 @@ test('geannuleerde wijziging in de wachtrij gaat nooit naar de bridge (review r1
   const gated = await startMirror(undefined, {
     handleMessage: async (body, ctx) => {
       bodies.push(body);
-      if (hold && body.includes('planner_get_project_info')) await new Promise<void>((resolve) => { release = () => resolve(); });
+      if (hold && body.includes('project.get')) await new Promise<void>((resolve) => { release = () => resolve(); });
       return handleMcpMessage(body, ctx);
     },
   });
@@ -829,13 +854,13 @@ test('geannuleerde wijziging in de wachtrij gaat nooit naar de bridge (review r1
     await toolNames(s);
     const before = app.store.getState().tasks.length;
     hold = true;
-    const slow = call(s, 'planner_get_project_info');
-    await waitFor(() => bodies.some((b) => b.includes('planner_get_project_info')));
-    assert(bodies.some((b) => b.includes('planner_get_project_info')), 'de trage leesaanvraag staat bij de bridge');
+    const slow = call(s, 'project.get');
+    await waitFor(() => bodies.some((b) => b.includes('project.get')));
+    assert(bodies.some((b) => b.includes('project.get')), 'de trage leesaanvraag staat bij de bridge');
 
     const controller = new AbortController();
     const outcome = s.client.callTool(
-      { name: 'planner_add_tasks', arguments: { tasks: [{ tempId: 'tmp-x', name: 'Geannuleerd', duration: 1 }] } },
+      { name: RUN_TOOL, arguments: runArgs('task.add', { tasks: [{ tempId: 'tmp-x', name: 'Geannuleerd', duration: 1 }] }) },
       undefined,
       { signal: controller.signal },
     ).then(() => 'beantwoord', () => 'afgebroken');
@@ -848,7 +873,7 @@ test('geannuleerde wijziging in de wachtrij gaat nooit naar de bridge (review r1
     assert(!read.isError, `trage leesaanvraag: ${read.text}`);
     assertEq(await outcome, 'afgebroken', 'de client gaf de wijziging op');
     await toolNames(s);
-    assert(!bodies.some((b) => b.includes('planner_add_tasks')), 'planner_add_tasks bereikte de bridge');
+    assert(!bodies.some((b) => b.includes('task.add')), 'task.add bereikte de bridge');
     assertEq(app.store.getState().tasks.length, before, 'geen taak toegevoegd');
   } finally {
     hold = false;
@@ -864,7 +889,7 @@ test('annuleren tijdens verbinden en na 404 voorkomt de tool-POST', async () => 
   let release = () => {};
   let holding = false;
   const bodies: string[] = [];
-  const handleMessage = async (body: string, ctx: McpContext) => {
+  const handleMessage = async (body: string, ctx: CommandContext) => {
     bodies.push(body);
     if (JSON.parse(body).method === 'initialize') {
       holding = true;
@@ -876,8 +901,8 @@ test('annuleren tijdens verbinden en na 404 voorkomt de tool-POST', async () => 
   try {
     const before = app.store.getState().tasks.length;
     const controller = new AbortController();
-    const outcome = s.client.callTool({ name: 'planner_add_tasks',
-      arguments: { tasks: [{ tempId: 'tmp-cancel-reconnect', name: 'MAG NIET NA ANNULEREN', duration: 1 }] } },
+    const outcome = s.client.callTool({ name: RUN_TOOL,
+      arguments: runArgs('task.add', { tasks: [{ tempId: 'tmp-cancel-reconnect', name: 'MAG NIET NA ANNULEREN', duration: 1 }] }) },
     undefined, { signal: controller.signal }).then(() => 'beantwoord', () => 'afgebroken');
     await waitFor(() => holding);
     assert(holding, 'de aanvraag wacht daadwerkelijk op upstream initialize');
@@ -886,9 +911,9 @@ test('annuleren tijdens verbinden en na 404 voorkomt de tool-POST', async () => 
     await sleep(200);
     release();
     await toolNames(s);
-    assert(!bodies.some(body => body.includes('planner_add_tasks')), 'geannuleerde tool is niet naar bridge gepost');
+    assert(!bodies.some(body => body.includes('task.add')), 'geannuleerde tool is niet naar bridge gepost');
     assertEq(app.store.getState().tasks.length, before, 'geen taak toegevoegd na annuleren');
-    const next = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-after-cancel', name: 'Na annuleren', duration: 1 }] });
+    const next = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-after-cancel', name: 'Na annuleren', duration: 1 }] });
     assert(!next.isError, `volgende aanvraag werkt: ${next.text}`);
     assertEq(app.store.getState().tasks.length, before + 1, 'volgende aanvraag precies eenmaal uitgevoerd');
     app.store.getState().undo();
@@ -898,7 +923,7 @@ test('annuleren tijdens verbinden en na 404 voorkomt de tool-POST', async () => 
     holding = false;
     late = await startMirror(port, { handleMessage });
     const after404 = new AbortController();
-    const cancelledRead = s.client.callTool({ name: 'planner_get_project_info' }, undefined,
+    const cancelledRead = s.client.callTool({ name: RUN_TOOL, arguments: runArgs('project.get') }, undefined,
       { signal: after404.signal }).then(() => 'beantwoord', () => 'afgebroken');
     await waitFor(() => holding);
     assert(holding, 'na sessieverlies wacht de leesaanvraag op een nieuwe initialize');
@@ -907,11 +932,11 @@ test('annuleren tijdens verbinden en na 404 voorkomt de tool-POST', async () => 
     await sleep(200);
     release();
     await toolNames(s);
-    assert(!bodies.some(body => body.includes('planner_get_project_info')), 'geannuleerde lezing niet herhaald na 404');
+    assert(!bodies.some(body => body.includes('project.get')), 'geannuleerde lezing niet herhaald na 404');
     assertEq(app.store.getState().tasks.length, before, 'geen taakwijziging tijdens sessieherstel');
-    const read = await call(s, 'planner_get_project_info');
+    const read = await call(s, 'project.get');
     assert(!read.isError && read.structured.ok === true, `volgende lezing werkt: ${read.text}`);
-    assertEq(bodies.filter(body => body.includes('planner_get_project_info')).length, 1, 'alleen de volgende lezing uitgevoerd');
+    assertEq(bodies.filter(body => body.includes('project.get')).length, 1, 'alleen de volgende lezing uitgevoerd');
   } finally {
     release();
     await s.client.close();
@@ -925,11 +950,11 @@ test('bridge Stop/Start zonder werkmap, sessie behouden: statustool en terug, el
   const port = bridge.port;
   const s = await startWithApp(port);
   try {
-    assert((await toolNames(s)).includes('planner_get_project_info'), 'online: plannertools');
+    assertEq(await toolNames(s), [LIST_TOOL, RUN_TOOL], 'online: plannertools');
     assertEq(s.listChanged(), 0, 'nog geen list_changed');
 
     await bridge.close();
-    const off = await call(s, 'planner_get_project_info');
+    const off = await call(s, 'project.get');
     assert(off.isError && off.text.startsWith(`Open Planner Studio does not answer on http://127.0.0.1:${port}/mcp`), `bridge gestopt: ${off.text}`);
     assert(off.text.includes('No working folder is set'), `de fout noemt de ontbrekende werkmap: ${off.text}`);
     await waitFor(() => s.listChanged() >= 1);
@@ -937,14 +962,14 @@ test('bridge Stop/Start zonder werkmap, sessie behouden: statustool en terug, el
     assertEq(await toolNames(s), [STATUS_TOOL_NAME], 'toollijst met de bridge gestopt');
 
     bridge = await startMirror(port, { sessions });
-    const status = await call(s, STATUS_TOOL_NAME);
+    const status = await callTool(s, STATUS_TOOL_NAME);
     assert(!status.isError && status.text.startsWith('Connected to the Open Planner Studio app'), `statustool: ${status.text}`);
     await waitFor(() => s.listChanged() >= 2);
     assertEq(s.listChanged(), 2, 'list_changed bij de overgang terug naar de plannertools');
     const names = await toolNames(s);
-    assert(names.includes('planner_get_project_info') && !names.includes(STATUS_TOOL_NAME), `tools na Start: ${names.length}`);
+    assertEq(names, [LIST_TOOL, RUN_TOOL], 'tools na Start');
     const before = app.store.getState().tasks.length;
-    const write = await call(s, 'planner_add_tasks', { tasks: [{ tempId: 'tmp-s', name: 'Na Stop/Start', duration: 1 }] });
+    const write = await call(s, 'task.add', { tasks: [{ tempId: 'tmp-s', name: 'Na Stop/Start', duration: 1 }] });
     assert(!write.isError && write.structured.ok === true, `sessie behouden, dus wijzigen mag: ${write.text}`);
     assertEq(app.store.getState().tasks.length, before + 1, 'één taak toegevoegd');
     assert(s.stderr().includes('is still valid; continuing'), `logregel van de hervatte sessie:\n${s.stderr()}`);
@@ -961,7 +986,7 @@ test('geen app en geen werkmap: alleen de statustool met een heldere fout; daarn
   try {
     assertEq(s.client.getServerVersion()?.name, 'open-planner-studio', 'lokale serverInfo');
     assertEq(await toolNames(s), [STATUS_TOOL_NAME], 'toollijst zonder planner');
-    const res = await call(s, 'planner_get_project_info');
+    const res = await call(s, 'project.get');
     assert(res.isError && res.text.startsWith('The Open Planner Studio desktop app is not running, or its MCP bridge is off.'),
       `geen app: ${res.text}`);
     assert(res.text.includes('No working folder is set') && res.text.includes('"Start bridge"'), `beide uitwegen: ${res.text}`);
@@ -969,13 +994,13 @@ test('geen app en geen werkmap: alleen de statustool met een heldere fout; daarn
     const late = await startMirror();
     writeRuntime(discovery, late.port);
     try {
-      const status = await call(s, STATUS_TOOL_NAME);
+      const status = await callTool(s, STATUS_TOOL_NAME);
       assert(!status.isError && status.text.startsWith('Connected to the Open Planner Studio app'), `statustool: ${status.text}`);
       await waitFor(() => s.listChanged() >= 1);
       assertEq(s.listChanged(), 1, 'notifications/tools/list_changed na verbinden');
       const names = await toolNames(s);
-      assert(names.includes('planner_get_project_info') && !names.includes(STATUS_TOOL_NAME), `tools na verbinden: ${names.length}`);
-      const read = await call(s, 'planner_get_project_info');
+      assertEq(names, [LIST_TOOL, RUN_TOOL], 'tools na verbinden');
+      const read = await call(s, 'project.get');
       assert(!read.isError && read.structured.ok === true, `leestool na verbinden: ${read.text}`);
     } finally {
       await late.close();
@@ -990,13 +1015,13 @@ test('werkmap bestaat niet en geen app: de statustool noemt de map', async () =>
   const s = await startExtension({ discovery: newDiscoveryDir(), root: missing });
   try {
     assertEq(await toolNames(s), [STATUS_TOOL_NAME], 'toollijst zonder planner');
-    const status = await call(s, STATUS_TOOL_NAME);
+    const status = await callTool(s, STATUS_TOOL_NAME);
     assert(status.isError && status.text.includes(`The working folder '${missing}' does not exist.`), `statustool: ${status.text}`);
     mkdirSync(missing);
     copyFileSync(EXAMPLE, join(missing, 'plan.ifc'));
-    const ok = await call(s, STATUS_TOOL_NAME);
+    const ok = await callTool(s, STATUS_TOOL_NAME);
     assert(!ok.isError && ok.text.startsWith(`Connected to the planner without the app, in the working folder '${missing}'`), `statustool: ${ok.text}`);
-    const opened = await call(s, 'planner_import_schedule', { path: '~/plan.ifc' });
+    const opened = await call(s, 'file.open', { path: '~/plan.ifc' });
     assert(!opened.isError && opened.structured.ok === true, `openen na het aanmaken van de map: ${opened.text}`);
     assert(existsSync(join(missing, 'plan.ifc')), 'het bestand staat er');
   } finally {

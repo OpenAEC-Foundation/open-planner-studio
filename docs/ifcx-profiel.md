@@ -399,7 +399,7 @@ IFCX-schrijven classificeert `ifcxTargetRefusal` een doel op pad of handle (`'fo
 en niet een eigen lokaal doel met een bekende versie (`knownVersion`, bij Ctrl+S en AutoSave; daar toetst de
 schrijfroute het doel tegen dat kenmerk); bij STEP-schrijven scant de app het doel altijd. Na die scan kan een gezien doel (pad en bytes uit de kiezer of de
 MCP-bestandslaag) met toegestane modelvervanging toch vervangen worden: *Opslaan als* op de desktop, en de IFC-export
-op de desktop en `planner_export_ifc` met `overwrite` van een bron met gebouwmodel. Automatisch opslaan schrijft een planning met bronverwijzing
+op de desktop en `file.export` met `overwrite` van een bron met gebouwmodel. Automatisch opslaan schrijft een planning met bronverwijzing
 alleen naar bestand als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`).
 Crashherstel heeft een eigen lees- en schrijfroute: het manifest bewaart `ifcx.references` als JSON met een
 omzetting voor `Map` (`storeIfcxReferences` in `src/services/recovery/recoveryIfcx.ts`) in een herstelset met

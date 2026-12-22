@@ -1,9 +1,11 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { getTool, registerAllTools } from '@/services/mcp/toolRegistry';
+import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run } from './harness';
+import { getCommand } from '@/commands/registry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import { DATES_AS_RECORDED_NOTE, EDIT_IN_PROGRESS_NOTE } from '@/services/mcp/tools/runtime';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
+import type { CommandCall } from '@/commands/runCommands';
+import { DATES_AS_RECORDED_NOTE, EDIT_IN_PROGRESS_NOTE } from '@/commands/runtime';
 import { holdAutoCalc } from '@/state/editHold';
-import type { McpContext, McpToolResult } from '@/services/mcp/contracts';
+import type { CommandContext, CommandResult } from '@/commands/command';
 import { mcpTransactions } from '@/state/mcpTransaction';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
@@ -12,15 +14,20 @@ import { externIfc } from '../fixtures/recordedDatesIfc';
 
 const store = useAppStore;
 const S = () => store.getState();
-registerAllTools();
 
 S().addTask({ name: 'warmup' });
 S().undo();
 
-async function rpc(name: string, args: unknown = {}, ctx?: McpContext): Promise<any> {
+const docCtx = () => makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId });
+
+async function rpc(id: string, params: unknown = {}, ctx?: CommandContext): Promise<any> {
+  return rpcCommand(id, params, ctx ?? docCtx());
+}
+
+async function rpcRun(commands: CommandCall[]): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    ctx ?? makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands } } }),
+    docCtx(),
   );
   const msg = JSON.parse(raw);
   assert(msg.result, `verwachtte een JSON-RPC-result, kreeg: ${raw.slice(0, 200)}`);
@@ -74,38 +81,38 @@ function expectFreshAfterRead(label: string, res: any, before: { applied: number
 }
 
 const FRESH_READS: Array<{ tool: string; args: (p: StaleProject) => unknown; check: (data: any, p: StaleProject) => void }> = [
-  { tool: 'planner_get_project_info', args: () => ({}), check: (d) => {
+  { tool: 'project.get', args: () => ({}), check: (d) => {
     assertEq(d.schedule.projectEnd, S().cpmResult!.projectEnd, 'get_project_info: projectEnd is het verse einde');
     assertEq(d.schedule.scheduleStale, false, 'get_project_info: scheduleStale in de data is false');
   } },
-  { tool: 'planner_get_project_overview', args: () => ({}), check: (d, p) => {
+  { tool: 'document.inspect', args: () => ({}), check: (d, p) => {
     const row = (d.tasks as any[]).find((r) => r.id === p.b);
     assertEq(row.start, task(p.b).time.earlyStart, 'get_project_overview: B-start is vers');
   } },
-  { tool: 'planner_list_tasks', args: () => ({}), check: (d, p) => {
+  { tool: 'task.list', args: () => ({}), check: (d, p) => {
     const row = ((d.tasks ?? d.items) as any[]).find((r) => r.id === p.b);
     assert(JSON.stringify(row).includes(task(p.b).time.earlyStart!), 'list_tasks: de rij van B draagt de verse start');
   } },
-  { tool: 'planner_get_task', args: (p) => ({ taskId: p.b }), check: (d, p) => {
+  { tool: 'task.get', args: (p) => ({ taskId: p.b }), check: (d, p) => {
     assertEq(d.schedule.earlyStart, task(p.b).time.earlyStart, 'get_task: B-start is vers');
     assert(d.schedule.earlyStart > p.oldStartB, 'get_task: niet de oude start');
   } },
-  { tool: 'planner_get_critical_path', args: () => ({}), check: (d, p) => {
+  { tool: 'schedule.criticalPath', args: () => ({}), check: (d, p) => {
     assert(d.hasResult !== false, 'get_critical_path: er is een rekenresultaat');
     assert(JSON.stringify(d).includes(p.b), 'get_critical_path: B staat op het kritieke pad');
   } },
-  { tool: 'planner_compare_baseline', args: () => ({}), check: (d) => {
+  { tool: 'baseline.compare', args: () => ({}), check: (d) => {
     assert(typeof d.projectEndDelta === 'number' && d.projectEndDelta > 0,
       `compare_baseline: het verse einde ligt na de baseline (delta ${JSON.stringify(d.projectEndDelta)})`);
   } },
-  { tool: 'planner_analyze_delay', args: () => ({}), check: (d) => {
+  { tool: 'schedule.analyzeDelay', args: () => ({}), check: (d) => {
     assert(typeof d.projectEndDelta === 'number' && d.projectEndDelta > 0,
       `analyze_delay: de vertraging komt uit de verse planning (delta ${JSON.stringify(d.projectEndDelta)})`);
   } },
-  { tool: 'planner_get_resource_histogram', args: () => ({}), check: (d) => {
+  { tool: 'resource.histogram', args: () => ({}), check: (d) => {
     assertEq(d.recomputed, true, 'get_resource_histogram: meldt de herrekening ook in de data');
   } },
-  { tool: 'planner_list_documents', args: () => ({}), check: (d) => {
+  { tool: 'document.list', args: () => ({}), check: (d) => {
     const row = (d.documents as any[]).find((r) => r.isActive);
     assertEq(row.projectEnd, S().cpmResult!.projectEnd, 'list_documents: het actieve document toont het verse einde');
     assertEq(row.scheduleStale, undefined, 'list_documents: de actieve rij is niet meer verouderd');
@@ -123,7 +130,7 @@ for (const read of FRESH_READS) {
 }
 
 test('leestools zonder berekende waarden rekenen niet: list_resources en get_calendars', async () => {
-  for (const tool of ['planner_list_resources', 'planner_get_calendars', 'planner_list_baselines']) {
+  for (const tool of ['resource.list', 'calendar.list', 'baseline.list']) {
     staleProject();
     const cpm = S().cpmResult;
     const res = ok(await rpc(tool), tool);
@@ -139,10 +146,10 @@ test('alleen-lezen + pauze: een leestool rekent tóch bij, zonder undo-stap en z
   try {
     const before = { applied: applied(), undone: undone() };
     const ctx = makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId, readOnly: true, paused: true });
-    const res = ok(await rpc('planner_get_project_info', {}, ctx), 'get_project_info (alleen-lezen)');
+    const res = ok(await rpc('project.get', {}, ctx), 'get_project_info (alleen-lezen)');
     assertEq([res.envelope.readOnly, res.envelope.paused], [true, true], 'de envelop meldt beide vlaggen');
     expectFreshAfterRead('alleen-lezen', res, before, p);
-    const mut = await rpc('planner_update_tasks', { updates: [{ id: p.a, fields: { name: 'X' } }] }, ctx);
+    const mut = await rpc('task.update', { updates: [{ id: p.a, fields: { name: 'X' } }] }, ctx);
     assertEq(mut.ok, false, 'een mutatie blijft geweigerd bij pauze/alleen-lezen');
   } finally {
     store.setState((s) => { s.ui.aiReadOnly = false; s.ui.aiPaused = false; });
@@ -154,7 +161,7 @@ test('open dialoog: DIALOG_OPEN en er wordt niets doorgerekend', async () => {
   const cpm = S().cpmResult;
   store.setState((s) => { s.ui.showProjectSettings = true; });
   try {
-    const res = await rpc('planner_get_project_info');
+    const res = await rpc('project.get');
     assertEq([res.ok, res.code], [false, 'DIALOG_OPEN'], 'de dialoog-guard weigert de lezing');
     assertEq(S().scheduleStale, true, 'de planning is niet doorgerekend');
     assert(S().cpmResult === cpm, 'cpmResult ongemoeid');
@@ -166,9 +173,9 @@ test('open dialoog: DIALOG_OPEN en er wordt niets doorgerekend', async () => {
 test('leestool binnen een lopende MCP-transactie: geen herrekening, geen undo-stap, niet vuil', () => {
   staleProject();
   const before = { applied: applied(), undone: undone() };
-  const tool = getTool('planner_get_project_info')!;
+  const command = getCommand('project.get')!;
   const ctx = makeMcpContext(appStoreContext);
-  const res = mcpTransactions.run(() => tool.handler({}, ctx) as McpToolResult);
+  const res = mcpTransactions.run(() => command.run({}, ctx) as CommandResult);
   assert(res.ok && res.value.ok, 'transactie en lezing slagen');
   assertEq(res.ok && res.value.ok && res.value.envelope.scheduleRecalculated, undefined, 'niet bijgerekend binnen de transactie');
   assertEq(applied(), before.applied, 'geen undo-stap');
@@ -177,11 +184,11 @@ test('leestool binnen een lopende MCP-transactie: geen herrekening, geen undo-st
   assertEq(S().scheduleStale, true, 'de planning blijft verouderd (de transactie had niets te doen)');
 });
 
-test('planner_batch met alleen een histogram-leesstap op een verouderde planning: verse datums, geen undo-stap', async () => {
+test('planner_command_run met alleen een histogram-lezing op een verouderde planning: verse datums, geen undo-stap', async () => {
   const p = staleProject();
   const before = { applied: applied(), undone: undone() };
-  const res = ok(await rpc('planner_batch', { steps: [{ tool: 'planner_get_resource_histogram' }] }), 'batch');
-  assertEq(res.data.steps[0].status, 'uitgevoerd', 'de leesstap is uitgevoerd');
+  const res = ok(await rpcRun([{ command: 'resource.histogram' }]), 'run');
+  assertEq(res.results.map((r: any) => [r.command, r.ok]), [['resource.histogram', true]], 'de lezing is uitgevoerd');
   assertEq(applied(), before.applied, 'geen undo-stap');
   assertEq(undone(), before.undone, 'redo-stapel intact');
   assertEq(S().isDirty, false, 'niet vuil');
@@ -197,13 +204,13 @@ function enterMode(tag: string): { bId: string } {
 }
 
 const MODE_READS: Array<{ tool: string; args: (bId: string) => unknown }> = [
-  { tool: 'planner_get_project_info', args: () => ({}) },
-  { tool: 'planner_get_project_overview', args: () => ({}) },
-  { tool: 'planner_list_tasks', args: () => ({}) },
-  { tool: 'planner_get_task', args: (bId) => ({ taskId: bId }) },
-  { tool: 'planner_get_critical_path', args: () => ({}) },
-  { tool: 'planner_get_resource_histogram', args: () => ({}) },
-  { tool: 'planner_list_documents', args: () => ({}) },
+  { tool: 'project.get', args: () => ({}) },
+  { tool: 'document.inspect', args: () => ({}) },
+  { tool: 'task.list', args: () => ({}) },
+  { tool: 'task.get', args: (bId) => ({ taskId: bId }) },
+  { tool: 'schedule.criticalPath', args: () => ({}) },
+  { tool: 'resource.histogram', args: () => ({}) },
+  { tool: 'document.list', args: () => ({}) },
 ];
 
 test('datums zoals opgeslagen: leestools rekenen niet door, melden de modus, de modus blijft, geen undo-stap', async () => {
@@ -223,10 +230,10 @@ test('datums zoals opgeslagen: leestools rekenen niet door, melden de modus, de 
     assertEq(applied(), before.applied, `${read.tool}: geen undo-stap`);
     assertEq(undone(), before.undone, `${read.tool}: redo-stapel intact`);
     assertEq(S().isDirty, before.dirty, `${read.tool}: isDirty ongewijzigd`);
-    if (read.tool === 'planner_get_task') {
+    if (read.tool === 'task.get') {
       assertEq(res.data.schedule.earlyStart, '2026-03-16T07:00', 'get_task geeft de opgeslagen start terug');
     }
-    if (read.tool === 'planner_list_documents') {
+    if (read.tool === 'document.list') {
       assertEq((res.data.documents as any[]).find((r) => r.isActive).datesAsRecorded, true,
         'list_documents: de rij meldt de modus');
     }
@@ -237,7 +244,7 @@ test('datums zoals opgeslagen + (kunstmatig) verouderd: een leestool verlaat de 
   const { bId } = enterMode('fresh-broken-invariant');
   store.setState((s) => { s.scheduleStale = true; });
   const before = applied();
-  const res = ok(await rpc('planner_get_task', { taskId: bId }), 'get_task');
+  const res = ok(await rpc('task.get', { taskId: bId }), 'get_task');
   assertEq(res.data.schedule.earlyStart, '2026-03-16T07:00', 'de opgeslagen start komt terug');
   assertEq(S().datesAsRecorded, true, 'de modus blijft aan');
   assertEq(applied(), before, 'geen undo-stap (runCPM is niet aangeroepen)');
@@ -247,7 +254,7 @@ test('datums zoals opgeslagen + (kunstmatig) verouderd: een leestool verlaat de 
 test('controle: de eerste echte mutatie in de modus rekent wél door en verlaat de modus (één undo-stap)', async () => {
   const { bId } = enterMode('fresh-mutate');
   const before = applied();
-  const res = ok(await rpc('planner_update_tasks', { updates: [{ id: bId, fields: { duration: 2 } }] }), 'update_tasks');
+  const res = ok(await rpc('task.update', { updates: [{ id: bId, fields: { duration: 2 } }] }), 'update_tasks');
   assertEq(S().datesAsRecorded, false, 'de modus is verlaten');
   assertEq(res.envelope.datesAsRecorded, undefined, 'de envelop meldt de modus niet meer');
   assertEq(applied(), before + 1, 'één undo-stap');
@@ -259,7 +266,7 @@ test('lopende bewerking (holdAutoCalc): een leestool rekent niet door en meldt d
   const cpm = S().cpmResult;
   const release = holdAutoCalc();
   try {
-    const res = ok(await rpc('planner_get_task', { taskId: p.b }), 'get_task (bewerking)');
+    const res = ok(await rpc('task.get', { taskId: p.b }), 'get_task (bewerking)');
     assertEq(res.envelope.scheduleStale, true, 'de envelop meldt eerlijk een verouderde planning');
     assertEq(res.envelope.scheduleRecalculated, undefined, 'niet bijgerekend');
     assertEq(res.envelope.scheduleNote, EDIT_IN_PROGRESS_NOTE, 'met de Engelse toelichting');
@@ -268,7 +275,7 @@ test('lopende bewerking (holdAutoCalc): een leestool rekent niet door en meldt d
   } finally {
     release();
   }
-  const after = ok(await rpc('planner_get_task', { taskId: p.b }), 'get_task (na de bewerking)');
+  const after = ok(await rpc('task.get', { taskId: p.b }), 'get_task (na de bewerking)');
   assertEq(after.envelope.scheduleRecalculated, true, 'na loslaten rekent de volgende lezing wél door');
   assertEq(after.envelope.scheduleNote, undefined, 'en dan zonder toelichting');
 });
@@ -286,7 +293,7 @@ const cpmErrorCount = () => S().ui.notifications.find((n) => n.dedupeKey === 'cp
 test('kringverwijzing: de eerste lezing rekent één keer, daarna geen nieuwe solve of melding zolang de invoer gelijk blijft', async () => {
   cyclicProject();
   store.setState((s) => { s.ui.notifications = []; });
-  const first = ok(await rpc('planner_list_tasks'), 'list_tasks 1');
+  const first = ok(await rpc('task.list'), 'list_tasks 1');
   const error = S().cpmResult?.error;
   assert(typeof error === 'string' && error.length > 0, 'opzet: de berekening faalt op de kring');
   assertEq(first.envelope.scheduleError, error, 'list_tasks meldt de rekenfout in de envelop');
@@ -294,21 +301,21 @@ test('kringverwijzing: de eerste lezing rekent één keer, daarna geen nieuwe so
   assertEq(cpmErrorCount(), 1, 'één melding van de mislukte berekening');
   const failed = S().cpmResult;
 
-  for (const tool of ['planner_get_project_info', 'planner_list_tasks', 'planner_get_critical_path']) {
+  for (const tool of ['project.get', 'task.list', 'schedule.criticalPath']) {
     const res = ok(await rpc(tool), tool);
     assertEq(res.envelope.scheduleError, error, `${tool}: de fout staat in de envelop`);
   }
-  const detail = ok(await rpc('planner_get_task', { taskId: S().tasks[0].id }), 'get_task');
+  const detail = ok(await rpc('task.get', { taskId: S().tasks[0].id }), 'get_task');
   assertEq(detail.envelope.scheduleError, error, 'get_task: de fout staat in de envelop');
   assert(S().cpmResult === failed, 'geen nieuwe solve: cpmResult is hetzelfde object');
   assertEq(cpmErrorCount(), 1, 'de melding telt niet op');
 
   store.setState((s) => { s.ui.notifications = []; });
-  ok(await rpc('planner_get_project_info'), 'get_project_info na wegklikken');
+  ok(await rpc('project.get'), 'get_project_info na wegklikken');
   assertEq(cpmErrorCount(), 0, 'een weggeklikte melding komt niet terug door een lezing');
 
   store.setState((s) => { s.sequences = s.sequences.filter((q) => q.id !== 'seq-kring'); });
-  const fixed = ok(await rpc('planner_get_project_info'), 'get_project_info na herstel');
+  const fixed = ok(await rpc('project.get'), 'get_project_info na herstel');
   assertEq(fixed.envelope.scheduleRecalculated, true, 'na een invoerwijziging wordt er opnieuw gerekend');
   assertEq(fixed.envelope.scheduleError, undefined, 'zonder fout');
   assertEq(fixed.envelope.scheduleStale, false, 'en vers');
@@ -322,21 +329,21 @@ test('ongeldige startdatum: alle leestools melden de Engelse solverfout met onge
     t.time.scheduleStart = '';
   });
   const expected = 'Invalid start date for task "Grondwerk – 南"';
-  for (const tool of ['planner_list_tasks', 'planner_get_project_info', 'planner_get_critical_path']) {
+  for (const tool of ['task.list', 'project.get', 'schedule.criticalPath']) {
     const res = ok(await rpc(tool), tool);
     assertEq(res.envelope.scheduleError, expected, `${tool}: Engelse fout met letterlijke taaknaam`);
   }
-  const detail = ok(await rpc('planner_get_task', { taskId: p.a }), 'get_task');
+  const detail = ok(await rpc('task.get', { taskId: p.a }), 'get_task');
   assertEq(detail.envelope.scheduleError, expected, 'get_task: dezelfde Engelse fout');
   assertEq(S().cpmResult?.errorInfo, { code: 'invalidStartDate', taskName: 'Grondwerk – 南' }, 'UI-code en parameters blijven behouden');
 });
 
-test('planner_batch met een leesstap op een verouderde planning meldt scheduleRecalculated in de envelop', async () => {
+test('planner_command_run met een lezing op een verouderde planning meldt scheduleRecalculated in de envelop', async () => {
   staleProject();
-  const res = ok(await rpc('planner_batch', { steps: [{ tool: 'planner_get_project_info' }] }), 'batch');
-  assertEq(res.envelope.scheduleRecalculated, true, 'de batch rekende vooraf door en zegt dat');
-  const fresh = ok(await rpc('planner_batch', { steps: [{ tool: 'planner_get_project_info' }] }), 'batch 2');
-  assertEq(fresh.envelope.scheduleRecalculated, undefined, 'op een verse planning niet');
+  const res = ok(await rpcRun([{ command: 'project.get' }]), 'run');
+  assertEq(res.results[0].envelope.scheduleRecalculated, true, 'de run rekende vooraf door en zegt dat');
+  const fresh = ok(await rpcRun([{ command: 'project.get' }]), 'run 2');
+  assertEq(fresh.results[0].envelope.scheduleRecalculated, undefined, 'op een verse planning niet');
 });
 
 await run();

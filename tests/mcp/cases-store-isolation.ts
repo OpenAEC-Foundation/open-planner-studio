@@ -18,12 +18,12 @@ import {
 } from '@/state/runtime/createMcpTransactions';
 import { draft, runInMcpTransaction } from '@/state/mcpTransaction';
 import {
-  McpStepError,
-  runMutateTool,
-} from '@/services/mcp/tools/runtime';
+  CommandError,
+  runEdit,
+} from '@/commands/runtime';
 import { buildMcpContext } from '@/services/mcp/server';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
-import type { McpContext, McpErrorCode, McpToolResult } from '@/services/mcp/contracts';
+import type { CommandContext, CommandErrorCode, CommandResult } from '@/commands/command';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 
 type Stable = null | boolean | number | string | Stable[] | { [key: string]: Stable };
@@ -154,7 +154,7 @@ function seedContext(label: string): SeededContext {
 interface PairFixture {
   A: SeededContext;
   B: SeededContext;
-  ctxB: McpContext;
+  ctxB: CommandContext;
 }
 
 function pair(label: string): PairFixture {
@@ -175,7 +175,7 @@ const stackDepths = (app: AppStoreContext) => ({
   redo: historyDepthsForActiveScope(app.store.getState()).redoDepth,
 });
 
-function expectError(result: McpToolResult, code: McpErrorCode, label: string): void {
+function expectError(result: CommandResult, code: CommandErrorCode, label: string): void {
   assert(!result.ok, `${label}: mutatie hoort te falen`);
   if (!result.ok) assertEq(result.code, code, `${label}: foutcode`);
 }
@@ -193,7 +193,7 @@ test('succes op B: taak, relatie, resource, toewijzing en kalender committen Ã©Ã
     },
   });
 
-  const result = await runMutateTool(f.ctxB, 'mutate', () => {
+  const result = await runEdit(f.ctxB, () => {
     const secondTaskId = f.ctxB.transactions.draft.addTask({ name: 'Nieuwe B-taak' });
     const sequenceId = f.ctxB.transactions.draft.addSequence({
       predecessorId: f.B.taskId,
@@ -246,7 +246,7 @@ test('succes op B: taak, relatie, resource, toewijzing en kalender committen Ã©Ã
 
 const rollbackCases: {
   label: string;
-  code: McpErrorCode;
+  code: CommandErrorCode;
   mutate: (f: PairFixture) => void;
 }[] = [
   {
@@ -258,11 +258,11 @@ const rollbackCases: {
     },
   },
   {
-    label: 'expliciete McpStepError',
+    label: 'expliciete CommandError',
     code: 'NOT_FOUND',
     mutate: (f) => {
       f.ctxB.transactions.draft.addTask({ name: 'Verdwijnt na step error' });
-      throw new McpStepError('NOT_FOUND', 'expliciete stapfout met opzet');
+      throw new CommandError('NOT_FOUND', 'expliciete stapfout met opzet');
     },
   },
   {
@@ -301,7 +301,7 @@ for (const rollbackCase of rollbackCases) {
     const f = pair(`rollback-${rollbackCase.label.replace(/ /g, '-')}`);
     const aBefore = plainState(f.A.app);
     const bBefore = plainState(f.B.app);
-    const result = await runMutateTool(f.ctxB, 'mutate', () => {
+    const result = await runEdit(f.ctxB, () => {
       rollbackCase.mutate(f);
       return { data: null };
     });
@@ -476,12 +476,12 @@ function seedTimephasedWindow(context: SeededContext): void {
   });
 }
 
-async function loseTimephasedWindow(context: SeededContext): Promise<McpToolResult> {
+async function loseTimephasedWindow(context: SeededContext): Promise<CommandResult> {
   const ctx = makeMcpContext(context.app, {
     expectedDocId: context.docId,
     ensureBackup: async () => null,
   });
-  return runMutateTool(ctx, 'mutate', () => {
+  return runEdit(ctx, () => {
     const task = context.app.store.getState().tasks.find((candidate) => candidate.id === context.taskId)!;
     ctx.transactions.draft.updateTaskFields(context.taskId, {
       time: { ...task.time, scheduleDuration: task.time.scheduleDuration + 1 },

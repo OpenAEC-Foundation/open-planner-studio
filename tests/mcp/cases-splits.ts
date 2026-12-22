@@ -1,7 +1,8 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
+import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext } from '@/services/mcp/contracts';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
+import type { CommandCall } from '@/commands/runCommands';
+import type { CommandContext } from '@/commands/command';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { TaskTimephasedContour } from '@/types/task';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
@@ -11,16 +12,19 @@ const S = () => store.getState();
 
 S().addTask({ name: 'warmup' });
 S().undo();
-registerAllTools();
 
-function makeCtx(overrides: McpContextOverrides = {}): McpContext {
+function makeCtx(overrides: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId, ...overrides });
 }
 
-async function rpc(name: string, args: unknown, overrides: McpContextOverrides = {}): Promise<any> {
+async function rpc(id: string, params: unknown, overrides: CommandContextOverrides = {}): Promise<any> {
+  return rpcCommand(id, params, makeCtx(overrides));
+}
+
+async function rpcRun(commands: CommandCall[]): Promise<any> {
   const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    makeCtx(overrides),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands } } }),
+    makeCtx(),
   );
   const msg = JSON.parse(raw);
   assert(msg.result, `verwachtte een JSON-RPC-result, kreeg: ${raw.slice(0, 200)}`);
@@ -45,7 +49,7 @@ async function freshTask(item: Record<string, unknown>, calendar?: WorkCalendar)
   S().newProject();
   S().setProject({ startDate: '2026-06-01' });
   if (calendar) S().setCalendar(calendar);
-  const data = okData(await rpc('planner_add_tasks', { tasks: [{ tempId: 'tmp-t', name: 'Metselwerk', ...item }] }));
+  const data = okData(await rpc('task.add', { tasks: [{ tempId: 'tmp-t', name: 'Metselwerk', ...item }] }));
   return data.created['tmp-t'];
 }
 
@@ -58,7 +62,7 @@ const HOUR_CAL: WorkCalendar = {
 
 test('dag-taak 10d: na 5 werkdagen 3 dagen pauze ⇒ één gebruikersgat op de H1-as', async () => {
   const id = await freshTask({ duration: 10 });
-  const data = okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 3 }] }));
+  const data = okData(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 3 }] }));
   assertEq(gapsOf(id), [{ afterMinutes: 2400, gapMinutes: 1440, source: 'user' }], 'splitGaps');
   assertEq(data.interruptions, [{ afterWorkDays: 5, pauseDays: 3 }], 'antwoord spreekt de invoervorm');
   assertEq(data.scheduleDuration, 10, 'de werkduur blijft gelijk');
@@ -69,7 +73,7 @@ test('dag-taak 10d: na 5 werkdagen 3 dagen pauze ⇒ één gebruikersgat op de H
 
 test('twee onderbrekingen, ongesorteerd opgegeven ⇒ gesorteerd op de werk-as', async () => {
   const id = await freshTask({ duration: 10 });
-  const data = okData(await rpc('planner_set_task_splits', {
+  const data = okData(await rpc('task.setInterruptions', {
     taskId: id,
     interruptions: [{ afterWorkDays: 7, pauseDays: 1 }, { afterWorkDays: 3, pauseDays: 2 }],
   }));
@@ -82,10 +86,10 @@ test('twee onderbrekingen, ongesorteerd opgegeven ⇒ gesorteerd op de werk-as',
 
 test('de lijst VERVANGT: een tweede call zet een nieuwe lijst, een lege lijst heft op', async () => {
   const id = await freshTask({ duration: 10 });
-  okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1 }, { afterWorkDays: 6, pauseDays: 1 }] }));
-  okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 4, pauseDays: 2 }] }));
+  okData(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1 }, { afterWorkDays: 6, pauseDays: 1 }] }));
+  okData(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 4, pauseDays: 2 }] }));
   assertEq(gapsOf(id), [{ afterMinutes: 1920, gapMinutes: 960, source: 'user' }], 'vervangen, niet toegevoegd');
-  const data = okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: [] }));
+  const data = okData(await rpc('task.setInterruptions', { taskId: id, interruptions: [] }));
   assertEq(gapsOf(id), undefined, 'lege lijst ⇒ geen splitGaps meer');
   assertEq(data.interruptions, [], 'antwoord: geen onderbrekingen');
   assertEq(S().tasks.find(t => t.id === id)?.time.earlyFinish, '2026-06-12T16:00', 'EF terug op 10 werkdagen');
@@ -93,26 +97,26 @@ test('de lijst VERVANGT: een tweede call zet een nieuwe lijst, een lege lijst he
 
 test('één undo-stap per call', async () => {
   const id = await freshTask({ duration: 10 });
-  okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 3 }] }));
-  okData(await rpc('planner_undo', {}));
+  okData(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 3 }] }));
+  okData(await rpc('edit.undo', {}));
   assertEq(gapsOf(id), undefined, 'undo haalt de hele toolcall in één stap weg');
 });
 
 test('mijlpaal ⇒ VALIDATION met reden, niets geschreven', async () => {
   const id = await freshTask({ isMilestone: true });
   const before = JSON.stringify(S().tasks);
-  expectErr(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 1, pauseDays: 1 }] }), 'VALIDATION', 'milestone');
+  expectErr(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 1, pauseDays: 1 }] }), 'VALIDATION', 'milestone');
   assertEq(JSON.stringify(S().tasks), before, 'taken ongewijzigd');
 });
 
 test('onbekende taak ⇒ NOT_FOUND', async () => {
   await freshTask({ duration: 10 });
-  expectErr(await rpc('planner_set_task_splits', { taskId: 'bestaat-niet', interruptions: [] }), 'NOT_FOUND');
+  expectErr(await rpc('task.setInterruptions', { taskId: 'bestaat-niet', interruptions: [] }), 'NOT_FOUND');
 });
 
 test('gemengde eenheden, niet-hele eenheid, pauze 0 en dubbele positie ⇒ fout met item-index, niets geschreven', async () => {
   const id = await freshTask({ duration: 10 });
-  const call = (interruptions: unknown[]) => rpc('planner_set_task_splits', { taskId: id, interruptions });
+  const call = (interruptions: unknown[]) => rpc('task.setInterruptions', { taskId: id, interruptions });
   expectErr(await call([{ afterWorkDays: 2, pauseDays: 1 }, { afterWorkHours: 40, pauseDays: 1 }]), 'VALIDATION', 'interruptions[1]');
   expectErr(await call([{ afterWorkDays: 2.5, pauseDays: 1 }]), 'VALIDATION', 'interruptions[0]');
   expectErr(await call([{ afterWorkDays: 2, pauseDays: 0 }]), 'VALIDATION', 'interruptions[0]');
@@ -124,16 +128,16 @@ test('gemengde eenheden, niet-hele eenheid, pauze 0 en dubbele positie ⇒ fout 
 
 test('schemapoort: onbekende sleutel in een item en een negatieve pauze ⇒ VALIDATION vóór de handler', async () => {
   const id = await freshTask({ duration: 10 });
-  expectErr(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1, na: 3 }] }), 'VALIDATION', 'planner_set_task_splits');
-  expectErr(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: -1 }] }), 'VALIDATION', 'planner_set_task_splits');
-  expectErr(await rpc('planner_set_task_splits', { taskId: id }), 'VALIDATION', 'interruptions');
+  expectErr(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1, na: 3 }] }), 'VALIDATION', 'task.setInterruptions');
+  expectErr(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: -1 }] }), 'VALIDATION', 'task.setInterruptions');
+  expectErr(await rpc('task.setInterruptions', { taskId: id }), 'VALIDATION', 'interruptions');
   assertEq(gapsOf(id), undefined, 'niets geschreven');
 });
 
 test('uur-taak: afterWorkHours/pauseHours; dagsleutels worden geweigerd', async () => {
   const id = await freshTask({ duration: 16, durationUnit: 'hours' }, HOUR_CAL);
-  expectErr(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 1, pauseDays: 1 }] }), 'VALIDATION', 'afterWorkHours');
-  const data = okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkHours: 6, pauseHours: 3 }] }));
+  expectErr(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 1, pauseDays: 1 }] }), 'VALIDATION', 'afterWorkHours');
+  const data = okData(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkHours: 6, pauseHours: 3 }] }));
   assertEq(gapsOf(id), [{ afterMinutes: 360, gapMinutes: 180, source: 'user' }], 'splitGaps in minuten');
   assertEq(data.interruptions, [{ afterWorkHours: 6, pauseHours: 3 }], 'leesvorm in uren');
   assertEq(data.durationUnit, 'hours', 'eenheid');
@@ -141,52 +145,51 @@ test('uur-taak: afterWorkHours/pauseHours; dagsleutels worden geweigerd', async 
 
 test('aiReadOnly ⇒ READ_ONLY, niets geschreven', async () => {
   const id = await freshTask({ duration: 10 });
-  expectErr(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 3 }] }, { readOnly: true }), 'READ_ONLY');
+  expectErr(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 3 }] }, { readOnly: true }), 'READ_ONLY');
   assertEq(gapsOf(id), undefined, 'niets geschreven');
 });
 
-test('planner_batch: taak aanmaken en onderbreken in één draaiboek (temp-id)', async () => {
+test('planner_command_run: taak aanmaken en onderbreken in één run (temp-id)', async () => {
   await freshTask({ duration: 10 });
-  const res = await rpc('planner_batch', {
-    steps: [
-      { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-b', name: 'Tegelwerk', duration: 6 }] } },
-      { tool: 'planner_set_task_splits', args: { taskId: 'tmp-b', interruptions: [{ afterWorkDays: 3, pauseDays: 2 }] } },
-    ],
-  });
-  assert(res.ok === true, `batch hoort te slagen: ${JSON.stringify(res).slice(0, 400)}`);
+  const res = await rpcRun([
+    { command: 'task.add', params: { tasks: [{ tempId: 'tmp-b', name: 'Tegelwerk', duration: 6 }] } },
+    { command: 'task.setInterruptions', params: { taskId: 'tmp-b', interruptions: [{ afterWorkDays: 3, pauseDays: 2 }] } },
+  ]);
+  assert(res.ok === true, `run hoort te slagen: ${JSON.stringify(res).slice(0, 400)}`);
   const task = S().tasks.find(t => t.name === 'Tegelwerk');
   assertEq(task?.splitGaps, [{ afterMinutes: 1440, gapMinutes: 960, source: 'user' }], 'splitGaps via batch');
 });
 
-test('planner_batch: de schemapoort geldt per stap (item-binnenkant) en rolt alles terug', async () => {
+test('planner_command_run: de schemapoort geldt per command (item-binnenkant) en dan draait niets', async () => {
   const id = await freshTask({ duration: 10 });
-  const res = await rpc('planner_batch', {
-    steps: [
-      { tool: 'planner_update_tasks', args: { updates: [{ id, fields: { name: 'Hernoemd' } }] } },
-      { tool: 'planner_set_task_splits', args: { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1, extra: true }] } },
-    ],
-  });
-  assert(res.ok === false, 'een schema-ongeldige stap laat de batch falen');
-  assertEq(S().tasks.find(t => t.id === id)?.name, 'Metselwerk', 'eerdere stap teruggerold');
+  const res = await rpcRun([
+    { command: 'task.update', params: { updates: [{ id, fields: { name: 'Hernoemd' } }] } },
+    { command: 'task.setInterruptions', params: { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1, extra: true }] } },
+  ]);
+  assert(res.ok === false, 'een schema-ongeldig command laat de run falen');
+  assertEq(res.code, 'VALIDATION', 'foutcode');
+  assert(String(res.error).startsWith('Nothing was run. Command 2: task.setInterruptions'), `de fout noemt het command: ${res.error}`);
+  assertEq(res.results, [], 'geen resultaten');
+  assertEq(S().tasks.find(t => t.id === id)?.name, 'Metselwerk', 'eerste command niet uitgevoerd');
   assertEq(gapsOf(id), undefined, 'niets geschreven');
 });
 
-test('leeskant: planner_get_task geeft interruptions in de schrijfvorm; set(get) is idempotent', async () => {
+test('leeskant: task.get geeft interruptions in de schrijfvorm; set(get) is idempotent', async () => {
   const id = await freshTask({ duration: 10 });
-  okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1 }, { afterWorkDays: 6, pauseDays: 2 }] }));
-  const detail = okData(await rpc('planner_get_task', { taskId: id }));
+  okData(await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 2, pauseDays: 1 }, { afterWorkDays: 6, pauseDays: 2 }] }));
+  const detail = okData(await rpc('task.get', { taskId: id }));
   assertEq(detail.interruptions, [{ afterWorkDays: 2, pauseDays: 1 }, { afterWorkDays: 6, pauseDays: 2 }], 'interruptions');
   assert(Array.isArray(detail.splitGaps) && detail.splitGaps.length === 2, 'rauwe splitGaps blijven er ook');
   const before = JSON.stringify(gapsOf(id));
-  okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: detail.interruptions }));
+  okData(await rpc('task.setInterruptions', { taskId: id, interruptions: detail.interruptions }));
   assertEq(JSON.stringify(gapsOf(id)), before, 'terugschrijven van de leesvorm verandert niets');
 });
 
 test('fields.splitGaps via update_tasks wijst de weg naar de nieuwe tool', async () => {
   const id = await freshTask({ duration: 10 });
-  const res = await rpc('planner_update_tasks', { updates: [{ id, fields: { splitGaps: [] } }] });
+  const res = await rpc('task.update', { updates: [{ id, fields: { splitGaps: [] } }] });
   const reason = JSON.stringify(res.itemRejections ?? res.error ?? '');
-  assert(reason.includes('planner_set_task_splits'), `de weigering verwijst naar de tool: ${reason}`);
+  assert(reason.includes('task.setInterruptions'), `de weigering verwijst naar de tool: ${reason}`);
 });
 
 interface DurationCase {
@@ -208,7 +211,7 @@ function contourOf(periods: { afterMinutes: number; minutes: number }[]): TaskTi
 
 async function durationFixture(c: DurationCase): Promise<string> {
   const id = await freshTask(c.hour ? { duration: c.from, durationUnit: 'hours' } : { duration: c.from }, c.hour ? HOUR_CAL : undefined);
-  okData(await rpc('planner_set_task_splits', { taskId: id, interruptions: c.interruptions }));
+  okData(await rpc('task.setInterruptions', { taskId: id, interruptions: c.interruptions }));
   if (c.contour) {
     const contour = c.contour;
     store.setState((s) => { s.tasks.find(t => t.id === id)!.timephasedContours = contour; });
@@ -240,19 +243,19 @@ async function viaStore(c: DurationCase): Promise<unknown> {
 }
 
 function durationTest(c: DurationCase): void {
-  test(`duur via planner_update_tasks = updateTask: ${c.label}`, async () => {
+  test(`duur via task.update = updateTask: ${c.label}`, async () => {
     const reference = await viaStore(c);
     const id = await durationFixture(c);
-    const data = okData(await rpc('planner_update_tasks', {
+    const data = okData(await rpc('task.update', {
       updates: [{ id, fields: c.hour ? { duration: c.to, durationUnit: 'hours' } : { duration: c.to } }],
     }));
     assertEq(data.updated, [id], 'de update is toegepast');
     const outcome = durationOutcome(id);
     assertEq((outcome as { splitGaps: unknown }).splitGaps, c.expected, 'splitGaps na de duurwijziging');
     assertEq(outcome, reference, 'zelfde uitkomst als updateTask (gaten, duur, contour)');
-    const detail = okData(await rpc('planner_get_task', { taskId: id }));
+    const detail = okData(await rpc('task.get', { taskId: id }));
     assert(detail.splitsEditable !== false, `de onderbrekingen blijven bewerkbaar: ${JSON.stringify(detail.splitsEditable)}`);
-    okData(await rpc('planner_set_task_splits', {
+    okData(await rpc('task.setInterruptions', {
       taskId: id,
       interruptions: [c.hour ? { afterWorkHours: 1, pauseHours: 1 } : { afterWorkDays: 1, pauseDays: 1 }],
     }));
@@ -304,13 +307,13 @@ durationTest({
   expected: [{ afterMinutes: 8 * HOUR_MIN, gapMinutes: HOUR_MIN, source: 'user' }],
 });
 
-test('mijlpaal aanzetten via planner_update_tasks (duur 0) laat, net als updateTask, geen gebruikersgat achter', async () => {
+test('mijlpaal aanzetten via task.update (duur 0) laat, net als updateTask, geen gebruikersgat achter', async () => {
   const c: DurationCase = { label: 'mijlpaal', hour: false, from: 10, to: 0, interruptions: [{ afterWorkDays: 7, pauseDays: 2 }], expected: null };
   const refId = await durationFixture(c);
   S().updateTask(refId, taskMilestoneTransition(S().tasks.find(t => t.id === refId)!, true));
   const reference = S().tasks.find(t => t.id === refId)!.splitGaps ?? null;
   const id = await durationFixture(c);
-  okData(await rpc('planner_update_tasks', { updates: [{ id, fields: { isMilestone: true } }] }));
+  okData(await rpc('task.update', { updates: [{ id, fields: { isMilestone: true } }] }));
   const task = S().tasks.find(t => t.id === id)!;
   assert(task.isMilestone && task.time.scheduleDuration === 0, 'de taak is een mijlpaal met duur 0');
   assertEq(task.splitGaps ?? null, null, 'geen gebruikersgat meer');
@@ -337,7 +340,7 @@ async function freshTaskWithoutNotices(item: Record<string, unknown>): Promise<s
 test('sturing: split op een taak met laag-3-sturing ⇒ envelope.timephasedGuidanceLost = 1, één melding', async () => {
   const id = await freshTaskWithoutNotices({ duration: 10 });
   seedTimephasedWindow(id);
-  const res = await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] });
+  const res = await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] });
   okData(res);
   assertEq(S().tasks.find(t => t.id === id)?.timephasedFinishFloor, undefined, 'opzet: laag 3 is écht gewist');
   assertEq(lostOf(res), 1, 'envelope.timephasedGuidanceLost');
@@ -346,49 +349,28 @@ test('sturing: split op een taak met laag-3-sturing ⇒ envelope.timephasedGuida
 
 test('sturing: split op een taak ZONDER sturing ⇒ het envelopveld is afwezig, geen melding', async () => {
   const id = await freshTaskWithoutNotices({ duration: 10 });
-  const res = await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] });
+  const res = await rpc('task.setInterruptions', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] });
   okData(res);
   assert(res.ok && !('timephasedGuidanceLost' in res.envelope), `veld afwezig (kreeg: ${JSON.stringify(res.envelope)})`);
   assertEq(noticeKeys(), [], 'geen melding zonder een écht verlies');
 });
 
-test('sturing: planner_batch met een split-stap op een taak met laag-3-sturing ⇒ timephasedGuidanceLost = 1', async () => {
+test('sturing: planner_command_run met een split-command op een taak met laag-3-sturing ⇒ timephasedGuidanceLost = 1', async () => {
   const id = await freshTaskWithoutNotices({ duration: 10 });
   seedTimephasedWindow(id);
-  const res = await rpc('planner_batch', {
-    steps: [{ tool: 'planner_set_task_splits', args: { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] } }],
-  });
-  const data = okData(res);
-  assertEq(data.steps.map((s: any) => s.status), ['uitgevoerd'], 'de stap liep');
-  assertEq(lostOf(res), 1, 'envelope.timephasedGuidanceLost via planner_batch');
+  const res = await rpcRun([{ command: 'task.setInterruptions', params: { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] } }]);
+  assert(res.ok === true, `run hoort te slagen: ${JSON.stringify(res).slice(0, 300)}`);
+  assertEq(lostOf(res.results[0]), 1, 'envelope.timephasedGuidanceLost via planner_command_run');
   assertEq(noticeKeys(), ['notifications.mppTimephasedSteeringLost'], 'precies één K8a-melding, geen dubbele');
 });
 
-test('sturing: planner_batch met een split-stap ZONDER sturing ⇒ het envelopveld is afwezig', async () => {
+test('sturing: planner_command_run met een split-command ZONDER sturing ⇒ het envelopveld is afwezig', async () => {
   const id = await freshTaskWithoutNotices({ duration: 10 });
-  const res = await rpc('planner_batch', {
-    steps: [{ tool: 'planner_set_task_splits', args: { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] } }],
-  });
-  okData(res);
-  assert(res.ok && !('timephasedGuidanceLost' in res.envelope), `veld afwezig (kreeg: ${JSON.stringify(res.envelope)})`);
+  const res = await rpcRun([{ command: 'task.setInterruptions', params: { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] } }]);
+  const result = res.results[0];
+  okData(result);
+  assert(!('timephasedGuidanceLost' in result.envelope), `veld afwezig (kreeg: ${JSON.stringify(result.envelope)})`);
   assertEq(noticeKeys(), [], 'geen melding');
-});
-
-test('sturing: een teruggerolde batch meldt niets en verbruikt de eenmalige melding niet', async () => {
-  const id = await freshTaskWithoutNotices({ duration: 10 });
-  seedTimephasedWindow(id);
-  const failed = await rpc('planner_batch', {
-    steps: [
-      { tool: 'planner_set_task_splits', args: { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] } },
-      { tool: 'planner_set_task_splits', args: { taskId: 'bestaat-niet', interruptions: [] } },
-    ],
-  });
-  assert(failed.ok === false, 'de tweede stap laat de batch falen');
-  assertEq(S().tasks.find(t => t.id === id)?.timephasedFinishFloor, '2026-06-12T17:00', 'laag 3 is teruggezet');
-  assertEq(noticeKeys(), [], 'geen melding van de teruggedraaide poging');
-  const res = await rpc('planner_set_task_splits', { taskId: id, interruptions: [{ afterWorkDays: 5, pauseDays: 1 }] });
-  assertEq(lostOf(res), 1, 'envelope.timephasedGuidanceLost bij de geslaagde poging');
-  assertEq(noticeKeys(), ['notifications.mppTimephasedSteeringLost'], 'de melding komt alsnog, precies één keer');
 });
 
 await run();

@@ -1,4 +1,5 @@
 import type { Command, CommandInfo } from './command';
+import { unsupportedKeywords } from './check';
 import { readCommands } from './reads';
 import { xerProvenanceCommands } from './xerProvenance';
 import { taskCommands } from './tasks';
@@ -26,6 +27,8 @@ function register(lists: readonly Command[][]): ReadonlyMap<string, Command> {
       if (params.type !== 'object' || params.additionalProperties !== false) {
         throw new Error(`Command '${command.id}' must list every parameter it takes (additionalProperties: false)`);
       }
+      const unchecked = unsupportedKeywords(command.params);
+      if (unchecked.length > 0) throw new Error(`Command '${command.id}' uses schema keywords checkParams does not check: ${unchecked.join(', ')}`);
       byId.set(command.id, command);
     }
   }

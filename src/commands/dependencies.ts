@@ -1,7 +1,6 @@
 import type { Command, CommandContext, CommandOk } from './command';
-import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { CommandError, runEdit, type MutationOutcome } from './runtime';
 import { enrichOk, freshDates, okDirect, projectEndInfo } from './helpers';
-import { parseIdList } from './tasks';
 import type { AppState } from '@/state/appStore';
 import { validate } from '@/state/mcpValidation';
 import { isAncestorRelation, relationKey } from '@/state/relationRules';
@@ -20,11 +19,11 @@ import {
 } from './sequenceFields';
 import type { Sequence, SequenceType } from '@/types/sequence';
 import { markDocumentEdited } from '@/state/documentEdited';
+import { hintsUnder } from './check';
 
 const ITEM_KEYS = ['seqId', 'type', 'lag', 'predecessorId', 'successorId'];
 
-const FIELD_HINTS: Record<string, string> = {
-  id: 'use `seqId` — the sequence id that get_project_overview/get_task return after the `#`',
+const LAG_HINTS = {
   lagDays: 'use `lag` (number 2/-1 or string "+2d")',
   lagPercent: 'use `lag: "+50%"` — a percentage lag goes through the same `lag` field',
   lagUnit:
@@ -34,8 +33,13 @@ const FIELD_HINTS: Record<string, string> = {
     'a minute-precise lag (from an IFC/P6 import) is deliberately not settable via the bridge: the read ' +
     'tools do not show it. Give the lag in days (day measure) via `lag` (a fraction such as 0.5 is allowed) — that ' +
     'CLEARS the minute lag, so the given value is really the effective one',
-  fields: 'the fields sit directly on the item here (no `fields` block): { seqId, type, lag, … }',
 };
+
+const UPDATE_HINTS = hintsUnder('updates', {
+  ...LAG_HINTS,
+  id: 'use `seqId`, the sequence id that document.inspect and task.get return after the `#`',
+  fields: 'the fields sit directly on the item here (no `fields` block): { seqId, type, lag, … }',
+});
 
 interface SeqFields {
   predecessorId: string;
@@ -89,21 +93,7 @@ function classifyDepUpdates(
     if (typeof seqId !== 'string' || seqId === '') {
       rejections.push({
         id: '(without seqId)',
-        reason: 'every item requires a string `seqId` (the sequence id from get_project_overview / get_task)',
-      });
-      continue;
-    }
-
-    const unknownKeys = Object.keys(it).filter((k) => !ITEM_KEYS.includes(k));
-    if (unknownKeys.length > 0) {
-      const k = unknownKeys[0];
-      const hint = FIELD_HINTS[k];
-      rejections.push({
-        id: seqId,
-        reason:
-          `unknown field \`${k}\`` +
-          `${unknownKeys.length > 1 ? ` (and ${unknownKeys.slice(1).map((x) => `\`${x}\``).join(', ')})` : ''}` +
-          `${hint ? `; ${hint}` : ''}. Allowed: ${ITEM_KEYS.join(', ')}`,
+        reason: 'every item requires a string `seqId` (the sequence id from document.inspect / task.get)',
       });
       continue;
     }
@@ -232,14 +222,6 @@ function classifyDepUpdates(
   return { candidates, rejections, projected };
 }
 
-function parseUpdateDeps(args: unknown): unknown[] | string {
-  const a = (args ?? {}) as { updates?: unknown };
-  if (!Array.isArray(a.updates) || a.updates.length === 0) {
-    return 'update_dependencies requires a non-empty `updates` array';
-  }
-  return a.updates;
-}
-
 function updateDependenciesCore(ctx: CommandContext, updates: unknown[]): MutationOutcome {
   const st = ctx.app.store.getState();
   const { candidates, rejections, projected } = classifyDepUpdates(st, updates);
@@ -292,6 +274,7 @@ const updateDependencies: Command = {
     'Change relationships by `seqId` (after `#` in the read tools); keeps the id, so use it instead of remove ' +
     '+ add. Only given fields change. A summary task as new endpoint is ALLOWED. A link to an own ancestor ' +
     'is refused; a cycle fails the whole call.',
+  hints: UPDATE_HINTS,
   policy: 'edit',
   params: {
     type: 'object',
@@ -317,8 +300,7 @@ const updateDependencies: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseUpdateDeps(args);
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    const parsed = (args as { updates: unknown[] }).updates;
     const before = new Map(ctx.app.store.getState().sequences.map((s) => [s.id, fieldsOf(s)]));
     {
       const state = ctx.app.store.getState();
@@ -379,14 +361,6 @@ function classifyDeps(
   return { candidates, rejections };
 }
 
-function parseAddDeps(args: unknown): { predecessorId: string; successorId: string; type: string; lag?: unknown }[] | string {
-  const a = (args ?? {}) as { dependencies?: unknown };
-  if (!Array.isArray(a.dependencies) || a.dependencies.length === 0) {
-    return 'add_dependencies requires a non-empty `dependencies` array';
-  }
-  return a.dependencies as { predecessorId: string; successorId: string; type: string; lag?: unknown }[];
-}
-
 function addDependenciesCore(
   ctx: CommandContext,
   deps: { predecessorId: string; successorId: string; type: string; lag?: unknown }[],
@@ -421,6 +395,7 @@ const addDependencies: Command = {
   description:
     'Add relationships. A summary task as endpoint is ALLOWED (it applies to its leaf tasks). A link to an ' +
     'own ancestor is refused; a cycle fails the whole call.',
+  hints: hintsUnder('dependencies', LAG_HINTS),
   policy: 'edit',
   params: {
     type: 'object',
@@ -445,9 +420,7 @@ const addDependencies: Command = {
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseAddDeps(args);
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
-    const deps = parsed;
+    const deps = (args as { dependencies: { predecessorId: string; successorId: string; type: string; lag?: unknown }[] }).dependencies;
     {
       const state = ctx.app.store.getState();
       const pre = classifyDeps(state, deps);
@@ -488,14 +461,12 @@ const removeDependencies: Command = {
   policy: 'edit',
   params: {
     type: 'object',
-    properties: { ids: { type: 'array', minItems: 1, items: { type: 'string' } } },
+    properties: { ids: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } } },
     required: ['ids'],
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = parseIdList(args, 'remove_dependencies');
-    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
-    const ids = parsed;
+    const { ids } = args as { ids: string[] };
     {
       const st = ctx.app.store.getState();
       const existing = new Set(st.sequences.map((s) => s.id));

@@ -1,6 +1,6 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { getTool } from '@/services/mcp/toolRegistry';
-import type { McpToolOk, McpToolResult } from '@/services/mcp/contracts';
+import { appStoreContext, command, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
+import { runCommands, type CommandCall } from '@/commands/runCommands';
+import type { CommandOk } from '@/commands/command';
 import { runInMcpTransaction, draft } from '@/state/mcpTransaction';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { externIfc } from '../fixtures/recordedDatesIfc';
@@ -11,12 +11,10 @@ import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 const store = useAppStore;
 const S = () => store.getState();
 
-function callOk(name: string, args: unknown = {}): any {
-  const tool = getTool(name);
-  assert(!!tool, `tool ${name} niet geregistreerd`);
-  const res = tool!.handler(args, makeMcpContext(appStoreContext)) as McpToolResult;
+async function callOk(name: string, args: unknown = {}): Promise<any> {
+  const res = await command(name, args);
   assert(res.ok, `tool ${name} gaf een fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data;
+  return (res as CommandOk).data;
 }
 
 S().addTask({ name: 'warmup' });
@@ -31,7 +29,7 @@ function enterMode(tag: string): { aId: string; bId: string } {
   };
 }
 
-test('get_critical_path: opgeslagen datums geven onbekende driving, F5 herstelt de berekende keten', () => {
+test('get_critical_path: opgeslagen datums geven onbekende driving, F5 herstelt de berekende keten', async () => {
   S().newProject();
   const source = readIFC(externIfc('mcp-driving-unknown'));
   source.recordedFields ??= {};
@@ -46,9 +44,9 @@ test('get_critical_path: opgeslagen datums geven onbekende driving, F5 herstelt 
   const bId = before.tasks.find(t => t.wbsCode === '1.2')!.id;
   assertEq(before.datesAsRecorded, true, 'opzet: opgeslagen datums actief');
   assertEq(before.cpmResult?.drivingUnknown, true, 'opzet: reconstructie kent driving niet');
-  const result = getTool('planner_get_critical_path')!.handler({}, makeMcpContext(appStoreContext)) as McpToolResult;
+  const result = await command('schedule.criticalPath', {}, makeMcpContext(appStoreContext));
   assert(result.ok, 'lezen hoort te slagen');
-  const okResult = result as McpToolOk;
+  const okResult = result as CommandOk;
   const data = okResult.data as Record<string, unknown>;
   assertEq(before.cpmResult!.criticalPath.length, 2, 'opzet: beide taken zijn vastgelegd als kritiek');
   assertEq(data.hasResult, true, 'de opgeslagen planningsuitkomst blijft beschikbaar');
@@ -67,7 +65,7 @@ test('get_critical_path: opgeslagen datums geven onbekende driving, F5 herstelt 
     'modus, versheid en dirty blijven gelijk');
 
   S().runCPM();
-  const calculated = callOk('planner_get_critical_path');
+  const calculated = await callOk('schedule.criticalPath');
   assertEq(S().datesAsRecorded, false, 'F5 verlaat de modus');
   assertEq(calculated.drivingRelations.map((rel: { predId: string; succId: string }) => [rel.predId, rel.succId]),
     [[aId, bId]], 'bestaande berekende driving-keten blijft intact');
@@ -162,10 +160,10 @@ test('contextfactory B verlaat recorded-dates met √©√©n B-undo en laat A buiten 
     'A-undo hoort onaangeroerd te blijven');
 });
 
-test('leestools in de modus: niet-vastgelegde assen komen als null naar buiten (bevinding 6)', () => {
+test('leestools in de modus: niet-vastgelegde assen komen als null naar buiten (bevinding 6)', async () => {
   const { bId } = enterMode('mcp-unrecorded');
   assertEq(S().datesAsRecorded, true, 'voorwaarde: de modus hoort aan te staan');
-  const detail = callOk('planner_get_task', { taskId: bId });
+  const detail = await callOk('task.get', { taskId: bId });
   const schedule = detail.schedule as Record<string, unknown>;
   assertEq(schedule.earlyStart, '2026-03-16T07:00', 'de VASTGELEGDE vroege start hoort er gewoon te staan');
   assertEq(schedule.lateStart, null, 'niet-vastgelegde late start hoort null te zijn, geen rec.start-terugval');
@@ -178,43 +176,43 @@ test('leestools in de modus: niet-vastgelegde assen komen als null naar buiten (
     'de respons benoemt expliciet WELKE assen het bestand niet vastlegde');
 });
 
-test('leestools buiten de modus: byte-identiek aan voorheen (geen null, geen extra veld)', () => {
+test('leestools buiten de modus: byte-identiek aan voorheen (geen null, geen extra veld)', async () => {
   const { bId } = enterMode('mcp-unrecorded-off');
   S().runCPM();
   assertEq(S().datesAsRecorded, false, 'voorwaarde: de modus hoort uit te staan');
-  const schedule = callOk('planner_get_task', { taskId: bId }).schedule as Record<string, unknown>;
+  const schedule = (await callOk('task.get', { taskId: bId })).schedule as Record<string, unknown>;
   assert(typeof schedule.totalFloat === 'number', 'buiten de modus hoort de BEREKENDE speling er te staan');
   assert(typeof schedule.lateStart === 'string', 'buiten de modus hoort de BEREKENDE late start er te staan');
   assertEq(schedule.datesAsRecordedUnrecordedFields, undefined,
     'buiten de modus hoort de respons geen extra veld te dragen');
 });
 
-test('leestools in de modus: kritiek is onbekend, geen verzonnen false (bevinding 10)', () => {
+test('leestools in de modus: kritiek is onbekend, geen verzonnen false (bevinding 10)', async () => {
   const { aId, bId } = enterMode('mcp-crit-unknown');
   assertEq(S().datesAsRecorded, true, 'voorwaarde: de modus hoort aan te staan');
-  const info = callOk('planner_get_project_info');
+  const info = await callOk('project.get');
   assertEq(info.statistics.criticalTasks, 0, 'geen enkele taak mag als kritiek geteld worden op een `?? false`');
   assertEq(info.statistics.criticalUnrecordedTasks, 2, 'beide taken hebben een onbekende kritiekas, apart geteld');
-  const overview = callOk('planner_get_project_overview');
+  const overview = await callOk('document.inspect');
   const rows = (overview.tasks ?? overview.rows ?? []) as Array<Record<string, unknown>>;
   const byId = new Map(rows.map((row) => [row.id, row]));
   assertEq(byId.get(aId)?.crit, null, 'overzicht: onbekende kritiekas is null, niet weggelaten');
   assertEq(byId.get(bId)?.crit, null, 'overzicht: idem voor de tweede taak');
-  const all = callOk('planner_list_tasks', {});
+  const all = await callOk('task.list', {});
   const listed = (all.tasks ?? all.items ?? []) as Array<Record<string, unknown>>;
   assertEq(listed.length, 2, 'zonder filter: beide taken');
   assertEq(listed.every((row) => row.crit === null), true, 'lijst: onbekende kritiekas is null');
-  const crit = callOk('planner_list_tasks', { kritiek: true });
-  const notCrit = callOk('planner_list_tasks', { kritiek: false });
+  const crit = await callOk('task.list', { kritiek: true });
+  const notCrit = await callOk('task.list', { kritiek: false });
   assertEq(((crit.tasks ?? crit.items ?? []) as unknown[]).length, 0, 'filter kritiek=true: onbekend hoort bij geen van beide');
   assertEq(((notCrit.tasks ?? notCrit.items ?? []) as unknown[]).length, 0, 'filter kritiek=false: onbekend hoort bij geen van beide');
 
   S().runCPM();
-  const infoOff = callOk('planner_get_project_info');
+  const infoOff = await callOk('project.get');
   assertEq(infoOff.statistics.criticalUnrecordedTasks, undefined, 'buiten de modus: geen extra veld');
   assert(typeof infoOff.statistics.criticalTasks === 'number' && infoOff.statistics.criticalTasks >= 1,
     'buiten de modus: de BEREKENDE kritieke taken tellen gewoon mee');
-  const rowsOff = ((callOk('planner_get_project_overview').tasks ?? []) as Array<Record<string, unknown>>);
+  const rowsOff = (((await callOk('document.inspect')).tasks ?? []) as Array<Record<string, unknown>>);
   assertEq(rowsOff.every((row) => row.crit === true || row.crit === undefined), true, 'buiten de modus: crit is true of afwezig, nooit null');
 });
 
@@ -255,8 +253,8 @@ test('mislukte MCP-transactie herstelt "ongewijzigd sinds import" zoals het v√≥√
     end: S().cpmResult?.projectEnd ?? null,
   });
   async function manage(actions: unknown[]) {
-    const res = await getTool('planner_manage_assignments')!.handler({ actions }, makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId })) as McpToolResult;
-    assert(res.ok && ((res as McpToolOk).itemRejections ?? []).length === 0, `manage_assignments: ${JSON.stringify(res)}`);
+    const res = await command('assignment.edit', { actions }, makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }));
+    assert(res.ok && ((res as CommandOk).itemRejections ?? []).length === 0, `manage_assignments: ${JSON.stringify(res)}`);
   }
   const costOn = (taskId: string) => S().assignments.find((a) => a.taskId === taskId && a.resourceId === COST);
 
@@ -272,10 +270,10 @@ test('mislukte MCP-transactie herstelt "ongewijzigd sinds import" zoals het v√≥√
     await manage([{ action: 'remove', assignmentId: costOn(aId)!.id }]);
     assertEq(stand(), before, 'remove');
     await manage([{ action: 'add', taskId: bId, resourceId: COST, costAmount: 5 }]);
-    const del = await getTool('planner_manage_resources')!.handler(
+    const del = await command('resource.edit',
       { actions: [{ action: 'delete', id: COST, cascade: true }] },
       makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
-    ) as McpToolResult;
+    );
     assert(del.ok, `delete cascade: ${JSON.stringify(del)}`);
     assertEq(stand(), before, 'delete cascade');
   });
@@ -302,15 +300,15 @@ test('mislukte MCP-transactie herstelt "ongewijzigd sinds import" zoals het v√≥√
     assertEq(S().datesAsRecorded, false, 'een werktoewijzing verlaat de modus (ongewijzigd gedrag)');
   });
 
-  test('planner_batch: COST naar werk en toewijzen verlaat de modus, kosten wissen met cascade niet', async () => {
-    const batch = async (steps: unknown[]) => {
-      const res = await getTool('planner_batch')!.handler({ steps }, makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId })) as McpToolResult;
-      assert(res.ok, `planner_batch: ${JSON.stringify(res)}`);
+  test('runCommands: COST naar werk en toewijzen verlaat de modus, kosten wissen met cascade niet', async () => {
+    const batch = async (calls: CommandCall[]) => {
+      const res = await runCommands(calls, makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }));
+      assert(res.ok, `runCommands: ${JSON.stringify(res)}`);
     };
     const { bId } = costMode('batch-cost-to-work');
     await batch([
-      { tool: 'planner_manage_resources', args: { actions: [{ action: 'update', id: COST, type: 'LABOR' }] } },
-      { tool: 'planner_manage_assignments', args: { actions: [{ action: 'add', taskId: bId, resourceId: COST, unitsPerDay: 1 }] } },
+      { command: 'resource.edit', params: { actions: [{ action: 'update', id: COST, type: 'LABOR' }] } },
+      { command: 'assignment.edit', params: { actions: [{ action: 'add', taskId: bId, resourceId: COST, unitsPerDay: 1 }] } },
     ]);
     assertEq(S().resources.find((r) => r.id === COST)?.type, 'LABOR', 'voorwaarde: de typewissel lukte');
     assertEq(S().datesAsRecorded, false, 'een werktoewijzing na de typewissel verlaat de modus');
@@ -319,9 +317,9 @@ test('mislukte MCP-transactie herstelt "ongewijzigd sinds import" zoals het v√≥√
     await manage([{ action: 'add', taskId: b2, resourceId: COST, costAmount: 5 }]);
     const before = stand();
     await batch([
-      { tool: 'planner_manage_resources', args: { actions: [{ action: 'delete', id: COST, cascade: true }] } },
+      { command: 'resource.edit', params: { actions: [{ action: 'delete', id: COST, cascade: true }] } },
     ]);
-    assertEq(stand(), before, 'kosten wissen met cascade in een batch houdt de datums');
+    assertEq(stand(), before, 'kosten wissen met cascade in een run houdt de datums');
   });
 }
 

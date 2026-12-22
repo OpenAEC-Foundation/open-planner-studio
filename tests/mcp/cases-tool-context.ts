@@ -9,22 +9,15 @@ import {
 } from './harness';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStore';
 import { capturePayload } from '@/state/documentContract';
-import type { McpContext, McpToolDef, McpToolResult } from '@/services/mcp/contracts';
-import { baselineTools } from '@/services/mcp/tools/baselineTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import { dependencyTools } from '@/services/mcp/tools/dependencyTools';
-import { documentTools } from '@/services/mcp/tools/documentTools';
-import { fileToolDeps, fileTools, type McpFileFs } from '@/services/mcp/tools/fileTools';
-import { readTools } from '@/services/mcp/tools/readTools';
-import { resourceTools } from '@/services/mcp/tools/resourceTools';
-import { taskTools } from '@/services/mcp/tools/taskTools';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
+import type { CommandContext, CommandResult } from '@/commands/command';
+import { execute } from '@/commands/execute';
+import { runCommands } from '@/commands/runCommands';
+import { fileToolDeps, type McpFileFs } from '@/commands/files';
 
 interface Fixture {
   A: AppStoreContext;
   B: AppStoreContext;
-  ctxB: McpContext;
+  ctxB: CommandContext;
   aBefore: string;
 }
 
@@ -55,27 +48,21 @@ function fixture(label: string): Fixture {
   return { A, B, ctxB, aBefore: plainState(A) };
 }
 
-function tool(defs: McpToolDef[], name: string): McpToolDef {
-  const found = defs.find((def) => def.name === name);
-  if (!found) throw new Error(`testvoorwaarde: tool '${name}' ontbreekt`);
-  return found;
-}
-
-async function call(defs: McpToolDef[], name: string, args: unknown, ctx: McpContext): Promise<McpToolResult> {
-  return await tool(defs, name).handler(args, ctx);
+function call(id: string, params: unknown, ctx: CommandContext): Promise<CommandResult> {
+  return execute(id, params, ctx);
 }
 
 function assertAUnchanged(f: Fixture, message: string): void {
   assertEq(plainState(f.A), f.aBefore, message);
 }
 
-test('readTools en baselineTools lezen response en envelop uit B; A blijft exact gelijk', async () => {
+test('readCommands en baselineCommands lezen response en envelop uit B; A blijft exact gelijk', async () => {
   const f = fixture('read');
   f.B.store.getState().runCPM();
   f.B.store.getState().saveBaseline('Baseline B');
 
-  const info = await call(readTools, 'planner_get_project_info', {}, f.ctxB);
-  const baselines = await call(baselineTools, 'planner_list_baselines', {}, f.ctxB);
+  const info = await call('project.get', {}, f.ctxB);
+  const baselines = await call('baseline.list', {}, f.ctxB);
 
   assert(info.ok && (info.data as { project: { name: string } }).project.name === 'Context B read',
     'project-info hoort de projectnaam uit B te lezen');
@@ -86,18 +73,18 @@ test('readTools en baselineTools lezen response en envelop uit B; A blijft exact
   assertAUnchanged(f, 'readclusters mogen A niet wijzigen');
 });
 
-test('taskTools muteert uitsluitend B', async () => {
+test('taskCommands muteert uitsluitend B', async () => {
   const f = fixture('tasks');
-  const result = await call(taskTools, 'planner_add_tasks', {
+  const result = await call('task.add', {
     tasks: [{ tempId: 'tmp-context-b', name: 'Taak in B', duration: 2 }],
   }, f.ctxB);
 
   assert(result.ok && f.B.store.getState().tasks.some((task) => task.name === 'Taak in B'),
-    'planner_add_tasks hoort de taak in B te maken');
-  assertAUnchanged(f, 'taskTools mag A niet wijzigen');
+    'task.add hoort de taak in B te maken');
+  assertAUnchanged(f, 'taskCommands mag A niet wijzigen');
 });
 
-test('dependencyTools leest en muteert uitsluitend B', async () => {
+test('dependencyCommands leest en muteert uitsluitend B', async () => {
   const f = fixture('dependencies');
   const pred = f.B.store.getState().addTask({ name: 'B voorganger' });
   const succ = f.B.store.getState().addTask({ name: 'B opvolger' });
@@ -109,84 +96,81 @@ test('dependencyTools leest en muteert uitsluitend B', async () => {
   });
   f.aBefore = plainState(f.A);
 
-  const result = await call(dependencyTools, 'planner_update_dependencies', {
+  const result = await call('dependency.update', {
     updates: [{ seqId, lag: 2 }],
   }, f.ctxB);
 
   assert(result.ok && f.B.store.getState().sequences.find((seq) => seq.id === seqId)?.lagDays === 2,
-    'planner_update_dependencies hoort alleen B\'s relatie te wijzigen');
-  assertAUnchanged(f, 'dependencyTools mag A niet wijzigen');
+    'dependency.update hoort alleen B\'s relatie te wijzigen');
+  assertAUnchanged(f, 'dependencyCommands mag A niet wijzigen');
 });
 
-test('resourceTools muteert uitsluitend B', async () => {
+test('resourceCommands muteert uitsluitend B', async () => {
   const f = fixture('resources');
-  const result = await call(resourceTools, 'planner_manage_resources', {
+  const result = await call('resource.edit', {
     actions: [{ action: 'create', tempId: 'tmp-resource-b', name: 'Resource B', type: 'LABOR', maxUnits: 1 }],
   }, f.ctxB);
 
   assert(result.ok && f.B.store.getState().resources.some((resource) => resource.name === 'Resource B'),
-    'planner_manage_resources hoort de resource in B te maken');
-  assertAUnchanged(f, 'resourceTools mag A niet wijzigen');
+    'resource.edit hoort de resource in B te maken');
+  assertAUnchanged(f, 'resourceCommands mag A niet wijzigen');
 });
 
-test('calendarResourceTools muteert uitsluitend B', async () => {
+test('calendarAndProjectCommands muteert uitsluitend B', async () => {
   const f = fixture('project');
-  const result = await call(calendarResourceTools, 'planner_update_project', {
+  const result = await call('project.update', {
     description: 'Beschrijving alleen in B',
   }, f.ctxB);
 
   assert(result.ok && f.B.store.getState().project.description === 'Beschrijving alleen in B',
-    'planner_update_project hoort B te wijzigen');
-  assertAUnchanged(f, 'calendarResourceTools mag A niet wijzigen');
+    'project.update hoort B te wijzigen');
+  assertAUnchanged(f, 'calendarAndProjectCommands mag A niet wijzigen');
 });
 
-test('baselineTools muteert uitsluitend B', async () => {
+test('baselineCommands muteert uitsluitend B', async () => {
   const f = fixture('baseline-mutate');
   f.B.store.getState().runCPM();
   const baselineId = f.B.store.getState().saveBaseline('Oude B-baseline');
   f.aBefore = plainState(f.A);
 
-  const result = await call(baselineTools, 'planner_rename_baseline', {
+  const result = await call('baseline.rename', {
     baselineId,
     name: 'Nieuwe B-baseline',
   }, f.ctxB);
 
   assert(result.ok && f.B.store.getState().baselines.find((baseline) => baseline.id === baselineId)?.name === 'Nieuwe B-baseline',
-    'planner_rename_baseline hoort B te wijzigen');
-  assertAUnchanged(f, 'baselineTools mag A niet wijzigen');
+    'baseline.rename hoort B te wijzigen');
+  assertAUnchanged(f, 'baselineCommands mag A niet wijzigen');
 });
 
-test('batchTool houdt stappen, drafts en recompute uitsluitend in B', async () => {
-  registerAllTools();
+test('runCommands houdt commands, drafts en recompute uitsluitend in B', async () => {
   const f = fixture('batch');
-  const result = await call(batchTools, 'planner_batch', {
-    steps: [
-      { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-batch-b', name: 'Batchtaak B' }] } },
-      { tool: 'planner_update_project', args: { company: 'Bedrijf B' } },
-    ],
-  }, f.ctxB);
+  const result = await runCommands([
+    { command: 'task.add', params: { tasks: [{ tempId: 'tmp-batch-b', name: 'Batchtaak B' }] } },
+    { command: 'project.update', params: { company: 'Bedrijf B' } },
+  ], f.ctxB);
 
   assert(result.ok && f.B.store.getState().tasks.some((task) => task.name === 'Batchtaak B'),
     'de batchtaak hoort in B te staan');
   assert(result.ok && f.B.store.getState().project.company === 'Bedrijf B',
     'de batchprojectwijziging hoort in B te staan');
-  assertAUnchanged(f, 'batchTool mag A niet wijzigen');
+  assertAUnchanged(f, 'runCommands mag A niet wijzigen');
 });
 
-test('documentTools leest en maakt documenten uitsluitend in B', async () => {
+test('documentCommands leest en maakt documenten uitsluitend in B', async () => {
   const f = fixture('documents');
   const beforeCount = f.B.store.getState().documents.length;
-  const listed = await call(documentTools, 'planner_list_documents', {}, f.ctxB);
-  const created = await call(documentTools, 'planner_new_document', {}, f.ctxB);
+  const listed = await call('document.list', {}, f.ctxB);
+  const created = await call('file.new', {}, f.ctxB);
 
   assert(listed.ok && (listed.data as { documents: Array<{ title: string }> }).documents[0]?.title === 'Context B documents',
-    'planner_list_documents hoort B te lezen');
+    'document.list hoort B te lezen');
   assert(created.ok && f.B.store.getState().documents.length === beforeCount + 1,
-    'planner_new_document hoort een document in B te maken');
-  assertAUnchanged(f, 'documentTools mag A niet wijzigen');
+    'file.new hoort een document in B te maken');
+  assertAUnchanged(f, 'documentCommands mag A niet wijzigen');
 });
 
-test('fileTools exporteert de IFC-state uit B en laat A exact gelijk', async () => {
+test('fileCommands exporteert de IFC-state uit B en laat A exact gelijk', async () => {
   const f = fixture('bestand');
   f.B.store.getState().addTask({ name: 'Bestandstaak B' });
   f.B.store.getState().runCPM();
@@ -204,17 +188,17 @@ test('fileTools exporteert de IFC-state uit B en laat A exact gelijk', async () 
   const previousGetFs = fileToolDeps.getFs;
   fileToolDeps.getFs = async () => fakeFs;
   try {
-    const result = await call(fileTools, 'planner_export_ifc', {
+    const result = await call('file.export', {
       path: '/home/test/context-b.ifc',
     }, f.ctxB);
-    assert(result.ok, 'planner_export_ifc hoort met de fake fs te slagen');
+    assert(result.ok, 'file.export hoort met de fake fs te slagen');
     assert(written.includes('Context B bestand') && written.includes('Bestandstaak B'),
       'de geschreven IFC hoort project en taak uit B te bevatten');
     assert(!written.includes('Context A bestand'), 'de geschreven IFC mag geen projectdata uit A bevatten');
   } finally {
     fileToolDeps.getFs = previousGetFs;
   }
-  assertAUnchanged(f, 'fileTools mag A niet wijzigen');
+  assertAUnchanged(f, 'fileCommands mag A niet wijzigen');
 });
 
 await run();

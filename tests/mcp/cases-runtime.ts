@@ -1,11 +1,11 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
+import { appStoreContext, command, makeMcpContext, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
 import {
-  buildEnvelope, runReadTool, runMutateTool, bindExpectedDoc,
-  guardNonTransactional, toolError, McpStepError,
+  buildEnvelope, runRead, runEdit, bindExpectedDoc,
+  changeGuards, driftGuard, commandError, CommandError,
   mcpDocumentTitle, MCP_UNTITLED_TITLE,
-} from '@/services/mcp/tools/runtime';
-import type { MutationOutcome } from '@/services/mcp/tools/runtime';
-import type { McpContext } from '@/services/mcp/contracts';
+} from '@/commands/runtime';
+import type { MutationOutcome } from '@/commands/runtime';
+import type { CommandContext } from '@/commands/command';
 import { draft } from '@/state/mcpTransaction';
 import { createSnapshot } from '@/state/snapshot';
 
@@ -14,7 +14,7 @@ const store = useAppStore;
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
 
-function makeCtx(over: McpContextOverrides = {}): McpContext {
+function makeCtx(over: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, {
     ...over,
   });
@@ -29,6 +29,11 @@ function resetFlags(): void {
 }
 
 const addTaskOutcome = (): MutationOutcome => ({ data: draft.addTask({ name: 'via-runtime' }) });
+
+let tempIds = 0;
+function addTaskCommand(ctx: CommandContext) {
+  return command('task.add', { tasks: [{ tempId: `tmp-runtime-${++tempIds}`, name: 'via-execute' }] }, ctx);
+}
 
 test('buildEnvelope: alle contractvelden aanwezig en kloppend, geen backupCreated', () => {
   resetFlags();
@@ -63,10 +68,10 @@ test('mcpDocumentTitle: volgnummer onderscheidt meerdere naamloze documenten', (
     'Kade 7', 'een echte titel wint altijd van de terugval');
 });
 
-test('runReadTool: open dialoog ⇒ DIALOG_OPEN met de vlag-naam', () => {
+test('execute: lezen met een open dialoog ⇒ DIALOG_OPEN met de vlag-naam', async () => {
   resetFlags();
   store.setState((s) => { s.ui.showNewProjectDialog = true; });
-  const res = runReadTool(makeCtx(), (s) => s.tasks.length);
+  const res = await command('task.list', {}, makeCtx());
   resetFlags();
   assert(!res.ok, 'read hoort geweigerd te worden terwijl een dialoog open staat');
   if (res.ok) return;
@@ -74,10 +79,10 @@ test('runReadTool: open dialoog ⇒ DIALOG_OPEN met de vlag-naam', () => {
   assert(res.error.includes('showNewProjectDialog'), `fout hoort de vlag-naam te noemen, kreeg: ${res.error}`);
 });
 
-test('runMutateTool: open dialoog ⇒ DIALOG_OPEN met de vlag-naam', async () => {
+test('runEdit: open dialoog ⇒ DIALOG_OPEN met de vlag-naam', async () => {
   resetFlags();
   store.setState((s) => { s.ui.showNewProjectDialog = true; });
-  const res = await runMutateTool(makeCtx(), 'mutate', addTaskOutcome);
+  const res = runEdit(makeCtx(), addTaskOutcome);
   resetFlags();
   assert(!res.ok, 'mutate hoort geweigerd te worden terwijl een dialoog open staat');
   if (res.ok) return;
@@ -88,11 +93,11 @@ test('runMutateTool: open dialoog ⇒ DIALOG_OPEN met de vlag-naam', async () =>
 test('paused: read werkt (paused-vlag in envelop), mutate ⇒ PAUSED', async () => {
   resetFlags();
   store.setState((s) => { s.ui.aiPaused = true; });
-  const readRes = runReadTool(makeCtx({ paused: true }), (s) => s.tasks.length);
+  const readRes = runRead(makeCtx({ paused: true }), (s) => s.tasks.length);
   assert(readRes.ok, 'read hoort door te mogen terwijl gepauzeerd');
   if (readRes.ok) assertEq(readRes.envelope.paused, true, 'de envelop hoort paused:true te tonen');
 
-  const mutRes = await runMutateTool(makeCtx({ paused: true }), 'mutate', addTaskOutcome);
+  const mutRes = runEdit(makeCtx({ paused: true }), addTaskOutcome);
   resetFlags();
   assert(!mutRes.ok, 'mutate hoort geweigerd te worden terwijl gepauzeerd');
   if (!mutRes.ok) assertEq(mutRes.code, 'PAUSED', 'code hoort PAUSED te zijn');
@@ -101,21 +106,21 @@ test('paused: read werkt (paused-vlag in envelop), mutate ⇒ PAUSED', async () 
 test('readOnly: read werkt (readOnly-vlag in envelop), mutate ⇒ READ_ONLY', async () => {
   resetFlags();
   store.setState((s) => { s.ui.aiReadOnly = true; });
-  const readRes = runReadTool(makeCtx({ readOnly: true }), (s) => s.tasks.length);
+  const readRes = runRead(makeCtx({ readOnly: true }), (s) => s.tasks.length);
   assert(readRes.ok, 'read hoort door te mogen in alleen-lezen-modus');
   if (readRes.ok) assertEq(readRes.envelope.readOnly, true, 'de envelop hoort readOnly:true te tonen');
 
-  const mutRes = await runMutateTool(makeCtx({ readOnly: true }), 'mutate', addTaskOutcome);
+  const mutRes = runEdit(makeCtx({ readOnly: true }), addTaskOutcome);
   resetFlags();
   assert(!mutRes.ok, 'mutate hoort geweigerd te worden in alleen-lezen-modus');
   if (!mutRes.ok) assertEq(mutRes.code, 'READ_ONLY', 'code hoort READ_ONLY te zijn');
 });
 
-test('runMutateTool: eerste mutatie met expectedDocId null bindt het anker', async () => {
+test('runEdit: eerste mutatie met expectedDocId null bindt het anker', async () => {
   resetFlags();
   const ctx = makeCtx();
   assertEq(ctx.expectedDocId, null, 'voorwaarde: het anker start ongebonden');
-  const res = await runMutateTool(ctx, 'mutate', addTaskOutcome);
+  const res = runEdit(ctx, addTaskOutcome);
   assert(res.ok, 'de mutatie hoort te slagen');
   assertEq(ctx.expectedDocId, store.getState().activeDocumentId, 'het anker hoort nu op het actieve doc-id te staan');
 });
@@ -127,36 +132,34 @@ test('bindExpectedDoc: verzet het anker naar het actieve doc-id', () => {
   assertEq(ctx.expectedDocId, store.getState().activeDocumentId, 'bindExpectedDoc hoort het anker op het actieve doc te zetten');
 });
 
-test('runMutateTool: backup-hook geeft pad ⇒ backupCreated precies één keer', async () => {
+test('execute: backup-hook geeft pad ⇒ backupCreated precies één keer', async () => {
   resetFlags();
   let calls = 0;
   const ctx = makeCtx({
     ensureBackup: async () => { calls++; return '/appdata/ai-backups/doc/proj-123.ifc'; },
   });
-  const res = await runMutateTool(ctx, 'mutate', addTaskOutcome);
+  const res = await addTaskCommand(ctx);
   assert(res.ok, 'de mutatie hoort te slagen');
   if (res.ok) assertEq(res.envelope.backupCreated, '/appdata/ai-backups/doc/proj-123.ifc', 'het backup-pad hoort in de envelop te staan');
   assertEq(calls, 1, 'de backup-hook hoort precies één keer aangeroepen te zijn');
 });
 
-test('runMutateTool: backup-hook rejectet ⇒ BACKUP_FAILED, store onaangeroerd', async () => {
+test('execute: backup-hook rejectet ⇒ BACKUP_FAILED, store onaangeroerd', async () => {
   resetFlags();
   const beforeSnap = JSON.stringify(createSnapshot(store.getState()));
-  let fnCalled = false;
   const ctx = makeCtx({ ensureBackup: async () => { throw new Error('schijf vol'); } });
-  const res = await runMutateTool(ctx, 'mutate', () => { fnCalled = true; return { data: draft.addTask({ name: 'mag-niet' }) }; });
+  const res = await addTaskCommand(ctx);
   assert(!res.ok, 'de mutatie hoort geweigerd te worden bij een mislukte backup');
   if (!res.ok) assertEq(res.code, 'BACKUP_FAILED', 'code hoort BACKUP_FAILED te zijn');
-  assert(!fnCalled, 'de muterende fn mag niet gedraaid zijn — de backup faalt ervóór');
   assertEq(JSON.stringify(createSnapshot(store.getState())), beforeSnap, 'de store hoort byte-identiek te zijn (geen mutatie)');
 });
 
-test('runMutateTool: kring in de transactie ⇒ CYCLE-code, store teruggerold', async () => {
+test('runEdit: kring in de transactie ⇒ CYCLE-code, store teruggerold', async () => {
   resetFlags();
   const a = store.getState().addTask({ name: 'cyc-A' });
   const b = store.getState().addTask({ name: 'cyc-B' });
   store.getState().runCPM();
-  const res = await runMutateTool(makeCtx(), 'mutate', () => {
+  const res = runEdit(makeCtx(), () => {
     draft.addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 });
     draft.addSequence({ predecessorId: b, successorId: a, type: 'FINISH_START', lagDays: 0 });
     return { data: null };
@@ -166,9 +169,9 @@ test('runMutateTool: kring in de transactie ⇒ CYCLE-code, store teruggerold', 
   assertEq(store.getState().sequences.filter((s) => s.predecessorId === a || s.predecessorId === b).length, 0, 'de kring-relaties horen teruggerold te zijn');
 });
 
-test('runMutateTool: niet-kring-transactiefout ⇒ VALIDATION-code', async () => {
+test('runEdit: niet-kring-transactiefout ⇒ VALIDATION-code', async () => {
   resetFlags();
-  const res = await runMutateTool(makeCtx(), 'mutate', () => {
+  const res = runEdit(makeCtx(), () => {
     draft.updateCalendar('onbestaand-kalender-id', { name: 'x' });
     return { data: null };
   });
@@ -176,9 +179,9 @@ test('runMutateTool: niet-kring-transactiefout ⇒ VALIDATION-code', async () =>
   if (!res.ok) assertEq(res.code, 'VALIDATION', 'een niet-kring-fout hoort code VALIDATION te krijgen');
 });
 
-test('runMutateTool: itemRejections uit de outcome verschijnen in de Ok-respons', async () => {
+test('runEdit: itemRejections uit de outcome verschijnen in de Ok-respons', async () => {
   resetFlags();
-  const res = await runMutateTool(makeCtx(), 'mutate', () => ({
+  const res = runEdit(makeCtx(), () => ({
     data: draft.addTask({ name: 'bulk' }),
     itemRejections: [{ id: 'weg-1', reason: 'onbekend' }],
   }));
@@ -188,10 +191,10 @@ test('runMutateTool: itemRejections uit de outcome verschijnen in de Ok-respons'
   }
 });
 
-test('runMutateTool: user-switch ⇒ DOC_DRIFT met was-X-nu-Y', async () => {
+test('runEdit: user-switch ⇒ DOC_DRIFT met was-X-nu-Y', async () => {
   resetFlags();
   const ctx = makeCtx();
-  const bind = await runMutateTool(ctx, 'mutate', addTaskOutcome);
+  const bind = runEdit(ctx, addTaskOutcome);
   assert(bind.ok, 'de eerste (ankerbindende) mutatie hoort te slagen');
   const srcDoc = ctx.expectedDocId!;
 
@@ -199,12 +202,12 @@ test('runMutateTool: user-switch ⇒ DOC_DRIFT met was-X-nu-Y', async () => {
   const nowDoc = store.getState().activeDocumentId;
   assert(srcDoc !== nowDoc, 'voorwaarde: het actieve document is nu een ander');
 
-  const res = await runMutateTool(ctx, 'mutate', addTaskOutcome);
+  const res = runEdit(ctx, addTaskOutcome);
   assert(!res.ok, 'een mutatie na een user-switch hoort te falen op drift');
   if (!res.ok) {
     assertEq(res.code, 'DOC_DRIFT', 'code hoort DOC_DRIFT te zijn');
     assert(res.error.includes(srcDoc) && res.error.includes(nowDoc), `fout hoort beide id's te noemen, kreeg: ${res.error}`);
-    assert(res.error.includes('switch_document'), 'fout hoort naar switch_document te verwijzen');
+    assert(res.error.includes('document.switch'), 'fout hoort naar document.switch te verwijzen');
   }
 });
 
@@ -213,11 +216,11 @@ for (const [label, flip, code] of [
   ['alleen-lezen', () => store.setState((s) => { s.ui.aiReadOnly = true; }), 'READ_ONLY'],
   ['dialoog', () => store.setState((s) => { s.ui.showNewProjectDialog = true; }), 'DIALOG_OPEN'],
 ] as const) {
-  test(`runMutateTool: ${label} aangezet tijdens backup-await ⇒ ${code}, geen mutatie`, async () => {
+  test(`execute: ${label} aangezet tijdens backup-await ⇒ ${code}, geen mutatie`, async () => {
     resetFlags();
     const before = store.getState().tasks.length;
     const ctx = makeCtx({ ensureBackup: async () => { flip(); return null; } });
-    const res = await runMutateTool(ctx, 'mutate', addTaskOutcome);
+    const res = await addTaskCommand(ctx);
     assert(!res.ok, `${label} tijdens de await hoort de mutatie te weigeren`);
     if (!res.ok) assertEq(res.code, code, 'code');
     assertEq(store.getState().tasks.length, before, 'geen taak toegevoegd');
@@ -225,7 +228,7 @@ for (const [label, flip, code] of [
   });
 }
 
-test('runMutateTool: tabwissel tijdens backup-await ⇒ DOC_DRIFT, brondoc onaangeroerd', async () => {
+test('execute: tabwissel tijdens backup-await ⇒ DOC_DRIFT, brondoc onaangeroerd', async () => {
   resetFlags();
   const srcDoc = store.getState().activeDocumentId;
   store.getState().addTask({ name: 'bron-taak' });
@@ -235,7 +238,7 @@ test('runMutateTool: tabwissel tijdens backup-await ⇒ DOC_DRIFT, brondoc onaan
     expectedDocId: srcDoc,
     ensureBackup: async () => { store.getState().newDocument(); return null; },
   });
-  const res = await runMutateTool(ctx, 'mutate', addTaskOutcome);
+  const res = await addTaskCommand(ctx);
 
   assert(!res.ok, 'een tabwissel tijdens de backup-await hoort op drift te falen');
   if (!res.ok) {
@@ -247,14 +250,14 @@ test('runMutateTool: tabwissel tijdens backup-await ⇒ DOC_DRIFT, brondoc onaan
   assertEq(JSON.stringify(srcPayload!.tasks), srcTasksBefore, 'de taken van het brondocument horen byte-identiek te zijn (geen mutatie)');
 });
 
-test('runMutateTool: succes-envelop toont post-mutatie scheduleStale én documenttitel', async () => {
+test('runEdit: succes-envelop toont post-mutatie scheduleStale én documenttitel', async () => {
   resetFlags();
   store.setState((s) => { s.scheduleStale = true; s.filePath = null; });
   const staleBefore = store.getState().scheduleStale;
   const titleBefore = store.getState().getOpenDocuments().find((d) => d.isActive)!.title;
   assert(staleBefore === true, 'voorwaarde: scheduleStale start op true');
 
-  const res = await runMutateTool(makeCtx(), 'mutate', () => {
+  const res = runEdit(makeCtx(), () => {
     draft.setProject({ name: 'Post-mutatie Titel' });
     return { data: null };
   });
@@ -268,40 +271,52 @@ test('runMutateTool: succes-envelop toont post-mutatie scheduleStale én documen
   }
 });
 
-test('runMutateTool: McpStepError in de handler ⇒ die exacte code, store teruggerold', async () => {
+test('runEdit: CommandError in de handler ⇒ die exacte code, store teruggerold', async () => {
   resetFlags();
   const beforeSnap = JSON.stringify(createSnapshot(store.getState()));
-  const res = await runMutateTool(makeCtx(), 'mutate', () => {
+  const res = runEdit(makeCtx(), () => {
     draft.addTask({ name: 'wordt-teruggerold' });
-    throw new McpStepError('NOT_FOUND', 'de doeltaak bestaat niet');
+    throw new CommandError('NOT_FOUND', 'de doeltaak bestaat niet');
   });
-  assert(!res.ok, 'de mutatie hoort te falen op de McpStepError');
+  assert(!res.ok, 'de mutatie hoort te falen op de CommandError');
   if (!res.ok) {
-    assertEq(res.code, 'NOT_FOUND', 'de expliciete McpStepError-code hoort te winnen van de heuristiek');
-    assert(res.error.includes('de doeltaak bestaat niet'), 'de boodschap van de McpStepError hoort mee te komen');
+    assertEq(res.code, 'NOT_FOUND', 'de expliciete CommandError-code hoort te winnen van de heuristiek');
+    assert(res.error.includes('de doeltaak bestaat niet'), 'de boodschap van de CommandError hoort mee te komen');
   }
   assertEq(JSON.stringify(createSnapshot(store.getState())), beforeSnap, 'de store hoort schoon teruggerold te zijn (geen achtergebleven taak)');
 });
 
-test('guardNonTransactional: paused ⇒ PAUSED; schoon ⇒ null + anker gebonden; drift ⇒ DOC_DRIFT', async () => {
+test('changeGuards/driftGuard: paused ⇒ PAUSED; schoon ⇒ null + anker gebonden; drift ⇒ DOC_DRIFT', async () => {
   resetFlags();
-  const pausedErr = guardNonTransactional(makeCtx({ paused: true }));
+  const pausedErr = changeGuards(makeCtx({ paused: true }));
   assert(pausedErr !== null && pausedErr.code === 'PAUSED', 'gepauzeerd hoort een PAUSED-fout te geven');
 
   const ctx = makeCtx();
-  const ok = guardNonTransactional(ctx);
-  assertEq(ok, null, 'zonder blokkade hoort guardNonTransactional null te geven');
+  assertEq(changeGuards(ctx), null, 'zonder blokkade hoort changeGuards null te geven');
+  assertEq(driftGuard(ctx), null, 'zonder wissel hoort driftGuard null te geven');
   assertEq(ctx.expectedDocId, store.getState().activeDocumentId, 'het anker hoort gebonden te zijn aan het actieve doc');
 
   store.getState().newDocument();
-  const driftErr = guardNonTransactional(ctx);
-  assert(driftErr !== null && driftErr.code === 'DOC_DRIFT', 'na een user-switch hoort guardNonTransactional DOC_DRIFT te geven');
+  const driftErr = driftGuard(ctx);
+  assert(driftErr !== null && driftErr.code === 'DOC_DRIFT', 'na een user-switch hoort driftGuard DOC_DRIFT te geven');
 });
 
-test('toolError: envelop-paused/readOnly worden uit ctx overschreven', () => {
+for (const [label, flag] of [['gepauzeerd', 'aiPaused'], ['alleen-lezen', 'aiReadOnly']] as const) {
+  test(`execute: de persoon wordt niet geweigerd terwijl de brug ${label} is`, async () => {
+    resetFlags();
+    store.setState((s) => { s.ui[flag] = true; });
+    const before = store.getState().tasks.length;
+    const res = await addTaskCommand(makeCtx({ by: 'person', paused: flag === 'aiPaused', readOnly: flag === 'aiReadOnly' }));
+    resetFlags();
+    assert(res.ok, `een wijziging door de persoon hoort te lukken, kreeg: ${res.ok ? '' : res.error}`);
+    assertEq(store.getState().tasks.length, before + 1, 'de taak is toegevoegd');
+  });
+}
+
+test('commandError: envelop-paused/readOnly worden uit ctx overschreven', () => {
   resetFlags();
-  const err = toolError(makeCtx({ paused: true, readOnly: true }), 'SCOPE', 'buiten bereik');
-  assert(!err.ok, 'toolError hoort een McpToolErr te zijn');
+  const err = commandError(makeCtx({ paused: true, readOnly: true }), 'SCOPE', 'buiten bereik');
+  assert(!err.ok, 'commandError hoort een CommandErr te zijn');
   assertEq(err.code, 'SCOPE', 'de code hoort te kloppen');
   assert(err.envelope != null, 'de fout hoort een envelop te dragen');
   assertEq(err.envelope!.paused, true, 'envelop-paused hoort de ctx-waarde (true) te tonen, niet de live ui-waarde (false)');

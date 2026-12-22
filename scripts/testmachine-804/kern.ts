@@ -117,8 +117,8 @@ export function kiesStart(rng: () => number): StartSpec {
 
 export interface EditSpec {
   volgnummer?: number;
-  tool: string;
-  args: Record<string, unknown>;
+  command: string;
+  params: Record<string, unknown>;
 }
 
 const SEQ_TYPEN = ['FINISH_START', 'START_START', 'FINISH_FINISH', 'START_FINISH'] as const;
@@ -165,24 +165,24 @@ export class GeneratorStand {
   }
 
   pasToe(edit: EditSpec): void {
-    const a = edit.args as Record<string, unknown>;
-    if (edit.tool === 'planner_delete_tasks') {
+    const a = edit.params as Record<string, unknown>;
+    if (edit.command === 'task.delete') {
       for (const id of a.ids as string[]) for (const n of this.nakomelingen(id)) this.weg.add(n);
-    } else if (edit.tool === 'planner_remove_dependencies') {
+    } else if (edit.command === 'dependency.delete') {
       for (const id of a.ids as string[]) this.seqWeg.add(id);
-    } else if (edit.tool === 'planner_update_dependencies') {
+    } else if (edit.command === 'dependency.update') {
       for (const u of a.updates as { seqId: string; type?: string }[]) if (u.type) this.typeVan.set(u.seqId, u.type);
-    } else if (edit.tool === 'planner_add_dependencies') {
+    } else if (edit.command === 'dependency.add') {
       for (const d of a.dependencies as { predecessorId: string; successorId: string; type: string }[]) this.toegevoegd.push({ p: d.predecessorId, s: d.successorId, t: d.type });
-    } else if (edit.tool === 'planner_move_task') {
+    } else if (edit.command === 'task.move') {
       const id = a.id as string;
       const naar = a.newParentId as string | null;
       if (naar !== null && this.nakomelingen(id).includes(naar)) return;
       this.ouder.set(id, naar);
       if (naar !== null) this.wordtOuder(naar);
-    } else if (edit.tool === 'planner_add_tasks') {
+    } else if (edit.command === 'task.add') {
       for (const t of a.tasks as { parentId?: string }[]) if (t.parentId) this.wordtOuder(t.parentId);
-    } else if (edit.tool === 'planner_manage_assignments') {
+    } else if (edit.command === 'assignment.edit') {
       for (const act of a.actions as { action: string; taskId: string; resourceId: string }[]) {
         if (act.action === 'remove') this.toewijzingWeg.add(`${act.taskId}|${act.resourceId}`);
       }
@@ -204,8 +204,8 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
     const toewijzingen = stand.toewijzingen();
     if (taken.length === 0) {
       ARTEFACTEN.push({
-        tool: 'planner_add_tasks',
-        args: { tasks: [{ tempId: `tmp-${i}-${heleGetal(rng, 100, 999)}`, name: `Eerste taak ${heleGetal(rng, 100, 999)}`, duration: heleGetal(rng, 1, 10), durationUnit: 'days' }] },
+        command: 'task.add',
+        params: { tasks: [{ tempId: `tmp-${i}-${heleGetal(rng, 100, 999)}`, name: `Eerste taak ${heleGetal(rng, 100, 999)}`, duration: heleGetal(rng, 1, 10), durationUnit: 'days' }] },
       });
       break;
     }
@@ -216,27 +216,27 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
       const duur = rng() < 0.2 ? Math.round(rng() * 20) / 2 + 0.5 : heleGetal(rng, 1, 15);
       const eenheid = rng() < 0.15 ? 'hours' : 'days';
       ARTEFACTEN.push({
-        tool: 'planner_update_tasks',
-        args: { updates: [{ id: blad.id, fields: { duration: duur, durationUnit: eenheid } }] },
+        command: 'task.update',
+        params: { updates: [{ id: blad.id, fields: { duration: duur, durationUnit: eenheid } }] },
       });
     } else if (soort === 1) {
       ARTEFACTEN.push({
-        tool: 'planner_update_tasks',
-        args: { updates: [{ id: taak.id, fields: { name: `Testmachine ${heleGetal(rng, 100, 999)}` } }] },
+        command: 'task.update',
+        params: { updates: [{ id: taak.id, fields: { name: `Testmachine ${heleGetal(rng, 100, 999)}` } }] },
       });
     } else if (soort === 2 && taken.length > 1) {
       const ander = kies(rng, taken);
       ARTEFACTEN.push({
-        tool: 'planner_move_task',
-        args: { id: taak.id, newParentId: ander.id === taak.id ? null : (rng() < 0.3 ? null : ander.id), position: heleGetal(rng, 0, 3) },
+        command: 'task.move',
+        params: { id: taak.id, newParentId: ander.id === taak.id ? null : (rng() < 0.3 ? null : ander.id), position: heleGetal(rng, 0, 3) },
       });
     } else if (soort === 3 && taken.length > 1) {
       const a = kies(rng, taken);
       const b = kies(rng, taken);
       const lag = rng() < 0.4 ? (rng() < 0.5 ? heleGetal(rng, 1, 3) : `-${heleGetal(rng, 1, 2)}`) : undefined;
       ARTEFACTEN.push({
-        tool: 'planner_add_dependencies',
-        args: {
+        command: 'dependency.add',
+        params: {
           dependencies: [{
             predecessorId: a.id,
             successorId: b.id,
@@ -255,14 +255,14 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
         if (vrij.length > 0) velden.type = kies(rng, vrij);
         else velden.lag = heleGetal(rng, 1, 4);
       }
-      ARTEFACTEN.push({ tool: 'planner_update_dependencies', args: { updates: [{ seqId: seq.id, ...velden }] } });
+      ARTEFACTEN.push({ command: 'dependency.update', params: { updates: [{ seqId: seq.id, ...velden }] } });
     } else if (soort === 5 && seqs.length > 0) {
       const seq = kies(rng, seqs);
-      ARTEFACTEN.push({ tool: 'planner_remove_dependencies', args: { ids: [seq.id] } });
+      ARTEFACTEN.push({ command: 'dependency.delete', params: { ids: [seq.id] } });
     } else if (soort === 6) {
       ARTEFACTEN.push({
-        tool: 'planner_add_tasks',
-        args: {
+        command: 'task.add',
+        params: {
           tasks: [{
             tempId: `tmp-${i}-${heleGetal(rng, 100, 999)}`,
             name: `Nieuwe taak ${heleGetal(rng, 100, 999)}`,
@@ -273,7 +273,7 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
         },
       });
     } else if (soort === 7 && bladeren.length > 0 && taken.length > 2) {
-      ARTEFACTEN.push({ tool: 'planner_delete_tasks', args: { ids: [blad.id] } });
+      ARTEFACTEN.push({ command: 'task.delete', params: { ids: [blad.id] } });
     } else if (soort === 8 && kalenders.length > 0) {
       const id = kies(rng, kalenders);
       const veld = heleGetal(rng, 0, 2);
@@ -283,19 +283,19 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
           : veld === 1
             ? { workDays: [1, 2, 3, 4, 5].filter(() => rng() < 0.8).concat(rng() < 0.5 ? [6] : []) }
             : { hoursPerDay: Math.round(rng() * 4 + 6) };
-      ARTEFACTEN.push({ tool: 'planner_update_calendar', args: { calendars: [{ id, ...velden }] } });
+      ARTEFACTEN.push({ command: 'calendar.update', params: { calendars: [{ id, ...velden }] } });
     } else if (resources.length > 0 && bladeren.length > 0) {
       if (toewijzingen.length > 0 && rng() < 0.4) {
         const tw = kies(rng, toewijzingen);
         ARTEFACTEN.push({
-          tool: 'planner_manage_assignments',
-          args: { actions: [{ action: 'remove', taskId: tw.taskId, resourceId: tw.resourceId }] },
+          command: 'assignment.edit',
+          params: { actions: [{ action: 'remove', taskId: tw.taskId, resourceId: tw.resourceId }] },
         });
       } else {
         const resource = kies(rng, resources);
         ARTEFACTEN.push({
-          tool: 'planner_manage_assignments',
-          args: {
+          command: 'assignment.edit',
+          params: {
             actions: [{
               action: 'add',
               taskId: blad.id,
@@ -307,15 +307,15 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
       }
     } else {
       ARTEFACTEN.push({
-        tool: 'planner_update_tasks',
-        args: { updates: [{ id: taak.id, fields: { description: `Beschrijving ${heleGetal(rng, 100, 999)}` } }] },
+        command: 'task.update',
+        params: { updates: [{ id: taak.id, fields: { description: `Beschrijving ${heleGetal(rng, 100, 999)}` } }] },
       });
     }
   }
   return ARTEFACTEN;
 }
 
-export interface ToolResultaat {
+export interface CommandResultaat {
   ok: boolean;
   data: Record<string, unknown> | null;
   error: string | null;
@@ -324,8 +324,8 @@ export interface ToolResultaat {
 }
 
 export function losEditArgs(edit: EditSpec, st: AppState): Record<string, unknown> {
-  if (edit.tool !== 'planner_manage_assignments') return edit.args;
-  const actions = Array.isArray(edit.args.actions) ? (edit.args.actions as Record<string, unknown>[]) : [];
+  if (edit.command !== 'assignment.edit') return edit.params;
+  const actions = Array.isArray(edit.params.actions) ? (edit.params.actions as Record<string, unknown>[]) : [];
   const opgelost = actions.map(a => {
     if (a.action === 'remove' && typeof a.taskId === 'string' && typeof a.resourceId === 'string') {
       const tw = st.assignments.find(x => x.taskId === a.taskId && x.resourceId === a.resourceId);
@@ -333,17 +333,25 @@ export function losEditArgs(edit: EditSpec, st: AppState): Record<string, unknow
     }
     return a;
   });
-  return { ...edit.args, actions: opgelost };
+  return { ...edit.params, actions: opgelost };
 }
 
 let berichtTeller = 0;
 
-export async function callTool(host: HeadlessHost, name: string, args: Record<string, unknown>): Promise<ToolResultaat> {
+function rejectionsOf(answer: Record<string, unknown>): { id: string; reason: string }[] {
+  return Array.isArray(answer.itemRejections)
+    ? answer.itemRejections
+      .filter((x): x is { id: string; reason: string } => !!x && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string' && typeof (x as { reason?: unknown }).reason === 'string')
+      .map(x => ({ id: x.id, reason: x.reason }))
+    : [];
+}
+
+export async function callCommand(host: HeadlessHost, command: string, params: Record<string, unknown>): Promise<CommandResultaat> {
   const body = JSON.stringify({
     jsonrpc: '2.0',
     id: ++berichtTeller,
     method: 'tools/call',
-    params: { name, arguments: args },
+    params: { name: 'planner_command_run', arguments: { commands: [{ command, params }] } },
   });
   const raw = await host.handleMessage(body, host.buildContext());
   if (!raw) return { ok: false, data: null, error: 'leeg antwoord van de dispatcher', code: 'LEEG', itemRejections: [] };
@@ -353,24 +361,18 @@ export async function callTool(host: HeadlessHost, name: string, args: Record<st
   } catch {
     return { ok: false, data: null, error: 'geen JSON van de dispatcher', code: 'PARSE', itemRejections: [] };
   }
-  const r = res as { error?: { message?: unknown; code?: unknown }; result?: { structuredContent?: unknown; isError?: unknown; content?: { text?: string }[] } };
+  const r = res as { error?: { message?: unknown; code?: unknown }; result?: { structuredContent?: unknown } };
   if (r.error) {
     return { ok: false, data: null, error: String(r.error.message ?? r.error), code: String(r.error.code ?? 'RPC'), itemRejections: [] };
   }
-  const sc = r.result?.structuredContent as Record<string, unknown> | undefined;
-  if (sc && typeof sc === 'object' && typeof sc.ok === 'boolean') {
-    const itemRejections = Array.isArray(sc.itemRejections)
-      ? sc.itemRejections
-        .filter((x): x is { id: string; reason: string } => !!x && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string' && typeof (x as { reason?: unknown }).reason === 'string')
-        .map(x => ({ id: x.id, reason: x.reason }))
-      : [];
-    if (sc.ok === true) return { ok: true, data: sc, error: null, code: null, itemRejections };
-    return { ok: false, data: sc, error: String(sc.error ?? 'toolfout'), code: String(sc.code ?? 'TOOL'), itemRejections };
+  const run = r.result?.structuredContent as { results?: Record<string, unknown>[]; code?: unknown; error?: unknown } | undefined;
+  const ran = run?.results?.[0];
+  if (!ran) {
+    return { ok: false, data: null, error: String(run?.error ?? 'geen resultaat'), code: String(run?.code ?? 'TOOL'), itemRejections: [] };
   }
-  if (r.result?.isError) {
-    return { ok: false, data: null, error: String(r.result.content?.[0]?.text ?? 'isError'), code: 'TOOL', itemRejections: [] };
-  }
-  return { ok: true, data: null, error: null, code: null, itemRejections: [] };
+  const { command: _ran, ...answer } = ran;
+  if (answer.ok === true) return { ok: true, data: answer, error: null, code: null, itemRejections: rejectionsOf(answer) };
+  return { ok: false, data: answer, error: String(answer.error ?? 'toolfout'), code: String(answer.code ?? 'TOOL'), itemRejections: rejectionsOf(answer) };
 }
 
 export async function maakHost(root: string): Promise<HeadlessHost> {
@@ -1461,35 +1463,35 @@ export function isVerwachteExportWeigering(code: string | null, fout: string | n
 export const ITEMWEIGERING = 'ITEM';
 
 interface WeigerRegel {
-  readonly tools: readonly string[];
+  readonly commands: readonly string[];
   readonly code: string;
   readonly reden: RegExp;
 }
 
 export const VERWACHTE_WEIGERINGEN: readonly WeigerRegel[] = [
-  { tools: ['planner_move_task', 'planner_add_dependencies'], code: 'CYCLE', reden: /^circular dependency detected: / },
-  { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^cannot place a task under itself or one of its own descendants/ },
-  { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^task .+ has resource assignments and would become a phase as a result, but none of the new subtasks may carry assignments/ },
-  { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^task .+ would become a phase as a result; its assignment of resource .+ cannot move to the first new subtask .+, because that one already has that resource/ },
-  { tools: ['planner_update_calendar'], code: 'VALIDATION', reden: /^Task .+ has no valid working hours in its calendar/ },
-  { tools: ['planner_update_dependencies'], code: ITEMWEIGERING, reden: /^relationship .+ is already .+; there is nothing to change$/ },
-  { tools: ['planner_add_dependencies'], code: ITEMWEIGERING, reden: /^a relationship between a task and its own ancestor summary task \(direct parent or higher\) is not allowed/ },
-  { tools: ['planner_add_dependencies'], code: ITEMWEIGERING, reden: /^a relationship cannot connect task .+ to itself$/ },
-  { tools: ['planner_add_dependencies'], code: ITEMWEIGERING, reden: /^relationship already existed$/ },
-  { tools: ['planner_manage_assignments'], code: ITEMWEIGERING, reden: /^resource .+ is already assigned to task .+ \(a second assignment would double-count the load\)$/ },
-  { tools: ['planner_manage_assignments'], code: ITEMWEIGERING, reden: /^task .+ is a milestone; a milestone carries no work or material resources/ },
-  { tools: ['planner_manage_assignments'], code: ITEMWEIGERING, reden: /^task .+ is a summary task; assign resources to the leaf tasks$/ },
-  { tools: ['planner_update_tasks'], code: ITEMWEIGERING, reden: /^an hour task requires a task calendar with concrete work blocks$/ },
-  { tools: ['planner_update_tasks'], code: ITEMWEIGERING, reden: /^a summary task duration is derived from its subtasks/ },
+  { commands: ['task.move', 'dependency.add'], code: 'CYCLE', reden: /^circular dependency detected: / },
+  { commands: ['task.move'], code: 'VALIDATION', reden: /^cannot place a task under itself or one of its own descendants/ },
+  { commands: ['task.move'], code: 'VALIDATION', reden: /^task .+ has resource assignments and would become a phase as a result, but none of the new subtasks may carry assignments/ },
+  { commands: ['task.move'], code: 'VALIDATION', reden: /^task .+ would become a phase as a result; its assignment of resource .+ cannot move to the first new subtask .+, because that one already has that resource/ },
+  { commands: ['calendar.update'], code: 'VALIDATION', reden: /^Task .+ has no valid working hours in its calendar/ },
+  { commands: ['dependency.update'], code: ITEMWEIGERING, reden: /^relationship .+ is already .+; there is nothing to change$/ },
+  { commands: ['dependency.add'], code: ITEMWEIGERING, reden: /^a relationship between a task and its own ancestor summary task \(direct parent or higher\) is not allowed/ },
+  { commands: ['dependency.add'], code: ITEMWEIGERING, reden: /^a relationship cannot connect task .+ to itself$/ },
+  { commands: ['dependency.add'], code: ITEMWEIGERING, reden: /^relationship already existed$/ },
+  { commands: ['assignment.edit'], code: ITEMWEIGERING, reden: /^resource .+ is already assigned to task .+ \(a second assignment would double-count the load\)$/ },
+  { commands: ['assignment.edit'], code: ITEMWEIGERING, reden: /^task .+ is a milestone; a milestone carries no work or material resources/ },
+  { commands: ['assignment.edit'], code: ITEMWEIGERING, reden: /^task .+ is a summary task; assign resources to the leaf tasks$/ },
+  { commands: ['task.update'], code: ITEMWEIGERING, reden: /^an hour task requires a task calendar with concrete work blocks$/ },
+  { commands: ['task.update'], code: ITEMWEIGERING, reden: /^a summary task duration is derived from its subtasks/ },
 ];
 
-export function isVerwachteBewerkingWeigering(tool: string, code: string | null, reden: string | null): boolean {
-  return code !== null && reden !== null && VERWACHTE_WEIGERINGEN.some(r => r.code === code && r.tools.includes(tool) && r.reden.test(reden));
+export function isVerwachteBewerkingWeigering(command: string, code: string | null, reden: string | null): boolean {
+  return code !== null && reden !== null && VERWACHTE_WEIGERINGEN.some(r => r.code === code && r.commands.includes(command) && r.reden.test(reden));
 }
 
-export function onverwachteWeigering(e: Pick<BewerkResultaat, 'tool' | 'ok' | 'code' | 'error' | 'itemRejections'>): { code: string | null; reden: string | null } | null {
-  if (!e.ok) return isVerwachteBewerkingWeigering(e.tool, e.code, e.error) ? null : { code: e.code, reden: e.error };
-  const item = e.itemRejections.find(ir => !isVerwachteBewerkingWeigering(e.tool, ITEMWEIGERING, ir.reason));
+export function onverwachteWeigering(e: Pick<BewerkResultaat, 'command' | 'ok' | 'code' | 'error' | 'itemRejections'>): { code: string | null; reden: string | null } | null {
+  if (!e.ok) return isVerwachteBewerkingWeigering(e.command, e.code, e.error) ? null : { code: e.code, reden: e.error };
+  const item = e.itemRejections.find(ir => !isVerwachteBewerkingWeigering(e.command, ITEMWEIGERING, ir.reason));
   return item ? { code: ITEMWEIGERING, reden: `${item.id}: ${item.reason}` } : null;
 }
 
@@ -1500,8 +1502,8 @@ export function isVerwachteOpenWeigering(code: string | null, fout: string | nul
 }
 
 export interface BewerkResultaat {
-  tool: string;
-  args: Record<string, unknown>;
+  command: string;
+  params: Record<string, unknown>;
   ok: boolean;
   code: string | null;
   error: string | null;
@@ -1517,7 +1519,7 @@ export interface RekenControle {
   scheduleError: string | null;
 }
 
-export function rekenControle(res: ToolResultaat, fase: string): RekenControle {
+export function rekenControle(res: CommandResultaat, fase: string): RekenControle {
   const envelope = (res.data?.envelope ?? null) as Record<string, unknown> | null;
   const data = (res.data?.data ?? null) as Record<string, unknown> | null;
   const schedule = (data?.schedule ?? null) as Record<string, unknown> | null;
@@ -1751,7 +1753,7 @@ export function vingerafdruk(regels: readonly string[], u: Pick<RondeUitkomst, '
   return digest(JSON.stringify(verankerdeRegels(regels, u, na)));
 }
 
-function onthoudNieuweObjecten(ankers: ReplayAnkers, voor: AppState, na: AppState, edit: EditSpec, res: ToolResultaat): void {
+function onthoudNieuweObjecten(ankers: ReplayAnkers, voor: AppState, na: AppState, edit: EditSpec, res: CommandResultaat): void {
   const data = res.data?.data as { created?: Record<string, string> } | undefined;
   const tempIds = new Map(Object.entries(data?.created ?? {}).map(([temp, id]) => [id, temp]));
   for (const veld of ['tasks', 'sequences', 'resources', 'calendars', 'baselines', 'assignments'] as const) {
@@ -1769,7 +1771,7 @@ export function signatureVan(u: RondeUitkomst): FaalSignature | null {
   for (const e of u.editResultaten) {
     const fout = onverwachteWeigering(e);
     if (fout) {
-      return { stage: `bewerk-${e.tool}`, orakel: null, diffKind: e.ok ? 'itemweigering' : 'toolfout', code: fout.code, message: stabieleReden(fout.reden, u) };
+      return { stage: `bewerk-${e.command}`, orakel: null, diffKind: e.ok ? 'itemweigering' : 'toolfout', code: fout.code, message: stabieleReden(fout.reden, u) };
     }
   }
   for (const rc of u.rekenControles) {
@@ -1844,7 +1846,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     fase = 'open';
     injecteer();
     const hostA = await maakHost(rondeMap);
-    const open = await callTool(hostA, 'planner_import_schedule', { path: startPad });
+    const open = await callCommand(hostA, 'file.open', { path: startPad });
     basis.openOk = open.ok;
     basis.openError = open.error;
     basis.openCode = open.code;
@@ -1866,15 +1868,15 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     basis.edits = edits;
     let canonVóór = canonTekst(st());
     for (const edit of edits) {
-      fase = `bewerk-${edit.tool}`;
+      fase = `bewerk-${edit.command}`;
       injecteer();
       const voorEdit = st();
-      const r = await callTool(hostA, edit.tool, losEditArgs(edit, voorEdit));
+      const r = await callCommand(hostA, edit.command, losEditArgs(edit, voorEdit));
       onthoudNieuweObjecten(basis.ankers, voorEdit, st(), edit, r);
       const canonNa = canonTekst(st(), basis.ankers);
       const toegepast = r.ok && canonNa !== canonVóór;
       basis.editResultaten.push({
-        tool: edit.tool, args: edit.args, ok: r.ok, code: r.code, error: r.error,
+        command: edit.command, params: edit.params, ok: r.ok, code: r.code, error: r.error,
         itemRejections: r.itemRejections, toegepast,
       });
       basis.bewerkt ||= toegepast;
@@ -1888,7 +1890,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     }
     fase = 'reken-voor-export';
     injecteer();
-    basis.rekenControles.push(rekenControle(await callTool(hostA, 'planner_get_project_info', {}), 'voor-export'));
+    basis.rekenControles.push(rekenControle(await callCommand(hostA, 'project.get', {}), 'voor-export'));
     fase = 'canon-voor-export';
     const voorCanon = canonStand(buildWriteIFCInput(st(), 'planOnly'), basis.ankers);
     const voor = voorCanon.tekst;
@@ -1907,7 +1909,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
       injecteer();
       controleerUitvoerpad(ifcPad, invoer);
       opts.voorExport?.(hostA);
-      const exportRes = await callTool(hostA, 'planner_export_ifc', { path: ifcPad, overwrite: false });
+      const exportRes = await callCommand(hostA, 'file.export', { path: ifcPad, overwrite: false });
       basis.exportOk = exportRes.ok;
       basis.exportError = exportRes.error;
       basis.exportCode = exportRes.code;
@@ -1926,12 +1928,12 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         fase = 'ifc-heropenen-host';
         const hostB = await maakHost(rondeMap);
         fase = 'ifc-heropenen';
-        const heropenIfc = await callTool(hostB, 'planner_import_schedule', { path: ifcPad });
+        const heropenIfc = await callCommand(hostB, 'file.open', { path: ifcPad });
         basis.heropenIfcOk = heropenIfc.ok;
         basis.heropenIfcError = heropenIfc.error;
         if (heropenIfc.ok) {
           fase = 'ifc-herberekenen';
-          basis.rekenControles.push(rekenControle(await callTool(hostB, 'planner_get_project_info', {}), 'heropen-ifc'));
+          basis.rekenControles.push(rekenControle(await callCommand(hostB, 'project.get', {}), 'heropen-ifc'));
           opts.naHeropenen?.('ifc', hostB);
           fase = 'ifc-planningvergelijken';
           const tijden = await gelezenTijden(new Uint8Array(readFileSync(ifcPad)), voorTijden);
@@ -1975,7 +1977,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
           fase = 'ifcx-heropenen';
           hostC.app.store.getState().openAsDocument(parsed, { name: 'uit.ifcx', ref: null, saveTarget: false });
           fase = 'ifcx-herberekenen';
-          basis.rekenControles.push(rekenControle(await callTool(hostC, 'planner_get_project_info', {}), 'heropen-ifcx'));
+          basis.rekenControles.push(rekenControle(await callCommand(hostC, 'project.get', {}), 'heropen-ifcx'));
           basis.heropenIfcxOk = true;
           opts.naHeropenen?.('ifcx', hostC);
           fase = 'ifcx-planningvergelijken';

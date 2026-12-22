@@ -1,33 +1,16 @@
-// D2b — de agentgids en de agent-skills bij de agent brengen.
-//
-// Twee kanalen, één doel: een externe AI-client hoeft niets te weten om goed te plannen.
-//   (a) `initialize` draagt `instructions` mee (MCP-spec: clients zetten dat in hun systeemprompt);
-//   (b) de leestool `planner_get_planning_guide` levert de Engelse agentgids, de twee skills
-//       (`goed-plannen`, `progress-update`), één `part` per taak en één installatie-aanwijzing.
-// Daarnaast (c): het mutatiebewijs voor poort 11 van verify:docs — een helpviewer-link in de
-// agentgids maakt de poort rood.
-//
-// De tool leest RUNTIME-ASSETS uit `public/` via `fetchTextAsset`. Headless is er geen server, dus
-// we zetten `globalThis.fetch` op een stub — precies de naad die `fetchTextAsset` openlaat (zijn
-// `fetchImpl`-default resolvet bij elke aanroep naar de globale `fetch`). De stub levert óf vaste
-// teksten (padopbouw toetsen), óf de ECHTE bestanden uit `public/` (bestaan ze, en serveert de tool
-// precies die). Alle calls lopen via de ECHTE dispatch-weg (`handleMcpMessage`), zodat de schemapoort
-// meetest.
-import { makeMcpContext, test, assert, assertEq, run } from './harness';
+import { makeMcpContext, rpcCommand, test, assert, assertEq, run } from './harness';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleMcpMessage, MCP_INSTRUCTIONS } from '@/services/mcp/dispatcher';
-import { getTools, registerAllTools } from '@/services/mcp/toolRegistry';
+import { getCommand } from '@/commands/registry';
 import {
   AGENT_GUIDE_PATH, AGENT_GUIDE_URL, AGENT_SKILLS, GUIDE_PARTS, GUIDE_PUBLIC_BASE, SKILL_INSTALL_HINT, publicAssetUrl, readingText,
   skillAssetPath,
-} from '@/services/mcp/tools/guideTools';
-import type { McpContext } from '@/services/mcp/contracts';
+} from '@/commands/guide';
+import type { CommandContext } from '@/commands/command';
 import { AGENT_GUIDE_FILE, checkAgentGuideLinks } from '../../scripts/lib/agent-guide-links';
 import { checkSkillFrontmatter, parseSkillFrontmatter } from '../../scripts/lib/agent-skills-check';
-
-registerAllTools();
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PUBLIC = join(ROOT, 'public');
@@ -67,12 +50,9 @@ function installFetch(mode: 'stub' | 'disk' | 'missing' | 'no-progress-skill'): 
   };
 }
 
-async function call(ctx: McpContext, args: unknown): Promise<any> {
-  const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'planner_get_planning_guide', arguments: args } }),
-    ctx,
-  );
-  return JSON.parse(raw).result;
+async function call(ctx: CommandContext, params: unknown): Promise<any> {
+  const result = await rpcCommand('guide.get', params, ctx);
+  return { isError: !result.ok, structuredContent: result };
 }
 
 // --- (a) instructions in de initialize-respons ---------------------------------------------------
@@ -93,15 +73,13 @@ test('de instructions bevatten de kernregels die een agent anders fout doet', ()
     'two weeks',            // granulariteit
     'Finish-to-start',      // relaties i.p.v. vaste datums
     'negative lag',
-    'planner_get_project_info', // het resultaat lezen; een losse herbereken-tool is er niet
-    'planner_get_critical_path',
+    'project.get', // het resultaat lezen; een losse herbereken-tool is er niet
+    'schedule.criticalPath',
     'datesAsRecorded',
     'scheduleError',
     'status date',          // voortgang vraagt de peildatum van de gebruiker
     'assumed',              // meld je aannames
-    'planner_get_planning_guide',
-    // Geen `progress-update` meer: de verwijzing naar dat part staat in de beschrijving van
-    // planner_get_planning_guide (#836), en twee keer per sessie kost tekens (#818, council-ronde 7 van #836).
+    'guide.get',
   ];
   for (const n of needles) {
     assert(text.includes(n), `instructions missen "${n}"`);
@@ -113,18 +91,16 @@ test('de instructions bevatten de kernregels die een agent anders fout doet', ()
 
 // --- (b) de leestool ------------------------------------------------------------------------------
 
-test('planner_get_planning_guide staat geregistreerd, read-only en niet-batchable', () => {
-  const def = getTools().find((t) => t.name === 'planner_get_planning_guide');
-  assert(!!def, 'tool niet gevonden in de registry');
-  assertEq(def!.kind, 'read', 'kind moet read zijn');
-  assertEq(def!.annotations.readOnlyHint, true, 'readOnlyHint');
-  assertEq(def!.batchable, false, 'een documentatie-tool hoort niet in een draaiboek');
+test('guide.get kijkt alleen en zegt wanneer hij gelezen moet worden', () => {
+  const def = getCommand('guide.get');
+  assert(!!def, 'opdracht niet gevonden');
+  assertEq(def!.policy, 'look', 'de gids lezen raakt het schema niet');
   // De leesplicht staat in de toolbeschrijving: `MCP_INSTRUCTIONS` zegt alleen "Before building", en de baselineregel
   // (pas na akkoord) staat alleen in de gids (#818, ronde 5).
   for (const n of ['Read before building or restructuring', '`part: "progress-update"`']) {
     assert(def!.description.includes(n), `tool-beschrijving noemt "${n}" niet`);
   }
-  const partDescription = (def!.inputSchema as { properties: { part: { description: string } } }).properties.part.description;
+  const partDescription = (def!.params as { properties: { part: { description: string } } }).properties.part.description;
   for (const n of ['goed-plannen', '"skill"', 'to install']) {
     assert(partDescription.includes(n), `de part-beschrijving noemt ${n} niet: ${partDescription}`);
   }
@@ -145,8 +121,6 @@ test('zonder argumenten: alleen de gids, zonder kop; met part goed-plannen ook d
   const res = await call(makeMcpContext(), {});
   assertEq(res.isError, false, `verwachtte succes, kreeg ${JSON.stringify(res.structuredContent)}`);
   const data = res.structuredContent.data;
-  assert(!('language' in data), 'geen veld `language`: de inhoud is altijd Engels');
-  assertEq(data.languageNote, undefined, 'geen taalnotitie zonder taalverzoek');
   assert(!('part' in data), 'geen veld `part`: de agent weet wat hij vroeg (#818, ronde 5)');
   assertEq(data.guide, 'Start from the milestones.\n', 'gidstekst zonder kop');
   assertEq(data.skills, undefined, 'geen skill bij de standaard');
@@ -165,13 +139,12 @@ test('zonder argumenten: alleen de gids, zonder kop; met part goed-plannen ook d
   assertEq([...fetched].sort(), ['/agent/planning-guide.md', '/skills/goed-plannen/SKILL.md'], 'gids en opbouwskill');
 });
 
-test('elk part levert precies zijn delen (één part per taak; oude waarden blijven werken)', async () => {
+test('elk part levert precies zijn delen (één part per taak)', async () => {
   const expected: Record<string, { guide: boolean; skills: string[]; install: boolean }> = {
     'goed-plannen': { guide: true, skills: ['goed-plannen'], install: true },
     'progress-update': { guide: false, skills: ['progress-update'], install: false },
     guide: { guide: true, skills: [], install: false },
     skill: { guide: false, skills: ['goed-plannen', 'progress-update'], install: true },
-    both: { guide: true, skills: ['goed-plannen', 'progress-update'], install: true },
   };
   assertEq(Object.keys(GUIDE_PARTS).sort(), Object.keys(expected).sort(), 'de parts');
   for (const [part, want] of Object.entries(expected)) {
@@ -193,31 +166,11 @@ test('elk part levert precies zijn delen (één part per taak; oude waarden blij
   }
 });
 
-test('language=nl wordt nog geaccepteerd, maar de inhoud blijft Engels (met notitie)', async () => {
-  installFetch('stub');
-  fetched.length = 0;
-  const res = await call(makeMcpContext(), { language: 'nl', part: 'guide' });
-  assertEq(res.isError, false, `nl moet geaccepteerd worden: ${JSON.stringify(res.structuredContent)}`);
-  const data = res.structuredContent.data;
-  assert(!('language' in data), 'geen veld `language`');
-  assert(typeof data.languageNote === 'string' && data.languageNote.includes('English'), 'taalnotitie ontbreekt');
-  assertEq(data.guide, readingText(GUIDE_BODY), 'agentgids, niet het Nederlandse Help-artikel');
-  assertEq(fetched, ['/agent/planning-guide.md'], 'part=guide haalt alleen de agentgids');
-  assert(fetched.every((u) => !u.includes('/docs/')), 'het Help-artikel mag niet meer opgehaald worden');
-});
-
 test('de tool werkt in alleen-lezen-modus en gepauzeerd (lezen mag altijd)', async () => {
   installFetch('stub');
   const res = await call(makeMcpContext(undefined, { readOnly: true, paused: true }), {});
   assertEq(res.isError, false, `read-only/paused mag een leestool niet blokkeren: ${JSON.stringify(res.structuredContent)}`);
   assertEq(res.structuredContent.data.guide, readingText(GUIDE_BODY), 'de gids komt gewoon terug');
-});
-
-test('een onbekende taal wordt door de schemapoort geweigerd', async () => {
-  installFetch('stub');
-  const res = await call(makeMcpContext(), { language: 'de' });
-  assertEq(res.isError, true, 'de stond nooit in de enum');
-  assertEq(res.structuredContent.code, 'VALIDATION', 'schemapoort ⇒ VALIDATION');
 });
 
 test('een onbekende parameter wordt geweigerd (additionalProperties: false)', async () => {
@@ -229,27 +182,32 @@ test('een onbekende parameter wordt geweigerd (additionalProperties: false)', as
 
 test('een onbereikbare asset geeft een Engelse NOT_FOUND met alle publieke download-URL\'s', async () => {
   installFetch('missing');
-  const res = await call(makeMcpContext(), { language: 'nl', part: 'both' });
-  assertEq(res.isError, true, 'ontbrekende asset ⇒ fout');
-  assertEq(res.structuredContent.code, 'NOT_FOUND', 'nette code i.p.v. INTERNAL');
-  const msg: string = res.structuredContent.error;
-  for (const url of [
-    'https://open-planner-studio.open-aec.com/agent/planning-guide.md',
-    'https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md',
-    'https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md',
-  ]) {
-    assert(msg.includes(url), `foutmelding noemt ${url} niet: ${msg}`);
+  const urls: Record<string, string[]> = {
+    'goed-plannen': [
+      'https://open-planner-studio.open-aec.com/agent/planning-guide.md',
+      'https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md',
+    ],
+    skill: [
+      'https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md',
+      'https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md',
+    ],
+  };
+  for (const [part, want] of Object.entries(urls)) {
+    const res = await call(makeMcpContext(), { part });
+    assertEq(res.isError, true, `part ${part}: ontbrekende asset ⇒ fout`);
+    assertEq(res.structuredContent.code, 'NOT_FOUND', 'nette code i.p.v. INTERNAL');
+    const msg: string = res.structuredContent.error;
+    for (const url of want) assert(msg.includes(url), `foutmelding noemt ${url} niet: ${msg}`);
+    assert(msg.startsWith('The planning guide could not be read'), `foutmelding niet Engels: ${msg}`);
+    assert(!/\b(kon|niet|gids|lege)\b/i.test(msg), `Nederlandse woorden in de foutmelding: ${msg}`);
   }
-  assert(msg.startsWith('The planning guide could not be read'), `foutmelding niet Engels: ${msg}`);
-  assert(!/\b(kon|niet|gids|lege)\b/i.test(msg), `Nederlandse woorden in de foutmelding: ${msg}`);
 });
 
 test('één ontbrekende skill blokkeert de rest niet: ok, met `missing` en de publieke URL', async () => {
   installFetch('no-progress-skill');
-  const res = await call(makeMcpContext(), { part: 'both' });
+  const res = await call(makeMcpContext(), { part: 'skill' });
   assertEq(res.isError, false, `een deel ontbreekt, de rest hoort te komen: ${JSON.stringify(res.structuredContent)}`);
   const data = res.structuredContent.data;
-  assertEq(data.guide, GUIDE_BODY, 'de gids komt mee (installatiepart: het volle bestand)');
   assertEq(data.skills.map((s: any) => s.name), ['goed-plannen'], 'alleen de skill die laadde');
   assertEq(data.missing.map((m: any) => [m.path, m.url]), [
     ['skills/progress-update/SKILL.md', 'https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md'],
@@ -265,23 +223,25 @@ test('alles aanwezig: geen `missing`-veld', async () => {
 test('de echte bestanden in public/ bestaan, en de tool levert precies die', async () => {
   installFetch('disk');
   fetched.length = 0;
-  const res = await call(makeMcpContext(), { part: 'both' });
+  const res = await call(makeMcpContext(), { part: 'goed-plannen' });
   assertEq(res.isError, false, `echte assets moeten laden: ${JSON.stringify(res.structuredContent)}`);
   const data = res.structuredContent.data;
+  const skills = (await call(makeMcpContext(), { part: 'skill' })).structuredContent.data;
   const guideFile = readFileSync(join(PUBLIC, AGENT_GUIDE_PATH), 'utf8');
   assert(guideFile.startsWith('# '), 'het gidsbestand begint met een kop');
   assertEq(data.guide, guideFile, 'installatiepart: agentgids = public/agent/planning-guide.md, het volle bestand');
   const read = (await call(makeMcpContext(), { part: 'guide' })).structuredContent.data;
   assertEq(read.guide, readingText(guideFile), 'part guide: agentgids = public/agent/planning-guide.md zonder kop');
-  assert(read.guide.startsWith('`tools/list`'), `het antwoord begint met de eerste regel na de kop: ${read.guide.slice(0, 40)}`);
-  assertEq(join('public', AGENT_GUIDE_PATH), AGENT_GUIDE_FILE, 'guideTools en de koppelpoort wijzen naar hetzelfde bestand');
+  assert(read.guide.startsWith('`planner_command_list`'), `het antwoord begint met de eerste regel na de kop: ${read.guide.slice(0, 40)}`);
+  assertEq(join('public', AGENT_GUIDE_PATH), AGENT_GUIDE_FILE, 'guideCommands en de koppelpoort wijzen naar hetzelfde bestand');
   assert(!/(docs|examples):\/\//.test(data.guide), 'agentgids bevat een helpviewer-link');
-  for (const s of data.skills as { name: string; text: string }[]) {
+  assertEq(skills.skills.map((s: { name: string }) => s.name), AGENT_SKILLS.map((s) => s.name), 'part skill: beide skills');
+  for (const s of skills.skills as { name: string; text: string }[]) {
     const file = readFileSync(join(PUBLIC, 'skills', s.name, 'SKILL.md'), 'utf8');
     assertEq(checkSkillFrontmatter(file, s.name, `bestand van ${s.name}`), [], `skill ${s.name}: geldige frontmatter`);
     assertEq(s.text, file, `skill ${s.name} = public-bestand, het volle bestand (installatiepart)`);
     const url = publicAssetUrl(skillAssetPath(s.name as 'goed-plannen' | 'progress-update'));
-    assert(data.install.replaceAll('<name>', s.name).includes(url), `skill ${s.name}: installatie-URL`);
+    assert(skills.install.replaceAll('<name>', s.name).includes(url), `skill ${s.name}: installatie-URL`);
   }
   // Elke publieke URL (in `missing` en de foutmelding) hoort bij een bestand in public/ (de webbuild serveert
   // public/ op de root).

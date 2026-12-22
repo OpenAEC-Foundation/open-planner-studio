@@ -7,7 +7,7 @@ const backing = new Map<string, string>();
 
 import { activityFieldText } from '@/i18n/activityFieldText';
 import { test, assert, assertEq, run } from './harness';
-import type { ActivityEntry, McpToolDef, McpToolResult, McpEnvelope } from '@/services/mcp/contracts';
+import type { ActivityEntry } from '@/services/mcp/contracts';
 import {
   record,
   getEntries,
@@ -18,17 +18,9 @@ import {
   FIELD_CAP,
   TRUNCATE_MARKER,
 } from '@/services/mcp/activityLog';
-import { registerToolModules } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
 import { createRequestHandler, buildMcpContext } from '@/services/mcp/server';
-
-const stubEnvelope: McpEnvelope = {
-  activeDocumentId: 'doc-1',
-  documentTitle: 'Teststub',
-  scheduleStale: false,
-  paused: false,
-  readOnly: false,
-};
 
 function mkEntry(over: Partial<ActivityEntry> = {}): ActivityEntry {
   return {
@@ -45,13 +37,13 @@ function mkEntry(over: Partial<ActivityEntry> = {}): ActivityEntry {
 
 test('record voegt één entry toe met alle velden intact', () => {
   clear();
-  const e = mkEntry({ tool: 'planner_add_tasks', summary: 'planner_add_tasks: 42 tasks', durationMs: 12, ok: true, argsJson: '{"tasks":[]}', resultJson: '{"ok":true}' });
+  const e = mkEntry({ tool: 'task.add', summary: 'task.add: 42 tasks', durationMs: 12, ok: true, argsJson: '{"tasks":[]}', resultJson: '{"ok":true}' });
   record(e);
   const list = getEntries();
   assertEq(list.length, 1, 'precies één entry na één record');
   const got = list[0];
-  assertEq(got.tool, 'planner_add_tasks', 'tool bewaard');
-  assertEq(got.summary, 'planner_add_tasks: 42 tasks', 'summary bewaard');
+  assertEq(got.tool, 'task.add', 'tool bewaard');
+  assertEq(got.summary, 'task.add: 42 tasks', 'summary bewaard');
   assertEq(got.durationMs, 12, 'duur bewaard');
   assertEq(got.ok, true, 'ok bewaard');
   assertEq(got.argsJson, '{"tasks":[]}', 'argsJson bewaard');
@@ -125,19 +117,6 @@ test('record kapt een >20 kB argsJson defensief af (laatste linie)', () => {
   assert(got.argsJson.length <= FIELD_CAP + TRUNCATE_MARKER.length, 'argsJson binnen de cap');
 });
 
-function registerStub(): void {
-  const stub: McpToolDef = {
-    name: 'planner_activity_stub',
-    description: 'Echoot zijn args (T15-teststub).',
-    kind: 'read',
-    batchable: true,
-    inputSchema: { type: 'object', properties: {} },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    handler: (args): McpToolResult => ({ ok: true, envelope: stubEnvelope, data: { echo: args } }),
-  };
-  registerToolModules([[stub]]);
-}
-
 async function sessionHandler(): Promise<(payload: { id: number; body: string }) => Promise<void>> {
   const handler = createRequestHandler({
     emit: () => { },
@@ -150,26 +129,50 @@ async function sessionHandler(): Promise<(payload: { id: number; body: string })
   return (payload) => handler({ ...payload, sessionId: 'sessie-activiteit' });
 }
 
-test('wiring: een tools/call door de echte handler legt één entry met toolnaam + ok + duur ≥ 0', async () => {
-  registerStub();
+function runBody(id: number, commands: unknown[]): string {
+  return JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands } } });
+}
+
+test('wiring: een run van één command legt één entry met de toolnaam, het command, ok en duur ≥ 0', async () => {
   clear();
   const handler = await sessionHandler();
-  const body = JSON.stringify({
-    jsonrpc: '2.0',
-    id: 5,
-    method: 'tools/call',
-    params: { name: 'planner_activity_stub', arguments: { tasks: [1, 2, 3] } },
-  });
-  await handler({ id: 88, body });
+  await handler({ id: 88, body: runBody(5, [{ command: 'task.list', params: { limit: 3 } }]) });
 
   const list = getEntries();
   assertEq(list.length, 1, 'precies één entry na één tools/call');
   const got = list[0];
-  assertEq(got.tool, 'planner_activity_stub', 'de toolnaam komt uit params.name');
-  assertEq(got.ok, true, 'de stub gaf ok ⇒ ok:true');
+  assertEq(got.tool, RUN_TOOL, 'de toolnaam komt uit params.name');
+  assertEq(got.summary, `${RUN_TOOL}: task.list`, 'de samenvatting noemt het command');
+  assertEq(got.ok, true, 'het command lukte ⇒ ok:true');
   assert(got.durationMs >= 0, `duur moet ≥ 0 zijn, kreeg ${got.durationMs}`);
-  assertEq(got.summary, 'planner_activity_stub: 3 tasks', 'summary telt het eerste array-veld (3 tasks)');
-  assert(got.argsJson.includes('"tasks"'), 'argsJson bevat de doorgegeven args');
+  assert(got.argsJson.includes('"task.list"'), 'argsJson bevat de doorgegeven commands');
+  assertEq(got.substeps, undefined, 'één command krijgt geen substappen');
+});
+
+test('wiring: een run van meer commands noemt maximaal vier ids en krijgt een substap per command', async () => {
+  clear();
+  const handler = await sessionHandler();
+  await handler({ id: 89, body: runBody(6, [
+    { command: 'project.get' },
+    { command: 'task.list', params: { limit: 1 } },
+    { command: 'project.get' },
+    { command: 'calendar.list' },
+    { command: 'resource.list' },
+    { command: 'task.get', params: { taskId: 'bestaat-niet' } },
+    { command: 'baseline.list' },
+  ]) });
+
+  const got = getEntries()[0];
+  assertEq(got.summary, `${RUN_TOOL}: project.get, task.list, calendar.list, resource.list +2`, 'ids zonder dubbelen, na vier geteld');
+  assertEq(got.ok, false, 'de run faalde op command 6');
+  const steps = got.substeps ?? [];
+  assertEq(steps.map((step) => [step.tool, step.ok]), [
+    ['project.get', true], ['task.list', true], ['project.get', true], ['calendar.list', true],
+    ['resource.list', true], ['task.get', false], ['baseline.list', false],
+  ], 'een substap per command met zijn uitkomst');
+  assertEq(steps[1].summary, 'task.list: limit', 'een substap vat zijn params samen');
+  assert(typeof steps[5].error === 'string' && steps[5].error.length > 0, 'het falende command draagt zijn fout');
+  assertEq(steps[6].error, 'not run', 'een command na de fout is niet uitgevoerd');
 });
 
 test('wiring: een notificatie (lege respons-body) wordt NIET gelogd', async () => {
@@ -196,16 +199,9 @@ test('wiring: een onbekende tool ⇒ entry met ok:false', async () => {
 });
 
 test('wiring: een >20 kB arg wordt afgekapt met de marker', async () => {
-  registerStub();
   clear();
   const handler = await sessionHandler();
-  const body = JSON.stringify({
-    jsonrpc: '2.0',
-    id: 7,
-    method: 'tools/call',
-    params: { name: 'planner_activity_stub', arguments: { blob: 'x'.repeat(FIELD_CAP + 8000) } },
-  });
-  await handler({ id: 70, body });
+  await handler({ id: 70, body: runBody(7, [{ command: 'project.update', params: { description: 'x'.repeat(FIELD_CAP + 8000) } }]) });
   const got = getEntries()[0];
   assert(got.argsJson.endsWith(TRUNCATE_MARKER), 'de te grote argsJson is afgekapt met de marker');
   assert(got.argsJson.length <= FIELD_CAP + TRUNCATE_MARKER.length, 'argsJson binnen de cap');

@@ -29,6 +29,7 @@ function scan(dir: string): void {
 }
 scan('src');
 const expected: Record<string, string[]> = {
+  'src/commands/freshness.ts': ['bereken'],
   'src/components/dialogs/CalendarDialog.tsx': ['bewerking'],
   'src/components/layout/RecordedDatesNotice.tsx': ['bereken'],
   'src/components/panels/ReportPanel.tsx': ['bereken'],
@@ -48,8 +49,6 @@ const expected: Record<string, string[]> = {
   'src/hooks/useAutoCalcCPM.ts': ['bereken'],
   'src/hooks/useExitRecordedDates.ts': ['bewerking'],
   'src/services/library/occupancy.ts': ['solveProject'],
-  'src/services/mcp/freshness.ts': ['bereken'],
-  'src/services/mcp/tools/batchTool.ts': ['bewerking'],
   'src/state/documentActivation.ts': ['solveProject', 'solveProject'],
   'src/state/currentPlacement.ts': ['solveProject'],
   'src/state/finishAdvice.ts': ['solveProject'],

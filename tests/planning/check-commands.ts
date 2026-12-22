@@ -1,6 +1,10 @@
 import './domStub';
-import { createAppStoreContext, useAppStore } from '@/state/appStore';
-import { COMMANDS, isCommandEnabled, type Command } from '@/state/commands';
+import { createAppStoreContext, useAppStore, type AppStoreContext } from '@/state/appStore';
+import { isCommandEnabled, runCommand, runner } from '@/state/runCommand';
+import { getCommand } from '@/commands/registry';
+import { execute } from '@/commands/execute';
+import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
+import type { CommandContext } from '@/commands/command';
 import { ZOOM_STEP } from '@/utils/ganttViewport';
 import { canRunShortcut, SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
@@ -9,48 +13,65 @@ const S = () => useAppStore.getState();
 
 import { createCheckKit } from './checkKit';
 const { diffs, eq, addCheck, finish } = createCheckKit();
-const run = (cmd: Command) => cmd.run(S());
-const enabled = (cmd: Command) => isCommandEnabled(cmd, S());
+const UI_COMMANDS = [
+  'edit.undo', 'edit.redo', 'task.delete', 'task.indent', 'task.outdent', 'view.zoomIn', 'view.zoomOut',
+  'view.histogram', 'view.warnings', 'file.save', 'file.saveAs', 'file.open',
+] as const;
+type UiCommand = typeof UI_COMMANDS[number];
+const run = async (id: UiCommand) => { await runCommand(id); };
+const enabled = (id: UiCommand) => isCommandEnabled(id, S());
+const personContextFor = (app: AppStoreContext): CommandContext => ({
+  by: 'person',
+  connectionMode: 'app',
+  app,
+  transactions: createMcpTransactions(app),
+  expectedDocId: null,
+  paused: false,
+  readOnly: false,
+  ensureBackup: async () => null,
+  markDuplicateBorn: () => {},
+});
 
 const enabledSeen = new Map<string, Set<boolean>>();
-const observe = (cmd: Command) => {
-  if (!cmd.isEnabled) return;
-  const set = enabledSeen.get(cmd.id) ?? new Set<boolean>();
-  set.add(enabled(cmd));
-  enabledSeen.set(cmd.id, set);
+const observe = (id: UiCommand) => {
+  if (!getCommand(id)?.enabled) return;
+  const set = enabledSeen.get(id) ?? new Set<boolean>();
+  set.add(enabled(id));
+  enabledSeen.set(id, set);
 };
 
 S().newProject();
-observe(COMMANDS.undo);
-eq('01 undo: uitgeschakeld op een verse store (lege undo-stack)', enabled(COMMANDS.undo), false);
-eq('02 redo: uitgeschakeld op een verse store', enabled(COMMANDS.redo), false);
+observe('edit.undo');
+eq('01 undo: uitgeschakeld op een verse store (lege undo-stack)', enabled('edit.undo'), false);
+eq('02 redo: uitgeschakeld op een verse store', enabled('edit.redo'), false);
 
-observe(COMMANDS.redo);
+observe('edit.redo');
 const idA = S().addTask({ name: 'Fundering' });
-observe(COMMANDS.undo);
-eq('03 undo: ingeschakeld zodra er iets te herroepen valt', enabled(COMMANDS.undo), true);
-run(COMMANDS.undo);
+observe('edit.undo');
+eq('03 undo: ingeschakeld zodra er iets te herroepen valt', enabled('edit.undo'), true);
+await run('edit.undo');
 eq('04 undo: de taak is weg', S().tasks.some(t => t.id === idA), false);
-observe(COMMANDS.redo);
-eq('05 redo: ingeschakeld na een undo', enabled(COMMANDS.redo), true);
-run(COMMANDS.redo);
+observe('edit.redo');
+eq('05 redo: ingeschakeld na een undo', enabled('edit.redo'), true);
+await run('edit.redo');
 eq('06 redo: de taak is terug', S().tasks.some(t => t.id === idA), true);
 
 S().deselectAll();
-observe(COMMANDS.delete);
-eq('07 delete: uitgeschakeld zonder selectie', enabled(COMMANDS.delete), false);
+observe('task.delete');
+eq('07 delete: uitgeschakeld zonder selectie', enabled('task.delete'), false);
 S().selectTask(idA);
-observe(COMMANDS.delete);
-eq('08 delete: ingeschakeld met selectie', enabled(COMMANDS.delete), true);
+observe('task.delete');
+eq('08 delete: ingeschakeld met selectie', enabled('task.delete'), true);
 for (const id of ['edit.delete', 'edit.deleteBackspace']) {
   const shortcut = SHORTCUTS.find(entry => entry.id === id);
   eq(`08a ${id}: beschikbaar met zichtbare selectie`, shortcut && canRunShortcut(shortcut, false), true);
-  const isEnabled = COMMANDS.delete.isEnabled;
+  const command = getCommand('task.delete')!;
+  const isEnabled = command.enabled;
   try {
-    COMMANDS.delete.isEnabled = () => false;
+    command.enabled = () => false;
     eq(`08b ${id}: geblokkeerd als de gedeelde opdracht uit staat`, shortcut && canRunShortcut(shortcut, false), false);
   } finally {
-    COMMANDS.delete.isEnabled = isEnabled;
+    command.enabled = isEnabled;
   }
 }
 const undoBefore = S().historyEvents.filter(event => event.state === 'applied').length;
@@ -66,30 +87,30 @@ S().selectTasks([idA, idB], false);
     },
   });
   const zoom = S().view.zoom;
-  eq('08c delete: leest de zichtbare selectie', isCommandEnabled(COMMANDS.delete, { ...S(), viewRows }), true);
+  eq('08c delete: leest de zichtbare selectie', isCommandEnabled('task.delete', { ...S(), viewRows }), true);
   rowReads = 0;
   S().setScroll(28, 12);
-  eq('08d delete: blijft beschikbaar tijdens scrollen', isCommandEnabled(COMMANDS.delete, { ...S(), viewRows }), true);
+  eq('08d delete: blijft beschikbaar tijdens scrollen', isCommandEnabled('task.delete', { ...S(), viewRows }), true);
   S().setZoom(zoom + ZOOM_STEP);
-  eq('08e delete: blijft beschikbaar tijdens zoomen', isCommandEnabled(COMMANDS.delete, { ...S(), viewRows }), true);
+  eq('08e delete: blijft beschikbaar tijdens zoomen', isCommandEnabled('task.delete', { ...S(), viewRows }), true);
   eq('08f delete: geen rijscan bij ongewijzigde rijen', rowReads, 0);
   S().setZoom(zoom);
   S().setScroll(0, 0);
 }
 
 S().setFilter({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'eq', value: 'Ruwbouw' });
-eq('08g delete: nieuwe rijen verbergen een geselecteerde taak', enabled(COMMANDS.delete), false);
+eq('08g delete: nieuwe rijen verbergen een geselecteerde taak', enabled('task.delete'), false);
 const undoBeforeHiddenDelete = historyDepthsForActiveScope(S()).undoDepth;
-run(COMMANDS.delete);
+await run('task.delete');
 eq('08h directe delete-opdracht laat beide taken staan', S().tasks.map(task => task.id), [idA, idB]);
 eq('08i directe delete-opdracht maakt geen undo-stap', historyDepthsForActiveScope(S()).undoDepth, undoBeforeHiddenDelete);
 S().setFilter(null);
-eq('08j delete: beide taken weer zichtbaar', enabled(COMMANDS.delete), true);
+eq('08j delete: beide taken weer zichtbaar', enabled('task.delete'), true);
 
-run(COMMANDS.delete);
+await run('task.delete');
 eq('09 delete: beide geselecteerde taken zijn weg', S().tasks.filter(t => t.id === idA || t.id === idB).length, 0);
 eq('10 delete: één handeling = één undo-stap (niet N)', S().historyEvents.filter(event => event.state === 'applied').length, undoBefore + 2);
-run(COMMANDS.undo);
+await run('edit.undo');
 eq('11 delete: één undo brengt ze allebei terug', S().tasks.filter(t => t.id === idA || t.id === idB).length, 2);
 
 {
@@ -113,7 +134,7 @@ eq('11 delete: één undo brengt ze allebei terug', S().tasks.filter(t => t.id =
   contextB.store.getState().selectTask(sharedId);
   const appUndoBefore = historyDepthsForActiveScope(S()).undoDepth;
   const contextBUndoBefore = historyDepthsForActiveScope(contextB.store.getState()).undoDepth;
-  COMMANDS.delete.run(contextB.store.getState());
+  await execute('task.delete', {}, personContextFor(contextB));
 
   eq('11a delete gebruikt de meegegeven context',
     contextB.store.getState().tasks.some((task) => task.id === sharedId), false);
@@ -130,86 +151,90 @@ S().setGroup([]);
 const idParent = S().addTask({ name: 'Ouder' });
 const idChild = S().addTask({ name: 'Kind' });
 S().selectTasks([idChild], false);
-observe(COMMANDS.indent);
-eq('12 indent: ingeschakeld in boommodus met selectie', enabled(COMMANDS.indent), true);
-run(COMMANDS.indent);
+observe('task.indent');
+eq('12 indent: ingeschakeld in boommodus met selectie', enabled('task.indent'), true);
+await run('task.indent');
 eq('13 indent: de taak hangt nu onder zijn voorganger', S().tasks.find(t => t.id === idChild)?.parentId, idParent);
-observe(COMMANDS.outdent);
-run(COMMANDS.outdent);
+observe('task.outdent');
+await run('task.outdent');
 eq('14 outdent: de taak staat weer op het hoogste niveau', S().tasks.find(t => t.id === idChild)?.parentId, null);
 
 S().deselectAll();
-observe(COMMANDS.indent);
-eq('15 indent: uitgeschakeld zonder selectie', enabled(COMMANDS.indent), false);
+observe('task.indent');
+eq('15 indent: uitgeschakeld zonder selectie', enabled('task.indent'), false);
 
 S().selectTasks([idChild], false);
 S().setGroup([{ field: { src: 'builtin', key: 'taskType' }, dir: 'asc' }]);
-observe(COMMANDS.indent);
-observe(COMMANDS.outdent);
-eq('16 indent: uitgeschakeld buiten boommodus (het lint grijst de knop uit)', enabled(COMMANDS.indent), false);
+observe('task.indent');
+observe('task.outdent');
+eq('16 indent: uitgeschakeld buiten boommodus (het lint grijst de knop uit)', enabled('task.indent'), false);
 const parentBefore = S().tasks.find(t => t.id === idChild)?.parentId ?? null;
 const noticeBefore = S().ui.structureLockedNotice;
-run(COMMANDS.indent);
+await run('task.indent');
 eq('17 indent buiten boommodus: de structuur blijft ongewijzigd',
   S().tasks.find(t => t.id === idChild)?.parentId ?? null, parentBefore);
 eq('18 indent buiten boommodus: de melding-teller loopt op (geen stille no-op)',
   S().ui.structureLockedNotice, noticeBefore + 1);
-run(COMMANDS.outdent);
+await run('task.outdent');
 eq('19 outdent buiten boommodus: ook een melding, geen stilte',
   S().ui.structureLockedNotice, noticeBefore + 2);
 S().setGroup([]);
 
 const zoomBegin = S().view.zoom;
-run(COMMANDS.zoomIn);
+await run('view.zoomIn');
 eq('20 zoomIn: precies één stap omhoog', S().view.zoom, zoomBegin + ZOOM_STEP);
-run(COMMANDS.zoomOut);
+await run('view.zoomOut');
 eq('21 zoomOut: precies terug op het startpunt', S().view.zoom, zoomBegin);
 
 const histoBegin = S().ui.showHistogram;
 localStorage.removeItem('ops-showHistogram');
-run(COMMANDS.toggleHistogram);
+await run('view.histogram');
 eq('22 toggleHistogram: schakelt om', S().ui.showHistogram, !histoBegin);
 eq('23 toggleHistogram: de stand wordt weggeschreven',
   localStorage.getItem('ops-showHistogram'), JSON.stringify(!histoBegin));
-run(COMMANDS.toggleHistogram);
+await run('view.histogram');
 eq('24 toggleHistogram: en weer terug', S().ui.showHistogram, histoBegin);
 eq('25 toggleHistogram: ook de teruggezette stand wordt weggeschreven',
   localStorage.getItem('ops-showHistogram'), JSON.stringify(histoBegin));
 
 {
-  const binding = (cmd: Command) => ({
-    onClick: () => cmd.run(useAppStore.getState()),
-    disabled: !isCommandEnabled(cmd, S()),
+  const binding = (id: UiCommand) => ({
+    onClick: runner(id),
+    disabled: !isCommandEnabled(id, S()),
   });
   S().newProject();
-  eq('26a binding: undo is uitgeschakeld op een lege undo-stack', binding(COMMANDS.undo).disabled, true);
+  eq('26a binding: undo is uitgeschakeld op een lege undo-stack', binding('edit.undo').disabled, true);
   const tmp = S().addTask({ name: 'Tijdelijk' });
-  eq('26b binding: undo is ingeschakeld zodra er iets te herroepen valt', binding(COMMANDS.undo).disabled, false);
-  eq('26c binding: een commando zonder isEnabled is nooit uitgeschakeld', binding(COMMANDS.save).disabled, false);
-  binding(COMMANDS.undo).onClick();
+  eq('26b binding: undo is ingeschakeld zodra er iets te herroepen valt', binding('edit.undo').disabled, false);
+  eq('26c binding: een commando zonder isEnabled is nooit uitgeschakeld', binding('file.save').disabled, false);
+  binding('edit.undo').onClick();
   eq('26d binding: onClick voert run uit', S().tasks.some(t => t.id === tmp), false);
 }
 
 {
   const geroepen: string[] = [];
-  const nep = {
-    ...S(),
+  const { saveFile, saveFileAs, openFile } = S();
+  useAppStore.setState({
     saveFile: async () => { geroepen.push('saveFile'); },
     saveFileAs: async () => { geroepen.push('saveFileAs'); },
     openFile: async () => { geroepen.push('openFile'); },
-  } as unknown as Parameters<Command['run']>[0];
-  COMMANDS.save.run(nep);
-  COMMANDS.saveAs.run(nep);
-  COMMANDS.open.run(nep);
+  });
+  try {
+    await run('file.save');
+    await run('file.saveAs');
+    await run('file.open');
+  } finally {
+    useAppStore.setState({ saveFile, saveFileAs, openFile });
+  }
   eq('26e save/saveAs/open roepen elk hun eigen store-actie aan', geroepen, ['saveFile', 'saveFileAs', 'openFile']);
 }
 
-for (const cmd of Object.values(COMMANDS) as Command[]) {
-  if (!cmd.isEnabled) continue;
+for (const id of UI_COMMANDS) {
+  if (!getCommand(id)?.enabled) continue;
   addCheck();
-  const seen = enabledSeen.get(cmd.id);
+  const seen = enabledSeen.get(id);
   if (!seen || seen.size < 2) {
-    diffs.push(`26 ${cmd.id}: isEnabled is in deze fixture nooit ${seen?.has(true) ? 'false' : 'true'} geweest — die check is dan vacuüm`);
+    diffs.push(`26 ${id}: enabled is in deze fixture nooit ${seen?.has(true) ? 'false' : 'true'} geweest — die check is dan vacuüm`);
   }
 }
 
@@ -245,23 +270,23 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
     const shortcuts = strip(readFileSync(shortcutPath, 'utf8'));
     const count = (src: string, re: RegExp) => (src.match(re) ?? []).length;
 
-    eq('27a de stripper haalt commentaar weg', ribbon.includes('K-item 34'), false);
+    eq('27a de stripper haalt commentaar weg', shortcuts.includes('één definitie'), false);
     eq('27b de stripper laat code staan', ribbon.includes('useCommandBinding'), true);
 
-    for (const id of Object.keys(COMMANDS)) {
-      const inRibbon = count(ribbon, new RegExp(`useCommandBinding\\(COMMANDS\\.${id}\\b`, 'g'));
-      const inShortcuts = count(shortcuts, new RegExp(`COMMANDS\\.${id}\\.run\\b`, 'g'));
+    for (const id of UI_COMMANDS) {
+      const inRibbon = count(ribbon, new RegExp(`useCommandBinding\\('${id.replace('.', '\\.')}'\\)`, 'g'));
+      const inShortcuts = count(shortcuts, new RegExp(`runner\\('${id.replace('.', '\\.')}'\\)`, 'g'));
       addCheck();
-      if (inRibbon < 1) diffs.push(`28.${id} het lint bindt deze knop niet via useCommandBinding(COMMANDS.${id})`);
+      if (inRibbon < 1) diffs.push(`28.${id} het lint bindt deze knop niet via useCommandBinding('${id}')`);
       addCheck();
-      if (inShortcuts < 1) diffs.push(`29.${id} geen enkele sneltoets voert COMMANDS.${id}.run uit`);
+      if (inShortcuts < 1) diffs.push(`29.${id} geen enkele sneltoets voert runner('${id}') uit`);
     }
 
-    eq('30 het lint gebruikt COMMANDS uitsluitend via useCommandBinding',
-      count(ribbon, /COMMANDS\./g), count(ribbon, /useCommandBinding\(COMMANDS\./g));
-    const deleteAvailabilityChecks = count(shortcuts, /\bisCommandEnabled\(\s*COMMANDS\.delete\s*,/g);
-    eq('31 de sneltoetsen gebruiken COMMANDS voor .run en de beschikbaarheid van verwijderen',
-      count(shortcuts, /COMMANDS\./g), count(shortcuts, /COMMANDS\.[a-zA-Z]+\.run\b/g) + deleteAvailabilityChecks);
+    eq('30 het lint voert opdrachten uitsluitend uit via useCommandBinding',
+      count(ribbon, /\b(runCommand|runner|isCommandEnabled|execute)\(/g), 0);
+    const deleteAvailabilityChecks = count(shortcuts, /\bisCommandEnabled\(\s*'task\.delete'\s*,/g);
+    eq('31 de sneltoetsen voeren opdrachten uit via runner en lezen alleen de beschikbaarheid van verwijderen',
+      [count(shortcuts, /\b(runCommand|execute)\(/g), count(shortcuts, /\bisCommandEnabled\(/g)], [0, deleteAvailabilityChecks]);
     eq('31a de sneltoetsen lezen de beschikbaarheid van verwijderen op één plek', deleteAvailabilityChecks, 1);
 
     const verdwenen: [string, string, string][] = [

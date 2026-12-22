@@ -65,7 +65,18 @@ function namesOf(keys: string[]): string {
   return keys.length === 0 ? 'It takes none.' : `It takes: ${keys.join(', ')}.`;
 }
 
-function walk(schema: Json, value: Json, path: string, out: string[]): void {
+export type ParamHints = Readonly<Record<string, string>>;
+
+export function hintsUnder(holder: string, hints: ParamHints): ParamHints {
+  return Object.fromEntries(Object.entries(hints).map(([key, hint]) => [`${holder}.${key}`, hint]));
+}
+
+function hintKey(path: string, key: string): string {
+  const holder = path.replace(/\[\d+\]/g, '').split('.').pop() ?? '';
+  return holder ? `${holder}.${key}` : key;
+}
+
+function walk(schema: Json, value: Json, path: string, out: string[], hints: ParamHints): void {
   if (!isRecord(schema)) return;
   const at = path || 'the parameters';
 
@@ -118,7 +129,7 @@ function walk(schema: Json, value: Json, path: string, out: string[]): void {
       out.push(`${at} takes at most ${schema.maxItems} item(s), got ${value.length}`);
     }
     if (isRecord(schema.items)) {
-      for (let i = 0; i < value.length; i++) walk(schema.items, value[i], `${path}[${i}]`, out);
+      for (let i = 0; i < value.length; i++) walk(schema.items, value[i], `${path}[${i}]`, out, hints);
     }
   }
 
@@ -133,29 +144,31 @@ function walk(schema: Json, value: Json, path: string, out: string[]): void {
     if (schema.additionalProperties === false && props) {
       const allowed = Object.keys(props);
       for (const key of Object.keys(value)) {
-        if (!allowed.includes(key)) out.push(`${joinPath(path, key)} is not a parameter. ${namesOf(allowed)}`);
+        if (allowed.includes(key)) continue;
+        const hint = hints[hintKey(path, key)];
+        out.push(`${joinPath(path, key)} is not a parameter${hint ? `: ${hint}` : ''}. ${namesOf(allowed)}`);
       }
     }
     if (props) {
       for (const [key, sub] of Object.entries(props)) {
         if (!(key in value) || value[key] === undefined) continue;
-        walk(sub, value[key], joinPath(path, key), out);
+        walk(sub, value[key], joinPath(path, key), out, hints);
       }
     }
     if (isRecord(schema.additionalProperties)) {
       const extra = schema.additionalProperties;
       for (const key of Object.keys(value)) {
         if ((props && Object.prototype.hasOwnProperty.call(props, key)) || value[key] === undefined) continue;
-        walk(extra, value[key], joinPath(path, key), out);
+        walk(extra, value[key], joinPath(path, key), out, hints);
       }
     }
   }
 }
 
-export function checkParams(id: string, schema: unknown, params: unknown): string | null {
+export function checkParams(id: string, schema: unknown, params: unknown, hints: ParamHints = {}): string | null {
   const value = params === undefined || params === null ? {} : params;
   const out: string[] = [];
-  walk(schema, value, '', out);
+  walk(schema, value, '', out, hints);
   if (out.length === 0) return null;
   const shown = out.slice(0, 8);
   const rest = out.length - shown.length;

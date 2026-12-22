@@ -2,8 +2,9 @@ import './domStub';
 import fs from 'node:fs';
 import path from 'node:path';
 import { useAppStore } from '@/state/appStore';
-import { COMMANDS, isCommandEnabled } from '@/state/commands';
-import { hasEditableSelection } from '@/state/relationActions';
+import { isCommandEnabled } from '@/state/runCommand';
+import { getCommand } from '@/commands/registry';
+import { hasEditableSelection } from '@/state/editableSelection';
 import { isTaskListInView } from '@/state/ganttVisibility';
 import {
   RIBBON_TABS, type RibbonButtonSpec, type RibbonGroupSpec, type RibbonItemSpec,
@@ -45,8 +46,7 @@ const deleteSpec = findButton('delete');
 const dissolveSpec = findButton('dissolve');
 eq('1 lintconfig bevat de knoppen delete en dissolve', [deleteSpec?.id, dissolveSpec?.id], ['delete', 'dissolve']);
 
-const commandsSrc = fs.readFileSync(path.join(process.cwd(), 'src/state/commands.ts'), 'utf8');
-eq('2 COMMANDS.delete.isEnabled is de gedeelde predicate', /isEnabled: hasEditableSelection/.test(commandsSrc), true);
+eq('2 task.delete is beschikbaar volgens de gedeelde predicate', getCommand('task.delete')?.enabled === hasEditableSelection, true);
 const ribbonSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/layout/Ribbon/ribbonConfig.tsx'), 'utf8');
 const dissolveBlock = ribbonSrc.slice(ribbonSrc.indexOf("id: 'dissolve'"));
 eq('3 dissolve-knop leest de gedeelde predicate', /useAppStore\(hasEditableSelection\)/.test(dissolveBlock.slice(0, 600)), true);
@@ -60,23 +60,23 @@ S().selectTask(idA);
 S().setUI({ activeRibbonTab: 'start', showResourcePanel: false, resourcePanelDocked: false });
 
 eq('5 takenlijst in beeld: isTaskListInView', isTaskListInView(S().ui), true);
-eq('6 takenlijst in beeld: COMMANDS.delete enabled (lintknop Verwijderen aan)', isCommandEnabled(COMMANDS.delete, S()), true);
+eq('6 takenlijst in beeld: task.delete enabled (lintknop Verwijderen aan)', isCommandEnabled('task.delete', S()), true);
 eq('7 takenlijst in beeld: hasEditableSelection (lintknop Dissolve aan)', hasEditableSelection(S()), true);
 
 S().setUI({ activeRibbonTab: 'resources', showResourcePanel: true, resourcePanelDocked: false });
 S().setUI({ activeRibbonTab: 'start' });
 eq('8 paneel open op Start: isTaskListInView', isTaskListInView(S().ui), false);
-eq('9 paneel open op Start: COMMANDS.delete disabled', isCommandEnabled(COMMANDS.delete, S()), false);
+eq('9 paneel open op Start: task.delete disabled', isCommandEnabled('task.delete', S()), false);
 eq('10 paneel open op Start: hasEditableSelection', hasEditableSelection(S()), false);
 eq('11 selectie staat nog steeds op A', S().selectedTaskIds, [idA]);
 
 S().setUI({ activeRibbonTab: 'table' });
 eq('12 paneel open op Tabel: isTaskListInView', isTaskListInView(S().ui), false);
-eq('13 paneel open op Tabel: COMMANDS.delete disabled', isCommandEnabled(COMMANDS.delete, S()), false);
+eq('13 paneel open op Tabel: task.delete disabled', isCommandEnabled('task.delete', S()), false);
 eq('14 paneel open op Tabel: hasEditableSelection', hasEditableSelection(S()), false);
 
 S().setUI({ activeRibbonTab: 'start', showResourcePanel: false });
-eq('15 paneel dicht: COMMANDS.delete enabled', isCommandEnabled(COMMANDS.delete, S()), true);
+eq('15 paneel dicht: task.delete enabled', isCommandEnabled('task.delete', S()), true);
 eq('16 paneel dicht: hasEditableSelection', hasEditableSelection(S()), true);
 
 S().setUI({ showResourcePanel: true, resourcePanelDocked: true });
@@ -85,7 +85,7 @@ eq('18 gedockt paneel: hasEditableSelection', hasEditableSelection(S()), true);
 
 S().setUI({ showResourcePanel: false, resourcePanelDocked: false });
 S().deselectAll();
-eq('19 geen selectie: COMMANDS.delete disabled', isCommandEnabled(COMMANDS.delete, S()), false);
+eq('19 geen selectie: task.delete disabled', isCommandEnabled('task.delete', S()), false);
 eq('20 geen selectie: hasEditableSelection', hasEditableSelection(S()), false);
 
 if (diffs.length > 0) {

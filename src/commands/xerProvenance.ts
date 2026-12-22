@@ -273,22 +273,6 @@ function finalizeBounded<T extends Record<string, unknown>>(result: T): T {
   return result;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function requireOnlyKeys(args: unknown): XerProvenanceArgs {
-  if (args === undefined || args === null) return {};
-  if (!isObject(args)) throw new CommandError('VALIDATION', 'inspect_xer_provenance expects an object with arguments.');
-  const allowed = ['section', 'collection', 'projectId', 'limit', 'offset', 'includeRawSource', 'includeRawRows', 'includeResourceNames'];
-  for (const key of Object.keys(args)) {
-    if (!allowed.includes(key)) {
-      throw new CommandError('VALIDATION', `unknown argument \`${key}\` for inspect_xer_provenance; allowed: ${allowed.join(', ')}.`);
-    }
-  }
-  return args;
-}
-
 interface PageOptions {
   maxLimit?: number;
   label?: string;
@@ -616,24 +600,9 @@ function rawSource(archive: XerSourceArchive, args: XerProvenanceArgs): unknown 
 }
 
 function inspect(state: AppState, rawArgs: unknown): unknown {
-  const args = requireOnlyKeys(rawArgs);
-  if (args.section !== undefined && (typeof args.section !== 'string' || !(SECTIONS as readonly string[]).includes(args.section))) {
-    throw new CommandError('VALIDATION', `\`section\` must be one of ${SECTIONS.join(', ')}.`);
-  }
-  if (args.includeRawSource !== undefined && typeof args.includeRawSource !== 'boolean') {
-    throw new CommandError('VALIDATION', '`includeRawSource` must be a boolean.');
-  }
-  if (args.includeRawRows !== undefined && typeof args.includeRawRows !== 'boolean') {
-    throw new CommandError('VALIDATION', '`includeRawRows` must be a boolean.');
-  }
-  if (args.includeResourceNames !== undefined && typeof args.includeResourceNames !== 'boolean') {
-    throw new CommandError('VALIDATION', '`includeResourceNames` must be a boolean.');
-  }
+  const args = rawArgs as XerProvenanceArgs;
   const section = (args.section ?? 'summary') as Section;
   const archive = state.xerSourceArchive;
-  if (args.projectId !== undefined && (typeof args.projectId !== 'string' || args.projectId.trim() === '')) {
-    throw new CommandError('VALIDATION', '`projectId` must be a non-empty string.');
-  }
   if (section !== 'rawSource' && args.includeRawSource !== undefined) {
     throw new CommandError('VALIDATION', '`includeRawSource` only belongs to section `rawSource`.');
   }
@@ -676,7 +645,7 @@ const params = {
   properties: {
     section: { type: 'string', enum: [...SECTIONS], description: 'Default summary.' },
     collection: { type: 'string', enum: COLLECTION_ENUM, description: 'Within resourceCatalog, metadataCatalog or diagnostics.' },
-    projectId: { type: 'string', description: 'Required for taskSourceRowsByProject (`selector.availableProjectIds`).' },
+    projectId: { type: 'string', pattern: '\\S', description: 'Required for taskSourceRowsByProject (`selector.availableProjectIds`).' },
     limit: { type: 'number', description: 'Default 50; rawSource ≤ 8 chunks of ~256 kB, with includeRawRows ≤ 100.' },
     offset: { type: 'number' },
     includeRawSource: { type: 'boolean', description: 'Required for rawSource.' },

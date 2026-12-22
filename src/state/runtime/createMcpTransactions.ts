@@ -12,6 +12,7 @@ import {
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
 import { replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
+import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
 import { localTodayIso } from '@/utils/dateUtils';
 import {
@@ -277,6 +278,23 @@ function createMcpDraft(
       markDocumentEdited(s);
     });
     return reports;
+  },
+
+  applyHierarchyEdit(edit: HierarchyEdit): { changed: boolean; phaseTransitions: PhaseTransitionReport[] } {
+    let outcome = { changed: false, phaseTransitions: [] as PhaseTransitionReport[] };
+    store.setState((s) => {
+      const verdict = hierarchyChangeVerdict(s, edit);
+      if (!verdict.ok) throw new Error(`circular dependency detected: ${verdict.cycle.join(' → ')}`);
+      if (!verdict.changed) return;
+      const plan = planPhaseTransitions(s, hierarchyPhaseGains(s.tasks, edit));
+      if (!plan.ok) throw new Error(describePhaseRefusal(s, plan.refusal));
+      edit(s.tasks);
+      if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
+      for (const lostId of applyPhaseTransitions(s, plan.transitions)) recordTimephasedLoss(lostId);
+      outcome = { changed: true, phaseTransitions: describePhaseTransitions(s, plan.transitions) };
+      markDocumentEdited(s);
+    });
+    return outcome;
   },
 
   addSequence(seq: Omit<Sequence, 'id'>): string | null {

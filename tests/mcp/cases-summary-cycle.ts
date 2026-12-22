@@ -1,11 +1,10 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { getTool, registerAllTools } from '@/services/mcp/toolRegistry';
+import { appStoreContext, command, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
+import { runCommands, type CommandCall, type CommandsRan } from '@/commands/runCommands';
 import { validate } from '@/state/mcpValidation';
 import { createSnapshot } from '@/state/snapshot';
-import type { McpToolResult } from '@/services/mcp/contracts';
+import type { CommandResult } from '@/commands/command';
 
 const store = useAppStore;
-registerAllTools();
 
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
@@ -15,23 +14,23 @@ const ctx = () => makeMcpContext(appStoreContext, {
   expectedDocId: S().activeDocumentId,
   ensureBackup: async () => null,
 });
-async function call(name: string, args: unknown): Promise<McpToolResult> {
-  const def = getTool(name);
-  if (!def) throw new Error(`tool ontbreekt: ${name}`);
-  return await def.handler(args, ctx());
+async function call(name: string, args: unknown): Promise<CommandResult> {
+  return await command(name, args, ctx());
+}
+async function runAll(calls: CommandCall[]): Promise<CommandsRan> {
+  return await runCommands(calls, ctx());
 }
 const snapshot = () => JSON.stringify(createSnapshot(S()));
-function assertPrecheckedCycle(res: McpToolResult, label: string): string {
+function assertPrecheckedCycle(res: CommandResult | CommandsRan, label: string): string {
   assert(!res.ok, `${label}: hoort geweigerd te worden`);
-  if (res.ok) return '';
+  if (res.ok || res.error === undefined) return '';
   assertEq(res.code, 'CYCLE', `${label}: code CYCLE`);
   assert(res.error.includes('circular dependency detected'), `${label}: gewone kringtekst verwacht, kreeg: ${res.error}`);
   assert(!/Circular dependency detected: .* -> /.test(res.error), `${label}: geen solvertekst uit de rollback, kreeg: ${res.error}`);
   return res.error;
 }
-function batchStatuses(res: McpToolResult): string[] {
-  const steps = res.ok ? undefined : (res.data as { steps?: { status: string }[] } | undefined)?.steps;
-  return (steps ?? []).map(step => step.status);
+function ranStatuses(res: CommandsRan): boolean[] {
+  return res.results.map(result => result.ok);
 }
 
 function s4() {
@@ -52,7 +51,7 @@ function s4() {
 test('move_task: verhangen dat via de nieuwe fase een kring maakt ⇒ vooraf CYCLE', async () => {
   const { a, b, c } = s4();
   const before = snapshot();
-  const res = await call('planner_move_task', { id: b, newParentId: a });
+  const res = await call('task.move', { id: b, newParentId: a });
   const error = assertPrecheckedCycle(res, 'move_task B onder A');
   assert(error.includes(b) && error.includes(c), `de kring noemt B en C, kreeg: ${error}`);
   assertEq(snapshot(), before, 'B is niet verplaatst');
@@ -65,22 +64,22 @@ test('move_task: verhangen dat via de nieuwe fase een kring maakt ⇒ vooraf CYC
 test('move_task zonder kring blijft gewoon werken (tegenproef)', async () => {
   const { a, b, c } = s4();
   S().removeSequence(S().sequences.find(sequence => sequence.predecessorId === c)!.id);
-  const res = await call('planner_move_task', { id: b, newParentId: a });
+  const res = await call('task.move', { id: b, newParentId: a });
   assert(res.ok, `verplaatsen zonder kring hoort te slagen, kreeg: ${res.ok ? '' : res.error}`);
   assertEq(S().tasks.find(task => task.id === b)!.parentId, a, 'B hangt onder A');
 });
 
-test('batch: de move_task-stap die de kring maakt, faalt zelf — niet pas de eindberekening', async () => {
+test('runCommands: het task.move-commando dat de kring maakt, faalt zelf — niet pas de eindberekening', async () => {
   const { a, b, x, y } = s4();
-  const before = snapshot();
-  const res = await call('planner_batch', { steps: [
-    { tool: 'planner_add_dependencies', args: { dependencies: [{ predecessorId: x, successorId: y, type: 'FS' }] } },
-    { tool: 'planner_move_task', args: { id: b, newParentId: a } },
-  ] });
-  const error = assertPrecheckedCycle(res, 'batch met move_task');
-  assertEq(batchStatuses(res), ['uitgevoerd', 'gefaald'], 'stap 2 (move_task) is de gefaalde stap');
-  assert(error.includes('1. planner_add_dependencies — executed (rolled back)'), `stap 1 is teruggedraaid, kreeg: ${error}`);
-  assertEq(snapshot(), before, 'de hele batch is teruggedraaid (bestaand contract)');
+  const res = await runAll([
+    { command: 'dependency.add', params: { dependencies: [{ predecessorId: x, successorId: y, type: 'FS' }] } },
+    { command: 'task.move', params: { id: b, newParentId: a } },
+  ]);
+  const error = assertPrecheckedCycle(res, 'run met task.move');
+  assertEq(ranStatuses(res), [true, false], 'commando 2 (task.move) is het gefaalde commando');
+  assert(error.startsWith('Command 2 of 2 (task.move) failed:'), `de fout noemt het gefaalde commando, kreeg: ${error}`);
+  assertEq(S().tasks.find(task => task.id === b)!.parentId ?? null, null, 'B is niet verplaatst');
+  assert(S().sequences.some(sequence => sequence.predecessorId === x && sequence.successorId === y), 'commando 1 blijft uitgevoerd');
 });
 
 function s5() {
@@ -105,7 +104,7 @@ test('validate.noCycle: een relatie naar een fase die via haar kind rondloopt, i
 test('add_dependencies: kring via een fase ⇒ vooraf CYCLE, hele aanroep terug (ook het geldige item)', async () => {
   const { p, q, x, y } = s5();
   const before = snapshot();
-  const res = await call('planner_add_dependencies', { dependencies: [
+  const res = await call('dependency.add', { dependencies: [
     { predecessorId: x, successorId: y, type: 'FS' },
     { predecessorId: q, successorId: p, type: 'FS' },
   ] });
@@ -119,20 +118,20 @@ test('update_dependencies: een relatie omleggen tot een kring via een fase ⇒ v
   S().addSequence({ predecessorId: x, successorId: y, type: 'FINISH_START', lagDays: 0 });
   const seqId = S().sequences.find(sequence => sequence.predecessorId === x)!.id;
   const before = snapshot();
-  const res = await call('planner_update_dependencies', { updates: [{ seqId, predecessorId: q, successorId: p }] });
+  const res = await call('dependency.update', { updates: [{ seqId, predecessorId: q, successorId: p }] });
   assertPrecheckedCycle(res, 'update_dependencies X→Y ⇒ Q→P');
   assertEq(snapshot(), before, 'de relatie is niet omgelegd');
 });
 
-test('batch: de add_dependencies-stap die de kring maakt, faalt zelf', async () => {
+test('runCommands: het dependency.add-commando dat de kring maakt, faalt zelf', async () => {
   const { p, q } = s5();
-  const res = await call('planner_batch', { steps: [
-    { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-n', name: 'Nieuw' }] } },
-    { tool: 'planner_add_dependencies', args: { dependencies: [{ predecessorId: q, successorId: p, type: 'FS' }] } },
-  ] });
-  assertPrecheckedCycle(res, 'batch met add_dependencies');
-  assertEq(batchStatuses(res), ['uitgevoerd', 'gefaald'], 'stap 2 (add_dependencies) is de gefaalde stap');
-  assertEq(S().tasks.some(task => task.name === 'Nieuw'), false, 'de taak uit stap 1 is teruggedraaid');
+  const res = await runAll([
+    { command: 'task.add', params: { tasks: [{ tempId: 'tmp-n', name: 'Nieuw' }] } },
+    { command: 'dependency.add', params: { dependencies: [{ predecessorId: q, successorId: p, type: 'FS' }] } },
+  ]);
+  assertPrecheckedCycle(res, 'run met dependency.add');
+  assertEq(ranStatuses(res), [true, false], 'commando 2 (dependency.add) is het gefaalde commando');
+  assert(!S().sequences.some(sequence => sequence.predecessorId === q && sequence.successorId === p), 'de kringrelatie is niet toegevoegd');
 });
 
 test('add_dependencies: een bestaande kring elders wordt de nieuwe relatie niet aangerekend', async () => {

@@ -16,7 +16,7 @@ Gebruik de officiële release via https://api.github.com/repos/OpenAEC-Foundatio
 2. Pak open-planner-studio-mcp-<version>.zip uit in een aparte blijvende map. Ontbreekt de server-ZIP, pak dan het .mcpb-bestand uit als ZIP.
 3. Voeg open-planner-studio toe via de MCP-instellingen van deze client. Gebruik het absolute pad naar node als opdracht, het absolute pad naar server/index.mjs als enige argument en de nieuwe werkmap als OPS_MCP_ROOT. Gebruik in T3 Code t3_mcp_server_update, in Codex CLI codex mcp add en in andere clients hun eigen installatiemethode.
 
-Herlaad de koppeling en roep via deze client planner_get_planning_guide aan. Wijzig geen planning. Meld een mislukte aanroep als fout. Controleer bij succes data.connectionMode.
+Herlaad de koppeling en roep via deze client planner_command_run aan met de opdracht guide.get. Wijzig geen planning. Meld een mislukte aanroep als fout. Controleer bij succes data.connectionMode.
 - app betekent dat de desktopapp antwoordt. Noem de titel van het actieve document uit envelope.documentTitle.
 - headless betekent dat alleen de zelfstandige planner antwoordt. Noem de werkmap als je die kent.
 - Ontbreekt dit veld, meld dan dat toegang tot het open plan nog niet is bevestigd. Leid die toegang nooit af uit alleen een geslaagde aanroep of een documentnaam.
@@ -37,11 +37,11 @@ Pak `open-planner-studio-mcp-<version>.zip` van de nieuwste release (`https://gi
 - **Claude Code** kan de opdracht uit *Verbinden* gebruiken. **Claude Desktop** heeft een eigen installatiebestand, zie stap 3.
 - **Andere clients** die lokale programma's starten gebruiken dezelfde gegevens. Kies *MCP (stdio)* en neem de opdracht, het argument en de omgevingsvariabele over in het formaat van je client.
 
-Vul in het venster het volledige pad naar het Node-programma in (bijvoorbeeld `C:/Program Files/nodejs/node.exe`), de uitgepakte map en de werkmap. Met `node -p "process.execPath"` vind je het Node-programma in je terminal. Plak de paden zonder extra aanhalingstekens in de velden. Kopieer daarna het gegenereerde voorbeeld. Voeg alleen de nieuwe server toe. Herlaad je client en vraag welke `planner_`-tools hij ziet. Wil je uitsluitend met bestanden werken, ga dan naar *Zonder de app*.
+Vul in het venster het volledige pad naar het Node-programma in (bijvoorbeeld `C:/Program Files/nodejs/node.exe`), de uitgepakte map en de werkmap. Met `node -p "process.execPath"` vind je het Node-programma in je terminal. Plak de paden zonder extra aanhalingstekens in de velden. Kopieer daarna het gegenereerde voorbeeld. Voeg alleen de nieuwe server toe. Herlaad je client en vraag welke tools hij ziet: dat horen er twee te zijn, `planner_command_list` en `planner_command_run`. Wil je uitsluitend met bestanden werken, ga dan naar *Zonder de app*.
 
 ## Wanneer je dit nodig hebt
 
-Je wilt dat een MCP-client je planning leest, analyseert of aanpast. Bijvoorbeeld een eerste opzet van een WBS laten maken, taken corrigeren of het kritieke pad laten uitleggen. Dat werkt via het **Model Context Protocol** (MCP): een standaard waarmee een AI-programma, de **MCP-client**, gereedschappen van een ander programma kan gebruiken. Open Planner Studio draait daarvoor een kleine server op je eigen computer, de **bridge**. Die biedt een reeks gereedschappen (tools) aan, allemaal met een naam die begint met `planner_`: taken lezen en wijzigen, relaties, resources, kalenders, baselines, documenten en bestanden. Welke dat zijn en wat ze weigeren, staat in [MCP-tools](docs://ref-ai-tools). De MCP-client werkt in het project dat je open hebt, niet in een kopie: een taak die hij toevoegt, zie je meteen in de Gantt. Hij gebruikt dezelfde berekening en dezelfde *Ongedaan*-geschiedenis als jij.
+Je wilt dat een MCP-client je planning leest, analyseert of aanpast. Bijvoorbeeld een eerste opzet van een WBS laten maken, taken corrigeren of het kritieke pad laten uitleggen. Dat werkt via het **Model Context Protocol** (MCP): een standaard waarmee een AI-programma, de **MCP-client**, gereedschappen van een ander programma kan gebruiken. Open Planner Studio draait daarvoor een kleine server op je eigen computer, de **bridge**. Die biedt twee gereedschappen (tools) aan: `planner_command_list` geeft de opdrachten, en `planner_command_run` voert ze uit. Met de opdrachten leest en wijzigt de MCP-client taken, relaties, resources, kalenders, baselines, documenten en bestanden. Welke opdrachten er zijn en wat ze weigeren, staat in [Opdrachten voor een MCP-client](docs://ref-ai-tools). De MCP-client werkt in het project dat je open hebt, niet in een kopie: een taak die hij toevoegt, zie je meteen in de Gantt. Hij gebruikt dezelfde berekening en dezelfde *Ongedaan*-geschiedenis als jij.
 
 De bridge werkt alleen in de desktop-app. Sta je de MCP-koppeling in de browser toe, dan zie je het tabblad *MCP* wel, maar de knop *Bridge starten* is grijs met de tekst *De bridge werkt alleen in de desktop-app.* Voor een lokale server zonder bridge kun je bovenstaande stappen gebruiken. In de browser zijn ook *Nu backup maken* en *Backup-map openen* grijs.
 
@@ -87,7 +87,7 @@ Je kunt het fragment ook in het bestand `.mcp.json` in je projectmap zetten. Zet
 1. Download het `.mcpb`-bestand bij de nieuwste release: `https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`.
 2. Dubbelklik op het bestand. Claude Desktop opent en toont de extensie *Open Planner Studio*. Installeer hem. Werkt dubbelklikken niet, open dan in Claude Desktop *Settings › Extensions* en installeer het bestand daar.
 3. Kies bij *Working folder* de map met je planningsbestanden. Die map gebruikt Claude alleen als de app dicht is. Claude leest en schrijft dan alleen in die map.
-4. Zet de extensie aan en begin een nieuw gesprek. Vraag Claude welke tools van Open Planner Studio hij ziet.
+4. Zet de extensie aan en begin een nieuw gesprek. Vraag Claude welke tools van Open Planner Studio hij ziet: dat horen er twee te zijn, `planner_command_list` en `planner_command_run`.
 
 Een token of een poort vul je niet in: zolang de bridge draait, vindt de extensie de app zelf. Bij elke vraag van Claude kiest de extensie opnieuw:
 
@@ -129,30 +129,30 @@ Met de MCP-koppeling aan staat rechtsonder in de statusbalk een bolletje met *MC
 Bij *Veiligheid* staan de knoppen waarmee jij de MCP-client begrenst:
 
 - *Pauzeren*: de MCP-client mag tijdelijk niets wijzigen, lezen mag nog wel. De bridge blijft actief. De knop wordt *Hervatten*.
-- *Alleen lezen*: alle wijzigende tools worden geweigerd zolang dit aanstaat.
+- *Alleen lezen*: alle wijzigende opdrachten worden geweigerd zolang dit aanstaat.
 - *Auto-backup: aan*: vóór de eerste wijziging van de MCP-client in een document schrijft de app een backup in IFC of IFCX. Dat staat standaard aan. Met de knop schakel je het uit, en dan staat er *Auto-backup: uit*. Dat gebeurt één keer per document per keer dat je de bridge start.
 - *Nu backup maken*: maakt meteen een backup van het actieve document. Daarna staat er *Backup gemaakt:* met de bestandsnaam.
 - *Backup-map openen*: opent de map met de backups.
 
-De backups staan in de map `ai-backups` in de gegevensmap van de app. De app houdt de recente backups en dunt oudere uit; hoe precies, staat in [MCP-tools](docs://ref-ai-tools).
+De backups staan in de map `ai-backups` in de gegevensmap van de app. De app houdt de recente backups en dunt oudere uit; hoe precies, staat in [Opdrachten voor een MCP-client](docs://ref-ai-tools).
 
 ### 6. De MCP-client goed laten plannen
 
 Een MCP-client plant pas goed als hij de planningsregels kent. Dit doe je zelf:
 
 1. **Niets doen voor de kernregels.** Ze komen vanzelf mee bij het verbinden: de bridge stuurt ze in het veld `instructions` van de MCP-handdruk. Of je client ze in de systeemprompt zet, hangt van de client af.
-2. **De gids laten lezen.** De koppelprompt uit het venster *Verbindingsgegevens* vraagt de MCP-client de gids te lezen met de tool `planner_get_planning_guide`. Gebruik je de prompt niet, vraag het dan zelf: *Lees eerst de planningsgids met planner_get_planning_guide, voordat je iets wijzigt.* Je kunt de gids zelf lezen op `https://open-planner-studio.open-aec.com/agent/planning-guide.md`.
-3. **Optionele skills.** Vraag `planner_get_planning_guide` met `part` op `skill`. Sla elk bestand op als `<name>/SKILL.md` in de skillmap van je eigen client. Ondersteunt die geen skills, dan kan hij de teksten rechtstreeks lezen.
+2. **De gids laten lezen.** De koppelprompt uit het venster *Verbindingsgegevens* vraagt de MCP-client de gids te lezen met de opdracht `guide.get`. Gebruik je de prompt niet, vraag het dan zelf: *Lees eerst de planningsgids met de opdracht guide.get, voordat je iets wijzigt.* Je kunt de gids zelf lezen op `https://open-planner-studio.open-aec.com/agent/planning-guide.md`.
+3. **Optionele skills.** Vraag de MCP-client `guide.get` uit te voeren met `part` op `skill`. Sla elk bestand op als `<name>/SKILL.md` in de skillmap van je eigen client. Ondersteunt die geen skills, dan kan hij de teksten rechtstreeks lezen.
 
 Je kunt de twee bestanden ook downloaden van `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` en `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. Staat *goed-plannen* er nog van een oudere versie van de app, vervang hem dan: die oude tekst is Nederlands en verwijst naar het Help-artikel in plaats van naar de gids voor MCP-clients.
 
-Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*: er staat dan een aanroep van `planner_get_planning_guide`. Het antwoord dat hij op het laatst geeft, hoort een lijst aannames te bevatten: geschatte duren, gekozen opdeling, relaties die hij zelf legde en elke constraint die hij zette. Mist die lijst, vraag erom. Na een voortgangsupdate volgens *progress-update* hoort het antwoord de statusdatum, de nieuwe einddatum en de afwijking ten opzichte van de baseline te noemen.
+Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*: er staat dan een aanroep van `guide.get`. Het antwoord dat hij op het laatst geeft, hoort een lijst aannames te bevatten: geschatte duren, gekozen opdeling, relaties die hij zelf legde en elke constraint die hij zette. Mist die lijst, vraag erom. Na een voortgangsupdate volgens *progress-update* hoort het antwoord de statusdatum, de nieuwe einddatum en de afwijking ten opzichte van de baseline te noemen.
 
 ## Valkuilen en wat de app dan doet
 
-**De MCP-client wijzigt iets dat je wilt terugdraaien.** Elke wijziging van de MCP-client is een stap die je met *Ongedaan* (Ctrl+Z) terugdraait. Een reeks wijzigingen die de MCP-client als één geheel doorgeeft, is één stap. Het project staat daarna als niet opgeslagen. Na een wijziging staat de planning weer berekend, dus je hoeft zelf geen F5 te drukken.
+**De MCP-client wijzigt iets dat je wilt terugdraaien.** Elke wijziging van de MCP-client is een stap die je met *Ongedaan* (Ctrl+Z) terugdraait. Voert de MCP-client meerdere opdrachten in één aanroep uit, dan is elke opdracht die projectdata wijzigt een eigen stap. Het project staat daarna als niet opgeslagen. Na een wijziging staat de planning weer berekend, dus je hoeft zelf geen F5 te drukken.
 
-**De app weigert een aanroep van de MCP-client.** Bij *Pauzeren* en *Alleen lezen* weigert de app alle wijzigingen en blijft lezen mogelijk, ook met het doorrekenen van een verouderde planning. Zit je zelf midden in een bewerking, zoals een balk slepen of typen in een veld, dan krijgt de MCP-client de datums van vóór je bewerking met een melding dat ze verouderd zijn. Heb je een dialoog open, bijvoorbeeld de instellingen, een taakdialoog of het welkomstvenster, of staat de presentatiemodus aan, dan weigert de app alle aanroepen, ook het lezen, totdat je de dialoog sluit. De MCP-client krijgt dan een foutmelding met de interne naam van wat openstaat, bijvoorbeeld `showTaskDialog`. Alleen `planner_get_planning_guide` blijft werken, omdat die je planning niet leest.
+**De app weigert een aanroep van de MCP-client.** Bij *Pauzeren* en *Alleen lezen* weigert de app alle wijzigingen en blijft lezen mogelijk, ook met het doorrekenen van een verouderde planning. Zit je zelf midden in een bewerking, zoals een balk slepen of typen in een veld, dan krijgt de MCP-client de datums van vóór je bewerking met een melding dat ze verouderd zijn. Heb je een dialoog open, bijvoorbeeld de instellingen, een taakdialoog of het welkomstvenster, of staat de presentatiemodus aan, dan weigert de app alle aanroepen, ook het lezen, totdat je de dialoog sluit. De MCP-client krijgt dan een foutmelding met de interne naam van wat openstaat, bijvoorbeeld `showTaskDialog`. Alleen `guide.get` en de weergaveopdrachten blijven werken, omdat ze je planning niet lezen.
 
 **Je wisselt van tabblad terwijl de MCP-client werkt.** De MCP-client werkt op het document waarop zijn eerste wijziging landde. Wissel jij intussen van tabblad, dan weigert de app zijn volgende wijziging totdat hij bevestigt dat hij op het andere tabblad wil werken. Zo belandt er niets in het verkeerde project. Opent of dupliceert de MCP-client zelf een document, dan werkt hij daarna in dat nieuwe document.
 
@@ -172,12 +172,12 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 Zonder actieve bridge starten de lokale server en de Claude Desktop-extensie de planner in de gekozen werkmap. Wil je altijd op schijf werken, ook wanneer de bridge draait? Start dan rechtstreeks `node "<MCP_DIR>/server/headless.mjs" --transport stdio --root "<WORK_DIR>"` uit dezelfde zip.
 
-Vraag je assistent bijvoorbeeld `~/plan.ifc` te openen. Hier staat `~` voor de werkmap. Je ziet wijzigingen niet in de Gantt en kunt ze niet ongedaan maken in de app. Vraag om het resultaat op te slaan met `planner_export_ifc` voordat de server stopt.
+Vraag je assistent bijvoorbeeld `~/plan.ifc` te openen. Hier staat `~` voor de werkmap. Je ziet wijzigingen niet in de Gantt en kunt ze niet ongedaan maken in de app. Vraag om het resultaat op te slaan met `file.export` voordat de server stopt.
 
 Vóór de eerste wijziging per document maakt de server een MCP-backup, net als de app. Een MCP-client die een pad buiten de werkmap kiest, ook via een snelkoppeling (symbolische link), krijgt een weigering. Zolang de app open staat, overschrijft de server geen bestaand bestand.
 
 ## Zie ook
 
 - [Feedback geven](docs://howto-feedback-geven): loopt de koppeling anders dan hier staat, meld het dan.
-- [MCP-tools](docs://ref-ai-tools): alle `planner_*`-tools per groep, de foutcodes en hoe lang backups bewaard blijven.
+- [Opdrachten voor een MCP-client](docs://ref-ai-tools): alle opdrachten per groep, de foutcodes en hoe lang backups bewaard blijven.
 - [App-instellingen](docs://ref-instellingen): de MCP-instellingen.

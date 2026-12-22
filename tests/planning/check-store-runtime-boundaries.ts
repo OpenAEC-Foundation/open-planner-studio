@@ -45,7 +45,7 @@ ok('1 actuele storegrenzen zijn groen', repository.status === 0,
 
 // 2. Commentaartekst en type-only imports zijn geen runtime-singletonlek.
 const cleanRoot = fixture({
-  'src/services/mcp/tools/clean.ts': [
+  'src/commands/clean.ts': [
     "// import { useAppStore } from '@/state/appStore';",
     "import type { AppState, AppStoreContext } from '@/state/appStore';",
     'export function read(context: AppStoreContext): AppState {',
@@ -61,10 +61,8 @@ try {
   rmSync(cleanRoot, { recursive: true, force: true });
 }
 
-// 3. Eén fixture injecteert twee onafhankelijke overtredingen. De poort moet beide rapporteren:
-// een echte value-import in storegebonden toolcode én een storemutatie in een dunne adapter.
 const brokenRoot = fixture({
-  'src/services/mcp/tools/leak.ts': [
+  'src/commands/leak.ts': [
     "import { appStoreContext } from '@/state/appStore';",
     'export const leaked = appStoreContext;',
   ].join('\n'),
@@ -85,7 +83,7 @@ try {
   const broken = run(brokenRoot);
   const output = `${broken.stdout}${broken.stderr}`;
   ok('3 verboden singletonimport geeft exit ongelijk aan nul', broken.status !== 0, output.trim());
-  ok('3a rapport noemt het lekkende toolbestand', output.includes('src/services/mcp/tools/leak.ts'), output.trim());
+  ok('3a rapport noemt het lekkende opdrachtbestand', output.includes('src/commands/leak.ts'), output.trim());
   ok('3b rapport noemt de verboden singletonbinding', output.includes('appStoreContext'), output.trim());
   ok('3d een appStore-waarde-import in de headless kern wordt gemeld',
     output.includes('src/core/leak.ts') && output.includes('createAppStoreContext'), output.trim());

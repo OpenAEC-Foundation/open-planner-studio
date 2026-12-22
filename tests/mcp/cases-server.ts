@@ -15,14 +15,14 @@ const backing = new Map<string, string>();
 };
 
 import { useAppStore, test, assert, assertEq, run } from './harness';
-import type { McpToolDef, McpToolResult, McpEnvelope } from '@/services/mcp/contracts';
 import { createAppStoreContext } from '@/state/appStore';
 import { capturePayload } from '@/state/documentContract';
 import { createSnapshot } from '@/state/snapshot';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
-import { runMutateTool, runReadTool } from '@/services/mcp/tools/runtime';
-import { getTool, registerAllTools, registerToolModules } from '@/services/mcp/toolRegistry';
+import { runEdit, runRead } from '@/commands/runtime';
+import { execute } from '@/commands/execute';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
 import { createBackupService } from '@/services/mcp/backup';
 import {
   ensureMcpToken,
@@ -49,13 +49,13 @@ const INIT_BODY = JSON.stringify({ jsonrpc: '2.0', id: 'init', method: 'initiali
  *  sessie dragen (anders 400/404), dus tests die iets anders dan `initialize` sturen, openen er eerst een. */
 const TEST_SESSION = 'sessie-test';
 
-const stubEnvelope: McpEnvelope = {
-  activeDocumentId: 'doc-1',
-  documentTitle: 'Teststub',
-  scheduleStale: false,
-  paused: false,
-  readOnly: false,
-};
+function runOne(rpcId: number, command: string, params: unknown): string {
+  return JSON.stringify({ jsonrpc: '2.0', id: rpcId, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands: [{ command, params }] } } });
+}
+
+function oneResult(structuredContent: { results: Array<{ ok: boolean; code?: string }>; ok: boolean; code?: string }) {
+  return structuredContent.results[0] ?? structuredContent;
+}
 
 // --- (1) token-generatie -------------------------------------------------------------------------
 
@@ -78,17 +78,6 @@ test('generateToken levert telkens een uniek 64-hex-token (32 crypto-random byte
 // --- (2) request-flow ----------------------------------------------------------------------------
 
 test('createRequestHandler draait de ECHTE dispatcher en emit {id, body} met het JSON-RPC-antwoord', async () => {
-  const stub: McpToolDef = {
-    name: 'planner_ping_stub',
-    description: 'Echoot zijn args (T10-teststub).',
-    kind: 'read',
-    batchable: true,
-    inputSchema: { type: 'object', properties: {} },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    handler: (args): McpToolResult => ({ ok: true, envelope: stubEnvelope, data: { echo: args } }),
-  };
-  registerToolModules([[stub]]);
-
   let captured: { event: string; payload: any } | null = null;
   const handler = createRequestHandler({
     emit: (event, payload) => { captured = { event, payload }; },
@@ -98,12 +87,8 @@ test('createRequestHandler draait de ECHTE dispatcher en emit {id, body} met het
   });
   await handler({ id: 1, body: INIT_BODY });
 
-  const reqBody = JSON.stringify({
-    jsonrpc: '2.0',
-    id: 7,
-    method: 'tools/call',
-    params: { name: 'planner_ping_stub', arguments: { v: 1 } },
-  });
+  useAppStore.getState().setUI({ aiPaused: false, aiReadOnly: false });
+  const reqBody = runOne(7, 'task.list', { limit: 1 });
   // Rust levert het request-event met zijn eigen correlatie-id (99), los van het JSON-RPC-id (7).
   await handler({ id: 99, body: reqBody, sessionId: TEST_SESSION });
 
@@ -113,8 +98,9 @@ test('createRequestHandler draait de ECHTE dispatcher en emit {id, body} met het
   assertEq(cap.payload.id, 99, 'het Rust-correlatie-id (99) moet 1-op-1 terug');
   const parsed = JSON.parse(cap.payload.body);
   assertEq(parsed.id, 7, 'het JSON-RPC-id (7) blijft in de body behouden');
-  assertEq(parsed.result.isError, false, 'de stub gaf ok ⇒ isError false');
-  assertEq(parsed.result.structuredContent.data.echo, { v: 1 }, 'args liepen door de echte dispatcher naar de handler');
+  assertEq(parsed.result.isError, false, 'het command lukte ⇒ isError false');
+  assertEq(parsed.result.structuredContent.results[0].command, 'task.list', 'de run liep door de echte dispatcher naar het command');
+  assertEq(parsed.result.structuredContent.results[0].ok, true, 'het command gaf ok');
 });
 
 test('createRequestHandler emit óók een (leeg) antwoord voor een notificatie (Rust wacht altijd)', async () => {
@@ -134,7 +120,6 @@ test('createRequestHandler emit óók een (leeg) antwoord voor een notificatie (
 });
 
 test('createRequestHandler: het drift-anker overleeft de request-grens (user-tabwissel tussen twee calls ⇒ DOC_DRIFT)', async () => {
-  registerAllTools();
   const st = useAppStore.getState();
   st.setUI({ aiPaused: false, aiReadOnly: false });
   st.newDocument();
@@ -149,28 +134,27 @@ test('createRequestHandler: het drift-anker overleeft de request-grens (user-tab
   await handler({ id: 0, body: INIT_BODY });
   let rpcId = 0;
   const call = async (name: string, args: unknown) => {
-    await handler({ id: ++rpcId, body: JSON.stringify({ jsonrpc: '2.0', id: rpcId, method: 'tools/call', params: { name, arguments: args } }), sessionId: TEST_SESSION });
-    return responses[responses.length - 1].result.structuredContent;
+    await handler({ id: ++rpcId, body: runOne(rpcId, name, args), sessionId: TEST_SESSION });
+    return oneResult(responses[responses.length - 1].result.structuredContent);
   };
 
   const docA = useAppStore.getState().activeDocumentId;
-  const first = await call('planner_add_tasks', { tasks: [{ tempId: 'tmp-A', name: 'eerste' }] });
+  const first = await call('task.add', { tasks: [{ tempId: 'tmp-A', name: 'eerste' }] });
   assertEq(first.ok, true, `de eerste mutatie bindt het anker en slaagt: ${JSON.stringify(first)}`);
 
   useAppStore.getState().newDocument(); // user wisselt zelf van tabblad, buiten de AI om
   const docB = useAppStore.getState().activeDocumentId;
   assert(docA !== docB, 'voorwaarde: een ander document is actief');
   const tasksBefore = useAppStore.getState().tasks.length;
-  const second = await call('planner_add_tasks', { tasks: [{ tempId: 'tmp-B', name: 'tweede' }] });
+  const second = await call('task.add', { tasks: [{ tempId: 'tmp-B', name: 'tweede' }] });
   assertEq(second.ok, false, 'een mutatie in een VOLGEND request na een user-tabwissel moet falen');
   assertEq(second.code, 'DOC_DRIFT', 'code hoort DOC_DRIFT te zijn');
   assertEq(useAppStore.getState().tasks.length, tasksBefore, 'het andere tabblad blijft onaangeroerd');
 
-  // switch_document verzet het anker; dat moet óók het volgende request halen.
-  const sw = await call('planner_switch_document', { documentId: docB });
-  assertEq(sw.ok, true, 'switch_document naar het actieve document slaagt');
-  const third = await call('planner_add_tasks', { tasks: [{ tempId: 'tmp-C', name: 'derde' }] });
-  assertEq(third.ok, true, 'na switch_document ankert het volgende request op het nieuwe document');
+  const sw = await call('document.switch', { documentId: docB });
+  assertEq(sw.ok, true, 'document.switch naar het actieve document slaagt');
+  const third = await call('task.add', { tasks: [{ tempId: 'tmp-C', name: 'derde' }] });
+  assertEq(third.ok, true, 'na document.switch ankert het volgende request op het nieuwe document');
 });
 
 // --- (3) status-flow -----------------------------------------------------------------------------
@@ -228,9 +212,8 @@ test('buildMcpContext leest paused/readOnly LIVE uit de ui-state en levert de pl
   assertEq(ctx.paused, false, 'paused:false uit de store');
   assertEq(ctx.readOnly, true, 'readOnly:true uit de store');
 
-  // Placeholder-velden — de echte runtime-laag (drift-anker / batch temp-ids / backup) is T17.
   assertEq(ctx.expectedDocId, null, 'expectedDocId is (nog) null');
-  assert(ctx.tempIdMap instanceof Map && ctx.tempIdMap.size === 0, 'tempIdMap is een lege Map');
+  assertEq(ctx.by, 'assistant', 'een MCP-request komt van de assistent');
   assert(typeof ctx.ensureBackup === 'function', 'ensureBackup is een (stub-)functie');
 
   // Opruimen zodat andere case-bestanden een schone default-store zien.
@@ -239,9 +222,9 @@ test('buildMcpContext leest paused/readOnly LIVE uit de ui-state en levert de pl
 
 test('buildMcpContext accepteert één expliciete contextgebonden backupbinding', async () => {
   const B = createAppStoreContext();
-  const calls: Array<{ docId: string; kind: string }> = [];
-  const injectedBackup = async (docId: string, kind: McpToolDef['kind']) => {
-    calls.push({ docId, kind });
+  const calls: string[] = [];
+  const injectedBackup = async (docId: string) => {
+    calls.push(docId);
     return `/backup/${docId}.ifc`;
   };
   const marked: string[] = [];
@@ -255,10 +238,10 @@ test('buildMcpContext accepteert één expliciete contextgebonden backupbinding'
     'de requestcontext hoort exact de expliciet geïnjecteerde backup-hook te gebruiken');
   assert(ctx.markDuplicateBorn === injectedBinding.markDuplicateBorn,
     'de requestcontext hoort de markering uit dezelfde backupbinding te gebruiken');
-  const path = await ctx.ensureBackup(B.store.getState().activeDocumentId, 'mutate');
+  const path = await ctx.ensureBackup(B.store.getState().activeDocumentId);
   assertEq(path, `/backup/${B.store.getState().activeDocumentId}.ifc`, 'de hookresultaat hoort door te komen');
-  assertEq(calls, [{ docId: B.store.getState().activeDocumentId, kind: 'mutate' }],
-    'de hook hoort B\'s document-id en kind te ontvangen');
+  assertEq(calls, [B.store.getState().activeDocumentId],
+    'de hook hoort B\'s document-id te ontvangen');
   ctx.markDuplicateBorn('doc-b');
   assertEq(marked, ['doc-b'], 'de gekoppelde markering hoort via dezelfde context bereikbaar te zijn');
 });
@@ -293,16 +276,12 @@ test('duplicate_document markeert duplicate-born in context B en laat appcontext
     markDuplicateBorn: backup.markDuplicateBorn,
   });
   ctx.expectedDocId = sourceId;
-
-  registerAllTools();
-  const duplicate = getTool('planner_duplicate_document');
-  assert(duplicate !== undefined, 'planner_duplicate_document moet geregistreerd zijn');
-  const result = await duplicate!.handler({}, ctx);
+  const result = await execute('document.duplicate', {}, ctx);
   assert(result.ok, `dupliceren in B hoort te slagen: ${result.ok ? '' : result.error}`);
   if (!result.ok) return;
   const documentId = (result.data as { documentId: string }).documentId;
   assert(documentId !== sourceId, 'het duplicaat hoort een vers document-id te krijgen');
-  assertEq(await ctx.ensureBackup(documentId, 'mutate'), null,
+  assertEq(await ctx.ensureBackup(documentId), null,
     'de eerste B-mutatie na dupliceren hoort de duplicate-born backup over te slaan');
   assertEq(writes, 0, 'B hoort voor het duplicate-born document geen backupbestand te schrijven');
   assertEq({
@@ -325,13 +304,13 @@ test('buildMcpContext(B) bindt read, mutatie, rollback en envelop uitsluitend aa
   const ctx = buildMcpContext(B);
   ctx.ensureBackup = async () => null;
 
-  const read = runReadTool(ctx, (state) => ({ title: state.project.name, taskCount: state.tasks.length }));
+  const read = runRead(ctx, (state) => ({ title: state.project.name, taskCount: state.tasks.length }));
   assert(read.ok && (read.data as { title: string }).title === 'context-B',
     'de leestool hoort B te lezen');
   assert(read.ok && read.envelope.documentTitle === 'context-B',
     'de envelop hoort de actieve documenttitel van B te dragen');
 
-  const mutate = await runMutateTool(ctx, 'mutate', () => ({
+  const mutate = runEdit(ctx, () => ({
     data: { id: ctx.transactions.draft.addTask({ name: 'alleen-B' }) },
   }));
   assert(mutate.ok, 'de contextgebonden mutatie hoort te slagen');
@@ -340,7 +319,7 @@ test('buildMcpContext(B) bindt read, mutatie, rollback en envelop uitsluitend aa
 
   const bVoorRollback = JSON.stringify(createSnapshot(B.store.getState()));
   const bUndoVoorRollback = historyDepthsForActiveScope(B.store.getState()).undoDepth;
-  const rollback = await runMutateTool(ctx, 'mutate', () => {
+  const rollback = runEdit(ctx, () => {
     ctx.transactions.draft.addTask({ name: 'verdwijnt-B' });
     throw new Error('context-B-rollback');
   });
@@ -382,18 +361,18 @@ test('twee buildMcpContext(B)-resultaten delen de runtimelease en laten B na rol
     'B hoort na het sluiten van de outer lease opnieuw bruikbaar te zijn');
 });
 
-test('dialoogguard leest uitsluitend de ui-state uit de requestcontext', () => {
+test('dialoogguard leest uitsluitend de ui-state uit de requestcontext', async () => {
   const A = createAppStoreContext();
   const B = createAppStoreContext();
   A.store.getState().setUI({ showNewProjectDialog: true });
   const ctxB = buildMcpContext(B);
 
-  const openInA = runReadTool(ctxB, () => 'B-mag-lezen');
+  const openInA = await execute('task.list', {}, ctxB);
   assert(openInA.ok, 'een dialoog in A mag een readrequest op B niet blokkeren');
 
   A.store.getState().setUI({ showNewProjectDialog: false });
   B.store.getState().setUI({ showNewProjectDialog: true });
-  const openInB = runReadTool(ctxB, () => 'wordt-niet-uitgevoerd');
+  const openInB = await execute('task.list', {}, ctxB);
   assert(!openInB.ok && openInB.code === 'DIALOG_OPEN' && /showNewProjectDialog/.test(openInB.error),
     'een dialoog in B hoort B te blokkeren en de contextlokale vlag te benoemen');
 });
@@ -670,7 +649,6 @@ test('createRequestHandler: alle plekken bezet door gebonden sessies ⇒ initial
 });
 
 test('bridge-herstart (createBridgeController.restart) behoudt sessie en anker: de oude sessie krijgt DOC_DRIFT (review 3 PR #439)', async () => {
-  registerAllTools();
   const st = useAppStore.getState();
   st.setUI({ aiPaused: false, aiReadOnly: false });
   st.newDocument();
@@ -694,8 +672,8 @@ test('bridge-herstart (createBridgeController.restart) behoudt sessie en anker: 
   const init = await fire({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   const sid = init.sessionId!;
   assert(sid, 'initialize via de controller geeft een sessie-id');
-  const add = (name: string) => fire({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'planner_add_tasks', arguments: { tasks: [{ tempId: 'tmp-r', name }] } } }, sid);
-  const code = (r: McpResponseEvent) => (JSON.parse(r.body) as { result: { structuredContent: { ok: boolean; code?: string } } }).result.structuredContent;
+  const add = (name: string) => fire({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands: [{ command: 'task.add', params: { tasks: [{ tempId: 'tmp-r', name }] } }] } } }, sid);
+  const code = (r: McpResponseEvent) => oneResult((JSON.parse(r.body) as { result: { structuredContent: { results: Array<{ ok: boolean; code?: string }>; ok: boolean; code?: string } } }).result.structuredContent);
   assertEq(code(await add('vóór')).ok, true, 'eerste mutatie bindt document A');
   useAppStore.getState().newDocument();
   const before = useAppStore.getState().tasks.length;

@@ -1,9 +1,7 @@
 import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 
 const store = useAppStore;
-registerAllTools();
 
 store.getState().addTask({ name: 'warmup' });
 store.getState().undo();
@@ -26,13 +24,14 @@ async function updateFields(id: string, fields: Record<string, unknown>): Promis
   const raw = await handleMcpMessage(
     JSON.stringify({
       jsonrpc: '2.0', id: 1, method: 'tools/call',
-      params: { name: 'planner_update_tasks', arguments: { updates: [{ id, fields }] } },
+      params: { name: 'planner_command_run', arguments: { commands: [{ command: 'task.update', params: { updates: [{ id, fields }] } }] } },
     }),
     makeMcpContext(appStoreContext, { expectedDocId: S().activeDocumentId }),
   );
   const msg = JSON.parse(raw);
   assert(msg.result, `verwachtte een JSON-RPC-result, kreeg: ${raw.slice(0, 300)}`);
-  return msg.result;
+  const ran = msg.result.structuredContent;
+  return { isError: msg.result.isError, structuredContent: ran.results[0] ?? ran };
 }
 const task = (id: string) => S().tasks.find(t => t.id === id)!;
 

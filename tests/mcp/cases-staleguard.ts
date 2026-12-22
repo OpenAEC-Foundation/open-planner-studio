@@ -1,5 +1,5 @@
-import { useAppStore, test, assert, assertEq, run } from './harness';
-import { ensureFreshSchedule } from '@/services/mcp/staleGuard';
+import { appStoreContext, useAppStore, test, assert, assertEq, run } from './harness';
+import { ensureFreshSchedule } from '@/commands/freshness';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
 import { createAppStoreContext } from '@/state/appStore';
@@ -22,7 +22,7 @@ test('niet-stale ⇒ {recomputed:false} en cpmResult-referentie blijft identiek 
   assertEq(S().scheduleStale, false, 'precondition: scheduleStale false na runCPM');
   const before = S().cpmResult;
 
-  const out = ensureFreshSchedule();
+  const out = ensureFreshSchedule(appStoreContext);
 
   assertEq(out.recomputed, false, 'recomputed');
   assert(out.error === undefined, `verwacht geen error, kreeg ${JSON.stringify(out.error)}`);
@@ -39,7 +39,7 @@ test('stale (duur-wijziging) ⇒ {recomputed:true}, scheduleStale false, datums 
   S().updateTask(t1, { time: createDefaultTaskTime('2026-06-01', 20) });
   assertEq(S().scheduleStale, true, 'precondition: scheduleStale true na duur-wijziging');
 
-  const out = ensureFreshSchedule();
+  const out = ensureFreshSchedule(appStoreContext);
 
   assertEq(out.recomputed, true, 'recomputed');
   assert(out.error === undefined, `verwacht geen error, kreeg ${JSON.stringify(out.error)}`);
@@ -54,14 +54,14 @@ test('undoStack-lengte identiek vóór/na — niet-stale én stale (geen snapsho
   S().addTask({ name: 'T1', isMilestone: false, parentId: null, time: createDefaultTaskTime('2026-06-01', 5) });
   S().runCPM();
   const lenNonStaleBefore = S().historyEvents.filter(event => event.state === 'applied').length;
-  ensureFreshSchedule();
+  ensureFreshSchedule(appStoreContext);
   assertEq(S().historyEvents.filter(event => event.state === 'applied').length, lenNonStaleBefore, 'undoStack-lengte gewijzigd in niet-stale geval');
 
   const t1 = S().tasks[0].id;
   S().updateTask(t1, { time: createDefaultTaskTime('2026-06-01', 12) });
   assertEq(S().scheduleStale, true, 'precondition: stale na duur-wijziging');
   const lenStaleBefore = S().historyEvents.filter(event => event.state === 'applied').length;
-  const out = ensureFreshSchedule();
+  const out = ensureFreshSchedule(appStoreContext);
   assertEq(out.recomputed, true, 'recomputed (geval B)');
   assertEq(S().historyEvents.filter(event => event.state === 'applied').length, lenStaleBefore, 'undoStack-lengte gewijzigd in stale geval (recompute pushte een snapshot)');
 });
@@ -78,7 +78,7 @@ test('stale met kringverwijzing ⇒ {recomputed:true} + error gezet, geen throw'
 
   let out;
   try {
-    out = ensureFreshSchedule();
+    out = ensureFreshSchedule(appStoreContext);
   } catch (e) {
     assert(false, `ensureFreshSchedule gooide bij een kringverwijzing: ${e instanceof Error ? e.message : String(e)}`);
     return;
