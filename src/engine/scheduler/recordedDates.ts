@@ -219,7 +219,7 @@ export function shiftedTaskIds(tasks: Task[], times: Record<string, RecordedTime
   const ids: string[] = [];
   for (const task of tasks) {
     const rec = times[task.id];
-    if (rec && recordedDatesDeviate(task, rec)) ids.push(task.id);
+    if (rec && !isPartlyFromPlan(rec) && recordedDatesDeviate(task, rec)) ids.push(task.id);
   }
   return ids;
 }

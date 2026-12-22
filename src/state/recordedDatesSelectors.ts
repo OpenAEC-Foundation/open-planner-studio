@@ -1,4 +1,4 @@
-import type { RecordedDatesState, RecordedTime } from '@/engine/scheduler/recordedDates';
+import { isPartlyFromPlan, type RecordedDatesState, type RecordedTime } from '@/engine/scheduler/recordedDates';
 import type { Task } from '@/types/task';
 import type { RecordedTaskAxis, RecordedTaskMark } from '@/types/taskGrid';
 
@@ -69,6 +69,8 @@ export function recordedTaskWillShift(
   taskId: string,
 ): boolean | undefined {
   if (!datesAsRecorded || !recorded?.shiftedTaskIds) return undefined;
+  const rec = recorded.times[taskId];
+  if (rec && isPartlyFromPlan(rec)) return undefined;
   return recorded.shiftedTaskIds.includes(taskId);
 }
 
