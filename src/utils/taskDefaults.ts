@@ -167,7 +167,7 @@ export function seedNewHourTaskFinish(task: Task, partialTime: Partial<TaskTime>
 }
 
 export function buildNewTask(
-  partial: Partial<Task> & { name: string },
+  partial: Partial<Omit<Task, 'time'>> & { name: string },
   opts: { id: string; parentId: string | null; parentTask: Task | undefined; constructionMode: boolean; time: TaskTime },
 ): Task {
   const { parentTask } = opts;

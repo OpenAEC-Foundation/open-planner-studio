@@ -37,16 +37,16 @@ Each command is carried out completely or not at all. The run stops at the first
 
 ## Tasks and structure
 
-- `task.add` (change) — create tasks, including a nested WBS in one command. Each task gets its own temporary name (`tmp-…`) so a child can refer to its parent, and later commands in the same call can refer to it too. Without a duration a task gets 5 working days. A milestone has duration 0. All tasks of one command succeed together or fail together.
+- `task.add` (change) — create tasks, including a nested WBS in one command. Each task gets its own temporary name (`tmp-…`) so a child can refer to its parent, and later commands in the same call can refer to it too. Without a duration a task gets 5 working days, or 5 hours if new tasks in the project are in hours. That applies to every duration type. A milestone has duration 0. All tasks of one command succeed together or fail together.
 - `task.update` (change, bulk) — change fields of existing tasks: name, description, duration with unit (days or hours), duration type, work category, milestone, mandatory, priority, constraint, deadline, calendar and task type. Also a progress path: percent complete, actual start and actual finish. Any other key is refused with a reason. Progress needs a project status date: without one the command is refused. If a task without an actual start has a planned start after the status date, the MCP client has to pass `actualStart`.
 - `task.delete` (change, bulk) — delete tasks, including their whole subtree, relations and assignments. The answer names exactly what went with them. An MCP client always names the tasks; without names the command deletes the tasks you selected, as the Delete key does.
 - `task.move` (change) — put a task under another parent, with a position. A circular reference or putting a task under itself is refused.
 - `task.indent` and `task.outdent` (change) — indent tasks under the task above them, or move them one level up. Refused while the task list is filtered, grouped or sorted.
-- `task.setInterruptions` (change) — set the interruptions of one task: after how many working days (or working hours) of work, and how many working days (or working hours) of pause. An empty list lifts all interruptions. See [Splitting a task](docs://howto-taak-splitsen).
+- `task.setInterruptions` (change) — set the interruptions of one task: after how many working days (or working hours) of work, and how many working days (or working hours) of pause. Part of a day or hour is allowed, as long as it comes to a whole minute. An empty list lifts all interruptions. See [Splitting a task](docs://howto-taak-splitsen).
 
 ## Relations
 
-- `dependency.add` (change, bulk) — create relations with a type (`FS`, `SS`, `FF`, `SF` or the long form) and lag, for example `+2d`.
+- `dependency.add` (change, bulk) — create relations with a type (`FS`, `SS`, `FF`, `SF` or the long form) and lag: in days (`+2d`), hours (`+4h`), a percentage of the predecessor's duration (`+50%`) or elapsed time (`+2ed`, `+4eh`). `0` is no lag.
 - `dependency.update` (change, bulk) — change the type, lag, predecessor or successor of an existing relation, by relation id. That is one step, instead of deleting and creating again.
 - `dependency.delete` (change, bulk) — delete relations by relation id.
 - `externalLink.refresh` (change) — refresh the anchors of the external relations from their source files, like *Refresh all external relations* in the app. The command reads every source file once, without opening it as a document, and sets all new anchors in one step. Only sources inside your home folder. A link without a path is refreshed only when the same source project is read through another link. The answer says for each source file whether it was read, and which anchors changed. See [External relations to another project](docs://howto-externe-relaties).

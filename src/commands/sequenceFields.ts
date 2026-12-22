@@ -1,6 +1,7 @@
 import type { Sequence, SequenceType } from '@/types/sequence';
 import { SEQUENCE_TYPES, SEQUENCE_TYPE_ABBREV } from '@/types/sequence';
 import { invertRecord } from '@/utils/collections';
+import { formatLagShort, parseLagInput } from '@/utils/lagFormat';
 
 export const SEQ_TYPES: SequenceType[] = [...SEQUENCE_TYPES];
 
@@ -30,63 +31,52 @@ export function seqAbbrev(type: SequenceType): string {
   return SEQUENCE_TYPE_ABBREV[type];
 }
 
-export function lagLabel(seq: Pick<Sequence, 'lagDays' | 'lagPercent'>): string {
-  if (typeof seq.lagPercent === 'number' && Number.isFinite(seq.lagPercent) && seq.lagPercent !== 0) {
-    return `${seq.lagPercent > 0 ? '+' : ''}${seq.lagPercent}%`;
-  }
-  const d = Number.isFinite(seq.lagDays) ? seq.lagDays : 0;
-  if (d === 0) return '';
-  return `${d > 0 ? '+' : ''}${d}d`;
+export type LagFields = Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'>;
+
+export function lagLabel(seq: LagFields): string {
+  return seq.lagPercent === 0 ? '' : formatLagShort(seq, 'h');
 }
 
-export function lagReport(seq: Pick<Sequence, 'lagDays' | 'lagPercent'>): string {
+export function lagReport(seq: LagFields): string {
   return lagLabel(seq) || '0';
 }
 
-const LAG_STRING_RE = /^([+-]?\d+(?:[.,]\d+)?)\s*(?:d|dag|dagen|day|days|wd)?$/i;
-const LAG_PERCENT_RE = /^([+-]?\d+(?:[.,]\d+)?)\s*%$/;
+const DAY_WORD = /\s*(?:dag|dagen|day|days|wd)$/i;
 
-export interface ParsedLag {
-  days: number;
-  percent?: number;
-}
+const LAG_REASON =
+  'give days in the day measure as a number (2, -1; a fraction such as 0.5 is allowed) or a string as the read ' +
+  'tools show it: "+2d" (days), "+4h" (hours), "+50%" (of the predecessor duration), with `e` for elapsed ' +
+  'time ("+2ed", "+4eh"); no lag = 0';
 
-export function lagPatchOf(lag: ParsedLag): Pick<Sequence, 'lagDays' | 'lagPercent'> {
+export function parseLag(raw: unknown): { ok: true; value: LagFields } | { ok: false; reason: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: { lagDays: 0 } };
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw)
+      ? { ok: true, value: { lagDays: raw } }
+      : { ok: false, reason: `\`lag\` must be a finite number; ${LAG_REASON}` };
+  }
+  if (typeof raw !== 'string') return { ok: false, reason: `\`lag\` cannot be ${typeof raw}; ${LAG_REASON}` };
+  const text = raw.trim().replace(DAY_WORD, 'd');
+  const parsed = text === '' ? null : parseLagInput(text);
+  if (!parsed) return { ok: false, reason: `\`lag\` '${raw}' is not a valid lag; ${LAG_REASON}` };
+  const { lagDays, lagUnit, lagPercent, lagMinutes } = parsed;
   return {
-    lagDays: lag.percent !== undefined ? 0 : lag.days,
-    lagPercent: lag.percent,
+    ok: true,
+    value: {
+      lagDays,
+      ...(lagUnit !== undefined ? { lagUnit } : {}),
+      ...(lagPercent ? { lagPercent } : {}),
+      ...(lagMinutes ? { lagMinutes } : {}),
+    },
   };
 }
 
-export function parseLag(raw: unknown): { ok: true; value: ParsedLag } | { ok: false; reason: string } {
-  if (raw === undefined || raw === null) return { ok: true, value: { days: 0 } };
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) return { ok: false, reason: '`lag` must be a finite number of days (day measure)' };
-    return { ok: true, value: { days: raw } };
-  }
-  if (typeof raw === 'string') {
-    const s = raw.trim();
-    const p = LAG_PERCENT_RE.exec(s);
-    if (p) {
-      const n = Number(p[1].replace(',', '.'));
-      if (!Number.isFinite(n)) return { ok: false, reason: `\`lag\` '${s}' is not a valid percentage lag` };
-      return { ok: true, value: n === 0 ? { days: 0 } : { days: 0, percent: n } };
-    }
-    const m = LAG_STRING_RE.exec(s);
-    if (m) {
-      const n = Number(m[1].replace(',', '.'));
-      if (Number.isFinite(n)) return { ok: true, value: { days: n } };
-    }
-    return {
-      ok: false,
-      reason:
-        `\`lag\` '${s}' is not a valid lag; give days in the day measure (a fraction such as 0.5 is allowed) as a ` +
-        'number (2, -1), as a string ("+2d", "-1d", "2") or a percentage lag of the predecessor duration ' +
-        '("+50%")',
-    };
-  }
-  return { ok: false, reason: `\`lag\` must be a number of days in the day measure (or a string such as "+2d"/"+50%"), got ${typeof raw}` };
-}
+export const LAG_FIELD_HINTS: Record<string, string> = {
+  lagDays: 'use `lag` (number 2/-1 or string "+2d")',
+  lagPercent: 'use `lag: "+50%"` — a percentage lag goes through the same `lag` field',
+  lagUnit: 'use `lag` with `e` for elapsed time: "+2ed", "+4eh"',
+  lagMinutes: 'use `lag` in hours: "+4h", "+1.5h"',
+};
 
 export const SEQ_TYPE_SCHEMA = {
   type: 'string',
@@ -96,6 +86,21 @@ export const SEQ_TYPE_SCHEMA = {
 export const LAG_SCHEMA = {
   type: ['number', 'string'],
   description:
-    'Days (2, -1, "+2d"; a fraction such as 0.5 is kept; negative = lead) or "+50%" of the predecessor ' +
-    'duration.',
+    'Days (2, -1, "+2d"; a fraction such as 0.5 is kept; negative = lead), hours ("+4h"), "+50%" of the ' +
+    'predecessor duration, or elapsed time ("+2ed", "+4eh"). As the read tools show it; 0 = none.',
 };
+
+export function relationView(seq: Sequence) {
+  return {
+    seqId: seq.id,
+    predecessorId: seq.predecessorId,
+    successorId: seq.successorId,
+    type: seqAbbrev(seq.type),
+    lag: lagReport(seq),
+    ...(seq.p6StartAtPredecessorFinishBoundary !== undefined
+      ? { p6StartAtPredecessorFinishBoundary: seq.p6StartAtPredecessorFinishBoundary }
+      : {}),
+  };
+}
+
+export const RELATION_READ_FIELDS = ['wbs', 'predWbs', 'succWbs', 'p6StartAtPredecessorFinishBoundary'];

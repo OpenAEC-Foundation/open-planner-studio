@@ -65,6 +65,21 @@ test('add_tasks: volledige created-map + earlyStart/earlyFinish per taak + proje
   assertEq(res.ok && res.envelope.scheduleStale, false, 'schedule is vers na add_tasks');
 });
 
+test('task.add zonder duur: de projectstandaard, welk duurtype er ook gevraagd is', async () => {
+  reset();
+  store.getState().setProject({ defaultTaskDurationUnit: 'hours' });
+  const { created } = okData(await call('task.add', {
+    tasks: [
+      { tempId: 'tmp-A', name: 'Zonder duurtype' },
+      { tempId: 'tmp-B', name: 'Werktijd', durationType: 'WORKTIME' },
+      { tempId: 'tmp-C', name: 'Verstreken tijd', durationType: 'ELAPSEDTIME' },
+    ],
+  }, makeCtx()));
+  const durations = ['tmp-A', 'tmp-B', 'tmp-C'].map((tempId) => taskById(created[tempId])!.time)
+    .map(({ durationType, durationUnit, durationMinutes }) => [durationType, durationUnit, durationMinutes]);
+  assertEq(durations, [['WORKTIME', 'hours', 300], ['WORKTIME', 'hours', 300], ['ELAPSEDTIME', 'hours', 300]], 'steeds 5 uur');
+});
+
 test('update_tasks: 19 geldig + 1 rotte regel ⇒ niets toegepast, de rotte regel genoemd', async () => {
   reset();
   const ids: string[] = [];

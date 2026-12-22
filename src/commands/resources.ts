@@ -5,6 +5,8 @@ import type { AppState } from '@/state/appStore';
 import { RESOURCE_TYPES as ALL_RESOURCE_TYPES, type AvailabilityStep, type Resource, type ResourceType } from '@/types/resource';
 import { RESOURCE_DIFF_FIELDS, isResourceFieldLocked } from '@/services/library/libraryOps';
 import { isFiniteNumber } from '@/utils/guards';
+import { withoutRepeated } from '@/utils/withoutRepeated';
+import { resourceView } from './resourceView';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 
 type Rejection = { id: string; reason: string };
@@ -272,9 +274,10 @@ function classifyResources(
         rejections.push({ id: item.id, reason: `resource '${item.id}' does not exist; get valid ids with resource.list, or create it with \`action: "create"\`` });
         return;
       }
-      const fields = parseFields(item);
+      const shown = s.resources.find((r) => r.id === item.id);
+      const fields = parseFields(shown ? withoutRepeated(item, resourceView(shown)) : item);
       if (typeof fields === 'string') { rejections.push({ id: item.id, reason: fields }); return; }
-      if (Object.keys(fields).length === 0) {
+      if (!RESOURCE_FIELD_KEYS.some((key) => item[key] !== undefined)) {
         rejections.push({
           id: item.id,
           reason: `no changes given; pass at least one of ${RESOURCE_FIELD_KEYS.join(', ')}`,
@@ -367,7 +370,7 @@ function manageResourcesCore(ctx: CommandContext, actions: ResourceAction[]): Mu
       if (typeof fields.parentId === 'string' && tempToReal.has(fields.parentId)) {
         fields.parentId = tempToReal.get(fields.parentId)!;
       }
-      ctx.transactions.draft.updateResource(plan.id, fields as unknown as Partial<Resource>);
+      if (Object.keys(fields).length > 0) ctx.transactions.draft.updateResource(plan.id, fields as unknown as Partial<Resource>);
       updatedRows.push({ id: plan.id, changedFields: Object.keys(fields) });
       continue;
     }
@@ -407,7 +410,7 @@ const EMPTY_DATA = { created: {}, resources: [], updated: [], deleted: [], remov
 const manageResources: Command = {
   id: 'resource.edit',
   description:
-    'Create (`name`), update (`id` + fields) or delete (`id`) resources; assign with ' +
+    'Create (`name`), update (`id` + fields, unchanged ones as read are fine) or delete (`id`) resources; assign with ' +
     'assignment.edit. Omitted = unchanged; null clears. Delete clears assignments (needs ' +
     '`cascade: true` if any); deleting CREW clears members\' `parentId`. Create `tempId` maps in `created` ' +
     'for later commands of the same run. Library locks name/type/description/costPerHour/unitOfMeasure: ' +
