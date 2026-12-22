@@ -102,7 +102,7 @@ test('paneel: klik-in + Tab op Start van een urentaak laat het anker ongemoeid e
   expect(await cpmError(page)).toBeNull();
 });
 
-test('paneel: een andere datum typen op Start behoudt het tijddeel', async ({ page, ops: _ops }) => {
+test('paneel: een andere datum typen of plakken op Start behoudt het tijddeel', async ({ page, context, ops: _ops }) => {
   const id = await openShowcaseTask(page, { notStarted: true });
   const start = railGroup(page, 'Start');
   await start.scrollIntoViewIfNeeded();
@@ -113,6 +113,14 @@ test('paneel: een andere datum typen op Start behoudt het tijddeel', async ({ pa
   await page.keyboard.press('Tab');
 
   await expect.poll(() => taskFacts(page, id).then(task => task.scheduleStart)).toBe('2027-05-17T07:00');
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText('20-05-2027 10:00'));
+  await start.locator('input').first().click();
+  await page.keyboard.press('Control+V');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => segments(start)).toBe('13-05-2027');
+  expect((await taskFacts(page, id)).scheduleStart).toBe('2027-05-20T10:00');
   await recalc(page);
   expect(await cpmError(page)).toBeNull();
 });

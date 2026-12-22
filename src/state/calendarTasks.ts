@@ -2,7 +2,7 @@ import { produce } from 'immer';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceAssignment } from '@/types/resource';
-import { clearLevelingGaps, clearTimephasedWindow } from '@/utils/taskDefaults';
+import { invalidateForCalendarChange } from '@/utils/taskDefaults';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import {
   captureCalendarChange, settleCalendarChange, type CalendarCapture, type WorkRuleDeps,
@@ -121,8 +121,7 @@ export function detachTasksFromCalendars(s: { tasks: Task[] }, match: (calendarI
   for (const task of s.tasks) {
     if (!task.calendarId || !match(task.calendarId)) continue;
     task.calendarId = undefined;
-    if (clearTimephasedWindow(task)) lost++;
-    clearLevelingGaps(task);
+    if (invalidateForCalendarChange(task)) lost++;
   }
   return lost;
 }

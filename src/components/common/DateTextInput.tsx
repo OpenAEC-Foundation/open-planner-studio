@@ -86,6 +86,10 @@ export function resolveDateCommit(
   return { kind: 'error' };
 }
 
+function sameSegments(a: SegState, b: SegState): boolean {
+  return a.day === b.day && a.month === b.month && a.year === b.year;
+}
+
 export function dateCommitValue(iso: string, value: string): string | null {
   const current = splitDateValue(value);
   if (iso === current.date) return null;
@@ -170,9 +174,21 @@ export function DateTextInput({
   const pickerPanelRef = useRef<HTMLDivElement>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
+  const segRef = useRef(seg);
+  segRef.current = seg;
+  const lastCommitted = useRef(value);
+
   useEffect(() => {
-    if (!groupFocused && !showError) setSeg(isoToSegments(value));
+    if (groupFocused || showError) return;
+    lastCommitted.current = value;
+    setSeg(isoToSegments(value));
   }, [value, groupFocused, showError]);
+
+  useEffect(() => {
+    if (!sameSegments(segRef.current, isoToSegments(lastCommitted.current))) return;
+    lastCommitted.current = value;
+    setSeg(isoToSegments(value));
+  }, [value]);
 
   const placeholders = useMemo(() => {
     const hint = placeholder ?? t('dateInput.placeholder');
@@ -199,12 +215,16 @@ export function DateTextInput({
     else focusSeg(idx, 'start');
   };
 
+  const commit = (next: string | null): boolean => {
+    if (next === null) return true;
+    if (onCommit(next) === false) return false;
+    lastCommitted.current = next;
+    return true;
+  };
+
   const commitFrom = (s: SegState, phase: DateCommitPhase): DateCommitResolution => {
     const res = resolveDateCommit(phase, commitMode, s, required);
-    if (res.kind === 'write') {
-      const next = dateCommitValue(res.iso, value);
-      if (next !== null && onCommit(next) === false) return { kind: 'revert' };
-    }
+    if (res.kind === 'write' && !commit(dateCommitValue(res.iso, lastCommitted.current))) return { kind: 'revert' };
     return res;
   };
 
@@ -217,7 +237,7 @@ export function DateTextInput({
     }
     if (res.kind === 'revert') {
       setShowError(false);
-      setSeg(isoToSegments(value));
+      setSeg(isoToSegments(lastCommitted.current));
       return { blocked: true };
     }
     setShowError(true);
@@ -250,8 +270,8 @@ export function DateTextInput({
       return;
     }
     if (e.key === 'Escape') {
-      const restored = isoToSegments(value);
-      const dirty = showError || JSON.stringify(restored) !== JSON.stringify(seg);
+      const restored = isoToSegments(lastCommitted.current);
+      const dirty = showError || !sameSegments(restored, seg);
       if (!dirty) return;
       e.preventDefault();
       e.stopPropagation();
@@ -292,8 +312,8 @@ export function DateTextInput({
     }
     setSeg(isoToSegments(pasted));
     setShowError(false);
-    const next = hasTime ? pasted : dateCommitValue(pasted, value);
-    if (next !== null && onCommit(next) === false) setSeg(isoToSegments(value));
+    const next = hasTime ? pasted : dateCommitValue(pasted, lastCommitted.current);
+    if (!commit(next)) setSeg(isoToSegments(lastCommitted.current));
   };
 
   const handleGroupFocus = () => setGroupFocused(true);
@@ -313,8 +333,7 @@ export function DateTextInput({
     setPickerOpen(false);
     setSeg(isoToSegments(iso));
     setShowError(false);
-    const next = dateCommitValue(iso, value);
-    if (next !== null && onCommit(next) === false) setSeg(isoToSegments(value));
+    if (!commit(dateCommitValue(iso, lastCommitted.current))) setSeg(isoToSegments(lastCommitted.current));
   };
 
   const closePicker = (restoreFocus: boolean) => {

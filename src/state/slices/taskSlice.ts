@@ -9,9 +9,9 @@ import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { applyTaskSplits, taskSplitRefusal } from '@/state/splitMutations';
 import {
-  buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime, clearTimephasedWindow,
+  buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime,
   applyTimephasedStartEdit, taskHasActiveTimephasedSteering,
-  mergeTaskUpdate, taskTriggerChanges, invalidateForTimeBaseChange, clearLevelingGaps,
+  mergeTaskUpdate, taskTriggerChanges, clearLevelingGaps,
   taskCalendarHoursPerDay,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish,
 } from '@/utils/taskDefaults';
@@ -55,7 +55,7 @@ import {
 } from '@/state/hierarchyChange';
 import { notifyTimephasedLoss } from '../timephasedLossNotice';
 import {
-  captureCalendarChange, captureTriangle, durationEditRefusal, settleCalendarChange, settleDurationAndProgressEdit,
+  captureTriangle, changeTaskCalendar, durationEditRefusal, settleDurationAndProgressEdit,
   settleRuleChange, captureProgressWork, settleProgressWork, type RecomputedRemainingWork,
   hourSourceOf, routeFixedWorkDurationToHours,
 } from '@/engine/work/workRuleApply';
@@ -807,11 +807,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
-      const calendarChanged = 'calendarId' in updates && task.calendarId !== calendarId;
-      if (calendarChanged) {
-        const before = captureCalendarChange(task, s.assignments, s);
-        task.calendarId = calendarId;
-        lostTimephasedGuidance = settleCalendarChange(task, s.assignments, before, s).timephasedLost;
+      if ('calendarId' in updates && task.calendarId !== calendarId) {
+        lostTimephasedGuidance = changeTaskCalendar(task, calendarId, s.assignments, s);
       }
       const afterRest = mergeTaskUpdate(task, time ? { ...rest, time } : rest);
       const changes = taskTriggerChanges(task, afterRest);
@@ -841,10 +838,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         if (workRule !== undefined) setTaskTypesVisible(s, true);
       }
       reconcileP6SuspendResume(task);
-      if (calendarChanged) {
-        lostTimephasedGuidance = invalidateForTimeBaseChange(task) || lostTimephasedGuidance;
-      }
-      if (changes.levelingGaps || calendarChanged || replaceStart) clearLevelingGaps(task);
+      if (changes.levelingGaps || replaceStart) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
@@ -951,12 +945,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (!task) return false;
       if (task.calendarId === calendarId) return false;
       const finishBasis = hourInputFinishBasis(task);
-      const own = taskAssignmentDrafts(s, taskId);
-      const before = captureCalendarChange(task, own, s);
-      task.calendarId = calendarId;
-      const settled = settleCalendarChange(task, own, before, s);
-      lostTimephasedGuidance = settled.timephasedLost || clearTimephasedWindow(task);
-      clearLevelingGaps(task);
+      lostTimephasedGuidance = changeTaskCalendar(task, calendarId, taskAssignmentDrafts(s, taskId), s);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));

@@ -189,6 +189,12 @@ function savedTime(
   return time;
 }
 
+function followUntouchedProgress(draft: TaskDialogDraft, opened: Task['time'], live: Task['time']): TaskDialogDraft {
+  const time = { ...draft.time };
+  for (const key of PROGRESS_KEYS) if (time[key] === opened[key]) Object.assign(time, { [key]: live[key] });
+  return { ...draft, time };
+}
+
 export function dialogDurationOf(time: Task['time']): TaskDialogInitialDuration {
   return { unit: time.durationUnit, scheduleDuration: time.scheduleDuration, durationMinutes: time.durationMinutes };
 }
@@ -236,9 +242,13 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
       if (definition) S().ensureProjectTaskType(definition);
     }
 
+    const taskToEdit = () => S().tasks.find(task => task.id === editingTaskId);
+    const opened = unitStep?.converted ?? taskToEdit();
+    if (editingTaskId) S().setTaskCalendar(editingTaskId, draft.calendarId);
     if (editingTaskId && unitStep) S().applyDurationUnitConversion(editingTaskId, unitStep.conversion, unitStep.calendar);
-    const editingTask = editingTaskId ? S().tasks.find(task => task.id === editingTaskId) : undefined;
-    if (editingTask) {
+    const editingTask = taskToEdit();
+    if (editingTask && opened) {
+      draft = followUntouchedProgress(draft, opened.time, editingTask.time);
       const time = savedTime(editingTask, draft, initialDuration);
       const start = planTaskDialogStart(S(), editingTask, draft, startDate);
       if (start.anchor !== undefined) time.scheduleStart = start.anchor;
@@ -249,7 +259,6 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
         wbsCode: draft.wbsCode,
         taskType: draft.taskType,
         customTaskTypeId: draft.customTaskTypeId,
-        calendarId: draft.calendarId,
         isMilestone: draft.isMilestone,
         milestoneKind: draft.milestoneKind,
         mandatory: draft.mandatory,
