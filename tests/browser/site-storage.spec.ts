@@ -434,13 +434,15 @@ siteClockTest('AutoSave: voor een site-bestand grijs met eigen uitleg, en de tim
   await makeDirty(page, 'Niet automatisch');
   const siteDoc = (await doc(page)).activeDocumentId;
 
-  const controlDoc = await page.evaluate(() => {
+  const controlDoc = await page.evaluate(async () => {
     const store = window.__OPS__!.store;
+    const onDisk = await (await fetch('/examples/10-villa-wassenaar.ifc')).blob();
     const id = store.getState().newDocument();
     store.setState({
       filePath: 'klokcontrole.ifc',
       fileHandle: {
         queryPermission: async () => 'granted',
+        getFile: async () => new File([onDisk], 'klokcontrole.ifc'),
         createWritable: async () => ({ write: async () => {}, close: async () => {} }),
       },
     } as never);
@@ -462,7 +464,7 @@ siteClockTest('AutoSave: voor een site-bestand grijs met eigen uitleg, en de tim
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
-siteTest('twee tabbladen op één site-bestand: elk zijn eigen basis, ook na een mislukte heropening', async ({ page, ops }) => {
+siteTest('een site-bestand met een nieuwere versie opnieuw openen: hetzelfde tabblad met zijn eigen basis, ook na een mislukte heropening', async ({ page, ops }) => {
   ops.acceptError('Opslaan op de site mislukt');
   ops.acceptError('Failed to open file');
   await openFromSiteDialog(page, 'p1');
@@ -472,31 +474,20 @@ siteTest('twee tabbladen op één site-bestand: elk zijn eigen basis, ook na een
 
   await otherUserSaves(page, 'p1');
   await clickOpenFromSite(page, 'p1');
-  await expect.poll(() => doc(page).then((d) => d.activeDocumentId)).not.toBe(tabA.activeDocumentId);
-  const tabB = await doc(page);
-  expect(tabB).toMatchObject({ siteFileId: 'p1', siteFileVersion: '3', documentCount: 2 });
+  await expect(page.locator('[data-ops-changed-on-disk]')).toBeVisible();
+  expect(await doc(page)).toMatchObject({ activeDocumentId: tabA.activeDocumentId, siteFileVersion: '2', documentCount: tabA.documentCount, isDirty: true });
 
   await editHost(page, 'push-broken');
   await clickOpenFromSite(page, 'p1');
   await expect.poll(() => lastNotification(page).then((n) => n?.messageKey)).toBe('notifications.openFailed');
   await editHost(page, 'pop');
 
-  await page.locator(`[data-testid="document-tab"][data-ops-tab="${tabA.activeDocumentId}"]`).click();
-  await expect.poll(() => doc(page).then((d) => d.activeDocumentId)).toBe(tabA.activeDocumentId);
-  expect((await doc(page)).siteFileVersion).toBe('2');
+  expect(await doc(page)).toMatchObject({ activeDocumentId: tabA.activeDocumentId, siteFileVersion: '2' });
   await page.keyboard.press('Control+s');
   await expect.poll(() => saves(page).then((s) => s.length)).toBe(1);
   expect((await saves(page))[0]).toMatchObject({ id: 'p1', baseVersion: '2' });
   await expect.poll(() => lastNotification(page).then((n) => n?.messageKey)).toBe('notifications.siteSaveConflict');
   expect(await doc(page)).toMatchObject({ isDirty: true, siteFileVersion: '2' });
-
-  await page.locator(`[data-testid="document-tab"][data-ops-tab="${tabB.activeDocumentId}"]`).click();
-  await expect.poll(() => doc(page).then((d) => d.activeDocumentId)).toBe(tabB.activeDocumentId);
-  await makeDirty(page, 'Werk in B');
-  await page.keyboard.press('Control+s');
-  await expect.poll(() => saves(page).then((s) => s.length)).toBe(2);
-  expect((await saves(page))[1]).toMatchObject({ id: 'p1', baseVersion: '3' });
-  await expect.poll(() => doc(page)).toMatchObject({ isDirty: false, siteFileVersion: '4' });
 });
 
 siteTest('Recent: een storing laat het bestand staan; alleen "bestaat niet" haalt het weg', async ({ page, ops }) => {

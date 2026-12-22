@@ -8,12 +8,14 @@ test('AutoSave staat bovenin, is voor een naamloos project uitgeschakeld en wiss
   await expect(toggle).toBeDisabled();
   await expect(toggle).toHaveAttribute('title', /Save this project first/);
 
-  const docA = await page.evaluate(() => {
+  const docA = await page.evaluate(async () => {
     const s = window.__OPS__!.store.getState();
+    const onDisk = await (await fetch('/examples/10-villa-wassenaar.ifc')).blob();
     window.__OPS__!.store.setState({
       filePath: 'autosave-browser.ifc',
       fileHandle: {
         queryPermission: async () => 'granted',
+        getFile: async () => new File([onDisk], 'autosave-browser.ifc'),
         createWritable: async () => { throw new Error('test: doel verdwenen'); },
       },
       isDirty: true,
