@@ -43,15 +43,15 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
 import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import {
-  OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PROP, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr,
-  type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind,
+  ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PROP, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, recordedWrittenNames,
+  type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind, type SharedDefinitionName,
 } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { COMPUTED_DATE_FALLBACKS } from '../ifcTaskSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, isUnreadableTaskJson, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification } from './classify';
+import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, isUnreadableTaskJson, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification, type StructureDefinitions } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -425,19 +425,39 @@ function keptStructureMembers(index: StepIndex, cls: Pick<Classification, 'class
       found.push({ setName, set: i, member: m, template, ownSet, ...(task !== undefined ? { task } : {}), ...owner });
     }
   }
-  if (found.length === 0) return { members: new Map(), sourceFieldIds: new Set() };
+  if (found.length === 0) return { members: new Map(), sourceFieldIds: new Set(), sharedNames: new Map() };
   const definitions = structureDefinitions(index, cls.selection.registerPsets);
   const structure = namesForDefinitions(definitions);
   const sourceFieldIds = new Set(definitions.fieldDefs.flatMap(def => (typeof def.id === 'string' ? [def.id] : [])));
   const members = new Map<string, SourceSetMember[]>();
+  const sharedMembers: { setName: string; name: string }[] = [];
   for (const { setName, set, member, ...rest } of found) {
-    if (shared.has(set) && isOwnPsetMember(index, structure, setName, member)) continue;
+    if (shared.has(set) && isOwnPsetMember(index, structure, setName, member)) {
+      sharedMembers.push({ setName, name: index.name(member) ?? '' });
+      continue;
+    }
     let list = members.get(setName);
     if (!list) members.set(setName, list = []);
     const name = index.name(member) ?? '';
     list.push({ ...rest, name, type: index.type(member), replaceable: !structure.fields.has(name), set: Number(index.id(set)), member: Number(index.id(member)) });
   }
-  return { members, sourceFieldIds };
+  return { members, sourceFieldIds, sharedNames: sharedDefinitionNames(definitions, sharedMembers) };
+}
+
+function sharedDefinitionNames({ fieldDefs, codeTypes, writtenNames }: StructureDefinitions,
+  sharedMembers: readonly { readonly setName: string; readonly name: string }[]): ReadonlyMap<string, SharedDefinitionName> {
+  const shared = new Map<string, SharedDefinitionName>();
+  for (const [setName, defs, recorded] of [[PSET.CustomFields, fieldDefs, writtenNames?.customFieldDefs],
+    [PSET.ActivityCodes, codeTypes, writtenNames?.activityCodeTypes]] as const) {
+    const used = new Set(sharedMembers.flatMap(member => member.setName !== setName ? []
+      : [member.name, ...(member.name.endsWith(ACTIVITY_CODE_ID_SUFFIX) ? [member.name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length)] : [])]));
+    const written = recordedWrittenNames(defs, recorded);
+    defs.forEach(({ id, name }, i) => {
+      const own = written[i];
+      if (typeof id === 'string' && own !== undefined && used.has(own) && written.lastIndexOf(own) === i) shared.set(id, { title: name, written: own });
+    });
+  }
+  return shared;
 }
 
 function survivingStructureMembers(kept: SourceStructureMembers, rule: ForeignRuleOutcome): KeptStructureMembers {
