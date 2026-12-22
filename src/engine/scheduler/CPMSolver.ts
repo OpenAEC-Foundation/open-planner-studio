@@ -1807,16 +1807,14 @@ export class CPMSolver {
           let remStart = dataDate ?? actualES;
           if (dataDate && dataDate < actualES && this.rawDataDate
               && utcDayStart(this.rawDataDate).getTime() === utcDayStart(actualES).getTime()) remStart = actualES;
+          const resumeInstant = t.resume ? parseInstant(t.resume) : null;
           let usedResumeOverride = false;
           for (const seq of preds) {
             const predTask = this.tasks.get(seq.predecessorId);
             if (predTask && this.progressOverrideIgnoresRelation(predTask, task)) this.seqConstraint.delete(seq.id);
           }
           if (this.options.progressMode !== 'PROGRESS_OVERRIDE') {
-            const mayUseResume = task.p6ProjectId ? hasValidP6SuspendResume(task) : true;
-            const resumeOverride = mayUseResume && t.resume && task.resourceIds.length <= 1
-              ? parseInstant(t.resume)
-              : null;
+            const resumeOverride = !task.p6ProjectId && task.resourceIds.length <= 1 ? resumeInstant : null;
             if (resumeOverride && !isNaN(resumeOverride.getTime())) {
               remStart = resumeOverride;
               usedResumeOverride = true;
@@ -1834,6 +1832,11 @@ export class CPMSolver {
               if (elapsedAnchor > remStart) remStart = elapsedAnchor;
             }
             }
+          }
+          const p6Resume = hasValidP6SuspendResume(task) ? resumeInstant : null;
+          if (p6Resume && p6Resume > remStart) {
+            remStart = p6Resume;
+            usedResumeOverride = true;
           }
           const remainingWithGaps = this.remainingWithSplitGaps(task, progressCal, work);
           this.remainingStarts.delete(taskId);
