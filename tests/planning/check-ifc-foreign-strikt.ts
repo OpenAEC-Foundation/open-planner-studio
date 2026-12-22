@@ -823,6 +823,11 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
     await proof('BLOKKEERT 4', 'getal: idem, de vrijdag een uur langer (het patroon blijft)', interval, 'schrijft', (x) => { x.calendar.workTime = week({ start: 420, end: 780 }); }, has('(5),$,$,1,$,'));
     await proof('BLOKKEERT 4', 'getal: de planner maakt de week gelijk', interval, 'niet-gedragen', uniform);
     await proof('BLOKKEERT 4', 'zonder bronwaarde: de week gelijk maken schrijft', latin1(perDayText), 'schrijft', uniform);
+    const replaceIn = (source: string, from: string, to: string) => { ok(`de werkweek per dag heeft ${from}`, source.includes(from)); return source.replace(from, to); };
+    const evenings = replaceIn(replaceIn(perDayText, '(1,2,3,4),$,$,$,$,', '(1,2,3,4,5),$,$,$,$,'), "'07:00:00','12:00:00'", "'17:00:00','20:00:00'");
+    await proof('#1781', 'losse avonduren op de vrijdag naast een rij voor alle dagen: een taak hernoemen laat beide rijen staan', latin1(evenings), 'schrijft',
+      (x) => { x.tasks[0].name = 'Hernoemd'; }, (out) => has('(1,2,3,4,5),$,$,$,$,')(out) ?? has('(5),$,$,$,$,')(out) ?? has("'17:00:00','20:00:00'")(out));
+    await proof('#1781', 'Interval 2 op de lange dagen: de vrijdag even lang maken geeft de vrijdag dat interval niet', latin1(replaceIn(perDayText, '(1,2,3,4),$,$,$,$,', '(1,2,3,4),$,$,2,$,')), 'niet-gedragen', uniform);
   }
   // Zoektocht punt 2: twee werkende uitzonderingen met dezelfde naam, elk met een eigen patroon en tijdblok. Het patroon
   // van de eerste heeft Interval 1. Wist de planner de eerste en zet hij de tweede op haar datum, dan paart de overgebleven
