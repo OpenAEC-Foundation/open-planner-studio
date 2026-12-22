@@ -89,7 +89,7 @@ function kernOf(full: ImportResult): ImportResult {
   return {
     ...full, activityCodeTypes: [], customFieldDefs: [], customTaskTypes: [], libraryPool: undefined,
     project: without(full.project, NOT_IN_KERN_PROJECT_FIELDS),
-    tasks: full.tasks.map(task => ({ ...without(task, NOT_IN_KERN_TASK_FIELDS), time: without(task.time, ['progressBeforeRecalculation']) })),
+    tasks: full.tasks.map(task => ({ ...without(task, NOT_IN_KERN_TASK_FIELDS), time: without(task.time, ['calculatedFromStart', 'progressBeforeRecalculation']) })),
     sequences: full.sequences.map(sequence => without(sequence, ['p6StartAtPredecessorFinishBoundary'])),
   };
 }

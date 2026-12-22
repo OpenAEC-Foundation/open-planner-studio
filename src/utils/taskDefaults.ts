@@ -239,6 +239,7 @@ export function mergeTaskTime(base: TaskTime, partial: Partial<TaskTime> | undef
     freeFloatMinutes: 'freeFloatMinutes' in partial ? partial.freeFloatMinutes : base.freeFloatMinutes,
     isNearCritical: 'isNearCritical' in partial ? partial.isNearCritical : base.isNearCritical,
     floatPath: 'floatPath' in partial ? partial.floatPath : base.floatPath,
+    calculatedFromStart: 'calculatedFromStart' in partial ? partial.calculatedFromStart : base.calculatedFromStart,
     actualStart: 'actualStart' in partial ? partial.actualStart : base.actualStart,
     actualFinish: 'actualFinish' in partial ? partial.actualFinish : base.actualFinish,
     actualDuration: 'actualDuration' in partial ? partial.actualDuration : base.actualDuration,

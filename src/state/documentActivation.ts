@@ -4,6 +4,7 @@ import { normalizeRecordedTimes } from './minuteModelTransition';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
+import { rememberCalculatedStarts } from '@/utils/taskDates';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import {
   applyRecordedTimesToTasks,
@@ -281,6 +282,7 @@ export function prepareLoadedPayload(
   payload.tasks = cloneTasksForSolve(originalTasks);
   payload.cpmResult = solveProject(
     solveInputFor(payload.project, payload.tasks, payload.sequences, payload.calendar, payload.calendars), originalTasks);
+  if (payload.cpmResult.error) rememberCalculatedStarts(payload.tasks);
   payload.scheduleStale = false;
   return payload;
 }

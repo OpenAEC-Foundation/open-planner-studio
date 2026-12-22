@@ -6,7 +6,7 @@ import { parseInstant, formatInstant } from '@/utils/dateUtils';
 import { taskDurationUnit, writeDerivedSpan, isZeroDurationMilestone } from './duration';
 import { CalendarEngine } from './CalendarEngine';
 import { descendantLeaves, summaryProgressOf, taskWeightDays, writeSummaryProgress } from './summaryProgress';
-import { finishInstant, latestFinish } from '@/utils/taskDates';
+import { finishInstant, latestFinish, rememberCalculatedStarts } from '@/utils/taskDates';
 import { minOf } from '@/utils/collections';
 
 function minOfDefined(values: (number | undefined)[]): number | undefined {
@@ -51,6 +51,7 @@ export function applyCpmResult(tasks: Task[], result: CPMResult, cals: ApplyCpmC
   }
 
   rollupSummaryTasks(tasks, { projectCalendar: cals.projectCalendar, progressCalendars: cals.calendars });
+  rememberCalculatedStarts(tasks);
 }
 
 export function rollupSummaryTasks(

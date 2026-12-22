@@ -121,6 +121,7 @@ export interface TaskTime {
   totalFloatMinutes?: number;
   freeFloatMinutes?: number;
   isCritical: boolean;
+  calculatedFromStart?: string;
   interferingFloat?: number;
   isNearCritical?: boolean;
   floatPath?: number;
@@ -147,7 +148,7 @@ export type TaskTimeComputed = Pick<
 
 type TaskTimeAnalysis = Pick<
   TaskTime,
-  'interferingFloat' | 'isNearCritical' | 'floatPath' | 'totalFloatMinutes' | 'freeFloatMinutes'
+  'interferingFloat' | 'isNearCritical' | 'floatPath' | 'totalFloatMinutes' | 'freeFloatMinutes' | 'calculatedFromStart'
 >;
 
 type TaskTimeTracking = Pick<

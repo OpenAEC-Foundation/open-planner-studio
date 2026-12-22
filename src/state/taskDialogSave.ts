@@ -6,7 +6,7 @@ import {
   applyProgressInvariants, rememberProgressBeforeRecalculation,
 } from '@/engine/taskMutationRules';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
-import { startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
+import { startAnchorAfterEdit, startIsActual, timeWithEnteredStart } from '@/utils/taskDates';
 import {
   constraintBlockingStart, calculatedStartIds, rootStartIsCalculated, startConstraintAfterEdit,
 } from '@/engine/startEditConstraint';
@@ -104,7 +104,7 @@ export function planTaskDialogProgress(
   const time = live ? savedTime(live, draft, initialDuration) : { ...draft.time };
   const task = { ...draft, constraint: live ? start?.constraint : draft.constraint, time };
   if (start?.anchor !== undefined) {
-    time.scheduleStart = start.anchor;
+    Object.assign(time, timeWithEnteredStart(time, start.anchor));
     applyTimephasedStartEdit(task);
   }
   if (edit.field === 'completion') {
@@ -251,7 +251,7 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
       draft = followUntouchedProgress(draft, opened.time, editingTask.time);
       const time = savedTime(editingTask, draft, initialDuration);
       const start = planTaskDialogStart(S(), editingTask, draft, startDate);
-      if (start.anchor !== undefined) time.scheduleStart = start.anchor;
+      if (start.anchor !== undefined) Object.assign(time, timeWithEnteredStart(time, start.anchor));
       if (start.notice) notices.push(start.notice);
       const patch: Partial<Task> = {
         name: draft.name,

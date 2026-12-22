@@ -16,7 +16,7 @@ import {
   planTaskDialogProgress, prepareTaskDialogSaveProgress, saveTaskDialog,
   dialogUnitConversion, type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
 } from '@/state/taskDialogSave';
-import { shownStart, startIsActual } from '@/utils/taskDates';
+import { editableStart, shownStart, startIsActual } from '@/utils/taskDates';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
 import { milestoneRefusalNotices } from '@/state/structuralTransition';
 import { Select } from '@/components/common/Select';
@@ -86,7 +86,7 @@ export function TaskDialog() {
   };
 
   const [startDateEdit, setStartDateEdit] = useState<TaskDialogStartEdit>();
-  const originalStart = editingTask ? shownStart(editingTask) : taskStart;
+  const originalStart = editingTask ? editableStart(editingTask) : taskStart;
   const startDate = startDateEdit?.date ?? originalStart;
   const initialDurationRef = useRef<TaskDialogInitialDuration | null>(null);
   const calendars = useAppStore(s => s.calendars);

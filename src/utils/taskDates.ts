@@ -1,4 +1,4 @@
-import type { Task } from '@/types/task';
+import type { Task, TaskTime } from '@/types/task';
 import { isPinnedComplete } from '@/engine/scheduler/duration';
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 
@@ -34,8 +34,25 @@ export function finishIsActual(task: Task): boolean {
   return task.childIds.length === 0 && isPinnedComplete(task.time);
 }
 
+function startAwaitsCalculation(task: Task): boolean {
+  return !startIsActual(task) && task.childIds.length === 0
+    && task.time.calculatedFromStart !== task.time.scheduleStart;
+}
+
+export function editableStart(task: Task): string {
+  return startAwaitsCalculation(task) ? task.time.scheduleStart : shownStart(task);
+}
+
 export function startAnchorAfterEdit(task: Task, value: string): string | undefined {
-  return value !== shownStart(task) ? value : undefined;
+  return value !== editableStart(task) ? value : undefined;
+}
+
+export function timeWithEnteredStart(time: TaskTime, start: string): TaskTime {
+  return { ...time, scheduleStart: start, calculatedFromStart: undefined };
+}
+
+export function rememberCalculatedStarts(tasks: readonly Task[]): void {
+  for (const { time } of tasks) time.calculatedFromStart = time.scheduleStart;
 }
 
 export function shownSpanOverlapsDays(task: Task, fromDay: string, toDay: string): boolean {

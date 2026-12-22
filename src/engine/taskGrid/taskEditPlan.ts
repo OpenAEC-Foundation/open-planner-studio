@@ -58,7 +58,9 @@ import {
 } from '@/utils/taskDefaults';
 import { sameValue } from '@/utils/sameValue';
 import { durationHoursPerDay } from '@/utils/taskDuration';
-import { finishIsActual, shownFinish, shownStart, startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
+import {
+  editableStart, finishIsActual, shownFinish, shownStart, startAnchorAfterEdit, startIsActual, timeWithEnteredStart,
+} from '@/utils/taskDates';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
@@ -465,7 +467,7 @@ function applyTypedStart(
     return false;
   }
   const snet = startConstraintAfterEdit(task, start, driven);
-  task.time.scheduleStart = start;
+  task.time = timeWithEnteredStart(task.time, start);
   const lost = applyTimephasedStartEdit(task);
   if (snet) {
     task.constraint = snet.constraint;
@@ -533,7 +535,7 @@ function applyScheduleEdit(
   } else if (id === 'task.time.start') {
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
-    if (edit.value === shownStart(task)) return { ok: true, value: false };
+    if (edit.value === editableStart(task)) return { ok: true, value: false };
     if (startIsActual(task)) return failure('startIsActual', edit);
     const anchor = startAnchorAfterEdit(task, edit.value);
     if (anchor !== undefined) lost = applyTypedStart(task, anchor, environment, effects);
@@ -545,7 +547,7 @@ function applyScheduleEdit(
     const typedStart = environment.finishAnchor;
     if (typedStart === undefined && edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
-    const start = typedStart ?? shownStart(task);
+    const start = typedStart ?? editableStart(task);
     if (dayOf(edit.value) < dayOf(start)) return failure('finishBeforeStart', edit);
     if (isPinnedComplete(task.time)) return failure('finishIsActual', edit);
     if (isZeroDurationMilestone(task) || task.time.durationType === 'ELAPSEDTIME'
@@ -1160,7 +1162,7 @@ function finishAnchorOfRow(
   if (!draft.ok) return undefined;
   const startMoved = startsTyped(task, others) && draft.value.task.time.scheduleStart !== task.time.scheduleStart;
   const start = startTheSchedulerUses(draft.value.task, startMoved);
-  return start === undefined || start === shownStart(task) ? undefined : start;
+  return start === undefined || start === editableStart(task) ? undefined : start;
 }
 
 export function rowFinishAnchor(
