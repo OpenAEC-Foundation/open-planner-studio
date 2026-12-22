@@ -14,7 +14,7 @@ const ASSIGN = {
   'test:planning': 'planning',
   'test:browser': 'browser',
   'test:library': 'suites',
-  'test:mcp': 'mcp',
+  'test:mcp': 'suites',
 };
 
 function npmStep(part) {
@@ -76,13 +76,13 @@ export function matrixRecords(yaml) {
   return records;
 }
 
-const SHARDED_PARTS = ['browser', 'planning'];
+const SHARDED_PARTS = ['planning'];
 
 export function shardProblemsOf(records) {
   const problems = [];
   for (const r of records) {
     if (r.shard && !SHARDED_PARTS.includes(r.part)) {
-      problems.push(`shard ${r.shard} hoort bij ${r.part ? `deel "${r.part}"` : 'geen matrixrecord'}, niet bij browsershards of planningshards`);
+      problems.push(`shard ${r.shard} hoort bij ${r.part ? `deel "${r.part}"` : 'geen matrixrecord'}, niet bij planningshards`);
     }
   }
   for (const part of SHARDED_PARTS) problems.push(...partShardProblems(records, part));
