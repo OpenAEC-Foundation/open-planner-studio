@@ -75,10 +75,17 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     const succCal = calendarFor(succTask);
     const reqStart = snapOnOrAfter(succCal, cRaw);
     const predTask = tasks.get(seq.predecessorId);
-    const relMinutes = succCal.workMinutesBetween(reqStart, succEarly.es);
-    const relFloat = predTask && countsInWorkdays(predTask)
+    let relMinutes = succCal.workMinutesBetween(reqStart, succEarly.es);
+    let relFloat = predTask && countsInWorkdays(predTask)
       ? succCal.measuredWorkdaysBetween(reqStart, succEarly.es)
       : relMinutes / (succCal.hoursPerDay * 60);
+    const predFinish = earlyDates.get(seq.predecessorId)?.ef;
+    if (predTask && predFinish && seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME' && isElapsedTask(succTask)) {
+      const latestFinish = new Date(predFinish.getTime() + succEarly.es.getTime() - cRaw.getTime());
+      const predCal = calendarFor(predTask);
+      relMinutes = signedFloatMinutes(predFinish, latestFinish, predCal, predTask);
+      relFloat = signedFloat(predFinish, latestFinish, predCal, predTask);
+    }
     sequenceFreeFloat[seq.id] = relFloat;
     sequenceFreeFloatMinutes[seq.id] = relMinutes;
     if (relFloat === 0) drivingSequenceIds.push(seq.id);
