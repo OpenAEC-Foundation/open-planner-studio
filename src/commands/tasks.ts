@@ -6,7 +6,8 @@ import type { AppState } from '@/state/appStore';
 import { hasEditableSelection } from '@/state/editableSelection';
 import { hintsUnder } from './check';
 import type { BulkTaskItem } from '@/state/runtime/createMcpTransactions';
-import { completionPercent, validate, progress } from '@/state/mcpValidation';
+import { completionPercent, validate, progress, progressView } from '@/state/mcpValidation';
+import { withoutRepeated } from '@/utils/withoutRepeated';
 import { progressCanShiftOtherTasks, progressPlannedDates, taskPlacementChanged } from '@/state/progressPlannedDates';
 import {
   parseProgress,
@@ -36,7 +37,7 @@ import { ancestorIds } from '@/utils/wbs';
 import { hasConcreteWorkBlocks } from '@/services/subdayIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
-import { interruptionsOf, planTaskSplits, type SplitPlan } from './splitFields';
+import { interruptionsOf, planTaskSplits, SHORTEST_PIECE_MINUTES, type SplitPlan } from './splitFields';
 import { changedTaskFields } from './taskFieldsView';
 import { isRecord } from '@/utils/guards';
 import { hasMilestoneBlockingAssignments } from '@/engine/taskMilestoneTransition';
@@ -208,15 +209,22 @@ function resolveFieldsPatch(
   state: AppState,
   id: string,
   fields: unknown,
+  shown: AppState = state,
 ): { ok: true; patch: TaskFieldPatch | null } | { ok: false; reason: string } {
   const forbidden = FORBIDDEN_PROGRESS_IN_FIELDS(fields);
   if (forbidden) return { ok: false, reason: forbidden };
   const task = state.tasks.find((t) => t.id === id);
   const given = task && isRecord(fields) && Object.keys(fields).length > 0;
-  const changed = given ? changedTaskFields(fields, task, state) : fields;
+  const changed = given ? changedTaskFields(fields, shown.tasks.find((t) => t.id === id) ?? task, shown) : fields;
   if (given && Object.keys(changed as object).length === 0) return { ok: true, patch: null };
   const res = parseTaskFields(changed, fieldContext(state, task));
   return res.ok ? { ok: true, patch: res.patch } : { ok: false, reason: res.reason };
+}
+
+function resolveProgress(shown: AppState, id: string, raw: unknown): ReturnType<typeof parseProgress> {
+  const parsed = parseProgress(raw);
+  const task = shown.tasks.find((t) => t.id === id);
+  return parsed.ok && task ? { ok: true, value: withoutRepeated(parsed.value, progressView(task.time)) } : parsed;
 }
 
 function classifyUpdate(
@@ -282,14 +290,17 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
     let touched = false;
     let rejectedHere = false;
     let beforeDuration: TaskTime | undefined;
+    const sentProgress = u.progress === undefined ? null : resolveProgress(initial, id, u.progress);
+    const changesProgress = sentProgress?.ok === true && Object.keys(sentProgress.value).length > 0;
+    if (sentProgress?.ok) touched = true;
     if (u.fields !== undefined) {
-      const res = resolveFieldsPatch(ctx.app.store.getState(), id, u.fields);
+      const res = resolveFieldsPatch(beforeState, id, u.fields, initial);
       if (!res.ok) { rejections.push({ id, reason: res.reason }); rejectedHere = true; }
       else if (res.patch === null) touched = true;
       else {
         const before = beforeState.tasks.find(task => task.id === id);
         const completionBefore = before?.time.completion ?? 0;
-        const outcome = ctx.transactions.draft.patchTaskFields(id, res.patch.top, res.patch.time, u.progress !== undefined);
+        const outcome = ctx.transactions.draft.patchTaskFields(id, res.patch.top, res.patch.time, changesProgress);
         if (outcome && 'refused' in outcome) {
           rejections.push({ id, reason: durationBelowDoneWorkReason(outcome.refused, completionBefore) });
           rejectedHere = true;
@@ -311,15 +322,15 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
         }
       }
     }
-    if (u.progress !== undefined) {
-      const shape = parseProgress(u.progress);
+    if (sentProgress && !sentProgress.ok) {
+      rejections.push({ id, reason: sentProgress.reason });
+      rejectedHere = true;
+    } else if (sentProgress && changesProgress) {
       const before = ctx.app.store.getState().tasks.find(task => task.id === id);
-      let refusal = shape.ok ? undefined : shape.reason;
+      let refusal: string | undefined;
       ctx.app.store.setState((s) => {
-        if (shape.ok) {
-          const update = progress.applyProgressUpdate(s, id, shape.value, statusDate, plannedDates, beforeDuration);
-          if (!update.applied) refusal = update.reason;
-        }
+        const update = progress.applyProgressUpdate(s, id, sentProgress.value, statusDate, plannedDates, beforeDuration);
+        if (!update.applied) refusal = update.reason;
         if (refusal && beforeDuration && before && before.time.completion >= 1 && !before.time.actualFinish) {
           const task = s.tasks.find(task => task.id === id)!;
           finishDurationProgress(task, beforeDuration, statusDate, resolveCalendar(task.calendarId, s.calendars, s.calendar),
@@ -327,7 +338,6 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
         }
       });
       if (refusal) { rejections.push({ id, reason: refusal }); rejectedHere = true; }
-      else touched = true;
       refreshPlannedDates(before, true);
     }
     if (touched) applied.push(id);
@@ -566,7 +576,7 @@ function setTaskSplitsCore(ctx: CommandContext, p: { taskId: string; interruptio
   const plan = planSplitsFor(ctx.app.store.getState(), p);
   if (!plan.ok) throw new CommandError(plan.code, plan.reason);
   if (plan.unchanged) return { data: splitsReport(ctx.app.store.getState(), p.taskId) };
-  const refusal = ctx.transactions.draft.setTaskSplits(p.taskId, plan.pieces);
+  const refusal = ctx.transactions.draft.setTaskSplits(p.taskId, plan.pieces, SHORTEST_PIECE_MINUTES);
   if (refusal) throw new CommandError('VALIDATION', `task '${p.taskId}': interruption refused (${refusal})`);
   return { data: splitsReport(ctx.app.store.getState(), p.taskId) };
 }

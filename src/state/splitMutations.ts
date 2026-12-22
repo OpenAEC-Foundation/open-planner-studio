@@ -22,8 +22,8 @@ interface SplitState extends WorkRuleDeps {
   assignments: ResourceAssignment[];
 }
 
-export function taskSplitRefusal(task: Task, pieces: SplitPiece[] | null, hoursPerDay: number): SplitRefusal | null {
-  return pieces === null ? null : canSplitTask(task, hoursPerDay, isSummaryTask(task));
+export function taskSplitRefusal(task: Task, pieces: SplitPiece[] | null, hoursPerDay: number, shortestPieceMinutes?: number): SplitRefusal | null {
+  return pieces === null ? null : canSplitTask(task, hoursPerDay, isSummaryTask(task), shortestPieceMinutes);
 }
 
 interface SplitOutcome {

@@ -26,7 +26,7 @@ const REFUSAL_TEXT: Record<SplitRefusal, string> = {
   hammock: 'a hammock/LOE task derives its duration and cannot be interrupted',
   elapsed: 'a task with elapsed time (ELAPSEDTIME) keeps running and cannot be interrupted',
   manual: 'a manually scheduled task is not calculated by the scheduler and cannot be interrupted',
-  'too-short': 'the task is shorter than two units (working days, or hours for an hour task) and cannot be interrupted',
+  'too-short': 'the task has less than two minutes of work and cannot be interrupted',
   'not-editable': 'the interruptions of this task come from an import and do not fit the editing model (read-only); only clearing them with an empty list is possible',
 };
 
@@ -94,7 +94,7 @@ export type SplitPlan =
   | { ok: true; pieces: SplitPiece[] | null; unchanged?: boolean }
   | { ok: false; reason: string };
 
-const SHORTEST_PIECE_MINUTES = 1;
+export const SHORTEST_PIECE_MINUTES = 1;
 
 function wholeMinutes(amount: number, minutesPerUnit: number): number | null {
   const minutes = Math.round(amount * minutesPerUnit);
@@ -105,7 +105,7 @@ function wholeMinutes(amount: number, minutesPerUnit: number): number | null {
 export function planTaskSplits(task: Task, interruptions: unknown, cals: SplitCalendars): SplitPlan {
   if (!Array.isArray(interruptions)) return { ok: false, reason: '`interruptions` must be an array (empty = clear all interruptions)' };
   const hoursPerDay = hoursPerDayOf(task, cals);
-  const refusal = canSplitTask(task, hoursPerDay, isSummaryTask(task));
+  const refusal = canSplitTask(task, hoursPerDay, isSummaryTask(task), SHORTEST_PIECE_MINUTES);
   if (interruptions.length === 0) {
     if (refusal !== null && refusal !== 'not-editable') return { ok: false, reason: `task '${task.id}': ${REFUSAL_TEXT[refusal]}` };
     return { ok: true, pieces: null };

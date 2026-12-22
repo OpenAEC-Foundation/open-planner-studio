@@ -34,7 +34,7 @@ export function seqAbbrev(type: SequenceType): string {
 export type LagFields = Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'>;
 
 export function lagLabel(seq: LagFields): string {
-  return formatLagShort(seq, 'h');
+  return seq.lagPercent === 0 ? '' : formatLagShort(seq, 'h');
 }
 
 export function lagReport(seq: LagFields): string {

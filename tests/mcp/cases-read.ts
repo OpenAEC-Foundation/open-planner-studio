@@ -63,7 +63,7 @@ function projectWithUnroundedValues(): { task: string; copy: string } {
   const time = { ...createDefaultTaskTime('2026-06-01', 16, 'hours', S().calendars.find((c) => c.id === hours)), completion: 0.996, actualStart: '2026-06-01T07:30' };
   const [task, copy] = ['Origineel', 'Kopie'].map((name) => S().addTask({ name, calendarId: hours, time: { ...time } }));
   const other = S().addTask({ name: 'Ander', time: createDefaultTaskTime('2026-06-01', 3) });
-  for (const lag of [{ lagDays: 0 }, { lagDays: 0, lagMinutes: 240 }, { lagDays: 2, lagUnit: 'ELAPSEDTIME' as const }, { lagDays: 1 / 3 }]) {
+  for (const lag of [{ lagDays: 0, lagPercent: 0 }, { lagDays: 0, lagMinutes: 240 }, { lagDays: 2, lagUnit: 'ELAPSEDTIME' as const }, { lagDays: 1 / 3 }]) {
     const predecessorId = S().addTask({ name: 'Voorganger', time: createDefaultTaskTime('2026-05-01', 1) });
     S().addSequence({ predecessorId, successorId: other, type: 'FINISH_START', ...lag });
   }
@@ -98,6 +98,48 @@ test('wat een leesopdracht teruggeeft, neemt de schrijfopdracht aan zonder iets 
     await unchanged('resource.edit', { actions: [{ action: 'update', ...writable(resource, writableFields('resource.edit', 'actions')) }] });
   }
   await unchanged('project.update', writable((await callOk('project.get')).project, writableFields('project.update')));
+});
+
+test('één wijziging met de rest zoals gelezen geeft precies wat die wijziging alleen geeft', async () => {
+  const { task } = projectWithUnroundedValues();
+  const start = S();
+  const result = async (id: string, params: unknown) => {
+    useAppStore.setState(start, true);
+    const { calendars: _rows, ...answer } = await callOk(id, params);
+    const { project: { modifiedAt: _time, ...project }, ...document } = createSnapshot(S());
+    return JSON.parse(JSON.stringify({ answer, project, document, steps: historyDepthsForActiveScope(S()).undoDepth }));
+  };
+  const same = async (id: string, list: string, read: Record<string, unknown>, key: string, ...changes: Record<string, unknown>[]) => {
+    const alone = await result(id, { [list]: changes.map((change) => ({ [key]: read[key], ...change })) });
+    assertEq(await result(id, { [list]: changes.map((change) => ({ ...read, ...change })) }), alone, `${id} ${JSON.stringify(changes)}`);
+  };
+  const { progress, ...shown } = await callOk('task.get', { taskId: task });
+  const fields = writable(shown, writableFields('task.update', 'updates', 'fields'));
+  const longer = { duration: 20, durationUnit: 'hours' };
+  const finished = { actualFinish: '2026-06-19' };
+  const taskUpdate = (changes: { fields?: object; progress?: object }[], rest: boolean) => ({
+    updates: changes.map((change) => (rest
+      ? { id: task, fields: { ...fields, ...change.fields }, progress: { ...progress, ...change.progress } }
+      : { id: task, ...change })),
+  });
+  for (const changes of [[{ fields: longer }], [{ progress: finished }], [{ fields: longer }, { progress: finished }]]) {
+    assertEq(await result('task.update', taskUpdate(changes, true)), await result('task.update', taskUpdate(changes, false)), JSON.stringify(changes));
+  }
+  useAppStore.setState(start, true);
+  for (const calendar of (await callOk('calendar.list')).calendars) {
+    const band = [{ start: 420, end: 1020 }];
+    const workTime = { byWeekday: { 1: band, 2: band, 3: band, 4: band, 5: [], 6: [], 7: [] } };
+    await same('calendar.update', 'calendars', calendar, 'id', { workDays: [1, 2, 3, 4, 5, 6] });
+    await same('calendar.update', 'calendars', calendar, 'id', { workTime });
+    await same('calendar.update', 'calendars', calendar, 'id', { name: 'Nieuw' }, { workDays: [1, 2, 3] });
+  }
+});
+
+test('een taak van één dag is halverwege te onderbreken', async () => {
+  cleanProject();
+  const taskId = S().addTask({ name: 'Kort', time: createDefaultTaskTime('2026-06-01', 1) });
+  await callOk('task.setInterruptions', { taskId, interruptions: [{ afterWorkDays: 0.5, pauseDays: 1 }] });
+  assertEq(S().tasks.find((t) => t.id === taskId)!.time.earlyFinish.slice(0, 10), '2026-06-02', 'de pauze telt mee in het einde');
 });
 
 test('gelezen onderbrekingen, relaties en kalenders zijn over te nemen op een ander item', async () => {

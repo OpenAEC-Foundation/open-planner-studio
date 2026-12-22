@@ -149,11 +149,6 @@ function libraryLockReason(s: StoreState, resourceId: string, fields: FieldPatch
   );
 }
 
-function changedResourceItem(item: Record<string, unknown>, current: Resource | undefined): Record<string, unknown> {
-  if (!current || (item.type !== undefined && item.type !== current.type)) return item;
-  return withoutRepeated(item, resourceView(current));
-}
-
 function classifyResources(
   s: StoreState,
   actions: ResourceAction[],
@@ -279,9 +274,8 @@ function classifyResources(
         rejections.push({ id: item.id, reason: `resource '${item.id}' does not exist; get valid ids with resource.list, or create it with \`action: "create"\`` });
         return;
       }
-      const changed = changedResourceItem(item, plans.some((plan) => plan.mode === 'update' && plan.id === item.id)
-        ? undefined : s.resources.find((r) => r.id === item.id));
-      const fields = parseFields(changed);
+      const shown = s.resources.find((r) => r.id === item.id);
+      const fields = parseFields(shown ? withoutRepeated(item, resourceView(shown)) : item);
       if (typeof fields === 'string') { rejections.push({ id: item.id, reason: fields }); return; }
       if (!RESOURCE_FIELD_KEYS.some((key) => item[key] !== undefined)) {
         rejections.push({

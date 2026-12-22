@@ -442,13 +442,13 @@ function createMcpDraft(
     return outcome;
   },
 
-  setTaskSplits(taskId: string, pieces: SplitPiece[] | null): SplitRefusal | null {
+  setTaskSplits(taskId: string, pieces: SplitPiece[] | null, shortestPieceMinutes: number): SplitRefusal | null {
     let refusal: SplitRefusal | null = null;
     store.setState((s) => {
       const task = s.tasks.find((t) => t.id === taskId);
       if (!task) throw new Error(`draft.setTaskSplits: unknown taskId '${taskId}'`);
       const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      refusal = taskSplitRefusal(task, pieces, hoursPerDay);
+      refusal = taskSplitRefusal(task, pieces, hoursPerDay, shortestPieceMinutes);
       if (refusal) return;
       const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
       if (outcome.timephasedLost) recordTimephasedLoss(taskId);

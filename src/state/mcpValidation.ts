@@ -13,7 +13,6 @@ import { actualStartQuestionFor } from '@/engine/progressEntry';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { clearLevelingGaps } from '@/utils/taskDefaults';
 import { sameValue } from '@/utils/sameValue';
-import { withoutRepeated } from '@/utils/withoutRepeated';
 import { introducedCycle } from '@/engine/scheduler/relationRules';
 import type { Sequence } from '@/types/sequence';
 import { isValidUnits } from '@/types/resource';
@@ -111,9 +110,6 @@ export const progress = {
     const task = draftState.tasks.find((t) => t.id === taskId) as Task | undefined;
     if (!task) return { applied: false, reason: `task '${taskId}' does not exist` };
 
-    const changed = withoutRepeated(update, progressView(task.time));
-    if (!beforeDuration && Object.keys(changed).length === 0) return { applied: true };
-
     const time = { ...task.time };
     const scratch = { ...task, time, status: task.status } as Task;
 
@@ -121,7 +117,7 @@ export const progress = {
       if (!Number.isFinite(update.completion) || update.completion < 0 || update.completion > 100) {
         return { applied: false, reason: `completion ${update.completion} is outside the range 0–100` };
       }
-      if (changed.completion !== undefined) time.completion = update.completion / 100;
+      time.completion = update.completion / 100;
     }
 
     if ('actualStart' in update) time.actualStart = update.actualStart || undefined;
