@@ -128,7 +128,13 @@ export function backwardConstraint(
   const flags = finishFinishAtStartMilestoneLateFinish && seq.type === 'FINISH_FINISH'
     ? { ...boundaryFlags, succIsStartMs: false }
     : boundaryFlags;
-  return backwardHour(deps, succResult, seq, predTask, predEng, succEng, flags);
+  return backwardHour(deps, succResult, seq, predTask, predEng, succEng, flags,
+    keepsElapsedFsBoundary(deps, seq, predTask, succTask));
+}
+
+export function keepsElapsedFsBoundary(deps: RelationDeps, seq: Sequence, predTask: Task, succTask: Task): boolean {
+  return seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME'
+    && isElapsedTask(predTask) && isElapsedTask(succTask) && deps.resolveElapsedMinutes(seq, predTask) > 0;
 }
 
 function isInsideBlock(eng: CalendarEngine, d: Date): boolean {
@@ -238,8 +244,10 @@ function forwardHour(
     case 'FINISH_START':
     default: {
       if (elapsed) {
-        const target = new Date(predResult.ef.getTime() + elapsedMin());
-        if (succIsFinishMs && elapsedMin() === 0) return target;
+        const lagMinutes = elapsedMin();
+        const target = new Date(predResult.ef.getTime() + lagMinutes);
+        if (succElapsed && lagMinutes > 0) return target;
+        if (succIsFinishMs && lagMinutes === 0) return target;
         if (succIsFinishMs) {
           const back = deps.snapOnOrBefore(se, target);
           if (back.getTime() === target.getTime()) return back;
@@ -311,6 +319,7 @@ function backwardHour(
   pe: CalendarEngine,
   se: CalendarEngine,
   flags: RelationBoundaryFlags,
+  keepElapsedFsBoundary: boolean,
 ): Date {
   const elapsed = seq.lagUnit === 'ELAPSEDTIME';
   const lagEng = deps.lagEngine(pe, se);
@@ -351,7 +360,8 @@ function backwardHour(
     case 'FINISH_START':
     default: {
       if (elapsed) {
-        return deps.snapOnOrBefore(pe, new Date(succResult.ls.getTime() - elapsedMin()));
+        const target = new Date(succResult.ls.getTime() - elapsedMin());
+        return keepElapsedFsBoundary ? target : deps.snapOnOrBefore(pe, target);
       }
       const lagged = deps.shiftLagPred(lagEng, succResult.ls, seq, predTask, -1);
       const lagIsZero = deps.isZeroWorkLag(seq, predTask, lagEng);

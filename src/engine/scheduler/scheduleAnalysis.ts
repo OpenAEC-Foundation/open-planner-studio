@@ -284,7 +284,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
         if (!cd) continue;
         const moment = milestoneLateMoment(task, cc, cal);
         const exactFinishLimit = exactFinishLimits.has(taskId) && (cc.type === 'FNLT' || cc.type === 'MFO') && cc.date?.includes('T') && cal.isWorkInstant(cd);
-        const dW = moment ?? (exactFinishLimit ? cd : snapOnOrBefore(cal, cd));
+        const elapsedFinishBound = cc.type === 'FNLT' && isElapsedTask(task) && cc.date?.includes('T');
+        const dW = moment ?? (exactFinishLimit || elapsedFinishBound ? cd : snapOnOrBefore(cal, cd));
         const dS = moment ?? (!isElapsedTask(task) && !isZeroDurationMilestone(task)
           ? snapOnOrAfter(cal, cd)
           : dW);
