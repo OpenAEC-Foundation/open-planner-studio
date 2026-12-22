@@ -28,7 +28,7 @@ import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
 import { normalizeContact } from '@/utils/houseStyle';
-import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, hiddenListEntries, holdsMoreThanTheEditor, type AddressType } from './organizationAddresses';
+import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, accountsForEveryEntry, hasHiddenEntries, holdsMoreThanTheEditor, keepsHiddenEntries, type AddressType, type OrganizationContactPlan } from './organizationAddresses';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -145,6 +145,7 @@ export interface LossCheckInput {
   readonly owner0?: number;
   readonly owner1?: number;
   readonly inheritedContact?: boolean;
+  readonly contact?: OrganizationContactPlan;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
   readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
@@ -415,7 +416,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       if (!line1) {
         if (deleted.has(r.chunk)) continue;
         const gone = { chunk: r.chunk, arg: r.arg, source: r.token, out: '', outArg: r.outArg };
-        if (PARTIAL_KINDS.has(r.kind) || explainO1(ctx1, gone) === undefined) lost.add(r.chunk);
+        if ((PARTIAL_KINDS.has(r.kind) && !accountsForEveryEntry(input.contact, r.chunk, r.arg)) || explainO1(ctx1, gone) === undefined) lost.add(r.chunk);
         continue;
       }
       if (line1.type !== line0.type || line1.args.length !== line0.args.length) {
@@ -435,7 +436,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       // (dezelfde tabellen per veld als de uitleg van O1), dan vervalt de bronwaarde en geldt de waarde van de writer, ook
       // als die gelijk bleef. Bij een soort die de lezer deels draagt, gaat dan een deel verloren: weigeren.
       if (explainO1(ctx1, after) !== undefined) {
-        if ((PARTIAL_KINDS.has(r.kind) && !plannerReplacedDate(ctx1, r))
+        if ((PARTIAL_KINDS.has(r.kind) && !plannerReplacedDate(ctx1, r) && !accountsForEveryEntry(input.contact, r.chunk, r.arg))
           || (r.kind === 'duur' && !ctx1.carried(r.chunk, r.outArg))) say(after, true);
         continue;
       }
@@ -464,6 +465,15 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       if (ownStructureRewritten(input, p1b, d)) { input.explainedO1?.(d, 'eigen structuurrecord van de planner'); continue; }
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
       if (why === undefined) say(d, true); else input.explainedO1?.(d, why);
+    }
+    if (input.contact?.replaced) {
+      for (const id of refList(p1b.out.get(ctx.ownOrg)?.args[4] ?? '$')) {
+        const line = p1b.out.get(id);
+        const type = ADDRESS_TYPES.find(name => name === line?.type);
+        if (line && type && holdsMoreThanTheEditor(type, line.args)) {
+          say({ chunk: p1b.sourceOf.get(id) ?? -1, arg: 4, source: 'gegevens van het vorige bedrijf', out: line.args.join(',') }, true);
+        }
+      }
     }
     // Een writerfout kan de verwachte definitie, koppeling of baselinekeuze geheel weglaten.
     // Ook zonder slotverschil moet de volledige verwachte wijziging aanwezig zijn.
@@ -2836,11 +2846,12 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
   if ((ADDRESS_TYPES as readonly string[]).includes(type)) {
     const address = type as AddressType;
+    if (input.contact?.replaced && input.contact.records.has(s)) return 'contactgegevens van het vorige bedrijf';
     if (!field('contact')) return undefined;
-    if (d.whole) return holdsMoreThanTheEditor(index, s, address) ? undefined : 'contactgegevens';
+    if (d.whole) return hasHiddenEntries(input.contact, s) || holdsMoreThanTheEditor(address, index.argTokens(s) ?? []) ? undefined : 'contactgegevens';
     const slotField = ADDRESS_SLOT_FIELDS[address][arg];
     return slotField !== undefined && field(`contact.${slotField}`)
-      && hiddenListEntries(address, arg, d.source).join() === hiddenListEntries(address, arg, d.out).join() ? 'contactgegevens' : undefined;
+      && (address === 'IFCPOSTALADDRESS' || keepsHiddenEntries(input.contact, s, arg, d.source, d.out)) ? 'contactgegevens' : undefined;
   }
   if (d.whole) return undefined;
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
@@ -2865,6 +2876,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && input.contact?.replaced && input.contact.records.has(s) && (arg === 0 || arg === 2 || arg === 4)) return 'vorig bedrijf';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4) {
     if (field('contact')) return 'contactgegevens';
     if (input.inheritedContact && d.source === '$' && normalizeContact(input.domain.project.contact)) return 'contactgegevens uit project overgenomen';

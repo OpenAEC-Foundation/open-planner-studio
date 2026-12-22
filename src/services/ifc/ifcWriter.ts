@@ -131,7 +131,8 @@ function ifcLabelList(values: readonly (string | undefined)[]): string {
 }
 
 function ifcFirstOfList(value: string | undefined, hidden: readonly string[] = []): string {
-  return hidden.length > 0 ? `(${[ifcRequiredStr(value ?? ''), ...hidden].join(',')})` : ifcLabelList([value]);
+  const entries = [...(value ? [ifcStr(value)] : []), ...hidden];
+  return entries.length > 0 ? `(${entries.join(',')})` : '$';
 }
 
 function ifcOptionalStr(value: string | undefined): string {

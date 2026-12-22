@@ -68,8 +68,8 @@ import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource'
 import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
-import { keptOrganizationAddresses } from './organizationAddresses';
-import { normalizeContact } from '@/utils/houseStyle';
+import { organizationContactPlan, type OrganizationContactPlan } from './organizationAddresses';
+import { normalizeContact, sameContact } from '@/utils/houseStyle';
 import { isContactCleared, hasProjectParty, readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
@@ -85,6 +85,7 @@ import { planningCanon, planningDifference, sameWrittenPlanning } from './planni
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameValue } from '@/utils/sameValue';
 import { freeze } from 'immer';
+import type { ProjectContact } from '@/types/project';
 import { openMergePlanning } from '@/state/ifcMergePlanning';
 import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
@@ -769,6 +770,23 @@ function changedSourceFields(input: WriteIFCInput, opened: WriteIFCInput | undef
   return changed ?? edited;
 }
 
+function withContact(input: WriteIFCInput, contact: ProjectContact | undefined): WriteIFCInput {
+  if (sameContact(input.project.contact, contact)) return input;
+  return freeze({ ...input, project: { ...input.project, contact: freeze(normalizeContact(contact), true) } });
+}
+
+function withFileContact(input: WriteIFCInput, source: IfcSource, plan: OrganizationContactPlan): { input: WriteIFCInput; source: IfcSource } {
+  const opened = source.opened && withContact(source.opened, plan.opened);
+  return { input: withContact(input, plan.written), source: opened === source.opened ? source : { ...source, opened } };
+}
+
+async function contactPlanOf(index: StepIndex, cls: Classification, source: IfcSource, input: WriteIFCInput,
+  read: () => Promise<ImportResult>): Promise<OrganizationContactPlan> {
+  const isOwn = (chunk: number) => cls.classes[chunk] === 1, opened = source.opened?.project;
+  const plan = organizationContactPlan(index, isOwn, opened, input.project);
+  return plan.hasClearedFirstEntry ? organizationContactPlan(index, isOwn, opened, input.project, (await read()).project) : plan;
+}
+
 async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
   observe: ((restored: OwnOutputCheck) => void) | undefined, options: MergeWriteOptions | undefined, gap?: StepIdRange): Promise<PreparedIfcWrite> {
   input = freeze(structuredClone(input), true);
@@ -790,11 +808,18 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const cls = classify(index);
   index.cachePlanningArgs(cls.classes);
   assertSameSource(index, cls, source);
+  let sourceScan: ForeignScanResult | undefined, sourceReading: ReturnType<typeof pristineFromScan> | undefined;
+  const scanSource = () => sourceScan ??= foreignScanFrom(index, cls, source.bytes);
+  const readSource = () => sourceReading ??= pristineFromScan(scanSource(), source.bytes, (source.opened ?? input).project);
+  const contact = await contactPlanOf(index, cls, source, input, readSource);
+  const openedSource = source, inputContact = input.project.contact;
+  ({ input, source } = withFileContact(input, source, contact));
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
   if (source.opened && sameWrittenPlanning(input, source.opened) && !boundRowsChanged(index, cls, source.stepIds, source.opened, input)) {
     await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
-    return { bytes: source.bytes, sha256: source.sha256, source,
+    return { bytes: source.bytes, sha256: source.sha256,
+      source: sameContact(input.project.contact, inputContact) ? openedSource : { ...openedSource, opened: withContact(input, inputContact) },
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }
 
@@ -840,7 +865,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
-    keptAddresses: keptOrganizationAddresses(index, isP),
+    keptAddresses: contact.keptInSource,
     keptStructureMembers: sourceStructureMembers,
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
@@ -905,7 +930,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
     const keptMembers = survivingStructureMembers(sourceStructureMembers, rule);
-    const current = keptMembers === plan.keptStructureMembers ? plan : { ...plan, keptStructureMembers: keptMembers };
+    const current = { ...plan, keptStructureMembers: keptMembers, ...(before ? { keptAddresses: contact.keptInOutput } : {}) };
     const formPlan = sourceFormPlan(splitEditedSets(index, current, ids.pinnedPsets, departures), pristine, input, index, source.stepIds);
     const clearContact = before && projectHasAddresses && !ids.appDuplicate && pristine.project.contact && !normalizeContact(input.project.contact);
     const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), clearContact ? { ...formPlan, contactCleared: true } : formPlan, writtenAt);
@@ -1510,8 +1535,8 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
-  const scan = foreignScanFrom(index, cls, source.bytes);
-  const pristine = await pristineFromScan(scan, source.bytes, (source.opened ?? input).project);
+  const scan = scanSource();
+  const pristine = await readSource();
   const rowGuid = assumedRowGuid(pristine);
   // "De planner wijzigde dit veld" betekent: het wijkt af van wat de app na het openen liet zien (`source.opened`), niet van
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
@@ -1632,7 +1657,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const o0 = built0.lines.filter(l => !l.drop);
   let lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
-    inheritedContact,
+    inheritedContact, contact,
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
@@ -1843,7 +1868,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
       },
     });
-    const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
+    const writtenVersion = await writtenSource(withContact(actual.adopted?.input ?? input, inputContact), actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
       outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords);
     const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
@@ -2051,7 +2076,9 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
   // Zoals bij opslaan: de GlobalId van een weesrij uit de lezing van de bron.
   const pristine = own && await pristineDomain(index, cls, source);
   const checked = own && pristine && { ...own, sourceRowGuid: assumedRowGuid(pristine), rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids };
-  await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes);
+  const contact = await contactPlanOf(index, cls, source, input, () => pristineDomain(index, cls, source));
+  const inFile = withFileContact(freeze(structuredClone(input), true), source, contact);
+  await checkedBytes(bytes, inFile.input, inFile.source, index, cls, inFile.source.opened ?? inFile.input, undefined, checked, changes);
 }
 
 export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
