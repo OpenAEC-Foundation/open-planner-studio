@@ -13,18 +13,12 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 ESBUILD="$ROOT/node_modules/.bin/esbuild"
-TSC="$ROOT/node_modules/.bin/tsc"
 STATUS=0
 
 source "$ROOT/scripts/lib/esbuild-args.sh"
 ESBUILD_ARGS=()
 ops_esbuild_base_args "$ROOT"
 ops_esbuild_defines test
-
-# Compile-afdwinging (fixture-/type-volledigheid) — dedicated tsconfig, want de hoofd-tsconfig
-# sluit tests/ uit. Draait altijd mee, ook bij een gerichte run: hij typecheckt alle check-*.ts in
-# één keer en is geen los te schakelen kostenpost.
-node "$TSC" --noEmit -p "$DIR/tsconfig.check.json" || STATUS=1
 
 # Bundel één check-script met esbuild (bevinding K9b, overgenomen uit tests/planning/run.sh).
 # Alleen STDOUT wordt onderdrukt (esbuilds groottemelding); STDERR blijft zichtbaar zodat een
@@ -51,10 +45,7 @@ run_check() {
   fi
 }
 
-# Was een handonderhouden opsomming naast de `include`-lijst in tsconfig.check.json — de twee
-# liepen uit elkaar (check-distribute.ts ontbrak in de tsconfig, draaide dus wél maar werd nooit
-# getypecheckt). Een glob over deze map kan per definitie niet meer afwijken van wat de tsconfig
-# via zijn eigen `check-*.ts`-glob typecheckt.
+# Een glob over deze map: elke check-*.ts draait, en `npm run typecheck:tests` typecheckt dezelfde bestanden.
 ALL_CHECKS=()
 for f in "$DIR"/check-*.ts; do
   ALL_CHECKS+=("$(basename "${f%.ts}")")

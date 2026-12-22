@@ -792,7 +792,6 @@ export function TaskGridSurface({
   // Elke validatiecode heeft een vertaling in `taskGrid.validation.*`; ontbreekt hij
   // toch (nieuwe code zonder tekst), dan valt de melding terug op een VERTAALDE algemene tekst in
   // plaats van op een Nederlandse `defaultValue`.
-  // `check-task-grid-i18n.ts` bewaakt dat elke code in de bron een tekst heeft.
   const validationMessage = useCallback((
     error: { messageKey: string } | undefined,
     fallbackKey: 'taskGrid.validation.clearNotPossible' | 'taskGrid.validation.clearFailed'

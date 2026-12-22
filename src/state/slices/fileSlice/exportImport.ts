@@ -413,6 +413,17 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     return false;
   };
 
+  const failedScheduleForExport = (): Extract<ExportResult, { ok: false }> | null => {
+    if (get().scheduleStale) {
+      get().runCPM();
+    } else {
+      const storedFailure = scheduleFailedNotice(get().cpmResult);
+      if (storedFailure) get().notify(storedFailure);
+    }
+    const cpm = get().cpmResult;
+    return cpm?.error ? { ok: false, stage: 'schedule', error: cpm.error, errorInfo: cpm.errorInfo } : null;
+  };
+
   const withIfcExportPriority = async (run: () => Promise<ExportResult>): Promise<ExportResult> => {
     const requested = snapshotContent(get());
     const release = claimProjectFileWrite();
@@ -1231,9 +1242,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     exportAs: async (format: ExportFormat, options?: ExportOptions): Promise<ExportResult> => {
       if (!(await settledForExport())) return { ok: true, warnings: [], cancelled: true };
       if (format === 'ifc' && refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
-      if (get().scheduleStale) get().runCPM();
-      const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      const scheduleFailure = failedScheduleForExport();
+      if (scheduleFailure) return scheduleFailure;
 
       const state = get();
       const withoutModel = format === 'ifc' && options?.withoutBuildingModel === true;
@@ -1475,9 +1485,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     exportProjectWithPool: async (): Promise<ExportResult> => {
       if (!(await settledForExport())) return { ok: true, warnings: [], cancelled: true };
       if (refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
-      if (get().scheduleStale) get().runCPM();
-      const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      const scheduleFailure = failedScheduleForExport();
+      if (scheduleFailure) return scheduleFailure;
 
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');

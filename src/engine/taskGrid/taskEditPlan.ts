@@ -49,6 +49,7 @@ import {
   clearTimephasedWindow,
   applyTimephasedStartEdit,
   clearLevelingGaps,
+  invalidateForCalendarChange,
   taskTriggerChanges,
   timephasedDurationWalksHaveFrozenWork,
   type TaskTriggerFields,
@@ -230,11 +231,9 @@ function isSchedulingModeEdit(edit: CellEditIntent): boolean {
   return String(edit.columnId) === 'task.manuallyScheduled';
 }
 
-function clearScheduleGuidance(task: Task, clearFrozenWalks: boolean): boolean {
+function clearScheduleGuidance(task: Task): boolean {
   const clearedWindow = clearTimephasedWindow(task);
-  const clearedWalks = clearFrozenWalks && timephasedDurationWalksHaveFrozenWork(task)
-    ? clearTimephasedDurationWalks(task)
-    : false;
+  const clearedWalks = timephasedDurationWalksHaveFrozenWork(task) && clearTimephasedDurationWalks(task);
   return clearedWindow || clearedWalks;
 }
 
@@ -411,7 +410,7 @@ function applyManualFinish(
   if (!duration.ok) return failure(duration.code, edit);
   const measured = applyParsedDuration(task, duration.value, edit, environment, timeBefore);
   if (!measured.ok) return measured;
-  const lost = task.time.scheduleFinish !== finish && clearScheduleGuidance(task, true);
+  const lost = task.time.scheduleFinish !== finish && clearScheduleGuidance(task);
   task.time.scheduleFinish = finish;
   effects.manualFinish = finish;
   return { ok: true, value: measured.value || lost };
@@ -488,7 +487,7 @@ function applyScheduleEdit(
     if (edit.value !== 'WORKTIME' && edit.value !== 'ELAPSEDTIME') return failure('enum', edit);
     if (task.time.durationType !== edit.value) {
       task.time.durationType = edit.value;
-      lost = clearScheduleGuidance(task, true);
+      lost = clearScheduleGuidance(task);
     }
   } else if (id === 'task.time.durationUnit') {
     if (edit.value !== 'days' && edit.value !== 'hours') return failure('enum', edit);
@@ -561,7 +560,7 @@ function applyScheduleEdit(
     if (finishIsActual(task)) return failure('finishIsActual', edit);
     if (task.time.scheduleFinish !== edit.value) {
       task.time.scheduleFinish = edit.value;
-      lost = clearScheduleGuidance(task, true);
+      lost = clearScheduleGuidance(task);
     }
   } else if (id === 'task.time.scheduleStart' || id === 'task.time.scheduleFinish') {
     if (!optionalString(edit.value)) return failure('date', edit);
@@ -571,7 +570,7 @@ function applyScheduleEdit(
       if (key === 'scheduleStart') lost = applyTypedStart(task, edit.value, environment, effects);
       else {
         task.time[key] = edit.value;
-        lost = clearScheduleGuidance(task, true);
+        lost = clearScheduleGuidance(task);
       }
     }
   } else if (id === 'task.manuallyScheduled') {
@@ -588,7 +587,7 @@ function applyScheduleEdit(
     }
     if (task.calendarId !== edit.value) {
       task.calendarId = edit.value;
-      lost = clearScheduleGuidance(task, false);
+      lost = invalidateForCalendarChange(task);
     }
   } else {
     return failure('plannerNotAvailable', edit);

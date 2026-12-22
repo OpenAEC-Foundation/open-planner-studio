@@ -213,3 +213,17 @@ export function calendarForEngine(calendar: WorkCalendar): WorkCalendar {
   engineCalendars.set(calendar, effective);
   return effective;
 }
+
+const solverCalendars = new WeakMap<WorkCalendar, WorkCalendar>();
+
+export function calendarForSolver(calendar: WorkCalendar): WorkCalendar {
+  const effective = calendarForEngine(calendar);
+  if (effective.workTime || effective.workDays.length > 0) return effective;
+  let withEmptyWeek = solverCalendars.get(calendar);
+  if (!withEmptyWeek) {
+    withEmptyWeek = { ...effective, workTime: makeBands([], []) };
+    scalarEngineCalendars.add(withEmptyWeek);
+    solverCalendars.set(calendar, withEmptyWeek);
+  }
+  return withEmptyWeek;
+}

@@ -397,6 +397,11 @@ export function invalidateForTimeBaseChange(task: Task): boolean {
   return clearedWindow || clearedWalks;
 }
 
+export function invalidateForCalendarChange(task: Task): boolean {
+  clearLevelingGaps(task);
+  return clearTimephasedWindow(task);
+}
+
 export function applyTimephasedStartEdit(task: Task): boolean {
   if (!taskHasActiveTimephasedSteering(task)) return false;
   const lost = invalidateForTimeBaseChange(task);

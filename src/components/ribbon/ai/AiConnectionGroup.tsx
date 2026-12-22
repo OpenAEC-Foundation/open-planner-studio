@@ -9,7 +9,7 @@ import type { AiConnectionDetailsDialog } from '@/components/dialogs/AiConnectio
 import { RibbonButton, RibbonCollapsedTrigger, RibbonCollapsible, RibbonCompactTrigger, RibbonPopoverContent } from '@/components/layout/Ribbon/ribbonPrimitives';
 import { Popover } from '@/components/common/Popover';
 import { useRibbonDensity } from '@/components/layout/Ribbon/ribbonDensity';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useCopyWithNotice } from '@/hooks/useCopyFeedback';
 import { isTauri } from '@/utils/platform';
 
 const fieldStyle: React.CSSProperties = {
@@ -45,7 +45,7 @@ export function AiConnectionGroup() {
   const [confirming, setConfirming] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [Details, setDetails] = useState<typeof AiConnectionDetailsDialog | null>(null);
-  const { copiedKey: copied, copy } = useCopyFeedback(1500);
+  const { copiedKey: copied, copy } = useCopyWithNotice(1500);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 

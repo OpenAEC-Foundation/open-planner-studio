@@ -1,8 +1,9 @@
 name: CodeQL (advanced)
 
 # CodeQL met dezelfde talen en dezelfde querysuite als de standaardinstelling van GitHub (default setup), maar Rust
-# alleen als de Rust-kant of de pakketlijst wijzigt, en altijd op main en bij de wekelijkse run. Besluit Ethan
-# (2026-11-02, optie 1 uit PR #763): Rust kostte 4 tot 6 min per PR, ook bij een PR die geen Rust raakt.
+# alleen als de Rust-kant wijzigt, en altijd op main en bij de wekelijkse run. Besluit Ethan (2026-11-02, optie 1 uit
+# PR #763): Rust kostte 4 tot 6 min per PR, ook bij een PR die geen Rust raakt. De pakketlijst van npm telt niet mee:
+# die verandert niets aan de Rust-code, en kostte zo 7 min analyse bij elke PR die een npm-pakket bijwerkt.
 #
 # Deze workflow staat UIT tot de omschakeling: GitHub verwerkt geen eigen CodeQL-analyse zolang de standaardinstelling
 # (default setup) aanstaat. Hij draait bij push, PR en schema alleen als de repo-variabele OPS_CODEQL_ADVANCED `true`
@@ -46,7 +47,7 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Does this run touch Rust or the package list?
+      - name: Does this run touch Rust?
         id: diff
         run: node scripts/ci-changes.mjs "${{ github.event_name }}"
 
@@ -66,10 +67,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # tests/ telt 1,3 miljoen regels tegen 0,2 miljoen in src/ en draait nooit bij een gebruiker. Zonder tests/ is de
+      # JavaScript-analyse op een PR een stuk korter.
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          config: |
+            paths-ignore:
+              - tests
 
       - uses: github/codeql-action/analyze@v4
         with:

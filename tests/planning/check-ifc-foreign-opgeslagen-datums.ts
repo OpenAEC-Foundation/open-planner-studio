@@ -22,7 +22,7 @@ import { loadStore, openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { PROGRESS_TASK, recordedExample, recordedPhaseExample, withWall } from './opgeslagenDatumsVoorbeeld';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 
 installDeterminism();
 installDOMParser();
@@ -32,6 +32,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 
 let passed = 0, failed = 0;
 async function check(name: string, action: () => Promise<void>) {
+  if (!inSlice()) return;
   try { await action(); passed++; console.log(`OK ${name}`); }
   catch (error) {
     failed++;

@@ -15,7 +15,7 @@ import { bonsaiPlanning, PIN_FILE, ROOT, withBonsaiWorkWeek } from './ifcBonsaiP
 import { cloneDomain, openForeign, sameBytes, shownAfterOpen, tryMerge, type Domain, type MergeOutcome, type Opened } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { editScope, referenceGraph, regelC } from './ifcRegelC';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 
 installDeterminism();
 let checks = 0;
@@ -199,6 +199,18 @@ const perBoundary = new Map<string, number>();
 interface Outcome { readonly written: number; readonly refused: number; readonly idle: number; readonly kinds: Readonly<Record<string, number>> }
 const outcomes = new Map<string, Outcome>();
 const detail = process.env.OPS_REGEL_C_VERSLAG === '1';
+const MUST_WRITE = ['de pinbron', 'bonsai-4d.ifc', 'r6opus-twee-werkplannen.na.ifc met IfcTask en IfcLaborResource in de lengte van IFC4', 'twee inzetten van dezelfde ploeg',
+  'twee inzetten van dezelfde ploeg, de tweede van OPS'];
+async function writesACase(o: Opened): Promise<boolean> {
+  const unchanged = JSON.stringify(cloneDomain(o));
+  for (const c of casesOf(o)) {
+    try {
+      const edited = await c.edit(cloneDomain(o));
+      if (JSON.stringify(edited) !== unchanged && (await tryMerge(edited, o.ifcSource!)).ok) return true;
+    } catch { continue; }
+  }
+  return false;
+}
 for (const [name, text] of SOURCES) {
   const bytes = new TextEncoder().encode(text), pristine = Uint8Array.from(bytes);
   const o = await openForeign(bytes);
@@ -210,6 +222,7 @@ for (const [name, text] of SOURCES) {
   const unchanged = JSON.stringify(cloneDomain(o));
   const kinds: Record<string, number> = {};
   for (const c of casesOf(o)) {
+    if (!inSlice()) continue;
     const at = `${name}, ${c.label}`;
     let edited: Domain;
     try { edited = await c.edit(cloneDomain(o)); } catch (e) { ok(`${at}: de bewerking lukt (${(e as Error).message})`, false); continue; }
@@ -232,13 +245,11 @@ for (const [name, text] of SOURCES) {
     eq(`${at}: regel C`, regelC(source, graph, referenceGraph(result.bytes), editScope(graph, source, o, edited, result.changes)), []);
   }
   outcomes.set(name, { written, refused, idle, kinds });
-}
-for (const name of ['de pinbron', 'bonsai-4d.ifc', 'r6opus-twee-werkplannen.na.ifc met IfcTask en IfcLaborResource in de lengte van IFC4', 'twee inzetten van dezelfde ploeg',
-  'twee inzetten van dezelfde ploeg, de tweede van OPS']) {
-  ok(`${name}: de proef schrijft gevallen (${JSON.stringify(outcomes.get(name))})`, (outcomes.get(name)?.written ?? 0) > 0);
+  if (MUST_WRITE.includes(name) && inSlice()) ok(`${name}: de proef schrijft gevallen`, await writesACase(o));
 }
 
 async function reproduction(label: string, text: string, edit: (o: Opened) => (d: Domain) => Domain | Promise<Domain>, sourceId: number) {
+  if (!inSlice()) return;
   const o = await openForeign(new TextEncoder().encode(text));
   const result = await tryMerge(await edit(o)(cloneDomain(o)), o.ifcSource!);
   ok(`${label}: getypeerd geweigerd als niet-eenduidig op #${sourceId} (${refusal(result)})`,
@@ -339,6 +350,7 @@ function ordinaryWork(o: Opened): { readonly edits: readonly (readonly [string, 
 const { buildWriteIFCInput } = await loadStore();
 const ordinary = new Map<string, string[]>();
 for (const [name, text] of ORDINARY_SOURCES) {
+  if (!inSlice()) continue;
   const bytes = new TextEncoder().encode(text), graph = referenceGraph(bytes);
   const o = await openForeign(bytes);
   const outcomes: string[] = [];
@@ -390,7 +402,7 @@ for (const [name, text] of ORDINARY_SOURCES) {
   ordinary.set(name, outcomes);
 }
 
-{
+if (inSlice()) {
   const bytes = new TextEncoder().encode(B4D);
   const o = await openForeign(bytes);
   const edited = await storeEdit(cloneDomain(o), s => { s.assignResource(taskNamed(s, 'Wand B bouwen').id, s.resources.find(r => r.name === 'Metselploeg')!.id, 2); });
@@ -410,7 +422,7 @@ for (const [name, text] of ORDINARY_SOURCES) {
   }
 }
 
-{
+if (inSlice()) {
   const bytes = new TextEncoder().encode(B4D), graph = referenceGraph(bytes);
   const o = await openForeign(bytes);
   const label = 'Sol r4: in het ongewijzigde bonsai-4d.ifc beide kinderen van Ruwbouw gewist';
@@ -426,7 +438,7 @@ for (const [name, text] of ORDINARY_SOURCES) {
   }
 }
 
-{
+if (inSlice()) {
   const bytes = new TextEncoder().encode(SOURCES[0][1]), graph = referenceGraph(bytes);
   const o = await openForeign(bytes);
   const [p, q] = o.tasks.filter(t => t.childIds.length >= 2);
@@ -446,7 +458,7 @@ for (const [name, text] of ORDINARY_SOURCES) {
   }
 }
 
-{
+if (inSlice()) {
   const o = await openForeign(new TextEncoder().encode(B4D));
   const edited = await storeEdit(cloneDomain(o), s => {
     const task = taskNamed(s, 'Wand B bouwen').id;

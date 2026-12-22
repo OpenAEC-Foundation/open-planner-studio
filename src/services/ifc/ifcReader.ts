@@ -66,7 +66,7 @@ import {
   IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING, taskSlots,
   COMPUTED_DATE_FALLBACKS, type RecordedFieldKey, type TaskTimeReadHelpers,
 } from './ifcTaskSlots';
-import { normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
+import { importedCompletion, normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import type { XerImportMetadata } from '@/services/importTypes';
 import {
@@ -390,6 +390,7 @@ export function readIFC(
   for (const task of tasks) {
     if (!isSummaryTask(task)) continue;
     const t = task.time;
+    t.completion = importedCompletion(t.completion);
     task.status = t.actualFinish ? 'COMPLETED'
       : t.actualStart || t.completion > 0 ? 'STARTED' : 'NOT_STARTED';
   }

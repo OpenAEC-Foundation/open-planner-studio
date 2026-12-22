@@ -9,9 +9,9 @@ import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { applyTaskSplits, taskSplitRefusal } from '@/state/splitMutations';
 import {
-  buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime, clearTimephasedWindow,
+  buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime,
   applyTimephasedStartEdit, taskHasActiveTimephasedSteering,
-  mergeTaskUpdate, taskTriggerChanges, invalidateForTimeBaseChange, clearLevelingGaps,
+  mergeTaskUpdate, taskTriggerChanges, clearLevelingGaps,
   taskCalendarHoursPerDay,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish,
 } from '@/utils/taskDefaults';
@@ -55,7 +55,7 @@ import {
 } from '@/state/hierarchyChange';
 import { notifyTimephasedLoss } from '../timephasedLossNotice';
 import {
-  captureCalendarChange, captureTriangle, durationEditRefusal, settleCalendarChange, settleDurationAndProgressEdit,
+  captureTriangle, changeTaskCalendar, durationEditRefusal, settleDurationAndProgressEdit,
   settleRuleChange, captureProgressWork, settleProgressWork, type RecomputedRemainingWork,
   hourSourceOf, routeFixedWorkDurationToHours,
 } from '@/engine/work/workRuleApply';
@@ -87,12 +87,15 @@ interface PhaseAssignmentOptions {
   answered?: boolean;
 }
 
+type NewTaskInput = Partial<Task> & {
+  name: string;
+  position?: { anchorId: string; where: 'above' | 'below' };
+};
+
 export interface TaskSlice {
   tasks: Task[];
-  addTask: (task: Partial<Task> & {
-    name: string;
-    position?: { anchorId: string; where: 'above' | 'below' };
-  }, opts?: PhaseAssignmentOptions) => string;
+  addTask: (task: NewTaskInput, opts?: PhaseAssignmentOptions) => string;
+  addTasks: (task: NewTaskInput, count: number, opts?: PhaseAssignmentOptions) => string[];
   updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string; startEdited?: boolean }) => void;
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
   setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
@@ -637,8 +640,13 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     run(choice);
   },
 
-  addTask: (partial, opts) => {
-    const id = generateId('task');
+  addTask: (partial, opts) => get().addTasks(partial, 1, opts)[0] ?? '',
+
+  addTasks: (partial, count, opts) => {
+    const ids = Array.from({ length: count }, () => generateId('task'));
+    const pending = new Map<string, PendingChild>(ids.map(id => [id, {
+      name: partial.name, isMilestone: !!partial.isMilestone, hasChildren: false,
+    }]));
     const outcome = emptyOutcome();
     const mode = opts?.phaseAssignments ?? 'ask';
     const asked: { question: PhaseAssignmentQuestion | null } = { question: null };
@@ -647,9 +655,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const st = get();
       const anchor = partial.position ? st.tasks.find(t => t.id === partial.position!.anchorId) : undefined;
       const parentId = anchor ? anchor.parentId : (partial.parentId || null);
-      return phaseAssignmentQuestion(st, firstChildGains(st.tasks, [{ childId: id, parentId }]), new Map([[id, {
-        name: partial.name, isMilestone: !!partial.isMilestone, hasChildren: false,
-      }]]));
+      return phaseAssignmentQuestion(st, firstChildGains(st.tasks, ids.map(childId => ({ childId, parentId }))), pending);
     };
     runtime.mutate(set, (s) => {
       const anchorTask = partial.position
@@ -658,10 +664,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const parentId = anchorTask ? anchorTask.parentId : (partial.parentId || null);
       const parentTask = parentId ? s.tasks.find(t => t.id === parentId) : undefined;
 
-      const pending = new Map<string, PendingChild>([[id, {
-        name: partial.name, isMilestone: !!partial.isMilestone, hasChildren: false,
-      }]]);
-      const gains = firstChildGains(s.tasks, [{ childId: id, parentId }]);
+      const gains = firstChildGains(s.tasks, ids.map(childId => ({ childId, parentId })));
       if (mode === 'ask') {
         asked.question = phaseAssignmentQuestion(s, gains, pending);
         if (asked.question) return false;
@@ -676,60 +679,63 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
 
       const now = newTaskStart(s) || localTodayIso();
       const effectiveNewTaskCalendar = resolveCalendar(partial.calendarId, s.calendars, s.calendar);
-      const initialTime = mergeTaskTime(createDefaultTaskTime(
-        now,
-        partial.isMilestone ? 0 : 5,
-        newTaskTimeUnit(s.project),
-        effectiveNewTaskCalendar,
-      ), partial.time);
-      deriveScheduleDurationFromMinutes(initialTime, effHoursPerDay(effectiveNewTaskCalendar));
+      const created = ids.map((id) => {
+        const initialTime = mergeTaskTime(createDefaultTaskTime(
+          now,
+          partial.isMilestone ? 0 : 5,
+          newTaskTimeUnit(s.project),
+          effectiveNewTaskCalendar,
+        ), partial.time);
+        deriveScheduleDurationFromMinutes(initialTime, effHoursPerDay(effectiveNewTaskCalendar));
 
-      const task = buildNewTask(partial, {
-        id, parentId, parentTask, constructionMode: s.ui.constructionMode, time: initialTime,
+        const task = buildNewTask(partial, {
+          id, parentId, parentTask, constructionMode: s.ui.constructionMode, time: initialTime,
+        });
+        const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
+        seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
+        Object.assign(task, normalizeTaskDates(task, s));
+        rememberProvisionalStart(s, task, partial.time?.scheduleStart);
+        return task;
       });
-      const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
-      seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
-      Object.assign(task, normalizeTaskDates(task, s));
-      rememberProvisionalStart(s, task, partial.time?.scheduleStart);
       if (partial.workRule !== undefined) setTaskTypesVisible(s, true);
 
       if (anchorTask) {
         const anchorIdx = s.tasks.findIndex(t => t.id === anchorTask.id);
         const insertAt = partial.position!.where === 'above' ? anchorIdx : anchorIdx + 1;
-        s.tasks.splice(insertAt, 0, task);
+        s.tasks.splice(insertAt, 0, ...created);
       } else {
-        s.tasks.push(task);
+        s.tasks.push(...created);
       }
 
-      if (task.parentId) {
-        const parent = s.tasks.find(t => t.id === task.parentId);
+      if (parentId) {
+        const parent = s.tasks.find(t => t.id === parentId);
         if (parent) {
           if (anchorTask) {
             const anchorChildIdx = parent.childIds.indexOf(anchorTask.id);
             const insertAt = anchorChildIdx >= 0
               ? (partial.position!.where === 'above' ? anchorChildIdx : anchorChildIdx + 1)
               : parent.childIds.length;
-            parent.childIds.splice(insertAt, 0, id);
+            parent.childIds.splice(insertAt, 0, ...ids);
           } else {
-            parent.childIds.push(id);
+            parent.childIds.push(...ids);
           }
         }
       }
 
-      if (s.project.wbsAutoNumber || !partial.wbsCode) assignInsertedWbsCodes(s, [id]);
+      if (s.project.wbsAutoNumber || !partial.wbsCode) assignInsertedWbsCodes(s, ids);
 
       settlePhaseTransitions(s, phasePlan.transitions, outcome, opts);
     }, { stale: true });
     if (asked.question) {
       askPhaseAssignments(asked.question, (choice) => {
-        get().addTask(partial, { phaseAssignments: choice, answered: true });
+        get().addTasks(partial, count, { phaseAssignments: choice, answered: true });
       }, recheck);
-      return '';
+      return [];
     }
     finishStructural(get, outcome);
-    if (refused) return '';
+    if (refused) return [];
     get().recomputeViewRows();
-    return id;
+    return ids;
   },
 
   updateTask: (id, updates, opts) => {
@@ -801,11 +807,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
-      const calendarChanged = 'calendarId' in updates && task.calendarId !== calendarId;
-      if (calendarChanged) {
-        const before = captureCalendarChange(task, s.assignments, s);
-        task.calendarId = calendarId;
-        lostTimephasedGuidance = settleCalendarChange(task, s.assignments, before, s).timephasedLost;
+      if ('calendarId' in updates && task.calendarId !== calendarId) {
+        lostTimephasedGuidance = changeTaskCalendar(task, calendarId, s.assignments, s);
       }
       const afterRest = mergeTaskUpdate(task, time ? { ...rest, time } : rest);
       const changes = taskTriggerChanges(task, afterRest);
@@ -835,10 +838,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         if (workRule !== undefined) setTaskTypesVisible(s, true);
       }
       reconcileP6SuspendResume(task);
-      if (calendarChanged) {
-        lostTimephasedGuidance = invalidateForTimeBaseChange(task) || lostTimephasedGuidance;
-      }
-      if (changes.levelingGaps || calendarChanged || replaceStart) clearLevelingGaps(task);
+      if (changes.levelingGaps || replaceStart) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
@@ -945,12 +945,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (!task) return false;
       if (task.calendarId === calendarId) return false;
       const finishBasis = hourInputFinishBasis(task);
-      const own = taskAssignmentDrafts(s, taskId);
-      const before = captureCalendarChange(task, own, s);
-      task.calendarId = calendarId;
-      const settled = settleCalendarChange(task, own, before, s);
-      lostTimephasedGuidance = settled.timephasedLost || clearTimephasedWindow(task);
-      clearLevelingGaps(task);
+      lostTimephasedGuidance = changeTaskCalendar(task, calendarId, taskAssignmentDrafts(s, taskId), s);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));

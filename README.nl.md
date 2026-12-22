@@ -108,18 +108,18 @@ Zie [Een AI-assistent koppelen](public/docs/nl/howto-ai-assistent-koppelen.md) e
 
 ## Testen en betrouwbaarheid
 
-**Getest met echte MS Project- en P6-planningen.** De getallen hieronder komen uit de code en vastgepinde testmanifesten in deze repository. Ze beschrijven de testdekking en zijn geen garantie voor elk bestand.
+**Getest met echte MS Project- en P6-planningen.** De aantallen bestanden hieronder komen uit vastgepinde testmanifesten in deze repository. Ze beschrijven de testdekking en zijn geen garantie voor elk bestand.
 
-- **573 datagedreven planningscases** in 24 batterijen (`tests/planning/cases-*.json`). De verwachte waarden zijn met de hand uit de CPM-theorie berekend, niet overgenomen uit de uitvoer van de motor.
-- **424 aanvullende contractcheck-bestanden** (`tests/planning/check-*.ts`), en een tijdzonematrix met vijf tijdzones.
-- **Browsertests.** 135 Playwright-specbestanden bedienen echt Chromium met echte muis- en toetsenbordevents (`tests/browser/`).
+- **Datagedreven planningscases** (`tests/planning/cases-*.json`). De verwachte waarden zijn met de hand uit de CPM-theorie berekend, niet overgenomen uit de uitvoer van de motor.
+- **Contractchecks** (`tests/planning/check-*.ts`), en een tijdzonematrix met vijf tijdzones.
+- **Browsertests.** Playwright bedient echt Chromium door de kernhandelingen heen, met echte muis- en toetsenbordevents (`tests/browser/`).
 - **MS Project-getrouwheid.** Een vastgepinde baseline van 216 `.mpp`-bestanden (3.413 taken) legt vast dat na herberekening elke start en elk einde gelijk is aan de datums die MS Project in het bestand bewaarde. De bestanden zelf staan niet in deze repository, dus deze poort draait alleen op een machine die ze heeft. De baseline staat in [`tests/planning/mpp-fidelity-baseline.json`](tests/planning/mpp-fidelity-baseline.json).
 - **Primavera P6-vergelijking.** 93 openbare `.xer`-bestanden zijn op herkomst geclassificeerd. Negen daarvan, door P6 zelf doorgerekend, dienen als referentie ([`tests/planning/xer-corpus-manifest.json`](tests/planning/xer-corpus-manifest.json)).
 - **Andere formaten.** MS Project XML (MSPDI), P6 XML, CSV en IFC hebben import-/export- en round-trip-contractchecks in `tests/planning/`; hiervoor noemen we geen vast aantal externe testbestanden.
-- **Vijf suites** draaien achter `npm test`: `planning`, `library`, `mcp`, `dev-server` en `browser`.
+- **Vier suites** draaien achter `npm test`: `planning`, `library`, `mcp` en `browser`.
 - CI draait de hele poort (`npm run verify`) bij elke pull request. Een rode suite blokkeert de deploy en de release.
 
-Bronnen van de aantallen: [`public/docs/manifest.json`](public/docs/manifest.json) (gepubliceerde artikelen; concepten tellen niet mee), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 talen), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) en de geregistreerde modules (41 tools). Voor planning en browser tellen de bestandspatronen hierboven.
+Bronnen van de aantallen: [`public/docs/manifest.json`](public/docs/manifest.json) (gepubliceerde artikelen; concepten tellen niet mee), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 talen), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) en de geregistreerde modules (41 tools).
 
 ## Huidige beperkingen
 
