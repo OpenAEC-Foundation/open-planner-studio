@@ -146,18 +146,35 @@ test('Gantt bodydrag wijzigt de datum en Ctrl+Z herstelt exact één handeling',
   await page.mouse.move(loosePoint.x, loosePoint.y, { steps: 6 });
   await page.mouse.up();
   await expect.poll(() => looseTime()).toEqual(looseBefore);
-  const looseUndoAfter = (await state(page)).undoDepth;
-  expect(looseUndoAfter).toBe(looseUndo + 1);
+  expect((await state(page)).undoDepth).toBe(looseUndo);
   await page.mouse.move(loosePoint.x, loosePoint.y);
   await page.mouse.down();
   await page.mouse.move(loosePoint.x + 8, loosePoint.y, { steps: 2 });
   await page.mouse.up();
   expect(await looseTime()).toEqual(looseBefore);
-  expect((await state(page)).undoDepth).toBe(looseUndoAfter);
-  await page.keyboard.press('Control+z');
-  await expect.poll(() => state(page).then(snapshot => snapshot.undoDepth)).toBe(looseUndo);
-  expect(await looseTime()).toEqual(looseBefore);
+  expect((await state(page)).undoDepth).toBe(looseUndo);
   expect(await looseName()).toBe('Eerst hernoemd');
+
+  const followerId = await page.evaluate((predecessorId) => {
+    const ops = window.__OPS__!.store;
+    const id = ops.getState().addTask({ name: 'Volgt op een voorganger' });
+    ops.getState().addSequence({ predecessorId, successorId: id, type: 'FINISH_START', lagDays: 0 });
+    ops.getState().runCPM();
+    return id;
+  }, taskId);
+  const followerTime = () => page.evaluate((id) => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.time, followerId);
+  const followerBefore = await followerTime();
+  expect(followerBefore.scheduleStart).not.toBe(followerBefore.earlyStart);
+  const followerUndo = (await state(page)).undoDepth;
+  for (const path of [[5], [72, 0]]) {
+    const followerPoint = await barPoint(page, followerId);
+    await page.mouse.move(followerPoint.x, followerPoint.y);
+    await page.mouse.down();
+    for (const dx of path) await page.mouse.move(followerPoint.x + dx, followerPoint.y, { steps: 3 });
+    await page.mouse.up();
+    expect(await followerTime()).toEqual(followerBefore);
+    expect((await state(page)).undoDepth).toBe(followerUndo);
+  }
 });
 
 test('Gantt-rij vertical slepen verplaatst de taak zonder haar datums te wijzigen', async ({ page, ops: _ops }) => {
