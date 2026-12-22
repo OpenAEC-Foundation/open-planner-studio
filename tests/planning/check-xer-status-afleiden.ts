@@ -78,7 +78,7 @@ const PINNED_FULL_STATUS = [
   ['NIETS', 'NOT_STARTED', 0, null, null, 960, null],
 ];
 
-const PINNED_NO_ANCHOR = [null, 'COMPLETED', 1, '2026-08-03', '2026-08-03'];
+const PINNED_NO_ANCHOR = [null, 'COMPLETED', 1, '2026-08-03T08:00', '2026-08-04T16:00'];
 
 const noColumn = read([...head, ...taskLines(() => null), '%E']);
 const nc = byCode(noColumn);

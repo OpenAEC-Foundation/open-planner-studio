@@ -24,7 +24,9 @@ import { minuteModelWriteView } from '@/services/ifc/minuteModelWrite';
 import { p6ConstraintLabel } from './p6ConstraintTypes';
 import { p6XmlScheduleOptionFields } from './p6xmlScheduleOptionLabels';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { leaf, node, renderP6XmlWithReport, P6_ID_MAX_LENGTH, type P6Node } from './p6xmlSchemaOrder';
+import { leaf, node, renderP6XmlWithReport, P6_ID_MAX_LENGTH, P6_MAX_LENGTH, type P6Node } from './p6xmlSchemaOrder';
+import { codesKeepingOwn } from '@/services/p6Codes';
+import { groupBy } from '@/utils/collections';
 import { isElapsedTask, isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { computedStart, computedFinish } from '@/utils/taskDates';
@@ -245,7 +247,7 @@ export function writeP6XMLWithReport(
   resourceCalendars: WorkCalendar[] = [],
   customTaskTypes: readonly CustomTaskType[] = [],
   projectCode: string | null | undefined = documentProjectCode(project),
-): { xml: string; truncated: number; invalidXmlChars: number } {
+): { xml: string; truncated: number; changedIds: number; invalidXmlChars: number } {
   const costIds = new Set(resources.filter(r => r.type === 'COST').map(r => r.id));
   if (costIds.size > 0) {
     resources = resources.filter(r => !costIds.has(r.id));
@@ -306,6 +308,13 @@ export function writeP6XMLWithReport(
   const wbsTasks = tasks.filter(isSummaryTask);
   const leafTasks = tasks.filter(isLeafTask);
   const sequenceNumberByTask = new Map(tasks.map((t, i) => [t.id, i + 1]));
+  const shortened = { truncated: 0 };
+  const codeChanges = { changed: 0 };
+  const activityIds = codesKeepingOwn(leafTasks, P6_MAX_LENGTH.Activity.Id,
+    task => `A${sequenceNumberByTask.get(task.id)! * 10}`, shortened, codeChanges);
+  const wbsCodes = new Map([...groupBy(wbsTasks, task => task.parentId ?? '').values()].flatMap(siblings =>
+    [...codesKeepingOwn(siblings, P6_MAX_LENGTH.WBS.Code,
+      task => String(sequenceNumberByTask.get(task.id)), shortened, codeChanges)]));
 
   const top: P6Node[] = [];
   const inProject: P6Node[] = [];
@@ -364,7 +373,7 @@ export function writeP6XMLWithReport(
     ]));
   }
 
-  const taskCalendarIds = new Set(tasks.map(t => t.calendarId).filter((id): id is string => !!id));
+  const activityCalendarIds = new Set(leafTasks.map(t => t.calendarId).filter((id): id is string => !!id));
   for (const cal of [calendar, ...libraryCalendars]) {
     top.push(node('Calendar', [
       ...leaf('HoursPerDay', cal.hoursPerDay),
@@ -372,7 +381,7 @@ export function writeP6XMLWithReport(
       ...leaf('HoursPerWeek', cal.hoursPerDay * cal.workDays.length),
       ...leaf('Name', cal.name),
       ...leaf('ObjectId', calObjMap.get(cal.id)!),
-      ...leaf('Type', cal === calendar || taskCalendarIds.has(cal.id) ? 'Global' : 'Resource'),
+      ...leaf('Type', cal === calendar || activityCalendarIds.has(cal.id) ? 'Global' : 'Resource'),
       standardWorkWeekNode(cal),
       ...holidayOrExceptionsNode(cal),
     ]));
@@ -433,7 +442,7 @@ export function writeP6XMLWithReport(
   for (const wbsTask of wbsTasks) {
     const parentObjId = wbsTask.parentId ? taskObjMap.get(wbsTask.parentId) : undefined;
     inProject.push(node('WBS', [
-      ...leaf('Code', wbsTask.wbsCode),
+      ...leaf('Code', wbsCodes.get(wbsTask.id)),
       ...leaf('Name', wbsTask.name),
       ...leaf('ObjectId', taskObjMap.get(wbsTask.id)!),
       ...(parentObjId !== undefined ? leaf('ParentObjectId', parentObjId) : []),
@@ -511,7 +520,7 @@ export function writeP6XMLWithReport(
       ...leaf('CalendarObjectId', (task.calendarId && calObjMap.get(task.calendarId)) || 1),
       ...(durationTypeLabel && !isZeroDurationMilestone(task) ? leaf('DurationType', durationTypeLabel) : []),
       ...leaf('ExpectedFinishDate', task.p6ExpectedFinish ? toXmlDateTime(task.p6ExpectedFinish) : undefined),
-      ...leaf('Id', task.wbsCode || task.id),
+      ...leaf('Id', activityIds.get(task.id)),
       ...leaf('Name', task.name),
       ...leaf('ObjectId', objId),
       ...leaf('PercentCompleteType', percentComplete.label),
@@ -644,10 +653,11 @@ export function writeP6XMLWithReport(
     ]),
   ]));
 
-  return renderP6XmlWithReport(
+  const rendered = renderP6XmlWithReport(
     node('APIBusinessObjects', top),
     'xmlns="http://xmlns.oracle.com/Primavera/P6/V23.12/API/BusinessObjects" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
   );
+  return { ...rendered, truncated: rendered.truncated + shortened.truncated, changedIds: codeChanges.changed };
 }
 
 export function p6ProjectIdentity(

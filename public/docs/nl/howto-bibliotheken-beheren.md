@@ -39,7 +39,7 @@ Onder de knoppen staat *Exporteren is tevens je back-up: bewaar het bestand op e
 ### Een bibliotheek importeren
 
 1. Kies *••• › Bedrijf importeren…*.
-2. Klik op *Bestand kiezen…* en kies het `.ifc`-bestand van een export. Bevat het bestand geen bibliotheek, dan staat er *Dit IFC-bestand bevat geen resourcebibliotheek.*
+2. Klik op *Bestand kiezen…* en kies het `.ifc`-bestand van een export. Bevat het bestand geen bibliotheek, dan staat er *Dit IFC-bestand bevat geen resourcebibliotheek.* Zijn er kalenders of resources in het bestand beschadigd, dan noemt de app ze en importeert ze de rest.
 3. De app toont wat erin zit, bijvoorbeeld *2 kalenders, 5 resources (versie 3).*
 4. Kies wat je ermee wilt, zie hieronder.
 5. Klik op *Toevoegen* of *Vervangen*, of op *Annuleren* om te stoppen.
