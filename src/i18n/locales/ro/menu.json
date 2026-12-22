@@ -433,7 +433,8 @@
     "helpTutorialsInstall": "Instalare tutoriale",
     "helpDraft": "ciornă",
     "helpCopyPrompt": "Copiere prompt",
-    "helpPromptCopied": "Copiat. Lipiți promptul în asistentul de inteligență artificială."
+    "helpPromptCopied": "Copiat. Lipiți promptul în asistentul de inteligență artificială.",
+    "helpPromptCopyFailed": "Copierea nu a reușit. Selectați textul de mai jos și copiați-l manual."
   },
   "export": {
     "progressFileSuffix": "progres",

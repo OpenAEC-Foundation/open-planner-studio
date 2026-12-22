@@ -39,7 +39,7 @@ export function BenchmarkDialog() {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ProgressUpdate | null>(null);
   const [result, setResult] = useState<BenchmarkResult | null>(null);
-  const { copiedKey, copy, resetCopied } = useCopyFeedback(2000);
+  const { copiedKey, failedKey, copy, resetCopied } = useCopyFeedback(2000);
   const copied = copiedKey !== null;
 
   const phaseLabel = (phase: PhaseId) => t(`benchmark.phase.${phase}`);
@@ -173,6 +173,7 @@ export function BenchmarkDialog() {
                 {copied ? t('benchmark.copied') : t('benchmark.copy')}
               </button>
             </div>
+            {failedKey && <span role="alert">{t('notifications.copyFailed')}</span>}
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-text-secondary bg-surface-hover rounded-[8px] p-3">
               <SummaryRow label={t('benchmark.summaryTasks')} value={`${result.tasks} (${result.leafTasks} leaf)`} />

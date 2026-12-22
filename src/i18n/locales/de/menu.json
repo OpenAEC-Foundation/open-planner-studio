@@ -431,7 +431,8 @@
     "helpTutorialsInstall": "Tutorials installieren",
     "helpDraft": "Entwurf",
     "helpCopyPrompt": "Prompt kopieren",
-    "helpPromptCopied": "Kopiert. Fügen Sie den Prompt in Ihren KI-Assistenten ein."
+    "helpPromptCopied": "Kopiert. Fügen Sie den Prompt in Ihren KI-Assistenten ein.",
+    "helpPromptCopyFailed": "Das Kopieren ist fehlgeschlagen. Markieren Sie den Text unten und kopieren Sie ihn selbst."
   },
   "export": {
     "progressFileSuffix": "Fortschritt",

@@ -439,7 +439,8 @@
     "helpTutorialsInstall": "تثبيت الدروس التعليمية",
     "helpDraft": "مسودة",
     "helpCopyPrompt": "نسخ الموجّه",
-    "helpPromptCopied": "تم النسخ. الصق الموجّه في مساعد الذكاء الاصطناعي لديك."
+    "helpPromptCopied": "تم النسخ. الصق الموجّه في مساعد الذكاء الاصطناعي لديك.",
+    "helpPromptCopyFailed": "تعذّر النسخ. حدّد النص أدناه وانسخه بنفسك."
   },
   "export": {
     "progressFileSuffix": "التقدم",

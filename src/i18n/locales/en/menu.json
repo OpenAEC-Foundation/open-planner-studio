@@ -432,7 +432,8 @@
     "helpTutorialsInstall": "Install tutorials",
     "helpDraft": "draft",
     "helpCopyPrompt": "Copy prompt",
-    "helpPromptCopied": "Copied. Paste the prompt into your AI assistant."
+    "helpPromptCopied": "Copied. Paste the prompt into your AI assistant.",
+    "helpPromptCopyFailed": "Copying did not work. Select the text below and copy it yourself."
   },
   "export": {
     "progressFileSuffix": "progress",

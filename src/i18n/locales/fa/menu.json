@@ -431,7 +431,8 @@
     "helpTutorialsInstall": "نصب آموزش‌ها",
     "helpDraft": "پیش‌نویس",
     "helpCopyPrompt": "کپی پرامپت",
-    "helpPromptCopied": "کپی شد. پرامپت را در دستیار هوش مصنوعی‌تان قرار دهید."
+    "helpPromptCopied": "کپی شد. پرامپت را در دستیار هوش مصنوعی‌تان قرار دهید.",
+    "helpPromptCopyFailed": "کپی کردن انجام نشد. متن زیر را انتخاب کنید و خودتان آن را کپی کنید."
   },
   "export": {
     "progressFileSuffix": "پیشرفت",

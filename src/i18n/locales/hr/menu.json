@@ -433,7 +433,8 @@
     "helpTutorialsInstall": "Instaliraj vodiče",
     "helpDraft": "nacrt",
     "helpCopyPrompt": "Kopiraj upit",
-    "helpPromptCopied": "Kopirano. Zalijepite upit u AI pomoćnika."
+    "helpPromptCopied": "Kopirano. Zalijepite upit u AI pomoćnika.",
+    "helpPromptCopyFailed": "Kopiranje nije uspjelo. Odaberite tekst ispod i sami ga kopirajte."
   },
   "export": {
     "progressFileSuffix": "napredak",

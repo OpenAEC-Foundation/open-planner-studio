@@ -433,7 +433,8 @@
     "helpTutorialsInstall": "Instalar tutoriales",
     "helpDraft": "borrador",
     "helpCopyPrompt": "Copiar prompt",
-    "helpPromptCopied": "Copiado. Pegue la indicación en su asistente de IA."
+    "helpPromptCopied": "Copiado. Pegue la indicación en su asistente de IA.",
+    "helpPromptCopyFailed": "No se pudo copiar. Seleccione el texto de abajo y cópielo usted mismo."
   },
   "export": {
     "progressFileSuffix": "avance",

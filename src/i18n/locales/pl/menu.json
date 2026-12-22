@@ -435,7 +435,8 @@
     "helpTutorialsInstall": "Zainstaluj samouczki",
     "helpDraft": "szkic",
     "helpCopyPrompt": "Skopiuj prompt",
-    "helpPromptCopied": "Skopiowano. Wklej prompt do asystenta AI."
+    "helpPromptCopied": "Skopiowano. Wklej prompt do asystenta AI.",
+    "helpPromptCopyFailed": "Nie udało się skopiować. Zaznacz poniższy tekst i skopiuj go samodzielnie."
   },
   "export": {
     "progressFileSuffix": "postęp",

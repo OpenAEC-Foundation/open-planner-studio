@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useCopyWithNotice } from '@/hooks/useCopyFeedback';
 import { useTranslation } from 'react-i18next';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -107,7 +107,7 @@ function IFCDocumentEditor({ documentId, draft, updateDraft }: {
     })();
   }, [draft, documentId, updateDraft, applyProjectEdit, notify, tCommon]);
 
-  const { copiedKey, copy } = useCopyFeedback(2000);
+  const { copiedKey, copy } = useCopyWithNotice(2000);
 
   const lineCount = content.split('\n').length;
 

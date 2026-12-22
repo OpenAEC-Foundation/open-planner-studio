@@ -433,7 +433,8 @@
     "helpTutorialsInstall": "Инсталирај лекције",
     "helpDraft": "нацрт",
     "helpCopyPrompt": "Копирај промпт",
-    "helpPromptCopied": "Копирано. Залепите упит у свој АИ помоћник."
+    "helpPromptCopied": "Копирано. Залепите упит у свој АИ помоћник.",
+    "helpPromptCopyFailed": "Копирање није успело. Изаберите текст испод и копирајте га сами."
   },
   "export": {
     "progressFileSuffix": "напредак",

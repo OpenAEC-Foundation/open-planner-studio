@@ -435,7 +435,8 @@
     "helpTutorialsInstall": "Nainstalovat kurzy",
     "helpDraft": "koncept",
     "helpCopyPrompt": "Zkopírovat prompt",
-    "helpPromptCopied": "Zkopírováno. Vložte prompt do svého AI asistenta."
+    "helpPromptCopied": "Zkopírováno. Vložte prompt do svého AI asistenta.",
+    "helpPromptCopyFailed": "Zkopírování se nezdařilo. Vyberte text níže a zkopírujte ho sami."
   },
   "export": {
     "progressFileSuffix": "průběh",

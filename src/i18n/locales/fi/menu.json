@@ -431,7 +431,8 @@
     "helpTutorialsInstall": "Asenna opetusohjelmat",
     "helpDraft": "luonnos",
     "helpCopyPrompt": "Kopioi kehote",
-    "helpPromptCopied": "Kopioitu. Liitä kehote tekoälyavustajaan."
+    "helpPromptCopied": "Kopioitu. Liitä kehote tekoälyavustajaan.",
+    "helpPromptCopyFailed": "Kopiointi ei onnistunut. Valitse alla oleva teksti ja kopioi se itse."
   },
   "export": {
     "progressFileSuffix": "edistyminen",

@@ -431,7 +431,8 @@
     "helpTutorialsInstall": "Oktatóanyagok telepítése",
     "helpDraft": "vázlat",
     "helpCopyPrompt": "Prompt másolása",
-    "helpPromptCopied": "Másolva. Illessze a promptot az AI-segítőtársába."
+    "helpPromptCopied": "Másolva. Illessze a promptot az AI-segítőtársába.",
+    "helpPromptCopyFailed": "Nem sikerült a másolás. Jelölje ki lent a szöveget, és másolja ki maga."
   },
   "export": {
     "progressFileSuffix": "előrehaladás",
