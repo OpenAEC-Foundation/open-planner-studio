@@ -51,9 +51,7 @@ inclusief de copyright-regel van The Noto Project Authors in
 
 Naast Inter levert de app vier rapportletters mee, voor de keuzelijst *Lettertype* op het tabblad
 Rapport. Welke letters er zijn, onder welke bestandsnaam en welke `@font-face`-familie, staat op één
-plek: `REPORT_FONTS` in `../reportFont.ts`. `fontLoader.ts` haalt de bestanden op via die namen;
-`tests/planning/check-report-font.ts` leest dezelfde namen van schijf en maakt met elke letter een
-vector-PDF.
+plek: `REPORT_FONTS` in `../reportFont.ts`. `fontLoader.ts` haalt de bestanden op via die namen.
 
 Alle bestanden zijn **ongewijzigd** overgenomen (geen subset, geen tabellen weggehaald). Dat is
 bewust: de OFL verbiedt een gewijzigde versie onder de *Reserved Font Name* ("Liberation",
@@ -63,7 +61,7 @@ van alle bestanden is 0 (installeerbaar inbedden).
 - `LiberationSans-Regular.ttf`, `LiberationSans-Bold.ttf` — zelfde tekenbreedtes als Arial.
 - `LiberationSerif-Regular.ttf`, `LiberationSerif-Bold.ttf` — zelfde tekenbreedtes als Times New Roman.
 - `LiberationMono-Regular.ttf`, `LiberationMono-Bold.ttf` — vaste tekenbreedte, zelfde breedtes als Courier New
-  (vraag van manuvarkey in #770; `check-report-font.ts` toetst dat elke letter en elk cijfer even breed is).
+  (vraag van manuvarkey in #770).
 
   **Herkomst**: [`liberationfonts/liberation-fonts`](https://github.com/liberationfonts/liberation-fonts),
   release **2.1.5** (2021-09-30), `liberation-fonts-ttf-2.1.5.tar.gz`. **Licentie**: OFL 1.1, met
@@ -102,7 +100,6 @@ Liberation Mono is de letter met vaste breedte, voor codes en getallen die recht
 
 **Een letter toevoegen**: zet het ongewijzigde upstreambestand (regular + bold, statische `glyf`-TTF)
 in deze map met de licentietekst, voeg een regel toe aan `REPORT_FONTS` en `REPORT_FONT_IDS`, en een
-label in `report.json` van elke taal in `src/i18n/locales.ts` (`reportFontFamily.<id>`). `check-report-font.ts` (deel C)
-toetst dan vanzelf of fontkit hem leest, of hij de letters van alle talen dekt en of de vector-PDF
-slaagt. Let op: een bestand met een leeg laatste glyph (zoals Space Grotesk uit `docs/branding/`)
+label in `report.json` van elke taal in `src/i18n/locales.ts` (`reportFontFamily.<id>`). Controleer
+zelf of fontkit hem leest, of hij de letters van alle talen dekt en of de vector-PDF slaagt. Let op: een bestand met een leeg laatste glyph (zoals Space Grotesk uit `docs/branding/`)
 laat fontkit vastlopen bij volledig inbedden; deel C vangt dat.

@@ -6,6 +6,7 @@
     "first-start-tutorial.spec.ts": 72.6,
     "gantt-drag-undo.spec.ts": 27.2,
     "new-open-task-flow.spec.ts": 5.5,
+    "save-worker-production.spec.ts": 40,
     "smoke.spec.ts": 1.6,
     "table-editor.spec.ts": 21,
     "task-entry-ghost-row.spec.ts": 13.8,

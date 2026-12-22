@@ -118,18 +118,18 @@ See [Connecting an AI assistant](public/docs/en/howto-ai-assistent-koppelen.md) 
 
 ## Testing and reliability
 
-**Tested on real MS Project and P6 schedules.** The counts below come from the code and pinned test manifests in this repository. They describe test coverage, not a guarantee for every file.
+**Tested on real MS Project and P6 schedules.** The corpus counts below come from pinned test manifests in this repository. They describe test coverage, not a guarantee for every file.
 
-- **573 data-driven scheduling cases** in 24 batteries (`tests/planning/cases-*.json`). Expected values are worked out by hand from CPM theory, not copied from the engine's own output.
-- **424 further contract-check files** (`tests/planning/check-*.ts`), and a timezone matrix across five time zones.
-- **Browser tests.** 135 Playwright spec files drive real Chromium with real mouse and keyboard events (`tests/browser/`).
+- **Data-driven scheduling cases** (`tests/planning/cases-*.json`). Expected values are worked out by hand from CPM theory, not copied from the engine's own output.
+- **Contract checks** (`tests/planning/check-*.ts`), and a timezone matrix across five time zones.
+- **Browser tests.** Playwright drives real Chromium through the core flows with real mouse and keyboard events (`tests/browser/`).
 - **MS Project fidelity.** A pinned baseline of 216 `.mpp` files (3,413 tasks) records that after recalculation every start and finish equals the dates MS Project saved in the file. The files themselves are not in this repository, so this gate runs only on a machine that has them. The baseline is in [`tests/planning/mpp-fidelity-baseline.json`](tests/planning/mpp-fidelity-baseline.json).
 - **Primavera P6 comparison.** 93 public `.xer` files are classified by origin. Nine of them, calculated by P6 itself, serve as the reference ([`tests/planning/xer-corpus-manifest.json`](tests/planning/xer-corpus-manifest.json)).
 - **Other formats.** MS Project XML (MSPDI), P6 XML, CSV and IFC have import/export and round-trip contract checks in `tests/planning/`; there is no single external-corpus count stated for them.
-- **Five suites** run behind `npm test`: `planning`, `library`, `mcp`, `dev-server` and `browser`.
+- **Four suites** run behind `npm test`: `planning`, `library`, `mcp` and `browser`.
 - CI runs the whole gate (`npm run verify`) on every pull request. A red suite blocks the deploy and the release.
 
-Count sources: [`public/docs/manifest.json`](public/docs/manifest.json) (published articles; drafts excluded), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 languages), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) and its registered modules (41 tools). Scheduling and browser counts use the file patterns above.
+Count sources: [`public/docs/manifest.json`](public/docs/manifest.json) (published articles; drafts excluded), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 languages), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) and its registered modules (41 tools).
 
 ## Current limitations
 

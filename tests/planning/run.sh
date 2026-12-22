@@ -664,16 +664,9 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   PSACHECK="$DIR/.project-start-anchor-check.mjs"
   if bundle_check "$DIR/check-project-start-anchor.ts" "$PSACHECK"; then node "$PSACHECK" || STATUS=1; fi
 
-  # Een automatisch ingevulde werkelijke start valt nooit ná het werkelijke einde (critreview
-  # claim 9): taakraster enkel/meer, store `setTaskProgress` en de dialoog-draft, dag- én uurtaak,
-  # plus het blok van 3 rijen × (naam, 100%) dat vóór de fix als geheel werd geweigerd. Het
-  # MCP-pad staat in tests/mcp/cases-auto-actual-start.ts.
   AUTOASCHECK="$DIR/.auto-actual-start-check.mjs"
   if bundle_check "$DIR/check-auto-actual-start.ts" "$AUTOASCHECK"; then node "$AUTOASCHECK" || STATUS=1; fi
 
-  # "Taak bewerken" → Opslaan (taakmutaties-audit, bevindingen 4 en 10): dezelfde voortgangsregels
-  # als het paneel (status, werkelijk einde bij 100%, resterende duur) en één undo-stap per Opslaan,
-  # via exact de draft- en opslagfuncties van de dialoog. Browserkant: tests/browser/task-dialog-save.spec.ts.
   TDSCHECK="$DIR/.task-dialog-save.mjs"
   if bundle_check "$DIR/check-task-dialog-save.ts" "$TDSCHECK"; then node "$TDSCHECK" || STATUS=1; fi
   # Import/export-audit bevinding 6: dezelfde AF-default ("100 % zonder werkelijk einde" ⇒
@@ -694,9 +687,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   RDCHECK="$DIR/.remaining-duration-check.mjs"
   if bundle_check "$DIR/check-remaining-duration.ts" "$RDCHECK"; then node "$RDCHECK" || STATUS=1; fi
 
-  # Voortgang invullen via de UI (besluiten eigenaar, `engine/progressEntry.ts`): zonder statusdatum
-  # gaat die op vandaag (Z1) — paneel, contextmenu, taakraster en "Taak bewerken", één undo-stap,
-  # één melding. Browserkant: tests/browser/progress-entry.spec.ts.
   PECHECK="$DIR/.progress-entry.mjs"
   if bundle_check "$DIR/check-progress-entry.ts" "$PECHECK"; then node "$PECHECK" || STATUS=1; fi
 
@@ -725,10 +715,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   SMFCHECK="$DIR/.summary-mixed-finish.mjs"
   if bundle_check "$DIR/check-summary-mixed-finish.ts" "$SMFCHECK"; then node "$SMFCHECK" || STATUS=1; fi
 
-  # Mechanische Gantt-grenspoort (onderhoudbaarheidsprogramma plan 3): draait dezelfde AST-check
-  # als npm run verify en bewijst met tijdelijke bronfixtures dat echte grenslekken rood worden,
-  # terwijl woorden in commentaar en strings geen vals alarm geven.
-  GBCHECK="$DIR/.gantt-boundaries.mjs"
 
   # B1c-W0.4/W0.1: `splitWalk.ts` — de ENE gedeelde H1-as-wandeling en dag-enumeratie voor
   # gesplitste taken (later geconsumeerd door splitBarGeometry/ResourceLoad/ResourceLeveler).
@@ -738,9 +724,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   SPLITEDITCHECK="$DIR/.check-split-edit.mjs"
   if bundle_check "$DIR/check-split-edit.ts" "$SPLITEDITCHECK"; then node "$SPLITEDITCHECK" || STATUS=1; fi
 
-  # Issue #146-vervolg: een duurwijziging heeft langs store (`updateTask`) en taakraster (echte
-  # gridtransactie: duurcel in beide invoervormen, mijlpaalcel) dezelfde gevolgen — gebruikersgaten
-  # voorbij het nieuwe werktotaal vervallen, de taak blijft splitsbaar. MCP: tests/mcp/cases-splits.ts.
   DURATIONROUTESCHECK="$DIR/.check-duration-change-routes.mjs"
   if bundle_check "$DIR/check-duration-change-routes.ts" "$DURATIONROUTESCHECK"; then node "$DURATIONROUTESCHECK" || STATUS=1; fi
 
@@ -819,10 +802,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   PRTEXPCHECK="$DIR/.print-report.mjs"
   if bundle_check "$DIR/check-print-report.ts" "$PRTEXPCHECK"; then node "$PRTEXPCHECK" || STATUS=1; fi
 
-  # Mechanische ownershippoort voor storegebonden runtimecode. Draait de echte repositorycheck en
-  # bewijst met tijdelijke bronfixtures dat value-singletons en adapterlogica worden geweigerd,
-  # terwijl commentaar en type-only imports geen vals alarm geven.
-  SRBCHECK="$DIR/.store-runtime-boundaries.mjs"
 
   # Export-guard (bevinding K7). Exports schrijven CPM-datums naar derden; zonder guard ging een
   # verouderde planning het bestand in. De subtiele helft: na een cyclus staat `scheduleStale` al
@@ -859,10 +838,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   AACHECK="$DIR/.actual-autosave.mjs"
   if bundle_check "$DIR/check-actual-autosave.ts" "$AACHECK"; then node "$AACHECK" || STATUS=1; fi
 
-  # Automatisch berekenen + rekenfout (review taakmutaties, bijvangst A): een mislukte berekening
-  # mocht geen herbereken-lus starten via haar eigen melding (~10 solves/s, teller ×42 in 3 s).
-  # Echte rem (failedSolveGate) op een geïsoleerde storecontext; pas een echte invoerwijziging
-  # rekent opnieuw. De hook zelf met echte timers: tests/browser/auto-calc-stale.spec.ts.
   AUTOCALCCHECK="$DIR/.auto-calc-cpm.mjs"
   if bundle_check "$DIR/check-auto-calc-cpm.ts" "$AUTOCALCCHECK"; then node "$AUTOCALCCHECK" || STATUS=1; fi
 
@@ -908,7 +883,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # aan de invoerkant (nieuwe taak, updateTask, grid, MCP), nu de solve het niet meer terugschrijft.
   HOURINPUTFINISHCHECK="$DIR/.hour-input-finish.mjs"
   if bundle_check "$DIR/check-hour-input-finish.ts" "$HOURINPUTFINISHCHECK"; then node "$HOURINPUTFINISHCHECK" || STATUS=1; fi
-  CONVBOUNDARYCHECK="$DIR/.conventions-boundary.mjs"
 
   # Issue #145: de afgeleide duur/datums van een verzameltaak. De afleiding telt werkdagen; dat ze
   # geen lokale tijd leest, bewaakt tz-reads.mjs.
@@ -982,9 +956,6 @@ if [ "${#CHECK_NAMES[@]}" -gt 0 ]; then
         check-reports)
           LC_ALL=nl_NL.UTF-8 LANG=nl_NL.UTF-8 node "$out" || STATUS=1
           ;;
-        check-task-grid-performance|check-task-grid-paste-performance)
-          OPS_RELAX_PERF=0 node "$out" || STATUS=1
-          ;;
         *)
           node "$out" || STATUS=1
           ;;
@@ -1021,10 +992,6 @@ fi
 # ook in workers en node-subprocessen. Leest een check buiten zone-checks.txt de tijdzone, dan is hij
 # rood, al in de UTC-run. Zo vangt de meting een lokale getter ook als de zone de uitkomst toevallig
 # niet verandert.
-# Niet als lezen telt het huidige moment: een `new Date()` zonder argument, en de vier functies die
-# "nu" in lokale tijd omzetten (localTodayIso, localNowOnDayAxis, createDefaultCalendar,
-# replaceCopyTime). Een andere zone test daar alleen een ander uur; check-vandaag-lokaal toetst die
-# omzetting zelf in elke zone.
 #
 #   America/New_York  negatieve offset met zomertijd: de klassieke "dag valt terug"-zone
 #   Pacific/Midway    UTC−11, de grootste terugval

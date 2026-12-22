@@ -1101,8 +1101,7 @@ IFCX zonder die voorwaarde aan te zetten, met het snelheidswerk als eigen stap n
 als IFCX (`writeIfcx`) tegenover `writeIFC`, gemeld met de uitsplitsing per stap (`IFCX-stap opslaan, …`: de planning
 van het bestand, de projectie met de waardetoets, serialiseren), en openen
 als IFCX (`readIfcx` op de bytes) tegenover openen als IFC (de bytes decoderen en `readIFC`), met de grens. De absolute CPU-tijd staat alleen in de uitvoer; die hoort
-bij een meting op Windows en macOS. Met `OPS_IFCX_MEASURE=1` geeft de meting ook de tabel per
-stuk.
+bij een meting op Windows en macOS.
 
 Sinds fixronde 6 wisselt de volgorde STEP–IFCX en IFCX–STEP per ronde, draait de proef in de alleenloop van de
 planningspool (zoals de andere poorten met `OPS_RELAX_PERF=0`), en staan beide verhoudingen als eigen regel
