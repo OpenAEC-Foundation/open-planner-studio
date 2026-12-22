@@ -2,7 +2,7 @@ import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
 import { IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingReferenceError } from './ifcErrors';
-import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
+import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, namesClockZone, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { Resource } from '@/types/resource';
@@ -1789,10 +1789,12 @@ function calendarPeriodClocks(cal: WorkCalendar, band: { start: number; end: num
   const source = cal.ifcTimePeriods?.find(p => p.binding === binding);
   const scalarSource = cal.ifcTimePeriods?.find(p => p.binding === 'scalar');
   const SOURCE_PERIOD_TOLERANCE_MINUTES = 1e-9;
+  const datedCalendar = !!cal.boundedWorkingTimes?.length;
   const clock = (side: 'start' | 'end'): string => {
     const original = scalarSides.includes(side) ? scalarSource ?? source : source;
     const text = original?.[side === 'start' ? 'startText' : 'endText'];
-    if (original && text) {
+    const replaceable = datedCalendar && text && !parseIfcClock(text, true) && !namesClockZone(text);
+    if (original && text && !replaceable) {
       const unchanged = scalarSides.includes(side) && scalarSource !== undefined
         ? original[side === 'start' ? 'scalarStart' : 'scalarEnd'] === cal[side === 'start' ? 'workStartHour' : 'workEndHour']
         : original[side] === band[side];
@@ -1807,13 +1809,13 @@ function calendarPeriodClocks(cal: WorkCalendar, band: { start: number; end: num
           if (Math.abs((period.end - period.start) - (band.end - band.start)) <= SOURCE_PERIOD_TOLERANCE_MINUTES) return text;
         }
       }
-      if (/(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) throw new IfcCalendarTimePrecisionError(band[side]);
+      if (namesClockZone(text)) throw new IfcCalendarTimePrecisionError(band[side]);
     }
     return calendarClock(band[side], side === 'end');
   };
   const writtenStart = clock('start');
   const writtenEnd = clock('end');
-  if (cal.boundedWorkingTimes?.length) {
+  if (datedCalendar) {
     if (!parseIfcClock(writtenStart, true)) throw new IfcCalendarTimePrecisionError(band.start);
     if (!parseIfcClock(writtenEnd, true)) throw new IfcCalendarTimePrecisionError(band.end);
   }
@@ -1834,8 +1836,8 @@ function writeCalendar(
     const protectedSource = cal.ifcTimePeriods?.find(p => !p.binding.startsWith('bounded:') && [p.startText, p.endText].some((text, side) => {
       if (!text) return false;
       const clock = parseIfcClock(text);
-      if (!clock || /(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return true;
-      if (clock.legacyBand || /[.e]/i.test(text.split(':')[0])) return false;
+      if (namesClockZone(text)) return true;
+      if (!clock || clock.legacyBand || /[.e]/i.test(text.split(':')[0])) return false;
       return clock.preserve && calendarClock(clock.minutes, side === 1) !== text;
     }));
     if (protectedSource) throw new IfcCalendarTimePrecisionError(protectedSource.start);

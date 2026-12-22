@@ -30,6 +30,10 @@ export function parseIfcClock(text: string, strictOffset = false): { minutes: nu
   };
 }
 
+export function namesClockZone(text: string): boolean {
+  return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+}
+
 const bands = (list: readonly { start: number; end: number }[] | undefined) => list?.map(b => [b.start, b.end]) ?? null;
 
 function boundedRuleScope(rule: BoundedWorkingTime) {
