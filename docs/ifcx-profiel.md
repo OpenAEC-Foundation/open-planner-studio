@@ -17,7 +17,8 @@ toewijzingen en baselines, met de velden van *De overige velden*. Wat IFCX nog n
 *Wat de writer weigert*).
 
 Sinds profiel `1.2.0` kan het eigen planningsbestand ook verwijzen naar een los IFCX-model en naar bouwdelen
-in dat model. De bronverwijzing staat op het werkplan en elke bouwdeelkoppeling op de bijbehorende taak.
+in dat model. De bronverwijzing staat op het werkplan. Sinds profiel `1.11.0` staan de bouwdelen van een taak in
+gedeeld werk (`openaec::work`), waar de taak met `openaec::work::reference` naar verwijst.
 Met de schakelaar IFCX opent de app ook een bestand van een ander programma met bekende attributen in
 `openaec::planning::`. De eerste opslag maakt een eigen planningsbestand naast de bron. Ook zonder bouwdelen
 houdt de planning de naam en SHA-256 van het oorspronkelijke bestand. Bij openen toont de app welke onbekende
@@ -140,7 +141,9 @@ stil iets laten vallen, en nooit iets schrijven wat de lezer als een andere plan
 {
   "header": { "id": "urn:openaec:planner:<pad van het project>", "ifcxVersion": "ifcx_alpha", "dataVersion": "1.0.0",
               "author": "…", "timestamp": "2026-11-24T08:00:00.000Z" },
-  "imports": [],
+  "imports": [
+    { "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.1/openaec.ifcx" }
+  ],
   "schemas": { "openaec::planning::activity": { "value": { "dataType": "Object", "objectRestrictions": { … } } }, … },
   "data": [ { "path": "<pad>", "attributes": { "openaec::planning::activity": { … }, "openaec::ops::task": { … } } }, … ]
 }
@@ -151,12 +154,17 @@ stil iets laten vallen, en nooit iets schrijven wat de lezer als een andere plan
   `Open Planner Studio` als die leeg is. `timestamp` is het moment van schrijven (ISO 8601, UTC). De kop heeft een
   waardedomein zoals elk attribuut (`HEADER_VALUE` in `ownAttributes.ts`); writer en lezer toetsen hem met dezelfde
   functie.
-- **`imports`** is altijd leeg. De app schrijft geen `bsi::ifc::class`, geen `children` en geen `inherits`.
+- **`imports`** noemt sinds profiel `1.11.0` als eerste de versie van het gedeelde schema (`SCHEMA_IMPORT` in
+  `schemaImport.ts`). Dat is de enige plek voor die versie: de kop krijgt geen `openaecSchema`. De app haalt de URL niet
+  op. Een andere versie, een onbekende import en een ontbrekende versie zijn geen reden om te weigeren. Bij het opslaan
+  komt er één verwijzing naar de huidige schemaversie, gevolgd door elke andere import zoals die in het bestand stond
+  (`ifcxReferences.otherImports`). In bestanden tot en met `1.10.0` is `imports` leeg.
+- De app schrijft geen `bsi::ifc::class`, geen `children` en geen `inherits`.
 - **`schemas`** bevat voor elk attribuut dat in het bestand voorkomt de definitie. Die komt uit dezelfde tabel als het
   schrijven en lezen (de registratie per node in `nodes.ts`).
 - **`data`**: één entry per object, in deze volgorde: werkplan, werkschema, projectkalender, de andere kalenders,
-  taken (in de volgorde van de takenlijst), relaties, resources, toewijzingen en baselines (elk in de volgorde van de
-  planning). Elke entry staat op één regel.
+  taken (in de volgorde van de takenlijst), relaties, resources, toewijzingen, baselines (elk in de volgorde van de
+  planning) en gedeeld werk. Elke entry staat op één regel.
 
 ## Twee kanten: precies en gedeeld
 
@@ -264,7 +272,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0` of `1.10.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0`, `1.10.0` of `1.11.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -298,14 +306,32 @@ Op het pad van het werkplan kan naast `openaec::planning::workplan` en `openaec:
 2. `sha256` bevat 64 kleine hextekens. Het is de SHA-256 over de oorspronkelijke modelbytes, vóór het decoderen
    als UTF-8 of JSON. De schrijver krijgt deze hash van de aanroeper.
 
-Op het taakpad kan `openaec::links` staan. Elke koppeling in deze lijst heeft de volgende vorm:
+**Gedeeld werk.** De bouwdelen van een taak staan sinds profiel `1.11.0` in een werknode, en de taak verwijst ernaar:
+
+```json
+{ "path": "<werk>", "attributes": { "openaec::work": { "name": "Metselen", "elements": ["<bouwdeel>"] } } }
+{ "path": "<taak>", "attributes": { "openaec::work::reference": [{ "work": "<werk>" }], … } }
+```
+
+`openaec::work` heeft `name`, `elements` en eventueel `description`. Een verwijzing heeft `work` en eventueel eigen
+`elements`, als de taak maar een deel van het werk uitvoert. Meerdere taken kunnen naar hetzelfde werk verwijzen, en het
+werk kan in een ander bestand staan. Elke werknode en verwijzing uit een gelezen bestand blijft bij opslaan staan, ook
+als geen taak meer naar het werk verwijst. De verwijzing volgt de taak bij bewerken, kopiëren en ongedaan maken.
+De app maakt alleen een werknode voor een taak met bouwdelen die nog niet via gedeeld werk zijn vastgelegd
+(`linksAsWork.ts`). De naam is die van de taak en het pad volgt uit haar GlobalId. Een taak zonder bouwdelen krijgt geen
+werknode. Bij een planning uit een IFC-model is het pad van een bouwdeel de UUID van zijn GlobalId (`pathOfGlobalId`,
+`ifcxReferencesOf.ts`); bij een IFCX-model blijft het exacte nodepad staan.
+
+**Koppelingen tot en met `1.10.0`.** In oudere bestanden, en in bestanden van andere programma's, kan op het taakpad
+`openaec::links` staan. De app leest die en schrijft de bouwdelen bij de volgende opslag als gedeeld werk. Elke
+koppeling in deze lijst heeft de volgende vorm:
 
 ```json
 [{ "relation": "schedules", "target": "/gevel/Raam-02" }]
 ```
 
-Het gedeelde schema beschrijft `relation` als `String` en `target` als `Reference`. Het eigen profiel schrijft
-alleen `schedules`. Het doel is een exact nodepad binnen het losse model, bijvoorbeeld een kale UUID of een pad
+Het gedeelde schema beschrijft `relation` als `String` en `target` als `Reference`. Het eigen profiel kent
+alleen `schedules`. Het doel van een koppeling of van `elements` is een exact nodepad binnen het losse model, bijvoorbeeld een kale UUID of een pad
 met segmenten en een optionele beginslash. Een leeg segment, `.`, `..`, een backslash, een URL of een besturingsteken
 is ongeldig. De koppeling blijft bewaard als het model of het doel ontbreekt. Bij teruglezen is het een uitvoerkoppeling
 met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijderde taken leveren geen koppelingen
@@ -323,9 +349,10 @@ een kalender en een taak. De eigen planning gebruikt voor elk object een apart p
 bronpad, bewaart `sourceIdentity` ook `sourcePath` (niet-lege tekst). Verwijzingen binnen de planning gebruiken
 de aparte paden. De importeur van bestanden van andere programma’s reserveert de opgegeven GlobalIds voordat
 hij de overige afleidt. De gewone regels voor unieke GlobalIds en de controle op de eigen schrijfvorm blijven gelden.
-De schrijver kiest dan `1.10.0`. Oudere lezers melden `newer-profile`.
 
-Anders kiest de schrijver `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
+De schrijver kiest sinds de verwijzing naar het gedeelde schema altijd `1.11.0`; oudere lezers melden `newer-profile`.
+De regels hieronder gelden voor de oudere vorm, die de lezer nog narekent (`IfcxFileForm.beforeSchemaImport`):
+`1.10.0` als het bestand een `sourceIdentity` draagt, en anders kiest de schrijver `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
 lezer uit de minuten afleidt (zie `time` bij *Taak*). Zo'n bestand weigert een oudere lezer als nieuwer profiel
 (`newer-profile`), in plaats van het als ongeldig af te wijzen; de lezers tot en met `1.8.0` leidden die waarden altijd
 af. Een uurtaak waarvan de waarden gelijk zijn aan de afleiding, houdt de eerdere versie en dezelfde bytes.
@@ -343,7 +370,7 @@ geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en
 ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0` en `1.10.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
 lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0` of `1.10.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
-`dataVersion: "1.0.0"` en `imports` blijft leeg. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
+`dataVersion: "1.0.0"`. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
 Bij het lezen van een bouwmodel bekijkt de app de klasse en de naam op de opgegeven paden en op de
@@ -754,11 +781,11 @@ herstelde pad terug. `readIfcx` doet, in deze volgorde:
    eigen schrijver schrijft geen BOM, en de UTF-8-decoder zou haar anders weghalen vóór de vergelijking van de bytes.
 1. **De vormtoets.** Na UTF-8, JSON en de IFCX-versie herkent de lezer bij een eigen kop de versie in de enige
    documentbijdrage op het eigen werkplan. Alleen een versie van de vorm `MAJOR.MINOR.PATCH` met een hogere hoofd-
-   of tussenversie krijgt hier `newer-profile`, ook bij niet-lege imports. Bij een ontbrekende of onvolledige versie,
-   een dubbele documentbijdrage of een documentbijdrage op een vreemd pad volgt de gewone vormtoets. Niet-lege
-   imports en dubbele bijdragen op hetzelfde pad geven dan `foreign`. Zonder andere fout geeft een ontbrekende of
+   of tussenversie krijgt hier `newer-profile`. Bij een ontbrekende of onvolledige versie,
+   een dubbele documentbijdrage of een documentbijdrage op een vreemd pad volgt de gewone vormtoets. Dubbele
+   bijdragen op hetzelfde pad geven dan `foreign`. Zonder andere fout geeft een ontbrekende of
    ongeldige versie `invalid`, net als `1.2.1` en `1.02.0`. De overige vormtoetsen omvatten de kop en zijn domein,
-   `imports` leeg, de schema's, de padvorm van elk pad (de decoder geeft de gelezen GlobalId direct aan het object),
+   `imports` als lijst, de schema's, de padvorm van elk pad (de decoder geeft de gelezen GlobalId direct aan het object),
    geen `children` of `inherits`, één bijdrage per attribuut per pad, de vorm van
    elk veld volgens regel A, de soort van elk object, precies één werkplan en één werkschema, en de soort van elke
    verwijzing.
@@ -989,9 +1016,9 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 - `newer-profile`: een hogere hoofdversie of een onbekende hogere tussenversie in `formatVersion`, een onbekend
   `openaec::ops::`-attribuut, of een onbekend veld in zo'n attribuut. Bij een eigen kop en één herkenbare
   documentbijdrage op het werkplan wordt bijvoorbeeld `1.7.0`
-  al vóór de controle van imports, attribuutwaarden en schema's geweigerd. De classificatie is dan `unreadable`.
+  al vóór de controle van attribuutwaarden en schema's geweigerd. De classificatie is dan `unreadable`.
 - `foreign`: niet helemaal van Open Planner Studio (keuze T2): een kop zonder `urn:openaec:planner:`, een onbekend
-  kop- of entryveld, `imports`, `children` of `inherits`, een attribuut van een ander, een onbekend veld in een
+  kop- of entryveld, `children` of `inherits`, een attribuut van een ander, een onbekend veld in een
   `openaec::planning::`-attribuut, een pad dat geen identiteitspad is (zie *Paden en identiteit*), twee bijdragen van één attribuut op één pad, een pad
   waarvan de attributen samen geen planningsobject vormen, of niet precies één eigen werkplan;
 - `invalid`: een UTF-8-BOM aan het begin (`place.offset` 0), een kopveld buiten zijn domein (`header.<veld>`), een bestand zonder `imports`, `schemas` of profielversie,
@@ -1023,7 +1050,8 @@ IFC5-development van buildingSMART op `1a63082ada967c683cfacee2005f8f749c8e1b79`
 2. De compositie van IFC5-development, zonder schemacontrole: elk pad blijft een eigen node met precies zijn eigen
    attributen (`… compositie`). Een pad met een `/` verdwijnt daar stil.
 3. De projectcontrole van ifcx-explorer: elk bestand als pakket van één document door `seal_files` en `load_files` van
-   `crates/ifcx-project`, zonder fout en zonder melding (`scripts/ifcx/ifcx-project-controle`). Bij een planning met een
+   `crates/ifcx-project`, zonder fout en zonder melding (`scripts/ifcx/ifcx-project-controle`). Voor elke import legt het
+   programma een leeg schemabestand met dat id in het pakket. Bij een planning met een
    modelbron en externe `schedules`-doelen moet het losse bestand juist `MISSING_REFERENCE` geven. Een hulpbestand
    importeert de oorspronkelijke planning en levert precies de ontbrekende doelpaden. Met elk van die paden afzonderlijk
    weggelaten moet het pakket nog steeds `MISSING_REFERENCE` geven. Met alle doelpaden moet het zonder melding laden.

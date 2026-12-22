@@ -17,7 +17,7 @@ export function readIfcxReferences(stored: string): IfcxModelReferences {
     value && typeof value === 'object' && Object.keys(value).length === 1 && Array.isArray(value.$map)
       ? new Map(value.$map) : value) as IfcxModelReferences;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)
-    || (fields.elementLinks !== undefined && !(fields.elementLinks instanceof Map))) throw new RecoveryManifestError('invalid-shape');
+    || [fields.elementLinks, fields.work, fields.workReferences].some(map => map !== undefined && !(map instanceof Map))) throw new RecoveryManifestError('invalid-shape');
   return fields;
 }
 

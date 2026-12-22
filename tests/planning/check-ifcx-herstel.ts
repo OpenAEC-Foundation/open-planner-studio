@@ -12,6 +12,7 @@ import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { saveTargetRef, type FileRef } from '@/services/fileAccess';
 import { loadRecents, removeRecent } from '@/services/fileAccess/recentFiles';
 import { readIfcx } from '@/services/ifc/ifcx';
+import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { recoverySourceDocument, unchangedIfcxSaveTargets } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
@@ -165,7 +166,7 @@ async function main(): Promise<void> {
       const written = readIfcx(readFileSync(plan));
       assert.equal(written.tasks.find(t => t.id === task)?.name, 'Na handmatig opslaan');
       assert.deepEqual(written.modelSource, initial.modelSource);
-      assert.deepEqual(written.elementLinks, initial.elementLinks);
+      assert.deepEqual(linkedElements(written), initial.elementLinks);
       assert.deepEqual(readFileSync(model), modelBytes);
       console.log('OK herstel met twee exacte doelpaden, Ctrl+S en bytegelijk model, leesrecht', !blocked);
       writeFileSync(plan, savedBeforeCrash);
@@ -175,7 +176,7 @@ async function main(): Promise<void> {
     const last = await restore();
     assert.equal(last.getState().tasks.find(t => t.id === task)?.name, 'Laatste handmatige opslag');
     assert.deepEqual(last.getState().ifcxReferences, s.getState().ifcxReferences);
-    assert.deepEqual(readIfcx(readFileSync(plan)).elementLinks, initial.elementLinks);
+    assert.deepEqual(linkedElements(readIfcx(readFileSync(plan))), initial.elementLinks);
     console.log('OK handmatig opslaan tijdens herstelserialisatie, alleen de laatste opslag komt terug');
 
     s.getState().setAutoSaveToFile(true);
@@ -183,7 +184,7 @@ async function main(): Promise<void> {
     await auto(s);
     const automatic = readIfcx(readFileSync(plan));
     assert.equal(automatic.tasks.find(t => t.id === task)?.name, 'Automatisch bijgewerkt');
-    assert.deepEqual(automatic.elementLinks, initial.elementLinks);
+    assert.deepEqual(linkedElements(automatic), initial.elementLinks);
     assert.deepEqual(automatic.modelSource, initial.modelSource);
     edit('Automatische tussenstand');
     let resumeAuto!: () => void, autoStarted!: () => void;
@@ -197,7 +198,7 @@ async function main(): Promise<void> {
         assert(!output.prepared);
         const temporary = readIfcx(output.bytes ?? new TextEncoder().encode(output.content));
         assert.deepEqual(temporary.modelSource, initial.modelSource);
-        assert.deepEqual(temporary.elementLinks, initial.elementLinks);
+        assert.deepEqual(linkedElements(temporary), initial.elementLinks);
         return output;
       },
     }).flush();
@@ -209,7 +210,7 @@ async function main(): Promise<void> {
     assert.equal(await nextSave, true);
     const newest = readIfcx(readFileSync(plan));
     assert.equal(newest.tasks.find(t => t.id === task)?.name, 'Nieuwere handmatige opslag');
-    assert.deepEqual(newest.elementLinks, initial.elementLinks);
+    assert.deepEqual(linkedElements(newest), initial.elementLinks);
     assert.deepEqual(newest.modelSource, initial.modelSource);
     edit('Verkeerd doel');
     for (const path of [model, join(dir, 'geen-ifcx.ifc')]) {
@@ -496,7 +497,7 @@ async function main(): Promise<void> {
     const fixture = readIfcx(planBytes);
     assert.equal(downloaded.tasks.find(t => t.id === task)?.name, 'Gevel B');
     assert.deepEqual(downloaded.modelSource, fixture.modelSource);
-    assert.deepEqual(downloaded.elementLinks, fixture.elementLinks);
+    assert.deepEqual(linkedElements(downloaded), fixture.elementLinks);
     assert.equal(saveTargetRef(browser.getState()), null);
     assert.equal(browser.getState().knownTargetFingerprint, null);
     const recovered = (await restore()).getState();
@@ -530,7 +531,7 @@ async function main(): Promise<void> {
   evicted.getState().updateTask(evicted.getState().tasks[0].id, { name: 'Herstelde browserplanning' });
   assert.equal(await save(evicted), true);
   assert.equal(readIfcx(readFileSync(plan)).tasks[0].name, 'Herstelde browserplanning');
-  assert.deepEqual(readIfcx(readFileSync(plan)).elementLinks, readIfcx(planBytes).elementLinks);
+  assert.deepEqual(linkedElements(readIfcx(readFileSync(plan))), readIfcx(planBytes).elementLinks);
   assert.deepEqual(readFileSync(model), modelBytes);
   const records = [...db.store('records').values()];
   assert(!JSON.stringify(records).includes('"kind":"handle"'));

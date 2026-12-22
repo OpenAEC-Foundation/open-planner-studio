@@ -8,7 +8,7 @@ import { attributeValueProblem } from './schemaCheck';
 import { IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import { PLANNING_NAMESPACE } from './profile';
 import type { IfcxModelReferences } from './modelReferences';
-import { composeIfcxDocument, globalIdsOf, objectLabels, type IfcxDocument, type IfcxEntry } from './projection';
+import { composeIfcxDocument, globalIdsOf, objectLabels, type IfcxDocument, type IfcxEntry, type IfcxFileForm } from './projection';
 
 export type CanonicalPlanning = ImportResult & Pick<WriteIFCInput, 'minuteModelPending'>;
 
@@ -56,12 +56,12 @@ function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string,
 }
 
 export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writtenAt: Date, attributeValues: 'checked' | 'deferred' = 'checked',
-  globalIdOf: GlobalIdOfObject = globalIdsOf(planning), identity: 'check' | 'proven' = 'check'): OwnFile {
+  globalIdOf: GlobalIdOfObject = globalIdsOf(planning), identity: 'check' | 'proven' = 'check', form?: IfcxFileForm): OwnFile {
   if (Number.isNaN(writtenAt.getTime())) throw refused(['Het moment van schrijven is geen geldige datum'], ['header.timestamp']);
   if (identity === 'check') assertIdentity(planning, globalIdOf);
   let document: IfcxDocument;
   try {
-    document = composeIfcxDocument(planning, writtenAt, globalIdOf);
+    document = composeIfcxDocument(planning, writtenAt, globalIdOf, form);
   } catch (error) {
     if (error instanceof IfcxWriteRefusedError) throw error;
     throw refused([`De planning heeft een vorm die de writer niet kan schrijven: ${errorText(error)}`], ['planning']);

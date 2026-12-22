@@ -10,6 +10,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { loadStore } from './ifcAppRoute';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
+import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { readFileSync } from 'node:fs';
@@ -775,7 +776,7 @@ for (const [alphabet, targetOf] of [
       assert.ok(largest <= IFC_INPUT_SLICE.bytes, `${label}: het grootste bericht ${largest} bytes in ${messages.length} berichten, grens ${IFC_INPUT_SLICE.bytes}`);
       if (seeded) assert.ok(bytesOf(linkWorkers[0]!.requests.at(-1)) < 5_000, `${label}: de opslag na de basis is klein`);
       const reread = readIfcx(new TextEncoder().encode(text));
-      assert.deepEqual(sorted(reread.elementLinks), sorted(links), `${label}: alle koppelingen terug`);
+      assert.deepEqual(sorted(linkedElements(reread)), sorted(links), `${label}: alle koppelingen terug`);
       lc.dispose();
     }
   });

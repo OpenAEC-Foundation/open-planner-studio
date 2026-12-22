@@ -45,6 +45,7 @@ export function applySaveDestination<T extends SavedWriteTarget>(target: T, dest
 
 export interface PreparedSourceStampOptions {
   readonly clearIfcxReferences: boolean;
+  readonly writtenIfcxReferences: IfcxModelReferences | null;
   readonly dropXerSource: boolean;
   readonly clearForeignMark: boolean;
   readonly foreignSourceMark: ForeignSourceMark | null | undefined;
@@ -53,6 +54,7 @@ export interface PreparedSourceStampOptions {
 
 export function applyPreparedSourceStamp(target: SavedWriteTarget, opts: PreparedSourceStampOptions): void {
   if (opts.clearIfcxReferences) target.ifcxReferences = null;
+  target.ifcxReferences ??= opts.writtenIfcxReferences;
   if (opts.dropXerSource) {
     delete target.project.ifcSchemaUnconfirmed;
     target.ifcSource = null;

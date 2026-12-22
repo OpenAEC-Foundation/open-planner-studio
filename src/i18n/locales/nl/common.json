@@ -2213,6 +2213,7 @@
     "import": {
       "opened": "Planning uit {{file}} geopend. Bij opslaan maak je een eigen planningsbestand.",
       "origin": "Herkomst volgens de bestandskop: {{origin}}.",
+      "schemaVersions": "De bestandskop noemt IFCX-schema {{inHeader}}, maar het bestand gebruikt {{imported}}. {{imported}} geldt.",
       "leftBehind": "Alleen in {{file}}: {{items}}.",
       "workplans": "Overige werkplannen in het bronbestand ({{total}}): {{paths}}.",
       "schedules": "Overige werkschema’s in het bronbestand ({{total}}) op de paden {{paths}}.",

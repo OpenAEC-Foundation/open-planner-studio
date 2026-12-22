@@ -73,6 +73,12 @@ fn ontbrekende_modeldoelen(document: &Value) -> BTreeSet<&str> {
         .collect()
 }
 
+fn geimporteerde_schemas(document: &Value) -> BTreeSet<&str> {
+    document["imports"].as_array().into_iter().flatten()
+        .filter_map(|import| import["uri"].as_str())
+        .collect()
+}
+
 fn controleer(pad: &Path) -> Result<Uitkomst, String> {
     let bytes = std::fs::read(pad)
         .map_err(|fout| format!("{} is niet te lezen ({:?})", pad.display(), fout.kind()))?;
@@ -89,6 +95,12 @@ fn controleer(pad: &Path) -> Result<Uitkomst, String> {
     };
     let modelnaam = format!("modeldoelen-{naam}");
     let mut bestanden = Files::new();
+    for (nummer, uri) in geimporteerde_schemas(&document).into_iter().enumerate() {
+        let mut kop = document["header"].clone();
+        kop["id"] = json!(uri);
+        let schema = json!({ "header": kop, "imports": [], "schemas": {}, "data": [] });
+        bestanden.insert(format!("schema-{nummer}-{naam}"), schema.to_string().into_bytes());
+    }
     bestanden.insert(naam, bytes);
     let doelen = ontbrekende_modeldoelen(&document);
     if doelen.is_empty() {
