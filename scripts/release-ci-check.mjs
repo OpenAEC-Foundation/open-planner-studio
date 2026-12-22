@@ -58,9 +58,9 @@ export function browserJobs(jobs) {
   return jobs.filter(job => BROWSER_JOB.test(job.name) && job.conclusion !== 'skipped');
 }
 
-export function browserJobProblems(jobs) {
+export function runJobProblems(jobs) {
   const problems = [];
-  const red = browserJobs(jobs).filter(job => job.conclusion !== 'success');
+  const red = jobs.filter(job => job.name !== 'test' && job.conclusion !== 'success' && job.conclusion !== 'skipped');
   if (red.length) problems.push(`niet groen in poging 1: ${red.map(job => `${job.name} = ${job.conclusion}`).join(', ')}`);
   const final = jobs.find(job => job.name === 'test');
   if (final?.conclusion !== 'success') problems.push(`job test in poging 1 = ${final?.conclusion ?? 'ontbreekt'}`);
@@ -81,7 +81,7 @@ export function checkBrowserRun({ sha, repo, now, api, isAncestor }) {
     if (run.status !== 'completed') return stop(`browserrun: ${describe(run)} is niet klaar (status ${run.status})`);
     const jobs = firstAttemptJobs(api, repo, run);
     if (browserJobs(jobs).length === 0) continue;
-    const problems = browserJobProblems(jobs);
+    const problems = runJobProblems(jobs);
     if (run.conclusion !== 'success') problems.unshift(`conclusie ${run.conclusion}`);
     if (problems.length) return stop(`laatste browserrun ${describe(run)}: ${problems.join('; ')}`);
     if (!isAncestor(run.head_sha, sha)) {
