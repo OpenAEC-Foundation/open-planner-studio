@@ -345,7 +345,7 @@ test('runCommands: nieuwe resource aanmaken en in het VOLGENDE command toewijzen
   assert(created, 'de resource is aangemaakt');
   assertEq(store.getState().assignments.length, 1, 'er is één toewijzing');
   assertEq(store.getState().assignments[0].resourceId, created!.id, 'de tempId is naar het ECHTE resource-id vertaald');
-  assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen + 2, 'één undo-stap per command');
+  assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen + 1, 'de hele run is één undo-stap');
 });
 
 test('runCommands: onbekende sleutel en onbekend id worden ook binnen een run geweigerd', async () => {

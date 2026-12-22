@@ -61,6 +61,14 @@ export async function runCommands(
 ): Promise<CommandsRan> {
   const refused = refuseCalls(calls, ctx);
   if (refused) return { ok: false, results: [], code: refused.code, error: refused.error };
+  return ctx.transactions.undoGroup(() => runAll(calls, ctx, onRan));
+}
+
+async function runAll(
+  calls: readonly CommandCall[],
+  ctx: CommandContext,
+  onRan?: (call: CommandCall, result: CommandResult, ms: number) => void,
+): Promise<CommandsRan> {
   const created = new Map<string, string>();
   const results: RanCommand[] = [];
   let lastEnvelope = '';

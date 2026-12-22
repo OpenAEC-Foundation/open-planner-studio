@@ -648,16 +648,25 @@ function shiftTasks(direction: 'indent' | 'outdent'): Command['run'] {
       else s.outdentTasks(ids);
       return { ok: true, envelope: okEnvelope(ctx), data: { [key]: ids } };
     }
+    const parentOf = (id: string): string | null => ctx.app.store.getState().tasks.find((task) => task.id === id)?.parentId ?? null;
     return runEdit(ctx, (): MutationOutcome => {
+      const parentBefore = new Map(ids.map((id) => [id, parentOf(id)]));
       const shifted = ctx.transactions.draft.applyHierarchyEdit(direction === 'indent' ? indentEdit(ids) : outdentEdit(ids));
+      const stayed = [...parentBefore].filter(([id, parent]) => parentOf(id) === parent);
       return {
         data: {
-          [key]: shifted.changed ? ids : [],
+          [key]: [...parentBefore.keys()],
           ...(shifted.phaseTransitions.length > 0 ? { phaseTransitions: shifted.phaseTransitions } : {}),
         },
+        itemRejections: stayed.map(([id, parent]) => ({ id, reason: cannotShift(direction, parent) })),
       };
     });
   };
+}
+
+function cannotShift(direction: 'indent' | 'outdent', parent: string | null): string {
+  if (direction === 'outdent') return parent === null ? 'is already at the top level' : 'cannot move up a level';
+  return 'has no task above it at its level to become its subtask (a task indented in the same call does not count)';
 }
 
 const canShiftSelection = (s: AppState): boolean => s.selectedTaskIds.length > 0 && isTreeMode(s.view);

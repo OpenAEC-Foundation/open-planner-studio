@@ -78,6 +78,7 @@ export interface StoreRuntime {
     before: Snapshot,
     documentId: string,
     label?: string,
+    coalesceKey?: string,
   ): SessionHistoryEvent | null;
   resetUndoCoalescing(): void;
   finishPendingTextEdits(): void;
@@ -268,10 +269,19 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       return true;
     },
 
-    recordDocumentDataHistory(state, before, documentId, label = 'Wijziging') {
+    recordDocumentDataHistory(state, before, documentId, label = 'Wijziging', coalesceKey) {
       const after = snapshotOfCurrentState(state);
       if (snapshotsEqual(before, after)) return null;
-      return recordDocumentDataHistoryDelta(state, label, documentId, before, after);
+      if (coalesceKey !== undefined
+        && coalesce?.key === coalesceKey
+        && coalesce.documentId === documentId
+        && state.nextHistorySequence === coalesce.sequence + 1
+        && replaceCoalescedAfter(state, coalesce, before, after)) {
+        return state.historyEvents.find(event => event.id === coalesce?.eventId) ?? null;
+      }
+      const event = recordDocumentDataHistoryDelta(state, label, documentId, before, after);
+      if (coalesceKey !== undefined) coalesce = { key: coalesceKey, eventId: event.id, documentId, sequence: event.sequence };
+      return event;
     },
 
     finishPendingTextEdits() {

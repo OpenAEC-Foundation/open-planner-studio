@@ -249,7 +249,7 @@ export function externalClientChecks(
       },
     },
     {
-      name: 'planner_command_run (task.add + task.update met tempId): elke opdracht een eigen undo-stap',
+      name: 'planner_command_run (task.add + task.update met tempId): de hele run is één undo-stap',
       fn: async () => {
         await extra.beforeMutation?.();
         const before = await env.probe.taskCount();
@@ -265,9 +265,7 @@ export function externalClientChecks(
         assertSame(await env.probe.taskCount(), before + 2, 'taken na de run');
         await extra.afterRun?.();
         await env.probe.undo();
-        assertSame(await env.probe.taskCount(), before + 2, 'de eerste undo draait alleen task.update terug');
-        await env.probe.undo();
-        assertSame(await env.probe.taskCount(), before, 'de tweede undo draait task.add terug');
+        assertSame(await env.probe.taskCount(), before, 'één undo draait de hele run terug');
       },
     },
     {

@@ -76,6 +76,7 @@ type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 
 export interface McpTransactions {
   run<T>(fn: () => Synchronous<T>): McpTransactionResult<T>;
+  undoGroup<T>(fn: () => Promise<T>): Promise<T>;
   draft: McpDraft;
   isActive(): boolean;
 }
@@ -751,6 +752,20 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
   };
 
   const draft = createMcpDraft(context, requireCurrentLease);
+  let undoGroupKey: string | null = null;
+  let undoGroups = 0;
+
+  const undoGroup: McpTransactions['undoGroup'] = async (fn) => {
+    if (undoGroupKey !== null) return fn();
+    undoGroupKey = `mcp-run-${++undoGroups}`;
+    runtime.resetUndoCoalescing();
+    try {
+      return await fn();
+    } finally {
+      undoGroupKey = null;
+      runtime.resetUndoCoalescing();
+    }
+  };
 
   const run: McpTransactions['run'] = <T>(
     fn: () => Synchronous<T>,
@@ -810,16 +825,16 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
 
       if (!dataChanged) {
         store.setState(restoreDocument);
-        runtime.resetUndoCoalescing();
+        if (undoGroupKey === null) runtime.resetUndoCoalescing();
         return { ok: true, value, timephasedGuidanceLost: 0, remainingWorkRecomputed: [] };
       }
 
       const cpm = store.getState().cpmResult;
       if (cpm?.error) return rollback(cpm.error);
 
-      runtime.resetUndoCoalescing();
+      if (undoGroupKey === null) runtime.resetUndoCoalescing();
       store.setState((state) => {
-        runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking');
+        runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking', undoGroupKey ?? undefined);
         markDocumentEdited(state);
       });
       const lostCount = runtime.countMcpTimephasedLoss(lease);
@@ -838,5 +853,5 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
-  return { run, draft, isActive: () => currentLease !== null };
+  return { run, undoGroup, draft, isActive: () => currentLease !== null };
 }

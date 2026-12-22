@@ -36,7 +36,7 @@ export const COMMAND_TOOLS: readonly McpTool[] = [
     name: RUN_TOOL,
     description:
       'Run one or more commands from ' + LIST_TOOL + ' in order. Each command is carried out whole or not at all; ' +
-      'the run stops at the first command that fails, and the ones before it stay done (undo them with edit.undo). ' +
+      'the run stops at the first command that fails, and the ones before it stay done. What one run changes in a document is one undo step: one edit.undo takes it all back. ' +
       'Nothing runs when a command or parameter is unknown. A `tempId` (`tmp-…`) a command creates can be used by ' +
       'the commands after it in the same run. A result repeats `envelope` only when it changed.',
     inputSchema: {

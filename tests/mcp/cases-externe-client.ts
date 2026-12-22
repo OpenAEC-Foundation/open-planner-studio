@@ -66,7 +66,7 @@ const checks = externalClientChecks(
       assertEq(backupCalls.slice(backupsBefore), [app.store.getState().activeDocumentId], 'één AI-backup van het actieve document vóór de wijziging');
     },
     afterRun: () => {
-      assertEq(app.store.getState().nextHistorySequence - historyBefore, 2, 'twee opdrachten = twee undo-events');
+      assertEq(app.store.getState().nextHistorySequence - historyBefore, 1, 'twee opdrachten in één run = één undo-event');
       assertEq(backupCalls.length - backupsBefore, 2, 'een AI-backup per wijzigende opdracht');
     },
     afterRefusal: (label) => {

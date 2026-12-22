@@ -30,7 +30,7 @@ const addTask = (tempId: string, name: string, duration?: number): CommandCall =
   command: 'task.add', params: { tasks: [{ tempId, name, ...(duration === undefined ? {} : { duration }) }] },
 });
 
-test('runCommands: elk wijzigend command is één eigen undo-stap; undo draait alleen het laatste terug', async () => {
+test('runCommands: wat een run verandert is één undo-stap; één undo draait de hele run terug', async () => {
   fresh();
   const before = applied();
   const ran = await runCommands([
@@ -41,12 +41,10 @@ test('runCommands: elk wijzigend command is één eigen undo-stap; undo draait a
 
   assert(ran.ok, `de run hoort te slagen, kreeg: ${ran.error}`);
   assertEq(ran.results.map((r) => [r.command, r.ok]), [['task.add', true], ['project.update', true], ['project.get', true]], 'resultaten in volgorde');
-  assertEq(applied(), before + 2, 'twee wijzigende commands ⇒ twee undo-stappen');
+  assertEq(applied(), before + 1, 'twee wijzigende commands in één run ⇒ één undo-stap');
   S().undo();
   assertEq(S().project.company, '', 'undo draait de projectwijziging terug');
-  assert(taskNamed('run-A') !== undefined, 'de taak uit command 1 blijft staan');
-  S().undo();
-  assertEq(taskNamed('run-A'), undefined, 'een tweede undo draait command 1 terug');
+  assertEq(taskNamed('run-A'), undefined, 'dezelfde undo draait ook command 1 terug');
 });
 
 test('runCommands: een tempId uit command 1 wordt in de params van latere commands het echte id', async () => {

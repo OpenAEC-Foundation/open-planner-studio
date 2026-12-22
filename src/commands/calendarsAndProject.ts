@@ -73,10 +73,14 @@ const CAL_FIELD_KEYS: (keyof CalendarItem)[] = [
 
 const ASSIGNMENT_READ_FIELDS = ['resourceName', 'plannedUnitsPerDay', 'plannedWorkMinutes', 'actualWorkMinutes'];
 
-const CAL_READONLY_KEYS: string[] = [
-  'isProjectDefault', 'usedByTasks', 'usedByResources', 'libraryOrigin',
-  'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState',
-];
+type CalendarListKey = keyof WorkCalendar | 'isProjectDefault' | 'usedByTasks' | 'usedByResources';
+
+const CAL_READONLY: Record<Exclude<CalendarListKey, keyof CalendarItem>, true> = {
+  isProjectDefault: true, usedByTasks: true, usedByResources: true, libraryOrigin: true, ifcTimePeriods: true,
+  p6Source: true, p6NonWorkPenaltyDates: true, p6NonWorkPenaltyDatesState: true,
+};
+
+const CAL_READONLY_KEYS = Object.keys(CAL_READONLY);
 
 const GEN_COUNTRIES: GeneratorCountry[] = [...HOLIDAY_COUNTRIES, 'none'];
 const BOUWVAK_CHOICES = ['geen', 'noord', 'midden', 'zuid'];
