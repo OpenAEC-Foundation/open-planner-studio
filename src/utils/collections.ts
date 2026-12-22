@@ -1,3 +1,5 @@
+import { hasOwn } from '@/utils/guards';
+
 export function groupBy<T, K>(items: Iterable<T>, keyOf: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const item of items) {
@@ -13,6 +15,10 @@ export function invertRecord<K extends PropertyKey, V extends PropertyKey>(recor
   const inverse = Object.create(null) as Record<V, K>;
   for (const key of Object.keys(record) as K[]) inverse[record[key]] = key;
   return inverse;
+}
+
+export function ownValue<V>(record: Readonly<Record<string, V>>, key: string): V | undefined {
+  return hasOwn(record, key) ? record[key] : undefined;
 }
 
 export function minOf(values: Iterable<number>): number {

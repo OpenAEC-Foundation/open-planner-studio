@@ -1,5 +1,6 @@
 // Bron: MPXJ `org.mpxj.primavera.schema` (`ScheduleOptionsType`) als gedragsreferentie, geen code overgenomen (LGPL-2.1, github.com/joniles/mpxj).
 import type { BuiltInProfileId } from '@/types/project';
+import { ownValue } from '@/utils/collections';
 import type { XerRow, XerTable } from '@/services/xer/xerTables';
 import { deriveXerScheduleOptions, indexXerScheduleOptions, type XerScheduleOptionsResult } from '@/services/xer/xerScheduleOptions';
 
@@ -18,7 +19,7 @@ function flagToken(raw: string): string {
 function mapped(raw: string, tokens: Readonly<Record<string, string>>): string {
   const value = key(raw);
   if (value === '') return '';
-  return tokens[value] ?? raw.trim();
+  return ownValue(tokens, value) ?? raw.trim();
 }
 
 const LAG_CALENDAR_TOKENS: Readonly<Record<string, string>> = {
