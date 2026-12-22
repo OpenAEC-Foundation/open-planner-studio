@@ -66,9 +66,17 @@ const PRIORITY_NORMAL = 500;
 const PRIORITY_HIGH = 900;
 
 export const CONTEXT_MENU_CONTAINER_CLASS =
-  'fixed z-[var(--z-contextmenu)] bg-surface border border-border rounded-[8px] shadow-[var(--shadow-pop)] py-1 min-w-[180px]';
+  'fixed z-[var(--z-contextmenu)] max-h-screen overflow-y-auto overscroll-contain bg-surface border border-border rounded-[8px] shadow-[var(--shadow-pop)] py-1 min-w-[180px]';
 export const CONTEXT_MENU_ITEM_CLASS =
   'w-full text-left px-3 py-1.5 text-small leading-4 hover:bg-surface-hover transition-colors flex items-center gap-1.5';
+
+export function placeMenuInViewport(menu: HTMLElement, x: number, y: number) {
+  const { width, height } = menu.getBoundingClientRect();
+  return {
+    left: Math.max(0, Math.min(x, window.innerWidth - width)),
+    top: Math.max(0, Math.min(y, window.innerHeight - height)),
+  };
+}
 
 export function ContextMenu({
   x, y, task, barHit, group, traceActive, isTreeMode, calendars, canPaste, onClose,
@@ -89,13 +97,7 @@ export function ContextMenu({
 
   const [pos, setPos] = useState({ left: x, top: y });
   useLayoutEffect(() => {
-    const el = menuRef.current;
-    if (!el) return;
-    const { offsetWidth: w, offsetHeight: h } = el;
-    setPos({
-      left: Math.max(0, Math.min(x, window.innerWidth - w)),
-      top: Math.max(0, Math.min(y, window.innerHeight - h)),
-    });
+    if (menuRef.current) setPos(placeMenuInViewport(menuRef.current, x, y));
   }, [x, y]);
   const flipSub = pos.left > window.innerWidth - 380;
 
@@ -109,6 +111,7 @@ export function ContextMenu({
       data-ops-context-menu
       style={{ left: pos.left, top: pos.top }}
       onMouseLeave={() => setOpenSub(null)}
+      onScroll={() => setOpenSub(null)}
     >
       {group ? (
         <>
@@ -326,17 +329,27 @@ function SubMenuTrigger({
   onEnter: () => void;
   children: React.ReactNode;
 }) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: 0, top: 0 });
+  useLayoutEffect(() => {
+    if (!open || !rowRef.current || !panelRef.current) return;
+    const row = rowRef.current.getBoundingClientRect();
+    const x = flip ? row.left - panelRef.current.offsetWidth : row.right;
+    setPos(placeMenuInViewport(panelRef.current, x, row.top));
+  }, [open, flip]);
+
   return (
-    <div className="relative" onMouseEnter={onEnter}>
+    <div ref={rowRef} onMouseEnter={onEnter}>
       <div className="w-full flex items-center justify-between gap-3 px-3 py-1.5 text-small leading-4 text-text-primary hover:bg-surface-hover transition-colors cursor-default select-none">
         <span>{label}</span>
         <Icon id="menu.submenu" size={16} className={flip ? '-scale-x-100' : undefined} />
       </div>
       {open && (
         <div
-          className={`absolute top-0 bg-surface border border-border rounded-[8px] shadow-[var(--shadow-pop)] py-1 min-w-[160px] z-[var(--z-contextmenu)] ${
-            flip ? 'right-full' : 'left-full'
-          }`}
+          ref={panelRef}
+          className={CONTEXT_MENU_CONTAINER_CLASS}
+          style={pos}
         >
           {children}
         </div>
