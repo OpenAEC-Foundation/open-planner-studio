@@ -834,7 +834,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
           taken.add(o);
           pair(t, o);
         }
-        todo = todo.filter(t => sourceWeekdays(t) === undefined);
+        if (severalWeekRows) todo = todo.filter(t => sourceWeekdays(t) === undefined);
         left = left.filter(x => !taken.has(x));
       };
       const severalWeekRows = type === 'IFCWORKTIME' && !exceptions && (todo.length > 1 || left.length > 1);
