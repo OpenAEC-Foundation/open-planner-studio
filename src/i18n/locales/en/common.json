@@ -89,6 +89,7 @@
     "ifcUnreadableTargetExport": "The app cannot read this file properly; it may contain a building model. Choose another file to export to.",
     "ifcUnreadableTargetAutoSave": "Autosave has stopped: the app cannot read this file properly; it may contain a building model. Choose another file to save to.",
     "ifcForeignAutoSaveTargetChanged": "Auto-save has stopped: the file was changed, moved or deleted in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.",
+    "ifcForeignAutoSaveUseSave": "Auto-save has stopped: the app cannot update this file automatically in this location. Your changes are still in the app. Save with Ctrl+S.",
     "ifcForeignAutoSaveSaveAsOnly": "Auto-save has stopped: this file cannot be replaced safely in this location. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignAutoSaveNotRecorded": "Auto-save has stopped: the file cannot be replaced safely right now, because crash recovery cannot be updated. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignAutoSaveRemnant": "Auto-save has stopped: an earlier save of this file did not finish. Your changes are still in the app. Save with Ctrl+S; after a restart the app handles that earlier save.",

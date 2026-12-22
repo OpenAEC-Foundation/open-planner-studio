@@ -4663,11 +4663,11 @@ await check('stap 8, desktop buiten de thuismap (forbidden): niets geschreven, g
       assert.equal(hash(new Uint8Array(readFileSync(own))), hash(bytes), 'niets geschreven');
       assert.deepEqual(ipc.calls.slice(from).filter(c => c.wrote && c.path?.startsWith(folder)), [], 'nul schrijfacties in de map');
       assert.deepEqual(replaceRecordsIn(appData), [], 'geen herstelrecord dat blijft staan');
-      assertNotice(store, 'notifications.ifcForeignAutoSaveSaveAsOnly');
+      assertNotice(store, 'notifications.ifcForeignAutoSaveUseSave');
       longer(store);
       await auto.round();
       assert.equal(sw.merges(), 1, 'geen tweede poging');
-      assertNotice(store, 'notifications.ifcForeignAutoSaveSaveAsOnly');
+      assertNotice(store, 'notifications.ifcForeignAutoSaveUseSave');
     } finally { unregister(); await clearRecovery(); }
   } finally { ipc.dispose(); sw.client.dispose(); rmSync(appData, { recursive: true, force: true }); }
 });

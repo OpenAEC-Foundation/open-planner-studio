@@ -10,6 +10,9 @@ import type { NotifyInput } from './slices/types';
 export const MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignAutoSaveTargetChanged', dedupeKey: 'ifc-foreign-autosave-target-changed',
 });
+export const MODEL_AUTOSAVE_USE_SAVE_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.ifcForeignAutoSaveUseSave', dedupeKey: 'ifc-foreign-autosave-use-save',
+});
 export const MODEL_AUTOSAVE_SAVE_AS_ONLY_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignAutoSaveSaveAsOnly', dedupeKey: 'ifc-foreign-autosave-save-as-only',
 });

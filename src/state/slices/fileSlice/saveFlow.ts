@@ -442,10 +442,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return null;
     }
     await markSaveOnOwnPath(documentId, state, captured, picked.path, attempt.write);
-    const isOwnPath = (path: string) => {
-      const own = saveTargetRef(state);
-      return !!own && sameFileRefSync(own, { kind: 'path', path });
-    };
     let committed = false;
     const outcome = await placePicked(picked, {
       bytes: () => writeBytes(attempt.write),
@@ -473,10 +469,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           console.error('Save As failed:', err);
           return { severity: 'error', messageKey: 'notifications.ifcForeignReplaceFailed', detail: saveErrorDetail(err) };
         },
-        sourceSecured: async path => !hasForeignContent(state.ifcSource) || !isOwnPath(path)
-          || sourceCopySecured({ documentId, sha256: state.ifcSource!.sha256 }),
         targetDamaged: path => {
-          if (isOwnPath(path)) get().forgetKnownTargetFingerprint(documentId);
+          const own = saveTargetRef(state);
+          if (own && sameFileRefSync(own, { kind: 'path', path })) get().forgetKnownTargetFingerprint(documentId);
         },
       },
       create: async (place, created, bytes) => {
