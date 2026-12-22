@@ -1,6 +1,6 @@
 import type { AppState } from '@/state/appStore';
-import type { McpContext, McpErrorCode, McpToolDef, McpToolResult } from '../contracts';
-import { runReadTool, toolError } from './runtime';
+import type { Command } from './command';
+import { CommandError, runRead } from './runtime';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import {
   XER_SOURCE_ARCHIVE_CHUNK_BYTES,
@@ -62,12 +62,6 @@ const SAFE_LABEL_KEYS = new Set([
 ]);
 const FREE_TEXT_MAP_KEYS = new Set(['customFields']);
 
-class XerProvenanceError extends Error {
-  constructor(public readonly code: McpErrorCode, message: string) {
-    super(message);
-  }
-}
-
 function truncateAt(value: string, maxChars: number): string {
   if (value.length <= maxChars) return value;
   let end = maxChars;
@@ -114,7 +108,7 @@ function createByteBudget(maxBytes: number): ByteBudget {
     charge(text: string): void {
       used += encoder.encode(text).byteLength;
       if (used > maxBytes) {
-        throw new XerProvenanceError(
+        throw new CommandError(
           'VALIDATION',
           `This page exceeds the response limit of ${MAX_SECTION_RESPONSE_BYTES} bytes — lower \`limit\` or use \`offset\` to paginate.`,
         );
@@ -271,30 +265,12 @@ function sanitizeProvenanceValue(value: unknown, key: string | null, includeRawR
 function finalizeBounded<T extends Record<string, unknown>>(result: T): T {
   const byteLength = new TextEncoder().encode(JSON.stringify(result)).length;
   if (byteLength > MAX_SECTION_RESPONSE_BYTES) {
-    throw new XerProvenanceError(
+    throw new CommandError(
       'VALIDATION',
       `This page exceeds the response limit of ${MAX_SECTION_RESPONSE_BYTES} bytes serialized — lower \`limit\` or use \`offset\` to paginate.`,
     );
   }
   return result;
-}
-
-function readTool(ctx: McpContext, fn: (state: AppState) => unknown): McpToolResult {
-  const captured: { error: XerProvenanceError | null } = { error: null };
-  const result = runReadTool(ctx, (state) => {
-    try {
-      return fn(state);
-    } catch (error) {
-      if (error instanceof XerProvenanceError) {
-        captured.error = error;
-        return undefined;
-      }
-      throw error;
-    }
-  });
-  return captured.error
-    ? toolError(ctx, captured.error.code, captured.error.message)
-    : result;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -303,11 +279,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function requireOnlyKeys(args: unknown): XerProvenanceArgs {
   if (args === undefined || args === null) return {};
-  if (!isObject(args)) throw new XerProvenanceError('VALIDATION', 'inspect_xer_provenance expects an object with arguments.');
+  if (!isObject(args)) throw new CommandError('VALIDATION', 'inspect_xer_provenance expects an object with arguments.');
   const allowed = ['section', 'collection', 'projectId', 'limit', 'offset', 'includeRawSource', 'includeRawRows', 'includeResourceNames'];
   for (const key of Object.keys(args)) {
     if (!allowed.includes(key)) {
-      throw new XerProvenanceError('VALIDATION', `unknown argument \`${key}\` for inspect_xer_provenance; allowed: ${allowed.join(', ')}.`);
+      throw new CommandError('VALIDATION', `unknown argument \`${key}\` for inspect_xer_provenance; allowed: ${allowed.join(', ')}.`);
     }
   }
   return args;
@@ -325,22 +301,22 @@ function requirePage(args: XerProvenanceArgs, options: PageOptions = {}): { limi
   const offset = args.offset === undefined ? 0 : args.offset;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > maxLimit) {
     if (options.label) {
-      throw new XerProvenanceError(
+      throw new CommandError(
         'VALIDATION',
         `\`${options.label}\` accepts at most ${maxLimit} ${options.unit ?? 'items'} per answer; use offset for the next pages.`,
       );
     }
-    throw new XerProvenanceError('VALIDATION', `\`limit\` must be an integer from 1 to ${maxLimit}.`);
+    throw new CommandError('VALIDATION', `\`limit\` must be an integer from 1 to ${maxLimit}.`);
   }
   if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) {
-    throw new XerProvenanceError('VALIDATION', '`offset` must be an integer ≥ 0.');
+    throw new CommandError('VALIDATION', '`offset` must be an integer ≥ 0.');
   }
   return { limit, offset };
 }
 
 function requireString(value: unknown, name: string): string {
   if (typeof value !== 'string' || value.trim() === '') {
-    throw new XerProvenanceError('VALIDATION', `\`${name}\` must be a non-empty string.`);
+    throw new CommandError('VALIDATION', `\`${name}\` must be a non-empty string.`);
   }
   return value;
 }
@@ -373,7 +349,7 @@ function envelope(paged: Paginated<unknown>, items: unknown[]): {
 
 function collectionOf<T>(section: Section, collection: unknown, allowed: readonly string[], value: T): T {
   if (typeof collection !== 'string' || !allowed.includes(collection)) {
-    throw new XerProvenanceError(
+    throw new CommandError(
       'VALIDATION',
       `${section} requires \`collection\` from: ${allowed.join(', ')}.`,
     );
@@ -400,7 +376,7 @@ function missingArchiveNote(state: AppState): string {
 
 function requireArchive(state: AppState): XerSourceArchive {
   if (!state.xerSourceArchive) {
-    throw new XerProvenanceError(
+    throw new CommandError(
       'NOT_FOUND',
       state.xerArchiveIssue
         ? missingArchiveNote(state)
@@ -414,7 +390,7 @@ function validateProjectSelector(archive: XerSourceArchive, projectId: unknown):
   if (projectId === undefined) return undefined;
   const selected = requireString(projectId, 'projectId');
   if (!projectIds(archive).includes(selected)) {
-    throw new XerProvenanceError('NOT_FOUND', `Unknown XER project selector: ${selected}.`);
+    throw new CommandError('NOT_FOUND', `Unknown XER project selector: ${selected}.`);
   }
   return selected;
 }
@@ -566,7 +542,7 @@ function diagnostics(archive: XerSourceArchive, args: XerProvenanceArgs): unknow
   const includeRawRows = args.includeRawRows === true;
   if (collection === 'importReport') {
     if (args.limit !== undefined || args.offset !== undefined) {
-      throw new XerProvenanceError('VALIDATION', '`limit` and `offset` do not belong to diagnostics/importReport.');
+      throw new CommandError('VALIDATION', '`limit` and `offset` do not belong to diagnostics/importReport.');
     }
     const budget = createByteBudget(MAX_SECTION_RESPONSE_BYTES);
     const report = sanitizeProvenanceValue(file.importReport, null, includeRawRows, budget);
@@ -599,7 +575,7 @@ function diagnostics(archive: XerSourceArchive, args: XerProvenanceArgs): unknow
 function taskSourceRows(archive: XerSourceArchive, args: XerProvenanceArgs): unknown {
   const projectId = requireString(args.projectId, 'projectId');
   if (!Object.prototype.hasOwnProperty.call(archive.readModel.taskSourceRowsByProject, projectId)) {
-    throw new XerProvenanceError('NOT_FOUND', `Unknown XER project selector: ${projectId}.`);
+    throw new CommandError('NOT_FOUND', `Unknown XER project selector: ${projectId}.`);
   }
   const includeRawRows = args.includeRawRows === true;
   const rows = archive.readModel.taskSourceRowsByProject[projectId] ?? [];
@@ -614,10 +590,10 @@ function taskSourceRows(archive: XerSourceArchive, args: XerProvenanceArgs): unk
 
 function rawSource(archive: XerSourceArchive, args: XerProvenanceArgs): unknown {
   if (args.includeRawSource !== true) {
-    throw new XerProvenanceError('VALIDATION', 'rawSource requires `includeRawSource: true`; source bytes can contain names and free notes.');
+    throw new CommandError('VALIDATION', 'rawSource requires `includeRawSource: true`; source bytes can contain names and free notes.');
   }
   if (args.includeResourceNames !== true) {
-    throw new XerProvenanceError(
+    throw new CommandError(
       'VALIDATION',
       'rawSource also requires `includeResourceNames: true`: the source bytes contain resource names (often names of people). Ask the user for permission first.',
     );
@@ -642,60 +618,60 @@ function rawSource(archive: XerSourceArchive, args: XerProvenanceArgs): unknown 
 function inspect(state: AppState, rawArgs: unknown): unknown {
   const args = requireOnlyKeys(rawArgs);
   if (args.section !== undefined && (typeof args.section !== 'string' || !(SECTIONS as readonly string[]).includes(args.section))) {
-    throw new XerProvenanceError('VALIDATION', `\`section\` must be one of ${SECTIONS.join(', ')}.`);
+    throw new CommandError('VALIDATION', `\`section\` must be one of ${SECTIONS.join(', ')}.`);
   }
   if (args.includeRawSource !== undefined && typeof args.includeRawSource !== 'boolean') {
-    throw new XerProvenanceError('VALIDATION', '`includeRawSource` must be a boolean.');
+    throw new CommandError('VALIDATION', '`includeRawSource` must be a boolean.');
   }
   if (args.includeRawRows !== undefined && typeof args.includeRawRows !== 'boolean') {
-    throw new XerProvenanceError('VALIDATION', '`includeRawRows` must be a boolean.');
+    throw new CommandError('VALIDATION', '`includeRawRows` must be a boolean.');
   }
   if (args.includeResourceNames !== undefined && typeof args.includeResourceNames !== 'boolean') {
-    throw new XerProvenanceError('VALIDATION', '`includeResourceNames` must be a boolean.');
+    throw new CommandError('VALIDATION', '`includeResourceNames` must be a boolean.');
   }
   const section = (args.section ?? 'summary') as Section;
   const archive = state.xerSourceArchive;
   if (args.projectId !== undefined && (typeof args.projectId !== 'string' || args.projectId.trim() === '')) {
-    throw new XerProvenanceError('VALIDATION', '`projectId` must be a non-empty string.');
+    throw new CommandError('VALIDATION', '`projectId` must be a non-empty string.');
   }
   if (section !== 'rawSource' && args.includeRawSource !== undefined) {
-    throw new XerProvenanceError('VALIDATION', '`includeRawSource` only belongs to section `rawSource`.');
+    throw new CommandError('VALIDATION', '`includeRawSource` only belongs to section `rawSource`.');
   }
   if (args.includeRawRows !== undefined && !RAW_ROWS_SECTIONS.includes(section)) {
-    throw new XerProvenanceError(
+    throw new CommandError(
       'VALIDATION',
       '`includeRawRows` only belongs to section `resourceCatalog`, `metadataCatalog`, `taskSourceRowsByProject` or `diagnostics`.',
     );
   }
   if (args.includeResourceNames !== undefined && !RESOURCE_NAMES_SECTIONS.includes(section)) {
-    throw new XerProvenanceError(
+    throw new CommandError(
       'VALIDATION',
       '`includeResourceNames` only belongs to section `resourceCatalog` or `rawSource`; no other section returns resource names.',
     );
   }
   if (section === 'summary') {
-    if (args.collection !== undefined) throw new XerProvenanceError('VALIDATION', '`collection` does not belong to section `summary`.');
-    if (args.limit !== undefined || args.offset !== undefined) throw new XerProvenanceError('VALIDATION', '`limit` and `offset` do not belong to section `summary`.');
+    if (args.collection !== undefined) throw new CommandError('VALIDATION', '`collection` does not belong to section `summary`.');
+    if (args.limit !== undefined || args.offset !== undefined) throw new CommandError('VALIDATION', '`limit` and `offset` do not belong to section `summary`.');
     if (args.projectId !== undefined && archive) validateProjectSelector(archive, args.projectId);
     return summary(state, archive);
   }
   if (args.projectId !== undefined && archive) validateProjectSelector(archive, args.projectId);
   const selected = requireArchive(state);
   if (section === 'rawSource') {
-    if (args.collection !== undefined || args.projectId !== undefined) throw new XerProvenanceError('VALIDATION', '`rawSource` only takes includeRawSource, limit and offset.');
+    if (args.collection !== undefined || args.projectId !== undefined) throw new CommandError('VALIDATION', '`rawSource` only takes includeRawSource, limit and offset.');
     return rawSource(selected, args);
   }
   if (section === 'taskSourceRowsByProject') {
-    if (args.collection !== undefined) throw new XerProvenanceError('VALIDATION', '`collection` does not belong to section `taskSourceRowsByProject`.');
+    if (args.collection !== undefined) throw new CommandError('VALIDATION', '`collection` does not belong to section `taskSourceRowsByProject`.');
     return taskSourceRows(selected, args);
   }
   if (section === 'resourceCatalog') return resourceCatalog(selected, args);
   if (section === 'metadataCatalog') return metadataCatalog(selected, args);
   if (section === 'diagnostics') return diagnostics(selected, args);
-  throw new XerProvenanceError('VALIDATION', `Unknown section: ${section}.`);
+  throw new CommandError('VALIDATION', `Unknown section: ${section}.`);
 }
 
-const inputSchema = {
+const params = {
   type: 'object',
   properties: {
     section: { type: 'string', enum: [...SECTIONS], description: 'Default summary.' },
@@ -718,16 +694,14 @@ const inputSchema = {
   additionalProperties: false,
 } as const;
 
-export const xerProvenanceTools: McpToolDef[] = [{
-  name: 'planner_inspect_xer_provenance',
+export const xerProvenanceCommands: Command[] = [{
+  id: 'xer.inspect',
   description:
-    'Read the retained P6/XER source of an imported file (not batchable). Without `includeRawRows` only ' +
+    'Read the retained P6/XER source of an imported file. Without `includeRawRows` only ' +
     'id/code/label fields show. Resource ' +
     'names are hidden: before `includeResourceNames: true`, ask the user for permission, because the names ' +
     'are personal data and go to your AI provider.',
-  kind: 'read',
-  batchable: false,
-  inputSchema,
-  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  handler: (args, ctx) => readTool(ctx, (state) => inspect(state, args)),
+  policy: 'read',
+  params,
+  run: (args, ctx) => runRead(ctx, (state) => inspect(state, args)),
 }];

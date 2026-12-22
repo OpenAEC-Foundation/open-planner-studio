@@ -798,7 +798,7 @@
     "tokenWarning": "This token grants access to the open plan. Do not share it with others.",
     "connectPrompt": "Connection prompt",
     "connectPromptHint": "This prompt includes your token. Use it only in a trusted local client.",
-    "connectPromptText": "Connect to an MCP server running on my computer: name {{name}}, transport streamable HTTP, URL {{url}}, with the header Authorization: Bearer {{token}}. Add it to your MCP configuration (for example as an mcpServers block) and connect. Then list the tools as a check: you should see about {{count}} tools with the prefix {{prefix}}. Briefly summarise what you can do with this server. Before you change anything, first read the planning guide via the tool planner_get_planning_guide.",
+    "connectPromptText": "Connect to an MCP server running on my computer: name {{name}}, transport streamable HTTP, URL {{url}}, with the header Authorization: Bearer {{token}}. Add it to your MCP configuration (for example as an mcpServers block) and connect. Then list the tools as a check: you should see {{count}} tools with the prefix {{prefix}}: one lists the commands, the other runs them. Briefly summarise what you can do with this server. Before you change anything, first read the planning guide with the command guide.get.",
     "statusDot": "MCP bridge: {{status}}"
   },
   "aiSafety": {

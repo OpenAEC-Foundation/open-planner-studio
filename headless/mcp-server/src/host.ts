@@ -3,13 +3,13 @@ import path from 'node:path';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFactory';
 import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
 import { createMcpContext } from '@/services/mcp/context';
 import { createAppBackupService } from '@/services/mcp/backupService';
-import { fileToolDeps } from '@/services/mcp/tools/fileTools';
-import { guideToolDeps } from '@/services/mcp/tools/guideTools';
+import { fileToolDeps } from '@/commands/files';
+import { guideToolDeps } from '@/commands/guide';
+import { execute } from '@/commands/execute';
 import type { TextAssetFetch } from '@/utils/textAsset';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext } from '@/commands/command';
 import { createNodeFileFs } from './nodeFs';
 import { installXmlDomParser } from './xmlDom';
 import { createNodeBackupFs } from './backupFs';
@@ -31,13 +31,13 @@ export interface HostOptions {
   isPathOpenInApp?: AppLock;
 }
 
-export type McpMessageHandler = (body: string, ctx: McpContext) => Promise<string>;
+export type McpMessageHandler = (body: string, ctx: CommandContext) => Promise<string>;
 
 export interface HeadlessHost {
   app: AppStoreContext;
   root: string;
   dataDir: string;
-  buildContext: () => McpContext;
+  buildContext: () => CommandContext;
   handleMessage: McpMessageHandler;
 }
 
@@ -45,8 +45,8 @@ export function headlessInstructions(root: string): string {
   return [
     '',
     'Headless mode: no desktop app and no user interface; the schedule lives in memory and nobody else edits it.',
-    `- Files only inside the working folder '${root}': "home folder" in tool texts means this folder, \`~/name.ifc\` is a file in it.`,
-    '- No save or auto-save: write the active document with planner_export_ifc (`overwrite: true` replaces only a target without a building model or data from other programs); what you do not export is lost when the server stops.',
+    `- Files only inside the working folder '${root}': "home folder" in command texts means this folder, \`~/name.ifc\` is a file in it.`,
+    '- No save or auto-save: write the active document with the command file.export (`overwrite: true` replaces only a target without a building model or data from other programs); what you do not export is lost when the server stops.',
     '- While the desktop app runs, the server does not replace an existing file (SCOPE): use a new file name. Reading still works.',
   ].join('\n');
 }
@@ -93,7 +93,6 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   fileToolDeps.getFs = async () => fileFs;
   fileToolDeps.mainRouteUnlessForeign = true;
   guideToolDeps.fetchImpl = embeddedAssetFetch(opts.assets);
-  registerAllTools();
 
   const backupService = createAppBackupService(app, {
     getFs: async () => createNodeBackupFs(opts.dataDir),
@@ -105,24 +104,13 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
     withheld: () => (ifcFullWriteBlocked(app.store.getState()) ? BACKUP_WITHHELD : null),
   };
 
-  const buildContext = (): McpContext => createMcpContext(app, createMcpTransactions(app), backup, 'headless');
+  const buildContext = (): CommandContext => createMcpContext(app, createMcpTransactions(app), backup, 'headless');
   const handleMessage: McpMessageHandler = async (body, ctx) =>
     withHeadlessInstructions(body, await handleMcpMessage(body, ctx), root);
 
   async function openAtStart(file: string): Promise<void> {
-    const target = path.resolve(root, file);
-    const body = JSON.stringify({
-      jsonrpc: '2.0', id: 'open-at-start', method: 'tools/call',
-      params: { name: 'planner_import_schedule', arguments: { path: target } },
-    });
-    const response = JSON.parse(await handleMcpMessage(body, buildContext())) as {
-      result?: { structuredContent?: { ok?: boolean; error?: string; code?: string } };
-      error?: { message?: string };
-    };
-    const result = response.result?.structuredContent;
-    if (!result || result.ok !== true) {
-      throw new Error(`Could not open '${file}': ${result?.error ?? response.error?.message ?? 'unknown error'}`);
-    }
+    const result = await execute('file.open', { path: path.resolve(root, file) }, buildContext());
+    if (!result.ok) throw new Error(`Could not open '${file}': ${result.error}`);
   }
 
   if (opts.open) await openAtStart(opts.open);

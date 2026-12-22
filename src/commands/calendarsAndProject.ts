@@ -1,22 +1,13 @@
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import { workRuleApplies } from '@/engine/work/workRuleApply';
-import type { McpContext, McpToolDef, McpToolOk } from '../contracts';
-import {
-  guardNonTransactional,
-  McpStepError,
-  runMutateTool,
-  toolError,
-  type MutationOutcome,
-} from './runtime';
-import type { BatchStepTool } from './batchTool';
-import {
-  booleanArgReason, enrichOk, okDirect, okDirectGuarded, parsedBatchStep, projectEndInfo, WRITE_ANNOTATIONS,
-} from './helpers';
+import type { Command, CommandContext, CommandOk } from './command';
+import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { enrichOk, okDirect, projectEndInfo } from './helpers';
 import type { AppState } from '@/state/appStore';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import { validate } from '@/state/mcpValidation';
-import { resolveCalendarHolidays } from '../calendarGenerate';
-import { ensureFreshSchedule } from '../freshness';
+import { resolveCalendarHolidays } from './calendarGenerate';
+import { ensureFreshSchedule } from './freshness';
 import { createNewCalendar } from '@/engine/calendar/defaultCalendar';
 import { HOLIDAY_COUNTRIES, HOLIDAY_SETS } from '@/engine/calendar/holidays';
 import { computeMoveDelta } from '@/engine/moveProject';
@@ -160,7 +151,7 @@ function workTimeReason(wt: unknown): string | null {
   if (missing.length > 0) {
     return `\`workTime.byWeekday\` must contain ALL weekdays "1" to "7" (missing: ${missing.join(', ')}); a ` +
       'day with an empty list [] is non-working. A partial specification would SILENTLY make the missing ' +
-      'days non-working — give the complete week (e.g. a reading from planner_get_calendars).';
+      'days non-working — give the complete week (e.g. a reading from calendar.list).';
   }
   const firstBandOf = (key: string): { start: number; end: number } | undefined => {
     const l = rec[key];
@@ -666,7 +657,7 @@ function parseUpdateCalendar(args: unknown): CalendarItem[] | string {
   return a.calendars as CalendarItem[];
 }
 
-function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOutcome {
+function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): MutationOutcome {
     const { plans, rejections } = classifyCalendars(ctx.app.store.getState(), items);
     const rows: Record<string, unknown>[] = [];
     for (const plan of plans) {
@@ -731,7 +722,7 @@ function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOut
       }
       const existing = ctx.app.store.getState().calendars.find((c) => c.id === plan.targetId);
       if (!existing) {
-        throw new McpStepError('NOT_FOUND', `calendar '${plan.targetId}' does not exist (after promotion)`);
+        throw new CommandError('NOT_FOUND', `calendar '${plan.targetId}' does not exist (after promotion)`);
       }
       const beforeMode = calendarMode(existing);
       const updates = calendarFieldPatch(item, existing) as Partial<WorkCalendar>;
@@ -770,7 +761,7 @@ function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOut
         const hasAffectedHourTask = state.tasks.some((task) => task.time.durationUnit === 'hours'
           && (task.calendarId ?? state.calendar.id) === plan.targetId);
         if (hasAffectedHourTask && !effectiveWorkTimeBands(resultingCalendar)) {
-          throw new McpStepError(
+          throw new CommandError(
             'VALIDATION',
             `cannot remove concrete work blocks: calendar '${plan.targetId}' is used by an hour task`,
           );
@@ -833,8 +824,8 @@ const HOLIDAY_ITEM_SCHEMA = {
   },
 } as const;
 
-const updateCalendar: BatchStepTool = {
-  name: 'planner_update_calendar',
+const updateCalendar: Command = {
+  id: 'calendar.update',
   description:
     'Update calendars by document-local `id`; create an unknown id with `create: true`, then use the returned ' +
     'id. `generate` replaces holidays; then `rawHolidays` adds (`holidaysMode: "replace"`: exact list) and ' +
@@ -843,10 +834,8 @@ const updateCalendar: BatchStepTool = {
     'follows bands; `hoursPerDay` too unless it differed from the old modal band sum; explicit `hoursPerDay` ' +
     'wins. Duration units stay; dates can move; under FIXED_RATE (`workRule`), changed hours/day change day ' +
     'durations. Holiday and exception `endDate`s are inclusive.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
       calendars: {
@@ -958,32 +947,32 @@ const updateCalendar: BatchStepTool = {
             generation: {
               type: ['object', 'null'],
               description:
-                'Provenance only, as read from planner_get_calendars; does NOT generate; null clears it. Not with `generate`.',
+                'Provenance only, as read from calendar.list; does NOT generate; null clears it. Not with `generate`.',
             },
           },
         },
       },
     },
     required: ['calendars'],
+    additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseUpdateCalendar, updateCalendarCore),
-  async handler(args, ctx) {
+  async run(args, ctx) {
     const parsed = parseUpdateCalendar(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const items = parsed;
 
     {
       const state = ctx.app.store.getState();
       const pre = classifyCalendars(state, items);
       if (pre.plans.length === 0) {
-        return okDirectGuarded(ctx, { calendars: [], warnings: [], projectEnd: projectEndInfo(state).projectEnd }, pre.rejections);
+        return okDirect(ctx, { calendars: [], warnings: [], projectEnd: projectEndInfo(state).projectEnd }, pre.rejections);
       }
     }
 
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => updateCalendarCore(ctx, items));
+    const res = await runEdit(ctx, (): MutationOutcome => updateCalendarCore(ctx, items));
 
     return enrichOk(res, () => {
-      const rows = ((res as McpToolOk).data as { calendars: Record<string, unknown>[] }).calendars;
+      const rows = ((res as CommandOk).data as { calendars: Record<string, unknown>[] }).calendars;
       const { projectEnd, cappedTaskIds } = projectEndInfo(ctx.app.store.getState());
       const warnings: string[] = [];
       if (cappedTaskIds) {
@@ -1200,7 +1189,7 @@ function parseAssignments(args: unknown): AssignmentAction[] | string {
   return a.actions as AssignmentAction[];
 }
 
-function manageAssignmentsCore(ctx: McpContext, actions: AssignmentAction[]): MutationOutcome {
+function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[]): MutationOutcome {
     const { plans, rejections } = classifyAssignments(ctx.app.store.getState(), actions);
     const added: Record<string, unknown>[] = [];
     const updated: string[] = [];
@@ -1251,8 +1240,8 @@ function manageAssignmentsCore(ctx: McpContext, actions: AssignmentAction[]): Mu
     return { data: { added, updated, moved, removed }, itemRejections: rejections };
 }
 
-const manageAssignments: BatchStepTool = {
-  name: 'planner_manage_assignments',
+const manageAssignments: Command = {
+  id: 'assignment.edit',
   description:
     '`add`: `taskId`, `resourceId`, `unitsPerDay` (+ `curve`/`remainingWorkMinutes`); `update`: ' +
     '`assignmentId` + `unitsPerDay`/`curve`/`remainingWorkMinutes` (other resource: remove + add); `move`: ' +
@@ -1262,10 +1251,8 @@ const manageAssignments: BatchStepTool = {
     'MATERIAL never drives duration. COST resource: `add` without `unitsPerDay`, optional `costAmount` ' +
     '(fixed amount >= 0); `update`: `costAmount` (`null` clears); no units, curve or work, never drives ' +
     'duration. One call = one undo step.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
       actions: {
@@ -1292,18 +1279,18 @@ const manageAssignments: BatchStepTool = {
       },
     },
     required: ['actions'],
+    additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseAssignments, manageAssignmentsCore),
-  async handler(args, ctx) {
+  async run(args, ctx) {
     const parsedActions = parseAssignments(args);
-    if (typeof parsedActions === 'string') return toolError(ctx, 'VALIDATION', parsedActions);
+    if (typeof parsedActions === 'string') return commandError(ctx, 'VALIDATION', parsedActions);
     const actions = parsedActions;
 
     {
       const state = ctx.app.store.getState();
       const pre = classifyAssignments(state, actions);
       if (pre.plans.length === 0) {
-        return okDirectGuarded(
+        return okDirect(
           ctx,
           { added: [], updated: [], moved: [], removed: [], projectEnd: projectEndInfo(state).projectEnd },
           pre.rejections,
@@ -1311,10 +1298,10 @@ const manageAssignments: BatchStepTool = {
       }
     }
 
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => manageAssignmentsCore(ctx, actions));
+    const res = await runEdit(ctx, (): MutationOutcome => manageAssignmentsCore(ctx, actions));
 
     return enrichOk(res, () => ({
-      ...((res as McpToolOk).data as object),
+      ...((res as CommandOk).data as object),
       projectEnd: projectEndInfo(ctx.app.store.getState()).projectEnd,
     }));
   },
@@ -1376,26 +1363,16 @@ function parseLeveling(
   args: unknown,
   state: AppState,
 ): { options: LevelingOptions; constrainToFloat: boolean; dryRun: boolean } | string {
-  const a = (args ?? {}) as { constrainToFloat?: unknown; resourceIds?: unknown; dryRun?: unknown };
-  if (a.constrainToFloat !== undefined && typeof a.constrainToFloat !== 'boolean') {
-    return '`constrainToFloat` must be a boolean';
-  }
-  if (a.dryRun !== undefined && typeof a.dryRun !== 'boolean') {
-    return `${booleanArgReason(a.dryRun, 'dryRun')} — a non-boolean would silently count as \`false\` and so ` +
-      'run a REAL leveling';
-  }
+  const a = args as { constrainToFloat?: boolean; resourceIds?: string[]; dryRun?: boolean };
   if (a.resourceIds !== undefined) {
-    if (!Array.isArray(a.resourceIds)) return '`resourceIds` must be an array of resource ids';
     if (a.resourceIds.length === 0) {
       return '`resourceIds` is empty; leave the parameter out to level ALL renewable resources';
     }
-    const bad = a.resourceIds.filter((x) => typeof x !== 'string' || x === '');
-    if (bad.length > 0) return '`resourceIds` may only contain non-empty resource id strings';
     const known = new Set(state.resources.map((r) => r.id));
     const unknown = (a.resourceIds as string[]).filter((id) => !known.has(id));
     if (unknown.length > 0) {
       return `unknown resource id(s): ${unknown.join(', ')} — leveling would then silently do nothing; get ` +
-        'valid ids with planner_list_resources';
+        'valid ids with resource.list';
     }
     const costIds = new Set(state.resources.filter((r) => r.type === 'COST').map((r) => r.id));
     const cost = (a.resourceIds as string[]).filter((id) => costIds.has(id));
@@ -1415,45 +1392,40 @@ function parseLeveling(
   };
 }
 
-function levelResourcesCore(ctx: McpContext, p: { options: LevelingOptions; dryRun: boolean }): MutationOutcome {
+function levelResourcesCore(ctx: CommandContext, p: { options: LevelingOptions; dryRun: boolean }): MutationOutcome {
   const fresh = ensureFreshSchedule(ctx.app);
   if (fresh.error) {
-    throw new McpStepError('VALIDATION', `the schedule could not be recalculated before leveling: ${fresh.error}`);
+    throw new CommandError('VALIDATION', `the schedule could not be recalculated before leveling: ${fresh.error}`);
   }
   const preview = ctx.app.store.getState().levelResources(p.options);
   if (!p.dryRun) ctx.transactions.draft.applyLeveling(preview);
   return { data: preview };
 }
 
-const levelResources: BatchStepTool = {
-  name: 'planner_level_resources',
+const levelResources: Command = {
+  id: 'resource.level',
   description:
     'Level resource overloads by delaying tasks. Default `constrainToFloat: true` stays within total float ' +
     '(end fixed; remaining peaks in `unresolved`); `false` may move the end (`projectEndDelta`). Material is ' +
     'never leveled. Preview with `dryRun: true` first. Resets earlier leveling itself, so reruns do not stack.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
       constrainToFloat: { type: 'boolean' },
-      resourceIds: { type: 'array', items: { type: 'string' }, description: 'Omitted = all renewable resources; a COST id is refused.' },
+      resourceIds: { type: 'array', items: { type: 'string', minLength: 1 }, description: 'Omitted = all renewable resources; a COST id is refused.' },
       dryRun: { type: 'boolean' },
     },
+    additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseLeveling, levelResourcesCore),
-  async handler(args, ctx) {
+  async run(args, ctx) {
     const parsed = parseLeveling(args, ctx.app.store.getState());
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const { options, constrainToFloat, dryRun } = parsed;
-
-    const g = guardNonTransactional(ctx);
-    if (g) return g;
 
     const fresh = ensureFreshSchedule(ctx.app);
     if (fresh.error) {
-      return toolError(ctx, 'VALIDATION', `the schedule could not be recalculated before leveling: ${fresh.error}`);
+      return commandError(ctx, 'VALIDATION', `the schedule could not be recalculated before leveling: ${fresh.error}`);
     }
 
     if (dryRun) {
@@ -1461,12 +1433,12 @@ const levelResources: BatchStepTool = {
       return okDirect(ctx, levelingData(ctx.app.store.getState(), preview, true, fresh.recomputed, constrainToFloat), []);
     }
 
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome =>
+    const res = await runEdit(ctx, (): MutationOutcome =>
       levelResourcesCore(ctx, { options, dryRun: false }));
     return enrichOk(res, () =>
       levelingData(
         ctx.app.store.getState(),
-        (res as McpToolOk).data as LevelingResult,
+        (res as CommandOk).data as LevelingResult,
         false,
         fresh.recomputed,
         constrainToFloat,
@@ -1479,31 +1451,26 @@ function levelingOutputCount(state: Pick<AppState, 'tasks'>): number {
   return state.tasks.filter(hasLevelingOutput).length;
 }
 
-function clearLevelingCore(ctx: McpContext): MutationOutcome {
+function clearLevelingCore(ctx: CommandContext): MutationOutcome {
   const count = levelingOutputCount(ctx.app.store.getState());
   if (count === 0) return { data: { cleared: 0 } };
   ctx.transactions.draft.clearLeveling();
   return { data: { cleared: count } };
 }
 
-const clearLeveling: BatchStepTool = {
-  name: 'planner_clear_leveling',
+const clearLeveling: Command = {
+  id: 'resource.clearLeveling',
   description:
     'Remove all leveling delays.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS, idempotentHint: true },
-  inputSchema: { type: 'object', properties: {} },
-  batchStep(_args, ctx) {
-    return clearLevelingCore(ctx);
-  },
-  async handler(_args, ctx) {
+  policy: 'edit',
+  params: { type: 'object', properties: {}, additionalProperties: false },
+  async run(_args, ctx) {
     const state = ctx.app.store.getState();
     const count = levelingOutputCount(state);
     if (count === 0) {
-      return okDirectGuarded(ctx, { cleared: 0, projectEnd: projectEndInfo(state).projectEnd }, []);
+      return okDirect(ctx, { cleared: 0, projectEnd: projectEndInfo(state).projectEnd }, []);
     }
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => clearLevelingCore(ctx));
+    const res = await runEdit(ctx, (): MutationOutcome => clearLevelingCore(ctx));
     return enrichOk(res, () => ({ cleared: count, projectEnd: projectEndInfo(ctx.app.store.getState()).projectEnd }));
   },
 };
@@ -1526,25 +1493,25 @@ const PROJECT_REFUSED: Record<string, string> = {
     'the calculation options (`schedulingOptions`, including `floatPaths`, `criticalDefinition`, ' +
     '`lagCalendar`, `startToStartLagFrom`) are NOT settable via the bridge: together with the calculation ' +
     'profile they determine the solver semantics of the whole document. Set them in the app under File → ' +
-    'Project settings → Calculation profile and options; `planner_get_project_info` shows the active profile and ' +
-    'the project options, `planner_get_critical_path` reports with `pathsMode` which setting applies.',
+    'Project settings → Calculation profile and options; `project.get` shows the active profile and ' +
+    'the project options, `schedule.criticalPath` reports with `pathsMode` which setting applies.',
   schedulingProfile:
     'the calculation profile (P6 / MS Project / OPS / custom) is NOT settable via the bridge: a switch ' +
     'shifts dates of the whole document. Choose it in the app under File → Project settings → Calculation ' +
-    'profile; `planner_get_project_info` shows the active profile with its twenty-nine resolved conventions.',
+    'profile; `project.get` shows the active profile with its twenty-nine resolved conventions.',
   leveling:
     '`leveling` belongs in `project.schedulingOptions`: the leveling settings from the source file (P6 ' +
     'SCHEDOPTIONS/RSRCLEVELLIST) are read and kept, but NOT applied yet and not settable via the bridge. ' +
-    '`planner_get_project_info` shows them read-only; manual leveling is done with `planner_level_resources`.',
+    '`project.get` shows them read-only; manual leveling is done with `resource.level`.',
   floatPaths:
     '`floatPaths` belongs in `project.schedulingOptions` and is NOT settable via the bridge (see the app ' +
-    'under File → Project settings → Calculation profile and options). `planner_get_critical_path` reports with ' +
+    'under File → Project settings → Calculation profile and options). `schedule.criticalPath` reports with ' +
     '`pathsMode` which setting applies.',
   calendarId:
     'WHICH calendar is the project default cannot be switched via the bridge — you do that in the app ' +
     '(calendar library → Set as project default). If you want to change the CONTENT of the project calendar ' +
-    '(or align it with that of another document), write with `planner_update_calendar` to the id from ' +
-    '`planner_get_calendars.projectDefaultId`; attaching a task to another calendar is done with ' +
+    '(or align it with that of another document), write with `calendar.update` to the id from ' +
+    '`calendar.list.projectDefaultId`; attaching a task to another calendar is done with ' +
     '`update_tasks.calendarId`. Calendar ids are per document.',
   wbsAutoNumber: 'automatic WBS numbering is a document setting in the app, not via the bridge.',
   id: '`id` is the stable project identity and is never overwritten.',
@@ -1631,7 +1598,7 @@ const STATUS_DATE_NOTE =
   '`startDate` stays unchanged; clear the status date (null) to remove that lower limit.';
 
 function updateProjectCore(
-  ctx: McpContext,
+  ctx: CommandContext,
   p: { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] },
 ): MutationOutcome {
   const clear: ClearableProjectKey[] = [
@@ -1650,19 +1617,17 @@ function updateProjectCore(
   };
 }
 
-const updateProject: BatchStepTool = {
-  name: 'planner_update_project',
+const updateProject: Command = {
+  id: 'project.update',
   description:
-    'Change project details. Set `startDate` before planner_add_tasks: it anchors new tasks; a later start ' +
+    'Change project details. Set `startDate` before task.add: it anchors new tasks; a later start ' +
     'clamps roots without predecessor/constraint forward (`anchorsClamped`), leaving the rest. Shift all ' +
-    'with planner_move_project. `statusDate` (DATA DATE) can push unstarted work (completion 0) forward, ' +
+    'with project.move. `statusDate` (DATA DATE) can push unstarted work (completion 0) forward, ' +
     'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
     'without progress; set it only for progress (`statusDateEffect`). Clearing it ' +
     'makes actuals inert. `endDate` enforces nothing; it can extend generated-holiday coverage.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
       name: { type: 'string' },
@@ -1690,10 +1655,9 @@ const updateProject: BatchStepTool = {
     },
     additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseUpdateProject, updateProjectCore),
-  async handler(args, ctx) {
+  async run(args, ctx) {
     const parsed = parseUpdateProject(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const touched = parsed.touched;
 
     const statusDateTouched = touched.includes('statusDate');
@@ -1701,7 +1665,7 @@ const updateProject: BatchStepTool = {
     const projectEndBefore = statusDateTouched ? (before.cpmResult?.projectEnd ?? null) : null;
     const staleBefore = before.scheduleStale;
 
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => updateProjectCore(ctx, parsed));
+    const res = await runEdit(ctx, (): MutationOutcome => updateProjectCore(ctx, parsed));
     const anchorsClamped =
       res.ok && res.data && typeof res.data === 'object' && 'anchorsClamped' in res.data
         ? (res.data as { anchorsClamped: number }).anchorsClamped
@@ -1724,7 +1688,7 @@ const updateProject: BatchStepTool = {
         note: '`startDate` is the anchor for NEW tasks and does not shift the REST of the existing schedule. ' +
           'Exception (edit protection, not a Δ shift): with a LATER startDate, root tasks without ' +
           'predecessor/constraint that lie before the new date move along TO that date — see ' +
-          '`anchorsClamped`. Use planner_move_project to shift the WHOLE existing schedule (every anchor).',
+          '`anchorsClamped`. Use project.move to shift the WHOLE existing schedule (every anchor).',
         ...(anchorsClamped > 0 ? { anchorsClamped } : {}),
         ...(hourMeasureTaskIds.length > 0 ? { hourMeasureTaskIds } : {}),
         ...(statusDateTouched
@@ -1746,60 +1710,55 @@ const updateProject: BatchStepTool = {
 };
 
 function parseMoveProject(args: unknown): { newStartDate: string; shiftBaselines: boolean } | string {
-  const a = (args ?? {}) as { newStartDate?: unknown; shiftBaselines?: unknown };
+  const a = args as { newStartDate: string; shiftBaselines?: boolean };
   if (!isProjectDateValue(a.newStartDate, false)) {
     return '`newStartDate` must be an existing ISO date (YYYY-MM-DD)';
-  }
-  if (a.shiftBaselines !== undefined && typeof a.shiftBaselines !== 'boolean') {
-    return booleanArgReason(a.shiftBaselines, 'shiftBaselines');
   }
   return { newStartDate: a.newStartDate, shiftBaselines: a.shiftBaselines === true };
 }
 
-function moveProjectCore(ctx: McpContext, p: { newStartDate: string; shiftBaselines: boolean }): MutationOutcome {
+function moveProjectCore(ctx: CommandContext, p: { newStartDate: string; shiftBaselines: boolean }): MutationOutcome {
   const s0 = ctx.app.store.getState();
   const delta = computeMoveDelta(s0.project.startDate, p.newStartDate);
   if (!Number.isFinite(delta)) {
-    throw new McpStepError('VALIDATION', `cannot determine the shift from project start '${s0.project.startDate}'`);
+    throw new CommandError('VALIDATION', `cannot determine the shift from project start '${s0.project.startDate}'`);
   }
   if (delta === 0) {
     return { data: { moved: false, deltaDays: 0, taskCount: s0.tasks.length, reason: 'the project start is already this date' } };
   }
   const out = ctx.app.store.getState().moveProject(p.newStartDate, { shiftBaselines: p.shiftBaselines });
-  if (!out.moved) throw new McpStepError('VALIDATION', `shifting to '${p.newStartDate}' produced no change`);
+  if (!out.moved) throw new CommandError('VALIDATION', `shifting to '${p.newStartDate}' produced no change`);
   return { data: out };
 }
 
-const moveProject: BatchStepTool = {
-  name: 'planner_move_project',
+const moveProject: Command = {
+  id: 'project.move',
   description:
     'Shift every date to start on `newStartDate`: tasks (incl. actuals, constraints, deadlines), `statusDate`, ' +
     '`endDate`, resource `availabilitySteps[].from`. Calendars and external link anchors stay, so the end can ' +
     'move by a different number of days. Baselines only with `shiftBaselines: true`.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
       newStartDate: { type: 'string', description: 'YYYY-MM-DD.' },
       shiftBaselines: { type: 'boolean' },
     },
     required: ['newStartDate'],
+    additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseMoveProject, moveProjectCore),
-  async handler(args, ctx) {
+  async run(args, ctx) {
     const parsed = parseMoveProject(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const { newStartDate, shiftBaselines } = parsed;
 
     const s0 = ctx.app.store.getState();
     const delta = computeMoveDelta(s0.project.startDate, newStartDate);
     if (!Number.isFinite(delta)) {
-      return toolError(ctx, 'VALIDATION', `cannot determine the shift from project start '${s0.project.startDate}'`);
+      return commandError(ctx, 'VALIDATION', `cannot determine the shift from project start '${s0.project.startDate}'`);
     }
     if (delta === 0) {
-      return okDirectGuarded(
+      return okDirect(
         ctx,
         { moved: false, deltaDays: 0, taskCount: s0.tasks.length, reason: 'the project start is already this date', projectEnd: projectEndInfo(s0).projectEnd },
         [],
@@ -1807,10 +1766,10 @@ const moveProject: BatchStepTool = {
     }
     const projectEndBefore = s0.cpmResult?.projectEnd ?? '';
 
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => moveProjectCore(ctx, parsed));
+    const res = await runEdit(ctx, (): MutationOutcome => moveProjectCore(ctx, parsed));
 
     return enrichOk(res, () => {
-      const out = (res as McpToolOk).data as { moved: boolean; deltaDays: number; taskCount: number };
+      const out = (res as CommandOk).data as { moved: boolean; deltaDays: number; taskCount: number };
       const { projectEnd, cappedTaskIds } = projectEndInfo(ctx.app.store.getState());
       const endDeltaDays = safeDiffDays(projectEndBefore, projectEnd);
       return {
@@ -1829,39 +1788,32 @@ const moveProject: BatchStepTool = {
   },
 };
 
-const saveBaseline: McpToolDef = {
-  name: 'planner_save_baseline',
+const saveBaseline: Command = {
+  id: 'baseline.save',
   description:
-    'Save the current schedule as the new active baseline. Not allowed in planner_batch.',
-  kind: 'mutate',
-  batchable: false,
-  annotations: { ...WRITE_ANNOTATIONS },
-  inputSchema: {
+    'Save the current schedule as the new active baseline.',
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: { name: { type: 'string' } },
+    additionalProperties: false,
   },
-  async handler(args, ctx) {
-    const a = (args ?? {}) as { name?: unknown };
-    if (a.name !== undefined && typeof a.name !== 'string') {
-      return toolError(ctx, 'VALIDATION', '`name` must be a string');
-    }
-
-    const g = guardNonTransactional(ctx);
-    if (g) return g;
+  async run(args, ctx) {
+    const a = args as { name?: string };
 
     const fresh = ensureFreshSchedule(ctx.app);
     if (fresh.error) {
-      return toolError(ctx, 'VALIDATION', `the schedule could not be recalculated before the baseline: ${fresh.error}`);
+      return commandError(ctx, 'VALIDATION', `the schedule could not be recalculated before the baseline: ${fresh.error}`);
     }
 
-    const name = (a.name as string | undefined) || `Baseline ${ctx.app.store.getState().baselines.length + 1}`;
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => {
+    const name = a.name || `Baseline ${ctx.app.store.getState().baselines.length + 1}`;
+    const res = await runEdit(ctx, (): MutationOutcome => {
       const id = ctx.app.store.getState().saveBaseline(name);
       return { data: { baselineId: id } };
     });
 
     return enrichOk(res, () => {
-      const id = ((res as McpToolOk).data as { baselineId: string }).baselineId;
+      const id = ((res as CommandOk).data as { baselineId: string }).baselineId;
       const state = ctx.app.store.getState();
       const bl = state.baselines.find((b) => b.id === id);
       return {
@@ -1875,7 +1827,7 @@ const saveBaseline: McpToolDef = {
   },
 };
 
-export const calendarResourceTools: McpToolDef[] = [
+export const calendarAndProjectCommands: Command[] = [
   updateCalendar,
   manageAssignments,
   levelResources,

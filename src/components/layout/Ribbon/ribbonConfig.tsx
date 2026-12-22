@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore, type AppState } from '@/state/appStore';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { COMMANDS } from '@/state/commands';
-import { hasEditableSelection } from '@/state/relationActions';
+import { hasEditableSelection } from '@/state/editableSelection';
 import { useCommandBinding } from './useCommandBinding';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
 import { isTreeMode } from '@/engine/view/visibleRows';
@@ -180,11 +179,11 @@ const fileGroup: RibbonGroupSpec = {
         },
         {
           kind: 'small', id: 'save', icon: <Icon id="file.save" size={16} />, labelKey: 'menu:ribbon.save',
-          use: () => useCommandBinding(COMMANDS.save),
+          use: () => useCommandBinding('file.save'),
         },
         {
           kind: 'small', id: 'open', icon: <Icon id="file.open" size={16} />, labelKey: 'menu:ribbon.open',
-          use: () => useCommandBinding(COMMANDS.open),
+          use: () => useCommandBinding('file.open'),
         },
       ],
     },
@@ -192,7 +191,7 @@ const fileGroup: RibbonGroupSpec = {
       kind: 'stack', id: 'fileStack2', items: [
         {
           kind: 'small', id: 'saveAs', icon: <Icon id="file.save-as" size={16} />, labelKey: 'menu:backstage.saveAs',
-          use: () => useCommandBinding(COMMANDS.saveAs),
+          use: () => useCommandBinding('file.saveAs'),
         },
         { kind: 'component', id: 'recentFiles', Component: RecentFilesDropdown },
         { kind: 'component', id: 'export', Component: ExportDropdown },
@@ -208,15 +207,15 @@ const editGroup: RibbonGroupSpec = {
       kind: 'stack', id: 'editStack', items: [
         {
           kind: 'small', id: 'undo', icon: <Icon id="edit.undo" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.undo',
-          use: () => useCommandBinding(COMMANDS.undo),
+          use: () => useCommandBinding('edit.undo'),
         },
         {
           kind: 'small', id: 'redo', icon: <Icon id="edit.redo" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.redo',
-          use: () => useCommandBinding(COMMANDS.redo),
+          use: () => useCommandBinding('edit.redo'),
         },
         {
           kind: 'small', id: 'delete', icon: <Icon id="edit.delete" size={16} />, labelKey: 'menu:ribbon.delete', danger: true,
-          use: () => useCommandBinding(COMMANDS.delete),
+          use: () => useCommandBinding('edit.delete'),
         },
       ],
     },
@@ -266,11 +265,11 @@ const startTab: RibbonTabConfig = [
         kind: 'stack', id: 'zoomStack', items: [
           {
             kind: 'small', id: 'zoomIn', icon: <Icon id="view.zoom-in" size={16} />, labelKey: 'menu:ribbon.zoomIn',
-            use: () => useCommandBinding(COMMANDS.zoomIn),
+            use: () => useCommandBinding('view.zoomIn'),
           },
           {
             kind: 'small', id: 'zoomOut', icon: <Icon id="view.zoom-out" size={16} />, labelKey: 'menu:ribbon.zoomOut',
-            use: () => useCommandBinding(COMMANDS.zoomOut),
+            use: () => useCommandBinding('view.zoomOut'),
           },
         ],
       },
@@ -313,7 +312,7 @@ const progressGroup: RibbonGroupSpec = {
 const warningsPanelButton: RibbonButtonSpec = {
   kind: 'button', id: 'warningsPanel', icon: <Icon id="panel.warnings" size={24} />, labelKey: 'menu:ribbon.warningsPanel',
   use: () => {
-    const binding = useCommandBinding(COMMANDS.toggleWarningsPanel);
+    const binding = useCommandBinding('view.warnings');
     const rightPanelCollapsed = useAppStore(s => s.ui.rightPanelCollapsed);
     const showWarningsPanel = useAppStore(s => s.ui.showWarningsPanel);
     const showResourcePanel = useAppStore(s => s.ui.showResourcePanel);
@@ -425,7 +424,7 @@ const planningTab: RibbonTabConfig = [
           {
             kind: 'small', id: 'indent', icon: <Icon id="task.indent" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.indent',
             use: () => {
-              const binding = useCommandBinding(COMMANDS.indent);
+              const binding = useCommandBinding('task.indent');
               const treeMode = useAppStore(s => isTreeMode(s.view));
               const { t: tCommon } = useTranslation('common');
               return { ...binding, title: !treeMode ? tCommon('view.structureLockedHint') : undefined };
@@ -434,7 +433,7 @@ const planningTab: RibbonTabConfig = [
           {
             kind: 'small', id: 'outdent', icon: <Icon id="task.outdent" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.outdent',
             use: () => {
-              const binding = useCommandBinding(COMMANDS.outdent);
+              const binding = useCommandBinding('task.outdent');
               const treeMode = useAppStore(s => isTreeMode(s.view));
               const { t: tCommon } = useTranslation('common');
               return { ...binding, title: !treeMode ? tCommon('view.structureLockedHint') : undefined };
@@ -507,7 +506,7 @@ function histogramResourceStep(step: -1 | 1): () => RibbonButtonBinding {
 const toggleHistogramButton: RibbonButtonSpec = {
   kind: 'button', id: 'toggleHistogram', icon: <Icon id="data.chart" size={24} />, labelKey: 'menu:ribbon.toggleHistogram',
   use: () => {
-    const binding = useCommandBinding(COMMANDS.toggleHistogram);
+    const binding = useCommandBinding('view.histogram');
     const active = useAppStore(s => s.ui.showHistogram);
     return { ...binding, active };
   },

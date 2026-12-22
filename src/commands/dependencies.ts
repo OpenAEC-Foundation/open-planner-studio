@@ -1,7 +1,7 @@
-import type { McpContext, McpToolOk } from '../contracts';
-import type { BatchStepTool } from './batchTool';
-import { McpStepError, runMutateTool, toolError, type MutationOutcome } from './runtime';
-import { enrichOk, freshDates, okDirectGuarded, parsedBatchStep, projectEndInfo, WRITE_ANNOTATIONS } from './helpers';
+import type { Command, CommandContext, CommandOk } from './command';
+import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { enrichOk, freshDates, okDirect, projectEndInfo } from './helpers';
+import { parseIdList } from './tasks';
 import type { AppState } from '@/state/appStore';
 import { validate } from '@/state/mcpValidation';
 import { isAncestorRelation, relationKey } from '@/state/relationRules';
@@ -16,6 +16,7 @@ import {
   seqAbbrev,
   SEQ_TYPE_SCHEMA,
   unknownTypeReason,
+  type ParsedLag,
 } from './sequenceFields';
 import type { Sequence, SequenceType } from '@/types/sequence';
 import { markDocumentEdited } from '@/state/documentEdited';
@@ -239,7 +240,7 @@ function parseUpdateDeps(args: unknown): unknown[] | string {
   return a.updates;
 }
 
-function updateDependenciesCore(ctx: McpContext, updates: unknown[]): MutationOutcome {
+function updateDependenciesCore(ctx: CommandContext, updates: unknown[]): MutationOutcome {
   const st = ctx.app.store.getState();
   const { candidates, rejections, projected } = classifyDepUpdates(st, updates);
 
@@ -247,7 +248,7 @@ function updateDependenciesCore(ctx: McpContext, updates: unknown[]): MutationOu
     { tasks: st.tasks, assignments: st.assignments, sequences: [] },
     [...projected.values()].map((f) => ({ predecessorId: f.predecessorId, successorId: f.successorId })),
   );
-  if (cyc) throw new McpStepError('CYCLE', `circular dependency detected: ${cyc.join(' → ')}`);
+  if (cyc) throw new CommandError('CYCLE', `circular dependency detected: ${cyc.join(' → ')}`);
 
   if (candidates.length > 0) {
     ctx.app.store.setState((s) => {
@@ -285,16 +286,14 @@ function affectedTaskIds(state: AppState, seqIds: string[], before: Map<string, 
   return [...ids];
 }
 
-const updateDependencies: BatchStepTool = {
-  name: 'planner_update_dependencies',
+const updateDependencies: Command = {
+  id: 'dependency.update',
   description:
     'Change relationships by `seqId` (after `#` in the read tools); keeps the id, so use it instead of remove ' +
     '+ add. Only given fields change. A summary task as new endpoint is ALLOWED. A link to an own ancestor ' +
     'is refused; a cycle fails the whole call.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
       updates: {
@@ -317,21 +316,20 @@ const updateDependencies: BatchStepTool = {
     required: ['updates'],
     additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseUpdateDeps, updateDependenciesCore),
-  async handler(args, ctx) {
+  async run(args, ctx) {
     const parsed = parseUpdateDeps(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const before = new Map(ctx.app.store.getState().sequences.map((s) => [s.id, fieldsOf(s)]));
     {
       const state = ctx.app.store.getState();
       const pre = classifyDepUpdates(state, parsed);
       if (pre.candidates.length === 0) {
-        return okDirectGuarded(ctx, { updated: [], tasks: [], projectEnd: projectEndInfo(state).projectEnd }, pre.rejections);
+        return okDirect(ctx, { updated: [], tasks: [], projectEnd: projectEndInfo(state).projectEnd }, pre.rejections);
       }
     }
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => updateDependenciesCore(ctx, parsed));
+    const res = await runEdit(ctx, (): MutationOutcome => updateDependenciesCore(ctx, parsed));
     return enrichOk(res, () => {
-      const data = (res as McpToolOk).data as { updated: { id: string; changes: Record<string, unknown> }[] };
+      const data = (res as CommandOk).data as { updated: { id: string; changes: Record<string, unknown> }[] };
       const state = ctx.app.store.getState();
       return {
         updated: data.updated,
@@ -342,4 +340,176 @@ const updateDependencies: BatchStepTool = {
   },
 };
 
-export const dependencyTools: BatchStepTool[] = [updateDependencies];
+function classifyDeps(
+  st: AppState,
+  deps: { predecessorId: string; successorId: string; type: string; lag?: unknown }[],
+): {
+  candidates: { predecessorId: string; successorId: string; type: SequenceType; lag: ParsedLag }[];
+  rejections: { id: string; reason: string }[];
+} {
+  const rejections: { id: string; reason: string }[] = [];
+  const candidates: { predecessorId: string; successorId: string; type: SequenceType; lag: ParsedLag }[] = [];
+  const seen = new Set(st.sequences.map(relationKey));
+  const byId = new Map(st.tasks.map((t) => [t.id, t]));
+  const lookup = (id: string) => byId.get(id);
+  for (const d of deps) {
+    const label = `${d.predecessorId}->${d.successorId}`;
+    const type = normalizeSeqType(d.type);
+    if (!type) {
+      rejections.push({ id: label, reason: unknownTypeReason(d.type) });
+      continue;
+    }
+    const lag = parseLag(d.lag);
+    if (!lag.ok) { rejections.push({ id: label, reason: lag.reason }); continue; }
+    if (!byId.has(d.predecessorId)) { rejections.push({ id: label, reason: `predecessor '${d.predecessorId}' does not exist` }); continue; }
+    if (!byId.has(d.successorId)) { rejections.push({ id: label, reason: `successor '${d.successorId}' does not exist` }); continue; }
+    if (d.predecessorId === d.successorId) {
+      rejections.push({ id: label, reason: selfRelationReason(d.predecessorId) });
+      continue;
+    }
+    if (isAncestorRelation(lookup, d)) {
+      rejections.push({ id: label, reason: ANCESTOR_RELATION_REJECTION });
+      continue;
+    }
+    const key = relationKey({ predecessorId: d.predecessorId, successorId: d.successorId, type });
+    if (seen.has(key)) { rejections.push({ id: label, reason: 'relationship already existed' }); continue; }
+    seen.add(key);
+    candidates.push({ predecessorId: d.predecessorId, successorId: d.successorId, type, lag: lag.value });
+  }
+  return { candidates, rejections };
+}
+
+function parseAddDeps(args: unknown): { predecessorId: string; successorId: string; type: string; lag?: unknown }[] | string {
+  const a = (args ?? {}) as { dependencies?: unknown };
+  if (!Array.isArray(a.dependencies) || a.dependencies.length === 0) {
+    return 'add_dependencies requires a non-empty `dependencies` array';
+  }
+  return a.dependencies as { predecessorId: string; successorId: string; type: string; lag?: unknown }[];
+}
+
+function addDependenciesCore(
+  ctx: CommandContext,
+  deps: { predecessorId: string; successorId: string; type: string; lag?: unknown }[],
+): MutationOutcome {
+  const st = ctx.app.store.getState();
+  const { candidates, rejections } = classifyDeps(st, deps);
+  const cyc = validate.noCycle(st, candidates.map((c) => ({ predecessorId: c.predecessorId, successorId: c.successorId })));
+  if (cyc) throw new CommandError('CYCLE', `circular dependency detected: ${cyc.join(' → ')}`);
+  const added: string[] = [];
+  for (const c of candidates) {
+    const lp = lagPatchOf(c.lag);
+    const newId = ctx.transactions.draft.addSequence({
+      predecessorId: c.predecessorId,
+      successorId: c.successorId,
+      type: c.type,
+      lagDays: lp.lagDays,
+      ...(lp.lagPercent !== undefined ? { lagPercent: lp.lagPercent } : {}),
+    });
+    if (newId) added.push(newId);
+    else {
+      rejections.push({
+        id: `${c.predecessorId}->${c.successorId}`,
+        reason: 'relationship refused by the relationship rules (duplicate, or an end point that has no effect)',
+      });
+    }
+  }
+  return { data: { added }, itemRejections: rejections };
+}
+
+const addDependencies: Command = {
+  id: 'dependency.add',
+  description:
+    'Add relationships. A summary task as endpoint is ALLOWED (it applies to its leaf tasks). A link to an ' +
+    'own ancestor is refused; a cycle fails the whole call.',
+  policy: 'edit',
+  params: {
+    type: 'object',
+    properties: {
+      dependencies: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          required: ['predecessorId', 'successorId', 'type'],
+          properties: {
+            predecessorId: { type: 'string' },
+            successorId: { type: 'string' },
+            type: SEQ_TYPE_SCHEMA,
+            lag: LAG_SCHEMA,
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['dependencies'],
+    additionalProperties: false,
+  },
+  async run(args, ctx) {
+    const parsed = parseAddDeps(args);
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    const deps = parsed;
+    {
+      const state = ctx.app.store.getState();
+      const pre = classifyDeps(state, deps);
+      if (pre.candidates.length === 0) {
+        return okDirect(ctx, { added: [], projectEnd: projectEndInfo(state).projectEnd }, pre.rejections);
+      }
+    }
+    const res = await runEdit(ctx, (): MutationOutcome => addDependenciesCore(ctx, deps));
+    return enrichOk(res, () => ({
+      added: ((res as CommandOk).data as { added: string[] }).added,
+      projectEnd: projectEndInfo(ctx.app.store.getState()).projectEnd,
+    }));
+  },
+};
+
+function removeDependenciesCore(ctx: CommandContext, ids: string[]): MutationOutcome {
+  const st = ctx.app.store.getState();
+  const rejections: { id: string; reason: string }[] = [];
+  const toRemove = new Set<string>();
+  const removed: string[] = [];
+  for (const id of ids) {
+    if (st.sequences.some((s) => s.id === id)) { toRemove.add(id); removed.push(id); }
+    else rejections.push({ id, reason: `relationship '${id}' does not exist` });
+  }
+  if (toRemove.size > 0) {
+    ctx.app.store.setState((s) => {
+      s.sequences = s.sequences.filter((x) => !toRemove.has(x.id));
+      markDocumentEdited(s);
+    });
+  }
+  return { data: { removed }, itemRejections: rejections };
+}
+
+const removeDependencies: Command = {
+  id: 'dependency.delete',
+  description:
+    'Delete relationships by seqId. To change one, use dependency.update instead.',
+  policy: 'edit',
+  params: {
+    type: 'object',
+    properties: { ids: { type: 'array', minItems: 1, items: { type: 'string' } } },
+    required: ['ids'],
+    additionalProperties: false,
+  },
+  async run(args, ctx) {
+    const parsed = parseIdList(args, 'remove_dependencies');
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    const ids = parsed;
+    {
+      const st = ctx.app.store.getState();
+      const existing = new Set(st.sequences.map((s) => s.id));
+      if (!ids.some((id) => existing.has(id))) {
+        const rej = ids.map((id) => ({ id, reason: `relationship '${id}' does not exist` }));
+        return okDirect(ctx, { removed: [], projectEnd: projectEndInfo(st).projectEnd }, rej);
+      }
+    }
+    const res = await runEdit(ctx, (): MutationOutcome => removeDependenciesCore(ctx, ids));
+    return enrichOk(res, () => ({
+      removed: ((res as CommandOk).data as { removed: string[] }).removed,
+      projectEnd: projectEndInfo(ctx.app.store.getState()).projectEnd,
+    }));
+  },
+};
+
+export const dependencyCommands: Command[] = [addDependencies, updateDependencies, removeDependencies];

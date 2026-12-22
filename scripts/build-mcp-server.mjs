@@ -74,10 +74,10 @@ if (leaks.length > 0) {
   process.exit(1);
 }
 assertNoIfcComparison(readFileSync(join(outDir, 'server.mjs'), 'utf8'), 'de MCP-serverbundel');
-const toolModules = readdirSync(join(root, 'src/services/mcp/tools')).filter((f) => f.endsWith('.ts'));
-const missingTools = toolModules.filter((f) => !inputs.some((p) => p.endsWith(`src/services/mcp/tools/${f}`)));
-if (missingTools.length > 0) {
-  console.error(`XX toolmodules ontbreken in de bundel: ${missingTools.join(', ')}`);
+const commandModules = readdirSync(join(root, 'src/commands')).filter((f) => f.endsWith('.ts'));
+const missingCommands = commandModules.filter((f) => !inputs.some((p) => p.endsWith(`src/commands/${f}`)));
+if (missingCommands.length > 0) {
+  console.error(`XX opdrachtmodules ontbreken in de bundel: ${missingCommands.join(', ')}`);
   process.exit(1);
 }
 chmodSync(join(outDir, 'server.mjs'), 0o755);

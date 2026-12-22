@@ -4,15 +4,14 @@ import { isBlockingDialogOpen } from '@/state/blockingDialogs';
 import type { DocumentInfo } from '@/state/slices/documentSlice';
 import type { UIState } from '@/state/slices/types';
 import { displayDocumentTitle } from '@/utils/documents';
-import { ensureFreshScheduleForRead, type ReadFreshResult } from '../freshness';
+import { ensureFreshScheduleForRead, type ReadFreshResult } from './freshness';
 import type {
-  McpContext,
-  McpEnvelope,
-  McpErrorCode,
-  McpToolResult,
-  McpToolErr,
-  McpToolDef,
-} from '../contracts';
+  CommandContext,
+  CommandEnvelope,
+  CommandErrorCode,
+  CommandResult,
+  CommandErr,
+} from './command';
 
 export interface MutationOutcome {
   data: unknown;
@@ -28,19 +27,19 @@ export function mcpDocumentTitle(info: DocumentInfo | undefined): string {
 
 export const DATES_AS_RECORDED_NOTE =
   'Dates as recorded: the dates are the ones recorded in the imported file, not recalculated by Open Planner ' +
-  'Studio. Read tools do not recalculate in this mode, because recalculating would replace the recorded dates. ' +
-  'The user can recalculate in the app (Recalculate, F5), and any change you make with a mutating tool ' +
-  'recalculates the schedule and leaves this mode.';
+  'Studio. Reading commands do not recalculate in this mode, because recalculating would replace the recorded dates. ' +
+  'The user can recalculate in the app (Recalculate, F5), and any change you make with a command that changes ' +
+  'the schedule recalculates it and leaves this mode.';
 
 export const EDIT_IN_PROGRESS_NOTE =
   'Not recalculated: the user is in the middle of an edit in the app (dragging or typing), and ' +
   'recalculating now would move bars under their hands. The dates may be out of date (`scheduleStale`); ' +
   'read again in a moment.';
 
-export function buildEnvelope(ctx: McpContext): McpEnvelope {
+export function buildEnvelope(ctx: CommandContext): CommandEnvelope {
   const s = ctx.app.store.getState();
   const active = s.getOpenDocuments().find((d) => d.isActive);
-  const envelope: McpEnvelope = {
+  const envelope: CommandEnvelope = {
     activeDocumentId: s.activeDocumentId,
     documentTitle: mcpDocumentTitle(active),
     scheduleStale: s.scheduleStale,
@@ -74,61 +73,64 @@ function blockingDialogName(ui: UIState): string | null {
   return null;
 }
 
-function dialogGuard(ctx: McpContext, action: string): McpToolErr | null {
+export function dialogGuard(ctx: CommandContext, action: string): CommandErr | null {
+  if (ctx.by === 'person') return null;
   const ui = ctx.app.store.getState().ui;
   if (!isBlockingDialogOpen(ui)) return null;
   const name = blockingDialogName(ui) ?? 'a dialog';
-  return toolError(ctx, 'DIALOG_OPEN', `A dialog is open (${name}); close it first before the AI ${action}.`);
+  return commandError(ctx, 'DIALOG_OPEN', `A dialog is open (${name}); close it first before the AI ${action}.`);
 }
 
-export class McpStepError extends Error {
-  readonly code: McpErrorCode;
-  constructor(code: McpErrorCode, message: string) {
+export class CommandError extends Error {
+  readonly code: CommandErrorCode;
+  constructor(code: CommandErrorCode, message: string) {
     super(message);
-    this.name = 'McpStepError';
+    this.name = 'CommandError';
     this.code = code;
   }
 }
 
-export function contextEnvelope(ctx: McpContext): McpEnvelope {
+export function contextEnvelope(ctx: CommandContext): CommandEnvelope {
   const envelope = buildEnvelope(ctx);
   envelope.paused = ctx.paused;
   envelope.readOnly = ctx.readOnly;
   return envelope;
 }
 
-export function toolError(ctx: McpContext, code: McpErrorCode, message: string): McpToolErr {
+export function commandError(ctx: CommandContext, code: CommandErrorCode, message: string): CommandErr {
   return { ok: false, code, error: message, envelope: contextEnvelope(ctx) };
 }
 
-export function mapTransactionError(message: string): McpErrorCode {
+export function mapTransactionError(message: string): CommandErrorCode {
   return /circular dependency|kringverwijzing|\bkring\b|cyclus|\bcycle\b/i.test(message) ? 'CYCLE' : 'VALIDATION';
 }
 
-export function preBackupGuards(ctx: McpContext): McpToolErr | null {
+export function changeGuards(ctx: CommandContext): CommandErr | null {
+  if (ctx.by === 'person') return null;
   if (ctx.paused) {
-    return toolError(ctx, 'PAUSED', 'The AI bridge has been paused by the user; mutating tools are refused for now.');
+    return commandError(ctx, 'PAUSED', 'The AI bridge has been paused by the user; commands that change something are refused for now.');
   }
   if (ctx.readOnly) {
-    return toolError(ctx, 'READ_ONLY', 'The AI bridge is in read-only mode; mutating tools are refused while it is active.');
+    return commandError(ctx, 'READ_ONLY', 'The AI bridge is in read-only mode; commands that change something are refused while it is active.');
   }
   return dialogGuard(ctx, 'makes changes');
 }
 
-export function postAwaitGuards(ctx: McpContext): McpToolErr | null {
+export function postAwaitGuards(ctx: CommandContext): CommandErr | null {
   const ui = ctx.app.store.getState().ui;
   ctx.paused = ui.aiPaused;
   ctx.readOnly = ui.aiReadOnly;
-  return preBackupGuards(ctx);
+  return changeGuards(ctx);
 }
 
-function driftGuard(ctx: McpContext): McpToolErr | null {
+export function driftGuard(ctx: CommandContext): CommandErr | null {
+  if (ctx.by === 'person') return null;
   const activeId = ctx.app.store.getState().activeDocumentId;
   if (ctx.expectedDocId !== null && ctx.expectedDocId !== activeId) {
-    return toolError(
+    return commandError(
       ctx,
       'DOC_DRIFT',
-      `The active document has changed: was ${ctx.expectedDocId}, now ${activeId} — confirm with switch_document`,
+      `The active document has changed: was ${ctx.expectedDocId}, now ${activeId} — confirm with document.switch`,
     );
   }
   if (ctx.expectedDocId === null) {
@@ -137,13 +139,11 @@ function driftGuard(ctx: McpContext): McpToolErr | null {
   return null;
 }
 
-export function runReadTool(
-  ctx: McpContext,
+export function runRead(
+  ctx: CommandContext,
   fn: (s: AppState, freshen: () => ReadFreshResult) => unknown,
   opts?: { freshSchedule?: boolean },
-): McpToolResult {
-  const blocked = dialogGuard(ctx, 'reads the schedule');
-  if (blocked) return blocked;
+): CommandResult {
   const freshness: { result?: ReadFreshResult } = {};
   const freshen = (): ReadFreshResult => (freshness.result ??= freshenScheduleForRead(ctx));
   try {
@@ -154,61 +154,44 @@ export function runReadTool(
     if (freshness.result?.heldByEdit) envelope.scheduleNote = EDIT_IN_PROGRESS_NOTE;
     return { ok: true, envelope, data };
   } catch (e) {
-    if (e instanceof McpStepError) return toolError(ctx, e.code, e.message);
-    return toolError(ctx, 'INTERNAL', errorText(e));
+    if (e instanceof CommandError) return commandError(ctx, e.code, e.message);
+    return commandError(ctx, 'INTERNAL', errorText(e));
   }
 }
 
-export function freshenScheduleForRead(ctx: McpContext): ReadFreshResult {
+export function freshenScheduleForRead(ctx: CommandContext): ReadFreshResult {
   if (ctx.transactions.isActive()) return { recomputed: false };
   return ensureFreshScheduleForRead(ctx.app);
 }
 
-export async function runMutateTool(
-  ctx: McpContext,
-  kind: McpToolDef['kind'],
+export function runEdit(
+  ctx: CommandContext,
   fn: () => MutationOutcome,
   opts?: {
     beforeTransaction?: () => void;
     afterTransaction?: () => void;
   },
-): Promise<McpToolResult> {
-  const preErr = preBackupGuards(ctx);
-  if (preErr) return preErr;
-
-  const backupDocId = ctx.app.store.getState().activeDocumentId;
-  const backupWithheld = ctx.backupWithheld?.() ?? null;
-  let backupPath: string | null = null;
-  try {
-    backupPath = backupWithheld ? null : await ctx.ensureBackup(backupDocId, kind);
-  } catch (e) {
-    return toolError(ctx, 'BACKUP_FAILED', `AI backup before the change failed: ${errorText(e)}`);
-  }
-
-  const postErr = postAwaitGuards(ctx);
-  if (postErr) return postErr;
-  const driftErr = driftGuard(ctx);
-  if (driftErr) return driftErr;
+): CommandResult {
+  const late = postAwaitGuards(ctx) ?? driftGuard(ctx);
+  if (late) return late;
   opts?.beforeTransaction?.();
 
-  let stepError: McpStepError | undefined;
+  let stepError: CommandError | undefined;
   const res = ctx.transactions.run(() => {
     try {
       return fn();
     } catch (e) {
-      if (e instanceof McpStepError) stepError = e;
+      if (e instanceof CommandError) stepError = e;
       throw e;
     }
   });
   if (!res.ok) {
-    if (stepError) return toolError(ctx, stepError.code, stepError.message);
-    return toolError(ctx, mapTransactionError(res.error), res.error);
+    if (stepError) return commandError(ctx, stepError.code, stepError.message);
+    return commandError(ctx, mapTransactionError(res.error), res.error);
   }
 
   opts?.afterTransaction?.();
   const envelope = buildEnvelope(ctx);
-  if (backupPath) envelope.backupCreated = backupPath;
-  if (backupWithheld) envelope.backupWithheld = backupWithheld;
   if (res.timephasedGuidanceLost > 0) envelope.timephasedGuidanceLost = res.timephasedGuidanceLost;
   if (res.remainingWorkRecomputed.length > 0) {
     const hours = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
@@ -218,19 +201,13 @@ export async function runMutateTool(
     }));
   }
   const outcome = res.value;
-  const ok: McpToolResult = { ok: true, envelope, data: outcome.data };
+  const ok: CommandResult = { ok: true, envelope, data: outcome.data };
   if (outcome.itemRejections && outcome.itemRejections.length > 0) {
     ok.itemRejections = outcome.itemRejections;
   }
   return ok;
 }
 
-export function bindExpectedDoc(ctx: McpContext): void {
+export function bindExpectedDoc(ctx: CommandContext): void {
   ctx.expectedDocId = ctx.app.store.getState().activeDocumentId;
-}
-
-export function guardNonTransactional(ctx: McpContext): McpToolErr | null {
-  const preErr = preBackupGuards(ctx);
-  if (preErr) return preErr;
-  return driftGuard(ctx);
 }

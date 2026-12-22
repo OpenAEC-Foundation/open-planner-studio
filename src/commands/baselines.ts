@@ -1,21 +1,13 @@
 import type { AppState } from '@/state/appStore';
 import type { Baseline } from '@/types/baseline';
-import type { McpContext, McpToolDef } from '../contracts';
-import type { BatchStepTool } from './batchTool';
-import { okDirect, parsedBatchStep, READ_ANNOTATIONS, unknownArgsReason, WRITE_ANNOTATIONS } from './helpers';
-import {
-  guardNonTransactional,
-  McpStepError,
-  runMutateTool,
-  runReadTool,
-  toolError,
-  type MutationOutcome,
-} from './runtime';
+import type { Command, CommandContext } from './command';
+import { okDirect } from './helpers';
+import { CommandError, commandError, runEdit, runRead, type MutationOutcome } from './runtime';
 
-const LIST_HINT = 'get valid ids with planner_list_baselines';
+const LIST_HINT = 'get valid ids with baseline.list';
 
 function knownBaselinesHint(s: AppState): string {
-  if (s.baselines.length === 0) return 'there are no baselines yet — create one with planner_save_baseline';
+  if (s.baselines.length === 0) return 'there are no baselines yet — create one with baseline.save';
   const shown = s.baselines.slice(0, 5).map((b) => `${b.id} ('${b.name}')`);
   const rest = s.baselines.length - shown.length;
   return `known baselines: ${shown.join(', ')}${rest > 0 ? ` (+${rest} more)` : ''}`;
@@ -25,9 +17,6 @@ function unknownBaselineReason(s: AppState, baselineId: string): string {
   return `unknown baseline id '${baselineId}' — ${LIST_HINT} (${knownBaselinesHint(s)})`;
 }
 
-function baselineIdShapeReason(value: unknown): string {
-  return `\`baselineId\` must be a non-empty string (${LIST_HINT}), got ${value === undefined ? 'nothing' : `${typeof value} '${String(value)}'`}`;
-}
 
 function findBaseline(s: AppState, id: string): Baseline | null {
   return s.baselines.find((b) => b.id === id) ?? null;
@@ -51,9 +40,9 @@ function listBaselinesCore(s: AppState) {
   }));
   let hint: string | undefined;
   if (baselines.length === 0) {
-    hint = 'There are no baselines yet. Record one with planner_save_baseline; only then can planner_compare_baseline and planner_analyze_delay measure.';
+    hint = 'There are no baselines yet. Record one with baseline.save; only then can baseline.compare and schedule.analyzeDelay measure.';
   } else if (!active) {
-    hint = 'There is no ACTIVE baseline; planner_compare_baseline and planner_analyze_delay refuse until you activate one with planner_activate_baseline.';
+    hint = 'There is no ACTIVE baseline; baseline.compare and schedule.analyzeDelay refuse until you activate one with baseline.activate.';
   }
   return {
     count: baselines.length,
@@ -64,36 +53,16 @@ function listBaselinesCore(s: AppState) {
   };
 }
 
-const listBaselines: McpToolDef = {
-  name: 'planner_list_baselines',
+const listBaselines: Command = {
+  id: 'baseline.list',
   description:
     'List baselines with their ids and which one is active.',
-  kind: 'read',
-  batchable: true,
-  annotations: READ_ANNOTATIONS,
-  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  handler(args, ctx) {
-    const bad = unknownArgsReason(args, [], 'planner_list_baselines');
-    if (bad) return toolError(ctx, 'VALIDATION', bad);
-    return runReadTool(ctx, (s) => listBaselinesCore(s));
-  },
+  policy: 'read',
+  params: { type: 'object', properties: {}, additionalProperties: false },
+  run: (_args, ctx) => runRead(ctx, (s) => listBaselinesCore(s)),
 };
 
 interface ActivateArgs { baselineId: string | null }
-
-function parseActivate(args: unknown): ActivateArgs | string {
-  const bad = unknownArgsReason(args, ['baselineId'], 'planner_activate_baseline');
-  if (bad) return bad;
-  const a = (args ?? {}) as { baselineId?: unknown };
-  if (!('baselineId' in a) || a.baselineId === undefined) {
-    return '`baselineId` is required (the id of the baseline that should become active, or null to have no active baseline)';
-  }
-  if (a.baselineId === null) return { baselineId: null };
-  if (typeof a.baselineId !== 'string' || a.baselineId === '') {
-    return `\`baselineId\` must be a non-empty string (or null), got ${typeof a.baselineId} '${String(a.baselineId)}'`;
-  }
-  return { baselineId: a.baselineId };
-}
 
 function activatePlan(s: AppState, p: ActivateArgs): { error: string } | { changed: boolean; data: unknown } {
   if (p.baselineId !== null && !findBaseline(s, p.baselineId)) {
@@ -117,66 +86,44 @@ function activatePlan(s: AppState, p: ActivateArgs): { error: string } | { chang
               : 'this baseline was already active — nothing was changed',
           }),
       ...(p.baselineId === null && changed
-        ? { note: 'There is now NO active baseline; planner_compare_baseline and planner_analyze_delay refuse until you activate one again.' }
+        ? { note: 'There is now NO active baseline; baseline.compare and schedule.analyzeDelay refuse until you activate one again.' }
         : {}),
     },
   };
 }
 
-function activateCore(ctx: McpContext, p: ActivateArgs): MutationOutcome {
+function activateCore(ctx: CommandContext, p: ActivateArgs): MutationOutcome {
   const s = ctx.app.store.getState();
   const plan = activatePlan(s, p);
-  if ('error' in plan) throw new McpStepError('VALIDATION', plan.error);
+  if ('error' in plan) throw new CommandError('VALIDATION', plan.error);
   if (plan.changed) ctx.app.store.getState().setActiveBaseline(p.baselineId);
   return { data: plan.data };
 }
 
-const activateBaseline: BatchStepTool = {
-  name: 'planner_activate_baseline',
+const activateBaseline: Command = {
+  id: 'baseline.activate',
   description:
-    'Make a baseline the active yardstick of planner_compare_baseline and planner_analyze_delay; `null` = none.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS, idempotentHint: true },
-  inputSchema: {
+    'Make a baseline the active yardstick of baseline.compare and schedule.analyzeDelay; `null` = none.',
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
-      baselineId: { type: ['string', 'null'] },
+      baselineId: { type: ['string', 'null'], minLength: 1 },
     },
     required: ['baselineId'],
     additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseActivate, activateCore),
-  async handler(args, ctx) {
-    const parsed = parseActivate(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
-
-    const g = guardNonTransactional(ctx);
-    if (g) return g;
-
+  run(args, ctx) {
+    const parsed = args as ActivateArgs;
     const plan = activatePlan(ctx.app.store.getState(), parsed);
-    if ('error' in plan) return toolError(ctx, 'VALIDATION', plan.error);
+    if ('error' in plan) return commandError(ctx, 'VALIDATION', plan.error);
     if (!plan.changed) return okDirect(ctx, plan.data, []);
 
-    return await runMutateTool(ctx, 'mutate', (): MutationOutcome => activateCore(ctx, parsed));
+    return runEdit(ctx, (): MutationOutcome => activateCore(ctx, parsed));
   },
 };
 
 interface RenameArgs { baselineId: string; name: string }
-
-function parseRename(args: unknown): RenameArgs | string {
-  const bad = unknownArgsReason(args, ['baselineId', 'name'], 'planner_rename_baseline');
-  if (bad) return bad;
-  const a = (args ?? {}) as { baselineId?: unknown; name?: unknown };
-  if (typeof a.baselineId !== 'string' || a.baselineId === '') {
-    return baselineIdShapeReason(a.baselineId);
-  }
-  if (typeof a.name !== 'string') {
-    return `\`name\` must be a string, got ${a.name === undefined ? 'nothing' : `${typeof a.name} '${String(a.name)}'`}`;
-  }
-  if (a.name.trim() === '') return '`name` must not be empty — give a recognizable name';
-  return { baselineId: a.baselineId, name: a.name };
-}
 
 function renamePlan(s: AppState, p: RenameArgs): { error: string } | { changed: boolean; data: unknown } {
   const b = findBaseline(s, p.baselineId);
@@ -198,62 +145,44 @@ function renamePlan(s: AppState, p: RenameArgs): { error: string } | { changed: 
   };
 }
 
-function renameCore(ctx: McpContext, p: RenameArgs): MutationOutcome {
+function renameCore(ctx: CommandContext, p: RenameArgs): MutationOutcome {
   const plan = renamePlan(ctx.app.store.getState(), p);
-  if ('error' in plan) throw new McpStepError('VALIDATION', plan.error);
+  if ('error' in plan) throw new CommandError('VALIDATION', plan.error);
   if (plan.changed) ctx.app.store.getState().renameBaseline(p.baselineId, p.name);
   return { data: plan.data };
 }
 
-const renameBaseline: BatchStepTool = {
-  name: 'planner_rename_baseline',
+const renameBaseline: Command = {
+  id: 'baseline.rename',
   description:
     'Rename a baseline; the new name must not be empty.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS, idempotentHint: true },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
-      baselineId: { type: 'string' },
-      name: { type: 'string' },
+      baselineId: { type: 'string', minLength: 1 },
+      name: { type: 'string', pattern: '\\S' },
     },
     required: ['baselineId', 'name'],
     additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseRename, renameCore),
-  async handler(args, ctx) {
-    const parsed = parseRename(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
-
-    const g = guardNonTransactional(ctx);
-    if (g) return g;
-
+  run(args, ctx) {
+    const parsed = args as RenameArgs;
     const plan = renamePlan(ctx.app.store.getState(), parsed);
-    if ('error' in plan) return toolError(ctx, 'VALIDATION', plan.error);
+    if ('error' in plan) return commandError(ctx, 'VALIDATION', plan.error);
     if (!plan.changed) return okDirect(ctx, plan.data, []);
 
-    return await runMutateTool(ctx, 'mutate', (): MutationOutcome => renameCore(ctx, parsed));
+    return runEdit(ctx, (): MutationOutcome => renameCore(ctx, parsed));
   },
 };
 
 interface DeleteArgs { baselineId: string }
 
-function parseDelete(args: unknown): DeleteArgs | string {
-  const bad = unknownArgsReason(args, ['baselineId'], 'planner_delete_baseline');
-  if (bad) return bad;
-  const a = (args ?? {}) as { baselineId?: unknown };
-  if (typeof a.baselineId !== 'string' || a.baselineId === '') {
-    return baselineIdShapeReason(a.baselineId);
-  }
-  return { baselineId: a.baselineId };
-}
-
-function deleteCore(ctx: McpContext, p: DeleteArgs): MutationOutcome {
+function deleteCore(ctx: CommandContext, p: DeleteArgs): MutationOutcome {
   const before = ctx.app.store.getState();
   const target = findBaseline(before, p.baselineId);
   if (!target) {
-    throw new McpStepError('VALIDATION', unknownBaselineReason(before, p.baselineId));
+    throw new CommandError('VALIDATION', unknownBaselineReason(before, p.baselineId));
   }
   const wasActive = before.activeBaselineId === p.baselineId;
   const previousActiveBaselineId = before.activeBaselineId;
@@ -262,7 +191,7 @@ function deleteCore(ctx: McpContext, p: DeleteArgs): MutationOutcome {
 
   const after = ctx.app.store.getState();
   if (findBaseline(after, p.baselineId)) {
-    throw new McpStepError('INTERNAL', `baseline '${p.baselineId}' is still there after deleting it`);
+    throw new CommandError('INTERNAL', `baseline '${p.baselineId}' is still there after deleting it`);
   }
   const activeBaselineId = after.activeBaselineId;
   const activeBaselineName = nameOf(after, activeBaselineId);
@@ -271,12 +200,12 @@ function deleteCore(ctx: McpContext, p: DeleteArgs): MutationOutcome {
   if (wasActive && activeBaselineId) {
     note =
       `The deleted baseline was the ACTIVE one; '${activeBaselineName}' (${activeBaselineId}) is now active. ` +
-      'planner_compare_baseline and planner_analyze_delay now measure against THAT yardstick — choose ' +
-      'another one with planner_activate_baseline if needed.';
+      'baseline.compare and schedule.analyzeDelay now measure against THAT yardstick — choose ' +
+      'another one with baseline.activate if needed.';
   } else if (wasActive) {
     note =
-      'The deleted baseline was the ACTIVE one and none is left: planner_compare_baseline and ' +
-      'planner_analyze_delay now refuse until you record a new one with planner_save_baseline.';
+      'The deleted baseline was the ACTIVE one and none is left: baseline.compare and ' +
+      'schedule.analyzeDelay now refuse until you record a new one with baseline.save.';
   }
 
   return {
@@ -295,34 +224,26 @@ function deleteCore(ctx: McpContext, p: DeleteArgs): MutationOutcome {
   };
 }
 
-const deleteBaseline: BatchStepTool = {
-  name: 'planner_delete_baseline',
+const deleteBaseline: Command = {
+  id: 'baseline.delete',
   description:
     'Delete a baseline; it cannot be rebuilt. Deleting the ACTIVE one activates the last remaining one.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
-      baselineId: { type: 'string' },
+      baselineId: { type: 'string', minLength: 1 },
     },
     required: ['baselineId'],
     additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseDelete, deleteCore),
-  async handler(args, ctx) {
-    const parsed = parseDelete(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
-    return await runMutateTool(ctx, 'mutate', (): MutationOutcome => deleteCore(ctx, parsed));
-  },
+  run: (args, ctx) => runEdit(ctx, (): MutationOutcome => deleteCore(ctx, args as DeleteArgs)),
 };
 
-export const baselineTools: McpToolDef[] = [
+export const baselineCommands: Command[] = [
   listBaselines,
   activateBaseline,
   renameBaseline,
   deleteBaseline,
 ];
 
-export { listBaselines, activateBaseline, renameBaseline, deleteBaseline };

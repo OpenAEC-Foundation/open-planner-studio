@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { COMMANDS } from '@/state/commands';
+import { runner } from '@/state/runCommand';
 import { isGanttShown } from '@/state/ganttVisibility';
 import { Icon, type IconId } from '@/components/icons';
 
@@ -12,11 +12,11 @@ export function StatusZoomButton({ control }: { control: ZoomControl }) {
   const spec: Record<ZoomControl, { icon: IconId; label: string; title: string; run: () => void }> = {
     out: {
       icon: 'view.zoom-out', label: t('commands.zoomOut'), title: t('ribbon.zoomOutTitle'),
-      run: () => COMMANDS.zoomOut.run(useAppStore.getState()),
+      run: runner('view.zoomOut'),
     },
     in: {
       icon: 'view.zoom-in', label: t('commands.zoomIn'), title: t('ribbon.zoomInTitle'),
-      run: () => COMMANDS.zoomIn.run(useAppStore.getState()),
+      run: runner('view.zoomIn'),
     },
     fit: {
       icon: 'view.fit', label: t('ribbon.zoomFit'), title: t('ribbon.zoomFitTitle'),

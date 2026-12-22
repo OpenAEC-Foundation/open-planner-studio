@@ -1,33 +1,28 @@
 import { errorText } from '@/utils/errors';
-import type { McpToolDef, McpToolResult } from '../contracts';
-import { ScopeEscapeError } from '../fileScopeError';
+import type { Command, CommandResult } from './command';
+import { ScopeEscapeError } from './fileScopeError';
 import type { ExternalSourceDoc } from '@/engine/externalLinks';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import { readExternalSource } from '@/state/externalSource';
-import { appForeignContentRoute, checkScope, fileToolDeps, type McpFileFs } from './fileTools';
-import { guardNonTransactional, runMutateTool, toolError } from './runtime';
-import { WRITE_ANNOTATIONS } from './helpers';
+import { appForeignContentRoute, checkScope, fileToolDeps, type McpFileFs } from './files';
+import { commandError, runEdit } from './runtime';
 
 type SourceReport =
   | { path: string; status: 'read'; projectName: string }
   | { path: string; status: 'outOfScope' | 'unreadable'; reason: string };
 
-export const externalLinkTools: McpToolDef[] = [
+export const externalLinkCommands: Command[] = [
   {
-    name: 'planner_refresh_external_links',
+    id: 'externalLink.refresh',
     description:
       'Re-read external relationship anchors (links to a task in another project file) from their source ' +
       'files: read-only, not opened. Updates anchors and `sourceMissing` in one undo step, then recalculates. ' +
       'Reads only files inside the home folder; links to an unread file and site links (`siteLinks`) keep ' +
       'their anchor. A link without a file path refreshes only via another link to the same source project ' +
       '(`manualLinks`). Report `sources` (read per file) and `changes` (`anchorBefore` → `anchorAfter`).',
-    kind: 'mutate',
-    batchable: false,
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: { ...WRITE_ANNOTATIONS, idempotentHint: true, openWorldHint: true },
-    handler: async (_args, ctx): Promise<McpToolResult> => {
-      const blocked = guardNonTransactional(ctx);
-      if (blocked) return blocked;
+    policy: 'edit',
+    params: { type: 'object', properties: {}, additionalProperties: false },
+    run: async (_args, ctx): Promise<CommandResult> => {
       const start = ctx.app.store.getState();
       const refresh = start.beginExternalSourceRefresh();
 
@@ -50,7 +45,7 @@ export const externalLinkTools: McpToolDef[] = [
       try {
         fs = await fileToolDeps.getFs();
       } catch (e) {
-        return toolError(ctx, 'INTERNAL', errorText(e));
+        return commandError(ctx, 'INTERNAL', errorText(e));
       }
       const home = await fs.homeDir();
       const sources: ExternalSourceDoc[] = [];
@@ -92,7 +87,7 @@ export const externalLinkTools: McpToolDef[] = [
       }
 
       let publication: ReturnType<typeof refresh.prepareBatch> | undefined;
-      return runMutateTool(ctx, 'mutate', () => {
+      return runEdit(ctx, () => {
         const s = ctx.app.store.getState();
         publication = refresh.prepareBatch(s.tasks, sources);
         const { result } = publication;

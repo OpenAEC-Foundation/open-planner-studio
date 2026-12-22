@@ -6,8 +6,8 @@ import { dirname, resolve } from 'node:path';
   documentElement: { dir: 'ltr', lang: 'en', setAttribute() {}, style: {} },
 };
 
-const { getTools } = await import('@/services/mcp/toolRegistry');
-const { siteAppToolsJson, siteAppToolDefinitions } = await import('@/services/mcp/siteAppTools');
+const { siteAppToolsJson } = await import('@/services/mcp/siteAppTools');
+const { COMMAND_TOOLS } = await import('@/services/mcp/commandTools');
 
 const target = process.argv[2];
 if (!target) {
@@ -15,5 +15,5 @@ if (!target) {
   process.exit(2);
 }
 mkdirSync(dirname(resolve(target)), { recursive: true });
-writeFileSync(target, siteAppToolsJson(getTools()));
-console.log(`${siteAppToolDefinitions(getTools()).length} tools naar ${target}`);
+writeFileSync(target, siteAppToolsJson());
+console.log(`${COMMAND_TOOLS.length} tools naar ${target}`);

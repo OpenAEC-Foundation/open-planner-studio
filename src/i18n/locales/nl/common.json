@@ -798,7 +798,7 @@
     "tokenWarning": "Dit token geeft toegang tot het geopende plan. Deel het niet met anderen.",
     "connectPrompt": "Koppelprompt",
     "connectPromptHint": "Deze prompt bevat je token. Gebruik hem alleen in een vertrouwde lokale client.",
-    "connectPromptText": "Verbind met een MCP-server die op mijn computer draait: naam {{name}}, transport streamable HTTP, URL {{url}}, met de header Authorization: Bearer {{token}}. Voeg hem toe aan je MCP-configuratie (bijvoorbeeld als mcpServers-blok) en maak verbinding. Vraag daarna de toollijst op ter controle: je zou ongeveer {{count}} tools moeten zien met het voorvoegsel {{prefix}}. Vat kort samen wat je met deze server kunt doen. Lees vóór je iets wijzigt eerst de planningsgids via de tool planner_get_planning_guide.",
+    "connectPromptText": "Verbind met een MCP-server die op mijn computer draait: naam {{name}}, transport streamable HTTP, URL {{url}}, met de header Authorization: Bearer {{token}}. Voeg hem toe aan je MCP-configuratie (bijvoorbeeld als mcpServers-blok) en maak verbinding. Vraag daarna de toollijst op ter controle: je zou {{count}} tools moeten zien met het voorvoegsel {{prefix}}: de ene geeft de opdrachten, de andere voert ze uit. Vat kort samen wat je met deze server kunt doen. Lees vóór je iets wijzigt eerst de planningsgids met de opdracht guide.get.",
     "statusDot": "MCP-bridge: {{status}}"
   },
   "aiSafety": {

@@ -78,32 +78,32 @@ const REJECT_HINTS: Record<string, string> = {
   completion: 'use `progress.completion` (0–100)',
   actualStart: 'use `progress.actualStart`',
   actualFinish: 'use `progress.actualFinish`',
-  parentId: 'use planner_move_task to re-parent a task',
-  childIds: 'the WBS tree changes via planner_move_task / planner_add_tasks',
-  resourceIds: 'use planner_manage_assignments',
+  parentId: 'use task.move to re-parent a task',
+  childIds: 'the WBS tree changes via task.move / task.add',
+  resourceIds: 'use assignment.edit',
   wbsCode: 'the WBS code is derived',
   id: 'the task id is fixed',
   constraint2: 'a secondary constraint is not settable via the bridge (P6 combination rules are not validated here)',
   isHammock: 'hammock/LOE is not settable via the bridge (the duration is then derived and ignores `duration`)',
   notes: 'task notes are not settable via the bridge',
-  splitGaps: 'work interruptions (splits) are set with planner_set_task_splits (`interruptions` on the work axis: afterWorkDays/pauseDays or afterWorkHours/pauseHours), not via `fields`',
+  splitGaps: 'work interruptions (splits) are set with task.setInterruptions (`interruptions` on the work axis: afterWorkDays/pauseDays or afterWorkHours/pauseHours), not via `fields`',
   manuallyScheduled: 'manual scheduling is not settable via the bridge (the dates then stay RAW, regardless of calendar/relationships/`duration`)',
   levelingDelayMinutes: 'sub-day leveling delay is not settable via the bridge (no read-tool counterpart, see `levelingDelay`)',
   levelingDelayElapsed: 'sub-day leveling delay is not settable via the bridge (no read-tool counterpart, see `levelingDelay`)',
-  mspTaskType: 'MSP\'s own Task Type is not settable via the bridge (pure .mpp import data, no calculation behaviour — see planner_get_task)',
-  effortDriven: 'MSP\'s "Effort Driven" flag is not settable via the bridge (pure .mpp import data, no calculation behaviour — see planner_get_task)',
-  timephasedContours: 'the raw contour periods are not settable via the bridge (derived from an .mpp import, no agent input form — see planner_get_task)',
-  remainingWorkMinutes: 'remaining work belongs to an ASSIGNMENT: planner_manage_assignments `update` with `remainingWorkMinutes`',
-  plannedWorkMinutes: 'budgeted work is not settable via the bridge (reference value from an import — see planner_get_task)',
+  mspTaskType: 'MSP\'s own Task Type is not settable via the bridge (pure .mpp import data, no calculation behaviour — see task.get)',
+  effortDriven: 'MSP\'s "Effort Driven" flag is not settable via the bridge (pure .mpp import data, no calculation behaviour — see task.get)',
+  timephasedContours: 'the raw contour periods are not settable via the bridge (derived from an .mpp import, no agent input form — see task.get)',
+  remainingWorkMinutes: 'remaining work belongs to an ASSIGNMENT: assignment.edit `update` with `remainingWorkMinutes`',
+  plannedWorkMinutes: 'budgeted work is not settable via the bridge (reference value from an import — see task.get)',
   actualWorkMinutes: 'actual work is not settable via the bridge (a fact from an import; progress goes through `progress`)',
-  p6DurationType: 'P6\'s own Duration Type is not settable via the bridge (pure .xer import data, no calculation behaviour — see planner_get_task)',
-  p6ActivityType: 'P6\'s own Activity Type is not settable via the bridge (pure .xer import data, no calculation behaviour — see planner_get_task)',
-  p6ExplicitTargetWindow: 'the P6 XER provenance for an explicit target window is not settable via the bridge (pure .xer import data, no agent input form — see planner_get_task)',
-  p6SuspendResume: 'the P6 suspend/resume provenance flag is not settable via the bridge (pure .xer import data, no agent input form — see planner_get_task)',
-  p6ProjectId: 'P6\'s source project id is not settable via the bridge (pure .xer import data, no agent input form — see planner_get_task)',
-  p6TaskId: 'P6\'s source activity id is not settable via the bridge (pure .xer import data, no agent input form — see planner_get_task)',
-  p6CompletePctType: 'P6\'s Completion Percent Type is not settable via the bridge (pure .xer import data, no agent input form — see planner_get_task)',
-  p6ExpectedFinish: 'P6\'s Expected Finish is not settable via the bridge (pure .xer import data, no agent input form — see planner_get_task)',
+  p6DurationType: 'P6\'s own Duration Type is not settable via the bridge (pure .xer import data, no calculation behaviour — see task.get)',
+  p6ActivityType: 'P6\'s own Activity Type is not settable via the bridge (pure .xer import data, no calculation behaviour — see task.get)',
+  p6ExplicitTargetWindow: 'the P6 XER provenance for an explicit target window is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
+  p6SuspendResume: 'the P6 suspend/resume provenance flag is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
+  p6ProjectId: 'P6\'s source project id is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
+  p6TaskId: 'P6\'s source activity id is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
+  p6CompletePctType: 'P6\'s Completion Percent Type is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
+  p6ExpectedFinish: 'P6\'s Expected Finish is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
 };
 
 type TaskFieldResult =
@@ -326,7 +326,7 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
     if (raw.calendarId === null) top.calendarId = undefined;
     else if (typeof raw.calendarId !== 'string') return { ok: false, reason: '`calendarId` must be a string (or null for the project calendar)' };
     else if (!ctx.calendarExists(raw.calendarId)) {
-      return { ok: false, reason: `unknown calendarId '${raw.calendarId}' (see planner_get_calendars)` };
+      return { ok: false, reason: `unknown calendarId '${raw.calendarId}' (see calendar.list)` };
     } else top.calendarId = raw.calendarId;
   }
 
@@ -462,7 +462,7 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
     additionalProperties: false,
   },
   deadline: { type: ['string', 'null'], description: 'Soft (ISO date); only bounds the late finish. null clears.' },
-  calendarId: { type: ['string', 'null'], description: 'Library calendar (planner_get_calendars); null = project calendar.' },
+  calendarId: { type: ['string', 'null'], description: 'Library calendar (calendar.list); null = project calendar.' },
   workRule: {
     type: ['string', 'null'],
     enum: [...WORK_RULES, null],
@@ -491,4 +491,4 @@ function withoutDescriptions(value: unknown): Record<string, unknown> {
 }
 
 export const TASK_FIELDS_DOC =
-  '`status`/`parentId`/`resourceIds`: use `progress`/planner_move_task/planner_manage_assignments.';
+  '`status`/`parentId`/`resourceIds`: use `progress`/task.move/assignment.edit.';

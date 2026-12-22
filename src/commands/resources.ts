@@ -1,14 +1,6 @@
-import type { McpContext, McpToolOk } from '../contracts';
-import {
-  runMutateTool,
-  toolError,
-  McpStepError,
-  type MutationOutcome,
-} from './runtime';
-import type { BatchStepTool } from './batchTool';
-import {
-  booleanArgReason, enrichOk, okDirectGuarded, parsedBatchStep, projectEndInfo, TEMP_ID_PATTERN, WRITE_ANNOTATIONS,
-} from './helpers';
+import type { Command, CommandContext, CommandOk } from './command';
+import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { enrichOk, okDirect, projectEndInfo, TEMP_ID_PATTERN } from './helpers';
 import type { AppState } from '@/state/appStore';
 import { RESOURCE_TYPES as ALL_RESOURCE_TYPES, type AvailabilityStep, type Resource, type ResourceType } from '@/types/resource';
 import { RESOURCE_DIFF_FIELDS, isResourceFieldLocked } from '@/services/library/libraryOps';
@@ -187,7 +179,7 @@ function classifyResources(
       && (currentType === 'COST' || patch.type === 'COST') && assignmentsOf(selfId).length > 0) {
       return `resource '${selfId}' still has ${assignmentsOf(selfId).length} assignment(s); a type change to or from ` +
         'COST is refused while it has assignments (units and work cannot be turned into an amount and back). ' +
-        'Remove the assignments first with planner_manage_assignments (`remove`).';
+        'Remove the assignments first with assignment.edit (`remove`).';
     }
     if (effectiveType === 'COST') {
       const bad = (['costPerHour', 'unitOfMeasure', 'calendarId', 'availabilitySteps', 'parentId'] as const)
@@ -195,7 +187,7 @@ function classifyResources(
       if (patch.maxUnits !== undefined && patch.maxUnits !== 1) bad.push('maxUnits' as never);
       if (bad.length > 0) {
         return `a COST resource has no ${bad.join(', ')}: it carries a fixed amount per assignment ` +
-          '(planner_manage_assignments `costAmount`), no rate, capacity, calendar, unit or crew';
+          '(assignment.edit `costAmount`), no rate, capacity, calendar, unit or crew';
       }
     }
     if (patch.calendarId !== undefined) {
@@ -203,8 +195,8 @@ function classifyResources(
       if (!calendarIds.has(calId)) {
         const hint = calId === s.calendar.id
           ? ' — this IS the PROJECT calendar, but it is not yet in the library of this document; use `null` ' +
-            '(that already means "the project calendar") or promote it first with planner_update_calendar'
-          : '; get valid ids with planner_get_calendars, or create one with planner_update_calendar (`create: true`)';
+            '(that already means "the project calendar") or promote it first with calendar.update'
+          : '; get valid ids with calendar.list, or create one with calendar.update (`create: true`)';
         return `calendar '${calId}' does not exist in this document${hint}`;
       }
     }
@@ -277,12 +269,12 @@ function classifyResources(
 
     if (action === 'update') {
       if (typeof item.id !== 'string' || item.id === '') {
-        rejections.push({ id: at, reason: '`update` requires a non-empty string `id` (exactly the id from planner_list_resources)' });
+        rejections.push({ id: at, reason: '`update` requires a non-empty string `id` (exactly the id from resource.list)' });
         return;
       }
       const cur = sim.find((r) => r.id === item.id);
       if (!cur) {
-        rejections.push({ id: item.id, reason: `resource '${item.id}' does not exist; get valid ids with planner_list_resources, or create it with \`action: "create"\`` });
+        rejections.push({ id: item.id, reason: `resource '${item.id}' does not exist; get valid ids with resource.list, or create it with \`action: "create"\`` });
         return;
       }
       const fields = parseFields(item);
@@ -309,10 +301,6 @@ function classifyResources(
       rejections.push({ id: at, reason: '`delete` requires a non-empty string `id`' });
       return;
     }
-    if (item.cascade !== undefined && typeof item.cascade !== 'boolean') {
-      rejections.push({ id: item.id, reason: booleanArgReason(item.cascade, 'cascade') });
-      return;
-    }
     const target = sim.find((r) => r.id === item.id);
     if (!target) {
       rejections.push({ id: item.id, reason: `resource '${item.id}' does not exist (or was already deleted in this call)` });
@@ -329,7 +317,7 @@ function classifyResources(
         id: item.id,
         reason: `resource '${item.id}' still has ${attached.length} assignment(s) on ${taskCount} task(s); ` +
           'deleting clears those assignments TOO. Confirm with `cascade: true`, or remove them first with ' +
-          'planner_manage_assignments (`remove`).',
+          'assignment.edit (`remove`).',
       });
       return;
     }
@@ -364,7 +352,7 @@ function buildNewResource(fields: FieldPatch): Omit<Resource, 'id'> {
   return res;
 }
 
-function manageResourcesCore(ctx: McpContext, actions: ResourceAction[]): MutationOutcome {
+function manageResourcesCore(ctx: CommandContext, actions: ResourceAction[]): MutationOutcome {
   const { plans, rejections } = classifyResources(ctx.app.store.getState(), actions);
 
   const created: Record<string, string> = {};
@@ -399,7 +387,7 @@ function manageResourcesCore(ctx: McpContext, actions: ResourceAction[]): Mutati
 
     const before = ctx.app.store.getState().resources.find((r) => r.id === plan.id);
     if (!before) {
-      throw new McpStepError('NOT_FOUND', `resource '${plan.id}' does not exist (after classification)`);
+      throw new CommandError('NOT_FOUND', `resource '${plan.id}' does not exist (after classification)`);
     }
     const name = before.name;
     const diff = ctx.transactions.draft.removeResource(plan.id);
@@ -429,20 +417,18 @@ function manageResourcesCore(ctx: McpContext, actions: ResourceAction[]): Mutati
 
 const EMPTY_DATA = { created: {}, resources: [], updated: [], deleted: [], removedAssignmentCount: 0 };
 
-const manageResources: BatchStepTool = {
-  name: 'planner_manage_resources',
+const manageResources: Command = {
+  id: 'resource.edit',
   description:
     'Create (`name`), update (`id` + fields) or delete (`id`) resources; assign with ' +
-    'planner_manage_assignments. Omitted = unchanged; null clears. Delete clears assignments (needs ' +
+    'assignment.edit. Omitted = unchanged; null clears. Delete clears assignments (needs ' +
     '`cascade: true` if any); deleting CREW clears members\' `parentId`. Create `tempId` maps in `created` ' +
-    'for later steps of this planner_batch. Library locks name/type/description/costPerHour/unitOfMeasure: ' +
-    'offer library change or unlinking. COST: a fixed amount per assignment (planner_manage_assignments ' +
+    'for later commands of the same run. Library locks name/type/description/costPerHour/unitOfMeasure: ' +
+    'offer library change or unlinking. COST: a fixed amount per assignment (assignment.edit ' +
     '`costAmount`), no costPerHour/unitOfMeasure/calendarId/availabilitySteps/parentId, maxUnits 1; no ' +
     'load or leveling; no type change to or from COST while it has assignments.',
-  kind: 'mutate',
-  batchable: true,
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
-  inputSchema: {
+  policy: 'edit',
+  params: {
     type: 'object',
     properties: {
       actions: {
@@ -492,24 +478,23 @@ const manageResources: BatchStepTool = {
     required: ['actions'],
     additionalProperties: false,
   },
-  batchStep: parsedBatchStep(parseManageResources, manageResourcesCore),
-  async handler(args, ctx) {
+  async run(args, ctx) {
     const parsed = parseManageResources(args);
-    if (typeof parsed === 'string') return toolError(ctx, 'VALIDATION', parsed);
+    if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const actions = parsed;
 
     {
       const state = ctx.app.store.getState();
       const pre = classifyResources(state, actions);
       if (pre.plans.length === 0) {
-        return okDirectGuarded(ctx, { ...EMPTY_DATA, warnings: [], projectEnd: projectEndInfo(state).projectEnd }, pre.rejections);
+        return okDirect(ctx, { ...EMPTY_DATA, warnings: [], projectEnd: projectEndInfo(state).projectEnd }, pre.rejections);
       }
     }
 
-    const res = await runMutateTool(ctx, 'mutate', (): MutationOutcome => manageResourcesCore(ctx, actions));
+    const res = await runEdit(ctx, (): MutationOutcome => manageResourcesCore(ctx, actions));
 
     return enrichOk(res, () => {
-      const data = (res as McpToolOk).data as {
+      const data = (res as CommandOk).data as {
         deleted: { id: string; name: string; removedAssignmentCount: number; orphanedCrewMemberIds: string[] }[];
         updated: { id: string; changedFields: string[] }[];
         removedAssignmentCount: number;
@@ -537,12 +522,12 @@ const manageResources: BatchStepTool = {
       if (capacityTouched && state.tasks.some(hasLevelingOutput)) {
         warnings.push(
           'An APPLIED leveling is on this schedule; it was calculated on the OLD capacity and is now out of ' +
-          'date. Run planner_level_resources again or clear it with planner_clear_leveling.',
+          'date. Run resource.level again or clear it with resource.clearLeveling.',
         );
       }
-      return { ...((res as McpToolOk).data as object), warnings, ...projectEndInfo(state) };
+      return { ...((res as CommandOk).data as object), warnings, ...projectEndInfo(state) };
     });
   },
 };
 
-export const resourceTools: BatchStepTool[] = [manageResources];
+export const resourceCommands: Command[] = [manageResources];

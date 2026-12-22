@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import {
   createRequestHandler, createMcpSessionTable, type McpResponseEvent, type McpSessionTable,
 } from '@/services/mcp/requestHandler';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext } from '@/commands/command';
 
 export const HTTP_RESPONSE_TIMEOUT_SECS = 120;
 export const HTTP_MAX_BODY_BYTES = 50 * 1024 * 1024;
@@ -15,8 +15,8 @@ export interface HttpTransportOptions {
   token: string;
   host?: string;
   port: number;
-  buildContext: () => McpContext;
-  handleMessage: (body: string, ctx: McpContext) => Promise<string>;
+  buildContext: () => CommandContext;
+  handleMessage: (body: string, ctx: CommandContext) => Promise<string>;
   log?: (line: string) => void;
   sessions?: McpSessionTable;
 }

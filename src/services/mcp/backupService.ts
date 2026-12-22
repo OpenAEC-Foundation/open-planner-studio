@@ -1,4 +1,4 @@
-import type { EnsureBackupFn, McpToolDef } from './contracts';
+import type { EnsureBackupFn } from '@/commands/command';
 import type { AppStoreContext } from '@/state/appStoreFactory';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -16,7 +16,6 @@ export const BACKUP_RETENTION = {
   monthlyUntilDays: 365,
 } as const;
 
-const MUTATING_KINDS: ReadonlySet<McpToolDef['kind']> = new Set<McpToolDef['kind']>(['mutate', 'batch']);
 
 export interface BackupFs {
   appDataDir(): Promise<string>;
@@ -207,8 +206,7 @@ export function createBackupService(deps: BackupDeps): BackupService {
     }
   }
 
-  const ensureBackup: EnsureBackupFn = async (docId, kind) => {
-    if (!MUTATING_KINDS.has(kind)) return null;
+  const ensureBackup: EnsureBackupFn = async (docId) => {
     if (duplicateBorn.has(docId)) return null;
     if (autoBackedUp.has(docId)) return null;
     if (!(await deps.autoBackupEnabled())) return null;
