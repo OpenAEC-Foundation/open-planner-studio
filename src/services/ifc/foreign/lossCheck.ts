@@ -2343,9 +2343,9 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
   if (obj === 'baselines') return changed.keys.has('baselines') ? 'baselines' : undefined;
   const kind = obj.slice(0, obj.indexOf(':'));
   const keys = mappedTables(input).has(d.chunk) ? ctx.plannerChanged : changed.keys;
-  const has = (f: string) => keys.has(`${obj}#${f}`) || keys.has(`${obj}#*`);
-  const any = (fields: readonly string[] | undefined) => {
-    const f = fields?.find(x => (x.startsWith('@') ? keys.has(x.slice(1)) : has(x)));
+  const has = (f: string, among = keys) => among.has(`${obj}#${f}`) || among.has(`${obj}#*`);
+  const any = (fields: readonly string[] | undefined, among = keys) => {
+    const f = fields?.find(x => (x.startsWith('@') ? among.has(x.slice(1)) : has(x, among)));
     return f === undefined ? undefined : `${obj}#${f}`;
   };
   if (has('@')) return undefined; // het object kwam erbij of verdween; dan is dit stuk geen stuk van hetzelfde object
@@ -2355,7 +2355,8 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
     if (type === 'IFCTASKTIME' && way.startsWith('slot:')) {
       if (d.whole) return undefined;
       if (arg === 14 && changed.keys.has('project.statusDate')) return 'statusdatum';
-      return any(TASKTIME_SLOT_FIELDS[arg]) ?? literalWriterForm(ctx, d, type, arg, scope);
+      return any(TASKTIME_SLOT_FIELDS[arg]) ?? (d.source.trim() === '$' ? any(TASKTIME_SLOT_FIELDS[arg], ctx.plannerChanged) : undefined)
+        ?? literalWriterForm(ctx, d, type, arg, scope);
     }
     if (way.startsWith('pset:')) return explainTaskPset(ctx, d, type, arg, obj.slice(5), way.slice(5), prop);
     return undefined;
