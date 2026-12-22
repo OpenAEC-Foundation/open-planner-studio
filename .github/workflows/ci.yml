@@ -48,7 +48,7 @@ concurrency:
 jobs:
   # Raakt deze run de Rust-kant of de pakketlijst? Buiten een PR altijd ja. Alleen dan draaien de drie builds: zonder
   # Rust-wijziging bouwen ze dezelfde Rust als main, en de frontend bouwt al in `verify (static)` (`verify:web-build`).
-  # De regel staat in scripts/ci-changes.mjs, zodat CodeQL hem ook kan gebruiken.
+  # De regel staat in scripts/ci-changes.mjs; CodeQL gebruikt zijn uitvoer `rust`, die de pakketlijst niet meetelt.
   changes:
     name: changes
     if: >-
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     outputs:
-      rust: ${{ steps.diff.outputs.rust }}
+      build: ${{ steps.diff.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -78,7 +78,7 @@ jobs:
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.rust == 'true'
+      && needs.changes.outputs.build == 'true'
     # Bevinding O6: zonder limiet loopt een hangende job door tot de 6-uursgrens van GitHub.
     timeout-minutes: 45
     runs-on: ubuntu-22.04
@@ -192,7 +192,7 @@ jobs:
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.rust == 'true'
+      && needs.changes.outputs.build == 'true'
     timeout-minutes: 45
     runs-on: windows-latest
     env: *tauri-build-env
@@ -204,7 +204,7 @@ jobs:
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.rust == 'true'
+      && needs.changes.outputs.build == 'true'
     timeout-minutes: 45
     runs-on: macos-latest
     env: *tauri-build-env
@@ -473,16 +473,16 @@ jobs:
           UBUNTU_RESULT: ${{ needs.build-ubuntu.result }}
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
           MACOS_RESULT: ${{ needs.build-macos.result }}
-          RUST_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.rust == 'true' && 'success' || 'skipped' }}
+          BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.build == 'true' && 'success' || 'skipped' }}
         run: |
           echo "verify: $VERIFY_RESULT (verwacht: $VERIFY_EXPECTED)"
           echo "browser: $BROWSER_RESULT (verwacht: $BROWSER_EXPECTED)"
           echo "merge-telling: $MERGE_TELLING_RESULT (verwacht: $MERGE_TELLING_EXPECTED)"
           echo "changes: $CHANGES_RESULT (verwacht: $CHANGES_EXPECTED)"
-          echo "build ubuntu: $UBUNTU_RESULT, build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $RUST_EXPECTED)"
+          echo "build ubuntu: $UBUNTU_RESULT, build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $BUILD_EXPECTED)"
           test "$VERIFY_RESULT" = "$VERIFY_EXPECTED" && test "$BROWSER_RESULT" = "$BROWSER_EXPECTED" \
             && test "$MERGE_TELLING_RESULT" = "$MERGE_TELLING_EXPECTED" && test "$CHANGES_RESULT" = "$CHANGES_EXPECTED" \
-            && test "$UBUNTU_RESULT" = "$RUST_EXPECTED" && test "$WINDOWS_RESULT" = "$RUST_EXPECTED" && test "$MACOS_RESULT" = "$RUST_EXPECTED"
+            && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" && test "$WINDOWS_RESULT" = "$BUILD_EXPECTED" && test "$MACOS_RESULT" = "$BUILD_EXPECTED"
 
       # Elke planningscheck moet precies één keer gedraaid hebben, over alle shards samen. Een check die
       # wegvalt is hier rood, ook als elke shard groen is. Geen setup-node: de runner heeft Node, en dit

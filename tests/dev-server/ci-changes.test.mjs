@@ -1,29 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, touchesRust } from '../../scripts/ci-changes.mjs';
+import { changesOf, decide } from '../../scripts/ci-changes.mjs';
 
-test('touchesRust: src-tauri en de pakketlijst tellen, de rest niet, ook de workflow niet', () => {
-  assert.equal(touchesRust(['src-tauri/src/main.rs']), true);
-  assert.equal(touchesRust(['src-tauri/Cargo.lock']), true);
-  assert.equal(touchesRust(['src-tauri/Cargo.toml']), true);
-  assert.equal(touchesRust(['package.json']), true);
-  assert.equal(touchesRust(['package-lock.json']), true);
-  assert.equal(touchesRust(['.github/workflows/ci.yml', '.github/workflows/codeql.yml']), false);
-  assert.equal(touchesRust(['src/engine/renderer/GanttRenderer.ts', 'docs/x.md', 'public/docs/nl/a.md']), false);
-  assert.equal(touchesRust(['headless/server/package.json']), false, 'alleen de pakketlijst in de root');
-  assert.equal(touchesRust(['Cargo.toml']), true);
-  assert.equal(touchesRust(['Cargo.lock']), true);
-  assert.equal(touchesRust([]), false);
+test('changesOf: src-tauri is Rust en bouwen; de pakketlijst alleen bouwen; de rest niets, ook de workflow niet', () => {
+  const both = { rust: true, build: true };
+  const none = { rust: false, build: false };
+  assert.deepEqual(changesOf(['src-tauri/src/main.rs']), both);
+  assert.deepEqual(changesOf(['src-tauri/Cargo.lock']), both);
+  assert.deepEqual(changesOf(['src-tauri/Cargo.toml']), both);
+  assert.deepEqual(changesOf(['Cargo.toml']), both);
+  assert.deepEqual(changesOf(['Cargo.lock']), both);
+  assert.deepEqual(changesOf(['package.json']), { rust: false, build: true });
+  assert.deepEqual(changesOf(['package-lock.json']), { rust: false, build: true });
+  assert.deepEqual(changesOf(['.github/workflows/ci.yml', '.github/workflows/codeql.yml']), none);
+  assert.deepEqual(changesOf(['src/engine/renderer/GanttRenderer.ts', 'docs/x.md', 'public/docs/nl/a.md']), none);
+  assert.deepEqual(changesOf(['headless/server/package.json']), none, 'alleen de pakketlijst in de root');
+  assert.deepEqual(changesOf([]), none);
 });
 
 test('decide: buiten een PR draait alles; een fout bij het vergelijken laat ook alles draaien', () => {
-  assert.equal(decide('push', () => []).rust, true);
-  assert.equal(decide('schedule', () => []).rust, true);
-  assert.equal(decide('pull_request', () => ['src/a.ts']).rust, false);
-  assert.equal(decide('pull_request', () => ['src-tauri/src/lib.rs']).rust, true);
-  const failed = decide('pull_request', () => { throw new Error('geen ouder'); });
-  assert.equal(failed.rust, true);
-  assert.match(failed.reason, /geen ouder/);
+  const outcome = (event, listFiles) => { const { rust, build } = decide(event, listFiles); return { rust, build }; };
+  for (const event of ['push', 'schedule']) assert.deepEqual(outcome(event, () => []), { rust: true, build: true });
+  assert.deepEqual(outcome('pull_request', () => ['src/a.ts']), { rust: false, build: false });
+  assert.deepEqual(outcome('pull_request', () => ['src-tauri/src/lib.rs']), { rust: true, build: true });
+  const fail = () => { throw new Error('geen ouder'); };
+  assert.deepEqual(outcome('pull_request', fail), { rust: true, build: true });
+  assert.match(decide('pull_request', fail).reason, /geen ouder/);
 });
 
 import { execFileSync } from 'node:child_process';
@@ -81,22 +83,28 @@ function cliOn(change) {
   }
 }
 
+const RUST = 'rust=true\nbuild=true';
+
 test('git: een verplaatsing uit src-tauri/ telt als Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => renameSync(join(dir, 'src-tauri/icons/icon.ico'), join(dir, 'docs/icon.ico'))), 'rust=true');
+  assert.equal(cliOn((dir) => renameSync(join(dir, 'src-tauri/icons/icon.ico'), join(dir, 'docs/icon.ico'))), RUST);
 });
 
 test('git: een verwijdering in src-tauri/ telt als Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => unlinkSync(join(dir, 'src-tauri/src/oud.rs'))), 'rust=true');
+  assert.equal(cliOn((dir) => unlinkSync(join(dir, 'src-tauri/src/oud.rs'))), RUST);
 });
 
 test('git: een pad met een niet-ASCII-teken in src-tauri/ telt als Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'src-tauri/src/één.rs'), 'fn een() {}\n')), 'rust=true');
+  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'src-tauri/src/één.rs'), 'fn een() {}\n')), RUST);
 });
 
-test('git: Cargo.toml in de root telt als pakketlijst', () => {
-  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'Cargo.toml'), '[workspace]\n')), 'rust=true');
+test('git: Cargo.toml in de root telt als Rust-wijziging', () => {
+  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'Cargo.toml'), '[workspace]\n')), RUST);
+});
+
+test('git: de pakketlijst in de root laat bouwen, maar is geen Rust-wijziging', () => {
+  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'package.json'), '{}\n')), 'rust=false\nbuild=true');
 });
 
 test('git: alleen documentatie is geen Rust-wijziging', () => {
-  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'docs/leesmij.md'), 'andere tekst\n')), 'rust=false');
+  assert.equal(cliOn((dir) => writeFileSync(join(dir, 'docs/leesmij.md'), 'andere tekst\n')), 'rust=false\nbuild=false');
 });
