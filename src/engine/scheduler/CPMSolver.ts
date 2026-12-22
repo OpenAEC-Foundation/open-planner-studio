@@ -1810,8 +1810,7 @@ export class CPMSolver {
             if (predTask && this.progressOverrideIgnoresRelation(predTask, task)) this.seqConstraint.delete(seq.id);
           }
           if (this.options.progressMode !== 'PROGRESS_OVERRIDE') {
-            const mayUseResume = task.p6ProjectId ? hasValidP6SuspendResume(task) : true;
-            const resumeOverride = mayUseResume && t.resume && task.resourceIds.length <= 1
+            const resumeOverride = !task.p6ProjectId && t.resume && task.resourceIds.length <= 1
               ? parseInstant(t.resume)
               : null;
             if (resumeOverride && !isNaN(resumeOverride.getTime())) {
@@ -1831,6 +1830,11 @@ export class CPMSolver {
               if (elapsedAnchor > remStart) remStart = elapsedAnchor;
             }
             }
+          }
+          const p6Resume = t.resume && hasValidP6SuspendResume(task) ? parseInstant(t.resume) : null;
+          if (p6Resume && p6Resume > remStart) {
+            remStart = p6Resume;
+            usedResumeOverride = true;
           }
           const remainingWithGaps = this.remainingWithSplitGaps(task, progressCal, work);
           this.remainingStarts.delete(taskId);
