@@ -114,6 +114,7 @@ tijdens een release — het slechtst denkbare moment, want de tag is dan al gepu
 | Azure-certificaatprofiel | ⟨IN TE VULLEN⟩ | ⟨IN TE VULLEN⟩ | Via Azure Trusted Signing |
 | Developer ID-certificaat (`APPLE_CERTIFICATE`) | ⟨IN TE VULLEN⟩ | ⟨IN TE VULLEN⟩ | Nieuw certificaat in het Apple Developer-account; `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` en zo nodig `APPLE_SIGNING_IDENTITY` vervangen |
 | `SNAPCRAFT_STORE_CREDENTIALS` | ⟨IN TE VULLEN⟩ | ⟨IN TE VULLEN⟩ | `snapcraft export-login` en het secret vervangen |
+| `SNAP_STABLE_CREDENTIALS` | ⟨IN TE VULLEN⟩ | ⟨IN TE VULLEN⟩ | `snapcraft export-login` en het secret vervangen |
 
 Zet die herinneringen in een agenda die niet aan één persoon hangt. Een
 vervaldatum die alleen in iemands hoofd zit is functioneel geen vervaldatum.
@@ -134,9 +135,11 @@ Nuttig bij het lezen van een gefaalde release:
   Developer ID-handtekening (zo ging v2026.9.0 de deur uit). Sinds PR #390 vangt
   `scripts/macos-verify-dmg.sh` dat in `release.yml`: de release blijft draft.
   Achteraf zie je het in `release-verify.yml`.
-- **Ontbrekende Snap-credentials** — `snap.yml` bouwt de snap en hangt hem aan de
-  release, maar slaat de publish-stap over (`if: … env.SNAPCRAFT_STORE_CREDENTIALS != ''`).
-  Bewust: geen credentials betekent geen publicatie, geen fout.
+- **Ontbrekende of verlopen Snap-credentials** — `snap.yml` bouwt de snap en hangt
+  hem aan de release. Met `SNAP_STABLE_CREDENTIALS` publiceert `snap-stable-sync.yml`;
+  zonder dat secret doet `snap.yml` het zelf met `SNAPCRAFT_STORE_CREDENTIALS`. Kan
+  `snap-stable-sync.yml` een nieuwe versie niet publiceren, dan wordt die run rood en
+  meldt de volgende release `snap-sync`.
 - **Ontbrekende deploy-sleutel** — `live.yml` faalt in de deploy-job. De site
   blijft op de vorige versie staan, wat veiliger is dan half deployen.
 
