@@ -14,7 +14,7 @@ import {
   propertyDescriptionPlace, psetDescriptionPlace, read, save, se, summary, withForeignMember, withLabelOnUntypedTask, withLines,
   withPropertyDescription, withPsetDescription, withWall, type Outcome, type S,
 } from './ifcEigenKern';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 
 async function main(): Promise<void> {
   type Expect = 'schrijft' | 'weigert';
@@ -44,6 +44,15 @@ async function main(): Promise<void> {
   }
 
   let caseNo = 0;
+  let grouped = false;
+  const mine = () => grouped || inSlice();
+  async function unit<T>(f: () => Promise<T>, run = mine()): Promise<T | undefined> {
+    if (!run) return undefined;
+    const was = grouped;
+    grouped = true;
+    try { return await f(); } finally { grouped = was; }
+  }
+  const notMine: Outcome = { ok: false, kinds: [], detail: 'ander deel' };
   /** Een nieuw geval: de teller van `generateId` op zijn eigen vaste stand, de klok op de begintijd. */
   function nextCase() { idsAt(++caseNo * 50_000); clock.start(); }
 
@@ -57,6 +66,7 @@ async function main(): Promise<void> {
   }
   /** Eén geval: openen, bewerken, opslaan. */
   async function one(label: string, bytes: Uint8Array, edit: Edit, expect: Expect) {
+    if (!mine()) return { o: notMine, opened: undefined!, d: undefined! };
     nextCase();
     const opened = await openForeign(bytes);
     assert(opened.ifcSource?.foreign, `${label}: echte vreemde bytes-openroute`);
@@ -79,6 +89,7 @@ async function main(): Promise<void> {
    */
   async function reopenedChain(tag: string, bytes: Uint8Array, steps: readonly [string, Step, Expect][],
     after?: (label: string, before: Uint8Array, written: Uint8Array) => Promise<void>) {
+    if (!mine()) return;
     nextCase();
     for (const [label, f, expect] of steps) {
       clock.start();
@@ -97,6 +108,7 @@ async function main(): Promise<void> {
    * stap, dan gaat de sessie verder zonder die stap.
    */
   async function session(tag: string, raw: Uint8Array, steps: readonly [string, Step, Expect][]) {
+    if (!mine()) return;
     nextCase();
     const opened = await openForeign(raw);
     let source = opened.ifcSource!, d: Domain = cloneDomain(opened);
@@ -241,10 +253,10 @@ async function main(): Promise<void> {
       eq(`ifc-arity-oude-writer-merged, baseline ${name} hernoemen: de kop houdt id en GlobalId, met de nieuwe naam en PredefinedType`,
         [head.startsWith(`#${id}=IFCWORKSCHEDULE('${guid}',#14,'${name} hernoemd',`), head.endsWith('.BASELINE.);')], [true, true]);
     }
-    {
+    await unit(async () => {
       const { o } = await one('buiten de groepen: ifc-arity-oude-writer-merged, zonder bewerking', merged, d => d, 'schrijft');
       ok('ifc-arity-oude-writer-merged, zonder bewerking: de bronbytes, met de verouderde lijsten', o.ok && sameBytes(o.bytes, merged));
-    }
+    });
     const text = latin1(merged);
     const variant = (label: string, changed: string) => { assert(changed !== text, label); return bytesOf(changed); };
     const ids = (bytes: Uint8Array) => latin1(bytes).split('\n').filter(l => l.includes("'WorkingExceptionIds'")).map(l => /IFCTEXT\('([^']*)'\)/.exec(l)?.[1]);
@@ -271,35 +283,37 @@ async function main(): Promise<void> {
       }
     }
     const described = await (async () => {
-      const { o, d } = await one('verliesproef: ifc-arity-oude-writer-merged, projectbeschrijving', merged, beschrijving, 'schrijft');
+      const { o, d } = (await unit(() => one('verliesproef: ifc-arity-oude-writer-merged, projectbeschrijving', merged, beschrijving, 'schrijft'), true))!;
       assert(o.ok, 'ifc-arity-oude-writer-merged: basis voor de verliesproef schrijft');
-      const p = await lossProbe(merged, d, o.bytes, true);
-      const sourceLine = new Map(p.o0.map(l => [l.id, l])), written = new Set(p.o1.map(l => l.id));
-      const project = p.o1.find(l => l.type === 'IFCPROJECT')!;
-      const writerO0 = [...p.o1.map(l => l === project ? { ...l, args: l.args.map((a, k) => k === 3 ? sourceLine.get(l.id)!.args[3] : a) } : l),
-        ...p.o0.filter(l => !written.has(l.id))];
-      ok('verliesproef ifc-arity-oude-writer-merged: de echte O1 slaagt', p.run(p.o1, undefined, writerO0).length === 0, p.details.slice(0, 2).join('; '));
-      const listed = (id: number, list: string) => p.o1.map(l => l.id === id ? { ...l, args: l.args.map((a, k) => k === 2 ? `IFCTEXT('${list}')` : a) } : l);
-      ok('verliesproef ifc-arity-oude-writer-merged: de herschreven lijsten zijn die van de echte O1',
-        p.run(listed(362, '["358"]'), undefined, writerO0).length === 0 && p.run(listed(287, '["284"]'), undefined, writerO0).length === 0);
-      for (const [what, id, list] of [
-        ['een lege lijst voor de projectkalender', 287, '[]'],
-        ['een feestdag in de lijst van de projectkalender', 287, '["265"]'],
-        ['de werkende uitzondering en een feestdag', 287, '["284","265"]'],
-        ['de werkende uitzondering van de andere kalender', 287, '["358"]'],
-        ['een lege lijst voor Tweeploegen', 362, '[]'],
-        ['een feestdag in de lijst van Tweeploegen', 362, '["355"]'],
-      ] as const) {
-        assert(p.o1.some(l => l.id === id && l.args[0].trim() === "'WorkingExceptionIds'"), `verliesproef: #${id} is WorkingExceptionIds in O1`);
-        const found = p.run(listed(id, list), undefined, writerO0);
-        ok(`verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds ${list} (${what}) weigert op #${id}`,
-          found.includes(p.index.chunkOf(String(id))), found.map(c => `#${p.index.id(c)}`).join(','));
-      }
-      const withoutList = p.o1.filter(l => l.id !== 287).map(l => l.id === 288 ? { ...l, args: l.args.map((a, k) => k === 4 ? a.replace(/#287,?|,#287/, '') : a) } : l);
-      assert(withoutList.length === p.o1.length - 1 && withoutList.some(l => l.id === 288 && !l.args[4].includes('#287')), 'verliesproef: #287 weg uit O1 en uit #288');
-      const foundGone = p.run(withoutList, undefined, writerO0);
-      ok('verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds van de projectkalender weg, terwijl Inhaalzaterdag werkt, weigert',
-        foundGone.includes(p.index.chunkOf('287')) || foundGone.includes(p.index.chunkOf('288')), foundGone.map(c => `#${p.index.id(c)}`).join(','));
+      await unit(async () => {
+        const p = await lossProbe(merged, d, o.bytes, true);
+        const sourceLine = new Map(p.o0.map(l => [l.id, l])), written = new Set(p.o1.map(l => l.id));
+        const project = p.o1.find(l => l.type === 'IFCPROJECT')!;
+        const writerO0 = [...p.o1.map(l => l === project ? { ...l, args: l.args.map((a, k) => k === 3 ? sourceLine.get(l.id)!.args[3] : a) } : l),
+          ...p.o0.filter(l => !written.has(l.id))];
+        ok('verliesproef ifc-arity-oude-writer-merged: de echte O1 slaagt', p.run(p.o1, undefined, writerO0).length === 0, p.details.slice(0, 2).join('; '));
+        const listed = (id: number, list: string) => p.o1.map(l => l.id === id ? { ...l, args: l.args.map((a, k) => k === 2 ? `IFCTEXT('${list}')` : a) } : l);
+        ok('verliesproef ifc-arity-oude-writer-merged: de herschreven lijsten zijn die van de echte O1',
+          p.run(listed(362, '["358"]'), undefined, writerO0).length === 0 && p.run(listed(287, '["284"]'), undefined, writerO0).length === 0);
+        for (const [what, id, list] of [
+          ['een lege lijst voor de projectkalender', 287, '[]'],
+          ['een feestdag in de lijst van de projectkalender', 287, '["265"]'],
+          ['de werkende uitzondering en een feestdag', 287, '["284","265"]'],
+          ['de werkende uitzondering van de andere kalender', 287, '["358"]'],
+          ['een lege lijst voor Tweeploegen', 362, '[]'],
+          ['een feestdag in de lijst van Tweeploegen', 362, '["355"]'],
+        ] as const) {
+          assert(p.o1.some(l => l.id === id && l.args[0].trim() === "'WorkingExceptionIds'"), `verliesproef: #${id} is WorkingExceptionIds in O1`);
+          const found = p.run(listed(id, list), undefined, writerO0);
+          ok(`verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds ${list} (${what}) weigert op #${id}`,
+            found.includes(p.index.chunkOf(String(id))), found.map(c => `#${p.index.id(c)}`).join(','));
+        }
+        const withoutList = p.o1.filter(l => l.id !== 287).map(l => l.id === 288 ? { ...l, args: l.args.map((a, k) => k === 4 ? a.replace(/#287,?|,#287/, '') : a) } : l);
+        assert(withoutList.length === p.o1.length - 1 && withoutList.some(l => l.id === 288 && !l.args[4].includes('#287')), 'verliesproef: #287 weg uit O1 en uit #288');
+        const foundGone = p.run(withoutList, undefined, writerO0);
+        ok('verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds van de projectkalender weg, terwijl Inhaalzaterdag werkt, weigert',
+          foundGone.includes(p.index.chunkOf('287')) || foundGone.includes(p.index.chunkOf('288')), foundGone.map(c => `#${p.index.id(c)}`).join(','));
+      });
       return o.bytes;
     })();
     const HEADS = [[291, 'Baseline plan'], [292, 'Herplanning']] as const;
@@ -324,8 +338,10 @@ async function main(): Promise<void> {
     const taakBaseline = (d: Domain) => applyEdit(fixedSequenceEdits(d)[0], d);
     await one('7c eigen: taak → baseline', eigen, taakBaseline, 'schrijft');
     await one('7c eigen: baselines wissen → taak → nieuwe baseline', eigen, async d => taakBaseline(await se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); })(d)), 'schrijft');
-    const met = await one('7c eigen: taak tussentijds opslaan', eigen, d => applyEdit(basicEdits(d).find(e => e.kind === 'taak-erbij')!, d), 'schrijft');
-    if (met.o.ok) await one('7c eigen: heropenen → baseline', met.o.bytes, se(s => { s.saveBaseline('Na tussentijdse opslag'); }), 'schrijft');
+    await unit(async () => {
+      const met = await one('7c eigen: taak tussentijds opslaan', eigen, d => applyEdit(basicEdits(d).find(e => e.kind === 'taak-erbij')!, d), 'schrijft');
+      if (met.o.ok) await one('7c eigen: heropenen → baseline', met.o.bytes, se(s => { s.saveBaseline('Na tussentijdse opslag'); }), 'schrijft');
+    });
     for (const i of [0, 1, 2, 3]) await one(`7c eigen: vaste reeks ${i}`, seq, d => applyEdit(fixedSequenceEdits(d)[i], d), 'schrijft');
   }
   for (const which of ['eigen', 'kantoor', 'oud'] as const) {
@@ -346,10 +362,12 @@ async function main(): Promise<void> {
       s.updateTask(s.tasks.find((t: any) => t.customTaskTypeId === 'type-7d-a').id, { taskType: 'CONSTRUCTION', customTaskTypeId: undefined });
     }), 'schrijft');
     await one(`7d ${which}: waarde bij bestaande codedefinitie`, saved, se(s => { s.addActivityCodeValue(s.activityCodeTypes[0].id, { code: 'EXTRA', description: 'Extra' }); }), 'schrijft');
-    const second = await one(`7d ${which}: tweede code opslaan`, saved, d => applyEdit(fixedCatalogEdits()[0], d), 'schrijft');
-    if (second.o.ok) await one(`7d ${which}: heropenen en derde code`, second.o.bytes, se(s => {
-      const id = s.addActivityCodeType('Code C 7d'); s.addActivityCodeValue(id, { code: 'C', description: 'Derde waarde' });
-    }), 'schrijft');
+    await unit(async () => {
+      const second = await one(`7d ${which}: tweede code opslaan`, saved, d => applyEdit(fixedCatalogEdits()[0], d), 'schrijft');
+      if (second.o.ok) await one(`7d ${which}: heropenen en derde code`, second.o.bytes, se(s => {
+        const id = s.addActivityCodeType('Code C 7d'); s.addActivityCodeValue(id, { code: 'C', description: 'Derde waarde' });
+      }), 'schrijft');
+    });
     await one(`7d ${which}: bestaande code aan andere taak`, saved, se(s => {
       const t = leaves(s).find((t: any) => !t.activityCodes?.[s.activityCodeTypes[0].id]);
       s.setTaskActivityCode(t.id, s.activityCodeTypes[0].id, s.activityCodeTypes[0].values[0].id);
@@ -464,18 +482,20 @@ async function main(): Promise<void> {
       if (o.ok) ok(`${label}: het vreemde lid blijft staan`, foreignMemberKept(latin1(o.bytes), pset));
       return o;
     };
-    const same = await kept('vreemd lid in OPS_Baselines: niets', bl, PSET.Baselines, d => d, 'schrijft');
-    ok('vreemd lid in OPS_Baselines: niets bewerkt geeft de bronbytes terug', same.ok && sameBytes(same.bytes, bl));
+    await unit(async () => {
+      const same = await kept('vreemd lid in OPS_Baselines: niets', bl, PSET.Baselines, d => d, 'schrijft');
+      ok('vreemd lid in OPS_Baselines: niets bewerkt geeft de bronbytes terug', same.ok && sameBytes(same.bytes, bl));
+    });
     await kept('vreemd lid in OPS_Baselines: projectbeschrijving', bl, PSET.Baselines, beschrijving, 'schrijft');
     await kept('vreemd lid in OPS_Baselines: baseline erbij', bl, PSET.Baselines, se(s => s.saveBaseline('Met vreemd lid')), 'schrijft');
     await kept('vreemd lid in OPS_StructureMeta: tweede code', meta, PSET.StructureMeta, se(s => { const c = s.addActivityCodeType('Code met vreemd lid'); s.addActivityCodeValue(c, { code: 'V', description: 'V' }); }), 'schrijft');
-    const lastOwnGone = async (label: string, bytes: Uint8Array, pset: string, edit: Edit, reverse: Edit) => {
+    const lastOwnGone = (label: string, bytes: Uint8Array, pset: string, edit: Edit, reverse: Edit) => unit(async () => {
       const o = await kept(label, bytes, pset, edit, 'schrijft');
       if (!o.ok) return;
       const only = onlyForeignMember(latin1(o.bytes), latin1(bytes), pset);
       ok(`${label}: een pset ${pset} met alleen het vreemde lid, met de GlobalIds van de bron`, only === '', only);
       lastOwnGoneOutputs.push({ label, bytes: o.bytes, pset, reverse });
-    };
+    }, true);
     await lastOwnGone('vreemd lid in OPS_Baselines: alle baselines wissen', bl, PSET.Baselines, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }),
       se(s => { s.saveBaseline('Baseline terug na wissen'); }));
     await lastOwnGone('vreemd lid in OPS_TaskTypes: type weghalen bij de laatste taak', types, PSET.TaskTypes, se(s => {
@@ -592,7 +612,7 @@ async function main(): Promise<void> {
     const swap = (f: (m: string[]) => string[]) => p.o1.map(l => l === agg ? withMembers(l, f(membersOf(l))) : l);
     return { p, agg, refuses, swap };
   }
-  {
+  await unit(async () => {
     const { p, agg, refuses, swap } = await probe('kop: één baseline wissen', cat, wisEen);
     const m = membersOf(agg);
     assert(m.length === 3, 'na wissen: live schema en twee koppen');
@@ -606,14 +626,14 @@ async function main(): Promise<void> {
       refuses('de kop verhuist naar een andere aggregatie', p.o1.map(l => l === agg ? withMembers(l, m.filter(id => id !== head))
         : l === other ? withMembers(l, [...membersOf(l), head]) : l));
     }
-  }
-  {
+  });
+  await unit(async () => {
     const { p, agg, refuses } = await probe('kop: projectbeschrijving', cat, beschrijving);
     const m = membersOf(agg), head = m[2];
     refuses('een kop valt weg zonder dat de planner een baseline wiste', p.o1.filter(l => `#${l.id}` !== head)
       .map(l => l === agg ? withMembers(l, m.filter(id => id !== head)) : l));
-  }
-  {
+  });
+  await unit(async () => {
     // De koppen niet gedragen (een omschrijving van een ander programma op een kop: (b) zet haar terug): dan beweegt geen kop
     // mee. Bij een echte opslag weigert "één baseline wissen" dan al (hierboven); hier valt alleen de kop van de gewiste
     // baseline weg en blijft het JSON staan (een nagebootste fout van de writer), zodat alleen deze voorwaarde de weigering
@@ -635,8 +655,8 @@ async function main(): Promise<void> {
     console.log(`VERLIESPROEF kop niet gedragen: de kop van een gewiste baseline valt weg, het JSON niet: O0 in writervorm ${where(notCarried)}; O0 = bron ${where(carried)}`);
     ok('verliesproef kop niet gedragen: de kop van een gewiste baseline valt weg, het JSON niet: weigert op de aggregatie', notCarried.includes(chunk));
     ok('verliesproef kop niet gedragen: tegenhanger met de bron als O0 (niets hersteld): de kop beweegt mee', !carried.includes(chunk));
-  }
-  {
+  });
+  await unit(async () => {
     // Welke kop bij welke baseline hoort, ziet de verliescontrole niet: zij telt de koppen die wegvallen. Staat na het wissen
     // van baseline A de kop van A er nog en die van een blijvende baseline niet (een nagebootste fout van de writer), dan laat
     // zij dat door; controle (c) vangt het op de echte uitvoer (`check-ifc-foreign-eigen-uitvoer.ts`, "een kop verwisseld").
@@ -648,7 +668,7 @@ async function main(): Promise<void> {
     const found = p.run(swapped);
     console.log(`VERLIESPROEF verwisselde kop: ${found.length ? 'geweigerd' : 'laat door'} (bekend: alleen (c) toetst welke kop bij welke baseline hoort)`);
     ok('verliesproef: een verwisselde kop laat de verliescontrole door (alleen (c) vangt hem)', found.length === 0);
-  }
+  });
 
   // ── 6. PR 12d: de typenaam op de taak beweegt mee met de definitie (E2) ──
   // De catalogus van elke bron: type A (`type-7d-a`, 'Type 0 7d') op twee taken, type B (`type-7d-b`, 'Type 1 7d') op één.
@@ -737,7 +757,7 @@ async function main(): Promise<void> {
   // "type A hernoemen" slaagt; elke andere fout op de taakregel weigert daar.
   const taskLines = (ls: readonly OutLine[], typeName: string) => ls.filter(l => l.type === 'IFCTASK' && l.args[4].trim() === `'${typeName}'`);
   const setSlot = (ls: readonly OutLine[], target: OutLine, k: number, v: string) => ls.map(l => l === target ? { ...l, args: l.args.map((a, i) => i === k ? v : a) } : l);
-  {
+  await unit(async () => {
     const { o, d } = await one('typenaam: verliesproef, type A hernoemen', cat, hernoemA, 'schrijft');
     assert(o.ok, 'verliesproef typenaam: de opslag schrijft');
     const p = await lossProbe(cat, d, o.bytes, true);
@@ -755,8 +775,8 @@ async function main(): Promise<void> {
     refuses('een typenaam op een taak zonder eigen type', setSlot(p.o1, plain, 4, "'Hernoemd type A'"), undefined, p.index.chunkOf(String(plain.id)));
     const b1 = taskLines(p.o1, 'Type 1 7d')[0];
     refuses('de B-taak krijgt de nieuwe naam van A', setSlot(p.o1, b1, 4, "'Hernoemd type A'"), undefined, p.index.chunkOf(String(b1.id)));
-  }
-  {
+  });
+  await unit(async () => {
     // Geen hernoeming: dan verandert geen typenaam. Hier verandert alleen de projectbeschrijving, en staat in O1 toch een
     // andere naam op een A-taak.
     const { o, d } = await one('typenaam: verliesproef, projectbeschrijving', cat, beschrijving, 'schrijft');
@@ -766,8 +786,8 @@ async function main(): Promise<void> {
     const found = p.run(setSlot(p.o1, a1, 4, "'Hernoemd type A'"));
     console.log(`VERLIESPROEF typenaam: zonder hernoeming verandert een typenaam: ${found.length ? 'geweigerd' : 'LAAT DOOR'}`);
     ok('verliesproef typenaam: zonder hernoeming verandert een typenaam: weigert op de taak', found.includes(p.index.chunkOf(String(a1.id))));
-  }
-  {
+  });
+  await unit(async () => {
     // De typenaam niet gedragen (een typenaam op een taak zonder type: (b) zet hem terug): dan beweegt geen typenaam mee. Een
     // echte hernoeming weigert dan al (hierboven); hier verandert in O1 alleen de typenaam van de A-taken (een nagebootste fout
     // van de writer), bij een domein waarin het type wel hernoemd is, zodat alleen deze voorwaarde de weigering draagt. Tot
@@ -788,7 +808,7 @@ async function main(): Promise<void> {
     console.log(`VERLIESPROEF typenaam: niet gedragen, de typenaam beweegt zonder JSON: O0 in writervorm ${where(notCarried)}; O0 = bron ${where(carried)}`);
     ok('verliesproef typenaam: niet gedragen: de typenaam weigert op de taak', notCarried.includes(chunk));
     ok('verliesproef typenaam: tegenhanger met de bron als O0 (niets hersteld): de typenaam beweegt mee', !carried.includes(chunk));
-  }
+  });
 
   const showcase = withWall(read('tests/planning/fixtures/oude-tags/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc'));
   /** Per weesrij (`baseline#plaats`): de taak-id en de GlobalId die de lezer van `bytes` ervoor aannam (zijn eigen lezing,
@@ -817,7 +837,7 @@ async function main(): Promise<void> {
       : d.tasks.find(t => !t.isMilestone && !t.childIds.length && inBaseline.has(t.id) && !t.customTaskTypeId);
   }
   const ORPHAN_SOURCES: [string, Uint8Array][] = [['eigen', SOURCES.eigen], ['oud', SOURCES.oud], ['showcase', showcase]];
-  for (const [tag, raw] of ORPHAN_SOURCES) for (const withSummary of [false, true]) {
+  for (const [tag, raw] of ORPHAN_SOURCES) for (const withSummary of [false, true]) await unit(async () => {
     const label = `weesrij ${tag} (${withSummary ? 'samenvattingstaak' : 'gewone taak'})`;
     nextCase();
     // De beginstand: een baseline met de taak; zonder zo'n taak eerst een samenvatting met twee kinderen en een baseline.
@@ -832,7 +852,7 @@ async function main(): Promise<void> {
         }
         s.saveBaseline('Wees B');
       }), 'schrijft');
-      if (!o.ok) continue;
+      if (!o.ok) return;
       start = o.bytes;
     }
     const opened = await openForeign(start);
@@ -847,7 +867,7 @@ async function main(): Promise<void> {
       console.log(`UITKOMST ${clock.mode} ${label}: taak wissen: ${summary(o1)}`);
       ok(`${label}: taak wissen schrijft`, o1.ok, o1.ok ? '' : o1.detail);
     }
-    if (!o1.ok) continue;
+    if (!o1.ok) return;
     // De lezingen van `orphanRows` pas na de laatste opslag van dit geval: de lezer neemt ids van `generateId`, en een lezing
     // tussen twee opslagen gaf een latere opslag dan andere ids dan op de basis (fixronde 1).
     const r1 = await openForeign(o1.bytes);
@@ -889,7 +909,7 @@ async function main(): Promise<void> {
     ok(`${label}: de GlobalId van het domein blijft`, sameGuids(shown, l1), `${rowsText(shown)} | ${rowsText(l1)}`);
     ok(`${label}: de taak-id van het domein ${legacy ? 'wordt bij de eerste lezing de interne id uit de bron (1770)' : 'blijft'}`,
       sameIds(shown, l1) === !legacy, `${rowsText(shown)} | ${rowsText(l1)}`);
-  }
+  });
   // 7b. De keten, met na elke geschreven stap de meting op de uitvoer.
   // De lezingen van `orphanRows` komen pas na de hele keten (`settleMeasured`), om dezelfde reden als in 7a.
   const pendingRows: (() => Promise<void>)[] = [];
@@ -913,7 +933,7 @@ async function main(): Promise<void> {
   await reopenedChain('weesrij oud', SOURCES.oud, CHAIN, measured('weesrij oud', true));
   await settleMeasured();
   // De oude showcase: `OPS_Baselines` is daar al op het onbewerkte bestand niet gedragen, en na een taak wissen ook niet.
-  {
+  await unit(async () => {
     nextCase();
     const opened = await openForeign(showcase);
     const before = await save(await se(s => s.deleteBaseline(s.baselines[0].id))(cloneDomain(opened)), opened.ifcSource!);
@@ -923,7 +943,7 @@ async function main(): Promise<void> {
     assert(wiped.ok, 'weesrij showcase: taak wissen schrijft');
     await measured('weesrij showcase', false)('1 een taak uit de baseline wissen', showcase, wiped.bytes);
     await settleMeasured();
-  }
+  });
 
   /** Het vreemde lid staat in een pset `pset` met minstens één eigen lid, en er is maar één pset met die naam. */
   const inOwnPset = (text: string, pset: string) => {
@@ -933,20 +953,21 @@ async function main(): Promise<void> {
   };
   /** Opnieuw opslaan zonder bewerking geeft dezelfde bytes. */
   async function sameWithoutEdit(label: string, bytes: Uint8Array) {
+    if (!mine()) return;
     nextCase();
     const opened = await openForeign(bytes);
     const o = await save(cloneDomain(opened), opened.ifcSource!);
     console.log(`UITKOMST ${clock.mode} ${label}: ${summary(o)}`);
     ok(`${label}: niets bewerkt geeft dezelfde bytes`, o.ok && sameBytes(o.bytes, bytes), o.ok ? 'andere bytes' : `${o.kinds.join(',')}: ${o.detail}`);
   }
-  for (const { label, bytes, pset, reverse } of lastOwnGoneOutputs) {
+  for (const { label, bytes, pset, reverse } of lastOwnGoneOutputs) await unit(async () => {
     await sameWithoutEdit(`${label}, heropend`, bytes);
     const { o } = await one(`${label}, heropend: de handeling andersom`, bytes, reverse, 'schrijft');
-    if (!o.ok) continue;
+    if (!o.ok) return;
     const where = inOwnPset(latin1(o.bytes), pset);
     ok(`${label}, heropend: de handeling andersom: het vreemde lid staat weer in de eigen pset`, where === '', where);
     await sameWithoutEdit(`${label}, heropend: de handeling andersom, heropend`, o.bytes);
-  }
+  });
   /** Als `withForeignMember`, maar niet achteraan in de ledenlijst: na het eerste eigen lid, en vooraan in een pset met één
    *  eigen lid (`OPS_TaskTypes` en `OPS_StructureMeta` hebben er één). */
   function withForeignMemberInMiddle(bytes: Uint8Array, pset: string): Uint8Array {
@@ -1011,24 +1032,26 @@ async function main(): Promise<void> {
    */
   async function perSlot(label: string, start: Uint8Array, slotted: Uint8Array, edit: Edit, places: readonly string[],
     perGroup: readonly string[], carried: readonly string[] = []) {
-    const { o, d } = await one(label, slotted, edit, 'schrijft');
-    if (!o.ok) return undefined;
-    console.log(`SLOT ${label}: ${restoredText(o.restored)}`);
-    ok(`${label}: (c) slaat geen groep over`, o.restored?.skip.size === 0, restoredText(o.restored));
-    ok(`${label}: (c) toetst precies het teruggezette slot apart`, sameSet(placesOf(o.restored), places), restoredText(o.restored));
-    ok(`${label}: de omschrijving van het andere programma blijft staan`, descriptions(o.bytes) === descriptions(slotted), `${descriptions(o.bytes)} van ${descriptions(slotted)}`);
-    await sameWithoutEdit(`${label}, heropend`, o.bytes);
-    const p = await lossProbe(slotted, d, o.bytes, true);
-    const old = new Map<string, string[]>();
-    const found = p.run(p.o1, undefined, linesOfBytes(start), (c, why) => {
-      const g = p.ownGroups?.get(c);
-      if (g !== undefined) old.set(g, [...old.get(g) ?? [], `${p.index.type(c)} #${p.index.id(c)}: ${why}`]);
+    return unit(async () => {
+      const { o, d } = await one(label, slotted, edit, 'schrijft');
+      if (!o.ok) return undefined;
+      console.log(`SLOT ${label}: ${restoredText(o.restored)}`);
+      ok(`${label}: (c) slaat geen groep over`, o.restored?.skip.size === 0, restoredText(o.restored));
+      ok(`${label}: (c) toetst precies het teruggezette slot apart`, sameSet(placesOf(o.restored), places), restoredText(o.restored));
+      ok(`${label}: de omschrijving van het andere programma blijft staan`, descriptions(o.bytes) === descriptions(slotted), `${descriptions(o.bytes)} van ${descriptions(slotted)}`);
+      await sameWithoutEdit(`${label}, heropend`, o.bytes);
+      const p = await lossProbe(slotted, d, o.bytes, true);
+      const old = new Map<string, string[]>();
+      const found = p.run(p.o1, undefined, linesOfBytes(start), (c, why) => {
+        const g = p.ownGroups?.get(c);
+        if (g !== undefined) old.set(g, [...old.get(g) ?? [], `${p.index.type(c)} #${p.index.id(c)}: ${why}`]);
+      });
+      ok(`verliesproef ${label}: de echte O1 slaagt, met (b) zoals bij opslaan`, found.length === 0, found.map(c => `${p.index.type(c)} #${p.index.id(c)}`).join(', '));
+      console.log(`OUDE VERKLARING ${label}: ${[...old].map(([g, w]) => `${g}: ${w.join(' | ')}`).join(' || ') || 'geen'}`);
+      for (const g of perGroup) ok(`verliesproef ${label}: in ${g} draagt een oude verklaring het verschil, zoals op de basis`, (old.get(g)?.length ?? 0) > 0);
+      for (const g of carried) ok(`verliesproef ${label}: in ${g} draagt de toets, zonder oude verklaring`, !old.has(g), old.get(g)?.slice(0, 3).join(' | '));
+      return o;
     });
-    ok(`verliesproef ${label}: de echte O1 slaagt, met (b) zoals bij opslaan`, found.length === 0, found.map(c => `${p.index.type(c)} #${p.index.id(c)}`).join(', '));
-    console.log(`OUDE VERKLARING ${label}: ${[...old].map(([g, w]) => `${g}: ${w.join(' | ')}`).join(' || ') || 'geen'}`);
-    for (const g of perGroup) ok(`verliesproef ${label}: in ${g} draagt een oude verklaring het verschil, zoals op de basis`, (old.get(g)?.length ?? 0) > 0);
-    for (const g of carried) ok(`verliesproef ${label}: in ${g} draagt de toets, zonder oude verklaring`, !old.has(g), old.get(g)?.slice(0, 3).join(' | '));
-    return o;
   }
   {
     const single = prepared.get('eigen')!.single;
@@ -1074,15 +1097,17 @@ async function main(): Promise<void> {
       await perSlot('per slot: omschrijving op een kop, projectbeschrijving', cat, described, beschrijving, [`kop:OPS_Baselines|${head.args[0].trim()}#3`], []);
       const creators = replaced(cat, [{ ...head, args: head.args.map((a, k) => k === 7 ? '(#95300)' : a) }],
         ["#95300=IFCPERSON($,'Planner van een ander programma',$,$,$,$,$,$);"]);
-      nextCase();
-      const opened = await openForeign(creators);
-      const r = await attempt('per slot: vreemde Creators op een kop, projectbeschrijving', creators, opened.ifcSource!, await beschrijving(cloneDomain(opened)), 'schrijft');
-      if (r.ok) {
-        console.log(`SLOT vreemde Creators op een kop: ${restoredText(r.restored)}`);
-        ok('per slot: vreemde Creators op een kop: een lijst, dus (c) slaat de koppen over zoals op de basis',
-          sameSet(r.restored?.skip ?? new Set(), ['kop:OPS_Baselines']) && r.restored?.slots.length === 0, restoredText(r.restored));
-        ok('per slot: vreemde Creators op een kop: de verwijzing blijft staan', /=IFCWORKSCHEDULE\([^\n]*\(#95300\)/.test(latin1(r.bytes)));
-      }
+      await unit(async () => {
+        nextCase();
+        const opened = await openForeign(creators);
+        const r = await attempt('per slot: vreemde Creators op een kop, projectbeschrijving', creators, opened.ifcSource!, await beschrijving(cloneDomain(opened)), 'schrijft');
+        if (r.ok) {
+          console.log(`SLOT vreemde Creators op een kop: ${restoredText(r.restored)}`);
+          ok('per slot: vreemde Creators op een kop: een lijst, dus (c) slaat de koppen over zoals op de basis',
+            sameSet(r.restored?.skip ?? new Set(), ['kop:OPS_Baselines']) && r.restored?.slots.length === 0, restoredText(r.restored));
+          ok('per slot: vreemde Creators op een kop: de verwijzing blijft staan', /=IFCWORKSCHEDULE\([^\n]*\(#95300\)/.test(latin1(r.bytes)));
+        }
+      });
     }
     {
       const ls = linesOfBytes(single);

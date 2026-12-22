@@ -92,17 +92,28 @@ export function planProblems(plan, expected) {
   return problems;
 }
 
-export function itemsOfShard(items, k, n, durations = {}) {
-  const ids = new Set(assignShards(items.map(item => item.id), durations, n)[k - 1].files);
-  return items.filter(item => ids.has(item.id)).sort(byId);
+const runKey = (run) => `${run.item.id}\t${run.zone}`;
+
+export function allRuns(plan) {
+  return plan.items.flatMap(item => [BASE_ZONE, ...(item.matrix ? plan.zones : [])].map(zone => ({ item, zone })));
 }
 
-export function shardWeights(items, durations) {
-  const weights = { ...durations };
-  for (const item of items) {
-    if (runsAlone(item) && typeof durations[item.id] === 'number') weights[item.id] = durations[item.id] * DEFAULT_JOBS;
+export function runSeconds(run, durations, zoneCount, jobs) {
+  const total = durations[run.item.id];
+  if (typeof total !== 'number') return undefined;
+  const seconds = total / (run.item.matrix ? 1 + zoneCount : 1);
+  return runsAlone(run.item) ? seconds * jobs : seconds;
+}
+
+export function runsOfShard(plan, k, n, durations, jobs) {
+  const runs = allRuns(plan);
+  const weights = {};
+  for (const run of runs) {
+    const seconds = runSeconds(run, durations, plan.zones.length, jobs);
+    if (seconds !== undefined) weights[runKey(run)] = seconds;
   }
-  return weights;
+  const keys = new Set(assignShards(runs.map(runKey), weights, n)[k - 1].files);
+  return runs.filter(run => keys.has(runKey(run)));
 }
 
 export function longestFirst(runs, durations, zoneCount) {
@@ -239,11 +250,11 @@ async function commandRun(argv) {
   }
 
   const durations = JSON.parse(readFileSync(join(dirname(expectedPath), 'check-durations.json'), 'utf8'));
-  const items = itemsOfShard(plan.items, k, n, shardWeights(plan.items, durations));
-  const order = new Map(plan.items.map((item, i) => [item.id, i]));
-  items.sort((a, b) => order.get(a.id) - order.get(b.id));
+  const shardRuns = runsOfShard(plan, k, n, durations, jobs);
+  const inShard = new Set(shardRuns.map(run => run.item));
+  const items = plan.items.filter(item => inShard.has(item));
   const shardText = n > 1 ? ` (deel ${k}/${n})` : '';
-  console.log(`── Planningssuite: ${items.length} checks${shardText}, hoogstens ${jobs} processen tegelijk ──`);
+  console.log(`── Planningssuite: ${shardRuns.length} runs van ${items.length} checks${shardText}, hoogstens ${jobs} processen tegelijk ──`);
 
   const work = mkdtempSync(join(tmpdir(), 'ops-planning-'));
   const logs = join(work, 'logs');
@@ -252,7 +263,7 @@ async function commandRun(argv) {
   const failedBundles = bundleItems(items, plan.esbuild, root, logs);
   console.log(`    gebundeld in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 
-  const runnable = [];
+  const runnable = new Set();
   for (const item of items) {
     const failed = failedBundles.get(item.id);
     if (failed) {
@@ -260,13 +271,14 @@ async function commandRun(argv) {
       console.log(`XX  bundelen mislukt: ${basename(item.src)} — zie de esbuild-fout hierboven`);
       status = 1;
     } else {
-      runnable.push(item);
+      runnable.add(item);
     }
   }
 
-  const makeRun = (item, zone) => ({ item, zone, index: 0, log: '', code: null, ms: 0 });
-  const baseRuns = runnable.map(item => makeRun(item, BASE_ZONE));
-  const zoneRuns = plan.zones.flatMap(zone => runnable.filter(item => item.matrix).map(item => makeRun(item, zone)));
+  const makeRun = ({ item, zone }) => ({ item, zone, index: 0, log: '', code: null, ms: 0 });
+  const toRun = shardRuns.filter(run => runnable.has(run.item));
+  const baseRuns = toRun.filter(run => run.zone === BASE_ZONE).map(makeRun);
+  const zoneRuns = plan.zones.flatMap(zone => toRun.filter(run => run.zone === zone).map(makeRun));
   const parallel = longestFirst([...baseRuns.filter(run => !runsAlone(run.item)), ...zoneRuns], durations, plan.zones.length);
   const alone = baseRuns.filter(run => runsAlone(run.item));
   [...parallel, ...alone].forEach((run, i) => { run.index = i; });

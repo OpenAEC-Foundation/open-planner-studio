@@ -58,6 +58,7 @@ gate on a draft PR. The steps, in this order:
 | `npm run verify:icons` | app icons match the approved logo in `docs/branding/`: source hash, size of every generated file, web icons named in `index.html` and the manifest |
 | `npm run verify:comments` | no new code comments: every comment line in a changed file must already exist on the base commit |
 | `npm run verify:core-package` | builds the headless core package `@openaec/open-planner-core`, packs it with `npm pack`, installs it in a temporary copy of `headless/consumer-example/` and runs and type-checks that consumer (see `docs/headless-kern.md`) |
+| `npm run verify:web-build` | the production build of the web app (`vite build`), with its bundle boundaries: no IFC comparison code in the app, the worker bundles without React or Tauri |
 
 `npm run verify:audit` (`npm audit --audit-level=high`) exists as a separate command but is
 deliberately **not** part of `verify`: a newly published advisory would otherwise turn every push
