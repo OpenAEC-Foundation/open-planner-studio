@@ -4668,6 +4668,16 @@ await check('stap 8, desktop buiten de thuismap (forbidden): niets geschreven, g
       await auto.round();
       assert.equal(sw.merges(), 1, 'geen tweede poging');
       assertNotice(store, 'notifications.ifcForeignAutoSaveUseSave');
+      await store.getState().saveFile();
+      assert.equal(store.getState().isDirty, false, 'Ctrl+S slaat op');
+      const saved = hash(new Uint8Array(readFileSync(own))), merges = sw.merges();
+      longer(store); await auto.round();
+      assert.equal(sw.merges(), merges, 'na Ctrl+S op dezelfde plek geen nieuwe poging');
+      assert.equal(hash(new Uint8Array(readFileSync(own))), saved);
+      const elsewhere = join(dir, 'model-thuis.ifc');
+      ipc.choose(elsewhere); await store.getState().saveFileAs();
+      longer(store); await auto.round();
+      assert.equal(store.getState().isDirty, false, 'op een andere plek werkt automatisch opslaan weer');
     } finally { unregister(); await clearRecovery(); }
   } finally { ipc.dispose(); sw.client.dispose(); rmSync(appData, { recursive: true, force: true }); }
 });

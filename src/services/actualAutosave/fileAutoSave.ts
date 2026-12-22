@@ -53,7 +53,7 @@ interface AutoSaveTargetDecision {
   ref: FileRef;
   content: number;
   foreignChangesApproved: boolean;
-  refusal?: { source: IFCSaveSource['ifcSource']; known: TargetFingerprint | null };
+  refusal?: { source: IFCSaveSource['ifcSource']; known: TargetFingerprint | null; untilOtherTarget?: true };
 }
 
 function modelDocument(payload: Pick<DocumentPayload, 'ifcSource' | 'foreignSourceMark'>): boolean {
@@ -141,6 +141,12 @@ export function createFileAutoSaveController(deps: {
     if (targetNotified.has(id)) return;
     targetNotified.add(id);
     if (notice) getState().notify(notice);
+  };
+  const stopAtLocation = (id: string, ref: FileRef) => {
+    const document = documentContentOf(getState(), id);
+    if (!document) return;
+    decisionFor(document, ref).refusal = { source: null, known: null, untilOtherTarget: true };
+    getState().notify(MODEL_AUTOSAVE_USE_SAVE_NOTICE);
   };
   const payloadOf = (id: string) => getState().getOpenDocumentPayloads().find(d => d.id === id)?.payload;
   const knownTargetOf = (id: string): KnownTargetState => ({ known: payloadOf(id)?.knownTargetFingerprint ?? null });
@@ -294,7 +300,8 @@ export function createFileAutoSaveController(deps: {
         case 'not-recorded': stopFor(candidate.id, ref, MODEL_AUTOSAVE_NOT_RECORDED_NOTICE); return 'refused';
         case 'target-changed': stopFor(candidate.id, ref, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE); return 'refused';
         case 'save-as-only':
-          stopFor(candidate.id, ref, result.helpersImpossible ? MODEL_AUTOSAVE_USE_SAVE_NOTICE : MODEL_AUTOSAVE_SAVE_AS_ONLY_NOTICE);
+          if (result.helpersImpossible) stopAtLocation(candidate.id, ref);
+          else stopFor(candidate.id, ref, MODEL_AUTOSAVE_SAVE_AS_ONLY_NOTICE);
           return 'refused';
         case 'failed':
           // Een mislukte ronde: de melding van Ctrl+S (één regel, ververst), en de volgende ronde probeert het opnieuw.
@@ -351,8 +358,10 @@ export function createFileAutoSaveController(deps: {
   const settleRefusal = (id: string, payload: DocumentPayload, ref: FileRef | null) => {
     const decision = targetDecisions.get(id);
     const refused = decision?.refusal;
-    if (refused && (!payload.isDirty || !ref || !sameFileRefSync(decision.ref, ref) || payload.ifcSource !== refused.source
-      || (refused.known !== null && guardedKnownTarget({ known: payload.knownTargetFingerprint }, ref) !== refused.known))) {
+    if (!refused) return;
+    if (!ref || !sameFileRefSync(decision.ref, ref) || (!refused.untilOtherTarget
+      && (!payload.isDirty || payload.ifcSource !== refused.source
+        || (refused.known !== null && guardedKnownTarget({ known: payload.knownTargetFingerprint }, ref) !== refused.known)))) {
       delete decision.refusal;
       if (!decision.foreignChangesApproved) targetDecisions.delete(id);
     }
