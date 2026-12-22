@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import { OTHER_CATEGORY, distinguishTaskCategories } from '@/types/taskType';
 import { Select } from '@/components/common/Select';
+import { GHOST_ROW_KEY } from '@/engine/taskGrid/ghostRow';
 import type { GridCellAddress } from '@/engine/taskGrid/selection';
 import type { TaskGridAdapter, TaskGridAdapterEventTarget } from '@/engine/taskGrid/taskGridAdapter';
 import type { ResourceCurve } from '@/types/resource';
@@ -140,14 +141,21 @@ export function TaskCellEditor({
   const descriptor = adapter.descriptorsById.get(cell.columnId);
   const isListEditor = opensListEditor(descriptor);
   const listTypeahead = isListEditor && initialText ? initialText : undefined;
-  const [text, setText] = useState(
+  const touchedRef = useRef(initialText !== undefined || cell.rowKey === GHOST_ROW_KEY);
+  const touching = <T,>(set: Dispatch<SetStateAction<T>>): Dispatch<SetStateAction<T>> => value => {
+    touchedRef.current = true;
+    set(value);
+  };
+  const [text, storeText] = useState(
     () => (isListEditor ? undefined : initialText) ?? adapter.editCellText(cell.rowKey, cell.columnId) ?? '',
   );
-  const [assignmentTokens, setAssignmentTokens] = useState<TaskAssignmentToken[]>(() => (
+  const setText = touching(storeText);
+  const [assignmentTokens, storeAssignmentTokens] = useState<TaskAssignmentToken[]>(() => (
     Array.isArray(initialCell?.value)
       ? (initialCell.value as TaskAssignmentToken[]).map(token => ({ ...token }))
       : []
   ));
+  const setAssignmentTokens = touching(storeAssignmentTokens);
   const [resourceQuery, setResourceQuery] = useState('');
   const dateNotation = adapter.dateNotation ?? 'dmy';
   const dateEditorKind = descriptor?.editorKind === 'date' || descriptor?.editorKind === 'datetime'
@@ -168,7 +176,7 @@ export function TaskCellEditor({
   const isRelationEditor = descriptor?.editorKind === 'relations'
     && relationDirection !== null
     && ownerTaskId !== null;
-  const [relationTokens, setRelationTokens] = useState<readonly ParsedRelationToken[]>(() => {
+  const [relationTokens, storeRelationTokens] = useState<readonly ParsedRelationToken[]>(() => {
     if (!isRelationEditor || initialText !== undefined || !ownerTaskId || !relationDirection) return [];
     const entries = Array.isArray(initialCell?.value)
       ? initialCell.value as TaskRelationEntry[]
@@ -180,6 +188,7 @@ export function TaskCellEditor({
       context: adapter.context,
     }).map(item => item.parsedToken);
   });
+  const setRelationTokens = touching(storeRelationTokens);
   const [relationValid, setRelationValid] = useState(true);
   const isAssignmentEditor = descriptor?.valueKind === 'tokens'
     && String(descriptor.id).startsWith('assignment.');
@@ -228,7 +237,7 @@ export function TaskCellEditor({
     if (isRelationEditor && initialText === undefined && !relationValid) {
       return localError(cell, 'invalidLag', messageForError);
     }
-    const result = commitTaskCellEditorValue({
+    const result: GridEditorCommitResult = !touchedRef.current ? { ok: true } : commitTaskCellEditorValue({
       adapter, cell, text: textRef.current, messageForError,
       ...(isAssignmentEditor
         ? { directValue: assignmentTokens }
@@ -250,16 +259,19 @@ export function TaskCellEditor({
   }, [commit, onCommitReady]);
 
   const pickedWithShiftEnterRef = useRef(false);
-  const commitPickedValue = (value: string, inputProps: GridEditorInputProps) => {
-    if (categoryColumn && value === 'USERDEFINED' && text.startsWith('custom:')) value = OTHER_CATEGORY;
-    textRef.current = value;
-    setText(value);
+  const pressEnter = (inputProps: GridEditorInputProps) => {
     inputProps.onKeyDown({
       key: 'Enter',
       shiftKey: pickedWithShiftEnterRef.current,
       preventDefault: () => {},
       stopPropagation: () => {},
     } as KeyboardEvent<HTMLElement>);
+  };
+  const commitPickedValue = (value: string, inputProps: GridEditorInputProps) => {
+    if (categoryColumn && value === 'USERDEFINED' && text.startsWith('custom:')) value = OTHER_CATEGORY;
+    textRef.current = value;
+    setText(value);
+    pressEnter(inputProps);
   };
 
   const pickGridDate = (iso: string, inputProps: GridEditorInputProps) => {
@@ -465,7 +477,7 @@ export function TaskCellEditor({
               value={text}
               options={categoryColumn ? distinguishTaskCategories(enumOptions) : enumOptions}
               onChange={value => commitPickedValue(value, inputProps)}
-              onReselect={value => commitPickedValue(value, inputProps)}
+              onReselect={() => pressEnter(inputProps)}
             />
           </div>
         ) : descriptor?.editorKind === 'boolean' ? (
@@ -488,7 +500,7 @@ export function TaskCellEditor({
                 { value: 'false', label: adapter.booleanLabels?.false ?? 'false' },
               ]}
               onChange={value => commitPickedValue(value, inputProps)}
-              onReselect={value => commitPickedValue(value, inputProps)}
+              onReselect={() => pressEnter(inputProps)}
             />
           </div>
         ) : dateEditorKind ? (

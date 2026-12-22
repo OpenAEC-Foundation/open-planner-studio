@@ -11,6 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { addPersonalTaskType } from '@/services/taskTypes/personalTaskTypes';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import type { Task } from '@/types/task';
+import { editableStart } from '@/utils/taskDates';
 import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
@@ -395,6 +396,23 @@ for (const explicit of [true, false]) {
   eq('7.2 Opslaan met verouderde draft: naam gewijzigd, fasevoortgang blijft de afgeleide', {
     name: f.task(phase).name, completion: f.task(phase).time.completion,
   }, { name: 'Fase (hernoemd)', completion: 1 });
+}
+
+{
+  const f = fixture(['Voorganger', 'Gedreven']);
+  const [before, driven] = f.ids;
+  f.S().addSequence({ predecessorId: before, successorId: driven, type: 'FINISH_START', lagDays: 0 });
+  f.S().runCPM();
+  const start = () => editableStart(f.task(driven));
+  const calculated = start();
+  const enter = () => f.save({ ...f.open(driven), startDate: '2026-03-05T07:00' });
+  enter();
+  eq('8.1 een ingevoerde start geldt tot de volgende berekening', start(), '2026-03-05T07:00');
+  f.S().runCPM();
+  f.S().updateTask(driven, { name: 'Gedreven (2)' });
+  eq('8.2 na de berekening haalt een latere bewerking hem niet terug', start(), calculated);
+  enter();
+  eq('8.3 dezelfde start opnieuw invoeren telt opnieuw', start(), '2026-03-05T07:00');
 }
 
 if (diffs.length) {

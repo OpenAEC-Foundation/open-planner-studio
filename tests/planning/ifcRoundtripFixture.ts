@@ -172,7 +172,7 @@ export const TM = {
     earlyStart: '2026-07-24T00:00', earlyFinish: '2026-07-24T00:00', lateStart: '2026-07-24T00:00', lateFinish: '2026-07-24T00:00',
     freeFloat: 2, totalFloat: 3, isCritical: true,
     totalFloatMinutes: 1440, freeFloatMinutes: 960,
-    interferingFloat: 1.5, isNearCritical: true, floatPath: 1,
+    interferingFloat: 1.5, isNearCritical: true, floatPath: 1, calculatedFromStart: '2026-07-24',
     actualStart: '2026-07-24T00:00', actualFinish: '2026-07-24T00:00', actualDuration: 0,
     remainingTime: 0, remainingMinutes: 0,
     completion: 1,

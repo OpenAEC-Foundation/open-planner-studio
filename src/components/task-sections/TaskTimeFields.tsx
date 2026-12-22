@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import type { WorkCalendar } from '@/types/calendar';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
-import { shownStart, startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
+import { editableStart, startAnchorAfterEdit, startIsActual, timeWithEnteredStart } from '@/utils/taskDates';
 import {
   constraintBlockingStart,
   calculatedStartIds,
@@ -24,7 +24,7 @@ export function TaskTimeFields({ task, onChange }: {
   const projectCal = useAppStore(s => s.calendar);
 
   const cal: WorkCalendar = effectiveCalendarOf(task, projectCal, calendars);
-  const shown = shownStart(task);
+  const shown = editableStart(task);
   const actualLocked = startIsActual(task);
 
   return (
@@ -58,8 +58,7 @@ export function TaskTimeFields({ task, onChange }: {
                 return false;
               }
               const snet = startConstraintAfterEdit(task, anchor, driven);
-              if (!snet && anchor === task.time.scheduleStart) return;
-              onChange({ time: { ...task.time, scheduleStart: anchor }, ...(snet ? { constraint: snet.constraint } : {}) });
+              onChange({ time: timeWithEnteredStart(task.time, anchor), ...(snet ? { constraint: snet.constraint } : {}) });
               if (snet) {
                 notifyStartEdit(state.notify, [{ kind: 'snet', name: task.name, date: anchor, change: snet.change }], state.ui.dateNotation, state.ui.timeNotation);
               }

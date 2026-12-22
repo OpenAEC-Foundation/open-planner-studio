@@ -322,6 +322,7 @@ export function applyRecordedTimesToTasks(
   for (const task of tasks) {
     const rec = times[task.id];
     if (!rec) continue;
+    task.time.calculatedFromStart = task.time.scheduleStart;
     task.time.earlyStart = rec.start;
     task.time.earlyFinish = rec.finish;
     task.time.lateStart = rec.lateStart ?? rec.start;

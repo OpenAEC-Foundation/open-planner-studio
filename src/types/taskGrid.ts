@@ -57,6 +57,7 @@ export interface CellValidationError {
   start?: number;
   end?: number;
   cycle?: readonly string[];
+  startsFrom?: string;
   value?: unknown;
 }
 

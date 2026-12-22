@@ -97,7 +97,7 @@ function manualFinishFollowsEdits(task: Task): boolean {
   return task.manuallyScheduled === true && !task.isSummary && task.childIds.length === 0 && !task.isHammock;
 }
 
-function manualInputFinish(
+export function manualInputFinish(
   task: Task, before: HourInputFinishBasis, calendar: WorkCalendar, workdayDurationMeasure: boolean,
 ): string | undefined {
   const start = parseInstant(task.time.scheduleStart);
@@ -239,6 +239,7 @@ export function mergeTaskTime(base: TaskTime, partial: Partial<TaskTime> | undef
     freeFloatMinutes: 'freeFloatMinutes' in partial ? partial.freeFloatMinutes : base.freeFloatMinutes,
     isNearCritical: 'isNearCritical' in partial ? partial.isNearCritical : base.isNearCritical,
     floatPath: 'floatPath' in partial ? partial.floatPath : base.floatPath,
+    calculatedFromStart: 'calculatedFromStart' in partial ? partial.calculatedFromStart : base.calculatedFromStart,
     actualStart: 'actualStart' in partial ? partial.actualStart : base.actualStart,
     actualFinish: 'actualFinish' in partial ? partial.actualFinish : base.actualFinish,
     actualDuration: 'actualDuration' in partial ? partial.actualDuration : base.actualDuration,
