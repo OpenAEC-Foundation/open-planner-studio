@@ -150,7 +150,7 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 ## Valkuilen en wat de app dan doet
 
-**De MCP-client wijzigt iets dat je wilt terugdraaien.** Elke wijziging van de MCP-client is een stap die je met *Ongedaan* (Ctrl+Z) terugdraait. Voert de MCP-client meerdere opdrachten in één aanroep uit, dan is elke opdracht die projectdata wijzigt een eigen stap. Het project staat daarna als niet opgeslagen. Na een wijziging staat de planning weer berekend, dus je hoeft zelf geen F5 te drukken.
+**De MCP-client wijzigt iets dat je wilt terugdraaien.** Elke wijziging van de MCP-client is een stap die je met *Ongedaan* (Ctrl+Z) terugdraait. Voert de MCP-client meerdere opdrachten in één aanroep uit, dan is alles wat die aanroep in een document verandert één stap: één keer *Ongedaan* draait het in zijn geheel terug. Het project staat daarna als niet opgeslagen. Na een wijziging staat de planning weer berekend, dus je hoeft zelf geen F5 te drukken.
 
 **De app weigert een aanroep van de MCP-client.** Bij *Pauzeren* en *Alleen lezen* weigert de app alle wijzigingen en blijft lezen mogelijk, ook met het doorrekenen van een verouderde planning. Zit je zelf midden in een bewerking, zoals een balk slepen of typen in een veld, dan krijgt de MCP-client de datums van vóór je bewerking met een melding dat ze verouderd zijn. Heb je een dialoog open, bijvoorbeeld de instellingen, een taakdialoog of het welkomstvenster, of staat de presentatiemodus aan, dan weigert de app alle aanroepen, ook het lezen, totdat je de dialoog sluit. De MCP-client krijgt dan een foutmelding met de interne naam van wat openstaat, bijvoorbeeld `showTaskDialog`. Alleen `guide.get` en de weergaveopdrachten blijven werken, omdat ze je planning niet lezen.
 

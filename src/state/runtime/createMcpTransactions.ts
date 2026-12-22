@@ -752,18 +752,15 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
   };
 
   const draft = createMcpDraft(context, requireCurrentLease);
-  let undoGroupKey: string | null = null;
-  let undoGroups = 0;
+  let undoGroupEvents: Map<string, string> | null = null;
 
   const undoGroup: McpTransactions['undoGroup'] = async (fn) => {
-    if (undoGroupKey !== null) return fn();
-    undoGroupKey = `mcp-run-${++undoGroups}`;
-    runtime.resetUndoCoalescing();
+    if (undoGroupEvents !== null) return fn();
+    undoGroupEvents = new Map();
     try {
       return await fn();
     } finally {
-      undoGroupKey = null;
-      runtime.resetUndoCoalescing();
+      undoGroupEvents = null;
     }
   };
 
@@ -825,16 +822,17 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
 
       if (!dataChanged) {
         store.setState(restoreDocument);
-        if (undoGroupKey === null) runtime.resetUndoCoalescing();
+        runtime.resetUndoCoalescing();
         return { ok: true, value, timephasedGuidanceLost: 0, remainingWorkRecomputed: [] };
       }
 
       const cpm = store.getState().cpmResult;
       if (cpm?.error) return rollback(cpm.error);
 
-      if (undoGroupKey === null) runtime.resetUndoCoalescing();
+      runtime.resetUndoCoalescing();
       store.setState((state) => {
-        runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking', undoGroupKey ?? undefined);
+        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking', undoGroupEvents?.get(documentId));
+        if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
         markDocumentEdited(state);
       });
       const lostCount = runtime.countMcpTimephasedLoss(lease);
