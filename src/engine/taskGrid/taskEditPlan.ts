@@ -14,6 +14,7 @@ import {
   assignTaskActivityCode,
   assignTaskCustomField,
   datesForProgress,
+  enterActualDate,
   fillMissingActualStart,
   isTaskActualPastStatusDate, keepMilestoneOnOneMoment, normalizeActualDate, rememberProgressBeforeRecalculation, type PlannedProgressDates,
 } from '@/engine/taskMutationRules';
@@ -666,8 +667,7 @@ function applyStatus(
     task.time.actualStart = undefined;
     task.time.actualFinish = undefined;
   } else if (status === 'STARTED') {
-    if (task.time.completion >= 1) task.time.completion = 0;
-    task.time.actualFinish = undefined;
+    applyCompletionEdit(task, task.time.completion >= 1 ? 0 : task.time.completion, statusDate, calendar);
     fillMissingActualStart(task, statusDate, calendar);
   } else {
     task.time.completion = 1;
@@ -732,10 +732,7 @@ function applyProgressEdit(
       return failure('actualAfterStatusDate', edit);
     }
     const field = id === 'task.time.actualFinish' ? 'actualFinish' : 'actualStart';
-    const actuals = { actualStart: task.time.actualStart, actualFinish: task.time.actualFinish, [field]: edit.value || undefined };
-    keepMilestoneOnOneMoment(task, actuals, { actualStart: field === 'actualStart', actualFinish: field === 'actualFinish' });
-    Object.assign(task.time, actuals);
-    if (field === 'actualFinish' && !edit.value && task.time.completion >= 1) task.time.completion = 0;
+    enterActualDate(task, field, edit.value);
     if (task.time.actualStart && task.time.actualFinish
       && parseInstant(task.time.actualFinish).getTime() < parseInstant(task.time.actualStart).getTime()) {
       return failure('actualFinishBeforeStart', edit);
@@ -975,7 +972,9 @@ function applyProgressEdits(
     }
     desiredCompletion ??= task.time.completion >= 1 ? 0 : task.time.completion;
   }
-  const desiredActuals = { actualStart: desiredActualStart, actualFinish: desiredActualFinish };
+  const desiredActuals = {
+    completion: desiredCompletion ?? task.time.completion, actualStart: desiredActualStart, actualFinish: desiredActualFinish,
+  };
   keepMilestoneOnOneMoment(task, desiredActuals, { actualStart: !!actualStartEdit, actualFinish: !!actualFinishEdit });
   ({ actualStart: desiredActualStart, actualFinish: desiredActualFinish } = desiredActuals);
   if (desiredActualStart && desiredActualFinish

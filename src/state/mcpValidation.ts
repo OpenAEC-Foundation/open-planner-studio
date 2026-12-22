@@ -131,7 +131,10 @@ export const progress = {
     const suppliedActualFinish = time.actualFinish;
 
     if (update.completion !== undefined && time.completion < 1) time.actualFinish = undefined;
-    keepMilestoneOnOneMoment(task, time, { actualStart: 'actualStart' in update, actualFinish: 'actualFinish' in update });
+    keepMilestoneOnOneMoment(task, time, {
+      actualStart: 'actualStart' in update,
+      actualFinish: 'actualFinish' in update && time.actualFinish === suppliedActualFinish,
+    });
 
     if (statusDate) {
       if (update.actualStart && isTaskActualPastStatusDate(task, 'actualStart', suppliedActualStart!, statusDate, calendar)) {

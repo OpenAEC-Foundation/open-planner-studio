@@ -10,13 +10,13 @@ export function computedFinish(task: Task): string {
   return task.time.earlyFinish || task.time.scheduleFinish;
 }
 
-function actualStartOf(task: Task): string {
+export function effectiveActualStart(task: Task): string {
   const { time } = task;
   return isPinnedComplete(time) && (isZeroDurationMilestone(task) || !time.actualStart) ? time.actualFinish : time.actualStart || '';
 }
 
 export function shownStart(task: Task): string {
-  const actual = actualStartOf(task);
+  const actual = effectiveActualStart(task);
   const computed = computedStart(task);
   if (!actual) return computed;
   if (task.childIds.length > 0 && computed && computed < actual) return computed;
@@ -28,7 +28,7 @@ export function shownFinish(task: Task): string {
 }
 
 export function startIsActual(task: Task): boolean {
-  return task.childIds.length === 0 && actualStartOf(task) !== '';
+  return task.childIds.length === 0 && effectiveActualStart(task) !== '';
 }
 
 export function finishIsActual(task: Task): boolean {

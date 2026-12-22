@@ -1,4 +1,5 @@
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { appStoreContext, type AppState, type AppStoreContext } from '@/state/appStore';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
@@ -124,7 +125,8 @@ export function planTaskDialogProgress(
   const { completion, actualStart, actualFinish, remainingTime, remainingMinutes } = next.time;
   const inferredActualStart = actualStart && edit.field !== 'actualStart' && !context.actualStart
     && (draft.inferredActualStart || (edit.field === 'completion' && !time.actualStart)) ? true : undefined;
-  const inferredActualFinish = actualFinish && edit.field !== 'actualFinish'
+  const finishedAtAnswer = !!context.actualStart && isZeroDurationMilestone(next);
+  const inferredActualFinish = actualFinish && edit.field !== 'actualFinish' && !finishedAtAnswer
     && (draft.inferredActualFinish || (edit.field === 'completion' && !time.actualFinish)) ? true : undefined;
   if (!plan.change && draft.inferredActualStart === inferredActualStart
     && draft.inferredActualFinish === inferredActualFinish) return { ok: true, change: null };

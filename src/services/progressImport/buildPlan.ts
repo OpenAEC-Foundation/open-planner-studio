@@ -1,3 +1,4 @@
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
@@ -248,6 +249,15 @@ export function buildProgressImportPlan(
           exported && isAppDateAsExported(before || undefined, exported.actualFinish),
         ));
       }
+    }
+
+    if (isZeroDurationMilestone(task)) {
+      const fromSheet = new Set(fieldEdits.map(entry => String(entry.edit.columnId)));
+      const edits = (field: ProgressField) => fromSheet.has(`task.time.${field}`);
+      const follower: ProgressField | undefined = edits('actualFinish') || edits('completion') ? 'actualStart'
+        : edits('actualStart') ? 'actualFinish' : undefined;
+      const index = keptApp.findIndex(kept => kept.field === follower);
+      if (index >= 0) keptApp.splice(index, 1);
     }
 
     const sinceExport = {
