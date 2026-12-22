@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Appen tok over aktiviteter med struktur, samt avhengigheter, begrensninger, kalendere, ressurser, tilordninger, fremdrift, statusdato og grunnlinje 0.",
-        "limited": "Appen leser egendefinerte tekstfelt. Andre egendefinerte felt, aktivitetskoder og notater blir ikke med. Prosjektet beregner med beregningsprofilen Open Planner Studio.",
+        "limited": "Appen leser egendefinerte tekstfelt og tar med notatet til en aktivitet som beskrivelse. Andre egendefinerte felt, aktivitetskoder og notater på ressurser og tilordninger blir ikke med. Prosjektet beregner med beregningsprofilen Open Planner Studio.",
         "save": "Lagre skriver en ny IFC-fil: XML-filen din endres aldri. Du kan skrive tilbake med Eksporter › MS Project XML."
       },
       "p6xml": {

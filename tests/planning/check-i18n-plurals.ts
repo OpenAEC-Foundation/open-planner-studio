@@ -1,3 +1,4 @@
+import './domStub';
 import i18next from 'i18next';
 
 import ar from '@/i18n/locales/ar/common.json';
@@ -30,6 +31,7 @@ import fi_ from '@/i18n/locales/fi/common.json';
 import lo_ from '@/i18n/locales/lo/common.json';
 import ptBR_ from '@/i18n/locales/pt-BR/common.json';
 import { LOCALES as UI_LOCALES } from '@/i18n/locales';
+import appI18n, { setLocale } from '@/i18n/config';
 import { checkVoltooid } from './checkKit';
 
 const LOCALES: Record<string, Record<string, unknown>> = {
@@ -158,6 +160,14 @@ for (const loc of Object.keys(LOCALES)) {
     const out = inst.t(path, { items: 'x: 1' });
     if (out === path || out === '') fail(`${loc}/${key}: lost niet op`);
   }
+}
+
+{
+  checks++;
+  await setLocale('pt');
+  const zero = appI18n.t('common:moveProject.affectedTasks', { count: 0 });
+  const plural = appI18n.t('common:moveProject.affectedTasks', { count: 2 }).replace('2', '0');
+  if (zero !== plural) fail(`pt: count=0 hoort meervoud te zijn in Europees Portugees — "${zero}"`);
 }
 
 if (diffs.length === 0) {

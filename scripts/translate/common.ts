@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { pluralLocale } from '../../src/i18n/locales';
 import { LOCALES, pluralCategories, type Json, type JsonObject } from '../i18n-tools';
 
 export { pluralCategories };
@@ -116,7 +117,7 @@ const INTEGER_PROBES = [...Array.from({ length: 201 }, (_, i) => i), 1000, 10000
 const DECIMAL_PROBES = [0.5, 1.5, 2.5, 3.5, 5.5, 10.5, 0.1, 1.1, 2.1, 1.25];
 
 export function pluralExamples(lang: string): Record<string, number[]> {
-  const rules = new Intl.PluralRules(lang);
+  const rules = new Intl.PluralRules(pluralLocale(lang));
   const out: Record<string, number[]> = {};
   for (const cat of pluralCategories(lang)) {
     const ints = INTEGER_PROBES.filter(n => rules.select(n) === cat).slice(0, 4);

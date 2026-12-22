@@ -505,7 +505,7 @@
     "updateError": "A atualização falhou. A versão instalada continua em uso.",
     "installedVersion": "Instalada: v{{version}}",
     "updatesAvailable_one": "{{count}} atualização disponível",
-    "updatesAvailable_many": "{{count}} de atualizações disponíveis",
+    "updatesAvailable_many": "{{count}} atualizações disponíveis",
     "updatesAvailable_other": "{{count}} atualizações disponíveis",
     "quarantined": "Quarentena",
     "quarantineReason": "Motivo: {{reason}}",

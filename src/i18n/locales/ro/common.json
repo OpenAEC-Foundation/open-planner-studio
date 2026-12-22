@@ -2193,7 +2193,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplicația a preluat activitățile cu structură, plus dependențe, restricții, calendare, resurse, atribuiri, progres, data raportului de stare și referința 0.",
-        "limited": "Aplicația citește câmpurile de text particularizate. Celelalte câmpuri particularizate, coduri de activitate și notele nu sunt incluse. Proiectul calculează cu profilul de calcul Open Planner Studio.",
+        "limited": "Aplicația citește câmpurile de text particularizate și preia nota unei activități ca descriere. Celelalte câmpuri particularizate, codurile de activitate și notele de la resurse și atribuiri nu sunt incluse. Proiectul calculează cu profilul de calcul Open Planner Studio.",
         "save": "Salvarea scrie un fișier IFC nou: fișierul XML nu se modifică. Scrierea înapoi este posibilă cu „Export › MS Project XML”."
       },
       "p6xml": {

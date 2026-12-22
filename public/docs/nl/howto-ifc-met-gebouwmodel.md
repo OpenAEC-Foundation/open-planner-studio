@@ -27,7 +27,12 @@ Het geëxporteerde bestand bevat wel je planning: taken, relaties, kalenders, re
 
 **Een herstelde planning opslaan.** Had het bestand bij het openen twee taken met dezelfde GlobalId of een taak onder twee ouders, dan herstelt de app dat alleen in de planning die je ziet. Bewijst het oorspronkelijke bestand niet waar je wijziging in het model landt, dan schrijft de app het IFC-bestand niet en biedt ze *Planning apart opslaan* aan: na de vraag *Exporteren zonder gebouwmodel?* komt de volledige planning in een eigen bestand en blijft het IFC-bestand met het gebouwmodel ongewijzigd.
 
-**Werken terwijl de app het bestand nog controleert.** De app toont de planning zodra ze die gelezen heeft en controleert het bestand daarna verder op de achtergrond. Je kunt meteen werken: bewerkingen, *Ongedaan maken* en F5 uit die tijd blijven staan, ook in een kopie van het tabblad, en *Opslaan* naar het bestand blijft mogelijk. Leest de controle een deel van het bestand anders dan eerst en raakt je wijziging juist dat deel, dan blijft je wijziging staan, maar kan opslaan naar dit bestand niet; een melding zegt dat. Met *Opslaan als* bewaar je dan alleen de planning in een nieuw bestand.
+**Werken terwijl de app het bestand nog controleert.** De app toont de planning zodra ze die gelezen heeft en controleert het bestand daarna verder op de achtergrond. Je kunt meteen werken: bewerkingen, *Ongedaan maken* en F5 uit die tijd blijven staan, ook in een kopie van het tabblad. Sla je op tijdens de controle, dan maakt de app eerst de controle af. Slaagt de controle, dan schrijft *Opslaan* gewoon naar het bestand. In twee gevallen kan opslaan naar dit bestand niet, en een melding zegt dat:
+
+- De controle leest een deel van het bestand anders dan eerst, en je wijziging raakt juist dat deel.
+- De controle mislukt, of wijst uit dat de app het gebouwmodel of de gegevens van het andere programma niet veilig kan bewaren. Dat kan ook als je niets hebt gewijzigd.
+
+De planning blijft open met je wijzigingen, en het oorspronkelijke bestand blijft zoals het was. Met *Opslaan als* bewaar je alleen de planning, zonder het gebouwmodel, in een nieuw bestand.
 
 **Koppelingen van een ander programma.** Koppelde een ander programma een taak aan bouwdelen, dan toont het paneel *Eigenschappen* aan hoeveel (zie [Taakdialoog en eigenschappenpaneel](docs://ref-taak-eigenschappen)).
 

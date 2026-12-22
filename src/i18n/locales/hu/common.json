@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Az alkalmazás átvette a tevékenységeket szerkezetükkel, valamint a kapcsolatokat, korlátozásokat, naptárakat, erőforrásokat, hozzárendeléseket, előrehaladást, az állapotdátumot és a 0. alaptervet.",
-        "limited": "Az alkalmazás a szövegmezőket olvassa. Más egyéni mezők, tevékenységkódok és megjegyzések nem kerülnek át. A projekt az Open Planner Studio számítási profil szerint számol.",
+        "limited": "Az alkalmazás beolvassa az egyéni szövegmezőket, és a tevékenység megjegyzését leírásként veszi át. Más egyéni mezők, tevékenységkódok, valamint az erőforrások és hozzárendelések megjegyzései nem kerülnek át. A projekt az Open Planner Studio számítási profil szerint számol.",
         "save": "A Mentés új IFC-fájlt ír: az XML-fájl nem változik. Visszaírás az Exportálás › MS Project XML menüponttal lehetséges."
       },
       "p6xml": {
