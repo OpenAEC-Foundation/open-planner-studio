@@ -19,10 +19,7 @@ export function parsePlan(text) {
     else if (kind === 'zones') plan.zones = f;
     else if (kind === 'check') {
       const [id, src, out, matrix, env, argv] = f;
-      plan.items.push({ id, src, out, matrix: matrix === '1', env: splitField(env), argv: splitField(argv), cmd: false });
-    } else if (kind === 'cmd') {
-      const [id, env, argv] = f;
-      plan.items.push({ id, src: '', out: '', matrix: false, env: splitField(env), argv: splitField(argv), cmd: true });
+      plan.items.push({ id, src, out, matrix: matrix === '1', env: splitField(env), argv: splitField(argv) });
     } else {
       throw new Error(`onbekende planregel: ${line}`);
     }
@@ -291,7 +288,7 @@ async function commandRun(argv) {
     const env = { NODE_COMPILE_CACHE: join(work, 'compile-cache'), ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir };
     env.TZ = run.zone === BASE_ZONE ? 'UTC' : run.zone;
     const tzReads = join(dir, 'tz-reads.txt');
-    const traced = run.zone === BASE_ZONE && !run.item.cmd && !run.item.matrix;
+    const traced = run.zone === BASE_ZONE && !run.item.matrix;
     if (traced) {
       env.OPS_TZ_READS = tzReads;
       env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(join(root, 'tests/planning/tz-reads.mjs')).href}`.trim();
@@ -300,10 +297,9 @@ async function commandRun(argv) {
       const at = pair.indexOf('=');
       env[pair.slice(0, at)] = pair.slice(at + 1);
     }
-    const [program, args] = run.item.cmd ? [run.item.argv[0], run.item.argv.slice(1)] : [process.execPath, run.item.argv];
     const t0 = Date.now();
     active.add(run);
-    run.code = await runProcess(program, args, { cwd: process.cwd(), env, logPath: run.log });
+    run.code = await runProcess(process.execPath, run.item.argv, { cwd: process.cwd(), env, logPath: run.log });
     active.delete(run);
     run.ms = Date.now() - t0;
     if (traced && existsSync(tzReads)) {

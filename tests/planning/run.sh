@@ -70,7 +70,7 @@ ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 PLAN_ACTIVE=0
 PENDING_SRC=""
 PENDING_OUT=""
-PLAN_IDS=() PLAN_SRCS=() PLAN_OUTS=() PLAN_ENVS=() PLAN_ARGVS=() PLAN_CMDS=()
+PLAN_IDS=() PLAN_SRCS=() PLAN_OUTS=() PLAN_ENVS=() PLAN_ARGVS=()
 declare -A PLAN_BASE_ENV=()
 PLAN_SEP=$'\x1f'
 PLAN_RESULT=""
@@ -126,16 +126,6 @@ plan_node () {
   PENDING_SRC="" PENDING_OUT=""
 }
 
-# Een controle zonder bundel, zoals tsc: <id> <programma> <argumenten...>
-plan_cmd () {
-  local id="$1" env
-  shift
-  plan_env
-  env="$PLAN_RESULT"
-  plan_argv "$@"
-  PLAN_CMDS+=("cmd"$'\t'"$id"$'\t'"$env"$'\t'"$PLAN_RESULT")
-}
-
 # Schrijf het plan weg en geef zijn pad terug. Een check in zone-checks.txt hoort in de tijdzone-matrix.
 plan_write () {
   local file i id in_matrix
@@ -153,7 +143,6 @@ plan_write () {
       printf 'check\t%s\t%s\t%s\t%s\t%s\t%s\n' "${PLAN_IDS[$i]}" "${PLAN_SRCS[$i]}" "${PLAN_OUTS[$i]}" \
         "$in_matrix" "${PLAN_ENVS[$i]}" "${PLAN_ARGVS[$i]}"
     done
-    if [ "${#PLAN_CMDS[@]}" -gt 0 ]; then printf '%s\n' "${PLAN_CMDS[@]}"; fi
   } > "$file"
   printf '%s' "$file"
 }

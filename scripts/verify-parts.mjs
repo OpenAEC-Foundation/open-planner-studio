@@ -164,12 +164,12 @@ function main(argv) {
   return runSteps(part, runs);
 }
 
-function runStep(run) {
+function runStep(run, live) {
   return new Promise((resolve) => {
     const chunks = [];
-    const child = spawn('npm', run.args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
-    child.stdout.on('data', chunk => chunks.push(chunk));
-    child.stderr.on('data', chunk => chunks.push(chunk));
+    const child = spawn('npm', run.args, { cwd: ROOT, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+    child.stdout?.on('data', chunk => chunks.push(chunk));
+    child.stderr?.on('data', chunk => chunks.push(chunk));
     child.on('error', (err) => { chunks.push(Buffer.from(`XX  ${err.message}\n`)); });
     child.on('close', (code) => {
       run.output = Buffer.concat(chunks).toString('utf8');
@@ -182,18 +182,21 @@ function runStep(run) {
 async function runSteps(part, runs) {
   const started = Date.now();
   const seconds = (from) => `${Math.round((Date.now() - from) / 1000)} s`;
+  const live = runs.length === 1;
   const printed = [];
   const flush = () => {
     while (printed.length < runs.length && runs[printed.length].code !== undefined) {
       const run = runs[printed.length];
-      console.log(`\n── verify-parts [${part}] npm ${run.args.join(' ')} (${run.seconds}) ──`);
-      process.stdout.write(run.output);
+      if (!live) {
+        console.log(`\n── verify-parts [${part}] npm ${run.args.join(' ')} (${run.seconds}) ──`);
+        process.stdout.write(run.output);
+      }
       if (run.code !== 0) console.log(`XX  npm ${run.args.join(' ')}: exit ${run.code}`);
       printed.push(run);
     }
   };
   const active = new Set();
-  const heartbeat = setInterval(() => {
+  const heartbeat = live ? undefined : setInterval(() => {
     console.log(`    nog bezig na ${seconds(started)}: ${[...active].map(run => run.args[1]).join(', ')}`);
   }, 60_000);
   let next = 0;
@@ -202,7 +205,8 @@ async function runSteps(part, runs) {
       const run = runs[next++];
       const t0 = Date.now();
       active.add(run);
-      await runStep(run);
+      if (live) console.log(`── verify-parts [${part}] npm ${run.args.join(' ')} ──`);
+      await runStep(run, live);
       active.delete(run);
       run.seconds = seconds(t0);
       flush();

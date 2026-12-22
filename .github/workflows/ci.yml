@@ -46,9 +46,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Raakt deze run de Rust-kant of de pakketlijst? Buiten een PR altijd ja. Alleen dan draaien de drie builds: zonder
-  # Rust-wijziging bouwen ze dezelfde Rust als main, en de frontend bouwt al in `verify (static)` (`verify:web-build`).
-  # De regel staat in scripts/ci-changes.mjs; CodeQL gebruikt zijn uitvoer `rust`, die de pakketlijst niet meetelt.
+  # Raakt deze run de Rust-kant, de pakketlijst of de build zelf (dit bestand, scripts/ci-apt-update.sh)? Buiten een PR
+  # altijd ja. Alleen dan draaien de drie builds: zonder zo'n wijziging bouwen ze dezelfde Rust als main, en de frontend
+  # bouwt al in `verify (static)` (`verify:web-build`). De regel staat in scripts/ci-changes.mjs; CodeQL gebruikt zijn
+  # uitvoer `rust`, die alleen de Rust-kant meetelt.
   changes:
     name: changes
     if: >-
@@ -64,7 +65,7 @@ jobs:
           # De merge-commit van de PR en zijn eerste ouder, de basis.
           fetch-depth: 2
 
-      - name: Does this run touch Rust or the package list?
+      - name: Does this run touch Rust, the package list or the build?
         id: diff
         run: node scripts/ci-changes.mjs "${{ github.event_name }}"
 

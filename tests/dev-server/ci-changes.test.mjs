@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { changesOf, decide } from '../../scripts/ci-changes.mjs';
 
-test('changesOf: src-tauri is Rust en bouwen; de pakketlijst alleen bouwen; de rest niets, ook de workflow niet', () => {
+test('changesOf: src-tauri is Rust en bouwen; de pakketlijst en de build zelf alleen bouwen; de rest niets', () => {
   const both = { rust: true, build: true };
   const none = { rust: false, build: false };
   assert.deepEqual(changesOf(['src-tauri/src/main.rs']), both);
@@ -12,7 +12,9 @@ test('changesOf: src-tauri is Rust en bouwen; de pakketlijst alleen bouwen; de r
   assert.deepEqual(changesOf(['Cargo.lock']), both);
   assert.deepEqual(changesOf(['package.json']), { rust: false, build: true });
   assert.deepEqual(changesOf(['package-lock.json']), { rust: false, build: true });
-  assert.deepEqual(changesOf(['.github/workflows/ci.yml', '.github/workflows/codeql.yml']), none);
+  assert.deepEqual(changesOf(['.github/workflows/ci.yml']), { rust: false, build: true });
+  assert.deepEqual(changesOf(['scripts/ci-apt-update.sh']), { rust: false, build: true });
+  assert.deepEqual(changesOf(['.github/workflows/codeql.yml', '.github/workflows/live.yml']), none);
   assert.deepEqual(changesOf(['src/engine/renderer/GanttRenderer.ts', 'docs/x.md', 'public/docs/nl/a.md']), none);
   assert.deepEqual(changesOf(['headless/server/package.json']), none, 'alleen de pakketlijst in de root');
   assert.deepEqual(changesOf([]), none);
