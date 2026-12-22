@@ -4,6 +4,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
+import { finishOfTaskDuration, taskDurationUnit } from '@/engine/scheduler/duration';
 
 export function parseImportedInstant(raw: string): Date {
   return parseInstant(raw.includes('T') ? raw.replace(/(?:[Zz]|[+-]\d{2}:?\d{2})$/, '') : raw);
@@ -54,18 +55,34 @@ export function emptyMissingScheduleDates(): MissingScheduleDates {
   return { start: new Set(), finish: new Set() };
 }
 
-function finishFromStartAndDuration(task: Task, calendar: WorkCalendar): string | undefined {
+function countsWholeDays(task: Task, calendar: WorkCalendar): boolean {
+  const t = task.time;
+  return !t.scheduleStart.includes('T')
+    && t.durationType === 'WORKTIME'
+    && (taskDurationUnit(task) === 'days' || !calendar.workTime)
+    && Number.isInteger(t.scheduleDuration) && t.scheduleDuration >= 0;
+}
+
+function finishFromStartAndDuration(task: Task, calendar: WorkCalendar): string {
   const t = task.time;
   if (t.scheduleDuration === 0 && !t.durationMinutes) return t.scheduleStart;
-  if (t.scheduleStart.includes('T')) return undefined;
-  if (t.durationType !== 'WORKTIME') return undefined;
-  if (t.durationUnit !== 'days' && (t.durationUnit !== 'hours' || calendar.workTime)) return undefined;
-  if (!Number.isInteger(t.scheduleDuration) || t.scheduleDuration < 0) return undefined;
-  const start = parseDate(t.scheduleStart);
-  if (isNaN(start.getTime())) return undefined;
-  const { date, capped } = new CalendarEngine(calendarForEngine(calendar))
-    .addWorkDaysChecked(start, t.scheduleDuration);
-  return capped ? undefined : formatDate(date);
+  if (Number.isNaN(parseInstant(t.scheduleStart).getTime())) return t.scheduleStart;
+  const engine = new CalendarEngine(calendarForEngine(calendar));
+  if (countsWholeDays(task, calendar)) {
+    const { date, capped } = engine.addWorkDaysChecked(parseDate(t.scheduleStart), t.scheduleDuration);
+    return capped ? t.scheduleStart : formatDate(date);
+  }
+  const start = isDateOnly(t.scheduleStart)
+    ? engine.nextWorkInstant(parseDate(t.scheduleStart)) : parseInstant(t.scheduleStart);
+  let capped = false;
+  const finish = finishOfTaskDuration(task, engine, start, taskDurationUnit(task) === 'days', (amount, measure) => {
+    const walked = measure === 'workdays'
+      ? engine.addMeasuredWorkdaysChecked(start, amount)
+      : engine.addWorkMinutesChecked(start, amount);
+    capped = walked.capped;
+    return walked.date;
+  });
+  return capped ? t.scheduleStart : formatInstant(finish, 'hour');
 }
 
 export function resolveMissingScheduleDates(
@@ -93,7 +110,6 @@ export function resolveMissingScheduleDates(
     }
     if (missing.finish.has(t.id)) {
       const derived = finishFromStartAndDuration(t, calendarOf(t));
-      if (derived === undefined) continue;
       const placeholder = time.scheduleFinish;
       time.scheduleFinish = derived;
       if (time.earlyFinish === placeholder) time.earlyFinish = derived;

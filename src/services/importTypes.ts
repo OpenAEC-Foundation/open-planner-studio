@@ -3,6 +3,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
+import { isSummaryTask } from '@/utils/taskHierarchy';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { CustomTaskType } from '@/types/taskType';
 import type { Baseline, ComparedBaselineIds } from '@/types/baseline';
@@ -504,6 +505,7 @@ export interface MsProjectImportReport {
   /** Taken met vaste kosten ≠ 0. */
   fixedCosts: number;
   budgetCosts?: number;
+  uncountedSummaryAssignments?: number;
   /** Resources met een tarief dat niet is overgenomen. MSPDI: overwerktarief, kosten per gebruik,
    *  tarieftabel B–E of een tariefwijziging in tabel A (het standaardtarief komt mee); `.mpp`: elk
    *  tarief ≠ 0 (de lezer leest geen tarieven). */
@@ -527,6 +529,14 @@ export function emptyMsProjectImportReport(format: MsProjectImportReport['format
     format, baselines: 0, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 0, notes: 0, hyperlinks: 0, fixedCosts: 0, resourceRates: 0,
     subprojects: 0, externalTasks: 0, manualTasks: 0, manualScheduleTexts: 0, levelingDelays: 0, inactiveTasks: 0,
   };
+}
+
+export function reportSummaryAssignments(
+  report: MsProjectImportReport, tasks: readonly Task[], assignments: readonly ResourceAssignment[],
+): void {
+  const summaryIds = new Set(tasks.filter(isSummaryTask).map(task => task.id));
+  const count = assignments.filter(a => summaryIds.has(a.taskId)).length;
+  if (count > 0) report.uncountedSummaryAssignments = count;
 }
 
 /** Ging er iets verloren? Eén telling > 0 is genoeg. */

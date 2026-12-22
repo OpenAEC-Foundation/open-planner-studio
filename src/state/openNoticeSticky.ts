@@ -43,6 +43,7 @@ export const STICKY_OPEN_NOTICE_KEYS: ReadonlySet<string> = new Set<Notification
   'notifications.msProjectLostHyperlinks',
   'notifications.msProjectLostFixedCosts',
   'notifications.msProjectLostBudgetCosts',
+  'notifications.msProjectUncountedSummaryAssignments',
   'notifications.msProjectLostResourceRates',
   'notifications.msProjectLostSubprojects',
   'notifications.msProjectLostExternalTasks',

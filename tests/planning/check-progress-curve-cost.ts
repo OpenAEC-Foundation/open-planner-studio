@@ -85,7 +85,7 @@ const costsOf = (ctx: SolvedReportContext) => computeTaskCosts(ctx, ctx.solveOpt
   near('kosten: E = contour 2 × 8 u × 50', costs.byTask.get(E)?.total, 800);
   near('kosten: totaal', costs.total, 11800);
 
-  const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
+  const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours, S().tasks);
   near('kosten: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
 
   near('kostenresource: gelijkmatig over de taak', costCurveAt(costByWork(costs.byTask.get(C)!), 0.3), 300);
@@ -153,7 +153,7 @@ const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
 {
   const ctx = ctxOf();
   const costs = costsNow();
-  const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
+  const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours, S().tasks);
   near('na voortgang: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
   near('B loopt vóór en boekt toch al haar 160 u, het totaal blijft 11.800', costs.total, 11800);
   const r = computeProgressCurve(ctx, costOptions(ctx));
@@ -419,7 +419,7 @@ const splitAfterBaseline = (label: string, minutes: number, assign: (T: string) 
 
 const tableTotal = () => {
   const s = S();
-  return Object.values(resourceCostTotals(s.resources, s.assignments, s.resourceLoadResult?.hours))
+  return Object.values(resourceCostTotals(s.resources, s.assignments, s.resourceLoadResult?.hours, s.tasks))
     .reduce<number>((sum, v) => sum + (v ?? 0), 0);
 };
 

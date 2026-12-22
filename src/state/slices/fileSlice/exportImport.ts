@@ -1268,6 +1268,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       let preparedExport: PreparedIfcWrite | undefined;
       let ext: string;
       let p6Truncated = 0;
+      let p6ChangedIds = 0;
       let xerLoss: readonly XerWriteLoss[] | null = null;
       let invalidXmlChars = 0;
       let datedWorkTimesLost = 0;
@@ -1339,6 +1340,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             );
             payload = written.xml;
             p6Truncated = written.truncated;
+            p6ChangedIds = written.changedIds;
             invalidXmlChars = written.invalidXmlChars;
           }
           ext = 'xml';
@@ -1428,7 +1430,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           : format === 'p6' ? exportP6XmlLossNotice({
             project: state.project, calendars: [state.calendar, ...state.calendars.filter(cal => cal.id !== state.calendar.id)], tasks: state.tasks,
             sequences: state.sequences, resources: state.resources, assignments: state.assignments,
-            baselineCount: state.baselines.length,
+            baselineCount: state.baselines.length, changedIds: p6ChangedIds,
           }, categories) : null;
         if (xerLoss || format === 'p6') {
           notices.push(lossNotice);

@@ -22,7 +22,7 @@ function eq(label: string, actual: unknown, expected: unknown): void {
 const r2 = (n: number | undefined) => (n === undefined ? undefined : Math.round(n * 100) / 100);
 
 function panelCost(s: AppState, resourceId: string): number | undefined {
-  return resourceCostTotals(s.resources, s.assignments, s.resourceLoadResult?.hours)[resourceId];
+  return resourceCostTotals(s.resources, s.assignments, s.resourceLoadResult?.hours, s.tasks)[resourceId];
 }
 
 function contourDialogHours(s: AppState, taskId: string, resourceId: string): number {

@@ -89,6 +89,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const company = useAppStore((s) => s.pools[managed ?? project.companyId ?? '']);
   const resources = useAppStore((s) => s.resources);
   const assignments = useAppStore((s) => s.assignments);
+  const projectTasks = useAppStore((s) => s.tasks);
   const loads = useAppStore((s) => s.resourceLoadResult);
   const projectCalendars = useAppStore((s) => s.calendars);
   const calendar = managed ? company?.calendars : projectCalendars;
@@ -153,7 +154,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       if (!counts.has(a.resourceId)) counts.set(a.resourceId, new Set());
       counts.get(a.resourceId)!.add(a.taskId);
     }
-    const costs = resourceCostTotals(resources, assignments, loads?.hours);
+    const costs = resourceCostTotals(resources, assignments, loads?.hours, projectTasks);
     const names = new Map(source.map((r) => [r.id, r.name]));
     const items = new Map(company?.resources.map((r) => [r.id, r]));
     for (const r of source) {
@@ -184,7 +185,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       map.set(r.id, row);
     }
     return map;
-  }, [source, assignments, loads, company, calendar, resources, t, managed, l]);
+  }, [source, assignments, projectTasks, loads, company, calendar, resources, t, managed, l]);
   const raw = (r: Resource, k: string) => values.get(r.id)?.[k];
   const display = (r: Resource, k: string) => {
     const v = raw(r, k);

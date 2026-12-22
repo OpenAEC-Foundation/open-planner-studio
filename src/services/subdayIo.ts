@@ -269,7 +269,8 @@ export function promoteHourCalendar(
   signaled: boolean,
   preferCanonicalWhenEmpty: boolean,
 ): boolean {
-  if (!((info?.deviates ?? false) || signaled)) return false;
+  const needsOwnBlocks = !!info && (info.deviates || sharedWeekBlocks(info.canonical) === 'verschilt');
+  if (!needsOwnBlocks && !signaled) return false;
   if (cal.workTime) return true;
   const canonical = info?.canonical;
   const useCanonical = !!canonical && (preferCanonicalWhenEmpty || workDaysFromBands(canonical).length > 0);

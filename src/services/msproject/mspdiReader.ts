@@ -15,7 +15,7 @@ import { parseInstant, parseDate, localTodayIso } from '@/utils/dateUtils';
 import { normalizeImportedProgress, deriveImportedWorkRules, rebuildImportedHierarchy, reconstructResourceIds } from '@/services/importNormalize';
 import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
 import { childElementNames, childElements, descendantText, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
-import { hasMsProjectImportLoss, type ImportResult } from '@/services/importTypes';
+import { reportSummaryAssignments, hasMsProjectImportLoss, type ImportResult } from '@/services/importTypes';
 import { scanMspdiImportLoss } from '@/services/msproject/mspdiImportLoss';
 import type { CustomTaskTypeDraft } from '@/types/taskType';
 import { withTaskTypeColors } from '@/services/taskTypes/customTaskTypeColors';
@@ -48,7 +48,7 @@ import {
 import {
   canonicalizeBands, clockToMinutes, isSubDayMinutes,
   milestoneKindAt, opsDayWithBreak, promoteHourCalendars, registerCalendarBands, workDayFromBlocks,
-  deriveHoursPerDay, sameBlocks, scalarHourFromClock, sharedWeekBlocks,
+  deriveHoursPerDay, sameBlocks, scalarHourFromClock,
 } from '@/services/subdayIo';
 
 import {
@@ -809,6 +809,7 @@ export function readMSPDI(content: string): ImportResult {
     || (fieldId === OPS_CUSTOM_TASK_TYPE_FIELD_ID && decodeCustomTaskType(value) !== undefined));
   msProjectReport.manualTasks = manualTasksNotHonoured;
   msProjectReport.manualScheduleTexts = manualScheduleTexts;
+  reportSummaryAssignments(msProjectReport, tasks, assignments);
 
   return {
     project,
@@ -1015,9 +1016,7 @@ function applyCalendarBody(
   }
 
   const { bands, deviates } = canonicalizeBands(rawByWeekday);
-  const shared = sharedWeekBlocks(bands);
   const dayWithBreak = opsFile ? opsDayWithBreak(bands) : undefined;
-  const hourShape = (deviates && !dayWithBreak) || shared === 'verschilt';
 
   const blocked = firstDayBands && firstDayBands.length > 1 ? workDayFromBlocks(firstDayBands) : undefined;
   const singleBand = firstDayBands?.length === 1 ? canonicalExceptionBands(firstDayBands)[0] : undefined;
@@ -1054,7 +1053,7 @@ function applyCalendarBody(
     if (calendar.hoursPerDay <= 0) calendar.hoursPerDay = 8;
   }
 
-  registerCalendarBands(calendar, { canonical: bands, deviates: hourShape });
+  registerCalendarBands(calendar, { canonical: bands, deviates: deviates && !dayWithBreak });
 
   const rawExceptions = readRawMspdiExceptions(calEl);
   let parsed: { holidays: WorkCalendar['holidays']; workingExceptions: NonNullable<WorkCalendar['workingExceptions']> } | null = null;
