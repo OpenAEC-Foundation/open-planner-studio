@@ -1141,6 +1141,45 @@ for (const reopen of [false, true]) {
   });
 }
 
+await check('van IFC naar IFCX: verwijderde taken komen met hun bouwdelen terug en plakken tijdens opslaan houdt de opslag niet tegen', async () => {
+  const ipc = desktop();
+  try {
+    const model = join(dir, 'verwijderd.ifc');
+    const target = join(dir, 'verwijderd.ifcx');
+    writeFileSync(model, withBonsaiWorkWeek(readFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')));
+    let whileSaving: (() => void) | undefined;
+    const { store } = await newApp(saveWorker(), compute => (job, stop) => {
+      whileSaving?.();
+      whileSaving = undefined;
+      return compute(job, stop);
+    });
+    await openInto(store, model);
+    const linked = store.getState().tasks.filter(t => store.getState().ifcSource!.elementLinks.has(t.id)).map(t => t.id);
+    assert.equal(linked.length, 2);
+    store.getState().setUI({ foreignChangesQuestion: false });
+    store.getState().deleteTasksBulk(linked);
+    ipc.choose(target);
+    await withPlanOnlyAnswers({ ifcxSaveAs: true }, async () => { await store.getState().saveFileAs(); });
+    assert.deepEqual(errors(store), []);
+    assert.equal(readIfcx(bytesAt(target)).workReferences, undefined);
+    store.getState().undo();
+    assert.equal(await save(store), true);
+    assert.deepEqual([...readIfcx(bytesAt(target)).workReferences!.keys()].sort(), [...linked].sort());
+
+    store.getState().copyTasks(linked);
+    shiftFirstTask(store);
+    whileSaving = () => { store.getState().pasteTasks(); };
+    const older = bytesAt(target);
+    await save(store);
+    assert.deepEqual(errors(store), []);
+    assert.notDeepEqual(bytesAt(target), older);
+    assert.equal(readIfcx(bytesAt(target)).workReferences!.size, 2);
+    assert.equal(store.getState().isDirty, true, 'de geplakte taken staan nog niet in het bestand');
+    assert.equal(await save(store), true);
+    assert.equal(readIfcx(bytesAt(target)).workReferences!.size, 4);
+  } finally { ipc.dispose(); }
+});
+
 await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks terug naar IFC', async () => {
   const ipc = desktop();
   const asked: string[] = [];

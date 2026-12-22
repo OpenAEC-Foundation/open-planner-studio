@@ -21,6 +21,11 @@ export function taskElementLinks(state: ElementLinkState, taskId: string): reado
   return state.ifcSource?.elementLinks.get(taskId) ?? state.ifcSource?.detached?.objects.get(`task:${taskId}`)?.links;
 }
 
+export function linkedTaskIds({ elementLinks, detached }: IfcSource): ReadonlySet<string> {
+  const detachedTasks = [...detached?.objects ?? []].flatMap(([seed, { links }]) => links && seed.startsWith('task:') ? [seed.slice('task:'.length)] : []);
+  return new Set([...elementLinks.keys(), ...detachedTasks]);
+}
+
 export function elementLinkCounts(links: readonly ElementLink[]): ElementLinkCounts {
   const found = new Set<string>(), notFound = new Set<string>();
   for (const link of links) (link.found ? found : notFound).add(link.target);

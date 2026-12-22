@@ -53,6 +53,7 @@ import { flushRecoveryNow, prepareRecoveryForReplacement } from '@/services/reco
 import { captureRecoveryState, markSaveBeforePlacement } from '@/services/recovery/recoverySaveMarks';
 import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { isTauri } from '@/utils/platform';
+import { sameValue } from '@/utils/sameValue';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { writerOutput } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { sameOwnIfcxContent } from '@/services/ifc/ifcx/ifcxInput';
@@ -156,7 +157,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     notify: AppState['notify'] = notice => get().notify(notice)): boolean => {
     const app = get();
     if (!sameDocumentContent(app, snapshotContent(snapshot))
-      || (snapshot.ifcxReferences && saveSourceForDocument(app, snapshot.activeDocumentId)?.ifcxReferences !== snapshot.ifcxReferences)) {
+      || (snapshot.ifcxReferences && !sameValue(
+        saveSourceForDocument(app, snapshot.activeDocumentId)?.ifcxReferences?.modelSource, snapshot.ifcxReferences.modelSource))) {
       notify(SAVE_CHANGED_NOTICE);
       return true;
     }
@@ -533,8 +535,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       applySaveDestination(target, destination);
     };
     const sourceStamp = {
-      clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences
-        && savedSource.ifcxReferences === currentSource.ifcxReferences,
+      clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences,
       writtenIfcxReferences: destination?.fileFormat === 'ifcx' ? ifcxReferencesOf(savedSource) : null,
       dropXerSource: destination?.fileFormat === 'ifcx',
       clearForeignMark: missingSourceSaveAs || destination?.fileFormat === 'ifcx',
@@ -565,7 +566,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const revision = currentSource.ifcxReferences ? ++ifcxSaveRevision : undefined;
       stampSaved(state, document, savedAt, revision);
       if (sourceStamp.writtenIfcxReferences && !savedSource.ifcxReferences) {
-        keepWrittenReferencesOnUndo(state, before.historyEvents, documentId, savedSource.ifcSource);
+        keepWrittenReferencesOnUndo(state, before.historyEvents, documentId, sourceStamp.writtenIfcxReferences);
       }
       if (state.activeDocumentId === documentId) {
         applyDestination(state);

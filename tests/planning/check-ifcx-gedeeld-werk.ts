@@ -101,6 +101,18 @@ importing.setState({ taskClipboard: state().taskClipboard });
 importing.getState().pasteTasks();
 assert.deepEqual(valuesOf(saved(importing), ATTRIBUTE.workReference), [], 'ander model: geen verwijzing naar bouwdelen die er niet zijn');
 
+const { modelSource: _source, sourcePaths: _paths, ...withoutSource } = before;
+const versionWith = async (...elements: string[]) => (await openInStore(encode(writeIfcx({
+  ...withoutSource, elementLinks: new Map([[before.tasks[0].id, elements.map(target => ({ direction: 'output' as const, target, found: false }))]]),
+}, CLOCK)), 'versie.ifcx')).store;
+const [firstVersion, secondVersion] = [await versionWith('wand-a'), await versionWith('wand-b')];
+firstVersion.getState().copyTasks([before.tasks[0].id]);
+secondVersion.setState({ taskClipboard: firstVersion.getState().taskClipboard });
+const pastedTwice = [...secondVersion.getState().pasteTasks(), ...secondVersion.getState().pasteTasks()];
+const targetsOf = (id: string) => taskElementLinks(secondVersion.getState(), id)?.map(link => link.target);
+assert.deepEqual([before.tasks[0].id, ...pastedTwice].map(targetsOf), [['wand-b'], ['wand-a'], ['wand-a']], 'andere versie: de kopie houdt haar eigen bouwdelen');
+assert.deepEqual(valuesOf(saved(secondVersion), ATTRIBUTE.work).length, 2);
+
 const damaged = structuredClone(piling);
 const attributesAt = (path: string) => damaged.data.find((entry: { path: string }) => entry.path === path).attributes;
 attributesAt('werk-leveren')[ATTRIBUTE.work] = { elements: 5 };
