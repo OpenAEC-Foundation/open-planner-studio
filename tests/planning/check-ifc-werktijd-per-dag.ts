@@ -259,8 +259,10 @@ for (const layout of [9, 8] as const) {
     byWeekday: DAYS.map((d) => (d <= 5 ? [[480, 720], [780, 1020]] : [])),
   });
   const d = read([[[1, 2, 3, 4], [['07:00', '15:00']]], [[5], [['07:00', '11:00']]]]);
-  same(`§5b ${L} dag-modus: werkdagen = vereniging van de groepen`, shape(d),
-    { workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 15, hoursPerDay: 8, byWeekday: null });
+  same(`§5b ${L} korte vrijdag zonder kloktijden in de taken: beide groepen houden hun eigen uren`, shape(d), {
+    workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 15, hoursPerDay: 8,
+    byWeekday: DAYS.map((d) => (d <= 4 ? [[420, 900]] : d === 5 ? [[420, 660]] : [])),
+  });
   const o = read([[[1, 2, 3, 4], [['07:00', '12:00'], ['12:30', '16:00']]], [[5], [['07:00', '11:00']]], [[5], [['08:00', '11:30']]]]);
   same(`§5c ${L} overlap op één weekdag: de vereniging van de tijdvakken`, o.workTime?.byWeekday[5], [{ start: 420, end: 690 }]);
   const s = read([[[1, 2, 3, 4, 5], [['08:00', '12:00'], ['13:00', '17:00']]], [[7], [['10:00', '14:00']]]]);

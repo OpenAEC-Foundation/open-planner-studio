@@ -92,7 +92,8 @@ for (const format of ['mspdi', 'p6xml'] as const) {
         '<$1></$1>',
       ));
     const noSource = read(absent);
-    eq(`${tag}: ontbrekende start gebruikt projectanker`, noSource.tasks[0]?.time.scheduleStart, '2015-01-05');
+    eq(`${tag}: ontbrekende start gebruikt projectanker, met kloktijd in een uurkalender`,
+      noSource.tasks[0]?.time.scheduleStart, hour ? '2015-01-05T07:00' : '2015-01-05');
     eq(`${tag}: afgeleide datums worden geen bronuitvoer`, noSource.recordedTimes?.[noSource.tasks[0]!.id], undefined);
     const actuals = format === 'mspdi' ? ['ActualStart', 'ActualFinish'] : ['ActualStartDate', 'ActualFinishDate'];
     for (const completion of [50, 100]) {
