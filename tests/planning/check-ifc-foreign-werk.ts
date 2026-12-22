@@ -7,7 +7,7 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 
 const FACTOR = 1.5;
 let failures = 0;
@@ -156,7 +156,7 @@ function withLags(n: number): string {
 }
 
 const bonsai4d = () => readFileSync(new URL('../fixtures/ifc-foreign/bonsai-4d.ifc', import.meta.url), 'latin1');
-const latin1 = (text: string) => Uint8Array.from(text, c => c.charCodeAt(0));
+const latin1 = (text: string) => new Uint8Array(Buffer.from(text, 'latin1'));
 const GUID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 const guid = (k: number, prefix: number) => {
   let tail = '';
@@ -192,22 +192,18 @@ function bonsaiWithRelationsOnOneTask(n: number): Uint8Array {
   return latin1(bonsai4d().replace(/^#120=.*$/m, () => rows.join('\n')));
 }
 
-const grownTasks = new Map<number, Uint8Array>();
-await linear('opslaan na een naamswijziging', 'taak', [1000, 2000, 4000], async n => {
-  const bytes = await grownWithList('taken', n, withTasks(n), { IFCRELNESTS: 5, IFCRELASSIGNSTOCONTROL: 4 });
-  grownTasks.set(n, bytes);
-  return saveAfter(bytes, rename);
-});
-await linear('feestdagen in één kalender', 'lid', [1000, 2000, 4000],
+if (inSlice()) await linear('opslaan na een naamswijziging', 'taak', [1000, 2000, 4000],
+  async n => saveAfter(await grownWithList('taken', n, withTasks(n), { IFCRELNESTS: 5, IFCRELASSIGNSTOCONTROL: 4 }), rename));
+if (inSlice()) await linear('opslaan na een verschoven werktijd (de voortoets laat velden vallen)', 'taak', [1000, 2000],
+  async n => saveAfter(await written(withTasks(n)), laterWorkingHours));
+if (inSlice()) await linear('feestdagen in één kalender', 'lid', [1000, 2000, 4000],
   async n => saveAfter(await grownWithList('feestdagen', n, withHolidays(n), { IFCWORKCALENDAR: 7 }), rename));
-await linear('opslaan na een verschoven werktijd (de voortoets laat velden vallen)', 'taak', [1000, 2000],
-  n => saveAfter(grownTasks.get(n)!, laterWorkingHours));
-await linear('lezen van relaties met een lag in uren', 'relatie', [1000, 2000, 4000], n => {
+if (inSlice()) await linear('gemengde toewijzingen zoals Bonsai', 'taak', [1000, 2000, 4000], n => saveAfter(bonsaiWithTasks(n), rename, true));
+if (inSlice()) await linear('lezen van relaties met een lag in uren', 'relatie', [1000, 2000, 4000], n => {
   const text = withLags(n);
   return counted(async () => readIFC(text));
 });
-await linear('gemengde toewijzingen zoals Bonsai', 'taak', [1000, 2000, 4000], n => saveAfter(bonsaiWithTasks(n), rename, true));
-await linear('veel toewijzingsrelaties van Bonsai aan één taak, dezelfde ploeg', 'relatie', [250, 500, 1000], async n => {
+if (inSlice()) await linear('veel toewijzingsrelaties van Bonsai aan één taak, dezelfde ploeg', 'relatie', [250, 500, 1000], async n => {
   const bytes = bonsaiWithRelationsOnOneTask(n);
   const reopened = await openForeign(bytes);
   const task = reopened.tasks.find(t => t.name === 'Wand A bouwen')!;
@@ -215,7 +211,7 @@ await linear('veel toewijzingsrelaties van Bonsai aan één taak, dezelfde ploeg
   return saveAfter(bytes, d => { d.tasks.find(t => t.id === task.id)!.name = 'Wand A gewijzigd'; });
 });
 
-{
+if (inSlice()) {
   const d = cloneDomain(opened);
   const task = d.tasks.find(t => !t.childIds.length)!;
   const back = (tasks: Domain['tasks']) => ({ ...structuredClone(d), tasks: structuredClone(tasks), timeModel: MINUTE_MODEL_TIME_MODEL }) as unknown as ImportResult;
@@ -288,6 +284,7 @@ await linear('veel toewijzingsrelaties van Bonsai aan één taak, dezelfde ploeg
     ['twee gelijke feestdagen in één kalender', doubledWorkTime(), 'schreef'],
   ];
   for (const [label, copy, expected] of cases) {
+    if (!inSlice()) continue;
     const bytes = Uint8Array.from(copy.join('\n'), c => c.charCodeAt(0));
     const reopened = await openForeign(bytes);
     const rename = basicEdits(cloneDomain(reopened)).find(e => e.kind === 'hernoemen')!;

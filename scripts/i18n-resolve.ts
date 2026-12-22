@@ -78,13 +78,13 @@ for (const ns of NAMESPACES) {
   };
 
   const nl = mergeOne('nl');
-  const nlText = formatLocale(serialize(nl.merged), serialize(nl.merged));
+  const nlText = formatLocale(serialize(nl.merged), serialize(nl.merged), 'nl');
   writeFileSync(join(root, nl.rel), nlText);
   if (!dirty.has(nl.rel)) clean.push(nl.rel);
   for (const loc of LOCALES) {
     if (loc === 'nl') continue;
     const { rel, merged } = mergeOne(loc);
-    writeFileSync(join(root, rel), formatLocale(serialize(merged), nlText));
+    writeFileSync(join(root, rel), formatLocale(serialize(merged), nlText, loc));
     if (!dirty.has(rel)) clean.push(rel);
   }
 }

@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Uygulama yapısıyla birlikte görevleri; ayrıca ilişkileri, kısıtlamaları, takvimleri, kaynakları, atamaları, ilerlemeyi, durum tarihini ve temel plan 0’ı aktardı.",
-        "limited": "Uygulama özel metin alanlarını okur. Diğer özel alanlar, etkinlik kodları ve notlar aktarılmaz. Proje, Open Planner Studio hesaplama profili ile çalışır.",
+        "limited": "Uygulama özel metin alanlarını okur ve bir görevin notunu açıklaması olarak aktarır. Diğer özel alanlar, etkinlik kodları ile kaynak ve atama notları aktarılmaz. Proje, Open Planner Studio hesaplama profili ile çalışır.",
         "save": "Kaydet yeni bir IFC dosyası yazar: XML dosyanız değişmez. Geri yazmak için Dışa aktar › MS Project XML seçeneğini kullanın."
       },
       "p6xml": {

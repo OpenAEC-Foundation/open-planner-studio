@@ -16,7 +16,7 @@ import { generateId } from '@/utils/id';
 import { localTodayIso } from '@/utils/dateUtils';
 import {
   buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime, mergeTaskUpdate, taskTriggerChanges,
-  taskCalendarHoursPerDay, taskWorkMinutesOf, invalidateForTimeBaseChange, clearLevelingGaps,
+  taskCalendarHoursPerDay, taskWorkMinutesOf, clearLevelingGaps,
   writeLevelingResult, clearLevelingOutput,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish, type HourInputFinishBasis,
 } from '@/utils/taskDefaults';
@@ -54,7 +54,7 @@ import { isThenable } from '@/utils/guards';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import {
-  captureCalendarChange, captureTriangle, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleDurationAndProgressEdit,
+  captureCalendarChange, captureTriangle, changeTaskCalendar, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleDurationAndProgressEdit,
   captureProgressWork, settleProgressWork, syncAssignmentWorkToContour,
   settleCalendarChange, settleDurationAftermath, settleRuleChange,
   hourSourceOf, routeFixedWorkDurationToHours,
@@ -312,13 +312,8 @@ function createMcpDraft(
       }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
-      const calendarChanged = 'calendarId' in updates && task.calendarId !== calendarId;
-      let lost = false;
-      if (calendarChanged) {
-        const before = captureCalendarChange(task, s.assignments, s);
-        task.calendarId = calendarId;
-        lost = settleCalendarChange(task, s.assignments, before, s).timephasedLost;
-      }
+      let lost = 'calendarId' in updates && task.calendarId !== calendarId
+        && changeTaskCalendar(task, calendarId, s.assignments, s);
       const afterRest = mergeTaskUpdate(task, time ? { ...rest, time } : rest);
       const changes = taskTriggerChanges(task, afterRest);
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
@@ -344,9 +339,8 @@ function createMcpDraft(
         if (workRule !== undefined) s.taskTypesVisible = true;
       }
       reconcileP6SuspendResume(task);
-      if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
-      if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
+      if (changes.levelingGaps) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
@@ -391,13 +385,8 @@ function createMcpDraft(
       }
       const { workRule, calendarId, ...topRest } = top;
       const finishBasis = hourInputFinishBasis(task);
-      const calendarChanged = 'calendarId' in top && task.calendarId !== calendarId;
-      let lost = false;
-      if (calendarChanged) {
-        const before = captureCalendarChange(task, s.assignments, s);
-        task.calendarId = calendarId;
-        lost = settleCalendarChange(task, s.assignments, before, s).timephasedLost;
-      }
+      let lost = 'calendarId' in top && task.calendarId !== calendarId
+        && changeTaskCalendar(task, calendarId, s.assignments, s);
       const patchedTime = patchTime(topRest.time ?? task.time);
       const changes = taskTriggerChanges(task, { ...task, ...topRest, time: patchedTime });
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
@@ -423,9 +412,8 @@ function createMcpDraft(
         if (workRule !== undefined) s.taskTypesVisible = true;
       }
       reconcileP6SuspendResume(task);
-      if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
-      if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
+      if (changes.levelingGaps) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));

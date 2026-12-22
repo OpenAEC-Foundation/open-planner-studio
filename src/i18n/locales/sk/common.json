@@ -2333,7 +2333,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplikácia prevzala úlohy vrátane ich štruktúry, ďalej závislosti, obmedzenia, kalendáre, zdroje, priradenia, postup, dátum kontroly stavu a pôvodný plán 0.",
-        "limited": "Aplikácia číta vlastné textové polia. Ostatné vlastné polia, kódy aktivít a poznámky sa neprenesú. Projekt počíta s profilom výpočtu Open Planner Studio.",
+        "limited": "Aplikácia číta vlastné textové polia a poznámku úlohy prevezme ako jej popis. Ostatné vlastné polia, kódy aktivít a poznámky pri zdrojoch a priradeniach sa neprenesú. Projekt počíta s profilom výpočtu Open Planner Studio.",
         "save": "Uložiť zapíše nový súbor IFC: váš súbor XML sa nezmení. Zápis späť je možný pomocou Exportovať › MS Project XML."
       },
       "p6xml": {

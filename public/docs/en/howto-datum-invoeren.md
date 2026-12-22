@@ -9,10 +9,10 @@ Wherever the app asks for a date: the start or deadline of a task, a constraint,
 ## Typing
 
 1. Click in the field. It has three boxes for day, month and year, in the order of your date notation (*App settings*, tab *Appearance*, heading *Date format*).
-2. Type the digits, for example 28, 06 and 2027. After two digits the app moves to the next box by itself. A dash, slash or full stop also moves on.
+2. Type the digits, for example 28, 06 and 2027. After two digits the app moves to the next box by itself. You may also type dashes, slashes or full stops in between: 28-06-2027 gives the same date as 28062027.
 3. Press Enter, or move to another field with Tab or a click. Only then does the app take the date.
 
-A two-digit year becomes 20xx: 6-7-26 is 6 July 2026. Pasting a whole date (for example 2027-06-28) fills all three boxes at once.
+A two-digit year becomes 20xx: 6-7-26 is 6 July 2026. Pasting a whole date fills all three boxes at once. The app reads it in the order of your date notation, just like in the table; 2027-06-28 always works. If a time follows and the field has a time field next to it, the app takes the time too. If the field cannot read the pasted text, it says so and the old date stays.
 
 ## Clicking it in the calendar
 

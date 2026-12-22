@@ -70,7 +70,7 @@ ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 PLAN_ACTIVE=0
 PENDING_SRC=""
 PENDING_OUT=""
-PLAN_IDS=() PLAN_SRCS=() PLAN_OUTS=() PLAN_ENVS=() PLAN_ARGVS=() PLAN_CMDS=()
+PLAN_IDS=() PLAN_SRCS=() PLAN_OUTS=() PLAN_ENVS=() PLAN_ARGVS=()
 declare -A PLAN_BASE_ENV=()
 PLAN_SEP=$'\x1f'
 PLAN_RESULT=""
@@ -107,24 +107,23 @@ plan_add () {
 }
 
 plan_node () {
+  local name env slices k out
   if [ -z "$PENDING_OUT" ] || [ "${*: -1}" != "$PENDING_OUT" ]; then
     echo "XX  run.sh: node ${*: -1} hoort niet bij de laatste bundle_check (${PENDING_OUT:-geen})"
     STATUS=1
     return 0
   fi
   plan_env
-  plan_add "${PENDING_SRC##*/}" "$PENDING_SRC" "$PENDING_OUT" "$PLAN_RESULT" "$@"
+  name="${PENDING_SRC##*/}" env="$PLAN_RESULT" slices="${CHECK_SLICES[${PENDING_SRC##*/}]:-1}"
+  if [ "$slices" -eq 1 ]; then
+    plan_add "$name" "$PENDING_SRC" "$PENDING_OUT" "$env" "$@"
+  else
+    for ((k = 1; k <= slices; k++)); do
+      out="${PENDING_OUT%.mjs}-$k.mjs"
+      plan_add "$name#$k/$slices" "$PENDING_SRC" "$out" "${env:+$env$PLAN_SEP}OPS_SLICE=$k/$slices" "${@:1:$#-1}" "$out"
+    done
+  fi
   PENDING_SRC="" PENDING_OUT=""
-}
-
-# Een controle zonder bundel, zoals tsc: <id> <programma> <argumenten...>
-plan_cmd () {
-  local id="$1" env
-  shift
-  plan_env
-  env="$PLAN_RESULT"
-  plan_argv "$@"
-  PLAN_CMDS+=("cmd"$'\t'"$id"$'\t'"$env"$'\t'"$PLAN_RESULT")
 }
 
 # Schrijf het plan weg en geef zijn pad terug. Een check in zone-checks.txt hoort in de tijdzone-matrix.
@@ -140,11 +139,10 @@ plan_write () {
     printf 'zones'; printf '\t%s' "${ZONES[@]}"; printf '\n'
     for i in "${!PLAN_IDS[@]}"; do
       in_matrix=0
-      if [ -n "${PLAN_OUTS[$i]}" ] && [ -n "${matrix[${PLAN_IDS[$i]}]:-}" ]; then in_matrix=1; fi
+      if [ -n "${PLAN_OUTS[$i]}" ] && [ -n "${matrix[${PLAN_IDS[$i]%%#*}]:-}" ]; then in_matrix=1; fi
       printf 'check\t%s\t%s\t%s\t%s\t%s\t%s\n' "${PLAN_IDS[$i]}" "${PLAN_SRCS[$i]}" "${PLAN_OUTS[$i]}" \
         "$in_matrix" "${PLAN_ENVS[$i]}" "${PLAN_ARGVS[$i]}"
     done
-    if [ "${#PLAN_CMDS[@]}" -gt 0 ]; then printf '%s\n' "${PLAN_CMDS[@]}"; fi
   } > "$file"
   printf '%s' "$file"
 }
@@ -254,6 +252,25 @@ check_batteries
 # handmatige of bewust rode check, met een regel die uitlegt waarom.
 CHECK_SCRIPT_ALLOWLIST=(
 )
+
+# Een check die op CI langer dan zo'n 100 s duurt, draait in delen naast elkaar: deel k van n krijgt OPS_SLICE=k/n en
+# draait elke n-de toets (`inSlice()` uit checkKit.ts). Een gerichte run draait de hele check in één proces.
+declare -A CHECK_SLICES=(
+  [check-ifc-foreign-opgeslagen-datums.ts]=4
+  [check-ifc-foreign-strikt.ts]=3
+  [check-ifc-foreign-eigen-toets.ts]=2
+  [check-ifc-document-save.ts]=2
+  [check-ifc-foreign-regel-c.ts]=2
+  [check-ifc-foreign-werk.ts]=2
+  [check-ifc-foreign-preserve.ts]=2
+  [check-ifc-foreign-verwijderen.ts]=2
+)
+for name in "${!CHECK_SLICES[@]}"; do
+  if [ ! -f "$DIR/$name" ]; then
+    echo "XX  CHECK_SLICES noemt $name, maar dat bestand bestaat niet"
+    STATUS=1
+  fi
+done
 
 AUTO_CHECK_SCRIPTS=()
 check_check_scripts () {
@@ -864,15 +881,9 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   CALIDCHECK="$DIR/.ifc-calendar-identity.mjs"
   if bundle_check "$DIR/check-ifc-calendar-identity.ts" "$CALIDCHECK"; then node "$CALIDCHECK" || STATUS=1; fi
 
-  # IFC-round-trip-contract (fase 3, P11, bevinding A2/F2). Twee stappen:
-  #  (1) COMPILE-AFDWINGING van de fixture-volledigheid — de hoofd-tsconfig sluit tests/ uit, dus een
-  #      eigen tsconfig die de check-batterijen typecheckt (`satisfies Required<...>`); een
-  #      nieuw domeinveld → compile-fout → fixture MOET bijgewerkt (zelf-uitbreidende batterij).
-  #      tsconfig.check.json dekt ÁLLE check-*.ts (model: tests/library/tsconfig.check.json) — het
-  #      oude tsconfig.roundtrip.json dekte alleen deze ene batterij, de rest werd door esbuild
-  #      gestript en dus nooit type-gecheckt.
-  #  (2) De round-trip zelf: writeIFC→readIFC veld-voor-veld + idempotentie + KNOWN_GAPS.
-  plan_cmd tsc-check "$ROOT/node_modules/.bin/tsc" --noEmit -p "$DIR/tsconfig.check.json"
+  # IFC-round-trip-contract (fase 3, P11, bevinding A2/F2): writeIFC→readIFC veld-voor-veld + idempotentie +
+  # KNOWN_GAPS. De compile-afdwinging van de fixture-volledigheid (`satisfies Required<...>`) zit in
+  # `npm run typecheck:tests`, dat alle check-*.ts typecheckt.
 
   ACTIVATIONCHECK="$DIR/.document-activation.mjs"
   if bundle_check "$DIR/check-document-activation.ts" "$ACTIVATIONCHECK"; then node "$ACTIVATIONCHECK" || STATUS=1; fi

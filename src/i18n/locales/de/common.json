@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Die App hat Vorgänge mit Struktur übernommen, dazu Beziehungen, Einschränkungen, Kalender, Ressourcen, Zuweisungen, Fortschritt, das Statusdatum und Baseline 0.",
-        "limited": "Die App liest benutzerdefinierte Textfelder. Andere benutzerdefinierte Felder, Aktivitätscodes und Notizen werden nicht übernommen. Das Projekt rechnet mit dem Berechnungsprofil Open Planner Studio.",
+        "limited": "Die App liest benutzerdefinierte Textfelder und übernimmt die Notiz eines Vorgangs als Beschreibung. Andere benutzerdefinierte Felder, Aktivitätscodes und Notizen zu Ressourcen und Zuweisungen werden nicht übernommen. Das Projekt rechnet mit dem Berechnungsprofil Open Planner Studio.",
         "save": "Speichern schreibt eine neue IFC-Datei: Ihre XML-Datei bleibt unverändert. Zurückschreiben ist möglich über Exportieren › MS Project XML."
       },
       "p6xml": {

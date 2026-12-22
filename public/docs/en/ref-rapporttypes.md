@@ -41,7 +41,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 - **Each resource on a new page** — Default: off. Effect: each resource starts on a new page, so you can hand out one sheet per crew or employee.
 - **Include tasks without a resource** — Default: off. Effect: the tasks without a resource come as the last band, to see what nobody has yet.
 - **Group by resource type** — Default: off. Effect: first a band per resource type (labour, crew, subcontractor, equipment, material), within it per resource.
-- **Show the Units and Curve columns** — Default: on. Effect: the *Units* and *Curve* columns after the task name. If there is too little room for the timeline, the report leaves the columns out and says *The Units and Curve columns were left out: …*.
+- **Show the Units and Curve columns** — Default: on. Effect: the *Units* and *Curve* columns after the task name. If there is too little room for the timeline, the report leaves the columns out and says *The Units and Curve columns were left out: …*. For a cost resource, *Units* shows the fixed amount, preceded by *Amount*.
 
 ### Columns
 
@@ -79,7 +79,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Font size** — size of text and table. Choose from 90%, 100%, 110% and 125%. Default: 100%. Effect: with a larger font, text, rows and table grow and the timeline gives up width.
 
-**Fit** — *Fit to width* or *Fixed scale*. Default: *Fit to width*. Effect: *Fit to width* fits the whole timeline on the sheet width; with *Timeline across* (1 to 8 pages) you spread it over more sheets side by side. *Fixed scale* gives every day a fixed *Width per day*.
+**Fit** — *Fit to width* or *Fixed scale*. Default: *Fit to width*. Effect: *Fit to width* fits the whole timeline on the sheet width; with *Timeline across* (1 to 8 pages) you spread it over more sheets side by side. *Fixed scale* gives every day a fixed *Width per day*. At *Fixed scale* every sheet repeats the table. If the table is so wide that too little room for the timeline is left next to it, the table is only on the first sheets and the sheets after that continue with the timeline alone. With *Fit to width* the app prints such a report smaller. The *Columns* and *Page* steps say so.
 
 ### Header and footer
 
@@ -209,7 +209,7 @@ Per resource the activities it is attached to: what is this crew or crane doing?
 
 **Include completed tasks** — Default: off. Effect: on also includes the assignments of completed activities.
 
-The rows are per resource, and within a resource by start. The block *Summary* counts *Resources*, *Assignments* and *Tasks without a resource*. The columns are *Resource*, *Type*, *WBS*, *Name*, *Start*, *Finish*, *Rem.*, *Units*, *Compl.*, *Critical* and *Status*. *Resource* and *Type* appear only on the first row of a resource. The status per row is the same as in the Progress report: *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
+The rows are per resource, and within a resource by start. The block *Summary* counts *Resources*, *Assignments* and *Tasks without a resource*. The columns are *Resource*, *Type*, *WBS*, *Name*, *Start*, *Finish*, *Rem.*, *Units*, *Compl.*, *Critical* and *Status*. *Resource* and *Type* appear only on the first row of a resource. For a cost resource, *Units* shows the fixed amount, preceded by *Amount*. The status per row is the same as in the Progress report: *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
 
 ## WBS summary
 
@@ -231,7 +231,7 @@ Five table reports can show part of the tasks: *Look-ahead*, *Critical & near-cr
 
 **As the view** — Effect: the report uses the filter of your current Gantt chart. Without a filter on the screen nothing changes.
 
-**Layout: …** — a layout with a filter, from *Manage layouts* or a built-in one. Effect: the report uses the filter of that layout; your Gantt chart does not change. If you delete the layout or remove its filter, the report shows all tasks again, with a notice. While your own layouts are still being read, the report waits and you cannot make a PDF yet. If reading fails, it stays that way: choose *All tasks* or another source.
+**Layout: …** — a layout with a filter: one you made yourself or a built-in one (see [Creating and using a layout](docs://howto-layouts-gebruiken)). Effect: the report uses the filter of that layout; your Gantt chart does not change. If you delete the layout or remove its filter, the report shows all tasks again, with a notice. While your own layouts are still being read, the report waits and you cannot make a PDF yet. If reading fails, it stays that way: choose *All tasks* or another source.
 
 The filter picks the activities the way the screen does: the leaf tasks that match the filter, with their summary tasks above them. At the top of the report, and in the PDF, it then says for example *12 of 40 activities, filtered as the view.* Empty WBS elements do not count there, hammocks only in *Resource assignments*, which shows their assignments. Counts and the *Overview* block only cover those activities. In the *Progress report*, *Baseline finish* and *Forecast finish* are then the latest finish of the chosen activities, not of the project. In *Critical & near-critical*, *Critical chains* only counts the chains through the chosen activities. In the *WBS summary*, the start, finish, duration and progress of an element that does not show all its activities run over the activities shown; a hammock shown counts for start, finish and duration, not for progress. The period *Project duration* stays the whole schedule.
 

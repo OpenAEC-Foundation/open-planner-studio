@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Mukaan otettiin tehtävät rakenteineen sekä riippuvuudet, rajoitteet, kalenterit, resurssit, resurssikohdistukset, edistyminen, raportointipäivä ja perustaso 0.",
-        "limited": "Sovellus lukee mukautettuja tekstikenttiä. Muut mukautetut kentät, tehtäväkoodit ja huomautukset eivät tule mukaan. Projekti lasketaan laskentaprofiililla ”Open Planner Studio”.",
+        "limited": "Sovellus lukee mukautettuja tekstikenttiä ja tuo tehtävän huomautuksen sen kuvaukseksi. Muut mukautetut kentät, tehtäväkoodit sekä resurssien ja resurssikohdistusten huomautukset eivät tule mukaan. Projekti lasketaan laskentaprofiililla ”Open Planner Studio”.",
         "save": "Tallennus kirjoittaa uuden IFC-tiedoston: XML-tiedosto ei muutu. Takaisin kirjoittaminen onnistuu komennolla Vie › MS Project XML."
       },
       "p6xml": {

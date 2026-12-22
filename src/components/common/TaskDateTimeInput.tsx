@@ -94,6 +94,7 @@ export function TaskDateTimeInput({
           title={title}
           value={label}
           required={required}
+          acceptsTime
           disabled={disabled}
           onCommit={onCommit}
         />

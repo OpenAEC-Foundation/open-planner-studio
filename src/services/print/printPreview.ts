@@ -15,7 +15,7 @@ import type { Draw2D, ReportImage } from '@/services/pdf/draw2d';
 import type { ReportLogoPosition, ReportLogoSize } from '@/utils/houseStyle';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
 import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
-import { printableWidthLogicalPx, timelineSheetWindows } from '@/services/print/tileLayout';
+import { minTimelineWidthPx, printableWidthLogicalPx, timelineSheetWindows } from '@/services/print/tileLayout';
 import type { PaperSize } from '@/services/print/paperSizes';
 import { PRINT_PALETTE as PRINT_COLORS, doneBarTones } from '@/engine/renderer/themePalette';
 import {
@@ -41,7 +41,7 @@ import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { BarColorSelection } from '@/types/barColor';
 import type { RowAssignment, RowCurve } from '@/engine/reports/resourceGantt';
 import { taskTreeRows, type GanttReportRow } from '@/engine/reports/reportPeriodRows';
-import { formatReportNumber } from '@/utils/reportNumber';
+import { fixedAmountText, formatReportNumber } from '@/utils/reportNumber';
 import { baselineReach, type BaselineOverlay } from '@/types/baseline';
 import {
   BASELINE_BLEND_PX, baselineDiamonds, baselineDiamondSize, baselineSpanX, baselineStart, paintBaselineStrip, widenBars,
@@ -165,12 +165,6 @@ export function measureCurveColumnWidth(labels: Iterable<string>, measure: (text
 function resolveCurveColumnWidth(raw: number | undefined): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return COL.curve.w;
   return Math.min(COL.curve.w, Math.max(CURVE_COLUMN_WIDTH_MIN, raw));
-}
-
-const MIN_CHART_WIDTH_FRACTION = 0.2;
-const MIN_CHART_WIDTH_FLOOR_PX = 160;
-function minChartWidthPx(printableWidth: number): number {
-  return Math.max(MIN_CHART_WIDTH_FLOOR_PX, printableWidth * MIN_CHART_WIDTH_FRACTION);
 }
 
 function unitsWidthWithin(unitsWidth: number, valueWidth: number | undefined, excess: number): number {
@@ -339,7 +333,7 @@ interface TaskTableCellTexts extends Record<AutoColumnKey, string> {
 type CellTextOptions = Pick<PrintOptions,
   'dateNotation' | 'timeNotation' | 'numberLocale' | 'curveLabels' | 'durationDisplay' | 'phaseUnit' | 'durationSuffixes' | 'calendars'> & {
   calendar?: WorkCalendar;
-  labels?: Pick<NonNullable<PrintOptions['labels']>, 'daySuffix'>;
+  labels?: Partial<Pick<NonNullable<PrintOptions['labels']>, 'daySuffix' | 'fixedAmount'>>;
 };
 
 function durationCellText(task: Task, options: CellTextOptions): string {
@@ -417,9 +411,11 @@ function taskOwnCellTexts(task: Task, options: CellTextOptions): TaskOwnCellText
   return texts;
 }
 
-function unitsCellText(assignment: PrintRow['assignment'], numberLocale: string | undefined): string {
+type UnitsTextOptions = Pick<CellTextOptions, 'numberLocale' | 'labels'>;
+
+function unitsCellText(assignment: PrintRow['assignment'], { numberLocale, labels }: UnitsTextOptions): string {
   if (!assignment) return '';
-  if (assignment.cost) return assignment.costAmount !== undefined ? formatReportNumber(assignment.costAmount, numberLocale) : '—';
+  if (assignment.cost) return fixedAmountText(assignment.costAmount, labels?.fixedAmount ?? 'Bedrag', numberLocale);
   return formatReportNumber(assignment.unitsPerDay, numberLocale);
 }
 
@@ -428,7 +424,7 @@ function taskTableCellTexts(row: PrintRow, options: CellTextOptions): TaskTableC
   const assignment = row.assignment;
   return {
     ...(task ? taskOwnCellTexts(task, options) : NO_TASK_CELLS),
-    units: unitsCellText(assignment, options.numberLocale),
+    units: unitsCellText(assignment, options),
     curve: !assignment ? '' : assignment.cost || assignment.curve === null ? '—'
       : (options.curveLabels?.[assignment.curve] ?? assignment.curve),
   };
@@ -503,13 +499,13 @@ export function measureTableColumnWidths(
 
 export function measureUnitsValueWidth(
   printRows: PrintRow[],
-  input: { numberLocale?: string; fontFamily?: string },
+  input: UnitsTextOptions & { fontFamily?: string },
   measure: (text: string, font: string) => number,
 ): number {
   const cellFont = tableTextFont(false, input.fontFamily);
   let needed = 0;
   for (const row of printRows) {
-    const text = unitsCellText(row.assignment, input.numberLocale);
+    const text = unitsCellText(row.assignment, input);
     if (text) needed = Math.max(needed, measure(text, cellFont));
   }
   return Math.max(AUTO_COLUMN_MIN_WIDTH, Math.ceil(needed + 2 * CELL_PAD + 1));
@@ -611,6 +607,7 @@ export interface PrintOptions {
     projectEnd: string;
     projectDuration: string;
     daySuffix: string;
+    fixedAmount?: string;
   };
   localizedMonths?: string[];
   localizedMonthsShort?: string[];
@@ -836,7 +833,7 @@ export function renderReport(
   );
   let m = metrics();
   let assignmentColumnsDropped = false;
-  const tableRoom = printableWidth - minChartWidthPx(printableWidth);
+  const tableRoom = printableWidth - minTimelineWidthPx(printableWidth);
   if (assignmentColumns && m.cols.units && m.tableWidth > tableRoom) {
     const unitsWidth = m.cols.units.w / m.k;
     const fitted = unitsWidthWithin(unitsWidth, options.unitsValueWidth, (m.tableWidth - tableRoom) / m.k);
@@ -901,7 +898,7 @@ export function renderReport(
   const calEngine = new CalendarEngine(calendar);
   let compressed = isCompressedEffective(calEngine, !!options.compressNonWorkdays);
   const timelineColumns = Math.max(1, Math.floor(options.timelineColumns ?? 1));
-  const availableChartWidth = Math.max(1, printableWidth - m.tableWidth) * timelineColumns;
+  const availableChartWidth = Math.max(minTimelineWidthPx(printableWidth), printableWidth - m.tableWidth) * timelineColumns;
   const reserve = options.showBarDates && !options.timeWindow ? barDateReservePx(m, options.columnWidths) : null;
   const datePad = reserve && reserve.left + reserve.right <= availableChartWidth / 2 ? reserve : { left: 0, right: 0 };
 

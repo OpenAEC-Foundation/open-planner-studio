@@ -1207,7 +1207,7 @@
     "removeCompany": "Ukloni biblioteku resursa",
     "cannotRemoveLast": "Posljednja biblioteka resursa ne može se ukloniti.",
     "removeCompanyConfirm": "Ukloniti ovu biblioteku resursa?",
-    "removeCompanyConfirmLinked_one": "Ova biblioteka resursa povezana je s 1 otvorenim projektom. Uklanjanjem će se taj projekt odvojiti. Nastaviti?",
+    "removeCompanyConfirmLinked_one": "Ova biblioteka resursa povezana je s {{count}} otvorenim projektom. Uklanjanjem će se taj projekt odvojiti. Nastaviti?",
     "removeCompanyConfirmLinked_few": "Ova biblioteka resursa povezana je s {{count}} otvorena projekta. Uklanjanjem će se ti projekti odvojiti. Nastaviti?",
     "removeCompanyConfirmLinked_other": "Ova biblioteka resursa povezana je s {{count}} otvorenih projekata. Uklanjanjem će se ti projekti odvojiti. Nastaviti?",
     "setDefault": "Postavi kao zadanu",
@@ -1259,7 +1259,7 @@
     "adoptFileValues": "Preuzmi vrijednosti iz datoteke u biblioteku",
     "adoptWarning": "Pozor: ovo mijenja biblioteku i vrijedi za sve vaše projekte.",
     "decideLater": "Odluči kasnije",
-    "refreshNotice_one": "1 stavka ažurirana iz biblioteke",
+    "refreshNotice_one": "{{count}} stavka ažurirana iz biblioteke",
     "refreshNotice_few": "{{count}} stavke ažurirane iz biblioteke",
     "refreshNotice_other": "{{count}} stavki ažurirano iz biblioteke",
     "deviates": "odstupa — odlučite",
@@ -2193,7 +2193,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplikacija je preuzela zadatke sa strukturom, a uz to ovisnosti, ograničenja, kalendare, resurse, dodjele, napredak, datum stanja i temeljni plan 0.",
-        "limited": "Aplikacija čita prilagođena tekstualna polja. Ostala prilagođena polja, šifre zadatka i bilješke nisu uključeni. Projekt računa s profilom izračuna Open Planner Studio.",
+        "limited": "Aplikacija čita prilagođena tekstualna polja i preuzima bilješku zadatka kao njegov opis. Ostala prilagođena polja, šifre zadatka i bilješke uz resurse i dodjele nisu uključeni. Projekt računa s profilom izračuna Open Planner Studio.",
         "save": "Spremi zapisuje novu IFC datoteku: vaša XML datoteka se ne mijenja. Zapisivanje natrag moguće je u izborniku Izvoz › MS Project XML."
       },
       "p6xml": {

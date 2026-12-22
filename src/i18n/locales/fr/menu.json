@@ -503,7 +503,7 @@
     "updateError": "La mise à jour a échoué. La version installée reste utilisée.",
     "installedVersion": "Installée : v{{version}}",
     "updatesAvailable_one": "{{count}} mise à jour disponible",
-    "updatesAvailable_many": "{{count}} de mises à jour disponibles",
+    "updatesAvailable_many": "{{count}} mises à jour disponibles",
     "updatesAvailable_other": "{{count}} mises à jour disponibles",
     "quarantined": "Quarantaine",
     "quarantineReason": "Raison : {{reason}}",
