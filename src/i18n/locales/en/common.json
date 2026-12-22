@@ -998,7 +998,12 @@
       "view": "view",
       "columns": "columns"
     },
-    "whatIsSent": "What is sent?"
+    "whatIsSent": "What is sent?",
+    "project": {
+      "attach": "Send an anonymized copy of the project",
+      "help": "Names and texts are replaced. Only the OpenAEC team can open the file.",
+      "dropped": "The project file was not sent, for example because it is larger than 2 MB."
+    }
   },
   "updates": {
     "checkButton": "Check for updates",

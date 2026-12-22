@@ -3,6 +3,7 @@ import i18n from '@/i18n/config';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 import { GITHUB_REPO } from '@/services/githubRepo';
 import { raceAbort } from '@/services/asyncRetry';
+import { packedProject, type ProjectSnapshot } from './anonymousProject';
 
 const FEEDBACK_ENDPOINT = 'https://open-feedback-studio.pages.dev/api/feedback';
 const FEEDBACK_APP_ID = 'open-planner-studio';
@@ -40,12 +41,14 @@ export class FeedbackSubmitError extends Error {
 
 interface SubmitFeedbackInput extends FeedbackPayload {
   email: string;
+  project: ProjectSnapshot | null;
 }
 
 export interface SubmitFeedbackResult {
   githubIssueUrl: string | null;
   screenshotDropped: boolean;
   screenshotBytes: number | null;
+  projectDropped: boolean;
 }
 
 interface SavedScreenshot {
@@ -207,13 +210,15 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<Submit
     screenshotDropped = image === null;
   }
 
+  const project = input.project ? await packedProject(input.project) : null;
+
   let body: BodyInit;
   const headers: Record<string, string> = {};
-  if (image) {
+  if (image || project) {
     const form = new FormData();
     for (const [k, v] of Object.entries(fields)) form.append(k, v);
-    const ext = image.type === 'image/webp' ? 'webp' : 'jpg';
-    form.append('screenshot', image, `screenshot.${ext}`);
+    if (image) form.append('screenshot', image, `screenshot.${image.type === 'image/webp' ? 'webp' : 'jpg'}`);
+    if (project) form.append('project', project, 'project.ifc.gz');
     body = form;
   } else {
     body = JSON.stringify(fields);
@@ -227,7 +232,7 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<Submit
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
-  let data: { success?: unknown; githubIssueUrl?: unknown; error?: unknown } = {};
+  let data: { success?: unknown; githubIssueUrl?: unknown; projectStored?: unknown; error?: unknown } = {};
   try {
     try {
       response = await raceAbort(
@@ -269,6 +274,7 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<Submit
       ? data.githubIssueUrl : null,
     screenshotDropped,
     screenshotBytes: image ? image.size : null,
+    projectDropped: input.project !== null && data.projectStored !== true,
   };
 }
 

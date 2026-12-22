@@ -285,7 +285,7 @@ test('afdekken: het gebied is egaal in de verstuurde afbeelding', async ({ page,
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible({ timeout: 20_000 });
   expect(seen).toHaveLength(1);
-  const files = [...seen[0].form!.values()].filter((v): v is File => typeof v !== 'string');
+  const files = seen[0].form!.getAll('screenshot') as File[];
   expect(files).toHaveLength(1);
   const b64 = Buffer.from(await files[0].arrayBuffer()).toString('base64');
   const type = files[0].type;
@@ -408,7 +408,7 @@ test('editor open: Tab bereikt Versturen niet en Enter verstuurt niets; na Klaar
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible({ timeout: 20_000 });
   expect(seen).toHaveLength(1);
-  const file = [...seen[0].form!.values()].find((v): v is File => typeof v !== 'string')!;
+  const file = seen[0].form!.get('screenshot') as File;
   const samples = await page.evaluate(async ({ b64, type }) => {
     const bmp = await createImageBitmap(await (await fetch(`data:${type};base64,${b64}`)).blob());
     const c = document.createElement('canvas');

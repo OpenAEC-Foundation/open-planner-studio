@@ -24,6 +24,8 @@ De planning rekent iets door dat je niet begrijpt, een knop doet niet wat hij zo
 
 Bij *Iets werkt niet* stuurt de app ook de bestandssoort mee (bijvoorbeeld IFC of Primavera P6), het aantal taken, het tabblad en je laatste bewerkingen. Dat zijn alleen soorten en aantallen, zoals *Gewijzigd: taken (3)*. Bestandsnamen, taaknamen en andere inhoud van je planning gaan niet mee.
 
+Staat *Geanonimiseerd projectbestand meesturen* aan, dan gaat er ook een kopie van je planning mee. Daarin heten de taken *Task 1*, *Task 2* enzovoort, en zijn alle andere namen, notities, omschrijvingen, contactgegevens en het logo vervangen of weggelaten. Datums, duren, relaties en kalenders blijven, zodat de makers de fout kunnen naspelen. Alleen het OpenAEC-team kan dit bestand openen; het komt nooit in een openbaar issue. Het vinkje staat standaard aan. Zet het uit als je ook de vorm van je planning niet wilt delen.
+
 ## Waar je melding heen gaat
 
 De app verstuurt je melding naar Open Feedback Studio van OpenAEC. Je hebt daar geen account voor nodig, ook niet op GitHub. De makers zien je melding in hun overzicht. Is de app daar aan GitHub gekoppeld, dan maakt Open Feedback Studio er ook een openbaar issue op GitHub van. Bij *Iets werkt niet* krijgt het issue het label *bug*, bij *Idee* het label *enhancement*. Onder je antwoorden staat dan een regel met de versie van Open Planner Studio, je besturingssysteem en de taal van de app.
@@ -33,6 +35,8 @@ De app verstuurt je melding naar Open Feedback Studio van OpenAEC. Je hebt daar 
 **Je melding kan openbaar worden.** Zet er niets in wat je niet wilt delen. Dat geldt ook voor het screenshot: de afbeelding toont alles wat op dat moment in de app zichtbaar is, zoals taaknamen en resources van je project. De app maakt het screenshot op het moment dat je *Screenshot bijvoegen* aanzet. Staat het scherm nog niet goed, sluit dan het venster, zet het scherm goed, open het venster weer en klik op *Opnieuw maken*. Dek met *Afdekken* af wat je niet wilt laten zien.
 
 **Het screenshot is te groot.** De app verkleint het screenshot voor het versturen. Blijft het daarna nog te groot, dan gaat je melding zonder afbeelding. Het bedankscherm zegt dan *Het screenshot was te groot en is niet meegestuurd.*
+
+**Het projectbestand is te groot.** Is de ingepakte kopie van je planning groter dan 2 MB, dan gaat je melding zonder projectbestand. Het bedankscherm zegt dan *Het projectbestand is niet meegestuurd, bijvoorbeeld omdat het groter is dan 2 MB.*
 
 **Versturen lukt niet.** Er staat een melding in het venster en je tekst blijft staan. Er zijn vier gevallen:
 

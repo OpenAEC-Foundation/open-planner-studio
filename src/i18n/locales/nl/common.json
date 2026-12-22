@@ -998,7 +998,12 @@
       "view": "weergave",
       "columns": "kolommen"
     },
-    "whatIsSent": "Wat wordt er verstuurd?"
+    "whatIsSent": "Wat wordt er verstuurd?",
+    "project": {
+      "attach": "Geanonimiseerd projectbestand meesturen",
+      "help": "Namen en teksten worden vervangen. Alleen het OpenAEC-team kan het bestand openen.",
+      "dropped": "Het projectbestand is niet meegestuurd, bijvoorbeeld omdat het groter is dan 2 MB."
+    }
   },
   "updates": {
     "checkButton": "Controleren op updates",

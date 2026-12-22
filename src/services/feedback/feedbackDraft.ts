@@ -1,3 +1,4 @@
+import type { ProjectSnapshot } from './anonymousProject';
 import type { FeedbackContext } from './feedbackContext';
 
 export interface AnnotationPoint { x: number; y: number; }
@@ -23,6 +24,8 @@ export interface FeedbackDraft {
   type: FeedbackType;
   answers: FeedbackAnswers;
   context: FeedbackContext;
+  project: ProjectSnapshot | null;
+  attachProject: boolean;
   suspect: string;
   email: string;
   attachScreenshot: boolean;

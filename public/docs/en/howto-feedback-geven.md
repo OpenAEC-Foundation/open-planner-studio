@@ -24,6 +24,8 @@ The schedule calculates something you do not understand, a button does not do wh
 
 With *Something's not working* the app also sends the file type (for example IFC or Primavera P6), the number of tasks, the tab and your last edits. These are only types and numbers, such as *Changed: tasks (3)*. File names, task names and other content of your schedule are not sent.
 
+If *Send an anonymized copy of the project* is on, a copy of your schedule goes along too. In it the tasks are called *Task 1*, *Task 2* and so on, and all other names, notes, descriptions, contact details and the logo are replaced or left out. Dates, durations, relations and calendars stay, so the makers can replay the error. Only the OpenAEC team can open this file; it never goes into a public issue. The box is checked by default. Uncheck it if you do not want to share the shape of your schedule either.
+
 ## Where your report goes
 
 The app sends your report to Open Feedback Studio by OpenAEC. You do not need an account for that, also not on GitHub. The makers see your report in their overview. If the app is linked to GitHub there, Open Feedback Studio also turns it into a public issue on GitHub. With *Something's not working* the issue gets the label *bug*, with *Idea* the label *enhancement*. Under your answers there is then a line with the version of Open Planner Studio, your operating system and the language of the app.
@@ -33,6 +35,8 @@ The app sends your report to Open Feedback Studio by OpenAEC. You do not need an
 **Your report can become public.** Do not put anything in it that you do not want to share. That also goes for the screenshot: the picture shows everything that is visible in the app at that moment, such as task names and resources of your project. The app makes the screenshot at the moment you turn on *Attach screenshot*. If the screen is not right yet, close the window, set the screen right, open the window again and click *Retake*. Use *Cover* to hide what you do not want to show.
 
 **The screenshot is too large.** The app makes the screenshot smaller before sending. If it is still too large after that, your report goes without a picture. The thank-you screen then says *The screenshot was too large and was not sent.*
+
+**The project file is too large.** If the packed copy of your schedule is larger than 2 MB, your report goes without a project file. The thank-you screen then says *The project file was not sent, for example because it is larger than 2 MB.*
 
 **Sending does not work.** A message appears in the window and your text stays. There are four cases:
 

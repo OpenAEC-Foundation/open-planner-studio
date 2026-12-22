@@ -128,6 +128,7 @@ check-f4b-review-r4.ts los
 check-f4b-splits.ts los
 check-f4b-voortgangsduur.ts los
 check-feature-flags.ts los
+check-feedback-anonymous-project.ts los
 check-fidelity-cells-gate.ts los
 check-fidelity-core.ts los
 check-file-drop.ts los

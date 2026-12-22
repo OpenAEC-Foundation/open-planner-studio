@@ -1,5 +1,6 @@
 import { expect, test, seedProject } from './fixtures/ops';
 import type { Page, Request, Route } from '@playwright/test';
+import { gunzipSync } from 'node:zlib';
 
 const ENDPOINT = 'https://open-feedback-studio.pages.dev/api/feedback';
 const TITLE = 'De balk springt terug naar de oude datum';
@@ -89,7 +90,7 @@ test('succes zonder screenshot: JSON-body klopt en het bedankscherm verschijnt',
   await expect(again.getByLabel('Email address (optional, for a reply)')).toHaveValue('planner@example.com');
 });
 
-test('bug: bestandssoort en laatste acties gaan mee zonder namen, met de aangewezen actie', async ({ page, ops }) => {
+test('bug: bestandssoort, laatste acties en een anoniem projectbestand gaan mee zonder namen', async ({ page, ops }) => {
   void ops;
   const seen = await mockApi(page, ok(null));
   await seedProject(page, [{ name: 'Fundering', start: '2026-03-02', finish: '2026-03-06', durationDays: 5 }]);
@@ -102,10 +103,30 @@ test('bug: bestandssoort en laatste acties gaan mee zonder namen, met de aangewe
   await page.getByRole('option', { name: 'Changed: tasks (1)' }).first().click();
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible();
-  const message = String(seen[0].json!.message);
+  await expect(dialog.locator('[data-feedback-project-dropped]')).toBeVisible();
+  const form = seen[0].form!;
+  const message = String(form.get('message')).replace(/\r\n/g, '\n');
   expect(message).toContain('**File and screen**\nIFC · 1 tasks · Start tab');
   expect(message).toMatch(/\d+\. Changed tasks \(1\) \[name\] ← \*\*it went wrong after this\*\*/);
   expect(message).not.toContain('Geheime taaknaam');
+  const project = form.get('project') as File;
+  expect(project.type).toBe('application/gzip');
+  const ifc = gunzipSync(Buffer.from(await project.arrayBuffer())).toString();
+  expect(ifc).toContain('IFCTASK(');
+  expect(ifc).toContain("'Task 1'");
+  expect(ifc).not.toContain('Geheime taaknaam');
+});
+
+test('bug: zonder vinkje gaat het projectbestand niet mee', async ({ page, ops }) => {
+  void ops;
+  const seen = await mockApi(page, ok(null));
+  await seedProject(page, [{ name: 'Fundering', start: '2026-03-02', finish: '2026-03-06', durationDays: 5 }]);
+  const dialog = await fillForm(page);
+  await dialog.getByLabel('Send an anonymized copy of the project').uncheck();
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible();
+  await expect(dialog.locator('[data-feedback-project-dropped]')).toHaveCount(0);
+  expect(seen[0].contentType).toContain('application/json');
 });
 
 test('validatie vooraf: met te weinig tekst of een fout e-mailadres blijft Versturen grijs', async ({ page, ops }) => {
@@ -395,7 +416,7 @@ test('met screenshot: multipart met één verkleinde afbeelding onder 1 MB', asy
   expect(form.get('app')).toBe('open-planner-studio');
   expect(String(form.get('message'))).toContain(TITLE);
   expect(form.has('website')).toBe(false);
-  const files = [...form.values()].filter((v): v is File => typeof v !== 'string');
+  const files = form.getAll('screenshot') as File[];
   expect(files).toHaveLength(1);
   const file = files[0];
   expect(['image/webp', 'image/jpeg']).toContain(file.type);
