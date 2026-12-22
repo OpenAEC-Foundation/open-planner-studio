@@ -81,7 +81,7 @@ plan_begin () {
   PLAN_ACTIVE=1
 }
 
-# De variabelen die de aanroepende regel zelf zet, zoals `OPS_RELAX_PERF=0 node …`.
+# De variabelen die de aanroepende regel zelf zet, zoals `LC_ALL=nl_NL.UTF-8 node …`.
 plan_env () {
   local name found=""
   for name in $(compgen -e); do
@@ -943,10 +943,7 @@ fi
 
 # ── Losse check-bestanden bij een gerichte run (argumentvorm check-*.ts) ───────────────────
 # Zelfde `bundle_check`-mechanisme als hierboven, maar dan alleen voor de expliciet gevraagde
-# bestanden — dus geen esbuild-kosten voor de overige check-batterijen. Twee checks forceren in
-# de volledige run bewust OPS_RELAX_PERF=0 (zware, tijdzone-onafhankelijke performance-poorten);
-# dat gedrag wordt hier gespiegeld zodat een gerichte aanroep niet stilzwijgend een relaxte
-# omgevingsvariabele van de aanroepende shell overneemt.
+# bestanden — dus geen esbuild-kosten voor de overige check-batterijen.
 if [ "${#CHECK_NAMES[@]}" -gt 0 ]; then
   for name in "${CHECK_NAMES[@]}"; do
     base="${name%.ts}"
@@ -1002,10 +999,8 @@ fi
 # Parallel sinds 2026-09 (besluit werkwijze 4c), per run sinds 2026-10-31: scripts/planning-pool.mjs
 # zet de gewone runs en de zone-runs in één rij en draait hoogstens OPS_PLANNING_JOBS processen tegelijk
 # (standaard 4; OPS_PLANNING_JOBS=1 = één tegelijk). Dat kan veilig: de checks die
-# bestanden schrijven doen dat in een eigen mkdtemp-map, onder een eigen TMPDIR per proces, geen check
-# opent een poort, en de twee zware performance-poorten draaien alleen, nadat de rij leeg is. De
-# tijdgevoelige checks (o.a. de 100-ms-grenzen in grid-nav/task-grid-selection en de tijdslimieten van
-# de .mpp-lezer) draaiden al onder deze belasting in de matrix.
+# bestanden schrijven doen dat in een eigen mkdtemp-map, onder een eigen TMPDIR per proces, en geen check
+# opent een poort.
 if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   ZONES=(America/New_York Pacific/Midway Pacific/Auckland Atlantic/Azores)
   PLAN_FILE="$(plan_write)"

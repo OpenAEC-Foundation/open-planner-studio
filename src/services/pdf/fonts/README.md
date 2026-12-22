@@ -102,4 +102,4 @@ Liberation Mono is de letter met vaste breedte, voor codes en getallen die recht
 in deze map met de licentietekst, voeg een regel toe aan `REPORT_FONTS` en `REPORT_FONT_IDS`, en een
 label in `report.json` van elke taal in `src/i18n/locales.ts` (`reportFontFamily.<id>`). Controleer
 zelf of fontkit hem leest, of hij de letters van alle talen dekt en of de vector-PDF slaagt. Let op: een bestand met een leeg laatste glyph (zoals Space Grotesk uit `docs/branding/`)
-laat fontkit vastlopen bij volledig inbedden; deel C vangt dat.
+laat fontkit vastlopen bij volledig inbedden. Maak daarom altijd een vector-PDF met de nieuwe letter.
