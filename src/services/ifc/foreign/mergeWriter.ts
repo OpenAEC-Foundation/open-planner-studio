@@ -40,7 +40,8 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type SourceWeekRow, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { parseIntList, periodMinutes, stepTextToken } from '../workTimeRead';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import {
   ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PROP, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, recordedWrittenNames,
@@ -56,7 +57,7 @@ import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
   changedScopes, dateTimeTexts, decimalKey, slotFieldChanged, slotHasFields, durationTexts, LAG_VALUE_FIELDS, lossCheck, parseOutLine, partialDateTime, preserveAuxiliaryIdentities, pristineDomain, pristineFromScan, refsOutsideText, replaceRefsOutsideText, taskField,
-  taskTimeSlotFields, isRootLine, pairedSources, holidayPatterns, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
+  taskTimeSlotFields, isRootLine, isWeekRow, pairedSources, holidayPatterns, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
 } from './lossCheck';
 import { elementLinksByTask, scanElementLinks } from './elementLinks';
 import { foreignOriginAmong, OWNED_BY_TABLE, scanSourceSlots, type SourcePieceSlots } from './sourceSlots';
@@ -84,8 +85,10 @@ import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameValue } from '@/utils/sameValue';
+import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { freeze } from 'immer';
 import type { ProjectContact } from '@/types/project';
+import type { WorkCalendar } from '@/types/calendar';
 import { openMergePlanning } from '@/state/ifcMergePlanning';
 import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
@@ -2331,6 +2334,7 @@ function sourceFormPlan(plan: WriterMergeIds, pristine: WriteIFCInput, domain: W
   return {
     ...plan, sourceTaskTimes: sourceTaskTimes(pristine, domain, index, stepIds), sourceDayLagIds: sourceDayLagIds(pristine, domain, index, stepIds),
     sourceBandCalendarIds: sourceBandCalendarIds(pristine, domain, index, stepIds),
+    sourceWeekRows: unchangedWeekRows(pristine, domain, index, stepIds),
     sourceBaselineHeadGuids: legacyBaselineHeadGuids(domain, plan.baselineHeads),
     rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids,
   };
@@ -2876,6 +2880,41 @@ function legacyBaselineHeadGuids(domain: WriteIFCInput, baselineHeads: ReadonlyM
   for (const b of domain.baselines ?? []) {
     const guid = ifcGuid('baseline_ws_' + b.id);
     if (baselineHeads.has(guid)) out.set(b.id, guid);
+  }
+  return out;
+}
+
+function weekRowsOf(index: StepIndex, calendar: number): SourceWeekRow[] | undefined {
+  const rows: SourceWeekRow[] = [];
+  for (const time of index.refsAt(calendar, workCalendarSlots(index.argTokens(calendar) ?? []).workingTimes)) {
+    if (time < 0 || !isWeekRow(index, time)) return undefined;
+    const pattern = index.refAt(time, 3), recurrence = { args: index.argTokens(pattern)! };
+    const days = [...new Set(parseIntList(recurrence.args[2]))].sort((a, b) => a - b);
+    const periods = index.refsAt(pattern, 7).map(part => {
+      const clocks = part >= 0 && index.type(part) === 'IFCTIMEPERIOD' ? index.argTokens(part)?.map(clock => periodMinutes(stepTextToken(clock))) : undefined;
+      const start = clocks?.[0], end = clocks?.[1];
+      return typeof start === 'number' && typeof end === 'number'
+        ? { id: Number(index.id(part)), start, end: end <= start ? end + 24 * 60 : end } : undefined;
+    });
+    if (!days.length || days.some(day => day < 1 || day > 7) || !periods.length || !periods.every(period => period !== undefined)) return undefined;
+    rows.push({ pattern: Number(index.id(pattern)), days, periods });
+  }
+  return rows;
+}
+
+function unchangedWeekRows(pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex,
+  stepIds: Readonly<Record<string, number>>): ReadonlyMap<string, readonly SourceWeekRow[]> {
+  const read = planningIdentities(pristine).calendar, planned = planningIdentities(domain).calendar;
+  const before = new Map([pristine.calendar, ...(pristine.resourceCalendars ?? [])].map(cal => [read.get(cal.id) ?? cal.id, cal]));
+  const hoursPerWeekday = (cal: WorkCalendar) => JSON.stringify([
+    [...cal.workDays].sort((a, b) => a - b), effectiveWorkTimeBands(cal), cal.workStartHour, cal.workEndHour, cal.boundedWorkingTimes]);
+  const out = new Map<string, readonly SourceWeekRow[]>();
+  for (const cal of [domain.calendar, ...(domain.resourceCalendars ?? [])]) {
+    const was = before.get(planned.get(cal.id) ?? cal.id);
+    const chunk = index.chunkOf(String(stepIds[`cal:${cal.id}`]));
+    if (!was || chunk < 0 || hoursPerWeekday(was) !== hoursPerWeekday(cal)) continue;
+    const rows = weekRowsOf(index, chunk);
+    if (rows && rows.length > 1) out.set(cal.id, rows);
   }
   return out;
 }

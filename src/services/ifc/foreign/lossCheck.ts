@@ -293,12 +293,13 @@ const NAME_SLOT: Readonly<Record<string, number>> = {
 const weekdaysOf = (worktime: readonly string[] | undefined, pattern: readonly string[] | undefined): string | undefined =>
   worktime?.[4] === '$' && worktime[5] === '$' && pattern?.[0] === '.WEEKLY.' && pattern[2]?.startsWith('(')
     ? splitStepArgs(pattern[2].slice(1, -1)).map(day => day.trim()).sort().join() : undefined;
-const sharedDays = (a: string, b: string): number => {
+const sharedDays = (a: string | undefined, b: string | undefined): number => {
+  if (!a || !b) return 0;
   const days = new Set(a.split(',')), others = new Set(b.split(','));
   const both = [...days].filter(day => others.has(day)).length;
   return both / (days.size + others.size - both);
 };
-const isWeekRow = (index: StepIndex, worktime: number): boolean =>
+export const isWeekRow = (index: StepIndex, worktime: number): boolean =>
   index.type(worktime) === 'IFCWORKTIME' && weekdaysOf(index.argTokens(worktime), index.argTokens(index.refAt(worktime, 3))) !== undefined;
 const NAME_ONLY: ReadonlySet<string> = new Set(['IFCPROPERTYSINGLEVALUE', 'IFCPROPERTYENUMERATEDVALUE', 'IFCSIMPLEPROPERTYTEMPLATE']);
 /** Hulpstukken zonder naam die eerst op hun inhoud paren, dan op positie: een blok werktijd paart zo met hetzelfde blok,
@@ -415,6 +416,14 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     const lost = new Set<number>();
     for (const r of restores) {
       const o1 = p1.pairedOut.get(r.chunk)?.[0];
+      const inWeekRow = weekRowSlot(input, p1, r);
+      if (inWeekRow) {
+        if (!inWeekRow.sameValue) say({ chunk: r.chunk, arg: r.arg, source: r.token, out: '', outArg: r.outArg, ambiguous: inWeekRow.lines.length > 1 }, true);
+        else for (const id of inWeekRow.lines) {
+          if (!edits.some(e => e.id === id && e.arg === r.outArg)) edits.push({ id, arg: r.outArg, token: r.token, chunk: r.chunk });
+        }
+        continue;
+      }
       const line1 = o1 === undefined ? undefined : p1.out.get(o1);
       const line0 = p0.out.get(p0.pairedOut.get(r.chunk)![0])!;
       // Geen regel: het object is weg (dan valt het stuk buiten de toets), of de bewerking haalde het stuk weg (dan weigert
@@ -512,6 +521,23 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   return { edits, output };
 }
 
+function weekRowSlot(input: LossCheckInput, p: Pairing, r: SlotRestore): { sameValue: boolean; lines: readonly number[] } | undefined {
+  const { index } = input;
+  const type = index.type(r.chunk), inPattern = type === 'IFCRECURRENCEPATTERN';
+  if ((!inPattern && type !== 'IFCWORKTIME') || !CONSTANT_SLOTS[type].includes(r.outArg)) return undefined;
+  const rows: number[] = [];
+  if (inPattern) for (let k = index.inStart(r.chunk); k < index.inEnd(r.chunk); k++) rows.push(index.inSource(k));
+  else rows.push(r.chunk);
+  if (!rows.every(row => row >= 0 && isWeekRow(index, row))) return undefined;
+  const parts = p.weekParts.get(rows[0]);
+  if (!parts) return !p.pairedOut.has(r.chunk) && r.token === '$' ? { sameValue: true, lines: [] } : undefined;
+  if (parts.sources.length + parts.written.length === 2) return undefined;
+  return {
+    sameValue: parts.sources.every(row => index.argTokens(inPattern ? index.refAt(row, 3) : row)?.[r.arg]?.trim() === r.token.trim()),
+    lines: parts.written.map(row => (inPattern ? refOf(p.out.get(row)?.args[3]) : row)),
+  };
+}
+
 /** De tekst van een melding: stuk, propertynaam, argument, bronwaarde en uitvoer. */
 function describe(index: StepIndex, d: LossDiff, after: boolean): string {
   const when = after ? ' na de bewerking' : '';
@@ -530,8 +556,11 @@ function describe(index: StepIndex, d: LossDiff, after: boolean): string {
   return `${what}, argument ${d.arg}${when}: ${d.source.slice(0, 60)} → ${d.out.slice(0, 60)}`;
 }
 
+interface WeekParts { readonly sources: readonly number[]; readonly written: readonly number[] }
+
 /** De paren van de P-stukken van de bron met de regels van een uitvoer. */
 interface Pairing {
+  readonly weekParts: ReadonlyMap<number, WeekParts>;
   readonly exceptions: ReadonlyMap<number, { working: readonly string[]; order: readonly number[] }>;
   readonly out: ReadonlyMap<number, OutLine>;
   /** Bronstuk, uitvoer-id: in de volgorde waarin ze gevonden zijn. */
@@ -711,6 +740,12 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
   };
 
+  const weekParts = new Map<number, WeekParts>();
+  const sourceWeekdays = (t: number) => weekdaysOf(index.argTokens(t), index.argTokens(index.refAt(t, 3)));
+  const writtenWeekdays = (o: number) => { const line = out.get(o); return weekdaysOf(line?.args, out.get(refOf(line?.args[3]))?.args); };
+  const sameWeekRows = (targets: readonly number[], outIds: readonly number[]) => targets.length === outIds.length
+    && targets.every((t, j) => isP(t) && outIdOf(t) === undefined && sourceWeekdays(t) !== undefined && sourceWeekdays(t) === writtenWeekdays(outIds[j]));
+
   /** Paar de P-stukken in `targets` met de stukken in `outIds`, per type: wat al een paar heeft blijft, dan op naam
    *  (`NAME_SLOT`), dan op inhoud (`CONTENT_PAIR`), dan op positie (niet voor properties en templates). */
   const pairGroup = (targets: readonly number[], outIds: readonly number[], keyOf: (name: string) => string = x => x, exceptions = false,
@@ -778,11 +813,20 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         });
         left = left.filter(x => !taken.has(x));
       };
-      const takeWeekRows = (srcDays: (t: number) => string | undefined, outDays: (line: OutLine) => string | undefined) => {
-        const matches = todo.flatMap(t => left.map(o => ({ t, o, days: srcDays(t), written: outDays(out.get(o)!) })))
-          .flatMap(({ t, o, days, written }) => (days === undefined || written === undefined ? [] : [{ t, o, shared: sharedDays(days, written) }]))
+      const takeWeekRows = () => {
+        const matches = todo.flatMap(t => left.map(o => ({ t, o, shared: sharedDays(sourceWeekdays(t), writtenWeekdays(o)) })))
           .filter(match => match.shared > 0)
           .sort((a, b) => b.shared - a.shared);
+        for (const { t } of matches) {
+          if (weekParts.has(t)) continue;
+          const sources = new Set([t]), written = new Set<number>();
+          for (let size = 0; size !== sources.size + written.size;) {
+            size = sources.size + written.size;
+            for (const match of matches) if (sources.has(match.t) || written.has(match.o)) { sources.add(match.t); written.add(match.o); }
+          }
+          const parts = { sources: [...sources], written: [...written] };
+          for (const source of sources) weekParts.set(source, parts);
+        }
         const placed = new Set<number>();
         for (const { t, o } of matches) {
           if (placed.has(t) || taken.has(o)) continue;
@@ -790,14 +834,11 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
           taken.add(o);
           pair(t, o);
         }
-        todo = todo.filter(t => !placed.has(t));
+        todo = todo.filter(t => sourceWeekdays(t) === undefined);
         left = left.filter(x => !taken.has(x));
       };
       const severalWeekRows = type === 'IFCWORKTIME' && !exceptions && (todo.length > 1 || left.length > 1);
-      if (type === 'IFCWORKTIME' && !exceptions) {
-        takeWeekRows(t => weekdaysOf(index.argTokens(t), index.argTokens(index.refAt(t, 3))),
-          line => weekdaysOf(line.args, out.get(refOf(line.args[3]) ?? -1)?.args));
-      }
+      if (type === 'IFCWORKTIME' && !exceptions) takeWeekRows();
       const nameSlot = NAME_SLOT[type];
       if (nameSlot !== undefined) {
         // Een tekst gedecodeerd; een ander token (een UnitType als `.LENGTHUNIT.`) zoals het er staat.
@@ -851,6 +892,10 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
           order.forEach((time, j) => pair(time, outIds[j]));
           continue;
         }
+        if (line.type === 'IFCWORKCALENDAR' && k2 === 6 && sameWeekRows(targets, outIds)) {
+          targets.forEach((time, j) => pair(time, outIds[j]));
+          continue;
+        }
         const assignments = line.type === 'IFCPROPERTYSET' && k2 === 4 && index.name(s) === PSET.Assignments;
         const keyOf = assignments && (!exactAssignments(s) || hasBareAssignmentKey(index, s)) ? assignmentKey : undefined;
         pairGroup(targets, outIds, keyOf, line.type === 'IFCWORKCALENDAR' && k2 === 7, structure?.nameOf);
@@ -886,7 +931,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (ps.length > 1) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
   }
   inheritAmbiguity(input, ambiguous, matched);
-  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, exceptions, structure };
+  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, exceptions, structure, weekParts };
 }
 
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
@@ -2419,6 +2464,7 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
     if (way === 'self') return type === 'IFCWORKCALENDAR' && !d.whole ? any(CAL_SLOT_FIELDS[arg]) : undefined;
     if (way === 'slot:6' && !d.whole && arg === NAME_SLOT.IFCWORKTIME && isWeekRow(index, d.chunk) && ctx.p.pairedOut.has(d.chunk)
       && !ctx.carried(d.chunk, arg)) return undefined;
+    if (way === 'slot:6' && d.whole && isWeekRow(index, d.chunk)) return any(WEEK_FIELDS, ctx.plannerChanged);
     if (way === 'slot:6') return any(WEEK_FIELDS) ?? literalWriterForm(ctx, d, type, arg, scope);
     if (way === 'slot:7') return any(EXCEPTION_FIELDS);
     if (way === `pset:${PSET.Calendar}`) return any(prop !== undefined ? CAL_PROP_FIELDS[prop] : Object.values(CAL_PROP_FIELDS).flat());
