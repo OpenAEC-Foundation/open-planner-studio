@@ -1,5 +1,5 @@
 import type { Task } from '@/types/task';
-import { isPinnedComplete } from '@/engine/scheduler/duration';
+import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 
 export function computedStart(task: Task): string {
@@ -11,7 +11,8 @@ export function computedFinish(task: Task): string {
 }
 
 function actualStartOf(task: Task): string {
-  return task.time.actualStart || (isPinnedComplete(task.time) ? task.time.actualFinish : '') || '';
+  const { time } = task;
+  return isPinnedComplete(time) && (isZeroDurationMilestone(task) || !time.actualStart) ? time.actualFinish : time.actualStart || '';
 }
 
 export function shownStart(task: Task): string {

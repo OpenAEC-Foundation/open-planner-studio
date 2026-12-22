@@ -159,13 +159,31 @@ export function fillMissingActualStart(
     : start;
 }
 
+export function keepMilestoneOnOneMoment(
+  task: Pick<Task, 'isMilestone' | 'time'>, next: Pick<TaskTime, 'actualStart' | 'actualFinish'>,
+  edited: { actualStart: boolean; actualFinish: boolean },
+): void {
+  if (!isZeroDurationMilestone(task)) return;
+  if (!next.actualFinish) {
+    if (task.time.actualFinish && !edited.actualStart) next.actualStart = undefined;
+  } else if (edited.actualFinish) {
+    if (!edited.actualStart) next.actualStart = next.actualFinish;
+  } else if (edited.actualStart && next.actualStart) {
+    next.actualFinish = next.actualStart;
+  }
+}
+
 export function applyCompletionEdit(
   task: Task, completion: number, statusDate: string | undefined, calendar?: WorkCalendar,
   planned?: PlannedProgressDates,
 ): void {
   const time = task.time;
   time.completion = completion;
-  if (completion < 1) time.actualFinish = undefined;
+  if (completion < 1) {
+    const actuals = { actualStart: time.actualStart, actualFinish: undefined };
+    keepMilestoneOnOneMoment(task, actuals, { actualStart: false, actualFinish: false });
+    Object.assign(time, actuals);
+  }
   if (completion > 0) fillMissingActualStart(task, statusDate, calendar, planned);
 }
 
@@ -177,7 +195,9 @@ export function applyActualDateEdit(
   calendar?: WorkCalendar,
   planned?: PlannedProgressDates,
 ): void {
-  task.time[field] = date || undefined;
+  const actuals = { actualStart: task.time.actualStart, actualFinish: task.time.actualFinish, [field]: date || undefined };
+  keepMilestoneOnOneMoment(task, actuals, { actualStart: field === 'actualStart', actualFinish: field === 'actualFinish' });
+  Object.assign(task.time, actuals);
   if (field === 'actualFinish' && !date && task.time.completion >= 1) task.time.completion = 0;
   applyProgressInvariants(task, statusDate, calendar, planned);
 }
@@ -188,7 +208,10 @@ export function applyProgressInvariants(
   const time = task.time;
   if (time.actualFinish) {
     time.completion = 1;
-    if (!time.actualStart) time.actualStart = time.actualFinish;
+    if (!time.actualStart || isZeroDurationMilestone(task)) time.actualStart = time.actualFinish;
+    task.status = 'COMPLETED';
+  } else if (time.completion >= 1 && time.actualStart && isZeroDurationMilestone(task)) {
+    time.actualFinish = time.actualStart;
     task.status = 'COMPLETED';
   } else if (time.completion >= 1) {
     time.actualFinish = deriveActualFinish(task, statusDate, calendar, planned);

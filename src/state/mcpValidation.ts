@@ -4,7 +4,7 @@ import type { AppState } from './appStore';
 import type { Task, TaskTime } from '@/types/task';
 import {
   applyProgressInvariants, datesForProgress, fillMissingActualStart, isActualFinishBeforeStart, isTaskActualPastStatusDate,
-  normalizeActualDate, rememberProgressBeforeRecalculation,
+  keepMilestoneOnOneMoment, normalizeActualDate, rememberProgressBeforeRecalculation,
   type PlannedProgressDates,
 } from '@/engine/taskMutationRules';
 import { captureProgressWork, durationCompletionDates, settleProgressWork } from '@/engine/work/workRuleApply';
@@ -111,6 +111,7 @@ export const progress = {
     const suppliedActualFinish = time.actualFinish;
 
     if (update.completion !== undefined && time.completion < 1) time.actualFinish = undefined;
+    keepMilestoneOnOneMoment(task, time, { actualStart: 'actualStart' in update, actualFinish: 'actualFinish' in update });
 
     if (statusDate) {
       if (update.actualStart && isTaskActualPastStatusDate(task, 'actualStart', suppliedActualStart!, statusDate, calendar)) {
