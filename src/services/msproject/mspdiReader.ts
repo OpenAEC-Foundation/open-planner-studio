@@ -47,7 +47,7 @@ import {
 } from '@/services/xmlInterchange';
 import {
   canonicalizeBands, clockToMinutes, isSubDayMinutes,
-  milestoneKindAt, opsDayWithBreak, promoteHourCalendars, registerCalendarBands, workDayFromBlocks,
+  milestoneKindAt, opsDayWithBreak, promoteHourCalendars, registerCalendarBands, workDayFromBlocks, workDayFromSingleBlock,
   deriveHoursPerDay, sameBlocks, scalarHourFromClock,
 } from '@/services/subdayIo';
 
@@ -1019,7 +1019,7 @@ function applyCalendarBody(
   const dayWithBreak = opsFile ? opsDayWithBreak(bands) : undefined;
 
   const blocked = firstDayBands && firstDayBands.length > 1 ? workDayFromBlocks(firstDayBands) : undefined;
-  const singleBand = firstDayBands?.length === 1 ? canonicalExceptionBands(firstDayBands)[0] : undefined;
+  const singleBlock = firstDayBands && workDayFromSingleBlock(firstDayBands);
   if (dayWithBreak) {
     const [first, second] = dayWithBreak;
     const net = (first.end - first.start) + (second.end - second.start);
@@ -1034,10 +1034,8 @@ function applyCalendarBody(
     calendar.workStartHour = blocked.startHour;
     calendar.workEndHour = blocked.endHour;
     calendar.hoursPerDay = deriveHoursPerDay(bands, blocked.netHours);
-  } else if (singleBand) {
-    calendar.workStartHour = singleBand.start / 60;
-    calendar.workEndHour = singleBand.end / 60;
-    calendar.hoursPerDay = (singleBand.end - singleBand.start) / 60;
+  } else if (singleBlock) {
+    Object.assign(calendar, singleBlock);
   } else if (firstWorkingTime) {
     const fromTime = firstWorkingTime.from;
     const toTime = firstWorkingTime.to;

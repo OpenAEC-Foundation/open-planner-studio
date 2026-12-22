@@ -147,6 +147,15 @@ export function workDayFromBlocks(dayBlocks: ReadonlyArray<{ start: number; end:
   };
 }
 
+export function workDayFromSingleBlock(
+  dayBlocks: ReadonlyArray<{ start: number; end: number }>,
+): Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay'> | undefined {
+  if (dayBlocks.length !== 1) return undefined;
+  const [{ start, end: rawEnd }] = dayBlocks;
+  const end = rawEnd <= start ? rawEnd + MIN_PER_DAY : rawEnd;
+  return { workStartHour: start / 60, workEndHour: end / 60, hoursPerDay: (end - start) / 60 };
+}
+
 export { firstBlockedDay };
 
 export const STANDARD_DAY_BLOCKS: ReadonlyArray<{ start: number; end: number }> = [

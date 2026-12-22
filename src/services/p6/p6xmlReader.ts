@@ -58,7 +58,8 @@ import {
 } from '@/services/xmlInterchange';
 import {
   canonicalizeBands, clockToMinutes, isSubDayMinutes, opsDayWithBreak,
-  promoteHourCalendars, registerCalendarBands, sameBlocks, sixDecimalHoursToMinutes,
+  promoteHourCalendars, registerCalendarBands, sameBlocks, sharedWeekBlocks, sixDecimalHoursToMinutes,
+  workDayFromSingleBlock,
 } from '@/services/subdayIo';
 
 function resourceTypeFromP6(p6Type: string): ResourceType {
@@ -237,6 +238,12 @@ function registerP6Bands(
       cal.simpleBreakStartMinute = first.end;
       cal.simpleBreakDurationMinutes = second.start - first.end;
     }
+  }
+  const sharedBlocks = deviates ? undefined : sharedWeekBlocks(bands);
+  const singleBlock = Array.isArray(sharedBlocks) ? workDayFromSingleBlock(sharedBlocks) : undefined;
+  if (singleBlock) {
+    cal.workStartHour = singleBlock.workStartHour;
+    cal.workEndHour = singleBlock.workEndHour;
   }
   registerCalendarBands(cal, { canonical: bands, deviates: deviates && !keepDay });
 }

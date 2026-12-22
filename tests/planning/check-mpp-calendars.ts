@@ -249,6 +249,14 @@ function buildI4T6FixtureBytes(
 }
 
 {
+  const r = readMPP(buildI4T6FixtureBytes([{ startMinutes: 450, durationMinutes: 510 }], { calendarUniqueId: -1 }));
+  const resource = r.resourceCalendars?.[0];
+  const day = [resource?.workStartHour, resource?.workEndHour, resource?.hoursPerDay];
+  truthy(`.mpp: een resourcekalender van 07:30 tot 16:00 houdt 8,5 uur per dag (kreeg ${JSON.stringify(day)})`,
+    JSON.stringify(day) === JSON.stringify([7.5, 16, 8.5]));
+}
+
+{
   const r = readMPP(buildI4T6FixtureBytes([{ startMinutes: 420, durationMinutes: 300 }, { startMinutes: 750, durationMinutes: 300 }]));
   const derived = r.resourceCalendars?.[0];
   truthy('#366 .mpp: beide kalenders zijn uurkalender (testvoorwaarde)', !!r.calendar.workTime && !!derived?.workTime);
