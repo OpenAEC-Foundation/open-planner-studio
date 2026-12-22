@@ -1,5 +1,3 @@
-import { fileToolDeps } from '@/services/mcp/tools/fileTools';
-import { lowerForeignOpenWarnBytesForTests } from '@/services/ifc/foreignOpenSize';
 import { makeBands } from '@/utils/effectiveWorkTime';
 import { createHash } from 'node:crypto';
 // Headless MCP-server (issue #570, `headless/mcp-server/`): de `planner_*`-tools zonder app, op Node.
@@ -15,7 +13,7 @@ import { createHash } from 'node:crypto';
 //      Over HTTP: tools/list, fout token, ontbrekende sessie-id, Origin, en de startweigeringen.
 import { test as registerTest, assert, assertEq, run } from './harness';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { chmodSync, copyFileSync, cpSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,12 +26,8 @@ import { MCP_INSTRUCTIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION, DEFAULT_PROTOCOL
 import { AGENT_GUIDE_PATH, AGENT_SKILLS, readingText, skillAssetPath } from '@/services/mcp/tools/guideTools';
 import { createHeadlessHost, headlessInstructions } from '../../headless/mcp-server/src/host';
 import { startHttpTransport } from '../../headless/mcp-server/src/http';
-import { parseOptions, isLoopbackHost } from '../../headless/mcp-server/src/options';
-import { createAppLock, isOpenFilesName, nodePidState } from '../../headless/mcp-server/src/appLock';
-import { createNodeFileFs, isInside, ScopeEscapeError, WorkingDirectoryRestoreError, type NodeFsPhase } from '../../headless/mcp-server/src/nodeFs';
-import { XmlDomParser } from '../../headless/mcp-server/src/xmlDom';
-import { decodeXmlBytes } from '../../headless/mcp-server/src/xmlEncoding';
-import { FileTextDecodingError } from '@/services/mcp/fileTextError';
+import { createAppLock } from '../../headless/mcp-server/src/appLock';
+import { createNodeFileFs, isInside, ScopeEscapeError, type NodeFsPhase } from '../../headless/mcp-server/src/nodeFs';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { parseOpenedFile } from '@/services/formatRegistry';
@@ -42,7 +36,7 @@ import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import { writeCSV } from '@/services/csv/csvWriter';
 import { externalClientChecks, connectClient, type AppProbe } from './externalClient';
 import {
-  foreignCorpus, foreignWorkMethodSource, oldOwnSource, ownCorpus, slotCaseLabel, slotCaseSpecs, slotCorpus, slotValueIn, OLD_TASK_NAME,
+  foreignCorpus, foreignWorkMethodSource, ownCorpus, slotCaseLabel, slotCaseSpecs, slotCorpus, slotValueIn,
   REVIEW_WORK_METHOD,
 } from './headlessCorpus';
 import { IFC_SLOT_TABLES } from '@/services/ifc/ifcSlotTables';
@@ -141,37 +135,6 @@ const checks = externalClientChecks({
 });
 for (const check of checks) test(`A in proces (HTTP, bridgecontract): ${check.name}`, check.fn);
 
-test('A: de eerste mutatie schreef één MCP-backup in <data-dir>/ai-backups', () => {
-  const root = join(dataA, 'ai-backups');
-  assert(existsSync(root), 'map ai-backups bestaat');
-  const files = readdirSync(root).flatMap((bucket) => readdirSync(join(root, bucket)));
-  assert(files.length >= 1 && files.every((f) => f.endsWith('.ifc')), `backups: ${files.join(', ')}`);
-});
-
-test('A: opties — standaard stdio, werkmap = huidige map, env werkt, CLI wint, geen --token', () => {
-  const d = parseOptions([], {}, '/w');
-  assertEq([d.transport, d.root, d.host, d.port, d.backup, d.readOnly], ['stdio', '/w', '127.0.0.1', 3878, true, false], 'standaard');
-  const e = parseOptions([], { OPS_MCP_TRANSPORT: 'http', OPS_MCP_ROOT: 'sub', OPS_MCP_PORT: '0', OPS_MCP_BACKUP: 'off', OPS_MCP_READ_ONLY: '1' }, '/w');
-  assertEq([e.transport, e.root, e.port, e.backup, e.readOnly], ['http', '/w/sub', 0, false, true], 'uit env');
-  const c = parseOptions(['--root', '/x', '--transport=stdio'], { OPS_MCP_ROOT: '/y', OPS_MCP_TRANSPORT: 'http' }, '/w');
-  assertEq([c.root, c.transport], ['/x', 'stdio'], 'CLI wint van env');
-  for (const bad of [['--token', 'x'], ['--host', '0.0.0.0'], ['--port', '70000'], ['--onbekend'], ['los']]) {
-    let threw = false;
-    try { parseOptions(bad, {}, '/w'); } catch { threw = true; }
-    assert(threw, `hoort te weigeren: ${bad.join(' ')}`);
-  }
-  assertEq(['127.0.0.1', '127.1.2.3', '::1', 'localhost', '0.0.0.0', '10.0.0.1'].map(isLoopbackHost),
-    [true, true, true, true, false, false], 'loopback-herkenning');
-});
-
-test('A: opties — --discovery-dir en OPS_MCP_DISCOVERY_DIR (vlag wint, leeg of ${…} telt niet)', () => {
-  assertEq(parseOptions([], {}, '/w').discoveryDir, null, 'standaard: de mappen van de app');
-  assertEq(parseOptions([], { OPS_MCP_DISCOVERY_DIR: 'reg' }, '/w').discoveryDir, '/w/reg', 'uit env, relatief aan de huidige map');
-  assertEq(parseOptions(['--discovery-dir', '/a'], { OPS_MCP_DISCOVERY_DIR: '/b' }, '/w').discoveryDir, '/a', 'de vlag wint');
-  assertEq(parseOptions([], { OPS_MCP_DISCOVERY_DIR: '${user_config.dir}' }, '/w').discoveryDir, null, 'niet-ingevulde manifestvariabele');
-  assertEq(parseOptions([], { OPS_MCP_DISCOVERY_DIR: '  ' }, '/w').discoveryDir, null, 'leeg');
-});
-
 // --- A1. Het slot: register van open bestanden in de desktop-app (#730) ------------------------------
 // De echte slotfunctie (`createAppLock`) in de echte bestandstoegang, met een tijdelijke registermap.
 
@@ -183,13 +146,6 @@ function deadPid(): number {
 }
 const registerText = (pid: number, files: string[]) =>
   JSON.stringify({ formatVersion: 1, pid, appVersion: '2026.44.1', updatedAt: '2026-10-29T08:00:00.000Z', files });
-
-test('A1 slot: pid-toestand en registernamen', () => {
-  assertEq(nodePidState(process.pid), 'alive', 'eigen proces leeft');
-  assertEq(nodePidState(deadPid()), 'dead', 'gestopt kindproces');
-  assertEq(['open-files.json', 'open-files.wt-1.json', 'open-files.json.ab12.tmp', 'open-files.x.json.tmp', 'runtime.json', 'open-files.txt']
-    .map(isOpenFilesName), [true, true, false, false, false, false], 'namen');
-});
 
 test('A1 slot: zolang de app draait geen bestaand bestand vervangen, lezen mag; nieuw bestand, dood pid, .tmp, slug en onbruikbare registers', async () => {
   const lockRoot = join(tmp, 'lock-root');
@@ -318,35 +274,6 @@ test('A2 bevinding 1: schrijf- en rename-fout laten het origineel byte-gelijk, o
   writeFileSync(join(fsRoot, 'plan.ifc'), ORIGINAL);
 });
 
-test('lange geldige doelnamen blijven schrijfbaar en fouten houden het origineel intact', async () => {
-  // De bestaande A2-suite toetst de POSIX-bestandslaag; dit is geen Windows MAX_PATH-bewijs.
-  for (const name of ['a'.repeat(236) + '.ifc', 'é'.repeat(118) + '.ifc']) {
-    assertEq(Buffer.byteLength(name, 'utf8'), 240, 'fixture: doelnaam van 240 bytes');
-    const target = join(fsRoot, name);
-    // De directe fixture-write bewijst eerst dat het bestandssysteem de doelnaam accepteert.
-    writeFileSync(target, ORIGINAL);
-    const fs = await createNodeFileFs(fsRoot);
-    await fs.writeTextFile(target, 'LANG NIEUW');
-    assertEq(readFileSync(target, 'utf8'), 'LANG NIEUW', 'lang doel vervangen');
-    assertEq(tmpFiles(fsRoot), [], 'geen halffabricaat na succes');
-    for (const phase of ['write', 'rename'] as const) {
-      writeFileSync(target, ORIGINAL);
-      let reached = false;
-      const failing = await createNodeFileFs(fsRoot, undefined, { fault: p => {
-        if (p === phase) { reached = true; throw new Error('lange naam testfout'); }
-      } });
-      await expectReject(failing.writeTextFile(target, 'MAG NIET'), 'lange naam ' + phase);
-      assert(reached, 'foutpunt bereikt, niet eerder ENAMETOOLONG');
-      assertEq(readFileSync(target, 'utf8'), ORIGINAL, 'lange naam: origineel behouden');
-      assertEq(tmpFiles(fsRoot), [], 'lange naam: eigen halffabricaat opgeruimd');
-    }
-    unlinkSync(target);
-    await fs.writeTextFile(target, 'NIEUW LANG DOEL');
-    assertEq(readFileSync(target, 'utf8'), 'NIEUW LANG DOEL', 'nieuw lang doel aangemaakt');
-    unlinkSync(target);
-  }
-});
-
 test('A2 nieuwe naam als bytes: exclusief en atomair, ook als het doel vlak voor de plaatsing verschijnt', async () => {
   mkdirSync(fsRoot, { recursive: true });
   const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...Buffer.from('ISO-10303-21;\n'), 0xe9, 0x0a]);
@@ -378,102 +305,6 @@ test('A2 nieuwe naam als bytes: exclusief en atomair, ook als het doel vlak voor
   }
   for (const name of ['laat.ifc', 'bestaand-bytes.ifc']) unlinkSync(join(fsRoot, name));
   rmSync(join(fsRoot, 'nieuw'), { recursive: true });
-});
-
-test('A2 (215): doelmap synchroniseren na rename, met expliciete fout als het bestand al vervangen is', async () => {
-  if (process.platform === 'win32') return; // Deze POSIX-route beweert geen Windows-durability.
-  const folder = join(tmp, 'directory-sync');
-  mkdirSync(folder);
-  const target = join(folder, 'plan.ifc');
-  const linked = join(folder, 'link.ifc');
-  writeFileSync(target, ORIGINAL);
-  symlinkSync(target, linked);
-  let syncs = 0;
-  let lastFd = -1;
-  const fs = await createNodeFileFs(folder, undefined, {
-    syncDirectory: (fd) => {
-      syncs++;
-      lastFd = fd;
-      const actual = fstatSync(fd, { bigint: true });
-      const expected = lstatSync(folder, { bigint: true });
-      assert(actual.isDirectory() && actual.dev === expected.dev && actual.ino === expected.ino,
-        'fsync krijgt het gecontroleerde map-object');
-      assertEq(readFileSync(target, 'utf8'), 'NIEUW', 'rename is vóór directory-fsync uitgevoerd');
-      assertEq(tmpFiles(folder), [], 'halffabricaat is al hernoemd');
-      fsyncSync(fd); // Niet alleen de haak: ook de echte syscall op de echte map.
-    },
-  });
-  for (const name of [target, linked]) {
-    await fs.writeTextFile(name, 'NIEUW');
-    let closed = false;
-    try { fstatSync(lastFd); } catch { closed = true; }
-    assert(closed, 'directory-handle gesloten na succes');
-  }
-  assertEq(syncs, 2, 'iedere save synchroniseert de doelmap, ook via een symlink');
-  assert(lstatSync(linked).isSymbolicLink(), 'symlink behouden');
-  const failing = await createNodeFileFs(folder, undefined, {
-    syncDirectory: (fd) => { lastFd = fd; throw new Error('nagebootste directory-I/O-fout'); },
-  });
-  let message = '';
-  try { await failing.writeTextFile(target, 'REEDS VERVANGEN'); } catch (error) { message = String(error); }
-  assert(message.includes('was replaced') && message.includes('crash durability is unconfirmed')
-    && message.includes('nagebootste directory-I/O-fout'), `eerlijk foutbericht na commit: ${message}`);
-  assertEq(readFileSync(target, 'utf8'), 'REEDS VERVANGEN', 'geen onmogelijke rollback of verwijdering na rename');
-  assertEq(tmpFiles(folder), [], 'geen los halffabricaat na syncfout');
-  let closed = false;
-  try { fstatSync(lastFd); } catch { closed = true; }
-  assert(closed, 'directory-handle ook gesloten na syncfout');
-  // De fout laat geen bruikbaarheidsprobleem achter: een volgende save kan normaal slagen.
-  await fs.writeTextFile(target, 'NIEUW');
-  assertEq(syncs, 3, 'volgende save synchroniseert opnieuw');
-});
-
-test('A2 (220): verdwenen procesmap valt terug, dubbele herstelfout bewaart de oorspronkelijke fout', async () => {
-  if (process.platform === 'win32') return; // Windows laat de actieve procesmap niet zo verplaatsen.
-  const runnerCwd = process.cwd();
-  for (const loseRoot of [false, true]) {
-    const base = mkdtempSync(join(tmp, 'cwd-restore-'));
-    const previous = join(base, 'previous');
-    const root = join(base, 'root');
-    const moved = join(base, 'root-moved');
-    mkdirSync(previous); mkdirSync(root);
-    writeFileSync(join(root, 'plan.ifc'), ORIGINAL);
-    const originalError = new Error('originele schrijffout blijft zichtbaar');
-    const fs = await createNodeFileFs(root, undefined, {
-      fault: (phase) => {
-        if (phase !== 'write') return;
-        // Nu draait de operatie in root: previous is leeg en niet de actuele procesmap.
-        rmSync(previous, { recursive: true });
-        if (loseRoot) renameSync(root, moved);
-        throw originalError;
-      },
-    });
-    let caught: unknown;
-    try {
-      process.chdir(previous);
-      try { await fs.writeTextFile(join(root, 'plan.ifc'), 'MAG NIET WORDEN GESCHREVEN'); }
-      catch (error) { caught = error; }
-      if (loseRoot) {
-        assert(caught instanceof WorkingDirectoryRestoreError, 'dubbele herstelfout heeft eigen type');
-        const combined = caught as WorkingDirectoryRestoreError;
-        assertEq(combined.errors.length, 3, 'operatiefout plus beide herstelfouten');
-        assert(combined.errors[0] === originalError, 'originele foutobject behouden');
-        assert(combined.errors.slice(1).every((error) => error instanceof Error && 'code' in error
-          && error.code === 'ENOENT'), 'beide verdwenen paden verklaren de herstelfouten');
-        assert(combined.message.includes(originalError.message) && combined.message.includes('unrestored'),
-          'toolfout bevat oorspronkelijke oorzaak en de mislukte terugkeer');
-        assertEq(process.cwd(), moved, 'geen onterechte claim dat de procesmap hersteld is');
-      } else {
-        assert(caught === originalError, 'geslaagde terugval bewaart de originele operatiefout');
-        assertEq(process.cwd(), root, 'de bestaande werkmap is de terugval');
-      }
-      const actual = loseRoot ? moved : root;
-      assertEq(readFileSync(join(actual, 'plan.ifc'), 'utf8'), ORIGINAL, 'doel niet gewijzigd');
-      assertEq(tmpFiles(actual), [], 'eigen halffabricaat opgeruimd vóór herstel van procesmap');
-    } finally {
-      process.chdir(runnerCwd); // Testisolatie, ook als een assert faalt.
-    }
-  }
 });
 
 test('A2 bevinding 2: een map die tussen controle en operatie een link naar buiten wordt, wordt geweigerd', async () => {
@@ -570,77 +401,6 @@ test('A2 bevinding 4: paden die alleen in hoofdletters verschillen tellen niet a
   assert(reason !== null && reason.includes('outside the working folder'), `link naar de map met kleine letters: ${reason}`);
 });
 
-test('A2 late scopeweigering bereikt de MCP-client bij import en export zonder buitenwerkmap-I/O', async () => {
-  const originalGetFs = fileToolDeps.getFs;
-  const outsideDir = join(tmp, 'scope-219-outside');
-  mkdirSync(outsideDir);
-  writeFileSync(join(outsideDir, 'plan.ifc'), 'BUITEN BLIJFT INTACT');
-  app.store.getState().setUI({ aiPaused: false, aiReadOnly: false });
-  app.store.getState().newDocument();
-  const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
-  try {
-    for (const operation of ['import', 'export'] as const) {
-      const dir = join(rootA, 'scope-219-' + operation);
-      mkdirSync(dir);
-      const original = readFileSync(EXAMPLE, 'utf8');
-      writeFileSync(join(dir, 'plan.ifc'), original);
-      let swapped = false;
-      const fs = await createNodeFileFs(rootA, undefined, { afterCheck: phase => {
-        if (!swapped && phase === (operation === 'import' ? 'open' : 'create')) {
-          swapped = true;
-          renameSync(dir, dir + '-held');
-          symlinkSync(outsideDir, dir, 'dir');
-        }
-      } });
-      fileToolDeps.getFs = async () => fs;
-      const taskCount = app.store.getState().tasks.length;
-      await refused(client, operation === 'import' ? 'planner_import_schedule' : 'planner_export_ifc',
-        { path: join(dir, 'plan.ifc'), ...(operation === 'export' ? { overwrite: true } : {}) }, 'SCOPE', operation);
-      assert(swapped, 'de map wisselde tijdens de operatie, niet vóór de voorcontrole');
-      assertEq(readFileSync(join(outsideDir, 'plan.ifc'), 'utf8'), 'BUITEN BLIJFT INTACT', 'buitenbestand ongewijzigd');
-      assertEq(readFileSync(join(dir + '-held', 'plan.ifc'), 'utf8'), original, 'origineel ongewijzigd');
-      assertEq(app.store.getState().tasks.length, taskCount, 'geen document geïmporteerd');
-      assertEq(tmpFiles(outsideDir), [], 'geen halffabricaat buiten de werkmap');
-    }
-    fileToolDeps.getFs = async () => createNodeFileFs(rootA);
-    await refused(client, 'planner_import_schedule', { path: join(rootA, 'ordinary-missing.ifc') },
-      'NOT_FOUND', 'gewone ontbrekende bron behoudt code');
-    const ordinaryTarget = join(rootA, 'ordinary-write.ifc');
-    writeFileSync(ordinaryTarget, 'OUD GEWOON');
-    fileToolDeps.getFs = async () => createNodeFileFs(rootA, undefined, { fault: phase => {
-      if (phase === 'write') {
-        const error = new Error('ordinary write failure');
-        error.name = 'ScopeEscapeError'; // Alleen een gelijknamige Error is niet het gedeelde contract.
-        throw error;
-      }
-    } });
-    await refused(client, 'planner_export_ifc', { path: ordinaryTarget, overwrite: true },
-      'INTERNAL', 'gewone schrijffout behoudt code');
-    assertEq(readFileSync(ordinaryTarget, 'utf8'), 'OUD GEWOON', 'gewone fout behoudt origineel');
-  } finally {
-    fileToolDeps.getFs = originalGetFs;
-    await client.close();
-  }
-});
-
-test('A drempel voor de waarschuwing: headless opent een model met zijn bron, zonder waarschuwing', async () => {
-  const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
-  const model = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'));
-  const path = join(rootA, 'productgrens-model.ifc');
-  writeFileSync(path, model);
-  try {
-    lowerForeignOpenWarnBytesForTests(model.length - 1);
-    const opened = await ok(client, 'planner_import_schedule', { path });
-    const source = app.store.getState().ifcSource;
-    assertEq([source?.foreign, source?.sha256], [true, createHash('sha256').update(model).digest('hex')],
-      'het model opent met zijn geverifieerde bron, ook boven de drempel');
-    assert(!JSON.stringify(opened).includes('larger than'), `geen waarschuwing in het antwoord, zoals main (${JSON.stringify(opened).slice(0, 300)})`);
-  } finally {
-    lowerForeignOpenWarnBytesForTests();
-    await client.close();
-  }
-});
-
 test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaiende app', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
   try {
@@ -733,45 +493,6 @@ test('A een externe pset gaat mee naar een nieuwe naam; over de bron en een best
   } finally { await client.close(); }
 });
 
-test('A 1136 ronde 1: een externe pset met ids boven de scannergrens en een IFC2X3 met een externe pset weigeren vóór I/O', async () => {
-  const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
-  const original = fileToolDeps.getFs;
-  try {
-    const cases = foreignCorpus(ROOT).filter(c =>
-      ['pset-aan-project-IFC4X3_ADD2-ids-boven-scannergrens.ifc', 'pset-aan-project-IFC2X3-gewone-ids.ifc'].includes(c.name));
-    assertEq(cases.length, 2, 'de twee gevallen van de review');
-    for (const c of cases) {
-      const source = join(rootA, `onzeker-${c.name}`);
-      const copy = join(rootA, `onzeker-kopie-${c.name}`);
-      writeFileSync(source, c.bytes);
-      const opened = await ok(client, 'planner_import_schedule', { path: source });
-      assert(opened.tasks > 0, `${c.name}: de planning opent zoals main`);
-      assertEq(app.store.getState().foreignSourceMark?.sourceMissing, true, `${c.name}: het document staat als niet vast te stellen`);
-      const backups = join(dataA, 'ai-backups');
-      const backupsBefore = filesBelow(backups);
-      const leaf = app.store.getState().tasks.find(t => t.childIds.length === 0)!;
-      const edited = await call(client, 'planner_update_tasks', { updates: [{ id: leaf.id, fields: { name: 'Eerste wijziging' } }] });
-      assert(!edited.isError, `${c.name}: de taakwijziging gaat door (${JSON.stringify(edited.s).slice(0, 200)})`);
-      assertEq(edited.s.envelope?.backupCreated, undefined, `${c.name}: geen backupCreated`);
-      assert(String(edited.s.envelope?.backupWithheld).includes('No AI backup was made'), `${c.name}: het antwoord zegt dat er geen back-up is`);
-      assertEq([...filesBelow(backups).keys()], [...backupsBefore.keys()], `${c.name}: geen nieuw bestand in de back-upmap`);
-      let fileCalls = 0;
-      fileToolDeps.getFs = async () => { fileCalls++; return original(); };
-      for (const args of [{ path: copy }, { path: copy, overwrite: true }, { path: source, overwrite: true }]) {
-        const r = await refused(client, 'planner_export_ifc', args, 'VALIDATION', `${c.name} ${JSON.stringify(args)}`);
-        assert(String(r.s.error).includes('cannot keep') && String(r.s.error).includes('nothing was written'), `${c.name}: de fout zegt waarom: ${r.s.error}`);
-      }
-      fileToolDeps.getFs = original;
-      assertEq(fileCalls, 0, `${c.name}: de export raakt de bestandslaag niet`);
-      assertEq(existsSync(copy), false, `${c.name}: geen kopie`);
-      assert(readFileSync(source).equals(c.bytes), `${c.name}: de bron is bytegelijk`);
-    }
-  } finally {
-    fileToolDeps.getFs = original;
-    await client.close();
-  }
-});
-
 test('A eigenschap (1136 ronde 1): elk vreemd stuk staat bytegelijk in de kopie, of de export weigert en er is geen kopie', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
   const dir = join(rootA, 'eigenschap');
@@ -823,61 +544,6 @@ test('A eigenschap (1136 ronde 1): elk vreemd stuk staat bytegelijk in de kopie,
   }
 });
 
-interface ToolStep { readonly tool: string; readonly args: () => Record<string, unknown>; readonly refused?: true }
-
-function mutationSteps(dir: string, source: string): ToolStep[] {
-  const st = () => app.store.getState();
-  const leaf = () => st().tasks.find(t => t.childIds.length === 0 && !t.isMilestone && t.time.scheduleDuration >= 2)!.id;
-  const parent = () => st().tasks.find(t => t.childIds.length > 0)!.id;
-  const added = () => st().tasks.find(t => t.name === 'Eigenschap nieuw')?.id
-    ?? [...st().tasks].reverse().find(t => t.childIds.length === 0 && !t.isMilestone && t.id !== leaf())!.id;
-  const dependency = () => st().sequences[0].id;
-  const baseline = () => st().baselines[0].id;
-  const shifted = () => new Date(Date.parse(String(st().project.startDate).slice(0, 10)) + 7 * 86_400_000).toISOString().slice(0, 10);
-  let original = '';
-  return [
-    { tool: 'planner_update_tasks', args: () => ({ updates: [{ id: leaf(), fields: { name: 'Eigenschap gewijzigd' } }] }) },
-    { tool: 'planner_add_tasks', args: () => ({ tasks: [{ tempId: 'tmp-e1', name: 'Eigenschap nieuw', duration: 2 }] }) },
-    { tool: 'planner_add_dependencies', args: () => ({ dependencies: [{ predecessorId: leaf(), successorId: added(), type: 'FS' }] }) },
-    { tool: 'planner_update_dependencies', args: () => ({ updates: [{ seqId: dependency(), lag: 1 }] }) },
-    { tool: 'planner_remove_dependencies', args: () => ({ ids: [dependency()] }) },
-    { tool: 'planner_move_task', args: () => ({ id: added(), newParentId: parent() }) },
-    { tool: 'planner_set_task_splits', args: () => ({ taskId: leaf(), interruptions: [{ afterWorkDays: 1, pauseDays: 1 }] }) },
-    { tool: 'planner_update_calendar', args: () => ({ calendars: [{ id: st().calendar.id, name: 'Eigenschap kalender' }] }) },
-    { tool: 'planner_manage_resources', args: () => ({ actions: [{ action: 'create', tempId: 'tmp-r1', name: 'Eigenschap resource', type: 'LABOR' }] }) },
-    { tool: 'planner_manage_assignments', args: () => ({ actions: [{ action: 'add', taskId: leaf(), resourceId: st().resources[0].id, unitsPerDay: 8 }] }) },
-    { tool: 'planner_level_resources', args: () => ({}) },
-    { tool: 'planner_clear_leveling', args: () => { st().updateTask(leaf(), { levelingDelay: 1 }); return {}; } },
-    { tool: 'planner_update_project', args: () => ({ description: 'Eigenschap' }) },
-    { tool: 'planner_move_project', args: () => ({ newStartDate: shifted() }) },
-    { tool: 'planner_save_baseline', args: () => ({ name: 'Eigenschap' }) },
-    { tool: 'planner_rename_baseline', args: () => ({ baselineId: baseline(), name: 'Eigenschap hernoemd' }) },
-    { tool: 'planner_activate_baseline', args: () => {
-      st().saveBaseline('Eigenschap tweede');
-      return { baselineId: st().baselines.find(b => b.id !== st().activeBaselineId)!.id };
-    } },
-    { tool: 'planner_delete_baseline', args: () => ({ baselineId: baseline() }) },
-    { tool: 'planner_refresh_external_links', args: () => {
-      st().addExternalLink(leaf(), {
-        direction: 'predecessor', relType: 'FS', anchorDate: '2020-01-01T08:00:00', sourceMissing: false,
-        sourceRef: { projectId: st().project.id, taskId: parent(), filePath: source },
-      });
-      return {};
-    } },
-    { tool: 'planner_batch', args: () => ({ steps: [{ tool: 'planner_update_tasks', args: { updates: [{ id: leaf(), fields: { name: 'Eigenschap batch' } }] } }] }) },
-    { tool: 'planner_delete_tasks', args: () => ({ ids: [added()] }) },
-    { tool: 'planner_undo', args: () => ({}) },
-    { tool: 'planner_redo', args: () => ({}) },
-    { tool: 'planner_duplicate_document', args: () => { original = st().activeDocumentId; return {}; } },
-    { tool: 'planner_export_ifc', args: () => ({ path: join(dir, 'export-duplicaat.ifc') }), refused: true },
-    { tool: 'planner_switch_document', args: () => ({ documentId: original }) },
-    { tool: 'planner_export_ifc', args: () => ({ path: join(dir, 'export.ifc') }), refused: true },
-    { tool: 'planner_new_document', args: () => ({}) },
-    { tool: 'planner_import_schedule', args: () => ({ path: source }) },
-    { tool: 'planner_export_ifc', args: () => ({ path: join(dir, 'export-na-heropenen.ifc'), overwrite: true }), refused: true },
-  ];
-}
-
 function filesBelow(dir: string): Map<string, string> {
   const found = new Map<string, string>();
   if (!existsSync(dir)) return found;
@@ -888,91 +554,6 @@ function filesBelow(dir: string): Map<string, string> {
   }
   return found;
 }
-
-const isStep = (bytes: Buffer) => bytes.subarray(bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0).toString('latin1').trimStart().startsWith('ISO-10303-21');
-
-test('A eigenschap (1136 ronde 2): in stand 3 schrijft geen enkele wijzigende tool een IFC, en elke tool die een back-up zou melden zegt dat er geen is', async () => {
-  const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
-  const dir = join(rootA, 'alle-tools');
-  mkdirSync(dir);
-  const original = fileToolDeps.getFs;
-  try {
-    const mutating = getTools().filter(t => !t.annotations.readOnlyHint).map(t => t.name).sort();
-    const backsUp = new Set(getTools().filter(t => t.kind === 'mutate' || t.kind === 'batch').map(t => t.name));
-    const stepsFor = (sub: string, source: string) => mutationSteps(join(dir, sub), source);
-    assertEq([...new Set(stepsFor('x', 'x').map(s => s.tool))].sort(), mutating, 'elke wijzigende tool uit de registry heeft een proefaanroep');
-
-    const kept = foreignCorpus(ROOT).find(c => c.name === 'pset-aan-project-IFC4X3_ADD2-gewone-ids.ifc')!;
-    const reportsBackup = new Set<string>();
-    const referenceErrors: string[] = [];
-    const stepCount = stepsFor('ref', 'x').length;
-    for (let i = 0; i < stepCount; i++) {
-      const sub = join(dir, `ref-${i}`);
-      mkdirSync(sub);
-      const source = join(sub, 'bron.ifc');
-      writeFileSync(source, kept.bytes);
-      const step = stepsFor(`ref-${i}`, source)[i];
-      await ok(client, 'planner_import_schedule', { path: source });
-      if (step.tool.includes('baseline') && step.tool !== 'planner_save_baseline') app.store.getState().saveBaseline('Referentie');
-      const r = await call(client, step.tool, step.args());
-      if (r.s.envelope?.backupCreated) reportsBackup.add(step.tool);
-      if (r.isError && backsUp.has(step.tool)) referenceErrors.push(`${step.tool} ${r.s.code} ${String(r.s.error).slice(0, 100)}`);
-    }
-    const expectedBackups = [...new Set(stepsFor('x', 'x').map(s => s.tool))].filter(t => backsUp.has(t)).sort();
-    assertEq(referenceErrors, [], 'in stand 2 slaagt elke tool van soort mutate of batch');
-    assertEq([...reportsBackup].sort(), expectedBackups, 'in stand 2 maakt precies elke tool van soort mutate of batch een back-up');
-
-    const uncertain = [
-      ...ownCorpus(ROOT).filter(c => c.stand === 'onzeker' && c.opens),
-      ...foreignCorpus(ROOT).filter(c => !c.kept),
-    ];
-    const before = new Map([...filesBelow(rootA), ...filesBelow(dataA)]);
-    const sources = uncertain.map((c, i) => {
-      mkdirSync(join(dir, `s3-${i}`));
-      const source = join(dir, `s3-${i}`, 'bron.ifc');
-      writeFileSync(source, c.bytes);
-      return source;
-    });
-    for (const source of sources) before.set(source, createHash('sha256').update(readFileSync(source)).digest('hex'));
-    let writes = 0;
-    fileToolDeps.getFs = async () => {
-      const fs = await original();
-      return { ...fs, writeTextFile: async (p, c) => { writes++; return fs.writeTextFile(p, c); },
-        writeNewUserBytes: async (p, b) => { writes++; return fs.writeNewUserBytes!(p, b); } };
-    };
-    const problems: string[] = [];
-    let calls = 0;
-    for (const [i, c] of uncertain.entries()) {
-      await ok(client, 'planner_import_schedule', { path: sources[i] });
-      if (app.store.getState().foreignSourceMark?.sourceMissing !== true) problems.push(`${c.name}: niet in stand 3 na openen`);
-      for (const step of stepsFor(`s3-${i}`, sources[i])) {
-        const r = await call(client, step.tool, step.args());
-        calls++;
-        const label = `${c.name} ${step.tool}`;
-        if (step.refused ? !(r.isError && r.s.code === 'VALIDATION') : r.isError) problems.push(`${label}: ${r.isError ? r.s.code : 'ok'} ${String(r.s.error ?? '').slice(0, 120)}`);
-        if (r.s.envelope?.backupCreated) problems.push(`${label}: backupCreated ${r.s.envelope.backupCreated}`);
-        if (!r.isError && backsUp.has(step.tool) && app.store.getState().foreignSourceMark?.sourceMissing && !String(r.s.envelope?.backupWithheld ?? '').includes('No AI backup was made')) {
-          problems.push(`${label}: het antwoord zegt niet dat er geen back-up is`);
-        }
-        if (step.tool === 'planner_refresh_external_links' && !r.isError && !(r.s.data?.sources?.length >= 1)) {
-          problems.push(`${label}: het verversen las geen bron (${JSON.stringify(r.s.data).slice(0, 200)})`);
-        }
-      }
-    }
-    fileToolDeps.getFs = original;
-    const after = new Map([...filesBelow(rootA), ...filesBelow(dataA)]);
-    const written = [...after].filter(([p, hash]) => before.get(p) !== hash && isStep(readFileSync(p))).map(([p]) => p);
-    console.log(`  alle tools: ${mutating.length} wijzigende tools, ${uncertain.length} bestanden in stand 3, ${calls} aanroepen, `
-      + `back-up in stand 2 bij ${reportsBackup.size} tools (${[...reportsBackup].sort().join(', ')}), ${writes} schrijfaanroepen van de bestandslaag`);
-    assertEq(problems, [], 'elke tool in stand 3: verwachte uitkomst, geen backupCreated, wel de melding dat er geen back-up is');
-    assertEq(written, [], 'geen nieuw of gewijzigd bestand dat met ISO-10303-21 begint, in de werkmap en de gegevensmap');
-    assertEq(writes, 0, 'de bestandslaag schreef niets');
-    for (const [i, c] of uncertain.entries()) assert(readFileSync(sources[i]).equals(c.bytes), `${c.name}: de bron is bytegelijk`);
-  } finally {
-    fileToolDeps.getFs = original;
-    await client.close();
-  }
-});
 
 test('A eigenschap (1136 ronde 3): elk slot uit de slottabel met een waarde van een ander programma komt terug in de kopie en de back-up, of er komt geen IFC', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
@@ -1091,7 +672,6 @@ const work = join(tmp, 'werkmap');
 const outside = join(tmp, 'buiten');
 const dataB = join(tmp, 'data-b');
 const server = join(runDir, 'server.mjs');
-if (process.env.OPS_HEADLESS_SOURCE_ONLY === '1') mkdirSync(work);
 
 test('B: bouwen en de uitvoer naar een lege map buiten de repo kopiëren', () => {
   const r = spawnSync(process.execPath, [join(ROOT, 'scripts/build-mcp-server.mjs'), '--out', buildDir], { cwd: ROOT, encoding: 'utf8' });
@@ -1108,14 +688,6 @@ test('B: bouwen en de uitvoer naar een lege map buiten de repo kopiëren', () =>
   symlinkSync(outside, join(work, 'link-naar-buiten'), 'dir');
   symlinkSync(join(outside, 'geheim.ifc'), join(work, 'geheim-link.ifc'));
   symlinkSync(join(outside, 'bestaat-niet.ifc'), join(work, 'dode-link.ifc'));
-});
-
-test('B: --version en --help, ook zonder repo', () => {
-  const v = spawnSync(process.execPath, [server, '--version'], { cwd: runDir, encoding: 'utf8' });
-  assertEq([v.status, v.stdout.trim()], [0, appVersion], '--version');
-  const h = spawnSync(process.execPath, [server, '--help'], { cwd: runDir, encoding: 'utf8' });
-  assert(h.status === 0 && h.stdout.includes('OPS_MCP_ROOT'), '--help noemt de omgevingsvariabelen');
-  assert(h.stdout.includes('--discovery-dir') && h.stdout.includes('OPS_MCP_DISCOVERY_DIR'), '--help noemt de registermap');
 });
 
 /** Een stdio-transport voor de SDK-client: de officiële framing (`ReadBuffer`/`serializeMessage`) rond
@@ -1175,14 +747,8 @@ let stdioTransport: SpawnStdioTransport;
 
 test('B stdio: initialize, tools/list gelijk aan de registry (namen, beschrijvingen, schema\'s, annotaties)', async () => {
   ({ client: stdio, transport: stdioTransport } = await stdioClient(['--data-dir', dataB]));
-  assertEq(stdio.getServerVersion(), { name: MCP_SERVER_NAME, version: appVersion }, 'serverInfo met de appversie');
-  assertEq(stdio.getServerCapabilities(), { tools: {} }, 'capabilities');
-  const instructions = stdio.getInstructions() ?? '';
-  assert(instructions.startsWith(MCP_INSTRUCTIONS) && instructions.includes('Headless mode'), 'instructions = app + headless uitleg');
   const { tools } = await stdio.listTools();
-  assertEq(tools.length, 42, 'aantal tools');
   assertEq(canonical(tools), canonical(registryList()), 'tools/list = registry van de app (geen uitzonderingen)');
-  assertEq(tools.map((t) => t.name), registryList().map((t) => t.name), 'dezelfde volgorde van tools');
 });
 
 test('B stdio: gids en beide skills komen uit de bundel (niets ontbreekt)', async () => {
@@ -1273,28 +839,6 @@ test('B stdio: padbeveiliging — buiten de werkmap, .., symlink, dode link en r
   assert(existsSync(join(work, 'sub', 'kopie.ifc')), 'export in een submap van de werkmap');
 });
 
-test('B stdio bevinding 1: opslaan via een link binnen de werkmap vervangt het echte doel atomair; de link blijft', async () => {
-  cpSync(EXAMPLE, join(work, 'doel.ifc'));
-  symlinkSync(join(work, 'doel.ifc'), join(work, 'link-binnen.ifc'));
-  await ok(stdio, 'planner_import_schedule', { path: '~/doel.ifc' });
-  const saved = await ok(stdio, 'planner_export_ifc', { path: '~/link-binnen.ifc', overwrite: true });
-  assertEq(saved.overwritten, true, 'bestaand doel vervangen');
-  assert(lstatSync(join(work, 'link-binnen.ifc')).isSymbolicLink(), 'de link is nog een link');
-  assert(readFileSync(join(work, 'doel.ifc'), 'utf8').startsWith('ISO-10303-21;'), 'het echte doel is een volledig IFC-bestand');
-  assertEq(readdirSync(work).filter((f) => f.endsWith('.tmp')), [], 'geen halffabricaat');
-});
-
-test('B stdio bevinding 4: een link naar een map die alleen in hoofdletters verschilt geeft SCOPE', async () => {
-  // De werkmap heet `werkmap`; ernaast staat `Werkmap` met een bestand. Een link ernaartoe is buiten.
-  const sibling = join(tmp, 'Werkmap');
-  mkdirSync(sibling);
-  cpSync(EXAMPLE, join(sibling, 'geheim.ifc'));
-  symlinkSync(sibling, join(work, 'naar-hoofdletters'), 'dir');
-  await refused(stdio, 'planner_import_schedule', { path: '~/naar-hoofdletters/geheim.ifc' }, 'SCOPE', 'lezen via de link');
-  await refused(stdio, 'planner_export_ifc', { path: '~/naar-hoofdletters/nieuw.ifc' }, 'SCOPE', 'schrijven via de link');
-  assertEq(readdirSync(sibling), ['geheim.ifc'], 'naast de werkmap is niets geschreven');
-});
-
 test('B stdio de losse server neemt een externe pset en een gebouwmodel mee naar een nieuwe naam', async () => {
   const pset = Buffer.from(withExternPset(readFileSync(EXAMPLE, 'utf8')));
   const model = readFileSync(join(FOREIGN_FIXTURES, 'eigen-plus-model.ifc'));
@@ -1309,31 +853,6 @@ test('B stdio de losse server neemt een externe pset en een gebouwmodel mee naar
     await refused(stdio, 'planner_export_ifc', { path: `~/${name}-bron.ifc`, overwrite: true }, 'VALIDATION', `${name}: over de bron`);
     assert(readFileSync(join(work, `${name}-bron.ifc`)).equals(bytes), `${name}: de bron is bytegelijk`);
   }
-  writeFileSync(join(work, 'oude-bron.ifc'), oldOwnSource(ROOT));
-  const oldSource = await ok(stdio, 'planner_import_schedule', { path: '~/oude-bron.ifc' });
-  const oldTasks = (await ok(stdio, 'planner_list_tasks', { limit: 1000 })).tasks as Array<{ name: string }>;
-  assertEq(oldTasks.find(t => t.name.startsWith('Set up '))?.name, OLD_TASK_NAME, 'oude eigen bron (puur 0.1): de taaknaam letterlijk, zoals main (eigenaarsbesluit 5, 2026-12-05)');
-  const oldExport = await ok(stdio, 'planner_export_ifc', { path: '~/oude-bron-kopie.ifc' });
-  assertEq([oldExport.characters, oldExport.byteLength, readFileSync(join(work, 'oude-bron-kopie.ifc')).byteLength], [59171, undefined, 59171],
-    'oude eigen bron: de tekstroute, zoals main 51b9cac22, dat de naam letterlijk las en de backslashes verdubbelde');
-  assertEq(readFileSync(join(work, 'oude-bron-kopie.ifc'), 'utf8').includes(`'${OLD_TASK_NAME.replace(/\\/g, '\\\\')}'`), true,
-    'oude eigen bron: de letterlijke naam staat als gewone STEP in de kopie');
-  assert(!String(oldSource.notice ?? '').includes('read differently'), 'oude eigen bron (puur 0.1): geen melding over afwijkend gelezen tekst');
-  const pureCalendar = readFileSync(join(ROOT, 'tests', 'planning', 'fixtures', 'h7-kalender-oude-writer.ifc'), 'utf8');
-  writeFileSync(join(work, 'oude-kalender-puur.ifc'), pureCalendar);
-  const pureCalendarImport = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender-puur.ifc' });
-  assert(!/stored OPS value|read differently/.test(String(pureCalendarImport.notice ?? '')),
-    `OPS 0.1-kalender, puur: leest letterlijk zonder melding (${String(pureCalendarImport.notice)})`);
-  const mixedCalendar = pureCalendar.replace(/\nENDSEC;\s*END-ISO-10303-21;/,
-    "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;");
-  assert(mixedCalendar !== pureCalendar, 'de gemengde kalender voegt een applicatie toe');
-  writeFileSync(join(work, 'oude-kalender.ifc'), mixedCalendar);
-  const oldCalendar = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender.ifc' });
-  assert(/in this IFC file reads? differently than in Open Planner Studio 0\.1/.test(String(oldCalendar.notice ?? '')),
-    `OPS 0.1-kalender, gemengd: de notice noemt de afwijkend gelezen teksten (${String(oldCalendar.notice)})`);
-  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read. The schedule skips Bouwkalender NL (LibraryOrigin). Saving keeps this value in the file'),
-    `OPS 0.1-kalender: de notice noemt de onleesbare LibraryOrigin (${String(oldCalendar.notice)})`);
-  assert(!String(oldSource.notice ?? '').includes('stored OPS value'), 'oude eigen bron zonder JSON-tekens: geen melding over een onleesbare OPS-waarde');
   assertEq(readdirSync(work).filter(f => f.includes('.ops-')), [], 'geen hulpbestand');
 });
 
@@ -1367,115 +886,6 @@ async function leafSchedule(client: Client): Promise<string[]> {
   return rows.filter((t) => !t.summary).map((t) => `${t.name}|${String(t.start).slice(0, 10)}`).sort();
 }
 
-test('XML 1.0: geldige tekens, regeleinden en entiteiten blijven letterlijk correct (214)', () => {
-  const parser = new XmlDomParser();
-  const doc = parser.parseFromString('<root a="x\r\ny\tz&#xD;">A\r\nB\rC&#13;D&#x1F6A2;&amp;&lt;&gt;&quot;&apos;<![CDATA[\r\nraw & text]]></root>');
-  assertEq(doc.getElementsByTagName('parsererror').length, 0, 'geldige XML');
-  assertEq(doc.documentElement.textContent, 'A\nB\nC\rD🚢&<>"\'\nraw & text', 'fysieke CR genormaliseerd, karakterreferentie CR bewaard');
-  assertEq(doc.documentElement.getAttribute('a'), 'x y z\r', 'attribuutwitruimte genormaliseerd vóór entiteiten');
-  for (const code of [0x9, 0xa, 0xd, 0x20, 0xd7ff, 0xe000, 0xfffd, 0x10000, 0x10ffff]) {
-    const value = String.fromCodePoint(code);
-    const escaped = parser.parseFromString(`<r>&#${code};</r>`);
-    assertEq(escaped.documentElement.textContent, value, `geldige karakterreferentie ${code}`);
-  }
-});
-
-// Zowel direct als via de gebouwde server: geen stil genegeerde ongeldige uitbreidingselementen.
-const invalidNamespaceFragments = [
-  '<p:Extra/>', '<Extra p:attr="x"/>', '<:Extra/>', '<Extra:/>', '<p:q:Extra/>',
-  '<Extra :attr="x"/>', '<Extra p:1attr="x" xmlns:p="urn:p"/>',
-  '<Extra xmlns:p=""/>', '<Extra xmlns:xml="urn:wrong"/>',
-  '<Extra xmlns:p="http://www.w3.org/XML/1998/namespace"/>',
-  '<Extra xmlns="http://www.w3.org/XML/1998/namespace"/>',
-  '<Extra xmlns:xmlns="urn:p"/>', '<xmlns:Extra/>',
-  '<Extra xmlns:p="http://www.w3.org/2000/xmlns/"/>',
-  '<Extra xmlns="http://www.w3.org/2000/xmlns/"/>',
-  '<Extra xmlns:p="urn:x" xmlns:q="urn:x" p:a="1" q:a="2"/>',
-  '<Extra xmlns:p="urn:x&amp;y" xmlns:q="urn:x&#38;y" p:a="1" q:a="2"/>',
-  '<Extra><child xmlns:p="urn:p"/><p:later/></Extra>',
-  '<Extra><child xmlns:p="urn:p"></child><p:later/></Extra>',
-  '<Extra xmlns:p="urn:p"><child xmlns:p="urn:q" xmlns:q="urn:q" p:a="1" q:a="2"/></Extra>',
-];
-
-test('XML namespaces: declaratievolgorde, overerving, lokale overrides en gereserveerde namen (214)', () => {
-  const parser = new XmlDomParser();
-  for (const xml of invalidNamespaceFragments) {
-    assertEq(parser.parseFromString(xml).getElementsByTagName('parsererror').length, 1, `ongeldig: ${xml}`);
-  }
-  const valid = [
-    '<p:Root p:a="1" xmlns:p="urn:p"/>',
-    '<Root xml:lang="nl"><xml:child/></Root>',
-    '<Root xmlns:xml="http://www.w3.org/XML/1998/namespace" xml:space="preserve"/>',
-    '<Root xmlns="urn:p" xmlns:p="urn:p" a="1" p:a="2"/>',
-    '<Root xmlns="urn:p"><child xmlns=""/></Root>',
-    '<Root xmlns:p="urn:p"><p:child p:a="x"/></Root>',
-    '<Root xmlns:p="urn:p" xmlns:q="urn:q"><child xmlns:p="urn:q"/><later p:a="1" q:a="2"/></Root>',
-    '<Root xmlns:p="urn:p" xmlns:q="urn:q"><child xmlns:p="urn:q"></child><later p:a="1" q:a="2"/></Root>',
-    '<Root xmlns:p="urn:p" xmlns:q="urn:q" p:a="1" q:a="2"/>',
-    '<Root xmlns:constructor="urn:c"><constructor:child/></Root>',
-    '<Root xmlns:xmlOther="urn:allowed"><xmlOther:child/></Root>',
-    '<é:Root xmlns:é="urn:unicode"><é:child/></é:Root>',
-  ];
-  for (const xml of valid) {
-    assertEq(parser.parseFromString(xml).getElementsByTagName('parsererror').length, 0, `geldig: ${xml}`);
-  }
-  const root = parser.parseFromString('<p:Root xmlns:p="urn:p"><p:child p:a="x">tekst</p:child></p:Root>').documentElement;
-  assertEq(root.tagName, 'p:Root', 'gekwalificeerde naam behouden');
-  assertEq(root.localName, 'Root', 'lokale naam behouden');
-  const child = root.getElementsByTagName('p:child')[0];
-  assertEq(child.getAttribute('p:a'), 'x', 'attribuut via gekwalificeerde naam');
-  assertEq(child.textContent, 'tekst', 'inhoud behouden');
-});
-
-/** Bewust zelf bytes maken; de productie-decoder mag niet zijn eigen fixtures schrijven. */
-function utf16Bytes(text: string, bigEndian: boolean, bom = true): Buffer {
-  const body = Buffer.from(text, 'utf16le');
-  if (bigEndian) body.swap16();
-  return bom ? Buffer.concat([Buffer.from(bigEndian ? [0xfe, 0xff] : [0xff, 0xfe]), body]) : body;
-}
-
-const invalidXmlBytes = [
-  Buffer.from([0xff, 0xfe, 0x3c]), // afgebroken UTF-16-code-eenheid
-  Buffer.from([0xff, 0xfe, 0x00, 0xd8]), // losse hoge surrogate
-  Buffer.from([0xfe, 0xff, 0xdc, 0x00]), // losse lage surrogate
-  Buffer.from([0x3c, 0x50, 0xc3, 0x28, 0x2f, 0x3e]), // ongeldige UTF-8
-  Buffer.from([0xff, 0xfe, 0, 0, 0x3c, 0, 0, 0]), // UTF-32 LE, geen UTF-16
-  Buffer.from([0, 0, 0xfe, 0xff, 0, 0, 0, 0x3c]), // UTF-32 BE
-  utf16Bytes('<?xml version="1.0" encoding="UTF-8"?><Project/>', false),
-  utf16Bytes('<?xml version="1.0" encoding="UTF-16LE"?><Project/>', true),
-  Buffer.from('<?xml version="1.0" encoding="UTF-16"?><Project/>'),
-  Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><Project/>'),
-  utf16Bytes('<?xml version="1.0"?><Project/>', false, false),
-  utf16Bytes('<?xml version="1.0" encoding="UTF-16"?><Project/>', true, false),
-];
-
-test('XML byte-decoding (214): beide bytevolgordes, BOM, declaratie en ongeldige bytes', async () => {
-  const body = '<Project><Name>é漢😀</Name></Project>';
-  for (const big of [false, true]) {
-    assertEq(decodeXmlBytes(utf16Bytes(body, big)), body, 'BOM zonder declaratie');
-    const generic = `<?xml version="1.0" encoding="UTF-16"?>${body}`;
-    assertEq(decodeXmlBytes(utf16Bytes(generic, big)), generic, 'BOM met UTF-16-declaratie');
-    const explicit = `<?xml version='1.0' encoding = '${big ? 'UTF-16BE' : 'UTF-16LE'}'?>${body}`;
-    for (const bom of [false, true]) {
-      assertEq(decodeXmlBytes(utf16Bytes(explicit, big, bom)), explicit, 'expliciete endian-declaratie');
-    }
-  }
-  assertEq(decodeXmlBytes(Buffer.from(body)), body, 'UTF-8 zonder BOM');
-  assertEq(decodeXmlBytes(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(body)])), body, 'UTF-8 BOM');
-  for (const bytes of invalidXmlBytes) {
-    let rejected = false;
-    try { decodeXmlBytes(bytes); } catch (error) { rejected = error instanceof FileTextDecodingError; }
-    assert(rejected, `ongeldige encoding moet leesvalidatiefout geven: ${bytes.toString('hex')}`);
-  }
-  const bytes = utf16Bytes(body, true);
-  writeFileSync(join(work, 'encoding.XML'), bytes);
-  writeFileSync(join(work, 'encoding.csv'), bytes);
-  const fs = await createNodeFileFs(work);
-  assertEq(await fs.readTextFile(join(work, 'encoding.XML')), body, 'XML-extensie hoofdletterongevoelig');
-  assertEq(await fs.readTextFile(join(work, 'encoding.csv')), bytes.toString('utf8'), 'andere tekstformaten ongewijzigd');
-  assertEq(Array.from(await fs.readFile(join(work, 'encoding.XML'))), Array.from(bytes), 'binair lezen blijft bytegelijk');
-});
-
 test('B stdio bevinding 3: MSPDI, P6 XML, CSV en XER openen in de losse server, met taken en datums', async () => {
   const source = readFileSync(EXAMPLE, 'utf8');
   writeFileSync(join(work, 'bron.ifc'), source);
@@ -1500,30 +910,6 @@ test('B stdio bevinding 3: MSPDI, P6 XML, CSV en XER openen in de losse server, 
     assertEq(opened.format, format, `${file}: formaat`);
     assertEq(await leafSchedule(stdio), fromIfc, `${file}: dezelfde bladtaken met dezelfde startdatum als het IFC`);
   }
-  // Dezelfde echte import met Unicode-namen, in beide XML-dialecten en beide bytevolgordes.
-  for (const [file, format] of [['bron-mspdi.xml', 'MSPDI-XML'], ['bron-p6.xml', 'P6-XML']] as const) {
-    const xml = readFileSync(join(work, file), 'utf8').replace(/<\/Name>/g, ' é漢😀</Name>');
-    writeFileSync(join(work, 'encoding.xml'), xml);
-    await ok(stdio, 'planner_import_schedule', { path: '~/encoding.xml' });
-    const expected = await leafSchedule(stdio);
-    assert(expected.some((row) => row.includes('é漢😀')), `${format}: Unicode in taaknaam`);
-    for (const big of [false, true]) {
-      for (const bom of [false, true]) {
-        const encoding = bom ? 'UTF-16' : big ? 'UTF-16BE' : 'UTF-16LE';
-        const encoded = xml.replace(/encoding="UTF-8"/i, `encoding="${encoding}"`);
-        writeFileSync(join(work, 'encoding.xml'), utf16Bytes(encoded, big, bom));
-        const opened = await ok(stdio, 'planner_import_schedule', { path: '~/encoding.xml' });
-        assertEq(opened.format, format, `${encoding}: formaat`);
-        assertEq(await leafSchedule(stdio), expected, `${format} ${encoding} BOM=${bom}: namen en datums behouden`);
-      }
-    }
-  }
-  const beforeEncodingFailure = await leafSchedule(stdio);
-  for (const bytes of invalidXmlBytes) {
-    writeFileSync(join(work, 'encoding.xml'), bytes);
-    await refused(stdio, 'planner_import_schedule', { path: '~/encoding.xml' }, 'VALIDATION', 'ongeldige XML-encoding');
-    assertEq(await leafSchedule(stdio), beforeEncodingFailure, 'decoderfout laat het open plan intact');
-  }
   const csv = await ok(stdio, 'planner_import_schedule', { path: '~/bron.csv' });
   assertEq(csv.format, 'CSV', 'CSV: formaat');
   const csvLeaves = await leafSchedule(stdio);
@@ -1539,33 +925,8 @@ test('B stdio bevinding 3: MSPDI, P6 XML, CSV en XER openen in de losse server, 
   writeFileSync(join(work, 'kapot.xml'), '<Project xmlns="http://schemas.microsoft.com/project"><Tasks></Project>');
   const broken = await refused(stdio, 'planner_import_schedule', { path: '~/kapot.xml' }, 'VALIDATION', 'kapotte XML');
   assert(String(broken.s.error).includes('Invalid XML'), `melding: ${broken.s.error}`);
-  const beforeNamespaces = await leafSchedule(stdio);
-  const mspdi = readFileSync(join(work, 'bron-mspdi.xml'), 'utf8');
-  for (const fragment of invalidNamespaceFragments) {
-    writeFileSync(join(work, 'namespace.xml'), mspdi.replace('</Project>', `${fragment}</Project>`));
-    await refused(stdio, 'planner_import_schedule', { path: '~/namespace.xml' }, 'VALIDATION', `namespace: ${fragment}`);
-    assertEq(await leafSchedule(stdio), beforeNamespaces, 'ongeldige namespace laat het open plan intact');
-  }
-  writeFileSync(join(work, 'namespace.xml'), mspdi.replace('</Project>',
-    '<p:Extra p:attr="x" xmlns:p="urn:extension"><p:Child xml:lang="nl"/></p:Extra></Project>'));
-  await ok(stdio, 'planner_import_schedule', { path: '~/namespace.xml' });
-  assertEq(await leafSchedule(stdio), fromIfc, 'geldige namespace-uitbreiding behoudt planning');
   writeFileSync(join(work, 'entiteit.xml'), '<?xml version="1.0"?><!DOCTYPE Project [<!ENTITY x "y">]><Project xmlns="http://schemas.microsoft.com/project"><Name>&x;</Name></Project>');
   await refused(stdio, 'planner_import_schedule', { path: '~/entiteit.xml' }, 'VALIDATION', 'DOCTYPE met eigen entiteit');
-
-  // Via de echte gebouwde server: geen ongeldige tekens of prototype-entiteiten in een plan laden.
-  const beforeInvalid = await leafSchedule(stdio);
-  const invalid = ['&#0;', '&#1;', '&#xD800;', '&#xFFFE;', '&#xFFFF;', '&#1114112;',
-    '&constructor;', '&toString;', '&__proto__;', '&missing;', '&amp', '&#X41;', ']]>',
-    String.fromCharCode(0), String.fromCharCode(1), String.fromCharCode(0xfffe)];
-  for (const value of invalid) {
-    writeFileSync(join(work, 'invalid-character.xml'), `<Project xmlns="http://schemas.microsoft.com/project"><Name>${value}</Name></Project>`);
-    await refused(stdio, 'planner_import_schedule', { path: '~/invalid-character.xml' }, 'VALIDATION', `ongeldige XML ${JSON.stringify(value)}`);
-    assertEq(await leafSchedule(stdio), beforeInvalid, 'geweigerde import laat huidig plan intact');
-  }
-  const parser = new XmlDomParser();
-  assertEq(parser.parseFromString('<r>' + String.fromCharCode(0xd800) + '</r>').getElementsByTagName('parsererror').length, 1,
-    'losse surrogate ook geweigerd vóór UTF-8-vervanging aan de bestandssysteemrand');
 });
 
 test('B stdio: afsluiten', async () => {

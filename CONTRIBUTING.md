@@ -45,7 +45,7 @@ gate on a draft PR. The steps, in this order:
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` over `src/` and over `scripts/`+`tests/` |
 | `npm run lint` | a minimal ESLint gate — promise-handling, control-regex and the React-hooks rules, **no style rules** |
-| `npm test` | the five behavior suites (`planning`, `library`, `mcp`, `dev-server`, `browser`) |
+| `npm test` | the four behavior suites (`planning`, `library`, `mcp`, `browser`) |
 | `npm run verify:examples` | the example projects in `examples/` |
 | `npm run verify:docs` | the in-app documentation (nl + en required, other locales checked when present) and the mechanical claims in README.md and CONTRIBUTING.md |
 | `npm run verify:i18n` | `en` complete, plural forms per CLDR category, key typing, fixed locale-file format |
