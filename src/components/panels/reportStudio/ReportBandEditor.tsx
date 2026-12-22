@@ -15,11 +15,10 @@ import {
 } from '@/utils/reportZones';
 import { StudioGroup, StudioSegmented, StudioSwitch } from './studioPrimitives';
 import { useZoneLabels, type BandSelection, type ZoneControls } from './PaperZones';
-import { markReportInput } from './studioPerf';
 
 interface Props {
   settings: ReportSettings;
-  patch: (patch: ReportSettingsPatch, input: string) => void;
+  patch: (patch: ReportSettingsPatch) => void;
   controls: ZoneControls;
   entries: readonly LegendEntry[];
 }
@@ -39,17 +38,17 @@ function LegendEditor({ settings, patch, entries }: Omit<Props, 'controls'>) {
   return (
     <>
       <div className="rs-zone-toggles">
-        <StudioSwitch checked={settings.showLegend} onChange={v => patch({ showLegend: v }, 'showLegend')}
+        <StudioSwitch checked={settings.showLegend} onChange={v => patch({ showLegend: v })}
           label={t('studio.zones.showLegend')} dataKey="showLegend" />
         <StudioSwitch checked={settings.repeatFooter} disabled={!settings.showLegend && !settings.zones.footer.visible}
-          onChange={v => patch({ repeatFooter: v }, 'repeatFooter')} label={t('studio.zones.perPage')}
+          onChange={v => patch({ repeatFooter: v })} label={t('studio.zones.perPage')}
           title={t('repeatFooter')} dataKey="repeatFooter" />
       </div>
       {settings.showLegend && (
         <>
           <StudioSegmented<'auto' | 'custom'> ariaLabel={t('showLegend')} value={selected ? 'custom' : 'auto'}
             options={[{ value: 'auto', label: t('studio.zones.auto') }, { value: 'custom', label: t('studio.zones.custom') }]}
-            onChange={mode => patch({ legendGroups: mode === 'auto' ? null : [...LEGEND_GROUPS] }, 'legendGroups')} dataKey="legendMode" />
+            onChange={mode => patch({ legendGroups: mode === 'auto' ? null : [...LEGEND_GROUPS] })} dataKey="legendMode" />
           <div className="rs-hint">{t('studio.zones.legendHint')}</div>
           <div className="rs-legend-list">
             {groups.map(group => {
@@ -72,7 +71,7 @@ function LegendEditor({ settings, patch, entries }: Omit<Props, 'controls'>) {
                   checked={selected.includes(group)}
                   onChange={on => patch({
                     legendGroups: LEGEND_GROUPS.filter(key => key === group ? on : selected.includes(key)),
-                  }, 'legendGroups')} />
+                  })} />
               ) : <div key={group}>{row}</div>;
             })}
           </div>
@@ -102,11 +101,10 @@ function ProjectStyle() {
       )}
       <div className="rs-style-actions">
         <button type="button" className="ops-textlink" data-rs-edit-house-style title={t('studio.headerFooter.houseStyleHint')}
-          onClick={() => { markReportInput('step'); setUI({ showProjectInfoDialog: true }); }}>
+          onClick={() => setUI({ showProjectInfoDialog: true })}>
           {t('studio.headerFooter.editHouseStyle')}
         </button>
         <HouseStyleImport key={activeDocumentId} current={project} onApply={({ company, logo, contact }) => {
-          markReportInput('step');
           setProject({ company: company ?? '', logo, contact });
         }} />
       </div>
@@ -161,11 +159,11 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
         <StudioSwitch checked={layout.visible} onChange={visible => change({ ...zones, [band]: { ...layout, visible } })}
           label={t(band === 'header' ? 'studio.zones.showHeader' : 'studio.zones.showFooter')} dataKey={`show-${band}`} />
         {band === 'header' ? (
-          <StudioSwitch checked={settings.repeatHeader} onChange={v => patch({ repeatHeader: v }, 'repeatHeader')}
+          <StudioSwitch checked={settings.repeatHeader} onChange={v => patch({ repeatHeader: v })}
             label={t('studio.zones.perPage')} title={t('repeatHeader')} dataKey="repeatHeader" />
         ) : (
           <StudioSwitch checked={settings.repeatFooter} disabled={!layout.visible && !settings.showLegend}
-            onChange={v => patch({ repeatFooter: v }, 'repeatFooter')} label={t('studio.zones.perPage')}
+            onChange={v => patch({ repeatFooter: v })} label={t('studio.zones.perPage')}
             title={t('repeatFooter')} dataKey="repeatFooter" />
         )}
       </div>
@@ -279,7 +277,7 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
             <StudioGroup label={t('studio.headerFooter.logoSize')}>
               <StudioSegmented ariaLabel={t('studio.headerFooter.logoSize')} value={settings.logoSize} dataKey="logoSize"
                 options={REPORT_LOGO_SIZES.map(value => ({ value, label: t(`studio.headerFooter.logoSizes.${value}`) }))}
-                onChange={logoSize => patch({ logoSize }, 'logoSize')} />
+                onChange={logoSize => patch({ logoSize })} />
             </StudioGroup>
           )}
         </>

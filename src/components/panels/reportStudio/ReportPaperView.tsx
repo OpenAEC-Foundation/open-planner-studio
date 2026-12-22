@@ -5,7 +5,6 @@ import { Icon } from '@/components/icons';
 import { hitPaperRegion, type PageRegions, type PaperRect, type PaperRegionId } from '@/services/print/reportPaper';
 import type { ReportPaperModel } from './useReportPaper';
 import { PaperZones } from './PaperZones';
-import { markReportPaperCommitted } from './studioPerf';
 
 export type PaperTarget = PaperRegionId | 'page';
 
@@ -233,10 +232,6 @@ export function ReportPaperView({
     if (nearDrawn.id === paperId) for (const page of nearDrawn.pages) if (near.has(page)) set.add(page);
     return set;
   }, [inView, near, nearDrawn, paperId]);
-
-  useLayoutEffect(() => {
-    if (paper && !stale) markReportPaperCommitted();
-  }, [paper, stale]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
