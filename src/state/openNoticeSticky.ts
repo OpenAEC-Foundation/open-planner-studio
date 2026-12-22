@@ -55,7 +55,7 @@ export const STICKY_OPEN_NOTICE_KEYS: ReadonlySet<string> = new Set<Notification
   'notifications.xerArchiveUnusableLine',
   'notifications.xerArchiveUnusable',
   'notifications.ifcForeignOpenLarge',
-  // Alle formaten: dubbele id's hernummerd, relaties en toewijzingen die niet meerekenen.
+  // Alle formaten: dubbele id's hernummerd, relaties die niet meerekenen.
   'notifications.duplicateIdsRenamed',
   'notifications.summaryRelationsDropped',
   'notifications.uncountedSummaryAssignments',

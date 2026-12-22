@@ -47,7 +47,7 @@ import {
 } from '@/services/xmlInterchange';
 import {
   canonicalizeBands, clockToMinutes, isSubDayMinutes,
-  milestoneKindAt, opsDayWithBreak, promoteHourCalendars, registerCalendarBands, scalarDayKeepsBlocks, workDayFromBlocks, workDayFromSingleBlock,
+  milestoneKindAt, opsDayWithBreak, promoteHourCalendars, registerCalendarBands, keepSingleBlockWithoutBreak, workDayFromBlocks, workDayFromSingleBlock,
   deriveHoursPerDay, sameBlocks, scalarHourFromClock,
 } from '@/services/subdayIo';
 
@@ -1052,9 +1052,8 @@ function applyCalendarBody(
   }
 
   if (fileHoursPerDay !== undefined) calendar.hoursPerDay = fileHoursPerDay;
-  registerCalendarBands(calendar, {
-    canonical: bands, deviates: (deviates && !dayWithBreak) || !scalarDayKeepsBlocks(calendar, bands),
-  });
+  keepSingleBlockWithoutBreak(calendar, bands);
+  registerCalendarBands(calendar, { canonical: bands, deviates: deviates && !dayWithBreak });
 
   const rawExceptions = readRawMspdiExceptions(calEl);
   let parsed: { holidays: WorkCalendar['holidays']; workingExceptions: NonNullable<WorkCalendar['workingExceptions']> } | null = null;

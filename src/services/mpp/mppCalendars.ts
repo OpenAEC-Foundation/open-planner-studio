@@ -2,7 +2,7 @@
 import type { WorkCalendar } from '@/types/calendar';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { generateId } from '@/utils/id';
-import { canonicalizeBands, deriveHoursPerDay, promoteHourCalendars, registerCalendarBands, scalarDayKeepsBlocks, workDayFromBlocks, workDayFromSingleBlock } from '@/services/subdayIo';
+import { canonicalizeBands, deriveHoursPerDay, promoteHourCalendars, registerCalendarBands, keepSingleBlockWithoutBreak, workDayFromBlocks, workDayFromSingleBlock } from '@/services/subdayIo';
 import type { CfbFile } from './cfb';
 import type { Props } from './mppContainer';
 import { FixedData, FixedMeta, Var2Data, VarMeta12, getDate, getInt, getShort, getUnicodeString } from './mppPrimitives';
@@ -118,7 +118,8 @@ function buildCalendarFromDays(name: string, days: ReadonlyArray<DayResolution>,
   }
   if (hoursPerDayOverride !== null) cal.hoursPerDay = hoursPerDayOverride;
 
-  registerCalendarBands(cal, { canonical: bands, deviates: deviates || !scalarDayKeepsBlocks(cal, bands) });
+  keepSingleBlockWithoutBreak(cal, bands);
+  registerCalendarBands(cal, { canonical: bands, deviates });
   return cal;
 }
 
@@ -464,6 +465,7 @@ export function promoteCalendarsForHourMode(
   const promoted = promoteHourCalendars(
     [...calendarByUniqueId.values()].map(cal => [cal, cal] as const), cal => signaledCalendars.has(cal), false,
   );
+  for (const cal of promoted) delete cal.simpleBreakDurationMinutes;
   if (fileHoursPerDay) fileHoursPerDay.calendar.hoursPerDay = fileHoursPerDay.hoursPerDay;
   return promoted;
 }

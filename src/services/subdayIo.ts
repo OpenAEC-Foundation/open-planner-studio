@@ -110,15 +110,11 @@ export function sharedWeekBlocks(bands: WorkTimeBands): ReadonlyArray<{ start: n
   return shared;
 }
 
-export function scalarDayKeepsBlocks(
-  cal: Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>,
-  bands: WorkTimeBands,
-): boolean {
+export function keepSingleBlockWithoutBreak(cal: WorkCalendar, bands: WorkTimeBands): void {
   const shared = sharedWeekBlocks(bands);
-  return !Array.isArray(shared) || sameBlocks(shared, seedScalarBands(
-    cal.workStartHour * 60, cal.workEndHour * 60, cal.hoursPerDay,
-    cal.simpleBreakStartMinute, cal.simpleBreakDurationMinutes,
-  ));
+  if (!Array.isArray(shared) || shared.length !== 1) return;
+  if (sameBlocks(shared, seedScalarBands(cal.workStartHour * 60, cal.workEndHour * 60, cal.hoursPerDay))) return;
+  cal.simpleBreakDurationMinutes = 0;
 }
 
 function withBlocksOnWorkDays(bands: WorkTimeBands, workDays: readonly number[]): WorkTimeBands {

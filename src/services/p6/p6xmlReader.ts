@@ -58,7 +58,7 @@ import {
 } from '@/services/xmlInterchange';
 import {
   canonicalizeBands, clockToMinutes, isSubDayMinutes, opsDayWithBreak,
-  promoteHourCalendars, registerCalendarBands, sameBlocks, scalarDayKeepsBlocks, sharedWeekBlocks, sixDecimalHoursToMinutes,
+  keepSingleBlockWithoutBreak, promoteHourCalendars, registerCalendarBands, sameBlocks, sharedWeekBlocks, sixDecimalHoursToMinutes,
   workDayFromSingleBlock,
 } from '@/services/subdayIo';
 
@@ -246,7 +246,8 @@ function registerP6Bands(
     cal.workEndHour = singleBlock.workEndHour;
     if (fileHoursPerDay <= 0) cal.hoursPerDay = singleBlock.hoursPerDay;
   }
-  registerCalendarBands(cal, { canonical: bands, deviates: (deviates && !keepDay) || !scalarDayKeepsBlocks(cal, bands) });
+  keepSingleBlockWithoutBreak(cal, bands);
+  registerCalendarBands(cal, { canonical: bands, deviates: deviates && !keepDay });
 }
 
 function parseP6HolidayOrExceptions(calEl: Element, alwaysLastMinute = false): { holidays: Holiday[]; workingExceptions: WorkingException[] } {

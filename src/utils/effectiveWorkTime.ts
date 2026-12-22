@@ -3,23 +3,15 @@ import { ISO_WEEK_DAYS } from '@/utils/weekDays';
 import { clamp } from '@/utils/collections';
 
 const NOON = 12 * 60;
-const MINUTE_NOISE = 1e-6;
-
-function withoutHourNoise(minutes: number): number {
-  const whole = Math.round(minutes);
-  return Math.abs(minutes - whole) < MINUTE_NOISE ? whole : minutes;
-}
 
 export function seedScalarBands(
-  startMinRaw: number,
-  endMinRaw: number,
+  startMin: number,
+  endMin: number,
   hoursPerDay: number,
   simpleBreakStartMinute?: number,
   simpleBreakDurationMinutes?: number,
 ): { start: number; end: number }[] {
-  const startMin = withoutHourNoise(startMinRaw);
-  const endMin = withoutHourNoise(endMinRaw);
-  const span = withoutHourNoise(endMin - startMin);
+  const span = endMin - startMin;
   if (span <= 0) return [];
 
   if (simpleBreakStartMinute !== undefined || simpleBreakDurationMinutes !== undefined) {
@@ -220,4 +212,18 @@ export function calendarForEngine(calendar: WorkCalendar): WorkCalendar {
   if (effective !== calendar) scalarEngineCalendars.add(effective);
   engineCalendars.set(calendar, effective);
   return effective;
+}
+
+const solverCalendars = new WeakMap<WorkCalendar, WorkCalendar>();
+
+export function calendarForSolver(calendar: WorkCalendar): WorkCalendar {
+  const effective = calendarForEngine(calendar);
+  if (effective.workTime || effective.workDays.length > 0) return effective;
+  let withEmptyWeek = solverCalendars.get(calendar);
+  if (!withEmptyWeek) {
+    withEmptyWeek = { ...effective, workTime: makeBands([], []) };
+    scalarEngineCalendars.add(withEmptyWeek);
+    solverCalendars.set(calendar, withEmptyWeek);
+  }
+  return withEmptyWeek;
 }

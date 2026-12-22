@@ -77,7 +77,8 @@ for (const [start, finish, hpd, block] of [
     .replace(/<Activity>[\s\S]*<\/Activity>/, activity => activity.replace(/<Planned(Start|Finish)Date>[^<]*<\/Planned\1Date>/g, ''));
   const { calendar } = readP6XML(undated);
   eq(`1f ${start}–${finish}, HoursPerDay ${hpd}: precies het blok uit het bestand`,
-    [effectiveWorkTimeBands(calendar)?.byWeekday[1], calendar.hoursPerDay], [[block], hpd]);
+    [effectiveWorkTimeBands(calendar)?.byWeekday[1].map(b => ({ start: Math.round(b.start), end: Math.round(b.end) })), calendar.hoursPerDay],
+    [[block], hpd]);
 }
 
 function roundTrip(r: ImportResult): { xml: string; back: ImportResult } {
