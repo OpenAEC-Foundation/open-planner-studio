@@ -15,8 +15,9 @@ import type { IfcPlanningRepair } from '../planningRepairs';
 import { resolveAcyclicParents } from '../acyclicParents';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
-import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument } from './projection';
-import type { IfcxModelReferences } from './modelReferences';
+import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument, type IfcxFileForm } from './projection';
+import type { IfcxModelReferences, IfcxWork, IfcxWorkReference } from './modelReferences';
+import { otherImports } from './schemaImport';
 import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ownFileFor, type CanonicalPlanning, type OwnFile } from './ownFile';
 import { HEADER_VALUE } from './ownAttributes';
@@ -36,7 +37,7 @@ import {
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import {
-  ATTRIBUTE, LATEST_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
+  ATTRIBUTE, LATEST_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
 } from './profile';
 
 export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences;
@@ -84,7 +85,6 @@ function headerOf(document: Record<string, unknown>): { projectPath: string; pro
   if (problem) throw invalid(`Ongeldige kop: ${problem.kind === 'invalid' ? problem.detail : 'onbekend veld'}`, { field: `header.${problem.field}` });
   const projectPath = header.id.slice(OWN_HEADER_ID_PREFIX.length);
   if (!Array.isArray(document.imports)) throw invalid('Het bestand heeft geen lijst imports', { field: 'imports' });
-  if (document.imports.length > 0) throw foreign('Het bestand importeert andere bestanden', { field: 'imports' });
   if (!isRecord(document.schemas)) throw invalid('Het bestand heeft geen schemas', { field: 'schemas' });
   return { projectPath, projectGlobalId: globalIdOfPath(projectPath)! };
 }
@@ -157,7 +157,7 @@ function assertSchemas(schemas: unknown, nodes: readonly IfcxNode[], legacyDocum
 
 function kindOf(node: IfcxNode): NodeKind {
   for (const shape of NODE_SHAPES) {
-    if (shape.attributes.size === node.attributes.size && [...node.attributes.keys()].every(name => shape.attributes.has(name))) return shape.kind;
+    if (shape.required.every(name => node.attributes.has(name)) && [...node.attributes.keys()].every(name => shape.allowed.has(name))) return shape.kind;
   }
   throw foreign(`Een pad met attributen die samen geen planningsobject vormen: ${[...node.attributes.keys()].join(', ')}`, { path: node.path });
 }
@@ -307,9 +307,9 @@ function restoreTaskPlace(ops: Record<string, unknown>, place: number | undefine
   for (const { key } of TASK_FIELDS) if (hasKey(withPlace, key)) ops[key] = withPlace[key];
 }
 
-function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown,
+function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown, form: IfcxFileForm,
   originalHierarchy?: OriginalTaskHierarchy, originalPaths?: ReadonlyMap<string, string>): void {
-  const own = writerRefusal(() => ownFileFor(read, new Date(0), 'deferred'));
+  const own = writerRefusal(() => ownFileFor(read, new Date(0), 'deferred', undefined, undefined, form));
   const expected = legacyDocument ? { ...own, document: legacyDocumentProjection(own.document, question) } : own;
   if (originalHierarchy) {
     for (const entry of expected.document.data) {
@@ -347,6 +347,12 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const legacyDocument = !profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && usesLegacyDocumentSchema(document.schemas);
   if (checked) assertValues(nodes, legacyDocument);
   assertSchemas(document.schemas, nodes, legacyDocument);
+  const work = new Map<string, IfcxWork>();
+  for (const { path, attributes } of nodes) {
+    const value = attributes.get(ATTRIBUTE.work);
+    if (value) work.set(path, value);
+  }
+  if (work.size) nodes = nodes.filter(({ attributes }) => attributes.size > 1 || !attributes.has(ATTRIBUTE.work));
   const byKind = new Map<NodeKind, IfcxNode[]>();
   const kindAt = new Map<string, NodeKind>();
   for (const node of nodes) {
@@ -395,12 +401,15 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     reference(path, 'calendar', { ...documentPlace, field: `literalCalendars[${index}]` })!)!);
 
   const elementLinks = new Map<string, ElementLink[]>();
+  const workReferences = new Map<string, readonly IfcxWorkReference[]>();
   const taskNodes = of('task');
   const taskTargets: TaskReadTarget[] = taskNodes.map(node => {
     const target: TaskReadTarget = { task: emptyTask(), path: node.path, unrecorded: [] };
     readFields(TASK_FIELDS, node.attributes.get(ATTRIBUTE.opsTask)!, target);
     const links = node.attributes.get(ATTRIBUTE.links);
     if (links?.length) elementLinks.set(target.task.id, links.map(({ target }) => ({ direction: 'output', found: false, target })));
+    const references = node.attributes.get(ATTRIBUTE.workReference);
+    if (references?.length) workReferences.set(target.task.id, references);
     return target;
   });
   const taskIdAt = new Map(taskTargets.map(target => [target.path, target.task.id]));
@@ -541,6 +550,8 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const recordedFields: NonNullable<ImportResult['recordedFields']> = Object.create(null);
   for (const target of taskTargets) recordedFields[target.task.id] = recordedFieldsOf(target.task, target.unrecorded);
 
+  const imports = document.imports as unknown[];
+  const others = otherImports(imports);
   const read: IfcxImportResult = {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
@@ -548,6 +559,9 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(sourcePaths.size ? { sourcePaths: Object.fromEntries(sourcePaths) } : {}),
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
     ...(elementLinks.size ? { elementLinks } : {}),
+    ...(work.size ? { work } : {}),
+    ...(workReferences.size ? { workReferences } : {}),
+    ...(others.length ? { otherImports: others } : {}),
     ...(documentTarget.timeModel !== undefined ? { timeModel: documentTarget.timeModel } : {}),
     ...(documentTarget.minuteModelPending ? { minuteModelPending: true } : {}),
     ...documentTarget.structure, resourceCalendars,
@@ -559,6 +573,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
   if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
+    { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION) },
     originalParents && { parents: originalParents, places: originalPlaces! }, pathRepairs?.originalPaths);
   return read;
 }

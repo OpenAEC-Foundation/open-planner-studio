@@ -215,6 +215,7 @@ export type NotificationMessageKey =
   | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
   | 'ifcx.import.origin'
+  | 'ifcx.import.schemaVersions'
   | 'ifcx.import.leftBehind'
   | 'ifcx.import.workplans'
   | 'ifcx.import.schedules'

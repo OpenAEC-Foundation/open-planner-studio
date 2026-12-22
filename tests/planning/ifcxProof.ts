@@ -10,8 +10,10 @@ import { normalizeComparedBaselines } from '@/types/baseline';
 import { projectForWbsRoundTrip } from '@/utils/wbs';
 import { hasOwn, isRecord } from '@/utils/guards';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
+import { filePlanning } from '@/services/ifc/ifcx/ifcxWriter';
+import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
 import { LATEST_PROFILE_VERSION } from '@/services/ifc/ifcx/profile';
-import { serializeIfcx } from '@/services/ifc/ifcx/projection';
+import { serializeIfcx, type IfcxFileForm } from '@/services/ifc/ifcx/projection';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import type { TaskTime } from '@/types/task';
@@ -123,7 +125,12 @@ export function stepToIfcxDifferences(step: ImportResult, ifcx: ImportResult, li
   return modelDifferences({ ...step, project }, ifcx, limit);
 }
 
-export const projectionOf = (model: ImportResult, writtenAt: Date) => serializeIfcx(ownFileFor(model, writtenAt).document);
+export const projectionOf = (model: ImportResult, writtenAt: Date, form?: IfcxFileForm) =>
+  serializeIfcx(ownFileFor(model, writtenAt, undefined, undefined, undefined, form).document);
+
+export const OLDER_FORM: IfcxFileForm = { imports: [], beforeSchemaImport: true };
+
+export const olderIfcx = (input: Parameters<typeof writeIfcx>[0], writtenAt: Date) => projectionOf(filePlanning(input), writtenAt, OLDER_FORM);
 
 export const timestampOf = (text: string) => new Date(String(documentOf(text).header.timestamp));
 
@@ -266,7 +273,8 @@ function asDocument(model: Model, guidOf: (kind: string, id: string) => string |
     activityCodeTypes: model.activityCodeTypes, customFieldDefs: model.customFieldDefs, customTaskTypes: model.customTaskTypes,
     importPristine: model.importPristine, minuteModelPending: model.minuteModelPending, recordedSourceFormat: model.recordedSourceFormat,
     modelSource: model.modelSource,
-    elementLinks: model.elementLinks && Object.fromEntries([...model.elementLinks].filter(([id]) => model.tasks.some((task: Model) => task.id === id))),
+    linkedElements: Object.fromEntries([...linkedElements(model as Parameters<typeof linkedElements>[0]) ?? []]
+      .filter(([id]) => model.tasks.some((task: Model) => task.id === id)).map(([id, links]) => [id, links.map(link => link.target)])),
     literal: literal.map(calendarKey).sort(),
   };
 }

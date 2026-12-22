@@ -9,6 +9,7 @@ import type { FileData } from '@/services/fileAccess/fileAccessTypes';
 import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
+import { ifcxReferencesOf } from './ifcxReferencesOf';
 
 export type IfcOutput =
   | { readonly content: string; readonly bytes?: Uint8Array; readonly sha256?: string; readonly literalCalendarIds: readonly string[]; readonly prepared?: never }
@@ -94,7 +95,7 @@ type GuardState = IFCSaveSource & Parameters<typeof ifcFullWriteBlocked>[0];
 export function prepareDocumentWrite(
   state: GuardState, input: IFCWriteInput, format: DocumentFileFormat, worker?: IfcOutputCompute, planOnly?: PlanOnlyConfirmation,
 ): Promise<IfcOutput> {
-  const references = format === 'ifcx' ? state.ifcxReferences : null;
+  const references = format === 'ifcx' ? ifcxReferencesOf(state) : null;
   return prepareIfcOutput(state, references ? { ...input, ...references } : input, planOnly,
     documentSaveCompute(worker, format));
 }

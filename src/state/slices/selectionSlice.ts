@@ -15,6 +15,7 @@ import {
 import { appendTasks } from '@/state/collectionFields';
 import { appendChildLinks } from '@/state/taskTree';
 import { appendAssignments } from '@/state/assignmentMutations';
+import { copiedTaskReferences, pasteTaskReferences, type CopiedTaskReferences } from '@/state/copiedTaskReferences';
 import {
   milestonesInDrawnOrder,
   uniqueTaskIds,
@@ -27,6 +28,7 @@ export interface TaskClipboard {
   sequences: Sequence[];
   assignments: ResourceAssignment[];
   resourceKinds: Record<string, TaskAssignmentResourceKind>;
+  references?: CopiedTaskReferences;
   fromGrid?: { text: string; documentId: string };
 }
 
@@ -171,7 +173,8 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       rememberAnchor(s, anchor ?? null, unchanged ? baseList(s.selectedTaskIds) : nextSelectedTaskIds);
     }),
 
-  copyTasks: (ids, gridText) =>
+  copyTasks: (ids, gridText) => {
+    const { ifcxReferences } = get();
     set((s) => {
       const sourceIds = ids ?? s.selectedTaskIds;
       if (sourceIds.length === 0) return;
@@ -190,17 +193,20 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const resourceKinds: Record<string, TaskAssignmentResourceKind> = {};
       for (const r of s.resources) if (usedResourceIds.has(r.id)) resourceKinds[r.id] = isCostResource(r) ? 'cost' : 'work';
 
-      s.taskClipboard = JSON.parse(JSON.stringify({ documentId: s.activeDocumentId, tasks, sequences, assignments, resourceKinds }));
+      s.taskClipboard = JSON.parse(JSON.stringify({ documentId: s.activeDocumentId, tasks, sequences, assignments, resourceKinds,
+        references: copiedTaskReferences(ifcxReferences, idSet) }));
       if (gridText !== undefined) {
         s.taskClipboard!.fromGrid = { text: sameClipboardText(gridText), documentId: s.activeDocumentId };
       }
-    }),
+    });
+  },
 
   pasteTasks: () => {
     const newRootIds: string[] = [];
     let skippedRelations: string[] = [];
     let clearedReferences = 0;
     let skippedAssignments = 0;
+    const { ifcxReferences } = get();
     runtime.mutate(set, (s) => {
       const clip = s.taskClipboard;
       if (!clip || clip.tasks.length === 0) return false;
@@ -252,6 +258,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
         inserted.push(task);
       }
       appendTasks(s, inserted);
+      if (clip.references) pasteTaskReferences(s, ifcxReferences, clip.references, idMap);
 
       if (targetParentId) appendChildLinks(s, targetParentId, newRootIds);
 

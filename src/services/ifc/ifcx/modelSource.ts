@@ -42,6 +42,10 @@ function localContributions(data: readonly unknown[], paths: Set<string>) {
     if (Array.isArray(targets)) for (const link of targets) {
       if (isRecord(link) && link.relation === 'schedules' && typeof link.target === 'string') paths.add(link.target);
     }
+    const work = attributes?.['openaec::work'], references = attributes?.['openaec::work::reference'];
+    for (const part of [work, ...Array.isArray(references) ? references : []]) {
+      if (isRecord(part) && Array.isArray(part.elements)) for (const target of part.elements) if (typeof target === 'string') paths.add(target);
+    }
     if (!children && !inherits && !ELEMENT_FIELDS.some(field => attributes && hasOwn(attributes, field))) continue;
     const node: Contribution = local.get(path) ?? { values: {} };
     local.set(path, node);

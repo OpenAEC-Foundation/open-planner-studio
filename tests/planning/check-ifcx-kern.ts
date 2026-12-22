@@ -28,7 +28,8 @@ import {
 import {
   compactGlobalIdToUuid, globalIdOfPath, isCompactGlobalId, isIdentityPath, pathOfGlobalId, uuidToCompactGlobalId,
 } from '@/services/ifc/ifcx/identityPath';
-import { OPS_NAMESPACE } from '@/services/ifc/ifcx/profile';
+import { LATEST_PROFILE_VERSION, OPS_NAMESPACE } from '@/services/ifc/ifcx/profile';
+import { SCHEMA_IMPORT } from '@/services/ifc/ifcx/schemaImport';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
@@ -41,7 +42,7 @@ import { freshPayload, type DocumentPayload } from '@/state/documentContract';
 import { ALL_RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '@/services/ifc/ifcTaskSlots';
 import { fixture as roundtripFixture } from './ifcRoundtripFixture';
 import {
-  attempt, CLOCK, documentDifferences, documentOf, encode, modelDifferences, NEXT_MAJOR_PROFILE, openedAsStep, projectionOf, publicRouteProblems,
+  attempt, CLOCK, documentDifferences, documentOf, encode, modelDifferences, NEXT_MAJOR_PROFILE, olderIfcx, OLDER_FORM, openedAsStep, projectionOf, publicRouteProblems,
   roundTrip, saveInputViaApp, stepRoundtrip, timestampOf,
 } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
@@ -51,10 +52,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const examplesDir = join(root, 'public/examples');
 const fixturesDir = join(root, 'tests/fixtures/ifcx/eigen');
 const linkedFixture = () => readFileSync(join(fixturesDir, 'planning-met-model.ifcx'), 'utf8');
-function linkedWithSourcePath(): string {
+function linkedDocuments(): string[] {
   const plan = readIfcx(encode(linkedFixture()));
   const sourcePaths = Object.fromEntries(plan.tasks.slice(0, 2).map(task => [plan.ifcGlobalIds![ifcObjectSeed('task', task.id)], 't-0061']));
-  return writeIfcx({ ...plan, sourcePaths }, CLOCK);
+  const withSourcePaths = { ...plan, sourcePaths };
+  const work = new Map([['werk-metselen', { name: 'Metselen', description: 'Buitenblad', elements: ['muur-01', 'muur-02'] }]]);
+  const workReferences = new Map([[plan.tasks[0].id, [{ work: 'werk-metselen', elements: ['muur-01'] }]]]);
+  return [olderIfcx(withSourcePaths, CLOCK), writeIfcx({ ...withSourcePaths, elementLinks: undefined, work, workReferences }, CLOCK)];
 }
 
 let passed = 0, failed = 0;
@@ -153,7 +157,7 @@ for (const [name, full] of fullExamples) {
 
 const kern03 = kernOf(fullExamples.get('03-kantoorgebouw-zuidas.ifc')!);
 
-test('de kop heeft de vorm van §5.1 en geen imports of klasse', () => {
+test('de kop heeft de vorm van §5.1, imports noemt alleen het gedeelde schema en er is geen klasse', () => {
   const text = writeIfcx(kern03, CLOCK);
   const document = documentOf(text);
   const projectGuid = kern03.ifcGlobalIds![`proj:${kern03.project.id}`];
@@ -161,9 +165,9 @@ test('de kop heeft de vorm van §5.1 en geen imports of klasse', () => {
     id: `urn:openaec:planner:${pathOfGlobalId(projectGuid)}`, ifcxVersion: 'ifcx_alpha', dataVersion: '1.0.0',
     author: kern03.project.author, timestamp: CLOCK.toISOString(),
   });
-  assert.deepEqual(document.imports, []);
+  assert.deepEqual(document.imports, [SCHEMA_IMPORT]);
   assert.ok(!text.includes('bsi::ifc::class') && !text.includes('"children"') && !text.includes('"inherits"'));
-  assert.equal(entryWith(document, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion, '1.0.0');
+  assert.equal(entryWith(document, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion, LATEST_PROFILE_VERSION);
 });
 
 test('een taak uit STEP met OPS_TaskIdentity houdt haar interne id en GlobalId', () => {
@@ -450,7 +454,6 @@ const REFUSALS: readonly { name: string; code: IfcxReadErrorCode; change: (docum
   { name: 'een onbekend eigen attribuut', code: 'newer-profile', change: d => { entryWith(d, 'openaec::planning::activity').attributes['openaec::ops::toekomst'] = {}; } },
   { name: 'children', code: 'foreign', change: d => { (entryWith(d, 'openaec::planning::activity') as Record<string, unknown>).children = {}; } },
   { name: 'inherits', code: 'foreign', change: d => { (entryWith(d, 'openaec::planning::activity') as Record<string, unknown>).inherits = {}; } },
-  { name: 'imports', code: 'foreign', change: d => { d.imports.push({ uri: 'https://example.org/ander.ifcx' }); } },
   { name: 'een onbekend veld in openaec::ops::', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::task').attributes['openaec::ops::task'].toekomst = 1; } },
   { name: 'een onbekend veld in openaec::planning::', code: 'foreign', change: d => { entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].status = 'example'; } },
   { name: 'een ongeldige waarde', code: 'invalid', change: d => { entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].start = '1 juni'; } },
@@ -1048,7 +1051,7 @@ function fieldPathOf(spec: IfcxValue, steps: readonly string[]): string {
 
 test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweigerd, door de lezer en de writer (regel A, B)', () => {
   const documents = [maximalPlan(), variantPlan(), datePlan(), ...loadPlans(), ...[...fullExamples.values()].map(kernOf)].map(input => documentOf(writeIfcx(input, CLOCK)));
-  documents.push(documentOf(linkedWithSourcePath()));
+  documents.push(...linkedDocuments().map(documentOf));
   const missing: string[] = [], wrongReader: string[] = [], wrongWriter: string[] = [];
   const outcomes = {
     'de writer weigert om dit veld': 0, 'de writer weigert om hetzelfde veld in de kop': 0, 'de writer weigert in hetzelfde attribuut': 0,
@@ -1079,7 +1082,7 @@ test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweig
         try { model = readIfcxText(text, false); } catch { outcomes['de ongetoetste lezer maakt er geen planning van']++; continue; }
         let written: string;
         try {
-          written = writeIfcx(model, CLOCK);
+          written = label === 'openaec::links' ? olderIfcx(model, CLOCK) : writeIfcx(model, CLOCK);
         } catch (refusal) {
           if (!(refusal instanceof IfcxWriteRefusedError) || refusal.code !== 'invalid') wrongWriter.push(`${shown}: ${String(refusal)}`);
           else if (refusal.fields.some(field => under(field, where))) outcomes['de writer weigert om dit veld']++;
@@ -1825,7 +1828,7 @@ test('een schrijfweigering om een waarde buiten haar domein noemt het object (ve
   assert.deepEqual(refusal.fields, ['openaec::ops::calendar.generation.ruleSetId']);
 });
 
-test('vervolg ronde 7: de uitgestelde waardetoets weigert met pad, attribuut en veld, en een niet-lege imports noemt het veld', () => {
+test('vervolg ronde 7: de uitgestelde waardetoets weigert met pad, attribuut en veld', () => {
   const document = documentOf(writeIfcx(datePlan(), CLOCK));
   const entry = entryWith(document, 'openaec::ops::task');
   Object.assign(entry.attributes['openaec::ops::task'].time as Record<string, unknown>, {
@@ -1835,11 +1838,6 @@ test('vervolg ronde 7: de uitgestelde waardetoets weigert met pad, attribuut en 
   assert.ok(late instanceof IfcxReadError && late.code === 'invalid', String(late));
   assert.deepEqual(late.place, { path: entry.path, attribute: 'openaec::planning::activity', field: 'endExclusive' });
   assert.match(late.message, /^De eigen schrijver schrijft deze planning niet: taak binnen-een-dag /);
-  const imported = documentOf(writeIfcx(datePlan(), CLOCK));
-  imported.imports.push({ uri: 'https://example.org/ander.ifcx' });
-  const foreign = readOutcome(encode(JSON.stringify(imported)));
-  assert.ok(foreign instanceof IfcxReadError && foreign.code === 'foreign', String(foreign));
-  assert.deepEqual(foreign.place, { field: 'imports' });
 });
 
 test('het gat vóór R4: R4 vergelijkt de bytes, dus een afgerond getal, een dubbele sleutel en elke andere schrijfwijze openen niet; alleen de tijdstempel mag anders', () => {
@@ -1855,7 +1853,7 @@ test('het gat vóór R4: R4 vergelijkt de bytes, dus een afgerond getal, een dub
     ['een werkdag met een fractie', '"workDays":[1,', '"workDays":[1.0000000000000001,'],
     ['het voortgangsveld twee keer, eerst 0.5', '"completion":1', '"completion":0.5,"completion":1'],
     ['dezelfde waarde in een andere spelling (10e-1 is precies 1, maar niet wat de schrijver schrijft)', '"completion":1', '"completion":10e-1'],
-    ['andere witruimte', '"imports": [],', '"imports":[],'],
+    ['andere witruimte', '"imports": [', '"imports":['],
   ];
   for (const [name, from, to] of cases) {
     const outcome = readOutcome(encode(once(from, to)));
@@ -1891,7 +1889,7 @@ test('R6: geen IFCX-module roept de STEP-schrijver of -lezer aan; de lezer berei
   }
   assert.ok(reached.has('ownFile.ts') && reached.has('projection.ts') && !reached.has('ifcxWriter.ts') && !reached.has('filePlanning.ts'), [...reached].join(', '));
   const reader = sources.get('ifcxReader.ts')!;
-  assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
+  assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred', undefined, undefined, form\)\)/);
   assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
   assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
 });
@@ -2054,7 +2052,7 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
   for (const places of placesByAttribute.values()) for (const place of places) executed.set(placeKey(place), { refused: 0, accepted: 0 });
   const wrong: string[] = [];
   const tally = { geweigerd: 0, 'aanvaard en precies de projectie': 0 };
-  for (const text of [...r4Plans().map(plan => writeIfcx(plan, CLOCK)), linkedWithSourcePath()]) {
+  for (const text of [...r4Plans().map(plan => writeIfcx(plan, CLOCK)), ...linkedDocuments()]) {
     const base = documentOf(text);
     const seen = new Map<string, number>();
     base.data.forEach((entry, index) => {
@@ -2071,12 +2069,12 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
         let verdict: 'refused' | 'accepted' | undefined;
         if (outcome instanceof IfcxReadError) {
           const named = outcome.place.path !== undefined || outcome.place.field?.startsWith('header.') === true
-            || /\b(taak|kalender|kalenders|relatie|werkplan|werkplannen|werkschema|project|task|sequence|calendar|resource|assignment|toewijzing|baseline)\b/i.test(outcome.message);
+            || /\b(taak|kalender|kalenders|relatie|werkplan|werkplannen|werkschema|project|task|sequence|calendar|resource|assignment|toewijzing|baseline|openaec::work)\b/i.test(outcome.message);
           const located = outcome.place.field !== undefined || outcome.place.path !== undefined;
           if (named && located) verdict = 'refused';
           else wrong.push(`${change.label} op ${entry.path}: geweigerd zonder object en veld: ${outcome.code} ${JSON.stringify(outcome.place)} ${outcome.message.slice(0, 160)}`);
         } else {
-          if (projectionOf(outcome, timestampOf(mutated)) === mutated) verdict = 'accepted';
+          if (projectionOf(outcome, timestampOf(mutated), base.imports.length ? undefined : OLDER_FORM) === mutated) verdict = 'accepted';
           else wrong.push(`${change.label} op ${entry.path}: aanvaard, maar het bestand is niet de projectie van wat de lezer teruggeeft`);
         }
         if (!verdict) continue;
@@ -2154,7 +2152,7 @@ test('contractweken blijven gekoppeld of vast na opnieuw openen, ook bij een ver
   ];
   for (const settings of variants) {
     const input = { ...plan, project: { ...plan.project, ...settings } };
-    const text = writeIfcx(input, CLOCK);
+    const text = olderIfcx(input, CLOCK);
     const back = readIfcx(encode(text));
     assert.equal(back.project.showContractWeeks, settings.showContractWeeks);
     assert.equal(back.project.contractStartDate, settings.contractStartDate);
@@ -2169,12 +2167,12 @@ test('contractweken blijven gekoppeld of vast na opnieuw openen, ook bij een ver
 });
 
 test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese generatieherkomst heeft', () => {
-  const onDisk = readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8');
+  const onDisk = olderIfcx(datePlan(), CLOCK);
   const original = readIfcx(encode(onDisk));
   const oldDocument = documentOf(onDisk);
   const generated = materializeHolidays({ country: 'CA', region: 'QC', bouwvak: 'geen' }, 2029, 2029);
   const planning = { ...datePlan(), calendar: { ...original.calendar, ...generated } };
-  const text = writeIfcx(planning, CLOCK);
+  const text = olderIfcx(planning, CLOCK);
   const canadaDocument = documentOf(text);
   const calendarAttribute = 'openaec::ops::calendar';
   const documentAttribute = 'openaec::ops::document';
@@ -2196,7 +2194,7 @@ test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese gener
   assert.equal(wrongVersion.place?.field, 'formatVersion');
 
   const resourceOnly = { ...datePlan(), resourceCalendars: [{ ...planning.calendar, id: 'cal-qc' }] };
-  const resourceText = writeIfcx(resourceOnly, CLOCK);
+  const resourceText = olderIfcx(resourceOnly, CLOCK);
   assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
   assertAsDocument(readIfcx(encode(resourceText)), resourceOnly);
 });
@@ -2211,14 +2209,14 @@ test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kale
   const generatedFor = (country: 'CA' | 'MX', region: string) =>
     ({ ...original.calendar, ...materializeHolidays({ country, region, bouwvak: 'geen' }, 2027, 2027) });
   const mexico = { ...datePlan(), calendar: generatedFor('MX', 'OBRA') };
-  const text = writeIfcx(mexico, CLOCK);
+  const text = olderIfcx(mexico, CLOCK);
   const mexicoDocument = documentOf(text);
   assert.equal(entryWith(mexicoDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
   assert.equal(ruleSetsOf(mexicoDocument), '"NL","CA","MX"');
   assertAsDocument(readIfcx(encode(text)), mexico);
   assert.deepEqual(ifcxSchemaProblems(mexicoDocument), []);
 
-  const canadaDocument = documentOf(writeIfcx({ ...datePlan(), calendar: generatedFor('CA', 'QC') }, CLOCK));
+  const canadaDocument = documentOf(olderIfcx({ ...datePlan(), calendar: generatedFor('CA', 'QC') }, CLOCK));
   assert.equal(entryWith(canadaDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
   assert.equal(ruleSetsOf(canadaDocument), '"NL","CA"');
   const mismatched = { ...mexicoDocument, schemas: { ...mexicoDocument.schemas, [calendarAttribute]: canadaDocument.schemas[calendarAttribute] } };
@@ -2227,7 +2225,7 @@ test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kale
   assert.equal(readError(JSON.stringify(mexicoDocument)).place?.field, 'formatVersion');
 
   const resourceOnly = { ...datePlan(), resourceCalendars: [{ ...mexico.calendar, id: 'cal-mx' }] };
-  const resourceText = writeIfcx(resourceOnly, CLOCK);
+  const resourceText = olderIfcx(resourceOnly, CLOCK);
   assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
   assertAsDocument(readIfcx(encode(resourceText)), resourceOnly);
 });
@@ -2235,10 +2233,10 @@ test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kale
 test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent het documentschema ze', () => {
   const documentAttribute = 'openaec::ops::document';
   const plain = datePlan();
-  const plainDocument = documentOf(writeIfcx(plain, CLOCK));
+  const plainDocument = documentOf(olderIfcx(plain, CLOCK));
   for (const [label, extra] of [['contact', { contact: FIXTURE_CONTACT }], ['logo', { logo: fixtureLogo('image/jpeg') }]] as const) {
     const styled = { ...plain, project: { ...plain.project, ...extra } };
-    const text = writeIfcx(styled, CLOCK);
+    const text = olderIfcx(styled, CLOCK);
     const styledDocument = documentOf(text);
     assert.equal(entryWith(styledDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.4.0', label);
     assert.notDeepEqual(styledDocument.schemas[documentAttribute], plainDocument.schemas[documentAttribute]);
@@ -2269,7 +2267,7 @@ test('een bewaarde vroegste start in het P6-profiel overleeft het openen als IFC
       ? { ...plain.calendar, ...materializeHolidays({ country: 'MX', region: 'OBRA', bouwvak: 'geen' }, 2027, 2027) }
       : plain.calendar;
     const input = { ...plain, project, calendar };
-    const text = writeIfcx(input, CLOCK);
+    const text = olderIfcx(input, CLOCK);
     const document = documentOf(text);
     const fields = entryWith(document, key).attributes[key];
     assert.equal(fields.formatVersion, '1.7.0');

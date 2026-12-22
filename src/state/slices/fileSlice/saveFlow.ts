@@ -64,6 +64,7 @@ import type { NotifyInput } from '../types';
 import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
 import { activeVariant, askVariantDownload, rememberSavedOrigin } from '../../planVariant';
 import { unchangedDocument } from '../../documentVersion';
+import { ifcxReferencesOf, keepWrittenReferencesOnUndo } from '../../ifcxReferencesOf';
 import { afterSourceSettled, untilSourceSettled } from '../../documentSource';
 
 
@@ -534,6 +535,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const sourceStamp = {
       clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences
         && savedSource.ifcxReferences === currentSource.ifcxReferences,
+      writtenIfcxReferences: destination?.fileFormat === 'ifcx' ? ifcxReferencesOf(savedSource) : null,
       dropXerSource: destination?.fileFormat === 'ifcx',
       clearForeignMark: missingSourceSaveAs || destination?.fileFormat === 'ifcx',
       foreignSourceMark: savedSource.foreignSourceMark,
@@ -562,6 +564,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     set((state) => {
       const revision = currentSource.ifcxReferences ? ++ifcxSaveRevision : undefined;
       stampSaved(state, document, savedAt, revision);
+      if (sourceStamp.writtenIfcxReferences && !savedSource.ifcxReferences) {
+        keepWrittenReferencesOnUndo(state, before.historyEvents, documentId, savedSource.ifcSource);
+      }
       if (state.activeDocumentId === documentId) {
         applyDestination(state);
         applyPrepared(state);

@@ -2213,6 +2213,7 @@
     "import": {
       "opened": "Opened the schedule from {{file}}. Saving creates a separate schedule file.",
       "origin": "Source listed in the file header: {{origin}}.",
+      "schemaVersions": "The file header lists IFCX schema {{inHeader}}, but the file uses {{imported}}. {{imported}} applies.",
       "leftBehind": "Only in {{file}}: {{items}}.",
       "workplans": "Other work plans in the source file ({{total}}): {{paths}}.",
       "schedules": "Other work schedules in the source file ({{total}}) at paths {{paths}}.",
