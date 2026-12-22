@@ -82,6 +82,10 @@ jobs:
     # Bevinding O6: zonder limiet loopt een hangende job door tot de 6-uursgrens van GitHub.
     timeout-minutes: 45
     runs-on: ubuntu-22.04
+    # Zonder debuginfo: deze builds controleren alleen of de app compileert en linkt. Op jobniveau, zodat rust-cache de
+    # instelling in zijn sleutel meeneemt.
+    env: &tauri-build-env
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps: &tauri-build-steps
       - uses: actions/checkout@v5
 
@@ -191,6 +195,7 @@ jobs:
       && needs.changes.outputs.rust == 'true'
     timeout-minutes: 45
     runs-on: windows-latest
+    env: *tauri-build-env
     steps: *tauri-build-steps
 
   build-macos:
@@ -202,6 +207,7 @@ jobs:
       && needs.changes.outputs.rust == 'true'
     timeout-minutes: 45
     runs-on: macos-latest
+    env: *tauri-build-env
     steps: *tauri-build-steps
 
   # De `verify`-poort in parallelle delen. `scripts/verify-parts.mjs` leest de stappen RECHTSTREEKS
