@@ -75,7 +75,7 @@ function readGitEvidence() {
   return { toplevel, branch, head, base, commitParent, statusPorcelainV1 };
 }
 
-export function assertGitEvidenceUnchanged(before, after) {
+function assertGitEvidenceUnchanged(before, after) {
   const fields = ['toplevel', 'branch', 'head', 'base', 'commitParent', 'statusPorcelainV1'];
   const differences = fields.filter((field) => before[field] !== after[field]);
 
@@ -87,7 +87,7 @@ export function assertGitEvidenceUnchanged(before, after) {
   }
 }
 
-export function assertMetadataGitIdentity(metadata, expected) {
+function assertMetadataGitIdentity(metadata, expected) {
   const observed = metadata.git;
   const sanitizedExpected = metadataGitIdentity(expected);
   if (JSON.stringify(observed) !== JSON.stringify(sanitizedExpected)) {
@@ -95,7 +95,7 @@ export function assertMetadataGitIdentity(metadata, expected) {
   }
 }
 
-export function metadataGitIdentity(evidence) {
+function metadataGitIdentity(evidence) {
   return {
     worktreeFingerprint: fingerprint(evidence.toplevel),
     branchFingerprint: fingerprint(evidence.branch),

@@ -90,7 +90,7 @@ export function assertSmallAState(snapshot) {
 
 export const XER_OPEN_MESSAGE_KEY = XER_OPENED_MESSAGE;
 
-export const MULTI_DOCUMENT_EXPECTED_REPORT = Object.freeze({
+const MULTI_DOCUMENT_EXPECTED_REPORT = Object.freeze({
   projectsSeen: 15,
   documentsOpened: 12,
   emptyProjectsSkipped: 3,
@@ -99,20 +99,20 @@ export const MULTI_DOCUMENT_EXPECTED_REPORT = Object.freeze({
   danglingBaselineReferences: 9,
 });
 
-export const MULTI_DOCUMENT_EXPECTED_ENCODING = Object.freeze({
+const MULTI_DOCUMENT_EXPECTED_ENCODING = Object.freeze({
   messageKey: 'notifications.xerImportEncoding',
   value: 'windows-1252',
 });
 
-export const RECOVERY_EXPECTED_DOCUMENTS = 12;
+const RECOVERY_EXPECTED_DOCUMENTS = 12;
 
-export const LARGE_RESOURCE_EXPECTED_COUNTS = Object.freeze({
+const LARGE_RESOURCE_EXPECTED_COUNTS = Object.freeze({
   tasks: 6977,
   assignments: 52640,
   calendars: 124,
 });
 
-export const LARGE_RESOURCE_EXPECTED_CATALOGS = Object.freeze({
+const LARGE_RESOURCE_EXPECTED_CATALOGS = Object.freeze({
   resources: 179,
   sourceRows: 179,
   activityCodeCatalogs: 12,
@@ -154,7 +154,7 @@ const FNV1A_FINGERPRINT = /^fnv1a-[0-9a-f]{8}$/;
 const exactString = (...allowed) => (value) => allowed.includes(value);
 const matchesString = (pattern) => (value) => pattern.test(value);
 
-export const PHASE2B_STRING_FIELD_ALLOWLIST = Object.freeze({
+const PHASE2B_STRING_FIELD_ALLOWLIST = Object.freeze({
   metadata: Object.freeze([
     Object.freeze({ path: /^metadata\.runId$/, format: 'opaque-x11-uuid', validate: matchesString(OPAQUE_EVIDENCE_ID) }),
     Object.freeze({ path: /^metadata\.scenario$/, format: 'scenario-enum', validate: exactString('multidoc-recovery', 'large-resources') }),
@@ -378,7 +378,7 @@ export function assertLargeResourceEvidence(evidence) {
   if (failures.length > 0) throw new Error(`X11 grootbestandcontract rood: ${failures.join('; ')}`);
 }
 
-export const MULTI_DOCUMENT_EXPECTED_TOAST_LINES = Object.freeze([
+const MULTI_DOCUMENT_EXPECTED_TOAST_LINES = Object.freeze([
   'XER file opened: 12 project documents.',
   '15 projects found.',
   '3 empty projects skipped.',
