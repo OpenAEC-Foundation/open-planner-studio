@@ -919,7 +919,8 @@ export const readTools: McpToolDef[] = [
       'Project metadata, counts (`criticalTasks`: leaf tasks), calendars, status date, `schedule.projectEnd`/' +
       '`projectDuration`. Reads of dates, float, critical path or load refresh a stale schedule first (no undo ' +
       'step; `scheduleRecalculated: true`). `statusDate` is the DATA DATE: it can push unstarted work forward ' +
-      'unless it stays on a mandatory start or finish. Imported `schedulingOptions.leveling` is inactive. `statistics.externalRelations` ' +
+      'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
+      'without progress; use it for progress. Imported `schedulingOptions.leveling` is inactive. `statistics.externalRelations` ' +
       'counts links to tasks in other project files; `externalSources`: links and missing source tasks per source project.',
     kind: 'read',
     batchable: true,

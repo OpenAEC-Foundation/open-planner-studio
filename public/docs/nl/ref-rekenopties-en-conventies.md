@@ -80,7 +80,7 @@ Een conventie is een regel waarin planningspakketten verschillen. Elke conventie
 
 **Restwerk hervat na de al verstreken duur** — Een lopende taak hervat haar restwerk op het laatste van de statusdatum, de voorgangergrens en de werkelijke start plus de al verstreken duur. Onder *Primavera P6* (Retained Logic) tellen alleen de eerste twee; die derde ondergrens kan het restwerk alleen later zetten. Voorwaarden: Niet bij *Progress Override*, niet als er geen restwerk meer is en niet als de app een geldige hervattingsdatum (Resume) uit het bestand gebruikt (bij hoogstens één toewijzing). Standaard: aan onder Microsoft Project, uit onder Primavera P6 en Open Planner Studio.
 
-**Niet-gestarte taken niet naar de statusdatum** — Met een statusdatum schuift een taak zonder voortgang niet vanzelf naar op of na die datum. Uit geldt de ondergrens die P6 met Retained Logic wel kent. Niet-gestarte taken die op een verplicht begin (MSO) of einde (MFO) blijven staan, zijn uitgezonderd. Standaard: aan onder Microsoft Project, uit onder Primavera P6 en Open Planner Studio.
+**Niet-gestarte taken niet naar de statusdatum** — Met een statusdatum schuift een taak zonder voortgang niet vanzelf naar op of na die datum. Uit geldt de ondergrens die P6 met Retained Logic wel kent. Niet-gestarte taken die vast blijven staan op een MSO- of MFO-beperking met **Verplicht (pin logica)** aangevinkt, zijn uitgezonderd. Standaard: aan onder Microsoft Project, uit onder Primavera P6 en Open Planner Studio.
 
 ### Duur en maat
 

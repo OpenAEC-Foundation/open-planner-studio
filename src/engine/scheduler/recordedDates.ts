@@ -3,7 +3,7 @@ import { rollupSummaryTasks } from './applyCpmResult';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import type { WorkCalendar } from '@/types/calendar';
 import { engineForTaskCalendar, type CPMResult, type CPMTaskResult } from './CPMSolver';
-import { deadlineBound } from './deadlineBound';
+import { missesDeadline } from './deadlineBound';
 import { resolveCalendar } from './resolveCalendar';
 import { writeSummaryProgress, type SummaryProgress } from './summaryProgress';
 import { CalendarEngine } from './CalendarEngine';
@@ -228,10 +228,7 @@ export function cpmResultFromRecorded(
     if (rec.isCritical) criticalPath.push(task.id);
     if (task.deadline) {
       const eng = engineForTaskCalendar(engines, resolveCalendar(task.calendarId, calendars, calendar));
-      const finish = parseInstant(rec.finish);
-      const meetsExactDeadline = task.deadline.includes('T') && parseInstant(task.deadline).getTime() === finish.getTime();
-      const bound = deadlineBound(task.deadline, eng, meetsExactDeadline);
-      if (bound && !isNaN(finish.getTime()) && finish > bound) missedDeadlineTaskIds.push(task.id);
+      if (missesDeadline(parseInstant(rec.finish), task.deadline, eng)) missedDeadlineTaskIds.push(task.id);
     }
     if (!projectStart || rec.start < projectStart) projectStart = rec.start;
     if (rec.finish > projectEnd) projectEnd = rec.finish;

@@ -20,3 +20,11 @@ export function deadlineBound(deadline: string | undefined, eng: CalendarEngine,
   }
   return eng.prevWorkInstant(new Date(day.getTime() + MS_PER_DAY));
 }
+
+export function missesDeadline(
+  finish: Date, deadline: string | undefined, eng: CalendarEngine, preserveShiftOpening = false,
+): boolean {
+  const meetsExactDeadline = eng.isHourMode && deadline?.includes('T') && finish.getTime() === parseInstant(deadline).getTime();
+  const bound = deadlineBound(deadline, eng, preserveShiftOpening || Boolean(meetsExactDeadline));
+  return bound !== null && finish > bound;
+}

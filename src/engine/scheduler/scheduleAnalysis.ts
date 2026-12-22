@@ -7,7 +7,7 @@ import { formatInstant } from '@/utils/dateUtils';
 import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
 import { isElapsedTask, isZeroDurationMilestone } from './duration';
-import { deadlineBound } from './deadlineBound';
+import { missesDeadline } from './deadlineBound';
 import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { explainP6CompletedDataDateWindowResolved } from '@/engine/scheduler/p6CompletedTargetWindow';
@@ -294,8 +294,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
           if (!violatedConstraintTaskIds.includes(taskId)) violatedConstraintTaskIds.push(taskId);
         }
       }
-      const dlW = deadlineBound(task.deadline, cal, exactFinishLimits.has(taskId));
-      if (dlW && early.ef > dlW) missedDeadlineTaskIds.push(taskId);
+      if (missesDeadline(early.ef, task.deadline, cal, exactFinishLimits.has(taskId))) missedDeadlineTaskIds.push(taskId);
     }
 
     const displayActualLateDecision = explainDisplayActualLateEligibility(taskObj, dataDate, so);

@@ -80,7 +80,7 @@ A convention is a rule in which planning packages differ. Every convention is on
 
 **Remaining work resumes after the elapsed duration** — A task in progress resumes its remaining work at the latest of the status date, the predecessor boundary and the actual start plus the duration that has already elapsed. Under *Primavera P6* (Retained Logic) only the first two count; that third floor can only move the remaining work later. Conditions: Not with *Progress Override*, not when there is no remaining work left and not when the app uses a valid resume date (Resume) from the file (with at most one assignment). Default: on under Microsoft Project, off under Primavera P6 and Open Planner Studio.
 
-**Don't move unstarted tasks to the status date** — With a status date, a task without progress does not shift by itself to on or after that date. Off applies the floor that P6 does have with Retained Logic. Unstarted tasks that stay on a mandatory start (MSO) or finish (MFO) are exempt. Default: on under Microsoft Project, off under Primavera P6 and Open Planner Studio.
+**Don't move unstarted tasks to the status date** — With a status date, a task without progress does not shift by itself to on or after that date. Off applies the floor that P6 does have with Retained Logic. Unstarted tasks that stay pinned by an MSO or MFO constraint with **Mandatory (pin logic)** ticked are exempt. Default: on under Microsoft Project, off under Primavera P6 and Open Planner Studio.
 
 ### Duration and measure
 
