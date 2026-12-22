@@ -1,5 +1,6 @@
 import type { BoundedWorkingTime, CalendarGeneration, Holiday, WorkCalendar, WorkingException, WorkTimeBands } from '@/types/calendar';
 import { RESOURCE_TYPES, type AvailabilityStep, type Resource } from '@/types/resource';
+import { periodMinutes } from '@/services/ifc/workTimeRead';
 import { parseDate } from '@/utils/dateUtils';
 import { isFiniteNumber, isRecord } from '@/utils/guards';
 import { ownValue } from '@/utils/collections';
@@ -23,6 +24,7 @@ function hasShape<T>(shape: Shape<T>): (value: unknown) => value is T {
 
 const isDay = blankOr(text => parseDate(text).getTime());
 const isPeriodLimit = blankOr(Date.parse);
+const isClockText = blankOr(text => periodMinutes(text) ?? NaN);
 const isBandList = listOf(hasShape<Band>({ start: isFiniteNumber, end: isFiniteNumber }));
 
 const isWorkCalendar = hasShape<WorkCalendar>({
@@ -59,8 +61,8 @@ const isWorkCalendar = hasShape<WorkCalendar>({
   ifcTimePeriods: optional(listOf(hasShape<NonNullable<WorkCalendar['ifcTimePeriods']>[number]>({
     start: isFiniteNumber,
     end: isFiniteNumber,
-    startText: isText,
-    endText: isText,
+    startText: isClockText,
+    endText: isClockText,
     binding: isText,
     layout: optional(isText),
     scalarStart: optional(isFiniteNumber),
