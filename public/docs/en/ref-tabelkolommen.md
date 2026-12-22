@@ -79,7 +79,7 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 
 ## Resources
 
-- **Assigned resources** — the names of the assigned resources, separated by commas. Editable: adding a name assigns the resource with 1 unit per day, removing a name removes the assignment. Read-only on a milestone or summary task.
+- **Assigned resources** — the names of the assigned resources, separated by commas. Editable: adding a name assigns the resource with 1 unit per day, removing a name removes the assignment. On a summary task you can only remove names that are already there; without assignments the cell is read-only there.
 - **Units** — the units per resource, as `Name: 1; Name: 0.5`, with at most two decimals. The stored value stays exact. Editable on a task with assignments.
 - **Planned units** — the planned rate per resource, as `Name: 1.11`, with at most two decimals, like *Units*. Only for an assignment from Primavera P6 with a different remaining rate; *Units* then shows the remaining rate. Read-only.
 - **Assignment curve** — the curve per resource, as `Name: Uniform`. Editable on a task with assignments.

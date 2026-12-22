@@ -1128,7 +1128,7 @@ function fixedAssignmentColumns(): TaskColumnDescriptor[] {
     editableColumn({
       id: 'assignment.resources', labelKey: 'taskGrid.columns.assignedResources', category: 'resources', valueKind: 'tokens', editorKind: 'autocomplete', defaultWidth: 220,
       read: assignmentTokens,
-      readOnly: isSummaryTask,
+      readOnly: (task, ctx) => isSummaryTask(task) && assignments(task, ctx).length === 0,
       format: (value, _task, ctx) => Array.isArray(value) && value.length
         ? value.map(raw => {
           const token = raw as TaskAssignmentToken;

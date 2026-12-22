@@ -30,6 +30,7 @@ import {
   type CfbTreeNode,
 } from './mppFixtures';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
@@ -254,6 +255,13 @@ function buildI4T6FixtureBytes(
   const day = [resource?.workStartHour, resource?.workEndHour, resource?.hoursPerDay];
   truthy(`.mpp: een resourcekalender van 07:30 tot 16:00 houdt 8,5 uur per dag (kreeg ${JSON.stringify(day)})`,
     JSON.stringify(day) === JSON.stringify([7.5, 16, 8.5]));
+}
+
+{
+  const { calendar } = readMPP(buildI4T6FixtureBytes([{ startMinutes: 450, durationMinutes: 510 }]));
+  const monday = [effectiveWorkTimeBands(calendar)?.byWeekday[1], calendar.hoursPerDay];
+  truthy(`.mpp: een projectkalender van 07:30 tot 16:00 houdt haar blok heel en de dag van 8 uur (kreeg ${JSON.stringify(monday)})`,
+    JSON.stringify(monday) === JSON.stringify([[{ start: 450, end: 960 }], 8]));
 }
 
 {

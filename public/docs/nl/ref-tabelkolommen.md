@@ -79,7 +79,7 @@ Standaard staat de instelling op *Automatisch*: aan bij een project met het reke
 
 ## Resources
 
-- **Toegewezen resources** — de namen van de toegewezen resources, gescheiden door komma's. Bewerkbaar: een naam erbij wijst de resource toe met 1 eenheid per dag, een naam weghalen haalt de toewijzing weg. Alleen-lezen bij een mijlpaal of samenvattingstaak.
+- **Toegewezen resources** — de namen van de toegewezen resources, gescheiden door komma's. Bewerkbaar: een naam erbij wijst de resource toe met 1 eenheid per dag, een naam weghalen haalt de toewijzing weg. Op een samenvattingstaak kun je alleen namen weghalen die er al staan; zonder toewijzingen is de cel daar alleen-lezen.
 - **Inzet** — de inzet per resource, als `Naam: 1; Naam: 0,5`, op hooguit twee decimalen. De opgeslagen waarde blijft exact. Bewerkbaar bij een taak met toewijzingen.
 - **Begrote inzet** — het begrote tempo per resource, als `Naam: 1,11`, op hooguit twee decimalen, net als *Inzet*. Alleen bij een toewijzing uit Primavera P6 met een ander resterend tempo; *Inzet* toont dan het resterende tempo. Alleen-lezen.
 - **Toewijzingscurve** — de curve per resource, als `Naam: Uniform`. Bewerkbaar bij een taak met toewijzingen.

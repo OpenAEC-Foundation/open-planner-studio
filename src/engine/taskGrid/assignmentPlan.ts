@@ -84,9 +84,6 @@ export function planTaskAssignmentSet({
 }: PlanTaskAssignmentSetInput): GridResult<TaskAssignmentPlan, readonly CellValidationError[]> {
   const task = tasksById?.get(taskId) ?? tasks.find(candidate => candidate.id === taskId);
   if (!task) return failure('assignmentTaskNotFound', taskId);
-  if (isSummaryTask(task)) {
-    return failure('assignmentTaskUnavailable', taskId);
-  }
 
   const resourceIndex = resourcesById ?? new Map(resources.map(resource => [resource.id, resource] as const));
   if (task.isMilestone && (tokens as readonly Partial<TaskAssignmentToken>[]).some(token =>
@@ -166,13 +163,15 @@ export function planTaskAssignmentSet({
       && existing.costAmount !== token.costAmount
       ? { cost: { amount: token.costAmount } }
       : {};
-    if (existing.unitsPerDay !== token.unitsPerDay || existing.curve !== desiredCurve || 'cost' in costChange) {
+    if (existing.unitsPerDay !== token.unitsPerDay || (existing.curve ?? 'UNIFORM') !== (desiredCurve ?? 'UNIFORM') || 'cost' in costChange) {
       tokenOperations.push({
         kind: 'update', assignmentId: existing.id,
         unitsPerDay: token.unitsPerDay, curve: desiredCurve, ...costChange,
       });
     }
   }
+
+  if (isSummaryTask(task) && tokenOperations.length > 0) return failure('assignmentTaskUnavailable', taskId);
 
   const removals: AssignmentPlanOperation[] = current
     .filter(assignment => !retainedAssignmentIds.has(assignment.id))

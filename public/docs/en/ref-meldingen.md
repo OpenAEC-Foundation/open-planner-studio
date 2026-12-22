@@ -137,7 +137,7 @@ The list below is a selection, grouped by topic. Where it does not say otherwise
 - **Relations drop out after a move** (info) — *After the move, N relations link a task to its own summary task; they no longer count in the calculation.*
 - **Relations skipped on insert** (error) — *N relations were not created: invalid link…*, when pasting or inserting a branch. A line below says which relations, for example *Not created: Foundation → Masonry.*
 - **Relations not counted after import** (info) — *N relation(s) could not be included in the calculation. Check the Predecessors and Successors columns.*
-- **Assignments do not count after import** (info) — *N assignments are on summary tasks and do not count in load, costs and reports. Put them on a task below that phase if they must count.*
+- **Assignments do not count after import** (info) — *N assignments are on summary tasks and do not count in load, costs and reports. Move them to an ordinary task in Properties, or remove them.*
 - **Duplicate ids after import** (info) — *Objects with a duplicate id in this file: N. They were given their own id…*
 
 ### Editing tasks
