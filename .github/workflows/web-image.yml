@@ -80,9 +80,7 @@ jobs:
           cache: npm
       - name: Install dependencies (npm ci)
         run: npm ci
-      # Zonder --with-deps: de runner heeft de bibliotheken van Chrome al, en de apt-update die --with-deps
-      # doet bleef op de standaardmirror soms 4 à 7 min hangen.
-      - name: Install Chromium
+      - name: Install Chromium (on the runner's own libraries, without apt)
         run: npx playwright install --only-shell chromium
       - name: Smoke test (HTTP headers and app start in Chromium)
         run: node deploy/web/smoke.mjs "http://127.0.0.1:8080${BASE_PATH}" --browser
