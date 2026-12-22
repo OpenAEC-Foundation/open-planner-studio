@@ -8,6 +8,7 @@ import { solveInputFor } from '@/engine/scheduler/solveInput';
 import {
   applyRecordedTimesToTasks,
   captureRecordedDates,
+  isPartlyFromPlan,
   shiftedTaskIds,
   type RecordedDatesState,
   type RecordedTime,
@@ -332,7 +333,8 @@ export function applyRecordedDatesOnLoad(
   if (!allowed) return;
   const { recorded, sourceFormat } = allowed;
   const shiftedIds = prepared.cpmResult?.error ? undefined : shiftedTaskIds(prepared.tasks, recorded.times);
-  if (!(restoredMode ?? entersRecordedModeOnOpen(parsed, prepared, recorded.times, shiftedIds))) return;
+  const complete = Object.fromEntries(Object.entries(recorded.times).filter(([, rec]) => !isPartlyFromPlan(rec)));
+  if (!(restoredMode ?? entersRecordedModeOnOpen(parsed, prepared, complete, shiftedIds?.filter(id => id in complete)))) return;
   prepared.recordedDates = {
     ...recorded, ...(shiftedIds ? { shifted: shiftedIds.length, shiftedTaskIds: shiftedIds } : {}), origin: parsed.recordedTimesOrigin, sourceFormat,
   };

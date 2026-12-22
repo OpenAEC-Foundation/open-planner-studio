@@ -14,14 +14,20 @@ export function unrecordedAxes(rec: RecordedTime | undefined): readonly Recorded
   return axes;
 }
 
-export type UnrecordedExportField = 'lateStart' | 'lateFinish' | 'totalFloat' | 'freeFloat' | 'isCritical';
+export type UnrecordedExportField = 'earlyStart' | 'earlyFinish' | 'lateStart' | 'lateFinish' | 'totalFloat' | 'freeFloat' | 'isCritical';
 
-const UNRECORDED_EXPORT_FIELDS: readonly UnrecordedExportField[] = ['lateStart', 'lateFinish', 'totalFloat', 'freeFloat', 'isCritical'];
+const UNRECORDED_EXPORT_FIELDS: readonly UnrecordedExportField[] = ['earlyStart', 'earlyFinish', 'lateStart', 'lateFinish', 'totalFloat', 'freeFloat', 'isCritical'];
 const unrecordedFieldSets = new Map<number, readonly UnrecordedExportField[]>();
+
+function lacksField(rec: RecordedTime, field: UnrecordedExportField): boolean {
+  if (field === 'earlyStart') return rec.startFromPlan === true;
+  if (field === 'earlyFinish') return rec.finishFromPlan === true;
+  return rec[field] === undefined;
+}
 
 export function unrecordedExportFields(rec: RecordedTime | undefined): readonly UnrecordedExportField[] {
   if (!rec) return [];
-  const mask = UNRECORDED_EXPORT_FIELDS.reduce((bits, field, bit) => rec[field] === undefined ? bits | (1 << bit) : bits, 0);
+  const mask = UNRECORDED_EXPORT_FIELDS.reduce((bits, field, bit) => lacksField(rec, field) ? bits | (1 << bit) : bits, 0);
   let fields = unrecordedFieldSets.get(mask);
   if (!fields) {
     fields = Object.freeze(UNRECORDED_EXPORT_FIELDS.filter((_field, bit) => (mask & (1 << bit)) !== 0));
