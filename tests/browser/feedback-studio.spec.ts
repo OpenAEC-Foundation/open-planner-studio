@@ -2,8 +2,9 @@ import { expect, test, seedProject } from './fixtures/ops';
 import type { Page, Request, Route } from '@playwright/test';
 
 const ENDPOINT = 'https://open-feedback-studio.pages.dev/api/feedback';
-const TITLE = 'Balk springt terug';
+const TITLE = 'De balk springt terug naar de oude datum';
 const DESCRIPTION = 'Na slepen van de balk staat hij weer op de oude plek.';
+const ACTUAL = 'De balk springt terug naar de oude datum.';
 
 interface Captured {
   contentType: string;
@@ -48,10 +49,10 @@ async function openDialog(page: Page) {
 
 async function fillForm(page: Page) {
   const dialog = await openDialog(page);
-  await dialog.getByLabel('Title').click();
-  await page.keyboard.type(TITLE);
-  await dialog.getByLabel('Description').click();
+  await dialog.getByLabel('What did you do?').click();
   await page.keyboard.type(DESCRIPTION);
+  await dialog.getByLabel('What went wrong?').click();
+  await page.keyboard.type(ACTUAL);
   return dialog;
 }
 
@@ -64,6 +65,7 @@ test('succes zonder screenshot: JSON-body klopt en het bedankscherm verschijnt',
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
 
   await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible();
+  await expect(dialog.locator('.feedback-dialog-footer').getByRole('button', { name: 'Close' })).toBeFocused();
   await expect(dialog.getByRole('link')).toHaveCount(0);
   await expect(dialog.getByText(/issue on GitHub/)).toHaveCount(0);
 
@@ -72,7 +74,8 @@ test('succes zonder screenshot: JSON-body klopt en het bedankscherm verschijnt',
   expect(seen[0].contentType).toContain('application/json');
   expect(body.app).toBe('open-planner-studio');
   expect(body.category).toBe('bug');
-  expect(String(body.message)).toContain(`${TITLE}\n\n${DESCRIPTION}`);
+  expect(String(body.message)).toContain(
+    `${TITLE}\n\n**What I did**\n${DESCRIPTION}\n\n**What went wrong**\n${ACTUAL}\n\n**File and screen**\nIFC · `);
   expect(String(body.message)).toMatch(/Open Planner Studio v\S+ · .+ · \S+$/);
   expect(typeof body.appVersion).toBe('string');
   expect(String(body.appVersion).length).toBeGreaterThan(0);
@@ -86,22 +89,45 @@ test('succes zonder screenshot: JSON-body klopt en het bedankscherm verschijnt',
   await expect(again.getByLabel('Email address (optional, for a reply)')).toHaveValue('planner@example.com');
 });
 
-test('validatie vooraf: zonder titel of met te weinig tekst blijft Versturen grijs', async ({ page, ops }) => {
+test('bug: bestandssoort en laatste acties gaan mee zonder namen, met de aangewezen actie', async ({ page, ops }) => {
+  void ops;
+  const seen = await mockApi(page, ok(null));
+  await seedProject(page, [{ name: 'Fundering', start: '2026-03-02', finish: '2026-03-06', durationDays: 5 }]);
+  await page.evaluate(() => {
+    const store = window.__OPS__!.store.getState();
+    store.updateTask(store.tasks[0].id, { name: 'Geheime taaknaam' });
+  });
+  const dialog = await fillForm(page);
+  await dialog.getByLabel('After which action did it go wrong?').click();
+  await page.getByRole('option', { name: 'Changed: tasks (1)' }).first().click();
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible();
+  const message = String(seen[0].json!.message);
+  expect(message).toContain('**File and screen**\nIFC · 1 tasks · Start tab');
+  expect(message).toMatch(/\d+\. Changed tasks \(1\) \[name\] ← \*\*it went wrong after this\*\*/);
+  expect(message).not.toContain('Geheime taaknaam');
+});
+
+test('validatie vooraf: met te weinig tekst of een fout e-mailadres blijft Versturen grijs', async ({ page, ops }) => {
   void ops;
   const seen = await mockApi(page, ok(null));
   const dialog = await openDialog(page);
   const send = dialog.getByRole('button', { name: 'Send', exact: true });
   await expect(send).toBeDisabled();
-  await dialog.getByLabel('Title').click();
-  await page.keyboard.type('Kort');
+  await dialog.getByLabel('What did you do?').click();
+  await page.keyboard.type('Werkt niet');
   await expect(send).toBeDisabled();
-  await expect(dialog.getByText('Write at least 10 characters in the title and description together.')).toBeVisible();
-  await page.keyboard.type(' maar nu lang genoeg');
+  await expect(dialog.getByText('Tell us a bit more under ‘What did you do?’')).toBeVisible();
+  await page.keyboard.type(' na het slepen van de balk');
+  await expect(send).toBeDisabled();
+  await expect(dialog.getByText('Tell us a bit more under ‘What went wrong?’')).toBeVisible();
+  await dialog.getByLabel('What went wrong?').click();
+  await page.keyboard.type(ACTUAL);
   await expect(send).toBeEnabled();
   await dialog.getByLabel('Email address (optional, for a reply)').click();
   await page.keyboard.type('geen-adres');
   await expect(send).toBeDisabled();
-  await expect(dialog.getByText('This email address is not valid. Correct it or leave the field empty.')).toBeVisible();
+  await expect(dialog.getByText('This email address is not valid. Correct it or leave the field empty.').first()).toBeVisible();
   expect(seen).toHaveLength(0);
 });
 
@@ -109,8 +135,10 @@ test('succes met githubIssueUrl: de melder ziet de link naar zijn issue en opent
   void ops;
   const issue = 'https://github.com/OpenAEC-Foundation/open-planner-studio/issues/999';
   await mockApi(page, ok(issue));
-  const dialog = await fillForm(page);
+  const dialog = await openDialog(page);
   await dialog.getByRole('button', { name: 'Idea' }).click();
+  await dialog.getByLabel('What gets in your way?').fill(DESCRIPTION);
+  await dialog.getByLabel('How should it work?').fill(ACTUAL);
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible();
   await expect(dialog.getByText('Your report is now an issue on GitHub. You can read our reply there:')).toBeVisible();
@@ -141,8 +169,8 @@ test('429: vertaalde fout, de ingevulde tekst blijft staan, geen GitHub-terugval
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('You have sent many reports in a short time. Try again in an hour.');
   await expect(dialog.getByText('Too many requests')).toHaveCount(0);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
-  await expect(dialog.getByLabel('Description')).toHaveValue(DESCRIPTION);
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION);
   await expect(dialog.getByRole('button', { name: 'Open on GitHub' })).toHaveCount(0);
 });
 
@@ -170,8 +198,9 @@ test('5xx: zeker niet aangekomen, de knop Open op GitHub volgt de oude weg', asy
   const dialog = await fillForm(page);
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText(FAILED);
+  await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeFocused();
   await expect(dialog.getByRole('button', { name: 'Open on GitHub' })).toBeVisible();
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
 
   await page.context().route('https://github.com/**', route => route.fulfill({ status: 200, body: 'ok' }));
   const popup = page.waitForEvent('popup');
@@ -215,7 +244,7 @@ test('R2-1: online gestart, verbinding valt weg tijdens het verzoek: onzeker, ge
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText(UNCERTAIN);
   await expect(dialog.getByRole('button', { name: 'Open on GitHub' })).toHaveCount(0);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
   expect(calls).toBe(1);
   await page.context().setOffline(false);
 });
@@ -227,8 +256,8 @@ test('netwerkfout na verzenden (abort): onzeker, geen GitHub-knop, tekst blijft'
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText(UNCERTAIN);
   await expect(dialog.getByRole('button', { name: 'Open on GitHub' })).toHaveCount(0);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
-  await expect(dialog.getByLabel('Description')).toHaveValue(DESCRIPTION);
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION);
 });
 
 const ALREADY_IN = 'We have already received this report. Want to add something? Then change the text and send it again.';
@@ -251,8 +280,8 @@ test('(a) 409 zonder voorgeschiedenis: "al binnen", formulier blijft, Sluiten sl
   await expect(dialog.getByText(ALREADY_IN)).toBeVisible();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Open on GitHub' })).toHaveCount(0);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
-  await expect(dialog.getByLabel('Description')).toHaveValue(DESCRIPTION);
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION);
   await dialog.locator('.feedback-dialog-footer').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
 });
@@ -272,7 +301,7 @@ test('(b) onzeker, daarna gewijzigde invoer + 409: "al binnen", wijziging blijft
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByText(ALREADY_IN)).toBeVisible();
   await expect(dialog.getByText('Thank you, your report has been sent.')).toHaveCount(0);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
   await expect(emailField).toHaveValue('planner@example.com');
   expect(await page.evaluate(() => localStorage.getItem('ops-feedbackEmail'))).toBe('planner@example.com');
   expect(state.calls).toBe(2);
@@ -291,7 +320,7 @@ test('(c) onzeker, daarna offline-poging: mislukt, maar ZONDER GitHub-knop', asy
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText(UNCERTAIN);
   await expect(dialog.getByRole('button', { name: 'Open on GitHub' })).toHaveCount(0);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
   expect(state.calls, 'offline: geen tweede verzoek').toBe(1);
   await page.context().setOffline(false);
   for (const r of state.hanging) await r.abort().catch(() => { });

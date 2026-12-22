@@ -2,8 +2,8 @@ import { expect, test, seedProject } from './fixtures/ops';
 import type { Locator, Page, Request, Route } from '@playwright/test';
 
 const ENDPOINT = 'https://open-feedback-studio.pages.dev/api/feedback';
-const TITLE = 'Balk springt terug';
 const DESCRIPTION = 'Na slepen van de balk staat hij weer op de oude plek.';
+const ACTUAL = 'De balk springt terug naar de oude datum.';
 
 declare global {
   interface Window {
@@ -76,37 +76,47 @@ test('concept blijft na Esc en heropenen; Leegmaken wist het', async ({ page, op
   void ops;
   const seen = await mockApi(page);
   let dialog = await openDialog(page);
+  await typeInto(page, dialog.getByLabel('What went wrong?'), ACTUAL);
+  await dialog.getByRole('button', { name: 'Question or comment' }).click();
+  await expect(dialog.getByLabel('Your question or comment')).toHaveValue('');
+  await dialog.getByRole('button', { name: "Something's not working" }).click();
+  await expect(dialog.getByLabel('What went wrong?')).toHaveValue(ACTUAL);
   await dialog.getByRole('button', { name: 'Idea' }).click();
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
-  await typeInto(page, dialog.getByLabel('Description'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What gets in your way?'), DESCRIPTION);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
-  await expect(dialog.getByLabel('Description')).toHaveValue(DESCRIPTION);
+  await expect(dialog.getByLabel('What gets in your way?')).toHaveValue(DESCRIPTION);
   await expect(dialog.getByRole('button', { name: 'Idea' })).toHaveAttribute('aria-pressed', 'true');
 
   await dialog.locator('.feedback-dialog-header').getByRole('button', { name: 'Save and close' }).click();
   await expect(dialog).toBeHidden();
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What gets in your way?')).toHaveValue(DESCRIPTION);
 
   await expect(dialog.locator('.feedback-dialog-footer').getByRole('button', { name: 'Cancel' })).toHaveCount(0);
   await dialog.locator('.feedback-dialog-footer').getByRole('button', { name: 'Save and close' }).click();
   await expect(dialog).toBeHidden();
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What gets in your way?')).toHaveValue(DESCRIPTION);
 
   await dialog.getByRole('button', { name: 'Clear', exact: true }).click();
-  await expect(dialog.getByLabel('Title')).toHaveValue('');
-  await expect(dialog.getByLabel('Description')).toHaveValue('');
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Clear everything?' });
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.getByLabel('What gets in your way?')).toHaveValue(DESCRIPTION);
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click();
+  await confirm.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.getByLabel('What did you do?')).toBeFocused();
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue('');
   await expect(dialog.getByRole('button', { name: "Something's not working" })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.getByRole('button', { name: 'Clear', exact: true })).toHaveCount(0);
 
   await page.keyboard.press('Escape');
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue('');
   expect(seen).toHaveLength(0);
 });
 
@@ -115,13 +125,13 @@ test('soort Vraag of opmerking stuurt category general; na versturen is het conc
   const seen = await mockApi(page);
   let dialog = await openDialog(page);
   await dialog.getByRole('button', { name: 'Question or comment' }).click();
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
-  await typeInto(page, dialog.getByLabel('Description'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('Your question or comment'), DESCRIPTION);
 
-  const metaLine = dialog.locator('[data-feedback-meta]');
-  await expect(metaLine).toHaveText(/^Sent along: v\S+ · .+ · English$/);
-  const shownOs = (await metaLine.textContent())!.split(' · ')[1];
-  const shownVersion = (await metaLine.textContent())!.split(' · ')[0].replace('Sent along: v', '');
+  const sentInfo = dialog.locator('[data-feedback-sent-info]');
+  await expect(sentInfo).toHaveAttribute('title', /\nSent along: v\S+ · .+ · English$/);
+  const [shownVersion, shownOs] = (await sentInfo.getAttribute('title'))!.split('\n').at(-1)!.replace('Sent along: v', '').split(' · ');
+  await sentInfo.focus();
+  await expect(page.getByRole('tooltip')).toContainText('can appear as a public issue on GitHub');
 
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByText('Thank you, your report has been sent.')).toBeVisible();
@@ -133,7 +143,7 @@ test('soort Vraag of opmerking stuurt category general; na versturen is het conc
 
   await dialog.getByRole('button', { name: 'Close' }).last().click();
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue('');
   await expect(dialog.getByRole('button', { name: "Something's not working" })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -143,17 +153,31 @@ test('grijze knop: een rustige hint zegt waarom', async ({ page, ops }) => {
   const send = dialog.getByRole('button', { name: 'Send', exact: true });
   await expect(send).toBeDisabled();
   const hint = dialog.locator('[data-feedback-hint]');
-  await expect(hint).toHaveText('Enter a title.');
-  await expect(send).toHaveAccessibleDescription('Enter a title.');
+  await expect(hint).toHaveText('Tell us a bit more under ‘What did you do?’');
+  await expect(send).toHaveAccessibleDescription('Tell us a bit more under ‘What did you do?’');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await expect(dialog.getByLabel('Title')).toHaveAttribute('placeholder', 'E.g. Critical path jumps after saving');
-  await expect(dialog.getByLabel('Description')).toHaveAttribute('placeholder', 'What did you do, what did you expect, and what happened?');
-
-  await typeInto(page, dialog.getByLabel('Title'), 'Kort');
-  await expect(hint).toHaveText('Write at least 10 characters in the title and description together.');
-  await page.keyboard.type(' maar lang genoeg');
+  await typeInto(page, dialog.getByLabel('What did you do?'), DESCRIPTION);
+  await expect(hint).toHaveText('Tell us a bit more under ‘What went wrong?’');
+  await typeInto(page, dialog.getByLabel('What went wrong?'), ACTUAL);
   await expect(send).toBeEnabled();
   await expect(hint).toHaveCount(0);
+});
+
+test('kort of herhaald antwoord: een gerichte tip en geen vinkje, tot het antwoord concreet is', async ({ page, ops }) => {
+  void ops;
+  const dialog = await openDialog(page);
+  const field = dialog.getByLabel('What did you do?');
+  const badge = dialog.locator('[data-feedback-question="steps"] [data-step-done]');
+  const tip = dialog.getByText('Which screen were you in, and what was the last thing you did there?');
+  await expect(tip).toHaveCount(0);
+  for (const answer of ['Kapot', 'a'.repeat(40), 'Het werkt niet het werkt niet het werkt niet']) {
+    await field.fill(answer);
+    await expect(tip).toBeVisible();
+    await expect(badge).toHaveAttribute('data-step-done', 'false');
+  }
+  await field.fill(DESCRIPTION);
+  await expect(tip).toHaveCount(0);
+  await expect(badge).toHaveAttribute('data-step-done', 'true');
 });
 
 test('afdekken: het gebied is egaal in de verstuurde afbeelding', async ({ page, ops }) => {
@@ -162,8 +186,8 @@ test('afdekken: het gebied is egaal in de verstuurde afbeelding', async ({ page,
   await seed(page);
   const seen = await mockApi(page);
   const dialog = await openDialog(page);
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
-  await typeInto(page, dialog.getByLabel('Description'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What did you do?'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What went wrong?'), ACTUAL);
   await dialog.getByLabel('Attach screenshot').check();
   const thumb = dialog.locator('.screenshot-annotator-thumb-img');
   await expect(thumb).toBeVisible({ timeout: 20_000 });
@@ -351,8 +375,8 @@ test('editor open: Tab bereikt Versturen niet en Enter verstuurt niets; na Klaar
   await seed(page);
   const seen = await mockApi(page);
   const dialog = await openDialog(page);
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
-  await typeInto(page, dialog.getByLabel('Description'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What did you do?'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What went wrong?'), ACTUAL);
   await dialog.getByLabel('Attach screenshot').check();
   await expect(dialog.locator('.screenshot-annotator-thumb-img')).toBeVisible({ timeout: 20_000 });
 
@@ -417,27 +441,27 @@ test('onzeker hoort bij het concept: na heropenen geen GitHub, een 409 geeft al 
     });
   });
   let dialog = await openDialog(page);
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
-  await typeInto(page, dialog.getByLabel('Description'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What did you do?'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What went wrong?'), ACTUAL);
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText(/^We are not sure whether your report arrived\./, { timeout: 5_000 });
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION);
   await expect(dialog.getByRole('button', { name: 'Open on GitHub' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog.getByRole('status')).toHaveText(
     'We have already received this report. Want to add something? Then change the text and send it again.');
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
-  await expect(dialog.getByLabel('Description')).toHaveValue(DESCRIPTION);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION);
   expect(calls).toBe(2);
 
   await dialog.locator('.feedback-dialog-footer').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue('');
   for (const r of hanging) await r.abort().catch(() => { });
 });
 
@@ -488,8 +512,8 @@ test('al binnen, dan een aanvulling typen: de melding gaat weg en sluiten bewaar
     });
   });
   let dialog = await openDialog(page);
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
-  await typeInto(page, dialog.getByLabel('Description'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What did you do?'), DESCRIPTION);
+  await typeInto(page, dialog.getByLabel('What went wrong?'), ACTUAL);
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   const notice = dialog.getByText('We have already received this report.', { exact: false });
   await expect(notice).toBeVisible();
@@ -497,7 +521,9 @@ test('al binnen, dan een aanvulling typen: de melding gaat weg en sluiten bewaar
   await expect(footer.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
 
   const ADDITION = ' Het gebeurt ook na een herstart.';
-  await typeInto(page, dialog.getByLabel('Description'), ADDITION);
+  await dialog.getByLabel('What did you do?').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(ADDITION);
   await expect(notice).toHaveCount(0);
   await expect(footer.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
   await expect(footer.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
@@ -505,8 +531,7 @@ test('al binnen, dan een aanvulling typen: de melding gaat weg en sluiten bewaar
   await footer.getByRole('button', { name: 'Save and close' }).click();
   await expect(dialog).toBeHidden();
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
-  await expect(dialog.getByLabel('Description')).toHaveValue(DESCRIPTION + ADDITION);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION + ADDITION);
   expect(calls).toBe(1);
 });
 
@@ -519,7 +544,7 @@ test('sluitknop: leeg formulier Sluiten, na typen Bewaren en sluiten, en de teks
   await expect(header.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
   await expect(footer.getByRole('button', { name: 'Save and close' })).toHaveCount(0);
 
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
+  await typeInto(page, dialog.getByLabel('What did you do?'), DESCRIPTION);
   await expect(footer.getByRole('button', { name: 'Save and close' })).toBeVisible();
   await expect(header.getByRole('button', { name: 'Save and close' })).toBeVisible();
   await expect(footer.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
@@ -527,7 +552,7 @@ test('sluitknop: leeg formulier Sluiten, na typen Bewaren en sluiten, en de teks
   await footer.getByRole('button', { name: 'Save and close' }).click();
   await expect(dialog).toBeHidden();
   dialog = await openDialog(page);
-  await expect(dialog.getByLabel('Title')).toHaveValue(TITLE);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(DESCRIPTION);
   await expect(dialog.locator('.feedback-dialog-footer').getByRole('button', { name: 'Save and close' })).toBeVisible();
 });
 
@@ -543,11 +568,11 @@ test('sluitknop: een soort kiezen is geen inhoud', async ({ page, ops }) => {
     await expect(header.getByRole('button', { name: 'Close', exact: true }), `${kind}: leeg (kruisje)`).toBeVisible();
     await expect(footer.getByRole('button', { name: 'Save and close' })).toHaveCount(0);
   }
-  await typeInto(page, dialog.getByLabel('Title'), TITLE);
+  await typeInto(page, dialog.getByLabel('Your question or comment'), DESCRIPTION);
   for (const kind of kinds) {
     await dialog.getByRole('button', { name: kind }).click();
-    await expect(footer.getByRole('button', { name: 'Save and close' }), `${kind}: met titel`).toBeVisible();
-    await expect(header.getByRole('button', { name: 'Save and close' }), `${kind}: met titel (kruisje)`).toBeVisible();
+    await expect(footer.getByRole('button', { name: 'Save and close' }), `${kind}: met tekst`).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Save and close' }), `${kind}: met tekst (kruisje)`).toBeVisible();
   }
 });
 
@@ -566,7 +591,7 @@ test('snel typen: geen teken valt weg en React blijft onder de grens voor genest
   void ops;
   const dialog = await openDialog(page);
   const LONG = `${DESCRIPTION} ${DESCRIPTION}`;
-  await dialog.getByLabel('Description').click();
+  await dialog.getByLabel('What did you do?').click();
   await typeFast(page, LONG);
-  await expect(dialog.getByLabel('Description')).toHaveValue(LONG);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue(LONG);
 });
