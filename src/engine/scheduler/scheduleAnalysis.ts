@@ -6,7 +6,7 @@ import type { CpmBackwardFloatTrace, CpmFreeFloatSource, CPMResult, CPMTaskResul
 import { formatInstant } from '@/utils/dateUtils';
 import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
-import { isElapsedTask, isZeroDurationMilestone } from './duration';
+import { elapsedMilliseconds, isElapsedTask, isZeroDurationMilestone } from './duration';
 import { missesDeadline } from './deadlineBound';
 import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
@@ -38,6 +38,7 @@ interface ScheduleAnalysisInput {
   completedPhysicalPoints?: ReadonlyMap<string, Date>;
   signedFloat: (a: Date, b: Date, eng: CalendarEngine, task?: Task) => number;
   signedFloatMinutes: (a: Date, b: Date, eng: CalendarEngine, task?: Task) => number;
+  resolveElapsedMinutes: (seq: Sequence, predTask: Task) => number;
   countsInWorkdays: (task: Task) => boolean;
   constraintInstant: (c: TaskConstraint | undefined, eng: CalendarEngine) => Date | null;
   snapOnOrAfter: (eng: CalendarEngine, d: Date) => Date;
@@ -53,7 +54,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     schedulingOptions, dataDate,
     truncatedLeadIds, hardPinViolatedIds, exactFinishLimits, hammockNoFinishDriverIds,
     projectEngine,
-    calendarFor, progressCalendarFor, signedFloat, signedFloatMinutes, countsInWorkdays,
+    calendarFor, progressCalendarFor, signedFloat, signedFloatMinutes, resolveElapsedMinutes, countsInWorkdays,
     constraintInstant, snapOnOrAfter, snapOnOrBefore, milestoneLateMoment,
     backwardFloatTrace, completedPhysicalPoints,
   } = input;
@@ -80,8 +81,11 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
       ? succCal.measuredWorkdaysBetween(reqStart, succEarly.es)
       : relMinutes / (succCal.hoursPerDay * 60);
     const predFinish = earlyDates.get(seq.predecessorId)?.ef;
-    if (predTask && predFinish && seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME' && isElapsedTask(succTask)) {
-      const latestFinish = new Date(predFinish.getTime() + succEarly.es.getTime() - cRaw.getTime());
+    const elapsedLag = predTask && seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME' && isElapsedTask(succTask)
+      ? elapsedMilliseconds(resolveElapsedMinutes(seq, predTask))
+      : 0;
+    if (predTask && predFinish && elapsedLag > 0 && cRaw.getTime() === predFinish.getTime() + elapsedLag) {
+      const latestFinish = new Date(succEarly.es.getTime() - elapsedLag);
       const predCal = calendarFor(predTask);
       relMinutes = signedFloatMinutes(predFinish, latestFinish, predCal, predTask);
       relFloat = signedFloat(predFinish, latestFinish, predCal, predTask);

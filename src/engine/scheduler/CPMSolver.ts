@@ -1333,6 +1333,7 @@ export class CPMSolver {
       progressCalendarFor: (t) => this.progressCalendarFor(t),
       signedFloat: (a, b, eng, task) => this.signedFloat(a, b, eng, task),
       signedFloatMinutes: (a, b, eng, task) => this.signedFloatMinutes(a, b, eng, task),
+      resolveElapsedMinutes: (seq, predTask) => this.resolveElapsedMinutes(seq, predTask),
       countsInWorkdays: (task) => this.countsInWorkdays(task),
       constraintInstant: (c, eng) => this.constraintInstant(c, eng),
       snapOnOrAfter: (eng, d) => this.snapOnOrAfter(eng, d),
