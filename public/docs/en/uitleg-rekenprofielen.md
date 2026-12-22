@@ -29,6 +29,10 @@ The profile and the calculation options belong to the project file, not to the a
 
 The bottom may show *Settings from the source file*: read-only calculation options stored with this project. The block appears when at least one of those options is present, even if it is off. When opening a .xer file, the app takes them from the source file; IFC can retain them. The block alone does not prove an XER import. The options take effect only when their conditions are met. You cannot change them here; the default-settings button and another profile leave them as they are. Choosing *Primavera P6* alone does not add these source options.
 
+For example, with *Primavera P6*, installation planned for the 15th can start on the 11th if the foundations are ready. This applies to an unstarted *As Soon As Possible* task. Use *Start no earlier than (SNET)* to set the 15th as a limit for this task alone. Select *Keep the planned start from the file* in the project calculation options to keep the planned start as a limit for all such tasks in the project.
+
+When you change the start date of a new task under this calculation rule, the app adds a *Start no earlier than* constraint. Leaving the suggested date unchanged lets the task move on recalculation. If an external predecessor is missing from an XER file, the app uses the task’s planned start as its lower bound. This applies only if the task has not started, has no other constraint and has a planned start in the file. You can edit or remove this constraint in the task properties.
+
 ### Where you choose the profile
 
 For a new project the profile is in the *New project* window, which you open through *Home › File › New*. There, *Calculation profile* is a drop-down list. If you choose a profile there, the app replaces the calculation options you had already filled in with that profile's defaults; only settings from a source file stay. With *Primavera P6*, *Float calculation* is then *Finish float*. With *Microsoft Project* and *Open Planner Studio* every calculation option is at its default, so *Float calculation* is *Automatic (default)*. With a status date, that is also how MS Project itself calculates: a started task gets the finish float and every other task the smaller of start and finish float.
@@ -71,7 +75,7 @@ Now you record the status. The status date is Wednesday 9 June. The foundation s
 
 The remaining work of the foundation starts on the status date: Wednesday 9 and Thursday 10 June. The early start stays the actual start, Monday 7 June. The early finish is Thursday 10 June. *Lay walls* runs from Friday 11 to Thursday 17 June and *Fit roof* on Friday 18 and Monday 21 June.
 
-*Order window frames* was planned for Monday 7 June, but has not started. Work that has not started cannot lie in the past. So the app moves it to the status date: Wednesday 9 to Friday 11 June, with 4 work days of total float. The handover is Monday 21 June.
+*Order window frames* was planned for Monday 7 June, but has not started. This task has no mandatory date, so the app moves it to the status date: Wednesday 9 to Friday 11 June, with 4 work days of total float. The handover is Monday 21 June.
 
 ### Primavera P6
 
@@ -89,7 +93,7 @@ Here the dates differ. Two conventions in the group *Progress as in Microsoft Pr
 
 **The foundation is at 20 % instead of 60 %.** The remaining work is then 4 work days. Under all three profiles the foundation finishes on Monday 14 June and the handover is Wednesday 23 June. The Microsoft Project convention for the remaining work makes no difference here: Monday 7 June plus 1 elapsed work day is Tuesday 8 June, and that is before the status date. Such a convention is a lower limit that can only make the remaining work later. *Order window frames* and the early start under Primavera P6 still differ, as above. Under Microsoft Project, *Order window frames* then has 8 work days of total float.
 
-**You only set a status date and enter no progress.** Under Open Planner Studio and Primavera P6 the whole network moves to Wednesday 9 June. The foundation then runs from Wednesday 9 to Tuesday 15 June and the handover becomes Thursday 24 June: two work days later than without a status date. Under Microsoft Project everything stays where it was and the handover is Tuesday 22 June.
+**You only set a status date and enter no progress.** Under Open Planner Studio and Primavera P6 this network, which has no mandatory start or finish dates, moves to Wednesday 9 June. The foundation then runs from Wednesday 9 to Tuesday 15 June and the handover becomes Thursday 24 June: two work days later than without a status date. Under Microsoft Project everything stays where it was and the handover is Tuesday 22 June.
 
 **You put together a profile yourself.** Under Open Planner Studio, make a custom profile with *New profile*, *Copy of Open Planner Studio*, and switch on only *Don't move unstarted tasks to the status date* in it. With the 60 % progress the foundation then keeps the Open Planner Studio dates (finish Thursday 10 June, handover Monday 21 June). *Order window frames* does stay from Monday 7 to Wednesday 9 June, with 6 work days of total float. So a profile is a bundle of separate switches, and you can change them one by one.
 

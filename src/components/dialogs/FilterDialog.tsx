@@ -42,7 +42,7 @@ function RuleValueEditor({
   if (rule.operator === 'isEmpty') return null;
 
   if (rule.operator === 'in') {
-    const options = selectOptions(rule.field, ctx);
+    const options = selectOptions(rule.field, ctx, rule.value);
     const selected = Array.isArray(rule.value) ? rule.value : [];
     return (
       <div className="flex flex-col gap-0.5 max-h-28 overflow-y-auto border border-border rounded-[6px] p-1.5" style={{ minWidth: 140 }}>
@@ -82,7 +82,7 @@ function RuleValueEditor({
   }
 
   if (kind === 'select') {
-    const options = selectOptions(rule.field, ctx);
+    const options = selectOptions(rule.field, ctx, rule.value);
     return (
       <select
         value={typeof rule.value === 'string' ? rule.value : ''}

@@ -198,10 +198,6 @@ export function readsLiterallyAsStandard(text: string, grammar: StepFileGrammar)
   return facts !== undefined && facts.oddAt < 0 && facts.marked.every(at => stringsAgree(text, at));
 }
 
-export function mayReadLiterally(src: StepSource): boolean {
-  return applicationRecords(src).some(record => record.ops01);
-}
-
 function applicationRecords(src: StepSource): ApplicationRecord[] {
   const records: ApplicationRecord[] = [];
   for (let at = find(src, APPLICATION, 0); at >= 0; at = find(src, APPLICATION, at + APPLICATION.length)) {

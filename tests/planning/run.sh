@@ -425,10 +425,35 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   fi
 
   # #804 fase 1b: hoe vaak de merge-writer weigert (bijsturing 1, punt 2): ruim 1200 merges met herlezen, ongeveer een
-  # minuut. Een meting, geen tijdzonetest: één keer, buiten de matrix, met dezelfde vaste tijdzone als de pariteitscheck.
+  # minuut. Een meting, geen tijdzonetest: één keer, buiten de matrix, met een vaste tijdzone.
   IFCFOREIGNTELLING="$DIR/.ifc-foreign-merge-telling.mjs"
   if bundle_check "$DIR/check-ifc-foreign-merge-telling.ts" "$IFCFOREIGNTELLING"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNTELLING" || STATUS=1
+  fi
+
+  IFCFOREIGNWERK="$DIR/.ifc-foreign-werk.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-werk.ts" "$IFCFOREIGNWERK"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNWERK" || STATUS=1
+  fi
+
+  IFCFOREIGNHISTORIEMATRIX="$DIR/.ifc-foreign-historie-matrix.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-historie-matrix.ts" "$IFCFOREIGNHISTORIEMATRIX"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNHISTORIEMATRIX" || STATUS=1
+  fi
+
+  IFCFOREIGNGROOT="$DIR/.ifc-foreign-groot.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-groot.ts" "$IFCFOREIGNGROOT"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNGROOT" || STATUS=1
+  fi
+
+  IFCFOREIGNTELLINGVERSCHIL="$DIR/.ifc-foreign-telling-verschil.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-telling-verschil.ts" "$IFCFOREIGNTELLINGVERSCHIL"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNTELLINGVERSCHIL" || STATUS=1
+  fi
+
+  IFCFOREIGNRESOURCESEMITTERCHECK="$DIR/.ifc-foreign-resources-emitter.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-resources-emitter.ts" "$IFCFOREIGNRESOURCESEMITTERCHECK"; then
+    node "$IFCFOREIGNRESOURCESEMITTERCHECK" || STATUS=1
   fi
 
   # XER-formaatlaag (X2): corpusloze grammatica-/encoding-/CURRTYPE-fixtures. De productparser

@@ -1,3 +1,4 @@
+import { useReportProject } from '@/components/companyWorkspace/useReportProject';
 import { contractWeekStart } from '@/utils/contractWeeks';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +41,7 @@ export function useStudioPrintOptions(
   const tasks = useAppStore(s => s.tasks);
   const calendar = useAppStore(s => s.calendar);
   const calendars = useAppStore(s => s.calendars);
-  const project = useAppStore(s => s.project);
+  const project = useReportProject();
   const contactLines = useMemo(() => contactFooterLines(project.company, project.contact), [project.company, project.contact]);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
@@ -90,6 +91,7 @@ export function useStudioPrintOptions(
   }), [t, tTask]);
 
   const reportRows = rowSource.rows;
+  const noSelection = useAppStore(s => settings.selectedOnly && !s.selectedTaskIds.length);
   const resource = rowSource.resource;
   const rowFields = useMemo(
     () => studioRowPrintFields(rowSource, { showDeps: settings.showDeps, showCritical: settings.showCritical }),
@@ -163,6 +165,9 @@ export function useStudioPrintOptions(
       showFloat: settings.showFloat,
       showWeekends: settings.showWeekends,
       showLegend: settings.showLegend,
+      legendGroups: settings.legendGroups,
+      zones: settings.zones,
+      reportTitle: t(resource ? 'reportType.resourceGantt' : 'reportType.gantt'),
       showTaskNames: settings.showTaskNames,
       showCompletion: settings.showCompletion,
       showBarDates: settings.showBarDates,
@@ -174,11 +179,11 @@ export function useStudioPrintOptions(
       paperSize: settings.paperSize,
       orientation: settings.orientation,
       companyName: project.company,
-      ...(project.logo ? { logo: project.logo, logoPosition: settings.logoPosition, logoSize: settings.logoSize } : {}),
+      ...(project.logo ? { logo: project.logo, logoSize: settings.logoSize } : {}),
       contactLines: contactLines,
       taskNameColumnWidth: settings.truncateTaskNames ? settings.taskNameColumnWidth : (autoNameWidth ?? settings.taskNameColumnWidth),
       labels: {
-        noTasks: resource && tasks.length > 0
+        noTasks: noSelection ? t('studio.tasks.selectFirst') : resource && tasks.length > 0
           ? (resource.result.counts.inPeriod === 0 && resource.result.counts.outsidePeriod > 0 ? t('resourceGantt.emptyPeriod') : t('resourceGantt.empty'))
           : rowSource.window && tasks.length > 0 && reportRows?.length === 0 ? t('resourceGantt.emptyPeriod') : t('noTasks'),
         printed: t('printed'),
@@ -192,6 +197,9 @@ export function useStudioPrintOptions(
           float: t('legend.float'),
           completion: t('legend.completion'),
           relationStyle: t('legend.relationStyle'),
+          weekend: t('studio.zones.weekend'),
+          holiday: t('studio.zones.holiday'),
+          status: t(settings.statusLine === 'progress' ? 'statusLine_progress' : 'studio.bars.statusLine'),
         },
         tableHeaders,
         today: t('today', { defaultValue: 'Vandaag' }),
@@ -243,16 +251,16 @@ export function useStudioPrintOptions(
       calendars,
       workdayDurationMeasure,
       barColorsLegendLabels: {
-        criticalOutline: t('legend.criticalOutline', { defaultValue: 'Kritiek pad (rand)' }),
+        criticalOutline: t('legend.criticalOutline'),
         wbsLevel: (level: number) => t('legend.wbsLevel', { level }),
         categoriesMore: (count: number) => t('legend.categoriesMore', { count }),
       },
     };
-  }, [fontReady, settings.showFloat, settings.showWeekends, settings.showLegend,
+  }, [fontReady, noSelection, settings.showFloat, settings.showWeekends, settings.showLegend,
     settings.showTaskNames, settings.showCompletion, settings.showBarDates, barDateWords, i18n, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,
-    project.company, project.logo, settings.logoPosition, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
+    project.company, project.logo, settings.zones, settings.legendGroups, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
     project.endDate, contractStart, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
     baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, phaseUnit, durationSuffixes, calendars,

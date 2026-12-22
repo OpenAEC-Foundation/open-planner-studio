@@ -1,7 +1,8 @@
+import type { LegendEntry } from '@/services/print/reportLegend';
 import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useReportPaper, type ReportPaperInput } from './useReportPaper';
-import { ReportPaperView, type FabZone, type PaperPick, type PaperTarget } from './ReportPaperView';
+import { ReportPaperView, type FabZone, type PaperPick, type PaperTarget, type PaperZoom } from './ReportPaperView';
 
 export interface PaperInfo {
   totalPages: number;
@@ -11,6 +12,7 @@ export interface PaperInfo {
   headerHeight: number;
   dayWidth: number;
   assignmentColumnsDropped: boolean;
+  legendEntries: readonly LegendEntry[];
 }
 
 export function samePaperInfo(a: PaperInfo | null, b: PaperInfo | null): boolean {
@@ -18,10 +20,12 @@ export function samePaperInfo(a: PaperInfo | null, b: PaperInfo | null): boolean
   if (!a || !b) return false;
   return a.totalPages === b.totalPages && a.rows === b.rows && a.cols === b.cols
     && a.tableWidth === b.tableWidth && a.headerHeight === b.headerHeight && a.dayWidth === b.dayWidth
-    && a.assignmentColumnsDropped === b.assignmentColumnsDropped;
+    && a.assignmentColumnsDropped === b.assignmentColumnsDropped
+    && a.legendEntries === b.legendEntries;
 }
 
 interface StudioPaperProps {
+  zoom: PaperZoom;
   input: ReportPaperInput;
   loading: boolean;
   selected: { targets: PaperTarget[]; column?: string } | null;
@@ -38,7 +42,7 @@ interface StudioPaperProps {
 }
 
 export const StudioPaper = memo(function StudioPaper({
-  input, loading, selected, onPick, regionLabel, columnLabel, statusItems, actions, onInfo, fabZone, hint, banner, notice,
+  zoom, input, loading, selected, onPick, regionLabel, columnLabel, statusItems, actions, onInfo, fabZone, hint, banner, notice,
 }: StudioPaperProps) {
   const { t } = useTranslation('report');
   const visibleHint = useRef<readonly number[]>([0]);
@@ -52,10 +56,11 @@ export const StudioPaper = memo(function StudioPaper({
   const headerHeight = paper?.headerHeight ?? 0;
   const dayWidth = paper?.dayWidth ?? 0;
   const assignmentColumnsDropped = paper?.assignmentColumnsDropped ?? false;
+  const legendEntries = paper?.legendEntries;
   const hasPaper = paper !== null;
   useEffect(() => {
-    onInfo(hasPaper ? { totalPages, rows, cols, tableWidth, headerHeight, dayWidth, assignmentColumnsDropped } : null);
-  }, [onInfo, hasPaper, totalPages, rows, cols, tableWidth, headerHeight, dayWidth, assignmentColumnsDropped]);
+    onInfo(legendEntries ? { totalPages, rows, cols, tableWidth, headerHeight, dayWidth, assignmentColumnsDropped, legendEntries } : null);
+  }, [onInfo, legendEntries, totalPages, rows, cols, tableWidth, headerHeight, dayWidth, assignmentColumnsDropped]);
 
   const status = useMemo(() => (hasPaper ? (
     <>
@@ -74,6 +79,7 @@ export const StudioPaper = memo(function StudioPaper({
 
   return (
     <ReportPaperView
+      zoom={zoom}
       paper={paper}
       stale={stale}
       loading={loading}

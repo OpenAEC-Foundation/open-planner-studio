@@ -230,7 +230,6 @@ test('echte app: planner_export_ifc met een gebouwmodel naar een nieuwe naam (pl
   // De bundeltest hierboven stopte de bridge; start hem weer zoals Stop/Start op het AI-tabblad.
   await ops('mcpRestart');
   const live = await waitLive();
-  await ops('dispatch', { action: 'setUI', args: [{ featureFlags: { ifcForeignContent: true } }] });
   const { client } = await connectClient(`http://127.0.0.1:${live.port}/mcp`, { Authorization: `Bearer ${live.token}` });
   const call = async (name: string, args: Record<string, unknown>) => {
     const res = await client.callTool({ name, arguments: args }, undefined, { timeout: 60_000 });
@@ -264,7 +263,6 @@ test('echte app: planner_export_ifc met een gebouwmodel naar een nieuwe naam (pl
     assertEq(readdirSync(dir).sort(), ['export.ifc', 'model.ifc', 'vorige-week.ifc'], 'geen hulpbestand van de vervanging');
   } finally {
     await client.close();
-    await ops('dispatch', { action: 'setUI', args: [{ featureFlags: {} }] });
     rmSync(dir, { recursive: true, force: true });
   }
 });

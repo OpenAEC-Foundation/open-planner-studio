@@ -187,7 +187,12 @@ async function main(): Promise<void> {
   // (a): een groep met een bronwaarde van (b) is niet gedragen, ook niet in zijn andere stukken. (c) toetst de rest van zo'n
   // groep, en het slot zelf apart (PR A).
   await one('niet gedragen: omschrijving op de codetemplates, alleen de projectbeschrijving', describedTemplates, beschrijving, 'schrijft');
-  await one('niet gedragen: omschrijving op de codetemplates, code hernoemen (1585)', describedTemplates, se(s => { s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Hernoemde code'); }), 'weigert');
+  const descriptionOwners = (bytes: Uint8Array) => linesOfBytes(bytes)
+    .filter(l => (l.type === 'IFCSIMPLEPROPERTYTEMPLATE' || l.type === 'IFCPROPERTYSET') && l.args[3]?.trim() === DESCRIPTION)
+    .map(l => l.args[0].trim()).sort();
+  const renamed = await one('omschrijving op de codetemplates, code hernoemen (1585)', describedTemplates,
+    se(s => { s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Hernoemde code'); }), 'schrijft');
+  if (renamed.o.ok) assert.deepEqual(descriptionOwners(renamed.o.bytes), descriptionOwners(describedTemplates));
   await one('grens: onbekend definitieveld, typegroei', unknownField, d => applyEdit(fixedCatalogEdits()[1], d), 'weigert');
   await one('grens: onbekend definitieveld, taak met dat type wissen', unknownField, se(s => { s.deleteTask(s.tasks.find((t: any) => t.customTaskTypeId === 'type-7d-a').id); }), 'weigert');
   await one('grens: onbekende baselinesleutel, een andere baseline wissen', unknownKey, se(s => { s.deleteBaseline(s.baselines[1].id); }), 'schrijft');
@@ -197,8 +202,16 @@ async function main(): Promise<void> {
   // Buiten de eigen groepen: een vreemd lid in een per-taak-pset (r7sol), de volgorde in `IfcRelNests` en de kalender.
   for (const file of ['r7sol-vreemd-lid-bij-notitie', 'r7sol-vreemd-lid-bij-toewijzing']) {
     const bytes = read(`tests/fixtures/ifc-foreign/council/${file}.ifc`);
+    const lines = (b: Uint8Array) => new TextDecoder().decode(b).split('\n');
+    const source = lines(bytes), at = (all: string[], id: number) => all.find(line => line.startsWith(`#${id}=`));
     for (const kind of ['hernoemen', 'duur'] as const) {
-      await one(`buiten de groepen: ${file}, ${kind}`, bytes, d => applyEdit(ordinaryEdits(d).find(e => e.kind === kind)!, d), 'weigert');
+      const { o } = await one(`buiten de groepen: ${file}, ${kind}`, bytes, d => applyEdit(ordinaryEdits(d).find(e => e.kind === kind)!, d), 'schrijft');
+      if (!o.ok) continue;
+      const out = lines(o.bytes);
+      ok(`${clock.mode} buiten de groepen: ${file}, ${kind}: lege notitielijst, pset en relatie bytegelijk en één keer`,
+        [9100, 9110, 9111, 9112].every(id => at(out, id) === at(source, id))
+          && out.filter(line => line.includes("'OPS_TaskNotes'")).length === 1
+          && out.filter(line => line.startsWith('#') && line.endsWith(',#9111);')).length === 1);
     }
   }
   {
@@ -949,22 +962,25 @@ async function main(): Promise<void> {
     assert(n === 1, `pset ${pset} niet gevonden`);
     return bytesOf(withLines(text, ["#95000=IFCPROPERTYSINGLEVALUE('VendorNote',$,IFCTEXT('van een ander programma'),$);"]));
   }
-  // Het vreemde lid niet achteraan: de merge hangt het achteraan (`mergeWriter.ts`, stap 6), dus de pset leest anders dan
-  // de bron. Dit legt vast wat er gebeurt.
   {
     const cases: [string, Uint8Array, string, Edit, Expect][] = [
-      ['OPS_Baselines', withForeignMemberInMiddle(eigen, PSET.Baselines), PSET.Baselines, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }), 'weigert'],
+      ['OPS_Baselines', withForeignMemberInMiddle(eigen, PSET.Baselines), PSET.Baselines, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }), 'schrijft'],
       ['OPS_TaskTypes', withForeignMemberInMiddle(seq, PSET.TaskTypes), PSET.TaskTypes, se(s => {
         const t = s.tasks.find((t: any) => t.customTaskTypeId === 'type-7c'); s.updateTask(t.id, { taskType: 'CONSTRUCTION', customTaskTypeId: undefined });
-      }), 'weigert'],
-      ['OPS_StructureMeta', withForeignMemberInMiddle(cat, PSET.StructureMeta), PSET.StructureMeta, se(s => { for (const c of [...s.activityCodeTypes]) s.removeActivityCodeType(c.id); }), 'weigert'],
+      }), 'schrijft'],
+      ['OPS_StructureMeta', withForeignMemberInMiddle(cat, PSET.StructureMeta), PSET.StructureMeta, se(s => { for (const c of [...s.activityCodeTypes]) s.removeActivityCodeType(c.id); }), 'schrijft'],
     ];
     for (const [name, bytes, pset, lastGone, expect] of cases) {
       await sameWithoutEdit(`vreemd lid in het midden van ${name}`, bytes);
-      for (const [what, edit, want] of [['projectbeschrijving', beschrijving, 'weigert'], ['het laatste eigen lid weg', lastGone, expect]] as const) {
+      const members = (all: string) => { const line = all.split('\n').find(l => l.includes(`'${pset}',$,(`)); return line?.slice(line.indexOf(`'${pset}'`)); };
+      const sourceMembers = members(latin1(bytes));
+      for (const [what, edit, want] of [['projectbeschrijving', beschrijving, 'schrijft'], ['het laatste eigen lid weg', lastGone, expect]] as const) {
         const { o } = await one(`vreemd lid in het midden van ${name}: ${what}`, bytes, edit, want);
         if (o.ok) ok(`vreemd lid in het midden van ${name}: ${what}: het vreemde lid blijft staan`, foreignMemberKept(latin1(o.bytes), pset));
-        else console.log(`MIDDEN ${name}: ${what}: ${o.kinds.join(',')}: ${o.detail.slice(0, 200)}`);
+        if (o.ok && what === 'projectbeschrijving') {
+          ok(`vreemd lid in het midden van ${name}: projectbeschrijving: de leden van de pset bytegelijk, het lid op zijn plek`,
+            sourceMembers?.includes('#95000') === true && members(latin1(o.bytes)) === sourceMembers);
+        }
       }
     }
   }
@@ -1093,18 +1109,14 @@ async function main(): Promise<void> {
     // Een slot dat (b) terugzet en dat de planner wijzigde, weigert zoals tot nu: een onbekend veld in de typedefinities (JSON,
     // de lezer draagt een deel) en een nieuw type (blok 2, "grens: onbekend definitieveld, typegroei").
     await one('per slot: onbekend definitieveld (b) en een nieuw type', unknownField, d => applyEdit(fixedCatalogEdits()[1], d), 'weigert');
-    // De review van #1095, punt 2: met een omschrijving op `OPS_StructureMeta` valt die groep in de verliescontrole helemaal
-    // buiten de toets, zoals op de basis. Het eerste eigen veld toevoegen en een activiteitscodetype hernoemen weigeren daar
-    // (`IfcRelDeclares` en de templatelijst verschillen, en geen oude verklaring dekt dat), en dat blijft zo.
     {
       const described = withPsetDescription(single, PSET.StructureMeta);
       for (const [what, edit] of [
         ['het eerste eigen veld toevoegen', se(s => { s.addCustomField('Kostencode voor de review', 'text'); })],
         ['een activiteitscodetype hernoemen', se(s => { s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Code andere naam'); })],
       ] as const) {
-        const { o } = await one(`per groep: omschrijving op OPS_StructureMeta, ${what}`, described, edit, 'weigert');
-        if (!o.ok) ok(`per groep: omschrijving op OPS_StructureMeta, ${what}: weigert in de verliescontrole, zoals op de basis`,
-          o.kinds.join(',') === 'niet-gedragen', `${o.kinds.join(',')}: ${o.detail}`);
+        const { o } = await one(`per groep: omschrijving op OPS_StructureMeta, ${what}`, described, edit, 'schrijft');
+        if (o.ok) assert.deepEqual(descriptionOwners(o.bytes), descriptionOwners(described));
       }
     }
     // Een omschrijving op een property waarvan de handeling de waarde zet (`ModifiedAt` verandert bij elke bewerking): de

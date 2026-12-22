@@ -1,8 +1,1034 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-14T15:25:10.888Z",
+  "generated": "2026-12-21T06:21:14.646Z",
   "releases": [
+    {
+      "version": "2026.52.0",
+      "tag": "v2026.52.0",
+      "stats": {
+        "daysSincePrevious": 6,
+        "commitsSincePrevious": 330,
+        "addedCodeLines": 15007
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Bijwerken uit een weeklijst",
+            "description": "Vergelijk de CSV- of Excellijst van je opdrachtgever met je planning en neem alleen de wijzigingen over die je kiest.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPPORTEN",
+              "title": "Kop- en voettekst zelf indelen",
+              "description": "Vul elk vak met een projectveld, tekst of afbeelding en druk alleen de geselecteerde taken af.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6-activiteiten volgen de logica",
+              "description": "Niet-gestarte ASAP-activiteiten starten vanuit hun voorgangers; met één optie houd je de geplande start.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Koppel elke lokale AI-assistent",
+              "description": "Plak één prompt in Cursor, Windsurf, Codex, Copilot of Claude en de koppeling staat.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TALEN",
+              "title": "Braziliaans-Portugees en Mexico",
+              "description": "Braziliaans-Portugees is de 29e taal en de feestdagengenerator kent nu Mexico.",
+              "icon": "library"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Update from a weekly list",
+            "description": "Compare your client's CSV or Excel list with your schedule and apply only the changes you choose.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "REPORTS",
+              "title": "Lay out the header and footer",
+              "description": "Fill each box with a project field, text or image, and print only the selected tasks.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6 activities follow the logic",
+              "description": "Unstarted ASAP activities start from their predecessors; one option keeps the planned start.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Connect any local AI assistant",
+              "description": "Paste one prompt into Cursor, Windsurf, Codex, Copilot or Claude to set up the connection.",
+              "icon": "tasks"
+            },
+            {
+              "category": "LANGUAGES",
+              "title": "Brazilian Portuguese and Mexico",
+              "description": "Brazilian Portuguese is the 29th language, and the holiday generator adds Mexico.",
+              "icon": "library"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "IMPORTATION",
+            "title": "Mettre à jour depuis une liste hebdomadaire",
+            "description": "Comparez la liste CSV ou Excel de votre client avec votre planning et n’appliquez que les changements choisis.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPPORTS",
+              "title": "Composez l’en-tête et le pied de page",
+              "description": "Remplissez chaque case d’un champ du projet, d’un texte ou d’une image, et imprimez seulement les tâches sélectionnées.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Les activités P6 suivent la logique",
+              "description": "Les activités ASAP non commencées partent de leurs prédécesseurs ; une option conserve le début planifié.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Connectez tout assistant IA local",
+              "description": "Collez une seule invite dans Cursor, Windsurf, Codex, Copilot ou Claude pour configurer la connexion.",
+              "icon": "tasks"
+            },
+            {
+              "category": "LANGUES",
+              "title": "Portugais du Brésil et Mexique",
+              "description": "Le portugais du Brésil est la 29e langue, et le générateur de jours fériés ajoute le Mexique.",
+              "icon": "library"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Aus einer Wochenliste aktualisieren",
+            "description": "Vergleichen Sie die CSV- oder Excel-Liste Ihres Auftraggebers mit Ihrem Plan und übernehmen Sie nur die gewählten Änderungen.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "BERICHTE",
+              "title": "Kopf- und Fußzeile selbst gestalten",
+              "description": "Füllen Sie jedes Feld mit einem Projektfeld, Text oder Bild und drucken Sie nur die ausgewählten Vorgänge.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6-Vorgänge folgen der Logik",
+              "description": "Nicht begonnene ASAP-Vorgänge starten nach ihren Vorgängern; eine Option behält den geplanten Anfang.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Jeden lokalen KI-Assistenten verbinden",
+              "description": "Fügen Sie einen Prompt in Cursor, Windsurf, Codex, Copilot oder Claude ein, um die Verbindung einzurichten.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPRACHEN",
+              "title": "Brasilianisches Portugiesisch und Mexiko",
+              "description": "Brasilianisches Portugiesisch ist die 29. Sprache, und der Feiertagsgenerator kennt jetzt Mexiko.",
+              "icon": "library"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "IMPORTACIÓN",
+            "title": "Actualizar desde una lista semanal",
+            "description": "Compare la lista CSV o Excel de su cliente con su plan y aplique solo los cambios que elija.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "INFORMES",
+              "title": "Diseñe el encabezado y el pie",
+              "description": "Rellene cada casilla con un campo del proyecto, texto o imagen, e imprima solo las tareas seleccionadas.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Las actividades P6 siguen la lógica",
+              "description": "Las actividades ASAP sin iniciar parten de sus predecesoras; una opción conserva el inicio planificado.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Conecte cualquier asistente de IA local",
+              "description": "Pegue un solo prompt en Cursor, Windsurf, Codex, Copilot o Claude para configurar la conexión.",
+              "icon": "tasks"
+            },
+            {
+              "category": "IDIOMAS",
+              "title": "Portugués de Brasil y México",
+              "description": "El portugués de Brasil es el idioma 29 y el generador de festivos añade México.",
+              "icon": "library"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "导入",
+            "title": "从周清单更新",
+            "description": "将客户的 CSV 或 Excel 清单与计划比较，只应用你选择的更改。",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "报表",
+              "title": "自行布置页眉和页脚",
+              "description": "在每个框中放入项目字段、文字或图片，并只打印所选任务。",
+              "icon": "examples"
+            },
+            {
+              "category": "Primavera P6",
+              "title": "P6 作业遵循逻辑关系",
+              "description": "未开始的 ASAP 作业从紧前作业开始；一个选项可保留计划开始日期。",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "连接任何本地 AI 助手",
+              "description": "将一个提示粘贴到 Cursor、Windsurf、Codex、Copilot 或 Claude 中即可设置连接。",
+              "icon": "tasks"
+            },
+            {
+              "category": "语言",
+              "title": "巴西葡萄牙语和墨西哥",
+              "description": "巴西葡萄牙语成为第 29 种语言，节假日生成器新增墨西哥。",
+              "icon": "library"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "IMPORTAZIONE",
+            "title": "Aggiornare da un elenco settimanale",
+            "description": "Confrontare l’elenco CSV o Excel del committente con il piano e applicare solo le modifiche scelte.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "REPORT",
+              "title": "Impaginare intestazione e piè di pagina",
+              "description": "Riempire ogni riquadro con un campo del progetto, un testo o un’immagine e stampare solo le attività selezionate.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Le attività P6 seguono la logica",
+              "description": "Le attività ASAP non iniziate partono dai predecessori; un’opzione mantiene l’inizio pianificato.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Collegare qualsiasi assistente IA locale",
+              "description": "Incollare un solo prompt in Cursor, Windsurf, Codex, Copilot o Claude per configurare la connessione.",
+              "icon": "tasks"
+            },
+            {
+              "category": "LINGUE",
+              "title": "Portoghese brasiliano e Messico",
+              "description": "Il portoghese brasiliano è la 29ª lingua e il generatore di festività aggiunge il Messico.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "IMPORTAÇÃO",
+            "title": "Atualize a partir de uma lista semanal",
+            "description": "Compare a lista CSV ou Excel do seu cliente com o plano e aplique só as alterações que escolher.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RELATÓRIOS",
+              "title": "Organize o cabeçalho e o rodapé",
+              "description": "Preencha cada caixa com um campo do projeto, texto ou imagem e imprima apenas as tarefas selecionadas.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "As atividades P6 seguem a lógica",
+              "description": "As atividades ASAP por iniciar partem das predecessoras; uma opção mantém o início planeado.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Ligue qualquer assistente de IA local",
+              "description": "Cole um único prompt no Cursor, Windsurf, Codex, Copilot ou Claude para configurar a ligação.",
+              "icon": "tasks"
+            },
+            {
+              "category": "IDIOMAS",
+              "title": "Português do Brasil e México",
+              "description": "O português do Brasil é o 29.º idioma e o gerador de feriados acrescenta o México.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Aktualizacja z listy tygodniowej",
+            "description": "Porównaj listę CSV lub Excel od zleceniodawcy z harmonogramem i zastosuj tylko wybrane zmiany.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPORTY",
+              "title": "Własny układ nagłówka i stopki",
+              "description": "Wypełnij każde pole polem projektu, tekstem lub obrazem i drukuj tylko zaznaczone zadania.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Działania P6 zgodne z logiką",
+              "description": "Nierozpoczęte działania ASAP startują od poprzedników; jedna opcja zachowuje planowany start.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Połącz dowolnego lokalnego asystenta AI",
+              "description": "Wklej jeden prompt w Cursor, Windsurf, Codex, Copilot lub Claude, aby skonfigurować połączenie.",
+              "icon": "tasks"
+            },
+            {
+              "category": "JĘZYKI",
+              "title": "Portugalski brazylijski i Meksyk",
+              "description": "Portugalski brazylijski to 29. język, a generator świąt obejmuje teraz Meksyk.",
+              "icon": "library"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "İÇE AKTARMA",
+            "title": "Haftalık listeden güncelleyin",
+            "description": "Müşterinizin CSV veya Excel listesini planınızla karşılaştırın ve yalnızca seçtiğiniz değişiklikleri uygulayın.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPORLAR",
+              "title": "Üst ve alt bilgiyi düzenleyin",
+              "description": "Her kutuyu bir proje alanı, metin veya görselle doldurun ve yalnızca seçili görevleri yazdırın.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6 etkinlikleri mantığı izler",
+              "description": "Başlamamış ASAP etkinlikleri öncüllerinden başlar; bir seçenek planlanan başlangıcı korur.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Herhangi bir yerel yapay zekâ asistanını bağlayın",
+              "description": "Bağlantıyı kurmak için tek bir istemi Cursor, Windsurf, Codex, Copilot veya Claude'a yapıştırın.",
+              "icon": "tasks"
+            },
+            {
+              "category": "DİLLER",
+              "title": "Brezilya Portekizcesi ve Meksika",
+              "description": "Brezilya Portekizcesi 29. dil oldu, tatil oluşturucu da Meksika'yı ekliyor.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "الاستيراد",
+            "title": "التحديث من قائمة أسبوعية",
+            "description": "قارن قائمة CSV أو Excel من العميل بجدولك وطبّق التغييرات التي تختارها فقط.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "التقارير",
+              "title": "نسّق الترويسة والتذييل",
+              "description": "املأ كل خانة بحقل من المشروع أو نص أو صورة، واطبع المهام المحددة فقط.",
+              "icon": "examples"
+            },
+            {
+              "category": "Primavera P6",
+              "title": "أنشطة P6 تتبع المنطق",
+              "description": "تبدأ الأنشطة ASAP غير المبدوءة من أنشطتها السابقة، وخيار واحد يحتفظ بالبدء المخطط.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "اربط أي مساعد ذكاء اصطناعي محلي",
+              "description": "الصق موجّهًا واحدًا في Cursor أو Windsurf أو Codex أو Copilot أو Claude لإعداد الاتصال.",
+              "icon": "tasks"
+            },
+            {
+              "category": "اللغات",
+              "title": "البرتغالية البرازيلية والمكسيك",
+              "description": "أصبحت البرتغالية البرازيلية اللغة التاسعة والعشرين، ويضيف مولّد العطلات المكسيك.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "インポート",
+            "title": "週次リストから更新",
+            "description": "顧客の CSV または Excel リストをスケジュールと比較し、選んだ変更だけを適用します。",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "レポート",
+              "title": "ヘッダーとフッターを自由に配置",
+              "description": "各枠にプロジェクト項目、テキスト、画像を入れ、選択したタスクだけを印刷できます。",
+              "icon": "examples"
+            },
+            {
+              "category": "Primavera P6",
+              "title": "P6 アクティビティはロジックに従う",
+              "description": "未着手のASAPアクティビティは先行タスクから開始し、オプションで計画開始日を保持できます。",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "ローカルの AI アシスタントを接続",
+              "description": "Cursor、Windsurf、Codex、Copilot、Claude にプロンプトを 1 つ貼り付けるだけで接続を設定できます。",
+              "icon": "tasks"
+            },
+            {
+              "category": "言語",
+              "title": "ブラジル・ポルトガル語とメキシコ",
+              "description": "ブラジル・ポルトガル語が 29 番目の言語になり、祝日ジェネレーターにメキシコが加わりました。",
+              "icon": "library"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "가져오기",
+            "title": "주간 목록으로 업데이트",
+            "description": "고객의 CSV 또는 Excel 목록을 일정과 비교하고 선택한 변경만 적용합니다.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "보고서",
+              "title": "머리글과 바닥글 직접 배치",
+              "description": "각 칸에 프로젝트 필드, 텍스트 또는 이미지를 넣고 선택한 작업만 인쇄합니다.",
+              "icon": "examples"
+            },
+            {
+              "category": "Primavera P6",
+              "title": "P6 액티비티가 논리를 따름",
+              "description": "시작하지 않은 ASAP 액티비티는 선행 작업에 따라 시작하며, 옵션으로 계획 시작일을 유지할 수 있습니다.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "로컬 AI 도우미 연결",
+              "description": "Cursor, Windsurf, Codex, Copilot 또는 Claude에 프롬프트 하나를 붙여넣어 연결을 설정합니다.",
+              "icon": "tasks"
+            },
+            {
+              "category": "언어",
+              "title": "브라질 포르투갈어와 멕시코",
+              "description": "브라질 포르투갈어가 29번째 언어가 되었고 공휴일 생성기에 멕시코가 추가되었습니다.",
+              "icon": "library"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "درون‌بُرد",
+            "title": "به‌روزرسانی از فهرست هفتگی",
+            "description": "فهرست CSV یا Excel کارفرما را با برنامهٔ خود مقایسه کنید و فقط تغییرهای دلخواه را اعمال کنید.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "گزارش‌ها",
+              "title": "چیدمان سربرگ و پانویس",
+              "description": "هر خانه را با یک فیلد پروژه، متن یا تصویر پر کنید و فقط وظایف انتخاب‌شده را چاپ کنید.",
+              "icon": "examples"
+            },
+            {
+              "category": "Primavera P6",
+              "title": "فعالیت‌های P6 از منطق پیروی می‌کنند",
+              "description": "فعالیت‌های ASAP آغازنشده از پیش‌نیازهایشان شروع می‌شوند؛ یک گزینه شروع برنامه‌ریزی‌شده را نگه می‌دارد.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "هر دستیار هوش مصنوعی محلی را وصل کنید",
+              "description": "یک پرامپت را در Cursor، Windsurf، Codex، Copilot یا Claude بچسبانید تا اتصال برقرار شود.",
+              "icon": "tasks"
+            },
+            {
+              "category": "زبان‌ها",
+              "title": "پرتغالی برزیل و مکزیک",
+              "description": "پرتغالی برزیل بیست‌ونهمین زبان است و مولد تعطیلات مکزیک را افزوده است.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "ИМПОРТ",
+            "title": "Обновление из недельного списка",
+            "description": "Сравните CSV- или Excel-список заказчика с графиком и примените только выбранные изменения.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "ОТЧЁТЫ",
+              "title": "Свой макет колонтитулов",
+              "description": "Заполните каждое поле полем проекта, текстом или изображением и печатайте только выбранные задачи.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Работы P6 следуют логике",
+              "description": "Неначатые ASAP-работы стартуют от предшественников; одна опция сохраняет плановое начало.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Подключите любого локального ИИ-ассистента",
+              "description": "Вставьте один промпт в Cursor, Windsurf, Codex, Copilot или Claude, чтобы настроить подключение.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ЯЗЫКИ",
+              "title": "Бразильский португальский и Мексика",
+              "description": "Бразильский португальский стал 29-м языком, а генератор праздников добавил Мексику.",
+              "icon": "library"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "ІМПОРТ",
+            "title": "Оновлення з тижневого списку",
+            "description": "Порівняйте CSV- чи Excel-список замовника з графіком і застосуйте лише вибрані зміни.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "ЗВІТИ",
+              "title": "Власний макет колонтитулів",
+              "description": "Заповніть кожне поле полем проєкту, текстом чи зображенням і друкуйте лише вибрані задачі.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Роботи P6 слідують логіці",
+              "description": "Нерозпочаті ASAP-роботи стартують від попередників; одна опція зберігає запланований початок.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Підключіть будь-якого локального ШІ-асистента",
+              "description": "Вставте один промпт у Cursor, Windsurf, Codex, Copilot або Claude, щоб налаштувати підключення.",
+              "icon": "tasks"
+            },
+            {
+              "category": "МОВИ",
+              "title": "Бразильська португальська та Мексика",
+              "description": "Бразильська португальська стала 29-ю мовою, а генератор свят додав Мексику.",
+              "icon": "library"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Aktualizace z týdenního seznamu",
+            "description": "Porovnejte seznam CSV nebo Excel od objednatele s harmonogramem a použijte jen vybrané změny.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "SESTAVY",
+              "title": "Vlastní záhlaví a zápatí",
+              "description": "Vyplňte každé pole polem projektu, textem nebo obrázkem a tiskněte jen vybrané úkoly.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Činnosti P6 sledují logiku",
+              "description": "Nezahájené činnosti ASAP začínají podle předchůdců; jedna volba zachová plánovaný začátek.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Připojte libovolného místního AI asistenta",
+              "description": "Vložte jeden prompt do Cursoru, Windsurfu, Codexu, Copilotu nebo Claude a připojení se nastaví.",
+              "icon": "tasks"
+            },
+            {
+              "category": "JAZYKY",
+              "title": "Brazilská portugalština a Mexiko",
+              "description": "Brazilská portugalština je 29. jazykem a generátor svátků přidává Mexiko.",
+              "icon": "library"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Aktualizácia z týždenného zoznamu",
+            "description": "Porovnajte zoznam CSV alebo Excel od objednávateľa s harmonogramom a použite len vybrané zmeny.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "ZOSTAVY",
+              "title": "Vlastná hlavička a päta",
+              "description": "Vyplňte každé pole poľom projektu, textom alebo obrázkom a tlačte len vybrané úlohy.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Činnosti P6 sledujú logiku",
+              "description": "Nezačaté činnosti ASAP začínajú podľa predchodcov; jedna voľba zachová plánovaný začiatok.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Pripojte ľubovoľného lokálneho AI asistenta",
+              "description": "Vložte jeden prompt do Cursoru, Windsurfu, Codexu, Copilotu alebo Claude a pripojenie sa nastaví.",
+              "icon": "tasks"
+            },
+            {
+              "category": "JAZYKY",
+              "title": "Brazílska portugalčina a Mexiko",
+              "description": "Brazílska portugalčina je 29. jazykom a generátor sviatkov pridáva Mexiko.",
+              "icon": "library"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "УВОЗ",
+            "title": "Ажурирање из недељне листе",
+            "description": "Упоредите CSV или Excel листу наручиоца са планом и примените само изабране измене.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "ИЗВЕШТАЈИ",
+              "title": "Сопствено заглавље и подножје",
+              "description": "Попуните свако поље пољем пројекта, текстом или сликом и штампајте само изабране задатке.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6 активности прате логику",
+              "description": "Активности ASAP које нису започете крећу од претходника; једна опција задржава планирани почетак.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Повежите било ког локалног AI асистента",
+              "description": "Налепите један упит у Cursor, Windsurf, Codex, Copilot или Claude да подесите везу.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ЈЕЗИЦИ",
+              "title": "Бразилски португалски и Мексико",
+              "description": "Бразилски португалски је 29. језик, а генератор празника додаје Мексико.",
+              "icon": "library"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "UVOZ",
+            "title": "Ažuriranje iz tjednog popisa",
+            "description": "Usporedite CSV ili Excel popis naručitelja s planom i primijenite samo odabrane promjene.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "IZVJEŠTAJI",
+              "title": "Vlastito zaglavlje i podnožje",
+              "description": "Ispunite svako polje poljem projekta, tekstom ili slikom i ispišite samo odabrane zadatke.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6 aktivnosti prate logiku",
+              "description": "Nezapočete ASAP aktivnosti kreću od prethodnika; jedna opcija zadržava planirani početak.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Povežite bilo kojeg lokalnog AI asistenta",
+              "description": "Zalijepite jedan upit u Cursor, Windsurf, Codex, Copilot ili Claude i postavite vezu.",
+              "icon": "tasks"
+            },
+            {
+              "category": "JEZICI",
+              "title": "Brazilski portugalski i Meksiko",
+              "description": "Brazilski portugalski 29. je jezik, a generator praznika dodaje Meksiko.",
+              "icon": "library"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "ИМПОРТ",
+            "title": "Обновяване от седмичен списък",
+            "description": "Сравнете CSV или Excel списъка на възложителя с графика и приложете само избраните промени.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "ОТЧЕТИ",
+              "title": "Собствени горен и долен колонтитул",
+              "description": "Попълнете всяко поле с поле от проекта, текст или изображение и печатайте само избраните задачи.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Дейностите в P6 следват логиката",
+              "description": "Незапочнатите ASAP дейности стартират от предшествениците си; една опция запазва планираното начало.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Свържете всеки локален AI асистент",
+              "description": "Поставете един промпт в Cursor, Windsurf, Codex, Copilot или Claude, за да настроите връзката.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ЕЗИЦИ",
+              "title": "Бразилски португалски и Мексико",
+              "description": "Бразилският португалски е 29-ият език, а генераторът на празници добавя Мексико.",
+              "icon": "library"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "IMPORTÁLÁS",
+            "title": "Frissítés heti listából",
+            "description": "Vesse össze a megrendelő CSV- vagy Excel-listáját az ütemtervvel, és csak a kiválasztott változásokat alkalmazza.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "JELENTÉSEK",
+              "title": "Saját fejléc és lábléc",
+              "description": "Töltse ki a mezőket projektadattal, szöveggel vagy képpel, és csak a kijelölt feladatokat nyomtassa.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "A P6-tevékenységek a logikát követik",
+              "description": "A meg nem kezdett ASAP-tevékenységek az elődeiktől indulnak; egy beállítás megtartja a tervezett kezdést.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Bármely helyi MI-asszisztens csatlakoztatása",
+              "description": "Illesszen be egyetlen promptot a Cursorba, Windsurfbe, Codexbe, Copilotba vagy Claude-ba a kapcsolat beállításához.",
+              "icon": "tasks"
+            },
+            {
+              "category": "NYELVEK",
+              "title": "Brazil portugál és Mexikó",
+              "description": "A brazil portugál a 29. nyelv, az ünnepnap-generátor pedig Mexikóval bővült.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Actualizare dintr-o listă săptămânală",
+            "description": "Comparați lista CSV sau Excel a clientului cu planul și aplicați doar modificările alese.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPOARTE",
+              "title": "Antet și subsol după preferință",
+              "description": "Completați fiecare casetă cu un câmp de proiect, text sau imagine și tipăriți doar sarcinile selectate.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "Activitățile P6 urmează logica",
+              "description": "Activitățile ASAP neîncepute pornesc de la predecesori; o opțiune păstrează începutul planificat.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Conectați orice asistent AI local",
+              "description": "Lipiți un singur prompt în Cursor, Windsurf, Codex, Copilot sau Claude pentru a configura conexiunea.",
+              "icon": "tasks"
+            },
+            {
+              "category": "LIMBI",
+              "title": "Portugheză braziliană și Mexic",
+              "description": "Portugheza braziliană este a 29-a limbă, iar generatorul de sărbători adaugă Mexicul.",
+              "icon": "library"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Uppdatera från en veckolista",
+            "description": "Jämför beställarens CSV- eller Excel-lista med planen och tillämpa bara de ändringar du väljer.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPPORTER",
+              "title": "Utforma sidhuvud och sidfot",
+              "description": "Fyll varje ruta med ett projektfält, en text eller en bild och skriv bara ut markerade aktiviteter.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6-aktiviteter följer logiken",
+              "description": "Ej påbörjade ASAP-aktiviteter startar från sina föregångare; ett alternativ behåller den planerade starten.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Anslut valfri lokal AI-assistent",
+              "description": "Klistra in en prompt i Cursor, Windsurf, Codex, Copilot eller Claude för att konfigurera anslutningen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPRÅK",
+              "title": "Brasiliansk portugisiska och Mexiko",
+              "description": "Brasiliansk portugisiska är det 29:e språket och helgdagsgeneratorn lägger till Mexiko.",
+              "icon": "library"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Oppdater fra en ukeliste",
+            "description": "Sammenlign oppdragsgiverens CSV- eller Excel-liste med planen og bruk bare endringene du velger.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPPORTER",
+              "title": "Utform topptekst og bunntekst",
+              "description": "Fyll hver boks med et prosjektfelt, tekst eller bilde, og skriv bare ut valgte oppgaver.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6-aktiviteter følger logikken",
+              "description": "ASAP-aktiviteter som ikke er startet, starter fra forgjengerne; ett valg beholder planlagt start.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Koble til en lokal KI-assistent",
+              "description": "Lim inn én ledetekst i Cursor, Windsurf, Codex, Copilot eller Claude for å sette opp tilkoblingen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPRÅK",
+              "title": "Brasiliansk portugisisk og Mexico",
+              "description": "Brasiliansk portugisisk er det 29. språket, og helligdagsgeneratoren legger til Mexico.",
+              "icon": "library"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "IMPORT",
+            "title": "Opdater fra en ugeliste",
+            "description": "Sammenlign kundens CSV- eller Excel-liste med planen, og anvend kun de ændringer, du vælger.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPPORTER",
+              "title": "Udform sidehoved og sidefod",
+              "description": "Udfyld hver boks med et projektfelt, tekst eller billede, og udskriv kun de valgte opgaver.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6-aktiviteter følger logikken",
+              "description": "Ikke-startede ASAP-aktiviteter starter fra deres forgængere; én indstilling bevarer den planlagte start.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Forbind en lokal AI-assistent",
+              "description": "Indsæt én prompt i Cursor, Windsurf, Codex, Copilot eller Claude for at oprette forbindelsen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPROG",
+              "title": "Brasiliansk portugisisk og Mexico",
+              "description": "Brasiliansk portugisisk er det 29. sprog, og helligdagsgeneratoren tilføjer Mexico.",
+              "icon": "library"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "TUONTI",
+            "title": "Päivitä viikkolistasta",
+            "description": "Vertaa tilaajan CSV- tai Excel-listaa aikatauluun ja ota käyttöön vain valitsemasi muutokset.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RAPORTIT",
+              "title": "Muokkaa ylä- ja alatunnistetta",
+              "description": "Täytä jokainen ruutu projektikentällä, tekstillä tai kuvalla ja tulosta vain valitut tehtävät.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "P6-toiminnot seuraavat logiikkaa",
+              "description": "Aloittamattomat ASAP-toiminnot alkavat edeltäjiensä mukaan; yksi asetus säilyttää suunnitellun alun.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Yhdistä paikallinen tekoälyavustaja",
+              "description": "Liitä yksi kehote Cursoriin, Windsurfiin, Codexiin, Copilotiin tai Claudeen, niin yhteys määritetään.",
+              "icon": "tasks"
+            },
+            {
+              "category": "KIELET",
+              "title": "Brasilianportugali ja Meksiko",
+              "description": "Brasilianportugali on 29. kieli, ja pyhäpäivägeneraattoriin tuli Meksiko.",
+              "icon": "library"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ການນຳເຂົ້າ",
+            "title": "ອັບເດດຈາກລາຍການປະຈຳອາທິດ",
+            "description": "ປຽບທຽບລາຍການ CSV ຫຼື Excel ຂອງລູກຄ້າກັບແຜນຂອງທ່ານ ແລະ ນຳໃຊ້ສະເພາະການປ່ຽນແປງທີ່ທ່ານເລືອກ.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "ລາຍງານ",
+              "title": "ຈັດຫົວ ແລະ ທ້າຍໜ້າເອງ",
+              "description": "ໃສ່ຊ່ອງຂໍ້ມູນໂຄງການ, ຂໍ້ຄວາມ ຫຼື ຮູບພາບໃນແຕ່ລະກ່ອງ ແລະ ພິມສະເພາະວຽກທີ່ເລືອກ.",
+              "icon": "examples"
+            },
+            {
+              "category": "Primavera P6",
+              "title": "ກິດຈະກຳ P6 ເຮັດຕາມລຳດັບວຽກ",
+              "description": "ກິດຈະກຳ ASAP ທີ່ຍັງບໍ່ເລີ່ມ ຈະເລີ່ມຕາມວຽກກ່ອນໜ້າ; ມີຕົວເລືອກໜຶ່ງເພື່ອຮັກສາວັນເລີ່ມຕາມແຜນ.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "ເຊື່ອມຕໍ່ຜູ້ຊ່ວຍ AI ໃນເຄື່ອງ",
+              "description": "ວາງຄຳສັ່ງດຽວໃນ Cursor, Windsurf, Codex, Copilot ຫຼື Claude ເພື່ອຕັ້ງຄ່າການເຊື່ອມຕໍ່.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ພາສາ",
+              "title": "ພາສາປອກຕຸຍການບຣາຊິວ ແລະ ເມັກຊິໂກ",
+              "description": "ພາສາປອກຕຸຍການບຣາຊິວເປັນພາສາທີ 29 ແລະ ເຄື່ອງສ້າງວັນພັກເພີ່ມເມັກຊິໂກ.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "IMPORTAÇÃO",
+            "title": "Atualize a partir de uma lista semanal",
+            "description": "Compare a lista CSV ou Excel do seu cliente com o planejamento e aplique só as alterações que escolher.",
+            "icon": "import",
+            "docsId": "howto-weeklijst"
+          },
+          "secondary": [
+            {
+              "category": "RELATÓRIOS",
+              "title": "Organize o cabeçalho e o rodapé",
+              "description": "Preencha cada caixa com um campo do projeto, texto ou imagem e imprima apenas as tarefas selecionadas.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRIMAVERA P6",
+              "title": "As atividades do P6 seguem a lógica",
+              "description": "Atividades ASAP não iniciadas partem das predecessoras; uma opção mantém o início planejado.",
+              "icon": "relations"
+            },
+            {
+              "category": "MCP",
+              "title": "Conecte qualquer assistente de IA local",
+              "description": "Cole um único prompt no Cursor, Windsurf, Codex, Copilot ou Claude para configurar a conexão.",
+              "icon": "tasks"
+            },
+            {
+              "category": "IDIOMAS",
+              "title": "Português do Brasil e México",
+              "description": "O aplicativo agora fala português do Brasil, o 29º idioma, e o gerador de feriados inclui o México.",
+              "icon": "library"
+            }
+          ]
+        }
+      }
+    },
     {
       "version": "2026.50.1",
       "tag": "v2026.50.1",
@@ -988,6 +2014,41 @@
               "category": "ຕາຕະລາງ",
               "title": "ວາງແຖວຈາກ Excel",
               "description": "ວາງແຖວໃສ່ແຖວ ວຽກໃໝ່ ເພື່ອສ້າງວຽກໃນຄັ້ງດຽວ.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "VARIANTES",
+            "title": "Experimente uma variante do planejamento",
+            "description": "Trabalhe em uma cópia independente e torne-a o planejamento principal após um backup completo.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANEJAMENTO",
+              "title": "Calcule para trás a partir da data de término",
+              "description": "O aplicativo propõe uma data de início e verifica o planejamento em relação à entrega.",
+              "icon": "relations"
+            },
+            {
+              "category": "RELATÓRIOS",
+              "title": "Sua identidade visual nos relatórios",
+              "description": "Defina o logotipo e os contatos uma vez; os novos projetos os exibem no relatório Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Semanas contratuais e níveis da EAP",
+              "description": "Mostre semanas contratuais abaixo das semanas do calendário e cores de barra por nível da EAP.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABELA",
+              "title": "Cole linhas do Excel",
+              "description": "Cole linhas na linha Nova tarefa para criar tarefas de uma só vez.",
               "icon": "import"
             }
           ]
@@ -1982,6 +3043,41 @@
               "icon": "import"
             }
           ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "PLANEJAMENTO",
+            "title": "Planeje tarefas manualmente",
+            "description": "Uma tarefa manual mantém suas datas e as sucessoras continuam sendo calculadas a partir delas.",
+            "icon": "tasks",
+            "docsId": "howto-handmatig-plannen"
+          },
+          "secondary": [
+            {
+              "category": "TABELA",
+              "title": "Ordene pelo cabeçalho da coluna",
+              "description": "Clique em um cabeçalho para ordenar; Shift+clique adiciona um nível. Um novo esquema oculta o trabalho concluído.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELATÓRIOS",
+              "title": "Pondere o progresso pelos custos",
+              "description": "Curva de progresso por dias úteis ou custos, período próprio na impressão do Gantt e mais formatos de papel.",
+              "icon": "examples"
+            },
+            {
+              "category": "CALENDÁRIOS",
+              "title": "Feriados de mais dez países",
+              "description": "Espanha, Itália, Polônia, Portugal, Tchéquia, países nórdicos e Canadá.",
+              "icon": "library"
+            },
+            {
+              "category": "IMPORTAÇÃO",
+              "title": "Melhor importação do MS Project e do P6",
+              "description": "Calendários, tipos de tarefa e EAP do MS Project XML e do P6 XML chegam corretamente.",
+              "icon": "import"
+            }
+          ]
         }
       }
     },
@@ -2970,6 +4066,41 @@
               "category": "ການບັນທຶກ",
               "title": "ບັນທຶກໃນພື້ນຫຼັງ",
               "description": "ແຖບສະຖານະສະແດງສະຖານະການບັນທຶກ ແລະການປິດຈະລໍຖ້າການບັນທຶກທີ່ກຳລັງເຮັດ.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "RELAÇÕES",
+            "title": "Vincule tarefas como no MS Project e no P6",
+            "description": "Ctrl+F2 vincula a seleção na ordem da lista; o menu de contexto atribui predecessoras ou sucessoras.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATAS",
+              "title": "Escolha datas em um calendário",
+              "description": "Os campos de data e as células da tabela abrem um calendário com números de semana.",
+              "icon": "tasks"
+            },
+            {
+              "category": "CONFIGURAÇÕES",
+              "title": "Encontre cada configuração",
+              "description": "Pesquisa, oito grupos, imagens e redefinição de cada configuração alterada.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Agrupe marcos em uma linha",
+              "description": "As séries de marcos são recolhidas e as categorias de trabalho próprias têm sua cor.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SALVAMENTO",
+              "title": "Salve em segundo plano",
+              "description": "A barra de status mostra o salvamento e o fechamento espera que ele termine.",
               "icon": "import"
             }
           ]
@@ -3964,6 +5095,41 @@
               "icon": "import"
             }
           ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "RELATÓRIOS",
+            "title": "Do planejamento ao papel",
+            "description": "Cinco passos, layouts, datas junto às barras e sua própria fonte.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "CUSTOS",
+              "title": "Atribua valores fixos",
+              "description": "Os recursos de custo atribuem valores a tarefas ou marcos, sem horas.",
+              "icon": "library"
+            },
+            {
+              "category": "RELAÇÕES",
+              "title": "Crie e siga a cadeia",
+              "description": "Adicione várias relações e navegue até as predecessoras e sucessoras.",
+              "icon": "relations"
+            },
+            {
+              "category": "EDIÇÃO",
+              "title": "Retire uma tarefa da cadeia",
+              "description": "Dissolver volta a vincular as tarefas anteriores e posteriores.",
+              "icon": "tasks"
+            },
+            {
+              "category": "CONFIABILIDADE",
+              "title": "Preserve os horários com precisão",
+              "description": "Melhorias nos calendários IFC, na seleção e na cópia entre planejamentos.",
+              "icon": "import"
+            }
+          ]
         }
       }
     },
@@ -4952,6 +6118,41 @@
               "category": "ພື້ນທີ່ເຮັດວຽກ",
               "title": "ພາບທີ່ສະບາຍຕາ ແລະ ຄວບຄຸມງ່າຍ",
               "description": "ສີເທົາກາງ, ແຜນຖານທີ່ແຍກໄດ້ຊັດ ແລະ ເມນູ macOS ແບບດັ້ງເດີມ.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "CÁLCULO",
+            "title": "Veja por que as tarefas se deslocam",
+            "description": "F5 mostra as datas de término alteradas e os motivos. Abra a lista de deslocamentos ou restaure as datas anteriores.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PROGRESSO",
+              "title": "Compare a planilha com o plano",
+              "description": "Resolva alterações conflitantes do Excel e consulte o progresso previsto e real no relatório de curva S.",
+              "icon": "examples"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Exporte para o Primavera P6",
+              "description": "Experimente a exportação XER experimental, com avisos claros sobre perdas em XER e P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASSISTENTE DE IA",
+              "title": "Claude com ou sem o aplicativo",
+              "description": "Uma extensão do Desktop trabalha no plano aberto ou inicia seu próprio planejador na pasta escolhida.",
+              "icon": "library"
+            },
+            {
+              "category": "ÁREA DE TRABALHO",
+              "title": "Modos de exibição mais claros e comandos simples",
+              "description": "Cinzas neutros, linhas de base distintas e menus nativos do macOS.",
               "icon": "tasks"
             }
           ]
@@ -5946,6 +7147,41 @@
               "icon": "library"
             }
           ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "PLANEJAMENTO",
+            "title": "Dias e horas na mesma escala",
+            "description": "Planeje sempre em horas, use frações de dia e encadeie tarefas sem espera.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "LINHAS DE BASE",
+              "title": "Compare três linhas de base",
+              "description": "Mostre a linha de base ativa e duas versões anteriores no Gantt e na impressão.",
+              "icon": "examples"
+            },
+            {
+              "category": "DESEMPENHO",
+              "title": "Menos espera com planos grandes",
+              "description": "Melhorias específicas em IFC, Gantt, modos de exibição de recursos e pesquisa de dependências.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Preserve duração, tempo restante e latência",
+              "description": "Troca mais precisa com MS Project e P6, com avisos mais claros sobre perdas na exportação.",
+              "icon": "import"
+            },
+            {
+              "category": "RECUPERAÇÃO",
+              "title": "Continue trabalhando com mais segurança",
+              "description": "Melhorias na recuperação, nas atualizações e nas operações de arquivos via MCP.",
+              "icon": "library"
+            }
+          ]
         }
       }
     },
@@ -6937,6 +8173,41 @@
               "icon": "examples"
             }
           ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "MCP",
+            "title": "Conecte o Claude Desktop",
+            "description": "Instale a nova extensão e trabalhe no planejamento aberto a partir do Claude Desktop.",
+            "icon": "relations",
+            "docsId": "howto-ai-assistent-koppelen"
+          },
+          "secondary": [
+            {
+              "category": "DESEMPENHO",
+              "title": "Trabalhe mais rápido com planos grandes",
+              "description": "Abra IFC, recalcule com F5 e consulte propostas de nivelamento com mais eficiência.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RECUPERAÇÃO",
+              "title": "Proteja as cópias de recuperação",
+              "description": "Dados de recuperação ilegíveis ou mais recentes ficam protegidos contra substituição e limpeza.",
+              "icon": "library"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Importações e cálculos mais confiáveis",
+              "description": "Correções para IFC, Microsoft Project, planilhas de progresso e relações externas.",
+              "icon": "import"
+            },
+            {
+              "category": "LINUX",
+              "title": "Mais integrado ao Linux",
+              "description": "Um pacote AUR para Arch Linux e uma entrada de menu com ícone para o AppImage.",
+              "icon": "examples"
+            }
+          ]
         }
       }
     },
@@ -7925,6 +9196,41 @@
               "category": "ລາຍງານ",
               "title": "ລາຍງານ ແລະ ຮູບແບບໃໝ່",
               "description": "ແຜນພາບຊັບພະຍາກອນ, ການກວດ DCMA ແລະ ຮູບແບບດ້ວຍຄລິກດຽວ.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "IMPORTAR P6",
+            "title": "Abra arquivos do Primavera P6",
+            "description": "Abra .xer diretamente, um projeto por aba, com as datas calculadas pelo P6.",
+            "icon": "import",
+            "docsId": "howto-xer-openen"
+          },
+          "secondary": [
+            {
+              "category": "PERFIS DE CÁLCULO",
+              "title": "Calcule como o P6 ou o MS Project",
+              "description": "Escolha um perfil de cálculo e veja as datas como o outro programa as salvou.",
+              "icon": "relations"
+            },
+            {
+              "category": "TAREFAS",
+              "title": "Mais controle sobre as tarefas",
+              "description": "Escolha o que fica fixo em cada tarefa e divida barras no Gantt.",
+              "icon": "tasks"
+            },
+            {
+              "category": "PROGRESSO",
+              "title": "Progresso por meio de uma planilha",
+              "description": "Exporte e importe o progresso em CSV ou .xlsx.",
+              "icon": "examples"
+            },
+            {
+              "category": "RELATÓRIOS",
+              "title": "Novos relatórios e layouts",
+              "description": "Diagrama de recursos, verificação DCMA e layouts com um clique.",
               "icon": "library"
             }
           ]

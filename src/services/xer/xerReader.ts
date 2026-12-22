@@ -49,8 +49,10 @@ import {
   parseLagRecords, readMeasure, type LagRecord,
 } from '@/services/xmlDayMeasure';
 import { readXerCalendars } from './xerCalendarData';
+import { withoutXerCalendarFields } from '@/services/xerCalendarFields';
 import { readXerOpsFields, XER_DURATION_FIELDS, type XerOpsFields } from './xerOpsMarkers';
 import { sourceInstant } from './xerInstant';
+import { isUnstartedAsap } from '@/engine/scheduler/asap';
 import { readXerRecordedTimes } from './xerRecordedTimes';
 import { buildXerMetadataCatalog, materializeXerMetadata, type XerMetadataCatalog } from './xerMetadata';
 import { indexXerTaskResourceRows } from './xerResourceAssignments';
@@ -80,6 +82,7 @@ interface XerProjectRowsIndex {
   tasksByProject: ReadonlyMap<string, readonly XerRow[]>;
   wbsByProject: ReadonlyMap<string, readonly XerRow[]>;
   relationsByProject: ReadonlyMap<string, readonly XerRow[]>;
+  missingPredecessors: ReadonlySet<XerRow>;
   visitCount: number;
   relationResolutionIssues: readonly {
     reason: 'ambiguous' | 'dangling';
@@ -95,6 +98,7 @@ export function indexXerProjectRows(tables: XerTables): XerProjectRowsIndex {
   const wbsByProject = new Map<string, XerRow[]>();
   const relationsByProject = new Map<string, XerRow[]>();
   const projectsByTaskId = new Map<string, Set<string>>();
+  const missingPredecessors = new Set<XerRow>();
   const relationResolutionIssues: Array<XerProjectRowsIndex['relationResolutionIssues'][number]> = [];
   const unscopedRelationResolution = new Map<string, {
     projectId?: string;
@@ -120,6 +124,8 @@ export function indexXerProjectRows(tables: XerTables): XerProjectRowsIndex {
     const successorProjectId = (row.cells.proj_id ?? '').trim();
     const predecessorProjectId = (row.cells.pred_proj_id ?? '').trim();
     if (successorProjectId || predecessorProjectId) {
+      if (predecessorProjectId && predecessorProjectId !== successorProjectId
+        && !projectsByTaskId.get(row.cells.pred_task_id)?.has(predecessorProjectId)) missingPredecessors.add(row);
       const projects = new Set([successorProjectId || predecessorProjectId, predecessorProjectId || successorProjectId]);
       for (const projectId of projects) append(relationsByProject, projectId, row);
       continue;
@@ -165,7 +171,7 @@ export function indexXerProjectRows(tables: XerTables): XerProjectRowsIndex {
     }
     append(relationsByProject, resolution.projectId, row);
   }
-  return { tasksByProject, wbsByProject, relationsByProject, visitCount, relationResolutionIssues };
+  return { tasksByProject, wbsByProject, relationsByProject, missingPredecessors, visitCount, relationResolutionIssues };
 }
 
 const ACTIVITY_TYPES: readonly P6ActivityType[] = [
@@ -535,9 +541,11 @@ function readXerProject(
   assertUniqueId(activityRows, 'TASK', 'task_id');
   assertUniqueId(relationRows, 'TASKPRED', 'task_pred_id');
   const localTaskIds = new Set(activityRows.map(row => row.cells.task_id));
+  const missingIncoming = new Set<string>();
   for (const row of relationRows) {
     const successorProjectId = row.cells.proj_id || projectId;
     const predecessorProjectId = row.cells.pred_proj_id || successorProjectId;
+    if (successorProjectId === projectId && projectRowsIndex.missingPredecessors.has(row)) missingIncoming.add(row.cells.task_id);
     const missingField = successorProjectId === projectId && !localTaskIds.has(row.cells.task_id)
       ? 'task_id'
       : predecessorProjectId === projectId && !localTaskIds.has(row.cells.pred_task_id)
@@ -618,6 +626,7 @@ function readXerProject(
   const inheritedRuleByTaskId = new Map<string, WorkRule>();
   let hasExplicitTaskFinish = false;
   const missingDates = emptyMissingScheduleDates();
+  const rawProjectStart = projectRow.cells.plan_start_date ?? '';
   let missingPlannedStarts = 0;
   const derivedCompleted: Task[] = [];
   for (const row of activityRows) {
@@ -629,7 +638,7 @@ function readXerProject(
     if (explicitTargetFinish !== undefined) hasExplicitTaskFinish = true;
     const anchorStart = explicitTargetStart === undefined
       ? projectStatusDate(tables, projectRow, hourMode)
-        ?? sourceInstant(projectRow.cells.plan_start_date ?? '', hourMode)
+        ?? sourceInstant(rawProjectStart, hourMode)
       : undefined;
     if (explicitTargetStart === undefined) {
       missingPlannedStarts += 1;
@@ -766,7 +775,7 @@ function readXerProject(
 
     const isStartMilestone = activityType === 'TT_Mile';
     const isFinishMilestone = activityType === 'TT_FinMile';
-    mappedActivities.push({
+    const activity: Task = {
       id: row.cells.task_id,
       name: row.cells.task_name || row.cells.task_code || 'Activity',
       description: '',
@@ -803,8 +812,12 @@ function readXerProject(
         );
         return { ...(constraint ? { constraint } : {}), ...(constraint2 ? { constraint2 } : {}) };
       })(),
-    });
-    if (!hasSourceStatus && status === 'COMPLETED') derivedCompleted.push(mappedActivities[mappedActivities.length - 1]);
+    };
+    if (explicitTargetStart && missingIncoming.has(activity.id) && isUnstartedAsap(activity)) {
+      activity.constraint = { type: 'SNET', date: explicitTargetStart };
+    }
+    mappedActivities.push(activity);
+    if (!hasSourceStatus && status === 'COMPLETED') derivedCompleted.push(activity);
   }
 
   resolveMissingScheduleDates(mappedActivities, missingDates, '', task =>
@@ -850,7 +863,8 @@ function readXerProject(
   };
   const starts = mappedActivities.map(task => task.time.scheduleStart).filter(Boolean).sort();
   const finishes = mappedActivities.map(task => task.time.scheduleFinish).filter(Boolean).sort();
-  const projectStart = starts[0];
+  const plannedStart = sourceInstant(rawProjectStart, projectHourMode);
+  const projectStart = plannedStart && plannedStart < starts[0] ? plannedStart : starts[0];
   const taskDerivedProjectEnd = finishes[finishes.length - 1] ?? projectStart;
   const projectEnd = schedulingOptions.useProjectEndDateForFloat
     ? sourceProjectEnd ?? ''
@@ -1031,6 +1045,7 @@ function readXerProject(
     }
   }
 
+  for (const calendar of calendarList) withoutXerCalendarFields(calendar);
   return {
     project: {
       id: projectId,

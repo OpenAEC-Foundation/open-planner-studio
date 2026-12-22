@@ -1,6 +1,6 @@
 # Installing and managing an extension
 
-Goal: install an extension, read the permission question, and later disable or remove the extension.
+Goal: install an extension, read the permission question, update the extension to a new version, and later disable or remove it.
 
 ## When you need this
 
@@ -21,7 +21,7 @@ Think carefully before you install one. An extension is program code that runs w
 
 After installation the extension is enabled straight away. On the card in *Browse* it now says *Installed*. What the extension adds, you see in the app itself: a new button in the ribbon, or an import format in *File › Import*. Some extensions also show a message. You recognize it by the prefix *Extension* followed by the name of the extension.
 
-**Tutorials.** The tutorials are an extension. If you see the button *Install tutorials* under *Tutorials* in *Help*, it opens *File › Extensions* on *Browse*. The question after the first tour also installs this extension. Both routes show the same permission question; you can decline it.
+**Tutorials.** The tutorials are an extension. If you see the button *Install tutorials* under *Tutorials* in *Help*, it opens *File › Extensions* on *Browse*. The question after the first tour also installs this extension. Both routes show the same permission question; you can decline it. After installation the app checks for updates at startup as described under *Update an extension*.
 
 ### Install an extension from a file
 
@@ -36,6 +36,24 @@ A ZIP file must contain a `manifest.json` and the main file of the extension. If
 If the app cannot install the ZIP or JS file, for example because a ZIP file is damaged, it shows the error message *The extension could not be installed. Check the file and try again.* If you cancel the file selection or decline the permission question, no error message appears.
 
 Additional technical details are in the debug terminal. Turn it on with *Settings › Project › App settings*, group *Advanced*, [Enable debug terminal](settings://debugTerminal), and open it with the button *Show debug terminal* in the status bar. There it says, for example, *[Extensies] ZIP-installatie mislukt: Error: Geen manifest.json gevonden in ZIP* (this technical log entry is in Dutch).
+
+### Update an extension
+
+At startup, the app checks for extension updates in the background. It automatically updates official catalog extensions such as Tutorials when the new version is compatible and the download matches the catalog checksum. The app asks for permission before granting any additional access. If a tutorial is running, the app leaves it in place and tries again at the next startup.
+
+Extensions you install from ZIP or JS files do not receive automatic updates. Older app versions did not record the installation source. The app recognizes those official packages by their contents, so an unchanged copy also receives updates.
+
+You can also start an update yourself, for example when the catalog lists no checksum.
+
+1. Choose *File › Extensions*. If there is a newer version, the tab *Installed* shows a number: how many extensions you can update.
+2. The card of the extension says *Version 1.2.2 is available* with the button *Update*. The same button is on the card in *Browse*, with *Installed: v1.2.1* below it.
+3. Click *Update*.
+
+The app downloads the new version and checks it the same way as a new installation. If the new version asks for no permissions the old one did not have, the app updates it straight away. If permissions are added, or the catalog gives no checksum, you first see the permission question, with *Updates v1.2.1 to v1.2.2.* and the new permissions in red. If you decline, the old version stays.
+
+Your settings of the extension are kept. A disabled extension stays disabled; an enabled one starts in the new version straight away. If the download or the check fails, or the new version does not start, the old version stays installed and works as before. The card then says *The update failed. The installed version stays in use.*
+
+If the new version needs a newer app, there is no button but for example *Version 1.3.0 requires Open Planner Studio 2026.52.1 or later*. Update the app first. If you have a newer version than the catalog, for example from a ZIP file, the app offers nothing.
 
 ### Read the permission question
 

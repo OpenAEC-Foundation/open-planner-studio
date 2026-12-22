@@ -96,9 +96,7 @@ function importFixture(): ImportResult {
 
 function solveWith(overrides?: Partial<SchedulingOptions>, remainingLag = false) {
   const imported = structuredClone(importFixture());
-  if (overrides) {
-    imported.project.schedulingOptions = { ...imported.project.schedulingOptions, ...overrides };
-  }
+  imported.project.schedulingOptions = { ...imported.project.schedulingOptions, keepPlannedStartForAsap: true, ...overrides };
   setConvention(imported, 'p6CompletedRemainingLag', remainingLag);
   for (const seq of imported.sequences) {
     if (seq.predecessorId === 'SSP' || seq.predecessorId === 'FSP') {

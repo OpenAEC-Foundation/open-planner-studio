@@ -170,15 +170,16 @@ export const CALENDAR_FIELDS: readonly CalendarField[] = [
   ...CALENDAR_SOURCE_FIELDS,
 ];
 
-export const CALENDAR_VALUE_1_0 = objectOf({
-  ...membersOf(CALENDAR_FIELDS),
-  generation: { value: generationValue(GENERATION_RULE_SETS_1_0), optional: true },
-});
+const CALENDAR_FIELDS_WITHOUT_TIME_PERIODS = CALENDAR_FIELDS.filter(field => field.key !== 'ifcTimePeriods');
 
-export const CALENDAR_VALUE_1_1 = objectOf({
-  ...membersOf(CALENDAR_FIELDS),
-  generation: { value: generationValue([...GENERATION_RULE_SETS_1_0, 'CA']), optional: true },
-});
+export function calendarSchemaValue(choice: { canadianGeneration: boolean; mexicanGeneration: boolean; ifcTimePeriods: boolean }): IfcxValue {
+  const ruleSets: readonly CalendarGeneration['ruleSetId'][] = choice.mexicanGeneration ? [...GENERATION_RULE_SETS_1_0, 'CA', 'MX']
+    : choice.canadianGeneration ? [...GENERATION_RULE_SETS_1_0, 'CA'] : GENERATION_RULE_SETS_1_0;
+  return objectOf({
+    ...membersOf(choice.ifcTimePeriods ? CALENDAR_FIELDS : CALENDAR_FIELDS_WITHOUT_TIME_PERIODS),
+    generation: { value: generationValue(ruleSets), optional: true },
+  });
+}
 
 export const CALENDAR_KEYS_CARRIED: readonly (keyof WorkCalendar)[] = [
   'id', 'name', 'description', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay',

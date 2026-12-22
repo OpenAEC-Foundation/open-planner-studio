@@ -212,10 +212,8 @@
     "ganttOnlyHint": "간트 차트가 표시될 때만 사용할 수 있습니다",
     "taskListOnlyHint": "작업 표가 표시될 때만 사용할 수 있습니다.",
     "relationLinkSelected": "선택한 작업 연결",
-    "relationLinkSelectedHint": "작업을 목록 순서대로 연결합니다. 각 작업이 다음 작업의 선행 작업이 됩니다(FS, 지연 0)",
     "relationSelectAtLeastTwo": "작업을 두 개 이상 선택하세요.",
     "relationSelectionHidden": "선택한 작업 중 일부가 표시되지 않습니다(필터 또는 접힌 단계).",
-    "relationChainOrderUnclear": "선택한 작업의 순서가 확정되지 않습니다. 작업 하나가 다른 작업의 앞과 뒤에 모두 놓이거나(그룹화), 두 마일스톤이 접힌 계열을 공유합니다.",
     "relationAssignPredecessorsHint": "검색 가능한 목록에서 이 작업의 선행 작업을 유형 및 지연과 함께 선택하세요.",
     "relationAssignSuccessorsHint": "검색 가능한 목록에서 이 작업의 후속 작업을 유형 및 지연과 함께 선택하세요.",
     "relationAddExternal": "외부 관계 추가…",
@@ -431,7 +429,7 @@
     "helpTutorialsInstall": "튜토리얼 설치",
     "helpDraft": "초안",
     "helpCopyPrompt": "프롬프트 복사",
-    "helpPromptCopied": "복사되었습니다. 이제 Claude에 프롬프트를 붙여넣으세요.",
+    "helpPromptCopied": "복사되었습니다. 프롬프트를 AI 도우미에 붙여넣으세요.",
     "helpPromptCopyFailed": "복사하지 못했습니다. 아래 텍스트를 선택한 뒤 직접 복사하세요."
   },
   "export": {
@@ -493,6 +491,14 @@
     "installing": "설치 중...",
     "installedBadge": "설치됨",
     "installError": "설치에 실패했습니다.",
+    "update": "업데이트",
+    "updating": "업데이트 중...",
+    "updateAvailable": "{{version}} 버전 사용 가능",
+    "updateNeedsApp": "{{version}} 버전에는 Open Planner Studio {{minVersion}} 이상이 필요합니다",
+    "updateNeedsApi": "{{version}} 버전은 이 Open Planner Studio 버전과 호환되지 않습니다",
+    "updateError": "업데이트에 실패했습니다. 설치된 버전이 계속 사용됩니다.",
+    "installedVersion": "설치됨: v{{version}}",
+    "updatesAvailable_other": "업데이트 {{count}}개 사용 가능",
     "quarantined": "격리",
     "quarantineReason": "이유: {{reason}}",
     "quarantineRemove": "저장소에서 제거",
@@ -502,7 +508,7 @@
     "minAppVersionRequired": "Open Planner Studio ≥ {{minVersion}} 버전이 필요합니다(현재 버전: {{appVersion}})",
     "missingPermission": "확장 프로그램 \"{{extensionId}}\"에 권한이 없습니다: {{permission}}",
     "import": "가져오기",
-    "importSubtitle": "설치된 확장 프로그램으로 프로젝트 데이터를 가져옵니다.",
+    "importSubtitle": "파일에서 열린 일정을 업데이트하거나 확장 프로그램으로 데이터를 가져오세요.",
     "importEmpty": "가져오기 확장 프로그램이 없습니다. 확장 프로그램에서 추가하세요."
   },
   "wizard": {

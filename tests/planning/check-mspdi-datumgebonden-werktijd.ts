@@ -68,7 +68,7 @@ function bandsPerDay(cal: WorkCalendar, dates = Array.from({ length: 30 }, (_, i
 const dir = mkdtempSync(join(tmpdir(), 'ops-mspdi-datumgebonden-'));
 const ipc = installNodeFileIpc({ appDataDir: dir });
 try {
-  const { store } = await openInStore(new TextEncoder().encode(ifc), 'werkzaterdag.ifc', {});
+  const { store } = await openInStore(new TextEncoder().encode(ifc), 'werkzaterdag.ifc');
   store.getState().runCPM();
   const opened = store.getState();
   assert.equal(finishOf(opened.tasks, task.name), '2026-06-13T12:00', 'vóór de export eindigt de taak op de werkzaterdag');
@@ -81,7 +81,7 @@ try {
   const result = await store.getState().exportAs('mspdi');
   assert.equal(result.ok, true);
 
-  const { store: reopened } = await openInStore(readFileSync(target), 'export.xml', {});
+  const { store: reopened } = await openInStore(readFileSync(target), 'export.xml');
   const back = reopened.getState();
   assert.deepEqual(bandsPerDay(back.calendar), bandsPerDay(opened.calendar), 'de projectkalender werkt na de MSPDI-export op dezelfde uren');
   const backSaturday = back.calendars.find(c => c.name === onlySaturday.name);
@@ -135,7 +135,7 @@ async function roundTrip(ifcText: string, name: string) {
   const roundDir = mkdtempSync(join(tmpdir(), 'ops-mspdi-uitzonderingen-'));
   const roundIpc = installNodeFileIpc({ appDataDir: roundDir });
   try {
-    const { store: first } = await openInStore(new TextEncoder().encode(ifcText), `${name}.ifc`, {});
+    const { store: first } = await openInStore(new TextEncoder().encode(ifcText), `${name}.ifc`);
     first.getState().runCPM();
     const target = join(roundDir, 'export.xml');
     const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
@@ -143,7 +143,7 @@ async function roundTrip(ifcText: string, name: string) {
     internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
     assert.equal((await first.getState().exportAs('mspdi')).ok, true);
     internals.invoke = invoke;
-    const { store: second } = await openInStore(readFileSync(target), 'export.xml', {});
+    const { store: second } = await openInStore(readFileSync(target), 'export.xml');
     second.getState().runCPM();
     return { opened: first.getState(), reopened: second.getState(), stores: [first, second] as const };
   } finally {

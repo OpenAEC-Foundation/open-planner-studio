@@ -43,13 +43,13 @@ function noticeData(state: AppState): unknown[] {
   return DOCUMENT_FIELDS.filter((f) => f.snapshot === 'data' && f.key !== 'tasks').map((f) => f.get(state));
 }
 
-export function watchNotice(store: NoticeStore, eventId: string, holds: (state: AppState) => boolean = () => true): void {
+export function watchNotice(store: NoticeStore, eventId: string): void {
   const data = noticeData(store.getState());
   const stop = store.subscribe((s) => {
     const notice = s.ui.notifications.find((n) => n.action?.kind === 'undoHistoryEvent' && n.action.eventId === eventId);
     if (!notice) { stop(); return; }
     if (selectUndoHistoryEvent(s.historyEvents, s.activeDocumentId)?.id === eventId
-      && noticeData(s).every((value, i) => value === data[i]) && holds(s)) return;
+      && noticeData(s).every((value, i) => value === data[i])) return;
     stop();
     s.dismissNotification(notice.id);
   });

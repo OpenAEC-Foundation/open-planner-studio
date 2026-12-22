@@ -26,9 +26,9 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 
 **Author** — free text. Default: empty. Effect: goes into the IFC file and appears as *Author:* in the header of a report, where you cannot retype it.
 
-**Resource library** — which resource library the project is linked to. Choose from *none (standalone project)*, your existing libraries and *+ New resource library…*. Default: in *New project* the default library, in *Project settings* the current link. Effect: see [Using the resource library](docs://howto-resourcebibliotheek-gebruiken). With *+ New resource library…* you type a name in a field below; the library is only made at *Create* or *Apply*, so cancelling leaves nothing behind. A link in *Project settings* is only changed if you touch this field yourself.
+**Company** — select a company, create one or work without a link. Open *File › Companies* for resources, calendars and branding.
 
-**Company** — the organisation that makes the schedule. Default: in *New project* the company from the default house style, otherwise empty. Effect: goes into the IFC file and appears as *Company:* in the header of a report and at the start of the first contact line in the footer.
+**Company name on report** — the organisation that prepares the schedule. When linked to a company with branding, the name follows the company details.
 
 **Start Date** — the start of the project. Default: in *New project* today. What the field does is below under *What the start date does*.
 
@@ -40,7 +40,9 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 
 **Calculation profile and options** — in *Project settings* the whole block, in *New project* only the drop-down *Calculation profile* with *Primavera P6*, *Microsoft Project* and *Open Planner Studio*. Default: *Open Planner Studio*. Choosing a profile also sets the default options of that profile. See [Calculation options and conventions](docs://ref-rekenopties-en-conventies).
 
-**House style: logo and contact details** — a collapsible block with *Address* (one line per address line), *Postal code*, *Town*, *Country (address)*, *Phone*, *E-mail*, *Website* and *Logo*. Default: in *New project* a copy of the default house style from [App settings](docs://ref-instellingen), otherwise empty. Effect: the logo appears in the header of the Gantt chart and the contact details in the footer. The house style belongs to the project: it goes into the IFC file and a change here only affects this project. In *Project settings* there are two buttons: *Use the app default* puts the default house style in the form, *Make this the app default* makes the house style in this form the default for new projects. See [Setting up a house style](docs://howto-huisstijl-instellen).
+**House style** — if the company does not manage branding, you can edit the project logo and contact details here or copy them from another project.
+
+**Copy house style…** reads the company, logo and contact details from another IFC or IFCX project. Check the preview and choose *Replace house style*. Choose *Apply* to keep the change in your project or *Cancel* to keep the old style.
 
 ## Only in Project settings
 

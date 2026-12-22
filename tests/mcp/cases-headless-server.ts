@@ -1,5 +1,6 @@
 import { fileToolDeps } from '@/services/mcp/tools/fileTools';
 import { lowerForeignOpenWarnBytesForTests } from '@/services/ifc/foreignOpenSize';
+import { makeBands } from '@/utils/effectiveWorkTime';
 import { createHash } from 'node:crypto';
 // Headless MCP-server (issue #570, `headless/mcp-server/`): de `planner_*`-tools zonder app, op Node.
 //
@@ -647,7 +648,6 @@ test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaien
     const foreign = withExternPset(own);
     writeFileSync(join(rootA, 'eigen-bron.ifc'), own);
     await ok(client, 'planner_import_schedule', { path: join(rootA, 'eigen-bron.ifc') });
-    assertEq(app.store.getState().ui.featureFlags.ifcForeignContent, true, 'headless zet de flag in zijn eigen store');
     for (const [name, bytes] of [
       ['model', readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/model-ifc4.ifc'))],
       ['externe-pset', Buffer.from(foreign)],
@@ -1055,7 +1055,17 @@ test('A gebouwmodel: openen bewaart het model, een nieuwe naam krijgt het bytege
       writeFileSync(path, bytes);
       await ok(client, 'planner_import_schedule', { path });
       const task = app.store.getState().tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
-      await ok(client, 'planner_update_tasks', { updates: [{ id: task.id, fields: { duration: task.time.scheduleDuration + 1 } }] });
+      const change = { updates: [{ id: task.id, fields: { duration: task.time.scheduleDuration + 1 } }] };
+      if (name === 'bonsai-4d.ifc') {
+        const blocked = await refused(client, 'planner_update_tasks', change, 'VALIDATION', 'werktijden ontbreken');
+        assert(String(blocked.s.error).includes(task.name) && String(blocked.s.error).includes('Werkweek'), 'de fout noemt de taak en de kalender');
+        assertEq(app.store.getState().tasks.find(t => t.id === task.id)?.time.scheduleDuration, 5, 'de geblokkeerde wijziging is teruggedraaid');
+        await ok(client, 'planner_update_calendar', { calendars: [{
+          id: app.store.getState().calendar.id, workTime: makeBands([1, 2, 3, 4, 5], [{ start: 540, end: 1020 }]),
+        }] });
+        assertEq(app.store.getState().tasks.find(t => t.id === task.id)?.time.earlyFinish, '2026-02-06T17:00', 'vijf werkdagen eindigen vrijdag');
+      }
+      await ok(client, 'planner_update_tasks', change);
       return { bytes, path };
     };
     await longer('bonsai-4d.ifc');
@@ -1321,7 +1331,7 @@ test('B stdio de losse server neemt een externe pset en een gebouwmodel mee naar
   const oldCalendar = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender.ifc' });
   assert(/in this IFC file reads? differently than in Open Planner Studio 0\.1/.test(String(oldCalendar.notice ?? '')),
     `OPS 0.1-kalender, gemengd: de notice noemt de afwijkend gelezen teksten (${String(oldCalendar.notice)})`);
-  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read: Bouwkalender NL (LibraryOrigin). The schedule does not use it; saving keeps it unchanged'),
+  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read. The schedule skips Bouwkalender NL (LibraryOrigin). Saving keeps this value in the file'),
     `OPS 0.1-kalender: de notice noemt de onleesbare LibraryOrigin (${String(oldCalendar.notice)})`);
   assert(!String(oldSource.notice ?? '').includes('stored OPS value'), 'oude eigen bron zonder JSON-tekens: geen melding over een onleesbare OPS-waarde');
   assertEq(readdirSync(work).filter(f => f.includes('.ops-')), [], 'geen hulpbestand');

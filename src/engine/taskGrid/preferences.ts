@@ -412,13 +412,6 @@ export function recordRecentTaskColumnId(
   return [id, ...recent.filter(candidate => candidate !== id)].slice(0, TASK_GRID_RECENT_LIMIT);
 }
 
-export function visibleTaskGridColumns(
-  surface: TaskGridSurfacePreferences,
-  availableIds: ReadonlySet<TaskColumnId>,
-): TaskGridColumnPreference[] {
-  return surface.columns.filter(column => availableIds.has(column.id));
-}
-
 export function fieldRefToTaskColumnId(
   field: FieldRef,
   projectId: string,

@@ -61,8 +61,8 @@ const BLOCKING_UI_FLAGS = [
   'showCalendarDialog', 'showUpdateDialog', 'showNewProjectDialog', 'showFeedbackDialog',
   'showStructureDialog', 'showLevelingDialog', 'showBaselineDialog', 'showColumnsDialog',
   'showFilterDialog', 'showLayoutsDialog', 'showProjectOverview', 'presentationMode',
-  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showProgressImportDialog', 'pendingActualStartQuestion',
-  'pendingPhaseAssignmentQuestion', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion',
+  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showWeeklyDialog', 'showProgressImportDialog', 'pendingActualStartQuestion',
+  'pendingPhaseAssignmentQuestion', 'pendingCsvColumns', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion',
   'pendingVariantDownload', 'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning', 'savingBeforeClose', 'appClosing',
 ] as const;
 

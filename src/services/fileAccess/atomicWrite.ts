@@ -2,6 +2,7 @@ import { generateId } from '@/utils/id';
 import { dirnameOf } from '@/utils/filePath';
 import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
+import { compareWithProtectedPaths } from './fileIdentity';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
 import type { FileData, RefuseBeforePlace } from './fileAccessTypes';
 import { pathStamp, placedOn, type FileStamp, type PathReadCheck, type StampOut } from './fileStamps';
@@ -67,7 +68,7 @@ export function userFileDir(path: string): string {
 export interface UserFileFs<D> {
   lstat(path: string): Promise<{ isSymlink: boolean; nlink: number | null; mode: number | null }>;
   createNew(path: string, data: D, mode?: number): Promise<void>;
-  write(path: string, data: D, mode?: number): Promise<void>;
+  write(path: string, data: D, mode?: number): Promise<void | false>;
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   stamp?(path: string): Promise<FileStamp | null>;
@@ -100,8 +101,7 @@ export async function replaceUserFile<D extends FileData>(
   }
   if (info && (info.isSymlink || (info.nlink ?? 1) > 1)) {
     if (await refusedWhenReady()) return false;
-    await fs.write(path, data);
-    return true;
+    return await fs.write(path, data) !== false;
   }
   const tmp = userFileTempPath(path);
   const mode = info?.mode != null ? info.mode & 0o777 : undefined;
@@ -117,8 +117,7 @@ export async function replaceUserFile<D extends FileData>(
     }
     if (isForbiddenPathError(err)) {
       if (await refusedWhenReady()) return false;
-      await fs.write(path, data);
-      return true;
+      return await fs.write(path, data) !== false;
     }
     throw err;
   }
@@ -131,8 +130,7 @@ export async function replaceUserFile<D extends FileData>(
   } catch {
     await removeOwnTemp();
     if (refused()) return false;
-    await fs.write(path, data);
-    return true;
+    return await fs.write(path, data) !== false;
   }
   const { stamp, holds } = fs;
   if (stampOut && stamp && holds) placedOn(stampOut, { stamp: () => stamp(path), holds: expected => holds(path, expected) }, data);
@@ -143,17 +141,21 @@ type TauriFs = typeof import('@tauri-apps/plugin-fs');
 export const WRITE_AFTER_CREATE_ERROR = 'failed to write bytes to file at path:';
 type TauriWriteOptions = import('@tauri-apps/plugin-fs').WriteFileOptions;
 
-export function tauriUserFileFs<D>(fs: TauriFs, write: (path: string, data: D, options?: TauriWriteOptions) => Promise<void>): UserFileFs<D> {
+export function tauriUserFileFs<D>(
+  fs: TauriFs, write: (path: string, data: D, options?: TauriWriteOptions) => Promise<void>,
+): UserFileFs<D> & { overwrite(path: string, data: D): Promise<void> } {
+  const writeOnceOpened = async (path: string, data: D, options: TauriWriteOptions) => {
+    try {
+      await write(path, data, options);
+    } catch (err) {
+      if (String(err instanceof Error ? err.message : err).startsWith(WRITE_AFTER_CREATE_ERROR)) throw new OwnFileWriteError(err);
+      throw err;
+    }
+  };
   return {
     lstat: p => fs.lstat(p),
-    createNew: async (p, data, mode) => {
-      try {
-        await write(p, data, { createNew: true, ...(mode === undefined ? {} : { mode }) });
-      } catch (err) {
-        if (String(err instanceof Error ? err.message : err).startsWith(WRITE_AFTER_CREATE_ERROR)) throw new OwnFileWriteError(err);
-        throw err;
-      }
-    },
+    createNew: (p, data, mode) => writeOnceOpened(p, data, { createNew: true, ...(mode === undefined ? {} : { mode }) }),
+    overwrite: (p, data) => writeOnceOpened(p, data, { create: false }),
     write: (p, data, mode) => write(p, data, mode === undefined ? undefined : { mode }),
     rename: (a, b) => fs.rename(a, b),
     remove: p => fs.remove(p),
@@ -175,17 +177,39 @@ export function tauriPathReadCheck(fs: TauriFs): PathReadCheck {
   };
 }
 
-export async function writeUserTextFileTauri(path: string, text: string): Promise<void> {
-  await writeUserFileTauri(path, text);
+export async function writeUserTextFileTauri(path: string, text: string, refuseBeforePlace?: RefuseBeforePlace): Promise<void> {
+  await writeUserFileTauri(path, text, refuseBeforePlace);
 }
 
 export async function writeUserFileTauri(
   path: string, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
 ): Promise<boolean> {
   const fs = await import('@tauri-apps/plugin-fs');
-  return typeof data === 'string'
-    ? replaceUserFile(tauriUserFileFs<string>(fs, (p, t, o) => fs.writeTextFile(p, t, o)), path, data, refuseBeforePlace, stampOut)
-    : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace, stampOut);
+  const files = tauriUserFileFs<FileData>(fs, (p, content, options) =>
+    typeof content === 'string' ? fs.writeTextFile(p, content, options) : fs.writeFile(p, content, options));
+  const write: UserFileFs<FileData>['write'] = async (p, content) => {
+    const sources = refuseBeforePlace?.protectedPaths?.();
+    if (!sources?.length) return files.write(p, content);
+    const file = await fs.open(p, { write: true, create: true, truncate: false });
+    try {
+      if (await compareWithProtectedPaths(fs, await file.stat(), sources) !== 'different') {
+        if (!refuseBeforePlace?.onProtectedTarget) throw new ByteWriteError('source-changed');
+        refuseBeforePlace.onProtectedTarget();
+        return false;
+      }
+      if (refuseBeforePlace?.()) return false;
+      const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
+      await file.truncate(0);
+      for (let at = 0; at < bytes.length;) {
+        const n = await file.write(bytes.subarray(at));
+        if (!n) throw new ByteWriteError('write');
+        at += n;
+      }
+    } finally {
+      await file.close();
+    }
+  };
+  return replaceUserFile({ ...files, write }, path, data, refuseBeforePlace, stampOut);
 }
 
 type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {

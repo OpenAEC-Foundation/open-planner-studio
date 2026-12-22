@@ -32,6 +32,7 @@ export interface SchedulingOptions {
   clampNegativeFreeFloat?: boolean;
   p6ZeroDurationUsesPlannedBoundary?: boolean;
   p6UseTaskPlannedStartFloor?: boolean;
+  keepPlannedStartForAsap?: boolean;
   p6FinishMilestoneBoundaryWindow?: boolean;
   p6PreserveActualInstants?: boolean;
   p6UseRemainingStartForProgress?: boolean;

@@ -1,19 +1,9 @@
-// #804 fase 1c: de documentroutes schrijven een voorbereide merge naar nieuwe lokale doelen,
-// browserdownloads en siteversies met een verplichte basisversie. Ook IFC-export en app-MCP schrijven volledig
-// naar nieuwe doelen, zonder documentcommit. Automatisch opslaan schrijft met de flag aan een document met een
-// gebouwmodel naar zijn eigen bestand, via de vervanging van Ctrl+S (#804 stap 8, `fileAutoSave.ts`). De andere
-// IFC-routes houden de strikte opslagblokkade, en Automatisch opslaan ook met de flag uit. Ontbrekende bronbytes
-// blokkeren IFC-opslag, ook met de flag uit. Met de flag aan schrijven alleen na de vraag "alleen de planning"
-// planning zonder model naar een ander doel: Opslaan als bij een ontbrekende bron (PR 9e), en Exporteren → IFC
-// zonder gebouwmodel en de export met bibliotheek (PR 13).
-// Crashherstel naar de herstelopslag gaat wel door, zonder bronbytes.
 import { hasBuildingModel, hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
-import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import type { FileRef, PickedSaveTarget } from '@/services/fileAccess/fileAccessTypes';
+import { compareWithProtectedPaths, missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import type { FileRef, PickedSaveTarget, RefuseBeforePlace } from '@/services/fileAccess/fileAccessTypes';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
 import { refusalNotice } from './refusalNotice';
@@ -21,6 +11,17 @@ import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { hasCommittedSourceCopy, requestSourceCopy, type SourceReference } from '@/services/recovery/recoverySourceCopyRequests';
 import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import type { NotifyInput } from './slices/types';
+import { IfcCarriedJsonConflictError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
+
+export function ifcWriteErrorDetail(error: unknown): Pick<NotifyInput, 'detailKey' | 'detailParams'> | undefined {
+  if (error instanceof IfcMissingReferenceError) {
+    return { detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey } };
+  }
+  if (error instanceof IfcCarriedJsonConflictError) {
+    return { detailKey: 'notifications.ifcStructureConflict', detailParams: { property: `${error.pset}.${error.property}` } };
+  }
+  return undefined;
+}
 
 /** De melding bij een geweigerde opslag: een weigering (eigenaarsbesluit 2026-10-17: rood, blijft staan tot het
  *  kruisje). Een herhaling telt op in dezelfde melding. */
@@ -30,18 +31,11 @@ export const IFC_FOREIGN_SAVE_BLOCKED_NOTICE: NotifyInput = refusalNotice({
 });
 
 /** De bron ontbreekt na crashherstel; het kenmerk kan ook uit een planningsbackup komen. */
-export function ifcWriteBlockedNotice(s: Parameters<typeof ifcSaveBlocked>[0] & {
-  readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
-}): NotifyInput {
+export function ifcWriteBlockedNotice(s: Parameters<typeof ifcSaveBlocked>[0]): NotifyInput {
   if (!s.foreignSourceMark?.sourceMissing) return IFC_FOREIGN_SAVE_BLOCKED_NOTICE;
-  return ifcForeignContentEnabled(s.ui.featureFlags)
-    ? refusalNotice({ messageKey: 'notifications.ifcForeignSourceMissing', dedupeKey: 'ifc-foreign-source-missing' })
-    : refusalNotice({ messageKey: 'notifications.ifcForeignSourceMissingFlagOff', dedupeKey: 'ifc-foreign-source-missing' });
+  return refusalNotice({ messageKey: 'notifications.ifcForeignSourceMissing', dedupeKey: 'ifc-foreign-source-missing' });
 }
 
-/** Weigert de app IFC-uitvoer van dit document (fase 1a)? Met een `ifcSource` met een vreemd deel, en na crashherstel
- *  van zo'n document zolang de bronbytes ontbreken (#886 fixronde 2, besluit Trias 11 november 2026; ook met de flag
- *  uit: de veilige kant). */
 export function ifcSaveBlocked(s: {
   readonly ifcSource: IfcSource | null;
   readonly foreignSourceMark: ForeignSourceMark | null;
@@ -49,14 +43,8 @@ export function ifcSaveBlocked(s: {
   return hasForeignContent(s.ifcSource) || s.foreignSourceMark?.sourceMissing === true;
 }
 
-/** Documentopslag en IFC-export (ook de export met bibliotheek) gaan met de flag aan door de bewaakte voorbereiding.
- * Automatisch opslaan gebruikt deze toets sinds #804 stap 8 ook (`fileAutoSave.ts`). Paneel, hersteldoel en de
- * dev-bridge houden de strikte `ifcSaveBlocked` hierboven. */
-export function ifcFullWriteBlocked(s: Parameters<typeof ifcSaveBlocked>[0] & {
-  readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
-}): boolean {
-  return s.foreignSourceMark?.sourceMissing === true
-    || (hasForeignContent(s.ifcSource) && !ifcForeignContentEnabled(s.ui.featureFlags));
+export function ifcFullWriteBlocked(s: Pick<Parameters<typeof ifcSaveBlocked>[0], 'foreignSourceMark'>): boolean {
+  return s.foreignSourceMark?.sourceMissing === true;
 }
 
 export const IFC_FOREIGN_REPLACE_BLOCKED_NOTICE: NotifyInput = refusalNotice({
@@ -344,11 +332,15 @@ async function securedSources(
   return await startSecuring(others) && others.every(hasCommittedSourceCopy);
 }
 
+export function sourceCopySecured(reference: SourceReference): Promise<boolean> {
+  return securedSources([reference], null);
+}
+
 export async function sourceReferencesSecured(
-  s: Pick<WriteTargetState, 'getOpenDocumentPayloads' | 'ui'>, target: FileRef, writer: string,
+  s: WriteTargetState, target: FileRef, writer: string,
   identityFs: () => Promise<FileIdentityFs | undefined>,
 ): Promise<boolean> {
-  if (target.kind === 'site' || !ifcForeignContentEnabled(s.ui.featureFlags)) return true;
+  if (target.kind === 'site') return true;
   return securedSources(await sourceOnlyReferences(s, target, writer, identityFs), writer);
 }
 
@@ -379,18 +371,14 @@ async function sourceOnlyReferences(
   return out;
 }
 
-/** Wat de doelcontrole nodig heeft: de open documenten en de flag. */
 interface WriteTargetState {
   getOpenDocumentPayloads(): readonly { readonly id: string; readonly payload: Pick<DocumentPayload,
     'foreignSourceMark' | 'ifcSource' | 'siteFileId' | 'siteFileVersion' | 'fileHandle' | 'filePath' | 'fileFormat'>
     & Partial<Pick<DocumentPayload, 'ifcxReferences'>> }[];
-  readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
 }
 
 /** De naden van de doelcontrole: bestandsidentiteit en de lezers van een bestaand doel, per platform. */
 export interface WriteTargetDeps {
-  /** Headless heeft geen UI-flag: bescherm bestaande doelen daar altijd (besluit T3). */
-  protectExistingTargets?: boolean;
   identityFs: () => Promise<FileIdentityFs | undefined>;
   readers: () => TargetReaders;
   openDocumentsExcept?: string | null;
@@ -430,15 +418,30 @@ export async function refusedWriteTarget(
 export type WriteTargetRefusal = 'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target'
   | 'source-not-secured';
 
-function modelRefs(s: WriteTargetState): FileRef[] {
-  return s.getOpenDocumentPayloads().flatMap(({ payload }) => ifcxModelSession(payload.ifcxReferences)?.ref ?? []);
+function modelRefs(s: WriteTargetState) {
+  return s.getOpenDocumentPayloads().map(({ payload }) => {
+    const model = ifcxModelSession(payload.ifcxReferences);
+    return model?.ref?.kind === 'path' ? { ...model.ref, opened: model.opened } : model?.ref;
+  }).filter(ref => ref != null);
+}
+
+export function protectIfcxModels(
+  get: () => WriteTargetState, refuse?: RefuseBeforePlace | null, onProtectedTarget?: () => void,
+): RefuseBeforePlace {
+  return Object.assign(() => refuse?.() ?? false, {
+    ready: refuse?.ready,
+    onProtectedTarget,
+    protectedPaths: () => modelRefs(get()).filter(ref => ref.kind === 'path'),
+  });
 }
 
 export function isIfcxModelPath(s: WriteTargetState, path: string): boolean {
   return modelRefs(s).some(ref => ref.kind === 'path' && samePath(ref.path, path));
 }
 
-async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityFs: WriteTargetDeps['identityFs']): Promise<boolean> {
+async function isIfcxModelTarget(
+  s: WriteTargetState, target: FileRef, { identityFs, writesIfcx }: Pick<WriteTargetDeps, 'identityFs' | 'writesIfcx'>,
+): Promise<boolean> {
   const refs = modelRefs(s);
   if (target.kind === 'site') return refs.some(ref => ref.kind === 'site' && ref.id === target.id);
   if (target.kind === 'handle') {
@@ -447,12 +450,15 @@ async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityF
     }
     return false;
   }
-  const paths = refs.flatMap(ref => ref.kind === 'path' ? [ref.path] : []);
+  const paths = refs.filter(ref => ref.kind === 'path');
   if (!paths.length) return false;
-  if (paths.some(path => samePath(path, target.path))) return true;
+  if (paths.some(ref => samePath(ref.path, target.path))) return true;
   const fs = await identityFs();
-  for (const path of paths) if (await sameLocalFile(target.path, path, { identityFs: fs })) return true;
-  return false;
+  if (!fs) return !writesIfcx;
+  try {
+    const match = await compareWithProtectedPaths(fs, await fs.stat(target.path), paths);
+    return match === 'same' || (match === 'unknown' && !writesIfcx);
+  } catch (error) { return !missingTarget(error) && !writesIfcx; }
 }
 type OwnTargetVersion = { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource };
 
@@ -473,7 +479,7 @@ async function targetIdentity(
 ): Promise<{ reason: WriteTargetRefusal | null | 'check-content'; secure: () => Promise<boolean> }> {
   let secure = nothingToSecure;
   let sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'> = s;
-  if (deps.securesSources && target.kind !== 'site' && ifcForeignContentEnabled(s.ui.featureFlags)) {
+  if (deps.securesSources && target.kind !== 'site') {
     const writer = ownVersion?.documentId ?? deps.openDocumentsExcept;
     const securable = await sourceOnlyReferences(s, target, writer, deps.identityFs);
     if (securable.length > 0) {
@@ -489,11 +495,10 @@ async function identityRefusal(
   s: WriteTargetState, sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef, deps: IdentityDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null | 'check-content'> {
-  if (!(deps.emptiedByPicker && target.kind === 'handle') && await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
+  if (!(deps.emptiedByPicker && target.kind === 'handle') && await isIfcxModelTarget(s, target, deps)) return 'open-source';
   if (!deps.writesIfcx && target.kind !== 'handle' && await isOpenIfcxFile(s, target, deps.identityFs)) return 'open-document';
   const own = ownVersion && s.getOpenDocumentPayloads().find(d => d.id === ownVersion.documentId)?.payload;
   const ownSource = !!own && own.ifcSource === ownVersion.source && hasForeignContent(own.ifcSource)
-    && ifcForeignContentEnabled(s.ui.featureFlags)
     && !!own.foreignSourceMark && !own.foreignSourceMark.sourceMissing
     && own.foreignSourceMark.sha256 === ownVersion.source.sha256;
   const isOwnVersion = ownSource && target.kind === 'site' && own.siteFileId === target.id
@@ -502,11 +507,7 @@ async function identityRefusal(
   if (ownSource && !own.siteFileId && await isOwnLocalFile(own, target)) {
     return await isOpenForeignSourceTarget(allBut(sources, ownVersion.documentId), target, deps.identityFs) ? 'open-document' : null;
   }
-  // Fixronde 1 van #1071, alleen met de flag aan (fixronde 2): het open tabblad gaat voor. Is het doel het bestand of de
-  // bron van een ANDER open document, dan is de reden 'open-document', ook als dat document een gebouwmodel heeft;
-  // 'open-source' blijft over voor de bron van het document zelf (en voor routes die niet zeggen welk document schrijft).
-  const flagOn = ifcForeignContentEnabled(s.ui.featureFlags);
-  if (flagOn && deps.openDocumentsExcept !== undefined && target.kind !== 'site') {
+  if (deps.openDocumentsExcept !== undefined && target.kind !== 'site') {
     if (target.kind === 'path' && await isOpenDocumentPath(s, target.path, deps.identityFs, deps.openDocumentsExcept)) {
       return 'open-document';
     }
@@ -515,12 +516,6 @@ async function identityRefusal(
   const openSource = await isOpenForeignSourceTarget(sources, target, deps.identityFs);
   if (openSource && !isOwnVersion) return 'open-source';
   if (isOwnVersion) return null;
-  // Met de flag uit regel 3 hier, na regel 1, zoals main.
-  if (!flagOn && deps.openDocumentsExcept !== undefined && target.kind === 'path'
-    && await isOpenDocumentPath(s, target.path, deps.identityFs, deps.openDocumentsExcept)) {
-    return 'open-document';
-  }
-  if (!deps.protectExistingTargets && !flagOn) return null;
   return 'check-content';
 }
 

@@ -2,9 +2,6 @@ import type { UIState, AppSlice, AppNotification, NotifyInput } from './types';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
 import type { McpServerStatus } from '@/services/mcp/contracts';
 import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
-import { clearUnguardedDocumentMarkers, versionGuarded } from '../versionGuard';
-import { clearKnownTargetFingerprint } from '../projectPatch';
 import { clampViewZoom } from '../viewArrangement';
 import { detectSystemPrefersDark } from '@/utils/theme';
 import { DEFAULT_BAR_COLOR_SELECTION } from '@/types/barColor';
@@ -202,6 +199,7 @@ export function createDefaultUI(): UIState {
     pendingActualStartQuestion: null,
     pendingPhaseAssignmentQuestion: null,
     pendingSiteOpen: null,
+    pendingCsvColumns: null,
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
     pendingVariantDownload: null,
@@ -213,6 +211,7 @@ export function createDefaultUI(): UIState {
     showPoolImportDialog: false,
     poolImportCompanyId: null,
     showLibraryLinkDialog: false,
+    showWeeklyDialog: false,
     showProgressImportDialog: false,
     libraryRefreshNotice: null,
     resourcesView: 'project',
@@ -330,7 +329,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       //     werkruimte bezet houdt, vroeg om die rail — geef de ruimte dus vrij. Het GEDOCKTE
       //     resource-paneel valt hier bewust buiten: dat deelt de werkruimte juist mét de Gantt.
       if (
-        updates.rightPanelCollapsed === false
+        (updates.rightPanelCollapsed === false || updates.showColumnsDialog === true)
         && showResourceNext && !dockedNext
         && updates.showResourcePanel === undefined
       ) {
@@ -351,11 +350,6 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
         if (!dockFinal && !propsFinal && !warningsFinal && !shiftsFinal) {
           (updates as Partial<UIState>).showPropertiesPanel = true;
         }
-      }
-      if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
-        const flags = updates.featureFlags;
-        if (!versionGuarded(flags, s.fileFormat, s.knownTargetFingerprint)) clearKnownTargetFingerprint(s);
-        clearUnguardedDocumentMarkers(s, flags);
       }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';
       Object.assign(s.ui, updates);

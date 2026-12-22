@@ -1,3 +1,4 @@
+import { readTaskTextFields } from './mspdiTextFields';
 // Bron: MPXJ, © Jon Iles e.a., `MSPDIReader.readRecurringData` geport; `MSPDIReader` en `ConstraintFactory` als referentie voor codetabellen (LGPL-2.1, github.com/joniles/mpxj).
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { Task, TaskConstraint, ConstraintType, type MilestoneKind } from '@/types/task';
@@ -320,6 +321,16 @@ export function readMSPDI(content: string): ImportResult {
   const dayMeasureLagsEnabled = hasOpsFieldDefinition(root, OPS_DAY_MEASURE_LAGS_FIELD_ID, OPS_DAY_MEASURE_LAGS_NAME);
   const workdayIsWorkTime = dayMeasureDurationsEnabled;
   const literalCalendarsEnabled = hasOpsFieldDefinition(root, OPS_LITERAL_CALENDARS_FIELD_ID, OPS_LITERAL_CALENDARS_NAME);
+  const lagCalendarEnabled = hasOpsFieldDefinition(root, OPS_LAG_CALENDAR_FIELD_ID, OPS_LAG_CALENDAR_NAME);
+  const text = readTaskTextFields(root, new Set([
+    durationUnitMarkerFieldId,
+    opsMilestoneKindMarkerEnabled && OPS_MILESTONE_KIND_FIELD_ID,
+    dayMeasureDurationsEnabled && OPS_DAY_MEASURE_DURATIONS_FIELD_ID,
+    exactMinutesEnabled && OPS_EXACT_MINUTES_FIELD_ID,
+    dayMeasureLagsEnabled && OPS_DAY_MEASURE_LAGS_FIELD_ID,
+    literalCalendarsEnabled && OPS_LITERAL_CALENDARS_FIELD_ID,
+    lagCalendarEnabled && OPS_LAG_CALENDAR_FIELD_ID,
+  ].filter((field): field is string => typeof field === 'string')));
   const timeRule = xmlTimeRule(durationUnitMarkerFieldId !== null || isLegacyOpsMspdi(root), literalCalendarsEnabled);
 
   const project = parseProject(root, timeRule);
@@ -332,8 +343,7 @@ export function readMSPDI(content: string): ImportResult {
       && getElementInt(te, 'OutlineLevel', 1) === 0) summaryTask = te;
   }
   const lagCalendarOption = summaryTask
-    ? parseLagCalendarOption(opsTaskFieldText(summaryTask, OPS_LAG_CALENDAR_FIELD_ID,
-      hasOpsFieldDefinition(root, OPS_LAG_CALENDAR_FIELD_ID, OPS_LAG_CALENDAR_NAME)))
+    ? parseLagCalendarOption(opsTaskFieldText(summaryTask, OPS_LAG_CALENDAR_FIELD_ID, lagCalendarEnabled))
     : undefined;
   if (lagCalendarOption) project.schedulingOptions = { ...project.schedulingOptions, lagCalendar: lagCalendarOption };
   const literalCalendarUids = summaryTask
@@ -596,6 +606,7 @@ export function readMSPDI(content: string): ImportResult {
       name,
       description,
       wbsCode: wbs,
+      ...text.read(te, customTaskType ? OPS_CUSTOM_TASK_TYPE_FIELD_ID : undefined),
       taskType: customTaskType ? 'USERDEFINED' : 'CONSTRUCTION',
       ...(customTaskType ? { customTaskTypeId: customTaskType.id } : {}),
       status: 'NOT_STARTED',
@@ -788,8 +799,9 @@ export function readMSPDI(content: string): ImportResult {
   normalizeImportedProgress(tasks, project.statusDate, runningAtFullIds);
   deriveImportedWorkRules(tasks);
 
-  const msProjectReport = scanMspdiImportLoss(root, (fieldId, value) =>
-    (durationUnitMarkerFieldId !== null && fieldId === durationUnitMarkerFieldId)
+  const msProjectReport = scanMspdiImportLoss(root, (fieldId, value, attr) =>
+    text.consumed.has(attr)
+    || (durationUnitMarkerFieldId !== null && fieldId === durationUnitMarkerFieldId)
     || (opsMilestoneKindMarkerEnabled && fieldId === OPS_MILESTONE_KIND_FIELD_ID)
     || (dayMeasureDurationsEnabled && fieldId === OPS_DAY_MEASURE_DURATIONS_FIELD_ID)
     || (exactMinutesEnabled && fieldId === OPS_EXACT_MINUTES_FIELD_ID)
@@ -807,6 +819,7 @@ export function readMSPDI(content: string): ImportResult {
     assignments,
     resourceCalendars,
     ...(hasMsProjectImportLoss(msProjectReport) ? { msProjectReport } : {}),
+    ...(text.definitions().length ? { customFieldDefs: text.definitions() } : {}),
     customTaskTypes: withTaskTypeColors([...customTaskTypes.values()]),
     baselines,
     activeBaselineId,

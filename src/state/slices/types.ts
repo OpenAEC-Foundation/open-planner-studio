@@ -215,17 +215,22 @@ export type NotificationMessageKey =
   | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
   | 'ifcx.import.origin'
+  | 'ifcx.import.schemaVersions'
   | 'ifcx.import.leftBehind'
   | 'ifcx.import.workplans'
+  | 'ifcx.import.schedules'
   | 'ifcx.import.manual'
   | 'ifcx.import.noTasks'
   | 'ifcx.open.newer'
   | 'ifcx.open.unsupportedVersion'
   | 'ifcx.open.invalid'
   | 'ifcx.open.notIfcx'
+  | 'ifcx.open.step'
   | 'ifcx.writeRefused'
+  | 'ifcx.downloadCopy'
   | 'ifcx.model.opened'
   | 'ifcx.model.unchecked'
+  | 'ifcx.model.checked'
   | 'ifcx.model.saveAsIfc'
   | 'ifcx.model.ifcExportLoss'
   | 'ifcx.nameMismatch'
@@ -240,6 +245,8 @@ export type NotificationMessageKey =
   | 'ifcx.fileDropRefused'
   | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'
+  | 'notifications.importedTextFields'
+  | 'notifications.mspdiTextLimit'
   | 'notifications.extGuideCallbackFailed'
   | 'notifications.extHelpProjectOpenFailed'
   // Een extensie-importer (Backstage → Importeren) gooide een fout. Parameter `name` (de naam van de
@@ -265,7 +272,6 @@ export type NotificationMessageKey =
   | 'notifications.ifcTextReadingBoundaryLine'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
-  | 'notifications.ifcForeignSourceMissingFlagOff'
   | 'notifications.foreignLinksDropped'
   | 'notifications.foreignChangesWritten'
   | 'notifications.foreignChangesDownloaded'
@@ -314,6 +320,7 @@ export type NotificationMessageKey =
   // #804 stap 8: Automatisch opslaan bij een gebouwmodel stopt veilig (`state/modelAutoSaveNotices.ts`).
   | 'notifications.ifcForeignAutoSaveTargetChanged'
   | 'notifications.ifcForeignAutoSaveSaveAsOnly'
+  | 'notifications.ifcForeignAutoSaveUseSave'
   | 'notifications.ifcForeignAutoSaveNotRecorded'
   | 'notifications.ifcForeignAutoSaveRemnant'
   // Inzet/werk (blok Toewijzingen): "1,500" in en of "1.500" in nl is dubbelzinnig (1500 of 1,5)
@@ -372,7 +379,6 @@ export type NotificationMessageKey =
   | 'notifications.relationCycle'
   // Ctrl+F2 / Geselecteerde taken koppelen: een gekozen taak staat meer dan eens in de lijst (groeperen op
   // resource), voor én na een andere gekozen taak. De keten wordt niet gelegd (review #1004, ronde 6).
-  | 'notifications.relationChainOrderUnclear'
   // Verhangen maakte een bestaande relatie tot voorouder-relatie (telt niet meer mee) — zie
   // `hierarchyRelationNotice.ts`. Meervoud, `count`.
   | 'notifications.relationsExcludedByHierarchy'
@@ -668,7 +674,7 @@ export interface AppNotification {
   /** Vertaalbare detailregel (namespace `common`) met `detailParams`; heeft voorrang op `detail`.
    *  Voor solverfouten, die als code + parameters komen (`src/i18n/scheduleErrors.ts`) zodat ze in
    *  de UI-taal verschijnen en bij een taalwissel meevertalen. */
-  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference';
+  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference' | 'notifications.ifcStructureConflict';
   detailParams?: Record<string, string | number>;
   /** Samenvouw-sleutel: een tweede melding met dezelfde sleutel wordt één regel met een teller. */
   dedupeKey?: string;
@@ -1028,10 +1034,6 @@ export interface UIState {
    *  hele state-laag en mag niet van `@/extensions` afhangen (verify:cycles). De dialoog cast naar
    *  `ExtensionConsentRequest`. */
   pendingExtensionConsent: unknown | null;
-  /** session — de openstaande vraag naar de werkelijke start (`engine/progressEntry.ts`), of
-   *  `null`. Draagt alleen de VRAAG; het antwoord gaat via de resolver in
-   *  `state/actualStartQuestion.ts` (een promise-resolver hoort niet in state thuis, zoals bij
-   *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingActualStartQuestion: ActualStartQuestionRequest | null;
   /** session — de openstaande vraag "Taak wordt een samenvattingstaak" (`PhaseAssignmentDialog`), of `null`.
    *  Draagt alleen de VRAAG; de handeling die op het antwoord wacht staat in de taakslice
@@ -1041,6 +1043,7 @@ export interface UIState {
    *  VRAAG; het antwoord gaat via de resolver in `state/siteDialogBridge.ts` (zoals bij
    *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingSiteOpen: SiteOpenRequest | null;
+  pendingCsvColumns: import('../csvColumnQuestion').CsvColumnQuestion | null;
   /** session — de openstaande vraag "Opslaan op de site", of `null`. Zelfde opzet als
    *  `pendingSiteOpen`. */
   pendingSiteSave: SiteSaveRequest | null;
@@ -1078,6 +1081,7 @@ export interface UIState {
    *  `hasBlockingDialogOpen`/`BLOCKING_UI_FLAGS` zodat een documentwissel onmogelijk is zolang hij open
    *  staat, en in `resetDocumentScopedUI` als vangnet dat in de praktijk nooit mag afgaan. */
   showProgressImportDialog: boolean;
+  showWeeklyDialog: boolean;
   /** session — aantal items dat de meest recente stille verversing heeft bijgewerkt, of `null`
    *  zonder openstaand signaal (het verversingssignaal in de UI). */
   libraryRefreshNotice: number | null;

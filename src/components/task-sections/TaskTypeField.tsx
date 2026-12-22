@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import type { Task, TaskType } from '@/types/task';
-import type { CustomTaskType } from '@/types/taskType';
+import { customTaskTypeValue, type CustomTaskType } from '@/types/taskType';
 import { TASK_TYPES } from '@/types/task';
 import { useAppStore } from '@/state/appStore';
 import {
@@ -20,7 +20,6 @@ const GROUP_PROJECT = '__ops_task_type_group_project__';
 const SEPARATOR = '__ops_task_type_separator__';
 const ACTION_NEW = '__ops_new_task_type__';
 const ACTION_MANAGE = '__ops_manage_task_types__';
-const customValue = (id: string) => `custom:${id}`;
 
 function usePersonalTypes(): CustomTaskType[] {
   return useSyncExternalStore(subscribePersonalTaskTypes, getPersonalTaskTypes, () => []);
@@ -51,7 +50,7 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
   }, [projectRename, activeDocumentId]);
 
   const projectOnly = project.filter(p => !personal.some(g => g.id === p.id));
-  const selected = task.customTaskTypeId ? customValue(task.customTaskTypeId) : task.taskType;
+  const selected = task.customTaskTypeId ? customTaskTypeValue(task.customTaskTypeId) : task.taskType;
   const selectedProject = task.customTaskTypeId ? project.find(x => x.id === task.customTaskTypeId) : undefined;
   const options: SelectOption[] = [
     { value: GROUP_BUILTIN, label: t('taskType.builtinGroup'), disabled: true },
@@ -63,7 +62,7 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
       ? [
           { value: GROUP_PERSONAL, label: t('taskType.personalGroup'), disabled: true },
           ...personal.map(type => ({
-            value: customValue(type.id),
+            value: customTaskTypeValue(type.id),
             label: type.id === task.customTaskTypeId && selectedProject ? selectedProject.name : type.name,
           })),
         ]
@@ -71,7 +70,7 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
     ...(projectOnly.length > 0
       ? [
           { value: GROUP_PROJECT, label: t('taskType.projectGroup'), disabled: true },
-          ...projectOnly.map(type => ({ value: customValue(type.id), label: type.name })),
+          ...projectOnly.map(type => ({ value: customTaskTypeValue(type.id), label: type.name })),
         ]
       : []),
     ...(selectedProject && !personal.some(type => type.id === selectedProject.id) && !projectOnly.some(type => type.id === selectedProject.id)

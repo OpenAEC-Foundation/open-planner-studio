@@ -82,7 +82,7 @@ Both are disabled without a selection. A summary task and a hammock do not becom
 The group has the *Link ▾* button and the *Split task* button (same as on *Home*). The actions of *Link ▾*:
 
 - **Draw relation** — turns link mode on or off; a check mark appears when it is on, and the main button lights up. On: you drag from one bar to another in the Gantt to create a relation, and a strip under the ribbon says how to stop (*Stop* or Esc). Disabled when the Gantt is not in view.
-- **Link selected tasks** — creates a Finish-Start relation without lag between each selected task and the next, in the order of the list on screen; the top one becomes the predecessor of the next, and so on. The click order does not count. Shortcut Ctrl+F2. Only available with at least two tasks selected (otherwise *Select at least two tasks*) and with the task list in view (otherwise *Only available when the task list is visible*, for example under the full resource panel). If a selected task is not visible, for example because of a filter, the button is off too (*Not all selected tasks are visible*). A duplicate relation or a cycle is refused with a message; the other relations are still added.
+- **Link selected tasks** — creates a Finish-Start relation without lag between each selected task and the next, in the order you select them; the first becomes the predecessor of the second, and so on. A range selected with Shift counts from top to bottom. Shortcut Ctrl+F2. Only available with at least two tasks selected (otherwise *Select at least two tasks*) and with the task list in view (otherwise *Only available when the task list is visible*, for example under the full resource panel). If a selected task is not visible, for example because of a filter, the button is off too (*Not all selected tasks are visible*). A duplicate relation or a cycle is refused with a message; the other relations are still added.
 - **Assign predecessors…** and **Assign successors…** — open the *Dependencies* block in the *Properties* panel with a search field to choose other tasks, with type and lag; the direction is already set. Only available with exactly one task selected (otherwise *Select exactly one task*) and with the task list in view.
 - **Add external relation…** — opens a window to add an external predecessor or successor to the selected task. Only available with exactly one task selected (otherwise *Select exactly one task*).
 - **Refresh all external relations** — refreshes the anchors of all external relations and reports in the menu how many were updated or are missing. Only available when the project has external relations (otherwise *This project has no external relations*).
@@ -257,7 +257,7 @@ The *MCP* tab only exists when [Allow MCP connection](settings://aiMode) is on (
 
 - **Pause** / **Resume** — temporarily refuses all changes by the MCP client; reading stays allowed and the bridge stays live. The button lights up red while paused.
 - **Read-only** — refuses all mutating tools while this is on.
-- **Auto-backup: on** / **Auto-backup: off** — automatically writes an IFC backup before the first MCP change per document. Default: on.
+- **Auto-backup: on** / **Auto-backup: off** — automatically writes a backup in IFC or IFCX before the first MCP change per document. Default: on.
 - **Back up now** — writes a backup straight away and reports the file name. Desktop app only.
 - **Open backup folder** — opens the folder with the backups. Desktop app only.
 

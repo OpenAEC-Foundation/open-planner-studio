@@ -10,6 +10,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { applyTaskSplits, taskSplitRefusal } from '@/state/splitMutations';
 import {
   buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime, clearTimephasedWindow,
+  applyTimephasedStartEdit, taskHasActiveTimephasedSteering,
   mergeTaskUpdate, taskTriggerChanges, invalidateForTimeBaseChange, clearLevelingGaps,
   taskCalendarHoursPerDay,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish,
@@ -92,7 +93,7 @@ export interface TaskSlice {
     name: string;
     position?: { anchorId: string; where: 'above' | 'below' };
   }, opts?: PhaseAssignmentOptions) => string;
-  updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string }) => void;
+  updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string; startEdited?: boolean }) => void;
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
   setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
   setTasksDurationUnit: (ids: readonly string[], unit: TaskDurationUnit) => DurationUnitOutcome;
@@ -778,7 +779,9 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         updates = { ...updates, time: { ...updates.time, ...hourSourceOf(next.time) } };
       }
       updates = normalizeTaskPatch(updates, next);
-      if (sameValue(base, next)) {
+      const replaceStart = (opts?.startEdited || base.time.scheduleStart !== next.time.scheduleStart)
+        && taskHasActiveTimephasedSteering(base);
+      if (!replaceStart && sameValue(base, next)) {
         if (mode === null) return false;
         applyManualScheduling(task, mode);
         Object.assign(task, normalizeTaskDates(task, s));
@@ -812,6 +815,10 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const timeBefore = { ...task.time };
       Object.assign(task, rest);
       if (time) task.time = afterRest.time;
+      if (replaceStart) {
+        lostTimephasedGuidance = applyTimephasedStartEdit(task) || lostTimephasedGuidance;
+        keepsRecordedMode = false;
+      }
       if (changes.timeBase) {
         const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
           explicitRemaining: time,
@@ -831,7 +838,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (calendarChanged) {
         lostTimephasedGuidance = invalidateForTimeBaseChange(task) || lostTimephasedGuidance;
       }
-      if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
+      if (changes.levelingGaps || calendarChanged || replaceStart) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));

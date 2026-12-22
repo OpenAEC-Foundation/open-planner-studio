@@ -68,6 +68,7 @@ export const LIBRARY_IMPORT_HELP_ARTICLE_ID = 'howto-bibliotheken-beheren';
 
 export const ACTUAL_START_HELP_ARTICLE_ID = 'howto-voortgang-bijwerken';
 
+export const WEEKLY_HELP_ARTICLE_ID = 'howto-weeklijst';
 export const PROGRESS_IMPORT_HELP_ARTICLE_ID = 'howto-voortgang-importeren';
 
 export const RECOVERY_HELP_ARTICLE_ID = 'howto-herstellen-na-een-crash';

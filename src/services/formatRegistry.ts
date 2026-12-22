@@ -4,9 +4,8 @@ import type { IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
 import type { FileFilter, FileRef } from '@/services/fileAccess/fileAccessTypes';
-import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
+import { extensionOf } from '@/utils/filePath';
 import { openStarted } from '@/services/fileAccess/fileStamps';
-import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 
 export interface FormatInput { name: string; text?: string; bytes?: Uint8Array }
 
@@ -22,13 +21,12 @@ interface ReadFormat {
 export interface FormatReadOptions {
   ifcBytes?: boolean;
   fingerprintIfc?: boolean;
+  preferProjectOwner?: boolean;
   deferForeignScan?: boolean;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
 
-export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>): FormatReadOptions {
-  return { ifcBytes: ifcForeignContentEnabled(featureFlags) };
-}
+export const DOCUMENT_READ_OPTIONS: Readonly<FormatReadOptions> = Object.freeze({ ifcBytes: true });
 
 function xmlRootElement(content: string): { localName: string; namespace: string } | null {
   let i = content.charCodeAt(0) === 0xfeff ? 1 : 0;
@@ -106,17 +104,21 @@ export async function readIFCWithXerReconstruction(content: string, labels?: Imp
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
-    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '', labels);
+    if (!opts?.ifcBytes) {
+      const text = opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '';
+      return readIFCWithXerReconstruction(text, labels, { preferProjectOwner: opts?.preferProjectOwner });
+    }
     return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, opts) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };
 
 async function readIfcViaBytesRoute(
   bytes: Uint8Array, labels?: ImportLabels,
-  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'scanIfcForSave' | 'deferForeignScan'> = {},
+  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'scanIfcForSave' | 'deferForeignScan' | 'preferProjectOwner'> = {},
 ): Promise<ImportResult> {
   const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   return readIfcBytes(bytes, labels, {
+    preferProjectOwner: options.preferProjectOwner,
     ...(options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {}),
     ...(options.scanIfcForSave ? { scanIfcForSave: options.scanIfcForSave } : {}),
     ...(options.deferForeignScan ? { deferScan: true } : {}),
@@ -126,7 +128,7 @@ async function readIfcViaBytesRoute(
 export function readIfcFromText(
   text: string, labels?: ImportLabels, opts?: FormatReadOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'>,
 ): Promise<ImportResult> {
-  const xer = opts?.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
+  const xer = { resolveXerArchiveReference: opts?.resolveXerArchiveReference, preferProjectOwner: opts?.preferProjectOwner };
   if (!opts?.ifcBytes) return readIFCWithXerReconstruction(text, labels, xer);
   return readIfcViaBytesRoute(new TextEncoder().encode(text), labels, xer);
 }
@@ -168,16 +170,13 @@ const READ_FORMATS: ReadFormat[] = [
 
 export function readFormatForFile(name: string): ReadFormat {
   const ext = extensionOf(name);
-  return READ_FORMATS.find((f) => f.extensions.includes(ext) && (f !== IFCX_FORMAT || isIfcxName(name))) ?? IFC_FORMAT;
+  return READ_FORMATS.find(f => f.extensions.includes(ext)) ?? IFC_FORMAT;
 }
 
 export const IFCX_FILE_FILTERS: readonly FileFilter[] = [{ name: IFCX_FORMAT.filterName, extensions: IFCX_FORMAT.extensions }];
 
 export function isReadableFileName(name: string): boolean {
-  const base = basename(name);
-  const dot = base.lastIndexOf('.');
-  if (dot < 0) return false;
-  const ext = base.slice(dot + 1).toLowerCase();
+  const ext = extensionOf(name);
   return READ_FORMATS.some((f) => f.extensions.includes(ext));
 }
 
@@ -244,6 +243,7 @@ export function importErrorMessageKey(
   | 'ifcx.open.unsupportedVersion'
   | 'ifcx.open.invalid'
   | 'ifcx.open.notIfcx'
+  | 'ifcx.open.step'
   | 'notifications.openFailed'
   | 'notifications.xmlUnknownSchedule'
   | 'notifications.mppEncrypted'
@@ -270,6 +270,7 @@ export function importErrorMessageKey(
     if (typed.code === 'version') return 'ifcx.open.unsupportedVersion';
     if (typed.code === 'newer-profile') return 'ifcx.open.newer';
     if (typed.code === 'not-ifcx') return 'ifcx.open.notIfcx';
+    if (typed.code === 'step') return 'ifcx.open.step';
     return 'ifcx.open.invalid';
   }
   if (typed?.code === 'IFC_FOREIGN_OPEN_REFUSED') return typed.fallback?.kind === 'schema'

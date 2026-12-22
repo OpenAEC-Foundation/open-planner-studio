@@ -105,7 +105,10 @@ function isWbsField(field: FieldRef): boolean {
   return field.src === 'builtin' && field.key === 'wbsCode';
 }
 
-function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue): number {
+function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue, ctx: ViewContext): number {
+  if (field.src === 'builtin' && field.key === 'taskType' && ctx.taskTypeCollator && typeof a === 'string' && typeof b === 'string') {
+    return ctx.taskTypeCollator.compare(a, b);
+  }
   if (isWbsField(field) && typeof a === 'string' && typeof b === 'string' && a !== '' && b !== '') {
     return compareWbsCodes(a, b);
   }
@@ -121,6 +124,11 @@ function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldVa
 }
 
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
+  if (field.src === 'builtin' && field.key === 'taskType') {
+    const named = task.taskType === 'USERDEFINED' && task.customTaskTypeId
+      ? ctx.customTaskTypes?.find(type => type.id === task.customTaskTypeId) : undefined;
+    return named?.name ?? ctx.taskTypeLabels?.[task.taskType] ?? task.taskType;
+  }
   if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
@@ -135,7 +143,7 @@ export function sortTasks(tasks: Task[], sort: SortLevel[], ctx: ViewContext): T
     .map((t, i) => [t, i] as const)
     .sort(([a, ia], [b, ib]) => {
       for (const lvl of sort) {
-        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
+        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx), ctx);
         if (c !== 0) return lvl.dir === 'asc' ? c : -c;
       }
       return ia - ib;
@@ -394,29 +402,6 @@ export function firstRowIndexByTask(rows: ViewRow[]): Map<string, number> {
 
 export type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
 
-export function firstTaskOccurrence(
-  rows: readonly ViewRow[],
-  taskId: string,
-): { rowKey: string; rowIndex: number; row: TaskViewRow } | null {
-  const rowIndex = rows.findIndex(row => row.kind === 'task' && row.task.id === taskId);
-  if (rowIndex < 0) return null;
-  const row = rows[rowIndex] as TaskViewRow;
-  return { rowKey: row.rowKey, rowIndex, row };
-}
-
-export function taskRowsInRange(
-  rows: readonly ViewRow[],
-  fromRowKey: string,
-  toRowKey: string,
-): TaskViewRow[] {
-  const fromIndex = rows.findIndex(row => row.rowKey === fromRowKey);
-  const toIndex = rows.findIndex(row => row.rowKey === toRowKey);
-  if (fromIndex < 0 || toIndex < 0) return [];
-  const start = Math.min(fromIndex, toIndex);
-  const end = Math.max(fromIndex, toIndex);
-  return rows.slice(start, end + 1).filter((row): row is TaskViewRow => row.kind === 'task');
-}
-
 export function milestoneAnchorDate(task: Task): string {
   return shownStart(task) || shownFinish(task) || '';
 }
@@ -436,34 +421,4 @@ export function uniqueTaskIds(rows: readonly ViewRow[]): string[] {
     else if (row.kind === 'milestones') for (const t of row.tasks) ids.add(t.id);
   }
   return [...ids];
-}
-
-export interface TaskRowCursor {
-  rowKey: string;
-  rowIndex: number;
-  taskId: string;
-}
-
-export function normalizeTaskRowCursor(
-  rows: readonly ViewRow[],
-  cursor: TaskRowCursor | null,
-): TaskRowCursor | null {
-  if (cursor === null) return null;
-  const exactIndex = rows.findIndex(row => row.kind === 'task' && row.rowKey === cursor.rowKey);
-  if (exactIndex >= 0) {
-    const row = rows[exactIndex] as TaskViewRow;
-    return { rowKey: row.rowKey, rowIndex: exactIndex, taskId: row.task.id };
-  }
-
-  let nearest: TaskRowCursor | null = null;
-  let nearestDistance = Number.POSITIVE_INFINITY;
-  rows.forEach((row, rowIndex) => {
-    if (row.kind !== 'task') return;
-    const distance = Math.abs(rowIndex - cursor.rowIndex);
-    if (distance < nearestDistance) {
-      nearest = { rowKey: row.rowKey, rowIndex, taskId: row.task.id };
-      nearestDistance = distance;
-    }
-  });
-  return nearest;
 }

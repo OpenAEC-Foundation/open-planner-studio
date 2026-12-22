@@ -212,10 +212,8 @@
     "ganttOnlyHint": "仅在显示甘特图时可用",
     "taskListOnlyHint": "仅在任务表可见时可用",
     "relationLinkSelected": "链接所选任务",
-    "relationLinkSelectedHint": "按列表顺序链接任务：每个任务都会成为下一个任务的前置任务（FS，延隔 0）",
     "relationSelectAtLeastTwo": "至少选择两个任务",
     "relationSelectionHidden": "并非所有所选任务都可见（筛选或折叠的阶段）",
-    "relationChainOrderUnclear": "所选任务的顺序不固定：一个任务同时位于另一任务之前和之后（分组），或两个里程碑共用一个折叠的系列",
     "relationAssignPredecessorsHint": "从可搜索列表中为此任务选择前置任务，并设置类型和延隔",
     "relationAssignSuccessorsHint": "从可搜索列表中为此任务选择后续任务，并设置类型和延隔",
     "relationAddExternal": "添加外部关系…",
@@ -431,7 +429,7 @@
     "helpTutorialsInstall": "安装教程",
     "helpDraft": "草稿",
     "helpCopyPrompt": "复制提示词",
-    "helpPromptCopied": "已复制。请将提示词粘贴到 Claude 中。",
+    "helpPromptCopied": "已复制。将提示词粘贴到你的 AI 助手中。",
     "helpPromptCopyFailed": "复制失败。请选中下方的文字并手动复制。"
   },
   "export": {
@@ -493,6 +491,14 @@
     "installing": "正在安装...",
     "installedBadge": "已安装",
     "installError": "安装失败。",
+    "update": "更新",
+    "updating": "正在更新…",
+    "updateAvailable": "版本 {{version}} 可用",
+    "updateNeedsApp": "版本 {{version}} 需要 Open Planner Studio {{minVersion}} 或更高版本",
+    "updateNeedsApi": "版本 {{version}} 无法与此版本的 Open Planner Studio 配合使用",
+    "updateError": "更新失败。已安装的版本将继续使用。",
+    "installedVersion": "已安装：v{{version}}",
+    "updatesAvailable_other": "{{count}} 个更新可用",
     "quarantined": "隔离区",
     "quarantineReason": "原因：{{reason}}",
     "quarantineRemove": "从存储中删除",
@@ -502,7 +508,7 @@
     "minAppVersionRequired": "需要 Open Planner Studio ≥ {{minVersion}}（当前版本：{{appVersion}}）",
     "missingPermission": "扩展 \"{{extensionId}}\" 缺少权限：{{permission}}",
     "import": "导入",
-    "importSubtitle": "通过已安装的扩展导入项目数据。",
+    "importSubtitle": "从文件更新打开的计划，或使用扩展导入数据。",
     "importEmpty": "未安装导入扩展。请通过“扩展”添加。"
   },
   "wizard": {

@@ -2,26 +2,31 @@ import { ifcObjectSeed } from '../ifcWriter';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { effHoursPerDay } from '@/utils/taskDuration';
+import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
+import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { writeFields } from './fieldTable';
-import { pathOfGlobalId } from './identityPath';
+import { globalIdOfPath, pathOfGlobalId } from './identityPath';
+import { availablePathGlobalId } from './pathUuid';
 import { intendedGlobalIds, type GlobalIdOfObject, type PlanningModel } from './identity';
 import { placesNeededForOrder } from './childOrder';
 import { DOCUMENT_FIELDS, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS, type DocumentWriteSource } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_SHARED_FIELDS } from './fields/calendarFields';
-import { TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
+import { carriesIfcTimePeriods } from './fields/calendarSourceFields';
+import { remainingIsDerived, TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
 import { unrecordedOf } from './recordedFields';
 import { SEQUENCE_FIELDS, SEQUENCE_SHARED_FIELDS, sharedLagOf } from './fields/sequenceFields';
 import { RESOURCE_FIELDS, RESOURCE_SHARED_FIELDS } from './fields/resourceFields';
 import { ASSIGNMENT_FIELDS, ASSIGNMENT_SHARED_FIELDS } from './fields/assignmentFields';
 import { BASELINE_FIELDS, BASELINE_SHARED_FIELDS } from './fields/baselineFields';
-import { ownSchemas } from './nodes';
+import { ownSchemas, type NodeKind } from './nodes';
 import { normalizeContact } from '@/utils/houseStyle';
-import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
+import { hasOwn } from '@/utils/guards';
+import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink, IfcxWork, IfcxWorkReference } from './modelReferences';
+import { SCHEMA_IMPORT } from './schemaImport';
 import { taskWindow } from './dateProjection';
 import {
-  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, HOUSE_STYLE_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
-  MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
+  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, EXPLICIT_HOUR_TIME_PROFILE_VERSION, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
+  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
 } from './profile';
 
 export interface IfcxHeader {
@@ -32,10 +37,13 @@ export interface IfcxHeader {
   readonly timestamp: string;
 }
 
-type PlanningAttribute = Exclude<IfcxAttributeName, typeof ATTRIBUTE.links | typeof ATTRIBUTE.modelSource>;
+type PlanningAttribute = Exclude<IfcxAttributeName, typeof ATTRIBUTE.links | typeof ATTRIBUTE.work | typeof ATTRIBUTE.workReference | typeof ATTRIBUTE.modelSource | typeof ATTRIBUTE.sourceIdentity>;
 export type IfcxAttributes = Partial<Record<PlanningAttribute, Record<string, unknown>>> & {
   [ATTRIBUTE.links]?: readonly IfcxSchedulesLink[];
+  [ATTRIBUTE.work]?: IfcxWork;
+  [ATTRIBUTE.workReference]?: readonly IfcxWorkReference[];
   [ATTRIBUTE.modelSource]?: IfcxModelSource;
+  [ATTRIBUTE.sourceIdentity]?: { readonly globalId: string; readonly sourcePath?: string };
 };
 
 export interface IfcxEntry {
@@ -45,9 +53,14 @@ export interface IfcxEntry {
 
 export interface IfcxDocument {
   readonly header: IfcxHeader;
-  readonly imports: readonly never[];
+  readonly imports: readonly unknown[];
   readonly schemas: Readonly<Record<string, { value: Record<string, unknown> }>>;
   readonly data: readonly IfcxEntry[];
+}
+
+export interface IfcxFileForm {
+  readonly imports: readonly unknown[];
+  readonly beforeSchemaImport: boolean;
 }
 
 function attributesOf(pairs: readonly [PlanningAttribute, Record<string, unknown>][]): IfcxAttributes {
@@ -79,21 +92,66 @@ export function hourDurationIsDerived(task: Task, calendar: WorkCalendar): boole
   return task.time.durationUnit === 'hours' && task.time.durationMinutes !== undefined && effHoursPerDay(calendar) > 0;
 }
 
+function derivesDays(task: Task, calendar: WorkCalendar): boolean {
+  return hourDurationIsDerived(task, calendar) && task.time.scheduleDuration === hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
+}
+
+function derivesRemaining(task: Task): boolean {
+  return remainingIsDerived(task.time) && task.time.remainingTime === hourRemainingDays(task.time, task.time.remainingMinutes!);
+}
+
+interface HourTimes {
+  readonly derivesDays: boolean;
+  readonly derivesRemaining: boolean;
+  readonly explicit: boolean;
+}
+
+function hourTimesOf(task: Task, calendar: WorkCalendar): HourTimes {
+  const days = derivesDays(task, calendar);
+  const remaining = derivesRemaining(task);
+  const explicitDays = !days && hourDurationIsDerived(task, calendar) && task.time.scheduleDuration !== undefined;
+  const explicitRemaining = !remaining && remainingIsDerived(task.time) && task.time.remainingTime !== undefined;
+  return { derivesDays: days, derivesRemaining: remaining, explicit: explicitDays || explicitRemaining };
+}
+
 function pathsById<T extends { readonly id: string }>(items: readonly T[], pathOf: (item: T) => string): Map<string, string> {
   const out = new Map<string, string>();
   for (const item of items) if (!out.has(item.id)) out.set(item.id, pathOf(item));
   return out;
 }
 
-function pathsOf(input: IfcxModelReferences, globalIdOf: GlobalIdOfObject): GlobalIdOfObject {
-  return (kind, id) => {
+function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalIdOfObject) {
+  const sources = input.sourcePaths;
+  const sourceIds = new Map<string, string>();
+  const byId = new Map<string, string>();
+  if (sources) {
+    const projectId = globalIdOf('proj', input.project.id);
+    const reserved = new Set(Object.values(input.ifcGlobalIds ?? {}).filter(id => id !== projectId && !hasOwn(sources, id)).map(pathOfGlobalId));
+    const entries = Object.entries(sources).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    for (const [guid, path] of entries) {
+      if (reserved.has(path) || sourceIds.has(path)) continue;
+      byId.set(guid, path);
+      sourceIds.set(path, guid);
+    }
+    for (const [guid] of entries) {
+      if (byId.has(guid)) continue;
+      const base = pathOfGlobalId(guid);
+      let path = base;
+      for (let n = 2; reserved.has(path) || sourceIds.has(path); n++) path = `${base}-${n}`;
+      byId.set(guid, path);
+      sourceIds.set(path, guid);
+    }
+  }
+  const pathOf: GlobalIdOfObject = (kind, id) => {
     const guid = globalIdOf(kind, id);
-    return input.sourcePaths?.[guid] ?? pathOfGlobalId(guid);
+    return byId.get(guid) ?? pathOfGlobalId(guid);
   };
+  return { pathOf, sourceIds };
 }
 
-export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject): IfcxDocument {
-  const pathOf = pathsOf(input, globalIdOf);
+export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject,
+  form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false }): IfcxDocument {
+  const { pathOf, sourceIds } = pathsOf(input, globalIdOf);
   const { project, modelSource, elementLinks } = input;
   const projectPath = pathOf('proj', project.id);
   const workplanPath = pathOf('wp', project.id);
@@ -106,6 +164,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   ];
   const canadianGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'CA');
   const mexicanGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'MX');
+  const ifcTimePeriods = calendars.some(({ calendar }) => carriesIfcTimePeriods(calendar));
   const calendarPathById = new Map<string, string>();
   for (const node of calendars) if (!calendarPathById.has(node.calendar.id)) calendarPathById.set(node.calendar.id, node.path);
 
@@ -118,6 +177,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const baselines = input.baselines ?? [];
   const baselineCosts = baselines.some(baseline => baseline.tasks.some(row => row.costCurve !== undefined));
   const houseStyle = normalizeContact(project.contact) !== undefined || project.logo !== undefined;
+  const asapOption = project.schedulingOptions?.keepPlannedStartForAsap !== undefined;
   const baselinePathById = pathsById(baselines, baseline => pathOf('bl', baseline.id));
   const [comparedFirst, comparedSecond] = input.comparedBaselineIds ?? [null, null];
   const baselinePath = (id: string | null | undefined) => (id ? baselinePathById.get(id) : undefined);
@@ -125,8 +185,14 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const data: IfcxEntry[] = [];
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
   const contractWeeks = input.project.showContractWeeks !== undefined || input.project.contractStartDate !== undefined;
+  const hourTimes = input.tasks.map(task => hourTimesOf(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)));
+  const explicitHourTimes = hourTimes.some(times => times.explicit);
   const documentSource: DocumentWriteSource = {
-    formatVersion: mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
+    formatVersion: !form.beforeSchemaImport ? SCHEMA_IMPORT_PROFILE_VERSION
+      : explicitHourTimes ? EXPLICIT_HOUR_TIME_PROFILE_VERSION
+      : ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
+      : asapOption ? ASAP_PROFILE_VERSION
+      : mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
       : contractWeeks ? CONTRACT_WEEK_PROFILE_VERSION
       : houseStyle ? HOUSE_STYLE_PROFILE_VERSION
       : baselineCosts ? BASELINE_COST_PROFILE_VERSION
@@ -150,14 +216,28 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     [ATTRIBUTE.document, writeFields(DOCUMENT_FIELDS, documentSource)],
   ]);
   if (modelSource) workplanAttributes[ATTRIBUTE.modelSource] = { fileName: modelSource.fileName, sha256: modelSource.sha256 };
-  data.push({ path: workplanPath, attributes: workplanAttributes });
-  data.push({ path: schedulePath, attributes: attributesOf([[ATTRIBUTE.schedule, writeFields(SCHEDULE_SHARED_FIELDS, documentSource)]]) });
+  const usedIds = new Set([globalIdOf('proj', project.id)]);
+  function add(kind: NodeKind, path: string, attributes: IfcxAttributes): void {
+    if (modelSource && input.sourcePaths) {
+      const globalId = sourceIds.get(path) ?? globalIdOfPath(path)!;
+      const sourcePath = hasOwn(input.sourcePaths, globalId) ? input.sourcePaths[globalId] : undefined;
+      const moved = sourcePath !== undefined && path !== sourcePath;
+      if (moved || availablePathGlobalId(path, kind, usedIds) !== globalId) {
+        attributes[ATTRIBUTE.sourceIdentity] = moved ? { globalId, sourcePath } : { globalId };
+        if (form.beforeSchemaImport) workplanAttributes[ATTRIBUTE.document]!.formatVersion = SOURCE_IDENTITY_PROFILE_VERSION;
+      }
+      usedIds.add(globalId);
+    }
+    data.push({ path, attributes });
+  }
+  add('workplan', workplanPath, workplanAttributes);
+  add('schedule', schedulePath, attributesOf([[ATTRIBUTE.schedule, writeFields(SCHEDULE_SHARED_FIELDS, documentSource)]]));
 
   for (const node of calendars) {
-    data.push({ path: node.path, attributes: attributesOf([
+    add('calendar', node.path, attributesOf([
       [ATTRIBUTE.calendar, writeFields(CALENDAR_SHARED_FIELDS, node)],
       [ATTRIBUTE.opsCalendar, writeFields(CALENDAR_FIELDS, node)],
-    ]) });
+    ]));
   }
 
   input.tasks.forEach((task, index) => {
@@ -166,8 +246,9 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     const place = places.get(task.id);
     const source: TaskWriteSource = {
       task, path: taskPaths[index], span: taskWindow(task),
-      derivesDays: hourDurationIsDerived(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)),
-      unrecorded: unrecordedOf(task, input.recordedFields?.[task.id]),
+      derivesDays: hourTimes[index].derivesDays,
+      derivesRemaining: hourTimes[index].derivesRemaining,
+      unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
       ...(parentPath !== undefined ? { parentPath } : {}),
       ...(calendarPath !== undefined ? { calendarPath } : {}),
       ...(place !== undefined ? { place } : {}),
@@ -178,7 +259,9 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     ]);
     const links = elementLinks?.get(task.id);
     if (links?.length) attributes[ATTRIBUTE.links] = links.map(({ target }) => ({ relation: 'schedules', target }));
-    data.push({ path: source.path, attributes });
+    const workReferences = input.workReferences?.get(task.id);
+    if (workReferences?.length) attributes[ATTRIBUTE.workReference] = workReferences;
+    add('task', source.path, attributes);
   });
 
   for (const sequence of input.sequences) {
@@ -187,10 +270,10 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       predecessorPath: taskPathById.get(sequence.predecessorId)!, successorPath: taskPathById.get(sequence.successorId)!,
       shared: sharedLagOf(sequence),
     };
-    data.push({ path: source.path, attributes: attributesOf([
+    add('sequence', source.path, attributesOf([
       [ATTRIBUTE.sequence, writeFields(SEQUENCE_SHARED_FIELDS, source)],
       [ATTRIBUTE.opsSequence, writeFields(SEQUENCE_FIELDS, source)],
-    ]) });
+    ]));
   }
 
   for (const resource of resources) {
@@ -201,10 +284,10 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       ...(parentPath !== undefined ? { parentPath } : {}),
       ...(calendarPath !== undefined ? { calendarPath } : {}),
     };
-    data.push({ path: source.path, attributes: attributesOf([
+    add('resource', source.path, attributesOf([
       [ATTRIBUTE.resource, writeFields(RESOURCE_SHARED_FIELDS, source)],
       [ATTRIBUTE.opsResource, writeFields(RESOURCE_FIELDS, source)],
-    ]) });
+    ]));
   }
 
   for (const assignment of input.assignments ?? []) {
@@ -212,18 +295,27 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       assignment, path: pathOf('asgn', assignment.id),
       taskPath: taskPathById.get(assignment.taskId)!, resourcePath: resourcePathById.get(assignment.resourceId)!,
     };
-    data.push({ path: source.path, attributes: attributesOf([
+    add('assignment', source.path, attributesOf([
       [ATTRIBUTE.assignment, writeFields(ASSIGNMENT_SHARED_FIELDS, source)],
       [ATTRIBUTE.opsAssignment, writeFields(ASSIGNMENT_FIELDS, source)],
-    ]) });
+    ]));
   }
 
   for (const baseline of baselines) {
     const source = { baseline, path: baselinePathById.get(baseline.id)!, taskPathById, sourceStart: input.baselineStarts?.[baseline.id] };
-    data.push({ path: source.path, attributes: attributesOf([
+    add('baseline', source.path, attributesOf([
       [ATTRIBUTE.baseline, writeFields(BASELINE_SHARED_FIELDS, source)],
       [ATTRIBUTE.opsBaseline, writeFields(BASELINE_FIELDS, source)],
-    ]) });
+    ]));
+  }
+
+  if (input.work?.size) {
+    const entryAt = new Map(data.map(entry => [entry.path, entry.attributes as IfcxAttributes]));
+    for (const [path, work] of input.work) {
+      const shared = entryAt.get(path);
+      if (shared) shared[ATTRIBUTE.work] = work;
+      else data.push({ path, attributes: { [ATTRIBUTE.work]: work } });
+    }
   }
 
   const used = new Set<string>(data.flatMap(entry => Object.keys(entry.attributes)));
@@ -232,14 +324,14 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       id: `${OWN_HEADER_ID_PREFIX}${projectPath}`, ifcxVersion: IFCX_VERSION, dataVersion: IFCX_DATA_VERSION,
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
-    imports: [],
-    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks }),
+    imports: form.imports,
+    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption }),
     data,
   };
 }
 
 export function objectLabels(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalIdOfObject): Map<string, string> {
-  const pathOf = pathsOf(input, globalIdOf);
+  const { pathOf } = pathsOf(input, globalIdOf);
   const labels = new Map<string, string>([
     [pathOf('wp', input.project.id), 'het werkplan'],
     [pathOf('ws', input.project.id), 'het werkschema'],
@@ -266,7 +358,7 @@ export function serializeIfcx(document: IfcxDocument): string {
   return [
     '{',
     `  "header": ${indented(JSON.stringify(document.header, null, 2))},`,
-    `  "imports": [],`,
+    `  "imports": ${indented(JSON.stringify(document.imports, null, 2))},`,
     `  "schemas": ${indented(JSON.stringify(document.schemas, null, 2))},`,
     '  "data": [',
     document.data.map(entry => `    ${JSON.stringify(entry)}`).join(',\n'),

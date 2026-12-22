@@ -35,7 +35,7 @@ import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import { recordDocumentDataHistoryDelta } from './sessionHistory';
 import { notifyTimephasedLoss } from './timephasedLossNotice';
 import { startEditNotifications, type StartEditNotice } from './startConstraintNotice';
-import { predecessorDrivenTaskIds } from '@/engine/startEditConstraint';
+import { calculatedStartIds } from '@/engine/startEditConstraint';
 import { markDateMutation, snapshotsEqual } from './transaction';
 import { setTaskTypesVisible, touchProjectStatusDate } from './projectPatch';
 import { applyDerivedResults } from './viewRows';
@@ -973,8 +973,8 @@ function prepareGridWrites(
     let relationsChanged = false;
     const startDrivenByPredecessor = (taskId: string): boolean => {
       predecessorDriven ??= relationsChanged
-        ? predecessorDrivenTaskIds(draft.tasks, draft.sequences)
-        : predecessorDrivenTaskIds(state.tasks, state.sequences);
+        ? calculatedStartIds(draft.tasks, draft.sequences, draft.project)
+        : calculatedStartIds(state.tasks, state.sequences, state.project);
       return predecessorDriven.has(taskId);
     };
     const draftTasksById = new Map(draft.tasks.map(task => [task.id, task] as const));

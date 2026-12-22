@@ -9,10 +9,10 @@ import { savedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
-import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
-import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
-import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
-import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
+import { ifcObjectSeed, withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
+import { exceptionRowsOf, mappedResourceId, type IfcStepReadResult, type TaskTimeReading } from '../ifcReader';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_JSON_PROPS, PER_TASK_PSET_BY_NAME, PROP, PSET, recordedWrittenNames, asciiJson, ifcJson } from '../ifcPsets';
+import { STRUCTURE_KEYS, memberReadings, needsOriginalStructureValue, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
@@ -21,7 +21,7 @@ import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
 import { parsedJson } from '../jsonMembers';
 import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import { hasOwnOrigin, isOwnBaselineHead, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { hasOwnOrigin, isOwnBaselineHead, legacySharedFieldNames, shadowedFieldProperty, structureDefinitions, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
@@ -87,7 +87,7 @@ export interface LossDiff {
  * lezer alleen de datum leest). Een tekst die de lezer helemaal niet draagt (O0 leeg, zoals `Status 'ON HOLD'`), is een
  * `tekst`: wijzigt de planner dat veld, dan geldt zijn waarde.
  */
-type SlotKind = 'enumeratie' | 'duur' | 'tekst' | 'samengesteld' | 'getal' | 'verwijzing' | 'lijst' | 'json' | 'leeg';
+type SlotKind = 'enumeratie' | 'duur' | 'tekst' | 'samengesteld' | 'getal' | 'verwijzing' | 'lijst' | 'json' | 'jsonvorm' | 'leeg';
 /** Properties waarvan de waarde een lijst STEP-ids van de writer is (`ifcWriter.ts`, `writeCalendarGenerationMeta`). */
 const ID_LIST_PROPS: ReadonlySet<string> = new Set([PROP.Calendar.WorkingExceptionIds]);
 /** Is dit slot de waarde van zo'n property? */
@@ -144,6 +144,7 @@ export interface LossCheckInput {
    *  de applicatie schrijfvelden. */
   readonly owner0?: number;
   readonly owner1?: number;
+  readonly inheritedContact?: boolean;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
   readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
@@ -159,6 +160,7 @@ export interface LossCheckInput {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
   readonly ownGone?: (chunk: number) => boolean;
+  readonly returned?: ReadonlySet<number>;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -176,6 +178,74 @@ export interface LossCheckInput {
    */
   readonly secondFormsUnchanged?: ReadonlySet<string>;
   readonly sourceSlots?: SourceSlots;
+  readonly writtenFieldNames?: { readonly o0: ReadonlyMap<string, string>; readonly o1: ReadonlyMap<string, string> };
+  readonly writtenCodeNames?: { readonly o0: ReadonlyMap<string, string>; readonly o1: ReadonlyMap<string, string> };
+}
+
+interface StructureIdentity {
+  readonly nameOf: (member: number) => string | undefined;
+  readonly shadowed: ReadonlySet<number>;
+}
+
+function renamedDefinitions(defs: readonly { readonly id?: unknown; readonly name: string }[],
+  recorded: Readonly<Record<string, string>> | undefined, names: ReadonlyMap<string, string> | undefined) {
+  if (!names || !defs.length) return undefined;
+  const written = recordedWrittenNames(defs, recorded);
+  const target = new Map<string, string>();
+  for (const [id, name] of names) target.set(name, id);
+  const idsOf = new Map<string, string[]>();
+  let changed = false;
+  defs.forEach((def, i) => {
+    const name = written[i];
+    if (typeof def.id !== 'string' || name === undefined) return;
+    const ids = idsOf.get(name);
+    if (ids) ids.push(def.id); else idsOf.set(name, [def.id]);
+    const now = names.get(def.id), by = target.get(name);
+    if (ids || (now !== undefined && now !== name) || (by !== undefined && by !== def.id)) changed = true;
+  });
+  return changed ? { idsOf, names } : undefined;
+}
+
+function structureIdentity(input: LossCheckInput, side: 'o0' | 'o1'): StructureIdentity | undefined {
+  const { index, cls } = input;
+  const fields = input.writtenFieldNames?.[side], codes = input.writtenCodeNames?.[side];
+  if (!fields?.size && !codes?.size) return undefined;
+  const defs = structureDefinitions(index, cls.selection.registerPsets);
+  const field = defs.fieldsFromTemplates ? undefined : renamedDefinitions(defs.fieldDefs, defs.writtenNames?.customFieldDefs, fields);
+  const code = renamedDefinitions(defs.codeTypes, defs.writtenNames?.activityCodeTypes, codes);
+  if (!field && !code) return undefined;
+  const legacy = legacySharedFieldNames(defs);
+  const renamed = new Map<number, string>(), shadowed = new Set<number>();
+  for (let i = 0; i < index.count; i++) {
+    if (cls.classes[i] !== 1) continue;
+    const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
+    if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    const set = index.name(i);
+    const mapping = set === PSET.CustomFields ? field : set === PSET.ActivityCodes ? code : undefined;
+    if (!mapping) continue;
+    const seen = new Map<string, number>();
+    for (const m of index.refsAt(i, template ? 6 : 4)) {
+      if (m < 0 || cls.classes[m] !== 1) continue;
+      const name = index.name(m) ?? '';
+      const helper = !template && set === PSET.ActivityCodes && index.type(m) === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX);
+      const label = helper ? name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length) : name;
+      const ids = mapping.idsOf.get(label);
+      if (!ids) continue;
+      const at = template ? seen.get(label) ?? 0 : ids.length - 1;
+      if (template) seen.set(label, at + 1);
+      const id = ids[at];
+      if (!template && set === PSET.CustomFields && shadowedFieldProperty(index, i, m, legacy)) shadowed.add(m);
+      const now = mapping.names.get(id);
+      const target = now === undefined || shadowed.has(m) ? `\u0001${m}` : now + (helper ? ACTIVITY_CODE_ID_SUFFIX : '');
+      renamed.set(m, target);
+      if (template && set === PSET.ActivityCodes) {
+        const enumeration = index.refAt(m, 7);
+        if (enumeration >= 0 && index.type(enumeration) === 'IFCPROPERTYENUMERATION'
+          && stepText(index.argTokens(enumeration)?.[0]) === name) renamed.set(enumeration, target);
+      }
+    }
+  }
+  return { nameOf: member => renamed.get(member), shadowed };
 }
 
 /** Het domein zoals de lezer het uit de bron leest: dezelfde bytes, dezelfde opties en dezelfde ingang als de bytes-route
@@ -300,8 +370,9 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   // `mergeWriter.ts`), en de controle na openen dat de planning gelijk blijft. Elke andere groep (ook een groep met één slot
   // van (b): die valt hier helemaal buiten, ook als (c) haar per slot toetst), en alles buiten de eigen groepen, blijft onder
   // de controle hieronder.
-  const uncarried = new Set(restores.map(r => input.ownGroups?.get(r.chunk)).filter((g): g is string => g !== undefined));
+  const uncarried = new Set(restores.filter(r => !carried(r.chunk, r.outArg)).map(r => input.ownGroups?.get(r.chunk)).filter((g): g is string => g !== undefined));
   const ownGroupCarries = (chunk: number) => { const g = input.ownGroups?.get(chunk); return g !== undefined && !uncarried.has(g); };
+  const inWriterForm = new Set(restores.filter(r => r.kind === 'jsonvorm').map(r => r.chunk));
   // De tweede vormen (E1 de baselinekop, PR 12c; E2 de typenaam op de taak, PR 12d): valt de pset van een vorm onder de toets
   // hierboven (in de bron, gedragen, niet door het openen veranderd), veranderde het openen ook de vorm zelf niet, en zette
   // (b) niets in die vorm terug, dan mag de vorm meebewegen met wat de planner in de pset deed (`SECOND_FORMS`). Anders
@@ -386,7 +457,8 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
-      const dropped = droppedStructureMember(ctx, d);
+      if (d.whole === 'ontbreekt' && input.returned?.has(d.chunk)) continue;
+      const dropped = inWriterForm.has(d.chunk) ? undefined : droppedStructureMember(ctx, d);
       if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
       if (ownStructureRewritten(input, p1b, d)) { input.explainedO1?.(d, 'eigen structuurrecord van de planner'); continue; }
@@ -438,6 +510,7 @@ function describe(index: StepIndex, d: LossDiff, after: boolean): string {
 
 /** De paren van de P-stukken van de bron met de regels van een uitvoer. */
 interface Pairing {
+  readonly exceptions: ReadonlyMap<number, { working: readonly string[]; order: readonly number[] }>;
   readonly out: ReadonlyMap<number, OutLine>;
   /** Bronstuk, uitvoer-id: in de volgorde waarin ze gevonden zijn. */
   readonly pairs: readonly (readonly [number, number])[];
@@ -453,6 +526,30 @@ interface Pairing {
   readonly ambiguous: Uint8Array;
   /** P-stuk → de regel die het deelt met een ander P-stuk (fixronde 4, plek 26). */
   readonly shared: ReadonlyMap<number, number>;
+  readonly structure?: StructureIdentity;
+}
+
+function unchangedExceptions(input: LossCheckInput): Pairing['exceptions'] {
+  const { index, pristine, domain } = input;
+  const result = new Map<number, { working: string[]; order: number[] }>();
+  const calendars = new Map([domain.calendar, ...(domain.resourceCalendars ?? [])].map(c => [c.id, c]));
+  for (const cal of [pristine.calendar, ...(pristine.resourceCalendars ?? [])]) {
+    const rows = exceptionRowsOf(cal);
+    if (!rows) continue;
+    const c = index.chunkOf(rows.calendar);
+    if (c < 0) continue;
+    const current = calendars.get(input.bySource.get(Number(rows.calendar))?.id ?? cal.id);
+    if (!current || JSON.stringify([current.holidays, current.workingExceptions]) !== JSON.stringify([cal.holidays, cal.workingExceptions])) continue;
+    const order = [...rows.holidays, ...rows.working].map(id => index.chunkOf(id));
+    if (new Set(order).size !== order.length || order.some(t => t < 0 || input.cls.classes[t] !== 1)) continue;
+    const args = index.argTokens(c) ?? [];
+    const refs = args[workCalendarSlots(args).exceptionTimes]?.trim();
+    if (!refs?.startsWith('(') || !refs.endsWith(')')) continue;
+    const members = splitStepArgs(refs.slice(1, -1)).map(token => refOf(token.trim()));
+    const expected = new Set(order.map(t => Number(index.id(t))));
+    if (members.length === order.length && members.every(id => expected.delete(id))) result.set(c, { working: rows.working, order });
+  }
+  return result;
 }
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
@@ -467,8 +564,9 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
  * die twee keer aan de taak hangt niet eenduidig (fixronde 4, plek 29: `#N` is een volgnummer, geen identiteit).
  */
 function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true,
-  gone?: (chunk: number) => boolean): Pairing {
+  gone?: (chunk: number) => boolean, side: 'o0' | 'o1' = 'o0'): Pairing {
   const { index, cls, fixed } = input;
+  const structure = structureIdentity(input, side);
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
   const inD = cls.selection.inD;
@@ -476,6 +574,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   const out = new Map<number, OutLine>();
   for (const line of lines) out.set(line.id, line);
   const outDecode = stepText;
+  const exceptions = unchangedExceptions(input);
 
   // ── Paren ──
   const matched = new Uint8Array(n);
@@ -592,7 +691,8 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
 
   /** Paar de P-stukken in `targets` met de stukken in `outIds`, per type: wat al een paar heeft blijft, dan op naam
    *  (`NAME_SLOT`), dan op inhoud (`CONTENT_PAIR`), dan op positie (niet voor properties en templates). */
-  const pairGroup = (targets: readonly number[], outIds: readonly number[], keyOf: (name: string) => string = x => x, exceptions = false): void => {
+  const pairGroup = (targets: readonly number[], outIds: readonly number[], keyOf: (name: string) => string = x => x, exceptions = false,
+    sourceName?: (t: number) => string | undefined): void => {
     const outByType = new Map<string, number[]>();
     for (const id of outIds) {
       const line = out.get(id);
@@ -669,7 +769,8 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
           const srcKey = (t: number) => [0, 4, 5].map(k => key(index.argTokens(t)?.[k], stepText)).join('\u0001');
           take(srcKey, line => [0, 4, 5].map(k => key(line.args[k], outDecode)).join('\u0001'));
         }
-        take(t => key(index.argTokens(t)?.[nameSlot], stepText), line => key(line.args[nameSlot], outDecode));
+        take(t => { const named = sourceName?.(t); return named === undefined ? key(index.argTokens(t)?.[nameSlot], stepText) : keyOf(named); },
+          line => key(line.args[nameSlot], outDecode));
       }
       if (NAME_ONLY.has(type)) continue;
       if (CONTENT_PAIR.has(type)) {
@@ -703,9 +804,14 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         const k2 = map ? map[k] : -1;
         // Zonder bekende lay-out: alleen per type paren (de vergelijking meldt de lay-out).
         const outIds = k2 >= 0 ? refList(line.args[k2]) : map ? [] : line.args.flatMap(t => refList(t));
+        const order = line.type === 'IFCWORKCALENDAR' && k2 === 7 ? exceptions.get(s)?.order : undefined;
+        if (order && order.length === outIds.length && outIds.every(id => out.get(id)?.type === 'IFCWORKTIME')) {
+          order.forEach((time, j) => pair(time, outIds[j]));
+          continue;
+        }
         const assignments = line.type === 'IFCPROPERTYSET' && k2 === 4 && index.name(s) === PSET.Assignments;
         const keyOf = assignments && (!exactAssignments(s) || hasBareAssignmentKey(index, s)) ? assignmentKey : undefined;
-        pairGroup(targets, outIds, keyOf, line.type === 'IFCWORKCALENDAR' && k2 === 7);
+        pairGroup(targets, outIds, keyOf, line.type === 'IFCWORKCALENDAR' && k2 === 7, structure?.nameOf);
       }
     }
   };
@@ -738,14 +844,14 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (ps.length > 1) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
   }
   inheritAmbiguity(input, ambiguous, matched);
-  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };
+  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, exceptions, structure };
 }
 
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const paired = pairOutput(input, lines, exact, input.ownGone);
+  const paired = pairOutput(input, lines, exact, input.ownGone, 'o1');
   unstableLists(input, p0, paired);
   return paired;
 }
@@ -753,6 +859,66 @@ function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: 
 export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap<number, number>; readonly o1: ReadonlyMap<number, number> } {
   const p0 = pairOutput(input, input.o0);
   return { o0: p0.sourceOf, o1: pairEditedOutput(input, input.o1, p0).sourceOf };
+}
+
+export function holidayPatterns(input: LossCheckInput, nextId: () => number) {
+  const { index, cls } = input;
+  const candidates: number[] = [];
+  for (const cal of cls.selection.calendars) {
+    const args = index.argTokens(cal) ?? [];
+    for (const time of index.refsAt(cal, workCalendarSlots(args).exceptionTimes)) {
+      if (time >= 0 && cls.classes[time] === 1 && index.type(time) === 'IFCWORKTIME' && index.refAt(time, 3) >= 0) candidates.push(time);
+    }
+  }
+  if (!candidates.length) return;
+  const patch = (p: Pairing, original?: Pairing) => {
+    const changes = new Map<number, OutLine>();
+    const copied = new Map<number, number>();
+    for (const time of candidates) {
+      const line = p.out.get(p.pairedOut.get(time)?.[0] ?? -1);
+      if (original && original.out.get(original.pairedOut.get(time)?.[0] ?? -1)?.args[3] !== '$') continue;
+      if (!line || p.ambiguous[time] || line.args[3] !== '$') continue;
+      const pattern = index.refAt(time, 3);
+      if (index.type(pattern) !== 'IFCRECURRENCEPATTERN' || p.ambiguous[pattern]) continue;
+      let id = copied.get(pattern) ?? p.pairedOut.get(pattern)?.[0];
+      if (cls.classes[pattern] !== 1) id = Number(index.id(pattern));
+      if (id === undefined) {
+        const args = index.argTokens(pattern);
+        if (!args || args.length !== 8) continue;
+        const periods = new Map<number, OutLine>();
+        for (const part of index.refsAt(pattern, 7)) {
+          if (part < 0 || cls.classes[part] !== 1 || index.type(part) !== 'IFCTIMEPERIOD' || p.matched[part] || copied.has(part)) continue;
+          const clocks = index.argTokens(part);
+          if (clocks?.length === 2 && index.outStart(part) === index.outEnd(part)) {
+            periods.set(part, { id: nextId(), type: 'IFCTIMEPERIOD', args: clocks });
+          }
+        }
+        const mapped = args.map(arg => mapToken(input, arg, p, c => copied.get(c) ?? periods.get(c)?.id));
+        if (!mapped.every((arg): arg is string => arg !== undefined)) continue;
+        for (const [part, period] of periods) {
+          changes.set(period.id, period);
+          copied.set(part, period.id);
+        }
+        id = nextId();
+        copied.set(pattern, id);
+        changes.set(id, { id, type: index.type(pattern), args: mapped });
+      }
+      const args = [...line.args];
+      args[3] = `#${id}`;
+      changes.set(line.id, { ...line, args });
+    }
+    return changes;
+  };
+  const p0 = pairOutput(input, input.o0);
+  const o0 = patch(p0);
+  if (!o0.size) return;
+  const p1 = pairEditedOutput(input, input.o1, p0);
+  const o1 = patch(p1, p0);
+  const missing = candidates.filter(time => {
+    const target = p1.pairedOut.get(time)?.[0];
+    return target !== undefined && o0.has(p0.pairedOut.get(time)?.[0] ?? -1) && !o1.has(target);
+  });
+  return { o0, o1, missing };
 }
 
 /** Eén stap ná de writer: eenduidig gekoppelde P-hulpregels houden hun bronidentiteit.
@@ -977,13 +1143,16 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const sid = (i: number) => Number(index.id(i));
   const { out, pairs, pairedOut, matched } = p;
   const outDecode = stepText;
+  const writtenName = (s: number, type: string, k2: number, b: string) => p.structure !== undefined
+    && k2 === (type === 'IFCSIMPLEPROPERTYTEMPLATE' ? 2 : 0) && b.startsWith("'") && p.structure.nameOf(s) === outDecode(b);
   /** Schrijfvelden (smal): alleen de eigen owner history van de writer, zijn applicatie, en het eigen werkplan en live-schema
    *  (een vast id, geen baseline). */
   const ownerLine = ownerOut === undefined ? undefined : out.get(ownerOut);
   const ownApp = ownerLine ? refOf(ownerLine.args[1]) : -1;
   const saveField = (s: number, o: number, type: string, k2: number): boolean => {
     if (!SAVE_FIELDS[type]?.includes(k2)) return false;
-    if (type === 'IFCOWNERHISTORY') return o === ownerOut;
+    if (type === 'IFCOWNERHISTORY') return o === ownerOut
+      && (cls.selection.workPlan < 0 || s === index.refAt(cls.selection.workPlan, 1));
     if (type === 'IFCAPPLICATION') return o === ownApp;
     return fixed.has(sid(s)) && !isOwnBaselineHead(index, s);
   };
@@ -1050,7 +1219,10 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const ys = textIdList(b, outDecode);
     if (!xs || !ys) return same(s, a, b, false);
     const lookup = indexLookup(index);
-    const exceptions = calendarExceptionsOf(index, s, lookup);
+    const calendar = calendarOfExceptionIds(index, s);
+    const resolved = p.exceptions.get(calendar)?.working;
+    if (resolved) return xs.length === resolved.length && resolved.length === ys.length && resolved.every((id, i) => allowed(index.chunkOf(id)).includes(ys[i]));
+    const exceptions = calendarExceptionsOf(index, calendar, lookup);
     if (!exceptions) return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
     return workingExceptionIdListMatches(xs.map(String), ys, exceptions, lookup, id => allowed(index.chunkOf(id)));
   };
@@ -1060,7 +1232,10 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string, unordered = false): boolean => {
     const all = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
-    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)))) : all;
+    const xs = all.filter(x => {
+      const field = index.chunkOf(x.trim().slice(1));
+      return !p.structure?.shadowed.has(field) && !(index.name(s) === PSET.Calendar && emptiedWorkingExceptionIds(index, field, p));
+    });
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     if (unordered) {
@@ -1091,6 +1266,22 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       const line = out.get(refOf(y));
       return !!line && !names.has(outDecode(line.args[0] ?? ''));
     });
+  };
+
+  const addsTemplate = (s: number, a: string, b: string): boolean => {
+    if (index.refAt(s, 4) !== cls.selection.project || !hasOwnOrigin(index, s)
+      || !/^\(\s*#\d+\s*\)$/.test(a) || !/^\(\s*#\d+\s*,\s*#\d+\s*\)$/.test(b)) return false;
+    const current = index.refAt(s, 5);
+    if (current < 0 || index.type(current) !== 'IFCPROPERTYSETTEMPLATE') return false;
+    const ids = refList(b);
+    const kept = ids.findIndex(id => allowed(current).includes(id));
+    if (kept < 0 || ids[0] === ids[1]) return false;
+    const added = out.get(ids[1 - kept]);
+    if (added?.type !== 'IFCPROPERTYSETTEMPLATE') return false;
+    const was = index.name(current), name = outDecode(added.args[2] ?? '');
+    const before = input.opened ?? input.pristine;
+    return name === PSET.CustomFields && was === PSET.ActivityCodes && !before.customFieldDefs?.length && !!input.domain.customFieldDefs?.length
+      || name === PSET.ActivityCodes && was === PSET.CustomFields && !before.activityCodeTypes?.length && !!input.domain.activityCodeTypes?.length;
   };
 
   const sameOldLagValue = (a: string, b: string): boolean => {
@@ -1141,12 +1332,15 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       if (saveField(s, o, type, k2) || writersSlot(s, k2, b.length, at)) continue;
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
+      const order = type === 'IFCWORKCALENDAR' && k2 === 7 ? p.exceptions.get(s)?.order : undefined;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
+        : type === 'IFCRELDECLARES' && k2 === 5 ? same(s, at, bt, false) || addsTemplate(s, at, bt)
+        : order ? same(s, `(${order.map(t => '#' + index.id(t)).join(',')})`, bt, false)
         : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
         : isMovedLagSlot(type, k, k2) && k2 === LAG_TIME_SLOT.lagValue ? sameOldLagValue(at, bt)
-        : same(s, at, bt, DURATION_SLOTS[type]?.includes(k2) === true);
+        : same(s, at, bt, DURATION_SLOTS[type]?.includes(k2) === true) || writtenName(s, type, k2, bt);
       if (!ok) push({ chunk: s, arg: k, source: at, out: bt, outArg: k2 });
     }
     // Een slot dat alleen de nieuwe lay-out heeft, moet leeg zijn (of (b) zet er `$` terug).
@@ -1200,11 +1394,12 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     alive[x] = 1;
     for (let k = index.outStart(x); k < index.outEnd(x); k++) {
       const t = index.outTarget(k);
+      if (!matched[x] && index.outArg(k) === 1 && input.carriedChain?.all.has(t) && index.type(t) === 'IFCOWNERHISTORY') continue;
       if (t >= 0 && isP(t) && !alive[t] && !(inD[t] && !aliveD(t))) stack.push(t);
     }
   }
   for (let u = 0; u < n; u++) {
-    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u)) continue;
+    if (!alive[u] || matched[u] || p.structure?.shadowed.has(u) || emptiedCalendarMember(index, u, p)) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
@@ -1252,7 +1447,8 @@ const COMPOSITE_PROPS: Readonly<Record<string, readonly string[]>> = {
  * `COMPOSITE_SLOTS`/`COMPOSITE_PROPS`, of een tekst waarvan O0 (`outToken`) een niet-leeg deel heeft (`1|UNIFORM` in
  * `1|UNIFORM|BEWAAR-DIT`). `composite`: het slot staat in die tabellen.
  */
-function slotKind(type: string, outArg: number, token: string, outToken: string, text: (tok: string) => string, composite: boolean): SlotKind {
+function slotKind(type: string, outArg: number, token: string, outToken: string, text: (tok: string) => string, composite: boolean,
+  jsonForm?: (source: string, writer: string) => boolean): SlotKind {
   const t = token.trim();
   if (t === '$') return 'leeg';
   if (t.startsWith('(')) return 'lijst';
@@ -1268,12 +1464,13 @@ function slotKind(type: string, outArg: number, token: string, outToken: string,
   const read = innerText(outToken, stepText);
   const source = innerText(t, text);
   const part = composite || (read !== undefined && read !== '' && source !== undefined && source !== read && source.includes(read));
-  if (t.startsWith("'")) return DURATION_SLOTS[type]?.includes(outArg) ? 'duur' : isJson(t) ? 'json' : part ? 'samengesteld' : 'tekst';
+  const jsonKind = (): SlotKind => (source !== undefined && read !== undefined && jsonForm?.(source, read) ? 'jsonvorm' : 'json');
+  if (t.startsWith("'")) return DURATION_SLOTS[type]?.includes(outArg) ? 'duur' : isJson(t) ? jsonKind() : part ? 'samengesteld' : 'tekst';
   const typed = /^([A-Za-z0-9_]+)\s*\(([\s\S]*)\)$/.exec(t);
   if (typed) {
     const inner = typed[2].trim();
     if (typed[1].toUpperCase() === 'IFCDURATION') return 'duur';
-    if (inner.startsWith("'")) return isJson(inner) ? 'json' : part ? 'samengesteld' : 'tekst';
+    if (inner.startsWith("'")) return isJson(inner) ? jsonKind() : part ? 'samengesteld' : 'tekst';
     return inner.startsWith('.') ? 'enumeratie' : 'getal';
   }
   return /^[+-]?\d/.test(t) ? 'getal' : 'enumeratie';
@@ -1305,16 +1502,21 @@ function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDi
     if (d.whole || d.slotless === 'bron' || d.outArg === undefined || !line || d.ambiguous
       || (input.cls.classes[d.chunk] !== 1 && !copy) || structural(line.type, d.outArg, line)) continue;
     const token = d.slotless === 'uitvoer' ? '$' : d.source;
-    const props = COMPOSITE_PROPS[psetNameOf(index, d.chunk)];
+    const setName = psetNameOf(index, d.chunk);
+    const props = COMPOSITE_PROPS[setName];
+    const prop = index.name(d.chunk) ?? '';
+    const jsonForm = line.type === 'IFCPROPERTYSINGLEVALUE' && d.outArg === 2 && OPS_JSON_PROPS.get(setName)?.has(prop)
+      ? (source: string, writer: string) => jsonInWriterForm(source, writer, setName === PSET.SchedulingOptions ? input.pristine : undefined)
+      : undefined;
     const composite = COMPOSITE_SLOTS[line.type]?.includes(d.outArg) === true
-      || (line.type === 'IFCPROPERTYSINGLEVALUE' && d.outArg === 2 && !!props && (props.includes('*') || props.includes(index.name(d.chunk) ?? '')));
+      || (line.type === 'IFCPROPERTYSINGLEVALUE' && d.outArg === 2 && !!props && (props.includes('*') || props.includes(prop)));
     // Een lijst STEP-ids die de writer uit zijn eigen nummering schrijft (`WorkingExceptionIds`), is geen waarde die de
     // lezer deels draagt. Wijst elk id naar de tegenhanger van hetzelfde stuk, dan is er geen verschil (`sameIdList`) en
     // geldt de lijst van de writer, met de nieuwe ids (#886). Komt hij hier toch, dan wijst de bron naar een stuk zonder
     // tegenhanger; (b) zet de bronwaarde terug zolang de planner het veld niet wijzigde, en bij een bewerking van het veld
     // vervalt ze (fixronde 5, plek 6).
     const idList = isIdListSlot(index, d.chunk, line.type, d.outArg);
-    const kind = idList ? 'tekst' : slotKind(line.type, d.outArg, token, line.args[d.outArg], stepText, composite);
+    const kind = idList ? 'tekst' : slotKind(line.type, d.outArg, token, line.args[d.outArg], stepText, composite, jsonForm);
     const sourceRefs = new Set(refsOutsideText(token).map(id => index.chunkOf(String(id))));
     const writerRefsKept = refsOutsideText(line.args[d.outArg]).every(r => {
       const c = sourceChunkOf(input, r, p0);
@@ -1336,13 +1538,13 @@ function sourceChunkOf(input: LossCheckInput, r: number, p: Pairing): number | u
 
 /** Het brontoken met elke verwijzing naar een P-stuk vervangen door zijn tegenhanger in `p` (een stuk dat niet P is, houdt
  *  zijn id). `undefined` als een P-stuk geen tegenhanger heeft, of geen eenduidige (BLOKKEERT 5). */
-function mapToken(input: LossCheckInput, token: string, p: Pairing): string | undefined {
+function mapToken(input: LossCheckInput, token: string, p: Pairing, copied?: (chunk: number) => number | undefined): string | undefined {
   let ok = true;
   const out = replaceRefsOutsideText(token, id => {
     const c = input.index.chunkOf(String(id));
     if (c < 0) { ok = false; return `#${id}`; }
     if (input.cls.classes[c] !== 1) return undefined;
-    const o = p.pairedOut.get(c)?.[0];
+    const o = copied?.(c) ?? p.pairedOut.get(c)?.[0];
     if (o === undefined || p.ambiguous[c]) { ok = false; return `#${id}`; }
     return `#${o}`;
   });
@@ -1634,6 +1836,7 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.Author]: ['author'],
   [PROP.ProjectSettings.Organization]: ['company'],
   [PROP.ProjectSettings.ProjectDataInSettings]: ['author', 'company'],
+  [PROP.ProjectSettings.ContactCleared]: ['contact'],
   [PROP.ProjectSettings.LogoFormat]: ['logo'],
   [PROP.ProjectSettings.LogoData]: ['logo'],
 };
@@ -1986,15 +2189,16 @@ function explainCodeDefinitions(ctx: O1Context, d: LossDiff): string | false | u
   if (oldRefs.length !== before.length || refs.length !== domain.length || new Set(refs).size !== refs.length) return false;
   for (let i = 0; i < domain.length; i++) {
     const code = domain[i], line = p.out.get(refs[i]);
+    const name = input.writtenCodeNames?.o1.get(code.id) ?? code.name;
     if (i < oldRefs.length && p.pairedOut.get(oldRefs[i])?.[0] !== refs[i]) return false;
     if (!line || line.type !== 'IFCSIMPLEPROPERTYTEMPLATE' || line.args.length !== 12
-      || stepText(line.args[2]) !== code.name || line.args[3] !== '$' || line.args[4] !== '.P_ENUMERATEDVALUE.'
+      || stepText(line.args[2]) !== name || line.args[3] !== '$' || line.args[4] !== '.P_ENUMERATEDVALUE.'
       || [5, 6, 8, 9, 10, 11].some(k => line.args[k] !== '$')) return false;
     if (!code.values.length) { if (line.args[7] !== '$') return false; }
     else {
       const enumeration = p.out.get(refOf(line.args[7]));
       if (!enumeration || enumeration.type !== 'IFCPROPERTYENUMERATION' || enumeration.args.length !== 3
-        || stepText(enumeration.args[0]) !== code.name || enumeration.args[2] !== '$') return false;
+        || stepText(enumeration.args[0]) !== name || enumeration.args[2] !== '$') return false;
       // Vergelijk getypeerde labels na STEP-decodering, ook voor oude letterlijk geschreven bronnen.
       const labels = splitStepArgs(enumeration.args[1].slice(1, -1));
       if (labels.length !== code.values.length || labels.some((token, k) => {
@@ -2298,6 +2502,7 @@ function taskTimeMinutesPerDay(input: LossCheckInput, chunk: number, pristineTas
  * Een tekst zonder betekenis, of een ander slot: niet gedragen (de writer schreef iets anders).
  */
 export function sameMeaning(index: StepIndex, r: SlotRestore, o0Token: string | undefined, minutesPerDay?: number): boolean {
+  if (r.kind === 'jsonvorm') return true;
   if (r.kind === 'duur') {
     const slot = index.type(r.chunk) === 'IFCTASKTIME' ? TASK_TIME_DURATION_SLOTS.get(r.arg) : undefined;
     if (!slot || !minutesPerDay || !Number.isFinite(minutesPerDay) || minutesPerDay <= 0) return false;
@@ -2367,6 +2572,26 @@ function explainRelation(ctx: O1Context, d: LossDiff, type: string, arg: number,
   if (changed.keys.has(`${obj}#@`)) return undefined;
   const has = (f: string) => changed.keys.has(`${obj}#${f}`) || changed.keys.has(`${obj}#*`);
   if (type === 'IFCRELNESTS' && arg === 2) return has('name') ? `${obj}#name` : undefined;
+  if (type === 'IFCRELDEFINESBYPROPERTIES' && arg === 5 && obj.startsWith('task:')) {
+    const source = index.refAt(d.chunk, 5), target = ctx.p.out.get(refOf(d.out));
+    if (source < 0 || !input.cls.pinnedPsets.includes(source) || target?.type !== 'IFCPROPERTYSET') return undefined;
+    const name = index.name(source) ?? '', descriptor = PER_TASK_PSET_BY_NAME.get(name);
+    const task = ctx.tasks1.get(obj.slice(5)), original = ctx.tasks0.get(obj.slice(5));
+    if (!task || !original || !descriptor || stepText(target.args[2]) !== name) return undefined;
+    const values = descriptor.write(task) ?? [];
+    if (JSON.stringify(descriptor.write(original) ?? []) === JSON.stringify(values)) return undefined;
+    const members = index.refsAt(source, 4).filter(c => input.cls.foreignMembers.includes(c)).map(c => Number(index.id(c)));
+    const kept = new Set(refList(target.args[4]));
+    if (kept.size === 0 || !members.every(id => kept.delete(id)) || kept.size !== values.length) return undefined;
+    const expected = new Map(values.map(value => [value.name, value.value]));
+    for (const id of kept) {
+      const line = ctx.p.out.get(id);
+      if (line?.type !== 'IFCPROPERTYSINGLEVALUE') return undefined;
+      const key = stepText(line.args[0]);
+      if (expected.get(key) !== line.args[2] || !expected.delete(key)) return undefined;
+    }
+    return `${obj}#${name}`;
+  }
   if (d.whole !== 'ontbreekt') return undefined;
   if (type === 'IFCRELNESTS') return has('childIds') ? `${obj}#childIds` : membersGone(ctx, d.chunk, type);
   if (type === 'IFCRELASSIGNSTOPROCESS' && mappedTables(input).has(d.chunk)) {
@@ -2635,7 +2860,10 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
-  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4 && field('contact')) return 'contactgegevens';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4) {
+    if (field('contact')) return 'contactgegevens';
+    if (input.inheritedContact && d.source === '$' && normalizeContact(input.domain.project.contact)) return 'contactgegevens uit project overgenomen';
+  }
   return undefined;
 }
 
@@ -2647,7 +2875,7 @@ function ownStructureRecord(input: LossCheckInput, chunk: number): boolean {
   const text = index.propertyText(chunk);
   const parsed = text === undefined ? undefined : parsedJson(text);
   if (!parsed?.ok || parsed.value === null || typeof parsed.value !== 'object' || Array.isArray(parsed.value)
-    || Object.keys(parsed.value).some(key => !STRUCTURE_KEYS.has(key))) return false;
+    || Object.entries(parsed.value).some(([key, value]) => !STRUCTURE_KEYS.has(key) || !Array.isArray(value))) return false;
   const tokens = index.argTokens(chunk)?.map(token => token.trim()).join(',');
   return !(input.pristine.ifcUnreadableJson ?? []).some(entry => entry.values.some(value => value.pset === PSET.StructureMeta
     && value.name === name && value.args.map(arg => arg.trim()).join(',') === tokens));
@@ -2695,7 +2923,7 @@ function droppedStructureMember(ctx: O1Context, d: LossDiff): string | undefined
   const after = outBody === undefined ? [] : stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody) ?? [];
   const planning: Record<string, unknown> = { activityCodeTypes: pristine.activityCodeTypes, customFieldDefs: pristine.customFieldDefs };
   const carried = (member: StepJsonMember) => !STRUCTURE_KEYS.has(member.key)
-    || (!ctx.changed.keys.has(member.key) && (!member.readable || readsLiterally(member, planning[member.key])));
+    || (!ctx.changed.keys.has(member.key) && needsOriginalStructureValue(member, planning[member.key]));
   const lost = before.find(member => carried(member) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
   return lost ? `het gedragen lid ${JSON.stringify(lost.key)} van de structuur valt weg of verandert` : undefined;
 }
@@ -2732,9 +2960,11 @@ function changedCodeNames(input: LossCheckInput): Set<string> {
   for (const id of new Set([...before.keys(), ...after.keys()])) {
     const a = before.get(id);
     const b = after.get(id);
-    if (JSON.stringify(a) === JSON.stringify(b)) continue;
-    if (a) names.add(a.name);
-    if (b) names.add(b.name);
+    const oldName = input.writtenCodeNames?.o0.get(id) ?? a?.name;
+    const newName = input.writtenCodeNames?.o1.get(id) ?? b?.name;
+    if (oldName === newName && JSON.stringify(a) === JSON.stringify(b)) continue;
+    if (oldName !== undefined) names.add(oldName);
+    if (newName !== undefined) names.add(newName);
   }
   return names;
 }
@@ -2785,23 +3015,25 @@ function indexLookup(index: StepIndex): StepLookup {
   });
 }
 
-function emptiedWorkingExceptionIds(index: StepIndex, prop: number): boolean {
+function emptiedWorkingExceptionIds(index: StepIndex, prop: number, p: Pairing): boolean {
   if (prop < 0 || index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.Calendar.WorkingExceptionIds) return false;
   const ids = textIdList(index.argTokens(prop)?.[2] ?? '', stepText);
   const lookup = indexLookup(index);
-  const exceptions = calendarExceptionsOf(index, prop, lookup);
+  const calendar = calendarOfExceptionIds(index, prop);
+  if (p.exceptions.has(calendar)) return false;
+  const exceptions = calendarExceptionsOf(index, calendar, lookup);
   return !!ids && !!exceptions && workingExceptionIdListMatches(ids.map(String), [], exceptions, lookup, () => []);
 }
 
-function emptiedCalendarMember(index: StepIndex, chunk: number): boolean {
-  if (emptiedWorkingExceptionIds(index, chunk)) return true;
+function emptiedCalendarMember(index: StepIndex, chunk: number, p: Pairing): boolean {
+  if (emptiedWorkingExceptionIds(index, chunk, p)) return true;
   const set = index.type(chunk) === 'IFCRELDEFINESBYPROPERTIES' ? index.refAt(chunk, 5) : chunk;
   if (set < 0 || index.type(set) !== 'IFCPROPERTYSET' || index.name(set) !== PSET.Calendar) return false;
   const members = index.refsAt(set, 4);
-  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c));
+  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c, p));
 }
 
-function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): string[] | undefined {
+function calendarOfExceptionIds(index: StepIndex, s: number): number {
   const calendars = new Set<number>();
   for (let k = index.inStart(s); k < index.inEnd(s); k++) {
     const pset = index.inSource(k);
@@ -2812,8 +3044,10 @@ function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): 
       for (const owner of index.refsAt(rel, 4)) calendars.add(owner);
     }
   }
-  if (calendars.size !== 1) return undefined;
-  const calendar = [...calendars][0];
+  return calendars.size === 1 ? [...calendars][0] : -1;
+}
+
+function calendarExceptionsOf(index: StepIndex, calendar: number, lookup: StepLookup): string[] | undefined {
   const record = calendar < 0 || index.type(calendar) !== 'IFCWORKCALENDAR' ? undefined : lookup(index.id(calendar));
   return record && calendarExceptionRefs(record);
 }
@@ -2845,6 +3079,123 @@ export function decimalKey(s: string, comma = false): string | undefined {
   exp += BigInt(digits.length - trimmed.length);
   digits = trimmed;
   return `${sign}${digits}e${exp}`;
+}
+
+type JsonNode =
+  | { readonly t: 'o'; readonly m: ReadonlyMap<string, JsonNode> }
+  | { readonly t: 'a'; readonly v: readonly JsonNode[] }
+  | { readonly t: 'n'; readonly k: string }
+  | { readonly t: 's' | 'b' | 'z'; readonly v: unknown };
+
+function strictJson(text: string): JsonNode | undefined {
+  let i = 0;
+  const space = () => { while (i < text.length && (text[i] === ' ' || text[i] === '\t' || text[i] === '\n' || text[i] === '\r')) i++; };
+  const string = (): string | undefined => {
+    const start = i;
+    for (i++; i < text.length; i++) {
+      if (text[i] === '\\') i++;
+      else if (text[i] === '"') { i++; const r = parsedJson(text.slice(start, i)); return r.ok ? r.value as string : undefined; }
+    }
+    return undefined;
+  };
+  const value = (depth: number): JsonNode | undefined => {
+    space();
+    const c = text[i];
+    if (depth > 512) return undefined;
+    if (c === '{') {
+      const m = new Map<string, JsonNode>();
+      i++; space();
+      if (text[i] === '}') { i++; return { t: 'o', m }; }
+      for (;;) {
+        space();
+        if (text[i] !== '"') return undefined;
+        const key = string();
+        if (key === undefined || m.has(key)) return undefined;
+        space();
+        if (text[i++] !== ':') return undefined;
+        const v = value(depth + 1);
+        if (!v) return undefined;
+        m.set(key, v);
+        space();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i++] !== '}') return undefined;
+        return { t: 'o', m };
+      }
+    }
+    if (c === '[') {
+      const v: JsonNode[] = [];
+      i++; space();
+      if (text[i] === ']') { i++; return { t: 'a', v }; }
+      for (;;) {
+        const x = value(depth + 1);
+        if (!x) return undefined;
+        v.push(x);
+        space();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i++] !== ']') return undefined;
+        return { t: 'a', v };
+      }
+    }
+    if (c === '"') { const s = string(); return s === undefined ? undefined : { t: 's', v: s }; }
+    for (const [word, node] of [['true', { t: 'b', v: true }], ['false', { t: 'b', v: false }], ['null', { t: 'z', v: null }]] as const) {
+      if (text.startsWith(word, i)) { i += word.length; return node; }
+    }
+    const n = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(text.slice(i, i + 400));
+    const k = n ? decimalKey(n[0]) : undefined;
+    if (!n || k === undefined) return undefined;
+    i += n[0].length;
+    return { t: 'n', k };
+  };
+  const root = value(0);
+  space();
+  return root && i === text.length ? root : undefined;
+}
+
+function levelingResourceIds(source: JsonNode, pristine: ImportResult): ReadonlyMap<JsonNode, string> | undefined {
+  const leveling = source.t === 'o' ? source.m.get('leveling') : undefined;
+  const resources = leveling?.t === 'o' ? leveling.m.get('resources') : undefined;
+  if (resources?.t !== 'a' || !resources.v.length) return undefined;
+  const byGuid = new Map<string, string>();
+  const ids = new Set<string>();
+  for (const { id } of pristine.resources) {
+    ids.add(id);
+    const guid = pristine.ifcGlobalIds?.[ifcObjectSeed('res', id)];
+    if (!guid) continue;
+    if (byGuid.has(guid)) return undefined;
+    byGuid.set(guid, id);
+  }
+  const normalized = new Map<JsonNode, string>();
+  for (const item of resources.v) {
+    const key = item.t === 'o' ? item.m.get('resourceId') : undefined;
+    if (key?.t !== 's' || typeof key.v !== 'string') continue;
+    const id = mappedResourceId(byGuid, ids, key.v);
+    if (id) normalized.set(key, id);
+  }
+  return normalized;
+}
+
+function coveredBy(source: JsonNode, out: JsonNode, resourceIds?: ReadonlyMap<JsonNode, string>): boolean {
+  if (source.t !== out.t) return false;
+  if (source.t === 'o') {
+    const m = (out as Extract<JsonNode, { t: 'o' }>).m;
+    for (const [key, value] of source.m) {
+      const other = m.get(key);
+      if (!other || !coveredBy(value, other, resourceIds)) return false;
+    }
+    return true;
+  }
+  if (source.t === 'a') {
+    const v = (out as Extract<JsonNode, { t: 'a' }>).v;
+    return source.v.length === v.length && source.v.every((x, at) => coveredBy(x, v[at], resourceIds));
+  }
+  if (source.t === 'n') return source.k === (out as Extract<JsonNode, { t: 'n' }>).k;
+  return (resourceIds?.get(source) ?? source.v) === (out as Extract<JsonNode, { t: 's' | 'b' | 'z' }>).v;
+}
+
+export function jsonInWriterForm(sourceText: string, writerText: string, optionsSource?: ImportResult): boolean {
+  const source = strictJson(sourceText);
+  const out = source && strictJson(writerText);
+  return !!source && !!out && coveredBy(source, out, optionsSource && levelingResourceIds(source, optionsSource));
 }
 
 /** Normalisatie `getal`: twee STEP-getallen met precies dezelfde waarde (`8`, `8.`, `8.0`, `8.E0`; `decimalKey`). Het

@@ -17,22 +17,22 @@ You only work with the library if the project is linked to it. Without a link, t
 For a new project:
 
 1. Choose *File › New*. The *New project* window opens.
-2. Look at *Resource library*. The field is set to the default library. You can choose another one, *none (standalone project)* or *+ New resource library…*.
+2. Choose a company or work without a link.
 3. Click *Create*.
 
 For an existing project:
 
 1. Choose *File › Project settings*.
-2. Under *Resource library*, choose the library.
+2. Select the company.
 3. Click *Apply*. Until then the bottom says *Changes not applied — click Apply to keep them.*
 
 If the project already has resources with the same name as a library item, the *Link resource library* window opens with the section *Recognized*. Each resource with a match says *Suggested: Bricklayer*. Click *Link* to link that one, or *Link all suggestions* if there is more than one suggestion. The app compares names without regard to capital letters or double spaces. When linking, the resource takes over name, type, rate, unit and description from the library item. *Max units* stays what you had in the project. The window also shows calendars of the project that have the same name as a library calendar. With *Decide later* you close the window without linking.
 
 ### 2. Put a resource in the library
 
-1. Choose *Resources › Manage › Resources*. The resource panel takes over the workspace. It always opens on *Project*, also for a linked project.
-2. At the top right, choose *Library*. Above the table it says *This edits the library and applies to all projects — outside undo.*
-3. Click *New resource in library*. An empty row appears at the bottom of the table.
+1. Choose *File › Companies* and select the company.
+2. Open *Resources*.
+3. Click *New resource*.
 4. Type the name, for example *Bricklayer*, and press Enter. The resource is now in the library and an empty row opens straight away for the next one. Press Esc when you are done. Without a name the app creates nothing.
 5. Fill in the rest of the row. *Type* is *Labor* by default. Under *Max units* you enter how many of this resource there are in total, for example 3 for three bricklayers. The occupancy overview uses this number as capacity. *Rate/hour* is optional. You can only fill in *Unit* for the type *Material*. Under *Calendar* you choose a calendar from the library, or *+ Resource calendar* to make one, see [Setting up a resource calendar](docs://howto-resourcekalender-instellen). The app stores name, rate and unit when you leave the field, and the other fields straight away.
 
@@ -40,8 +40,8 @@ Every change in the library immediately works through into the unedited copies i
 
 ### 3. Assign a resource to your project
 
-1. In the *Library* view, choose *Assign to project* on the resource. Above the table it says *Added.* If you click again, it says *Already in the project.* and no second copy appears.
-2. Choose *Project*. The copy is in the table with a small library icon next to the name, called *From the library*. Name, type, rate and unit are plain text. If you hold the mouse over them, you see *Library value — edit it in the Library view, or unlink this resource from the library.* The copy is an ordinary resource in your project file. It gets an origin stamp: the note of which library and which item it comes from.
+1. Open your project and go to *Project resources* in the resource panel.
+2. Click the company name and choose the resource to add.
 3. Set *Max units* for this project. The field starts with the value from the library and stays editable in the project.
 4. Now assign the resource to tasks like any other resource, see [Assigning resources with a curve](docs://howto-resource-toewijzen). *Resources › Assignment › Assign* only shows resources that are already in the project, so first assign a library resource to the project in this way.
 
@@ -51,7 +51,7 @@ Every change in the library immediately works through into the unedited copies i
 
 You do this for a resource that you made in the project and use more often, such as a hired crane.
 
-1. In the *Project* view, choose *To the library* on the resource. The button only appears on a resource that has a name and does not yet come from the library, in a linked project.
+1. Right-click the project resource and choose *Add to company…*.
 2. Read the message above the table.
 
 The message can say three things:
@@ -64,7 +64,7 @@ The message can say three things:
 
 If you want to deviate from the library in one project, for example with a different rate, you unlink the copy.
 
-1. In the *Project* view, click the icon *Unlink from library* at the end of the row.
+1. Right-click the resource and choose *Unlink from company*.
 2. The resource is now an ordinary project resource. All fields are editable and it no longer follows the library. The calendar that came along with the resource is unlinked too, unless another resource in this project still follows it.
 
 With *Undo* (Ctrl+Z) you take the unlinking back.

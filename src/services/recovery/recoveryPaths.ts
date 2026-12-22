@@ -61,8 +61,6 @@ export function recoveryNames(base: string): RecoveryNames {
 export const ownRecoveryNames = recoveryNames(recoveryBase);
 
 export const recoveryManifestName = ownRecoveryNames.manifest;
-export const legacyRecoveryFile = ownRecoveryNames.legacy;
-export const recoveryIfcName = ownRecoveryNames.ifcName;
 
 export interface RecoveryDocRecord {
   id: string;

@@ -24,9 +24,47 @@ export function printableWidthLogicalPx(
 
 export const PAGE_NUMBER_PT = 14;
 
+export function pageImprint(layout: TileLayout) {
+  return {
+    text: 'Made with Open Planner Studio by OpenAEC Foundation',
+    x: layout.marginPt,
+    y: layout.pageHeightPt - Math.max(5, layout.marginPt * 0.5),
+    size: 7,
+  };
+}
+
 const MAX_TIMELINE_COLUMNS = 32;
 
-interface TileLayoutInput {
+export interface PageNumberAnchor {
+  room: number;
+  digitWidths: readonly number[];
+  separatorWidth: number;
+  x: number;
+  y: number;
+  align: 'left' | 'center' | 'right';
+}
+
+export function pageLabel(layout: TileLayout, pageIndex: number, measure?: (text: string) => number) {
+  const page = String(pageIndex + 1);
+  const total = String(layout.rows * layout.cols);
+  const text = `${page} / ${total}`;
+  const anchor = layout.pageNumber;
+  const width = measure ? measure(text) : anchor
+    ? [...page, ...total].reduce((sum, digit) => sum + anchor.digitWidths[Number(digit)], anchor.separatorWidth)
+    : 0;
+  if (anchor && anchor.room * layout.scale >= width) {
+    const win = pageWindows(layout, pageIndex).find(w => anchor.x >= w.srcX && anchor.x <= w.srcX + w.srcW
+      && anchor.y >= w.srcY && anchor.y < w.srcY + w.srcH);
+    if (win) return {
+      text, width, align: anchor.align,
+      x: win.dstX + (anchor.x - win.srcX) * layout.scale,
+      y: win.dstY + (anchor.y - win.srcY) * layout.scale + 2.8,
+    };
+  }
+  return { text, width, align: 'right' as const, x: layout.pageWidthPt - layout.marginPt, y: pageImprint(layout).y };
+}
+
+export interface TileLayoutInput {
   paperSize: PaperSize;
   orientation: Orientation;
   mode: PaginateMode;
@@ -42,6 +80,7 @@ interface TileLayoutInput {
   sheetBoundHeader?: boolean;
   projectHeaderHeightPx?: number;
   projectFooterHeightPx?: number;
+  pageNumber?: PageNumberAnchor;
 }
 
 interface TileXWindow {
@@ -59,11 +98,10 @@ interface TileBodyRow {
   srcH: number;
 }
 
-type SheetWidthLayout = Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx' | 'cols' | 'sheetBoundHeader' | 'projectFooterTopPx' | 'repeatFooterSrcY'>;
+type SheetWidthLayout = Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx' | 'cols' | 'sheetBoundHeader'>;
 
 export function footerLayoutWidthFor(layout: SheetWidthLayout): number | undefined {
-  const sheetBound = layout.sheetBoundHeader || layout.projectFooterTopPx < layout.repeatFooterSrcY;
-  return layout.repeatFooterPx > 0 || (sheetBound && layout.cols > 1) ? layout.footerLayoutWidthPx : undefined;
+  return layout.repeatFooterPx > 0 || (layout.sheetBoundHeader && layout.cols > 1) ? layout.footerLayoutWidthPx : undefined;
 }
 
 interface ReportTileDims {
@@ -76,7 +114,7 @@ interface ReportTileDims {
   forcedBreakOffsets?: readonly number[];
   sheetBoundHeader?: boolean;
   projectHeaderHeight?: number;
-  sheetBoundFooter?: boolean;
+  pageNumber?: PageNumberAnchor;
 }
 
 export interface ReportTileOptions {
@@ -105,7 +143,8 @@ export function reportTileInput(dims: ReportTileDims, opts: ReportTileOptions): 
     forcedBreakOffsetsPx: dims.forcedBreakOffsets,
     sheetBoundHeader: dims.sheetBoundHeader,
     projectHeaderHeightPx: dims.projectHeaderHeight,
-    projectFooterHeightPx: dims.sheetBoundFooter ? dims.footerHeight : 0,
+    projectFooterHeightPx: dims.sheetBoundHeader ? dims.footerHeight : 0,
+    pageNumber: dims.pageNumber,
   };
 }
 
@@ -135,6 +174,7 @@ export interface TileLayout {
   sheetBoundHeader: boolean;
   projectHeaderPx: number;
   projectFooterTopPx: number;
+  pageNumber?: PageNumberAnchor;
   footerTopPt: number;
   bodyTopPt: number;
   columns: TileColumn[];
@@ -308,6 +348,7 @@ export function computeTileLayout(input: TileLayoutInput): TileLayout {
     sheetBoundHeader: input.sheetBoundHeader === true,
     projectHeaderPx: Math.min(Math.max(0, input.projectHeaderHeightPx ?? 0), ch),
     projectFooterTopPx: Math.max(0, ch - Math.max(0, input.projectFooterHeightPx ?? 0)),
+    pageNumber: input.pageNumber,
     bodyTopPt: marginPt + repeatHeaderPtH,
     footerTopPt: marginPt + printH - repeatFooterPtH,
     columns,

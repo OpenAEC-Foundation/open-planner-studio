@@ -1,10 +1,9 @@
-import type { ViewRow } from '@/engine/view/visibleRows';
-import type { ResolvedPeriod, ResourceGanttRowsResult } from '@/engine/reports';
+import type { GanttReportRow, ResolvedPeriod, ResourceGanttRowsResult } from '@/engine/reports';
 import type { PrintOptions } from '@/services/print/printPreview';
 import type { ResourceGanttReportOptions, ReportSettings } from '@/utils/reportSettings';
 
 export interface StudioRowSource {
-  rows: ViewRow[] | undefined;
+  rows: GanttReportRow[] | undefined;
   multiBand: boolean;
   resource: {
     result: ResourceGanttRowsResult;

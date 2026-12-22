@@ -1,3 +1,4 @@
+import type { LegendEntry } from '@/services/print/reportLegend';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
@@ -7,7 +8,6 @@ import type { TileLayout } from '@/services/print/tileLayout';
 import { createReportPaperRecorder } from '@/services/print/reportPaperModel';
 import { reportPageSvg, reportPaperRegions, type PageRegions } from '@/services/print/reportPaper';
 import type { ReportTextMetrics } from '@/services/pdf/reportTextMeasure';
-import { timeReportStep } from './studioPerf';
 import { ensurePaperFontRules } from './paperFontRules';
 
 export interface ReportPaperModel {
@@ -18,6 +18,7 @@ export interface ReportPaperModel {
   headerHeight: number;
   dayWidth: number;
   assignmentColumnsDropped: boolean;
+  legendEntries: readonly LegendEntry[];
   pageSvg: (pageIndex: number) => string;
   pageRegions: (pageIndex: number) => PageRegions;
   prepare: (pages: readonly number[]) => void;
@@ -44,8 +45,6 @@ let recordingSeq = 0;
 
 const modelCache = new WeakMap<ReportPaperInput, ReportPaperModel>();
 
-const PAGE_LABEL_FONT = '8px InterPDF, sans-serif';
-
 export function useReportPaper(input: ReportPaperInput, visibleHint: { readonly current: readonly number[] }): ReportPaperState {
   const deferred = useAfterPaint(input);
   const model = useMemo((): ReportPaperModel | null => {
@@ -53,49 +52,48 @@ export function useReportPaper(input: ReportPaperInput, visibleHint: { readonly 
     if (!options || !metrics) return null;
     const cached = modelCache.get(deferred);
     if (cached) return cached;
-    const created = timeReportStep('ops-report:record', () => {
-      const recorder = createReportPaperRecorder(
-        tasks, sequences, calendar, projectName, options, repeatHeader, repeatFooter, metrics, visibleHint.current,
-      );
-      const { result, layout } = recorder;
-      const recordingFor = (pages: readonly number[]) => timeReportStep('ops-report:record-rows', () => recorder.recordingFor(pages));
-      const svgCache = new Map<number, string>();
-      const windowCache = new Map<string, string[]>();
-      const regionCache = new Map<number, PageRegions>();
-      return {
-        id: ++recordingSeq,
-        layout,
-        totalPages: layout.rows * layout.cols,
-        tableWidth: result.tableWidth,
-        headerHeight: result.headerHeight,
-        dayWidth: result.dayWidth ?? 0,
-        assignmentColumnsDropped: result.assignmentColumnsDropped === true,
-        pageSvg: (pageIndex: number) => {
-          let svg = svgCache.get(pageIndex);
-          if (svg === undefined) {
-            const recording = recordingFor([pageIndex]);
-            ensurePaperFontRules(recording.fonts);
-            svg = timeReportStep('ops-report:svg', () => reportPageSvg(recording, layout, pageIndex, {
-              rtl, pageLabelFont: PAGE_LABEL_FONT, embedFontStyle: false, windowCache,
-            }));
-            svgCache.set(pageIndex, svg);
-          }
-          return svg;
-        },
-        pageRegions: (pageIndex: number) => {
-          let regions = regionCache.get(pageIndex);
-          if (!regions) {
-            regions = reportPaperRegions(result, layout, pageIndex);
-            regionCache.set(pageIndex, regions);
-          }
-          return regions;
-        },
-        prepare: (pages: readonly number[]) => {
-          const missing = pages.filter(page => page >= 0 && page < layout.rows * layout.cols && !svgCache.has(page));
-          if (missing.length > 0) recordingFor(missing);
-        },
-      };
-    });
+    const recorder = createReportPaperRecorder(
+      tasks, sequences, calendar, projectName, options, repeatHeader, repeatFooter, metrics, visibleHint.current,
+    );
+    const { result, layout } = recorder;
+    const svgCache = new Map<number, string>();
+    const windowCache = new Map<string, string[]>();
+    const regionCache = new Map<number, PageRegions>();
+    const created: ReportPaperModel = {
+      id: ++recordingSeq,
+      layout,
+      totalPages: layout.rows * layout.cols,
+      tableWidth: result.tableWidth,
+      headerHeight: result.headerHeight,
+      dayWidth: result.dayWidth ?? 0,
+      assignmentColumnsDropped: result.assignmentColumnsDropped === true,
+      legendEntries: result.legendEntries ?? [],
+      pageSvg: (pageIndex: number) => {
+        let svg = svgCache.get(pageIndex);
+        if (svg === undefined) {
+          const recording = recorder.recordingFor([pageIndex]);
+          ensurePaperFontRules(recording.fonts);
+          svg = reportPageSvg(recording, layout, pageIndex, {
+            rtl, pageLabelFont: options.fontFamily ? `8px ${options.fontFamily}` : undefined,
+            embedFontStyle: false, windowCache,
+          });
+          svgCache.set(pageIndex, svg);
+        }
+        return svg;
+      },
+      pageRegions: (pageIndex: number) => {
+        let regions = regionCache.get(pageIndex);
+        if (!regions) {
+          regions = reportPaperRegions(result, layout, pageIndex);
+          regionCache.set(pageIndex, regions);
+        }
+        return regions;
+      },
+      prepare: (pages: readonly number[]) => {
+        const missing = pages.filter(page => page >= 0 && page < layout.rows * layout.cols && !svgCache.has(page));
+        if (missing.length > 0) recorder.recordingFor(missing);
+      },
+    };
     modelCache.set(deferred, created);
     return created;
   }, [deferred, visibleHint]);

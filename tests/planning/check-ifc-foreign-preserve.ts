@@ -22,10 +22,6 @@
 //      (besluiten van Trias, 10 november 2026) de bronwaarden van (b) per soort slot (5h), de GlobalId van een eigen
 //      hulpstuk (besluit 1, 5i) en de drie smalle soorten lay-out, schrijfvelden en toevoegingen (besluit 3, 5f);
 //   6. de invarianten zelf: een uitvoer met een weggelaten, verschoven, verwisseld of gewijzigd vreemd stuk is rood.
-// Sinds fixronde 3 schrijft een eigen bestand van een oudere versie zonder wijziging: een slot dat de lezer niet draagt,
-// krijgt zijn bronwaarde terug (b), en een eigen hulpstuk mag een andere GlobalId krijgen. Wat dan nog weigert, staat in
-// `OWN_REFUSED` (sectie 1). `settle` blijft voor de bronnen van de proeven; voor een bestand dat al schrijft, verandert het
-// niets.
 // Exit 0 = alles groen.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -168,13 +164,6 @@ const REFUSED: Readonly<Record<string, readonly string[]>> = {
   'council/fix2-vendor-ops.ifc': ['niet-gedragen', 'vreemde-herkomst'],
   'council/r6sol-losse-bonsai-toewijzing.ifc': BONSAI,
 };
-/** Eigen bestanden die ook met (b) weigeren (`niet-gedragen`), met het geval. Elk ander eigen bestand haalt zonder
- *  wijziging de hele ronde (`roundTrip`). */
-const OWN_REFUSED: Readonly<Record<string, RegExp>> = {
-  'council/r7sol-vreemd-lid-bij-notitie.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
-  'council/r7sol-vreemd-lid-bij-toewijzing.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
-};
-
 /** Wat de lezer naast de planning geeft (de vorm van het bestand) en de store na openen zet (de omzetting is gedaan, de
  *  herkomst van een import): geen planning, en de writer leidt het niet uit het domein af. */
 const READ_ONLY_KEYS: ReadonlySet<string> = new Set([
@@ -193,17 +182,15 @@ for (const file of corpus) {
   try { opened = await openForeign(bytes); } catch { continue; } // het IFC2X3-model blijft geweigerd bij openen
   if (!opened.ifcSource?.foreign) continue;
   const foreignWant = REFUSED[file];
-  const ownWant = OWN_REFUSED[file];
-  if (foreignWant || ownWant) {
+  if (foreignWant) {
     const unchanged = await tryMerge(cloneDomain(opened), opened.ifcSource);
     ok(`${file}: zonder bewerking schrijft dezelfde bronbytes`, unchanged.ok && sameBytes(unchanged.bytes, bytes));
     const outcome = await tryMerge(await rewrite(cloneDomain(opened)), opened.ifcSource);
     if (outcome.ok) { diffs.push(`${file}: met gewijzigde projectbeschrijving werd weigeren verwacht`); checks++; continue; }
-    eq(`${file}: de gevallen van de weigering`, outcome.kinds, foreignWant ?? ['niet-gedragen']);
+    eq(`${file}: de gevallen van de weigering`, outcome.kinds, foreignWant);
     eq(`${file}: de vaste code`, outcome.error.code, 'merge-needs-phase2');
     ok(`${file}: elk geval heeft een id en een uitleg`, outcome.error.cases.every(c => c.detail.length > 0));
     ok(`${file}: elk niet-gedragen geval heeft het veld`, outcome.error.cases.every(c => c.kind !== 'niet-gedragen' || c.field !== undefined));
-    if (ownWant) ok(`${file}: het geval noemt ${ownWant} (${outcome.error.cases.map(c => c.detail).slice(0, 2).join(' | ')})`, outcome.error.cases.some(c => ownWant.test(c.detail)));
     refused++;
     continue;
   }
@@ -244,8 +231,8 @@ for (const file of corpus) {
     .filter(k => !READ_ONLY_KEYS.has(k));
   eq(`${file}: zonder bewerking verandert er niets (O1)`, changed.slice(0, 3), []);
 }
-eq('corpus: elk bestand uit REFUSED, OWN_REFUSED en BONSAI_WRITES bestaat',
-  [...Object.keys(REFUSED), ...Object.keys(OWN_REFUSED), ...BONSAI_WRITES].filter(f => !corpus.includes(f)), []);
+eq('corpus: elk bestand uit REFUSED en BONSAI_WRITES bestaat',
+  [...Object.keys(REFUSED), ...BONSAI_WRITES].filter(f => !corpus.includes(f)), []);
 ok(`corpus: minstens negentien eigen bestanden schrijven zonder wijziging (${ownWritten})`, ownWritten >= 19);
 
 // ── 2. Varianten met een eigen planning ──
@@ -644,33 +631,46 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     "#1572=IFCPROPERTYSETTEMPLATE('21BEfWwU0ulhEEz0WA5oeQ',#6,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#1569,#1570,#1571,#9001));"),
   ["#9001=IFCSIMPLEPROPERTYTEMPLATE('0vreemdVeld00000000000',#6,'VendorVeld',$,.P_SINGLEVALUE.,'IfcLabel',$,$,$,$,$,$);",
     "#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"]));
-  await expectRefusal('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, 'uitvoer-controle', (d) => {
+  await expectRelease('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, (d) => {
     d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1d', name: 'VendorVeld' }];
-  }, /#9001 vervalt, maar geen verwijderd stuk laat het vervallen/);
+  }, [], (out, reread) => {
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het eigen template', /IFCPROPERTYSETTEMPLATE\('21BEfWwU0ulhEEz0WA5oeQ'[^;]*#9001[,)]/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het tweede template', text(out).includes("#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"));
+    ok('vreemd lid in twee gelijknamige templates: het nieuwe veld krijgt een eigen naam naast het vreemde lid', /IFCSIMPLEPROPERTYTEMPLATE\([^;]*'VendorVeld \(2\)'/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: na heropenen is het veld van de planner er', reread.customFieldDefs?.some(f => f.id === 'veld-1d' && f.name === 'VendorVeld') === true);
+  });
 }
 {
-  const src = enc.encode(withLines(replaceLine(replaceLine(showcaseApp, '#1588=',
-    "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"), '#1589=',
-  "#1589=IFCRELDEFINESBYPROPERTIES('188lZ8h7Yy31YDHz5LPkqd',#6,$,$,(#58,#60),#1588);"), ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);"]));
-  await expectRefusal('een vreemd lid in een pset met twee eigenaren, en een veld met zijn naam', src, 'gemengde-relatie', (d) => {
-    d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1c', name: 'VendorVeld' }];
-  }, /^IFCRELDEFINESBYPROPERTIES #1589: de pset OPS_CustomFields van IFCTASK #58 veranderde/);
-  const twoRels = enc.encode(withLines(replaceLine(showcaseApp, '#1588=',
-    "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"),
-  ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);", "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"]));
+  const set = "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));";
+  const member = "#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);";
+  const shared = "#1589=IFCRELDEFINESBYPROPERTIES('188lZ8h7Yy31YDHz5LPkqd',#6,$,$,(#58,#60),#1588);";
+  const extra = "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);";
+  const base = replaceLine(showcaseApp, '#1588=', set);
+  const oneRel = enc.encode(withLines(replaceLine(base, '#1589=', shared), [member]));
+  const twoRels = enc.encode(withLines(base, [member, extra]));
+  const keepsMember = (written: string) => written.includes(member)
+    && /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',#\d+,'OPS_CustomFields',\$,\(#1587,#9002\)\);/.test(written);
   await expectRelease('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de projectnaam wijzigen', twoRels, (d) => {
     d.project.name = 'Andere projectnaam';
   }, [], (out) => {
-    ok('tweede relatie: de pset houdt haar vreemde lid', /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',[^\n]*#9002\)\);/.test(text(out)));
-    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes("\n#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"));
+    ok('tweede relatie: de pset houdt haar vreemde lid', keepsMember(text(out)));
+    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes(extra));
   });
   await expectRefusal('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de waarde van de eerste taak wijzigen', twoRels, 'gemengde-relatie', (d) => {
     const task = d.tasks.find(t => t.name === 'Obtain building permit')!;
     task.customFields = Object.fromEntries(Object.keys(task.customFields ?? {}).map(k => [k, 'nieuw']));
   }, /#9004: de pset OPS_CustomFields van IFCTASK #60 veranderde/);
-  await expectRefusal('een vreemd lid in een pset met twee eigen relaties, en een veld met zijn naam', twoRels, 'uitvoer-controle', (d) => {
-    d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
-  }, /#9002 vervalt, maar geen verwijderd stuk laat het vervallen/);
+  for (const [label, bytes, relation] of [['één relatie met twee taken', oneRel, shared], ['twee relaties met elk één taak', twoRels, extra]] as const) {
+    await expectRelease(`${label}: een veld met de naam van een gedeeld vreemd lid`, bytes, (d) => {
+      d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
+    }, [], (out, reread) => {
+      const written = text(out);
+      ok(`${label}: het vreemde lid blijft bij de oorspronkelijke taken`, keepsMember(written) && written.includes(relation));
+      ok(`${label}: het nieuwe veld krijgt een eigen naam naast het vreemde lid`, /IFCSIMPLEPROPERTYTEMPLATE\([^;]*'VendorVeld \(2\)'/.test(written));
+      ok(`${label}: na heropenen is het veld van de planner er`, reread.customFieldDefs?.some(f => f.id === 'veld-1e' && f.name === 'VendorVeld') === true);
+      ok(`${label}: het vreemde lid wordt geen waarde van het veld`, reread.tasks.every(t => t.customFields?.['veld-1e'] === undefined));
+    });
+  }
 }
 {
   // De laatste notitie van de taak met een vreemd lid in OPS_TaskNotes wissen: de writer schrijft die pset dan niet, en
@@ -1009,10 +1009,6 @@ for (const t of SEARCH) {
   if (r) ok(`zoektocht: ${t.label}: de bronwaarde staat in de uitvoer (${t.keep})`, has(r.out, t.keep));
 }
 
-// ── 5c. BLOKKEERT 1: de vier projectvelden alleen bij een project dat niet P is ──
-// Een eigen bestand zonder model met `ProjectName` in OPS_ProjectSettings (de proef van de reviewers). Met de flag aan is
-// het project P: de lezer leest de naam uit het IfcProject, zoals main, en Opslaan is de gewone writer. Met de flag uit
-// bewaakt `check-ifc-foreign-pariteit.ts` hetzelfde tegen de uitvoer van main zelf.
 for (const name of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgebouw-zuidas.ifc']) {
   const bytes = read(`tests/planning/fixtures/projectnaam-in-settings/${name}`);
   const label = `${name} met ProjectName`;
@@ -1368,6 +1364,12 @@ await expectRefusal('toevoeging: een eigen pset met de owner history van Revit k
   const src = replaceIn(replaceIn(r4, '$,.NOCHANGE.,$,$,$,1787775670);', '$,.NOCHANGE.,$,$,$,1700000000);'), "IFCAPPLICATION(#4,'0.1',", "IFCAPPLICATION(#4,'0.0.9',");
   const r = await roundTrip('schrijfvelden: CreationDate van de eigen owner history en de versie van de app', enc.encode(src), rewrite);
   if (r) ok('schrijfvelden: de uitvoer heeft de tijd van opslaan en de versie van nu', !text(r.out).includes(',1700000000);') && !text(r.out).includes("'0.0.9'"));
+  const taskHistory = '#9000=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793000000);';
+  const withHistory = withLines(eigen.replace(/^(#47=IFCTASK\('[^']+',)#6,/m, '$1#9000,'), [taskHistory]);
+  const task = await roundTrip('schrijfvelden: eigen aanmaakdatum van een taak naast die van het werkplan', enc.encode(withHistory),
+    d => { d.project.description = 'Alleen de omschrijving gewijzigd'; });
+  if (task) ok('de taak houdt haar eigen aanmaakdatum',
+    /^#47=IFCTASK\('[^']+',#9000,/m.test(text(task.out)) && text(task.out).includes(taskHistory));
   const ws = await roundTrip('schrijfvelden: CreationDate van het live-schema', enc.encode(eigen.replace(/^(#43=IFCWORKSCHEDULE\((?:[^,]*,){6})'[^']*'/m, "$1'2020-01-01T00:00:00'")), rewrite);
   if (ws) ok('schrijfvelden: het live-schema krijgt de tijd van opslaan', /^#43=IFCWORKSCHEDULE\((?:[^,]*,){6}'(?!2020-01-01T00:00:00')[^']*'/m.test(text(ws.out)));
   // 1145: deze gemaakte afwijking tussen de standaarddatum en de baselinegegevens leverde op main
@@ -1729,7 +1731,7 @@ for (const kind of ['TaskGuids', 'TaskTypes'] as const) {
     let refused = false;
     try { await prepareIfcWrite(d, broken.ifcSource!); } catch (e) {
       if (!(e instanceof MergeNeedsPhase2Error)) throw e;
-      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === 'niet-gedragen');
+      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === (mutation === 'ongeldige-json' ? 'vreemd-lid' : 'niet-gedragen'));
     }
     ok(`${kind}: bronmutatie ${mutation} bij groei weigert op de kaart`, refused);
     console.log(`BEWIJS ${kind} bronmutatie ${mutation}: ${refused ? 'geweigerd' : 'FOUT'}`);

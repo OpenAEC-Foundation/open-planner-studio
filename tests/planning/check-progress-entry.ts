@@ -2,7 +2,7 @@ import './domShim';
 import { createAppStoreContext, useAppStore, type AppState, type AppStoreContext } from '@/state/appStore';
 import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
 import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
-import { answerActualStartQuestion } from '@/state/actualStartQuestion';
+import { answerActualStartQuestion } from '@/state/pendingQuestion';
 import { askActualStart } from '@/state/pendingQuestion';
 import { planProgressEntry } from '@/engine/progressEntry';
 import { readIFC } from '@/services/ifc/ifcReader';

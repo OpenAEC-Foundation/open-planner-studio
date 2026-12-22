@@ -18,23 +18,12 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   expect((await state(page)).documentIds).toEqual(before.documentIds);
   await page.locator('[data-ops-project-cancel]').click();
 
-  // Dezelfde route: een bestaand bestand openen mag bij weigering geen document veranderen.
   const planning = readFileSync(resolve('public/examples/10-villa-wassenaar.ifc'), 'utf8');
-  const combined = planning.replace('DATA;', "DATA;\n#900001=IFCWALL('0YvctVUKr0kugbFTf53O9L',$,'Muur',$,$,$,$,$,.NOTDEFINED.);");
-  ops.acceptError(/Failed to open file:.*building model objects/);
   const open = async (text: string, name = 'planning.ifc') => {
     const chooser = page.waitForEvent('filechooser');
     await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
     await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
   };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await open(combined);
-    const toast = page.locator('.ops-toast', { hasText: 'This IFC file contains building model objects.' });
-    await expect(toast).toBeVisible();
-    expect((await state(page)).documentIds).toEqual(before.documentIds);
-    expect((await state(page)).tasks).toEqual(before.tasks);
-    await toast.locator('[data-ops-toast-close]').click();
-  }
   // Onbekende XML: Engelse technische details, maar een vertaalde melding voor de planner.
   ops.acceptError(/Failed to open file:.*Unknown XML format/);
   for (const [locale, message] of [
@@ -173,7 +162,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await expect(page.locator('[data-ops-tabstrip]')).toContainText('gesleept');
 
   await page.evaluate(async (text) => {
-    window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kantoor.ifc', { create: true });
     const writable = await handle.createWritable();
@@ -223,7 +211,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await kantoor.click();
   await expect(strip).toBeVisible();
   expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name))).toEqual(kantoorWork);
-  await page.evaluate(() => window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; }));
 });
 
 test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijziging', async ({ page, ops: _ops }) => {
@@ -284,7 +271,7 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
   await page.evaluate(async (text) => {
     const store = window.__OPS__!.store;
-    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    store.getState().setUI({ foreignChangesQuestion: false });
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kiezer.ifc', { create: true });
     const writable = await handle.createWritable();

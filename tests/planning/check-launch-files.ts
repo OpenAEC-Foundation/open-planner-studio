@@ -303,6 +303,32 @@ async function main(): Promise<void> {
     check(tabsFor(path) === 1, 'opslaan tijdens het afhandelen: één tabblad');
   }
 
+  {
+    const { installCsvColumnAsker, answerCsvColumns } = await import('@/state/pendingQuestion');
+    const { isBlockingDialogOpen } = await import('@/state/blockingDialogs');
+    installCsvColumnAsker();
+    const launch = (name: string) => {
+      const path = '/home/a/' + name + '.csv';
+      files.set(path, 'WBS,Name,Phase\n1,' + name + ',A');
+      return openLaunchFiles(useAppStore, [path], io, labels, () => isBlockingDialogOpen(S().ui));
+    };
+    const first = launch('Brug');
+    await sleep(0);
+    const second = launch('Kade');
+    await sleep(0);
+    for (const name of ['Brug', 'Kade']) {
+      for (let i = 0; i < 10 && !S().ui.pendingCsvColumns; i++) await sleep(OPEN_WAIT_POLL_MS);
+      const question = S().ui.pendingCsvColumns;
+      check(question?.name === name + '.csv', 'kolomkeuze blijft bij ' + name);
+      if (!question) break;
+      answerCsvColumns(question.columns.map(c => c.id));
+      await sleep(0);
+      check(S().tasks[0].name === name && S().ui.pendingFormatNotice === 'csv', 'opent na de eigen kolomkeuze: ' + name);
+      S().setUI({ pendingFormatNotice: null });
+    }
+    await Promise.all([first, second]);
+  }
+
   console.log(failures === 0 ? 'launch-files: alles groen' : `launch-files: ${failures} fout(en)`);
   checkVoltooid();
   process.exit(failures === 0 ? 0 : 1);

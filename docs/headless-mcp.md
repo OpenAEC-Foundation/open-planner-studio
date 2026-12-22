@@ -1,6 +1,6 @@
 # Headless MCP-server
 
-De headless MCP-server geeft een MCP-client (Claude Code, Claude Desktop, een agent op een server)
+De headless MCP-server geeft een MCP-client
 dezelfde `planner_*`-tools als de MCP-koppeling in de desktop-app. Hij draait op Node, zonder app,
 zonder browser en zonder Tauri. De client plant dan direct in een IFC-bestand op schijf.
 
@@ -20,7 +20,7 @@ zonder repo, zonder `node_modules` en zonder paden naar de repo. Naast het besta
 De teksten die een tool tijdens het draaien leest (de agentgids en de skills `goed-plannen` en
 `progress-update` voor `planner_get_planning_guide`), zitten in de bundel.
 
-Node 22 of nieuwer. Er wordt niets gepubliceerd (geen npm, geen release-asset).
+Node 22 of nieuwer. Voor de kant-en-klare download, zie de MCP-bundels hieronder.
 
 ## Opties
 
@@ -83,8 +83,8 @@ Claude Code: `claude mcp add --transport http open-planner http://127.0.0.1:3878
 
 - **Eén planning in het geheugen.** De server begint met één leeg document. `planner_import_schedule`
   opent een bestand als document; `planner_new_document`, `planner_switch_document` en de andere
-  documenttools werken zoals in de app. In de app gaat `planner_import_schedule` met de featureflag
-  `ifcForeignContent` naar het tabblad dat een pad al open heeft en antwoordt met `alreadyOpen: true`. Alleen dezelfde padtekst telt, na de omzetting van het invoerpad binnen de thuismap
+  documenttools werken zoals in de app. In de app gaat `planner_import_schedule`
+  naar het tabblad dat een pad al open heeft en antwoordt met `alreadyOpen: true`. Alleen dezelfde padtekst telt, na de omzetting van het invoerpad binnen de thuismap
   (`checkScope`: `~/./kantoor.ifc` en het absolute pad zijn dan dezelfde tekst), na het parsen, zonder
   naar de schijf te kijken: een link of een anders geschreven pad naar hetzelfde bestand opent een eigen
   document, zoals main. Verschilt de gelezen versie (SHA-256 en grootte) van wat dat
@@ -152,8 +152,8 @@ logging gaat naar stderr.
    Een andere schrijfwijze van een bestaand pad wordt dus geweigerd, nooit toegelaten. De server weigert
    met `SCOPE`: een symlink of junction naar buiten, een dode link, en een bestand met meer dan één harde
    link (dan is niet te bewijzen dat elke naam in de werkmap ligt).
-De gedeelde doelcontrole beschermt een bestaand IFC met model of vreemde gegevens ook zonder appflag en zonder
-lopende desktop-app. `createNodeFileFs` levert daarvoor `scanTarget` en `protectExistingTargets`; de scan leest
+De gedeelde doelcontrole beschermt een bestaand IFC met model of vreemde gegevens ook zonder
+lopende desktop-app. `createNodeFileFs` levert daarvoor `scanTarget`; de scan leest
 via dezelfde root-, realpath-, mapobject- en `O_NOFOLLOW`-grenzen als de gewone leesroute. `overwrite: true` heft
 de inhoudsweigering niet op. Nieuwe bestanden en volledig eigen IFC-uitvoer blijven schrijfbaar. Een lees-/scanfout
 weigert; alleen bewezen ontbreken is een nieuw doel. De indeling gebruikt `scanForeign` (C/A/V), met de bestaande
@@ -288,13 +288,10 @@ krijgt bij `planner_import_schedule` precies één van drie standen, en `planner
    `VALIDATION`, als eerste controle van `planner_export_ifc` en dus vóór enige bestandsactie. Er staat daarna geen
    uitvoerbestand. De fout zegt waarom en wat de gebruiker kan doen: "… nothing was written. Reading and changing the
    schedule still work, but the changes made through this server stay in its memory only: neither route below includes
-   them, so make them again after the new import. What the user can do: if the file holds only a schedule (for example one
-   with an unusual header, or one saved by an older version), open it in the Open Planner Studio app with the experimental
-   setting "Open IFC with a building model" off and save it there. That setting is in Settings > Advanced > Experimental;
-   if that block is hidden, the setting keeps its last choice, and clicking the version number there at least twice a
-   second for 5 seconds (or holding Enter on it) shows the block. If the file does hold data from other programs, saving
-   in the app also keeps only the schedule; to keep that data, save the file again as IFC4 or IFC4X3 in the program that
-   made it and import it again."
+   them, so make them again after the new import. What the user can do: open the file in the Open
+   Planner Studio app and save it there; the app keeps data from other programs in IFC4 and IFC4X3 files, and says so
+   when it cannot open or keep a file. Otherwise save the file again as IFC4 or IFC4X3 in the program that made it and
+   import it again."
    Er komt ook geen MCP-backup: de headless host geeft de back-upbinding de controle `withheld` (dezelfde poort
    `ifcFullWriteBlocked`), `runMutateTool` slaat de back-up dan over en de wijziging gaat gewoon door. Elk antwoord van een
    wijzigende tool dat anders een back-up zou kunnen melden, zegt in de omhulling `backupWithheld`: "No AI backup was made:
@@ -306,10 +303,8 @@ en die de lezer van main toch opent (`data;` in kleine letters), een eigen besta
 dertien kapotte bestandsnamen uit `brokenNameFiles` (een losse apostrof in `FILE_NAME`). Deze vijftien vormen zijn een
 benoemde grens (besluit van de technisch eigenaar, na de review van #1219 ronde 2): Open Planner Studio schrijft ze zelf niet,
 de weigering is getypeerd en verliest niets, en dezelfde grens geldt al voor de doelcontrole en `openIfc`
-van de kern. Wat de app met zulke bestanden doet (nagegaan met de openroute en de schrijfvoorbereiding van de store): met de
-experimentele instelling uit opent de app ze en schrijft Opslaan de planning; met de instelling aan weigert de app ze te
-openen (`ifcForeignOpenUnsafe`). Een bestand met gegevens van een ander programma in stand 3 opent de app met de instelling
-uit ook, maar Opslaan laat die gegevens weg; met de instelling aan weigert ze een bestand met ids vanaf de
+van de kern. Wat de app met zulke bestanden doet (nagegaan met de openroute en de schrijfvoorbereiding van de store): de app weigert ze te
+openen (`ifcForeignOpenUnsafe`). Van de bestanden met gegevens van een ander programma in stand 3 weigert ze een bestand met ids vanaf de
 grens, en opent ze een IFC2X3 met de melding dat alleen de planning blijft. De andere kopvormen, een BOM, een BOM met een spatie, een los byte, een
 IFC2X3 en een oude eigen bron (versie `0.1`) zijn bewezen eigen. De proeven: `cases-headless-server.ts` ("A eigenschap" en
 "A 1136 ronde 1") en, tegen een werkmap van main, `cases-headless-pariteit.ts`.
@@ -371,8 +366,7 @@ eigen writer (`EARLIER_LIVE_SCHEDULE_NAME` in `targetForeignScan.ts`, naast de v
 Zulke bestanden blijven in stand 1, en de kern, de HTTP-API en de headless server schrijven ze zoals main
 (`check-headless-core.ts` punt 20 vergelijkt met de vastgelegde antwoorden van main in `headless/server/main-reference.json`).
 
-Daarvoor zet de host de flag `ifcForeignContent` in zijn eigen store, zoals de kern in de context van elk document, en
-`fileToolDeps.mainRouteUnlessForeign`. Dat tweede houdt drie dingen van de app met de flag buiten de headless server: de
+Daarvoor zet de host `fileToolDeps.mainRouteUnlessForeign`. Dat houdt drie dingen van de app buiten de headless server: de
 tooltekst van `planner_export_ifc` (die van main), het wisselen naar een open tabblad en het lezen van
 externe bronnen als bytes in `planner_refresh_external_links` (dat blijft de tekstroute van main). Een bestand in stand 2
 of 3 gaat door de poort, de bytes-route en zo nodig de tekstroute; een bestand in stand 1 door de poort en één lezing. De
@@ -393,7 +387,7 @@ Node 22 ontbreken (nagelopen: `TextDecoder`, `crypto.subtle` en `structuredClone
 | weg | waar | stand 3 |
 |---|---|---|
 | `planner_export_ifc` | `prepareIfcOutput` en `writeTextFile`/`writeNewUserBytes` in `fileTools.ts` | dicht: `ifcFullWriteBlocked` als eerste controle, vóór de bestandslaag |
-| MCP-backup vóór een wijziging | `ensureBackup` in `runMutateTool` (`runtime.ts`), `writeIFC` in `backupService.ts`, `backupFs.ts` | dicht: `withheld` op de back-upbinding (`host.ts`), met dezelfde poort |
+| MCP-backup vóór een wijziging | `ensureBackup` in `runMutateTool` (`runtime.ts`), `writeIFC` of `writeIfcx` in `backupService.ts`, `backupFs.ts` | dicht: `withheld` op de back-upbinding (`host.ts`), met dezelfde poort |
 | opslaan, Opslaan als, automatisch opslaan, de export met bibliotheek | `fileSlice.ts`, `fileAutoSave.ts` | onbereikbaar: geen tool roept ze aan, en ze schrijven via Tauri of de browser |
 | tekst om koppelingen terug te lezen | `dependentCandidates.ts`, `openSourceDocument.ts` | geen bestand: alleen tekst in het geheugen, en alleen vanuit `fileSlice.ts` |
 | bibliotheekbestand | `writePoolIFC` in `libraryIfc.ts` | onbereikbaar: alleen de knop in de app; de bibliotheek zelf is JSON en in Node een no-op |
@@ -403,9 +397,12 @@ en een nieuw document blijven in het geheugen. `tests/mcp/cases-headless-server.
 wijzigende tool uit de registry op elk bestand in stand 3 en controleert dat er daarna in de werkmap en de gegevensmap geen
 nieuw bestand staat dat met `ISO-10303-21` begint.
 
-**MCP-backups.** Vóór de eerste wijziging per document schrijft de server een IFC-backup naar
-`<data-dir>/ai-backups/<document>/`, met hetzelfde uitdunbeleid (`BACKUP_RETENTION`) als de app. De
-agent kiest die map niet. Een document in stand 3 krijgt geen back-up; het antwoord zegt dat in `backupWithheld` (zie
+**MCP-backups.** Vóór de eerste wijziging per document schrijft de server een backup in IFC of IFCX naar
+`<data-dir>/ai-backups/<document>/`, met hetzelfde uitdunbeleid (`BACKUP_RETENTION`) als de app.
+Nieuwe backups hebben na de tijdstempel de uitgang `.ops-<hash>.ifc` of `.ops-<hash>.ifcx`. De hash bestaat uit
+de eerste 32 hexadecimale tekens van de SHA-256 van de backup. Een onderbroken of gewijzigde kopie telt bij
+het opruimen niet mee en blijft staan. Oudere IFC-backups met alleen een tijdstempel tellen nog mee.
+Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet. Een document in stand 3 krijgt geen back-up; het antwoord zegt dat in `backupWithheld` (zie
 *Gegevens van een ander programma*).
 
 ## Tool-inventaris
@@ -478,10 +475,16 @@ modules hierboven. `verify:cycles` kijkt ook naar de servercode.
 nu `http.ts`. Er is dus één Node-kopie van het HTTP-contract van de bridge. Wijzigt `mcp_bridge.rs`,
 pas dan `http.ts` mee aan.
 
-## Claude Desktop-bundel
+## MCP-bundels
 
-De bundel voor Claude Desktop (`integrations/claude-desktop/`, issue #730) start deze server zelf, op de
-werkmap uit het installatievenster, als de desktop-app niet draait.
+`npm run build:mcpb` levert twee releasebestanden met dezelfde programma's. Claude Desktop
+installeert de `.mcpb`. Voor een andere lokale MCP-client pak je `open-planner-studio-mcp-<version>.zip`
+uit. Gebruik voor stdio het volledige pad naar `node` als opdracht, één argument met het volledige pad naar `server/index.mjs`
+en de omgevingsvariabele `OPS_MCP_ROOT` met het volledige pad naar je werkmap.
+
+Met een actieve bridge werk je via de app. Zonder bridge start de bundel `server/headless.mjs`
+in je werkmap. Voor uitsluitend bestandswerk kun je dat bestand ook rechtstreeks starten met
+de opties van `server.mjs` hierboven.
 
 ## Tests
 

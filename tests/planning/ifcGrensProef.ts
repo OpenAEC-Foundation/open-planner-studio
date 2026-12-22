@@ -91,11 +91,7 @@ const pad = (text: string, bytes: number) => {
 const withPset = (text: string) => text.replace(/ENDSEC;\s*END-ISO-10303-21;/,
   "#999997=IFCPROPERTYSINGLEVALUE('ExternKenmerk',$,IFCLABEL('moet blijven'),$);\n"
   + "#999998=IFCPROPERTYSET('0123456789012345678901',$,'ExternPakket',$,(#999997));\nENDSEC;\nEND-ISO-10303-21;");
-const newStore = () => {
-  const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-  return store;
-};
+const newStore = () => createAppStoreContext().store;
 type Store = ReturnType<typeof newStore>;
 const notices = (store: Store | typeof useAppStore) => store.getState().ui.notifications.map(n => [n.messageKey, n.params ?? null]);
 const LARGE_KEY = 'notifications.ifcForeignOpenLarge';
@@ -206,7 +202,7 @@ if (mode === 'web') {
     // De dev-link laadt de i18n-instelling van de app; die zet taal en richting op `document.documentElement`.
     if (typeof document === 'undefined') Reflect.set(globalThis, 'document', { documentElement: { dir: '', lang: '' } });
     const { openDevLinkOnce } = await import('@/utils/devOpenLink');
-    Object.defineProperty(window, 'location', { configurable: true, value: { search: '?open=examples/model.ifc&flag=ifcForeignContent' } });
+    Object.defineProperty(window, 'location', { configurable: true, value: { search: '?open=examples/model.ifc' } });
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async () => new Response(over as BlobPart, { headers: { 'content-type': 'application/octet-stream' } })) as typeof fetch;
     try {
@@ -234,40 +230,6 @@ if (mode === 'web') {
     eq('boven de technische grens, model: dezelfde weigering en melding als main', await aboveTechnical(over), TECHNICAL_MODEL);
     eq('boven de technische grens, vreemde pset: dezelfde weigering en melding als main', await aboveTechnical(psetBytes), TECHNICAL_PSET);
   }
-  {
-    const flagOff = () => {
-      const { store } = createAppStoreContext();
-      return store;
-    };
-    const refusedOff = flagOff();
-    await refusedOff.getState().openOpenedFile({ name: 'model.ifc', content: dec.decode(over), ref: null }, {});
-    await settledAfterOpen(refusedOff);
-    eq('flag uit, model: de modelweigering van main', [refusedOff.getState().ifcSource?.sha256 ?? null, refusedOff.getState().ui.notifications.map(n => n.messageKey),
-      String(refusedOff.getState().ui.notifications[0]?.detail ?? '').includes('building model')], [null, ['notifications.openFailed'], true]);
-    const { parseOpenedFile } = await import('@/services/formatRegistry');
-    const planText = dec.decode(pad(plan, GRENS + 1));
-    const viaOpen = flagOff();
-    await viaOpen.getState().openOpenedFile({ name: 'planning.ifc', content: planText, ref: null }, {});
-    await settledAfterOpen(viaOpen);
-    const direct = flagOff();
-    direct.getState().openAsDocument(await parseOpenedFile({ name: 'planning.ifc', text: planText }), { name: 'planning.ifc', ref: null });
-    const saved = async (store: ReturnType<typeof flagOff>) => {
-      let out = '';
-      Reflect.set(window, 'showOpenFilePicker', async () => []);
-      Reflect.set(window, 'showSaveFilePicker', async () => ({
-        kind: 'file', name: 'uit.ifc', getFile: async () => new File([], 'uit.ifc'), queryPermission: async () => 'granted',
-        createWritable: async () => ({
-          write: async (chunk: string | Uint8Array | Blob) => { out += typeof chunk === 'string' ? chunk : chunk instanceof Blob ? await chunk.text() : dec.decode(chunk); },
-          close: async () => {},
-        }),
-      }));
-      await store.getState().saveFileAs();
-      return out;
-    };
-    const a = await saved(viaOpen), b = await saved(direct);
-    eq('flag uit, planning boven de drempel: opent zonder melding', [viaOpen.getState().tasks.length > 0, viaOpen.getState().ifcSource ?? null, notices(viaOpen)], [true, null, []]);
-    eq('flag uit, planning: opslaan via de openroute bytegelijk aan dezelfde planning via openAsDocument', [a.length > 0, sha(enc.encode(a)) === sha(enc.encode(b))], [true, true]);
-  }
 }
 
 // Door de echte herstelactie: de hook `useRecoveryRestore`, de herstelvraag en zijn callback `onRestore`.
@@ -277,7 +239,6 @@ const snapshotText = (taskName: string) => {
   return serializeRecoverySnapshot(app.getState());
 };
 const restoreViaDialog = async () => {
-  useAppStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const frame = mount(useRecoveryRestore);
   const dialog = await frame.until(() => (frame.values[0] ? frame.values[0] as RecoveryState : false));
   dialog.onRestore();
@@ -286,7 +247,7 @@ const restoreViaDialog = async () => {
 };
 const persist = async (tracker = new RecoveryDeltaTracker()) => {
   const s = useAppStore.getState();
-  await runRecoveryTick(tracker, s.activeDocumentId, s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+  await runRecoveryTick(tracker, s.activeDocumentId, s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
 };
 const bytes = pad(model, GRENS + 1);
 const reference = { foreign: true as const, byteLength: bytes.length, sha256: sha(bytes) };
@@ -372,7 +333,7 @@ if (mode === 'web') {
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
     const s = app.getState();
-    await runRecoveryTick(tracker, s.activeDocumentId, s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+    await runRecoveryTick(tracker, s.activeDocumentId, s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
   });
   try {
     const outcome = await runProjectFileWrite(() => replaceWithRecoveryPending(docId, output.prepared!.sha256, {
@@ -382,13 +343,13 @@ if (mode === 'web') {
         eq('onderbroken: manifest met de oude lengte en de nieuwe hash', [recordNow.ifcSource?.byteLength, recordNow.ifcSource?.pendingSha256,
           written.length > GRENS], [before.length, sha(written), true]);
         files.set('onderbroken.ifc', written);
-        const recovered = await readRecoveryDocument(recordNow, loaded.archives, true);
+        const recovered = await readRecoveryDocument(recordNow, loaded.archives);
         eq('onderbroken: de geschreven versie komt terug op haar hash, zoals main', [recovered.sourceRestored ?? false,
           recovered.ifcSource?.sha256 ?? null, recovered.tasks[0].name === edit], [true, sha(written), true]);
         const third = written.slice();
         third[third.length - 2] ^= 1;
         files.set('onderbroken.ifc', third);
-        const unexpected = await readRecoveryDocument(recordNow, loaded.archives, true);
+        const unexpected = await readRecoveryDocument(recordNow, loaded.archives);
         eq('onderbroken: een derde versie komt niet terug, zoals main', unexpected.sourceRestored ?? false, false);
         return false;
       },

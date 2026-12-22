@@ -32,6 +32,9 @@ await test('Van de laatste lokale teksten per veld gaat Name voor TypeName en Ty
     'bsi::ifc::prop::TypeName': 'Voorlopig type',
     'openaec::label': 'Voorlopig label',
   } }];
+  data.push({ path: 'Gevel', children: { noord: 'Muur' } },
+    { path: 'Achtergevel', inherits: { basis: 'Gevel' } },
+    { path: 'Muurkopie', inherits: { basis: 'Achtergevel/noord' } });
   for (const [attributes, expectedName] of [
     [{ 'bsi::ifc::prop::Name': 'Westmuur' }, 'Westmuur'],
     [{ 'bsi::ifc::prop::TypeName': 'Spouwmuur' }, 'Westmuur'],
@@ -42,6 +45,7 @@ await test('Van de laatste lokale teksten per veld gaat Name voor TypeName en Ty
   ] as const) {
     data.push({ path: 'Muur', attributes });
     const source = await readContributions(data);
+    assert.deepEqual(source.elements.get('Muurkopie'), source.elements.get('Muur'));
     assert.deepEqual(source.elements.get('Muur'),
       expectedName === undefined ? { ifcClass: 'IfcWall' } : { ifcClass: 'IfcWall', name: expectedName });
   }

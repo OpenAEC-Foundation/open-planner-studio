@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { OTHER_CATEGORY, distinguishTaskCategories } from '@/types/taskType';
 import { Select } from '@/components/common/Select';
 import type { GridCellAddress } from '@/engine/taskGrid/selection';
 import type { TaskGridAdapter, TaskGridAdapterEventTarget } from '@/engine/taskGrid/taskGridAdapter';
@@ -192,6 +193,11 @@ export function TaskCellEditor({
   const initialTokenByKey = new Map((Array.isArray(initialCell?.value)
     ? initialCell.value as TaskAssignmentToken[]
     : []).map(token => [token.assignmentId ?? token.resourceId, token] as const));
+  const categoryColumn = descriptor?.id === 'task.taskType';
+  const enumOptions = descriptor?.editorKind === 'enum' ? descriptor.editorOptions?.map(option => ({
+    value: option.value,
+    label: option.label ?? labelForOption(option.labelKey ?? option.value, option.value),
+  })) : undefined;
   const resourceOptions = descriptor?.editorOptions ?? [];
   const resourceOptionById = new Map(resourceOptions.map(option => [option.value, option] as const));
   const resourceQueryKey = resourceQuery.trim().toLocaleLowerCase();
@@ -245,6 +251,7 @@ export function TaskCellEditor({
 
   const pickedWithShiftEnterRef = useRef(false);
   const commitPickedValue = (value: string, inputProps: GridEditorInputProps) => {
+    if (categoryColumn && value === 'USERDEFINED' && text.startsWith('custom:')) value = OTHER_CATEGORY;
     textRef.current = value;
     setText(value);
     inputProps.onKeyDown({
@@ -442,7 +449,7 @@ export function TaskCellEditor({
               </div>
             )}
           </div>
-        ) : descriptor?.editorKind === 'enum' && descriptor.editorOptions ? (
+        ) : enumOptions ? (
           <div
             className="task-grid-editor-input"
             data-task-editor-kind="enum"
@@ -456,10 +463,7 @@ export function TaskCellEditor({
               aria-invalid={inputProps['aria-invalid']}
               aria-describedby={inputProps['aria-describedby']}
               value={text}
-              options={descriptor.editorOptions.map(option => ({
-                value: option.value,
-                label: option.label ?? labelForOption(option.labelKey ?? option.value, option.value),
-              }))}
+              options={categoryColumn ? distinguishTaskCategories(enumOptions) : enumOptions}
               onChange={value => commitPickedValue(value, inputProps)}
               onReselect={value => commitPickedValue(value, inputProps)}
             />

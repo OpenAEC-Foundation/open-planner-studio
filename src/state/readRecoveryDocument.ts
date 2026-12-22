@@ -1,5 +1,4 @@
 import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
-import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 import { fileIdentityFs, readBytesFromRef, saveTargetRef } from '@/services/fileAccess';
 import { loadRecents } from '@/services/fileAccess/recentFiles';
 import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
@@ -35,7 +34,6 @@ export async function recoveryDocumentWithSource(
     || (reference.pendingSha256 !== undefined && sha256 === reference.pendingSha256);
   if (!known) throw mismatch();
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   if (preserveTaskGlobalIds?.size) {
     const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
     const parsed = await readIfcBytes(bytes, labels, { preserveTaskGlobalIds });
@@ -59,7 +57,7 @@ export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows:
   if (!writtenAt) return false;
   try {
     const payload = prepareLoadedPayload(payloadFromInput(candidate), { recompute: false });
-    const again = writeRecoverySnapshotParts(recoverySnapshotInput(recoverySourceDocument(candidate.id, payload, true).source, true), writtenAt);
+    const again = writeRecoverySnapshotParts(recoverySnapshotInput(recoverySourceDocument(candidate.id, payload).source, true), writtenAt);
     return again.ifc === ifc && reproducesIdentities(rows, again.input, again.issuedGlobalIds);
   } catch {
     return false;
@@ -79,17 +77,16 @@ function sharedTaskGlobalIds(rows: readonly RecoveryIdentityRow[]): ReadonlySet<
 
 /** De hook gebruikt precies deze lezing; een ontbrekende/gewijzigde bron bewaart de planning. */
 export async function readRecoveryDocument(
-  document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, enabled: boolean, labels?: ImportLabels,
+  document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, labels?: ImportLabels,
+  modelChecks?: (() => Promise<void>)[],
 ): Promise<RecoveryDocInput> {
   const ifcxIdentities = !!document.ifcx?.references;
-  const bytes = enabled ? new TextEncoder().encode(document.ifc) : null;
-  const readBytes = bytes && (await import('@/services/ifc/foreign/ifcBytesRoute')).readIfcBytes;
+  const bytes = new TextEncoder().encode(document.ifc);
+  const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   const resolveXerArchiveReference = (sha: string) => archives.get(sha);
-  const readSnapshot = (repairPlanning: boolean) => readBytes && bytes
-    ? readBytes(bytes, labels, { resolveXerArchiveReference, repairPlanning })
-    : readIFCWithXerReconstruction(document.ifc, labels, { resolveXerArchiveReference, repairPlanning });
-  const rows = (enabled || ifcxIdentities) && document.snapshotIdentities !== undefined
-    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities, bytes ? await precomputeSha256(bytes) : undefined)
+  const readSnapshot = (repairPlanning: boolean) => readIfcBytes(bytes, labels, { resolveXerArchiveReference, repairPlanning });
+  const rows = document.snapshotIdentities !== undefined
+    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities, await precomputeSha256(bytes))
     : null;
   const meta = {
     id: document.id, filePath: document.filePath, siteFileId: document.siteFileId ?? null,
@@ -105,18 +102,24 @@ export async function readRecoveryDocument(
   const read = await readSnapshot(true);
   const accepted = ifcxIdentities || proved ? rows : null;
   let snapshot = recoveryInputFromParsed(accepted ? withRecoveryIdentities(read, accepted, ifcxIdentities) : read, meta);
+  const webTarget = !isTauri() && !snapshot.siteFileId && snapshot.ifcx?.format !== 'ifc' ? snapshot.ifcx?.targetHandle : undefined;
+  if (webTarget) snapshot.fileHandle = webTarget;
   if (document.ifcx?.references) {
     const references = readIfcxReferences(document.ifcx.references);
     if (references.modelSource && checkValue(MODEL_SOURCE_VALUE, references.modelSource)) throw new RecoveryManifestError('invalid-shape');
-    const recent = isTauri() ? [] : await loadRecents();
+    const recent = isTauri() ? [] : await loadRecents().catch(() => []);
     const target = recent.find(entry => entry.id === document.ifcx?.targetRecentId)?.ref;
-    const fileHandle = target?.kind === 'handle' ? target.handle : null;
+    const fileHandle = webTarget ?? (target?.kind === 'handle' ? target.handle : null);
     const plan = saveTargetRef({ siteFileId: snapshot.siteFileId ?? null, filePath: snapshot.filePath, fileHandle });
-    await findIfcxModel(references, plan, recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []),
-      path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs(), document.ifcx.modelLocation);
+    const handles = recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []);
+    if (!isTauri() && snapshot.ifcx?.modelHandle) handles.unshift(snapshot.ifcx.modelHandle);
+    const identityFs = await fileIdentityFs();
+    const check = () => findIfcxModel(references, plan, handles,
+      path => readBytesFromRef({ kind: 'path', path }), identityFs, document.ifcx?.modelLocation);
+    if (modelChecks) modelChecks.push(check);
+    else await check();
     snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
   }
-  if (!enabled) return snapshot;
   if (!document.ifcSource) {
     // De planningstekst is geen bewezen actuele schijfbron (1555).
     if (!snapshot.recoveryForeignSource) delete snapshot.ifcSource;

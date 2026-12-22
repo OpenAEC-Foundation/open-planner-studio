@@ -511,7 +511,9 @@ function getTask(s: AppState, args: GetTaskArgs) {
 
 function elementLinkFields(s: AppState, taskId: string) {
   const links = taskElementLinks(s, taskId);
-  return links && links.length > 0 ? { elementLinks: { ...elementLinkCounts(links), links } } : {};
+  if (!links?.length) return {};
+  const shown = s.ifcxReferences ? links.map(({ target, found }) => ({ target, found })) : links;
+  return { elementLinks: { ...elementLinkCounts(links), links: shown } };
 }
 
 function getCriticalPath(s: AppState, args: PageArgs) {
@@ -918,8 +920,9 @@ export const readTools: McpToolDef[] = [
     description:
       'Project metadata, counts (`criticalTasks`: leaf tasks), calendars, status date, `schedule.projectEnd`/' +
       '`projectDuration`. Reads of dates, float, critical path or load refresh a stale schedule first (no undo ' +
-      'step; `scheduleRecalculated: true`). `statusDate` is the DATA DATE: it pushes unstarted work forward and ' +
-      'can set the project end. Imported `schedulingOptions.leveling` is inactive. `statistics.externalRelations` ' +
+      'step; `scheduleRecalculated: true`). `statusDate` is the DATA DATE: it can push unstarted work forward ' +
+      'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
+      'without progress; use it for progress. Imported `schedulingOptions.leveling` is inactive. `statistics.externalRelations` ' +
       'counts links to tasks in other project files; `externalSources`: links and missing source tasks per source project.',
     kind: 'read',
     batchable: true,
@@ -974,10 +977,10 @@ export const readTools: McpToolDef[] = [
       '`sourceMissing: true` = source task not found, the link keeps its anchor. Refresh with ' +
       'planner_refresh_external_links. A link on a summary task (phase) applies to every task in it ' +
       '(`inheritedExternalLinks`, with `fromTaskId`). `calendar.effectiveId` is written as `calendarId` (unless ' +
-      '`calendar.isProjectDefault`). `elementLinks` (only for an IFC file with a building model, read-only): ' +
+      '`calendar.isProjectDefault`). `elementLinks` (only for a schedule linked to a building model, read-only): ' +
       '`elements` = building elements linked to the task, `notFound` = how many of them are not in the file, `links` = ' +
-      'each link with `direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct), ' +
-      '`target` (GlobalId, or `#<id>` when not found) and `found`. Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +
+      'each link with `target` (GlobalId, `#<id>` when not found, or the path in an IFCX schedule), `found` and, only for IFC, ' +
+      '`direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct). Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +
       'completed task with `actualFinish` in non-working time ends on the previous working day ' +
       '(`progress.actualFinishAdjusted`).',
     kind: 'read',

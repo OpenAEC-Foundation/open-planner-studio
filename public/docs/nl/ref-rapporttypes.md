@@ -20,7 +20,7 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 ## Papier en oriëntatie
 
-**Papier:** — het papierformaat van de PDF. Keuze uit vier groepen, elk formaat met zijn maat erbij: ISO A (A4, A3, A2, A1), ISO B (B4 250 × 353 mm, B3 353 × 500 mm), VS (ANSI) (Letter 8,5 × 11 inch, Legal 8,5 × 14 inch, Tabloid (ANSI B) 11 × 17 inch, ANSI C 17 × 22 inch, ANSI D 22 × 34 inch, ANSI E 34 × 44 inch) en VS architectuur (ARCH) (Arch A 9 × 12 inch, Arch B 12 × 18 inch, Arch C 18 × 24 inch, Arch D 24 × 36 inch, Arch E 36 × 48 inch). Standaard: A3. Een formaat dat deze versie niet kent (bijvoorbeeld uit een nieuwere versie) wordt A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten).
+**Papier:** — het papierformaat van de PDF. Keuze uit vier groepen, elk formaat met zijn maat erbij: ISO A (A4, A3, A2, A1), ISO B (B4 250 × 353 mm, B3 353 × 500 mm), VS (ANSI) (Letter 8,5 × 11 inch, Legal 8,5 × 14 inch, Tabloid (ANSI B) 11 × 17 inch, ANSI C 17 × 22 inch, ANSI D 22 × 34 inch, ANSI E 34 × 44 inch) en VS architectuur (ARCH) (Arch A 9 × 12 inch, Arch B 12 × 18 inch, Arch C 18 × 24 inch, Arch D 24 × 36 inch, Arch E1 30 × 42 inch, Arch E 36 × 48 inch). Standaard: A3. Een formaat dat deze versie niet kent (bijvoorbeeld uit een nieuwere versie) wordt A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten).
 
 **Oriëntatie:** (bij de Gantt-afdruk *Richting*) — liggend of staand. Keuze uit *Liggend* en *Staand*. Standaard: *Liggend*. Effect: zoals *Papier:*. Waar: dezelfde plek als *Papier:*.
 
@@ -83,17 +83,15 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 ### Kop en voet
 
-**Bedrijf**, **Auteur (uit het project)** en **Contactgegevens** — alleen lezen, uit *Projectinstellingen*. Effect: bedrijf en auteur staan in de kop. Zijn er contactgegevens, dan staan die in twee regels rechts in de voet, in plaats van *Open Planner Studio*. *Huisstijl bewerken* opent *Projectinstellingen*.
+**Kop** en **Voet** hebben ieder drie vakken. Links in de kop staan standaard de projectgegevens, rechts het logo. Links in de voet staan de projectnaam en afdrukdatum, rechts de contactgegevens. De middelste vakken zijn leeg. Kies *Leeg* om een vak vrij te maken. Het logo en het paginanummer hebben elk één plek. Kies je een andere plek, dan wisselen de vakken van inhoud.
 
-**Plaats van het logo** — alleen als het project een logo heeft. Keuze uit *Links* en *Rechts*. Standaard: *Rechts*. Effect: rechts staat het logo in de hoek van de kop, in plaats van *Open Planner Studio*; links staat het vóór de projectnaam.
+De zijbalk toont per vak de inhoud en de breedte. Met **Breedte** verdeel je de ruimte en met **Uitlijning** bepaal je waar de inhoud binnen het vak staat. Een vak houdt minstens 12% van de breedte. Tekst die te lang is, wordt ingekort. De indeling geldt voor de Gantt-afdrukken op dit apparaat. Bedrijf, auteur, logo en contact komen uit het geopende project.
 
-**Grootte van het logo** — alleen als het project een logo heeft. Keuze uit *Klein*, *Middel* en *Groot*. Standaard: *Middel*. Effect: de hoogte van het logo in de kop. Bij *Groot* wordt de kop hoger. Een breed logo neemt hoogstens 40% van de kopbreedte.
+**Grootte van het logo** heeft drie standen, *Klein*, *Middel* (standaard) en *Groot*. Het logo past binnen het gekozen vak. Bij *Groot* neemt de kop of voet meer hoogte in.
 
-**Kop op elke pagina herhalen** — Standaard: aan. Effect: aan zet de paginakop op elke pagina; uit alleen op de eerste.
+**Kop tonen**, **Voetvelden tonen** en **Legenda tonen** staan standaard aan. Met *Op elk blad* herhaal je de kop of de voet. De legenda volgt de herhaling van de voet. Zet je herhalen uit, dan staat de kop op de eerste rij bladen en de voet op de laatste. Het paginanummer staat in de ondermarge als er op dat blad geen vak voor is.
 
-**Voet op elke pagina herhalen** staat standaard aan. De projectnaam, afdrukdatum en legenda staan dan op elke pagina. Zet je dit uit, dan staat de voet alleen onder de laatste rij taken. Loopt de tijdlijn over meerdere bladen naast elkaar, dan zie je bij *Per WBS-niveau* de volledige legenda op elk blad van die laatste rij.
-
-**Legenda** — Standaard: aan. Effect: de legenda in de voet.
+**Legenda** volgt standaard de afdruk. *Zelf kiezen* onthoudt per onderdeel of de uitleg op het blad mag staan. Weekenden, vrije dagen en de statuslijn komen alleen in de legenda als ze ook zichtbaar zijn. Bij balkkleuren per categorie staan de eerste acht categorieën in de legenda en het aantal overige categorieën erbij.
 
 ## Mijlpalen-overzicht
 

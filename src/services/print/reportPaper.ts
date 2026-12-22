@@ -1,14 +1,9 @@
+import { escapeXmlAttr } from '@/services/xmlInterchange';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { pageWindows, type PageWindow, type TileLayout } from '@/services/print/tileLayout';
+import { pageImprint, pageLabel, pageWindows, type PageWindow, type TileLayout } from '@/services/print/tileLayout';
 import { clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, reportFontClass, type RecordedReport, type SvgOp } from '@/services/pdf/svgDraw2d';
 
-export function pageLabel(layout: TileLayout, pageIndex: number): { text: string; x: number; y: number } {
-  return {
-    text: `${pageIndex + 1} / ${layout.rows * layout.cols}`,
-    x: layout.pageWidthPt - layout.marginPt,
-    y: layout.pageHeightPt - layout.marginPt * 0.5,
-  };
-}
+export { pageLabel };
 
 interface ReportPageSvgOptions {
   rtl?: boolean;
@@ -52,10 +47,12 @@ export function reportPageSvg(
     parts.push(...body);
     parts.push('</svg>');
   }
+  const credit = pageImprint(layout);
   const label = pageLabel(layout, pageIndex);
   parts.push(
-    `<text x="${num(label.x)}" y="${num(label.y)}" text-anchor="${options.rtl ? 'start' : 'end'}" fill="#999999"`
-      + ` style="font:${options.pageLabelFont ?? '8px InterPDF, sans-serif'};font-kerning:none">${label.text}</text>`,
+    `<text x="${num(credit.x)}" y="${num(credit.y)}" direction="ltr" lang="en" fill="#777777" style="font:${credit.size}px Helvetica, Arial, sans-serif">${credit.text}</text>`,
+    `<text x="${num(label.x)}" y="${num(label.y)}" direction="ltr" text-anchor="${label.align === 'left' ? 'start' : label.align === 'center' ? 'middle' : 'end'}" fill="#777777"`
+      + ` style="font:${escapeXmlAttr(options.pageLabelFont ?? '8px InterPDF, sans-serif')};font-kerning:none">${label.text}</text>`,
   );
   parts.push('</svg>');
   return parts.join('');
@@ -81,6 +78,7 @@ interface PaperColumnRect extends PaperRect {
 export interface PageRegions {
   regions: PaperRegion[];
   columns: PaperColumnRect[];
+  bands: { header?: PaperRect; footer?: PaperRect; legend?: PaperRect };
 }
 
 type LogicalBox = [number, number, number, number];
@@ -128,7 +126,13 @@ export function reportPaperRegions(result: RenderReportResult, layout: TileLayou
       }
     }
   }
-  return { regions, columns };
+  const header = regions.find(r => r.id === 'header')?.rects[0];
+  const bottom = regions.find(r => r.id === 'footer')?.rects[0];
+  const legendHeight = Math.min(bottom?.h ?? 0, (result.legendHeight ?? 0) * layout.scale);
+  const legend = bottom && legendHeight ? { ...bottom, h: legendHeight } : undefined;
+  const footer = bottom && bottom.h - legendHeight > 0.01
+    ? { ...bottom, y: bottom.y + legendHeight, h: bottom.h - legendHeight } : undefined;
+  return { regions, columns, bands: { header, footer, legend } };
 }
 
 export function hitPaperRegion(regions: PageRegions, x: number, y: number): { id: PaperRegionId; column?: string } | null {

@@ -10,7 +10,7 @@
   "manuallyScheduled": 9,
   "levelingDelayMinutes": 7,
   "levelingDelayElapsed": 2,
-  "timephasedStartAnchor": 6,
+  "timephasedStartAnchor": 5,
   "timephasedFinishFloor": 7,
   "timephasedDurationWalks": 11,
   "resume": 9,

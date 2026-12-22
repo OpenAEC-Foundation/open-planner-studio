@@ -1,3 +1,5 @@
+import { csvSheet, CSV_PLAN_COLUMNS, hasCsvPlanColumns, parseCSVLine } from './csvSheet';
+import { textColumnNames } from '@/services/textColumns';
 import { Task, TaskType, TASK_TYPES } from '@/types/task';
 import { Sequence, SequenceType, seqTypeFromAbbrev } from '@/types/sequence';
 import { Project } from '@/types/project';
@@ -35,79 +37,7 @@ interface ParsedRow {
   totalFloat: number;
   recorded?: RecordedTime;
   description: string;
-}
-
-function detectDelimiter(content: string): string {
-  const firstLine = content.split(/\r?\n/)[0] || '';
-  const semicolons = (firstLine.match(/;/g) || []).length;
-  const commas = (firstLine.match(/,/g) || []).length;
-  return semicolons >= commas ? ';' : ',';
-}
-
-function splitCSVRecords(content: string, delimiter: string): string[] {
-  const records: string[] = [];
-  let inQuotes = false;
-  let fieldStart = true;
-  let start = 0;
-  for (let i = 0; i < content.length; i++) {
-    const ch = content[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (content[i + 1] === '"') i++;
-        else inQuotes = false;
-      }
-    } else if (ch === '"' && fieldStart) {
-      inQuotes = true;
-      fieldStart = false;
-    } else if (ch === '\n' || ch === '\r') {
-      records.push(content.slice(start, i));
-      if (ch === '\r' && content[i + 1] === '\n') i++;
-      start = i + 1;
-      fieldStart = true;
-    } else {
-      fieldStart = ch === delimiter || (fieldStart && (ch === ' ' || ch === '\t'));
-    }
-  }
-  records.push(content.slice(start));
-  return records.filter(r => r.trim());
-}
-
-function parseCSVLine(line: string, delimiter: string): string[] {
-  const fields: string[] = [];
-  let current = '';
-  let inQuotes = false;
-  let fieldStart = true;
-
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    const atFieldStart = fieldStart;
-    fieldStart = false;
-    if (inQuotes) {
-      if (ch === '"') {
-        if (i + 1 < line.length && line[i + 1] === '"') {
-          current += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        current += ch;
-      }
-    } else {
-      if (ch === '"' && atFieldStart) {
-        inQuotes = true;
-      } else if (ch === delimiter) {
-        fields.push(current);
-        current = '';
-        fieldStart = true;
-      } else {
-        current += ch;
-        if (atFieldStart && (ch === ' ' || ch === '\t')) fieldStart = true;
-      }
-    }
-  }
-  fields.push(current);
-  return fields;
+  customFields?: Record<string, string>;
 }
 
 function parseTaskType(s: string): TaskType {
@@ -208,16 +138,15 @@ function mapColumnIndex(headers: string[]): Record<string, number> {
 }
 
 export function readCSV(content: string): ImportResult {
-  const clean = content.replace(/^\uFEFF/, '');
-  const delimiter = detectDelimiter(clean);
-  const lines = splitCSVRecords(clean, delimiter);
-
-  if (lines.length < 2) {
-    throw new Error('CSV file must have at least a header and one data row');
-  }
-
-  const headers = parseCSVLine(lines[0], delimiter);
-  const colMap = mapColumnIndex(headers);
+  const { headers, lines, delimiter } = csvSheet(content);
+  const own = hasCsvPlanColumns(headers);
+  const colMap = mapColumnIndex(own ? headers.slice(0, CSV_PLAN_COLUMNS.length) : headers);
+  const used = new Set(Object.values(colMap));
+  const column = textColumnNames();
+  const extra = headers.flatMap((name, index) => {
+    if (!name.trim() || (own ? index < CSV_PLAN_COLUMNS.length : used.has(index) || name.trim().toLowerCase() === 'ops task id')) return [];
+    return [{ index, field: column(name) }];
+  });
   const completionIsPercent = colMap.completion !== undefined && headers[colMap.completion].includes('%');
 
   const unreadable: string[] = [];
@@ -251,7 +180,12 @@ export function readCSV(content: string): ImportResult {
     const recordedFloat = recordedFloatRaw ? readCsvNumber(recordedFloatRaw, delimiter) : Number.NaN;
 
     const outlineLevelRaw = get('outlineLevel').trim();
+    const customFields: Record<string, string> = {};
+    for (const { index, field } of extra) {
+      if (fields[index]) customFields[field.id] = fields[index];
+    }
     rows.push({
+      ...(Object.keys(customFields).length ? { customFields } : {}),
       recorded: buildRecordedTime({
         start: recordedStartRaw ? csvDateOrUndefined(recordedStartRaw) : undefined,
         finish: recordedFinishRaw ? csvDateOrUndefined(recordedFinishRaw) : undefined,
@@ -335,6 +269,7 @@ export function readCSV(content: string): ImportResult {
       id,
       name: row.name,
       description: row.description,
+      ...(row.customFields ? { customFields: row.customFields } : {}),
       wbsCode: row.wbs,
       taskType: customTaskTypeId ? 'USERDEFINED' : parsedType,
       ...(customTaskTypeId ? { customTaskTypeId } : {}),
@@ -429,6 +364,7 @@ export function readCSV(content: string): ImportResult {
     sequences,
     resources: [],
     assignments: [],
+    ...(extra.length ? { customFieldDefs: extra.map(col => col.field) } : {}),
     customTaskTypes: withTaskTypeColors([...customById.values()]),
     suggestedProfileId: 'ops',
     ...(Object.keys(recordedTimes).length > 0 ? { recordedTimes, recordedTimesOrigin: 'csv' as const } : {}),

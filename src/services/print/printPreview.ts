@@ -1,6 +1,9 @@
+import { parseReportZones, type LegendGroup, type ReportZones } from '@/utils/reportZones';
+import { bandHeight, drawBand, numberAnchor, reportFields } from './reportBands';
+import { drawLegend, LEGEND_ROW_HEIGHT, legendRows, printBaselineColor, reportLegend, type LegendEntry } from './reportLegend';
+import type { PageNumberAnchor } from './tileLayout';
 import { contractWeekLabel } from '@/utils/contractWeeks';
 import { taskDepths } from '@/utils/wbs';
-import { ensureCustomBarVisible } from '@/engine/renderer/resourcePalette';
 import type { CustomTaskType, PhaseUnitOf, Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, WorkCalendar } from '@/types/calendar';
@@ -28,22 +31,16 @@ import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { snapToChoice } from '@/utils/numberChoice';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import {
-  barCategoryDisplayColor,
-  computeBarColors, wbsBarColor, visibleWbsLevelColors,
+  computeBarColors, wbsBarColor,
   type BarFill,
   type BarPalette,
 } from '@/services/print/barColors';
-import {
-  effectiveBarColorSelection,
-  visibleBarColorCategories,
-  type BarColorContext,
-} from '@/engine/view/barColorCategories';
+import type { BarColorContext } from '@/engine/view/barColorCategories';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { BarColorSelection } from '@/types/barColor';
-import type { ViewRow } from '@/engine/view/visibleRows';
 import type { RowAssignment, RowCurve } from '@/engine/reports/resourceGantt';
-import { taskTreeRows } from '@/engine/reports/reportPeriodRows';
+import { taskTreeRows, type GanttReportRow } from '@/engine/reports/reportPeriodRows';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { baselineReach, type BaselineOverlay } from '@/types/baseline';
 import {
@@ -51,9 +48,6 @@ import {
   type BaselineBar, type BaselineMilestone, type BaselineSlot,
 } from '@/engine/renderer/baselineStrip';
 
-const printBaselineColor = (slot: BaselineSlot): string => (
-  slot === 0 ? PRINT_COLORS.baseline : slot === 1 ? PRINT_COLORS.baselineCompare1 : PRINT_COLORS.baselineCompare2
-);
 import { ellipsize } from '@/engine/renderer/textFit';
 import { displayDate, displayDateTime } from '@/utils/displayDate';
 import { statusDateAsUsed, statusDateInstant } from '@/utils/statusDateTime';
@@ -62,19 +56,7 @@ import { effectiveCalendarOf, effHoursPerDay, formatTaskDurationText } from '@/u
 import type { DurationSuffixes } from '@/utils/durationFormat';
 
 const ROW_HEIGHT = 24;
-const PROJECT_HEADER_HEIGHT = 64;
 const TIMELINE_HEADER_HEIGHT = 44;
-const FOOTER_HEIGHT = 50;
-
-const REPORT_LOGO_HEIGHT: Record<ReportLogoSize, number> = { small: 32, medium: 48, large: 72 };
-const HEADER_LOGO_MARGIN = 8;
-const HEADER_LOGO_MAX_WIDTH_SHARE = 0.4;
-const FOOTER_CONTACT_MAX_WIDTH_SHARE = 0.45;
-
-function headerLogoHeight(options: Pick<PrintOptions, 'logo' | 'logoSize'>): number {
-  return options.logo ? REPORT_LOGO_HEIGHT[options.logoSize ?? 'medium'] : 0;
-}
-
 const MAX_DAILY_GRID_STEPS = 5_000;
 const MAX_DAILY_WEEKEND_STEPS = 5_000;
 
@@ -299,6 +281,7 @@ const AUTO_COLUMN_HEADER: Record<AutoColumnKey, keyof TableHeaderLabels> = {
 
 interface PrintRow {
   kind: 'task' | 'group';
+  phasePath?: string[];
   task?: Task;
   depth: number;
   label?: string;
@@ -308,13 +291,14 @@ interface PrintRow {
 
 export function buildPrintRows(
   tasks: Task[],
-  rows: ViewRow[] | undefined,
+  rows: GanttReportRow[] | undefined,
   rowAssignments?: ReadonlyMap<string, RowAssignment>,
 ): PrintRow[] {
   const printRows: PrintRow[] = [];
   for (const row of rows ?? taskTreeRows(tasks)) {
     if (row.kind === 'task') printRows.push({ kind: 'task', task: row.task, depth: row.depth, assignment: rowAssignments?.get(row.rowKey) });
     else if (row.kind === 'milestones') for (const task of row.tasks) printRows.push({ kind: 'task', task, depth: row.depth });
+    else if (row.kind === 'phase') printRows.push({ kind: 'group', depth: 0, label: row.path.join(' › '), phasePath: row.path });
     else printRows.push({ kind: 'group', depth: row.depth, label: row.label, count: row.count });
   }
   return printRows;
@@ -324,12 +308,22 @@ function groupBandLabel(row: PrintRow): string {
   return `${row.label ?? ''}${row.count !== undefined ? ` (${row.count})` : ''}`;
 }
 
+function phaseLabel(d2d: Draw2D, row: PrintRow, width: number): string {
+  const full = row.label ?? '';
+  if (!row.phasePath || d2d.measureText(full).width <= width) return full;
+  const last = row.phasePath[row.phasePath.length - 1] ?? '';
+  const short = row.phasePath.length > 2 ? `${row.phasePath[0]} › … › ${last}` : full;
+  if (d2d.measureText(short).width <= width) return short;
+  return ellipsize(d2d, row.phasePath.length > 1 ? `… › ${last}` : last, width);
+}
+
 export function measureTaskNameColumnWidth(
   printRows: PrintRow[],
   measure: (text: string, bold: boolean) => number,
 ): number {
   let needed = 0;
   for (const row of printRows) {
+    if (row.phasePath) continue;
     const bold = row.kind === 'group' || (row.task?.childIds.length ?? 0) > 0;
     const text = row.kind === 'group' ? groupBandLabel(row) : (row.task?.name ?? '');
     const indent = row.depth * NAME_INDENT_PER_LEVEL;
@@ -540,7 +534,6 @@ interface ReportMetrics {
   timelineHeaderHeight: number;
   totalHeaderHeight: number;
   tableWidth: number;
-  footerHeight: number;
   cols: ColPositions;
 }
 
@@ -555,14 +548,14 @@ function makeMetrics(
   columnWidths?: TableColumnWidths,
   fontStack: string = DEFAULT_REPORT_FONT_STACK,
   tableColumns?: readonly PrintTableColumn[],
-  logoHeight = 0,
+  headerHeight = 0,
 ): ReportMetrics {
   const pct = snapToChoice(REPORT_FONT_SCALES, reportFontScale ?? 100) ?? 100;
   const k = pct / 100;
   const cols = getColPositions(
     k, tableColumnSlots(tableColumns, showCompletion, assignmentColumns), taskNameColumnWidth, curveColumnWidth, columnWidths,
   );
-  const projectHeaderHeight = Math.max(PROJECT_HEADER_HEIGHT, logoHeight + 2 * HEADER_LOGO_MARGIN) * k;
+  const projectHeaderHeight = headerHeight * k;
   const timelineHeaderHeight = TIMELINE_HEADER_HEIGHT * k;
   return {
     k,
@@ -573,7 +566,6 @@ function makeMetrics(
     timelineHeaderHeight,
     totalHeaderHeight: projectHeaderHeight + timelineHeaderHeight,
     tableWidth: cols.width,
-    footerHeight: FOOTER_HEIGHT * k,
     cols,
   };
 }
@@ -584,6 +576,9 @@ export interface PrintOptions {
   showDeps: boolean;
   showWeekends: boolean;
   showLegend: boolean;
+  legendGroups?: readonly LegendGroup[] | null;
+  zones?: ReportZones;
+  reportTitle?: string;
   showTaskNames: boolean;
   showCompletion: boolean;
   showBarDates?: boolean;
@@ -606,7 +601,7 @@ export interface PrintOptions {
     printed: string;
     legend: {
       criticalPath: string; normal: string; nearCritical?: string; baseline?: string; milestone: string; summary: string; float: string; completion: string;
-      relationStyle: string;
+      relationStyle: string; weekend?: string; holiday?: string; status?: string;
     };
     tableHeaders: TableHeaderLabels;
     today: string;
@@ -658,7 +653,7 @@ export interface PrintOptions {
   baselineOverlay?: BaselineOverlay;
   baselineComparisons?: { slot: 1 | 2; overlay: BaselineOverlay }[];
   baselineNames?: Partial<Record<BaselineSlot, string>>;
-  rows?: ViewRow[];
+  rows?: GanttReportRow[];
   pageBreakBeforeGroups?: boolean;
   footerLayoutWidth?: number;
   barColorsLegendLabels?: {
@@ -814,7 +809,9 @@ export interface RenderReportResult {
   projectHeaderHeight?: number;
   tableColumnBounds?: { key: string; x: number; w: number }[];
   sheetBoundHeader?: boolean;
-  sheetBoundFooter?: boolean;
+  pageNumber?: PageNumberAnchor;
+  legendHeight?: number;
+  legendEntries?: readonly LegendEntry[];
 }
 
 export function renderReport(
@@ -831,20 +828,26 @@ export function renderReport(
     options.orientation,
   );
   let assignmentColumns = !!options.assignmentColumns;
-  let m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, assignmentColumns, options.curveColumnWidth, options.columnWidths, options.fontFamily, options.tableColumns, headerLogoHeight(options));
+  const zones = options.zones ?? parseReportZones(undefined, options.logoPosition);
+  const metrics = (widths = options.columnWidths) => makeMetrics(
+    options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, assignmentColumns,
+    assignmentColumns ? options.curveColumnWidth : undefined, widths, options.fontFamily, options.tableColumns,
+    bandHeight(zones.header, 'header', options),
+  );
+  let m = metrics();
   let assignmentColumnsDropped = false;
   const tableRoom = printableWidth - minChartWidthPx(printableWidth);
   if (assignmentColumns && m.cols.units && m.tableWidth > tableRoom) {
     const unitsWidth = m.cols.units.w / m.k;
     const fitted = unitsWidthWithin(unitsWidth, options.unitsValueWidth, (m.tableWidth - tableRoom) / m.k);
     if (fitted < unitsWidth) {
-      m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, true, options.curveColumnWidth, { ...options.columnWidths, units: fitted }, options.fontFamily, options.tableColumns);
+      m = metrics({ ...options.columnWidths, units: fitted });
     }
   }
   if (assignmentColumns && m.tableWidth > tableRoom) {
     assignmentColumns = false;
     assignmentColumnsDropped = true;
-    m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, false, undefined, options.columnWidths, options.fontFamily, options.tableColumns, headerLogoHeight(options));
+    m = metrics();
   }
 
   if (options.contractWeekStart) {
@@ -946,6 +949,44 @@ export function renderReport(
   const momentInWindow = (moment: { date: Date; hourMode: boolean } | null) => !!moment && (moment.hourMode
     ? moment.date.getTime() >= windowFromMs && moment.date.getTime() < windowToMs
     : inWindowTime(moment.date, addCalendarDays(moment.date, 1)));
+  const sheets = timelineSheetWindows({
+    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
+    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
+  });
+  const axis = resolveGanttAxis({
+    calendar: calEngine, compressNonWorkdays: compressed,
+    origin: minDate, chartOriginX: m.tableWidth + datePad.left, zoom, scrollX: 0,
+  });
+  const dateToX = (date: Date) => axis.dateToX(date);
+  const firstTimelineIndex = Math.ceil(axis.dayIndexOf(minDate));
+  const timelineDates = Array.from(
+    { length: timelineDays },
+    (_, index) => compressed
+      ? axis.dateAtIndex(firstTimelineIndex + index)
+      : addCalendarDays(minDate, index),
+  );
+  const hours = isHourModeCalendar(calendar);
+  const statusLine = (() => {
+    if (!options.statusDate || !options.statusLine || options.statusLine === 'none') return null;
+    const statusDay = parseDate(options.statusDate);
+    const statusInstant = statusDateInstant(options.statusDate, hours);
+    const rawStatusX = dateToX(statusInstant);
+    const statusVisible = windowed
+      ? momentInWindow({ date: hours ? statusInstant : statusDay, hourMode: hours })
+      : rawStatusX > m.tableWidth && rawStatusX < canvasWidth;
+    const statusInset = 1.25;
+    const x = windowed ? Math.min(canvasWidth - statusInset, Math.max(m.tableWidth + statusInset, rawStatusX)) : rawStatusX;
+    return statusVisible ? { x, ref: hours ? statusInstant.getTime() : utcDayStart(statusDay).getTime() } : null;
+  })();
+  const statusLineX = statusLine?.x ?? null;
+
+  const daysOff: { x: number; holiday: boolean }[] = [];
+  if (!compressed && options.showWeekends && calendarDays <= MAX_DAILY_WEEKEND_STEPS && zoom >= 0.5) {
+    for (const date of timelineDates) {
+      if (!calEngine.isWorkDay(date)) daysOff.push({ x: dateToX(date), holiday: calEngine.isHoliday(formatDate(date)) });
+    }
+  }
+
   const resources = options.resources ?? [];
   const assignments = options.assignments ?? [];
   const pal: BarPalette = {
@@ -963,51 +1004,50 @@ export function renderReport(
     customTaskTypes: options.customTaskTypes,
     noneLabel: options.barColorNoneLabel ?? '(geen)',
   };
-  const sheets = timelineSheetWindows({
-    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
-    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
+  const sheetWidth = Math.min(canvasWidth, options.footerLayoutWidth && options.footerLayoutWidth > 0 ? options.footerLayoutWidth : canvasWidth);
+  const dependencyRows = new Map<string, DependencyRow>();
+  if (options.showDeps && sequences.length) {
+    printRows.forEach((row, index) => {
+      if (row.kind === 'task' && row.task) dependencyRows.set(row.task.id, { task: row.task, index });
+    });
+  }
+  const clipX = windowed ? [m.tableWidth, canvasWidth] as const : undefined;
+  const geometryFor = (seq: Sequence, spanDrawn?: SpanDrawn) =>
+    dependencyGeometry(seq, dependencyRows, dateToX, zoom, m, clipX, spanDrawn);
+  const legendEntries = reportLegend(options, printedTasks, pal, colorContext, {
+    relations: !!options.drivingSequenceIds && options.showDeps && sequences.some(seq => geometryFor(seq)),
+    weekend: daysOff.some(d => !d.holiday), holiday: daysOff.some(d => d.holiday), status: !!statusLine,
   });
-  const legend = options.showLegend ? footerLegend(m, options, printedTasks, colorContext, pal) : [];
-  const grid = options.barColorSelection?.mode === 'wbsLevel' && legend.length > 0;
-  const legendWidth = Math.min(sheets[0]?.right ?? canvasWidth, options.footerLayoutWidth || canvasWidth);
-  const columns = Math.max(1, Math.floor((legendWidth - m.s(20)) / m.s(112)));
-  const legendHeight = grid ? Math.ceil(legend.length / columns) * m.s(18) : 0;
-  m.footerHeight += legendHeight;
-  const canvasHeight = m.totalHeaderHeight + printRows.length * m.rowHeight + m.footerHeight;
-
+  const legend = legendRows(legendEntries, options, sheetWidth, m);
+  const legendHeight = m.s(legend.length * LEGEND_ROW_HEIGHT);
+  const footerFieldsHeight = m.s(bandHeight(zones.footer, 'footer', options));
+  const footerHeight = legendHeight + footerFieldsHeight;
+  const canvasHeight = m.totalHeaderHeight + printRows.length * m.rowHeight + footerHeight;
+  const boxes = {
+    header: { top: 0, height: m.projectHeaderHeight, width: sheetWidth },
+    footer: { top: canvasHeight - footerFieldsHeight, height: footerFieldsHeight, width: sheetWidth },
+  };
+  const fields = reportFields(projectName, options, hours);
   const d2d = makeDraw2D(canvasWidth, canvasHeight);
-
-  const axis = resolveGanttAxis({
-    calendar: calEngine, compressNonWorkdays: compressed,
-    origin: minDate, chartOriginX: m.tableWidth + datePad.left, zoom, scrollX: 0,
-  });
-  const dateToX = (date: Date) => axis.dateToX(date);
-  const firstTimelineIndex = Math.ceil(axis.dayIndexOf(minDate));
-  const timelineDates = Array.from(
-    { length: timelineDays },
-    (_, index) => compressed
-      ? axis.dateAtIndex(firstTimelineIndex + index)
-      : addCalendarDays(minDate, index),
-  );
   const chartTop = m.totalHeaderHeight;
-  const chartBottom = canvasHeight - m.footerHeight;
+  const chartBottom = canvasHeight - footerHeight;
   const rowToY = (i: number) => m.totalHeaderHeight + i * m.rowHeight;
 
   const cols = m.cols;
 
-  const breakOffsets = printRows.map((_, i) => m.totalHeaderHeight + (i + 1) * m.rowHeight);
+  const breakOffsets: number[] = [];
+  for (let i = 0; i < printRows.length; i++) if (!printRows[i].phasePath) breakOffsets.push(rowToY(i + 1));
   const forcedBreakOffsets = options.pageBreakBeforeGroups
     ? printRows.flatMap((row, i) => (row.kind === 'group' && i > 0 && printRows[i - 1].kind !== 'group' ? [m.totalHeaderHeight + i * m.rowHeight] : []))
     : undefined;
   const result: RenderReportResult = {
     width: canvasWidth, height: canvasHeight, tableWidth: m.tableWidth, headerHeight: m.totalHeaderHeight,
-    footerHeight: m.footerHeight,
+    footerHeight, legendHeight, legendEntries, pageNumber: numberAnchor(zones, boxes, m, d2d),
     projectHeaderHeight: m.projectHeaderHeight,
     tableColumnBounds: cols.list.map(col => ({ key: col.key, x: col.x, w: col.w })),
     breakOffsets, ...(forcedBreakOffsets && forcedBreakOffsets.length > 0 ? { forcedBreakOffsets } : {}),
     ...(assignmentColumnsDropped ? { assignmentColumnsDropped } : {}),
-    ...(options.logo ? { sheetBoundHeader: true } : {}),
-    ...(legendHeight > 0 ? { sheetBoundFooter: true } : {}),
+    sheetBoundHeader: true,
     dayWidth: zoom,
   };
 
@@ -1022,7 +1062,7 @@ export function renderReport(
   d2d.fillStyle = PRINT_COLORS.bg;
   d2d.fillRect(0, 0, canvasWidth, canvasHeight);
 
-  drawProjectHeader(d2d, m, canvasWidth, projectName, options);
+  drawBand(d2d, m, 'header', zones.header, boxes.header, fields, options);
 
   if (compressed) {
     const weekStartDay = options.weekStartDay ?? 'monday';
@@ -1032,23 +1072,10 @@ export function renderReport(
         d2d.fillRect(dateToX(date), chartTop, zoom, chartBottom - chartTop);
       }
     }
-  } else if (options.showWeekends && calendarDays <= MAX_DAILY_WEEKEND_STEPS && zoom >= 0.5) {
-    for (let i = 0; i < calendarDays; i++) {
-      const date = addCalendarDays(minDate, i);
-      const x = dateToX(date);
-      const dateStr = formatDate(date);
-      const isWorkDay = calEngine.isWorkDay(date);
-      const isHoliday = !isWorkDay && calEngine.isHoliday(dateStr);
-      const isWeekend = !isWorkDay && !isHoliday;
-
-      if (isHoliday) {
-        d2d.fillStyle = PRINT_COLORS.gridHoliday;
-        d2d.fillRect(x, chartTop, zoom, chartBottom - chartTop);
-      } else if (isWeekend) {
-        d2d.fillStyle = PRINT_COLORS.gridWeekend;
-        d2d.fillRect(x, chartTop, zoom, chartBottom - chartTop);
-      }
-    }
+  }
+  for (const { x, holiday } of daysOff) {
+    d2d.fillStyle = holiday ? PRINT_COLORS.gridHoliday : PRINT_COLORS.gridWeekend;
+    d2d.fillRect(x, chartTop, zoom, chartBottom - chartTop);
   }
 
   for (let i = 0; i < printRows.length; i++) {
@@ -1104,60 +1131,6 @@ export function renderReport(
     d2d.setLineDash([]);
   }
 
-  let statusLineX: number | null = null;
-  let drawStatusReferenceLine: (() => void) | null = null;
-  if (options.statusDate && options.statusLine && options.statusLine !== 'none') {
-    const statusUsesTime = isHourModeCalendar(calendar);
-    const statusDay = parseDate(options.statusDate);
-    const statusInstant = statusDateInstant(options.statusDate, statusUsesTime);
-    const rawStatusX = dateToX(statusInstant);
-    const statusVisible = windowed
-      ? momentInWindow({ date: statusUsesTime ? statusInstant : statusDay, hourMode: statusUsesTime })
-      : rawStatusX > m.tableWidth && rawStatusX < canvasWidth;
-    const statusInset = 1.25;
-    statusLineX = windowed ? Math.min(canvasWidth - statusInset, Math.max(m.tableWidth + statusInset, rawStatusX)) : rawStatusX;
-    if (statusVisible) {
-      drawStatusReferenceLine = () => {
-        d2d.strokeStyle = PRINT_COLORS.today;
-        d2d.lineWidth = 1.5;
-        d2d.setLineDash([5, 3]);
-        d2d.beginPath();
-        if (options.statusLine === 'statusDate') {
-          d2d.moveTo(statusLineX!, chartTop);
-          d2d.lineTo(statusLineX!, chartBottom);
-        } else {
-          d2d.moveTo(statusLineX!, chartTop);
-          for (let i = 0; i < printRows.length; i++) {
-            const rowTop = rowToY(i);
-            const rowBottom = rowTop + m.rowHeight;
-            const rowMid = rowTop + m.rowHeight / 2;
-            let px = statusLineX!;
-            const row = printRows[i];
-            const bar = row.kind === 'task' && row.task && !isZeroDurationMilestone(row.task) && isLeafTask(row.task)
-              ? taskBarSpan(row.task, dateToX, zoom)
-              : null;
-            if (row.task && bar) {
-              const c = Math.max(0, Math.min(1, row.task.time.completion || 0));
-              const finishRef = statusUsesTime ? bar.end.getTime() : utcDayStart(bar.end).getTime();
-              const startRef = statusUsesTime ? bar.start.getTime() : utcDayStart(bar.start).getTime();
-              const statusRef = statusUsesTime ? statusInstant.getTime() : utcDayStart(statusDay).getTime();
-              const fullyDone = c >= 1 && finishRef <= statusRef;
-              const notStarted = c === 0 && startRef >= statusRef;
-              if (!fullyDone && !notStarted) px = clampX(bar.x1 + (bar.x2 - bar.x1) * c);
-            }
-            d2d.lineTo(statusLineX!, rowTop);
-            d2d.lineTo(px, rowMid);
-            d2d.lineTo(statusLineX!, rowBottom);
-          }
-        }
-        d2d.stroke();
-        d2d.setLineDash([]);
-      };
-    } else {
-      statusLineX = null;
-    }
-  }
-
   const barHeight = m.rowHeight * 0.55;
   const barOffset = (m.rowHeight - barHeight) / 2;
 
@@ -1202,6 +1175,7 @@ export function renderReport(
     const y = rowToY(i) + barOffset;
 
     if (row.kind === 'group') {
+      if (row.phasePath) continue;
       d2d.fillStyle = PRINT_COLORS.gridWeekend;
       d2d.fillRect(m.tableWidth, rowToY(i), canvasWidth - m.tableWidth, m.rowHeight);
       if (options.showTaskNames) {
@@ -1425,14 +1399,9 @@ export function renderReport(
   }
 
   if (options.showDeps) {
-    const rowIndexOf = new Map<string, number>();
-    const tasksById = new Map<string, Task>();
-    printRows.forEach((r, idx) => {
-      if (r.kind === 'task' && r.task) { rowIndexOf.set(r.task.id, idx); tasksById.set(r.task.id, r.task); }
-    });
-    drawDependencies(d2d, m, tasksById, sequences, dateToX, rowToY, zoom, options, rowIndexOf,
+    drawDependencies(d2d, m, sequences, geometryFor, options,
       win ? (lo, hi) => rowDrawn(lo) || rowDrawn(hi) || (rowToY(lo) < win.y1 + m.rowHeight && rowToY(hi) + m.rowHeight > win.y0 - m.rowHeight) : undefined,
-      windowed ? [m.tableWidth, canvasWidth] : undefined);
+      clipX);
   }
 
   for (const job of barLabelJobs) {
@@ -1443,32 +1412,51 @@ export function renderReport(
     else drawBarLabel(d2d, m, job.name, job.barRightX, job.barLeftX, job.y, canvasWidth, PRINT_COLORS.text, 9, job.bold);
   }
 
-  drawStatusReferenceLine?.();
+  if (statusLine) {
+    d2d.strokeStyle = PRINT_COLORS.today;
+    d2d.lineWidth = 1.5;
+    d2d.setLineDash([5, 3]);
+    d2d.beginPath();
+    if (options.statusLine === 'statusDate') {
+      d2d.moveTo(statusLine.x, chartTop);
+      d2d.lineTo(statusLine.x, chartBottom);
+    } else {
+      d2d.moveTo(statusLine.x, chartTop);
+      for (let i = 0; i < printRows.length; i++) {
+        const rowTop = rowToY(i);
+        const rowBottom = rowTop + m.rowHeight;
+        const rowMid = rowTop + m.rowHeight / 2;
+        let px = statusLine.x;
+        const row = printRows[i];
+        const bar = row.kind === 'task' && row.task && !isZeroDurationMilestone(row.task) && isLeafTask(row.task)
+          ? taskBarSpan(row.task, dateToX, zoom)
+          : null;
+        if (row.task && bar) {
+          const c = Math.max(0, Math.min(1, row.task.time.completion || 0));
+          const finishRef = hours ? bar.end.getTime() : utcDayStart(bar.end).getTime();
+          const startRef = hours ? bar.start.getTime() : utcDayStart(bar.start).getTime();
+          const fullyDone = c >= 1 && finishRef <= statusLine.ref;
+          const notStarted = c === 0 && startRef >= statusLine.ref;
+          if (!fullyDone && !notStarted) px = clampX(bar.x1 + (bar.x2 - bar.x1) * c);
+        }
+        d2d.lineTo(statusLine.x, rowTop);
+        d2d.lineTo(px, rowMid);
+        d2d.lineTo(statusLine.x, rowBottom);
+      }
+    }
+    d2d.stroke();
+    d2d.setLineDash([]);
+  }
 
   drawTimelineHeader(
     d2d, m, canvasWidth, minDate, calendarDays, timelineDates, compressed, zoom, dateToX, options,
-    todayVisible ? todayX : null, statusLineX, isHourModeCalendar(calendar),
+    todayVisible ? todayX : null, statusLineX, hours,
   );
 
-  drawTaskTable(d2d, m, printRows, canvasHeight, cols, { ...options, calendar }, rowDrawn);
+  drawTaskTable(d2d, m, printRows, chartBottom, cols, { ...options, calendar }, rowDrawn);
 
-  drawFooter(d2d, m, canvasWidth, canvasHeight, projectName, options, grid ? [] : legend, legendHeight);
-  if (grid) {
-    const cell = (legendWidth - m.s(20)) / columns;
-    const top = canvasHeight - m.footerHeight;
-    d2d.textBaseline = 'middle';
-    legend.forEach(({ label, draw }, index) => {
-      const x = m.s(10) + index % columns * cell;
-      const y = top + (Math.floor(index / columns) + 0.5) * m.s(18);
-      draw(d2d, x, y);
-      d2d.fillStyle = PRINT_COLORS.textSecondary;
-      d2d.font = m.font(8);
-      const ratio = (cell - m.s(28)) / d2d.measureText(label).width;
-      if (ratio < 1) d2d.font = m.font(8 * ratio);
-      d2d.fillText(label, x + m.s(20), y);
-    });
-    d2d.textBaseline = 'alphabetic';
-  }
+  drawLegend(d2d, m, legend, chartBottom, sheetWidth);
+  drawBand(d2d, m, 'footer', zones.footer, boxes.footer, fields, options);
 
   return result;
 }
@@ -1521,103 +1509,6 @@ export function measurePrintReport(
   };
   return renderReport(() => d2d, tasks, sequences, calendar, projectName, options);
 }
-
-
-function drawProjectHeader(
-  d2d: Draw2D,
-  m: ReportMetrics,
-  canvasWidth: number,
-  projectName: string,
-  options: PrintOptions,
-) {
-  const hh = m.projectHeaderHeight;
-  const pad = m.s(10);
-
-  d2d.fillStyle = PRINT_COLORS.bg;
-  d2d.fillRect(0, 0, canvasWidth, hh);
-
-  d2d.strokeStyle = PRINT_COLORS.borderDark;
-  d2d.lineWidth = 1;
-  d2d.strokeRect(0.5, 0.5, canvasWidth - 1, hh - 1);
-
-  const sheetWidth = Math.min(canvasWidth, options.footerLayoutWidth && options.footerLayoutWidth > 0 ? options.footerLayoutWidth : canvasWidth);
-  let textLeft = pad;
-  const logo = options.logo;
-  let textRight = (logo ? sheetWidth : canvasWidth) - pad;
-  let brandWidth: number | undefined;
-  if (logo) {
-    let logoH = m.s(headerLogoHeight(options));
-    let logoW = logoH * logo.width / logo.height;
-    const maxW = sheetWidth * HEADER_LOGO_MAX_WIDTH_SHARE;
-    if (logoW > maxW) {
-      logoH *= maxW / logoW;
-      logoW = maxW;
-    }
-    const logoY = (hh - logoH) / 2;
-    if (options.logoPosition === 'left') {
-      d2d.drawImage(logo, pad, logoY, logoW, logoH);
-      textLeft = pad + logoW + m.s(12);
-    } else {
-      d2d.drawImage(logo, sheetWidth - pad - logoW, logoY, logoW, logoH);
-      textRight = sheetWidth - pad - logoW - m.s(12);
-    }
-  }
-  if (!logo || options.logoPosition === 'left') {
-    const brandText = 'Open Planner Studio';
-    d2d.fillStyle = PRINT_COLORS.textSecondary;
-    d2d.font = m.font(8);
-    d2d.textBaseline = 'middle';
-    d2d.textAlign = 'right';
-    d2d.fillText(brandText, textRight, m.s(16));
-    brandWidth = d2d.measureText(brandText).width;
-  }
-
-  d2d.fillStyle = PRINT_COLORS.text;
-  d2d.font = m.font(14, true);
-  d2d.textBaseline = 'middle';
-  d2d.textAlign = 'left';
-  const nameMaxW = brandWidth === undefined ? textRight - textLeft : (textRight - brandWidth - m.s(12)) - textLeft;
-  d2d.fillText(ellipsize(d2d, projectName, nameMaxW), textLeft, m.s(16));
-
-  d2d.font = m.font(9);
-  d2d.fillStyle = PRINT_COLORS.textSecondary;
-  const row2Y = m.s(34);
-  const rowMaxW = logo ? textRight - textLeft : canvasWidth - 2 * pad;
-
-  const companyLabel = options.companyName || '';
-  const authorLabel = options.projectAuthor || '';
-  const printLocale = options.locale ?? 'nl';
-  const printDate = new Date().toLocaleDateString(printLocale, { day: '2-digit', month: 'long', year: 'numeric' });
-
-  let row2Text = '';
-  if (companyLabel) row2Text += companyLabel;
-  if (authorLabel) row2Text += (row2Text ? '  |  ' : '') + authorLabel;
-  row2Text += (row2Text ? '  |  ' : '') + `${options.labels?.printed ?? 'Printed:'} ${printDate}`;
-
-  d2d.fillText(ellipsize(d2d, row2Text, rowMaxW), textLeft, row2Y);
-
-  const row3Y = m.s(48);
-  const labels = options.labels;
-  let row3Text = '';
-  if (options.projectStartDate) {
-    row3Text += `${labels?.projectStart ?? 'Start:'} ${displayDate(options.projectStartDate, options.dateNotation ?? 'dmy')}`;
-  }
-  if (options.projectEndDate) {
-    row3Text += (row3Text ? '  |  ' : '') + `${labels?.projectEnd ?? 'End:'} ${displayDate(options.projectEndDate, options.dateNotation ?? 'dmy')}`;
-  }
-  if (options.projectStartDate && options.projectEndDate) {
-    const sd = parseDate(options.projectStartDate);
-    const ed = parseDate(options.projectEndDate);
-    const dur = diffCalendarDays(sd, ed);
-    row3Text += `  |  ${labels?.projectDuration ?? 'Duration:'} ${dur}${labels?.daySuffix ?? 'd'}`;
-  }
-
-  d2d.fillText(ellipsize(d2d, row3Text, rowMaxW), textLeft, row3Y);
-
-  d2d.textAlign = 'left';
-  d2d.textBaseline = 'alphabetic';
-}
-
 
 interface TodayLabelBox {
   text: string;
@@ -1678,7 +1569,7 @@ function drawTimelineHeader(
   const top = m.projectHeaderHeight;
   const h = m.timelineHeaderHeight;
   const monthRowH = m.s(TIMELINE_HEADER_HEIGHT / 2);
-  const weekRowH = options.contractWeekStart ? m.s(12) : h / 2;
+  const showDays = zoom > 15 && timelineDates.length <= MAX_DAILY_GRID_STEPS;
 
   const todayLabel = reserveTodayLabel(d2d, m, canvasWidth, options, todayX);
   const statusLabel = statusLineX === null
@@ -1736,16 +1627,20 @@ function drawTimelineHeader(
 
     d2d.font = m.font(10, true);
     const monthLabelStart = x + m.s(4);
-    if (monthLabelStart >= lastMonthLabelRight + m.s(6)) {
+    const nextMonth = new Date(Date.UTC(monthCursor.getUTCFullYear(), monthCursor.getUTCMonth() + monthStep, 1));
+    const labelEnd = monthLabelStart + d2d.measureText(label).width;
+    const crossesPartialMonth = monthCursor < minDate && nextMonth < endExclusive && labelEnd + m.s(6) > dateToX(nextMonth);
+    if (!crossesPartialMonth && monthLabelStart >= lastMonthLabelRight + m.s(6) && labelEnd <= canvasWidth) {
       d2d.fillStyle = PRINT_COLORS.text;
       d2d.textBaseline = 'middle';
       d2d.textAlign = 'left';
       d2d.fillText(label, monthLabelStart, top + monthRowH / 2);
-      lastMonthLabelRight = monthLabelStart + d2d.measureText(label).width;
+      lastMonthLabelRight = labelEnd;
     }
-    monthCursor = new Date(Date.UTC(monthCursor.getUTCFullYear(), monthCursor.getUTCMonth() + monthStep, 1));
+    monthCursor = nextMonth;
   }
 
+  const weekRowH = options.contractWeekStart || showDays || todayLabel || statusLabel ? m.s(12) : h / 2;
   if (zoom * (compressed ? 5 : 7) >= 1 && calendarDays <= MAX_DAILY_GRID_STEPS * 7) {
     const firstWeekOffset = (weekStartDow - isoDayOfWeek(minDate) + 7) % 7;
     let weekCursor = options.contractWeekStart ? getWeekStartFor(minDate, wsd) : addCalendarDays(minDate, firstWeekOffset);
@@ -1786,7 +1681,7 @@ function drawTimelineHeader(
     }
   }
 
-  if (zoom > 15 && timelineDates.length <= MAX_DAILY_GRID_STEPS) {
+  if (showDays) {
     for (const date of timelineDates) {
       const x = dateToX(date);
       const dow = isoDayOfWeek(date);
@@ -1875,12 +1770,11 @@ function drawTaskTable(
   d2d: Draw2D,
   m: ReportMetrics,
   printRows: PrintRow[],
-  canvasHeight: number,
+  chartBottom: number,
   cols: ColPositions,
   options: PrintOptions & CellTextOptions,
   rowDrawn: (i: number) => boolean,
 ) {
-  const chartBottom = canvasHeight - m.footerHeight;
   const cellPad = m.s(CELL_PAD);
 
   d2d.fillStyle = PRINT_COLORS.bg;
@@ -1906,13 +1800,14 @@ function drawTaskTable(
 
     if (row.kind === 'group') {
       const indent = row.depth * m.s(NAME_INDENT_PER_LEVEL);
-      d2d.fillStyle = PRINT_COLORS.summary;
-      d2d.font = m.font(9, true);
+      d2d.fillStyle = row.phasePath ? PRINT_COLORS.textSecondary : PRINT_COLORS.summary;
+      d2d.font = m.font(9, !row.phasePath);
       d2d.textAlign = 'left';
       d2d.textBaseline = 'middle';
       const nameX = cols.name.x + cellPad + indent;
       const nameAvail = cols.name.x + cols.name.w - m.s(NAME_RIGHT_PAD) - nameX;
-      d2d.fillText(ellipsize(d2d, groupBandLabel(row), nameAvail), nameX, textY);
+      if (row.phasePath) d2d.fillText(phaseLabel(d2d, row, m.tableWidth - 2 * cellPad), cellPad, textY);
+      else d2d.fillText(ellipsize(d2d, groupBandLabel(row), nameAvail), nameX, textY);
       d2d.textAlign = 'left';
       d2d.textBaseline = 'alphabetic';
       continue;
@@ -1985,17 +1880,49 @@ function drivingSetOf(ids: readonly string[]): ReadonlySet<string> {
   return set;
 }
 
+type DependencyRow = { task: Task; index: number };
+type SpanDrawn = (lo: number, hi: number) => boolean;
+
+function dependencyGeometry(
+  seq: Sequence, rows: Map<string, DependencyRow>, dateToX: (d: Date) => number, zoom: number,
+  m: ReportMetrics, clipX?: readonly [number, number], spanDrawn?: SpanDrawn,
+) {
+  const from = rows.get(seq.predecessorId);
+  const to = rows.get(seq.successorId);
+  if (!from || !to) return;
+  const { task: pred, index: predIdx } = from;
+  const { task: succ, index: succIdx } = to;
+  if (spanDrawn && !spanDrawn(Math.min(predIdx, succIdx), Math.max(predIdx, succIdx))) return;
+  const predStart = seq.type === 'START_START' || seq.type === 'START_FINISH';
+  const succFinish = seq.type === 'FINISH_FINISH' || seq.type === 'START_FINISH';
+  const predBar = taskBarSpan(pred, dateToX, zoom);
+  const succBar = taskBarSpan(succ, dateToX, zoom);
+  if (!predBar || !succBar) return;
+  const fromX = predStart ? predBar.x1 : predBar.x2;
+  const toX = succFinish ? succBar.x2 : succBar.x1;
+  const dirOut = predStart ? -1 : 1;
+  const dirIn = succFinish ? 1 : -1;
+
+  const outX = fromX + dirOut * DEP_STUB;
+  const inX = (outX - toX) * dirIn >= DEP_STUB ? outX : toX + dirIn * DEP_STUB;
+  const predY = m.totalHeaderHeight + predIdx * m.rowHeight + m.rowHeight / 2;
+  const succTop = m.totalHeaderHeight + succIdx * m.rowHeight;
+  const succY = succTop + m.rowHeight / 2;
+  const gutterY = succTop + (succIdx > predIdx ? 2 : m.rowHeight - 2);
+  const segments = clippedSegments(inX === outX
+    ? [[fromX, predY], [outX, predY], [outX, succY], [toX, succY]]
+    : [[fromX, predY], [outX, predY], [outX, gutterY], [inX, gutterY], [inX, succY], [toX, succY]], clipX);
+  if (!segments.length) return;
+  return { pred, succ, segments, toX, succY, dirIn };
+}
+
 function drawDependencies(
   d2d: Draw2D,
   m: ReportMetrics,
-  tasksById: Map<string, Task>,
   sequences: Sequence[],
-  dateToX: (d: Date) => number,
-  rowToY: (i: number) => number,
-  zoom: number,
+  geometryFor: (seq: Sequence, spanDrawn?: SpanDrawn) => ReturnType<typeof dependencyGeometry>,
   options: PrintOptions,
-  rowIndexOf: Map<string, number>,
-  spanDrawn?: (lo: number, hi: number) => boolean,
+  spanDrawn?: SpanDrawn,
   clipX?: readonly [number, number],
 ) {
   d2d.lineWidth = 1.2;
@@ -2003,16 +1930,9 @@ function drawDependencies(
   const drivingSet = options.drivingSequenceIds ? drivingSetOf(options.drivingSequenceIds) : null;
 
   for (const seq of sequences) {
-    const predIdx = rowIndexOf.get(seq.predecessorId);
-    if (predIdx === undefined) continue;
-    const succIdx = rowIndexOf.get(seq.successorId);
-    if (succIdx === undefined) continue;
-    if (spanDrawn && !spanDrawn(Math.min(predIdx, succIdx), Math.max(predIdx, succIdx))) continue;
-    const pred = tasksById.get(seq.predecessorId);
-    const succ = tasksById.get(seq.successorId);
-    if (!pred || !succ) continue;
-    const predY = rowToY(predIdx) + m.rowHeight / 2;
-    const succY = rowToY(succIdx) + m.rowHeight / 2;
+    const geometry = geometryFor(seq, spanDrawn);
+    if (!geometry) continue;
+    const { pred, succ, segments, toX, succY, dirIn } = geometry;
 
     const isDriving = drivingSet ? drivingSet.has(seq.id) : true;
     const isCriticalLink = drivingSet !== null && isDriving
@@ -2022,29 +1942,16 @@ function drawDependencies(
     d2d.fillStyle = color;
     d2d.setLineDash(isDriving ? [] : [m.s(4), m.s(3)]);
 
-    const predStart = seq.type === 'START_START' || seq.type === 'START_FINISH';
-    const succFinish = seq.type === 'FINISH_FINISH' || seq.type === 'START_FINISH';
-    const predBar = taskBarSpan(pred, dateToX, zoom);
-    const succBar = taskBarSpan(succ, dateToX, zoom);
-    const fromX = (predStart ? predBar?.x1 : predBar?.x2) ?? Number.NaN;
-    const toX = (succFinish ? succBar?.x2 : succBar?.x1) ?? Number.NaN;
-    const dirOut = predStart ? -1 : 1;
-    const dirIn = succFinish ? 1 : -1;
-
-    const outX = fromX + dirOut * DEP_STUB;
-
-    let route: [number, number][];
-    if ((outX - toX) * dirIn >= DEP_STUB) {
-      route = [[fromX, predY], [outX, predY], [outX, succY], [toX, succY]];
-    } else {
-      const gutterInset = 2;
-      const gutterY = succIdx > predIdx
-        ? rowToY(succIdx) + gutterInset
-        : rowToY(succIdx) + m.rowHeight - gutterInset;
-      const inX = toX + dirIn * DEP_STUB;
-      route = [[fromX, predY], [outX, predY], [outX, gutterY], [inX, gutterY], [inX, succY], [toX, succY]];
+    d2d.beginPath();
+    let penX = NaN;
+    let penY = NaN;
+    for (const [ax, ay, bx, by] of segments) {
+      if (ax !== penX || ay !== penY) d2d.moveTo(ax, ay);
+      d2d.lineTo(bx, by);
+      penX = bx;
+      penY = by;
     }
-    if (!strokeRoute(d2d, route, clipX)) continue;
+    d2d.stroke();
 
     const headX = toX + dirIn * 5;
     if (clipX && (Math.min(toX, headX) < clipX[0] || Math.max(toX, headX) > clipX[1])) continue;
@@ -2060,10 +1967,8 @@ function drawDependencies(
 }
 
 
-function strokeRoute(d2d: Draw2D, route: readonly [number, number][], clipX: readonly [number, number] | undefined): boolean {
-  d2d.beginPath();
-  let pen: [number, number] | null = null;
-  let drawn = false;
+function clippedSegments(route: readonly [number, number][], clipX?: readonly [number, number]) {
+  const segments: [number, number, number, number][] = [];
   for (let i = 1; i < route.length; i++) {
     let [ax, ay] = route[i - 1];
     let [bx, by] = route[i];
@@ -2078,257 +1983,7 @@ function strokeRoute(d2d: Draw2D, route: readonly [number, number][], clipX: rea
         if (ax < bx) { ax = l; bx = r; } else { ax = r; bx = l; }
       }
     }
-    if (!pen || !Object.is(pen[0], ax) || !Object.is(pen[1], ay)) d2d.moveTo(ax, ay);
-    d2d.lineTo(bx, by);
-    pen = [bx, by];
-    drawn = true;
+    if (ax !== bx || ay !== by) segments.push([ax, ay, bx, by]);
   }
-  if (drawn) d2d.stroke();
-  return drawn;
-}
-
-interface FooterRow {
-  y: number;
-  left: string;
-  leftFont: string;
-  leftColor: string;
-  right?: string;
-}
-
-function fitFooterRow(d2d: Draw2D, row: FooterRow, avail: number, gap: number, rightFont: string): { left: string; right?: string } {
-  d2d.font = row.leftFont;
-  const leftW = d2d.measureText(row.left).width;
-  if (!row.right) return { left: ellipsize(d2d, row.left, avail) };
-  d2d.font = rightFont;
-  const rightNatural = d2d.measureText(row.right).width;
-  const rightRoom = Math.min(rightNatural, Math.max(avail * FOOTER_CONTACT_MAX_WIDTH_SHARE, avail - gap - leftW));
-  const right = ellipsize(d2d, row.right, rightRoom);
-  const rightW = d2d.measureText(right).width;
-  d2d.font = row.leftFont;
-  return { left: ellipsize(d2d, row.left, Math.max(0, avail - gap - rightW)), right };
-}
-
-interface LegendItem {
-  label: string;
-  draw: (d2d: Draw2D, x: number, midY: number) => void;
-}
-
-function footerLegend(
-  m: ReportMetrics,
-  options: PrintOptions,
-  visibleTasks: readonly Task[],
-  legendContext: BarColorContext,
-  legendPalette: BarPalette,
-): LegendItem[] {
-  const lg = options.labels?.legend;
-  const swatchW = m.s(16);
-  const swatchH = m.s(10);
-  const items: LegendItem[] = [];
-  const bar = (label: string, color: string) => {
-    items.push({ label, draw: (d2d, x, midY) => {
-      d2d.fillStyle = color;
-      d2d.roundRect(x, midY - swatchH / 2, swatchW, swatchH, m.s(2));
-      d2d.fill();
-    } });
-  };
-  const selection = options.barColorSelection ?? { mode: 'critical' };
-  const effective = effectiveBarColorSelection(selection, legendContext).effective;
-  if (selection.mode === 'critical') {
-    const color = (key: 'normal' | 'critical' | 'nearCritical') => {
-      const custom = selection.colors?.[key];
-      return custom ? ensureCustomBarVisible(custom, false) : legendPalette[key];
-    };
-    if (options.showCritical) bar(lg?.criticalPath ?? 'Kritiek pad', color('critical'));
-    bar(lg?.normal ?? 'Normaal', color('normal'));
-    if (visibleTasks.some(task => !task.time.isCritical && task.time.isNearCritical)) {
-      bar(lg?.nearCritical ?? 'Bijna-kritiek', color('nearCritical'));
-    }
-  } else if (selection.mode === 'wbsLevel') {
-    for (const level of visibleWbsLevelColors(visibleTasks, selection, legendContext, options.barColorsLegendLabels?.wbsLevel)) {
-      bar(level.label, level.color);
-    }
-  } else if (effective.mode === 'category') {
-    const categories = visibleBarColorCategories(visibleTasks, effective.field, legendContext);
-    const LEGEND_CATEGORY_CAP = 8;
-    for (const category of categories.slice(0, LEGEND_CATEGORY_CAP)) {
-      bar(category.label, barCategoryDisplayColor(category, legendPalette));
-    }
-    const moreLabel = options.barColorsLegendLabels?.categoriesMore;
-    if (categories.length > LEGEND_CATEGORY_CAP && moreLabel) {
-      items.push({ label: moreLabel(categories.length - LEGEND_CATEGORY_CAP), draw: () => { } });
-    }
-  }
-  if (selection.mode !== 'critical') {
-    items.push({ label: options.barColorsLegendLabels?.criticalOutline ?? 'Kritiek pad', draw: (d2d, x, midY) => {
-      d2d.strokeStyle = PRINT_COLORS.critical;
-      d2d.lineWidth = 1;
-      d2d.roundRect(x, midY - swatchH / 2, swatchW, swatchH, m.s(2));
-      d2d.stroke();
-    } });
-  }
-  if (selection.mode !== 'wbsLevel') items.push({ label: lg?.milestone ?? 'Mijlpaal', draw: (d2d, x, midY) => {
-    d2d.fillStyle = PRINT_COLORS.milestone;
-    const mx = x + swatchW / 2;
-    d2d.beginPath();
-    d2d.moveTo(mx, midY - m.s(5));
-    d2d.lineTo(mx + m.s(5), midY);
-    d2d.lineTo(mx, midY + m.s(5));
-    d2d.lineTo(mx - m.s(5), midY);
-    d2d.closePath();
-    d2d.fill();
-  } });
-  if (selection.mode !== 'wbsLevel') items.push({ label: lg?.summary ?? 'Samenvatting', draw: (d2d, x, midY) => {
-    d2d.fillStyle = PRINT_COLORS.summary;
-    d2d.fillRect(x, midY - m.s(2), swatchW, m.s(4));
-    d2d.beginPath();
-    d2d.moveTo(x, midY - m.s(2));
-    d2d.lineTo(x, midY + m.s(5));
-    d2d.lineTo(x + m.s(4), midY + m.s(2));
-    d2d.closePath();
-    d2d.fill();
-  } });
-  if (options.showCompletion && visibleTasks.some(task => task.time.completion > 0)) {
-    items.push({ label: lg?.completion ?? 'Voltooid', draw: (d2d, x, midY) => {
-      paintProgressBarPiece(d2d, x, x + swatchW, midY - m.s(4), m.s(8), m.s(2), PRINT_COLORS.normal, x + swatchW / 2, false);
-    } });
-  }
-  if (options.showFloat) {
-    items.push({ label: lg?.float ?? 'Speling', draw: (d2d, x, midY) => {
-      d2d.fillStyle = PRINT_COLORS.float + '40';
-      d2d.fillRect(x, midY - m.s(4), swatchW, m.s(8));
-    } });
-  }
-  const layerOverlays: { slot: BaselineSlot; overlay: BaselineOverlay }[] = [];
-  if (options.baselineOverlay) layerOverlays.push({ slot: 0, overlay: options.baselineOverlay });
-  for (const c of options.baselineComparisons ?? []) layerOverlays.push(c);
-  const shownLayers = options.showBaselineOverlay
-    ? layerOverlays.filter(l => visibleTasks.some(task => l.overlay.has(task.id)))
-    : [];
-  const swatch = (slot: BaselineSlot) => (d2d: Draw2D, x: number, midY: number) => {
-    d2d.fillStyle = printBaselineColor(slot);
-    d2d.roundRect(x, midY - m.s(2), swatchW, m.s(4), m.s(2));
-    d2d.fill();
-  };
-  if (shownLayers.length === 1 && shownLayers[0].slot === 0) {
-    items.push({ label: lg?.baseline ?? 'Baseline', draw: swatch(0) });
-  } else {
-    for (const l of shownLayers) {
-      items.push({ label: options.baselineNames?.[l.slot] ?? lg?.baseline ?? 'Baseline', draw: swatch(l.slot) });
-    }
-  }
-  if (options.showDeps && options.drivingSequenceIds) {
-    items.push({ label: lg?.relationStyle ?? 'Bepalend / niet-bepalend', draw: (d2d, x, midY) => {
-      d2d.strokeStyle = PRINT_COLORS.dependency;
-      d2d.lineWidth = 1.2;
-      d2d.setLineDash([]);
-      d2d.beginPath();
-      d2d.moveTo(x, midY - m.s(3));
-      d2d.lineTo(x + swatchW, midY - m.s(3));
-      d2d.stroke();
-      d2d.setLineDash([m.s(4), m.s(3)]);
-      d2d.beginPath();
-      d2d.moveTo(x, midY + m.s(3));
-      d2d.lineTo(x + swatchW, midY + m.s(3));
-      d2d.stroke();
-      d2d.setLineDash([]);
-    } });
-  }
-  return items;
-}
-
-function drawFooter(
-  d2d: Draw2D,
-  m: ReportMetrics,
-  canvasWidth: number,
-  canvasHeight: number,
-  projectName: string,
-  options: PrintOptions,
-  items: readonly LegendItem[],
-  legendHeight: number,
-) {
-  const footerTop = canvasHeight - m.footerHeight;
-  const pad = m.s(10);
-  const layoutWidth = Math.min(canvasWidth, options.footerLayoutWidth && options.footerLayoutWidth > 0 ? options.footerLayoutWidth : canvasWidth);
-
-  d2d.fillStyle = PRINT_COLORS.surface;
-  d2d.fillRect(0, footerTop, canvasWidth, m.footerHeight);
-
-  d2d.strokeStyle = PRINT_COLORS.borderDark;
-  d2d.lineWidth = 1;
-  d2d.beginPath();
-  d2d.moveTo(0, footerTop);
-  d2d.lineTo(canvasWidth, footerTop);
-  d2d.stroke();
-
-  const midY = footerTop + (m.footerHeight + legendHeight) / 2;
-
-  const printLocale = options.locale ?? 'nl';
-  const dateStr = new Date().toLocaleDateString(printLocale, { day: '2-digit', month: 'long', year: 'numeric' });
-  const dateText = `${options.labels?.printed ?? 'Afgedrukt:'} ${dateStr}`;
-  const contactLines = (options.contactLines ?? []).filter(Boolean).slice(0, 2);
-  const nameFont = m.font(10, true);
-  const smallFont = m.font(8);
-  const upperY = midY - m.s(8);
-  const lowerY = midY + m.s(8);
-  const rows: FooterRow[] = [
-    { y: upperY, left: projectName, leftFont: nameFont, leftColor: PRINT_COLORS.text },
-    { y: lowerY, left: dateText, leftFont: smallFont, leftColor: PRINT_COLORS.textSecondary },
-  ];
-  if (contactLines.length === 1) rows[1].right = contactLines[0];
-  else if (contactLines.length === 2) { rows[0].right = contactLines[0]; rows[1].right = contactLines[1]; }
-  else rows[1].right = 'Open Planner Studio';
-  const fitted = contactLines.length > 0
-    ? rows.map(row => fitFooterRow(d2d, row, layoutWidth - 2 * pad, m.s(16), smallFont))
-    : rows.map(row => ({ left: row.left, right: row.right }));
-
-  d2d.textAlign = 'left';
-  d2d.textBaseline = 'middle';
-  let leftBlockRight = pad;
-  rows.forEach((row, i) => {
-    d2d.fillStyle = row.leftColor;
-    d2d.font = row.leftFont;
-    d2d.fillText(fitted[i].left, pad, row.y);
-    leftBlockRight = Math.max(leftBlockRight, pad + d2d.measureText(fitted[i].left).width);
-  });
-
-  d2d.font = smallFont;
-  d2d.fillStyle = PRINT_COLORS.textSecondary;
-  d2d.textAlign = 'right';
-  d2d.textBaseline = 'middle';
-  let rightBlockLeft = layoutWidth - pad;
-  rows.forEach((row, i) => {
-    const text = fitted[i].right;
-    if (!text) return;
-    rightBlockLeft = Math.min(rightBlockLeft, layoutWidth - pad - d2d.measureText(text).width);
-    d2d.fillText(text, layoutWidth - pad, row.y);
-  });
-
-  if (items.length) {
-    const availLeft = leftBlockRight + m.s(16);
-    const availRight = rightBlockLeft - m.s(16);
-    const availSpan = availRight - availLeft;
-    if (availSpan > m.s(20)) {
-      const swatchW = m.s(16);
-      const gap = m.s(16);
-      const labelPad = m.s(4);
-      d2d.font = m.font(8);
-      d2d.textBaseline = 'middle';
-      const widths = items.map(it => swatchW + labelPad + d2d.measureText(it.label).width);
-      const measure = (n: number) => widths.slice(0, n).reduce((a, b) => a + b, 0) + gap * Math.max(0, n - 1);
-      let visible = items.length;
-      while (visible > 0 && measure(visible) > availSpan) visible--;
-
-      let lx = availLeft + Math.max(0, (availSpan - measure(visible)) / 2);
-      for (let k = 0; k < visible; k++) {
-        items[k].draw(d2d, lx, midY);
-        d2d.fillStyle = PRINT_COLORS.textSecondary;
-        d2d.textAlign = 'left';
-        d2d.fillText(items[k].label, lx + swatchW + labelPad, midY);
-        lx += widths[k] + gap;
-      }
-    }
-  }
-
-  d2d.textAlign = 'left';
-  d2d.textBaseline = 'alphabetic';
+  return segments;
 }

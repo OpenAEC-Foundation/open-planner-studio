@@ -53,8 +53,11 @@ export function ifcxWriteRefusedNotice(error: IfcxWriteRefusedError): NotifyInpu
 export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportResult['ifcxImport']>): NotifyInput {
   const { leftBehind, convertedToManual, origin, planningContent } = summary;
   const detailLines: NotificationDetailLine[] = [];
-  const header = [origin.author, origin.id].filter(Boolean).join(' · ');
+  const { imported, inHeader } = origin.schemaVersions;
+  const schema = imported ?? inHeader;
+  const header = [origin.author, origin.id, schema && `ifcx-schema ${schema}`].filter(Boolean).join(' · ');
   if (!origin.hasOpsDocument && header) detailLines.push({ messageKey: 'ifcx.import.origin', params: { origin: header } });
+  if (imported && inHeader && imported !== inHeader) detailLines.push({ messageKey: 'ifcx.import.schemaVersions', params: { imported, inHeader } });
   if (planningContent === 'unknown-only') detailLines.push({ messageKey: 'ifcx.import.noTasks' });
   const items = [
     ...leftBehind.attributes.map(({ attribute, count }) => `${attribute} (×${count})`),
@@ -64,6 +67,8 @@ export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportRe
   if (items.length) detailLines.push({ messageKey: 'ifcx.import.leftBehind', params: { file, items: items.join(', ') } });
   if (leftBehind.workplans.length) detailLines.push({ messageKey: 'ifcx.import.workplans',
     params: { total: leftBehind.workplans.length, paths: leftBehind.workplans.join(', ') } });
+  if (leftBehind.schedules.length) detailLines.push({ messageKey: 'ifcx.import.schedules',
+    params: { total: leftBehind.schedules.length, paths: leftBehind.schedules.join(', ') } });
   if (convertedToManual) detailLines.push({ messageKey: 'ifcx.import.manual', params: { total: convertedToManual } });
   return { severity: 'info', messageKey: planningContent === 'known' ? 'ifcx.import.opened' : 'ifcx.model.opened',
     params: { file }, detailLines, sticky: true };

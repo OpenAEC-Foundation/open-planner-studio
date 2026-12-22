@@ -1,3 +1,4 @@
+import type { ReportZones } from '@/utils/reportZones';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
 import { castDraft } from 'immer';
@@ -46,7 +47,7 @@ import {
 } from '../documentActivation';
 import type { IFCSaveSource } from '../ifcSaveInput';
 import { withXerArchiveIssueNotice } from '../xerArchiveIssueNotice';
-import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
+import { finishModelRead, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { resetDocumentScopedUI } from '../documentScopedUi';
 import { applyActivationResults } from '../documentActivation';
@@ -61,6 +62,7 @@ export type { DocumentPayload, RecoveryDocInput } from '../documentContract';
 
 interface DocumentEntry {
   id: string;
+  reportZones?: ReportZones;
   payload: DocumentPayload | null;
   pendingWorkRuleSettle?: CalendarLibrarySettle;
   saveState?: DocumentSaveState;
@@ -98,6 +100,7 @@ export interface DocumentInfo {
 export interface DocumentSlice {
   documents: DocumentEntry[];
   activeDocumentId: string;
+  setReportZones: (zones: ReportZones | undefined) => void;
   newDocument: () => string;
   duplicateDocument: (name?: string, asVariant?: boolean) => string;
   prepareVariantPromotion: () => VariantPromotion | null;
@@ -267,6 +270,13 @@ function activateOpenDocument(
 
 export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => ({
   ...initialDocumentRegistry(),
+
+  setReportZones: zones => set(s => {
+    const entry = s.documents.find(d => d.id === s.activeDocumentId);
+    if (!entry) return;
+    if (zones) entry.reportZones = zones;
+    else delete entry.reportZones;
+  }),
 
   newDocument: () => {
     runtime.finishPendingTextEdits();
@@ -514,6 +524,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     if (docs.length === 0) return { skippedIds: [] };
     runtime.finishPendingTextEdits();
     const sharedDocs = shareRecoveredXerArchives(docs);
+    for (const doc of sharedDocs) finishModelRead(doc.ifcxReferences);
     const state = get();
     const skippedIds: string[] = [];
 
@@ -599,7 +610,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     for (const d of sharedDocs) {
       const source = d.ifcxReferences?.modelSource;
       if (source && !skippedIds.includes(d.id) && !ifcxModelSession(d.ifcxReferences)?.elements) {
-        get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: source.fileName }, sticky: true });
+        get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: source.fileName },
+          sticky: true, dedupeKey: `ifcx-model-${d.id}` });
       }
     }
     runtime.emitHostEvent(HOST_EVENTS.scheduleCalculated, {

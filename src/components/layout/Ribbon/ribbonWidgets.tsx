@@ -57,7 +57,7 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
+import { linkTasksInChain, requestRelationAssign, selectionInView } from '@/state/relationActions';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
@@ -306,10 +306,9 @@ export function relationActionAvailability(
   externalRelationCount: number,
   taskListInView: boolean,
   selectionVisible: boolean,
-  chainOrderFixed: boolean,
 ): RelationActionAvailability {
   return {
-    linkSelected: taskListInView && selectionVisible && chainOrderFixed && selectedTaskCount >= 2,
+    linkSelected: taskListInView && selectionVisible && selectedTaskCount >= 2,
     assign: taskListInView && selectedTaskCount === 1,
     addExternal: selectedTaskCount === 1,
     refreshExternal: externalRelationCount > 0,
@@ -429,7 +428,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
   const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
   const taskListInView = useAppStore(s => isTaskListInView(s.ui));
-  const linkSelection = useAppStore(ribbonLinkSelectionOfStoreSnapshot);
+  const selectionVisible = useAppStore(selectionInView);
   const externalRelationCount = useAppStore(s => s.tasks.reduce(
     (count, task) => count + (task.externalLinks?.length ?? 0),
     0,
@@ -446,7 +445,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
       ].join(' '));
   const canChooseSources = unreadProjectIds.length > 0 && !isTauri() && !siteStorageAvailable();
   const availability = relationActionAvailability(
-    selectedTaskIds.length, externalRelationCount, taskListInView, linkSelection.inView, linkSelection.chainOrderFixed,
+    selectedTaskIds.length, externalRelationCount, taskListInView, selectionVisible,
   );
 
   const items: Array<{
@@ -473,11 +472,10 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
       key: 'linkSelected',
       label: tMenu('ribbon.relationLinkSelected'),
       disabled: !availability.linkSelected,
-      title: availability.linkSelected ? tMenu('ribbon.relationLinkSelectedHint')
+      title: availability.linkSelected ? tMenu('ribbon.relationLinkSelectedOrderHint')
         : !taskListInView ? tMenu('ribbon.taskListOnlyHint')
         : selectedTaskIds.length < 2 ? tMenu('ribbon.relationSelectAtLeastTwo')
-        : !linkSelection.inView ? tMenu('ribbon.relationSelectionHidden')
-        : tMenu('ribbon.relationChainOrderUnclear'),
+        : tMenu('ribbon.relationSelectionHidden'),
       onClick: () => {
         linkTasksInChain(selectedTaskIds);
         close();
@@ -1392,7 +1390,7 @@ export function OverallocationIndicator() {
       display: 'flex', alignItems: 'center', gap: 6, padding: '2px 8px',
       color: overallocatedCount > 0 ? 'var(--error)' : 'var(--theme-text-dim)',
     }}>
-      {overallocatedCount > 0 && <Icon id="status.resource-overallocated" size={16} />}
+      {overallocatedCount > 0 && (<span className="rp-over"><Icon id="resource.workspace" mono size={18}/></span>)}
       <span>
         {overallocatedCount > 0
           ? tMenu('ribbon.overallocationCount', { count: overallocatedCount })

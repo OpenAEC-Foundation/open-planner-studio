@@ -12,6 +12,7 @@ import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { saveTargetRef, type FileRef } from '@/services/fileAccess';
 import { loadRecents, removeRecent } from '@/services/fileAccess/recentFiles';
 import { readIfcx } from '@/services/ifc/ifcx';
+import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { recoverySourceDocument, unchangedIfcxSaveTargets } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
@@ -44,11 +45,16 @@ async function main(): Promise<void> {
     if (store === 'recents' && method === 'getAll' && Array.isArray(entries)) {
       for (const entry of entries) if (entry.ref.kind === 'handle') Object.setPrototypeOf(entry.ref.handle, BrowserHandle.prototype);
     }
+    if (store === 'records' && Array.isArray(entries)) for (const entry of entries) {
+      for (const row of entry.documents ?? []) {
+        if (row.ifcx?.targetHandle) Object.setPrototypeOf(row.ifcx.targetHandle, BrowserHandle.prototype);
+        if (row.ifcx?.modelHandle) Object.setPrototypeOf(row.ifcx.modelHandle, BrowserHandle.prototype);
+        for (const mark of row.savedAfter ?? []) if (mark.handle) Object.setPrototypeOf(mark.handle, BrowserHandle.prototype);
+      }
+    }
   } });
-  function app(ifcForeignContent?: boolean) {
-    const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx });
-    if (ifcForeignContent !== undefined) store.getState().setUI({ featureFlags: { ...store.getState().ui.featureFlags, ifcForeignContent } });
-    return store;
+  function app() {
+    return createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx }).store;
   }
   type Store = ReturnType<typeof app>;
   const open = async (s: Store, path: string, ref: FileRef | null = { kind: 'path', path }) => {
@@ -61,14 +67,17 @@ async function main(): Promise<void> {
     compute: worker.compute, classifyIfcx: worker.classifyIfcx }).flush();
   function tick(s: Store, tracker = new RecoveryDeltaTracker(), serialize?: Parameters<typeof runRecoveryTick>[3]) {
     const state = s.getState();
-    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, false));
+    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload));
     return runRecoveryTick(tracker, state.activeDocumentId, docs, serialize, () =>
       unchangedIfcxSaveTargets(docs, state, s.getState()));
   }
-  async function restore() {
+  async function restore(beforeConfirm?: () => void) {
     const loaded = await loadRecovery();
     const s = app();
-    const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, false)));
+    const modelChecks: (() => Promise<void>)[] = [];
+    const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, undefined, modelChecks)));
+    beforeConfirm?.();
+    for (const check of modelChecks) await check();
     assert.deepEqual(s.getState().restoreDocuments(inputs, loaded.activeDocumentId).skippedIds, []);
     assert.equal(s.getState().activeDocumentId, loaded.activeDocumentId);
     return s;
@@ -144,8 +153,9 @@ async function main(): Promise<void> {
     edit('Na handmatig opslaan');
     await tick(s);
     for (const blocked of [false, true]) {
-      ipc.faults.onCall = (cmd, path) => { if (blocked && cmd === 'plugin:fs|read_file' && path === model) throw new Error('Geen leesrecht'); };
-      const r = await restore();
+      const r = await restore(() => {
+        ipc.faults.onCall = (cmd, path) => { if (blocked && cmd === 'plugin:fs|read_file' && path === model) throw new Error('Geen leesrecht'); };
+      });
       assert.equal(r.getState().tasks.find(t => t.id === task)?.name, 'Na handmatig opslaan');
       assert.deepEqual(r.getState().ifcxReferences, s.getState().ifcxReferences);
       assert.deepEqual(saveTargetRef(r.getState()), { kind: 'path', path: plan });
@@ -156,7 +166,7 @@ async function main(): Promise<void> {
       const written = readIfcx(readFileSync(plan));
       assert.equal(written.tasks.find(t => t.id === task)?.name, 'Na handmatig opslaan');
       assert.deepEqual(written.modelSource, initial.modelSource);
-      assert.deepEqual(written.elementLinks, initial.elementLinks);
+      assert.deepEqual(linkedElements(written), initial.elementLinks);
       assert.deepEqual(readFileSync(model), modelBytes);
       console.log('OK herstel met twee exacte doelpaden, Ctrl+S en bytegelijk model, leesrecht', !blocked);
       writeFileSync(plan, savedBeforeCrash);
@@ -166,7 +176,7 @@ async function main(): Promise<void> {
     const last = await restore();
     assert.equal(last.getState().tasks.find(t => t.id === task)?.name, 'Laatste handmatige opslag');
     assert.deepEqual(last.getState().ifcxReferences, s.getState().ifcxReferences);
-    assert.deepEqual(readIfcx(readFileSync(plan)).elementLinks, initial.elementLinks);
+    assert.deepEqual(linkedElements(readIfcx(readFileSync(plan))), initial.elementLinks);
     console.log('OK handmatig opslaan tijdens herstelserialisatie, alleen de laatste opslag komt terug');
 
     s.getState().setAutoSaveToFile(true);
@@ -174,7 +184,7 @@ async function main(): Promise<void> {
     await auto(s);
     const automatic = readIfcx(readFileSync(plan));
     assert.equal(automatic.tasks.find(t => t.id === task)?.name, 'Automatisch bijgewerkt');
-    assert.deepEqual(automatic.elementLinks, initial.elementLinks);
+    assert.deepEqual(linkedElements(automatic), initial.elementLinks);
     assert.deepEqual(automatic.modelSource, initial.modelSource);
     edit('Automatische tussenstand');
     let resumeAuto!: () => void, autoStarted!: () => void;
@@ -188,7 +198,7 @@ async function main(): Promise<void> {
         assert(!output.prepared);
         const temporary = readIfcx(output.bytes ?? new TextEncoder().encode(output.content));
         assert.deepEqual(temporary.modelSource, initial.modelSource);
-        assert.deepEqual(temporary.elementLinks, initial.elementLinks);
+        assert.deepEqual(linkedElements(temporary), initial.elementLinks);
         return output;
       },
     }).flush();
@@ -200,7 +210,7 @@ async function main(): Promise<void> {
     assert.equal(await nextSave, true);
     const newest = readIfcx(readFileSync(plan));
     assert.equal(newest.tasks.find(t => t.id === task)?.name, 'Nieuwere handmatige opslag');
-    assert.deepEqual(newest.elementLinks, initial.elementLinks);
+    assert.deepEqual(linkedElements(newest), initial.elementLinks);
     assert.deepEqual(newest.modelSource, initial.modelSource);
     edit('Verkeerd doel');
     for (const path of [model, join(dir, 'geen-ifcx.ifc')]) {
@@ -229,7 +239,7 @@ async function main(): Promise<void> {
     const taskName = (st: Store, id: string) => st.getState().tasks.find(t => t.id === id)?.name;
     const restart = async () => {
       const loaded = await loadRecovery();
-      const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, false)));
+      const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives)));
       const r = app();
       if (inputs.length > 0) r.getState().restoreDocuments(inputs, loaded.activeDocumentId);
       return { r, loaded };
@@ -257,20 +267,18 @@ async function main(): Promise<void> {
       return st.getState().saveFileAs().finally(() => intercept(null));
     };
 
-    type Case = { file: string; bytes: Buffer; flag: boolean; write: (st: Store) => Promise<unknown>; label: string };
+    type Case = { file: string; bytes: Buffer; write: (st: Store) => Promise<unknown>; label: string };
     const autoSave = (st: Store) => { st.getState().setAutoSaveToFile(true); return auto(st); };
     const cases: Case[] = [
-      { file: plan, bytes: planBytes, flag: false, write: save, label: 'IFCX, Ctrl+S' },
-      { file: ifc, bytes: ifcBytes, flag: false, write: save, label: 'IFC, Ctrl+S' },
-      { file: ifc, bytes: ifcBytes, flag: true, write: save, label: 'IFC met de flag, Ctrl+S' },
-      { file: ifc, bytes: ifcBytes, flag: false, write: autoSave, label: 'IFC, Automatisch opslaan' },
-      { file: plan, bytes: planBytes, flag: false, write: autoSave, label: 'IFCX, Automatisch opslaan' },
-      { file: ifc, bytes: ifcBytes, flag: false, write: st => saveAs(st, ifc), label: 'IFC, Opslaan als over het eigen pad' },
-      { file: ifc, bytes: ifcBytes, flag: true, write: st => saveAs(st, ifc), label: 'IFC met de flag, Opslaan als over het eigen pad' },
+      { file: plan, bytes: planBytes, write: save, label: 'IFCX, Ctrl+S' },
+      { file: ifc, bytes: ifcBytes, write: save, label: 'IFC, Ctrl+S' },
+      { file: ifc, bytes: ifcBytes, write: autoSave, label: 'IFC, Automatisch opslaan' },
+      { file: plan, bytes: planBytes, write: autoSave, label: 'IFCX, Automatisch opslaan' },
+      { file: ifc, bytes: ifcBytes, write: st => saveAs(st, ifc), label: 'IFC, Opslaan als over het eigen pad' },
     ];
     for (const c of cases) {
       writeFileSync(c.file, c.bytes);
-      const st = app(c.flag);
+      const st = app();
       await open(st, c.file);
       const id = st.getState().activeDocumentId;
       const task = st.getState().tasks[0].id;
@@ -443,6 +451,7 @@ async function main(): Promise<void> {
   } finally { ipc.dispose(); }
 
   class BrowserHandle {
+    readonly kind = 'file';
     constructor(readonly name: string, readonly path: string) {}
     async getFile() { return new File([new Uint8Array(readFileSync(this.path))], this.name); }
     async isSameEntry(other: BrowserHandle) { return this.path === other.path; }
@@ -488,7 +497,7 @@ async function main(): Promise<void> {
     const fixture = readIfcx(planBytes);
     assert.equal(downloaded.tasks.find(t => t.id === task)?.name, 'Gevel B');
     assert.deepEqual(downloaded.modelSource, fixture.modelSource);
-    assert.deepEqual(downloaded.elementLinks, fixture.elementLinks);
+    assert.deepEqual(linkedElements(downloaded), fixture.elementLinks);
     assert.equal(saveTargetRef(browser.getState()), null);
     assert.equal(browser.getState().knownTargetFingerprint, null);
     const recovered = (await restore()).getState();
@@ -514,21 +523,25 @@ async function main(): Promise<void> {
   const webWithTarget = await restore();
   assert.equal(await webWithTarget.getState().fileHandle?.isSameEntry(planHandle), true);
   assert.equal(uncheckedModelLinks(webWithTarget.getState()), false);
-  webWithTarget.getState().updateTask(webWithTarget.getState().tasks[0].id, { name: 'Herstelde browserplanning' });
-  assert.equal(await save(webWithTarget), true);
+  for (const entry of await loadRecents()) if (entry.ref.kind === 'handle') await removeRecent(entry.id);
+  const evicted = await restore();
+  assert.equal(await evicted.getState().fileHandle?.isSameEntry(planHandle), true);
+  assert.equal(uncheckedModelLinks(evicted.getState()), false);
+  assert.deepEqual(evicted.getState().ifcxReferences, browserFiles.getState().ifcxReferences);
+  evicted.getState().updateTask(evicted.getState().tasks[0].id, { name: 'Herstelde browserplanning' });
+  assert.equal(await save(evicted), true);
   assert.equal(readIfcx(readFileSync(plan)).tasks[0].name, 'Herstelde browserplanning');
-  assert.deepEqual(readIfcx(readFileSync(plan)).elementLinks, readIfcx(planBytes).elementLinks);
+  assert.deepEqual(linkedElements(readIfcx(readFileSync(plan))), readIfcx(planBytes).elementLinks);
   assert.deepEqual(readFileSync(model), modelBytes);
   const records = [...db.store('records').values()];
   assert(!JSON.stringify(records).includes('"kind":"handle"'));
-  console.log('OK hersteld met de eerdere browserhandle uit Recent, model gecontroleerd en Ctrl+S op de eigen planning');
-  const recentPlan = (await loadRecents()).find(entry => entry.ref.kind === 'handle' && entry.name === basename(plan));
-  assert(recentPlan);
-  await removeRecent(recentPlan.id);
-  const evicted = await restore();
-  assert.equal(saveTargetRef(evicted.getState()), null);
-  assert.deepEqual(evicted.getState().ifcxReferences, browserFiles.getState().ifcxReferences);
-  console.log('OK een verdwenen Recent-verwijzing wijst geen nieuw schrijfdoel aan');
+  const restoredId = evicted.getState().activeDocumentId;
+  const afterSave = await loadRecovery();
+  assert.equal(afterSave.docs.some(d => d.id === restoredId), false);
+  assert.deepEqual(afterSave.superseded?.map(s => s.path), [basename(plan)]);
+  writeFileSync(plan, planBytes);
+  assert((await loadRecovery()).docs.some(d => d.id === restoredId));
+  console.log('OK herstel zonder Recent, model gecontroleerd en Ctrl+S op de eigen planning. Alleen de bewezen nieuwere opslag gaat voor.');
   checkVoltooid();
 }
 

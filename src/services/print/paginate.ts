@@ -1,23 +1,10 @@
 import { buildImagePdf, type PdfImagePage } from '@/utils/miniPdf';
-import { computeTileLayout, pageWindows, type PaginateMode } from './tileLayout';
-import type { Orientation, PaperSize } from './paperSizes';
+import { computeTileLayout, pageImprint, pageLabel, pageWindows, type TileLayoutInput } from './tileLayout';
+import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 
-export interface PaginateOptions {
-  paperSize: PaperSize;
-  orientation: Orientation;
-  mode: PaginateMode;
-  logicalWidth: number;
-  logicalHeight: number;
-  frozenColumnWidthPx?: number;
-  repeatHeaderHeightPx?: number;
-  repeatFooterHeightPx?: number;
-  timelineColumns?: number;
-  marginPt?: number;
-  breakOffsetsPx?: readonly number[];
-  forcedBreakOffsetsPx?: readonly number[];
-  sheetBoundHeader?: boolean;
-  projectHeaderHeightPx?: number;
+export interface PaginateOptions extends TileLayoutInput {
+  fontFamily?: string;
   quality?: number;
   supersample?: number;
 }
@@ -48,12 +35,17 @@ function paginateCanvasToTile(
     drawTile(ctx, canvas, srcScale, win.srcX, win.srcY, win.srcW, win.srcH,
       win.dstX * pxPt, win.dstY * pxPt, win.srcW * layout.scale * pxPt, win.srcH * layout.scale * pxPt);
   }
-  ctx.fillStyle = '#999999';
-  ctx.font = `${Math.round(8 * pxPt)}px sans-serif`;
-  ctx.textAlign = 'right';
+  const credit = pageImprint(layout);
+  ctx.direction = 'ltr';
+  ctx.fillStyle = '#777777';
+  ctx.font = `${credit.size * pxPt}px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText(credit.text, credit.x * pxPt, credit.y * pxPt);
+  ctx.font = `${8 * pxPt}px ${opts.fontFamily ?? DEFAULT_REPORT_FONT_STACK}`;
+  const label = pageLabel(layout, pageIndex, layout.pageNumber ? text => ctx.measureText(text).width / pxPt : undefined);
+  ctx.textAlign = label.align;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`${pageIndex + 1} / ${totalPages}`, (layout.pageWidthPt - layout.marginPt) * pxPt,
-    (layout.pageHeightPt - layout.marginPt * 0.5) * pxPt);
+  ctx.fillText(label.text, label.x * pxPt, label.y * pxPt);
   return pageCanvas;
 }
 

@@ -1304,6 +1304,8 @@ const lateSideOf = (input: ImportResult, id: string) => (({ ls, lf }) => ({ ls, 
   eq('C8 opvolger volgt het restwerk', solveAxes(c8.input, 'S').es, '2026-01-15T08:00');
   eq('C8 uit ⇒ opvolger ná het geplande venster', solveAxes(off(c8.input), 'S').es, '2026-01-21T08:00');
   const unstarted = c8Fixture(false);
+  eq('C8 zonder ondergrens volgt een nog niet gestarte taak de voorganger', solveAxes(unstarted, 'T').es, '2026-01-13T08:00');
+  unstarted.project.schedulingOptions = { ...unstarted.project.schedulingOptions, keepPlannedStartForAsap: true };
   eq('C8 fixture: niet-gestarte taak staat op de vloer van A16', solveAxes(unstarted, 'T').es, '2026-01-19T08:00');
   eq('C8 raakt geen niet-gestarte taak', solveAllAxes(unstarted), solveAllAxes(off(unstarted)));
 }

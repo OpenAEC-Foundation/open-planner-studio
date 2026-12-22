@@ -43,6 +43,11 @@ export function ExtensionConsentDialog() {
             <span className="text-body leading-5 font-semibold">{pending.name}</span>
             <span className="text-text-secondary">v{pending.version}</span>
           </div>
+          {pending.replaces && (
+            <div className="text-text-secondary" data-ops-ext-consent-replaces>
+              {t('extConsent.replacesVersion', { from: pending.replaces.version, to: pending.version })}
+            </div>
+          )}
           <div className="text-text-secondary">{pending.description}</div>
           <div className="text-text-secondary">
             {t('extConsent.author')}: <span className="text-text-primary">{pending.author}</span>
@@ -82,11 +87,19 @@ export function ExtensionConsentDialog() {
               <span className="text-text-secondary">{t('extConsent.declaredNone')}</span>
             )}
             {pending.declared.map((p) => (
-              <span key={p} className="px-2 py-0.5 rounded-[6px] bg-surface-hover border border-border">
+              <span
+                key={p}
+                className={`px-2 py-0.5 rounded-[6px] bg-surface-hover border ${pending.replaces?.addedPermissions.includes(p) ? 'border-critical' : 'border-border'}`}
+              >
                 {p}
               </span>
             ))}
           </div>
+          {pending.replaces && pending.replaces.addedPermissions.length > 0 && (
+            <p className="text-critical mt-1" data-ops-ext-consent-added>
+              {t('extConsent.addedPermissions', { permissions: pending.replaces.addedPermissions.join(', ') })}
+            </p>
+          )}
           {pending.declared.includes('importSource') && (
             <p className="text-text-secondary mt-1" data-ops-ext-consent-import-source>
               {t('extConsent.permImportSource')}

@@ -18,6 +18,7 @@ export function makeMcpContext(
   return {
     app,
     transactions: app === appStoreContext ? mcpTransactions : createMcpTransactions(app),
+    connectionMode: 'app',
     expectedDocId: null,
     tempIdMap: new Map<string, string>(),
     paused: false,

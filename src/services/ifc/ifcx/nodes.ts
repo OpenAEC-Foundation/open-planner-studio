@@ -1,9 +1,9 @@
 import type { WriteIFCInput } from '../ifcWriter';
-import { ifc5ValueDescription, membersOf, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
+import { ifc5ValueDescription, membersOf, NON_EMPTY_TEXT, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
 import { ATTRIBUTE, type IfcxAttributeName } from './profile';
-import { LINKS_VALUE, MODEL_SOURCE_VALUE } from './modelReferences';
+import { LINKS_VALUE, MODEL_SOURCE_VALUE, WORK_REFERENCES_VALUE, WORK_VALUE } from './modelReferences';
 import { DOCUMENT_FIELDS, DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
-import { CALENDAR_FIELDS, CALENDAR_KEYS_CARRIED, CALENDAR_SHARED_FIELDS, CALENDAR_VALUE_1_0, CALENDAR_VALUE_1_1 } from './fields/calendarFields';
+import { CALENDAR_FIELDS, CALENDAR_KEYS_CARRIED, CALENDAR_SHARED_FIELDS, calendarSchemaValue } from './fields/calendarFields';
 import { TASK_FIELDS, TASK_KEYS_CARRIED, TASK_SHARED_FIELDS, TASK_TIME_KEYS_CARRIED } from './fields/taskFields';
 import { SEQUENCE_FIELDS, SEQUENCE_KEYS_CARRIED, SEQUENCE_SHARED_FIELDS } from './fields/sequenceFields';
 import { RESOURCE_FIELDS, RESOURCE_KEYS_CARRIED, RESOURCE_SHARED_FIELDS } from './fields/resourceFields';
@@ -12,6 +12,7 @@ import {
   BASELINE_FIELDS, BASELINE_KEYS_CARRIED, BASELINE_SHARED_FIELDS, BASELINE_TASK_KEYS_CARRIED, BASELINE_VALUE_1_0,
 } from './fields/baselineFields';
 import { HOUSE_STYLE_KEYS } from './fields/houseStyleFields';
+import { withoutAsapOption } from './fields/schedulingFields';
 
 export type NodeKind = 'workplan' | 'schedule' | 'calendar' | 'task' | 'sequence' | 'resource' | 'assignment' | 'baseline';
 export type ModelKey = keyof WriteIFCInput;
@@ -107,7 +108,7 @@ export const PATH_MODEL_KEYS: readonly ModelKey[] = ['ifcGlobalIds'];
 
 export const LOAD_BOUNDARY_MODEL_KEYS: readonly ModelKey[] = ['milestonesAtDayEnd'];
 
-export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings', 'ifcWorkingExceptionRepairs'];
+export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings', 'ifcWorkingExceptionRepairs', 'ifcPlanningRepairs'];
 
 const MODEL_KEYS = {
   project: true, calendar: true, tasks: true, sequences: true, resources: true, assignments: true, resourceCalendars: true,
@@ -130,15 +131,20 @@ export const STEP_WRITER_INPUT_NOT_CARRIED: readonly ModelKey[] = ALL_MODEL_KEYS
 export const OWN_ATTRIBUTE_VALUES: ReadonlyMap<IfcxAttributeName, IfcxValue> = new Map([
   ...NODES.flatMap(node => node.attributes.map(attribute => [attribute.name, objectOf(membersOf(attribute.fields))] as const)),
   [ATTRIBUTE.modelSource, MODEL_SOURCE_VALUE],
+  [ATTRIBUTE.sourceIdentity, objectOf({ globalId: { value: NON_EMPTY_TEXT }, sourcePath: { value: NON_EMPTY_TEXT, optional: true } })],
   [ATTRIBUTE.links, LINKS_VALUE],
+  [ATTRIBUTE.work, WORK_VALUE],
+  [ATTRIBUTE.workReference, WORK_REFERENCES_VALUE],
 ]);
 
-export const NODE_SHAPES = NODES.flatMap(node => {
-  const names = node.attributes.map(attribute => attribute.name);
-  const extra = node.kind === 'workplan' ? ATTRIBUTE.modelSource : node.kind === 'task' ? ATTRIBUTE.links : undefined;
-  const shapes = [{ kind: node.kind, attributes: new Set(names) }];
-  if (extra) shapes.push({ kind: node.kind, attributes: new Set([...names, extra]) });
-  return shapes;
+const EXTRA_ATTRIBUTES: Partial<Record<NodeKind, readonly IfcxAttributeName[]>> = {
+  workplan: [ATTRIBUTE.modelSource],
+  task: [ATTRIBUTE.links, ATTRIBUTE.workReference],
+};
+
+export const NODE_SHAPES = NODES.map(({ kind, attributes }) => {
+  const required = attributes.map(attribute => attribute.name);
+  return { kind, required, allowed: new Set([...required, ...EXTRA_ATTRIBUTES[kind] ?? [], ATTRIBUTE.sourceIdentity, ATTRIBUTE.work]) };
 });
 
 export function isOwnAttributeName(name: string): name is IfcxAttributeName {
@@ -148,17 +154,20 @@ export function isOwnAttributeName(name: string): name is IfcxAttributeName {
 export interface SchemaChoice {
   readonly canadianGeneration: boolean;
   readonly mexicanGeneration: boolean;
+  readonly ifcTimePeriods: boolean;
   readonly baselineCosts: boolean;
   readonly houseStyle: boolean;
   readonly contractWeeks: boolean;
+  readonly asapOption: boolean;
 }
 
 function definitionFor(name: IfcxAttributeName, value: IfcxValue, choice: SchemaChoice): IfcxValue {
   if (name === ATTRIBUTE.document) {
     const fields = choice.contractWeeks ? DOCUMENT_FIELDS : DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS;
-    return objectOf(membersOf(choice.houseStyle ? fields : fields.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key))));
+    const active = choice.houseStyle ? fields : fields.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key));
+    return objectOf(membersOf(choice.asapOption ? active : active.map(withoutAsapOption)));
   }
-  if (name === ATTRIBUTE.opsCalendar && !choice.mexicanGeneration) return choice.canadianGeneration ? CALENDAR_VALUE_1_1 : CALENDAR_VALUE_1_0;
+  if (name === ATTRIBUTE.opsCalendar) return calendarSchemaValue(choice);
   if (name === ATTRIBUTE.opsBaseline && !choice.baselineCosts) return BASELINE_VALUE_1_0;
   return value;
 }

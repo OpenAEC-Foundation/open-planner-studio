@@ -9,7 +9,7 @@ import {
 } from '@/services/xerSourceArchive';
 import type { XerImportMetadata } from '@/services/importTypes';
 import { EXPORT_FORMATS } from '@/services/formatRegistry';
-import { detectXerExportLoss, xerExportTargetVerdict } from '@/services/xerExportLoss';
+import { detectXerExportLoss } from '@/services/xerExportLoss';
 import { parseXerTables } from '@/services/xer/xerTables';
 import { readP6XML } from '@/services/p6/p6xmlReader';
 import { installDOMParser } from './xmldom-shim';
@@ -503,13 +503,22 @@ for (const [format, result] of richResults) {
     expect('IFC blijft buiten de lossy-funnel', result.ok && categoriesOf(result).length === 0);
   } else {
     expectCategories(`${format} meldt alleen werkelijk aanwezige retained/live categorieën in de return-envelope`,
-      format, result, sharedRich);
+      format, result, format === 'p6' ? sharedRich : sharedRich.filter(category => category !== 'udfs'));
   }
 }
 
 expect('succes-warnings blijven onderdeel van de bestaande exportAs-return-envelope',
   richResults.filter(([format]) => format !== 'ifc').every(([, result]) =>
     result.ok && 'warnings' in result && Array.isArray(result.warnings) && result.warnings.length === 1));
+
+resetProject('Los getal blijft verlies');
+const priced = store().addTask({ name: 'Prijs' });
+const priceField = store().addCustomField('Offerte', 'number');
+store().setTaskCustomField(priced, priceField, 55);
+for (const format of ['csv', 'mspdi'] as const) {
+  const outcome = await store().exportAs(format);
+  expect(`${format} waarschuwt voor een niet-ondersteund getalveld`, outcome.ok && categoriesOf(outcome).includes('udfs'));
+}
 
 function installRelationFixture(name: string, relation: { lagPercent?: number; lagUnit?: 'ELAPSEDTIME' }) {
   resetProject(name);
@@ -722,12 +731,8 @@ expect('Backstage en ribbon roepen beide uitsluitend de centrale exportAs-funnel
   && !ribbonSource.includes('notifications.xerExportLoss'));
 
 expect('alle werkelijk succesvolle exportpaden schreven uitvoer', captures.length >= 18 && captures.every(Boolean));
-// Fable-critreview PR #109 bevinding 12: er is geen `.mpp`-export, dus ook geen `'mpp'`-tak in de
-// verliesgids meer. De `@ts-expect-error` pint dat op typeniveau (typecheck faalt zodra 'mpp' terugkomt).
 expect('MPP heeft geen misleidende exportadapter',
   !EXPORT_FORMATS.some(item => (item.format as string) === 'mpp'));
-// @ts-expect-error — 'mpp' is geen exportformaat
-void (() => xerExportTargetVerdict('mpp'));
 
 // ── C7 (rekenprofielen, spec v3.1 §7): het criterium is "overleeft het heropenen via het doelformaat".
 // CSV en MSPDI heropenen als OPS; een P6-profiel overleeft dat niet. P6 XML heropent als P6 (#775): daar

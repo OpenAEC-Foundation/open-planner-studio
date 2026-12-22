@@ -62,6 +62,7 @@ export interface ForeignScanResult {
 }
 
 export interface OpenedForeignScan extends ForeignScanResult {
+  readonly houseStyleChunks?: readonly number[];
   readonly stepElementLinks: readonly StepElementLink[];
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
@@ -101,6 +102,36 @@ function indexOrRefusal(bytes: Uint8Array): StepIndex | ForeignScanRefusal {
   }
 }
 
+function houseStyleChunks(index: StepIndex, cls: Classification): number[] {
+  const chunks = new Set<number>();
+  const follow = (from: number, slot: number, type: string) => {
+    const ref = from < 0 ? -1 : index.refAt(from, slot);
+    if (ref < 0 || index.type(ref) !== type) return -1;
+    if (cls.classes[ref] === 4) chunks.add(ref);
+    return ref;
+  };
+  const owners = [cls.selection.project, cls.selection.workPlan]
+    .map(object => follow(object, 1, 'IFCOWNERHISTORY')).filter(history => history >= 0);
+  if (!owners.length) {
+    for (let party = 0; party < index.count; party++) {
+      if (!index.isEntity(party) || index.type(party) !== 'IFCPERSONANDORGANIZATION') continue;
+      const org = follow(party, 1, 'IFCORGANIZATION');
+      if (org >= 0 && cls.classes[party] === 4) chunks.add(party);
+    }
+  }
+  for (const history of owners) {
+    const party = follow(history, 0, 'IFCPERSONANDORGANIZATION');
+    const org = follow(party, 1, 'IFCORGANIZATION');
+    if (org < 0) continue;
+    for (const address of index.refsAt(org, 4)) {
+      if (address < 0 || cls.classes[address] !== 4) continue;
+      const type = index.type(address);
+      if (type === 'IFCPOSTALADDRESS' || type === 'IFCTELECOMADDRESS') chunks.add(address);
+    }
+  }
+  return [...chunks];
+}
+
 export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
   retainIndex?: (index: StepIndex, classification: Classification) => void): OpenedForeignScanOutcome {
   const index = indexOrRefusal(bytes);
@@ -110,6 +141,7 @@ export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
   const foreign = scan.counts.C + scan.counts.A + scan.counts.V > 0;
   const opened = {
     ...scan, stepElementLinks: scanElementLinks(index),
+    ...(scan.counts.V ? { houseStyleChunks: houseStyleChunks(index, cls) } : {}),
     ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
     ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
   };
@@ -228,10 +260,11 @@ function mixedPsetChunksOf(index: StepIndex, cls: Classification): Int32Array {
 /** De bytes van de stukken die de lezer krijgt: kop, `DATA;`, staart (klasse 0), P, C en A, het `IfcProject` als
  *  context als dat V is (§4.2, Gevolgen; `projectContext`) en de V-stukken van een gemengde pset (`mixedPsetChunks`). Zonder V is dat de bron zelf (geen kopie). Stukgrenzen vallen
  *  op ASCII-bytes, dus het knippen breekt nooit een UTF-8-teken. */
-export function readerBytes(bytes: Uint8Array, scan: ForeignScanResult): Uint8Array {
+export function readerBytes(bytes: Uint8Array, scan: ForeignScanResult, houseStyleChunks?: readonly number[]): Uint8Array {
   const { classes, chunkStarts, projectContext } = scan;
   if (scan.counts.V === 0) return bytes;
   const alsoRead = new Set(scan.mixedPsetChunks);
+  if (houseStyleChunks) for (const chunk of houseStyleChunks) alsoRead.add(chunk);
   const skip = (i: number) => classes[i] === 4 && i !== projectContext && !alsoRead.has(i);
   let size = 0;
   for (let i = 0; i < classes.length; i++) if (!skip(i)) size += chunkStarts[i + 1] - chunkStarts[i];
