@@ -52,6 +52,23 @@ export async function recoveryDocumentWithSource(
   };
 }
 
+async function withRestoredIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<RecoveryDocInput> {
+  const ifcxSource = await unchangedIfcxSource(snapshot, labels).catch(() => null);
+  return ifcxSource ? { ...snapshot, ifcxSource }
+    : { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null };
+}
+
+async function unchangedIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLabels) {
+  const known = snapshot.ifcx?.known;
+  const ref = snapshot.siteFileId ? null : snapshot.fileHandle ? { kind: 'handle' as const, handle: snapshot.fileHandle }
+    : isTauri() && snapshot.filePath ? { kind: 'path' as const, path: snapshot.filePath } : null;
+  const bytes = known && ref ? await readBytesFromRef(ref) : null;
+  if (!known || !bytes || bytes.length !== known.byteLength || await precomputeSha256(bytes) !== known.sha256) return null;
+  const { store } = createAppStoreContext();
+  await store.getState().openOpenedFile({ name: 'herstelbron.ifcx', content: '', bytes, ref: null }, labels);
+  return store.getState().ifcxSource;
+}
+
 export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {
   const writtenAt = snapshotWrittenAt(ifc);
   if (!writtenAt) return false;
@@ -120,6 +137,7 @@ export async function readRecoveryDocument(
     else await check();
     snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
   }
+  if (snapshot.ifcx?.lossless) snapshot = await withRestoredIfcxSource(snapshot, labels);
   if (!document.ifcSource) {
     // De planningstekst is geen bewezen actuele schijfbron (1555).
     if (!snapshot.recoveryForeignSource) delete snapshot.ifcSource;

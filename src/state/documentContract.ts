@@ -88,6 +88,7 @@ export interface RecoveryIfcxMark {
   readonly targetRecentId?: string;
   readonly targetHandle?: FileSystemFileHandle;
   readonly modelHandle?: FileSystemFileHandle;
+  readonly lossless?: true;
 }
 
 export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxReferences'> & {
@@ -102,6 +103,7 @@ export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxRefere
   isDirty: boolean;
   datesAsRecorded: boolean;
   ifcx?: RecoveryIfcxMark;
+  ifcxSource?: import('@/services/ifc/ifcx/ifcxSource').IfcxSource;
 };
 
 interface RecoveryDocMeta {
@@ -360,6 +362,7 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
     siteFileId,
     siteFileVersion: siteFileId ? d.siteFileVersion ?? null : null,
     ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known } : {}),
+    ifcxSource: d.ifcxSource ?? null,
     isDirty: d.isDirty,
     scheduleStale: true,
   };
