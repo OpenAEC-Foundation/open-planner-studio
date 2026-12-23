@@ -406,8 +406,8 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 ## Inventaris van de opdrachten
 
 Twee tools en 100 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_list` dezelfde opdrachten als in de app:
-zonder `search` alleen de namen, met `search` ook dezelfde beschrijvingen en schema's (`tests/mcp/cases-headless-server.ts` vergelijkt
-ze per opdracht). Er zijn geen uitzonderingen.
+zonder `search` alleen de namen, met `search` ook dezelfde beschrijvingen en schema's, behalve als de treffers samen meer dan 12.000
+tekens zijn: dan weer alleen de namen, met de vraag smaller te zoeken (`tests/mcp/cases-headless-server.ts` vergelijkt ze per opdracht). Er zijn geen uitzonderingen.
 
 | groep | opdrachten | stand |
 |---|---|---|
