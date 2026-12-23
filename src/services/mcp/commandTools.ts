@@ -82,7 +82,7 @@ export async function callCommandTool(name: string, args: unknown, ctx: CommandC
   if (invalid) return { isError: true, structured: { ok: false, code: 'VALIDATION', error: invalid } };
   if (name === SEARCH_TOOL) {
     const { search = '', max = DEFAULT_MAX } = (args ?? {}) as { search?: string; max?: number };
-    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, ...searchAnswer(search, max) } };
+    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, ...searchAnswer(search, max, ctx.unavailable) } };
   }
   const ran = await runCommands((args as { commands: CommandCall[] }).commands, ctx);
   return { isError: !ran.ok, structured: { ...ran } };
@@ -90,8 +90,8 @@ export async function callCommandTool(name: string, args: unknown, ctx: CommandC
 
 export const MAX_DETAIL_CHARS = 12_000;
 
-function searchAnswer(search: string, max: number): Record<string, unknown> {
-  const matched = listCommands(search);
+function searchAnswer(search: string, max: number, unavailable?: ReadonlySet<string>): Record<string, unknown> {
+  const matched = listCommands(search).filter((command) => !unavailable?.has(command.id));
   if (search.trim() === '') {
     return {
       names: matched.map((command) => command.id),
