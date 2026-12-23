@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { useLatestRef } from '@/hooks/useLatestRef';
-import { editableSplitPieces, useBarDrag } from './useBarDrag';
+import { useBarDrag } from './useBarDrag';
+import { editableSplitPieces } from '@/engine/scheduler/splitEdit';
 import { usePan } from './usePan';
 import { useBoxSelect } from './useBoxSelect';
 import { useDependencyDraw } from './useDependencyDraw';

@@ -1,9 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useClickOutside } from '@/hooks/useClickOutside';
-import { Task, type TaskDurationUnit } from '@/types/task';
+import { useAppData } from '@/hooks/useCommand';
+import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import type { RelationAssignDirection } from '@/state/slices/types';
+import type { CommandCall } from '@/commands/command';
+import { isCommandEnabled, runCommand, runInOrder } from '@/state/runCommand';
+import { isTreeMode } from '@/engine/view/visibleRows';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { Icon } from '@/components/icons';
@@ -19,46 +22,13 @@ interface ContextMenuProps {
   task: Task | null;
   barHit: boolean;
   group: ContextMenuGroupInfo | null;
-  traceActive: boolean;
-  isTreeMode: boolean;
   calendars: WorkCalendar[];
-  canPaste: boolean;
   onClose: () => void;
-  onEdit: () => void;
-  onAddSubtask: () => void;
-  onAddMilestone: () => void;
-  onAddRelation: () => void;
   addRelationDisabledReason?: string;
-  onAssignRelation: (direction: RelationAssignDirection) => void;
-  onTracePath: () => void;
-  onSaveTemplate: () => void;
-  onCollapse: () => void;
-  onExpand: () => void;
-  onDelete: () => void;
-  onDissolve: () => void;
-  removalBlocked?: boolean;
-  onAddTask: () => void;
-  onInsertAbove: () => void;
-  onInsertBelow: () => void;
-  onIndent: () => void;
-  onOutdent: () => void;
-  onToggleMilestone: () => void;
-  onSetManualScheduling: (manual: boolean) => void;
-  onSetDurationUnit: (unit: TaskDurationUnit) => void;
-  onSetCalendar: (calendarId: string | undefined) => void;
-  onSetProgress: (completion: number) => void;
-  onSetPriority: (priority: number) => void;
-  onStartRelationFromBar: () => void;
   splitGapIndex?: number | null;
-  onRemoveSplitGap?: (gapIndex: number) => void;
-  onRemoveAllSplitGaps?: () => void;
-  onPaste: () => void;
-  onZoomReset: () => void;
-  onFitToProject: () => void;
-  onToggleGroupCollapse: () => void;
-  onExpandAll: () => void;
-  onCollapseAll: () => void;
+  clickDate?: string | null;
   showViewItems?: boolean;
+  onNewTask?: (taskId: string) => void;
 }
 
 const PRIORITY_LOW = 100;
@@ -79,19 +49,17 @@ export function placeMenuInViewport(menu: HTMLElement, x: number, y: number) {
 }
 
 export function ContextMenu({
-  x, y, task, barHit, group, traceActive, isTreeMode, calendars, canPaste, onClose,
-  onEdit, onAddSubtask, onAddMilestone, onAddRelation, addRelationDisabledReason, onAssignRelation, onTracePath, onSaveTemplate,
-  onCollapse, onExpand, onDelete, onDissolve, removalBlocked = false, onAddTask,
-  onInsertAbove, onInsertBelow, onIndent, onOutdent, onToggleMilestone, onSetManualScheduling, onSetDurationUnit,
-  onSetCalendar, onSetProgress, onSetPriority,
-  onStartRelationFromBar, splitGapIndex = null, onRemoveSplitGap, onRemoveAllSplitGaps,
-  onPaste, onZoomReset, onFitToProject,
-  onToggleGroupCollapse, onExpandAll, onCollapseAll,
-  showViewItems = true,
+  x, y, task, barHit, group, calendars, onClose, addRelationDisabledReason,
+  splitGapIndex = null, clickDate = null, showViewItems = true, onNewTask,
 }: ContextMenuProps) {
   const { t } = useTranslation(['common', 'menu']);
   const menuRef = useRef<HTMLDivElement>(null);
   const [openSub, setOpenSub] = useState<string | null>(null);
+  const traceActive = useAppData((s) => s.ui.traceMode !== 'off');
+  const treeMode = useAppData((s) => isTreeMode(s.view));
+  const selection = useAppData((s) => s.selectedTaskIds);
+  const canPaste = useAppData((s) => isCommandEnabled('edit.paste', s));
+  const removalBlocked = useAppData((s) => !isCommandEnabled('task.delete', s));
 
   useClickOutside(menuRef, onClose, true, { escape: true, contextmenu: true, defer: true });
 
@@ -103,6 +71,14 @@ export function ContextMenu({
 
   const isSummary = isSummaryTask(task ?? undefined);
   const closeAll = () => { setOpenSub(null); onClose(); };
+  const act = (...calls: CommandCall[]) => () => { void runInOrder(calls); closeAll(); };
+  const onlyThis: CommandCall = { id: 'edit.select', params: { ids: task ? [task.id] : [] } };
+  const drawRelations: CommandCall = { id: 'view.mode', params: { mode: 'drawRelations', on: true } };
+  const newTaskAt = (kind: 'task' | 'finishMilestone') => () => {
+    closeAll();
+    void runCommand('task.insert', clickDate ? { position: 'date', date: clickDate, kind } : { position: 'end', kind })
+      .then((result) => { if (result.ok) onNewTask?.((result.data as { created: string }).created); });
+  };
 
   return (
     <div
@@ -117,53 +93,51 @@ export function ContextMenu({
         <>
           <MenuItem
             label={group.collapsed ? t('context.expandGroup') : t('context.collapseGroup')}
-            onClick={() => { onToggleGroupCollapse(); closeAll(); }}
+            onClick={act({ id: group.collapsed ? 'view.expand' : 'view.collapse', params: { groupKey: group.key } })}
             onEnter={() => setOpenSub(null)}
           />
           <Separator />
-          <MenuItem label={t('context.expandAll')} onClick={() => { onExpandAll(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.collapseAll')} onClick={() => { onCollapseAll(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.expandAll')} onClick={act({ id: 'view.expand' })} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.collapseAll')} onClick={act({ id: 'view.collapse' })} onEnter={() => setOpenSub(null)} />
         </>
       ) : task ? (
         <>
           {barHit && (
             <>
-              <MenuItem label={t('context.startRelationHere')} onClick={() => { onStartRelationFromBar(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('context.startRelationHere')} onClick={act(onlyThis, drawRelations)} onEnter={() => setOpenSub(null)} />
               {(task.splitGaps?.length ?? 0) > 0 && (
                 <>
-                  {splitGapIndex !== null && onRemoveSplitGap && (
-                    <MenuItem label={t('context.removeSplitGap')} onClick={() => { onRemoveSplitGap(splitGapIndex); closeAll(); }} onEnter={() => setOpenSub(null)} />
+                  {splitGapIndex !== null && (
+                    <MenuItem label={t('context.removeSplitGap')} onClick={act(onlyThis, { id: 'task.removeInterruption', params: { index: splitGapIndex } })} onEnter={() => setOpenSub(null)} />
                   )}
-                  {onRemoveAllSplitGaps && (
-                    <MenuItem label={t('context.removeAllSplitGaps')} onClick={() => { onRemoveAllSplitGaps(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-                  )}
+                  <MenuItem label={t('context.removeAllSplitGaps')} onClick={act(onlyThis, { id: 'task.removeInterruption' })} onEnter={() => setOpenSub(null)} />
                 </>
               )}
               <Separator />
             </>
           )}
 
-          <MenuItem label={t('context.edit')} onClick={() => { onEdit(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.edit')} onClick={act({ id: 'view.dialog', params: { dialog: 'task', open: true, taskId: task.id } })} onEnter={() => setOpenSub(null)} />
           <Separator />
 
-          <MenuItem label={t('context.insertAbove')} onClick={() => { onInsertAbove(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.insertBelow')} onClick={() => { onInsertBelow(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.insertAbove')} onClick={act({ id: 'task.insert', params: { position: 'above' } })} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.insertBelow')} onClick={act({ id: 'task.insert', params: { position: 'below' } })} onEnter={() => setOpenSub(null)} />
           <Separator />
 
-          <MenuItem label={t('context.addSubtask')} onClick={() => { onAddSubtask(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.addMilestone')} onClick={() => { onAddMilestone(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.addRelation')} disabled={addRelationDisabledReason !== undefined} title={addRelationDisabledReason} onClick={() => { onAddRelation(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.assignPredecessors')} onClick={() => { onAssignRelation('predecessor'); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.assignSuccessors')} onClick={() => { onAssignRelation('successor'); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.addSubtask')} onClick={act(onlyThis, { id: 'task.insert', params: { position: 'child' } })} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.addMilestone')} onClick={act(onlyThis, { id: 'task.insert', params: { position: 'child', kind: 'finishMilestone' } })} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.addRelation')} disabled={addRelationDisabledReason !== undefined} title={addRelationDisabledReason} onClick={act(onlyThis, drawRelations)} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.assignPredecessors')} onClick={act(onlyThis, { id: 'dependency.pick', params: { direction: 'predecessor' } })} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.assignSuccessors')} onClick={act(onlyThis, { id: 'dependency.pick', params: { direction: 'successor' } })} onEnter={() => setOpenSub(null)} />
           <Separator />
 
-          {isTreeMode && (
+          {treeMode && (
             <>
-              <MenuItem label={t('context.indent')} onClick={() => { onIndent(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-              <MenuItem label={t('context.outdent')} onClick={() => { onOutdent(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('context.indent')} onClick={act({ id: 'task.indent' })} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('context.outdent')} onClick={act({ id: 'task.outdent' })} onEnter={() => setOpenSub(null)} />
             </>
           )}
-          <MenuItem label={t('context.toggleMilestone')} onClick={() => { onToggleMilestone(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.toggleMilestone')} onClick={act({ id: 'task.setMilestone', params: { milestone: !task.isMilestone } })} onEnter={() => setOpenSub(null)} />
           <SubMenuTrigger
             label={t('context.schedulingModeMenu')}
             open={openSub === 'schedulingMode'}
@@ -173,12 +147,12 @@ export function ContextMenu({
             <MenuItem
               label={t('context.manuallySchedule')}
               checked={isManuallyScheduled(task)}
-              onClick={() => { onSetManualScheduling(true); closeAll(); }}
+              onClick={act({ id: 'task.setScheduling', params: { mode: 'manual' } })}
             />
             <MenuItem
               label={t('context.autoSchedule')}
               checked={!isManuallyScheduled(task)}
-              onClick={() => { onSetManualScheduling(false); closeAll(); }}
+              onClick={act({ id: 'task.setScheduling', params: { mode: 'auto' } })}
             />
           </SubMenuTrigger>
           <SubMenuTrigger
@@ -190,12 +164,12 @@ export function ContextMenu({
             <MenuItem
               label={t('context.durationUnitDays')}
               checked={task.time.durationUnit === 'days'}
-              onClick={() => { onSetDurationUnit('days'); closeAll(); }}
+              onClick={act({ id: 'task.setDurationUnit', params: { unit: 'days' } })}
             />
             <MenuItem
               label={t('context.durationUnitHours')}
               checked={task.time.durationUnit === 'hours'}
-              onClick={() => { onSetDurationUnit('hours'); closeAll(); }}
+              onClick={act({ id: 'task.setDurationUnit', params: { unit: 'hours' } })}
             />
           </SubMenuTrigger>
           <Separator />
@@ -209,14 +183,14 @@ export function ContextMenu({
             <MenuItem
               label={t('context.calendarProjectDefault')}
               checked={!task.calendarId}
-              onClick={() => { onSetCalendar(undefined); closeAll(); }}
+              onClick={act({ id: 'task.setCalendar', params: { calendarId: null } })}
             />
             {calendars.map((cal) => (
               <MenuItem
                 key={cal.id}
                 label={cal.name}
                 checked={task.calendarId === cal.id}
-                onClick={() => { onSetCalendar(cal.id); closeAll(); }}
+                onClick={act({ id: 'task.setCalendar', params: { calendarId: cal.id } })}
               />
             ))}
           </SubMenuTrigger>
@@ -227,12 +201,12 @@ export function ContextMenu({
             flip={flipSub}
             onEnter={() => setOpenSub('progress')}
           >
-            {[0, 0.25, 0.5, 0.75, 1].map((pct) => (
+            {[0, 25, 50, 75, 100].map((percent) => (
               <MenuItem
-                key={pct}
-                label={`${Math.round(pct * 100)}%`}
-                checked={Math.abs(task.time.completion - pct) < 1e-9}
-                onClick={() => { onSetProgress(pct); closeAll(); }}
+                key={percent}
+                label={`${percent}%`}
+                checked={Math.abs(task.time.completion * 100 - percent) < 1e-7}
+                onClick={act({ id: 'task.setProgress', params: { completion: percent } })}
               />
             ))}
           </SubMenuTrigger>
@@ -243,45 +217,47 @@ export function ContextMenu({
             flip={flipSub}
             onEnter={() => setOpenSub('priority')}
           >
-            <MenuItem label={t('context.priorityLow')} checked={task.priority === PRIORITY_LOW} onClick={() => { onSetPriority(PRIORITY_LOW); closeAll(); }} />
-            <MenuItem label={t('context.priorityNormal')} checked={task.priority === PRIORITY_NORMAL} onClick={() => { onSetPriority(PRIORITY_NORMAL); closeAll(); }} />
-            <MenuItem label={t('context.priorityHigh')} checked={task.priority === PRIORITY_HIGH} onClick={() => { onSetPriority(PRIORITY_HIGH); closeAll(); }} />
+            <MenuItem label={t('context.priorityLow')} checked={task.priority === PRIORITY_LOW} onClick={act({ id: 'task.setPriority', params: { priority: PRIORITY_LOW } })} />
+            <MenuItem label={t('context.priorityNormal')} checked={task.priority === PRIORITY_NORMAL} onClick={act({ id: 'task.setPriority', params: { priority: PRIORITY_NORMAL } })} />
+            <MenuItem label={t('context.priorityHigh')} checked={task.priority === PRIORITY_HIGH} onClick={act({ id: 'task.setPriority', params: { priority: PRIORITY_HIGH } })} />
           </SubMenuTrigger>
           <Separator />
 
           <MenuItem
             label={traceActive ? t('context.traceOff') : t('context.tracePath')}
-            onClick={() => { onTracePath(); closeAll(); }}
+            onClick={traceActive
+              ? act({ id: 'view.trace', params: { direction: 'both', on: false } })
+              : act(onlyThis, { id: 'view.trace', params: { direction: 'both', on: true } })}
             onEnter={() => setOpenSub(null)}
           />
           {isSummary && (
             <>
               <Separator />
-              <MenuItem label={t('menu:ribbon.collapseTasks')} onClick={() => { onCollapse(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-              <MenuItem label={t('menu:ribbon.expandTasks')} onClick={() => { onExpand(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-              <MenuItem label={t('context.saveTemplate')} onClick={() => { onSaveTemplate(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('menu:ribbon.collapseTasks')} onClick={act({ id: 'view.collapse', params: { ids: selection } })} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('menu:ribbon.expandTasks')} onClick={act({ id: 'view.expand', params: { ids: selection } })} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('context.saveTemplate')} onClick={act(onlyThis, { id: 'template.save' })} onEnter={() => setOpenSub(null)} />
             </>
           )}
           <Separator />
-          <MenuItem label={t('context.dissolve')} disabled={removalBlocked} onClick={() => { onDissolve(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.delete')} danger disabled={removalBlocked} onClick={() => { onDelete(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.dissolve')} disabled={removalBlocked} onClick={act({ id: 'task.dissolve' })} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.delete')} danger disabled={removalBlocked} onClick={act({ id: 'task.delete' })} onEnter={() => setOpenSub(null)} />
         </>
       ) : (
         <>
-          <MenuItem label={t('context.newTask')} onClick={() => { onAddTask(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-          <MenuItem label={t('context.addMilestone')} onClick={() => { onAddMilestone(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.newTask')} onClick={newTaskAt('task')} onEnter={() => setOpenSub(null)} />
+          <MenuItem label={t('context.addMilestone')} onClick={newTaskAt('finishMilestone')} onEnter={() => setOpenSub(null)} />
           <Separator />
           <MenuItem
             label={t('context.paste')}
             disabled={!canPaste}
-            onClick={() => { if (canPaste) { onPaste(); closeAll(); } }}
+            onClick={act({ id: 'edit.paste' })}
             onEnter={() => setOpenSub(null)}
           />
           {showViewItems && (
             <>
               <Separator />
-              <MenuItem label={t('context.zoomReset')} onClick={() => { onZoomReset(); closeAll(); }} onEnter={() => setOpenSub(null)} />
-              <MenuItem label={t('context.fitToProject')} onClick={() => { onFitToProject(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('context.zoomReset')} onClick={act({ id: 'view.zoom', params: { to: 'reset' } })} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('context.fitToProject')} onClick={act({ id: 'view.zoom', params: { to: 'fit' } })} onEnter={() => setOpenSub(null)} />
             </>
           )}
         </>

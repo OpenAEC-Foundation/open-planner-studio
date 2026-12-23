@@ -30,3 +30,11 @@ export function okDirect(ctx: CommandContext, data: unknown, rejections: readonl
   const refused = refusedItems(rejections);
   return commandError(ctx, refused.code, refused.message);
 }
+
+export const NO_PARAMS = { type: 'object', properties: {}, additionalProperties: false } as const;
+
+export function done(ctx: CommandContext, data: unknown = {}): CommandResult {
+  return { ok: true, envelope: okEnvelope(ctx), data };
+}
+
+export const ON_PARAM = { type: 'boolean', description: 'Omitted: switch it to the other state.' } as const;

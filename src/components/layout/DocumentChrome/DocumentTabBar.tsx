@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
 import { useDocumentCards, useDocumentActions } from './useDocumentCards';
 import { DocumentTabList } from './DocumentTabList';
 import {
@@ -25,7 +25,7 @@ export function DocumentTabBar() {
   const { t, i18n } = useTranslation('common');
   const cards = useDocumentCards();
   const { switchTo, closeWithGuard, chooseNewOrOpenProject, openOverview } = useDocumentActions();
-  const projectOverviewOpen = useAppStore((state) => state.ui.showProjectOverview);
+  const projectOverviewOpen = useAppData((state) => state.ui.showProjectOverview);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
   const previousDocumentIds = useRef(cards.map(card => card.id));
   const activeId = cards.find(card => card.isActive)?.id;

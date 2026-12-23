@@ -49,12 +49,15 @@ Each command is carried out completely or not at all. The run stops at the first
 - `dependency.add` (change, bulk) — create relations with a type (`FS`, `SS`, `FF`, `SF` or the long form) and lag: in days (`+2d`), hours (`+4h`), a percentage of the predecessor's duration (`+50%`) or elapsed time (`+2ed`, `+4eh`). `0` is no lag.
 - `dependency.update` (change, bulk) — change the type, lag, predecessor or successor of an existing relation, by relation id. That is one step, instead of deleting and creating again.
 - `dependency.delete` (change, bulk) — delete relations by relation id.
+- `externalLink.findDependents` — search your folders for projects that have external relations to this one, as *Find dependent projects* does in the app. It needs the open app.
 - `externalLink.refresh` (change) — refresh the anchors of the external relations from their source files, like *Refresh all external relations* in the app. The command reads every source file once, without opening it as a document, and sets all new anchors in one step. Only sources inside your home folder. A link without a path is refreshed only when the same source project is read through another link. The answer says for each source file whether it was read, and which anchors changed. See [External relations to another project](docs://howto-externe-relaties).
 
 ## Project and calendars
 
 - `project.update` (change) — name, description, author, company, start date, end date, status date, progress mode and the project default for the task type. The start date is the anchor for new tasks. If the MCP client sets it later, only loose tasks move along (without a predecessor and without a constraint that sets a lower bound, such as *Start no earlier than*) and the answer reports how many as `anchorsClamped`; the rest of the schedule stays put, see [New project and Project settings](docs://ref-projectinfo). The status date is not a label but the reference date of the calculation: on a schedule without progress, everything moves along. It is your reference date: an MCP client should only set it at your request, and only when there is real progress to record. The command description and the skill *progress-update* say so too. The app does not enforce it: the command sets every valid status date the MCP client sends. The end date is metadata only. If the MCP client sets the project default to *Fixed work*, the tasks that follow the default become tasks in hours: a task of 5 work days becomes 40 hours and the dates stay the same. The answer lists those tasks in `hourMeasureTaskIds`.
 - `project.move` (change) — move the whole existing schedule to a new start date. The calendars do not move along, so the end can jump by a different number of days than the start. Baselines stay, unless the MCP client explicitly has them move too. See [Moving a project](docs://howto-project-verplaatsen).
+- `project.renumberWbs` (change) — give every task a new WBS code in outline order. `project.wbsAutoNumber` (change) switches automatic WBS numbering on or off.
+- `schedule.calculate` — recalculate the schedule now, as *Calculate* (F5) does. Usually not needed: after a change the app recalculates by itself.
 - `calendar.update` (change, bulk) — change or create calendars: working days, working hours, break, hour bands, holidays (generate for a country and region, or specify literally) and working exceptions. Generating for an existing calendar covers the year before the project start through the year after the later of the entered and calculated project end dates. With neither end date known, and always when creating a calendar, the span runs through three years after the start year. It cannot change which calendar is the project calendar.
 
 ## Resources and units
@@ -79,18 +82,49 @@ Each command is carried out completely or not at all. The run stops at the first
 
 - `document.list` (read) — all open documents with title, whether they are active and modified, the number of tasks, the project start and the calculated end.
 - `file.new` — a new, empty document in its own tab, without the *New project* window.
-- `document.duplicate` — copy the active document to a new tab, for a what-if or a tender variant. The copy is detached and has no file path. The copy shows as unsaved. There is no command to close a document: you close a variant yourself.
+- `document.duplicate` — copy the active document to a new tab, for a what-if or a tender variant. The copy is detached and has no file path. The copy shows as unsaved.
+- `document.close` — close an open document, as its close button does. If it has unsaved changes, the app asks you first. It needs the open app.
 - `document.switch` — make another document active. Also the way to confirm, after you switched tabs, which document the MCP client works on.
 - `file.open` — open a schedule file from disk as a document: `.ifc`, `.xml` (Primavera P6 or MS Project, recognized by content), `.csv`, `.xer` and `.mpp` (MS Project 2010 through 2021). Nothing is merged with the current plan. The file opens in the active tab if that is empty and unchanged, otherwise in a new tab. A CSV has no calendar, so dates can shift. Only inside your user folder. After a CSV, XML or `.mpp` import the document has no save target; only an IFC takes over its path. An IFC from an older version of the app is converted to calculation in minutes on opening, like in the app. If tasks get a different start or finish, the answer gives the number of tasks and the largest shift.
 - `file.export` — write the active document as an IFC file, in the IFC schema of the project (default IFC 4.3 ADD2). Only inside your user folder, and an existing file is only overwritten on explicit request. If the document was opened in a schema the app cannot write (such as IFC2X3), the command refuses to write over that file itself, including a case variant or link to the same file. If the command cannot establish that an existing target is a different file, it also refuses. This includes Windows, where the file layer provides no file ID. Choose a new file name, or save in the app yourself and answer the schema question. The project stays unsaved: an export is not a *Save*. Export leaves the document's save target and open schema question unchanged.
 - `file.save` and `file.saveAs` — save the active document, as *Save* and *Save as* do in the app. They are for you: an MCP client that runs them is refused and writes a copy with `file.export` instead. They need the open app.
+- `file.exportAs` — export the active document in another format: the app asks you where. `file.openRecent` opens a file from the list of recent files. Both need the open app.
+- `file.autoSave` — save the active document to its own file after each change, or stop doing so. It needs a file the app may write to without asking. `file.autoSaveByDefault` does the same for new documents. Both need the open app.
+
+## Working on the selection
+
+These commands work on the tasks you selected, as the buttons and the right-click menu do. They take no task ids: the MCP client first selects with `edit.select`, or changes tasks by id with `task.update`. They need the open app.
+
+- `edit.select`, `edit.selectAll` and `edit.deselect` — select tasks, all tasks, or nothing. `edit.deselect` also ends drawing relations, splitting and tracing, and closes the task dialog and the project overview, as Escape does.
+- `edit.copy` and `edit.paste` (change) — copy the selected tasks with the relations among them, and paste them below the selection.
+- `task.insert` (change) — add a task or milestone where you work: near, above or below the selection, as a subtask of the first selected task, at the end, or on a date. The new task is selected and its name field gets the focus.
+- `task.setScheduling`, `task.setDurationUnit`, `task.setMilestone`, `task.setPriority` and `task.setCalendar` (change) — set the scheduling mode (manual or automatic), the duration unit, milestone or not, the leveling priority or the calendar of the selected tasks.
+- `task.setProgress` (change) — set the percent complete. On a summary task it sets its subtasks. If a task needs an actual start, the app asks you.
+- `task.dissolve` (change) — dissolve the selected summary tasks: their subtasks move to the parent.
+- `task.reorder` (change) — move the one selected task one place up or down among its siblings.
+- `task.removeInterruption` (change) — remove one interruption of the one selected task, or all of them.
+- `resource.assign` (change) — assign a resource to the selected tasks.
+- `dependency.chain` (change) — link the selected tasks finish-to-start, in the order you selected them. `dependency.pick` opens the *Properties* panel at the predecessors or successors, for you to choose them.
+- `template.insert` (change), `template.save` and `template.delete` — insert a WBS template below the selection, save the first selected task with its subtasks as a template, or delete a template.
 
 ## View
 
-- `view.zoomIn` and `view.zoomOut` — zoom the Gantt chart in or out one step.
-- `view.histogram` and `view.warnings` — show or hide the resource histogram or the panel with schedule warnings. Without `show` the panel switches to the other state.
+- `view.zoom` — zoom the Gantt chart one step in or out, back to the default, or so the whole project fits. `view.timeScale` chooses the time scale and `view.goToToday` scrolls to the status date or today.
+- `view.panel` — show or hide a panel, such as *Properties*, the resource histogram, the schedule warnings, the columns, the mini map or the activity panel. `view.histogramResource` chooses whose load the histogram shows.
+- `view.overlay` — show or hide what is drawn over the bars: the baseline, the progress line, the status date line, float, relations and dates. `view.compareBaseline` shows one baseline as a comparison, and `view.barColors` chooses how the bars are colored.
+- `view.mode` — switch presentation mode, the split view, drawing relations or splitting tasks on or off. `view.trace` highlights the predecessors, successors or both of the selected task.
+- `view.sort`, `view.group` and `view.clearFilter` — sort or group the task list by fields, or show every task again. `view.collapse` and `view.expand` collapse or expand summary tasks or groups.
+- `layout.list` (read), `layout.apply`, `layout.duplicate` and `layout.delete` — the saved layouts: list them, apply one, copy one or delete one.
+- `view.tab` opens a tab of the ribbon or a page of the *File* menu, and `view.compactRibbon` makes the ribbon compact.
 
-These four commands only change what you see, not your project: they also work during *Pause*, *Read-only* and with a dialog open. They need the open app.
+Without `on` or `open`, a switch goes to the other state. These commands only change what you see, not your project: they also work during *Pause*, *Read-only* and with a dialog open. They need the open app.
+
+## Dialogs and the window
+
+- `view.dialog` — open or close a dialog for you, such as the task dialog, *Project settings*, *App settings*, a calendar, leveling, the baselines, the filter or the shortcuts. What you fill in there stays yours: the MCP client does not fill in dialogs.
+- `window.minimize`, `window.maximize` and `window.close` — operate the app window. Closing asks about unsaved work first.
+
+The commands on the *AI* tab (start and stop the connection, port, token, *Pause*, *Read-only*, *Auto-backup* and the backups) are for you only. The MCP client does not see them and cannot run them.
 
 ## Guide and source provenance
 
@@ -103,7 +137,7 @@ The MCP client then gets an answer with an error code and an explanation.
 
 - `PAUSED` — *Pause* is on.
 - `READ_ONLY` — *Read-only* is on.
-- `DIALOG_OPEN` — a dialog is open. That counts for reading too, except for `guide.get` and the view commands. The answer names what is open by its internal name, for example `showTaskDialog`.
+- `DIALOG_OPEN` — a dialog is open. That counts for reading too, except for `guide.get` and the commands that only change what you see, such as the view commands, selecting and `view.dialog`. The answer names what is open by its internal name, for example `showTaskDialog`.
 - `DOC_DRIFT` — you switched tabs while the MCP client was working. It has to confirm with `document.switch` which document it works on.
 - `VALIDATION` — the command or a parameter is unknown, the parameters do not match the description, or the requested change is not allowed. The answer almost always names the field that was wrong, and often what is allowed, such as the valid values.
 - `NEEDS_APP` — the command needs the open app, and the MCP client is connected to the planner without the app.
@@ -118,7 +152,7 @@ The bridge handles requests strictly one at a time. A request that sat in the qu
 
 ## What the MCP client cannot set
 
-Per task the MCP client cannot set: hammock, manual scheduling, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, and so is the resource library. Of the view it can only zoom and show or hide two panels; reports, layouts and filters are out of reach. The resource library applies to all your projects and falls outside *Undo*; that is why the MCP client cannot change it.
+Per task the MCP client cannot set: hammock, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, except automatic saving and the compact ribbon, and so is the resource library. Reports and the contents of a filter are out of reach. The resource library applies to all your projects and falls outside *Undo*; that is why the MCP client cannot change it.
 
 ## What the app stores
 

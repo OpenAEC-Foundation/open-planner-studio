@@ -49,12 +49,15 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 - `dependency.add` (wijzigen, bulk) — relaties leggen met type (`FS`, `SS`, `FF`, `SF` of de lange vorm) en lag: in dagen (`+2d`), uren (`+4h`), een percentage van de duur van de voorganger (`+50%`) of verstreken tijd (`+2ed`, `+4eh`). `0` is geen lag.
 - `dependency.update` (wijzigen, bulk) — type, lag, voorganger of opvolger van een bestaande relatie wijzigen, op het relatie-id. Dat is één stap, in plaats van verwijderen en opnieuw leggen.
 - `dependency.delete` (wijzigen, bulk) — relaties verwijderen op relatie-id.
+- `externalLink.findDependents` — in je mappen zoeken naar projecten met externe relaties naar dit project, zoals *Afhankelijke projecten zoeken* in de app. Heeft de open app nodig.
 - `externalLink.refresh` (wijzigen) — de ankers van de externe relaties verversen uit hun bronbestanden, zoals *Alle externe relaties vernieuwen* in de app. De opdracht leest elk bronbestand één keer, zonder het als document te openen, en zet alle nieuwe ankers in één stap. Alleen bronnen binnen je gebruikersmap. Een koppeling zonder pad wordt alleen ververst als hetzelfde bronproject via een andere koppeling gelezen wordt. Het antwoord noemt per bronbestand of het gelezen is, en welke ankers veranderd zijn. Zie [Externe relaties naar een ander project](docs://howto-externe-relaties).
 
 ## Project en kalenders
 
 - `project.update` (wijzigen) — naam, omschrijving, auteur, opdrachtgever, startdatum, einddatum, statusdatum, voortgangsmodus en de projectstandaard voor het taaktype. De startdatum is het anker voor nieuwe taken. Zet de MCP-client hem later, dan schuiven alleen losse taken mee (zonder voorganger en zonder constraint met een ondergrens, zoals *Start niet eerder dan*) en meldt het antwoord hoeveel als `anchorsClamped`; de rest van de planning blijft staan, zie [Nieuw project en Projectinstellingen](docs://ref-projectinfo). De statusdatum is geen label maar de peildatum van de berekening: op een planning zonder voortgang schuift alles mee. Het is jouw peildatum: een MCP-client hoort hem alleen op jouw verzoek te zetten, en alleen als er echt voortgang te registreren is. De opdrachtbeschrijving en de skill *progress-update* zeggen dat ook. De app dwingt het niet af: de opdracht zet elke geldige statusdatum die de MCP-client stuurt. De einddatum is alleen metadata. Zet de MCP-client de projectstandaard op *Vast werk*, dan worden de taken die de standaard volgen een taak in uren: een taak van 5 werkdagen wordt 40 uur en de datums blijven gelijk. Het antwoord noemt die taken in `hourMeasureTaskIds`.
 - `project.move` (wijzigen) — de hele bestaande planning naar een nieuwe startdatum verschuiven. De kalenders schuiven niet mee, dus het einde kan met een ander aantal dagen verspringen dan de start. Baselines blijven staan, tenzij de MCP-client ze uitdrukkelijk mee laat schuiven. Zie [Project verplaatsen](docs://howto-project-verplaatsen).
+- `project.renumberWbs` (wijzigen) — elke taak een nieuwe WBS-code geven in de volgorde van de structuur. `project.wbsAutoNumber` (wijzigen) zet automatisch WBS-nummeren aan of uit.
+- `schedule.calculate` — de planning nu doorrekenen, zoals *Bereken* (F5). Meestal niet nodig: na een wijziging rekent de app zelf door.
 - `calendar.update` (wijzigen, bulk) — kalenders wijzigen of aanmaken: werkdagen, werkuren, pauze, uurbanden, feestdagen (genereren voor een land en regio of letterlijk opgeven) en werkende uitzonderingen. Genereren voor een bestaande kalender dekt het jaar vóór de projectstart tot en met het jaar na het latere van de ingevoerde en berekende projecteinddatum. Zonder bekende einddatum, en altijd bij het aanmaken van een kalender, loopt het bereik tot drie jaar na het startjaar. Welke kalender de projectkalender is, kan hij niet wijzigen.
 
 ## Resources en inzet
@@ -79,18 +82,49 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 
 - `document.list` (lezen) — alle geopende documenten met titel, of ze actief en gewijzigd zijn, het aantal taken, de projectstart en het berekende einde.
 - `file.new` — een nieuw, leeg document in een eigen tabblad, zonder het venster *Nieuw project*.
-- `document.duplicate` — het actieve document kopiëren naar een nieuw tabblad, voor een wat-als of een tendervariant. De kopie is losgekoppeld en heeft geen bestandspad. De kopie staat als niet opgeslagen. Er is geen opdracht om een document te sluiten: een variant sluit je zelf.
+- `document.duplicate` — het actieve document kopiëren naar een nieuw tabblad, voor een wat-als of een tendervariant. De kopie is losgekoppeld en heeft geen bestandspad. De kopie staat als niet opgeslagen.
+- `document.close` — een geopend document sluiten, zoals de sluitknop van het tabblad. Heeft het niet-opgeslagen wijzigingen, dan vraagt de app het jou eerst. Heeft de open app nodig.
 - `document.switch` — een ander document actief maken. Ook de manier om na een wissel van tabblad door jou te bevestigen op welk document de MCP-client werkt.
 - `file.open` — een planningsbestand van schijf openen als document: `.ifc`, `.xml` (Primavera P6 of MS Project, herkend op inhoud), `.csv`, `.xer` en `.mpp` (MS Project 2010 tot en met 2021). Er wordt niets samengevoegd met het huidige plan. Het bestand opent in het actieve tabblad als dat leeg en ongewijzigd is, anders in een nieuw tabblad. Een CSV heeft geen kalender, dus datums kunnen verschuiven. Alleen binnen je gebruikersmap. Na een CSV-, XML- of `.mpp`-import heeft het document geen opslagdoel; alleen een IFC neemt zijn pad over. Een IFC van een oudere versie van de app wordt bij het openen omgerekend naar rekenen in minuten, net als in de app. Krijgen taken daardoor een ander begin of einde, dan noemt het antwoord het aantal taken en de grootste verschuiving.
 - `file.export` — het actieve document als IFC-bestand wegschrijven, in het IFC-schema van het project (standaard IFC 4.3 ADD2). Alleen binnen je gebruikersmap, en een bestaand bestand wordt alleen overschreven op uitdrukkelijk verzoek. Is het document geopend als een schema dat de app niet kan schrijven (zoals IFC2X3), dan weigert de opdracht om over dat eigen bestand te schrijven, ook via een hoofdlettervariant of link naar hetzelfde bestand. Kan de opdracht niet vaststellen dat een bestaand doel werkelijk een ander bestand is, dan weigert hij ook. Dit gebeurt onder meer op Windows, waar de bestandslaag geen bestands-ID levert. Kies dan een nieuwe bestandsnaam, of sla zelf in de app op en beantwoord de schemavraag. Het project blijft als niet opgeslagen staan: een export is geen *Opslaan*. De export verandert het opslagdoel en de open schemavraag van het document niet.
 - `file.save` en `file.saveAs` — het actieve document opslaan, zoals *Opslaan* en *Opslaan als* in de app. Ze zijn voor jou: een MCP-client die ze uitvoert, wordt geweigerd en schrijft in plaats daarvan een kopie met `file.export`. Ze hebben de open app nodig.
+- `file.exportAs` — het actieve document in een ander formaat exporteren: de app vraagt jou waarheen. `file.openRecent` opent een bestand uit de lijst met recente bestanden. Beide hebben de open app nodig.
+- `file.autoSave` — het actieve document na elke wijziging in zijn eigen bestand opslaan, of daarmee stoppen. Daarvoor is een bestand nodig waar de app zonder te vragen in mag schrijven. `file.autoSaveByDefault` doet hetzelfde voor nieuwe documenten. Beide hebben de open app nodig.
+
+## Werken met de selectie
+
+Deze opdrachten werken op de taken die jij hebt geselecteerd, zoals de knoppen en het rechtsklikmenu. Ze nemen geen taak-id's: de MCP-client selecteert eerst met `edit.select`, of wijzigt taken op id met `task.update`. Ze hebben de open app nodig.
+
+- `edit.select`, `edit.selectAll` en `edit.deselect` — taken selecteren, alle taken, of niets. `edit.deselect` stopt ook het tekenen van relaties, het splitsen en het traceren, en sluit de taakdialoog en het projectoverzicht, zoals Escape.
+- `edit.copy` en `edit.paste` (wijzigen) — de geselecteerde taken kopiëren met de relaties tussen hen, en ze onder de selectie plakken.
+- `task.insert` (wijzigen) — een taak of mijlpaal toevoegen waar je werkt: bij, boven of onder de selectie, als subtaak van de eerste geselecteerde taak, onderaan, of op een datum. De nieuwe taak wordt geselecteerd en het naamveld krijgt de focus.
+- `task.setScheduling`, `task.setDurationUnit`, `task.setMilestone`, `task.setPriority` en `task.setCalendar` (wijzigen) — de planningsmodus (handmatig of automatisch), de duureenheid, wel of geen mijlpaal, de nivelleerprioriteit of de kalender van de geselecteerde taken zetten.
+- `task.setProgress` (wijzigen) — het percentage gereed zetten. Op een samenvattingstaak zet hij de subtaken. Heeft een taak een werkelijke start nodig, dan vraagt de app het jou.
+- `task.dissolve` (wijzigen) — de geselecteerde samenvattingstaken opheffen: hun subtaken gaan naar de bovenliggende taak.
+- `task.reorder` (wijzigen) — de ene geselecteerde taak één plaats omhoog of omlaag zetten tussen zijn zustertaken.
+- `task.removeInterruption` (wijzigen) — één onderbreking van de ene geselecteerde taak weghalen, of allemaal.
+- `resource.assign` (wijzigen) — een resource toewijzen aan de geselecteerde taken.
+- `dependency.chain` (wijzigen) — de geselecteerde taken einde-begin aan elkaar koppelen, in de volgorde waarin je ze selecteerde. `dependency.pick` opent het paneel *Eigenschappen* bij de voorgangers of opvolgers, zodat jij ze kiest.
+- `template.insert` (wijzigen), `template.save` en `template.delete` — een WBS-sjabloon onder de selectie invoegen, de eerste geselecteerde taak met zijn subtaken als sjabloon bewaren, of een sjabloon verwijderen.
 
 ## Weergave
 
-- `view.zoomIn` en `view.zoomOut` — de Gantt-grafiek één stap in- of uitzoomen.
-- `view.histogram` en `view.warnings` — het resourcehistogram of het paneel met planningswaarschuwingen tonen of verbergen. Zonder `show` gaat het paneel naar de andere stand.
+- `view.zoom` — de Gantt-grafiek één stap in- of uitzoomen, terug naar de standaard, of zo dat het hele project past. `view.timeScale` kiest de tijdschaal en `view.goToToday` scrolt naar de statusdatum of vandaag.
+- `view.panel` — een paneel tonen of verbergen, zoals *Eigenschappen*, het resourcehistogram, de planningswaarschuwingen, de kolommen, de minikaart of het activiteitenpaneel. `view.histogramResource` kiest van wie het histogram de belasting toont.
+- `view.overlay` — tonen of verbergen wat over de balken staat: de baseline, de voortgangslijn, de statusdatumlijn, speling, relaties en datums. `view.compareBaseline` toont één baseline als vergelijking, en `view.barColors` kiest hoe de balken gekleurd zijn.
+- `view.mode` — de presentatiemodus, de gesplitste weergave, relaties tekenen of taken splitsen aan- of uitzetten. `view.trace` licht de voorgangers, opvolgers of beide van de geselecteerde taak uit.
+- `view.sort`, `view.group` en `view.clearFilter` — de takenlijst sorteren of groeperen op velden, of alle taken weer tonen. `view.collapse` en `view.expand` klappen samenvattingstaken of groepen in of uit.
+- `layout.list` (lezen), `layout.apply`, `layout.duplicate` en `layout.delete` — de opgeslagen layouts: ze opsommen, er één toepassen, kopiëren of verwijderen.
+- `view.tab` opent een tabblad van het lint of een pagina van het menu *Bestand*, en `view.compactRibbon` maakt het lint compact.
 
-Deze vier opdrachten veranderen alleen wat je ziet, niet je project: ze werken ook tijdens *Pauzeren*, *Alleen lezen* en met een dialoog open. Ze hebben de open app nodig.
+Zonder `on` of `open` gaat een schakelaar naar de andere stand. Deze opdrachten veranderen alleen wat je ziet, niet je project: ze werken ook tijdens *Pauzeren*, *Alleen lezen* en met een dialoog open. Ze hebben de open app nodig.
+
+## Dialogen en het venster
+
+- `view.dialog` — een dialoog voor jou openen of sluiten, zoals de taakdialoog, *Projectinstellingen*, *App-instellingen*, een kalender, nivelleren, de baselines, het filter of de sneltoetsen. Wat je daarin invult, blijft van jou: de MCP-client vult geen dialogen in.
+- `window.minimize`, `window.maximize` en `window.close` — het venster van de app bedienen. Sluiten vraagt eerst naar niet-opgeslagen werk.
+
+De opdrachten van het tabblad *AI* (de verbinding starten en stoppen, poort, token, *Pauzeren*, *Alleen lezen*, *Auto-backup* en de backups) zijn alleen voor jou. De MCP-client ziet ze niet en kan ze niet uitvoeren.
 
 ## Gids en bronherkomst
 
@@ -103,7 +137,7 @@ De MCP-client krijgt dan een antwoord met een foutcode en een uitleg.
 
 - `PAUSED` — *Pauzeren* staat aan.
 - `READ_ONLY` — *Alleen lezen* staat aan.
-- `DIALOG_OPEN` — er staat een dialoog open. Dat telt ook voor lezen, behalve bij `guide.get` en de weergaveopdrachten. Het antwoord noemt wat openstaat met de interne naam, bijvoorbeeld `showTaskDialog`.
+- `DIALOG_OPEN` — er staat een dialoog open. Dat telt ook voor lezen, behalve bij `guide.get` en de opdrachten die alleen veranderen wat je ziet, zoals de weergaveopdrachten, selecteren en `view.dialog`. Het antwoord noemt wat openstaat met de interne naam, bijvoorbeeld `showTaskDialog`.
 - `DOC_DRIFT` — jij wisselde van tabblad terwijl de MCP-client werkte. Hij moet met `document.switch` bevestigen op welk document hij werkt.
 - `VALIDATION` — de opdracht of een parameter is onbekend, de parameters kloppen niet met de beschrijving, of de gevraagde wijziging mag niet. Het antwoord noemt bijna altijd het veld dat fout was, en vaak wat wel mag, zoals de geldige waarden.
 - `NEEDS_APP` — de opdracht heeft de open app nodig, en de MCP-client is gekoppeld aan de planner zonder app.
@@ -118,7 +152,7 @@ De bridge verwerkt aanvragen strikt één voor één. Een aanvraag die langer da
 
 ## Wat de MCP-client niet kan instellen
 
-Per taak kan de MCP-client niet zetten: hammock, handmatig plannen, een tweede constraint, aantekeningen, kleur, activiteitcodes, eigen velden, externe koppelingen en nivelleervertraging met de hand. De WBS-code berekent de app zelf. Op projectniveau kan hij het rekenprofiel en de reken-opties niet wijzigen. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, en ook de resourcebibliotheek niet. Van de weergave kan hij alleen zoomen en twee panelen tonen of verbergen; rapporten, layouts en filters zijn niet bereikbaar. De resourcebibliotheek geldt voor al je projecten en valt buiten *Ongedaan*; daarom kan de MCP-client hem niet wijzigen.
+Per taak kan de MCP-client niet zetten: hammock, een tweede constraint, aantekeningen, kleur, activiteitcodes, eigen velden, externe koppelingen en nivelleervertraging met de hand. De WBS-code berekent de app zelf. Op projectniveau kan hij het rekenprofiel en de reken-opties niet wijzigen. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve automatisch opslaan en het compacte lint, en ook de resourcebibliotheek niet. Rapporten en de inhoud van een filter zijn niet bereikbaar. De resourcebibliotheek geldt voor al je projecten en valt buiten *Ongedaan*; daarom kan de MCP-client hem niet wijzigen.
 
 ## Wat de app bewaart
 

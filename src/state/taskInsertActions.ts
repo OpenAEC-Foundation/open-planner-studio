@@ -1,25 +1,30 @@
-import { useAppStore } from '@/state/appStore';
+import type { AppStore } from '@/state/appStoreFactory';
 import { firstRowIndexByTask, isTreeMode } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import { lastTaskRow } from '@/engine/taskGrid/ghostRow';
 import { refusalNotice } from '@/state/refusalNotice';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, seedNewHourTaskFinish } from '@/utils/taskDefaults';
+import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
+import { effHoursPerDay } from '@/utils/taskDuration';
+import { asapFromNetwork } from '@/engine/scheduler/asap';
 
 type InsertWhere = 'above' | 'below';
 
-type NewTaskInput = Partial<Task> & { name: string };
+export type NewTaskInput = Partial<Task> & { name: string };
 
-function finishNewTask(id: string): string {
-  const store = useAppStore.getState();
-  store.focusOnTask(id, { preserveZoom: true });
-  store.setUI({ showPropertiesPanel: true, pendingTaskNameFocusId: id });
+function finishNewTask(store: AppStore, id: string): string {
+  const s = store.getState();
+  s.focusOnTask(id, { preserveZoom: true });
+  s.setUI({ showPropertiesPanel: true, pendingTaskNameFocusId: id });
   return id;
 }
 
-export function insertAnchorForScope(ids: string[], where: InsertWhere): string | undefined {
+export function insertAnchorForScope(store: AppStore, ids: string[], where: InsertWhere): string | undefined {
   if (ids.length === 0) return undefined;
   if (ids.length === 1) return ids[0];
 
-  const { viewRows, tasks } = useAppStore.getState();
+  const { viewRows, tasks } = store.getState();
   const rowIndex = firstRowIndexByTask(viewRows);
   const zichtbaar = ids.filter((id) => rowIndex.has(id));
 
@@ -41,60 +46,73 @@ export function insertAnchorForScope(ids: string[], where: InsertWhere): string 
   return best;
 }
 
-export function canInsertRelative(): boolean {
-  return isTreeMode(useAppStore.getState().view);
-}
-
-function meldGeblokkeerd(): void {
-  useAppStore.getState().notifyStructureLocked();
-}
-
 const TASK_ADDED_AT_END_KEY = 'task-added-at-end';
 
-function meldAchteraan(): void {
-  useAppStore.getState().notify(refusalNotice({
+function noticeAddedAtEnd(store: AppStore): void {
+  store.getState().notify(refusalNotice({
     messageKey: 'notifications.taskAddedAtEnd',
     dedupeKey: TASK_ADDED_AT_END_KEY,
     action: { kind: 'clearViewArrangement', labelKey: 'view.filter.clear' },
   }));
 }
 
-export function addTaskNearSelection(partial: NewTaskInput): string {
-  const store = useAppStore.getState();
-  const scope = store.selectedTaskIds;
-  if (scope.length === 0) return finishNewTask(store.addTask(partial));
-  if (!canInsertRelative()) {
-    const id = finishNewTask(store.addTask(partial));
-    meldAchteraan();
+export function addTaskNearSelection(store: AppStore, partial: NewTaskInput): string {
+  const s = store.getState();
+  const scope = s.selectedTaskIds;
+  if (scope.length === 0) return finishNewTask(store, s.addTask(partial));
+  if (!isTreeMode(s.view)) {
+    const id = finishNewTask(store, s.addTask(partial));
+    noticeAddedAtEnd(store);
     return id;
   }
-  const anchorId = insertAnchorForScope(scope, 'below');
-  return finishNewTask(store.addTask(anchorId ? { ...partial, position: { anchorId, where: 'below' } } : partial));
+  const anchorId = insertAnchorForScope(store, scope, 'below');
+  return finishNewTask(store, s.addTask(anchorId ? { ...partial, position: { anchorId, where: 'below' } } : partial));
 }
 
 export function insertTaskRelativeToScope(
+  store: AppStore,
   scope: string[],
   where: InsertWhere,
   partial: NewTaskInput,
 ): string | null {
-  const store = useAppStore.getState();
-  const anchorId = insertAnchorForScope(scope, where);
-  if (!anchorId) return finishNewTask(store.addTask(partial));
-  if (!canInsertRelative()) {
-    meldGeblokkeerd();
+  const s = store.getState();
+  const anchorId = insertAnchorForScope(store, scope, where);
+  if (!anchorId) return finishNewTask(store, s.addTask(partial));
+  if (!isTreeMode(s.view)) {
+    s.notifyStructureLocked();
     return null;
   }
-  return finishNewTask(store.addTask({ ...partial, position: { anchorId, where } }));
+  return finishNewTask(store, s.addTask({ ...partial, position: { anchorId, where } }));
 }
 
-export function endOfListPosition(): { position?: { anchorId: string; where: InsertWhere } } {
-  const { viewRows, view } = useAppStore.getState();
+export function endOfListPosition(store: AppStore): { position?: { anchorId: string; where: InsertWhere } } {
+  const { viewRows, view } = store.getState();
   if (!isTreeMode(view)) return {};
   const last = lastTaskRow(viewRows);
   return last ? { position: { anchorId: last.task.id, where: 'below' } } : {};
 }
 
-export function addTaskAtEnd(partial: NewTaskInput): string {
-  const id = useAppStore.getState().addTask({ ...partial, ...endOfListPosition() });
-  return id ? finishNewTask(id) : id;
+export function addTaskAtEnd(store: AppStore, partial: NewTaskInput): string {
+  const id = store.getState().addTask({ ...partial, ...endOfListPosition(store) });
+  return id ? finishNewTask(store, id) : id;
+}
+
+export function addTaskUnder(store: AppStore, parentId: string, partial: NewTaskInput): string {
+  const id = store.getState().addTask({ ...partial, parentId });
+  return id ? finishNewTask(store, id) : id;
+}
+
+export function addTaskAtDate(store: AppStore, date: string, partial: NewTaskInput): string {
+  const state = store.getState();
+  const calendar = state.calendar;
+  if (partial.isMilestone) return addTaskAtEnd(store, { ...partial, time: createDefaultTaskTime(date, 0, 'days', calendar) });
+  const task = buildNewTask(partial, { id: '', parentId: null, parentTask: undefined, constructionMode: state.ui.constructionMode,
+    time: createDefaultTaskTime(date, 5, newTaskTimeUnit(state.project), calendar) });
+  const hoursPerDay = effHoursPerDay(calendar);
+  deriveScheduleDurationFromMinutes(task.time, hoursPerDay);
+  settleNewTaskMeasure(task, state.project, false, hoursPerDay);
+  seedNewHourTaskFinish(task, undefined, calendar);
+  const constraint = asapFromNetwork(effectiveSchedulingOptions(state.project))
+    ? { type: 'SNET' as const, date: task.time.scheduleStart } : undefined;
+  return addTaskAtEnd(store, { ...partial, time: task.time, constraint });
 }

@@ -16,7 +16,8 @@ import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { ifcSchemaBlocksSilentWrite, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
 import { DEFAULT_IFC_SCHEMA, projectIfcSchema } from '@/types/project';
 import { extensionOf, isIfcxName } from '@/utils/filePath';
-import { isMultiDocumentImport, type ImportLabels, type OpenedImport } from '@/services/importTypes';
+import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
+import { screen } from './screen';
 import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, postAwaitGuards } from './runtime';
 import type { Command, CommandContext, CommandResult } from './command';
@@ -313,8 +314,6 @@ async function refuseSilentSchemaChange(ctx: CommandContext, fs: McpFileFs, path
   );
 }
 
-export const screenDeps: { importLabels?: () => ImportLabels } = {};
-
 function onlyThePerson(ctx: CommandContext, id: string): CommandResult | null {
   return ctx.by === 'person' ? null : commandError(ctx, 'VALIDATION',
     `${id} is for the user in the app. To write the schedule to a file, use file.export.`);
@@ -566,7 +565,7 @@ export const fileCommands: Command[] = [
       const raw = args as { path?: string };
       if (raw.path === undefined) {
         if (ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'file.open: path is required.');
-        void ctx.app.store.getState().openFile(screenDeps.importLabels?.());
+        void ctx.app.store.getState().openFile(screen().importLabels());
         return { ok: true, envelope: buildEnvelope(ctx), data: {} };
       }
 

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useAppStore, type AppState } from '@/state/appStore';
+import { run } from '@/state/runCommand';
 import { isAutoCalcHeld } from '@/state/editHold';
 import { isTauri } from '@/utils/platform';
 import { SAVE_COMBO, SHORTCUTS, canRunShortcut, isGlobalShortcutFrozen, matchesCombo } from './shortcutRegistry';
@@ -39,7 +40,7 @@ export function handleFrozenShortcut(e: KeyboardEvent, state: AppState): boolean
   if (!isGlobalShortcutFrozen(state.ui)) return false;
   if (isBrowserShortcut(e)) e.preventDefault();
   if (matchesCombo(e, SAVE_COMBO) && !isGlobalShortcutFrozen(state.ui, state.activeDocumentId)) {
-    void state.saveFile();
+    run({ id: 'file.save' });
   }
   return true;
 }
@@ -53,9 +54,9 @@ export function handleProductionBrowserShortcut(e: KeyboardEvent): boolean {
   if (!isBrowserShortcut(e)) return false;
   e.preventDefault();
   const entry = SHORTCUTS.find(item => BROWSER_SHORTCUT_ACTIONS.has(item.id) && matchesCombo(e, item.combo));
-  if (!entry || (entry.when && !entry.when())) return true;
+  if (!entry || !canRunShortcut(entry, false)) return true;
   if (COMMITS_PENDING_TEXT.has(entry.id)) commitPendingTextEdit(e.target, { recalculate: entry.id !== 'file.recalculate' });
-  entry.run(useAppStore.getState());
+  run(entry.command);
   return true;
 }
 
@@ -137,7 +138,7 @@ export function useKeyboardShortcuts() {
         // Forceer een eventuele hangende onBlur-commit vóórdat we herberekenen/opslaan/etc.
         if (entry.allowInInput && typing) commitPendingTextEdit(target, { recalculate: entry.id !== 'file.recalculate' });
         if (!entry.skipPreventDefault) e.preventDefault();
-        entry.run(useAppStore.getState());
+        run(entry.command);
         return;
       }
     };

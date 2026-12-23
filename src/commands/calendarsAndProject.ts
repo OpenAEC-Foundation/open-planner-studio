@@ -1507,6 +1507,7 @@ const clearLeveling: Command = {
     'Remove all leveling delays.',
   policy: 'edit',
   params: { type: 'object', properties: {}, additionalProperties: false },
+  enabled: (s) => s.tasks.some(hasLevelingOutput),
   async run(_args, ctx) {
     const state = ctx.app.store.getState();
     const count = levelingOutputCount(state);

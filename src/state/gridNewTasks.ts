@@ -72,7 +72,7 @@ export function runGridMutationWithNewTasks(
   let created: string[] = [];
   let result: GridResult<void, readonly CellValidationError[]> = notCreated;
   withTransaction(() => {
-    created = useAppStore.getState().addTasks({ name: newTaskName, ...endOfListPosition() }, newTaskIds.length);
+    created = useAppStore.getState().addTasks({ name: newTaskName, ...endOfListPosition(useAppStore) }, newTaskIds.length);
     if (created.length === newTaskIds.length) {
       const taskIds = new Map(newTaskIds.map((placeholder, index) => [placeholder, created[index]] as const));
       result = useAppStore.getState().runGridMutation(

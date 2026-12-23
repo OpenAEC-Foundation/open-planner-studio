@@ -1,5 +1,8 @@
 import type { AppState, AppStoreContext } from '@/state/appStore';
 import type { McpTransactions } from '@/state/runtime/createMcpTransactions';
+import type { CommandId } from './ids';
+
+export type { CommandId } from './ids';
 
 export interface CommandInfo {
   id: string;
@@ -13,13 +16,24 @@ export type CommandPolicy = 'look' | 'read' | 'edit' | 'write' | 'tab';
 
 export type CommandRun = (params: unknown, ctx: CommandContext) => CommandResult | Promise<CommandResult>;
 
+export type CommandParams = Readonly<Record<string, unknown>>;
+
+export type StateTest = (state: AppState, params: CommandParams) => boolean;
+
+export interface CommandCall {
+  id: CommandId;
+  params?: CommandParams;
+}
+
 export interface Command {
-  id: string;
+  id: CommandId;
   description: string;
   params: object;
   policy: CommandPolicy;
   needsApp?: true;
-  enabled?: (state: AppState) => boolean;
+  onlyPerson?: true;
+  enabled?: StateTest;
+  active?: StateTest;
   hints?: Readonly<Record<string, string>>;
   run: CommandRun;
 }

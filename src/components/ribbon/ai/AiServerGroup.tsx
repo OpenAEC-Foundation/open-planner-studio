@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconId } from '@/components/icons';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
+import { runner } from '@/state/runCommand';
 import { isTauri } from '@/utils/platform';
 import { RibbonButton } from '@/components/layout/Ribbon/ribbonPrimitives';
 import { useRibbonDensity } from '@/components/layout/Ribbon/ribbonDensity';
@@ -23,7 +24,7 @@ export const AI_STATUS_COLOR: Record<McpServerStatus['state'], string> = {
 export function AiServerGroup() {
   const { t } = useTranslation('common');
   const compact = useRibbonDensity() !== 'full';
-  const status = useAppStore(s => s.ui.aiServerStatus);
+  const status = useAppData(s => s.ui.aiServerStatus);
   const running = status.state === 'live';
   const tauri = isTauri();
 
@@ -42,11 +43,6 @@ export function AiServerGroup() {
     status.state === 'port-busy' && status.message ? status.message : null,
   ].filter(Boolean).join(' — ');
 
-  const onToggle = () => {
-    if (!tauri) return;
-    void import('@/services/mcp/server').then(server => running ? server.stopMcpServer() : server.startMcpServer());
-  };
-
   const toggleButton = (
     <RibbonButton
       icon={running ? <Icon id="ai.bridge-stop" size={24} /> : <Icon id="ai.bridge-start" size={24} />}
@@ -54,7 +50,7 @@ export function AiServerGroup() {
       primary={!running}
       active={running}
       disabled={!tauri}
-      onClick={onToggle}
+      onClick={runner('ai.server', { on: !running })}
     />
   );
 

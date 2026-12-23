@@ -10,10 +10,10 @@ import {
 } from '@/engine/renderer/hourBarDragMath';
 import { taskSplitMeasure } from '@/engine/renderer/splitBarGeometry';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
-import { durationMinutesOf, isElapsedTask, isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
+import { isElapsedTask, isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import {
-  canSplitTask, setGapLength, setWorkLength, splitUnitMinutes, toSplitPieces, workAxisMinutesBetween,
+  editableSplitPieces, setGapLength, setWorkLength, splitUnitMinutes, workAxisMinutesBetween,
   type SplitPiece,
 } from '@/engine/scheduler/splitEdit';
 import type { GanttAxis } from '@/engine/renderer/timeAxis';
@@ -79,16 +79,6 @@ export interface SplitDragLabel {
   top: number;
   kind: 'gap' | 'work';
   amount: SplitLabelAmount;
-}
-
-export function editableSplitPieces(task: Task, calendar: WorkCalendar, segmentCount: number): SplitPiece[] | null {
-  if (segmentCount <= 1) return null;
-  const hourMode = taskDurationUnit(task) === 'hours';
-  const hoursPerDay = new CalendarEngine(hourMode ? calendarForEngine(calendar) : calendar).hoursPerDay;
-  if (canSplitTask(task, hoursPerDay, task.childIds.length > 0) !== null) return null;
-  const pieces = toSplitPieces(task.splitGaps, durationMinutesOf(task, { isHourMode: hourMode, hoursPerDay }));
-  if (!pieces || pieces.filter(p => p.kind === 'work').length !== segmentCount) return null;
-  return pieces;
 }
 
 function samePieces(a: readonly SplitPiece[], b: readonly SplitPiece[]): boolean {

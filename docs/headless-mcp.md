@@ -405,7 +405,7 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 
 ## Inventaris van de opdrachten
 
-Twee tools en 49 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_list` dezelfde opdrachten, met dezelfde
+Twee tools en 100 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_list` dezelfde opdrachten, met dezelfde
 namen, beschrijvingen en schema's als in de app (`tests/mcp/cases-headless-server.ts` vergelijkt ze). Er zijn geen uitzonderingen.
 
 | groep | opdrachten | stand |
@@ -414,16 +414,16 @@ namen, beschrijvingen en schema's als in de app (`tests/mcp/cases-headless-serve
 | XER-herkomst | `xer.inspect` | headless |
 | taken | `task.add`, `task.update`, `task.delete`, `task.move`, `task.setInterruptions`, `task.indent`, `task.outdent` | headless |
 | relaties | `dependency.add`, `dependency.update`, `dependency.delete` | headless |
-| kalender, project | `calendar.update`, `project.update`, `project.move` | headless |
+| kalender, project | `calendar.update`, `project.update`, `project.move`, `project.renumberWbs`, `project.wbsAutoNumber`, `schedule.calculate` | headless |
 | resources | `resource.edit`, `assignment.edit`, `resource.level`, `resource.clearLeveling` | headless |
 | baselines | `baseline.save`, `baseline.activate`, `baseline.rename`, `baseline.delete` | headless |
 | documenten | `file.new`, `document.switch`, `document.duplicate`, `edit.undo`, `edit.redo` | headless |
 | bestanden | `file.export`, `file.open` | met adapter: Node `fs` in de werkmap |
 | externe relaties | `externalLink.refresh` | met adapter: Node `fs` in de werkmap (leest alleen bronnen daarbinnen) |
 | gids | `guide.get` | met adapter: teksten ingebed in de bundel |
-| scherm | `file.save`, `file.saveAs`, `view.zoomIn`, `view.zoomOut`, `view.histogram`, `view.warnings` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
+| scherm | alle `view.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.save`, `file.saveAs`, `file.exportAs`, `file.openRecent`, `file.autoSave`, `file.autoSaveByDefault`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 39 headless, 4 met adapter, 6 alleen in de app.
+Samen: 42 headless, 4 met adapter, 54 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
 
 Gantt, dialogen, lint, afdrukken en PDF hebben een scherm nodig en zitten niet in de server. De opdrachten die
 het scherm bedienen of opslaan staan wel in de lijst, met `needsApp: true`.
