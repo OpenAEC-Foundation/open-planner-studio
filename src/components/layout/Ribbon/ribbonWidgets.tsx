@@ -15,6 +15,7 @@ import { EXPORT_FORMATS, type ExportFormat } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
 import { supportsRecentFiles } from '@/services/fileAccess';
 import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
+import { siteRecordsAvailable } from '@/services/fileAccess/siteHostRecords';
 import { isTauri } from '@/utils/platform';
 import { remainingUnreadSources } from '@/engine/externalLinks';
 import { DateTextInput } from '@/components/common/DateTextInput';
@@ -718,6 +719,17 @@ export function ExportDropdown() {
           <ExportProfileHint format={f.format} />
         </RibbonMenuItem>
       ))}
+      {siteRecordsAvailable() && (
+        <RibbonMenuItem
+          overflow="wrap"
+          onClick={() => {
+            run({ id: 'view.dialog', params: { dialog: 'siteTasks', open: true } });
+            close();
+          }}
+        >
+          {tMenu('export.tasksToSite')}
+        </RibbonMenuItem>
+      )}
     </Popover>
   );
 }
