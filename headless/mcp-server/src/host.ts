@@ -19,6 +19,10 @@ import { installXmlDomParser } from './xmlDom';
 import { createNodeBackupFs } from './backupFs';
 import { createAppLock, platformDiscoveryDirs, type AppLock } from './appLock';
 import { ifcFullWriteBlocked } from '@/state/ifcForeignGuard';
+import { installReportAssets } from '@/services/pdf/reportAssets';
+import { reportToolDeps } from '@/commands/report';
+import { DEFAULT_REPORT_SETTINGS } from '@/utils/reportSettings';
+import { reportTranslationsFrom, type ReportFiles } from './reportFiles';
 
 export const BACKUP_WITHHELD = 'No AI backup was made: this document comes from a file whose data from other programs this server ' +
   'cannot keep, so it writes no IFC for this document, not even a backup. The source file is untouched and stays the ' +
@@ -30,6 +34,7 @@ export interface HostOptions {
   backup: boolean;
   readOnly: boolean;
   assets: Readonly<Record<string, string>>;
+  reportFiles: ReportFiles;
   open?: string | null;
   discoveryDirs?: readonly string[];
   isPathOpenInApp?: AppLock;
@@ -101,6 +106,10 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   installUnaskedSaveQuestions();
   fileToolDeps.mainRouteUnlessForeign = true;
   guideToolDeps.fetchImpl = embeddedAssetFetch(opts.assets);
+  installReportAssets(opts.reportFiles);
+  reportToolDeps.translations = reportTranslationsFrom(opts.reportFiles);
+  reportToolDeps.ownLayouts = async () => [];
+  reportToolDeps.settings = () => ({ ...DEFAULT_REPORT_SETTINGS });
 
   const backupService = createAppBackupService(app, {
     getFs: async () => createNodeBackupFs(opts.dataDir),

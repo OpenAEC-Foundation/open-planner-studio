@@ -1,6 +1,8 @@
 import { promises as fsp } from 'node:fs';
 import { MCP_SERVER_VERSION } from '@/services/mcp/dispatcher';
 import { EMBEDDED_ASSETS } from 'ops:embedded-assets';
+import { REPORT_FILES, REPORT_LOCALES } from 'ops:report-files';
+import { embeddedReportFiles } from './reportFiles';
 import { parseOptions, validateToken, OPTION_HELP, type ServerOptions } from './options';
 import { createHeadlessHost } from './host';
 import { platformDiscoveryDirs } from './appLock';
@@ -56,6 +58,7 @@ async function main(): Promise<number> {
   const discoveryDirs = opts.discoveryDir !== null ? [opts.discoveryDir] : platformDiscoveryDirs();
   const host = await createHeadlessHost({
     root: opts.root, dataDir, backup: opts.backup, readOnly: opts.readOnly, assets: EMBEDDED_ASSETS, open: opts.open,
+    reportFiles: embeddedReportFiles(REPORT_FILES, REPORT_LOCALES),
     discoveryDirs,
   });
   log(`version ${MCP_SERVER_VERSION}; working folder ${host.root}; ` +

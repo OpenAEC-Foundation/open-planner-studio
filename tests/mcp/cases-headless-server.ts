@@ -19,6 +19,7 @@ import { AGENT_GUIDE_PATH, AGENT_SKILLS, readingText, skillAssetPath } from '@/c
 import { createHeadlessHost, headlessInstructions } from '../../headless/mcp-server/src/host';
 import { startHttpTransport } from '../../headless/mcp-server/src/http';
 import { createAppLock } from '../../headless/mcp-server/src/appLock';
+import { checkoutReportFiles } from '../../headless/mcp-server/src/reportFiles';
 import { createNodeFileFs, isInside, ScopeEscapeError, type NodeFsPhase } from '../../headless/mcp-server/src/nodeFs';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { createAppStoreContext } from '@/state/appStoreFactory';
@@ -101,7 +102,8 @@ mkdirSync(rootA);
 const dataA = join(tmp, 'data-a');
 // Een lege registermap: de echte map van de app op deze machine telt in de test niet mee.
 const host = await createHeadlessHost({
-  root: rootA, dataDir: dataA, backup: true, readOnly: false, assets: publicAssets(), discoveryDirs: [join(tmp, 'geen-register')],
+  root: rootA, dataDir: dataA, backup: true, readOnly: false, assets: publicAssets(), reportFiles: checkoutReportFiles(ROOT),
+  discoveryDirs: [join(tmp, 'geen-register')],
 });
 const httpA = await startHttpTransport({
   token: TOKEN, port: 0, buildContext: host.buildContext, handleMessage: host.handleMessage,
@@ -473,6 +475,25 @@ test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als 
   assert((await run('file.open', { path: foreign })).ok, 'model geopend');
   const model = await run('file.save');
   assert(!model.ok && model.error.includes('another program'), `een bestand met een gebouwmodel slaat alleen de app op: ${JSON.stringify(model).slice(0, 300)}`);
+});
+
+test('A rapport zonder venster: het Gantt-rapport als PDF, in elke taal van de app, alleen naar een nieuwe naam', async () => {
+  const run = (id: string, params: Record<string, unknown> = {}) => execute(id, params, host.buildContext());
+  const file = join(rootA, 'rapport.ifc');
+  copyFileSync(EXAMPLE, file);
+  assert((await run('file.open', { path: file })).ok, 'geopend');
+  for (const language of [undefined, 'nl', 'ar'] as const) {
+    const target = join(rootA, `rapport-${language ?? 'standaard'}.pdf`);
+    const made = await run('report.pdf', { path: target, ...(language ? { language } : {}) });
+    assert(made.ok, `PDF in ${language ?? 'de standaardtaal'}: ${JSON.stringify(made).slice(0, 400)}`);
+    assertEq((made as { data: { language: string } }).data.language, language ?? 'en', 'de taal van het rapport');
+    const bytes = readFileSync(target);
+    assert(bytes.subarray(0, 5).toString() === '%PDF-' && bytes.length > 10_000, `een PDF van ${bytes.length} bytes`);
+  }
+  const again = await run('report.pdf', { path: join(rootA, 'rapport-nl.pdf') });
+  assert(!again.ok && again.code === 'VALIDATION', 'een bestaand bestand wordt niet vervangen');
+  const notPdf = await run('report.pdf', { path: join(rootA, 'rapport.ifc') });
+  assert(!notPdf.ok && notPdf.code === 'VALIDATION', 'alleen .pdf');
 });
 
 test('A export_ifc over het bestand van een ander open document weigert; het eigen bestand en een vrije naam niet', async () => {
@@ -978,6 +999,12 @@ test('B stdio bevinding 3: MSPDI, P6 XML, CSV en XER openen in de losse server, 
   assert(String(broken.s.error).includes('Invalid XML'), `melding: ${broken.s.error}`);
   writeFileSync(join(work, 'entiteit.xml'), '<?xml version="1.0"?><!DOCTYPE Project [<!ENTITY x "y">]><Project xmlns="http://schemas.microsoft.com/project"><Name>&x;</Name></Project>');
   await refused(stdio, 'file.open', { path: '~/entiteit.xml' }, 'VALIDATION', 'DOCTYPE met eigen entiteit');
+});
+
+test('B stdio: het rapport als PDF komt met letters en vertalingen uit de bundel', async () => {
+  const made = await ok(stdio, 'report.pdf', { path: '~/villa.pdf', language: 'de' });
+  assertEq(made.language, 'de', 'Duits');
+  assertEq(readFileSync(join(work, 'villa.pdf')).subarray(0, 5).toString(), '%PDF-', 'een PDF');
 });
 
 test('B stdio: afsluiten', async () => {

@@ -7,7 +7,8 @@ import { computeTileLayout, footerLayoutWidthFor, reportTileInput } from '@/serv
 import { computeHighResScale } from '@/utils/miniPdf';
 import { ensureReportFontLoaded, getArabicFontBytes, getInterFontBytes, getReportFontBytes } from '@/services/pdf/fontLoader';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
-import { RTL_LOCALES, type Locale } from '@/i18n/config';
+import { reportBrowser } from '@/services/pdf/reportAssets';
+import { RTL_LOCALES, type Locale } from '@/i18n/locales';
 import { REPORT_BANDS, ZONE_POSITIONS } from '@/utils/reportZones';
 import { loadReportImage } from '@/services/pdf/reportImages';
 import { ganttTileOptions } from '@/services/print/reportPaperModel';
@@ -20,6 +21,14 @@ export function describeVectorFallback(err: unknown): string {
     return `ongedekte glyphs${rtl}: ${list}`;
   }
   return String(err);
+}
+
+function windowlessFailure(err: unknown): string {
+  if (!(err instanceof Error) || err.name !== 'VectorUnsupportedError') return `The PDF could not be made: ${String(err)}`;
+  const codepoints = (err as { codepoints?: number[] }).codepoints ?? [];
+  const shown = codepoints.slice(0, 8).map(cp => String.fromCodePoint(cp)).join(' ');
+  return `The report fonts have no letters for ${codepoints.length} characters (${shown}${codepoints.length > 8 ? ' …' : ''}). `
+    + 'The app makes such a report as an image; without a window it cannot. Choose another language, or make the report in the app.';
 }
 
 interface GanttReportPdfInput {
@@ -86,6 +95,7 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
       { regular: arabicRegular, bold: arabicBold },
     );
   } catch (err) {
+    if (!reportBrowser()) throw new Error(windowlessFailure(err));
     console.warn('[ReportPanel] Vector-PDF-export mislukt, terugval op raster:', describeVectorFallback(err));
     return exportRaster();
   }

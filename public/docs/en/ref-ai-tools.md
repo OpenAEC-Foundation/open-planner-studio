@@ -90,6 +90,7 @@ Each command is carried out completely or not at all. The run stops at the first
 - `file.save` and `file.saveAs` — save the active document, as *Save* and *Save as* do in the app. They are for you: an MCP client that runs them is refused and writes a copy with `file.export` instead. Without the app, `file.saveAs` needs a `path` and only writes a new file, and a plan with a building model or data from another program is saved only in the app.
 - `file.exportAs` — export the active document in another format: the app asks you where. `file.openRecent` opens a file from the list of recent files. Both need the open app.
 - `file.autoSave` — save the active document to its own file after each change, or stop doing so. It needs a file the app may write to without asking. `file.autoSaveByDefault` does the same for new documents. Like saving, both are for you: an MCP client that runs them is refused. Both need the open app.
+- `report.pdf` — write the Gantt report of the active document as a PDF, with the settings you last used in the Report Studio. Give a `path` ending in `.pdf`, inside your user folder; it only writes a new file. `language` picks the language of the report texts; without it, the language of the app. If the schedule is out of date, it is calculated first. Without the app, the report uses the standard settings and English, and a report with characters the report fonts do not have (such as Chinese, Japanese or Korean) is refused, because only the app can put those in as an image.
 
 ## Working on the selection
 
