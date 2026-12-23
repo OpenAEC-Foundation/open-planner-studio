@@ -21,7 +21,7 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export const read = (rel: string) => new Uint8Array(readFileSync(join(root, rel)));
 export const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 export const latin1 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
-export const bytesOf = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+export const bytesOf = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 
 // ── Klok: vast, of lopend (elke "nu" een seconde later, ook binnen één opslag) ──
 const RealDate = Date;

@@ -25,6 +25,10 @@ export function deriveImportedWorkRules(tasks: Task[]): void {
   }
 }
 
+export function importedCompletion(completion: number): number {
+  return Number.isFinite(completion) ? Math.min(1, Math.max(0, completion)) : 0;
+}
+
 export function normalizeImportedProgress(
   tasks: Task[],
   statusDate?: string,
@@ -34,8 +38,7 @@ export function normalizeImportedProgress(
   for (const task of tasks) {
     const t = task.time;
 
-    if (!Number.isFinite(t.completion)) t.completion = 0;
-    t.completion = Math.min(1, Math.max(0, t.completion));
+    t.completion = importedCompletion(t.completion);
 
     const hasProgress = !!(t.actualStart || t.actualFinish || t.completion > 0);
     if (!hasProgress) {

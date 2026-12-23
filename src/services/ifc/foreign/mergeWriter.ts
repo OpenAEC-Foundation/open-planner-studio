@@ -40,23 +40,30 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type SourceWeekRow, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { parseIntList, periodMinutes, stepTextToken } from '../workTimeRead';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import {
-  OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PROP, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr,
-  type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind,
+  ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PROP, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, recordedWrittenNames,
+  type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind, type SharedDefinitionName,
 } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
-import { COMPUTED_DATE_FALLBACKS } from '../ifcTaskSlots';
+import { COMPUTED_DATE_FALLBACKS, taskSlots } from '../ifcTaskSlots';
+import { emptyMissingScheduleDates, resolveMissingScheduleDates } from '@/services/importDates';
+import { firstById } from '@/utils/firstById';
+import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
+import { blocksClock, dayStartInstant, ELAPSED_CLOCK } from '@/engine/calendar/workdayRules';
+import { ownValue } from '@/utils/collections';
+import type { Task } from '@/types/task';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification } from './classify';
+import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, isUnreadableTaskJson, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification, type StructureDefinitions } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
   changedScopes, dateTimeTexts, decimalKey, slotFieldChanged, slotHasFields, durationTexts, LAG_VALUE_FIELDS, lossCheck, parseOutLine, partialDateTime, preserveAuxiliaryIdentities, pristineDomain, pristineFromScan, refsOutsideText, replaceRefsOutsideText, taskField,
-  taskTimeSlotFields, isRootLine, pairedSources, holidayPatterns, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
+  taskTimeSlotFields, isRootLine, isWeekRow, pairedSources, holidayPatterns, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
 } from './lossCheck';
 import { elementLinksByTask, scanElementLinks } from './elementLinks';
 import { foreignOriginAmong, OWNED_BY_TABLE, scanSourceSlots, type SourcePieceSlots } from './sourceSlots';
@@ -68,8 +75,8 @@ import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource'
 import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
-import { keptOrganizationAddresses } from './organizationAddresses';
-import { normalizeContact } from '@/utils/houseStyle';
+import { organizationContactPlan, type OrganizationContactPlan } from './organizationAddresses';
+import { normalizeContact, sameContact } from '@/utils/houseStyle';
 import { isContactCleared, hasProjectParty, readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
@@ -84,7 +91,10 @@ import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameValue } from '@/utils/sameValue';
+import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { freeze } from 'immer';
+import type { ProjectContact } from '@/types/project';
+import type { WorkCalendar } from '@/types/calendar';
 import { openMergePlanning } from '@/state/ifcMergePlanning';
 import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocument';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
@@ -425,19 +435,39 @@ function keptStructureMembers(index: StepIndex, cls: Pick<Classification, 'class
       found.push({ setName, set: i, member: m, template, ownSet, ...(task !== undefined ? { task } : {}), ...owner });
     }
   }
-  if (found.length === 0) return { members: new Map(), sourceFieldIds: new Set() };
+  if (found.length === 0) return { members: new Map(), sourceFieldIds: new Set(), sharedNames: new Map() };
   const definitions = structureDefinitions(index, cls.selection.registerPsets);
   const structure = namesForDefinitions(definitions);
   const sourceFieldIds = new Set(definitions.fieldDefs.flatMap(def => (typeof def.id === 'string' ? [def.id] : [])));
   const members = new Map<string, SourceSetMember[]>();
+  const sharedMembers: { setName: string; name: string }[] = [];
   for (const { setName, set, member, ...rest } of found) {
-    if (shared.has(set) && isOwnPsetMember(index, structure, setName, member)) continue;
+    if (shared.has(set) && isOwnPsetMember(index, structure, setName, member)) {
+      sharedMembers.push({ setName, name: index.name(member) ?? '' });
+      continue;
+    }
     let list = members.get(setName);
     if (!list) members.set(setName, list = []);
     const name = index.name(member) ?? '';
     list.push({ ...rest, name, type: index.type(member), replaceable: !structure.fields.has(name), set: Number(index.id(set)), member: Number(index.id(member)) });
   }
-  return { members, sourceFieldIds };
+  return { members, sourceFieldIds, sharedNames: sharedDefinitionNames(definitions, sharedMembers) };
+}
+
+function sharedDefinitionNames({ fieldDefs, codeTypes, writtenNames }: StructureDefinitions,
+  sharedMembers: readonly { readonly setName: string; readonly name: string }[]): ReadonlyMap<string, SharedDefinitionName> {
+  const shared = new Map<string, SharedDefinitionName>();
+  for (const [setName, defs, recorded] of [[PSET.CustomFields, fieldDefs, writtenNames?.customFieldDefs],
+    [PSET.ActivityCodes, codeTypes, writtenNames?.activityCodeTypes]] as const) {
+    const used = new Set(sharedMembers.flatMap(member => member.setName !== setName ? []
+      : [member.name, ...(member.name.endsWith(ACTIVITY_CODE_ID_SUFFIX) ? [member.name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length)] : [])]));
+    const written = recordedWrittenNames(defs, recorded);
+    defs.forEach(({ id, name }, i) => {
+      const own = written[i];
+      if (typeof id === 'string' && own !== undefined && used.has(own) && written.lastIndexOf(own) === i) shared.set(id, { title: name, written: own });
+    });
+  }
+  return shared;
 }
 
 function survivingStructureMembers(kept: SourceStructureMembers, rule: ForeignRuleOutcome): KeptStructureMembers {
@@ -730,23 +760,97 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
 }
 
+const timeKeyOf = (id: string, field: string) => `task:${id}#time.${field}`;
+
+function sourceWithEdits(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult, written: ReadonlySet<string>) {
+  const kept = <V>(now: V, shown: V, read: V): V => (sameValue(now, shown) ? read : now);
+  const shownTasks = firstById(opened.tasks), readTasks = firstById(pristine.tasks);
+  const tasks = input.tasks.flatMap(task => {
+    const shown = shownTasks.get(task.id), read = readTasks.get(task.id);
+    if (!shown || !read) return [];
+    const time = { ...read.time } as Record<string, unknown>;
+    for (const [field, value] of Object.entries(task.time)) {
+      if (written.has(timeKeyOf(task.id, field))) time[field] = value;
+      else time[field] = kept<unknown>(value, shown.time[field as keyof Task['time']], time[field]);
+    }
+    return [{ ...task, time: time as unknown as Task['time'] }];
+  });
+  const calendarIn = (planning: ImportResult | WriteIFCInput, task: Task | undefined) =>
+    resolveCalendar(task?.calendarId, planning.resourceCalendars ?? [], planning.calendar);
+  return {
+    tasks, startDate: kept(input.project.startDate, opened.project.startDate, pristine.project.startDate),
+    calendarOf: (task: Task) => kept(calendarIn(input, task), calendarIn(opened, shownTasks.get(task.id)), calendarIn(pristine, readTasks.get(task.id))),
+  };
+}
+
+function opensAs(task: Task, field: 'scheduleStart' | 'scheduleFinish', calendar: WorkCalendar, read: string | undefined): boolean {
+  const value = task.time[field];
+  if (value === read) return true;
+  if (field === 'scheduleFinish') return false;
+  return dayStartInstant(task.time.durationType === 'ELAPSEDTIME' ? ELAPSED_CLOCK : blocksClock(calendar), value) === read;
+}
+
+function emptyDatesThatWouldMove(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult, edited: ReadonlySet<string>): ReadonlySet<string> {
+  const readTasks = firstById(pristine.tasks), written = new Set<string>();
+  const staysEmpty = (id: string, field: 'scheduleStart' | 'scheduleFinish') => {
+    const present = ownValue(pristine.recordedFields, id), key = timeKeyOf(id, field);
+    return present !== undefined && !present.includes(field) && !edited.has(key) && !written.has(key);
+  };
+  for (;;) {
+    const missing = emptyMissingScheduleDates();
+    for (const { id } of input.tasks) {
+      if (staysEmpty(id, 'scheduleStart')) missing.start.add(id);
+      if (staysEmpty(id, 'scheduleFinish')) missing.finish.add(id);
+    }
+    if (missing.start.size + missing.finish.size === 0) return written;
+    const source = sourceWithEdits(input, opened, pristine, written);
+    resolveMissingScheduleDates(source.tasks, missing, source.startDate, source.calendarOf);
+    const moved = (field: 'scheduleStart' | 'scheduleFinish', ids: ReadonlySet<string>) => source.tasks
+      .filter(task => ids.has(task.id) && !opensAs(task, field, source.calendarOf(task), readTasks.get(task.id)?.time[field])).map(task => timeKeyOf(task.id, field));
+    const found = [...moved('scheduleStart', missing.start), ...moved('scheduleFinish', missing.finish)];
+    if (found.length === 0) return written;
+    for (const key of found) written.add(key);
+  }
+}
+
+function hasTimeInSource(index: StepIndex, stepIds: Readonly<Record<string, number>>, taskId: string): boolean {
+  const step = ownValue(stepIds, `task:${taskId}`);
+  if (step === undefined) return false;
+  const task = index.chunkOf(String(step)), time = index.refAt(task, taskSlots({ length: index.argCount(task) }).taskTime);
+  return time >= 0 && index.type(time) === 'IFCTASKTIME';
+}
+
 function changedSourceFields(input: WriteIFCInput, opened: WriteIFCInput | undefined, pristine: ImportResult): ReadonlySet<string> {
   const edited = changedScopes(input, opened ?? pristine).keys;
   if (!pristine.recordedFields) return edited;
-  let changed: Set<string> | undefined;
+  const changed = new Set([...edited, ...(opened ? emptyDatesThatWouldMove(input, opened, pristine, edited) : [])]);
   for (const task of input.tasks) {
     const key = `task:${task.id}#time`;
     if (!edited.has(key)) continue;
     const present = pristine.recordedFields[task.id];
     if (!present) continue;
     for (const [field, fallback] of COMPUTED_DATE_FALLBACKS) {
-      if (!present.includes(field) && edited.has(`${key}.${fallback}`) && task.time[field] !== task.time[fallback]) {
-        changed ??= new Set(edited);
-        changed.add(`${key}.${field}`);
-      }
+      if (!present.includes(field) && edited.has(`${key}.${fallback}`) && task.time[field] !== task.time[fallback]) changed.add(`${key}.${field}`);
     }
   }
-  return changed ?? edited;
+  return changed;
+}
+
+function withContact(input: WriteIFCInput, contact: ProjectContact | undefined): WriteIFCInput {
+  if (sameContact(input.project.contact, contact)) return input;
+  return freeze({ ...input, project: { ...input.project, contact: freeze(normalizeContact(contact), true) } });
+}
+
+function withFileContact(input: WriteIFCInput, source: IfcSource, plan: OrganizationContactPlan): { input: WriteIFCInput; source: IfcSource } {
+  const opened = source.opened && withContact(source.opened, plan.opened);
+  return { input: withContact(input, plan.written), source: opened === source.opened ? source : { ...source, opened } };
+}
+
+async function contactPlanOf(index: StepIndex, cls: Classification, source: IfcSource, input: WriteIFCInput,
+  read: () => Promise<ImportResult>): Promise<OrganizationContactPlan> {
+  const isOwn = (chunk: number) => cls.classes[chunk] === 1, opened = source.opened?.project;
+  const plan = organizationContactPlan(index, isOwn, opened, input.project);
+  return plan.hasClearedFirstEntry ? organizationContactPlan(index, isOwn, opened, input.project, (await read()).project) : plan;
 }
 
 async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
@@ -770,11 +874,18 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const cls = classify(index);
   index.cachePlanningArgs(cls.classes);
   assertSameSource(index, cls, source);
+  let sourceScan: ForeignScanResult | undefined, sourceReading: ReturnType<typeof pristineFromScan> | undefined;
+  const scanSource = () => sourceScan ??= foreignScanFrom(index, cls, source.bytes);
+  const readSource = () => sourceReading ??= pristineFromScan(scanSource(), source.bytes, (source.opened ?? input).project);
+  const contact = await contactPlanOf(index, cls, source, input, readSource);
+  const openedSource = source, inputContact = input.project.contact;
+  ({ input, source } = withFileContact(input, source, contact));
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
   if (source.opened && sameWrittenPlanning(input, source.opened) && !boundRowsChanged(index, cls, source.stepIds, source.opened, input)) {
     await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
-    return { bytes: source.bytes, sha256: source.sha256, source,
+    return { bytes: source.bytes, sha256: source.sha256,
+      source: sameContact(input.project.contact, inputContact) ? openedSource : { ...openedSource, opened: withContact(input, inputContact) },
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }
 
@@ -820,7 +931,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
-    keptAddresses: keptOrganizationAddresses(index, isP),
+    keptAddresses: contact.keptInSource,
     keptStructureMembers: sourceStructureMembers,
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
@@ -873,7 +984,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const keptD = new Set(keep.values());
   const emptyOwn = emptyOwnPsets(index, cls.classes);
   function buildLines(input: WriteIFCInput, caseAt: (kind: MergePhase2Kind, chunk: number, detail: string) => void, rule: ForeignRuleOutcome,
-    departures: Departures, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set()) {
+    departures: Departures, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set(), clashedAtOpening?: ReadonlySet<number>) {
     // ── 2. Het domein ──
     const comparison = planningIdentityInput(input);
     const sourceIds = planningIdentities(source.opened ?? pristine);
@@ -885,7 +996,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
     const keptMembers = survivingStructureMembers(sourceStructureMembers, rule);
-    const current = keptMembers === plan.keptStructureMembers ? plan : { ...plan, keptStructureMembers: keptMembers };
+    const current = { ...plan, keptStructureMembers: keptMembers, ...(before ? { keptAddresses: contact.keptInOutput } : {}) };
     const formPlan = sourceFormPlan(splitEditedSets(index, current, ids.pinnedPsets, departures), pristine, input, index, source.stepIds);
     const clearContact = before && projectHasAddresses && !ids.appDuplicate && pristine.project.contact && !normalizeContact(input.project.contact);
     const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), clearContact ? { ...formPlan, contactCleared: true } : formPlan, writtenAt);
@@ -1386,14 +1497,22 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         }
       }
     }
-    for (const [line, { parent, at, members }] of attached) {
+    const nameClashes = new Set<number>();
+    for (const [line, { parent, at, members: attachedMembers }] of attached) {
       const args = [...line.args];
       const ownIds = refList(args[at]);
+      let members = attachedMembers;
       if (at === 4) {
         const names = new Set(ownIds.map(id => stepText(byId.get(id)?.args[0])));
-        for (const id of members) {
+        for (const id of attachedMembers) {
           const member = index.chunkOf(String(id));
           if (names.has(index.name(member) ?? '')) {
+            nameClashes.add(id);
+            if (clashedAtOpening?.has(id) === false && isUnreadableTaskJson(index, parent, member)) {
+              readAsOwnMembers.add(id);
+              members = members.filter(other => other !== id);
+              continue;
+            }
             caseAt('vreemd-lid', member, `${label(member)} heeft in ${label(parent)} de naam van een property die de writer zelf schrijft`);
           }
         }
@@ -1464,7 +1583,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       else if (key === '_calendar') objects.set(id, `cal:${input.calendar.id}`);
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
-      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, carriedEmpty, carriedPinned, releasedPinned, extraPsets, removedTaskSets,
+      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, nameClashes, carriedEmpty, carriedPinned, releasedPinned, extraPsets, removedTaskSets,
       writtenFieldNames: new Map(fields.map(def => [def.id, def.name])),
       writtenCodeNames: new Map(codes.map(type => [type.id, type.name])),
       returnedSet: (id: number, owner: number) => {
@@ -1482,8 +1601,8 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
-  const scan = foreignScanFrom(index, cls, source.bytes);
-  const pristine = await pristineFromScan(scan, source.bytes, (source.opened ?? input).project);
+  const scan = scanSource();
+  const pristine = await readSource();
   const rowGuid = assumedRowGuid(pristine);
   // "De planner wijzigde dit veld" betekent: het wijkt af van wat de app na het openen liet zien (`source.opened`), niet van
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
@@ -1506,18 +1625,19 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
   const literal0 = new Set(built0.literalCalendarIds.map(id => pristineIds.get(id) ?? id));
   let newlyLiteral = new Set<string>();
-  let form = sourceFormWhereUnchanged(input, source.opened, pristine);
-  let pending: Parameters<typeof caseAt>[] = [];
   const plannerChanged = changedSourceFields(input, source.opened, pristine);
-  let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
+  const writesDate = (taskId: string, field: string) => plannerChanged.has(`task:${taskId}#time.${field}`) || !hasTimeInSource(index, source.stepIds, taskId);
+  let form = sourceFormWhereUnchanged(input, source.opened, pristine, undefined, writesDate);
+  let pending: Parameters<typeof caseAt>[] = [];
+  let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged, built0.nameClashes);
   for (let round = 0; ; round++) {
     const next = new Set([...newlyLiteral, ...built.literalCalendarIds.filter(id => !literal0.has(domainIds.get(id) ?? id))]);
     if (next.size === newlyLiteral.size) break;
     if (round === 3) throw new Error('mergeWriter: de kalenders die letterlijk worden, blijven veranderen');
     newlyLiteral = next;
-    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral);
+    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, writesDate);
     pending = [];
-    built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
+    built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged, built0.nameClashes);
   }
   for (const a of pending) caseAt(...a);
   const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes);
@@ -1604,7 +1724,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const o0 = built0.lines.filter(l => !l.drop);
   let lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
-    inheritedContact,
+    inheritedContact, contact,
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
@@ -1815,7 +1935,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
       },
     });
-    const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
+    const writtenVersion = await writtenSource(withContact(actual.adopted?.input ?? input, inputContact), actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
       outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords);
     const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
@@ -2023,7 +2143,9 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
   // Zoals bij opslaan: de GlobalId van een weesrij uit de lezing van de bron.
   const pristine = own && await pristineDomain(index, cls, source);
   const checked = own && pristine && { ...own, sourceRowGuid: assumedRowGuid(pristine), rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids };
-  await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes);
+  const contact = await contactPlanOf(index, cls, source, input, () => pristineDomain(index, cls, source));
+  const inFile = withFileContact(freeze(structuredClone(input), true), source, contact);
+  await checkedBytes(bytes, inFile.input, inFile.source, index, cls, inFile.source.opened ?? inFile.input, undefined, checked, changes);
 }
 
 export async function matchesPlacedPlanning(index: StepIndex, bytes: Uint8Array, before: WriteIFCInput, input: WriteIFCInput,
@@ -2276,6 +2398,7 @@ function sourceFormPlan(plan: WriterMergeIds, pristine: WriteIFCInput, domain: W
   return {
     ...plan, sourceTaskTimes: sourceTaskTimes(pristine, domain, index, stepIds), sourceDayLagIds: sourceDayLagIds(pristine, domain, index, stepIds),
     sourceBandCalendarIds: sourceBandCalendarIds(pristine, domain, index, stepIds),
+    sourceWeekRows: unchangedWeekRows(pristine, domain, index, stepIds),
     sourceBaselineHeadGuids: legacyBaselineHeadGuids(domain, plan.baselineHeads),
     rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids,
   };
@@ -2293,7 +2416,9 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   // Alleen de objectidentiteit en haar verwijzingen; geen getal wordt genormaliseerd.
   const view = (value: WriteIFCInput) => {
     const normalized = planningIdentityInput(value, 'number-check');
-    return { ...normalized, resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
+    return { ...normalized,
+      sequences: normalized.sequences.map(sequence => sequence.lagDays === 0 ? { ...sequence, lagMinutes: sequence.lagMinutes ?? 0 } : sequence),
+      resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
   };
   [input, opened, wanted, shown] = [input, opened, wanted, shown].map(view);
   const field = (value: unknown, key: string): unknown => value !== null && typeof value === 'object'
@@ -2819,6 +2944,41 @@ function legacyBaselineHeadGuids(domain: WriteIFCInput, baselineHeads: ReadonlyM
   for (const b of domain.baselines ?? []) {
     const guid = ifcGuid('baseline_ws_' + b.id);
     if (baselineHeads.has(guid)) out.set(b.id, guid);
+  }
+  return out;
+}
+
+function weekRowsOf(index: StepIndex, calendar: number): SourceWeekRow[] | undefined {
+  const rows: SourceWeekRow[] = [];
+  for (const time of index.refsAt(calendar, workCalendarSlots(index.argTokens(calendar) ?? []).workingTimes)) {
+    if (time < 0 || !isWeekRow(index, time)) return undefined;
+    const pattern = index.refAt(time, 3), recurrence = { args: index.argTokens(pattern)! };
+    const days = [...new Set(parseIntList(recurrence.args[2]))].sort((a, b) => a - b);
+    const periods = index.refsAt(pattern, 7).map(part => {
+      const clocks = part >= 0 && index.type(part) === 'IFCTIMEPERIOD' ? index.argTokens(part)?.map(clock => periodMinutes(stepTextToken(clock))) : undefined;
+      const start = clocks?.[0], end = clocks?.[1];
+      return typeof start === 'number' && typeof end === 'number'
+        ? { id: Number(index.id(part)), start, end: end <= start ? end + 24 * 60 : end } : undefined;
+    });
+    if (!days.length || days.some(day => day < 1 || day > 7) || !periods.length || !periods.every(period => period !== undefined)) return undefined;
+    rows.push({ pattern: Number(index.id(pattern)), days, periods });
+  }
+  return rows;
+}
+
+function unchangedWeekRows(pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex,
+  stepIds: Readonly<Record<string, number>>): ReadonlyMap<string, readonly SourceWeekRow[]> {
+  const read = planningIdentities(pristine).calendar, planned = planningIdentities(domain).calendar;
+  const before = new Map([pristine.calendar, ...(pristine.resourceCalendars ?? [])].map(cal => [read.get(cal.id) ?? cal.id, cal]));
+  const hoursPerWeekday = (cal: WorkCalendar) => JSON.stringify([
+    [...cal.workDays].sort((a, b) => a - b), effectiveWorkTimeBands(cal), cal.workStartHour, cal.workEndHour, cal.boundedWorkingTimes]);
+  const out = new Map<string, readonly SourceWeekRow[]>();
+  for (const cal of [domain.calendar, ...(domain.resourceCalendars ?? [])]) {
+    const was = before.get(planned.get(cal.id) ?? cal.id);
+    const chunk = index.chunkOf(String(stepIds[`cal:${cal.id}`]));
+    if (!was || chunk < 0 || hoursPerWeekday(was) !== hoursPerWeekday(cal)) continue;
+    const rows = weekRowsOf(index, chunk);
+    if (rows && rows.length > 1) out.set(cal.id, rows);
   }
   return out;
 }

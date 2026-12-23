@@ -549,12 +549,6 @@ async function main(): Promise<void> {
   ];
   const SEEDS = [0x804a, 0x804b, 0x804c, 0x804d];
   const TODAY: Readonly<Record<string, readonly string[]>> = {
-    "reeks 804a, stap 2": [
-      "bronvorm-leest-anders #undefined: 2 veld(en) in de vorm van de bron lezen na openen anders: taak task-ifc-0lcQqRJaYYk6A457FDkszn, time.lateStart: \"2026-02-02T07:00\" na herlezen in plaats van \"2026-02-09T09:00\"; taak task-ifc-0lcQqRJaYYk6A457FDkszn, time.lateFinish: \"2026-02-06T16:00\" na herlezen in plaats van \"2026-02-16T09:00\"",
-    ],
-    "reeks 804b, stap 5": [
-      "bronvorm-leest-anders #undefined: 2 veld(en) in de vorm van de bron lezen na openen anders: taak task-ifc-0tweedeTaakAfbouw00000, time.lateStart: \"2026-02-02T07:00\" na herlezen in plaats van \"2026-02-09T09:00\"; taak task-ifc-0tweedeTaakAfbouw00000, time.lateFinish: \"2026-02-06T16:00\" na herlezen in plaats van \"2026-02-16T09:00\"",
-    ],
     "reeks 804d, stap 3": [
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 1 na de bewerking: #8608 → #101",
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 4 na de bewerking: (#104) → (#100)",

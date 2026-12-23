@@ -7,6 +7,7 @@ import { MS_PER_DAY, parseInstant } from '@/utils/dateUtils';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { ElementLink } from '../foreign/elementLinkTypes';
+import type { IfcxWorkReference } from './modelReferences';
 import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, type RecordedFieldKey } from '../ifcTaskSlots';
 import { emptyTask, derivedTaskStatus, remainingIsDerived, TASK_FIELDS, type TaskReadTarget } from './fields/taskFields';
 import { childrenInPlace } from './childOrder';
@@ -131,6 +132,7 @@ export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectC
   const ordered = (parent: string | null) => childrenInPlace(groups.get(parent) ?? [], row => row.target.place);
   const roots = ordered(null);
   const elementLinks = new Map<string, ElementLink[]>();
+  const workReferences = new Map<string, readonly IfcxWorkReference[]>();
   const recordedFields: Record<string, RecordedFieldKey[]> = Object.create(null);
   let convertedToManual = 0;
   let root = 0;
@@ -141,7 +143,8 @@ export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectC
     recordedFields[task.id] = recorded;
     if (convert) convertedToManual++;
     if (node.links.length) elementLinks.set(task.id, node.links.map(target => ({ direction: 'output', target, found: false })));
+    if (node.workReferences?.length) workReferences.set(task.id, node.workReferences);
     return task.parentId === null ? roots[root++].task : task;
   });
-  return { tasks, elementLinks, recordedFields, convertedToManual, repairs };
+  return { tasks, elementLinks, workReferences, recordedFields, convertedToManual, repairs };
 }

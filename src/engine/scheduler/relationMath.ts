@@ -131,6 +131,16 @@ export function backwardConstraint(
   return backwardHour(deps, succResult, seq, predTask, predEng, succEng, flags);
 }
 
+export function relationMomentBeforeSnap(
+  deps: RelationDeps, predResult: { es: Date; ef: Date }, predTask: Task, seq: Sequence, lagEng: CalendarEngine,
+): Date {
+  const anchor = seq.type === 'FINISH_START' || seq.type === 'FINISH_FINISH' ? predResult.ef : predResult.es;
+  if (seq.lagUnit === 'ELAPSEDTIME') {
+    return new Date(anchor.getTime() + elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask)));
+  }
+  return deps.isZeroWorkLag(seq, predTask, lagEng) ? anchor : deps.shiftLagPred(lagEng, anchor, seq, predTask, 1);
+}
+
 function isInsideBlock(eng: CalendarEngine, d: Date): boolean {
   const t = d.getTime();
   return eng.prevWorkInstant(d).getTime() === t && eng.nextWorkInstant(d).getTime() === t;
@@ -238,8 +248,10 @@ function forwardHour(
     case 'FINISH_START':
     default: {
       if (elapsed) {
-        const target = new Date(predResult.ef.getTime() + elapsedMin());
-        if (succIsFinishMs && elapsedMin() === 0) return target;
+        const lagMinutes = elapsedMin();
+        const target = new Date(predResult.ef.getTime() + lagMinutes);
+        if (succElapsed && lagMinutes > 0) return target;
+        if (succIsFinishMs && lagMinutes === 0) return target;
         if (succIsFinishMs) {
           const back = deps.snapOnOrBefore(se, target);
           if (back.getTime() === target.getTime()) return back;
@@ -316,7 +328,6 @@ function backwardHour(
   const lagEng = deps.lagEngine(pe, se);
   const { predEndsBeginOfDay, predStartsNextDay, succIsFinishMs, succIsStartMs } = flags;
   const elapsedMin = () => elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask));
-  const predElapsed = isElapsedTask(predTask);
 
   switch (seq.type) {
     case 'START_START': {
@@ -359,7 +370,6 @@ function backwardHour(
         ? succResult.ls
         : lagged;
       if (predEndsBeginOfDay) return target;
-      if (predElapsed) return target;
       return pe.prevWorkInstant(target);
     }
   }

@@ -353,8 +353,8 @@
       "projectDetails": "Projektbeschreibung, Autor und Unternehmen",
       "truncatedNames_one": "{{count}} Name oder Code wurde auf die Länge gekürzt, die P6 zulässt",
       "truncatedNames_other": "{{count}} Namen oder Codes wurden auf die Länge gekürzt, die P6 zulässt",
-      "changedIds_one": "{{count}} leerer oder doppelter PSP-Code erhielt eine neue Aktivitäts-ID",
-      "changedIds_other": "{{count}} leere oder doppelte PSP-Codes erhielten eine neue Aktivitäts-ID",
+      "changedIds_one": "{{count}} leerer oder doppelter Code wurde durch einen eindeutigen Code ersetzt (Aktivitäts-ID, PSP-Code oder Ressourcen-ID)",
+      "changedIds_other": "{{count}} leere oder doppelte Codes wurden durch einen eindeutigen Code ersetzt (Aktivitäts-ID, PSP-Code oder Ressourcen-ID)",
       "nonLatinText_one": "{{count}} Zeichen passt nicht in Windows-1252: Die Datei ist in UTF-8 gespeichert. Prüfen Sie den Text nach dem Import in P6.",
       "nonLatinText_other": "{{count}} Zeichen passen nicht in Windows-1252: Die Datei ist in UTF-8 gespeichert. Prüfen Sie den Text nach dem Import in P6.",
       "sourceDetails": "Daten aus der ursprünglichen XER-Datei, die die App nicht verwendet, zum Beispiel unbekannte Tabellen und rohe Kurven"
@@ -2097,7 +2097,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Die App hat Vorgänge mit Struktur übernommen, dazu Beziehungen, Einschränkungen, Kalender, Ressourcen, Zuweisungen, Fortschritt, das Statusdatum und Baseline 0.",
-        "limited": "Die App liest benutzerdefinierte Textfelder. Andere benutzerdefinierte Felder, Aktivitätscodes und Notizen werden nicht übernommen. Das Projekt rechnet mit dem Berechnungsprofil Open Planner Studio.",
+        "limited": "Die App liest benutzerdefinierte Textfelder und übernimmt die Notiz eines Vorgangs als Beschreibung. Andere benutzerdefinierte Felder, Aktivitätscodes und Notizen zu Ressourcen und Zuweisungen werden nicht übernommen. Das Projekt rechnet mit dem Berechnungsprofil Open Planner Studio.",
         "save": "Speichern schreibt eine neue IFC-Datei: Ihre XML-Datei bleibt unverändert. Zurückschreiben ist möglich über Exportieren › MS Project XML."
       },
       "p6xml": {

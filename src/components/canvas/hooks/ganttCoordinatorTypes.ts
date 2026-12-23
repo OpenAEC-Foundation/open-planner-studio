@@ -139,7 +139,6 @@ export interface GanttContextMenuState {
   group: { key: string; collapsed: boolean } | null;
   splitGapIndex: number | null;
   clickDate?: string | null;
-  rowKey?: string;
 }
 
 export interface GanttTooltipState {

@@ -3,7 +3,7 @@ import {
   termEntries, textsOf, uiStyle, unitMap,
   unitsOf, type Concept, type LangTermbase, type Style, type Unit, type UnitText,
 } from './common';
-import { orderLike, setTranslation, type JsonObject, type Namespace } from '../i18n-tools';
+import { canonicalLocale, setTranslation, type JsonObject, type Namespace } from '../i18n-tools';
 
 export type UiSources = Record<string, Record<string, string>>;
 
@@ -328,7 +328,7 @@ export function applyUiPackage(pkg: UiPackage, out: UiOut, target: JsonObject, n
     setTranslation(target, item.key, v);
     hashes[item.key] = hashUnit(item.nl);
   }
-  return orderLike(target, nl);
+  return canonicalLocale(target, nl, pkg.lang);
 }
 
 export function setSourceHash(sources: UiSources, ns: string, key: string, nlText: UnitText): void {

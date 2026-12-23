@@ -1,11 +1,10 @@
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type McpContextOverrides } from './harness';
-import { resourceTools } from '@/services/mcp/tools/resourceTools';
-import { calendarResourceTools } from '@/services/mcp/tools/calendarResourceTools';
-import { readTools } from '@/services/mcp/tools/readTools';
-import { batchTools } from '@/services/mcp/tools/batchTool';
-import { registerAllTools } from '@/services/mcp/toolRegistry';
+import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
+import { execute } from '@/commands/execute';
+import { getCommand } from '@/commands/registry';
+import { runCommands } from '@/commands/runCommands';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
+import type { CommandContext, CommandResult, CommandOk } from '@/commands/command';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -21,36 +20,34 @@ function reset(): void {
   store.getState().newProject();
 }
 
-function makeCtx(overrides: McpContextOverrides = {}): McpContext {
+function makeCtx(overrides: CommandContextOverrides = {}): CommandContext {
   return makeMcpContext(appStoreContext, {
     expectedDocId: store.getState().activeDocumentId,
     ...overrides,
   });
 }
 
-const ALL_DEFS = [...resourceTools, ...calendarResourceTools, ...readTools, ...batchTools];
-function tool(name: string) {
-  const def = ALL_DEFS.find((t) => t.name === name);
-  if (!def) throw new Error(`tool ontbreekt: ${name}`);
-  return def;
+async function call(id: string, params: unknown, ctx: CommandContext = makeCtx()): Promise<CommandResult> {
+  return await execute(id, params, ctx);
 }
-async function call(name: string, args: unknown, ctx: McpContext = makeCtx()): Promise<McpToolResult> {
-  return await tool(name).handler(args, ctx);
-}
-function okData(res: McpToolResult): any {
+function okData(res: CommandResult): any {
   assert(res.ok, `verwachtte ok, kreeg fout: ${res.ok ? '' : res.error}`);
-  return (res as McpToolOk).data as any;
+  return (res as CommandOk).data as any;
 }
-function rejections(res: McpToolResult): { id: string; reason: string }[] {
-  return (res as McpToolOk).itemRejections ?? [];
+function schemaRefusal(res: CommandResult): string {
+  assert(!res.ok && res.code === 'VALIDATION' && res.error.startsWith('resource.edit: '), `verwachtte VALIDATION met pad, kreeg: ${JSON.stringify(res).slice(0, 300)}`);
+  return res.ok ? '' : res.error;
 }
-function soleReason(res: McpToolResult): string {
-  const r = rejections(res);
-  assertEq(r.length, 1, `verwachtte precies één weigering, kreeg ${JSON.stringify(r)}`);
-  return r[0].reason;
+
+function refusal(res: CommandResult, id?: string): string {
+  assert(!res.ok && res.code === 'VALIDATION', `verwachtte VALIDATION, kreeg: ${JSON.stringify(res).slice(0, 300)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.startsWith('Nothing was changed'), `de fout zegt dat er niets veranderde: ${error}`);
+  if (id) assert(error.includes(id), `de fout noemt ${id}: ${error}`);
+  return error;
 }
 async function makeResource(fields: Record<string, unknown>): Promise<string> {
-  const data = okData(await call('planner_manage_resources', { actions: [{ action: 'create', ...fields }] }));
+  const data = okData(await call('resource.edit', { actions: [{ action: 'create', ...fields }] }));
   return data.resources[0].id as string;
 }
 function addTask(name: string, durationDays = 5): string {
@@ -66,7 +63,7 @@ test('create: alle schrijfbare velden landen en komen 1-op-1 terug uit list_reso
   const calId = store.getState().project.calendarId;
 
   const crewId = await makeResource({ name: 'Ploeg A', type: 'CREW' });
-  const createRes = await call('planner_manage_resources', {
+  const createRes = await call('resource.edit', {
     actions: [{
       action: 'create',
       tempId: 'tmp-kraan',
@@ -81,7 +78,6 @@ test('create: alle schrijfbare velden landen en komen 1-op-1 terug uit list_reso
     }],
   });
   const data = okData(createRes);
-  assertEq(rejections(createRes), [], 'geen weigeringen verwacht');
   assertEq(data.resources.length, 1, 'precies één resource aangemaakt');
   const id = data.resources[0].id as string;
   assertEq(data.created['tmp-kraan'], id, '`created` draagt de tempId→echt-id-map (batch-contract)');
@@ -97,7 +93,7 @@ test('create: alle schrijfbare velden landen en komen 1-op-1 terug uit list_reso
   assertEq(res.availabilitySteps, [{ from: '2026-07-01', maxUnits: 2 }, { from: '2026-09-01', maxUnits: 1 }],
     'availabilitySteps chronologisch gesorteerd opgeslagen');
 
-  const list = okData(await call('planner_list_resources', {}));
+  const list = okData(await call('resource.list', {}));
   const row = list.resources.find((r: any) => r.id === id);
   assert(row, 'de nieuwe resource staat in list_resources');
   for (const key of ['name', 'type', 'maxUnits', 'costPerHour', 'calendarId', 'description', 'parentId', 'availabilitySteps']) {
@@ -111,7 +107,7 @@ test('bulk: 2× create + 1 update = precies één undo-stap; één undo draait a
   reset();
   const bestaand = await makeResource({ name: 'Betonploeg' });
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
-  const data = okData(await call('planner_manage_resources', {
+  const data = okData(await call('resource.edit', {
     actions: [
       { action: 'create', name: 'Kraan 1', type: 'EQUIPMENT' },
       { action: 'create', name: 'Kraan 2', type: 'EQUIPMENT', maxUnits: 3 },
@@ -131,7 +127,7 @@ test('bulk: 2× create + 1 update = precies één undo-stap; één undo draait a
 test('update: hernoemen en capaciteit/tarief wijzigen', async () => {
   reset();
   const id = await makeResource({ name: 'Kraan', type: 'EQUIPMENT', maxUnits: 1, costPerHour: 50 });
-  const data = okData(await call('planner_manage_resources', {
+  const data = okData(await call('resource.edit', {
     actions: [{ action: 'update', id, name: 'Torenkraan', maxUnits: 4, costPerHour: 120 }],
   }));
   assertEq(data.updated[0].changedFields.sort(), ['costPerHour', 'maxUnits', 'name'], 'de gewijzigde velden worden benoemd');
@@ -148,7 +144,7 @@ test('update: `null` WIST een optioneel veld (en laat de sleutel niet als undefi
     name: 'Metselaar', costPerHour: 45, calendarId: calId, parentId: crew,
     availabilitySteps: [{ from: '2026-05-01', maxUnits: 2 }],
   });
-  okData(await call('planner_manage_resources', {
+  okData(await call('resource.edit', {
     actions: [{ action: 'update', id, costPerHour: null, calendarId: null, parentId: null, availabilitySteps: [] }],
   }));
   const r = store.getState().resources.find((x) => x.id === id)! as unknown as Record<string, unknown>;
@@ -160,28 +156,30 @@ test('update: `null` WIST een optioneel veld (en laat de sleutel niet als undefi
 test('update: availabilitySteps met een stap naar 0 (bv. uit MS Project XML) blijft bewerkbaar', async () => {
   reset();
   const id = await makeResource({ name: 'Kraan' });
-  okData(await call('planner_manage_resources', {
+  okData(await call('resource.edit', {
     actions: [{ action: 'update', id, availabilitySteps: [{ from: '1984-01-01', maxUnits: 0 }, { from: '2026-11-09', maxUnits: 3 }] }],
   }));
   const r = store.getState().resources.find((x) => x.id === id)!;
   assertEq(r.availabilitySteps, [{ from: '1984-01-01', maxUnits: 0 }, { from: '2026-11-09', maxUnits: 3 }], 'de nulstap staat erin');
-  const neg = await call('planner_manage_resources', {
+  const neg = await call('resource.edit', {
     actions: [{ action: 'update', id, availabilitySteps: [{ from: '2026-11-09', maxUnits: -1 }] }],
   });
-  assert(JSON.stringify(neg).includes('>= 0'), `een negatieve stap wordt geweigerd: ${JSON.stringify(neg).slice(0, 300)}`);
+  assert(!neg.ok && neg.code === 'VALIDATION' && neg.error.includes('availabilitySteps[0].maxUnits must be ≥ 0'),
+    `een negatieve stap wordt geweigerd: ${JSON.stringify(neg).slice(0, 300)}`);
 });
 
-test('update zonder velden ⇒ zachte weigering (nooit `ok` zonder effect)', async () => {
+test('update zonder velden ⇒ geweigerd (nooit `ok` zonder effect)', async () => {
   reset();
   const id = await makeResource({ name: 'Timmerman' });
-  const res = await call('planner_manage_resources', { actions: [{ action: 'update', id }] });
-  const reason = soleReason(res);
+  const before = JSON.stringify(store.getState().resources);
+  const res = await call('resource.edit', { actions: [{ action: 'update', id }] });
+  const reason = refusal(res, id);
   assert(reason.includes('no changes'), `de reden benoemt het lege effect: ${reason}`);
   assert(reason.includes('maxUnits'), `de reden noemt de bruikbare velden: ${reason}`);
-  assertEq(okData(res).updated, [], 'niets als gewijzigd gerapporteerd');
+  assertEq(JSON.stringify(store.getState().resources), before, 'niets gewijzigd');
 });
 
-test('onbekend id ⇒ zachte weigering; nul uitvoerbare items betreedt GEEN transactie', async () => {
+test('onbekend id ⇒ geweigerd; nul uitvoerbare items betreedt GEEN transactie', async () => {
   reset();
   addTask('A');
   store.getState().updateTask(store.getState().tasks[0].id, { name: 'A2' });
@@ -190,10 +188,9 @@ test('onbekend id ⇒ zachte weigering; nul uitvoerbare items betreedt GEEN tran
   assert(redoLen > 0, 'er staat iets op de redo-stack (voorwaarde van deze test)');
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
-  const res = await call('planner_manage_resources', { actions: [{ action: 'update', id: 'res-bestaat-niet', name: 'X' }] });
-  const reason = soleReason(res);
-  assert(reason.includes('res-bestaat-niet'), `de reden noemt het id: ${reason}`);
-  assert(reason.includes('planner_list_resources'), `de reden noemt het alternatief: ${reason}`);
+  const res = await call('resource.edit', { actions: [{ action: 'update', id: 'res-bestaat-niet', name: 'X' }] });
+  const reason = refusal(res, 'res-bestaat-niet');
+  assert(reason.includes('resource.list'), `de reden noemt het alternatief: ${reason}`);
   assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen, 'geen spurious undo-snapshot');
   assertEq(store.getState().historyEvents.filter(event => event.state === 'undone').length, redoLen, 'de redo-stack van de gebruiker blijft intact');
 });
@@ -201,42 +198,41 @@ test('onbekend id ⇒ zachte weigering; nul uitvoerbare items betreedt GEEN tran
 test('onbekende sleutel ⇒ weigering die de SLEUTEL noemt én het alternatief opsomt', async () => {
   reset();
   const id = await makeResource({ name: 'Kraan', type: 'EQUIPMENT' });
-  const res = await call('planner_manage_resources', {
+  const res = await call('resource.edit', {
     actions: [{ action: 'update', id, capacity: 4 }],
   });
-  const reason = soleReason(res);
-  assert(reason.includes('`capacity`'), `de reden noemt de foute sleutel: ${reason}`);
+  const reason = schemaRefusal(res);
+  assert(reason.includes('actions[0].capacity is not a parameter'), `de reden noemt de foute sleutel: ${reason}`);
   assert(reason.includes('maxUnits'), `de reden noemt het juiste veld: ${reason}`);
   assertEq(store.getState().resources.find((r) => r.id === id)!.maxUnits, 1, 'er is niets stil gewijzigd');
 
-  const res2 = await call('planner_manage_resources', { actions: [{ action: 'create', name: 'X', units: 2 }] });
-  assert(soleReason(res2).includes('`units`'), 'ook create weigert een onbekende sleutel bij naam');
+  const res2 = await call('resource.edit', { actions: [{ action: 'create', name: 'X', units: 2 }] });
+  assert(schemaRefusal(res2).includes('actions[0].units is not a parameter'), 'ook create weigert een onbekende sleutel bij naam');
   assertEq(store.getState().resources.length, 1, 'er is geen resource aangemaakt');
 });
 
-test('onbekend `type` en ongeldige `maxUnits` worden zacht geweigerd, met het geldige domein erbij', async () => {
+test('onbekend `type` en ongeldige `maxUnits` worden geweigerd, met het geldige domein erbij', async () => {
   reset();
-  const res = await call('planner_manage_resources', {
+  const res = await call('resource.edit', {
     actions: [
       { action: 'create', name: 'Fout type', type: 'equipment' },
       { action: 'create', name: 'Fout maxUnits', maxUnits: 0 },
       { action: 'create', name: 'Goed' },
     ],
   });
-  const r = rejections(res);
-  assertEq(r.length, 2, `twee weigeringen verwacht, kreeg ${JSON.stringify(r)}`);
-  assert(r[0].reason.includes('EQUIPMENT'), `het type-domein staat erbij: ${r[0].reason}`);
-  assert(r[0].reason.includes('case-sensitive'), `en dat het hoofdlettergevoelig is: ${r[0].reason}`);
-  assert(r[1].reason.includes('> 0'), `de maxUnits-regel staat erbij: ${r[1].reason}`);
-  assertEq(store.getState().resources.map((x) => x.name), ['Goed'], 'één rot item rolt de bulk niet terug');
+  assert(!res.ok && res.code === 'VALIDATION', `VALIDATION verwacht, kreeg ${JSON.stringify(res).slice(0, 300)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.includes('actions[0].type') && error.includes('EQUIPMENT') && error.includes('"equipment"'), `het type-domein staat erbij: ${error}`);
+  assert(error.includes('actions[1].maxUnits must be > 0'), `de maxUnits-regel staat erbij: ${error}`);
+  assertEq(store.getState().resources.map((x) => x.name), [], 'niets aangemaakt');
 });
 
-test('delete van een resource mét toewijzingen wordt zonder `cascade` zacht geweigerd', async () => {
+test('delete van een resource mét toewijzingen wordt zonder `cascade` geweigerd', async () => {
   reset();
   const t1 = addTask('Storten');
   const t2 = addTask('Vlinderen');
   const id = await makeResource({ name: 'Betonpomp', type: 'EQUIPMENT' });
-  okData(await call('planner_manage_assignments', {
+  okData(await call('assignment.edit', {
     actions: [
       { action: 'add', taskId: t1, resourceId: id, unitsPerDay: 1 },
       { action: 'add', taskId: t2, resourceId: id, unitsPerDay: 1 },
@@ -244,8 +240,8 @@ test('delete van een resource mét toewijzingen wordt zonder `cascade` zacht gew
   }));
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
-  const res = await call('planner_manage_resources', { actions: [{ action: 'delete', id }] });
-  const reason = soleReason(res);
+  const res = await call('resource.edit', { actions: [{ action: 'delete', id }] });
+  const reason = refusal(res, id);
   assert(reason.includes('2 assignment'), `het exacte aantal toewijzingen staat erin: ${reason}`);
   assert(reason.includes('2 task(s)'), `en het aantal taken: ${reason}`);
   assert(reason.includes('cascade: true'), `de weg vooruit staat erin: ${reason}`);
@@ -259,7 +255,7 @@ test('delete met `cascade: true` ⇒ toewijzingen weg, task.resourceIds schoon, 
   const t1 = addTask('Storten');
   const t2 = addTask('Vlinderen');
   const id = await makeResource({ name: 'Betonpomp', type: 'EQUIPMENT' });
-  const asg = okData(await call('planner_manage_assignments', {
+  const asg = okData(await call('assignment.edit', {
     actions: [
       { action: 'add', taskId: t1, resourceId: id, unitsPerDay: 1 },
       { action: 'add', taskId: t2, resourceId: id, unitsPerDay: 2 },
@@ -267,9 +263,8 @@ test('delete met `cascade: true` ⇒ toewijzingen weg, task.resourceIds schoon, 
   }));
   const asgIds: string[] = asg.added.map((a: any) => a.assignmentId);
 
-  const res = await call('planner_manage_resources', { actions: [{ action: 'delete', id, cascade: true }] });
+  const res = await call('resource.edit', { actions: [{ action: 'delete', id, cascade: true }] });
   const data = okData(res);
-  assertEq(rejections(res), [], 'geen weigeringen');
   const row = data.deleted[0];
   assertEq(row.id, id, 'het verwijderde id');
   assertEq(row.name, 'Betonpomp', 'de naam van de verdwenen resource staat erbij');
@@ -293,7 +288,7 @@ test('delete van een CREW ⇒ leden raken hun parentId kwijt en dat staat in het
   const lid1 = await makeResource({ name: 'Metselaar 1', parentId: crew });
   const lid2 = await makeResource({ name: 'Metselaar 2', parentId: crew });
 
-  const res = await call('planner_manage_resources', { actions: [{ action: 'delete', id: crew }] });
+  const res = await call('resource.edit', { actions: [{ action: 'delete', id: crew }] });
   const data = okData(res);
   assertEq(data.deleted[0].orphanedCrewMemberIds.sort(), [lid1, lid2].sort(), 'beide leden worden gemeld');
   for (const id of [lid1, lid2]) {
@@ -304,81 +299,81 @@ test('delete van een CREW ⇒ leden raken hun parentId kwijt en dat staat in het
     `er staat een waarschuwing over de verweesde leden: ${JSON.stringify(data.warnings)}`);
 });
 
-test('parentId: onbekend, niet-CREW en zichzelf worden alle drie zacht geweigerd', async () => {
+test('parentId: onbekend, niet-CREW en zichzelf worden alle drie geweigerd', async () => {
   reset();
   const gewoon = await makeResource({ name: 'Metselaar' });
   const zelf = await makeResource({ name: 'Ploeg B', type: 'CREW' });
 
-  const res = await call('planner_manage_resources', {
+  const res = await call('resource.edit', {
     actions: [
       { action: 'update', id: gewoon, parentId: 'res-bestaat-niet' },
       { action: 'update', id: gewoon, parentId: gewoon },
       { action: 'update', id: zelf, parentId: zelf },
     ],
   });
-  const r = rejections(res);
-  assertEq(r.length, 3, `drie weigeringen verwacht, kreeg ${JSON.stringify(r)}`);
-  assert(r[0].reason.includes('does not exist'), `onbekende ploeg: ${r[0].reason}`);
-  assert(r[1].reason.includes('CREW'), `niet-CREW-ploeg: ${r[1].reason}`);
-  assert(r[2].reason.includes('own crew'), `zelf-ouderschap: ${r[2].reason}`);
+  const error = refusal(res, zelf);
+  assert(error.includes('3 items were refused'), `drie weigeringen verwacht: ${error}`);
+  assert(error.includes('does not exist'), `onbekende ploeg: ${error}`);
+  assert(error.includes('CREW'), `niet-CREW-ploeg: ${error}`);
+  assert(error.includes('own crew'), `zelf-ouderschap: ${error}`);
+  assertEq(store.getState().resources.map((x) => x.parentId), [undefined, undefined], 'geen ploeg gezet');
 });
 
 test('unitOfMeasure geldt alleen voor MATERIAL — óók wanneer het type in dezelfde actie meeverandert', async () => {
   reset();
   const id = await makeResource({ name: 'Zand', type: 'LABOR' });
-  const bad = await call('planner_manage_resources', { actions: [{ action: 'update', id, unitOfMeasure: 'm3' }] });
-  assert(soleReason(bad).includes('MATERIAL'), 'de reden noemt de regel');
+  const bad = await call('resource.edit', { actions: [{ action: 'update', id, unitOfMeasure: 'm3' }] });
+  assert(refusal(bad, id).includes('MATERIAL'), 'de reden noemt de regel');
 
-  okData(await call('planner_manage_resources', {
+  okData(await call('resource.edit', {
     actions: [{ action: 'update', id, type: 'MATERIAL', unitOfMeasure: 'm3' }],
   }));
   assertEq(store.getState().resources.find((r) => r.id === id)!.unitOfMeasure, 'm3', 'de eenheid staat er');
 });
 
-test('planner_batch: nieuwe resource aanmaken en in de VOLGENDE stap toewijzen via de tempId', async () => {
+test('runCommands: nieuwe resource aanmaken en in het VOLGENDE command toewijzen via de tempId', async () => {
   reset();
-  registerAllTools();
   const taskId = addTask('Hijsen');
   const undoLen = store.getState().historyEvents.filter(event => event.state === 'applied').length;
 
-  const res = await call('planner_batch', {
-    steps: [
-      { tool: 'planner_manage_resources', args: { actions: [{ action: 'create', tempId: 'tmp-kraan2', name: 'Kraan 2', type: 'EQUIPMENT', maxUnits: 1 }] } },
-      { tool: 'planner_manage_assignments', args: { actions: [{ action: 'add', taskId, resourceId: 'tmp-kraan2', unitsPerDay: 1 }] } },
-    ],
-  });
-  okData(res);
+  const res = await runCommands([
+    { command: 'resource.edit', params: { actions: [{ action: 'create', tempId: 'tmp-kraan2', name: 'Kraan 2', type: 'EQUIPMENT', maxUnits: 1 }] } },
+    { command: 'assignment.edit', params: { actions: [{ action: 'add', taskId, resourceId: 'tmp-kraan2', unitsPerDay: 1 }] } },
+  ], makeCtx());
+  assert(res.ok, `de run slaagt: ${res.error}`);
   const created = store.getState().resources.find((r) => r.name === 'Kraan 2');
   assert(created, 'de resource is aangemaakt');
   assertEq(store.getState().assignments.length, 1, 'er is één toewijzing');
   assertEq(store.getState().assignments[0].resourceId, created!.id, 'de tempId is naar het ECHTE resource-id vertaald');
-  assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen + 1, 'de hele batch is één undo-stap');
+  assertEq(store.getState().historyEvents.filter(event => event.state === 'applied').length, undoLen + 1, 'de hele run is één undo-stap');
 });
 
-test('planner_batch: onbekende sleutel en onbekend id worden ook binnen een batch geweigerd', async () => {
+test('runCommands: onbekende sleutel en onbekend id worden ook binnen een run geweigerd', async () => {
   reset();
-  registerAllTools();
   const id = await makeResource({ name: 'Kraan', type: 'EQUIPMENT' });
-  const res = await call('planner_batch', {
-    steps: [
-      { tool: 'planner_manage_resources', args: { actions: [{ action: 'update', id, capacity: 9 }] } },
-      { tool: 'planner_manage_resources', args: { actions: [{ action: 'delete', id: 'res-nope' }] } },
-    ],
-  });
-  const data = okData(res);
-  const reasons = (data.rejections as { reason: string }[]).map((x) => x.reason).join(' | ');
-  assert(reasons.includes('`capacity`'), `de onbekende sleutel wordt ook in de batch bij naam geweigerd: ${reasons}`);
-  assert(reasons.includes('res-nope'), `en het onbekende id ook: ${reasons}`);
+  const res = await runCommands([
+    { command: 'resource.edit', params: { actions: [{ action: 'update', id, capacity: 9 }] } },
+    { command: 'resource.edit', params: { actions: [{ action: 'update', id, name: 'Kraan 2' }] } },
+  ], makeCtx());
+  assert(!res.ok && res.code === 'VALIDATION', `de run stopt: ${JSON.stringify(res).slice(0, 300)}`);
+  assert(res.error!.includes('Nothing was run. Command 1: resource.edit: actions[0].capacity is not a parameter'),
+    `de onbekende sleutel wordt ook in de run bij naam geweigerd: ${res.error}`);
+  assertEq(res.results.length, 0, 'geen enkel command draait');
   assertEq(store.getState().resources.find((r) => r.id === id)!.maxUnits, 1, 'er is niets stil gewijzigd');
+  assertEq(store.getState().resources.find((r) => r.id === id)!.name, 'Kraan', 'ook het volgende command niet');
+
+  const unknown = await runCommands([
+    { command: 'resource.edit', params: { actions: [{ action: 'delete', id: 'res-nope' }] } },
+  ], makeCtx());
+  assert(!unknown.ok && unknown.error!.includes('res-nope'), `en het onbekende id ook: ${unknown.error}`);
 });
 
 test('schemapoort: een onbekende TOP-LEVEL sleutel wordt vóór enige mutatie afgekeurd', async () => {
   reset();
-  registerAllTools();
   const raw = await handleMcpMessage(
     JSON.stringify({
       jsonrpc: '2.0', id: 1, method: 'tools/call',
-      params: { name: 'planner_manage_resources', arguments: { actions: [{ action: 'create', name: 'X' }], dryRun: true } },
+      params: { name: RUN_TOOL, arguments: { commands: [{ command: 'resource.edit', params: { actions: [{ action: 'create', name: 'X' }], dryRun: true } }] } },
     }),
     makeCtx(),
   );
@@ -392,7 +387,7 @@ test('schemapoort: een onbekende TOP-LEVEL sleutel wordt vóór enige mutatie af
 test('IFC-round-trip: elk schrijfbaar resourceveld overleeft opslaan + herladen', async () => {
   reset();
   store.getState().ensureProjectCalendarInLibrary();
-  const calRes = okData(await call('planner_update_calendar', {
+  const calRes = okData(await call('calendar.update', {
     calendars: [{ id: 'nacht', create: true, name: 'Nachtploeg', hoursPerDay: 6 }],
   }));
   const calId = calRes.calendars[0].id as string;
@@ -440,22 +435,8 @@ test('create: een via MCP aangemaakte resource krijgt dezelfde paletkleur als vi
     'de volgende vrije paletkleur, net als een tweede resource via de UI');
 });
 
-test('registratie: één tool met prefix, description, vier annotaties, batchable + synchrone kern', () => {
-  assertEq(resourceTools.length, 1, 'de module levert één tool');
-  const def = resourceTools[0] as any;
-  assertEq(def.name, 'planner_manage_resources', 'de naam');
-  assert(def.name.startsWith('planner_'), 'service-prefix');
-  assert(typeof def.description === 'string' && def.description.length > 200, 'een echte beschrijving (de AI kiest hierop)');
-  for (const k of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) {
-    assert(k in def.annotations, `annotatie ${k} aanwezig`);
-  }
-  assertEq(def.annotations.destructiveHint, true, 'verwijderen wist toewijzingen ⇒ eerlijk destructief');
-  assertEq(def.batchable, true, 'batchable');
-  assert(typeof def.batchStep === 'function', 'draagt de synchrone batch-kern');
-
-  registerAllTools();
-  assert(def.description.includes('planner_manage_assignments'),
-    'de beschrijving wijst naar de zustertool, zodat de AI de twee niet verwart');
+test('beschrijving: resource.edit wijst naar assignment.edit, zodat de AI de twee niet verwart', () => {
+  assert(getCommand('resource.edit')!.description.includes('assignment.edit'), 'de beschrijving noemt assignment.edit');
 });
 
 const LEVELING_WARNING = 'APPLIED leveling';
@@ -467,7 +448,7 @@ async function capacityChange(seed: (t: Task) => void): Promise<{ warnings: stri
   const taskId = addTask('Metselwerk');
   store.setState((s) => { seed(s.tasks.find((t) => t.id === taskId)!); });
   const id = await makeResource({ name: 'Kraan', type: 'EQUIPMENT', maxUnits: 1 });
-  const data = okData(await call('planner_manage_resources', { actions: [{ action: 'update', id, maxUnits: 2 }] }));
+  const data = okData(await call('resource.edit', { actions: [{ action: 'update', id, maxUnits: 2 }] }));
   assertEq(data.updated[0].changedFields, ['maxUnits'], 'voorwaarde: de capaciteit is echt gewijzigd');
   return { warnings: data.warnings as string[], task: store.getState().tasks.find((t) => t.id === taskId)! };
 }
@@ -505,14 +486,14 @@ test('19e: capaciteitswijziging + ALLEEN een gebruikersgat (source: user) ⇒ GE
 });
 
 
-test('20a: COST aanmaken; tarief/capaciteit/eenheid/kalender/ploeg zacht geweigerd', async () => {
+test('20a: COST aanmaken; tarief/capaciteit/eenheid/kalender/ploeg geweigerd', async () => {
   reset();
   const id = await makeResource({ name: 'Leges', type: 'COST' });
   const r = store.getState().resources.find((x) => x.id === id)!;
   assertEq([r.type, r.maxUnits], ['COST', 1], 'COST met capaciteit 1');
   for (const field of [{ costPerHour: 10 }, { maxUnits: 2 }, { unitOfMeasure: 'st' }]) {
-    const res = await call('planner_manage_resources', { actions: [{ action: 'update', id, ...field }] });
-    const reason = soleReason(res);
+    const res = await call('resource.edit', { actions: [{ action: 'update', id, ...field }] });
+    const reason = refusal(res, id);
     assert(/COST/.test(reason), `weigering noemt COST (${JSON.stringify(field)}): ${reason}`);
   }
   assertEq(store.getState().resources.find((x) => x.id === id)!.costPerHour, undefined, 'geen tarief op COST');
@@ -522,12 +503,12 @@ test('20b: typewissel over de COST-grens met toewijzingen geweigerd, zonder toew
   reset();
   const t = addTask('T');
   const labor = await makeResource({ name: 'Timmerman', type: 'LABOR' });
-  okData(await call('planner_manage_assignments', { actions: [{ action: 'add', taskId: t, resourceId: labor, unitsPerDay: 1 }] }));
-  const reason = soleReason(await call('planner_manage_resources', { actions: [{ action: 'update', id: labor, type: 'COST' }] }));
+  okData(await call('assignment.edit', { actions: [{ action: 'add', taskId: t, resourceId: labor, unitsPerDay: 1 }] }));
+  const reason = refusal(await call('resource.edit', { actions: [{ action: 'update', id: labor, type: 'COST' }] }), labor);
   assert(/assignment/i.test(reason), `de reden noemt de toewijzingen: ${reason}`);
   assertEq(store.getState().resources.find((x) => x.id === labor)!.type, 'LABOR', 'type blijft LABOR');
   const spare = await makeResource({ name: 'Los', type: 'LABOR', costPerHour: 40 });
-  okData(await call('planner_manage_resources', { actions: [{ action: 'update', id: spare, type: 'COST' }] }));
+  okData(await call('resource.edit', { actions: [{ action: 'update', id: spare, type: 'COST' }] }));
   const sp = store.getState().resources.find((x) => x.id === spare)!;
   assertEq([sp.type, sp.costPerHour], ['COST', undefined], 'zonder toewijzing: COST, tarief gewist');
 });
@@ -539,30 +520,34 @@ test('20c: manage_assignments: bedrag toevoegen, wijzigen, wissen; inzet/werk/cu
   store.getState().updateTask(ms, { isMilestone: true });
   const cost = await makeResource({ name: 'Leges', type: 'COST' });
   const labor = await makeResource({ name: 'Timmerman', type: 'LABOR' });
-  okData(await call('planner_manage_assignments', { actions: [
+  okData(await call('assignment.edit', { actions: [
     { action: 'add', taskId: t, resourceId: cost, costAmount: 1250.55 },
     { action: 'add', taskId: ms, resourceId: cost, costAmount: 0 },
   ] }));
   const onTask = store.getState().assignments.find((a) => a.taskId === t && a.resourceId === cost)!;
   assertEq([onTask.unitsPerDay, onTask.costAmount], [1, 1250.55], 'add zonder unitsPerDay: inzet 1, bedrag');
   assertEq(store.getState().assignments.find((a) => a.taskId === ms)?.costAmount, 0, 'kosten op een mijlpaal');
-  assert(/COST|unitsPerDay/.test(soleReason(await call('planner_manage_assignments', { actions: [{ action: 'add', taskId: t, resourceId: labor }] }))),
+  assert(/COST|unitsPerDay/.test(refusal(await call('assignment.edit', { actions: [{ action: 'add', taskId: t, resourceId: labor }] }))),
     'werkresource zonder unitsPerDay geweigerd');
-  assert(/milestone/i.test(soleReason(await call('planner_manage_assignments', { actions: [{ action: 'add', taskId: ms, resourceId: labor, unitsPerDay: 1 }] }))),
+  assert(/milestone/i.test(refusal(await call('assignment.edit', { actions: [{ action: 'add', taskId: ms, resourceId: labor, unitsPerDay: 1 }] }))),
     'werkresource op een mijlpaal geweigerd');
-  for (const bad of [{ unitsPerDay: 2 }, { curve: 'BELL' }, { remainingWorkMinutes: 60 }, { costAmount: -1 }]) {
-    const reason = soleReason(await call('planner_manage_assignments', { actions: [{ action: 'update', assignmentId: onTask.id, ...bad }] }));
+  for (const bad of [{ unitsPerDay: 2 }, { curve: 'BELL' }, { remainingWorkMinutes: 60 }]) {
+    const reason = refusal(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: onTask.id, ...bad }] }), onTask.id);
     assert(reason.length > 0, `update ${JSON.stringify(bad)} geweigerd`);
   }
-  okData(await call('planner_manage_assignments', { actions: [{ action: 'update', assignmentId: onTask.id, costAmount: 99.5 }] }));
+  const negative = await call('assignment.edit', { actions: [{ action: 'update', assignmentId: onTask.id, costAmount: -1 }] });
+  assert(!negative.ok && negative.code === 'VALIDATION' && negative.error.includes('actions[0].costAmount must be ≥ 0'),
+    `een negatief bedrag wordt geweigerd: ${JSON.stringify(negative).slice(0, 300)}`);
+  assertEq(store.getState().assignments.find((a) => a.id === onTask.id)?.costAmount, 1250.55, 'het bedrag is ongewijzigd');
+  okData(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: onTask.id, costAmount: 99.5 }] }));
   assertEq(store.getState().assignments.find((a) => a.id === onTask.id)?.costAmount, 99.5, 'update zet het bedrag');
-  okData(await call('planner_manage_assignments', { actions: [{ action: 'update', assignmentId: onTask.id, costAmount: null }] }));
+  okData(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: onTask.id, costAmount: null }] }));
   assertEq('costAmount' in store.getState().assignments.find((a) => a.id === onTask.id)!, false, '`null` wist het bedrag');
   store.getState().undo();
   assertEq(store.getState().assignments.find((a) => a.id === onTask.id)?.costAmount, 99.5, 'undo zet het bedrag terug');
-  okData(await call('planner_manage_assignments', { actions: [{ action: 'add', taskId: t, resourceId: labor, unitsPerDay: 1 }] }));
+  okData(await call('assignment.edit', { actions: [{ action: 'add', taskId: t, resourceId: labor, unitsPerDay: 1 }] }));
   const laborA = store.getState().assignments.find((a) => a.taskId === t && a.resourceId === labor)!;
-  assert(/COST/.test(soleReason(await call('planner_manage_assignments', { actions: [{ action: 'update', assignmentId: laborA.id, costAmount: 5 }] }))),
+  assert(/COST/.test(refusal(await call('assignment.edit', { actions: [{ action: 'update', assignmentId: laborA.id, costAmount: 5 }] }), laborA.id)),
     'costAmount op een werkresource geweigerd');
 });
 
@@ -571,25 +556,25 @@ test('20d: leestools: get_task geeft costAmount, list_resources totalCostAmount,
   const t = addTask('Vergunning');
   const cost = await makeResource({ name: 'Leges', type: 'COST' });
   const labor = await makeResource({ name: 'Timmerman', type: 'LABOR' });
-  okData(await call('planner_manage_assignments', { actions: [
+  okData(await call('assignment.edit', { actions: [
     { action: 'add', taskId: t, resourceId: cost, costAmount: 300 },
     { action: 'add', taskId: t, resourceId: labor, unitsPerDay: 2 },
   ] }));
-  const task = okData(await call('planner_get_task', { taskId: t }));
+  const task = okData(await call('task.get', { taskId: t }));
   const row = (task.assignments as any[]).find((a) => a.resourceId === cost);
   assertEq(row?.costAmount, 300, 'get_task geeft costAmount');
-  const list = okData(await call('planner_list_resources', {}));
+  const list = okData(await call('resource.list', {}));
   const costRow = list.resources.find((r: any) => r.id === cost);
   const laborRow = list.resources.find((r: any) => r.id === labor);
   assertEq(costRow.totalCostAmount, 300, 'list_resources: totalCostAmount');
   assertEq('totalCostAmount' in laborRow, false, 'werkresource heeft geen totalCostAmount');
   let refused = '';
   try {
-    const res = await call('planner_get_resource_histogram', { resourceIds: [cost] });
+    const res = await call('resource.histogram', { resourceIds: [cost] });
     refused = res.ok ? '' : res.error;
   } catch (e) { refused = e instanceof Error ? e.message : String(e); }
   assert(/COST/.test(refused), `histogram op een COST-id geweigerd: ${refused}`);
-  const hist = okData(await call('planner_get_resource_histogram', {}));
+  const hist = okData(await call('resource.histogram', {}));
   const ids = JSON.stringify(hist);
   assert(!ids.includes(cost), 'histogram zonder resourceIds laat COST weg');
 });

@@ -1,7 +1,5 @@
-import type { McpContext, McpToolResult } from './contracts';
-import { getTools, getTool } from './toolRegistry';
-import { ATOMIC_ITEM_TOOLS, validateToolArgs } from './schemaValidate';
-import { toolListEntry } from './toolListing';
+import type { CommandContext } from '@/commands/command';
+import { callCommandTool, COMMAND_TOOLS, LIST_TOOL, RUN_TOOL, unknownToolMessage, type ToolAnswer } from './commandTools';
 
 export const MCP_SERVER_NAME = 'open-planner-studio';
 export const MCP_SERVER_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -9,12 +7,13 @@ export const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
 
 export const MCP_INSTRUCTIONS = [
   'You edit a real construction schedule people rely on.',
+  `Everything goes through two tools: ${LIST_TOOL} lists the commands and their parameters, ${RUN_TOOL} runs them.`,
   '- Start with milestones and delivery. Tasks: about a day to two weeks.',
   '- Use relationships (Finish-to-start default): each task needs a predecessor and successor except the first task and final milestone. Constraints only for user-given hard external dates; never negative lag.',
-  '- Changes/reads recalculate; check the result with planner_get_project_info and planner_get_critical_path. With `datesAsRecorded: true` in the envelope, say the dates are as recorded. `scheduleError`: fix it first; a change that leaves it is rolled back.',
+  '- Changes/reads recalculate; check the result with the commands project.get and schedule.criticalPath. With `datesAsRecorded: true` in the envelope, say the dates are as recorded. `scheduleError`: fix it first; a change that leaves it is rolled back.',
   '- Progress needs the user\'s status date: never invent it; pass their actual dates.',
   '- Report what you assumed (durations, relationships, capacities, calendars, constraints and why) and omitted.',
-  'Before building or restructuring, read `planner_get_planning_guide`.',
+  'Before building or restructuring, run the command guide.get.',
 ].join('\n');
 
 const KNOWN_PROTOCOL_VERSIONS = new Set(['2025-06-18', '2025-03-26', '2024-11-05']);
@@ -29,15 +28,15 @@ function errorMsg(id: JsonRpcId, code: number, message: string): string {
   return JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } });
 }
 
-function wrapToolResult(result: McpToolResult): object {
+function wrapToolResult(answer: ToolAnswer): object {
   return {
-    content: [{ type: 'text', text: JSON.stringify(result) }],
-    structuredContent: result,
-    isError: !result.ok,
+    content: [{ type: 'text', text: JSON.stringify(answer.structured) }],
+    structuredContent: answer.structured,
+    isError: answer.isError,
   };
 }
 
-export async function handleMcpMessage(rawBody: string, ctx: McpContext): Promise<string> {
+export async function handleMcpMessage(rawBody: string, ctx: CommandContext): Promise<string> {
   let msg: any;
   try {
     msg = JSON.parse(rawBody);
@@ -83,33 +82,19 @@ export async function handleMcpMessage(rawBody: string, ctx: McpContext): Promis
       return resultMsg(id, {});
 
     case 'tools/list':
-      return resultMsg(id, { tools: getTools().map(def => toolListEntry(def.describe ? { ...def, description: def.describe(ctx) } : def)) });
+      return resultMsg(id, { tools: COMMAND_TOOLS });
 
     case 'tools/call': {
       const name: unknown = msg.params?.name;
-      const def = typeof name === 'string' ? getTool(name) : undefined;
-      if (!def) {
-        return errorMsg(id, -32602, `Unknown tool: ${String(name)}`);
-      }
-      const schemaError = validateToolArgs(def.inputSchema, msg.params?.arguments, {
-        deepArrayItems: ATOMIC_ITEM_TOOLS.has(def.name),
-      });
-      if (schemaError) {
-        const err: McpToolResult = {
-          ok: false,
-          code: 'VALIDATION',
-          error: `invalid arguments for ${def.name} — ${schemaError}`,
-        };
-        return resultMsg(id, wrapToolResult(err));
-      }
-      let result: McpToolResult;
+      let answer: ToolAnswer | null;
       try {
-        result = await def.handler(msg.params?.arguments, ctx);
+        answer = typeof name === 'string' ? await callCommandTool(name, msg.params?.arguments, ctx) : null;
       } catch (e) {
-        if (import.meta.env.DEV) console.error(`[mcp] handler '${def.name}' gooide:`, e);
-        return errorMsg(id, -32603, `Internal error while running tool ${def.name}`);
+        if (import.meta.env.DEV) console.error(`[mcp] '${String(name)}' gooide:`, e);
+        return errorMsg(id, -32603, `Internal error while running tool ${String(name)}`);
       }
-      return resultMsg(id, wrapToolResult(result));
+      if (!answer) return errorMsg(id, -32602, unknownToolMessage(name));
+      return resultMsg(id, wrapToolResult(answer));
     }
 
     default:

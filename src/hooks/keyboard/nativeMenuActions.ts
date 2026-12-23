@@ -1,6 +1,7 @@
 // Native menuacties delen de sneltoetsacties én hun modale/draftbewaking. Geen nagebootste
 // KeyboardEvents: een menu-opdracht heeft geen keydown en leest de actuele focus en store.
-import { useAppStore } from '@/state/appStore';
+import { readAppData } from '@/hooks/useCommand';
+import { run } from '@/state/runCommand';
 import { SHORTCUTS, canRunShortcut, isGlobalShortcutFrozen, isShortcutBlockedByDialog } from './shortcutRegistry';
 import { isTypingTarget } from './isTypingTarget';
 import { commitPendingTextEdit } from './useKeyboardShortcuts';
@@ -13,8 +14,8 @@ export const NATIVE_SHORTCUT_IDS = [
 export type NativeShortcutId = typeof NATIVE_SHORTCUT_IDS[number];
 
 export function runNativeShortcut(id: NativeShortcutId): void {
-  const state = useAppStore.getState();
-  if (isGlobalShortcutFrozen(state.ui, id === 'file.save' ? state.activeDocumentId : undefined)) return;
+  const { ui, activeDocumentId } = readAppData((s) => ({ ui: s.ui, activeDocumentId: s.activeDocumentId }));
+  if (isGlobalShortcutFrozen(ui, id === 'file.save' ? activeDocumentId : undefined)) return;
   const shortcut = SHORTCUTS.find(shortcut => shortcut.id === id);
   if (!shortcut) return;
   // Opslaan als mag vanuit invoer, net als Cmd+Shift+S in de productie-voorpoort.
@@ -35,10 +36,10 @@ export function runNativeShortcut(id: NativeShortcutId): void {
   if (entry.allowInInput && typing) {
     commitPendingTextEdit(target, { recalculate: id !== 'file.recalculate' });
   }
-  entry.run(useAppStore.getState());
+  run(entry.command);
 }
 
 export function openNativeSettings(): void {
   if (isGlobalShortcutFrozen() || isShortcutBlockedByDialog()) return;
-  useAppStore.getState().setUI({ showSettingsDialog: true });
+  run({ id: 'view.dialog', params: { dialog: 'settings', open: true } });
 }

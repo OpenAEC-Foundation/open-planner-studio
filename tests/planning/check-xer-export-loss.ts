@@ -724,11 +724,14 @@ expect('herhaalde export vanuit dezelfde centrale funnel ververst één melding 
 
 const backstageSource = readFileSync('src/components/backstage/Backstage.tsx', 'utf8');
 const ribbonSource = readFileSync('src/components/layout/Ribbon/ribbonWidgets.tsx', 'utf8');
+const exportCommandSource = readFileSync('src/commands/app.ts', 'utf8');
 expect('Backstage en ribbon roepen beide uitsluitend de centrale exportAs-funnel aan',
   backstageSource.includes('await exportAs(format, ')
-  && ribbonSource.includes('void exportAs(f.format)')
+  && ribbonSource.includes("run({ id: 'file.exportAs', params: { format: f.format } })")
+  && exportCommandSource.includes('await s.exportAs(')
   && !backstageSource.includes('notifications.xerExportLoss')
-  && !ribbonSource.includes('notifications.xerExportLoss'));
+  && !ribbonSource.includes('notifications.xerExportLoss')
+  && !exportCommandSource.includes('notifications.xerExportLoss'));
 
 expect('alle werkelijk succesvolle exportpaden schreven uitvoer', captures.length >= 18 && captures.every(Boolean));
 expect('MPP heeft geen misleidende exportadapter',

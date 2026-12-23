@@ -1,5 +1,5 @@
-import type { Task } from '@/types/task';
-import { isPinnedComplete } from '@/engine/scheduler/duration';
+import type { Task, TaskTime } from '@/types/task';
+import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 
 export function computedStart(task: Task): string {
@@ -10,12 +10,13 @@ export function computedFinish(task: Task): string {
   return task.time.earlyFinish || task.time.scheduleFinish;
 }
 
-function actualStartOf(task: Task): string {
-  return task.time.actualStart || (isPinnedComplete(task.time) ? task.time.actualFinish : '') || '';
+export function effectiveActualStart(task: Task): string {
+  const { time } = task;
+  return isPinnedComplete(time) && (isZeroDurationMilestone(task) || !time.actualStart) ? time.actualFinish : time.actualStart || '';
 }
 
 export function shownStart(task: Task): string {
-  const actual = actualStartOf(task);
+  const actual = effectiveActualStart(task);
   const computed = computedStart(task);
   if (!actual) return computed;
   if (task.childIds.length > 0 && computed && computed < actual) return computed;
@@ -27,15 +28,32 @@ export function shownFinish(task: Task): string {
 }
 
 export function startIsActual(task: Task): boolean {
-  return task.childIds.length === 0 && actualStartOf(task) !== '';
+  return task.childIds.length === 0 && effectiveActualStart(task) !== '';
 }
 
 export function finishIsActual(task: Task): boolean {
   return task.childIds.length === 0 && isPinnedComplete(task.time);
 }
 
+export function startAwaitsCalculation(task: Task): boolean {
+  return !startIsActual(task) && task.childIds.length === 0
+    && task.time.calculatedFromStart !== task.time.scheduleStart;
+}
+
+export function editableStart(task: Task): string {
+  return startAwaitsCalculation(task) ? task.time.scheduleStart : shownStart(task);
+}
+
 export function startAnchorAfterEdit(task: Task, value: string): string | undefined {
-  return value !== shownStart(task) ? value : undefined;
+  return value !== editableStart(task) ? value : undefined;
+}
+
+export function timeWithEnteredStart(time: TaskTime, start: string): TaskTime {
+  return { ...time, scheduleStart: start, calculatedFromStart: undefined };
+}
+
+export function rememberCalculatedStarts(tasks: readonly Task[]): void {
+  for (const { time } of tasks) time.calculatedFromStart = time.scheduleStart;
 }
 
 export function shownSpanOverlapsDays(task: Task, fromDay: string, toDay: string): boolean {

@@ -62,6 +62,7 @@ export function resolveHourBarDrag(input: HourBarDragInput): HourBarDragResult {
   } = input;
   const deltaMs = snappedDeltaMs(pointerStart, pointerCurrent, snapMinutes);
   const durationMinutes = Math.max(1, Math.round(originalDurationMinutes));
+  if (deltaMs === 0) return { start: new Date(originalStart.getTime()), finish: new Date(originalFinish.getTime()), durationMinutes };
   const minimumResizeMinutes = snapMinutes <= 15 ? 15 : 60;
   const span = (minutes: number) => splitSpan(minutes, splitGaps, 1);
   const gapMinutes = span(durationMinutes) - durationMinutes;
@@ -136,6 +137,7 @@ export function resolveDayMeasureBarDrag(input: DayMeasureBarDragInput): DayMeas
   const steps = workdaySteps ?? 0;
   const deltaMs = dayZoom ? 0 : snappedDeltaMs(pointerStart, pointerCurrent, snapMinutes);
   const days0 = Math.max(0, originalDays);
+  if (steps === 0 && deltaMs === 0) return { start: new Date(originalStart.getTime()), finish: new Date(originalFinish.getTime()), days: days0 };
   const dayMinutes = Math.max(1, calendar.hoursPerDay * 60);
   const span = (days: number) => splitSpan(days, splitGaps, dayMinutes);
   const gapDays = span(days0) - days0;

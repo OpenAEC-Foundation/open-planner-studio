@@ -21,11 +21,12 @@ import { BASELINE_FIELDS, BASELINE_SHARED_FIELDS } from './fields/baselineFields
 import { ownSchemas, type NodeKind } from './nodes';
 import { normalizeContact } from '@/utils/houseStyle';
 import { hasOwn } from '@/utils/guards';
-import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
+import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink, IfcxWork, IfcxWorkReference } from './modelReferences';
+import { SCHEMA_IMPORT } from './schemaImport';
 import { taskWindow } from './dateProjection';
 import {
   ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, EXPLICIT_HOUR_TIME_PROFILE_VERSION, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
-  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
+  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
 } from './profile';
 
 export interface IfcxHeader {
@@ -36,9 +37,11 @@ export interface IfcxHeader {
   readonly timestamp: string;
 }
 
-type PlanningAttribute = Exclude<IfcxAttributeName, typeof ATTRIBUTE.links | typeof ATTRIBUTE.modelSource | typeof ATTRIBUTE.sourceIdentity>;
+type PlanningAttribute = Exclude<IfcxAttributeName, typeof ATTRIBUTE.links | typeof ATTRIBUTE.work | typeof ATTRIBUTE.workReference | typeof ATTRIBUTE.modelSource | typeof ATTRIBUTE.sourceIdentity>;
 export type IfcxAttributes = Partial<Record<PlanningAttribute, Record<string, unknown>>> & {
   [ATTRIBUTE.links]?: readonly IfcxSchedulesLink[];
+  [ATTRIBUTE.work]?: IfcxWork;
+  [ATTRIBUTE.workReference]?: readonly IfcxWorkReference[];
   [ATTRIBUTE.modelSource]?: IfcxModelSource;
   [ATTRIBUTE.sourceIdentity]?: { readonly globalId: string; readonly sourcePath?: string };
 };
@@ -50,9 +53,14 @@ export interface IfcxEntry {
 
 export interface IfcxDocument {
   readonly header: IfcxHeader;
-  readonly imports: readonly never[];
+  readonly imports: readonly unknown[];
   readonly schemas: Readonly<Record<string, { value: Record<string, unknown> }>>;
   readonly data: readonly IfcxEntry[];
+}
+
+export interface IfcxFileForm {
+  readonly imports: readonly unknown[];
+  readonly beforeSchemaImport: boolean;
 }
 
 function attributesOf(pairs: readonly [PlanningAttribute, Record<string, unknown>][]): IfcxAttributes {
@@ -141,7 +149,8 @@ function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalI
   return { pathOf, sourceIds };
 }
 
-export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject): IfcxDocument {
+export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject,
+  form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false }): IfcxDocument {
   const { pathOf, sourceIds } = pathsOf(input, globalIdOf);
   const { project, modelSource, elementLinks } = input;
   const projectPath = pathOf('proj', project.id);
@@ -179,7 +188,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const hourTimes = input.tasks.map(task => hourTimesOf(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)));
   const explicitHourTimes = hourTimes.some(times => times.explicit);
   const documentSource: DocumentWriteSource = {
-    formatVersion: explicitHourTimes ? EXPLICIT_HOUR_TIME_PROFILE_VERSION
+    formatVersion: !form.beforeSchemaImport ? SCHEMA_IMPORT_PROFILE_VERSION
+      : explicitHourTimes ? EXPLICIT_HOUR_TIME_PROFILE_VERSION
       : ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
       : asapOption ? ASAP_PROFILE_VERSION
       : mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
@@ -214,7 +224,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       const moved = sourcePath !== undefined && path !== sourcePath;
       if (moved || availablePathGlobalId(path, kind, usedIds) !== globalId) {
         attributes[ATTRIBUTE.sourceIdentity] = moved ? { globalId, sourcePath } : { globalId };
-        workplanAttributes[ATTRIBUTE.document]!.formatVersion = SOURCE_IDENTITY_PROFILE_VERSION;
+        if (form.beforeSchemaImport) workplanAttributes[ATTRIBUTE.document]!.formatVersion = SOURCE_IDENTITY_PROFILE_VERSION;
       }
       usedIds.add(globalId);
     }
@@ -249,6 +259,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     ]);
     const links = elementLinks?.get(task.id);
     if (links?.length) attributes[ATTRIBUTE.links] = links.map(({ target }) => ({ relation: 'schedules', target }));
+    const workReferences = input.workReferences?.get(task.id);
+    if (workReferences?.length) attributes[ATTRIBUTE.workReference] = workReferences;
     add('task', source.path, attributes);
   });
 
@@ -297,13 +309,22 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     ]));
   }
 
+  if (input.work?.size) {
+    const entryAt = new Map(data.map(entry => [entry.path, entry.attributes as IfcxAttributes]));
+    for (const [path, work] of input.work) {
+      const shared = entryAt.get(path);
+      if (shared) shared[ATTRIBUTE.work] = work;
+      else data.push({ path, attributes: { [ATTRIBUTE.work]: work } });
+    }
+  }
+
   const used = new Set<string>(data.flatMap(entry => Object.keys(entry.attributes)));
   return {
     header: {
       id: `${OWN_HEADER_ID_PREFIX}${projectPath}`, ifcxVersion: IFCX_VERSION, dataVersion: IFCX_DATA_VERSION,
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
-    imports: [],
+    imports: form.imports,
     schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption }),
     data,
   };
@@ -337,7 +358,7 @@ export function serializeIfcx(document: IfcxDocument): string {
   return [
     '{',
     `  "header": ${indented(JSON.stringify(document.header, null, 2))},`,
-    `  "imports": [],`,
+    `  "imports": ${indented(JSON.stringify(document.imports, null, 2))},`,
     `  "schemas": ${indented(JSON.stringify(document.schemas, null, 2))},`,
     '  "data": [',
     document.data.map(entry => `    ${JSON.stringify(entry)}`).join(',\n'),

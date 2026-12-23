@@ -2,7 +2,7 @@ export const NAMESPACES = ['common', 'task', 'report', 'menu'] as const;
 export type Namespace = typeof NAMESPACES[number];
 
 export { LOCALES, type Locale } from '../src/i18n/locales';
-import { LOCALES } from '../src/i18n/locales';
+import { LOCALES, pluralLocale } from '../src/i18n/locales';
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
@@ -15,8 +15,13 @@ const isObject = (v: Json | undefined): v is JsonObject =>
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
 export function pluralCategories(locale: string): string[] {
-  const cats = new Set<string>(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
+  const cats = new Set<string>(new Intl.PluralRules(pluralLocale(locale)).resolvedOptions().pluralCategories);
   return CATEGORY_ORDER.filter(c => cats.has(c));
+}
+
+function manyOnlyForMillions(locale: string): boolean {
+  const rules = new Intl.PluralRules(pluralLocale(locale));
+  return rules.select(1_000_000) === 'many' && rules.select(5) === 'other';
 }
 
 const stemOf = (key: string): string | null => {
@@ -54,12 +59,25 @@ export function orderLike(target: JsonObject, order: JsonObject): JsonObject {
   return out;
 }
 
+function manyLikeOther(obj: JsonObject): JsonObject {
+  return Object.fromEntries(Object.entries(obj).map(([key, value]) => {
+    if (isObject(value)) return [key, manyLikeOther(value)];
+    const other = key.endsWith('_many') ? obj[`${key.slice(0, -'many'.length)}other`] : undefined;
+    return [key, other ?? value];
+  }));
+}
+
+export function canonicalLocale(target: JsonObject, nl: JsonObject, locale: string): JsonObject {
+  const ordered = orderLike(target, nl);
+  return manyOnlyForMillions(locale) ? manyLikeOther(ordered) : ordered;
+}
+
 export function serialize(obj: JsonObject): string {
   return `${JSON.stringify(obj, null, 2)}\n`;
 }
 
-export function formatLocale(source: string, nlSource: string): string {
-  return serialize(orderLike(JSON.parse(source) as JsonObject, JSON.parse(nlSource) as JsonObject));
+export function formatLocale(source: string, nlSource: string, locale: string): string {
+  return serialize(canonicalLocale(JSON.parse(source) as JsonObject, JSON.parse(nlSource) as JsonObject, locale));
 }
 
 const placeholders = (text: string): string[] =>

@@ -6,7 +6,7 @@ import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { installDeterminism } from './ifcPariteitKern';
-import { NEXT_MAJOR_PROFILE, NEXT_MINOR_PROFILE } from './ifcxProof';
+import { NEXT_MAJOR_PROFILE, NEXT_MINOR_PROFILE, olderIfcx } from './ifcxProof';
 import { loadStore } from './ifcAppRoute';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { InProcessWorker } from './inProcessSaveWorker';
@@ -18,9 +18,10 @@ import { splitDroppedFiles } from '@/services/fileAccess/fileDrop';
 import { documentFileFilters, isIfcxName, nameWithFormat } from '@/state/ifcxGuard';
 import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { readIfcx, classifyIfcx, writeIfcx } from '@/services/ifc/ifcx';
+import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
-import { isUuidPath } from '@/services/ifc/ifcx/identityPath';
+import { isUuidPath, pathOfGlobalId } from '@/services/ifc/ifcx/identityPath';
 import type { IfcxEntry } from '@/services/ifc/ifcx/ifcxWriter';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -41,12 +42,12 @@ import { changedOnDiskShown } from '@/state/openDocumentFor';
 import { taskElementLinks, uncheckedModelLinks } from '@/state/taskElementLinks';
 import { createSnapshot, documentDataChanged } from '@/state/snapshot';
 import { setSiteSaveAsker, resetSiteAskers } from '@/services/fileAccess/siteDialogs';
-import { fileToolDeps, realFs } from '@/services/mcp/tools/fileTools';
+import { fileToolDeps, realFs } from '@/commands/files';
 import { backupTimeOf, createAppBackupService } from '@/services/mcp/backupService';
 import { resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { fixture as maximalFixture } from './ifcRoundtripFixture';
-import { getTool } from '@/services/mcp/toolRegistry';
+import { execute } from '@/commands/execute';
 import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
 import type { FileRef } from '@/services/fileAccess';
 import type { Task } from '@/types/task';
@@ -162,14 +163,14 @@ const shown = (tasks: readonly Task[]) => JSON.stringify(tasks.map(t => [t.id,
   t.time.scheduleStart, t.time.scheduleFinish, t.time.earlyStart, t.time.earlyFinish, t.time.lateStart, t.time.lateFinish,
   t.time.scheduleDuration, t.time.totalFloat]));
 const mcpContext = (app: App) => ({
-  connectionMode: 'app' as const,
-  app, transactions: createMcpTransactions(app), expectedDocId: app.store.getState().activeDocumentId, tempIdMap: new Map(),
+  by: 'assistant' as const, connectionMode: 'app' as const,
+  app, transactions: createMcpTransactions(app), expectedDocId: app.store.getState().activeDocumentId,
   paused: false, readOnly: false, ensureBackup: async () => null, markDuplicateBorn: () => {},
 });
 async function exportViaMcp(app: App, path: string) {
   const getFs = fileToolDeps.getFs;
   fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
-  try { return await getTool('planner_export_ifc')!.handler({ path, overwrite: true }, mcpContext(app)); }
+  try { return await execute('file.export', { path, overwrite: true }, mcpContext(app)); }
   finally { fileToolDeps.getFs = getFs; }
 }
 async function recoverInto(store: Store): Promise<Store> {
@@ -478,8 +479,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     assert.equal(await save(reopened), true);
     const changed: IfcxEntry[] = JSON.parse(text(bytesAt(plan))).data;
     assert.deepEqual(changed.map(e => e.path), data.map(e => e.path));
-    assert.deepEqual(changed.find(e => e.path === '/' + wall.id)?.attributes[ATTRIBUTE.links],
-      [{ relation: 'schedules', target: '/bouw/Muur-01' }]);
+    assert.deepEqual(changed.flatMap(e => e.attributes[ATTRIBUTE.work] ?? []), [{ name: wall.name, elements: ['/bouw/Muur-01'] }]);
     const remaining = store.getState().tasks.find(task => task.name === 'Afwerken')!;
     const key = `task:${remaining.id}`;
     reopened.getState().deleteTask(wall.id);
@@ -602,7 +602,7 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
       await autosaveOf(store).flush();
       const automatic = readIfcx(bytesAt(plan));
       assert.deepEqual(automatic.modelSource, original.modelSource);
-      assert.deepEqual(automatic.elementLinks, original.elementLinks);
+      assert.deepEqual(linkedElements(automatic), original.elementLinks);
       assert.equal(automatic.tasks.find(task => task.id === edited)?.time.scheduleDuration,
         store.getState().tasks.find(task => task.id === edited)!.time.scheduleDuration);
       assert.equal(workerOf.get(store)!.jobs().length, 1);
@@ -611,14 +611,14 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
       assert.equal(written.tasks.find(task => task.id === edited)?.time.scheduleDuration,
         store.getState().tasks.find(task => task.id === edited)!.time.scheduleDuration);
       assert.deepEqual(written.modelSource, original.modelSource);
-      assert.deepEqual(written.elementLinks, original.elementLinks);
+      assert.deepEqual(linkedElements(written), original.elementLinks);
       const recovery = await recoverInto(store);
       assert.equal(recovery.getState().filePath, plan);
       assert.deepEqual(recovery.getState().ifcxReferences, store.getState().ifcxReferences);
       assert.equal(uncheckedModelLinks(recovery.getState()), status !== 'gelijk');
       const reopened = await openAt(plan);
       assert.equal(await save(reopened), true);
-      assert.deepEqual(readIfcx(bytesAt(plan)).elementLinks, original.elementLinks);
+      assert.deepEqual(linkedElements(readIfcx(bytesAt(plan))), original.elementLinks);
       assert.deepEqual(readIfcx(bytesAt(plan)).modelSource, original.modelSource);
       if (status === 'gelijk') {
         assert.deepEqual(bytesAt(path), model);
@@ -687,7 +687,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       const target = join(folder, `planning-${schema}.ifc`);
       const id = store.getState().tasks[0].id;
       const refs = store.getState().ifcxReferences;
-      assert(refs?.modelSource && refs.elementLinks?.get(id)?.length);
+      assert(refs?.modelSource && linkedElements(refs)?.get(id)?.length);
       assert.equal(refs.sourcePaths?.[guid], '/planning/Wall-finishes');
       if (schema === 'IFC4') store.getState().applyProjectInfo({ ifcSchema: schema }, undefined);
       assert.equal(store.getState().project.ifcSchema, schema);
@@ -741,11 +741,11 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       assert.deepEqual(store.getState().ifcxReferences, refs);
       assert.equal(store.getState().fileFormat, 'ifc');
       const service = createAppBackupService(app, { autoBackupEnabled: async () => true });
-      for (const backup of [await service.makeManualBackup(), await service.ensureBackup(store.getState().activeDocumentId, 'mutate')]) {
+      for (const backup of [await service.makeManualBackup(), await service.ensureBackup(store.getState().activeDocumentId)]) {
         assert(backup && backup.endsWith('.ifcx') && backupTimeOf(basename(backup)) !== null);
         const copy = readIfcx(bytesAt(backup));
         assert.deepEqual(copy.modelSource, refs.modelSource);
-        assert.deepEqual(copy.elementLinks, refs.elementLinks);
+        assert.deepEqual(linkedElements(copy), linkedElements(refs));
         assert.deepEqual(copy.sourcePaths, refs.sourcePaths);
       }
       assert.equal(store.getState().filePath, target);
@@ -757,7 +757,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       const restored = join(folder, `met-koppelingen-${schema}.ifcx`);
       ipc.choose(restored);
       await store.getState().saveFileAs();
-      assert.deepEqual(readIfcx(bytesAt(restored)).elementLinks, refs.elementLinks);
+      assert.deepEqual(linkedElements(readIfcx(bytesAt(restored))), linkedElements(refs));
       assert.deepEqual(readIfcx(bytesAt(restored)).modelSource, refs.modelSource);
       assert.deepEqual(reasons, ['ifcxModelSaveAsIfc']);
     }
@@ -816,7 +816,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
     const saved = readIfcx(new Uint8Array(await downloads[0].bytes));
     const original = readIfcx(withModel);
     assert.deepEqual(saved.modelSource, original.modelSource);
-    assert.deepEqual(saved.elementLinks, original.elementLinks);
+    assert.deepEqual(linkedElements(saved), original.elementLinks);
   } finally {
     delete win.showOpenFilePicker;
     delete win.showSaveFilePicker;
@@ -882,7 +882,7 @@ const kernPlanning = (full: ImportResult): ImportResult => ({
   ...full, resources: [], assignments: [], baselines: [], activeBaselineId: null, comparedBaselineIds: [null, null],
   activityCodeTypes: [], customFieldDefs: [], customTaskTypes: [], libraryPool: undefined,
   project: without(full.project, NOT_IN_KERN_PROJECT_FIELDS),
-  tasks: full.tasks.map(task => ({ ...without(task, NOT_IN_KERN_TASK_FIELDS), resourceIds: [], time: without(task.time, ['progressBeforeRecalculation']) })),
+  tasks: full.tasks.map(task => ({ ...without(task, NOT_IN_KERN_TASK_FIELDS), resourceIds: [], time: without(task.time, ['calculatedFromStart', 'progressBeforeRecalculation']) })),
   sequences: full.sequences.map(sequence => without(sequence, ['p6StartAtPredecessorFinishBoundary'])),
 });
 const planningOf = (input: object) => {
@@ -1096,6 +1096,11 @@ for (const reopen of [false, true]) {
       assert.ok(!text(written).includes('"ifcSchemaUnconfirmed"'), 'ook de IFCX-velddefinitie is weg');
       const planning = readIfcx(written);
       assert.equal(planning.tasks.length, store.getState().tasks.length);
+      const elementsOf = (read: ReturnType<typeof readIfcx>) => [...read.work!.values()].map(work => [work.name, work.elements]);
+      const wallPaths = [...text(original).matchAll(/=IFCWALL\('([^']+)'/g)].map(match => pathOfGlobalId(match[1]));
+      const walls = store.getState().tasks.filter(t => planning.workReferences!.has(t.id)).map((t, index) => [t.name, [wallPaths[index]]]);
+      assert.equal(walls.length, 2);
+      assert.deepEqual(elementsOf(planning), walls);
       assert.equal(planning.project.ifcSchemaUnconfirmed, undefined, 'het geschreven IFCX draagt geen schemavraag');
       assert.equal(store.getState().project.ifcSchemaUnconfirmed, undefined, 'de vraag is uit het tabblad');
       assert.equal(store.getState().filePath, target);
@@ -1121,10 +1126,11 @@ for (const reopen of [false, true]) {
       const updated = bytesAt(target);
       assert(isIfcxText(updated) && hash(updated) !== hash(written));
       assert.equal(shown(readIfcx(updated).tasks), shown(current.getState().tasks));
+      assert.deepEqual(elementsOf(readIfcx(updated)).map(([, elements]) => elements), walls.map(([, elements]) => elements));
 
       const back = join(dir, `bonsai-${route}-terug.ifc`);
       ipc.choose(back);
-      await current.getState().saveFileAs();
+      await withPlanOnlyAnswers({ ifcxModelSaveAsIfc: true }, async () => { await current.getState().saveFileAs(); });
       assert.deepEqual(schemas, [], 'Opslaan als zonder schemavraag');
       assert.deepEqual(errors(current), []);
       assert.equal(current.getState().filePath, back);
@@ -1135,13 +1141,52 @@ for (const reopen of [false, true]) {
   });
 }
 
+await check('van IFC naar IFCX: verwijderde taken komen met hun bouwdelen terug en plakken tijdens opslaan houdt de opslag niet tegen', async () => {
+  const ipc = desktop();
+  try {
+    const model = join(dir, 'verwijderd.ifc');
+    const target = join(dir, 'verwijderd.ifcx');
+    writeFileSync(model, withBonsaiWorkWeek(readFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')));
+    let whileSaving: (() => void) | undefined;
+    const { store } = await newApp(saveWorker(), compute => (job, stop) => {
+      whileSaving?.();
+      whileSaving = undefined;
+      return compute(job, stop);
+    });
+    await openInto(store, model);
+    const linked = store.getState().tasks.filter(t => store.getState().ifcSource!.elementLinks.has(t.id)).map(t => t.id);
+    assert.equal(linked.length, 2);
+    store.getState().setUI({ foreignChangesQuestion: false });
+    store.getState().deleteTasksBulk(linked);
+    ipc.choose(target);
+    await withPlanOnlyAnswers({ ifcxSaveAs: true }, async () => { await store.getState().saveFileAs(); });
+    assert.deepEqual(errors(store), []);
+    assert.equal(readIfcx(bytesAt(target)).workReferences, undefined);
+    store.getState().undo();
+    assert.equal(await save(store), true);
+    assert.deepEqual([...readIfcx(bytesAt(target)).workReferences!.keys()].sort(), [...linked].sort());
+
+    store.getState().copyTasks(linked);
+    shiftFirstTask(store);
+    whileSaving = () => { store.getState().pasteTasks(); };
+    const older = bytesAt(target);
+    await save(store);
+    assert.deepEqual(errors(store), []);
+    assert.notDeepEqual(bytesAt(target), older);
+    assert.equal(readIfcx(bytesAt(target)).workReferences!.size, 2);
+    assert.equal(store.getState().isDirty, true, 'de geplakte taken staan nog niet in het bestand');
+    assert.equal(await save(store), true);
+    assert.equal(readIfcx(bytesAt(target)).workReferences!.size, 4);
+  } finally { ipc.dispose(); }
+});
+
 await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks terug naar IFC', async () => {
   const ipc = desktop();
   const asked: string[] = [];
   setIfcSchemaAsker(async question => { asked.push(question.fileSchema); return null; });
   try {
     const path = join(dir, 'oude-schemavraag.ifcx');
-    const legacy = text(own).replace('            "wbsAutoNumber": {', [
+    const legacy = olderIfcx(readIfcx(own), new Date()).replace('            "wbsAutoNumber": {', [
       '            "ifcSchemaUnconfirmed": {', '              "dataType": "String",', '              "optional": true',
       '            },', '            "wbsAutoNumber": {',
     ].join('\n'));
@@ -1165,7 +1210,7 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
 
     const canadaBase = readIfcx(own);
     const generated = materializeHolidays({ country: 'CA', region: 'QC', bouwvak: 'geen' }, 2029, 2029);
-    const canadaText = writeIfcx(buildWriteIFCInput(documentDataFromImport({ ...canadaBase, calendar: { ...canadaBase.calendar, ...generated } }), 'merge'));
+    const canadaText = olderIfcx(buildWriteIFCInput(documentDataFromImport({ ...canadaBase, calendar: { ...canadaBase.calendar, ...generated } }), 'merge'), new Date());
     const canadaDocument = JSON.parse(canadaText);
     const legacyCanada = canadaText.replace('            "wbsAutoNumber": {', [
       '            "ifcSchemaUnconfirmed": {', '              "dataType": "String",', '              "optional": true',
@@ -1904,7 +1949,7 @@ await check('Exporteren → IFC van een IFCX-document blijft STEP; het eigen IFC
     const getFs = fileToolDeps.getFs;
     fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
     try {
-      const imported = await getTool('planner_import_schedule')!.handler({ path }, mcpContext(app));
+      const imported = await execute('file.open', { path }, mcpContext(app));
       assert(imported.ok, JSON.stringify(imported).slice(0, 300));
       assert.equal((imported.data as { format?: string }).format, 'IFCX', 'de MCP-import meldt het gelezen formaat');
     } finally { fileToolDeps.getFs = getFs; }

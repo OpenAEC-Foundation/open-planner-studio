@@ -5,7 +5,7 @@ const backing = new Map<string, string>();
   removeItem: (k: string) => { backing.delete(k); },
 };
 
-import { test, assert, assertEq, run } from './harness';
+import { command, makeMcpContext, test, assert, assertEq, run } from './harness';
 import {
   createAppBackupService,
   createBackupService,
@@ -82,19 +82,10 @@ test('eerste mutate-call per document schrijft een backup en geeft het pad terug
   const { deps } = makeDeps(fs);
   const svc = createBackupService(deps);
 
-  const path = await svc.ensureBackup('doc-1', 'mutate');
+  const path = await svc.ensureBackup('doc-1');
   assert(typeof path === 'string' && path !== null, `verwachtte een pad-string, kreeg ${JSON.stringify(path)}`);
   assertEq(files.size, 1, 'er is precies één backup-bestand geschreven');
   assertEq(files.get(path!), 'IFC-CONTENT:doc-1', 'het bestand bevat de IFC van dit document');
-});
-
-test("kind 'batch' triggert net als 'mutate' een backup", async () => {
-  const { fs, files } = makeFakeFs();
-  const { deps } = makeDeps(fs);
-  const svc = createBackupService(deps);
-  const path = await svc.ensureBackup('doc-1', 'batch');
-  assert(typeof path === 'string', 'batch triggert een backup');
-  assertEq(files.size, 1, 'batch schrijft precies één backup');
 });
 
 test('een tweede muterende call op hetzelfde document levert null (één auto-backup per sessie)', async () => {
@@ -102,24 +93,27 @@ test('een tweede muterende call op hetzelfde document levert null (één auto-ba
   const { deps } = makeDeps(fs);
   const svc = createBackupService(deps);
 
-  const first = await svc.ensureBackup('doc-1', 'mutate');
+  const first = await svc.ensureBackup('doc-1');
   assert(first !== null, 'de eerste call schrijft');
-  const second = await svc.ensureBackup('doc-1', 'batch');
+  const second = await svc.ensureBackup('doc-1');
   assertEq(second, null, 'de tweede muterende call geeft null');
   assertEq(files.size, 1, 'er is geen tweede bestand bijgekomen');
 });
 
-test("kind 'read' en 'document' triggeren nooit een backup (null, geen schrijf, teller intact)", async () => {
-  const { fs, files } = makeFakeFs();
-  const { deps } = makeDeps(fs);
-  const svc = createBackupService(deps);
+test('execute maakt alleen een backup vóór een wijziging door de assistent, niet bij lezen of door de persoon', async () => {
+  appStoreContext.store.getState().newProject();
+  appStoreContext.store.getState().addTask({ name: 'Bestaande taak' });
+  const asked: string[] = [];
+  const ensureBackup = async (docId: string) => { asked.push(docId); return null; };
 
-  assertEq(await svc.ensureBackup('doc-1', 'read'), null, "'read' geeft null");
-  assertEq(await svc.ensureBackup('doc-1', 'document'), null, "'document' geeft null");
-  assertEq(await svc.ensureBackup('doc-1', 'other'), null, "'other' geeft null");
-  assertEq(files.size, 0, 'geen enkel bestand geschreven door leestools');
-  const path = await svc.ensureBackup('doc-1', 'mutate');
-  assert(path !== null, 'na read/document schrijft de eerste mutatie nog steeds');
+  await command('task.list', {}, makeMcpContext(appStoreContext, { ensureBackup }));
+  await command('project.get', {}, makeMcpContext(appStoreContext, { ensureBackup }));
+  await command('task.add', { tasks: [{ tempId: 'tmp-persoon', name: 'Door de persoon' }] }, makeMcpContext(appStoreContext, { ensureBackup, by: 'person' }));
+  assertEq(asked, [], 'lezen of een wijziging door de persoon vraagt geen backup');
+
+  const res = await command('task.add', { tasks: [{ tempId: 'tmp-assistent', name: 'Door de assistent' }] }, makeMcpContext(appStoreContext, { ensureBackup }));
+  assert(res.ok, `task.add hoort te lukken: ${res.ok ? '' : res.error}`);
+  assertEq(asked, [appStoreContext.store.getState().activeDocumentId], 'een wijziging door de assistent vraagt één backup van het actieve document');
 });
 
 test('makeManualBackup reset de auto-teller: de volgende mutatie schrijft opnieuw', async () => {
@@ -127,13 +121,13 @@ test('makeManualBackup reset de auto-teller: de volgende mutatie schrijft opnieu
   const { deps } = makeDeps(fs, { activeDoc: 'doc-1' });
   const svc = createBackupService(deps);
 
-  await svc.ensureBackup('doc-1', 'mutate');
-  assertEq(await svc.ensureBackup('doc-1', 'mutate'), null, 'tweede auto zou null zijn');
+  await svc.ensureBackup('doc-1');
+  assertEq(await svc.ensureBackup('doc-1'), null, 'tweede auto zou null zijn');
 
   const manual = await svc.makeManualBackup();
   assert(typeof manual === 'string', 'handmatige backup geeft een pad');
 
-  const afterManual = await svc.ensureBackup('doc-1', 'mutate');
+  const afterManual = await svc.ensureBackup('doc-1');
   assert(afterManual !== null, 'na een handmatige backup schrijft de volgende auto-mutatie weer');
   assertEq(files.size, 3, 'drie schrijfacties in totaal (auto, handmatig, auto)');
 });
@@ -144,7 +138,7 @@ test('een via markDuplicateBorn geregistreerd document slaat de auto-backup over
   const svc = createBackupService(deps);
 
   svc.markDuplicateBorn('doc-dup');
-  assertEq(await svc.ensureBackup('doc-dup', 'mutate'), null, 'duplicate-born doc → geen auto-backup');
+  assertEq(await svc.ensureBackup('doc-dup'), null, 'duplicate-born doc → geen auto-backup');
   assertEq(files.size, 0, 'er is niets geschreven voor een duplicate-born document');
 
   const { deps: deps2 } = makeDeps(fs, { activeDoc: 'doc-dup' });
@@ -158,9 +152,8 @@ test('met de backup-toggle uit levert ensureBackup altijd null', async () => {
   const { fs, files } = makeFakeFs();
   const { deps } = makeDeps(fs, { autoBackup: false });
   const svc = createBackupService(deps);
-  assertEq(await svc.ensureBackup('doc-1', 'mutate'), null, 'toggle uit → null');
-  assertEq(await svc.ensureBackup('doc-1', 'batch'), null, 'toggle uit → null (batch)');
-  assertEq(files.size, 0, 'toggle uit schrijft niets');
+  assertEq(await svc.ensureBackup('doc-1'), null, 'toggle uit → null');
+    assertEq(files.size, 0, 'toggle uit schrijft niets');
 });
 
 const DAY = 86_400_000;
@@ -220,7 +213,7 @@ test('een opgeslagen document deelt zijn backupmap over sessies heen; eerdere se
     const service = createBackupService(deps);
     if (session === 12) files.set(await service.makeManualBackup(), 'Handmatig bewerkt');
     else if (session === 13) files.set(await service.makeManualBackup(), 'IF');
-    else await service.ensureBackup(docId, 'mutate');
+    else await service.ensureBackup(docId);
   }
   const dirs = new Set([...files.keys()].map((p) => p.split('/').slice(0, -1).join('/')));
   assertEq(dirs.size, 1, `één map voor het bestand, kreeg ${[...dirs].join(', ')}`);
@@ -259,7 +252,7 @@ test('opruimen loopt ook de andere mappen na: een oude map van een nooit opgesla
     now: () => NOW,
     activeDocId: () => 'doc-nu',
   };
-  await createBackupService(deps).ensureBackup('doc-nu', 'mutate');
+  await createBackupService(deps).ensureBackup('doc-nu');
 
   assert(!dirs.has(oldLoose) && ![...files.keys()].some((p) => p.startsWith(oldLoose + '/')), 'de oude losse map is helemaal weg');
   assertEq([...files.keys()].filter((p) => p.startsWith(oldFile + '/')).length, 2, 'een opgeslagen bestand houdt één per jaar');
@@ -293,7 +286,7 @@ test('één onleesbare map breekt de sweep niet af: de andere mappen worden toch
   const warn = console.warn;
   console.warn = () => {};
   try {
-    await createBackupService(deps).ensureBackup('doc-nu', 'mutate');
+    await createBackupService(deps).ensureBackup('doc-nu');
   } finally {
     console.warn = warn;
   }
@@ -307,7 +300,7 @@ test('een fout bij het opruimen laat de backup zelf niet falen', async () => {
   const warn = console.warn;
   console.warn = () => {};
   try {
-    const path = await createBackupService(deps).ensureBackup('doc-1', 'mutate');
+    const path = await createBackupService(deps).ensureBackup('doc-1');
     assert(path !== null && files.has(path), 'de backup is geschreven en het pad teruggegeven');
   } finally {
     console.warn = warn;
@@ -320,7 +313,7 @@ test('een schrijffout propageert als reject — de service slikt niets stil', as
   const svc = createBackupService(deps);
 
   let threw = false;
-  try { await svc.ensureBackup('doc-1', 'mutate'); }
+  try { await svc.ensureBackup('doc-1'); }
   catch { threw = true; }
   assert(threw, 'een schrijffout MOET rejecten, niet stil null teruggeven');
 });
@@ -329,7 +322,7 @@ test('het backup-pad bevat de ai-backups-map, de docId-submap en de gesaneerde p
   const { fs } = makeFakeFs();
   const { deps } = makeDeps(fs, { projectName: 'Woontoren A/B: fase 2*' });
   const svc = createBackupService(deps);
-  const path = (await svc.ensureBackup('doc-xyz', 'mutate'))!;
+  const path = (await svc.ensureBackup('doc-xyz'))!;
 
   assert(path.includes('/ai-backups/'), `pad mist de ai-backups-map: ${path}`);
   assert(path.includes('/ai-backups/unsaved-doc-xyz/'), `pad mist de docId-submap: ${path}`);
@@ -367,7 +360,7 @@ test('createAppBackupService(B) serialiseert B en gebruikt B\'s actieve document
     now: () => clock++,
   });
 
-  const autoPath = await service.ensureBackup(bDocumentId, 'mutate');
+  const autoPath = await service.ensureBackup(bDocumentId);
   assert(autoPath !== null, 'de eerste B-mutatie hoort een B-backup te schrijven');
   const autoIfc = files.get(autoPath!);
   assert(typeof autoIfc === 'string' && autoIfc.includes('Backup context B') && autoIfc.includes('Taak alleen in B'),

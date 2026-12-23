@@ -69,18 +69,10 @@ export function runGridMutationWithNewTasks(
   const start = useAppStore.getState();
   const before = createSnapshot(start);
   const { isDirty, importPristine } = start;
-  const created: string[] = [];
+  let created: string[] = [];
   let result: GridResult<void, readonly CellValidationError[]> = notCreated;
   withTransaction(() => {
-    for (let index = 0; index < newTaskIds.length; index++) {
-      const previous = created[index - 1];
-      const id = useAppStore.getState().addTask({
-        name: newTaskName,
-        ...(previous ? { position: { anchorId: previous, where: 'below' as const } } : endOfListPosition()),
-      });
-      if (!id) break;
-      created.push(id);
-    }
+    created = useAppStore.getState().addTasks({ name: newTaskName, ...endOfListPosition(useAppStore) }, newTaskIds.length);
     if (created.length === newTaskIds.length) {
       const taskIds = new Map(newTaskIds.map((placeholder, index) => [placeholder, created[index]] as const));
       result = useAppStore.getState().runGridMutation(

@@ -6,6 +6,7 @@ import type {
   XerEnumFallback, XerExternalRelation, XerImportMetadata,
 } from '@/services/importTypes';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { ownValue } from '@/utils/collections';
 import {
   canonicalizeBands,
   getCalendarBands,
@@ -374,7 +375,7 @@ function priorityOf(raw: string, row: XerRow, issues: XerEnumFallback[]): number
   };
   const token = raw.trim().toLowerCase();
   if (!token) return 500;
-  const known = priorities[token];
+  const known = ownValue(priorities, token);
   if (known !== undefined) return known;
   fallback(issues, 'priority', raw, '500', 'TASK', 'priority_type', row.line);
   return 500;

@@ -1,4 +1,5 @@
 import type { RecordedTime } from '@/engine/scheduler/recordedDates';
+import { recordById } from '@/utils/collections';
 import type { XerRow } from './xerTables';
 import { sourceInstant } from './xerInstant';
 
@@ -33,7 +34,7 @@ export function readXerRecordedTimes(
   activityRows: readonly XerRow[],
   ctx: XerRecordedTimesCtx,
 ): Record<string, RecordedTime> {
-  const times: Record<string, RecordedTime> = {};
+  const times: Record<string, RecordedTime> = recordById();
 
   for (const row of activityRows) {
     const { hourMode, minutesPerDay } = ctx.effectiveCalendarOf(row);

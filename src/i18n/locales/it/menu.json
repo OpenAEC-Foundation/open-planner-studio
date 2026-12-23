@@ -503,7 +503,7 @@
     "updateError": "Aggiornamento non riuscito. Resta in uso la versione installata.",
     "installedVersion": "Installata: v{{version}}",
     "updatesAvailable_one": "{{count}} aggiornamento disponibile",
-    "updatesAvailable_many": "di {{count}} aggiornamenti disponibili",
+    "updatesAvailable_many": "{{count}} aggiornamenti disponibili",
     "updatesAvailable_other": "{{count}} aggiornamenti disponibili",
     "quarantined": "Quarantena",
     "quarantineReason": "Motivo: {{reason}}",

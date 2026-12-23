@@ -1154,8 +1154,9 @@ const PROPSKEY_ASSIGNMENT_FIELD_MAP = 131095;
       truthy('uurmodus-fixture (scalar-vs-promoted): 1 taak', result.tasks.length === 1);
       const task = result.tasks[0];
       truthy(
-        `uurmodus-fixture (scalar-vs-promoted): projectkalender.workTime NIET gezet (scalar hpd=4, 240%240===0) — hoursPerDay=${result.calendar.hoursPerDay}`,
-        !result.calendar.workTime,
+        `uurmodus-fixture (scalar-vs-promoted): de korte maandag blijft naast de volle dinsdag staan (kreeg ${JSON.stringify(result.calendar.workTime?.byWeekday)})`,
+        JSON.stringify([1, 2].map(day => result.calendar.workTime?.byWeekday[day as 1 | 2])) ===
+          JSON.stringify([[{ start: 480, end: 720 }], [{ start: 480, end: 960 }]]),
       );
       truthy('uurmodus-fixture (scalar-vs-promoted): durationMinutes === 240 (urenmaat, T15)', task?.time.durationMinutes === 240);
     }

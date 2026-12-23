@@ -41,7 +41,7 @@ import {
 } from '@/utils/dateUtils';
 import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
-import { invertRecord } from '@/utils/collections';
+import { invertRecord, ownValue } from '@/utils/collections';
 import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
 import { MSPDI_TASK_TYPE_CODE, mspFromWorkRule } from '@/engine/work/workRuleMapping';
 
@@ -565,7 +565,7 @@ export function writeMSPDIWithReport(
     }
     lines.push(`${indent(3)}<Priority>${Number.isFinite(task.priority) ? task.priority : 500}</Priority>`);
     for (const { def, fieldId } of textColumns) {
-      const text = task.customFields?.[def.id];
+      const text = ownValue(task.customFields, def.id);
       if (typeof text === 'string') pushOpsTaskField(lines, indent, fieldId, text);
     }
     if (task.customTaskTypeId) {

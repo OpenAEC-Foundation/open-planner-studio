@@ -136,18 +136,14 @@ export async function idbGetAll<T>(dbName: string, storeName: string): Promise<T
   }
 }
 
-export async function idbGet<T>(dbName: string, storeName: string, key: string, keyPath = 'id'): Promise<T | null> {
-  try {
-    const db = await openDb(dbName, storeName, keyPath);
-    return await new Promise<T | null>((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readonly');
-      const req = tx.objectStore(storeName).get(key);
-      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
-  }
+export async function idbGetOrThrow<T>(dbName: string, storeName: string, key: string, keyPath = 'id'): Promise<T | null> {
+  const db = await openDb(dbName, storeName, keyPath);
+  return new Promise<T | null>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).get(key);
+    req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+    req.onerror = () => reject(req.error);
+  });
 }
 
 export async function idbPut<V extends Record<K, unknown>, K extends string = 'id'>(

@@ -9,6 +9,7 @@ import {
 } from '@/utils/dateUtils';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import { isSummaryProgressDerived } from '@/engine/scheduler/summaryProgress';
+import { ownValue } from '@/utils/collections';
 
 type MoveVerdict = 'shift' | 'keep' | 'derived' | 'n/a';
 
@@ -31,6 +32,7 @@ const TASK_TIME_VERDICTS = {
   interferingFloat: 'derived',
   isNearCritical: 'derived',
   floatPath: 'derived',
+  calculatedFromStart: 'shift',
   actualStart: 'shift',
   actualFinish: 'shift',
   resume: 'shift',
@@ -187,6 +189,7 @@ export function shiftTask(task: Task, delta: number): Task {
       ...t,
       scheduleStart: shiftIso(t.scheduleStart, delta),
       scheduleFinish: shiftIso(t.scheduleFinish, delta),
+      calculatedFromStart: shiftIso(t.calculatedFromStart, delta),
       actualStart: shiftIso(t.actualStart, delta),
       actualFinish: shiftIso(t.actualFinish, delta),
       resume: shiftIso(t.resume, delta),
@@ -290,7 +293,7 @@ export function computeMoveImpact(
     if (hasActual) impact.actualCount++;
     impact.externalLinkCount += links.length;
     for (const defId of dateDefIds) {
-      const v = t.customFields?.[defId];
+      const v = ownValue(t.customFields, defId);
       if (v !== undefined && v !== null && v !== '') impact.dateCustomFieldCount++;
     }
   }

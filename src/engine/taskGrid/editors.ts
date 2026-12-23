@@ -1,5 +1,4 @@
-import { displayDate, displayDateTime, parsePersonalDate } from '@/utils/displayDate';
-import { formatClock, parseClock } from '@/utils/displayTime';
+import { displayDate, displayDateTime, parsePersonalDate, parsePersonalDateTime } from '@/utils/displayDate';
 import type { DateNotation, TimeNotation } from '@/types/view';
 import type { CellValidationError, GridResult, TaskColumnContext, TaskColumnDescriptor } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
@@ -25,14 +24,7 @@ export function parseGridDate(text: string, notation: DateNotation): string | nu
 }
 
 export function parseGridDateTime(text: string, notation: DateNotation): string | null {
-  const value = text.trim();
-  if (!value) return null;
-  const match = /^(\S+?)(?:T|\s+)(\S.*)$/.exec(value);
-  if (!match) return parseGridDate(value, notation);
-  const date = parseGridDate(match[1], notation);
-  const minutes = parseClock(match[2]);
-  if (!date || minutes === undefined) return null;
-  return `${date}T${formatClock(minutes, '24h')}`;
+  return parsePersonalDateTime(text, notation);
 }
 
 export function formatGridDate(iso: string | undefined, notation: DateNotation): string {

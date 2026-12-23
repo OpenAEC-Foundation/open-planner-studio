@@ -146,10 +146,11 @@ export function fillMissingActualStart(
 ): void {
   const time = task.time;
   if (time.actualStart) return;
-  const finish = time.actualFinish || (time.completion >= 1
+  const oneMoment = isZeroDurationMilestone(task);
+  const finish = time.actualFinish || (time.completion >= 1 || oneMoment
     ? deriveActualFinish(task, statusDate, calendar, planned)
     : undefined);
-  if (!time.actualFinish && finish && isZeroDurationMilestone(task)) {
+  if (!time.actualFinish && finish && oneMoment) {
     time.actualStart = finish;
     return;
   }
@@ -159,14 +160,45 @@ export function fillMissingActualStart(
     : start;
 }
 
+export function keepMilestoneOnOneMoment(
+  task: Pick<Task, 'isMilestone' | 'time'>, next: Pick<TaskTime, 'completion' | 'actualStart' | 'actualFinish'>,
+  edited: { actualStart: boolean; actualFinish: boolean },
+): void {
+  if (!isZeroDurationMilestone(task)) return;
+  const reopened = !next.actualFinish && !!task.time.actualFinish;
+  if (edited.actualStart) {
+    const completed = !!next.actualFinish || next.completion >= 1;
+    if (completed && !edited.actualFinish && next.actualStart) next.actualFinish = next.actualStart;
+  } else if (edited.actualFinish) {
+    const staysInProgress = next.completion > 0 && next.completion < 1;
+    if (next.actualFinish) next.actualStart = next.actualFinish;
+    else if (reopened) next.actualStart = staysInProgress ? task.time.actualFinish : undefined;
+  } else if (reopened) {
+    next.actualStart = task.time.actualFinish;
+  }
+}
+
 export function applyCompletionEdit(
   task: Task, completion: number, statusDate: string | undefined, calendar?: WorkCalendar,
-  planned?: PlannedProgressDates,
+  planned?: PlannedProgressDates, enteredStart?: string,
 ): void {
   const time = task.time;
-  time.completion = completion;
-  if (completion < 1) time.actualFinish = undefined;
+  const next = {
+    completion,
+    actualStart: enteredStart ?? time.actualStart,
+    actualFinish: completion < 1 ? undefined : time.actualFinish,
+  };
+  keepMilestoneOnOneMoment(task, next, { actualStart: !!enteredStart, actualFinish: false });
+  Object.assign(time, next);
   if (completion > 0) fillMissingActualStart(task, statusDate, calendar, planned);
+}
+
+export function enterActualDate(task: Task, field: 'actualStart' | 'actualFinish', date: string | undefined): void {
+  const { completion, actualStart, actualFinish } = task.time;
+  const next = { completion, actualStart, actualFinish, [field]: date || undefined };
+  if (field === 'actualFinish' && !date && completion >= 1) next.completion = 0;
+  keepMilestoneOnOneMoment(task, next, { actualStart: field === 'actualStart', actualFinish: field === 'actualFinish' });
+  Object.assign(task.time, next);
 }
 
 export function applyActualDateEdit(
@@ -177,8 +209,7 @@ export function applyActualDateEdit(
   calendar?: WorkCalendar,
   planned?: PlannedProgressDates,
 ): void {
-  task.time[field] = date || undefined;
-  if (field === 'actualFinish' && !date && task.time.completion >= 1) task.time.completion = 0;
+  enterActualDate(task, field, date);
   applyProgressInvariants(task, statusDate, calendar, planned);
 }
 
@@ -188,7 +219,7 @@ export function applyProgressInvariants(
   const time = task.time;
   if (time.actualFinish) {
     time.completion = 1;
-    if (!time.actualStart) time.actualStart = time.actualFinish;
+    if (!time.actualStart || isZeroDurationMilestone(task)) time.actualStart = time.actualFinish;
     task.status = 'COMPLETED';
   } else if (time.completion >= 1) {
     time.actualFinish = deriveActualFinish(task, statusDate, calendar, planned);
@@ -200,6 +231,7 @@ export function applyProgressInvariants(
     } else {
       orderActualsAfterDerivedFinish(time, statusDate, startWasDerived);
     }
+    if (isZeroDurationMilestone(task)) time.actualStart = time.actualFinish;
     task.status = 'COMPLETED';
   } else if (time.actualStart) {
     task.status = 'STARTED';

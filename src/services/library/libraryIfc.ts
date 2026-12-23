@@ -44,7 +44,9 @@ export function writePoolIFC(pool: CompanyPool, style?: HouseStyle): string {
   });
 }
 
-export async function readPoolIFC(content: string, receiveStyle?: (style?: HouseStyle) => void): Promise<CompanyPool> {
+export async function readPoolIFC(
+  content: string, receiveStyle?: (style?: HouseStyle) => void, unreadable: string[] = [],
+): Promise<CompanyPool> {
   const result = await readIFCWithXerReconstruction(content);
   if (!result.libraryPool) {
     throw new Error('Dit IFC-bestand bevat geen bedrijfsbibliotheek (OPS_Library).');
@@ -52,7 +54,7 @@ export async function readPoolIFC(content: string, receiveStyle?: (style?: House
   const raw = result.libraryPool as Partial<CompanyPool>;
   if (raw && Array.isArray(raw.resources)) raw.resources = raw.resources.map(poolResourceFromFile) as Resource[];
   const cid = typeof raw?.companyId === 'string' && raw.companyId ? raw.companyId : '';
-  const pool = normalizePoolShape(cid, raw, []);
+  const pool = normalizePoolShape(cid, raw, [], unreadable);
   if (receiveStyle) {
     const style = parseHouseStyle(result.project);
     receiveStyle(style?.contact || style?.logo ? style : undefined);

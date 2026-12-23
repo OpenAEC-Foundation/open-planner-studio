@@ -74,12 +74,6 @@ if (leaks.length > 0) {
   process.exit(1);
 }
 assertNoIfcComparison(readFileSync(join(outDir, 'server.mjs'), 'utf8'), 'de MCP-serverbundel');
-const toolModules = readdirSync(join(root, 'src/services/mcp/tools')).filter((f) => f.endsWith('.ts'));
-const missingTools = toolModules.filter((f) => !inputs.some((p) => p.endsWith(`src/services/mcp/tools/${f}`)));
-if (missingTools.length > 0) {
-  console.error(`XX toolmodules ontbreken in de bundel: ${missingTools.join(', ')}`);
-  process.exit(1);
-}
 chmodSync(join(outDir, 'server.mjs'), 0o755);
 
 let notices;

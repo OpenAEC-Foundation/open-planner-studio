@@ -1,5 +1,5 @@
 import { canonicalGridJson } from '@/engine/taskGrid/taskColumnRegistry';
-import { isManuallyScheduled, manualSchedulingRefusal, withManualScheduling } from '@/utils/manualScheduling';
+import { fixesEnteredStart, isManuallyScheduled, manualSchedulingRefusal, withManualScheduling } from '@/utils/manualScheduling';
 import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } from './editors';
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
 import { exactLagTokens, withExactLags, type ExactLagCell, type TaskGridExactLags } from './exactLagClipboard';
@@ -301,8 +301,11 @@ export function planTaskGridPaste(
     const manualAfterPaste = mode?.ok && (mode.value === true || mode.value === false || mode.value === undefined)
       ? mode.value === true
       : isManuallyScheduled(task);
+    const effectiveCalendar = environment.context.effectiveCalendar?.(task);
     const modeTask = manualAfterPaste !== isManuallyScheduled(task) && manualSchedulingRefusal(task, manualAfterPaste) === null
-      ? withManualScheduling(task, manualAfterPaste)
+      ? withManualScheduling(task, manualAfterPaste, effectiveCalendar && {
+        calendar: effectiveCalendar, workdayDurationMeasure: environment.context.workdayDurationMeasure !== false,
+      })
       : task;
     const isNewRow = newRowIds.has(task.id);
     const controllerEdits: WritabilityControllerEdit[] = [];
@@ -318,7 +321,7 @@ export function planTaskGridPaste(
     const unchangedFinishes: {
       value: unknown; plan: NonNullable<TaskColumnDescriptor['planWrite']>; source: string; columnId: TaskColumnId; at: number;
     }[] = [];
-    let movesFinish = false;
+    let movesFinish = fixesEnteredStart(task, isManuallyScheduled(modeTask));
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };

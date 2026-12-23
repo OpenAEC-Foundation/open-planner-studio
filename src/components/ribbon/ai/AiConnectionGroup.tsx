@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
-import { useAppStore } from '@/state/appStore';
-import { loadMcpPort, saveMcpPort } from '@/utils/settingsStore';
+import { useAppData } from '@/hooks/useCommand';
+import { runCommand } from '@/state/runCommand';
+import { loadMcpPort } from '@/utils/settingsStore';
 import { ensureMcpToken } from '@/services/mcp/mcpToken';
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
 import type { AiConnectionDetailsDialog } from '@/components/dialogs/AiConnectionDetailsDialog';
 import { RibbonButton, RibbonCollapsedTrigger, RibbonCollapsible, RibbonCompactTrigger, RibbonPopoverContent } from '@/components/layout/Ribbon/ribbonPrimitives';
 import { Popover } from '@/components/common/Popover';
 import { useRibbonDensity } from '@/components/layout/Ribbon/ribbonDensity';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useCopyWithNotice } from '@/hooks/useCopyFeedback';
 import { isTauri } from '@/utils/platform';
 
 const fieldStyle: React.CSSProperties = {
@@ -36,8 +37,7 @@ export function AiConnectionGroup() {
   const { t } = useTranslation('common');
   const { t: tMenu } = useTranslation('menu');
   const compact = useRibbonDensity() !== 'full';
-  const serverState = useAppStore(s => s.ui.aiServerStatus.state);
-  const setAiServerStatus = useAppStore(s => s.setAiServerStatus);
+  const serverState = useAppData(s => s.ui.aiServerStatus.state);
 
   const [port, setPort] = useState<number>(() => loadMcpPort());
   const [token, setToken] = useState<string>(() => ensureMcpToken());
@@ -45,7 +45,7 @@ export function AiConnectionGroup() {
   const [confirming, setConfirming] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [Details, setDetails] = useState<typeof AiConnectionDetailsDialog | null>(null);
-  const { copiedKey: copied, copy } = useCopyFeedback(1500);
+  const { copiedKey: copied, copy } = useCopyWithNotice(1500);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
@@ -70,15 +70,14 @@ export function AiConnectionGroup() {
     const n = parseInt(raw, 10);
     if (!Number.isFinite(n) || n <= 0) return;
     setPort(n);
-    saveMcpPort(n);
-    setAiServerStatus({ state: 'off', port: n });
+    void runCommand('ai.port', { port: n });
   };
 
   const onRegenerate = () => {
     setConfirming(false);
-    void import('@/services/mcp/server').then(({ regenerateAndApplyMcpToken }) =>
-      regenerateAndApplyMcpToken(() => useAppStore.getState().ui.aiServerStatus.state === 'live')).then((fresh) => {
-      setToken(fresh);
+    void runCommand('ai.regenerateToken').then((result) => {
+      if (!result.ok) return;
+      setToken((result.data as { result: string }).result);
       setShowToken(true);
     });
   };

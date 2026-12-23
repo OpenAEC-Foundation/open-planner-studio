@@ -215,6 +215,7 @@ export type NotificationMessageKey =
   | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
   | 'ifcx.import.origin'
+  | 'ifcx.import.schemaVersions'
   | 'ifcx.import.leftBehind'
   | 'ifcx.import.workplans'
   | 'ifcx.import.schedules'
@@ -297,6 +298,7 @@ export type NotificationMessageKey =
   | 'notifications.exportReplaceNotRecorded'
   | 'notifications.exportReplaceFailed'
   | 'notifications.exportFailed'
+  | 'notifications.copyFailed'
   | 'notifications.exportReplaceTargetTaken'
   | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'
@@ -336,6 +338,9 @@ export type NotificationMessageKey =
   // De site gaf de nieuwste versie als alleen-lezen (#818): geopend zonder opslagdoel. Parameter `name`.
   | 'notifications.siteFileReadOnly'
   | 'notifications.librarySaveFailed'
+  | 'notifications.libraryLoadFailed'
+  | 'notifications.libraryUnreadable'
+  | 'notifications.libraryItemsUnreadable'
   | 'notifications.savedViaDownload'
   // Opslaan in een browser die niet terugschrijft — zie `browserSaveNotice.ts` (één keer per sessie).
   | 'notifications.browserCannotOverwrite'
@@ -385,6 +390,7 @@ export type NotificationMessageKey =
   // geweigerd — zie `hierarchyChange.ts`. Parameter `cycle`: de taaknamen, "A → B → A".
   | 'notifications.hierarchyCycle'
   | 'notifications.summaryRelationsDropped'
+  | 'notifications.uncountedSummaryAssignments'
   | 'notifications.duplicateIdsRenamed'
   | 'notifications.relationsSkippedOnInsert'
   | 'notifications.relationsSkippedOnDissolve'

@@ -2325,7 +2325,6 @@ await check('fixronde 1, punt 3: Exporteren → IFC over het modelbestand van ee
     await exportTo(c.store, second.path);
     assert.deepEqual(errorKeys(c), ['notifications.exportTargetOpenInTab']);
     assert.equal(hash(readFileSync(second.path)), hash(bytes), 'bytegelijk');
-    // `planner_export_ifc` geeft dezelfde `openDocumentsExcept` mee; de reden bepaalt zijn antwoord.
     const s = c.store.getState();
     const { fileIdentityFs, writeTargetReaders } = await import('@/services/fileAccess');
     assert.equal(await refusedWriteTarget(s, { kind: 'path', path: second.path },

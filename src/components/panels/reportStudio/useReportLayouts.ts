@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { ignoreUnreadable, loadLayouts } from '@/utils/settingsStore';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
-import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
+import { builtinLayouts } from '@/engine/view/builtinLayouts';
 import type { Layout } from '@/types/view';
 import type { ReportLayoutsStatus } from '@/components/panels/reports/tableReportScope';
 

@@ -49,7 +49,7 @@ if (!exists && update) fail(`${ns}:${path} bestaat nog niet — laat --update we
 
 setTranslation(nl, path, input.nl, exists ? undefined : after);
 const nlText = serialize(nl);
-const nlOrdered = formatLocale(nlText, nlText);
+const nlOrdered = formatLocale(nlText, nlText, 'nl');
 writeFileSync(join(dir, 'nl', `${ns}.json`), nlOrdered);
 const sourcesDir = join(process.cwd(), 'i18n/ui-sources');
 const nlByNs = Object.fromEntries(NAMESPACES.map(n => [n, n === ns ? JSON.parse(nlOrdered) as JsonObject : read('nl', n)]));
@@ -63,13 +63,13 @@ for (const loc of LOCALES) {
   let sourcesChanged: boolean;
   if (input[loc] !== undefined) {
     setTranslation(data, path, input[loc]);
-    writeFileSync(join(dir, loc, `${ns}.json`), formatLocale(serialize(data), nlOrdered));
+    writeFileSync(join(dir, loc, `${ns}.json`), formatLocale(serialize(data), nlOrdered, loc));
     written.push(loc);
     sourcesChanged = updateSourceHashForAdd(sources, loc, ns, path, input.nl);
   } else {
     const kind = translationKind(data, path);
     if (kind !== undefined && kind !== (typeof input.nl !== 'string') && removeTranslation(data, path)) {
-      writeFileSync(join(dir, loc, `${ns}.json`), formatLocale(serialize(data), nlOrdered));
+      writeFileSync(join(dir, loc, `${ns}.json`), formatLocale(serialize(data), nlOrdered, loc));
     }
     left.push(loc);
     const h = sources[ns];

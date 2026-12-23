@@ -1,6 +1,16 @@
 import type { BoundedWorkingTime, WorkCalendar } from '@/types/calendar';
 
-export function parseIfcClock(text: string, strictOffset = false): { minutes: number; preserve: boolean; hasSeconds: boolean; legacyBand: boolean } | null {
+interface IfcClock { minutes: number; preserve: boolean; hasSeconds: boolean; legacyBand: boolean; zoned: boolean; twelveHour: boolean }
+
+const TWELVE_HOUR_CLOCK = /^(0?[1-9]|1[0-2])(:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([ap])\.?m\.?$/i;
+
+export function parseIfcClock(text: string, strictOffset = false): IfcClock | null {
+  const twelveHour = TWELVE_HOUR_CLOCK.exec(text);
+  if (twelveHour) {
+    const [, hour, rest, half] = twelveHour;
+    const clock = parseIfcClock(`${Number(hour) % 12 + (half.toLowerCase() === 'p' ? 12 : 0)}${rest}`);
+    return clock && { ...clock, preserve: true, twelveHour: true };
+  }
   const match = /^(\d+(?:\.\d+)?(?:e[+-]?\d+)?):(\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:\d{2})?$/i.exec(text);
   if (!match) return null;
   const hour = Number(match[1]);
@@ -27,6 +37,8 @@ export function parseIfcClock(text: string, strictOffset = false): { minutes: nu
     preserve: legacyPrecision || legacyBand || !!match[4] || fraction.length > 3,
     hasSeconds: second !== 0 || fraction.length > 0 || legacyBand,
     legacyBand,
+    zoned: !!offset,
+    twelveHour: false,
   };
 }
 

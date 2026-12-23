@@ -55,7 +55,7 @@ import { createAppQuitController } from '@/services/appQuit/appQuitController';
 import { appQuitDependencies } from '@/services/appQuit/appQuitDependencies';
 import { loadExtensionProject } from '@/extensions/retainActiveDocument';
 import { toExtAssignment, toExtCalendar, toExtProject, toExtResource, toExtSequence, toExtTask } from '@/extensions/extMappers';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 import { settledAfterOpen } from './scanNaOpenen';
 
 const reseed = installDeterminism();
@@ -73,6 +73,7 @@ const longer = (store: Store) => {
 };
 let passed = 0, failed = 0;
 async function check(name: string, action: () => Promise<void>) {
+  if (!inSlice()) return;
   console.log(`START ${name}`);
   try { await action(); passed++; console.log(`OK ${name}`); }
   catch (error) {
@@ -6123,7 +6124,8 @@ for (const [label, choice] of [['Opslaan', SAVE_ANSWER], ['Annuleren', CANCEL_FO
       await tick;
       assert((await reopenOrdinary(fileOf(plainName))).tasks.some(t => t.name === 'Gewone tik voor B'));
       store.getState().updateTask(taskId, { name: 'Ctrl+S voor B' });
-      const { handleFrozenShortcut } = await import('@/hooks/keyboard/useKeyboardShortcuts');
+      const page = browserDownload();
+      const { handleFrozenShortcut } = await import('@/hooks/keyboard/useKeyboardShortcuts').finally(page.dispose);
       const key = Object.assign(new Event('keydown', { cancelable: true }), { key: 's', ctrlKey: true, shiftKey: false, altKey: false });
       assert(handleFrozenShortcut(key as KeyboardEvent, store.getState()));
       assert(key.defaultPrevented);

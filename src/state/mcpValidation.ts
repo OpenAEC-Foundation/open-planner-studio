@@ -4,7 +4,7 @@ import type { AppState } from './appStore';
 import type { Task, TaskTime } from '@/types/task';
 import {
   applyProgressInvariants, datesForProgress, fillMissingActualStart, isActualFinishBeforeStart, isTaskActualPastStatusDate,
-  normalizeActualDate, rememberProgressBeforeRecalculation,
+  keepMilestoneOnOneMoment, normalizeActualDate, rememberProgressBeforeRecalculation,
   type PlannedProgressDates,
 } from '@/engine/taskMutationRules';
 import { captureProgressWork, durationCompletionDates, settleProgressWork } from '@/engine/work/workRuleApply';
@@ -78,11 +78,31 @@ export const validate = {
   },
 };
 
+const MAX_SIGNIFICANT_DIGITS = 15;
+
+export function completionPercent(completion: number): number {
+  return Number(((completion ?? 0) * 100).toPrecision(MAX_SIGNIFICANT_DIGITS));
+}
+
+interface ProgressFields {
+  completion?: number;
+  actualStart?: string;
+  actualFinish?: string;
+}
+
+export function progressView(time: TaskTime): ProgressFields {
+  return {
+    completion: completionPercent(time.completion),
+    ...(time.actualStart ? { actualStart: time.actualStart } : {}),
+    ...(time.actualFinish ? { actualFinish: time.actualFinish } : {}),
+  };
+}
+
 export const progress = {
   applyProgressUpdate(
     draftState: ProgressState,
     taskId: string,
-    update: { completion?: number; actualStart?: string; actualFinish?: string },
+    update: ProgressFields,
     statusDate: string | undefined,
     getPlannedDates?: (task: Task) => PlannedProgressDates | undefined,
     beforeDuration?: TaskTime,
@@ -111,6 +131,13 @@ export const progress = {
     const suppliedActualFinish = time.actualFinish;
 
     if (update.completion !== undefined && time.completion < 1) time.actualFinish = undefined;
+    if ('actualFinish' in update && !update.actualFinish && update.completion === undefined && time.completion >= 1) {
+      time.completion = 0;
+    }
+    keepMilestoneOnOneMoment(task, time, {
+      actualStart: 'actualStart' in update,
+      actualFinish: 'actualFinish' in update && time.actualFinish === suppliedActualFinish,
+    });
 
     if (statusDate) {
       if (update.actualStart && isTaskActualPastStatusDate(task, 'actualStart', suppliedActualStart!, statusDate, calendar)) {
@@ -119,10 +146,6 @@ export const progress = {
       if (update.actualFinish && isTaskActualPastStatusDate(task, 'actualFinish', suppliedActualFinish!, statusDate, calendar)) {
         return { applied: false, reason: `actualFinish ${update.actualFinish} lies after the status date ${statusDate}` };
       }
-    }
-
-    if ('actualFinish' in update && !update.actualFinish && update.completion === undefined && time.completion >= 1) {
-      time.completion = 0;
     }
 
     if (isActualFinishBeforeStart(time)) {
@@ -136,7 +159,7 @@ export const progress = {
         applied: false,
         reason: 'no status date set: progress/actuals are measured up to the status date and cannot be ' +
           'recorded without one. First set the status date (the reporting date of this progress) with ' +
-          'planner_update_project → `statusDate` and then repeat this update; the AI connection does not ' +
+          'project.update → `statusDate` and then repeat this update; the AI connection does not ' +
           'choose that date itself',
       };
     }

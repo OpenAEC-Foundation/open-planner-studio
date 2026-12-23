@@ -30,6 +30,7 @@ import {
   type CfbTreeNode,
 } from './mppFixtures';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
@@ -82,6 +83,7 @@ const HOLIDAY_FROM_DAY = 15005;
 function buildI4T6FixtureBytes(
   baseBands: { startMinutes: number; durationMinutes: number }[] = [{ startMinutes: 480, durationMinutes: 540 }],
   task: { calendarUniqueId?: number; slackTenths?: number } = {},
+  derivedFriday?: { startMinutes: number; durationMinutes: number }[],
 ): Uint8Array {
   function buildTaskFixedDataRecord(opts: { uniqueId: number; id: number; startDays: number; finishDays: number; calendarUniqueId: number }): Uint8Array {
     const out = new Uint8Array(130);
@@ -137,7 +139,8 @@ function buildI4T6FixtureBytes(
     { defaultFlag: 0 },
   ]);
   const derivedHours = concatBytes(
-    buildCalHoursBlock(Array.from({ length: 7 }, () => ({ defaultFlag: 1 as const }))),
+    buildCalHoursBlock(Array.from({ length: 7 }, (_, day) =>
+      (day === 5 && derivedFriday ? { defaultFlag: 0 as const, bands: derivedFriday } : { defaultFlag: 1 as const }))),
     buildCalExceptionsTail([{ fromDay: HOLIDAY_FROM_DAY, toDay: HOLIDAY_FROM_DAY }]),
   );
   const calFixedMetaBlob = buildCalFixedMetaBlob([0, 12]);
@@ -236,6 +239,29 @@ function buildI4T6FixtureBytes(
       truthy('I4/T6 end-to-end readMPP: Task1.calendarId === de afgeleide kalender (calendarUniqueId=5)', !!task && task.calendarId === derived.id);
     }
   }
+}
+
+{
+  const r = readMPP(buildI4T6FixtureBytes([{ startMinutes: 480, durationMinutes: 480 }], { calendarUniqueId: -1 },
+    [{ startMinutes: 480, durationMinutes: 240 }]));
+  const friday = r.resourceCalendars?.[0]?.workTime?.byWeekday[5];
+  truthy(`#1228 .mpp: een resourcekalender houdt haar korte vrijdag (kreeg ${JSON.stringify(friday)})`,
+    JSON.stringify(friday) === JSON.stringify([{ start: 480, end: 720 }]));
+}
+
+{
+  const r = readMPP(buildI4T6FixtureBytes([{ startMinutes: 450, durationMinutes: 510 }], { calendarUniqueId: -1 }));
+  const resource = r.resourceCalendars?.[0];
+  const day = [resource?.workStartHour, resource?.workEndHour, resource?.hoursPerDay];
+  truthy(`.mpp: een resourcekalender van 07:30 tot 16:00 houdt 8,5 uur per dag (kreeg ${JSON.stringify(day)})`,
+    JSON.stringify(day) === JSON.stringify([7.5, 16, 8.5]));
+}
+
+{
+  const { calendar } = readMPP(buildI4T6FixtureBytes([{ startMinutes: 450, durationMinutes: 510 }]));
+  const monday = [effectiveWorkTimeBands(calendar)?.byWeekday[1], calendar.hoursPerDay];
+  truthy(`.mpp: een projectkalender van 07:30 tot 16:00 houdt haar blok heel en de dag van 8 uur (kreeg ${JSON.stringify(monday)})`,
+    JSON.stringify(monday) === JSON.stringify([[{ start: 450, end: 960 }], 8]));
 }
 
 {

@@ -20,6 +20,9 @@ import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { activeImportResult, isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
 import { checkVoltooid } from './checkKit';
+import { resourceCostTotals } from '@/utils/resourceCostTotals';
+import { computeTaskCosts } from '@/engine/reports';
+import { resolveConventions } from '@/engine/scheduler/conventions/registry';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -431,6 +434,21 @@ async function main(): Promise<void> {
       ?.filter(line => line.messageKey !== 'notifications.importDatesAsRecorded')
       .map(line => [line.messageKey, line.params?.count]),
     [['notifications.msProjectLostBudgetCosts', 1]]);
+
+  const phaseCost = wrap(`<Tasks>${task(1, 'Ruwbouw', '<Summary>1</Summary>')}
+    ${task(2, 'Bekisting').replace('<OutlineLevel>1<', '<OutlineLevel>2<')}</Tasks>
+    <Resources><Resource><UID>1</UID><ID>1</ID><Name>Leges</Name><Type>1</Type><IsCostResource>1</IsCostResource></Resource></Resources>
+    <Assignments>
+      <Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID><Cost>1250.50</Cost></Assignment>
+      <Assignment><UID>2</UID><TaskUID>2</TaskUID><ResourceUID>1</ResourceUID><Cost>100</Cost></Assignment>
+    </Assignments>`);
+  await open('fasekosten.xml', phaseCost);
+  eq('kosten op een samenvattingstaak: een blijvende melding zegt dat ze niet meetellen',
+    S().ui.notifications.filter(n => n.messageKey === 'notifications.uncountedSummaryAssignments').map(n => [n.params?.count, n.sticky]),
+    [[1, true]]);
+  eq('kosten op een samenvattingstaak: het resourcetotaal volgt de rapporten',
+    [Object.values(resourceCostTotals(S().resources, S().assignments, undefined, S().tasks)),
+      computeTaskCosts(S(), resolveConventions(undefined)).total], [[100], 100]);
 
   // (5) De sleutels bestaan in nl en en (geen lege toast).
   for (const loc of ['nl', 'en']) {

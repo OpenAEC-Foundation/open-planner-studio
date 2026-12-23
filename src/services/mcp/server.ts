@@ -7,19 +7,13 @@ import { ensureMcpToken, regenerateMcpToken } from './mcpToken';
 import { isTauri } from '@/utils/platform';
 import { handleMcpMessage } from './dispatcher';
 import { createAppBackupService, ensureBackup, resetBackupSession, markDuplicateBorn } from './backup';
-import { registerAllTools } from './toolRegistry';
 import { getMcpDiscoveryWriter } from './discoveryFiles';
 import { createMcpContext } from './context';
-import type { McpBackupBinding, McpContext, McpServerStatus } from './contracts';
+import type { CommandContext } from '@/commands/command';
+import type { McpBackupBinding, McpServerStatus } from './contracts';
 import {
   createRequestHandler, createMcpSessionTable, type McpRequestEvent, type McpSessionTable,
 } from './requestHandler';
-
-export function initMcpRuntime(): void {
-  registerAllTools();
-}
-
-initMcpRuntime();
 
 export { ensureMcpToken, generateToken, regenerateMcpToken } from './mcpToken';
 
@@ -69,14 +63,14 @@ export function buildMcpContext(
   app: AppStoreContext = appStoreContext,
   transactions?: McpTransactions,
   backupOverride?: McpBackupBinding,
-): McpContext {
+): CommandContext {
   const contextBackupService = app === appStoreContext ? null : createAppBackupService(app);
   const backup: McpBackupBinding = backupOverride ?? (
     app === appStoreContext
       ? { ensureBackup, markDuplicateBorn }
       : {
-          ensureBackup: (docId, kind) => isTauri()
-            ? contextBackupService!.ensureBackup(docId, kind)
+          ensureBackup: (docId) => isTauri()
+            ? contextBackupService!.ensureBackup(docId)
             : Promise.resolve(null),
           markDuplicateBorn: contextBackupService!.markDuplicateBorn,
         }
@@ -142,8 +136,8 @@ export interface BridgeDeps {
   invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
   emit: (event: string, payload: unknown) => void | Promise<void>;
   setStatus: (status: McpServerStatus) => void;
-  buildContext: () => McpContext;
-  handleMessage: (body: string, ctx: McpContext) => Promise<string>;
+  buildContext: () => CommandContext;
+  handleMessage: (body: string, ctx: CommandContext) => Promise<string>;
   getPort: () => number;
   getToken: () => string;
   sessions?: McpSessionTable;
@@ -254,7 +248,6 @@ function getLiveController(): Promise<BridgeController> {
 }
 
 export async function startMcpServer(): Promise<void> {
-  initMcpRuntime();
   if (!isTauri()) return;
   resetBackupSession();
   const controller = await getLiveController();

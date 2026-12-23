@@ -46,11 +46,11 @@ Right-click the break in the Gantt, or the piece after it, and choose *Remove br
 
 ### With an MCP client
 
-A connected MCP client sets breaks with the tool `planner_set_task_splits`, in the same form as the panel: after how many work days (or work hours) of work, and how many work days (or work hours) of pause. It always gives the whole list; an empty list removes all breaks. It reads them back with `planner_get_task`. The same rules apply as below: a task you cannot split, the MCP client cannot split either. Unlike a split you make yourself, the app recalculates the schedule afterwards by itself. How to connect an MCP client is in [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
+A connected MCP client sets breaks with the command `task.setInterruptions`, in the same form as the panel: after how many work days (or work hours) of work, and how many work days (or work hours) of pause. It always gives the whole list; an empty list removes all breaks. It reads them back with `task.get`. The kinds of task you cannot split below, the MCP client cannot split either. The minimum lengths do differ: the client can set breaks to the whole minute, also in a task shorter than two work days. Unlike a split you make yourself, the app recalculates the schedule afterwards by itself. How to connect an MCP client is in [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
 
 ## Pitfalls and what the app does
 
-**Not every task can be split.** You cannot split a milestone, a summary task, a task with *Hammock (derived duration)* on (see [Creating a hammock](docs://howto-hammock)), a task with duration type *Elapsed time*, a task that is *Manually scheduled*, or a task shorter than two work days. In split mode the mouse shows a not-allowed cursor and nothing happens. For such a task the *Breaks* block is also missing in *Properties*.
+**Not every task can be split.** You cannot split a milestone, a summary task, a task with *Hammock (derived duration)* on (see [Creating a hammock](docs://howto-hammock)), a task with duration type *Elapsed time*, a task that is *Manually scheduled*, or a task shorter than two work days. In split mode the mouse shows a not-allowed cursor and nothing happens. For such a task the *Breaks* block is also missing in *Properties*, except for a short task that already has a break: there you can still see, change and remove it.
 
 **On the Table tab the button does not work.** *Split task* is disabled there, with the tooltip *Only available when the Gantt chart is visible*. The gesture needs a bar. Split mode and link mode switch each other off.
 

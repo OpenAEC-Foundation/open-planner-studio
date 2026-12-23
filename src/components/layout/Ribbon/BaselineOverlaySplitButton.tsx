@@ -3,19 +3,18 @@ import { useDisclosure } from '@/hooks/useDisclosure';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { Popover } from '@/components/common/Popover';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
+import { run } from '@/state/runCommand';
 import { BASELINE_SLOT_COLOR } from '@/components/canvas/BaselineTooltipContent';
 import { buildBaselineLayers, MAX_COMPARED_BASELINES } from '@/types/baseline';
 
 export function BaselineOverlaySplitButton() {
   const { t: tMenu } = useTranslation('menu');
   const [open, { close, toggle }] = useDisclosure();
-  const showBaselineOverlay = useAppStore(s => s.ui.showBaselineOverlay);
-  const setOverlays = useAppStore(s => s.setOverlays);
-  const baselines = useAppStore(s => s.baselines);
-  const activeBaselineId = useAppStore(s => s.activeBaselineId);
-  const compared = useAppStore(s => s.comparedBaselineIds);
-  const toggleCompared = useAppStore(s => s.toggleComparedBaseline);
+  const showBaselineOverlay = useAppData(s => s.ui.showBaselineOverlay);
+  const baselines = useAppData(s => s.baselines);
+  const activeBaselineId = useAppData(s => s.activeBaselineId);
+  const compared = useAppData(s => s.comparedBaselineIds);
 
   const layers = useMemo(
     () => buildBaselineLayers(baselines, activeBaselineId, compared),
@@ -48,7 +47,7 @@ export function BaselineOverlaySplitButton() {
             aria-label={label}
             aria-pressed={showBaselineOverlay}
             data-ops-ribbon-item="toggleBaselineOverlay"
-            onClick={() => setOverlays({ baseline: !showBaselineOverlay })}
+            onClick={() => run({ id: 'view.overlay', params: { overlay: 'baseline' } })}
           >
             <span className="ribbon-btn-icon"><Icon id="planning.baseline-overlay" size={24} /></span>
             <span className="ribbon-btn-label ribbon-split-top-label">{label}</span>
@@ -103,7 +102,7 @@ export function BaselineOverlaySplitButton() {
                 className={`ribbon-check-item${disabled ? ' is-disabled' : ''}`}
                 onClick={() => {
                   if (disabled) return;
-                  toggleCompared(b.id);
+                  run({ id: 'view.compareBaseline', params: { baselineId: b.id } });
                 }}
               >
                 <span className={`ribbon-check-box${checked ? ' is-checked' : ''}`} aria-hidden="true">
