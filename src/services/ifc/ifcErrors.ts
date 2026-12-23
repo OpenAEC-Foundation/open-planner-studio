@@ -46,3 +46,11 @@ export class IfcMissingReferenceError extends Error {
     this.name = 'IfcMissingReferenceError';
   }
 }
+
+export class IfcCarriedJsonConflictError extends Error {
+  readonly code = 'IFC_CARRIED_JSON_CONFLICT';
+  constructor(readonly pset: string, readonly property: string) {
+    super(`Saving the changed schedule would discard unreadable data in ${pset}.${property}`);
+    this.name = 'IfcCarriedJsonConflictError';
+  }
+}

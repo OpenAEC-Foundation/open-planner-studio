@@ -20,6 +20,7 @@ export interface P6XmlLossInput {
   readonly resources: readonly Resource[];
   readonly assignments: readonly ResourceAssignment[];
   readonly baselineCount: number;
+  readonly changedIds?: number;
 }
 
 const SOURCE_ONLY: ReadonlySet<XerExportLossCategory> = new Set<XerExportLossCategory>([
@@ -51,6 +52,8 @@ export function exportP6XmlLossNotice(
   item('notifications.exportXerLossItem.summaryAssignments', input.assignments.filter(a => summaryIds.has(a.taskId)).length);
   item('notifications.exportXerLossItem.summaryConstraints', tasks.filter(isSummaryTask).reduce((n, task) =>
     n + (task.constraint && task.constraint.type !== 'ASAP' ? 1 : 0) + (task.constraint2 ? 1 : 0), 0));
+  item('notifications.exportXerLossItem.summaryCalendars', count(t =>
+    isSummaryTask(t) && !!t.calendarId && t.calendarId !== input.calendars[0]?.id));
   item('notifications.exportXerLossItem.percentLags', sequences.filter(seq =>
     typeof seq.lagPercent === 'number' && Number.isFinite(seq.lagPercent)).length);
   item('notifications.exportXerLossItem.elapsedLags', sequences.filter(seq =>
@@ -81,6 +84,7 @@ export function exportP6XmlLossNotice(
   fact('notifications.exportP6XmlLossItem.visualDetails', tasks.some(t => !!t.color?.trim())
     || resources.some(r => !!(r.color?.trim() || r.description?.trim())));
   fact('notifications.exportP6XmlLossItem.projectDetails', !!(project.author?.trim() || project.company?.trim()));
+  item('notifications.exportXerLossItem.changedIds', input.changedIds ?? 0);
   fact('notifications.exportXerLossItem.sourceDetails', categories.some(category => SOURCE_ONLY.has(category)));
   if (lines.length === 0) return null;
   return {

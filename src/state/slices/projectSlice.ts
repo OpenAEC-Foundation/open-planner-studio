@@ -1,6 +1,6 @@
 import { rememberProvisionalStart } from '../finishAdvice';
 import type { IfcSchemaId, Project, ProgressMode, ProjectContact, ProjectLogo, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
-import { normalizeContact, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
+import { normalizeContact, sameHouseStyle } from '@/utils/houseStyle';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
@@ -17,7 +17,7 @@ import { applyWbsNumbering } from '@/utils/wbs';
 import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
-import { applyProjectPatch } from '../projectPatch';
+import { applyProjectPatch, type ClearableProjectKey } from '../projectPatch';
 import { sourceScanPending } from '../documentSource';
 import { replaceBaselines, replaceCalendarAt, replaceResources, replaceTasks } from '../collectionFields';
 import { clearLibraryBoundarySignals } from '../documentActivation';
@@ -114,14 +114,14 @@ export interface ProjectSlice {
   ifcGlobalIds: Readonly<Record<string, string>> | null;
   ifcLiteralCalendarIds: string[] | null;
   ifcUnreadableJson: import('../documentContract').DocumentPayload['ifcUnreadableJson'];
-  setProject: (project: Partial<Project>) => void;
+  setProject: (project: Partial<Project>, clear?: readonly ClearableProjectKey[]) => void;
   setIfcSchema: (schema: IfcSchemaId) => boolean;
   setWbsAutoNumber: (on: boolean) => void;
   setCalendar: (calendar: WorkCalendar) => void;
   setProjectCalendar: (id: string) => void;
   ensureProjectCalendarInLibrary: () => void;
   setStatusDate: (date: string | undefined) => void;
-  setProgressMode: (mode: ProgressMode) => void;
+  setProgressMode: (mode: ProgressMode | undefined) => void;
   moveProject: (newStartDate: string, opts?: MoveProjectOptions) => MoveProjectResult;
   previewMoveProject: (newStartDate: string, opts?: MoveProjectOptions) => MoveProjectPreview;
   newProject: () => void;
@@ -148,10 +148,10 @@ function projectChanges(current: Project, updates: Partial<Project>): boolean {
     .some((k) => k !== 'modifiedAt' && !sameValue(current[k], updates[k]));
 }
 
-function enteredProjectData(project: Project, appHouseStyle: HouseStyle): boolean {
+function enteredProjectData(project: Project): boolean {
   return project.name !== '' || project.description !== '' || project.author !== ''
     || !!project.showContractWeeks || !!project.contractStartDate
-    || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, appHouseStyle);
+    || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, {});
 }
 
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
@@ -188,14 +188,14 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     return changed;
   },
 
-  setProject: (patch) => {
+  setProject: (patch, clear = []) => {
     const { schema, rest: updates } = splitIfcSchemaPatch(patch, get().project);
     if (schema) get().setIfcSchema(schema);
     let clampedAnchors = 0;
     let measureChanged = false;
     runtime.mutate(set, (s) => {
-      if (!projectChanges(s.project, updates)) return false;
-      const outcome = applyProjectPatch(s, updates);
+      if (!projectChanges(s.project, updates) && !clear.some((key) => s.project[key] !== undefined)) return false;
+      const outcome = applyProjectPatch(s, updates, clear);
       clampedAnchors = outcome.clampedAnchors;
       measureChanged = outcome.measureChangedTaskIds.length > 0;
       return { stale: 'startDate' in updates || measureChanged };
@@ -268,7 +268,8 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   setProgressMode: (mode) =>
     runtime.mutate(set, (s) => {
       if (s.project.progressMode === mode) return false;
-      s.project.progressMode = mode;
+      if (mode) s.project.progressMode = mode;
+      else delete s.project.progressMode;
       s.project.modifiedAt = new Date().toISOString();
     }, { stale: true }),
 
@@ -427,7 +428,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj, s.ui.houseStyle);
+      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj);
       payload.view.viewStartDate = initialDate;
       hydratePayload(s, payload);
       if (finishSeed) for (const task of s.tasks) rememberProvisionalStart(s, task);

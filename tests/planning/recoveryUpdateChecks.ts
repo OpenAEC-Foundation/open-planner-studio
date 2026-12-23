@@ -23,7 +23,6 @@ import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import * as recoverySource from '@/state/recoverySourceDocument';
 import { untilAllSourcesSettled } from '@/state/documentSource';
-import * as featureFlags from '@/utils/featureFlags';
 import { errorText } from '@/utils/errors';
 import type { UpdateStatus } from '@/services/updater/updaterService';
 import { loadStore } from './ifcAppRoute';
@@ -91,9 +90,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     '@/state/documentSource': { untilAllSourcesSettled },
     '@/services/fileAccess/writeCoordinator': {},
     '@/state/recoveryManifestNotice': { notifyRecoveryError },
-    // #804 1c: dezelfde momentopname en flagpoort als de echte hook.
     '@/state/recoverySourceDocument': recoverySource,
-    '@/utils/featureFlags': featureFlags,
   }, {
     setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
     clearTimeout: (id: number) => timers.delete(id),
@@ -132,7 +129,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     failWrites(diskError);
     await install();
     assert.deepEqual(calls, ['download'], '329: een mislukte herstelschrijf mag niet installeren of herstarten');
-    assert.deepEqual(statuses, [{ kind: 'error', message: diskError.message }]);
+    assert.deepEqual(statuses, [{ kind: 'error', message: diskError.message, recoveryStop: { documents: [] } }]);
     assert.equal(ctx.store.getState().ui.notifications.at(-1)?.messageKey, 'notifications.autoSaveFailed');
     assert.equal(loggedErrors[0]?.[1], diskError);
     failWrites();
@@ -165,7 +162,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     statuses.length = 0;
     await install();
     assert.deepEqual(calls, ['download'], 'ook een reeds gemelde manifestfout blokkeert installatie');
-    assert.deepEqual(statuses, [{ kind: 'error', message: manifestError.message }]);
+    assert.deepEqual(statuses, [{ kind: 'error', message: manifestError.message, recoveryStop: { documents: [] } }]);
     assert.equal(ctx.store.getState().ui.notifications.at(-1)?.messageKey, 'notifications.recoveryManifestBlocked');
     await install();
     assert.deepEqual(calls, ['download', 'download']);
@@ -180,7 +177,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     statuses.length = 0;
     await install();
     assert.deepEqual(calls, ['download']);
-    assert.deepEqual(statuses, [{ kind: 'error', message: serializationError.message }]);
+    assert.deepEqual(statuses, [{ kind: 'error', message: serializationError.message, recoveryStop: { documents: [] } }]);
     serializationError = undefined;
 
     // Update aangevraagd tijdens een timeropslag: dezelfde mislukking bereikt beide aanroepers.
@@ -201,7 +198,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     releaseSerialization();
     await updating;
     assert.deepEqual(calls, ['download'], 'een fout in de gedeelde ronde blokkeert installatie');
-    assert.deepEqual(statuses, [{ kind: 'error', message: diskError.message }]);
+    assert.deepEqual(statuses, [{ kind: 'error', message: diskError.message, recoveryStop: { documents: [] } }]);
     failWrites();
     await install();
     assert.ok((await loadRecovery()).docs[0]!.ifc.includes('Nieuwste bewerking tijdens update'));
@@ -244,7 +241,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     await install();
     assert.deepEqual(calls, ['download'], 'een teruggevallen herstelkopie verhindert installeren en herstarten');
     const blockedDocuments = [{ id: refusedId, name: refusedName, kind: 'missing-reference', reference: 'task_ontbreekt' }];
-    assert.deepEqual(statuses, [{ kind: 'error', message: 'Recovery did not persist every open document.', recoveryBlockedDocuments: blockedDocuments }]);
+    assert.deepEqual(statuses, [{ kind: 'error', message: 'Recovery did not persist every open document.', recoveryStop: { documents: blockedDocuments } }]);
     const recovered = (await loadRecovery()).docs;
     assert.ok(recovered.find(doc => doc.id === refusedId)?.ifc.includes('Vastgelegd door de opslag'));
     assert.ok(recovered.find(doc => doc.id === healthyId)?.ifc.includes('Gezonde planning tijdens update'));

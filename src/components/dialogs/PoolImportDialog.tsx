@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCompanyWorkspace } from '../companyWorkspace/state';
+import { useLabel } from '../companyWorkspace/controls';
+import type { HouseStyle } from '@/utils/houseStyle';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { readPoolIFC, resolveUniqueCompanyName, resolvePoolImportPreselection, classifyPoolImportIdentityHint } from '@/services/library';
@@ -12,6 +15,9 @@ const TARGET_COMPANY_SELECT_ID = 'pool-import-target-company';
 
 export function PoolImportDialog() {
   const { t } = useTranslation();
+  const l = useLabel();
+  const [style, setStyle] = useState<HouseStyle>();
+  const [takeStyle, setTakeStyle] = useState(false);
   const open = useAppStore(s => s.ui.showPoolImportDialog);
   const setUI = useAppStore(s => s.setUI);
   const companies = useAppStore(s => s.companies);
@@ -24,6 +30,7 @@ export function PoolImportDialog() {
   const [companyId, setCompanyId] = useState(defaultCompanyId);
   const [action, setAction] = useState<'add' | 'replace'>('replace');
   const [imported, setImported] = useState<CompanyPool | null>(null);
+  const [leftOut, setLeftOut] = useState<readonly string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const openDefaultsRef = useRef({ companies, defaultCompanyId, poolImportCompanyId });
   openDefaultsRef.current = { companies, defaultCompanyId, poolImportCompanyId };
@@ -55,9 +62,12 @@ export function PoolImportDialog() {
     const res = await openFileDialog([{ name: 'IFC', extensions: ['ifc'] }]);
     if (!res) return;
     try {
-      const pool = await readPoolIFC(res.content);
+      const unreadable: string[] = [];
+      const pool = await readPoolIFC(res.content, setStyle, unreadable);
       setImported(pool);
+      setLeftOut([...new Set(unreadable)]);
       const preselection = resolvePoolImportPreselection(pool.companyId, companies);
+      setTakeStyle(preselection.action === 'add');
       if (preselection.action === 'replace') {
         setAction('replace');
         setCompanyId(preselection.companyId);
@@ -76,11 +86,11 @@ export function PoolImportDialog() {
 
   const confirm = () => {
     if (imported) {
-      if (action === 'add') {
-        importPoolAsNewCompany(imported);
-      } else {
-        replacePool(companyId, imported);
-      }
+      const id = action === 'add' ? importPoolAsNewCompany(imported) : companyId;
+      if (action === 'replace') replacePool(id, imported);
+
+      if (style && takeStyle) useAppStore.getState().updateCompanyStyle(id, style);
+      useCompanyWorkspace.setState({company:id, page:'Bedrijfsgegevens'});
     }
     close();
   };
@@ -92,7 +102,7 @@ export function PoolImportDialog() {
       panelProps={{ 'data-ops-pool-import-dialog': true }}
     >
       <DialogHeader
-        title={t('companyLibrary.importTitle')}
+        title={l('importCompanyLabel')}
         onClose={close}
         help={{ articleId: LIBRARY_IMPORT_HELP_ARTICLE_ID, confirmLeave: { dirty: imported !== null, onSave: confirm } }}
       />
@@ -106,7 +116,15 @@ export function PoolImportDialog() {
 
         {imported && (
           <div className="flex flex-col gap-2">
+            {style && <label className="flex items-center gap-2">
+              <input type="checkbox" checked={takeStyle} onChange={e=>setTakeStyle(e.target.checked)}/>
+              {action === 'add' ? l('includeBrandingAndContactDetails')
+                : l('replaceExistingBrandingAndContactDetails')}
+            </label>}
             <p>{t('companyLibrary.importPreview', { calendars: imported.calendars.length, resources: imported.resources.length, version: imported.poolVersion })}</p>
+            {leftOut.length > 0 && (
+              <p style={{ color: 'var(--error)' }}>{t('companyLibrary.importUnreadable', { items: leftOut.join('; ') })}</p>
+            )}
 
             <div className="flex flex-col gap-3 border border-border rounded-[10px] p-2.5">
               <label className="flex items-start gap-2 cursor-pointer">
@@ -115,7 +133,7 @@ export function PoolImportDialog() {
                   name="poolImportAction"
                   className="accent-accent mt-0.5"
                   checked={action === 'add'}
-                  onChange={() => setAction('add')}
+                  onChange={() => {setAction('add');setTakeStyle(true);}}
                 />
                 <span className="flex flex-col gap-0.5">
                   <span className="font-medium">{t('companyLibrary.importActionAdd')}</span>
@@ -131,7 +149,7 @@ export function PoolImportDialog() {
                   name="poolImportAction"
                   className="accent-accent"
                   checked={action === 'replace'}
-                  onChange={() => setAction('replace')}
+                  onChange={() => {setAction('replace');setTakeStyle(false);}}
                 />
                 <span className="font-medium">{t('companyLibrary.importActionReplace')}</span>
               </label>

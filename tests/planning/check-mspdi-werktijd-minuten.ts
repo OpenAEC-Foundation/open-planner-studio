@@ -142,6 +142,16 @@ const exportIFC = (p: DocumentPayload) => quiet(() => writeIFC(buildWriteIFCInpu
     calView(after), wantAfter);
   same('§3 F5 ná de MSPDI-rondgang = F5 ervóór', dates(after), dates(before));
 }
+{
+  const project = openAndRecalc(await parseOpenedFile({
+    name: 'projectkalender.xml',
+    text: XML.replace('<CalendarUID>1</CalendarUID>', '<CalendarUID>2</CalendarUID>')
+      .replace(/<Tasks>.*<\/Tasks>/, `<Tasks>${task(1, 'Taak met eigen kalender', 5, 18, '2026-10-21')}</Tasks>`),
+  }));
+  same('§3 "Halfuur" als projectkalender: het blok 07:30–16:00 blijft heel, de dag blijft 8 uur uit MinutesPerDay',
+    [project.calendar.name, blocks(project.calendar, 1), project.calendar.hoursPerDay],
+    ['Halfuur', ['450-960'], 8]);
+}
 
 const PROJECT: Project = {
   id: 'p-pauze', name: 'Pauze', description: '', startDate: '2026-11-02', endDate: '2026-12-31',

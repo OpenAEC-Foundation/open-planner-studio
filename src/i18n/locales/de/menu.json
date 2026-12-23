@@ -213,10 +213,8 @@
     "ganttOnlyHint": "Nur verfügbar, wenn das Gantt-Diagramm sichtbar ist",
     "taskListOnlyHint": "Nur verfügbar, wenn die Vorgangstabelle sichtbar ist",
     "relationLinkSelected": "Ausgewählte Vorgänge verknüpfen",
-    "relationLinkSelectedHint": "Verknüpft die Vorgänge in der Reihenfolge der Liste: Jeder Vorgang wird Vorgänger des nächsten Vorgangs (FS, Zeitabstand 0)",
     "relationSelectAtLeastTwo": "Wählen Sie mindestens zwei Vorgänge aus",
     "relationSelectionHidden": "Nicht alle ausgewählten Vorgänge sind sichtbar (Filter oder eingeklappte Phase)",
-    "relationChainOrderUnclear": "Die Reihenfolge der ausgewählten Vorgänge ist nicht festgelegt: Ein Vorgang steht sowohl vor als auch nach einem anderen (Gruppierung), oder zwei Meilensteine teilen sich eine eingeklappte Reihe",
     "relationAssignPredecessorsHint": "Wählen Sie Vorgänger für diesen Vorgang aus einer durchsuchbaren Liste, mit Typ und Zeitabstand",
     "relationAssignSuccessorsHint": "Wählen Sie Nachfolger für diesen Vorgang aus einer durchsuchbaren Liste, mit Typ und Zeitabstand",
     "relationAddExternal": "Externe Beziehung hinzufügen…",
@@ -433,6 +431,7 @@
     "helpTutorialsInstall": "Tutorials installieren",
     "helpDraft": "Entwurf",
     "helpCopyPrompt": "Prompt kopieren",
+    "helpPromptCopied": "Kopiert. Fügen Sie den Prompt in Ihren KI-Assistenten ein.",
     "helpPromptCopyFailed": "Das Kopieren ist fehlgeschlagen. Markieren Sie den Text unten und kopieren Sie ihn selbst."
   },
   "export": {
@@ -494,6 +493,15 @@
     "installing": "Wird installiert...",
     "installedBadge": "Installiert",
     "installError": "Installation fehlgeschlagen.",
+    "update": "Aktualisieren",
+    "updating": "Wird aktualisiert...",
+    "updateAvailable": "Version {{version}} ist verfügbar",
+    "updateNeedsApp": "Version {{version}} erfordert Open Planner Studio {{minVersion}} oder neuer",
+    "updateNeedsApi": "Version {{version}} funktioniert nicht mit dieser Version von Open Planner Studio",
+    "updateError": "Die Aktualisierung ist fehlgeschlagen. Die installierte Version bleibt in Gebrauch.",
+    "installedVersion": "Installiert: v{{version}}",
+    "updatesAvailable_one": "{{count}} Aktualisierung verfügbar",
+    "updatesAvailable_other": "{{count}} Aktualisierungen verfügbar",
     "quarantined": "Quarantäne",
     "quarantineReason": "Grund: {{reason}}",
     "quarantineRemove": "Aus dem Speicher entfernen",
@@ -503,7 +511,7 @@
     "minAppVersionRequired": "Erfordert Open Planner Studio ≥ {{minVersion}} (aktuelle Version: {{appVersion}})",
     "missingPermission": "Erweiterung „{{extensionId}}“ fehlt die Berechtigung: {{permission}}",
     "import": "Importieren",
-    "importSubtitle": "Projektdaten über installierte Erweiterungen importieren.",
+    "importSubtitle": "Aktualisieren Sie den offenen Terminplan aus einer Datei oder importieren Sie Daten über eine Erweiterung.",
     "importEmpty": "Keine Import-Erweiterungen installiert. Fügen Sie eine über Erweiterungen hinzu."
   },
   "wizard": {

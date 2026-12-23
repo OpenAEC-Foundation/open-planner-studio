@@ -1,13 +1,8 @@
 import { computeLibraryOccupancy, ephemeralSolve, occupancySolveInputFor } from '@/services/library/occupancy';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { OccupancyDocInput, OccupancyEphemeralSolve } from '@/services/library/occupancy';
 import { computeResourceLoad, maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { solveProject, cloneTasksForSolve } from '@/engine/scheduler/solveProject';
 import { useAppStore } from '@/state/appStore';
-import { capturePayload } from '@/state/documentContract';
-import { resolveLibrarySliceCache } from '@/components/panels/ResourceOccupancyView';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { DocumentPayload, RecoveryDocInput } from '@/state/documentContract';
@@ -299,113 +294,6 @@ function pool(resources: Resource[]): CompanyPool {
 }
 
 {
-  const poolItem = poolRes('lib-1', 'Kraan', 2);
-  const p = pool([poolItem]);
-  const d1 = doc('d1', {
-    resources: [stamped('d1-r1', 'lib-1')],
-    tasks: [task('d1-t1', '2026-08-03', '2026-08-06', 4)],
-    assignments: [assign('d1-a1', 'd1-t1', 'd1-r1', 2, 'FRONT_LOADED')],
-  });
-  const d2 = doc('d2', {
-    resources: [stamped('d2-r1', 'lib-1')],
-    tasks: [task('d2-t1', '2026-08-04', '2026-08-07', 4)],
-    assignments: [assign('d2-a1', 'd2-t1', 'd2-r1', 1)],
-  });
-  const { rows } = computeLibraryOccupancy('c1', p, [d1, d2]);
-  const row = rows[0];
-
-  const refSum = new Map<string, number>();
-  for (const d of [d1, d2]) {
-    const ref = computeResourceLoad(d.resources, d.assignments, d.tasks, d.calendar, d.calendars, d.loadOptions);
-    const daily = ref.load[d.resources[0].id];
-    for (const [iso, units] of Object.entries(daily)) {
-      if (units > 0) refSum.set(iso, (refSum.get(iso) ?? 0) + units);
-    }
-  }
-
-  const gotSum = new Map<string, number>();
-  for (const booking of row.docs) {
-    for (const [iso, units] of Object.entries(booking.dailyLoad)) {
-      gotSum.set(iso, (gotSum.get(iso) ?? 0) + units);
-    }
-  }
-  const toSorted = (m: Map<string, number>) => JSON.stringify([...m.entries()].sort((a, b) => a[0].localeCompare(b[0])));
-  assert(
-    toSorted(gotSum) === toSorted(refSum),
-    `case 10: Σ dailyLoad over documenten per dag == computeResourceLoad-som (${toSorted(refSum)}; kreeg ${toSorted(gotSum)})`,
-  );
-
-  const refPeak = Math.max(...refSum.values());
-  const refConflicts = [...refSum.keys()].sort().filter(iso => refSum.get(iso)! > maxUnitsOn(poolItem, iso));
-  assert(row.totalPeak === refPeak, `case 10: totalPeak == piek van de dailyLoad-som (${refPeak}; kreeg ${row.totalPeak})`);
-  assert(
-    JSON.stringify(row.conflictDays) === JSON.stringify(refConflicts),
-    `case 10: conflictDays consistent met de dailyLoad-som (${JSON.stringify(refConflicts)}; kreeg ${JSON.stringify(row.conflictDays)})`,
-  );
-
-  for (const booking of row.docs) {
-    const days = Object.keys(booking.dailyLoad).sort();
-    assert(days.length > 0, `case 10: booking ${booking.docId} heeft dailyLoad-dagen`);
-    assert(
-      booking.firstDay !== null && booking.lastDay !== null &&
-      days.every(iso => iso >= booking.firstDay! && iso <= booking.lastDay!),
-      `case 10: dailyLoad-dagen van ${booking.docId} vallen binnen firstDay..lastDay`,
-    );
-    assert(days[0] === booking.firstDay && days[days.length - 1] === booking.lastDay,
-      `case 10: firstDay/lastDay van ${booking.docId} zijn exact de rand-dagen van dailyLoad`);
-    assert(
-      Object.values(booking.dailyLoad).every(u => u > 0),
-      `case 10: dailyLoad van ${booking.docId} bevat alleen dagen met belasting > 0`,
-    );
-  }
-}
-
-{
-  const p = pool([poolRes('lib-1', 'Kraan', 2)]);
-  const overboekt = doc('d1', {
-    resources: [stamped('d1-r1', 'lib-1')],
-    tasks: [task('d1-t1', '2026-08-03', '2026-08-05', 3)],
-    assignments: [assign('d1-a1', 'd1-t1', 'd1-r1', 3)],
-  });
-  const staleDoc = doc('d2', {
-    scheduleStale: true,
-    resources: [stamped('d2-r1', 'lib-1')],
-    tasks: [task('d2-t1', '2026-08-03', '2026-08-05', 3)],
-    assignments: [assign('d2-a1', 'd2-t1', 'd2-r1', 1)],
-  });
-  const a = computeLibraryOccupancy('c1', p, [overboekt, staleDoc]);
-  assert(
-    JSON.stringify(a.rows[0]?.conflictDays) === JSON.stringify(['2026-08-03', '2026-08-04', '2026-08-05']),
-    `case 11a: conflict van het getelde document blijft staan naast een stale document (kreeg ${JSON.stringify(a.rows[0]?.conflictDays)})`,
-  );
-  assert(a.rows[0]?.totalPeak === 3, 'case 11a: totalPeak = alleen het getelde document (3)');
-  assert(a.anyStale === true, 'case 11a: anyStale staat (ongetelde booking aanwezig)');
-
-  const binnenCapaciteit = doc('d3', {
-    resources: [stamped('d3-r1', 'lib-1')],
-    tasks: [task('d3-t1', '2026-08-03', '2026-08-05', 3)],
-    assignments: [assign('d3-a1', 'd3-t1', 'd3-r1', 1.5)],
-  });
-  const staleAanvuller = doc('d4', {
-    scheduleStale: true,
-    resources: [stamped('d4-r1', 'lib-1')],
-    tasks: [task('d4-t1', '2026-08-03', '2026-08-05', 3)],
-    assignments: [assign('d4-a1', 'd4-t1', 'd4-r1', 1.5)],
-  });
-  const b = computeLibraryOccupancy('c1', p, [binnenCapaciteit, staleAanvuller]);
-  assert(
-    b.rows[0]?.conflictDays.length === 0,
-    `case 11b: som alleen-mét-stale boven capaciteit ⇒ géén conflictdag (kreeg ${JSON.stringify(b.rows[0]?.conflictDays)})`,
-  );
-  assert(b.rows[0]?.totalPeak === 1.5, `case 11b: totalPeak = alleen het getelde document (1,5; kreeg ${b.rows[0]?.totalPeak})`);
-  assert(b.anyStale === true, 'case 11b: anyStale staat wél — de banner draagt de waarschuwing');
-  assert(
-    b.rows[0]?.docs.some(d => d.docId === 'd4' && d.counted === false),
-    'case 11b: de ongetelde booking van het stale document is zichtbaar',
-  );
-}
-
-{
   const p = pool([poolRes('lib-1', 'Kraan', 2)]);
 
   const nulEenheden = doc('d1', {
@@ -425,28 +313,6 @@ function pool(resources: Resource[]): CompanyPool {
   const b = computeLibraryOccupancy('c1', p, [zonderDatums]);
   assert(b.rows.length === 0, `case 12b: earlyStart '' zonder stale-vlag ⇒ geen booking en geen rij (kreeg ${b.rows.length})`);
   assert(b.anyStale === false, 'case 12b: geen ongetelde booking ⇒ anyStale false');
-}
-
-{
-  const p = pool([poolRes('lib-1', 'Kraan', 2)]);
-  const staleZonderDatums = doc('d1', {
-    scheduleStale: true,
-    resources: [stamped('d1-r1', 'lib-1')],
-    tasks: [task('d1-t1', '', '', 3)],
-    assignments: [assign('d1-a1', 'd1-t1', 'd1-r1', 2)],
-  });
-  const { rows, anyStale } = computeLibraryOccupancy('c1', p, [staleZonderDatums]);
-
-  assert(rows.length === 1, `case 13: stale met toewijzingen op het poolitem ⇒ wél een rij (kreeg ${rows.length})`);
-  const booking = rows[0]?.docs[0];
-  assert(rows[0]?.docs.length === 1 && booking?.counted === false, 'case 13: één zichtbare ongetelde booking');
-  assert(
-    booking !== undefined && booking.peak === 0 && booking.firstDay === null && booking.lastDay === null &&
-    Object.keys(booking.dailyLoad).length === 0,
-    'case 13: de ongetelde booking draagt géén cijfers',
-  );
-  assert(rows[0]?.totalPeak === 0 && rows[0]?.conflictDays.length === 0, 'case 13: geen getelde belasting ⇒ totalPeak 0, geen conflictdagen');
-  assert(anyStale === true, 'case 13: anyStale staat door de zichtbare ongetelde booking');
 }
 
 {
@@ -494,32 +360,6 @@ function pool(resources: Resource[]): CompanyPool {
 
 {
   const p = pool([poolRes('lib-1', 'Kraan', 2)]);
-  const staleTasks = [staleTask('t1', '2026-08-03', '2026-08-10', '2026-08-12', 3)];
-  const mkDoc = () => doc('d1', {
-    scheduleStale: true,
-    resources: [stamped('d1-r1', 'lib-1')],
-    tasks: staleTasks,
-    assignments: [assign('d1-a1', 't1', 'd1-r1', 1.5)],
-    solveTasks: staleTasks,
-  });
-
-  const throwing: OccupancyEphemeralSolve = () => { throw new Error('cyclus'); };
-  const a = computeLibraryOccupancy('c1', p, [mkDoc()], throwing);
-  assert(a.rows.length === 1 && a.rows[0].docs.length === 1, `case 15a: de booking blijft zichtbaar (kreeg ${a.rows.length} rijen)`);
-  assert(a.rows[0].docs[0].counted === false, 'case 15a: gefaalde solve ⇒ vangnet, counted false');
-  assert(
-    a.rows[0].docs[0].peak === 0 && a.rows[0].docs[0].firstDay === null &&
-    a.rows[0].docs[0].lastDay === null && Object.keys(a.rows[0].docs[0].dailyLoad).length === 0,
-    'case 15a: de ongetelde booking draagt géén cijfers',
-  );
-  assert(a.rows[0].totalPeak === 0 && a.rows[0].conflictDays.length === 0, 'case 15a: geen getelde belasting ⇒ geen som, geen conflictdagen');
-  assert(a.anyStale === true, 'case 15a: anyStale staat');
-
-  const nullSolve: OccupancyEphemeralSolve = () => null;
-  const b = computeLibraryOccupancy('c1', p, [mkDoc()], nullSolve);
-  assert(b.rows.length === 1 && b.rows[0].docs[0].counted === false && b.anyStale === true,
-    'case 15b: null-resultaat ⇒ zelfde vangnetgedrag als een exception');
-
   const cycTasks = [
     staleTask('t1', '2026-08-03', '2026-08-10', '2026-08-12', 3),
     staleTask('t2', '2026-08-03', '2026-08-10', '2026-08-12', 3),
@@ -626,16 +466,6 @@ function pool(resources: Resource[]): CompanyPool {
   assert(JSON.stringify(actiefTasks[0].time.earlyStart) === JSON.stringify('2026-08-10'),
     'case 23: de taken van het overgeslagen document zijn niet gemuteerd');
 
-  const rustig = doc('d-rustig', {
-    resources: [stamped('d-rustig-r1', 'lib-1')],
-    tasks: [task('r1', '2026-08-03', '2026-08-05', 3)],
-    assignments: [assign('d-rustig-a1', 'r1', 'd-rustig-r1', 1)],
-  });
-  const b = computeLibraryOccupancy('c1', p, [rustig]);
-  assert(b.rows[0]?.docs[0]?.counted === true && b.rows[0]?.docs[0]?.ephemeralComputed === false,
-    'case 23b: een niet-stale document telt mee met ephemeralComputed false');
-  assert(b.anyStale === false, 'case 23b: geen stale document ⇒ anyStale false');
-
   const leeg = doc('d-leeg', {
     scheduleStale: true,
     skipSolve: true,
@@ -698,12 +528,6 @@ let afterPayload: DocumentPayload | null = null;
 }
 
 {
-  const n = S().recalculateStaleSleepingDocuments();
-  assert(n === 0, `case 18: niets stale ⇒ 0 bijgewerkte documenten (kreeg ${n})`);
-  assert(sleeping(parkedId) === afterPayload, 'case 18: de payload-referentie is niet vervangen (geen store-mutatie)');
-}
-
-{
   const recoveryDoc = (id: string, tasks: Task[], sequences: Sequence[]): RecoveryDocInput => ({
     id, filePath: null, isDirty: false, datesAsRecorded: false, timeModel: 'MINUTES-1',
     project: { ...createDefaultProject(), name: id },
@@ -747,51 +571,6 @@ let afterPayload: DocumentPayload | null = null;
   assert(S().historyEvents.every(event => !event.deltas.some(delta =>
     delta.kind !== 'grid-preference' && delta.documentId === 'doc-gezond')) && okAfter?.isDirty === false,
   'case 20: geen history-event, isDirty ongemoeid');
-}
-
-{
-  const base = capturePayload(S());
-  const sharedPayload: DocumentPayload = {
-    ...base,
-    project: { ...base.project, companyId: 'c1', companyName: 'Bibliotheek 1' },
-    resources: [
-      stamped('project-c1', 'lib-c1', 'c1'),
-      stamped('project-c2', 'lib-c2', 'c2'),
-    ],
-    tasks: [task('cache-task-c1', '2026-08-03', '2026-08-05', 3), task('cache-task-c2', '2026-08-03', '2026-08-05', 3)],
-    assignments: [
-      assign('cache-a-c1', 'cache-task-c1', 'project-c1', 1),
-      assign('cache-a-c2', 'cache-task-c2', 'project-c2', 1),
-    ],
-  };
-  const c1Pool = pool([poolRes('lib-c1', 'Kraan C1', 2)]);
-  const c2Pool: CompanyPool = {
-    ...pool([poolRes('lib-c2', 'Kraan C2', 2)]),
-    companyId: 'c2',
-    companyName: 'Bibliotheek 2',
-  };
-
-  const first = resolveLibrarySliceCache(undefined, sharedPayload, 'c1', c1Pool);
-  const same = resolveLibrarySliceCache(first.cache, sharedPayload, 'c1', c1Pool);
-  assert(same.cache === first.cache && same.slice === first.slice,
-    'case 21: dezelfde company/pool/payload-combinatie hergebruikt de bestaande snit');
-  assert(first.slice.resources.map(r => r.id).join(',') === 'project-c1',
-    'case 21 setup: de eerste snit bevat uitsluitend de c1-resource');
-
-  const switchedCompany = resolveLibrarySliceCache(first.cache, sharedPayload, 'c2', c2Pool);
-  assert(switchedCompany.cache !== first.cache,
-    'case 21: een companywissel maakt een nieuw expliciet cacherecord');
-  assert(switchedCompany.slice.resources.map(r => r.id).join(',') === 'project-c2',
-    'case 21: de companywissel gebruikt niet de c1-snit uit de vorige context');
-
-  const changedPool: CompanyPool = {
-    ...c1Pool,
-    poolVersion: c1Pool.poolVersion + 1,
-    resources: [poolRes('lib-anders', 'Andere kraan', 2)],
-  };
-  const switchedPool = resolveLibrarySliceCache(first.cache, sharedPayload, 'c1', changedPool);
-  assert(switchedPool.cache !== first.cache && switchedPool.slice.resources.length === 0,
-    'case 21: een nieuwe poolreferentie kan geen slice uit de vorige pool hergebruiken');
 }
 
 {
@@ -845,14 +624,6 @@ let afterPayload: DocumentPayload | null = null;
   const b = task('ps-b', '2026-07-20', '2026-07-21', 2);
   const c = task('ps-c', '2026-07-20', '2026-07-21', 2);
   const lead: Sequence = { id: 'ps-s', predecessorId: 'ps-a', successorId: 'ps-b', type: 'FINISH_START', lagDays: -3 };
-  const d: OccupancyDocInput = {
-    ...doc('ps-doc', { scheduleStale: true, tasks: [a, b, c] }),
-    solveInput: { tasks: [a, b, c], sequences: [lead], options: { ...neutralSolveOptions(), projectStartDate: start } },
-  };
-  const solved = ephemeralSolve(d);
-  const bStart = solved?.find(t => t.id === 'ps-b')?.time.earlyStart;
-  assert(bStart === startInstant, `case 24a: de efemere solve respecteert de projectstart-vloer (kreeg ${bStart})`);
-
   S().newProject();
   S().setProject({ startDate: start });
   const sa = S().addTask({ name: 'A' });
@@ -881,10 +652,6 @@ let afterPayload: DocumentPayload | null = null;
   const bViaPayload = ephemeralSolve(viaPayload)?.find(t => t.id === 'ps-b')?.time.earlyStart;
   assert(bViaPayload === startInstant,
     `case 24c: invoer uit een payload draagt de projectstart-vloer mee (kreeg ${bViaPayload})`);
-  const viewSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..',
-    'src', 'components', 'panels', 'ResourceOccupancyView.tsx'), 'utf8');
-  assert(viewSrc.includes('solveInput: occupancySolveInputFor(payload)'),
-    'case 24d: ResourceOccupancyView bouwt solveInput via occupancySolveInputFor');
 }
 
 console.log(`occupancy: ${checks - fails}/${checks} groen`);

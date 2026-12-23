@@ -1,5 +1,4 @@
 import type { AppState } from '@/state/appStoreFactory';
-import type { FeatureFlagValues } from '@/utils/featureFlags';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,28 +20,19 @@ let storeModules: Promise<StoreModules> | undefined;
 export function loadStore(): Promise<StoreModules> {
   storeModules ??= (async () => {
     if ((globalThis as { window?: unknown }).window === undefined) installBrowserStubs();
-    const [{ createAppStoreContext }, { FEATURE_FLAGS }, { buildWriteIFCInput }] = await Promise.all([
-      import('@/state/appStoreFactory'), import('@/utils/featureFlags'), import('@/state/ifcSaveInput'),
+    const [{ createAppStoreContext }, { buildWriteIFCInput }] = await Promise.all([
+      import('@/state/appStoreFactory'), import('@/state/ifcSaveInput'),
     ]);
-    // Alleen in de tests: de flag bruikbaar maken, zoals in `check-ifc-foreign-open.ts` en `-target.ts`.
-    FEATURE_FLAGS.find(f => f.id === 'ifcForeignContent')!.writesNewIfcData = false;
     return { createAppStoreContext, buildWriteIFCInput };
   })();
   return storeModules;
 }
 
-/**
- * Openen zoals Bestand → Openen met de flag (#886): een verse store, de flag aan, `openOpenedFile` met de bytes
- * (de bytes-route; zonder `Worker` in Node valt hij terug op de scan in dezelfde draad). Weigert de app het bestand, dan
- * gooit dit de fout die `openOpenedFile` meldde (die vangt hij zelf en meldt hem via het meldingenkanaal en
- * `console.error`). `snapshot` geeft wat Opslaan aan de writer geeft (`buildWriteIFCInput`), met `ifcSource` erbij.
- */
-export async function openInStore(bytes: Uint8Array, name = 'bron.ifc', flags: FeatureFlagValues = { ifcForeignContent: true }) {
+export async function openInStore(bytes: Uint8Array, name = 'bron.ifc') {
   const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
-  const { readOptionsFor, readsAsBytes } = await import('@/services/formatRegistry');
+  const { DOCUMENT_READ_OPTIONS, readsAsBytes } = await import('@/services/formatRegistry');
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ...flags }; });
-  const opened = readsAsBytes(name, readOptionsFor(flags)) ? { content: '', bytes } : { content: new TextDecoder().decode(bytes) };
+  const opened = readsAsBytes(name, DOCUMENT_READ_OPTIONS) ? { content: '', bytes } : { content: new TextDecoder().decode(bytes) };
   let failure: unknown;
   const realError = console.error;
   console.error = (...args: unknown[]) => { if (args[0] === 'Failed to open file:') failure = args[1]; else realError(...args); };
@@ -65,9 +55,8 @@ export async function openInStore(bytes: Uint8Array, name = 'bron.ifc', flags: F
 export async function storeWith(d: WriteIFCInput) {
   const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const parsed = {
-    ...structuredClone(d), timeModel: MINUTE_MODEL_TIME_MODEL,
+    ...structuredClone(d), timeModel: d.minuteModelPending ? undefined : MINUTE_MODEL_TIME_MODEL,
     resourceCalendars: (d.resourceCalendars ?? []).filter(c => c.id !== d.project.calendarId).map(c => structuredClone(c)),
   } as ImportResult;
   store.getState().openAsDocument(parsed, { name: 'getoond.ifc', ref: null });
@@ -170,7 +159,6 @@ export async function openReadPlanning(parsed: WriteIFCInput, side: 'uitvoer' | 
   }
   const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   store.getState().openAsDocument(structuredClone(parsed), { name: 'bron.ifc', ref: null });
   return buildWriteIFCInput(store.getState(), 'merge');
 }

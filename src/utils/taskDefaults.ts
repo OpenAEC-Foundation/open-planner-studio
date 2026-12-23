@@ -33,7 +33,7 @@ export function createDefaultTaskTime(
 ): TaskTime {
   const startDate = parseDate(start);
   const hourFinish = durationUnit === 'hours' && calendar
-    ? hourTaskInputFinish({ scheduleStart: start, durationMinutes: durationDays * 60, durationType: 'WORKTIME' }, calendar)
+    ? hourTaskInputFinish({ scheduleStart: start, durationMinutes: durationDays * 60, durationType: 'WORKTIME' }, calendar) ?? start
     : undefined;
   const finish = hourFinish
     ?? (durationDays > 0 && !isNaN(startDate.getTime())
@@ -71,7 +71,8 @@ export function hourTaskInputFinish(
   const engine = new CalendarEngine(calendarForEngine(calendar));
   if (!engine.isHourMode) return undefined;
   const total = splitTotalSpanMinutes(splitGaps, minutes);
-  return formatInstant(total > 0 ? engine.addWorkMinutes(start, total) : start, 'hour');
+  const finish = engine.addWorkMinutesChecked(start, total);
+  return finish.capped ? undefined : formatInstant(finish.date, 'hour');
 }
 
 export function hourInputFinishFollowsEdits(task: Task): boolean {
@@ -87,6 +88,7 @@ export function hourInputFinishFollowsEdits(task: Task): boolean {
 
 export interface HourInputFinishBasis {
   readonly key: string;
+  readonly scheduleStart: string;
   readonly scheduleFinish: string;
   readonly manual: boolean;
 }
@@ -95,12 +97,25 @@ function manualFinishFollowsEdits(task: Task): boolean {
   return task.manuallyScheduled === true && !task.isSummary && task.childIds.length === 0 && !task.isHammock;
 }
 
-function manualInputFinish(task: Task, calendar: WorkCalendar, workdayDurationMeasure: boolean): string | undefined {
+export function manualInputFinish(
+  task: Task, before: HourInputFinishBasis, calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): string | undefined {
   const start = parseInstant(task.time.scheduleStart);
   if (Number.isNaN(start.getTime())) return undefined;
   const engine = new CalendarEngine(calendarForEngine(calendar));
   const workdays = taskCountsInWorkdays(task, { workdayDurationMeasure });
-  return formatInstant(finishOfTaskDuration(task, engine, start, workdays), 'hour');
+  let capped = false;
+  const finish = finishOfTaskDuration(task, engine, start, workdays, (amount, measure) => {
+    const result = measure === 'workdays'
+      ? engine.addMeasuredWorkdaysChecked(start, amount)
+      : engine.addWorkMinutesChecked(start, amount);
+    capped = result.capped;
+    return result.date;
+  });
+  if (!capped) return formatInstant(finish, 'hour');
+  if (task.time.scheduleStart === before.scheduleStart) return undefined;
+  const span = parseInstant(before.scheduleFinish).getTime() - parseInstant(before.scheduleStart).getTime();
+  return span >= 0 ? formatInstant(new Date(start.getTime() + span), 'hour') : undefined;
 }
 
 export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
@@ -110,6 +125,7 @@ export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
       t.scheduleStart, t.durationUnit, t.durationMinutes, t.scheduleDuration, t.durationType,
       task.calendarId, task.isMilestone,
     ]),
+    scheduleStart: t.scheduleStart,
     scheduleFinish: t.scheduleFinish,
     manual: task.manuallyScheduled === true,
   };
@@ -121,7 +137,7 @@ export function reconcileHourInputFinish(
   if (task.time.scheduleFinish !== before.scheduleFinish) return false;
   const after = hourInputFinishBasis(task);
   if (after.key === before.key || after.manual !== before.manual) return false;
-  const finish = manualFinishFollowsEdits(task) ? manualInputFinish(task, calendar, workdayDurationMeasure)
+  const finish = manualFinishFollowsEdits(task) ? manualInputFinish(task, before, calendar, workdayDurationMeasure)
     : hourInputFinishFollowsEdits(task) ? hourTaskInputFinish(task.time, calendar, task.splitGaps) : undefined;
   if (!finish || finish === task.time.scheduleFinish) return false;
   task.time.scheduleFinish = finish;
@@ -134,7 +150,7 @@ export function settleManualRow(
 ): boolean {
   if (!manualFinishFollowsEdits(task)) return false;
   const finish = explicitFinish
-    ?? (hourInputFinishBasis(task).key === basis.key ? undefined : manualInputFinish(task, calendar, workdayDurationMeasure));
+    ?? (hourInputFinishBasis(task).key === basis.key ? undefined : manualInputFinish(task, basis, calendar, workdayDurationMeasure));
   if (!finish || finish === task.time.scheduleFinish) return false;
   task.time.scheduleFinish = finish;
   return true;
@@ -151,7 +167,7 @@ export function seedNewHourTaskFinish(task: Task, partialTime: Partial<TaskTime>
 }
 
 export function buildNewTask(
-  partial: Partial<Task> & { name: string },
+  partial: Partial<Omit<Task, 'time'>> & { name: string },
   opts: { id: string; parentId: string | null; parentTask: Task | undefined; constructionMode: boolean; time: TaskTime },
 ): Task {
   const { parentTask } = opts;
@@ -223,6 +239,7 @@ export function mergeTaskTime(base: TaskTime, partial: Partial<TaskTime> | undef
     freeFloatMinutes: 'freeFloatMinutes' in partial ? partial.freeFloatMinutes : base.freeFloatMinutes,
     isNearCritical: 'isNearCritical' in partial ? partial.isNearCritical : base.isNearCritical,
     floatPath: 'floatPath' in partial ? partial.floatPath : base.floatPath,
+    calculatedFromStart: 'calculatedFromStart' in partial ? partial.calculatedFromStart : base.calculatedFromStart,
     actualStart: 'actualStart' in partial ? partial.actualStart : base.actualStart,
     actualFinish: 'actualFinish' in partial ? partial.actualFinish : base.actualFinish,
     actualDuration: 'actualDuration' in partial ? partial.actualDuration : base.actualDuration,
@@ -379,6 +396,11 @@ export function invalidateForTimeBaseChange(task: Task): boolean {
   const clearedWindow = clearTimephasedWindow(task);
   const clearedWalks = timephasedDurationWalksHaveFrozenWork(task) && clearTimephasedDurationWalks(task);
   return clearedWindow || clearedWalks;
+}
+
+export function invalidateForCalendarChange(task: Task): boolean {
+  clearLevelingGaps(task);
+  return clearTimephasedWindow(task);
 }
 
 export function applyTimephasedStartEdit(task: Task): boolean {

@@ -24,6 +24,7 @@ export function taskMilestoneTransition(task: Task, isMilestone: boolean): Parti
         ...task.time,
         scheduleDuration: 0,
         durationMinutes: undefined,
+        ...(task.time.actualFinish ? { actualStart: task.time.actualFinish } : {}),
       },
     };
   }

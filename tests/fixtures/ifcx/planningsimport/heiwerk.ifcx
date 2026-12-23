@@ -1,0 +1,224 @@
+{
+  "header": {
+    "id": "urn:openaec:voorbeeld:heiwerk",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "1.0.0",
+    "author": "OpenAEC Foundation",
+    "timestamp": "2026-12-22T00:00:00Z"
+  },
+  "imports": [
+    {
+      "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.1/openaec.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "project",
+      "children": {
+        "paal-01": "paal-01",
+        "paal-02": "paal-02",
+        "paal-03": "paal-03",
+        "paal-04": "paal-04",
+        "paal-05": "paal-05",
+        "paal-06": "paal-06",
+        "werk-leveren": "werk-leveren",
+        "werk-heien": "werk-heien",
+        "hoeveelheid-palen": "hoeveelheid-palen",
+        "post-leveren": "post-leveren",
+        "post-heien": "post-heien",
+        "taak-heien-1": "taak-heien-1",
+        "taak-heien-2": "taak-heien-2"
+      },
+      "attributes": {
+        "openaec::label": "Heiwerk zes palen"
+      }
+    },
+    {
+      "path": "paal-01",
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcPile",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPile"
+        },
+        "openaec::label": "P01"
+      }
+    },
+    {
+      "path": "paal-02",
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcPile",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPile"
+        },
+        "openaec::label": "P02"
+      }
+    },
+    {
+      "path": "paal-03",
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcPile",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPile"
+        },
+        "openaec::label": "P03"
+      }
+    },
+    {
+      "path": "paal-04",
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcPile",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPile"
+        },
+        "openaec::label": "P04"
+      }
+    },
+    {
+      "path": "paal-05",
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcPile",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPile"
+        },
+        "openaec::label": "P05"
+      }
+    },
+    {
+      "path": "paal-06",
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcPile",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPile"
+        },
+        "openaec::label": "P06"
+      }
+    },
+    {
+      "path": "werk-leveren",
+      "attributes": {
+        "openaec::work": {
+          "name": "Leveren van zes palen",
+          "elements": [
+            "paal-01",
+            "paal-02",
+            "paal-03",
+            "paal-04",
+            "paal-05",
+            "paal-06"
+          ]
+        }
+      }
+    },
+    {
+      "path": "werk-heien",
+      "attributes": {
+        "openaec::work": {
+          "name": "Heien van zes palen",
+          "elements": [
+            "paal-01",
+            "paal-02",
+            "paal-03",
+            "paal-04",
+            "paal-05",
+            "paal-06"
+          ]
+        }
+      }
+    },
+    {
+      "path": "hoeveelheid-palen",
+      "attributes": {
+        "openaec::label": "Aantal palen",
+        "openaec::quantity": {
+          "formula": "aantal palen P01 t/m P06",
+          "status": "voorbeeld",
+          "unit": "st",
+          "value": 6
+        }
+      }
+    },
+    {
+      "path": "post-leveren",
+      "attributes": {
+        "openaec::label": "Palen leveren",
+        "openaec::cost::estimateItem": {
+          "assumption": "voorbeeldprijs",
+          "currency": "EUR",
+          "quantity": "hoeveelheid-palen",
+          "rate": 400,
+          "status": "voorbeeld",
+          "total": 2400,
+          "unit": "EUR/st"
+        },
+        "openaec::work::reference": [
+          {
+            "work": "werk-leveren"
+          }
+        ]
+      }
+    },
+    {
+      "path": "post-heien",
+      "attributes": {
+        "openaec::label": "Palen heien",
+        "openaec::cost::estimateItem": {
+          "assumption": "voorbeeldprijs",
+          "currency": "EUR",
+          "quantity": "hoeveelheid-palen",
+          "rate": 250,
+          "status": "voorbeeld",
+          "total": 1500,
+          "unit": "EUR/st"
+        },
+        "openaec::work::reference": [
+          {
+            "work": "werk-heien"
+          }
+        ]
+      }
+    },
+    {
+      "path": "taak-heien-1",
+      "attributes": {
+        "openaec::planning::activity": {
+          "name": "Heien P01 t/m P03",
+          "predefinedType": "CONSTRUCTION",
+          "start": "2027-01-11",
+          "endExclusive": "2027-01-12"
+        },
+        "openaec::work::reference": [
+          {
+            "work": "werk-heien",
+            "elements": [
+              "paal-01",
+              "paal-02",
+              "paal-03"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "path": "taak-heien-2",
+      "attributes": {
+        "openaec::planning::activity": {
+          "name": "Heien P04 t/m P06",
+          "predefinedType": "CONSTRUCTION",
+          "start": "2027-01-12",
+          "endExclusive": "2027-01-13"
+        },
+        "openaec::work::reference": [
+          {
+            "work": "werk-heien",
+            "elements": [
+              "paal-04",
+              "paal-05",
+              "paal-06"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -370,15 +370,6 @@ const SCENES: Record<string, Scene> = {
   'ifc-vraag-ifc4': { run: () => openOldFileAndSave('IFC4') },
   'ifc-vraag-ifc43': { run: () => openOldFileAndSave('IFC4X3') },
 
-  'geel-bibliotheek-balk': {
-    run: async () => {
-      await openExample('showcase-verbouwing-eengezinswoning.ifc');
-      seedLibraryBooking();
-      await clickRibbon('resources', 'openResourcePanel');
-      await clickText('[data-ops-resources-view-toggle]', ['Bibliotheek', 'Library']);
-      return '[data-ops-company-view-hint]';
-    },
-  },
   'geel-baseline-verouderd': {
     run: async () => {
       await openExample('showcase-verbouwing-eengezinswoning.ifc');
@@ -440,8 +431,7 @@ const SCENES: Record<string, Scene> = {
       seedLibraryBooking(companyId);
       await clickRibbon('resources', 'openResourcePanel');
       (await waitFor('[data-ops-occupancy-view-button]')).click();
-      (await waitFor('[data-ops-occupancy-expand]')).click();
-      return '[data-ops-occupancy-stale-doc]';
+      return '[data-ops-occupancy-view] [role="alert"]';
     },
   },
   'geel-toewijzing-werk': {

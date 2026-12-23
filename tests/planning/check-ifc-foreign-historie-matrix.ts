@@ -13,7 +13,7 @@ import {
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
-interface MainRound { readonly ok: boolean; readonly refusal?: string; readonly histories?: readonly number[]; readonly aan?: MatrixOpen; readonly uit?: MatrixOpen }
+interface MainRound { readonly ok: boolean; readonly refusal?: string; readonly histories?: readonly number[]; readonly aan?: MatrixOpen }
 interface MainOutcome { readonly id: string; readonly opened: MatrixReading; readonly first: MainRound; readonly second?: MainRound }
 const main = JSON.parse(readFileSync(join(root, 'tests/planning/fixtures/historie-matrix/main.json'), 'utf8')) as { basis: string; gevallen: MainOutcome[] };
 const mainById = new Map(main.gevallen.map(m => [m.id, m]));
@@ -53,11 +53,7 @@ for (const c of cases) {
       ['opslag 2', outcome.second, { ...want, project: MATRIX_SECOND_EDIT }, mainOutcome.second],
     ] as const) {
       assert(round?.ok, `${label} weigert: ${round && !round.ok ? round.refusal : 'geen tweede opslag'}`);
-      for (const flag of ['aan', 'uit'] as const) {
-        const reading: MatrixOpen = round[flag];
-        if ('blocked' in reading) assert(c.family === 'model' && flag === 'uit' && reading.blocked === 'building-model', `${label}, flag ${flag}: ${reading.blocked}`);
-        else assert.deepEqual(reading, expected, `${label}, flag ${flag}: leest terug wat de planner zag`);
-      }
+      assert.deepEqual(round.reading, expected, `${label}: leest terug wat de planner zag`);
       assert.equal(lineOf(round.bytes, recorded), lineOf(source, recorded), `${label}: de vastgelegde history #${recorded} is byte-gelijk`);
       for (const arg of [0, 1]) {
         const target = refAt(source, recorded, arg);
@@ -69,9 +65,9 @@ for (const c of cases) {
       if (mainRound?.ok) {
         const kept = new Set(round.histories);
         assert.deepEqual(mainRound.histories!.filter(h => !kept.has(h)), [], `${label}: elke history die main houdt, staat er ook`);
-        if (c.history.endsWith('0.2')) for (const flag of ['aan', 'uit'] as const) {
-          if (JSON.stringify(mainRound[flag]) === JSON.stringify(round[flag])) mainCompared++;
-          else mainWrong.push(`${c.id}, ${label}, flag ${flag}`);
+        if (c.history.endsWith('0.2')) {
+          if (JSON.stringify(mainRound.aan) === JSON.stringify(round.reading)) mainCompared++;
+          else mainWrong.push(`${c.id}, ${label}`);
         }
       }
       previous = round.bytes;
@@ -89,10 +85,8 @@ for (const c of cases) {
 }
 
 const mainWrongCases = new Set(mainWrong.map(w => w.split(',')[0]));
-for (const id of mainWrongCases) {
-  assert(id.startsWith('pset|gedeeld-0.1|'), `${id}: main leest daar anders dan de planner zag, en alleen in het gemengde 0.1-bestand met de flag uit`);
-}
-console.log(`   ${cases.length} gevallen × flag aan en uit × twee opslagen = ${cases.length * 4} lezingen`);
+assert.deepEqual(mainWrong, [], 'waar main slaagt, leest de app hetzelfde als main met de flag aan');
+console.log(`   ${cases.length} gevallen × twee opslagen = ${cases.length * 2} lezingen`);
 console.log(`   main (${main.basis.slice(0, 9)}) weigert ${mainRefused} gevallen: ${[...mainRefusals].map(([k, n]) => `${k} ${n}`).join(', ')}`);
 console.log(`   waar main slaagt: ${mainCompared} lezingen gelijk aan main, ${mainWrong.length} waar main iets anders leest dan de planner zag (${mainWrongCases.size} gevallen)`);
 console.log(`Historiematrix: ${passed} geslaagd, ${failed} mislukt.`);

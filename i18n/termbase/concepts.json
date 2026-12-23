@@ -2272,6 +2272,15 @@
     ]
   },
   {
+    "id": "working-folder",
+    "kind": "keep",
+    "nl": "Working folder",
+    "en": [
+      "Working folder"
+    ],
+    "definition": "Label of the schedule folder field in the Claude Desktop extension settings; Claude Desktop shows it in English, so the hint that points to it keeps it untranslated."
+  },
+  {
     "id": "xer",
     "kind": "keep",
     "nl": "XER",

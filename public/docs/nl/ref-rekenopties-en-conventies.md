@@ -78,9 +78,9 @@ Een conventie is een regel waarin planningspakketten verschillen. Elke conventie
 
 ### Voortgang zoals Microsoft Project
 
-**Restwerk hervat na de al verstreken duur** — Een lopende taak hervat haar restwerk op het laatste van de statusdatum, de voorgangergrens en de werkelijke start plus de al verstreken duur. Onder *Primavera P6* (Retained Logic) tellen alleen de eerste twee; die derde ondergrens kan het restwerk alleen later zetten. Voorwaarden: Niet bij *Progress Override*, niet als er geen restwerk meer is en niet als de app een geldige hervattingsdatum (Resume) uit het bestand gebruikt (bij hoogstens één toewijzing). Standaard: aan onder Microsoft Project, uit onder Primavera P6 en Open Planner Studio.
+**Restwerk hervat na de al verstreken duur** — Een lopende taak hervat haar restwerk op het laatste van de statusdatum, de voorgangergrens en de werkelijke start plus de al verstreken duur. Onder *Primavera P6* (Retained Logic) tellen alleen de eerste twee; die derde ondergrens kan het restwerk alleen later zetten. Heeft een activiteit uit P6 een geldige onderbrekings- en hervattingsdatum, dan hervat haar restwerk ook nooit vóór die hervattingsdatum, ongeacht het aantal toewijzingen en ook bij *Progress Override*. Voorwaarden: Niet bij *Progress Override*, niet als er geen restwerk meer is en niet als de app een geldige hervattingsdatum (Resume) gebruikt uit een bestand dat niet uit P6 komt (bij hoogstens één toewijzing). Standaard: aan onder Microsoft Project, uit onder Primavera P6 en Open Planner Studio.
 
-**Niet-gestarte taken niet naar de statusdatum** — Met een statusdatum schuift een taak zonder voortgang niet vanzelf naar op of na die datum. Uit geldt de vloer die P6 met Retained Logic wel kent. Standaard: aan onder Microsoft Project, uit onder Primavera P6 en Open Planner Studio.
+**Niet-gestarte taken niet naar de statusdatum** — Met een statusdatum schuift een taak zonder voortgang niet vanzelf naar op of na die datum. Uit geldt de ondergrens die P6 met Retained Logic wel kent. Niet-gestarte taken die vast blijven staan op een MSO- of MFO-beperking met **Verplicht (pin logica)** aangevinkt, zijn uitgezonderd. Standaard: aan onder Microsoft Project, uit onder Primavera P6 en Open Planner Studio.
 
 ### Duur en maat
 

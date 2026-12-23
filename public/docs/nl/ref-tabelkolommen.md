@@ -36,7 +36,7 @@ Standaard staat de instelling op *Automatisch*: aan bij een project met het reke
 - **Taaknaam** — de naam van de taak. Bewerkbaar; verplicht. Een samenvattingstaak staat vet, met een lichte achtergrondtint op de naamcel; een mijlpaal staat vet in de mijlpaalkleur (dezelfde kleurfamilie als de mijlpaal in de Gantt). Een gewone taak blijft ongewijzigd. Dat is alleen opmaak: selecteren, slepen en bewerken werken hetzelfde.
 - **Beschrijving** — de beschrijving. Bewerkbaar; vrije tekst.
 - **WBS** — de WBS-code. Bewerkbaar en verplicht, maar alleen-lezen zolang *WBS auto* aan staat.
-- **Werksoort** — de werksoort (*Bouw*, *Installatie*, *Sloop*, *Logistiek*, *Keuring/Inspectie*, *Verplaatsing*, *Renovatie*, *Onderhoud* of *Overig*). Bewerkbaar met een keuzelijst.
+- **Werksoort** — de werksoort (*Bouw*, *Installatie*, *Sloop*, *Logistiek*, *Keuring/Inspectie*, *Verplaatsing*, *Renovatie*, *Onderhoud* of *Overig*), of de naam van de eigen werksoort uit het project. Bewerkbaar met een keuzelijst waarin ook de eigen werksoorten van het project staan. Sorteren op deze kolom volgt de namen zoals ze in je taal staan.
 - **Eigen werksoort** — de eigen werksoort uit het project, of een streepje. Bewerkbaar met een keuzelijst van de eigen werksoorten van het project.
 - **Kleur** — de bewaarde kleur van de taak, als kleurcode zoals `#1a73e8`. Bewerkbaar met een kleurkiezer. Hij wordt in het IFC-bestand bewaard, maar geen balk of rapport gebruikt hem; balkkleuren stel je in bij *Beeld › Balken › Balkkleuren*.
 - **Aantekeningen** — de aantekeningen als `✓ tekst; ○ tekst`. Bewerkbaar zolang er hoogstens één aantekening is (je bewerkt dan de tekst ervan); bij meer aantekeningen alleen-lezen.
@@ -79,7 +79,7 @@ Standaard staat de instelling op *Automatisch*: aan bij een project met het reke
 
 ## Resources
 
-- **Toegewezen resources** — de namen van de toegewezen resources, gescheiden door komma's. Bewerkbaar: een naam erbij wijst de resource toe met 1 eenheid per dag, een naam weghalen haalt de toewijzing weg. Alleen-lezen bij een mijlpaal of samenvattingstaak.
+- **Toegewezen resources** — de namen van de toegewezen resources, gescheiden door komma's. Bewerkbaar: een naam erbij wijst de resource toe met 1 eenheid per dag, een naam weghalen haalt de toewijzing weg. Op een samenvattingstaak kun je alleen namen weghalen die er al staan; zonder toewijzingen is de cel daar alleen-lezen.
 - **Inzet** — de inzet per resource, als `Naam: 1; Naam: 0,5`, op hooguit twee decimalen. De opgeslagen waarde blijft exact. Bewerkbaar bij een taak met toewijzingen.
 - **Begrote inzet** — het begrote tempo per resource, als `Naam: 1,11`, op hooguit twee decimalen, net als *Inzet*. Alleen bij een toewijzing uit Primavera P6 met een ander resterend tempo; *Inzet* toont dan het resterende tempo. Alleen-lezen.
 - **Toewijzingscurve** — de curve per resource, als `Naam: Uniform`. Bewerkbaar bij een taak met toewijzingen.

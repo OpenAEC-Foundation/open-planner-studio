@@ -36,16 +36,16 @@ npm run verify
 ```
 
 That is one definition, in `package.json`. CI runs its steps, split over parallel jobs by `scripts/verify-parts.mjs`;
-the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the browser run are green.
-CI leaves out the browser suite on an ordinary pull request or push: that suite runs every Friday evening,
-with the label `browsertests` or on a manual start. Agents run targeted checks locally and let CI run the
+the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the Friday run are green.
+CI runs every step, the browser suite included, on every pull request and push. The Friday evening run, also on a
+manual start, adds the full merge count. Agents run targeted checks locally and let CI run the
 gate on a draft PR. The steps, in this order:
 
 | component | what |
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` over `src/` and over `scripts/`+`tests/` |
 | `npm run lint` | a minimal ESLint gate — promise-handling, control-regex and the React-hooks rules, **no style rules** |
-| `npm test` | the five behavior suites (`planning`, `library`, `mcp`, `dev-server`, `browser`) |
+| `npm test` | the four behavior suites (`planning`, `library`, `mcp`, `browser`) |
 | `npm run verify:examples` | the example projects in `examples/` |
 | `npm run verify:docs` | the in-app documentation (nl + en required, other locales checked when present) and the mechanical claims in README.md and CONTRIBUTING.md |
 | `npm run verify:i18n` | `en` complete, plural forms per CLDR category, key typing, fixed locale-file format |
@@ -58,6 +58,7 @@ gate on a draft PR. The steps, in this order:
 | `npm run verify:icons` | app icons match the approved logo in `docs/branding/`: source hash, size of every generated file, web icons named in `index.html` and the manifest |
 | `npm run verify:comments` | no new code comments: every comment line in a changed file must already exist on the base commit |
 | `npm run verify:core-package` | builds the headless core package `@openaec/open-planner-core`, packs it with `npm pack`, installs it in a temporary copy of `headless/consumer-example/` and runs and type-checks that consumer (see `docs/headless-kern.md`) |
+| `npm run verify:web-build` | the production build of the web app (`vite build`), with its bundle boundaries: no IFC comparison code in the app, the worker bundles without React or Tauri |
 
 `npm run verify:audit` (`npm audit --audit-level=high`) exists as a separate command but is
 deliberately **not** part of `verify`: a newly published advisory would otherwise turn every push
@@ -91,7 +92,7 @@ Four pitfalls that go wrong more often than the rest.
    the browser version, which is live.
 
 Visible text always goes through `t(...)`. Add new keys to `nl` and `en` with
-`npm run i18n:add`; the other 26 locales fall back to
+`npm run i18n:add`; the other locales fall back to
 English until the translation pipeline fills them. `npm run verify:i18n` requires `en` to be
 complete and checks the CLDR plural families.
 

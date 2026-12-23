@@ -1,12 +1,12 @@
-import { classOf, classify, hasOwnOrigin, isOwnPsetMember, pinnedPsetOwner, type Classification } from './classify';
+import { classOf, classify, hasOwnOrigin, isOwnPsetMember, isUnreadableTaskJson, pinnedPsetOwner, structureNames, type Classification } from './classify';
 import { releaseOfSets } from './registerRelease';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
-import type { WriteIFCInput } from '../ifcWriter';
 import { isKnownRootType, stepCommentStar, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
+import type { Detached } from './detachedTypes';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
 
 export function psetOwners(index: StepIndex, pset: number, returned?: ReadonlyMap<string, Uint8Array>): number[] {
@@ -76,10 +76,11 @@ function goneFromOutput(source: StepIndex, sourceClasses: Classification, index:
 interface Checks {
   readonly leaving: (relation: number) => ReadonlySet<number>;
   readonly leavingAt: (relation: number) => ReadonlyMap<number, ReadonlySet<number>> | undefined;
-  readonly newNames: ReadonlySet<string>;
+  readonly isNewName: (setName: string, name: string) => boolean;
 }
 
-function checksFor(source: StepIndex, sourceClasses: Classification, planning: PlanningChange | undefined): Checks {
+function checksFor(source: StepIndex, sourceClasses: Classification, planning: PlanningChange | undefined, index: StepIndex,
+  classification: Classification): Checks {
   const departure = departuresOf(source, sourceClasses, planning);
   const cache = new Map<number, ReturnType<typeof departure>>();
   const of = (relation: number) => {
@@ -89,10 +90,63 @@ function checksFor(source: StepIndex, sourceClasses: Classification, planning: P
   };
   const leaving = (relation: number): ReadonlySet<number> => { const d = of(relation); return 'leave' in d ? d.leave : new Set(); };
   const leavingAt = (relation: number) => { const d = of(relation); return 'leave' in d ? d.leaveAt : undefined; };
-  if (!planning) return { leaving, leavingAt, newNames: new Set() };
-  const names = (d: WriteIFCInput) => new Set([...(d.customFieldDefs ?? []).map(f => f.name), ...(d.activityCodeTypes ?? []).map(t => t.name)]);
-  const before = names(planning.before);
-  return { leaving, leavingAt, newNames: new Set([...names(planning.after)].filter(name => !before.has(name))) };
+  if (!planning) return { leaving, leavingAt, isNewName: () => false };
+  let names: { before: ReturnType<typeof structureNames>; after: ReturnType<typeof structureNames> } | undefined;
+  const isNewName = (setName: string, name: string) => {
+    if (setName !== PSET.CustomFields && setName !== PSET.ActivityCodes) return false;
+    names ??= {
+      before: structureNames(source, sourceClasses.selection.registerPsets),
+      after: structureNames(index, classification.selection.registerPsets),
+    };
+    const { before, after } = names;
+    if (setName === PSET.CustomFields) return after.fields.has(name) && !before.fields.has(name);
+    const code = name.endsWith(ACTIVITY_CODE_ID_SUFFIX) ? name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length) : name;
+    return [name, code].some(n => after.codes.has(n) && !before.codes.has(n));
+  };
+  return { leaving, leavingAt, isNewName };
+}
+
+function structureSets(index: StepIndex, onlyDuplicates: boolean): { key: string; names: Map<string, number> }[] {
+  const out: { key: string; names: Map<string, number> }[] = [];
+  for (let i = 0; i < index.count; i++) {
+    if (!index.isEntity(i)) continue;
+    const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
+    if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    const members = index.refsAt(i, template ? 6 : 4);
+    if (onlyDuplicates && members.length < 2) continue;
+    const setName = index.name(i) ?? '';
+    if (setName !== PSET.CustomFields) continue;
+    const names = new Map<string, number>();
+    let duplicate = false;
+    for (const m of members) {
+      if (m < 0) continue;
+      const name = index.name(m) ?? `#${index.id(m)}`;
+      duplicate ||= names.has(name);
+      add(names, name);
+    }
+    if (onlyDuplicates && !duplicate) continue;
+    out.push({ key: JSON.stringify(template ? ['template', setName] : [psetOwners(index, i).map(o => index.id(o)).sort(), setName]), names });
+  }
+  return out;
+}
+
+function duplicateSetNameProblems(source: StepIndex, index: StepIndex): string[] {
+  const duplicated = structureSets(index, true);
+  if (duplicated.length === 0) return [];
+  const before = new Map<string, Map<string, number>>();
+  for (const { key, names } of structureSets(source, false)) {
+    let most = before.get(key);
+    if (!most) before.set(key, most = new Map());
+    for (const [name, count] of names) most.set(name, Math.max(count, most.get(name) ?? 0));
+  }
+  const problems: string[] = [];
+  for (const { key, names } of duplicated) {
+    for (const [name, count] of names) {
+      const was = before.get(key)?.get(name) ?? 0;
+      if (count > 1 && count > was) problems.push(`dubbele naam ${name} in ${key}: ${count} keer, in de bron ${was} keer; een set met twee leden met dezelfde naam is ongeldige IFC`);
+    }
+  }
+  return problems;
 }
 
 function replacements(index: StepIndex, classes: Classification, name: string): Map<string, number> {
@@ -114,12 +168,17 @@ function ownNameInOutput(source: StepIndex, sourceClasses: Classification, index
   checks: Checks): boolean {
   if (!sourceClasses.foreignMembers.includes(chunk)) return false;
   const name = source.name(chunk) ?? '';
-  const codeType = name.endsWith(ACTIVITY_CODE_ID_SUFFIX) ? name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length) : name;
-  if (!checks.newNames.has(name) && !checks.newNames.has(codeType)) return false;
+  let parents = 0;
   for (let k = source.inStart(chunk); k < source.inEnd(chunk); k++) {
     const parent = source.inSource(k);
-    if (source.type(parent) === 'IFCPROPERTYSET' && source.inArg(k) === 4 && psetOwners(source, parent).length !== 1) return false;
+    if (parent < 0) continue;
+    const type = source.type(parent);
+    if (type !== 'IFCPROPERTYSET' && type !== 'IFCPROPERTYSETTEMPLATE') continue;
+    if (type === 'IFCPROPERTYSET' && source.inArg(k) === 4 && psetOwners(source, parent).length !== 1) return false;
+    if (!checks.isNewName(source.name(parent) ?? '', name) && !isUnreadableTaskJson(source, parent, chunk)) return false;
+    parents++;
   }
+  if (parents === 0) return false;
   const expected = bindings(source, source.id(chunk));
   if (expected.size === 0) return false;
   const shown = replacements(index, classes, name);
@@ -250,6 +309,30 @@ function valueWithHistory(source: StepIndex, chunk: number, history: string) {
   if (!args || args.length < 2) return undefined;
   const swapped = new TextEncoder().encode(`#${source.id(chunk)}=${source.type(chunk)}(${[args[0], history.trim(), ...args.slice(2)].join(',')});`);
   return entityValue(swapped, 0, swapped.length);
+}
+
+interface TaskRestoration {
+  readonly pieces: Detached['pieces'];
+  readonly before: Readonly<Record<string, number>>;
+  readonly after: Readonly<Record<string, number>>;
+}
+
+function restoredTaskOwners(source: StepIndex, restored: ReadonlyMap<number, Uint8Array>, tasks?: TaskRestoration): Map<number, Set<string>> {
+  const owners = new Map<number, Set<string>>();
+  if (!tasks || !restored.size) return owners;
+  for (const [key, piece] of tasks.pieces) {
+    const rel = source.chunkOf(String(piece.at ?? key));
+    if (!restored.has(rel) || source.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
+    const set = source.refAt(rel, 5);
+    if (set < 0 || source.type(set) !== 'IFCPROPERTYSET') continue;
+    for (const seed of piece.objects.values()) {
+      if (!seed.startsWith('task:') || tasks.before[seed] !== undefined || tasks.after[seed] === undefined) continue;
+      let ids = owners.get(set);
+      if (!ids) owners.set(set, ids = new Set());
+      ids.add(String(tasks.after[seed]));
+    }
+  }
+  return owners;
 }
 
 function bindings(index: StepIndex, memberId: string, returned: ReadonlyMap<string, Uint8Array> = new Map()): Map<string, number> {
@@ -661,7 +744,8 @@ export function releasedPinnedSets(source: StepIndex, sourceClasses: Classificat
 }
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
-  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange } = {}): { index: StepIndex; classification: Classification; problems: string[];
+  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange;
+    restoredPsets?: ReadonlySet<number>; taskRestoration?: TaskRestoration } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
@@ -682,7 +766,8 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     if (!entity || (original >= 0 && sourceClasses.classes[original] !== 1)) actualAll[actualCount++] = i;
     else if (added.has(index.id(i))) {
       const want = added.get(index.id(i))!;
-      if (classification.classes[i] === 1 || !equalBytes(want, bytes, index.entityStart(i), index.end(i))) {
+      if ((classification.classes[i] === 1 && !options.restoredPsets?.has(Number(index.id(i))))
+        || !equalBytes(want, bytes, index.entityStart(i), index.end(i))) {
         problems.push(`teruggezet stuk #${index.id(i)}: in de uitvoer niet met de bytes van de wijzigingslijst`);
       }
       seen.add(index.id(i));
@@ -723,9 +808,10 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     }
   }
   const releases = releasesOf(source, sourceClasses, index, gone);
-  const checks = checksFor(source, sourceClasses, options.planning);
+  const checks = checksFor(source, sourceClasses, options.planning, index, classification);
   for (const problem of changeListProblems(source, sourceClasses, sourceBytes, index, classification, bytes, listed, gone, restored,
     checks, releases)) problems.push(problem);
+  for (const problem of duplicateSetNameProblems(source, index)) problems.push(problem);
   const members = new Set(sourceClasses.foreignMembers);
   for (const rel of listed.keys()) {
     if (source.type(rel) !== 'IFCRELDEFINESBYPROPERTIES' || !checks.leaving(rel).size) continue;
@@ -736,6 +822,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
       if (member >= 0 && !isOwnPsetMember(source, structure, source.name(set) ?? '', member)) members.add(member);
     }
   }
+  const returningOwners = restoredTaskOwners(source, restored, options.taskRestoration);
   for (const member of members) {
     if (listed.get(member)?.kind === 'vervallen') continue;
     const id = source.id(member), expected = bindings(source, id, added), shown = bindings(index, id, added);
@@ -743,6 +830,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     for (let k = source.inStart(member); k < source.inEnd(member); k++) {
       const parent = source.inSource(k);
       if (source.inArg(k) !== 4 || source.type(parent) !== 'IFCPROPERTYSET') continue;
+      for (const owner of returningOwners.get(parent) ?? []) add(expected, JSON.stringify([owner, source.name(parent)]));
       const leaving = new Set<number>();
       const released = releases.owner.get(Number(source.id(parent)));
       if (released !== undefined) leaving.add(released);

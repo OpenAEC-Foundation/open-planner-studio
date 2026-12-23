@@ -1,7 +1,3 @@
-// Welke modale dialogen en vragen de planning stilleggen. Pure functie op de ui-state, zonder
-// app-singleton, React of i18n: de toetsenbordlaag (`shortcutRegistry.ts`) en de MCP-tool-runtime
-// (`services/mcp/tools/runtime.ts`) delen hem, en de headless MCP-server (issue #570) bundelt hem zonder
-// de UI-laag mee te nemen.
 import type { UIState } from '@/state/slices/types';
 
 /** "Niet in een dialoog" (F2/Insert/Ctrl+A/Alt+↑/↓): deze structuur-acties werken alleen als de
@@ -44,8 +40,6 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
     // ÉÉN document en leeft alleen in de dialoog — een documentwissel moet onmogelijk zijn zolang
     // hij openstaat, niet: dat werk over de wissel heen bewaren.
     ui.showProgressImportDialog || ui.showWeeklyDialog ||
-    // De taken in "Taken naar de site" zijn die van ÉÉN document; een documentwissel onder het venster
-    // zou andere taken bewaren dan het venster telde.
     ui.showSiteRecordsDialog
   );
 }

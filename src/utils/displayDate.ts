@@ -1,5 +1,5 @@
 import type { DateNotation, TimeNotation } from '@/types/view';
-import { displayIsoTime } from '@/utils/displayTime';
+import { displayIsoTime, formatClock, parseClock } from '@/utils/displayTime';
 import { dayOf, isExistingYmd, pad2 } from '@/utils/dateUtils';
 
 function existingIsoDate(year: number, month: number, day: number): string | null {
@@ -27,6 +27,17 @@ export function parsePersonalDate(raw: string, notation: DateNotation): string |
   }
   if (year < 100) year += 2000;
   return existingIsoDate(year, month, day);
+}
+
+export function parsePersonalDateTime(raw: string, notation: DateNotation): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  const match = /^(\S+?)(?:T|\s+)(\S.*)$/.exec(value);
+  if (!match) return parsePersonalDate(value, notation);
+  const date = parsePersonalDate(match[1], notation);
+  const minutes = parseClock(match[2]);
+  if (!date || minutes === undefined) return null;
+  return `${date}T${formatClock(minutes, '24h')}`;
 }
 
 export function displayDate(iso: string | undefined, notation: DateNotation): string {

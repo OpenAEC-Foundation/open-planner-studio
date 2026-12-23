@@ -12,36 +12,34 @@ De resources zelf bewerk je niet hier, maar in het resourcepaneel, zie [De resou
 
 ### Het beheerscherm openen
 
-Kies *Bestand › Bibliotheek*. Links staat de lijst *Resourcebibliotheken*. Rechts staan de gegevens van de bibliotheek die je aanklikt: naam, de knoppen, en de lijst *Kalenders*. Bovenaan staat dat je resources beheert in het tabblad *Resources*.
+Kies *Bestand › Bedrijven* en selecteer het bedrijf.
 
 ### Een bibliotheek aanmaken, hernoemen en als standaard kiezen
 
-1. Klik boven de lijst op het plusje (*Resourcebibliotheek toevoegen*). Er komt een bibliotheek *Nieuwe resourcebibliotheek* bij, en die staat meteen geselecteerd.
-2. Typ de nieuwe naam in het naamveld bovenaan het rechterdeel en druk op Enter, of klik buiten het veld. Een lege naam neemt de app niet over.
-3. Klik op *Als standaard* om deze bibliotheek voortaan voor te selecteren bij nieuwe projecten. De standaardbibliotheek heeft een ster in de lijst.
+1. Klik op *Nieuw bedrijf…*.
+2. Vul de naam in. Je kunt deze later aanpassen bij *Bedrijfsgegevens*.
+3. Kies *••• › Als standaardbedrijf instellen* om het bedrijf vooraf te selecteren bij nieuwe projecten.
 
 De eerste bibliotheek maakt de app zelf aan, met een naam in de taal van de interface: *Mijn resourcebibliotheek* in het Nederlands. Wissel je later van taal, dan blijft die naam staan.
 
 ### Een kalender in de bibliotheek zetten
 
-1. Klik bij *Kalenders* op *Uit project*. Er opent een lijst met de kalenders van je actieve project.
-2. Klik op het pijltje achter de kalender die je wilt overnemen. Boven de lijst staat *Toegevoegd.* Een kalender die al aan deze bibliotheek gekoppeld is, heeft achter zijn naam *al gekoppeld* staan.
-3. De kalender staat nu in de lijst *Kalenders* van de bibliotheek. Met het potlood (*Bewerken*) wijzig je de naam en bewaar je met het vinkje. De prullenbak verwijdert de kalender meteen, zonder om bevestiging te vragen. De kopieën in projecten blijven staan.
-
-Achter *Kalenders* staat een versienummer, bijvoorbeeld *v2*. Dat loopt op bij elke wijziging aan de bibliotheek. Een bibliotheekkalender reist mee naar een project als je een resource toewijst die eraan hangt. Je hangt hem aan een resource in *Resources*, weergave *Bibliotheek*, in de kolom *Kalender*.
+1. Kies bij het gekoppelde bedrijf *Kalenders › Uit project overnemen…*.
+2. Kies de kalender en bevestig de naam.
+3. Klik op de kalendernaam om de bedrijfskalender te bewerken.
 
 ### Een bibliotheek exporteren
 
-1. Kies de bibliotheek in de lijst.
-2. Klik op *Exporteren*.
+1. Kies *Bestand › Bedrijven* en selecteer het bedrijf.
+2. Kies *••• › Bedrijf exporteren…*.
 3. In de desktop-app en in Chrome en Edge kies je waar het bestand komt. In andere browsers komt het direct in je downloadmap en meldt de app dat. Het bestand heet `bibliotheek-` gevolgd door de naam van de bibliotheek, met de extensie `.ifc`.
 
 Onder de knoppen staat *Exporteren is tevens je back-up: bewaar het bestand op een veilige plek.*
 
 ### Een bibliotheek importeren
 
-1. Klik op *Importeren*. Het venster *Bibliotheek importeren* opent voor de bibliotheek die je in de lijst had geselecteerd.
-2. Klik op *Bestand kiezen…* en kies het `.ifc`-bestand van een export. Bevat het bestand geen bibliotheek, dan staat er *Dit IFC-bestand bevat geen resourcebibliotheek.*
+1. Kies *••• › Bedrijf importeren…*.
+2. Klik op *Bestand kiezen…* en kies het `.ifc`-bestand van een export. Bevat het bestand geen bibliotheek, dan staat er *Dit IFC-bestand bevat geen resourcebibliotheek.* Zijn er kalenders of resources in het bestand beschadigd, dan noemt de app ze en importeert ze de rest.
 3. De app toont wat erin zit, bijvoorbeeld *2 kalenders, 5 resources (versie 3).*
 4. Kies wat je ermee wilt, zie hieronder.
 5. Klik op *Toevoegen* of *Vervangen*, of op *Annuleren* om te stoppen.
@@ -55,7 +53,7 @@ De app stelt zelf een keuze voor. Bij een bestand dat de standaardbibliotheek be
 
 ### Een bibliotheek verwijderen
 
-1. Kies de bibliotheek in de lijst en klik op *Resourcebibliotheek verwijderen*. De knop is grijs bij de laatste bibliotheek, want er blijft er altijd één bestaan.
+1. Kies *••• › Bedrijf verwijderen…*. Er moet minstens één bedrijf blijven.
 2. Bevestig met *Verwijderen*. De vraag is *Deze resourcebibliotheek verwijderen?* Zijn er geopende projecten aan gekoppeld, dan staat er *Deze resourcebibliotheek is aan 1 geopend project gekoppeld. Verwijderen ontkoppelt dat project. Doorgaan?* Bij meer projecten staat er hetzelfde met het aantal, bijvoorbeeld *aan 2 geopende projecten*.
 
 De bibliotheek is dan weg met alle resources en kalenders erin. De geopende projecten die eraan hingen, zijn ontkoppeld: hun resources blijven staan als gewone projectresources. Exporteer eerst als je de inhoud wilt bewaren.

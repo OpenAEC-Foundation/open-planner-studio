@@ -1,10 +1,10 @@
+import { ReturnToOccupancy } from '@/components/companyWorkspace/ReturnToOccupancy';
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
-import { useAppStore } from '@/state/appStore';
-import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
+import { readAppData, useAppData } from '@/hooks/useCommand';
+import { run } from '@/state/runCommand';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { POPOVER_REPOSITION_EVENT } from '@/components/common/Popover';
-import { saveRibbonCompact } from '@/utils/settingsStore';
 import { RibbonTab } from '@/state/slices/types';
 import { RibbonTabContent } from './RibbonTabContent';
 import { useRibbonTabWheel } from './useRibbonTabWheel';
@@ -12,7 +12,6 @@ import { ExtensionRibbonGroups } from './ribbonWidgets';
 import { AI_MODE_AVAILABLE, EXTENSIONS_ENABLED } from '@/utils/buildFlags';
 import { RibbonDensity, RibbonDensityContext } from './ribbonDensity';
 import './Ribbon.css';
-import { applySetting } from '@/components/settings/applySetting';
 
 const MINI_ATTR = 'data-ribbon-mini';
 const MINI_ITEM_ATTR = 'data-ribbon-mini-item';
@@ -337,11 +336,10 @@ function useRibbonAnchorMarkers(scrollRef: RefObject<HTMLElement | null>): void 
 
 export function Ribbon() {
   const { t: tMenu, i18n } = useTranslation('menu');
-  const setUI = useAppStore(s => s.setUI);
-  const activeTab = useAppStore(s => s.ui.activeRibbonTab);
-  const ribbonCompact = useAppStore(s => s.ui.ribbonCompact);
-  const uiFontScale = useAppStore(s => s.ui.uiFontScale);
-  const aiMode = useAppStore(s => s.ui.aiMode);
+  const activeTab = useAppData(s => s.ui.activeRibbonTab);
+  const ribbonCompact = useAppData(s => s.ui.ribbonCompact);
+  const uiFontScale = useAppData(s => s.ui.uiFontScale);
+  const aiMode = useAppData(s => s.ui.aiMode);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -350,9 +348,9 @@ export function Ribbon() {
   const density: RibbonDensity = ribbonCompact ? 'compact' : 'full';
 
   const setActiveTab = useCallback((tab: RibbonTab) => {
-    if (tab === useAppStore.getState().ui.activeRibbonTab) return;
-    leaveBackstageGuarded(() => setUI({ activeRibbonTab: tab }));
-  }, [setUI]);
+    if (tab === readAppData(s => s.ui.activeRibbonTab)) return;
+    run({ id: 'view.tab', params: { tab } });
+  }, []);
 
   const tabs: RibbonTab[] = [
     'start', 'planning', 'resources', 'beeld', 'instellingen', 'table', 'ifc', 'report',
@@ -363,6 +361,8 @@ export function Ribbon() {
   const densityClass = density === 'compact' ? ' compact' : '';
 
   return (
+    <>
+    <ReturnToOccupancy />
     <div ref={containerRef} className={`ribbon-container${densityClass}`}>
       <div className="ribbon-tabs" data-tour-anchor="ribbon-tabs">
         <button
@@ -398,12 +398,13 @@ export function Ribbon() {
             className="ribbon-collapse-toggle"
             title={tMenu(ribbonCompact ? 'ribbon.expandRibbon' : 'ribbon.collapseRibbon')}
             aria-label={tMenu(ribbonCompact ? 'ribbon.expandRibbon' : 'ribbon.collapseRibbon')}
-            onClick={() => applySetting('ribbonCompact', !ribbonCompact, saveRibbonCompact)}
+            onClick={() => run({ id: 'view.compactRibbon' })}
           >
             <Icon id={ribbonCompact ? 'workspace.ribbon-expand' : 'workspace.ribbon-collapse'} size={16} />
           </button>
         </div>
       )}
     </div>
+    </>
   );
 }

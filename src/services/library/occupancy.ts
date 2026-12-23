@@ -67,7 +67,7 @@ export function solveClone(
   return { tasks, result };
 }
 
-function noTasks(): Task[] {
+function noTasks(): (Task & {plannedUnits:number})[] {
   return [];
 }
 
@@ -77,20 +77,22 @@ interface AssignmentSpan {
   last: string;
 }
 
-function conflictTasks(doc: OccupancyDocInput, solved: Task[] | null, spans: AssignmentSpan[], day: string): Task[] {
+function bookedTasks(doc: OccupancyDocInput, solved: Task[] | null, spans: AssignmentSpan[], day: string): (Task & {plannedUnits:number})[] {
   const selected = groupBy(spans.filter(s => s.first <= day && day <= s.last), s => s.assignment.taskId);
   const contourOf = contourLookup(contourSiblings(doc.assignments, costResourceIds(doc.resources)));
   const { forTask } = createTaskEngineCache(doc.calendars, doc.calendar);
   const progress = loadProgressOf(doc, solved ? null : doc);
-  return (solved ?? doc.tasks).filter(task => {
+  return (solved ?? doc.tasks).flatMap(task => {
     const assignments = selected.get(task.id);
-    if (!assignments || !isLeafTask(task) || task.isMilestone) return false;
+    if (!assignments || !isLeafTask(task) || task.isMilestone) return [];
     const engine = forTask(task);
     const placement = taskLoadPlacement(task, engine, doc.loadOptions);
-    return assignments.some(({ assignment: a }) => {
+    let plannedUnits = 0;
+    for (const {assignment:a} of assignments) {
       const { isos, units } = assignmentDaily(task, a, engine, contourOf(task, a), placement, progress);
-      return isos.some((iso, i) => iso === day && units[i] > 0);
-    });
+      isos.forEach((iso,i)=>{if(iso===day) plannedUnits+=units[i];});
+    }
+    return plannedUnits>0 ? [{...task,plannedUnits}] : [];
   });
 }
 
@@ -104,7 +106,7 @@ interface OccupancyDocBooking {
   lastDay: string | null;
   peak: number;
   dailyLoad: Record<string, number>;
-  tasksOn: (day: string) => Task[];
+  tasksOn: (day: string) => (Task & {plannedUnits:number})[];
 }
 
 export interface OccupancyRow {
@@ -245,8 +247,8 @@ export function computeLibraryOccupancy(
         lastDay,
         peak,
         dailyLoad,
-        tasksOn: counted && conflictDays.length
-          ? day => dailyLoad[day] > 0 && conflictDays.includes(day) ? conflictTasks(doc, solvedTasks, spans, day) : []
+        tasksOn: counted
+          ? day => dailyLoad[day] > 0 ? bookedTasks(doc, solvedTasks, spans, day) : []
           : noTasks,
       });
     }

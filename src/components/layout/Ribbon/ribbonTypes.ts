@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-export interface RibbonButtonBinding {
-  onClick?: () => void;
+
+export interface RibbonButtonLook {
   active?: boolean;
   disabled?: boolean;
   title?: string;

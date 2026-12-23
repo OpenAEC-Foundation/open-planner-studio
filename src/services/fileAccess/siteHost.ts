@@ -25,7 +25,6 @@ export interface OpenAECHost {
   settings?: SiteHostSettings;
   /** Objecten van de tool op de site, naast ERPNext (OpenAEC SuperCloud): de planner bewaart er zijn
    *  taken mee bij een project. Zie `siteHostRecords.ts`. */
-  records?: import('./siteHostRecords').SiteHostRecords;
   skipWelcome?: boolean;
 }
 

@@ -3,7 +3,7 @@ import { decodeQuotedSegments, isStepControl, stepStringEnd, skipStepComment, sk
 import { isStepNameChar, isStepSpaceChar, parseStepRef as parseRef, parseStepRefs as parseRefs, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
-import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd, parseWrittenNamesRecord, recordedWrittenNames, type WrittenNamesRecord } from './ifcPsets';
 import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
@@ -53,7 +53,7 @@ import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
 import {
-  OPS_JSON_PROPS, PSET, PROP, readContractWeekValue, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
+  OPS_JSON_PROPS, encodeStepText, PSET, PROP, readContractWeekValue, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
   readRegisterPset, registerPsetOwner, xerArchiveChunkName,
   type XerArchiveChunkPrefix, readDayMeasureDurations, readExactFloat, readExactMinutes, readIfcDate,
 } from './ifcPsets';
@@ -64,9 +64,9 @@ import {
 } from './dayMeasureIo';
 import {
   IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING, taskSlots,
-  type RecordedFieldKey, type TaskTimeReadHelpers,
+  COMPUTED_DATE_FALLBACKS, type RecordedFieldKey, type TaskTimeReadHelpers,
 } from './ifcTaskSlots';
-import { normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
+import { importedCompletion, normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import type { XerImportMetadata } from '@/services/importTypes';
 import {
@@ -315,10 +315,10 @@ export function readIFC(
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
-  const carriedStructure = new Set<StepEntity>();
+  const carriedJson = new Set<StepEntity>();
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, taskById, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    settings.data, decoded, carriedStructure,
+    settings.data, decoded, carriedJson,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -390,6 +390,7 @@ export function readIFC(
   for (const task of tasks) {
     if (!isSummaryTask(task)) continue;
     const t = task.time;
+    t.completion = importedCompletion(t.completion);
     task.status = t.actualFinish ? 'COMPLETED'
       : t.actualStart || t.completion > 0 ? 'STARTED' : 'NOT_STARTED';
   }
@@ -412,7 +413,9 @@ export function readIFC(
     const exceptions = repairedWorkingExceptions.get(cal);
     return exceptions ? [{ calendarId: cal.id, calendar: cal.name, exceptions }] : [];
   });
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, carriedStructure, () => {
+  const carriedArgs = (prop: StepEntity) => decoded.get(prop)
+    ?? (carriedJson.has(prop) ? (literal ? prop.args.map(encodeLiteralSegments) : prop.args) : undefined);
+  const ifcUnreadableJson = decoded.size === 0 && carriedJson.size === 0 ? [] : unreadableOpsJson(entities, entityMap, carriedArgs, carriedJson, () => {
     let seedByGuid: Map<string, string> | undefined;
     return (object: StepEntity) => {
       if (object.type === 'IFCPROJECT') return ifcObjectSeed('proj', project.id);
@@ -456,12 +459,11 @@ export function readIFC(
 function unreadableOpsJson(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
-  decoded: ReadonlyMap<StepEntity, readonly string[]>,
-  carriedStructure: ReadonlySet<StepEntity>,
+  carriedArgs: (prop: StepEntity) => readonly string[] | undefined,
+  carriedJson: ReadonlySet<StepEntity>,
   appSeeds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
-  if (decoded.size === 0 && carriedStructure.size === 0) return [];
   const isStructure = (prop: StepEntity) => {
     const name = stripQuotes(prop.args[0] || '');
     return name === PROP.StructureMeta.structure || name === PROP.StructureMeta.structureUpdate;
@@ -477,13 +479,13 @@ function unreadableOpsJson(
     const found: { at: number; prop: StepEntity; name: string; args: readonly string[] }[] = [];
     refs.forEach((ref, at) => {
       const prop = entityMap.get(ref);
-      const args = prop && (decoded.get(prop) ?? (carriedStructure.has(prop) ? prop.args : undefined));
+      const args = prop && carriedArgs(prop);
       if (!prop || !args) return;
       const name = stripQuotes(prop.args[0] || '');
       if (!jsonProps.has(name)) return;
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) return;
-      if (parsedJson(value).ok && !carriedStructure.has(prop)) return;
+      if (parsedJson(value).ok && !carriedJson.has(prop)) return;
       found.push({ at, prop, name, args });
     });
     if (found.length === 0) continue;
@@ -1266,6 +1268,15 @@ function projectSettingsSets(entities: StepEntity[], entityMap: Map<string, Step
 
 interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
 
+export function isContactCleared(raw: string | undefined): boolean {
+  return parseTypedValue(raw ?? '') === true;
+}
+
+export function hasProjectParty(props: ReadonlyMap<string, string>): boolean {
+  return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
+    && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
+}
+
 function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, StepEntity>, options: IfcReadOptions): ProjectSettingsChoice {
   const sets = projectSettingsSets(entities, entityMap);
   const bytesRoute = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
@@ -1277,11 +1288,7 @@ function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, St
     const prop = entityMap.get(ref);
     return prop?.type === 'IFCPROPERTYSINGLEVALUE' ? [[stripQuotes(prop.args[0] || ''), prop.args[2] || ''] as const] : [];
   }));
-  const party = sets.filter(set => {
-    const props = values(set);
-    return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
-      && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
-  });
+  const party = sets.filter(set => hasProjectParty(values(set)));
   const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription];
   const data = party.filter(set => block.every(name => values(set).has(name)));
   return { party, data: new Set(data.map(set => set.id)) };
@@ -1298,6 +1305,10 @@ function decodeEntityStrings(entities: StepEntity[]): ReadonlyMap<StepEntity, re
     }
   }
   return decoded;
+}
+
+function encodeLiteralSegments(arg: string): string {
+  return arg.replace(/'((?:[^']|'')*)'/g, (_, body: string) => `'${encodeStepText(body.replace(/''/g, "'"))}'`);
 }
 
 function nextAt(text: string, mark: string, from: number): number {
@@ -1517,11 +1528,13 @@ function extractProject(
     }
   }
   let savedCompany = false;
+  let contactCleared = false;
   for (const set of settingsParty) {
     for (const ref of parseRefs(set.args[4] || '')) {
       const prop = entityMap.get(ref);
       if (prop?.type !== 'IFCPROPERTYSINGLEVALUE') continue;
       const name = stripQuotes(prop.args[0] || '');
+      if (name === PROP.ProjectSettings.ContactCleared) contactCleared = isContactCleared(prop.args[2]);
       if (name !== PROP.ProjectSettings.Author && name !== PROP.ProjectSettings.Organization) continue;
       const value = parseTypedValue(prop.args[2] || '');
       if (name === PROP.ProjectSettings.Author) author = typeof value === 'string' ? value : '';
@@ -1531,9 +1544,13 @@ function extractProject(
       }
     }
   }
-  if (options.preferProjectOwner && savedCompany) {
-    const workPlanOrg = organization(ownerParty(projectOwner(wp)));
-    org = [workPlanOrg, org].find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
+  if (savedCompany) {
+    const planOwner = projectOwner(wp);
+    const planOrg = organization(ownerParty(planOwner));
+    const separateApplications = owner && planOwner && parseRef(owner.args[1]) !== parseRef(planOwner.args[1]);
+    const legacyProjectContact = !contactCleared && separateApplications && planOrg && !parseRefs(planOrg.args[4] ?? '').length;
+    const parties = legacyProjectContact ? [org, planOrg] : [planOrg, org];
+    org = parties.find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
   }
   if (org) contact = organizationContact(org, entityMap);
 
@@ -1570,8 +1587,8 @@ function organizationContact(org: StepEntity, entityMap: Map<string, StepEntity>
     town: postal ? ifcSlotText(postal.args[6]) || undefined : undefined,
     postalCode: postal ? ifcSlotText(postal.args[8]) || undefined : undefined,
     country: postal ? ifcSlotText(postal.args[9]) || undefined : undefined,
-    phone: telecom ? stepTextList(telecom.args[3])[0] : undefined,
-    email: telecom ? stepTextList(telecom.args[6])[0] : undefined,
+    phone: telecom ? stepTextList(telecom.args[3]).find(entry => entry.trim()) : undefined,
+    email: telecom ? stepTextList(telecom.args[6]).find(entry => entry.trim()) : undefined,
     website: telecom ? ifcSlotText(telecom.args[7]) || undefined : undefined,
   };
   return normalizeContact(contact);
@@ -1966,11 +1983,10 @@ function fillEmptyComputedDateSlots(
 ): void {
   for (const t of tasks) {
     if (!taskTimeEntities.has(t.id)) continue;
-    const present = new Set(recordedFields[t.id] ?? []);
-    if (!present.has('earlyStart')) t.time.earlyStart = t.time.scheduleStart;
-    if (!present.has('earlyFinish')) t.time.earlyFinish = t.time.scheduleFinish;
-    if (!present.has('lateStart')) t.time.lateStart = t.time.scheduleStart;
-    if (!present.has('lateFinish')) t.time.lateFinish = t.time.scheduleFinish;
+    const present = recordedFields[t.id] ?? [];
+    for (const [field, fallback] of COMPUTED_DATE_FALLBACKS) {
+      if (!present.includes(field)) t.time[field] = t.time[fallback];
+    }
   }
 }
 
@@ -2167,7 +2183,7 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
   const whole = parsedJson(raw);
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
   if (whole.ok) {
-    if (whole.value === null || typeof whole.value !== 'object' || Array.isArray(whole.value)) return { meta: {}, carried: false };
+    if (whole.value === null || typeof whole.value !== 'object' || Array.isArray(whole.value)) return { meta: {}, carried: true };
     const value = whole.value as Record<string, unknown>;
     const meta = body === undefined ? value : fittedStructure(value, body, evidence);
     return { meta, carried: meta !== value || Object.keys(value).some(key => !STRUCTURE_KEYS.has(key)) };
@@ -2228,27 +2244,38 @@ function extractStructure(
   ifcSchemaMarkers: IfcSchemaMarkers,
   projectDataSets: ReadonlySet<string>,
   rawArgs: ReadonlyMap<StepEntity, readonly string[]>,
-  carriedStructure: Set<StepEntity>,
+  carriedJson: Set<StepEntity>,
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
   const unreadableMembers = new Set<string>();
+  let writtenNames: WrittenNamesRecord | undefined;
+  let nameRecord: StepEntity | undefined;
   let templates: ReturnType<typeof structureTemplates> | undefined;
   const fromTemplates = () => templates ??= structureTemplates(entities, entityMap);
   const evidence = (): StructureEvidence => ({
     activityCodeTypes: fromTemplates().codeTypes.map(t => ({ name: t.name, codes: t.codes })),
     customFieldDefs: fromTemplates().fields.map(f => f.name),
+    writtenFieldNames: writtenNames?.customFieldDefs,
+    writtenCodeNames: writtenNames?.activityCodeTypes,
   });
 
   const isUpdate = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structureUpdate;
   for (const e of registerPsetsRead(entities, entityMap, PSET.StructureMeta)) {
     const props = parseRefs(e.args[4] || '').map(ref => entityMap.get(ref))
       .filter((prop): prop is StepEntity => prop?.type === 'IFCPROPERTYSINGLEVALUE');
-    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
+    const isRecord = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.propertyNames;
+    for (const prop of props.filter(isRecord)) {
+      if (nameRecord) carriedJson.add(nameRecord);
+      nameRecord = prop;
+      writtenNames = parseWrittenNamesRecord(parseTypedValue(prop.args[2] || ''), () => carriedJson.add(prop));
+    }
+    const structures = props.filter(prop => !isRecord(prop));
+    for (const prop of [...structures.filter(prop => !isUpdate(prop)), ...structures.filter(isUpdate)]) {
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
       const { meta, carried } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
-      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && carried) carriedStructure.add(prop);
+      if (carried || Object.values(meta).some(value => !Array.isArray(value))) carriedJson.add(prop);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }
@@ -2278,8 +2305,17 @@ function extractStructure(
     }
   }
 
-  const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
-  const defByName = new Map(customFieldDefs.map(d => [d.name, d]));
+  if (nameRecord && writtenNames) {
+    for (const [defs, record] of [[customFieldDefs, writtenNames.customFieldDefs], [activityCodeTypes, writtenNames.activityCodeTypes]] as const) {
+      if (!record) continue;
+      const byId = new Map(defs.map(def => [def.id, def.name]));
+      if (Object.entries(record).some(([id, name]) => !byId.has(id) || name === byId.get(id))) carriedJson.add(nameRecord);
+    }
+  }
+  const codeNames = recordedWrittenNames(activityCodeTypes, writtenNames?.activityCodeTypes);
+  const typeByName = new Map(activityCodeTypes.map((t, i) => [codeNames[i], t]));
+  const fieldNames = recordedWrittenNames(customFieldDefs, writtenNames?.customFieldDefs);
+  const defByName = new Map(customFieldDefs.map((d, i) => [fieldNames[i], d]));
 
   const readSet = (pset: StepEntity, psetName: string, objectRefs: readonly string[]): void => {
     const props = parseRefs(pset.args[4] || '')
@@ -2290,7 +2326,11 @@ function extractStructure(
     if (perTask) {
       const singleValueProps = props
         .filter(p => p.type === 'IFCPROPERTYSINGLEVALUE')
-        .map(p => ({ name: stripQuotes(p.args[0] || ''), value: parseTypedValue(p.args[2] || ''), raw: p.args[2] || '' }));
+        .map(p => {
+          const raw = p.args[2] || '';
+          const unreadable = psetName === PSET.TaskNotes ? () => { carriedJson.add(p); } : undefined;
+          return { name: stripQuotes(p.args[0] || ''), value: parseTypedValue(raw), raw, unreadable };
+        });
       for (const objRef of objectRefs) {
         const taskId = taskStepIdMap.get(objRef);
         const task = taskId ? taskById.get(taskId) : undefined;
@@ -4068,13 +4108,6 @@ function extractTimephasedDurationWalksMeta(
       if (task) task.timephasedDurationWalks = walks;
     }
   }
-}
-
-export function readSchedulingProfile(content: string): SchedulingProfile | undefined {
-  const entities = parseSTEP(content, readStepGrammar(content));
-  const entityMap = new Map<string, StepEntity>();
-  for (const e of entities) entityMap.set(e.id, e);
-  return extractSchedulingProfile(entities, entityMap);
 }
 
 function extractSchedulingProfile(

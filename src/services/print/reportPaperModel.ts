@@ -3,7 +3,7 @@ import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { renderReport, type PrintOptions, type RenderReportResult, type ReportRowWindowRequest } from '@/services/print/printPreview';
 import {
-  computeTileLayout, footerRelayoutWidth, reportTileInput, type ReportTileOptions, type TileLayout,
+  computeTileLayout, footerRelayoutWidth, LOGICAL_PX_TO_PT, reportTileInput, type ReportTileOptions, type TileLayout,
 } from '@/services/print/tileLayout';
 import { indexRecording, SvgRecordingDraw2D, type RecordedReport, type SvgTextMetrics } from '@/services/pdf/svgDraw2d';
 
@@ -16,6 +16,10 @@ export function ganttTileOptions(options: PrintOptions, repeatHeader: boolean, r
     repeatFooter,
     timelineColumns: options.timelineColumns ?? 1,
   };
+}
+
+export function printedDayWidth(result: RenderReportResult, layout: TileLayout): number {
+  return (result.dayWidth ?? 0) * layout.scale / LOGICAL_PX_TO_PT;
 }
 
 interface ReportPaperRecording {

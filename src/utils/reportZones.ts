@@ -18,6 +18,7 @@ export type ZoneContent = ReportField
   | { kind: 'image'; image: ProjectLogo; size: ReportLogoSize };
 
 export interface BandLayout extends Record<ZonePosition, ZoneContent> {
+  align?: Partial<Record<ZonePosition, ZonePosition>>;
   visible: boolean;
   cuts: [number, number];
 }
@@ -52,8 +53,14 @@ function parseBand(raw: unknown, fallback: BandLayout): BandLayout {
   if (!raw || typeof raw !== 'object') return fallback;
   const input = raw as Partial<BandLayout>;
   const field = (key: ZonePosition) => REPORT_FIELDS.find(item => item === input[key]) ?? fallback[key];
+  const align: BandLayout['align'] = {};
+  for (const slot of ZONE_POSITIONS) {
+    const value = input.align?.[slot];
+    if (value && value !== slot && ZONE_POSITIONS.includes(value)) align[slot] = value;
+  }
   const [a, b] = Array.isArray(input.cuts) ? input.cuts : [0, 0];
   return {
+    ...(Object.keys(align).length ? { align } : {}),
     visible: typeof input.visible === 'boolean' ? input.visible : fallback.visible,
     left: field('left'), center: field('center'), right: field('right'),
     cuts: Number.isInteger(a) && Number.isInteger(b) && a >= MIN_ZONE_PERCENT && b - a >= MIN_ZONE_PERCENT && b <= 100 - MIN_ZONE_PERCENT

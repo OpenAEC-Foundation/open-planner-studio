@@ -1,4 +1,5 @@
 // Bron: MPXJ, © Jon Iles e.a., constraintlabels en -tokens volgens `ConstraintTypeHelper` (LGPL-2.1, github.com/joniles/mpxj).
+import { ownValue } from '@/utils/collections';
 import type { ConstraintType, TaskConstraint } from '@/types/task';
 
 export const P6_CONSTRAINT_KINDS: readonly {
@@ -25,9 +26,7 @@ const P6_CONSTRAINT_BY_CODE_OR_LABEL: Readonly<Record<string, { type: Constraint
   }));
 
 export function p6ConstraintFromCodeOrLabel(value: string): { type: ConstraintType; hard?: boolean } | undefined {
-  return Object.prototype.hasOwnProperty.call(P6_CONSTRAINT_BY_CODE_OR_LABEL, value)
-    ? P6_CONSTRAINT_BY_CODE_OR_LABEL[value]
-    : undefined;
+  return ownValue(P6_CONSTRAINT_BY_CODE_OR_LABEL, value);
 }
 
 export function p6ConstraintLabel(c: TaskConstraint): string | undefined {

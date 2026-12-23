@@ -17,7 +17,6 @@ import { RelationCellContent } from './RelationCellEditor';
 import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { ContextMenu } from '@/components/canvas/ContextMenu';
-import { contextMenuBulk, contextMenuOutlineScope, contextMenuRemovalScope } from '@/components/canvas/contextMenuScope';
 import { buildTrace } from '@/engine/taskGrid/trace';
 import { useTableRowDrag } from '@/components/panels/hooks/useTableRowDrag';
 import { useGanttRowDragBridge } from '@/components/canvas/ganttRowDragBridge';
@@ -28,7 +27,7 @@ import type { SelectionAnchor } from '@/state/slices/types';
 import { taskNameFixedWidth, taskNameIndent } from '@/engine/taskGrid/nameIndent';
 import { GRID_CLIP_ATTRIBUTE } from '@/engine/taskGrid/cellTitle';
 import { shouldCancelTaskGridEdit } from '@/engine/taskGrid/editLifecycle';
-import { opensListEditor } from '@/engine/taskGrid/editors';
+import { formatGridDateTime, opensListEditor } from '@/engine/taskGrid/editors';
 import {
   computeTaskGridAutoFitWidth,
   defaultTaskGridSurfaceColumns,
@@ -63,11 +62,10 @@ import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { varianceWorkDays } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
-import { endOfListPosition, insertTaskRelativeToScope } from '@/state/taskInsertActions';
+import { insertTaskRelativeToScope } from '@/state/taskInsertActions';
 import { COLUMNS_RIBBON_TOGGLE_SELECTOR } from './ColumnChooser';
 import { newTaskStart } from '@/state/finishAdvice';
 import { newRowNames, newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
-import { requestRelationAssign } from '@/state/relationActions';
 import {
   appendGhostRow,
   GHOST_ROW_KEY,
@@ -84,7 +82,6 @@ import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 import { DATE_MARKER_GLYPHS } from '@/utils/dateMarkers';
 import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
-import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { externalSourceLocatorOf } from '@/engine/externalLinks';
 import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
@@ -353,16 +350,11 @@ export function TaskGridSurface({
   const addTask = useAppStore(state => state.addTask);
   const pasteTasks = useAppStore(state => state.pasteTasks);
   const copyTasks = useAppStore(state => state.copyTasks);
-  const taskClipboard = useAppStore(state => state.taskClipboard);
   const setUI = useAppStore(state => state.setUI);
   const ganttVisible = useAppStore(state => isGanttWorkspaceVisible(state.ui));
   const setScroll = useAppStore(state => state.setScroll);
   const setCollapsedGroupKey = useAppStore(state => state.setCollapsedGroupKey);
   const toggleCollapse = useAppStore(state => state.toggleCollapse);
-  const collapseTasks = useAppStore(state => state.collapseTasks);
-  const expandTasks = useAppStore(state => state.expandTasks);
-  const collapseAllGroups = useAppStore(state => state.collapseAllGroups);
-  const expandAllGroups = useAppStore(state => state.expandAllGroups);
   const moveTaskTo = useAppStore(state => state.moveTaskTo);
   const moveTasksTo = useAppStore(state => state.moveTasksTo);
   const notifyStructureLocked = useAppStore(state => state.notifyStructureLocked);
@@ -792,16 +784,17 @@ export function TaskGridSurface({
   // Elke validatiecode heeft een vertaling in `taskGrid.validation.*`; ontbreekt hij
   // toch (nieuwe code zonder tekst), dan valt de melding terug op een VERTAALDE algemene tekst in
   // plaats van op een Nederlandse `defaultValue`.
-  // `check-task-grid-i18n.ts` bewaakt dat elke code in de bron een tekst heeft.
   const validationMessage = useCallback((
-    error: { messageKey: string } | undefined,
+    error: Pick<CellValidationError, 'messageKey' | 'startsFrom'> | undefined,
     fallbackKey: 'taskGrid.validation.clearNotPossible' | 'taskGrid.validation.clearFailed'
       | 'taskGrid.validation.pasteNotPossible' | 'taskGrid.validation.pasteFailed'
       | 'taskGrid.validation.invalid',
   ): string => {
     const fallback = tTask(fallbackKey);
-    return error ? tTask(error.messageKey, { defaultValue: fallback }) : fallback;
-  }, [tTask]);
+    return error ? tTask(error.messageKey, {
+      defaultValue: fallback, date: formatGridDateTime(error.startsFrom, dateNotation, timeNotation),
+    }) : fallback;
+  }, [dateNotation, tTask, timeNotation]);
 
   const clipboardEnvironment = useCallback((): TaskGridClipboardEnvironment => ({
     selection,
@@ -860,7 +853,7 @@ export function TaskGridSurface({
       // De grid volgt hier de globale betekenis van de Insert-toets (`structure.insertAbove` in
       // shortcutRegistry.ts): boven de actieve taak invoegen. "Onder" blijft bereikbaar via
       // Ctrl+I (`structure.insertBelow`), ook binnen de tabel.
-      const id = insertTaskRelativeToScope([row.task.id], 'above', {
+      const id = insertTaskRelativeToScope(useAppStore, [row.task.id], 'above', {
         name: tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
       });
       if (!id) return;
@@ -880,23 +873,15 @@ export function TaskGridSurface({
 
   // "Nieuwe taak"/"Nieuwe mijlpaal" uit het menu op lege ruimte: onderaan, en de naamcel staat
   // meteen open om te typen — hetzelfde ritueel als de Insert-toets hierboven.
-  const addAtEndAndEditName = useCallback((milestone: boolean) => {
-    const id = addTask({
-      name: milestone
-        ? tTask('defaultMilestone', { defaultValue: 'Nieuwe mijlpaal' })
-        : tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
-      ...(milestone ? { isMilestone: true, milestoneKind: 'FINISH' as const, taskType: 'USERDEFINED' as const } : {}),
-      ...endOfListPosition(),
-    });
-    if (!id) return;
+  const editNewTaskName = useCallback((id: string) => {
+    useAppStore.getState().setUI({ pendingTaskNameFocusId: null });
     const live = useAppStore.getState().viewRows.find(candidate => candidate.kind === 'task' && candidate.task.id === id);
     if (!live) return;
-    selectTask(id, false);
     const cell = { rowKey: live.rowKey, columnId: 'task.name' as TaskColumnId };
     if (!visibleColumnIds.includes(cell.columnId)) return;
     setSelection(updateGridSelection(createEmptyGridSelection(), cell, createTaskGridRowIndex(useAppStore.getState().viewRows), visibleColumnIds, 'replace'));
     setEditing({ documentId: activeDocumentId, cell, replacement: '' });
-  }, [activeDocumentId, addTask, selectTask, tTask, visibleColumnIds]);
+  }, [activeDocumentId, visibleColumnIds]);
 
   const openEmptyContextMenu = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -1124,7 +1109,7 @@ export function TaskGridSurface({
             initialText={editing.replacement}
             previousCell={editorNeighbour(cell, rowIndex.taskRows, -1)}
             nextCell={editorNeighbour(cell, rowIndex.taskRows, 1)}
-            messageForError={messageKey => validationMessage({ messageKey }, 'taskGrid.validation.invalid')}
+            messageForError={(_messageKey, error) => validationMessage(error, 'taskGrid.validation.invalid')}
             labelForOption={(labelKey, value) => labelKey.startsWith('resource.curve.')
               ? tCommon(labelKey, { defaultValue: value })
               : tTask(labelKey, { defaultValue: value })}
@@ -1472,117 +1457,11 @@ export function TaskGridSurface({
           task={contextMenu.task}
           barHit={false}
           group={contextMenu.group}
-          traceActive={traceMode !== 'off'}
-          isTreeMode={isTreeMode(view)}
           calendars={calendars}
-          canPaste={!!taskClipboard}
           onClose={() => setContextMenu(null)}
-          onEdit={() => {
-            if (contextMenu.task) setUI({ showTaskDialog: true, editingTaskId: contextMenu.task.id });
-          }}
-          onAddSubtask={() => addTask({
-            name: tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
-            parentId: contextMenu.task?.id ?? null,
-          })}
-          onAddMilestone={() => {
-            if (!contextMenu.task) { addAtEndAndEditName(true); return; }
-            addTask({
-              name: tTask('defaultMilestone', { defaultValue: 'Nieuwe mijlpaal' }),
-              isMilestone: true,
-              milestoneKind: 'FINISH',
-              taskType: 'USERDEFINED',
-              parentId: contextMenu.task.id,
-            });
-          }}
           addRelationDisabledReason={ganttVisible ? undefined : tMenu('ribbon.ganttOnlyHint')}
-          onAddRelation={() => {
-            if (!contextMenu.task) return;
-            selectTask(contextMenu.task.id, false);
-            setUI({ showDependencyMode: true });
-          }}
-          onAssignRelation={direction => {
-            if (contextMenu.task) requestRelationAssign(contextMenu.task.id, direction);
-          }}
-          onSaveTemplate={() => {
-            if (!contextMenu.task) return;
-            const state = useAppStore.getState();
-            const template = saveBranchAsWbsTemplate(
-              contextMenu.task.name,
-              contextMenu.task.id,
-              state.tasks,
-              state.sequences,
-            );
-            state.notify({
-              severity: 'info',
-              messageKey: 'notifications.templateSaved',
-              params: { name: template.name },
-            });
-          }}
-          onTracePath={() => {
-            if (traceMode !== 'off') setUI({ traceMode: 'off' });
-            else if (contextMenu.task) {
-              selectTask(contextMenu.task.id, false);
-              setUI({ traceMode: 'both' });
-            }
-          }}
-          onCollapse={() => {
-            if (contextMenu.task) collapseTasks(contextMenuOutlineScope(contextMenu.task.id));
-          }}
-          onExpand={() => {
-            if (contextMenu.task) expandTasks(contextMenuOutlineScope(contextMenu.task.id));
-          }}
-          onDelete={() => {
-            if (contextMenu.task) contextMenuBulk.remove(contextMenu.task.id);
-          }}
-          onDissolve={() => {
-            if (contextMenu.task) contextMenuBulk.dissolve(contextMenu.task.id);
-          }}
-          removalBlocked={!!contextMenu.task && contextMenuRemovalScope(contextMenu.task.id) === null}
-          onAddTask={() => addAtEndAndEditName(false)}
           showViewItems={false}
-          onInsertAbove={() => {
-            if (contextMenu.task) contextMenuBulk.insert(
-              contextMenu.task.id,
-              'above',
-              tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
-            );
-          }}
-          onInsertBelow={() => {
-            if (contextMenu.task) contextMenuBulk.insert(
-              contextMenu.task.id,
-              'below',
-              tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
-            );
-          }}
-          onIndent={() => { if (contextMenu.task) contextMenuBulk.indent(contextMenu.task.id); }}
-          onOutdent={() => { if (contextMenu.task) contextMenuBulk.outdent(contextMenu.task.id); }}
-          onToggleMilestone={() => {
-            if (contextMenu.task) contextMenuBulk.toggleMilestone(contextMenu.task);
-          }}
-          onSetManualScheduling={(manual) => {
-            if (contextMenu.task) contextMenuBulk.setManualScheduling(contextMenu.task.id, manual);
-          }}
-          onSetDurationUnit={unit => {
-            if (contextMenu.task) contextMenuBulk.setDurationUnit(contextMenu.task.id, unit);
-          }}
-          onSetCalendar={calendarId => {
-            if (contextMenu.task) contextMenuBulk.setCalendar(contextMenu.task.id, calendarId);
-          }}
-          onSetProgress={completion => {
-            if (contextMenu.task) void contextMenuBulk.setProgress(contextMenu.task.id, completion);
-          }}
-          onSetPriority={priority => {
-            if (contextMenu.task) contextMenuBulk.setPriority(contextMenu.task.id, priority);
-          }}
-          onStartRelationFromBar={() => undefined}
-          onPaste={() => { pasteTasks(); }}
-          onZoomReset={() => undefined}
-          onFitToProject={() => undefined}
-          onToggleGroupCollapse={() => {
-            if (contextMenu.group) setCollapsedGroupKey(contextMenu.group.key, !contextMenu.group.collapsed);
-          }}
-          onExpandAll={expandAllGroups}
-          onCollapseAll={collapseAllGroups}
+          onNewTask={editNewTaskName}
         />
       )}
     </div>

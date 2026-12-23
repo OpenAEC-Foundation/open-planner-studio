@@ -53,8 +53,11 @@ export function ifcxWriteRefusedNotice(error: IfcxWriteRefusedError): NotifyInpu
 export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportResult['ifcxImport']>): NotifyInput {
   const { leftBehind, convertedToManual, origin, planningContent } = summary;
   const detailLines: NotificationDetailLine[] = [];
-  const header = [origin.author, origin.id].filter(Boolean).join(' · ');
+  const { imported, inHeader } = origin.schemaVersions;
+  const schema = imported ?? inHeader;
+  const header = [origin.author, origin.id, schema && `ifcx-schema ${schema}`].filter(Boolean).join(' · ');
   if (!origin.hasOpsDocument && header) detailLines.push({ messageKey: 'ifcx.import.origin', params: { origin: header } });
+  if (imported && inHeader && imported !== inHeader) detailLines.push({ messageKey: 'ifcx.import.schemaVersions', params: { imported, inHeader } });
   if (planningContent === 'unknown-only') detailLines.push({ messageKey: 'ifcx.import.noTasks' });
   const items = [
     ...leftBehind.attributes.map(({ attribute, count }) => `${attribute} (×${count})`),

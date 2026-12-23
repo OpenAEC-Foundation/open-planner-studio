@@ -1,4 +1,4 @@
-import { calendarForEngine, calendarHasOwnWorkBlocks } from '@/utils/effectiveWorkTime';
+import { calendarForEngine, calendarHasOwnWorkBlocks, effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { holidayEndDate, isHourModeCalendar, WorkCalendar, type WorkTimeBands } from '@/types/calendar';
 import {  parseDate, isoDayOfWeek, addCalendarDays, formatDate, diffCalendarDays, MS_PER_DAY, utcDayIndex , MS_PER_MIN } from '@/utils/dateUtils';
 
@@ -97,6 +97,7 @@ export class CalendarEngine {
   private standardWorkdayBands: { start: number; end: number }[] = [];
 
   readonly hasOwnWorkBlocks: boolean;
+  readonly hasWorkingTime: boolean;
 
   readonly isHourMode: boolean;
 
@@ -113,10 +114,6 @@ export class CalendarEngine {
       bands: rule.bands ?? [{ start: 0, end: 1440 }],
     }));
 
-    this.workDayMask = new Array(8).fill(false);
-    for (const wd of this.calendar.workDays) this.workDayMask[wd] = true;
-    this.workDaysPerWeek = 0;
-    for (let wd = 1; wd <= 7; wd++) if (this.workDayMask[wd]) this.workDaysPerWeek++;
     this.holidaySet = new Set<string>();
     this.holidayDaySet = new Set<number>();
     this.buildHolidaySet();
@@ -124,6 +121,17 @@ export class CalendarEngine {
     this.workingExceptionSet = new Set<string>();
     this.workingExceptionBandsByDay = new Map<number, { start: number; end: number }[]>();
     this.buildWorkingExceptions();
+    const hasWeeklyHours = !!effectiveWorkTimeBands(calendar);
+    this.hasWorkingTime = hasWeeklyHours
+      || this.bounded.some(rule => rule.weekdays.length > 0 && rule.bands.some(band => band.end > band.start))
+      || [...this.workingExceptionBandsByDay.values()].some(bands => bands.some(band => band.end > band.start));
+    const datedOnly = this.hasWorkingTime && !hasWeeklyHours;
+    this.workDayMask = new Array(8).fill(false);
+    if (!datedOnly) {
+      for (const wd of calendar.workDays) this.workDayMask[wd] = true;
+    }
+    this.workDaysPerWeek = 0;
+    for (let wd = 1; wd <= 7; wd++) if (this.workDayMask[wd]) this.workDaysPerWeek++;
     this.holidayWorkdayIdxSorted = [...this.holidayDaySet]
       .filter((idx) => this.workDayMask[isoDayOfWeek(new Date(idx * MS_PER_DAY))]
         && !this.workingExceptionDaySet.has(idx))
@@ -236,12 +244,8 @@ export class CalendarEngine {
       return date ? { date, capped: false } : { date: new Date(startDate.getTime()), capped: true };
     }
 
-    let current = new Date(startDate.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, 1);
-      if (++scan > CalendarEngine.MAX_SCAN) return { date: current, capped: true };
-    }
+    let current = this.workDayFrom(startDate, 1);
+    if (!current) return { date: new Date(startDate.getTime()), capped: true };
 
     let remaining = workDays - 1;
     const fastOffset = this.offsetOfNthWorkday(current, remaining, 1);
@@ -323,60 +327,34 @@ export class CalendarEngine {
     return this.countSortedIdxInRange(this.workingExceptionOnNonWorkWeekdayIdxSorted, startIdx, lastIdx);
   }
 
-  nextWorkDay(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(date, 1, 1) ?? new Date(date.getTime());
-    let current = new Date(date.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, 1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
+  private workDayFrom(date: Date, step: 1 | -1): Date | null {
+    if (this.bounded.length > 0) return this.boundedWorkday(date, 1, step);
+    let current = date;
+    for (let scan = 0; scan <= CalendarEngine.MAX_SCAN; scan++) {
+      if (this.isWorkDay(current)) return new Date(current.getTime());
+      current = addCalendarDays(current, step);
     }
-    return current;
+    return null;
+  }
+
+  nextWorkDay(date: Date): Date {
+    return this.workDayFrom(date, 1) ?? new Date(date.getTime());
   }
 
   nextWorkDayAfter(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(addCalendarDays(date, 1), 1, 1) ?? new Date(date.getTime());
-    let current = addCalendarDays(date, 1);
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, 1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
-    return current;
-  }
-
-  prevWorkDay(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(date, 1, -1) ?? new Date(date.getTime());
-    let current = new Date(date.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, -1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
-    return current;
+    return this.workDayFrom(addCalendarDays(date, 1), 1) ?? new Date(date.getTime());
   }
 
   prevWorkDayBefore(date: Date): Date {
-    if (this.bounded.length > 0) return this.boundedWorkday(addCalendarDays(date, -1), 1, -1) ?? new Date(date.getTime());
-    let current = addCalendarDays(date, -1);
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, -1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
-    return current;
+    return this.workDayFrom(addCalendarDays(date, -1), -1) ?? new Date(date.getTime());
   }
 
   subtractWorkDays(endDate: Date, workDays: number): Date {
     if (workDays <= 0) return new Date(endDate.getTime());
     if (this.bounded.length > 0) return this.boundedWorkday(endDate, Math.ceil(workDays), -1) ?? new Date(endDate.getTime());
 
-    let current = new Date(endDate.getTime());
-    let scan = 0;
-    while (!this.isWorkDay(current)) {
-      current = addCalendarDays(current, -1);
-      if (++scan > CalendarEngine.MAX_SCAN) return current;
-    }
+    let current = this.workDayFrom(endDate, -1);
+    if (!current) return new Date(endDate.getTime());
 
     let remaining = workDays - 1;
     const fastOffset = this.offsetOfNthWorkday(current, remaining, -1);
@@ -394,7 +372,8 @@ export class CalendarEngine {
 
   addWorkingDaysSigned(date: Date, n: number): Date {
     if (this.bounded.length > 0) return this.addWorkingDaysSignedChecked(date, n).date;
-    let current = this.nextWorkDay(new Date(date.getTime()));
+    let current = this.workDayFrom(date, 1);
+    if (!current) return new Date(date.getTime());
     if (n === 0) return current;
     const step = n > 0 ? 1 : -1;
     let remaining = Math.abs(n);
@@ -449,6 +428,10 @@ export class CalendarEngine {
 
   get hoursPerDay(): number {
     return this.derivedHpd;
+  }
+
+  get calendarName(): string {
+    return this.calendar.name || this.calendar.id;
   }
 
   effectiveBandsOn(d: Date): ReadonlyArray<Readonly<{ start: number; end: number }>> {

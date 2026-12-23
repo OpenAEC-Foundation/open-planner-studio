@@ -1,10 +1,12 @@
 import i18next from 'i18next';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource } from '@/types/resource';
+import { recordById } from '@/utils/collections';
 
 export type { LibraryOrigin } from '@/types/libraryOrigin';
 
 export interface Company {
+  style?: import('@/utils/houseStyle').HouseStyle;
   id: string;
   name: string;
 }
@@ -50,6 +52,6 @@ export function createDefaultLibrary(): CompanyLibrary {
   return {
     companies: [company],
     defaultCompanyId: company.id,
-    pools: { [company.id]: createEmptyPool(company) },
+    pools: recordById([[company.id, createEmptyPool(company)]]),
   };
 }

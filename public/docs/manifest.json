@@ -416,8 +416,7 @@
         "nl": "Werken met een IFC-bestand met een gebouwmodel",
         "en": "Working with an IFC file that has a building model"
       },
-      "kind": "howto",
-      "draft": true
+      "kind": "howto"
     },
     {
       "id": "howto-herstellen-na-een-crash",
@@ -534,8 +533,8 @@
     {
       "id": "ref-ai-tools",
       "title": {
-        "nl": "MCP-tools (planner_*)",
-        "en": "MCP tools (planner_*)"
+        "nl": "Opdrachten voor een MCP-client",
+        "en": "Commands for an MCP client"
       },
       "kind": "referentie"
     },

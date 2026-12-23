@@ -1,23 +1,19 @@
-import { errorText } from '@/utils/errors';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
 import { isTauri } from '@/utils/platform';
 import { basename } from '@/utils/filePath';
-import { loadAiAutoBackup, saveAiAutoBackup } from '@/utils/settingsStore';
-import { makeManualBackup, openBackupFolder } from '@/services/mcp/backup';
-import { record as recordActivity } from '@/services/mcp/activityLog';
+import { loadAiAutoBackup } from '@/utils/settingsStore';
+import { runCommand, runner } from '@/state/runCommand';
 import { RibbonButton } from '@/components/layout/Ribbon/ribbonPrimitives';
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 
 export function AiSafetyGroup() {
   const { t } = useTranslation('common');
-  const paused = useAppStore((s) => s.ui.aiPaused);
-  const readOnly = useAppStore((s) => s.ui.aiReadOnly);
-  const setAiPaused = useAppStore((s) => s.setAiPaused);
-  const setAiReadOnly = useAppStore((s) => s.setAiReadOnly);
+  const paused = useAppData((s) => s.ui.aiPaused);
+  const readOnly = useAppData((s) => s.ui.aiReadOnly);
 
   const [autoBackup, setAutoBackup] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -29,7 +25,7 @@ export function AiSafetyGroup() {
   const onToggleAutoBackup = () => {
     const next = !autoBackup;
     setAutoBackup(next);
-    void saveAiAutoBackup(next);
+    void runCommand('ai.autoBackup', { on: next });
   };
 
   const flash = (fb: Feedback) => {
@@ -40,33 +36,16 @@ export function AiSafetyGroup() {
   const onManualBackup = async () => {
     if (!tauri || busy) return;
     setBusy(true);
-    const started = Date.now();
-    try {
-      const path = await makeManualBackup();
-      const fileName = basename(path);
-      flash({ kind: 'ok', text: t('aiSafety.backupOk', { name: fileName }) });
-      recordActivity({
-        ts: started, tool: 'manual_backup', summary: fileName,
-        durationMs: Date.now() - started, ok: true,
-        argsJson: '{}', resultJson: JSON.stringify({ path }),
-      });
-    } catch (err) {
-      const msg = errorText(err);
-      flash({ kind: 'err', text: t('aiSafety.backupErr', { error: msg }) });
-      recordActivity({
-        ts: started, tool: 'manual_backup', summary: t('aiSafety.backupNow'),
-        durationMs: Date.now() - started, ok: false, error: msg,
-        argsJson: '{}', resultJson: JSON.stringify({ error: msg }),
-      });
-    } finally {
-      setBusy(false);
-    }
+    const result = await runCommand('ai.backup');
+    setBusy(false);
+    if (result.ok) flash({ kind: 'ok', text: t('aiSafety.backupOk', { name: basename((result.data as { result: string }).result) }) });
+    else flash({ kind: 'err', text: t('aiSafety.backupErr', { error: result.error }) });
   };
 
   const onOpenFolder = () => {
     if (!tauri) return;
-    void openBackupFolder().catch((err) => {
-      flash({ kind: 'err', text: t('aiSafety.openErr', { error: errorText(err) }) });
+    void runCommand('ai.openBackupFolder').then((result) => {
+      if (!result.ok) flash({ kind: 'err', text: t('aiSafety.openErr', { error: result.error }) });
     });
   };
 
@@ -79,7 +58,7 @@ export function AiSafetyGroup() {
             label={paused ? t('aiSafety.resume') : t('aiSafety.pause')}
             active={paused}
             danger={paused}
-            onClick={() => setAiPaused(!paused)}
+            onClick={runner('ai.pause', { on: !paused })}
           />
         </span>
         <span title={t('aiSafety.readOnlyHint')}>
@@ -87,7 +66,7 @@ export function AiSafetyGroup() {
             icon={readOnly ? <Icon id="ai.read-only-toggle" size={24} /> : <Icon id="ai.read-only-off" size={24} />}
             label={t('aiSafety.readOnly')}
             active={readOnly}
-            onClick={() => setAiReadOnly(!readOnly)}
+            onClick={runner('ai.readOnly', { on: !readOnly })}
           />
         </span>
       </div>

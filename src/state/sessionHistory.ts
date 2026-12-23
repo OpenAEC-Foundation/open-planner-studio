@@ -1,4 +1,5 @@
 import { isDraft, original } from 'immer';
+import { sameHouseStyle } from '@/utils/houseStyle';
 import type { FinishSeed } from './documentSaveState';
 import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
@@ -73,6 +74,7 @@ export type SessionHistoryDelta =
       documentId: string;
       before: Snapshot;
       after: Snapshot;
+      brandingChanged?: boolean;
       nonEdit?: true;
       finishSeed?: FinishSeed;
     }
@@ -113,6 +115,7 @@ type MaterializedHistoryTarget =
       kind: 'document-data';
       documentId: string;
       snapshot: Snapshot;
+      brandingChanged: boolean;
       finishSeed?: FinishSeed | null;
       viewRows: ViewRow[];
       resourceLoadResult: ResourceLoadResult | null;
@@ -161,6 +164,7 @@ export function materializeHistoryTarget(
       kind: 'document-data',
       documentId: delta.documentId,
       snapshot,
+      brandingChanged: !!delta.brandingChanged,
       ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
       viewRows: deriveViewRows(isolated),
       resourceLoadResult: computeReliableResourceLoad(
@@ -400,12 +404,15 @@ export function recordSessionHistoryDeltas(
     label: label.trim() || 'Wijziging',
     state: 'applied',
     deltas: deltas.map(delta => {
-      if (delta.kind !== 'document-data' || delta.before.project.startDate || !delta.after.project.startDate) return delta;
+      if (delta.kind !== 'document-data') return delta;
+      const brandingChanged = !sameHouseStyle(delta.before.project, delta.after.project);
+      const recorded = brandingChanged ? { ...delta, brandingChanged } : delta;
+      if (delta.before.project.startDate || !delta.after.project.startDate) return recorded;
       const entry = state.documents.find(d => d.id === delta.documentId);
-      if (!entry?.finishSeed) return delta;
+      if (!entry?.finishSeed) return recorded;
       const finishSeed = entry.finishSeed;
       delete entry.finishSeed;
-      return { ...delta, finishSeed };
+      return { ...recorded, finishSeed };
     }) as [SessionHistoryDelta, ...SessionHistoryDelta[]],
     ...(sessionKey ? { sessionKey } : {}),
   };
@@ -456,6 +463,49 @@ export function recordDocumentDataHistoryDelta(
   return recordSessionHistoryDeltas(state, label, [{
     kind: 'document-data', documentId, before, after,
   }])!;
+}
+
+function touchesDocument(event: SessionHistoryEvent, documentId: string): boolean {
+  return event.deltas.some(delta => delta.kind !== 'grid-preference' && delta.documentId === documentId);
+}
+
+function documentDataOnly(event: SessionHistoryEvent, documentId: string): event is SessionHistoryEvent & { deltas: readonly [DocumentDataHistoryDelta] } {
+  return event.state === 'applied' && event.deltas.length === 1
+    && event.deltas[0].kind === 'document-data' && event.deltas[0].documentId === documentId;
+}
+
+export function mergeDocumentDataEvents(
+  events: readonly SessionHistoryEvent[],
+  documentId: string,
+  fromSequence: number,
+  label: string,
+  intoEventId?: string,
+): { events: readonly SessionHistoryEvent[]; id: string } | null {
+  const into = events.find(event => event.id === intoEventId);
+  const extendsInto = into !== undefined && documentDataOnly(into, documentId) && !events.some(event =>
+    event.sequence > into.sequence && event.sequence < fromSequence && touchesDocument(event, documentId));
+  const run = events
+    .filter(event => (event.sequence >= fromSequence || (extendsInto && event.id === into.id)) && documentDataOnly(event, documentId))
+    .sort((left, right) => left.sequence - right.sequence) as (SessionHistoryEvent & { deltas: readonly [DocumentDataHistoryDelta] })[];
+  if (run.length === 0) return null;
+  if (run.length === 1) return { events, id: run[0].id };
+  const deltas = run.map(event => event.deltas[0]);
+  const finishSeed = deltas.find(delta => delta.finishSeed)?.finishSeed;
+  const merged: SessionHistoryEvent = {
+    ...run[0],
+    label,
+    deltas: [{
+      kind: 'document-data', documentId, before: deltas[0].before, after: deltas[deltas.length - 1].after,
+      ...(deltas.some(delta => delta.brandingChanged) ? { brandingChanged: true } : {}),
+      ...(deltas.every(delta => delta.nonEdit) ? { nonEdit: true as const } : {}),
+      ...(finishSeed ? { finishSeed } : {}),
+    }],
+  };
+  const dropped = new Set(run.slice(1).map(event => event.id));
+  return {
+    events: events.filter(event => !dropped.has(event.id)).map(event => (event.id === merged.id ? merged : event)),
+    id: merged.id,
+  };
 }
 
 export function invalidateDocumentRedo(

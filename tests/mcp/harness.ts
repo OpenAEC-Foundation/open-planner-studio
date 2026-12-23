@@ -6,27 +6,48 @@
 import { appStoreContext, useAppStore, type AppStoreContext } from '@/state/appStore';
 import { mcpTransactions } from '@/state/mcpTransaction';
 import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
-import type { McpContext } from '@/services/mcp/contracts';
+import type { CommandContext, CommandResult } from '@/commands/command';
+import { execute } from '@/commands/execute';
+import { handleMcpMessage } from '@/services/mcp/dispatcher';
+import { RUN_TOOL } from '@/services/mcp/commandTools';
 export { appStoreContext, useAppStore };
 
-export type McpContextOverrides = Partial<Omit<McpContext, 'app' | 'transactions'>>;
+export type CommandContextOverrides = Partial<Omit<CommandContext, 'app' | 'transactions'>>;
 
 export function makeMcpContext(
   app: AppStoreContext = appStoreContext,
-  overrides: McpContextOverrides = {},
-): McpContext {
+  overrides: CommandContextOverrides = {},
+): CommandContext {
   return {
+    by: 'assistant',
     app,
     transactions: app === appStoreContext ? mcpTransactions : createMcpTransactions(app),
     connectionMode: 'app',
     expectedDocId: null,
-    tempIdMap: new Map<string, string>(),
     paused: false,
     readOnly: false,
     ensureBackup: async () => null,
     markDuplicateBorn: () => {},
     ...overrides,
   };
+}
+
+export function command(id: string, params: unknown = {}, ctx: CommandContext = makeMcpContext()): Promise<CommandResult> {
+  return execute(id, params, ctx);
+}
+
+let rpcId = 0;
+
+export async function rpcCommand(id: string, params: unknown = {}, ctx: CommandContext = makeMcpContext()): Promise<CommandResult> {
+  const raw = await handleMcpMessage(JSON.stringify({
+    jsonrpc: '2.0', id: `rpc-${++rpcId}`, method: 'tools/call',
+    params: { name: RUN_TOOL, arguments: { commands: [{ command: id, params }] } },
+  }), ctx);
+  const ran = (JSON.parse(raw) as { result: { structuredContent: { results: CommandResult[]; code?: string; error?: string } } })
+    .result.structuredContent;
+  const [result] = ran.results;
+  if (result) return result;
+  return { ok: false, code: ran.code, error: ran.error } as CommandResult;
 }
 
 interface RegisteredTest {

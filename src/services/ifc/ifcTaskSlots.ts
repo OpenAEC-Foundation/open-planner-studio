@@ -156,6 +156,11 @@ void _assertAlleRekenslots;
 
 export const RECORDED_INPUT_SLOT_KEYS = ['scheduleStart', 'scheduleFinish'] as const satisfies readonly (keyof TaskTimeInput)[];
 
+export const COMPUTED_DATE_FALLBACKS = [
+  ['earlyStart', 'scheduleStart'], ['earlyFinish', 'scheduleFinish'],
+  ['lateStart', 'scheduleStart'], ['lateFinish', 'scheduleFinish'],
+] as const;
+
 type RecordedInputSlotKey = typeof RECORDED_INPUT_SLOT_KEYS[number];
 
 export const RECORDED_SPAN_SLOT_KEYS = ['scheduleDuration'] as const satisfies readonly (keyof TaskTimeInput)[];
@@ -220,6 +225,6 @@ const LEGACY_TASK_SLOT: SlotPositions<TaskSlotKey> = {
   predefinedType: TASK_SLOT.predefinedType - 1,
 };
 
-export function taskSlots(args: readonly string[]): SlotPositions<TaskSlotKey> {
+export function taskSlots(args: Pick<readonly string[], 'length'>): SlotPositions<TaskSlotKey> {
   return args.length === LEGACY_TASK_ARITY ? LEGACY_TASK_SLOT : TASK_SLOT;
 }

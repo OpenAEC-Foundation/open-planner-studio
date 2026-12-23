@@ -3,7 +3,7 @@ import {
   termEntries, textsOf, uiStyle, unitMap,
   unitsOf, type Concept, type LangTermbase, type Style, type Unit, type UnitText,
 } from './common';
-import { orderLike, setTranslation, type JsonObject, type Namespace } from '../i18n-tools';
+import { canonicalLocale, setTranslation, type JsonObject, type Namespace } from '../i18n-tools';
 
 export type UiSources = Record<string, Record<string, string>>;
 
@@ -64,14 +64,15 @@ export function selectUnits(input: NsInput, lang: string, mode: Selection, sourc
   const out: { unit: Unit; previous?: UnitText }[] = [];
   for (const u of unitsOf(input.nl)) {
     const t = target.get(u.key);
-    const complete = isTranslated(t, u, lang, hashes);
+    const translated = isTranslated(t, u, lang, hashes);
+    const fixedTextOk = uiFixedTextError(lang, input.ns, u.key, t?.text) === undefined;
     if (mode === 'all') { out.push({ unit: u }); continue; }
     if (mode === 'missing' || mode === 'open') {
-      if (!complete) { out.push({ unit: u }); continue; }
+      if (!translated || !fixedTextOk) { out.push({ unit: u }); continue; }
       if (mode === 'missing') continue;
     }
     const h = hashes[u.key];
-    if (complete && (h === undefined || h !== hashUnit(u.text))) out.push({ unit: u, previous: t!.text });
+    if (translated && (h === undefined || h !== hashUnit(u.text))) out.push({ unit: u, previous: t!.text });
   }
   return out;
 }
@@ -327,7 +328,7 @@ export function applyUiPackage(pkg: UiPackage, out: UiOut, target: JsonObject, n
     setTranslation(target, item.key, v);
     hashes[item.key] = hashUnit(item.nl);
   }
-  return orderLike(target, nl);
+  return canonicalLocale(target, nl, pkg.lang);
 }
 
 export function setSourceHash(sources: UiSources, ns: string, key: string, nlText: UnitText): void {

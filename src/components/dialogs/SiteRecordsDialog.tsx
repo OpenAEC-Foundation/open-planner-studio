@@ -1,102 +1,106 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
-import { ifcGuid128, ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import {
-  siteHostRecords, tasksToRecords, TASK_RECORD_KIND, type SiteRecordProject,
+  saveRecords, siteHostRecords, TASK_RECORD_KIND, tasksToRecords, type SiteRecordProject,
 } from '@/services/fileAccess/siteHostRecords';
+import { ifcGuid128, ifcObjectSeed } from '@/services/ifc/ifcWriter';
+import { useAppStore, type AppState } from '@/state/appStore';
+import { errorText } from '@/utils/errors';
+import { isSummaryTask } from '@/utils/taskHierarchy';
 
-/** De tekst van een fout van de site (een `Error` of een object met `message`). */
-function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string') {
-    return (error as { message: string }).message;
-  }
-  return String(error);
+function scheduleRecords(s: AppState) {
+  return tasksToRecords(s.tasks, s, (id) => {
+    const seed = ifcObjectSeed('task', id);
+    return s.ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
+  });
 }
 
-/**
- * "Taken naar de site": bewaar de taken van de planning bij een project in ERPNext, via `records` op
- * de host (`siteHostRecords.ts`). Elke taak wordt een object op de site én een taak in ERPNext;
- * opnieuw bewaren werkt ze bij. Samenvattingstaken gaan niet mee.
- *
- * Geen backdrop-klik: de dialoog heeft een keuzeveld (regel uit `Dialog.tsx`, issue #158).
- */
 export function SiteRecordsDialog() {
   const { t } = useTranslation('common');
-  const tasks = useAppStore(s => s.tasks);
-  const ifcGlobalIds = useAppStore(s => s.ifcGlobalIds);
+  const taskCount = useAppStore(s => s.tasks.reduce((n, task) => n + (isSummaryTask(task) ? 0 : 1), 0));
+  const hasOwnFile = useAppStore(s => !!(s.siteFileId || s.fileHandle || s.filePath));
+  const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const setUI = useAppStore(s => s.setUI);
-  const close = () => setUI({ showSiteRecordsDialog: false });
 
+  const [documentId] = useState(activeDocumentId);
   const [projects, setProjects] = useState<SiteRecordProject[] | null>(null);
   const [project, setProject] = useState('');
   const [kept, setKept] = useState<number | null>(null);
+  const [saves, setSaves] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  // De sleutel van een taak is zijn GlobalId in het IFC-bestand: dat uit het ingelezen bestand, anders
-  // het GlobalId dat de schrijver hem bij het opslaan geeft.
-  const records = useMemo(() => tasksToRecords(tasks, (id) => {
-    const seed = ifcObjectSeed('task', id);
-    return ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
-  }), [tasks, ifcGlobalIds]);
+  const close = () => setUI({ showSiteRecordsDialog: false });
+
+  useEffect(() => {
+    if (activeDocumentId !== documentId) setUI({ showSiteRecordsDialog: false });
+  }, [activeDocumentId, documentId, setUI]);
 
   useEffect(() => {
     let current = true;
-    const host = siteHostRecords();
-    if (!host) { setProjects([]); return; }
-    host.projects().then((found) => {
-      if (!current) return;
-      setProjects(found);
-      setProject((chosen) => chosen || found[0]?.id || '');
-    }).catch((e: unknown) => {
-      if (!current) return;
-      setProjects([]);
-      setError(messageOf(e));
-    });
+    const load = async () => {
+      try {
+        const found = await siteHostRecords()?.projects() ?? [];
+        if (!current) return;
+        setProjects(found);
+        setProject(found[0]?.id ?? '');
+      } catch (e) {
+        if (!current) return;
+        setProjects([]);
+        setError(errorText(e));
+      }
+    };
+    void load();
     return () => { current = false; };
   }, []);
 
-  const countKept = useCallback(async (projectId: string) => {
-    const host = siteHostRecords();
-    if (!host || !projectId) { setKept(null); return; }
-    try {
-      setKept((await host.list({ project: projectId, kind: TASK_RECORD_KIND })).length);
-    } catch (e) {
-      setKept(null);
-      setError(messageOf(e));
-    }
-  }, []);
+  useEffect(() => {
+    setKept(null);
+    if (!project) return;
+    let current = true;
+    const count = async () => {
+      try {
+        const found = await siteHostRecords()?.list({ project, kind: TASK_RECORD_KIND });
+        if (current && found) setKept(found.length);
+      } catch (e) {
+        if (current) setError(errorText(e));
+      }
+    };
+    void count();
+    return () => { current = false; };
+  }, [project, saves]);
 
-  useEffect(() => { void countKept(project); }, [project, countKept]);
+  const canSave = !!project && taskCount > 0 && hasOwnFile && !busy;
 
   const save = async () => {
     const host = siteHostRecords();
-    if (!host || !project || records.length === 0 || busy) return;
-    setBusy(true);
+    if (!host || !canSave) return;
     setError(null);
     setDone(null);
+    if (useAppStore.getState().scheduleStale) useAppStore.getState().runCPM();
+    const fresh = useAppStore.getState();
+    if (fresh.activeDocumentId !== documentId) return;
+    if (fresh.cpmResult?.error) {
+      setError(t('notifications.scheduleFailed'));
+      return;
+    }
+    setBusy(true);
     try {
-      const saved = await host.save(records, { project });
-      setDone(t('siteRecords.saved', { count: saved.length }));
-      await countKept(project);
+      const count = await saveRecords(host, scheduleRecords(fresh), project);
+      setDone(t('siteRecords.saved', { count }));
     } catch (e) {
-      setError(messageOf(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
+      setSaves((n) => n + 1);
     }
   };
-
-  const canSave = !!project && records.length > 0 && !busy;
 
   return (
     <Dialog
       onCancel={close}
-      onConfirm={() => { void save(); }}
-      focusedButtonOwnsEnter
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[460px] flex flex-col overflow-hidden"
       panelProps={{ 'data-ops-site-records-dialog': true }}
     >
@@ -104,30 +108,29 @@ export function SiteRecordsDialog() {
 
       <div className="p-4 flex flex-col gap-2 text-small leading-4">
         <p className="text-text-secondary">{t('siteRecords.intro')}</p>
-        {projects === null ? (
-          <p className="text-text-secondary">{t('siteRecords.loading')}</p>
-        ) : projects.length === 0 ? (
-          !error && <p className="text-text-secondary" data-ops-site-records-empty>{t('siteRecords.noProjects')}</p>
-        ) : (
+        {projects === null && <p className="text-text-secondary">{t('siteRecords.loading')}</p>}
+        {projects?.length === 0 && !error && <p className="text-text-secondary">{t('siteRecords.noProjects')}</p>}
+        {!!projects?.length && (
           <>
             <label className="font-semibold" htmlFor="ops-site-records-project">{t('siteRecords.projectLabel')}</label>
             <select
               id="ops-site-records-project"
               className="input !text-small !leading-4 !px-2.5 !py-1.5"
               value={project}
+              disabled={busy}
               onChange={(e) => { setProject(e.target.value); setDone(null); setError(null); }}
-              data-ops-site-records-project
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>{p.title === p.id ? p.id : `${p.title} (${p.id})`}</option>
               ))}
             </select>
-            <p data-ops-site-records-count>{t('siteRecords.taskCount', { count: records.length })}</p>
-            {kept !== null && <p className="text-text-secondary" data-ops-site-records-kept>{t('siteRecords.keptCount', { count: kept })}</p>}
+            <p>{t('siteRecords.taskCount', { count: taskCount })}</p>
+            {kept !== null && <p className="text-text-secondary">{t('siteRecords.keptCount', { count: kept })}</p>}
+            {!hasOwnFile && <p role="note">{t('siteRecords.saveFileFirst')}</p>}
           </>
         )}
-        {done && <p role="status" data-ops-site-records-done>{done}</p>}
-        {error && <p role="alert" className="text-danger" data-ops-site-records-error>{error}</p>}
+        {done && <p role="status">{done}</p>}
+        {error && <p role="alert" className="text-danger">{error}</p>}
       </div>
 
       <div className="flex justify-end gap-2 px-4 py-3 border-t border-border">
@@ -136,7 +139,6 @@ export function SiteRecordsDialog() {
           className="btn btn--sm btn--primary shadow-[var(--shadow-glow)]"
           disabled={!canSave}
           onClick={() => { void save(); }}
-          data-ops-site-records-save
         >
           {t('siteRecords.save')}
         </button>

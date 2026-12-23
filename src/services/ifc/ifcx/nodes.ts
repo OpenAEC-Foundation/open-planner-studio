@@ -1,7 +1,7 @@
 import type { WriteIFCInput } from '../ifcWriter';
 import { ifc5ValueDescription, membersOf, NON_EMPTY_TEXT, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
 import { ATTRIBUTE, type IfcxAttributeName } from './profile';
-import { LINKS_VALUE, MODEL_SOURCE_VALUE } from './modelReferences';
+import { LINKS_VALUE, MODEL_SOURCE_VALUE, WORK_REFERENCES_VALUE, WORK_VALUE } from './modelReferences';
 import { DOCUMENT_FIELDS, DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_KEYS_CARRIED, CALENDAR_SHARED_FIELDS, calendarSchemaValue } from './fields/calendarFields';
 import { TASK_FIELDS, TASK_KEYS_CARRIED, TASK_SHARED_FIELDS, TASK_TIME_KEYS_CARRIED } from './fields/taskFields';
@@ -133,14 +133,18 @@ export const OWN_ATTRIBUTE_VALUES: ReadonlyMap<IfcxAttributeName, IfcxValue> = n
   [ATTRIBUTE.modelSource, MODEL_SOURCE_VALUE],
   [ATTRIBUTE.sourceIdentity, objectOf({ globalId: { value: NON_EMPTY_TEXT }, sourcePath: { value: NON_EMPTY_TEXT, optional: true } })],
   [ATTRIBUTE.links, LINKS_VALUE],
+  [ATTRIBUTE.work, WORK_VALUE],
+  [ATTRIBUTE.workReference, WORK_REFERENCES_VALUE],
 ]);
 
-export const NODE_SHAPES = NODES.flatMap(node => {
-  const names = node.attributes.map(attribute => attribute.name);
-  const extra = node.kind === 'workplan' ? ATTRIBUTE.modelSource : node.kind === 'task' ? ATTRIBUTE.links : undefined;
-  const shapes = [{ kind: node.kind, attributes: new Set(names) }];
-  if (extra) shapes.push({ kind: node.kind, attributes: new Set([...names, extra]) });
-  return [...shapes, ...shapes.map(shape => ({ kind: node.kind, attributes: new Set([...shape.attributes, ATTRIBUTE.sourceIdentity]) }))];
+const EXTRA_ATTRIBUTES: Partial<Record<NodeKind, readonly IfcxAttributeName[]>> = {
+  workplan: [ATTRIBUTE.modelSource],
+  task: [ATTRIBUTE.links, ATTRIBUTE.workReference],
+};
+
+export const NODE_SHAPES = NODES.map(({ kind, attributes }) => {
+  const required = attributes.map(attribute => attribute.name);
+  return { kind, required, allowed: new Set([...required, ...EXTRA_ATTRIBUTES[kind] ?? [], ATTRIBUTE.sourceIdentity, ATTRIBUTE.work]) };
 });
 
 export function isOwnAttributeName(name: string): name is IfcxAttributeName {

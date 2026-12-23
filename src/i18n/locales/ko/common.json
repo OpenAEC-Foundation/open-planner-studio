@@ -92,7 +92,11 @@
     "recoveryHoldBlocked": "복구를 미루지 못했습니다. 기존 복구 사본은 그대로 남아 있습니다. 새 작업은 직접 저장하고 이 페이지를 다시 불러와 복구 사본을 확인하세요.",
     "recoverySessionPaused": "이 탭은 자체 복구 세션을 설정할 수 없어 충돌 복구가 일시 중지되었습니다. 기존 복구 사본은 보관됩니다. 작업을 직접 저장하세요. 건물 모델이 있는 IFC는 다른 이름으로 저장을 사용하세요.",
     "recoveryReadFailed": "복구된 파일을 읽을 수 없습니다",
+    "recoverySavedAfter": "{{file}} 파일은 마지막 복구 지점 이후에 저장되었습니다. 복구에서는 그 이전 상태를 제공하지 않습니다. 파일을 열어 계속 작업하세요.",
     "recoveryRestoreFailed": "복원하지 못했습니다",
+    "recoveryReaderUnavailable": "복구를 시작할 수 없습니다. 이전 복사본은 다음 시작을 위해 보관됩니다",
+    "recoveryReaderUnavailableWeb": "복구를 시작할 수 없습니다. 이전 복사본은 보관되어 있습니다. 다시 보려면 이 탭을 새로 고치세요. 새 탭에서는 찾을 수 없습니다.",
+    "dialogLoadFailed": "이 창을 불러오지 못했습니다. 연결을 확인하거나 페이지를 다시 불러오세요.",
     "hostSettingsUnavailable": "사이트의 설정을 불러오지 못했습니다. 이번 세션에서 바꾼 설정은 저장되지 않습니다.",
     "hostThemeUntilRestart": "이 테마는 플래너를 다시 시작할 때까지 적용됩니다. 그 후에는 플래너가 다시 SuperCloud 테마를 따릅니다.",
     "settingsLoadedLate": "설정을 불러와 적용했습니다.",
@@ -106,7 +110,6 @@
     "relationDuplicate": "이 관계는 이미 있습니다",
     "relationAncestorEndpoint": "작업과 자신의 (조상) 요약 작업 간의 관계는 허용되지 않습니다.",
     "relationCycle": "이 관계는 일정에 순환 관계를 만들기 때문에({{cycle}}) 생성되지 않았습니다.",
-    "relationChainOrderUnclear": "작업들이 연결되지 않았습니다. 목록에서 이들의 순서가 확정되지 않습니다. 선택한 작업 하나가 다른 작업의 앞과 뒤에 모두 놓이거나(그룹화), 선택한 두 마일스톤이 접힌 계열을 공유합니다. 그룹화를 해제하거나, 계열을 펼치거나, “선행 작업 할당…”으로 선행 작업을 고르세요.",
     "hierarchyCycle": "이 이동은 일정에 순환 관계를 만듭니다({{cycle}}). 요약 작업의 관계는 하위 작업에도 적용됩니다. 아무것도 이동되지 않았습니다.",
     "relationsExcludedByHierarchy_other": "이동 후 관계 {{count}}개가 작업을 자신의 상위 요약 작업에 연결합니다. 이 관계는 더 이상 계산에 포함되지 않습니다.",
     "summaryRelationsDropped": "{{total}}개의 관계를 계산에 포함할 수 없었습니다. 선행 작업과 후속 작업 열을 확인하세요.",
@@ -253,7 +256,7 @@
       "holidayNames_other": "공휴일 이름 {{count}}개 (날짜 자체는 포함됩니다)",
       "projectDetails": "프로젝트 설명, 작성자 및 회사",
       "truncatedNames_other": "P6가 허용하는 길이에 맞춰 줄어든 이름 또는 코드 {{count}}개",
-      "changedIds_other": "비어 있거나 중복된 WBS 코드 {{count}}개는 새 활동 ID를 받았습니다",
+      "changedIds_other": "비어 있거나 중복된 코드 {{count}}개(활동 ID, WBS 코드 또는 리소스 ID)를 고유한 코드로 바꿨습니다",
       "nonLatinText_other": "Windows-1252에 맞지 않는 문자 {{count}}개: 파일은 UTF-8로 저장되었습니다. P6에서 가져온 뒤 텍스트를 확인하세요.",
       "sourceDetails": "앱이 사용하지 않는 원본 XER 파일 데이터(예: 알 수 없는 테이블과 원시 곡선)"
     },
@@ -291,7 +294,7 @@
     "ifcForeignScanAfterOpen": "일정은 이미 열려 있으며 변경 내용과 함께 계속 열려 있습니다. 이 파일에는 저장할 수 없습니다. 다른 이름으로 저장을 사용하면 일정만 새 파일에 저장됩니다.",
     "ifcForeignRereadConflict": "열기 후 파일 확인에서 앱이 이 파일의 일부를 처음과 다르게 읽었습니다. 변경 사항이 바로 그 부분에 닿아 있습니다. 변경 사항은 만든 그대로 남아 있지만, 이 파일에는 저장할 수 없습니다. 일정만 새 파일에 저장하려면 \"다른 이름으로 저장\"을 사용하세요.",
     "ifc2x3PlanningOnly": "IFC2X3은 일정으로 열렸습니다. 다른 프로그램의 데이터는 저장할 때 포함되지 않습니다.",
-    "ifcUnreadableJson_other": "이 IFC 파일에 저장된 OPS 값 {{count}}개를 읽을 수 없습니다: {{items}}. 일정은 이 값을 사용하지 않습니다. 저장하면 직접 다시 설정하기 전까지 파일에 그대로 남습니다. 이 파일은 텍스트를 아직 일반 STEP으로 기록하지 않던 Open Planner Studio 0.1에서 만들어졌을 가능성이 높습니다.",
+    "ifcUnreadableJson_other": "이 IFC 파일에 저장된 OPS 값 {{count}}개를 읽을 수 없습니다. 일정은 {{items}}을(를) 건너뜁니다. 저장해도 각 값은 직접 다시 설정하기 전까지 파일에 남습니다.",
     "ifcTextReadings_other": "이 IFC 파일의 텍스트 {{count}}개가 Open Planner Studio 0.1과 다르게 읽힙니다. 이 파일은 OPS 0.1에서 왔고 다른 프로그램에서도 기록되었으므로 이 텍스트는 일반 STEP으로 읽습니다. 확인하세요:",
     "ifcTextReadingLine": "{{record}}, 필드 {{field}}: “{{standard}}”로 읽음; OPS 0.1은 “{{literal}}”로 읽었음",
     "ifcTextReadingBoundaryLine": "{{record}}, 필드 {{field}}: 일반 STEP에서는 이 텍스트가 닫는 따옴표에서 끝나지 않으므로, OPS 0.1의 경계로 “{{standard}}”로 읽음; OPS 0.1은 “{{literal}}”로 읽었음",
@@ -318,6 +321,8 @@
     "exportReplaceTargetGone": "내보내지 않았습니다. 파일이 이동되었거나 삭제되었거나 더 이상 읽을 수 없습니다. 다시 내보내세요.",
     "exportReplaceNotRecorded": "내보내지 않았습니다. 충돌 복구를 업데이트할 수 없어 지금은 파일을 안전하게 교체할 수 없습니다. 파일은 변경되지 않았습니다. 새 이름으로 내보내세요.",
     "exportReplaceFailed": "내보내지 않았습니다. 파일을 교체할 수 없었습니다. 다시 내보내 보거나 새 이름으로 내보내세요.",
+    "exportWriterUnavailable": "내보내지 않았습니다. 내보내기 구성 요소를 불러오지 못했습니다. 연결을 확인하거나 페이지를 다시 불러오세요.",
+    "exportFailed": "내보내지 않았습니다",
     "exportReplaceTargetTaken": "내보내지 않았습니다. 내보내는 동안 다른 프로그램이 {{target}}에 새 파일을 만들었습니다. 현재 파일은 세 개입니다: {{target}}의 새 파일, {{temp}}의 내보내기 파일, {{previous}}의 이전 버전.",
     "exportReplacePreviousStranded": "내보내지 않았고, 파일의 이전 버전도 제자리로 되돌릴 수 없었습니다. 지금은 {{previous}}에 있습니다.",
     "ifcForeignPlaceUnknown": "앱은 파일이 올바르게 저장되었는지 알 수 없습니다. 저장하는 동안 폴더에서 무엇인가 바뀌었습니다. 변경 사항은 아직 앱에 남아 있습니다. 파일이 올바른지 확인하거나, 새 이름으로 다시 저장하세요.",
@@ -329,7 +334,6 @@
     "ifcForeignReplaceLeftOver": "{{file}}의 중단된 저장에서 이 파일이 남았습니다: {{path}}. 아직 필요한지 확인하세요.",
     "ifcSourceCopyFailed": "일정은 충돌 복구를 위해 보관되지만, 건축 모델의 사본은 보관하지 못했습니다. 충돌 후에는 건축 모델이 없을 수 있습니다. 작업을 완전한 IFC 파일로 직접 저장하세요.",
     "ifcForeignSourceMissing": "저장되지 않았습니다. 건축 모델이나 다른 프로그램의 데이터를 찾을 수 없습니다. 일정만 새 파일에 저장하려면 “다른 이름으로 저장”을 사용하세요. 전체 파일로 다시 작업하려면 원래 IFC 파일을 여세요.",
-    "ifcForeignSourceMissingFlagOff": "저장되지 않았습니다. 건물 모델 또는 다른 프로그램의 데이터를 찾을 수 없습니다. 일정은 앱에서 계속 열려 있습니다.",
     "foreignLinksDropped_other": "IFC 데이터 {{count}}개가 일정 밖에서 삭제한 항목을 참조했습니다. 이 상태로 일정을 저장하면 해당 데이터가 수정되거나 삭제됩니다.",
     "foreignChangesWritten_other": "{{file}}: 일정 밖의 IFC 데이터 {{count}}개가 일정에서 삭제된 항목을 참조했습니다. 저장할 때 수정되거나 삭제되었습니다.",
     "foreignChangesDownloaded_other": "{{file}} (다운로드): 일정 밖의 IFC 데이터 {{count}}개가 일정에서 삭제된 항목을 참조했습니다. 다운로드 파일에서 수정되거나 삭제되었습니다.",
@@ -344,7 +348,10 @@
     "ifcRepairedTaskGlobalId": "작업 ‘{{task}}’이(가) 새 GlobalId를 받았습니다: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "작업 ‘{{task}}’은(는) 이제 ‘{{parent}}’ 아래에만 있습니다.",
     "ifcMissingReference": "IFC 참조가 없습니다: {{reference}}.",
-    "externalOpenSourceUnread": "열린 파일 {{file}}을(를) 읽을 수 없었습니다. 이 원본의 앵커는 새로 고쳐지지 않았습니다."
+    "ifcStructureConflict": "이 변경으로 {{property}}의 읽을 수 없는 데이터가 덮어써집니다. 사용자 지정 필드 또는 활동 코드의 변경을 실행 취소한 후 다시 저장하세요.",
+    "externalOpenSourceUnread": "열린 파일 {{file}}을(를) 읽을 수 없었습니다. 이 원본의 앵커는 새로 고쳐지지 않았습니다.",
+    "importedTextFields": "텍스트 필드로 가져옴 — {{names}}",
+    "mspdiTextLimit": "MS Project XML에는 사용자 지정 텍스트 필드를 {{limit}}개까지 담을 수 있습니다. 다음 필드는 제외되었습니다 — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "작업 간 순환 관계: {{path}}",
@@ -353,6 +360,7 @@
     "invalidHourDuration": "작업 '{{task}}'의 시간 단위 기간이 올바르지 않습니다",
     "hourTaskWithoutWorkHours": "시간 작업 '{{task}}'의 달력에 유효한 근무 시간이 없습니다. 그 달력에서 근무일, 시작 시간, 종료 시간, 휴식 시간을 확인하세요.",
     "taskWithoutWorkHours": "작업 '{{task}}'의 달력에 유효한 근무 시간이 없습니다. 그 달력에서 근무일, 시작, 종료, 휴식 시간을 확인하세요.",
+    "calendarWithoutWorkTime": "작업 ‘{{task}}’은(는) 달력 ‘{{calendar}}’에 근무 시간을 설정하기 전까지 계산할 수 없습니다.",
     "noWorkingHours": "프로젝트 달력에 유효한 근무 시간이 없습니다. 그 달력에서 시작, 종료, 휴식 시간을 확인하세요.",
     "invalidStartDate": "작업 '{{task}}'의 시작일이 올바르지 않습니다"
   },
@@ -451,8 +459,6 @@
     "experimentalHide": "숨기기",
     "demoTopbarAnimation": "데모: 상단 바 애니메이션",
     "demoTopbarAnimationHint": "상단 바에 차분한 주황색 빛줄기가 지나갑니다. 실험적 스위치가 어떻게 작동하는지 보여 줍니다.",
-    "ifcForeignContent": "건축 모델이 있는 IFC 열기",
-    "ifcForeignContentHint": "건축 모델이나 다른 프로그램의 데이터가 들어 있는 IFC 파일도 열 수 있습니다. 새 파일로 “다른 이름으로 저장”, 사이트에 저장, 브라우저에서 다운로드, 내보내기 → IFC를 사용할 수 있습니다. 건축 모델이 없거나 리소스 라이브러리와 함께 사용할 때도 가능합니다(이때는 일정만 저장됩니다). Chrome과 Edge에서는 “저장”이 열린 파일 자체도 저장합니다. 저장하는 바로 그 순간에 다른 프로그램이 이 파일을 정확히 바꾸면 그 변경이 사라질 수 있습니다. 데스크톱 앱에서는 열린 파일이 홈 폴더에 있으면 “저장”이 그 파일 자체를 저장합니다. 그사이 다른 프로그램이 파일을 바꾸었다면 저장이 멈추거나, 앱이 그 버전을 파일 옆에 별도 사본으로 보관합니다. 정확히 같은 순간의 변경만 여전히 사라질 수 있습니다. 홈 폴더에 있는 다른 기존 파일 위에 “다른 이름으로 저장”을 하면, 그 파일이 건축 모델이나 다른 프로그램의 데이터를 담고 있어도 같은 방식으로 교체됩니다. 건축 모델이 없는 일정도 이런 파일을 교체할 수 있습니다. 내보내기 → IFC는 대화 상자에서 고른 기존 파일을 같은 방식으로 교체하며, 일정 자체의 파일은 예외입니다. 앱이 읽을 수 없는 파일이나 두 번째 이름이 있는 파일(링크)은 교체하지 않습니다. 교체 직전에 앱은 파일을 선택 후 읽은 버전과 비교합니다. 바뀌었다면 저장이 멈추고 파일은 그대로 남습니다. 앱이 옆으로 치워 둔 버전이 그래도 다르다면, 앱은 그 버전을 파일 옆에 별도 사본으로 보관하고 알려 줍니다. 충돌 후 건축 모델을 복구하려면 원래 파일이나 브라우저에 저장된 사본이 필요합니다.",
     "foreignChangesQuestion": "IFC 일정 밖 데이터가 삭제될 때 저장 전에 묻기",
     "foreignChangesQuestionHint": "건물 모델이 있는 파일의 경우입니다. 이 설정을 끄면 앱이 바로 저장하고 나중에 개수를 알려 줍니다.",
     "tourHint": "앱 소개 투어를 다시 진행합니다.",
@@ -617,7 +623,7 @@
       "dissolveSummaryMode": "해제, 요약 작업, 단계, 하위 작업, 체인, 관계",
       "formatNotices": "설명, 알림, 가져오기, 열기, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "저장, 묻기, 건물 모델, IFC, 연결",
-      "aiMode": "AI, MCP, 어시스턴트, Claude, 브리지, 연결",
+      "aiMode": "AI, MCP, 어시스턴트, Claude, Cursor, Windsurf, Codex, GitHub Copilot, 브리지, 연결",
       "aiAutostart": "AI, MCP, 브리지, 시작, 자동",
       "debugTerminal": "디버그, 로그, 터미널, 콘솔, 문제",
       "classicViewControls": "열, 필터, 그룹화, 정렬, 보기, 레거시",
@@ -648,17 +654,26 @@
     "regenerate": "새 토큰",
     "regenerateConfirm": "새 토큰을 생성하면 기존 연결이 모두 끊어집니다. 계속하시겠습니까?",
     "connect": "연결",
-    "connectHint": "연결 정보를 표시합니다: 엔드포인트, 토큰, 구성 스니펫, 연결 프롬프트.",
+    "connectHint": "프롬프트를 복사하여 어시스턴트가 연결을 설정하도록 하세요.",
     "connectionDetailsTitle": "연결 정보",
+    "mcpManual": "직접 설정하거나 HTTP로 연결",
+    "mcpClient": "MCP 클라이언트",
+    "mcpInstallHint": "새 대화에서 로컬 어시스턴트에 프롬프트를 붙여넣으세요. 어시스턴트가 연결을 설정하고 테스트합니다. 때로는 액세스를 허용하거나 프로그램을 다시 시작해야 할 수 있습니다.",
+    "mcpLocalHint": "MCP ZIP 파일의 압축을 푸세요. 절대 경로를 입력하세요. 경로를 따옴표로 감싸지 마세요. 아래 예시는 입력하는 대로 바뀝니다. 다른 서버는 그대로 두세요.",
+    "mcpNode": "Node.js 22 이상(node 또는 node.exe)",
+    "mcpBundle": "server 하위 폴더가 들어 있는 압축 푼 폴더",
+    "mcpRoot": "일정용 작업 폴더",
+    "mcpExtensionHint": "직접 설정하려면 릴리스의 .mcpb 파일을 Claude Desktop에서 열고 “Working folder”에서 일정 폴더를 선택하세요.",
+    "mcpProfile": "VS Code · 사용자 프로필의 mcp.json",
     "endpoint": "엔드포인트",
     "endpointHint": "전송: 스트리밍 HTTP",
     "auth": "인증",
     "authHint": "모든 요청에 포함되는 HTTP 헤더",
     "configSnippet": "구성 스니펫",
-    "configSnippetHint": "클라이언트의 MCP 구성에 붙여넣으세요.",
+    "configSnippetHint": "mcpServers와 HTTP 헤더를 사용하는 클라이언트용입니다. 복사한 코드 조각에는 토큰이 들어 있습니다.",
     "tokenWarning": "이 토큰은 열려 있는 공정표에 대한 접근을 허용합니다. 다른 사람과 공유하지 마세요.",
     "connectPrompt": "연결 프롬프트",
-    "connectPromptHint": "이 내용을 MCP 클라이언트에 붙여넣으세요. 클라이언트가 스스로 연결합니다.",
+    "connectPromptHint": "이 프롬프트에는 토큰이 들어 있습니다. 신뢰할 수 있는 로컬 클라이언트에서만 사용하세요.",
     "connectPromptText": "제 컴퓨터에서 실행 중인 MCP 서버에 연결하세요. 이름은 {{name}}, 전송은 스트리밍 HTTP, URL은 {{url}}, 헤더는 Authorization: Bearer {{token}} 입니다. 이를 당신의 MCP 구성에(예: mcpServers 블록으로) 추가하고 연결하세요. 그런 다음 확인을 위해 도구 목록을 요청하세요. {{prefix}} 접두사가 붙은 도구가 약 {{count}}개 보여야 합니다. 이 서버로 무엇을 할 수 있는지 간단히 요약해 주세요.무엇이든 변경하기 전에 먼저 planner_get_planning_guide 도구로 계획 가이드를 읽어 주세요.",
     "statusDot": "MCP 브리지: {{status}}"
   },
@@ -670,7 +685,7 @@
     "readOnlyHint": "이 옵션이 켜져 있는 동안에는 변경을 수행하는 모든 도구가 거부됩니다.",
     "autoBackupOn": "자동 백업: 켜짐",
     "autoBackupOff": "자동 백업: 꺼짐",
-    "autoBackupHint": "문서마다 첫 MCP 변경 전에 IFC 백업을 자동으로 만듭니다.",
+    "autoBackupHint": "문서마다 첫 MCP 변경 전에 IFC 또는 IFCX 백업을 자동으로 만듭니다.",
     "backupNow": "지금 백업",
     "openFolder": "백업 폴더 열기",
     "backupOk": "백업을 생성했습니다: {{name}}",
@@ -1527,6 +1542,7 @@
     "title": "확장을 설치할까요?",
     "author": "작성자",
     "repository": "저장소",
+    "replacesVersion": "v{{from}}을(를) v{{to}}(으)로 업데이트합니다.",
     "originHeading": "출처",
     "sourceCatalog": "온라인 확장 카탈로그에서",
     "sourceZip": "이 컴퓨터의 ZIP 파일에서",
@@ -1541,6 +1557,7 @@
     "declaredHeading": "이 확장이 사용한다고 밝힌 항목",
     "declaredNote": "작성자의 신고일 뿐 제한이 아닙니다 — 코드는 그보다 더 많은 일을 할 수 있습니다.",
     "declaredNone": "신고된 항목 없음.",
+    "addedPermissions": "이 버전의 새 권한: {{permissions}}",
     "permImportSource": "importSource — 가져온 모든 파일의 완전한 원본 소스 바이트(예: 원시 Primavera 파일). 프로젝트에 포함되지 않는 필드까지 포함합니다.",
     "permHelp": "help — 도움말 문서를 추가하고, 포함된 프로젝트를 새 문서로 열고, 앱의 각 부분을 가리키는 안내를 표시할 수 있습니다.",
     "cancel": "설치 안 함",
@@ -1642,7 +1659,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "계획 시작을 추가 하한으로 사용",
-      "help": "시작과 완료가 모두 네트워크가 허용하는 것보다 하루 넘게 늦으면, 계획 시작이 하한으로 적용됩니다. 계획 완료가 계획 시작보다 앞서는 완료 마일스톤에서는 더 늦은 계획 시작만으로 충분합니다. “계획 시작은 진행 중인 작업의 하한이 아님”이 켜져 있으면 진행 중인 작업은 제외됩니다. 후속 작업에서 배치되는 아직 시작하지 않은 ALAP 작업도 제외됩니다. XER 출처는 필요하지 않습니다."
+      "help": "아직 시작하지 않은 작업이 ‘가능한 한 빨리’인 경우, ‘파일의 계획 시작 유지’ 옵션이 이 날짜를 반영할지 정합니다. 다른 작업은 계산된 날짜보다 시작과 끝이 모두 달력 기준 하루보다 더 늦으면 계획 시작이 적용됩니다. 날짜가 거꾸로 된 완료 마일스톤은 계획 시작이 더 늦기만 해도 충분합니다. 진행 중인 작업과 ‘가능한 한 늦게’ 작업에는 별도 규칙이 적용됩니다."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "완료 마일스톤을 경계 창으로 처리",
@@ -1814,7 +1831,9 @@
       "hours_other": "{{count}}시간",
       "days_other": "{{count}}근무일",
       "tfAuto": "자동"
-    }
+    },
+    "keepPlannedStart": "파일의 계획 시작 유지",
+    "keepPlannedStartHint": "기본적으로 아직 시작하지 않은 ‘가능한 한 빨리’ 작업은 더 일찍 시작할 수 있습니다. 이 옵션을 선택하면 계획 시작일을 가장 이른 허용 날짜로 사용합니다."
   },
   "dialogHelp": {
     "button": "이 항목 도움말",
@@ -1894,7 +1913,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "앱은 구조가 있는 작업을 관계, 제약 조건, 달력, 리소스, 할당, 진행률, 상태 날짜 및 기준선 0과 함께 가져왔습니다.",
-        "limited": "메모, 활동 코드, 사용자 지정 필드는 포함되지 않습니다. 이 프로젝트는 Microsoft Project가 아닌 Open Planner Studio 프로필로 계산합니다.",
+        "limited": "앱은 사용자 지정 텍스트 필드를 읽고 작업의 메모를 설명으로 가져옵니다. 그 밖의 사용자 지정 필드, 활동 코드, 리소스와 할당의 메모는 제외됩니다. 이 프로젝트는 Open Planner Studio 계산 프로필을 사용합니다.",
         "save": "저장하면 새 IFC 파일이 만들어집니다. XML 파일은 바뀌지 않습니다. 다시 기록하려면 내보내기 › MS Project XML을 사용하세요."
       },
       "p6xml": {
@@ -1905,7 +1924,7 @@
       },
       "csv": {
         "name": "CSV 파일",
-        "kept": "앱은 한 행을 작업 하나로 읽었습니다: 이름, WBS 코드, 기간, 날짜, 선행 작업, 진행률.",
+        "kept": "앱은 한 행을 작업 하나로 읽었습니다: 이름, WBS 코드, 기간, 날짜, 선행 작업, 진행률 및 선택한 텍스트 필드.",
         "limited": "CSV에는 리소스, 달력, 제약 조건, 기한, 기준선이 들어 있지 않습니다. 프로젝트 이름은 CSV Import입니다.",
         "save": "저장하면 새 IFC 파일이 만들어집니다. CSV 파일은 바뀌지 않습니다. 다시 기록하려면 내보내기 › CSV (세미콜론 구분)을 사용하세요."
       }
@@ -2015,11 +2034,13 @@
       "unsupportedVersion": "이 IFCX 파일은 이 앱이 지원하지 않는 IFCX 버전이라 열리지 않습니다.",
       "invalid": "IFCX 파일에 잘못된 데이터가 있어 열 수 없습니다.",
       "notIfcx": "이 파일은 IFCX 파일이 아닙니다.",
+      "step": "이것은 확장자가 .ifcx인 IFC 파일입니다. 확장자를 .ifc로 바꾼 다음 파일을 다시 여세요.",
       "noPlanning": "이 IFCX 파일에는 지원되는 일정 데이터나 로컬 건물 요소가 없습니다."
     },
     "writeRefused": "IFCX 파일이 기록되지 않았습니다. 이 일정에는 앱이 아직 IFCX로 보관하지 않는 데이터가 있거나, 기록 후 검사에서 차이가 발견되었습니다. 내보내기 → IFC로 일정을 보관하세요.",
     "nameMismatch": "이 이름은 일정 파일 형식과 맞지 않습니다. IFC용으로는 .ifc로 끝나는 이름을, IFCX용으로는 .ifcx로 끝나는 이름을 선택하세요. 이 파일에는 아무것도 저장되지 않았습니다.",
     "nameMismatchWritten": "{{file}}에는 이제 일정이 IFC로 들어 있습니다. .ifcx로 끝나는 이름은 IFCX로 열립니다. 다시 열려면 파일 이름을 .ifc로 끝나도록 바꾸세요.",
+    "downloadCopy": "사본을 ‘{{file}}’ 이름으로 다운로드했습니다. 이 탭은 ‘{{original}}’에 계속 연결되어 있습니다. 쓰기 권한을 얻으면 Ctrl+S로 그 파일을 업데이트하세요.",
     "saveAs": {
       "title": "IFCX로 저장",
       "planOnlyBody": "IFCX 파일에는 일정만 포함되며, 건물 모델과 다른 프로그램의 데이터는 들어가지 않습니다. 열려 있는 IFC 파일은 변경되지 않습니다. 저장한 후에는 IFCX 파일에서 계속 작업합니다.",
@@ -2034,6 +2055,7 @@
     "model": {
       "opened": "{{file}}의 새 일정입니다. 모델은 변경되지 않습니다.",
       "unchecked": "{{file}} 모델이 없거나 변경되었습니다. 건물 요소 연결은 확인되지 않았습니다.",
+      "checked": "모델 {{file}}을(를) 다시 사용할 수 있습니다. 건물 부재 연결을 다시 확인했습니다.",
       "saveAsIfc": "모델 참조를 보존하려면 이 일정을 IFCX로 저장하세요.",
       "ifcExportLoss": "모델 참조와 건물 요소 연결은 IFCX 일정에만 있습니다. IFC 내보내기에는 포함되지 않습니다."
     },
@@ -2042,6 +2064,7 @@
       "origin": "파일 헤더에 기록된 출처: {{origin}}.",
       "leftBehind": "{{file}}에만 있음: {{items}}.",
       "workplans": "원본 파일의 기타 작업 계획({{total}}개): {{paths}}.",
+      "schedules": "원본 파일에 있는 나머지 일정({{total}}개)은 다음 경로에 있습니다: {{paths}}.",
       "manual": "날짜가 변경되어 수동 일정으로 전환된 작업: {{total}}개.",
       "noTasks": "지원되는 일정 데이터를 찾지 못했습니다."
     }
@@ -2075,6 +2098,66 @@
     "useAppDefault": "앱 기본값 사용",
     "makeAppDefault": "앱 기본값으로 설정",
     "projectHint": "하우스 스타일은 이 프로젝트에 속하며 파일과 함께 이동합니다. 여기서 바꾸면 이 프로젝트만 바뀝니다.",
-    "wizardHint": "설정 → 하우스 스타일의 기본값으로 채워집니다. 새 프로젝트는 자체 사본을 갖습니다."
+    "wizardHint": "설정 → 하우스 스타일의 기본값으로 채워집니다. 새 프로젝트는 자체 사본을 갖습니다.",
+    "copyFrom": "회사 스타일 가져오기…",
+    "copyFromHint": "회사 스타일을 미리 보려면 IFC 또는 IFCX 파일을 선택하세요.",
+    "replace": "회사 스타일 바꾸기",
+    "replaceHint": "이 프로젝트의 회사, 로고, 연락처 정보가 바뀝니다.",
+    "reading": "회사 스타일 읽는 중…",
+    "noStyle": "이 프로젝트에는 회사 스타일이 없습니다.",
+    "unreadableStyle": "회사 스타일을 읽을 수 없습니다. 올바른 IFC 또는 IFCX 프로젝트를 선택하세요.",
+    "noLogo": "로고 없음",
+    "noContact": "연락처 정보 없음",
+    "sameStyle": "이 프로젝트는 이미 이 회사 스타일을 사용하고 있습니다."
+  },
+  "csvColumns": {
+    "title": "CSV 열기",
+    "hint": "텍스트 필드로 보관할 추가 열을 선택하세요.",
+    "column": "열",
+    "sample": "파일의 예시",
+    "all": "모든 텍스트 열 선택",
+    "open": "열기",
+    "selection": "{{total}}개 중 {{selected}}개 선택됨"
+  },
+  "weekly": {
+    "title": "주간 목록에서 일정 업데이트",
+    "intro": "CSV 또는 Excel 파일(.xlsx)을 이 프로젝트와 비교하세요. 적용할 작업, 날짜, 텍스트는 직접 선택하세요.",
+    "key": "목록의 키",
+    "target": "일치 대상",
+    "choose": "열 선택",
+    "hint": "프로젝트 번호처럼 고유하고 변하지 않는 키를 고르세요. 빈 셀은 값을 지우지 않습니다. 새 작업에는 이름, 시작 날짜, 완료 날짜가 필요합니다.",
+    "field": "새 텍스트 필드 “{{name}}”",
+    "skip": "건너뛰기",
+    "mapping": "열 매핑",
+    "conflict": "각 대상 필드는 한 번만 사용하세요.",
+    "compare": "비교",
+    "order": "날짜 순서",
+    "strict": "명확한 날짜만",
+    "dmy": "일, 월, 년",
+    "mdy": "월, 일, 년",
+    "unreadable": "읽을 수 있는 CSV 또는 .xlsx 파일인지, 열 제목이 고유하고 그 아래 데이터가 있는지 확인하세요. 제한은 16 MB와 50,000행입니다.",
+    "added": "새 작업",
+    "absent": "이번 주 누락 · 유지됨",
+    "dates": "이동된 날짜",
+    "text": "변경된 텍스트",
+    "blocked": "건너뜀",
+    "missing": "키 없음",
+    "duplicate": "목록 또는 프로젝트에 중복 키 있음",
+    "invalid": "잘못되었거나 모호한 날짜입니다. 필요하면 날짜 순서를 선택하세요.",
+    "incomplete": "이름, 시작 또는 완료 누락",
+    "protected": "진행률이나 작업 유형 때문에 날짜는 유지됩니다.",
+    "range": "날짜 순서, 근무 시간, 기간을 확인하세요.",
+    "weeks": "{{shift}}주",
+    "noChanges": "적용할 변경 사항이 없습니다.",
+    "manual": "새 작업과 이동된 작업은 수동 일정으로 설정됩니다. 앱이 일정을 다시 계산하므로 관계로 연결된 작업과 근무 시간이 바뀔 수 있습니다. 관계는 유지됩니다.",
+    "wbsManual": "새 작업을 추가하면 키를 보존하기 위해 WBS 자동 번호 매기기가 꺼집니다.",
+    "selected": "{{total}}개 중 {{selected}}개 선택됨",
+    "backup": "전체 백업 저장",
+    "failed": "백업이 저장되지 않았습니다. 일정은 업데이트되지 않았습니다.",
+    "received": "“{{name}}” 파일을 받았음을 확인했습니다.",
+    "saved": "백업을 “{{name}}” 이름으로 저장했습니다.",
+    "stale": "일정이 변경되었습니다. 변경 사항을 적용하기 전에 다시 비교하세요.",
+    "more": "다음 100개 표시",
+    "longKey": "WBS 코드가 {{limit}}자를 넘습니다."
   }
 }

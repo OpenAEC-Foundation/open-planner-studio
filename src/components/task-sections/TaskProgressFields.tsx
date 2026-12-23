@@ -7,6 +7,7 @@ import type { ActualStartQuestion, ProgressEntryResult } from '@/engine/progress
 import { askActualStart } from '@/state/pendingQuestion';
 import { Field } from './shared';
 import { durationSuffixesFrom, formatRemainingDurationText } from '@/utils/taskDuration';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { useEffectiveDurationDisplay, usePhaseDurationUnit, useTaskHoursPerDay } from '@/hooks/useDurationMeasure';
 
@@ -125,7 +126,7 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
         </div>
       </Field>
 
-      {task.isMilestone ? (
+      {isZeroDurationMilestone(task) ? (
         <Field label={t('properties.progress.actualDate')}>
           <TaskDateTimeInput
             task={task}

@@ -11,6 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { addPersonalTaskType } from '@/services/taskTypes/personalTaskTypes';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import type { Task } from '@/types/task';
+import { editableStart } from '@/utils/taskDates';
 import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
@@ -67,6 +68,37 @@ function draftWithPercentage(f: Fixture, draft: Task, value: number, startDate?:
   const plan = planTaskDialogProgress(f.S(), draft, startDate, { field: 'completion', value }, { today: '2026-03-06' });
   if (!plan.ok) throw new Error(`Dialoog weigerde ${value * 100}%: ${plan.reason}`);
   return plan.change?.task ?? draft;
+}
+
+for (const [rule, days] of [['FIXED_RATE', 10], ['FIXED_RATE', 12], [undefined, 10]] as const) {
+  const f = fixture(['Dialoog', 'Paneel']);
+  const [viaDialog, viaPanel] = f.ids;
+  const calendarId = f.S().addCalendar({ ...f.S().calendar, name: 'Halve dagen', hoursPerDay: 4 });
+  const resourceId = f.S().addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 2 });
+  for (const id of f.ids) f.S().assignResource(id, resourceId, 1);
+  f.ctx.store.setState(s => {
+    for (const task of s.tasks) {
+      task.workRule = rule;
+      task.timephasedDurationWalks = [{ anchor: '2026-03-02T08:00', resourceCalendarId: s.calendar.id, workMinutes: 6000 }];
+      task.status = 'STARTED';
+      Object.assign(task.time, { completion: 0.25, actualStart: '2026-03-02', remainingTime: 7.5 });
+    }
+  });
+  const input = f.open(viaDialog);
+  const undoBefore = f.undoDepth();
+  f.save({
+    ...input, initialDuration: { unit: 'days', scheduleDuration: 10 },
+    draft: { ...input.draft, calendarId, time: { ...input.draft.time, scheduleDuration: days } },
+  });
+  eq(`#1280 kalender in de dialoog (${rule ?? 'standaard'}, ${days} dagen): een undo-stap`, f.undoDepth() - undoBefore, 1);
+  f.S().setTaskCalendar(viaPanel, calendarId);
+  if (days !== 10) f.S().updateTask(viaPanel, { time: { ...f.task(viaPanel).time, scheduleDuration: days } });
+  const outcome = (id: string) => [
+    f.task(id).time.scheduleDuration, progressOf(f.task(id)), f.task(id).timephasedDurationWalks,
+    f.S().assignments.filter(a => a.taskId === id).map(a => [a.remainingWorkMinutes, a.unitsPerDay]),
+  ];
+  eq(`#1280 kalender in de dialoog (${rule ?? 'standaard'}, ${days} dagen): zelfde duur, voortgang en restwerk als het paneel`,
+    outcome(viaDialog), outcome(viaPanel));
 }
 
 for (const durationFirst of [true, false]) {
@@ -364,6 +396,23 @@ for (const explicit of [true, false]) {
   eq('7.2 Opslaan met verouderde draft: naam gewijzigd, fasevoortgang blijft de afgeleide', {
     name: f.task(phase).name, completion: f.task(phase).time.completion,
   }, { name: 'Fase (hernoemd)', completion: 1 });
+}
+
+{
+  const f = fixture(['Voorganger', 'Gedreven']);
+  const [before, driven] = f.ids;
+  f.S().addSequence({ predecessorId: before, successorId: driven, type: 'FINISH_START', lagDays: 0 });
+  f.S().runCPM();
+  const start = () => editableStart(f.task(driven));
+  const calculated = start();
+  const enter = () => f.save({ ...f.open(driven), startDate: '2026-03-05T07:00' });
+  enter();
+  eq('8.1 een ingevoerde start geldt tot de volgende berekening', start(), '2026-03-05T07:00');
+  f.S().runCPM();
+  f.S().updateTask(driven, { name: 'Gedreven (2)' });
+  eq('8.2 na de berekening haalt een latere bewerking hem niet terug', start(), calculated);
+  enter();
+  eq('8.3 dezelfde start opnieuw invoeren telt opnieuw', start(), '2026-03-05T07:00');
 }
 
 if (diffs.length) {

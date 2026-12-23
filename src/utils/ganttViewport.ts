@@ -20,6 +20,11 @@ export const ZOOM_STEP = 10;
 
 export const DEFAULT_ZOOM = 30;
 
+export function resetZoom(view: { setZoom: (zoom: number) => void; setScroll: (x: number, y: number) => void }): void {
+  view.setZoom(DEFAULT_ZOOM);
+  view.setScroll(0, 0);
+}
+
 export const ORIGIN_PADDING_DAYS = 14;
 
 interface TimelineZoomResult {
@@ -43,47 +48,10 @@ export function computeTimelineZoom(
   };
 }
 
-interface SplitPaneWidths {
-  primary: number;
-  secondary: number;
-}
-
-export function computeSplitPaneWidths(
-  totalWidth: number,
-  ratio: number,
-  splitterWidth: number,
-): SplitPaneWidths {
-  const available = Math.max(0, totalWidth - Math.max(0, splitterWidth));
-  const clampedRatio = clamp(ratio, 0, 1);
-  const primary = available * clampedRatio;
-  return { primary, secondary: available - primary };
-}
-
 export function splitPanePrimaryWidthCss(ratio: number, splitterWidth: number): string {
   const clampedRatio = clamp(ratio, 0, 1);
   const clampedSplitter = Math.max(0, splitterWidth);
   return `calc(${clampedRatio * 100}% - ${clampedSplitter * clampedRatio}px)`;
-}
-
-interface AnchoredZoomInput {
-  currentZoom: number;
-  currentScrollX: number;
-  requestedZoom: number;
-  anchorX: number;
-  chartOriginX: number;
-  maxZoom: number;
-}
-
-export function computeAnchoredZoom(input: AnchoredZoomInput): { zoom: number; scrollX: number } | null {
-  const chartAnchorX = input.anchorX - input.chartOriginX;
-  const result = computeTimelineZoom(
-    input.currentZoom,
-    input.requestedZoom,
-    input.currentScrollX,
-    chartAnchorX,
-    input.maxZoom,
-  );
-  return result.zoom === input.currentZoom ? null : result;
 }
 
 export function computeEffectiveViewStart(

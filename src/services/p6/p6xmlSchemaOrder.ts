@@ -1,4 +1,5 @@
 // Bron: MPXJ, © Jon Iles e.a., elementvolgorde en lengtegrenzen uit de schemaklassen `org.mpxj.primavera.schema` V25.12 (LGPL-2.1, github.com/joniles/mpxj).
+import { clip } from '@/services/p6Codes';
 import { escapeXml, replaceInvalidXmlChars } from '@/services/xmlInterchange';
 
 export const P6_ID_MAX_LENGTH = 40;
@@ -92,37 +93,12 @@ export function orderedChildren(parent: string, children: readonly P6Node[]): P6
     .map(entry => entry.child);
 }
 
-const UNIQUE_FIELDS: ReadonlySet<string> = new Set(['Activity.Id']);
-
-function collectTexts(root: P6Node, key: string, parent = '', out = new Set<string>()): Set<string> {
-  if (root.children) for (const child of root.children) collectTexts(child, key, root.tag, out);
-  else if (`${parent}.${root.tag}` === key && root.text !== undefined) out.add(root.text);
-  return out;
-}
-
-function truncateUnique(text: string, max: number, used: Set<string>): string {
-  let candidate = text.slice(0, max);
-  for (let n = 2; used.has(candidate); n++) {
-    const suffix = `-${n}`;
-    candidate = text.slice(0, max - suffix.length) + suffix;
-  }
-  used.add(candidate);
-  return candidate;
-}
-
-
 export function renderP6XmlWithReport(
   root: P6Node,
   rootAttributes: string,
 ): { xml: string; truncated: number; invalidXmlChars: number } {
   const lines: string[] = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'];
-  let truncated = 0;
-  const used = new Map<string, Set<string>>();
-  for (const key of UNIQUE_FIELDS) {
-    const [parentTag, tag] = key.split('.');
-    const max = MAX_LENGTH[parentTag]?.[tag] ?? Infinity;
-    used.set(key, new Set([...collectTexts(root, key)].filter(t => t.length <= max)));
-  }
+  const shortened = { truncated: 0 };
   const render = (n: P6Node, depth: number, attrs = '', parent = ''): void => {
     const pad = '  '.repeat(depth);
     if (n.nil) { lines.push(`${pad}<${n.tag} xsi:nil="true" />`); return; }
@@ -133,15 +109,10 @@ export function renderP6XmlWithReport(
       return;
     }
     const max = MAX_LENGTH[parent]?.[n.tag];
-    let text = n.text ?? '';
-    if (max !== undefined && text.length > max) {
-      const usedSet = used.get(`${parent}.${n.tag}`);
-      text = usedSet ? truncateUnique(text, max, usedSet) : text.slice(0, max);
-      truncated++;
-    }
+    const text = clip(n.text ?? '', max ?? Infinity, shortened);
     lines.push(`${pad}<${n.tag}>${escapeXml(text)}</${n.tag}>`);
   };
   render(root, 0, rootAttributes ? ` ${rootAttributes}` : '');
   const { xml, replaced } = replaceInvalidXmlChars(lines.join('\n'));
-  return { xml, truncated, invalidXmlChars: replaced };
+  return { xml, truncated: shortened.truncated, invalidXmlChars: replaced };
 }

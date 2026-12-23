@@ -17,15 +17,19 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
    - `RELEASE-KLAAR`: done, report.
    - `RELEASE-TAAK vertalen`: translate (below) in the worktree it names, commit, start again.
    - `RELEASE-TAAK browserreparatie`: repair (below), start again.
-   - `RELEASE-STOP <code>`: stop and report it word for word.
+   - `RELEASE-STOP review-nee`: fix in the release texts what a real user would run into, push,
+     answer the reviewer with `/decided`, start again.
+   - Another `RELEASE-STOP <code>`: report it word for word. When the cause is a fault you can fix
+     (in the script, a test, CI), fix it at the root in a PR, follow that to the merge, start again.
+     The same stop again means the fix does not reach this run: report it. Leave the rest to Ethan.
 3. Starting again resumes where it stopped. Never start a second run next to a running one.
 
 ## Translate
 
 On Monday, first an `en` gap, which is no station's (the night leaves English alone): write the English yourself with
 `npm run i18n:add -- <ns>:<key> <file> --update`, the file holding `nl` and `en`. This clears that
-key in the other languages, so do it before preparing them. Then, for the 26 languages other than
-`nl` and `en`:
+key in the other languages, so do it before preparing them. Then, for every language in
+`src/i18n/locales.ts` other than `nl` and `en`:
 
 ```bash
 npm run translate -- prepare ui <lang> --open         # at night: --open --only <file>

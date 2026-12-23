@@ -35,10 +35,12 @@ In the OpenAEC SuperCloud this works differently: there the site puts your work 
 In the OpenAEC SuperCloud you can also keep the tasks of a schedule with a project in ERPNext. Each task becomes a task there, with its start, its finish and its progress.
 
 1. Choose *Home › File › Export › Tasks to the site…*. The entry is only there when the site can do this.
-2. Choose the project. The window says how many tasks the schedule has and how many that project already holds.
+2. Choose the project. The window says how many tasks the schedule has and how many the planner has already kept with that project.
 3. Click *Save with the project*.
 
-When you save again later, the site updates the same tasks; no duplicates appear. Summary tasks are left out. A task you remove from the schedule stays in ERPNext until you delete it there. The dates are the calculated dates: calculate the schedule first (F5) after a change.
+When you save again later, the site updates the same tasks; no duplicates appear. Summary tasks are left out. A task you remove from the schedule stays in ERPNext until you delete it there. The dates are the calculated dates; if something changed, the planner calculates the schedule first. Progress goes along in whole percentages.
+
+Is the schedule new or imported, for example from P6 or MS Project? Save it as a planning file first. Without that file the planner cannot recognise the tasks next time.
 
 ## See also
 

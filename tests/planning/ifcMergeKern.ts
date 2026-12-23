@@ -142,7 +142,7 @@ function patchArgs(bytes: Uint8Array, patches: readonly { id: string; arg: numbe
   return concat(parts);
 }
 const latin1Text = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
-const latin1Bytes = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+const latin1Bytes = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 
 /** De uitkomst van één merge: de bytes, of de weigering met haar gevallen. Een andere fout gooit door. */
 export type MergeOutcome = { ok: true; bytes: Uint8Array; shown: Domain; saved: Domain; changes: readonly ForeignChange[] }

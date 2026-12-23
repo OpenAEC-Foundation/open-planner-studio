@@ -213,10 +213,8 @@
     "ganttOnlyHint": "Bare tilgjengelig når Gantt-diagrammet vises",
     "taskListOnlyHint": "Bare tilgjengelig når aktivitetstabellen er synlig",
     "relationLinkSelected": "Koble valgte aktiviteter",
-    "relationLinkSelectedHint": "Kobler aktivitetene i rekkefølgen fra listen: hver aktivitet blir forgjenger til den neste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Velg minst to aktiviteter",
     "relationSelectionHidden": "Ikke alle valgte aktiviteter vises (filter eller sammenklappet fase)",
-    "relationChainOrderUnclear": "Rekkefølgen på de valgte aktivitetene er ikke fast: en aktivitet står både før og etter en annen (gruppering), eller to milepæler deler en sammenklappet serie",
     "relationAssignPredecessorsHint": "Velg forgjengere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
     "relationAssignSuccessorsHint": "Velg etterfølgere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
     "relationAddExternal": "Legg til kobling mellom prosjekter…",
@@ -433,6 +431,7 @@
     "helpTutorialsInstall": "Installer opplæringer",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopier prompt",
+    "helpPromptCopied": "Kopiert. Lim prompten inn i KI-assistenten din.",
     "helpPromptCopyFailed": "Kopiering mislyktes. Merk teksten nedenfor og kopier den selv."
   },
   "export": {
@@ -494,6 +493,15 @@
     "installing": "Installerer...",
     "installedBadge": "Installert",
     "installError": "Installeringen mislyktes.",
+    "update": "Oppdater",
+    "updating": "Oppdaterer…",
+    "updateAvailable": "Versjon {{version}} er tilgjengelig",
+    "updateNeedsApp": "Versjon {{version}} krever Open Planner Studio {{minVersion}} eller nyere",
+    "updateNeedsApi": "Versjon {{version}} fungerer ikke med denne versjonen av Open Planner Studio",
+    "updateError": "Oppdateringen mislyktes. Den installerte versjonen fortsetter å brukes.",
+    "installedVersion": "Installert: v{{version}}",
+    "updatesAvailable_one": "{{count}} oppdatering tilgjengelig",
+    "updatesAvailable_other": "{{count}} oppdateringer tilgjengelige",
     "quarantined": "Karantene",
     "quarantineReason": "Årsak: {{reason}}",
     "quarantineRemove": "Fjern fra lagringen",
@@ -503,7 +511,7 @@
     "minAppVersionRequired": "Krever Open Planner Studio ≥ {{minVersion}} (gjeldende versjon: {{appVersion}})",
     "missingPermission": "Utvidelsen «{{extensionId}}» mangler tillatelse: {{permission}}",
     "import": "Importer",
-    "importSubtitle": "Importer prosjektdata via installerte utvidelser.",
+    "importSubtitle": "Oppdater den åpne tidsplanen fra en fil, eller importer data med en utvidelse.",
     "importEmpty": "Ingen importutvidelser er installert. Legg til en via Utvidelser."
   },
   "wizard": {

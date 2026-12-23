@@ -1,3 +1,4 @@
+import { parseHouseStyle, type HouseStyle } from '@/utils/houseStyle';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { createDefaultProject } from '@/state/defaults';
@@ -22,10 +23,11 @@ export function poolResourceFromFile(raw: unknown): unknown {
   return marker === true && rest.type === 'MATERIAL' ? { ...rest, type: 'COST' } : rest;
 }
 
-export function writePoolIFC(pool: CompanyPool): string {
+export function writePoolIFC(pool: CompanyPool, style?: HouseStyle): string {
   const project = {
     ...createDefaultProject(),
     name: `Bibliotheek — ${pool.companyName}`,
+    ...(style && { contact:style.contact, logo:style.logo }),
     company: pool.companyName,
     companyId: pool.companyId,
     companyName: pool.companyName,
@@ -42,7 +44,9 @@ export function writePoolIFC(pool: CompanyPool): string {
   });
 }
 
-export async function readPoolIFC(content: string): Promise<CompanyPool> {
+export async function readPoolIFC(
+  content: string, receiveStyle?: (style?: HouseStyle) => void, unreadable: string[] = [],
+): Promise<CompanyPool> {
   const result = await readIFCWithXerReconstruction(content);
   if (!result.libraryPool) {
     throw new Error('Dit IFC-bestand bevat geen bedrijfsbibliotheek (OPS_Library).');
@@ -50,5 +54,10 @@ export async function readPoolIFC(content: string): Promise<CompanyPool> {
   const raw = result.libraryPool as Partial<CompanyPool>;
   if (raw && Array.isArray(raw.resources)) raw.resources = raw.resources.map(poolResourceFromFile) as Resource[];
   const cid = typeof raw?.companyId === 'string' && raw.companyId ? raw.companyId : '';
-  return normalizePoolShape(cid, raw, []);
+  const pool = normalizePoolShape(cid, raw, [], unreadable);
+  if (receiveStyle) {
+    const style = parseHouseStyle(result.project);
+    receiveStyle(style?.contact || style?.logo ? style : undefined);
+  }
+  return pool;
 }

@@ -1,3 +1,4 @@
+import { useReportProject } from '@/components/companyWorkspace/useReportProject';
 import { contractWeekStart } from '@/utils/contractWeeks';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +41,7 @@ export function useStudioPrintOptions(
   const tasks = useAppStore(s => s.tasks);
   const calendar = useAppStore(s => s.calendar);
   const calendars = useAppStore(s => s.calendars);
-  const project = useAppStore(s => s.project);
+  const project = useReportProject();
   const contactLines = useMemo(() => contactFooterLines(project.company, project.contact), [project.company, project.contact]);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
@@ -78,6 +79,7 @@ export function useStudioPrintOptions(
 
   const locale = i18n.language;
   const daySuffix = tCommon('duration.suffixDay');
+  const fixedAmount = tTask('properties.assignments.amount');
   const tableHeaders = useMemo<TableHeaderLabels>(() => ({
     wbs: t('tableHeaders.wbs'),
     taskName: t('tableHeaders.taskName'),
@@ -128,7 +130,7 @@ export function useStudioPrintOptions(
   const measureCache = useMemo(
     () => createTableColumnMeasureCache(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
+    [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix, fixedAmount,
       durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, fontStack],
   );
 
@@ -138,19 +140,19 @@ export function useStudioPrintOptions(
       printRows,
       {
         showCompletion: settings.showCompletion, assignmentColumns, dateNotation, timeNotation, numberLocale: locale, tableHeaders,
-        labels: { daySuffix }, durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, tableColumns,
+        labels: { daySuffix, fixedAmount }, durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, tableColumns,
         fontFamily: fontStack,
       },
       (text, font) => metrics.measure(text, font),
       measureCache,
     );
-  }, [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
+  }, [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix, fixedAmount,
     durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, tableColumns, fontStack, measureCache]);
 
   const unitsValueWidth = useMemo(() => {
     if (!metrics || !assignmentColumns) return undefined;
-    return measureUnitsValueWidth(printRows, { numberLocale: locale, fontFamily: fontStack }, (text, font) => metrics.measure(text, font));
-  }, [metrics, assignmentColumns, printRows, locale, fontStack]);
+    return measureUnitsValueWidth(printRows, { numberLocale: locale, labels: { fixedAmount }, fontFamily: fontStack }, (text, font) => metrics.measure(text, font));
+  }, [metrics, assignmentColumns, printRows, locale, fixedAmount, fontStack]);
 
   const barDateWords = useMemo<BarDateWords>(() => ({
     range: (start, finish) => tTask('barDates.range', { start, finish }),
@@ -208,6 +210,7 @@ export function useStudioPrintOptions(
         projectEnd: t('projectEnd'),
         projectDuration: t('projectDuration'),
         daySuffix,
+        fixedAmount,
       },
       localizedMonths: getLocalizedMonths(locale),
       localizedMonthsShort: getLocalizedMonthsShort(locale),
@@ -259,7 +262,7 @@ export function useStudioPrintOptions(
     settings.showTaskNames, settings.showCompletion, settings.showBarDates, barDateWords, i18n, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,
-    project.company, project.logo, settings.zones, settings.legendGroups, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
+    project.company, project.logo, settings.zones, settings.legendGroups, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, fixedAmount, locale, project.startDate,
     project.endDate, contractStart, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
     baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, phaseUnit, durationSuffixes, calendars,

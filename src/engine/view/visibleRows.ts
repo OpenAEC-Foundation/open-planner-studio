@@ -9,6 +9,7 @@ import {
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
+import { ownValue } from '@/utils/collections';
 
 export type { ViewContext } from './filterEval';
 
@@ -116,7 +117,7 @@ function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue, ctx: V
 }
 
 function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldValue {
-  const valueId = task.activityCodes?.[typeId];
+  const valueId = ownValue(task.activityCodes, typeId);
   if (!valueId) return undefined;
   const type = ctx.activityCodeTypes.find(t => t.id === typeId);
   const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
@@ -182,7 +183,7 @@ function bucketsForLeaf(field: FieldRef, task: Task, ctx: ViewContext, scope: Ba
     }));
   }
   if (field.src === 'activityCode') {
-    const valueId = task.activityCodes?.[field.typeId];
+    const valueId = ownValue(task.activityCodes, field.typeId);
     if (!valueId) return [noneBucket(ctx)];
     const type = ctx.activityCodeTypes.find(t => t.id === field.typeId);
     const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
@@ -402,29 +403,6 @@ export function firstRowIndexByTask(rows: ViewRow[]): Map<string, number> {
 
 export type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
 
-export function firstTaskOccurrence(
-  rows: readonly ViewRow[],
-  taskId: string,
-): { rowKey: string; rowIndex: number; row: TaskViewRow } | null {
-  const rowIndex = rows.findIndex(row => row.kind === 'task' && row.task.id === taskId);
-  if (rowIndex < 0) return null;
-  const row = rows[rowIndex] as TaskViewRow;
-  return { rowKey: row.rowKey, rowIndex, row };
-}
-
-export function taskRowsInRange(
-  rows: readonly ViewRow[],
-  fromRowKey: string,
-  toRowKey: string,
-): TaskViewRow[] {
-  const fromIndex = rows.findIndex(row => row.rowKey === fromRowKey);
-  const toIndex = rows.findIndex(row => row.rowKey === toRowKey);
-  if (fromIndex < 0 || toIndex < 0) return [];
-  const start = Math.min(fromIndex, toIndex);
-  const end = Math.max(fromIndex, toIndex);
-  return rows.slice(start, end + 1).filter((row): row is TaskViewRow => row.kind === 'task');
-}
-
 export function milestoneAnchorDate(task: Task): string {
   return shownStart(task) || shownFinish(task) || '';
 }
@@ -444,34 +422,4 @@ export function uniqueTaskIds(rows: readonly ViewRow[]): string[] {
     else if (row.kind === 'milestones') for (const t of row.tasks) ids.add(t.id);
   }
   return [...ids];
-}
-
-export interface TaskRowCursor {
-  rowKey: string;
-  rowIndex: number;
-  taskId: string;
-}
-
-export function normalizeTaskRowCursor(
-  rows: readonly ViewRow[],
-  cursor: TaskRowCursor | null,
-): TaskRowCursor | null {
-  if (cursor === null) return null;
-  const exactIndex = rows.findIndex(row => row.kind === 'task' && row.rowKey === cursor.rowKey);
-  if (exactIndex >= 0) {
-    const row = rows[exactIndex] as TaskViewRow;
-    return { rowKey: row.rowKey, rowIndex: exactIndex, taskId: row.task.id };
-  }
-
-  let nearest: TaskRowCursor | null = null;
-  let nearestDistance = Number.POSITIVE_INFINITY;
-  rows.forEach((row, rowIndex) => {
-    if (row.kind !== 'task') return;
-    const distance = Math.abs(rowIndex - cursor.rowIndex);
-    if (distance < nearestDistance) {
-      nearest = { rowKey: row.rowKey, rowIndex, taskId: row.task.id };
-      nearestDistance = distance;
-    }
-  });
-  return nearest;
 }

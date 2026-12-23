@@ -1,8 +1,8 @@
 import './domShim';
 import { createAppStoreContext, useAppStore, type AppState, type AppStoreContext } from '@/state/appStore';
-import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
+import { runCommand } from '@/state/runCommand';
 import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
-import { answerActualStartQuestion } from '@/state/actualStartQuestion';
+import { answerActualStartQuestion } from '@/state/pendingQuestion';
 import { askActualStart } from '@/state/pendingQuestion';
 import { planProgressEntry } from '@/engine/progressEntry';
 import { readIFC } from '@/services/ifc/ifcReader';
@@ -137,7 +137,7 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
   S().selectTask(B, false);
   S().selectTask(C, true);
   const d0 = undoDepth(S);
-  contextMenuBulk.setProgress(B, 0.5);
+  await runCommand('task.setProgress', { completion: 50 });
   eq('1c contextmenu (selectie B+C): beide 50 %, A niet', [A, B, C].map(id => taskOf(S, id).time.completion), [0, 0.5, 0.5]);
   expectRule1('1c contextmenu', S, B, d0);
 }
@@ -481,7 +481,7 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   S().selectTask(B, false);
   S().selectTask(C, true);
   const d0 = undoDepth(S);
-  const cancelled = contextMenuBulk.setProgress(B, 0.5);
+  const cancelled = runCommand('task.setProgress', { completion: 50 });
   eq('3h contextmenu: één vraag voor beide taken',
     S().ui.pendingActualStartQuestion?.items.map(item => ({ taskId: item.taskId, taskName: item.taskName, latest: item.latest })),
     [{ taskId: B, taskName: 'B', latest: SD }, { taskId: C, taskName: 'C', latest: SD }]);
@@ -490,7 +490,7 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   eq('3h annuleren: niets veranderd, vraag weg',
     { b: progressOf(S, B), c: progressOf(S, C), steps: undoDepth(S) - d0, q: S().ui.pendingActualStartQuestion },
     { b: UNTOUCHED, c: UNTOUCHED, steps: 0, q: null });
-  const done = contextMenuBulk.setProgress(B, 0.5);
+  const done = runCommand('task.setProgress', { completion: 50 });
   answerActualStartQuestion({ [B]: daysBeforeToday(2), [C]: daysBeforeToday(3) });
   await done;
   eq('3h beantwoord: beide toegepast met hun eigen start, één undo-stap',

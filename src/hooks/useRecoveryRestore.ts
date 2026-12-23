@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { documentTitle } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import type { RecoveryEntry } from '@/components/dialogs/RecoveryDialog';
@@ -98,8 +97,7 @@ export function useRecoveryRestore(): RecoveryRestore {
         const { readRecoveryDocument } = reader;
         for (const d of loaded.docs) {
           try {
-            const input = await readRecoveryDocument(d, loaded.archives,
-              ifcForeignContentEnabled(useAppStore.getState().ui.featureFlags), buildImportLabels(startupTRef.current), modelChecks);
+            const input = await readRecoveryDocument(d, loaded.archives, buildImportLabels(startupTRef.current), modelChecks);
             restored.push(input);
             entries.push({
               id: d.id,

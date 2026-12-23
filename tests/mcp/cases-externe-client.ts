@@ -8,8 +8,7 @@ import {
   DEFAULT_PROTOCOL_VERSION,
   MCP_INSTRUCTIONS,
 } from '@/services/mcp/dispatcher';
-import { getTools } from '@/services/mcp/toolRegistry';
-import type { McpToolDef } from '@/services/mcp/contracts';
+import { COMMAND_TOOLS } from '@/services/mcp/commandTools';
 import { startBridgeMirror } from './bridgeMirror';
 import { externalClientChecks, type AppProbe } from './externalClient';
 
@@ -19,9 +18,9 @@ app.store.getState().ensureProjectCalendarInLibrary();
 app.store.getState().addTask({ name: 'warmup' });
 app.store.getState().undo();
 
-const backupCalls: Array<{ docId: string; kind: McpToolDef['kind'] }> = [];
+const backupCalls: string[] = [];
 const backup = {
-  ensureBackup: async (docId: string, kind: McpToolDef['kind']) => { backupCalls.push({ docId, kind }); return null; },
+  ensureBackup: async (docId: string) => { backupCalls.push(docId); return null; },
   markDuplicateBorn: () => {},
 };
 
@@ -54,7 +53,7 @@ const checks = externalClientChecks(
       version: MCP_SERVER_VERSION,
       protocolVersion: DEFAULT_PROTOCOL_VERSION,
       instructions: MCP_INSTRUCTIONS,
-      tools: getTools().map((t) => ({ name: t.name, annotations: t.annotations })),
+      tools: COMMAND_TOOLS.map((t) => ({ name: t.name, annotations: t.annotations })),
     },
   },
   {
@@ -63,12 +62,12 @@ const checks = externalClientChecks(
       backupsBefore = backupCalls.length;
     },
     afterWrite: () => {
-      assertEq(app.store.getState().nextHistorySequence - historyBefore, 1, 'add_tasks = precies één undo-event');
-      assertEq(backupCalls.slice(backupsBefore).map((c) => c.kind), ['mutate'], 'één AI-backup vóór de mutatie');
+      assertEq(app.store.getState().nextHistorySequence - historyBefore, 1, 'task.add = precies één undo-event');
+      assertEq(backupCalls.slice(backupsBefore), [app.store.getState().activeDocumentId], 'één AI-backup van het actieve document vóór de wijziging');
     },
-    afterBatch: () => {
-      assertEq(app.store.getState().nextHistorySequence - historyBefore, 1, 'batch = precies één undo-event');
-      assertEq(backupCalls.slice(backupsBefore).map((c) => c.kind), ['batch'], 'één AI-backup voor de hele batch');
+    afterRun: () => {
+      assertEq(app.store.getState().nextHistorySequence - historyBefore, 1, 'twee opdrachten in één run = één undo-event');
+      assertEq(backupCalls.length - backupsBefore, 2, 'een AI-backup per wijzigende opdracht');
     },
     afterRefusal: (label) => {
       assertEq(app.store.getState().nextHistorySequence, historyBefore, `${label}: geen undo-event na weigering`);
@@ -77,10 +76,6 @@ const checks = externalClientChecks(
   },
 );
 for (const check of checks) test(`SDK-client: ${check.name}`, check.fn);
-
-test('tools/list telt 42 tools', () => {
-  assertEq(getTools().length, 42, 'aantal planner_*-tools');
-});
 
 test('afsluiten', async () => {
   await mirror.close();

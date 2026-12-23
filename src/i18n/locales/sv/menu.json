@@ -213,10 +213,8 @@
     "ganttOnlyHint": "Endast tillgänglig när Gantt-diagrammet visas",
     "taskListOnlyHint": "Endast tillgänglig när uppgiftstabellen är synlig",
     "relationLinkSelected": "Länka valda uppgifter",
-    "relationLinkSelectedHint": "Länkar uppgifterna i listans ordning: varje uppgift blir föregående för nästa (FS, fördröjning 0)",
     "relationSelectAtLeastTwo": "Välj minst två uppgifter",
     "relationSelectionHidden": "Inte alla valda uppgifter syns (filter eller ihopfälld fas)",
-    "relationChainOrderUnclear": "Ordningen för de valda uppgifterna är inte fast: en uppgift står både före och efter en annan (gruppering), eller två milstolpar delar en ihopfälld serie",
     "relationAssignPredecessorsHint": "Välj föregående för den här uppgiften i en sökbar lista, med typ och fördröjning",
     "relationAssignSuccessorsHint": "Välj efterföljande för den här uppgiften i en sökbar lista, med typ och fördröjning",
     "relationAddExternal": "Lägga till externt samband…",
@@ -433,6 +431,7 @@
     "helpTutorialsInstall": "Installera självstudier",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopiera prompt",
+    "helpPromptCopied": "Kopierat. Klistra in prompten i din AI-assistent.",
     "helpPromptCopyFailed": "Det gick inte att kopiera. Markera texten nedan och kopiera den själv."
   },
   "export": {
@@ -494,6 +493,15 @@
     "installing": "Installerar...",
     "installedBadge": "Installerad",
     "installError": "Installationen misslyckades.",
+    "update": "Uppdatera",
+    "updating": "Uppdaterar...",
+    "updateAvailable": "Version {{version}} är tillgänglig",
+    "updateNeedsApp": "Version {{version}} kräver Open Planner Studio {{minVersion}} eller senare",
+    "updateNeedsApi": "Version {{version}} fungerar inte med den här versionen av Open Planner Studio",
+    "updateError": "Uppdateringen misslyckades. Den installerade versionen används fortfarande.",
+    "installedVersion": "Installerad: v{{version}}",
+    "updatesAvailable_one": "{{count}} uppdatering tillgänglig",
+    "updatesAvailable_other": "{{count}} uppdateringar tillgängliga",
     "quarantined": "Karantän",
     "quarantineReason": "Orsak: {{reason}}",
     "quarantineRemove": "Ta bort från lagring",
@@ -503,7 +511,7 @@
     "minAppVersionRequired": "Kräver Open Planner Studio ≥ {{minVersion}} (aktuell version: {{appVersion}})",
     "missingPermission": "Tillägget ”{{extensionId}}” saknar behörighet: {{permission}}",
     "import": "Importera",
-    "importSubtitle": "Importera projektdata via installerade tillägg.",
+    "importSubtitle": "Uppdatera den öppna tidsplanen från en fil eller importera data med ett tillägg.",
     "importEmpty": "Inga importtillägg installerade. Lägg till ett under Tillägg."
   },
   "wizard": {

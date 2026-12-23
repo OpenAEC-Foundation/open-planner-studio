@@ -104,11 +104,13 @@ export type ScheduleErrorCode =
   | 'invalidHourDuration'
   | 'hourTaskWithoutWorkHours'
   | 'taskWithoutWorkHours'
+  | 'calendarWithoutWorkTime'
   | 'noWorkingHours'
   | 'invalidStartDate';
 
 export interface ScheduleErrorInfo {
   code: ScheduleErrorCode;
   taskName?: string;
+  calendarName?: string;
   cycleNames?: string[];
 }

@@ -1,7 +1,6 @@
 import type { AppState } from '@/state/appStoreFactory';
 import type { ImportLabels } from '@/services/importTypes';
 import { splitDroppedFiles, type DroppedFile } from '@/services/fileAccess/fileDrop';
-import type { FormatReadOptions } from '@/services/formatRegistry';
 import { openFailureNotices } from '@/state/slices/fileSlice';
 import { trackOpen, type OpenLookup } from '@/state/openDocumentFor';
 
@@ -19,7 +18,7 @@ export async function openDroppedFiles(
   files: readonly DroppedFile[],
   labels: ImportLabels,
   isBlocked: () => boolean,
-  options: { waitWhenBlocked?: boolean; readOptions?: FormatReadOptions } = {},
+  options: { waitWhenBlocked?: boolean } = {},
 ): Promise<void> {
   if (files.length === 0) return;
   if (!options.waitWhenBlocked && isBlocked()) {
@@ -28,7 +27,6 @@ export async function openDroppedFiles(
       messageKey: 'notifications.fileDropBlocked',
       params: { names: fileNameList(files.map((f) => f.name)) },
       dedupeKey: 'file-drop-blocked',
-      replaceOnDedupe: true,
     });
     return;
   }
@@ -40,24 +38,21 @@ export async function openDroppedFiles(
       params: { names: fileNameList(refused) },
       helpArticleId: 'howto-bestand-openen-en-opslaan',
       dedupeKey: 'file-drop-refused',
-      replaceOnDedupe: true,
     });
   }
   const waitWhile = () => isBlocked() || store.getState().ui.pendingFormatNotice !== null;
-  const readOptions = options.readOptions ?? {};
   for (const file of openable) {
     const found: { lookup: OpenLookup | null } = { lookup: null };
     let opened;
     try {
-      opened = await file.read(ref => { found.lookup = trackOpen(store.getState(), ref, readOptions, file.name); });
+      opened = await file.read(ref => { found.lookup = trackOpen(store.getState(), ref, file.name); });
     } catch (err) {
-      found.lookup?.done?.();
       console.error('Failed to read dropped file:', err);
       for (const notice of openFailureNotices(err)) store.getState().notify(notice);
       continue;
     }
     await store.getState().openOpenedFile(opened, labels, {
-      waitWhile, existingDocument: file.existingDocument, stale: file.stale, lookup: found.lookup, fingerprintIfc: readOptions.fingerprintIfc,
+      waitWhile, existingDocument: file.existingDocument, stale: file.stale, lookup: found.lookup,
     });
   }
 }

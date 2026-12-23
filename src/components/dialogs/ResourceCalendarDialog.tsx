@@ -1,3 +1,5 @@
+import { useLabel } from '../companyWorkspace/controls';
+import { normalizeName } from '@/services/library/libraryOps';
 import { useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
@@ -13,16 +15,19 @@ import { withTransaction } from '@/state/batchTransaction';
 import { RESOURCE_CALENDAR_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 export function ResourceCalendarDialog({
+  companyName,
   calendarId,
   poolCompanyId,
   onCreated,
   onClose,
 }: {
+  companyName?: string;
   calendarId?: string;
   poolCompanyId?: string;
   onCreated?: (calendarId: string) => void;
   onClose: () => void;
 }) {
+  const l = useLabel();
   const { t: tCommon } = useTranslation('common');
   const resourceCalendars = useAppStore(s => s.calendars);
   const pools = useAppStore(s => s.pools);
@@ -45,7 +50,14 @@ export function ResourceCalendarDialog({
   const [scalarTimeTextInvalid, setScalarTimeTextInvalid] = useState(false);
   const [initialDraft] = useState(() => JSON.stringify(draft));
 
-  const invalid = scalarTimeTextInvalid || calendarScalarBreakIssue(draft) !== undefined
+  const linkedCount=useAppStore(s=>{
+    if(!companyName||!existing||!poolCompanyId)return 0;
+    const uses=(cal:WorkCalendar)=>cal.libraryOrigin?.companyId===poolCompanyId&&cal.libraryOrigin.libraryItemId===existing.id;
+    return Number(s.calendars.some(uses))+s.documents.filter(d=>d.payload?.calendars.some(uses)).length;
+  });
+  const duplicate = companyName !== undefined && sourceCalendars.some(c =>
+    c.id !== calendarId && normalizeName(c.name) === normalizeName(draft.name) && draft.name !== existing?.name);
+  const invalid = duplicate || (companyName !== undefined && !normalizeName(draft.name)) || scalarTimeTextInvalid || calendarScalarBreakIssue(draft) !== undefined
     || calendarHasHolidayIssue(draft);
 
   const handleApply = () => {
@@ -76,7 +88,8 @@ export function ResourceCalendarDialog({
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[600px] max-h-[90vh] flex flex-col overflow-hidden"
     >
         <DialogHeader
-          title={tCommon('resource.calendarDialog.title')}
+          title={companyName ? (l('companyCalendar')) + ' · ' + companyName
+            : tCommon('resource.calendarDialog.title')}
           onClose={onClose}
           help={{
             articleId: RESOURCE_CALENDAR_HELP_ARTICLE_ID,
@@ -87,6 +100,7 @@ export function ResourceCalendarDialog({
           }}
         />
 
+        {linkedCount>0&&<p className="px-4 py-2 text-text-secondary">{l('changesAffectTheseOpenProjects')} · {linkedCount}</p>}
         <CalendarForm
           draft={draft}
           onChange={patch => setDraft(d => ({ ...d, ...patch }))}
@@ -94,6 +108,9 @@ export function ResourceCalendarDialog({
           projectYearSpan={projectYearSpan}
         />
 
+        {duplicate && <p className="px-4 py-2 text-body" role="alert">
+          {l('thisCompanyAlreadyHasACalendar')}
+        </p>}
         <div className="flex justify-end gap-3 px-4 py-3 border-t border-border">
           <button onClick={onClose} className="btn btn--sm btn--secondary">
             {tCommon('cancel')}

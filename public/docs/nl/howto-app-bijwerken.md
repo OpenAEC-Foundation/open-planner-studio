@@ -45,7 +45,10 @@ Wil je dit venster later nog een keer zien, dan kies je *Instellingen › Projec
 
 **Het bijwerken mislukt.** Het venster toont *Er ging iets mis bij het bijwerken* met de technische reden eronder, en de knop *Opnieuw proberen*.
 
-**Niet elk open project kan worden bewaard.** Lukt de herstelsnapshot van een van je open projecten niet, dan installeert de app de update niet. Het venster meldt dan *De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Los de problemen hieronder op en probeer opnieuw.*, met per project een regel en de reden, bijvoorbeeld *IFC-verwijzing ontbreekt: …*. Je projecten blijven open zoals ze waren. Los het probleem op in het genoemde project, of sluit dat project, en klik op *Opnieuw proberen*.
+**De app kan je open projecten niet bewaren.** Vlak voor het installeren maakt de app een herstelsnapshot van je open projecten. Lukt dat niet, dan installeert ze de update niet, en je projecten blijven open zoals ze waren. Wat het venster toont, hangt af van de oorzaak:
+
+- **Het probleem zit in een project.** Het venster meldt *De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Los de problemen hieronder op en probeer opnieuw.*, met per project een regel en de reden, bijvoorbeeld *IFC-verwijzing ontbreekt: …*. Los het probleem op in het genoemde project, of sluit dat project, en klik op *Opnieuw proberen*.
+- **De snapshot kan om een andere reden niet worden gemaakt of geschreven**, bijvoorbeeld omdat de schijf vol is. Het venster toont dan alleen *Er ging iets mis bij het bijwerken* met de technische reden, zonder lijst van projecten. Sla je projecten zelf op, los de oorzaak op, bijvoorbeeld door schijfruimte vrij te maken, en klik op *Opnieuw proberen*.
 
 **Je hebt de app als .deb-pakket geïnstalleerd en de installatie lukt niet.** Het venster legt uit: *Werk handmatig bij door dit commando in een terminal uit te voeren, of download het nieuwste pakket.* Onder *Installatiecommando* staat het commando, met de knop *Commando kopiëren* (daarna staat er *Gekopieerd*). Met *Open downloadpagina* ga je naar de downloadpagina van de nieuwste versie.
 

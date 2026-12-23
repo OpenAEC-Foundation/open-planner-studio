@@ -1,6 +1,6 @@
 import { errorText } from '@/utils/errors';
 import { hasOwn } from '@/utils/guards';
-import { ifcObjectSeed, plainWriteLiteralCalendarIds, survivingUnreadableJson, type WriteIFCInput } from '../ifcWriter';
+import { ifcObjectSeed, plainWriteLiteralCalendarIds, survivingUnreadableJson, type IfcObjectKind, type WriteIFCInput } from '../ifcWriter';
 import { baselineStart } from '@/types/baseline';
 import { intendedGlobalIds } from './identity';
 import { ATTRIBUTE } from './profile';
@@ -11,6 +11,7 @@ import { assertIdentity, ownFileFor, type CanonicalPlanning } from './ownFile';
 import { serializeIfcx } from './projection';
 import { savedModelReferences, type IfcxModelReferences } from './modelReferences';
 import { filePlanning as planningOf } from './filePlanning';
+import { linksAsWork } from './linksAsWork';
 
 export type { IfcxDocument, IfcxEntry, IfcxHeader } from './projection';
 
@@ -75,7 +76,8 @@ export function filePlanning(given: Given): CanonicalPlanning & IfcxModelReferen
 export function writeIfcxWithChoices(given: Given, writtenAt: Date = new Date()): { content: string; literalCalendarIds: string[] } {
   const { file, literalCalendarIds } = written(given);
   const globalIds = file.ifcGlobalIds ?? {};
-  const document = ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)], 'proven').document;
+  const globalIdOf = (kind: IfcObjectKind, id: string) => globalIds[ifcObjectSeed(kind, id)];
+  const document = ownFileFor(linksAsWork(file, file.tasks, id => globalIdOf('task', id)), writtenAt, 'checked', globalIdOf, 'proven').document;
   return { content: serializeIfcx(document), literalCalendarIds };
 }
 

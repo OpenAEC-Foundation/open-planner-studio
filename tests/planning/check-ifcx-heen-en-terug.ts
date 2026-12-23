@@ -478,7 +478,6 @@ const UNOPENED: readonly string[] = [
   'tests/fixtures/ifcx/planningsimport/ongeldig-veld.ifcx',
   'tests/fixtures/ifcx/planningsimport/oud-attribuut.ifcx',
   'tests/fixtures/ifcx/vreemd/werkpakketten.ifcx',
-  'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc',
   'CSV_FIXTURE_UNREADABLE_DATES.csv',
 ];
 
@@ -486,7 +485,7 @@ const plans: [string, Given][] = [];
 const unopened: string[] = [];
 for (const [path, bytes] of sources) {
   let opened;
-  try { opened = await openInStore(bytes, path.split('/').pop()!, {}); } catch { unopened.push(path); continue; }
+  try { opened = await openInStore(bytes, path.split('/').pop()!); } catch { unopened.push(path); continue; }
   const { store } = opened;
   plans.push([`${path} na openen`, saveInputOf(store)]);
   store.getState().runCPM();
@@ -497,7 +496,7 @@ for (const [path, bytes] of sources) {
   }
 }
 {
-  const { store } = await openInStore(new TextEncoder().encode(writeIFC(generateBenchmarkProject(300, { seed: 0x5eed }))), 'benchmark.ifc', {});
+  const { store } = await openInStore(new TextEncoder().encode(writeIFC(generateBenchmarkProject(300, { seed: 0x5eed }))), 'benchmark.ifc');
   store.getState().runCPM();
   plans.push(['benchmark met 300 taken na F5', saveInputOf(store)]);
 }

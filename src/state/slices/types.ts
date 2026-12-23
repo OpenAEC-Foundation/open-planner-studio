@@ -215,6 +215,7 @@ export type NotificationMessageKey =
   | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
   | 'ifcx.import.origin'
+  | 'ifcx.import.schemaVersions'
   | 'ifcx.import.leftBehind'
   | 'ifcx.import.workplans'
   | 'ifcx.import.schedules'
@@ -271,7 +272,6 @@ export type NotificationMessageKey =
   | 'notifications.ifcTextReadingBoundaryLine'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
-  | 'notifications.ifcForeignSourceMissingFlagOff'
   | 'notifications.foreignLinksDropped'
   | 'notifications.foreignChangesWritten'
   | 'notifications.foreignChangesDownloaded'
@@ -298,6 +298,7 @@ export type NotificationMessageKey =
   | 'notifications.exportReplaceNotRecorded'
   | 'notifications.exportReplaceFailed'
   | 'notifications.exportFailed'
+  | 'notifications.copyFailed'
   | 'notifications.exportReplaceTargetTaken'
   | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'
@@ -320,6 +321,7 @@ export type NotificationMessageKey =
   // #804 stap 8: Automatisch opslaan bij een gebouwmodel stopt veilig (`state/modelAutoSaveNotices.ts`).
   | 'notifications.ifcForeignAutoSaveTargetChanged'
   | 'notifications.ifcForeignAutoSaveSaveAsOnly'
+  | 'notifications.ifcForeignAutoSaveUseSave'
   | 'notifications.ifcForeignAutoSaveNotRecorded'
   | 'notifications.ifcForeignAutoSaveRemnant'
   // Inzet/werk (blok Toewijzingen): "1,500" in en of "1.500" in nl is dubbelzinnig (1500 of 1,5)
@@ -336,6 +338,9 @@ export type NotificationMessageKey =
   // De site gaf de nieuwste versie als alleen-lezen (#818): geopend zonder opslagdoel. Parameter `name`.
   | 'notifications.siteFileReadOnly'
   | 'notifications.librarySaveFailed'
+  | 'notifications.libraryLoadFailed'
+  | 'notifications.libraryUnreadable'
+  | 'notifications.libraryItemsUnreadable'
   | 'notifications.savedViaDownload'
   // Opslaan in een browser die niet terugschrijft — zie `browserSaveNotice.ts` (één keer per sessie).
   | 'notifications.browserCannotOverwrite'
@@ -378,7 +383,6 @@ export type NotificationMessageKey =
   | 'notifications.relationCycle'
   // Ctrl+F2 / Geselecteerde taken koppelen: een gekozen taak staat meer dan eens in de lijst (groeperen op
   // resource), voor én na een andere gekozen taak. De keten wordt niet gelegd (review #1004, ronde 6).
-  | 'notifications.relationChainOrderUnclear'
   // Verhangen maakte een bestaande relatie tot voorouder-relatie (telt niet meer mee) — zie
   // `hierarchyRelationNotice.ts`. Meervoud, `count`.
   | 'notifications.relationsExcludedByHierarchy'
@@ -386,6 +390,7 @@ export type NotificationMessageKey =
   // geweigerd — zie `hierarchyChange.ts`. Parameter `cycle`: de taaknamen, "A → B → A".
   | 'notifications.hierarchyCycle'
   | 'notifications.summaryRelationsDropped'
+  | 'notifications.uncountedSummaryAssignments'
   | 'notifications.duplicateIdsRenamed'
   | 'notifications.relationsSkippedOnInsert'
   | 'notifications.relationsSkippedOnDissolve'
@@ -674,7 +679,7 @@ export interface AppNotification {
   /** Vertaalbare detailregel (namespace `common`) met `detailParams`; heeft voorrang op `detail`.
    *  Voor solverfouten, die als code + parameters komen (`src/i18n/scheduleErrors.ts`) zodat ze in
    *  de UI-taal verschijnen en bij een taalwissel meevertalen. */
-  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference';
+  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference' | 'notifications.ifcStructureConflict';
   detailParams?: Record<string, string | number>;
   /** Samenvouw-sleutel: een tweede melding met dezelfde sleutel wordt één regel met een teller. */
   dedupeKey?: string;
@@ -957,7 +962,7 @@ export interface UIState {
   showLevelingDialog: boolean;              // session — nivelleer-dialoog open
   showBaselineDialog: boolean;              // session — baseline-dialoog open
   showMoveProjectDialog: boolean;           // session — "Project verplaatsen…"-dialoog open
-  showSiteRecordsDialog: boolean;           // session — "Taken naar de site…"-dialoog open
+  showSiteRecordsDialog: boolean;
   /** session — bronnen met een nieuwe versie (de balk onder het lint, stap 1.5). */
   externalSourceUpdates: ExternalSourceUpdate[];
   /** session — het venster *Bekijken* voor deze bron (`ExternalSourceUpdate.key`) staat open. */
@@ -1035,10 +1040,6 @@ export interface UIState {
    *  hele state-laag en mag niet van `@/extensions` afhangen (verify:cycles). De dialoog cast naar
    *  `ExtensionConsentRequest`. */
   pendingExtensionConsent: unknown | null;
-  /** session — de openstaande vraag naar de werkelijke start (`engine/progressEntry.ts`), of
-   *  `null`. Draagt alleen de VRAAG; het antwoord gaat via de resolver in
-   *  `state/actualStartQuestion.ts` (een promise-resolver hoort niet in state thuis, zoals bij
-   *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingActualStartQuestion: ActualStartQuestionRequest | null;
   /** session — de openstaande vraag "Taak wordt een samenvattingstaak" (`PhaseAssignmentDialog`), of `null`.
    *  Draagt alleen de VRAAG; de handeling die op het antwoord wacht staat in de taakslice

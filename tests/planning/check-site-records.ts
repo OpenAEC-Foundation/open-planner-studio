@@ -1,98 +1,68 @@
-// Objecten op de site (`records` op `window.openaecHost`, OpenAEC SuperCloud) — headless, met een nephost.
-//
-// Wat hier vastligt:
-//   A. `siteHostRecords`: alleen een object met `projects`, `list`, `save` en `delete`; het eigen
-//      venster vóór de parent; een gooiende getter telt als niets; Tauri nooit.
-//   B. `tasksToRecords`: samenvattingstaken gaan niet mee, de sleutel is het GlobalId van de taak, de
-//      datums zijn de berekende dagen (ook in de urenmaat) met de ingevoerde als terugval, en de
-//      voortgang is een heel percentage tussen 0 en 100.
-//
-// Draait via run.sh (esbuild-bundel). Exit 0 = alles groen — alleen de exitcode telt.
-type AnyRecord = Record<string, unknown>;
-const g = globalThis as unknown as AnyRecord;
+import './domStub';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { saveRecords, tasksToRecords, type SiteRecord } from '@/services/fileAccess/siteHostRecords';
+import { ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
+import { readXER } from '@/services/xer/xerReader';
+import { writeXER } from '@/services/xer/xerWriter';
+import { freshPayload, payloadFromImport } from '@/state/documentContract';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
-const win: AnyRecord = { location: { search: '', hash: '' } };
-win.parent = win;
-g.window = win;
-
-const { siteHostRecords, siteRecordsAvailable, isSiteHostRecords, tasksToRecords, TASK_RECORD_KIND } =
-  await import('@/services/fileAccess/siteHostRecords');
-type Task = import('@/types/task').Task;
-
-let failures = 0;
-function check(name: string, cond: boolean): void {
-  if (cond) console.log(`ok ${name}`);
-  else { failures++; console.error(`XX ${name}`); }
-}
-function eq(name: string, actual: unknown, expected: unknown): void {
-  const a = JSON.stringify(actual);
-  const e = JSON.stringify(expected);
-  check(`${name} (kreeg ${a}, verwacht ${e})`, a === e);
+const failures: string[] = [];
+function eq(label: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) failures.push(`${label}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`);
 }
 
-function setHosts(own?: unknown, parent?: unknown): void {
-  delete win.openaecHost;
-  delete win.__TAURI_INTERNALS__;
-  if (own !== undefined) win.openaecHost = own;
-  win.parent = parent === undefined ? win : { openaecHost: parent };
+type Opened = ReturnType<typeof payloadFromImport>;
+const keysOf = (opened: Opened) => tasksToRecords(opened.tasks, opened, (id) => opened.ifcGlobalIds![ifcObjectSeed('task', id)]!)
+  .map(record => record.key);
+
+function asXer(example: string): Uint8Array {
+  const text = readFileSync(join(process.cwd(), 'public/examples', example), 'utf8');
+  const source = payloadFromImport(readIFC(text), null);
+  return writeXER({ ...source, resourceCalendars: source.calendars } as unknown as Parameters<typeof writeXER>[0]).bytes;
+}
+function openXer(bytes: Uint8Array): Opened {
+  const read = readXER(bytes);
+  const parsed = 'documents' in read ? read.documents[0]! : read;
+  return payloadFromImport(parsed as Parameters<typeof payloadFromImport>[0], null);
 }
 
-const records = (label: string) => ({
-  label,
-  projects: async () => [],
-  list: async () => [],
-  save: async () => [],
-  delete: async () => 0,
-});
+const villaXer = asXer('10-villa-wassenaar.ifc');
+const villa = openXer(villaXer);
+const office = openXer(asXer('03-kantoorgebouw-zuidas.ifc'));
+const villaKeys = keysOf(villa);
+eq('de twee planningen delen P6-nummers', villa.tasks.some(a => office.tasks.some(b => a.id === b.id)), true);
+eq('twee P6-planningen delen geen sleutel', villaKeys.filter(key => keysOf(office).includes(key)), []);
+eq('opnieuw openen houdt de sleutels', keysOf(openXer(villaXer)), villaKeys);
+const saved = payloadFromImport(await readIFCWithXerReconstruction(writeIFC(buildWriteIFCInput(villa, 'planOnly'))), null);
+eq('opslaan als IFC houdt de sleutels', keysOf(saved), villaKeys);
 
-// ── A. De host ──────────────────────────────────────────────────────────────────────────────────────
-setHosts();
-check('A1 zonder host geen records', siteHostRecords() === null && !siteRecordsAvailable());
-setHosts({ records: records('eigen') }, { records: records('parent') });
-eq('A2 het eigen venster wint van de parent', (siteHostRecords() as unknown as { label: string }).label, 'eigen');
-setHosts({ taal: 'nl' }, { records: records('parent') });
-eq('A3 anders de parent', (siteHostRecords() as unknown as { label: string }).label, 'parent');
-const { delete: _weg, ...drie } = records('half');
-setHosts({ records: drie });
-check('A4 drie van de vier functies telt niet', siteHostRecords() === null && !isSiteHostRecords(drie));
-setHosts({ get records() { throw new Error('vreemd venster'); } }, { records: records('parent') });
-eq('A5 een gooiende getter telt als niets', (siteHostRecords() as unknown as { label: string }).label, 'parent');
-setHosts({ records: records('eigen') });
-win.__TAURI_INTERNALS__ = {};
-check('A6 desktop (Tauri) heeft nooit records', siteHostRecords() === null);
-setHosts();
-
-// ── B. Taken als records ────────────────────────────────────────────────────────────────────────────
-function task(id: string, over: Omit<Partial<Task>, 'time'> & { time?: Partial<Task['time']> } = {}): Task {
-  const { time, ...rest } = over;
-  return {
-    id, name: `Taak ${id}`, wbsCode: id, isMilestone: false, parentId: null, childIds: [],
-    ...rest,
-    time: { scheduleStart: '2026-12-01', scheduleFinish: '2026-12-05', earlyStart: '2026-12-02', earlyFinish: '2026-12-08', completion: 0, ...time },
-  } as unknown as Task;
+const plan = freshPayload();
+function record(time: Partial<Task['time']>, over: Partial<Task> = {}): SiteRecord {
+  const task = {
+    id: 'a', name: 'a', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED', isMilestone: false,
+    priority: 500, parentId: null, childIds: [], resourceIds: [], ...over,
+    time: { ...createDefaultTaskTime('2026-11-02', 1), ...time },
+  } as Task;
+  return tasksToRecords([task], plan, id => id)[0]!;
 }
+const elapsed = record({ durationType: 'ELAPSEDTIME', earlyStart: '2026-11-02T00:00', earlyFinish: '2026-11-05T00:00', completion: 0.996 });
+eq('einde om middernacht hoort bij de dag ervoor', [elapsed.task.start, elapsed.task.end], ['2026-11-02', '2026-11-04']);
+eq('bijna klaar is niet klaar', elapsed.task.progress, 99);
+eq('klaar is klaar', record({ completion: 1 }).task.progress, 100);
 
-const tasks = [
-  task('1', { name: 'Ruwbouw', childIds: ['2', '3'] }),
-  task('2', { name: 'Fundering', parentId: '1', time: { completion: 0.256 } }),
-  task('3', { name: 'Oplevering', parentId: '1', isMilestone: true, time: { earlyStart: '2026-12-10T08:00', earlyFinish: '2026-12-10T08:00', completion: 1.4 } }),
-  task('4', { name: 'Nog niet berekend', time: { earlyStart: '', earlyFinish: '', completion: -1 } }),
-  task('5', { name: 'Samenvatting zonder kinderen', isSummary: true }),
-];
-const made = tasksToRecords(tasks, (id) => `guid-${id}`);
-eq('B1 samenvattingstaken gaan niet mee', made.map((r) => r.key), ['guid-2', 'guid-3', 'guid-4']);
-check('B2 elke taak is van de soort taak', made.every((r) => r.kind === TASK_RECORD_KIND && TASK_RECORD_KIND === 'taak'));
-eq('B3 titel, berekende datums en voortgang in procenten', made[0], {
-  kind: 'taak', key: 'guid-2', title: 'Fundering',
-  data: { wbs: '2', start: '2026-12-02', end: '2026-12-08', progress: 26, milestone: false },
-  task: { start: '2026-12-02', end: '2026-12-08', progress: 26 },
-});
-eq('B4 de urenmaat geeft de dag, voortgang hoogstens 100', made[1].task, { start: '2026-12-10', end: '2026-12-10', progress: 100 });
-check('B5 een mijlpaal is gemarkeerd', (made[1].data as { milestone: boolean }).milestone === true);
-eq('B6 zonder berekening de ingevoerde datums, voortgang minstens 0', made[2].task, { start: '2026-12-01', end: '2026-12-05', progress: 0 });
-eq('B7 een lege planning geeft niets', tasksToRecords([], () => 'x'), []);
+const sizes: number[] = [];
+const host = { projects: async () => [], list: async () => [], save: async (records: SiteRecord[]) => { sizes.push(records.length); return records; } };
+eq('alle taken bewaard', await saveRecords(host, Array.from({ length: 1201 }, () => elapsed), 'P'), 1201);
+eq('hoogstens 500 per verzoek', sizes, [500, 500, 201]);
 
-if (failures > 0) {
-  console.error(`\nTOTAAL: ${failures} afwijking(en)`);
-  process.exitCode = 1;
-}
+for (const line of failures) console.log(`XX ${line}`);
+if (failures.length > 0) process.exitCode = 1;
+else console.log(`OK ${villaKeys.length} taken`);
+checkVoltooid();

@@ -19,22 +19,22 @@ Het overzicht telt alleen resources die uit de resourcebibliotheek komen, in pro
 ### 2. Open het overzicht
 
 1. Ga naar een van de projecten en kies *Resources › Beheer › Resources*.
-2. Kies rechtsboven *Bezetting*. Het overzicht hoort bij de bibliotheek van het project waarin je staat. Boven de tabel zie je welke open projecten meetellen en welke buiten de berekening vallen. Bezetting volgt de wijzigingen in je tabbladen, ook vóór het opslaan. Twee kranen met dezelfde naam tellen alleen samen als ze naar hetzelfde bibliotheekitem verwijzen.
+2. Open *Bezetting* in het resourcepaneel of bij *Bestand › Bedrijven*. Boven de tabel zie je welke geopende projecten meetellen.
 
 ### 3. Lees de tabel
 
-Elke resource uit de bibliotheek die in minstens één geopend project geboekt is, krijgt een rij. Resources zonder boeking staan er niet. De rijen met de meeste dubbel geboekte dagen staan bovenaan, daarna alfabetisch.
+Kies *Ook zonder boekingen* om alle bedrijfsresources te zien. Een lege rij betekent alleen dat er geen boekingen in de meegetelde projecten zijn.
 
-- *Documenten* geeft aan hoeveel open projecten meetellen voor deze resource, bijvoorbeeld *2 documenten*.
-- *Periode* loopt van de eerste tot en met de laatste dag met belasting, geschreven als jjjj-mm-dd, bijvoorbeeld *2027-06-07 – 2027-06-14*.
-- *Piek / Capaciteit* zet de hoogste dagbelasting van alle projecten samen tegenover de capaciteit van de resource in de bibliotheek, bijvoorbeeld *4,0 / 3,0*. Is er minstens één dubbel geboekte dag, dan staat het in het rood.
-- Een rode markering achter de rij, bijvoorbeeld *3 dagen dubbel geboekt*, telt de dagen waarop de som groter is dan de capaciteit. Houd je de muis erboven, dan zie je de datums.
+- Kies dag, week of maand. Bij een week of maand zie je de hoogste dagbezetting in die periode.
+- *Piek* is de hoogste dagbezetting over de hele planning.
+- Een rood uitroepteken geeft aan dat er in de periode een tekort is.
+- Klik op het aantal dagen met een tekort om erheen te springen.
 
 ### 4. Kijk per project
 
-1. Klik op het pijltje voor de resourcenaam of op de rode markering. De rij klapt open en toont per project de periode en de piek.
-2. Bij een dubbele boeking kies je een datum bij *Dubbel geboekt op*. Je ziet per project welke taken die dag inzet vragen. Klik op een taak om die in het juiste project te openen. Pas daar de planning of de inzet aan. De andere projecten blijven ongemoeid.
-3. Klik op de rij zelf om onderaan een histogram te zien. Elk project heeft een eigen kleur en de staven staan op elkaar. De gestippelde lijn is de capaciteit van de bibliotheek. Verandert die in de tijd, dan zie je trapjes. Dagen die dubbel geboekt zijn, krijgen een rode band achter de staven. Klik nog een keer op de rij om het histogram weer te sluiten. Zonder gekozen rij staat er *Selecteer een resource om het histogram te zien.*
+1. Klap de resource uit om per project de bezetting te zien.
+2. Kies een dag. Onderaan zie je de taken van die dag en kun je een taak openen.
+3. Kies *Histogram* om de bijdragen van de projecten en de capaciteit te vergelijken.
 
 ### 5. Los het op
 
@@ -53,7 +53,7 @@ Het overzicht laat het probleem zien, maar lost het niet op. Je hebt twee mogeli
 
 **Een project telt niet mee.** Het is niet geopend in deze app, het hangt aan een andere bibliotheek, of de resource daarin is een eigen resource van dat project. Onderaan het overzicht staat altijd *Dit overzicht ziet alleen de documenten die in dit programma geopend zijn.* Een kopie van een resource die inmiddels uit de bibliotheek is verwijderd, telt ook niet mee.
 
-**Een kopie of variant telt volwaardig mee.** Elk geopend project dat aan de bibliotheek hangt, telt mee, ook als het een kopie of variant van een ander geopend project is, bijvoorbeeld een variant die een MCP-client maakte met `planner_duplicate_document`. Origineel en variant samen kunnen zo een dubbelbezetting tonen die er in werkelijkheid maar één keer is. Het overzicht filtert daar niet stil op: sluit de variant even, of lees eromheen.
+**Een kopie of variant telt volwaardig mee.** Elk geopend project dat aan de bibliotheek hangt, telt mee, ook als het een kopie of variant van een ander geopend project is, bijvoorbeeld een variant die een MCP-client maakte met de opdracht `document.duplicate`. Origineel en variant samen kunnen zo een dubbelbezetting tonen die er in werkelijkheid maar één keer is. Het overzicht filtert daar niet stil op: sluit de variant even, of lees eromheen.
 
 **Een project is verouderd.** Een project is verouderd als je iets aan de planning wijzigde zonder opnieuw te berekenen. Het overzicht gaat dan als volgt om met dat project:
 

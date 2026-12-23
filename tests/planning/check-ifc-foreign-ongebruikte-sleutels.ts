@@ -20,7 +20,7 @@ const diffs: string[] = [];
 let checks = 0;
 const ok = (label: string, cond: boolean) => { checks++; if (!cond) diffs.push(label); };
 const read = (rel: string) => new Uint8Array(readFileSync(join(ROOT, rel)));
-const latin1 = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+const latin1 = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 const text = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
 const setLine = (s: string, id: number, line: string) => {
   const re = new RegExp(`^#${id}=.*;$`, 'm');
@@ -198,7 +198,7 @@ await scenario('review 1: een vreemd lid G#3 in de pset en een derde toewijzing:
     if (!(e instanceof MergeNeedsPhase2Error)) throw e;
     const details = e.cases.map(c => `${c.kind}: ${c.detail}`);
     ok(`review 1, vangnet: een eigen sleutel met de naam van een vreemd lid weigert met een dubbele naam (${details.slice(0, 2).join(' | ')})`,
-      details.some(d => /^uitvoer-controle: .*dubbel/.test(d)));
+      details.some(d => /^vreemd-lid: .*#9204 .*de naam van een property die de writer zelf schrijft/.test(d)));
   }
 }
 

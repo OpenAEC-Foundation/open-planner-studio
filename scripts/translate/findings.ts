@@ -1,7 +1,7 @@
 import { isComplete, uiStyle, unitMap, type Concept, type LangTermbase, type UnitText } from './common';
 import { checkUi } from './gates';
 import { avoidRules, buildLabelIndex, labelsFor, literalsFor, termsFor, type UiItem, type UiPackage, type UiSources } from './ui';
-import { orderLike, setTranslation, type JsonObject } from '../i18n-tools';
+import { canonicalLocale, setTranslation, type JsonObject } from '../i18n-tools';
 
 export interface Finding { key: string; fix: UnitText; category?: string }
 
@@ -120,6 +120,6 @@ export function applyFindings(opts: {
     res.applied.push(`${ns}:${key}`);
     res.warnings.push(...r.warnings.map(w => `${ns}:${w}`));
   });
-  for (const [ns, t] of res.targets) res.targets.set(ns, orderLike(t, opts.nl[ns]));
+  for (const [ns, t] of res.targets) res.targets.set(ns, canonicalLocale(t, opts.nl[ns], opts.lang));
   return res;
 }

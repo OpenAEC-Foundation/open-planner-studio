@@ -2,7 +2,6 @@ import {
   applyForeignRule, emptyForeignReferences, foreignChangeCount, goneStepIds, newForeignChangeCount, type ForeignRuleOutcome,
 } from '@/services/ifc/foreign/changeList';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import type { AppState } from './appStore';
 import { OTHER_WORK_NOTICE_MS, watchNotice } from './otherWorkNotice';
 import { selectUndoHistoryEvent } from './sessionHistory';
@@ -12,7 +11,7 @@ type DomainBeforeEdit = Pick<AppState, 'calendar' | 'calendars' | 'tasks' | 'res
 type NoticeStore = Parameters<typeof watchNotice>[0];
 
 function linkedSource(state: AppState): IfcSource | undefined {
-  if (!ifcForeignContentEnabled(state.ui.featureFlags) || !hasForeignContent(state.ifcSource)) return undefined;
+  if (!hasForeignContent(state.ifcSource)) return undefined;
   const source = state.ifcSource!;
   return source.foreignReferences || source.unusedKeys ? source : undefined;
 }
@@ -40,5 +39,5 @@ export function notifyForeignLinksDropped(store: NoticeStore, before: DomainBefo
     action: { kind: 'undoHistoryEvent', eventId: event.id, labelKey: 'notifications.actions.undo' },
     durationMs: OTHER_WORK_NOTICE_MS,
   });
-  watchNotice(store, event.id, s => ifcForeignContentEnabled(s.ui.featureFlags));
+  watchNotice(store, event.id);
 }

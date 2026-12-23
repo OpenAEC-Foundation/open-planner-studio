@@ -1,5 +1,4 @@
 import { documentFields } from '../../documentVersion';
-import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
   type FileData, type FileFilter, type FileRef, type PickedSaveTarget, type RefuseBeforePlace, type SaveOutcome, type SaveTargetCheck,
@@ -10,7 +9,6 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { addRecent, removeRecentRef } from '@/services/fileAccess/recentFiles';
 import { announceModelWrite, forgetReplacedModel } from '../../openDocumentFor';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename, isIfcxName } from '@/utils/filePath';
 import { documentContentOf, type DocumentContentRef } from '../../documentSaveState';
 import { refusalNotice } from '@/state/refusalNotice';
@@ -24,9 +22,9 @@ import type { PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import {
   EXPORT_TARGET_OPEN_DOCUMENT_NOTICE, EXPORT_TARGET_OPEN_IN_TAB_NOTICE, EXPORT_TARGET_OWN_FILE_NOTICE,
   IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
-  exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, refusedWriteTarget,
+  exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, ifcWriteErrorDetail, refusedWriteTarget,
 } from '../../ifcForeignGuard';
-import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
+import { DOCUMENT_READ_OPTIONS, type FormatReadOptions } from '@/services/formatRegistry';
 import { unchangedSaveFields, type IFCWriteInput } from '../../ifcSaveInput';
 import type { DocumentPayload, TargetFingerprint } from '../../documentContract';
 import { ifcxWriteRefusedNotice, type DocumentFileFormat } from '../../ifcxGuard';
@@ -62,10 +60,10 @@ export type DesktopPlacement = {
     readonly documentId: string | null;
     readonly sha256: (bytes: Uint8Array) => string | Promise<string>;
     readonly planningChanged?: () => boolean;
-    readonly replaceAllowed?: () => boolean;
     readonly commit: (path: string, written: TargetFingerprint) => void;
     readonly notices: (result: OwnPathReplaceResult, path: string) => NotifyInput[];
     readonly failed: (error: unknown) => NotifyInput;
+    readonly targetDamaged?: (path: string) => void;
   };
   readonly create: (place: () => Promise<boolean>, outcome: SaveOutcome, bytes: Uint8Array) => Promise<boolean>;
 };
@@ -79,7 +77,7 @@ export function documentFileName(s: Pick<AppState, 'filePath' | 'project' | 'xer
 }
 
 export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
-  const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags);
+  const formatReadOptions = (): FormatReadOptions => ({ ...DOCUMENT_READ_OPTIONS });
 
   const refuseForeignDocumentWrite = (state: AppState = get()): boolean => {
     if (!ifcFullWriteBlocked(state)) return false;
@@ -97,15 +95,13 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         : prepareIfcOutput(state, input, planOnly, worker));
     }
     catch (error) {
+      const detail = ifcWriteErrorDetail(error);
       if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
       else if (error instanceof MergeNeedsPhase2Error) {
         const source = state.ifcSource, records = source?.planningRepairRecords;
         notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
       }
-      else if (error instanceof IfcMissingReferenceError) notify({
-        severity: 'error', messageKey: 'notifications.saveFailed',
-        detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey },
-      });
+      else if (detail) notify({ severity: 'error', messageKey: 'notifications.saveFailed', ...detail });
       else if (error instanceof IfcxWriteRefusedError) notify(ifcxWriteRefusedNotice(error));
       else if (error instanceof IfcSaveWorkerError) {
         console.error('De opslagworker faalde:', error);
@@ -133,7 +129,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
       const reason = await refusedWriteTarget(get(), target,
         { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission, ...(emptiedByPicker ? { emptiedByPicker } : {}) });
       if (!reason) return false;
-      const ownFile = ownFileToSave && reason === 'open-source' && ifcForeignContentEnabled(get().ui.featureFlags);
+      const ownFile = ownFileToSave && reason === 'open-source';
       get().notify(reason === 'open-document'
         ? exceptDocumentId === null ? EXPORT_TARGET_OPEN_DOCUMENT_NOTICE : EXPORT_TARGET_OPEN_IN_TAB_NOTICE
         : reason === 'unreadable-target' ? IFC_UNREADABLE_TARGET_EXPORT_NOTICE
@@ -221,10 +217,12 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         documentId: replacement.documentId, path, prepared,
         source: { bytes: current, sha256: await precomputeSha256(current) }, stopBeforeWrite,
         refuseBeforePlace: placement.refuseBeforePlace,
-        planningChanged: replacement.planningChanged, replaceAllowed: replacement.replaceAllowed,
+        planningChanged: replacement.planningChanged,
+        mayOverwriteWithoutHelpers: async () => true,
         commit: () => replacement.commit(path, { sha256: prepared.sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) }),
       });
       for (const notice of replacement.notices(result, path)) get().notify(notice);
+      if (result.code === 'unknown' && result.damagedByOwnWrite) replacement.targetDamaged?.(path);
       return result.code === 'replaced';
     } catch (err) {
       get().notify(replacement.failed(err));

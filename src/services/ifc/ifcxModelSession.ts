@@ -1,6 +1,7 @@
 import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 import type { FileIdentityFs, ProtectedPath } from '@/services/fileAccess/fileIdentity';
 import { sameEntry, sameLocalFile } from '@/services/fileAccess/foreignSourceTarget';
+import { linkedElements } from './ifcx/linkedElements';
 import type { IfcxModelReferences } from './ifcx/modelReferences';
 import type { ModelSource } from './ifcx/modelSource';
 import type { TaskElementLinks } from './foreign/elementLinkTypes';
@@ -72,13 +73,22 @@ export function ifcxModelSession(references?: IfcxModelReferences | null): Model
   return references ? sessions.get(references) : undefined;
 }
 
+function checkedLinksOf(references: IfcxModelReferences, elements: ModelElements | undefined): TaskElementLinks | undefined {
+  const linked = linkedElements(references);
+  return elements && linked && new Map([...linked].map(([id, links]) =>
+    [id, links.map(link => ({ ...link, found: elements.has(link.target) }))]));
+}
+
+export function continueIfcxModel(from: IfcxModelReferences, to: IfcxModelReferences): void {
+  const session = sessions.get(from);
+  if (session) sessions.set(to, { ...session, checkedLinks: checkedLinksOf(to, session.elements) });
+}
+
 export function bindIfcxModel(
   references: IfcxModelReferences, ref: FileRef | null, elements?: ModelElements, opened?: ProtectedPath['opened'],
   readAt = beginModelRead(ref),
 ): void {
-  const checkedLinks = elements && references.elementLinks && new Map([...references.elementLinks].map(([id, links]) =>
-    [id, links.map(link => ({ ...link, found: elements.has(link.target) }))]));
-  sessions.set(references, { ref, elements, checkedLinks, opened: opened?.catch(() => undefined),
+  sessions.set(references, { ref, elements, checkedLinks: checkedLinksOf(references, elements), opened: opened?.catch(() => undefined),
     readAt: ref?.kind === 'handle' && elements ? readAt : undefined });
 }
 
@@ -113,7 +123,7 @@ export async function findIfcxModel(
       const bytes = ref.kind === 'handle' ? new Uint8Array(await (await ref.handle.getFile()).arrayBuffer()) : await readPath(ref.path);
       if (!bytes) continue;
       const { readIfcxModelSource } = await import('./ifcx/modelSource');
-      const model = await readIfcxModelSource(bytes, references.elementLinks);
+      const model = await readIfcxModelSource(bytes, linkedElements(references));
       if (model.sha256 !== source.sha256) continue;
       bindIfcxModel(references, ref, model.elements, opened, readAt);
       return;

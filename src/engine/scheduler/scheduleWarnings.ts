@@ -4,6 +4,7 @@ import type { Resource } from '@/types/resource';
 import type { CPMResult, ScheduleErrorInfo } from './CPMSolver';
 import { effectiveExternalLinks } from './expandSummaryRelations';
 import { parseInstant } from '@/utils/dateUtils';
+import { effectiveActualStart } from '@/utils/taskDates';
 import type { ResourceLoadResult } from './ResourceLoad';
 
 type ScheduleWarningKind =
@@ -162,8 +163,8 @@ export function collectScheduleWarnings(input: ScheduleWarningsInput): ScheduleW
       const idx = taskIndex.get(taskId);
       if (!t || !link || idx === undefined) continue;
       const startSide = link.relType === 'SS' || link.relType === 'SF';
-      const actualStart = startSide && t.time.actualStart && !isNaN(parseInstant(t.time.actualStart).getTime())
-        ? t.time.actualStart : undefined;
+      const recordedStart = startSide ? effectiveActualStart(t) : '';
+      const actualStart = recordedStart && !isNaN(parseInstant(recordedStart).getTime()) ? recordedStart : undefined;
       push({
         id: `externalSuccessorViolated:${taskId}:${linkId}`, kind: 'externalSuccessorViolated',
         severity: SEVERITY.externalSuccessorViolated, target: { type: 'task', taskId },

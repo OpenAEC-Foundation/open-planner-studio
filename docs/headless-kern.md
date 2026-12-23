@@ -47,7 +47,7 @@ const bytes = await metModel.toIfcBytes();       // alles naast de planning byte
 | export | wat |
 |---|---|
 | `openIfc(text): Promise<PlannerDocument>` | Opent IFC-tekst zoals Bestand → Openen in de app (`openAsDocument`), zonder opslagdoel. Dat openen rekent al door, net als in de app (zie hieronder). De tekstroute van main: zie *Twee routes*. |
-| `openIfcBytes(bytes): Promise<PlannerDocument>` | Opent een IFC als bytes (`Uint8Array`) via de bytes-route van de app met de flag `ifcForeignContent` aan: een gebouwmodel en gegevens van andere programma's blijven bewaard. Verder als `openIfc`. |
+| `openIfcBytes(bytes): Promise<PlannerDocument>` | Opent een IFC als bytes (`Uint8Array`) via de bytes-route van de app: een gebouwmodel en gegevens van andere programma's blijven bewaard. Verder als `openIfc`. |
 | `PlannerDocument.openWarnings: ScheduleWarning[]` | De waarschuwingen van het openen (`XER_ARCHIVE_DROPPED`, `OPS_JSON_UNREADABLE`, `OPS_01_TEXT_AMBIGUOUS`, `MINUTE_MODEL_CONVERTED`, `WORKING_EXCEPTIONS_REPAIRED`), direct na `openIfc()`, dus ook vóór `toIfc()` zonder `schedule()`. Leeg als het openen niets te melden had. |
 | `PlannerDocument.schedule(): ScheduleSummary` | Draait `runCPM` op de store van dit document: dezelfde route als F5, met de werkregels en het rekenprofiel van het project. Geeft de samenvatting. |
 | `PlannerDocument.toIfc(): string` | Schrijft het document als IFC-tekst (`writeIFC(buildWriteIFCInput(...))`), in het IFC-schema van het project. Weigert een document met een vreemd deel. |
@@ -56,12 +56,10 @@ const bytes = await metModel.toIfcBytes();       // alles naast de planning byte
 | `VERSION` | De versie van het pakket (gelijk aan de appversie). |
 | typen | `ScheduleSummary`, `ScheduleTaskSummary`, `ScheduleWarning`, `ForeignContentSummary`, `IfcWriteRefusalReason`, `PlannerDocument`, `CoreErrorCode` |
 
-**Twee routes: tekst en bytes (#804).** In de app staat het openen en bewaren van een gebouwmodel achter de flag
-`ifcForeignContent`. Die flag staat in de `localStorage` van het venster; de kern heeft geen venster. Het ontwerp
-zegt niets over de flag in de kern.
-Daarom is de keuze van de ingang hier de flag:
+**Twee routes: tekst en bytes (#804).** De app opent elk IFC-bestand via de bytes-route en bewaart een gebouwmodel. De kern houdt daarnaast de tekstroute
+van vóór #804. De ingang kiest de route:
 
-- `openIfc(text)` en `toIfc()` zijn de tekstroute van main, zoals de app met de flag uit. De lezer weigert een bestand met
+- `openIfc(text)` en `toIfc()` zijn de tekstroute van vóór #804. De lezer weigert een bestand met
   een gebouwmodel (`IFC_READ_FAILED`). Een bestand met alleen gegevens van een ander programma (bijv. een externe pset)
   opent en rekent, maar `toIfc()` weigert vóór uitvoer met `IFC_WRITE_FAILED`; `details.reason` is de uitkomst van de
   scan (`foreign`, `unreadable`, …): de tekstroute bewaart dat deel niet. De samenvatting heeft op deze route geen
@@ -81,8 +79,8 @@ Daarom is de keuze van de ingang hier de flag:
   lopende werkschema ook de eerdere vaste waarde `Bouwplanning v1.0`, die OPS tot #39 (28 juli 2026) schreef.
 - **`openIfcBytes(bytes)` kiest de bytes-route alleen voor een bestand waarvan ze een vreemd deel bewaart** (`src/core/index.ts`,
   `openIfcBytes` en `documentKeepingForeignContent`). De kern maakt één eigen kopie van de invoer; wie zijn buffer
-  daarna wijzigt, verandert niets. Met die kopie probeert hij de bytes-route van de app met de flag aan
-  (`readIfcBytes`, de scanner zonder Worker; de kern zet de flag in de eigen context van het document). Levert die een
+  daarna wijzigt, verandert niets. Met die kopie probeert hij de bytes-route van de app
+  (`readIfcBytes`, de scanner zonder Worker). Levert die een
   document waarvan de bron een vreemd deel draagt (`hasForeignContent(ifcSource)`, het kenmerk van de app), dan is dat
   het document, en blijft het vreemde deel bewaard. Main weigerde zo'n bestand: met een gebouwmodel al bij het openen,
   met alleen gegevens van een ander programma bij het schrijven. In **elk** ander
@@ -106,8 +104,7 @@ Daarom is de keuze van de ingang hier de flag:
 - Een IFC2X3-bestand bewaart de bytes-route niet (ontwerp §4.11), dus het loopt de tekstroute van main: een planning
   zonder iets ernaast schrijft, een planning met bijv. een externe pset weigert schrijven met `foreign`, met of zonder
   BOM.
-- Het ontwerp zegt dat `openIfc(text)`/`toIfc()` blijven en alleen byte-gelijk zijn voor geldige UTF-8. Dat geldt pas als
-  de flag er in de app af gaat (#804, PR 13): tot dan blijft de tekstroute gelijk aan main.
+- `openIfc(text)`/`toIfc()` blijven de tekstroute van vóór #804, ook nu de app zelf altijd de bytes-route neemt.
 
 **Openen rekent al door.** De kern volgt de app: Bestand → Openen rekent het project meteen door.
 Wijkt die uitkomst af van de datums in het bestand, dan kan het document (zoals in de app) de datums
@@ -241,7 +238,6 @@ Met `--bytes` gebruikt het voorbeeld `openIfcBytes` en `toIfcBytes()`. Het voorb
 |---|---|
 | `tests/planning/check-headless-core.ts` | Voor elk voorbeeld in `examples/` en `public/examples/` geeft de kern dezelfde datums, speling, kritieke vlag, projecteinde en kritiek pad als de app-store (`loadState` → `runCPM`). Verder: `toIfc` → `openIfc` geeft dezelfde datums, twee documenten zijn los, de foutcodes kloppen (ook 6.000 geneste taken geeft een `PlannerCoreError`), een weggelaten XER-archief geeft `XER_ARCHIVE_DROPPED`, een gemengd OPS 0.1-bestand met onleesbare OPS-JSON geeft `OPS_JSON_UNREADABLE` met dezelfde objecten en namen als de app en `OPS_01_TEXT_AMBIGUOUS`, het pure 0.1-bestand geen van beide, `toIfc()` vóór `schedule()` is gelijk aan de app na openen, en een oud bestand meldt `MINUTE_MODEL_CONVERTED` in `openWarnings` (een nieuw bestand niet), en het door IfcOpenShell samengevoegde oude bestand meldt `WORKING_EXCEPTIONS_REPAIRED` met dezelfde kalenders en namen als de app (via tekst en bytes, ook in `schedule()`; met kloppende ids niet). De bytes-route: voor elk voorbeeld dezelfde samenvatting en byte voor byte dezelfde IFC als de tekstroute (bij één vaste schrijftijd); een eigen planning met een gebouwmodel en een model met een rauw Latin-1-byte komen byte-gelijk terug, vóór en na `schedule()`, met `foreignContent` en dezelfde datums als de app met de flag aan; een externe pset blijft staan; een IFC met UTF-8-BOM opent in kern en app met dezelfde samenvatting als via tekst, en een modelbestand met BOM komt byte-gelijk terug, ook na een merge met een gewijzigde taaknaam (BOM en modelregels blijven staan); een IFC2X3-planning met en zonder externe pset, met en zonder BOM, schrijft of weigert zoals main; een Bonsai-planning met een verouderde vroege start schrijft na `schedule()` met hetzelfde vreemde deel; de weigeringen (`foreign`, `merge-needs-phase2`) en de invoerfouten. En één lus die de regel van `openIfcBytes` pint: voor het hele corpus (de voorbeelden, de oude-tags-fixtures, een IFC2X3-planning, een leeg eigen werkschema met één baselinetaak), kaal, met BOM en met BOM en een spatie, geeft `openIfcBytes` dezelfde samenvatting, uitvoer en fouten als de tekstingang van main, en bewaart hij alleen een vreemd deel waar main het schrijven weigerde (in het huidige corpus nergens: de twee oude woongebouw-bestanden zijn puur 0.1 en weigeren het schrijven zoals main). Een samenvatting zonder vreemd deel heeft geen `foreignContent`, zoals main. |
 | `npm run verify:core-package` | Bouwt het pakket, maakt een tarball met `npm pack`, installeert die in een kopie van het consumeervoorbeeld, controleert `THIRD-PARTY-NOTICES.md`, draait het voorbeeld (verwachte uitkomst, herberekend IFC, foutcode; met `--bytes` een modelbestand dat byte-gelijk terugkomt, en hetzelfde bestand als tekst geweigerd) en typecheckt een kleine TypeScript-consument tegen de declaraties. |
-| `tests/planning/check-store-runtime-boundaries.ts` | De grens: een waarde-import uit `appStore` in `src/core/` maakt `verify:store-boundaries` rood. |
 
 ## Wat de kern niet doet
 

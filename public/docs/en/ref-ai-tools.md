@@ -1,110 +1,158 @@
-# MCP tools (planner_*)
+# Commands for an MCP client
 
-All tools an MCP client can call through the bridge, by group, with what they do and what they refuse. They all start with `planner_`. The connection prompt in the window *Connection details* names the current number, and the MCP client gets the full list with descriptions from the bridge itself (`tools/list`). How you turn it on is in [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
+Everything an MCP client can do in Open Planner Studio is a command with a name such as `task.update` or `baseline.save`. This page lists all commands by group, with what they do and what they refuse. How you turn on the connection is in [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
+
+## How an MCP client reaches the commands
+
+The MCP client sees two tools. `planner_command_list` lists the commands: per command its name, what it does, its parameters, whether it needs the open app (`needsApp`) and whether it changes something (`changes`). With `search` it keeps only the commands whose name or description contains every word. `planner_command_run` runs from 1 to 500 commands in one call, in the given order.
+
+Before anything runs, the app checks every command in the call. An unknown command name is refused with the names that come closest. An unknown or wrong parameter is refused with the place where it went wrong and the parameters the command does take, sometimes with a hint, for example that the WBS code is derived. Then nothing has run.
+
+Each command is carried out completely or not at all. The run stops at the first command that fails; the commands before it stay done, and the answer says how many there were. Everything one call changes in a document is one step in *Undo*: you or the MCP client take it back at once. A temporary name (`tmp-…`) that one command creates, for example for a new task or resource, can be used by the commands after it in the same call. The answer has a result per command that ran, with its data or its error.
 
 ## How to read this list
 
-**Read** means: the tool changes nothing. That works during *Pause* and *Read-only* too. An open dialog does block it (see *When a tool is refused* below). A read tool always gives current dates: if the schedule is stale, it recalculates first, also during *Pause* and *Read-only*: those hold back changes, not the recalculation when reading. That recalculation adds no *Undo* step and does not mark the project as changed, because it only touches calculated fields. If you are in the middle of an edit (dragging a bar, typing in a field), it does not recalculate; the MCP client then gets the dates from before your edit with a notice that they are stale. If the project is in the *Dates as recorded* view, it does not recalculate; the MCP client then gets the recorded dates with a notice that they have not been recalculated.
+**Read** means: the command changes nothing. That works during *Pause* and *Read-only* too. An open dialog does block it (see *When a command is refused* below). A read command always gives current dates: if the schedule is stale, it recalculates first, also during *Pause* and *Read-only*: those hold back changes, not the recalculation when reading. That recalculation adds no *Undo* step and does not mark the project as changed, because it only touches calculated fields. If you are in the middle of an edit (dragging a bar, typing in a field), it does not recalculate; the MCP client then gets the dates from before your edit with a notice that they are stale. If the project is in the *Dates as recorded* view, it does not recalculate; the MCP client then gets the recorded dates with a notice that they have not been recalculated.
 
-**Change** means: the tool changes your project. It is refused during *Pause*, *Read-only* and when a dialog is open. That also goes for the tools without a label below (`planner_undo`, `planner_redo`, the file tools and the document tools, except `planner_list_documents`). Every change is one step in your undo history. If project data changes, the app recalculates the schedule afterwards by itself; you do not have to press *Calculate*. That also applies in the *Dates as recorded* view. Before the first change per document the app writes a backup, if *Auto-backup* is on.
+**Change** means: the command changes your project, the open documents or your saved templates and layouts. It is refused during *Pause*, *Read-only* and when a dialog is open. That also goes for the commands without a label below (`edit.undo`, `edit.redo`, the file commands and the document commands, except `document.list`). Every change to project data is a step in your undo history; a call with several commands is one step. Saved templates and layouts fall outside *Undo*. If project data changes, the app recalculates the schedule afterwards by itself; you do not have to press *Calculate*. That also applies in the *Dates as recorded* view. Before the first change per document the app writes a backup, if *Auto-backup* is on.
 
-**Bulk** means: one call can contain several items. An invalid item is then refused with a reason, and the valid items stay. The response names the refused items.
+**Bulk** means: one command can contain several items. If one item is refused, the whole command changes nothing. That goes for a parameter that does not match the description (an unknown field, a wrong type, a value outside the allowed values, an empty list) and for an item the schedule does not allow, for example a relation that would make a loop. The answer names every refused item with its reason. An item that is already as asked, such as a relation that already exists with the same lag, is not refused: it changes nothing.
 
 ## Read: schedule
 
-- `planner_get_project_info` (read) — project details and key figures: the number of tasks, relations, resources and milestones, the status date, the project end and duration, whether the schedule is stale, the calculation profile and a summary of the calendars. If the project has external relations, also their number and, per source project, how many links there are and how many miss their source task. A good first call.
-- `planner_get_project_overview` (read) — the whole WBS tree in one response: per task id, WBS, name, duration, early dates, progress, critical, and the outgoing relations with their relation id.
-- `planner_list_tasks` (read) — tasks with filters (critical, status, date window, tasks without relations, tasks with or without external relations) and paging. An external relation counts as a relation, also when it is on the phase above.
-- `planner_get_task` (read) — one task in detail: dates, float, progress, constraints, deadline, calendar, assignments, predecessors and successors, interruptions, and the external relations: the task's own links and those of the phase above, with the anchor and the source. For an IFC file with a building model (experimental setting on) also the linked building elements, as in the *Properties* panel: how many, how many of them are not in the file, and per link input or output with the GlobalId.
-- `planner_get_critical_path` (read) — the critical tasks with their total float, and the relations that drive the path. Optionally per page (`limit`, `offset`).
-- `planner_list_resources` (read) — resources with capacity, rate, calendar, crew, availability and a summary of their assignments. If a resource comes from a library, it shows which fields are fixed.
-- `planner_get_resource_histogram` (read) — load against capacity per resource, per day, week or month (week by default). With no window and no resources it gives a summary per resource; with a window or resources it gives the full series and the tasks that cause an overallocation.
-- `planner_get_calendars` (read) — all calendars with their full definition and how many tasks and resources use them.
+- `project.get` (read) — project details and key figures: the number of tasks, relations, resources and milestones, the status date, the project end and duration, whether the schedule is stale, the calculation profile and a summary of the calendars. If the project has external relations, also their number and, per source project, how many links there are and how many miss their source task. A good first command.
+- `document.inspect` (read) — the whole WBS tree in one answer: per task id, WBS, name, duration, early dates, progress, critical, and the outgoing relations with their relation id.
+- `task.list` (read) — tasks with filters (critical, status, date window, tasks without relations, tasks with or without external relations) and paging. An external relation counts as a relation, also when it is on the phase above.
+- `task.get` (read) — one task in detail: dates, float, progress, constraints, deadline, calendar, assignments, predecessors and successors, interruptions, and the external relations: the task's own links and those of the phase above, with the anchor and the source. For an IFC file with a building model also the linked building elements, as in the *Properties* panel: how many, how many of them are not in the file, and per link input or output with the GlobalId.
+- `schedule.criticalPath` (read) — the critical tasks with their total float, and the relations that drive the path. Optionally per page (`limit`, `offset`).
+- `resource.list` (read) — resources with capacity, rate, calendar, crew, availability and a summary of their assignments. If a resource comes from a library, it shows which fields are fixed.
+- `resource.histogram` (read) — load against capacity per resource, per day, week or month (week by default). With no window and no resources it gives a summary per resource; with a window or resources it gives the full series and the tasks that cause an overallocation.
+- `calendar.list` (read) — all calendars with their full definition and how many tasks and resources use them.
 
 ## Read: baselines and variance
 
-- `planner_list_baselines` (read) — the saved baselines and which one is active.
-- `planner_compare_baseline` (read) — the current plan against the active baseline: only the tasks that differ and the difference in project end, in working days with one decimal (working time on the current project calendar). Optionally per page (`limit`, `offset`). Without an active baseline it refuses.
-- `planner_analyze_delay` (read) — delay analysis against the active baseline: the difference in delivery and the critical tasks that have moved. Optionally per page (`limit`, `offset`). Without an active baseline it refuses.
+- `baseline.list` (read) — the saved baselines and which one is active.
+- `baseline.compare` (read) — the current plan against the active baseline: only the tasks that differ and the difference in project end, in working days with one decimal (working time on the current project calendar). Optionally per page (`limit`, `offset`). Without an active baseline it refuses.
+- `schedule.analyzeDelay` (read) — delay analysis against the active baseline: the difference in delivery and the critical tasks that have moved. Optionally per page (`limit`, `offset`). Without an active baseline it refuses.
 
 ## Tasks and structure
 
-- `planner_add_tasks` (change, bulk) — create tasks, including a nested WBS in one call. Each task gets its own temporary name (`tmp-…`) so a child can refer to its parent. Without a duration a task gets 5 working days. A milestone has duration 0. All tasks of one call succeed together or fail together.
-- `planner_update_tasks` (change, bulk) — change fields of existing tasks: name, description, duration with unit (days or hours), duration type, work category, milestone, mandatory, priority, constraint, deadline, calendar and task type. Also a progress path: percent complete, actual start and actual finish. Any other key is refused with a reason. Progress needs a project status date: without one the tool refuses the progress per task. If a task without an actual start has a planned start after the status date, the MCP client has to pass `actualStart`.
-- `planner_delete_tasks` (change) — delete tasks, including their whole subtree, relations and assignments. The response names exactly what went with them.
-- `planner_move_task` (change) — put a task under another parent, with a position. A circular reference or putting a task under itself is refused.
-- `planner_set_task_splits` (change) — set the interruptions of one task: after how many working days (or working hours) of work, and how many working days (or working hours) of pause. An empty list lifts all interruptions. See [Splitting a task](docs://howto-taak-splitsen).
+- `task.add` (change) — create tasks, including a nested WBS in one command. Each task gets its own temporary name (`tmp-…`) so a child can refer to its parent, and later commands in the same call can refer to it too. Without a duration a task gets 5 working days, or 5 hours if new tasks in the project are in hours. That applies to every duration type. A milestone has duration 0. All tasks of one command succeed together or fail together.
+- `task.update` (change, bulk) — change fields of existing tasks: name, description, duration with unit (days or hours), duration type, work category, milestone, mandatory, priority, constraint, deadline, calendar and task type. Also a progress path: percent complete, actual start and actual finish. Any other key is refused with a reason. Progress needs a project status date: without one the command is refused. If a task without an actual start has a planned start after the status date, the MCP client has to pass `actualStart`.
+- `task.delete` (change, bulk) — delete tasks, including their whole subtree, relations and assignments. The answer names exactly what went with them. An MCP client always names the tasks; without names the command deletes the tasks you selected, as the Delete key does.
+- `task.move` (change) — put a task under another parent, with a position. A circular reference or putting a task under itself is refused.
+- `task.indent` and `task.outdent` (change) — indent tasks under the task above them, or move them one level up. Refused while the task list is filtered, grouped or sorted.
+- `task.setInterruptions` (change) — set the interruptions of one task: after how many working days (or working hours) of work, and how many working days (or working hours) of pause. Part of a day or hour is allowed, as long as it comes to a whole minute. An empty list lifts all interruptions. See [Splitting a task](docs://howto-taak-splitsen).
 
 ## Relations
 
-- `planner_add_dependencies` (change, bulk) — create relations with a type (`FS`, `SS`, `FF`, `SF` or the long form) and lag, for example `+2d`.
-- `planner_update_dependencies` (change, bulk) — change the type, lag, predecessor or successor of an existing relation, by relation id. That is one step, instead of deleting and creating again.
-- `planner_remove_dependencies` (change, bulk) — delete relations by relation id.
-- `planner_refresh_external_links` (change) — refresh the anchors of the external relations from their source files, like *Refresh all external relations* in the app. The tool reads every source file once, without opening it as a document, and sets all new anchors in one step. Only sources inside your home folder. A link without a path is refreshed only when the same source project is read through another link. The answer says for each source file whether it was read, and which anchors changed. See [External relations to another project](docs://howto-externe-relaties).
+- `dependency.add` (change, bulk) — create relations with a type (`FS`, `SS`, `FF`, `SF` or the long form) and lag: in days (`+2d`), hours (`+4h`), a percentage of the predecessor's duration (`+50%`) or elapsed time (`+2ed`, `+4eh`). `0` is no lag.
+- `dependency.update` (change, bulk) — change the type, lag, predecessor or successor of an existing relation, by relation id. That is one step, instead of deleting and creating again.
+- `dependency.delete` (change, bulk) — delete relations by relation id.
+- `externalLink.findDependents` — search your folders for projects that have external relations to this one, as *Find dependent projects* does in the app. It needs the open app.
+- `externalLink.refresh` (change) — refresh the anchors of the external relations from their source files, like *Refresh all external relations* in the app. The command reads every source file once, without opening it as a document, and sets all new anchors in one step. Only sources inside your home folder. A link without a path is refreshed only when the same source project is read through another link. The answer says for each source file whether it was read, and which anchors changed. See [External relations to another project](docs://howto-externe-relaties).
 
 ## Project and calendars
 
-- `planner_update_project` (change) — name, description, author, company, start date, end date, status date, progress mode and the project default for the task type. The start date is the anchor for new tasks. If the MCP client sets it later, only loose tasks move along (without a predecessor and without a constraint that sets a lower bound, such as *Start no earlier than*) and the response reports how many as `anchorsClamped`; the rest of the schedule stays put, see [New project and Project settings](docs://ref-projectinfo). The status date is not a label but the reference date of the calculation: on a schedule without progress, everything moves along. It is your reference date: an MCP client should only set it at your request, and only when there is real progress to record. The tool description and the skill *progress-update* say so too. The app does not enforce it: the tool sets every valid status date the MCP client sends. The end date is metadata only. If the MCP client sets the project default to *Fixed work*, the tasks that follow the default become tasks in hours: a task of 5 work days becomes 40 hours and the dates stay the same. The response lists those tasks in `hourMeasureTaskIds`.
-- `planner_move_project` (change) — move the whole existing schedule to a new start date. The calendars do not move along, so the end can jump by a different number of days than the start. Baselines stay, unless the MCP client explicitly has them move too. See [Moving a project](docs://howto-project-verplaatsen).
-- `planner_update_calendar` (change, bulk) — change or create calendars: working days, working hours, break, hour bands, holidays (generate for a country and region, or specify literally) and working exceptions. Generating for an existing calendar covers the year before the project start through the year after the later of the entered and calculated project end dates. With neither end date known, and always when creating a calendar, the span runs through three years after the start year. It cannot change which calendar is the project calendar.
+- `project.update` (change) — name, description, author, company, start date, end date, status date, progress mode and the project default for the task type. The start date is the anchor for new tasks. If the MCP client sets it later, only loose tasks move along (without a predecessor and without a constraint that sets a lower bound, such as *Start no earlier than*) and the answer reports how many as `anchorsClamped`; the rest of the schedule stays put, see [New project and Project settings](docs://ref-projectinfo). The status date is not a label but the reference date of the calculation: on a schedule without progress, everything moves along. It is your reference date: an MCP client should only set it at your request, and only when there is real progress to record. The command description and the skill *progress-update* say so too. The app does not enforce it: the command sets every valid status date the MCP client sends. The end date is metadata only. If the MCP client sets the project default to *Fixed work*, the tasks that follow the default become tasks in hours: a task of 5 work days becomes 40 hours and the dates stay the same. The answer lists those tasks in `hourMeasureTaskIds`.
+- `project.move` (change) — move the whole existing schedule to a new start date. The calendars do not move along, so the end can jump by a different number of days than the start. Baselines stay, unless the MCP client explicitly has them move too. See [Moving a project](docs://howto-project-verplaatsen).
+- `project.renumberWbs` (change) — give every task a new WBS code in outline order. `project.wbsAutoNumber` (change) switches automatic WBS numbering on or off.
+- `schedule.calculate` — recalculate the schedule now, as *Calculate* (F5) does. Usually not needed: after a change the app recalculates by itself.
+- `calendar.update` (change, bulk) — change or create calendars: working days, working hours, break, hour bands, holidays (generate for a country and region, or specify literally) and working exceptions. Generating for an existing calendar covers the year before the project start through the year after the later of the entered and calculated project end dates. With neither end date known, and always when creating a calendar, the span runs through three years after the start year. It cannot change which calendar is the project calendar.
 
 ## Resources and units
 
-- `planner_manage_resources` (change, bulk) — create, change or delete resources: name, type (labor, equipment, material, subcontractor, crew or cost), description, maximum units, cost per hour, unit, calendar, crew and availability over time. It refuses to delete a resource that has assignments until the MCP client confirms explicitly. For a resource from a library, name, type, description, hourly rate and unit are fixed.
-- `planner_manage_assignments` (change, bulk) — add, change, move or remove assignments: units per working day, curve and remaining work, or for a cost resource only a fixed amount (`costAmount`). Only on a leaf task (a milestone only takes a cost resource), and the same resource only once per task. What a change in units does to the duration depends on the task type of the task, as in [Choosing a task type](docs://howto-werkregel-kiezen).
-- `planner_level_resources` (change) — level overallocation. Within the float by default, so the end date stays; with `constrainToFloat: false` the end may move. With a dry run the MCP client first gets a preview without changing anything. It skips material. See [Resolving overallocation](docs://howto-overbezetting-oplossen).
-- `planner_clear_leveling` (change) — clear all leveling delays.
+- `resource.edit` (change, bulk) — create, change or delete resources: name, type (labor, equipment, material, subcontractor, crew or cost), description, maximum units, cost per hour, unit, calendar, crew and availability over time. It refuses to delete a resource that has assignments until the MCP client confirms explicitly. For a resource from a library, name, type, description, hourly rate and unit are fixed.
+- `assignment.edit` (change, bulk) — add, change, move or remove assignments: units per working day, curve and remaining work, or for a cost resource only a fixed amount (`costAmount`). Only on a leaf task (a milestone only takes a cost resource), and the same resource only once per task. What a change in units does to the duration depends on the task type of the task, as in [Choosing a task type](docs://howto-werkregel-kiezen).
+- `resource.level` (change) — level overallocation. Within the float by default, so the end date stays; with `constrainToFloat: false` the end may move. With a dry run the MCP client first gets a preview without changing anything. It skips material. See [Resolving overallocation](docs://howto-overbezetting-oplossen).
+- `resource.clearLeveling` (change) — clear all leveling delays.
 
 ## Managing baselines
 
-- `planner_save_baseline` (change) — save the current schedule as a baseline and make it active straight away. It recalculates stale dates first. Cannot be used in a script.
-- `planner_activate_baseline` (change) — make a baseline active, or none at all.
-- `planner_rename_baseline` (change) — rename a baseline.
-- `planner_delete_baseline` (change) — delete one baseline. If it was the active one, the last remaining baseline becomes active, or none if nothing remains.
+- `baseline.save` (change) — save the current schedule as a baseline and make it active straight away. It recalculates stale dates first.
+- `baseline.activate` (change) — make a baseline active, or none at all.
+- `baseline.rename` (change) — rename a baseline.
+- `baseline.delete` (change) — delete one baseline. If it was the active one, the last remaining baseline becomes active, or none if nothing remains.
 
 ## Undoing
 
-- `planner_undo` and `planner_redo` — undo or redo one step in the active document. The history is the same as yours. The response says whether anything was really reverted.
+- `edit.undo` and `edit.redo` — undo or redo one step in the active document. The history is the same as yours. The answer says whether anything was really reverted.
 
 ## Documents and files
 
-- `planner_list_documents` (read) — all open documents with title, whether they are active and modified, the number of tasks, the project start and the calculated end.
-- `planner_new_document` — a new, empty document in its own tab, without the *New project* window.
-- `planner_duplicate_document` — copy the active document to a new tab, for a what-if or a tender variant. The copy is detached and has no file path. The copy shows as unsaved. There is no tool to close a document: you close a variant yourself.
-- `planner_switch_document` — make another document active. Also the way to confirm, after you switched tabs, which document the MCP client works on.
-- `planner_import_schedule` — open a schedule file from disk as a document: `.ifc`, `.xml` (Primavera P6 or MS Project, recognized by content), `.csv`, `.xer` and `.mpp` (MS Project 2010 through 2021). Nothing is merged with the current plan. The file opens in the active tab if that is empty and unchanged, otherwise in a new tab. A CSV has no calendar, so dates can shift. Only inside your user folder. After a CSV, XML or `.mpp` import the document has no save target; only an IFC takes over its path. An IFC from an older version of the app is converted to calculation in minutes on opening, like in the app. If tasks get a different start or finish, the response gives the number of tasks and the largest shift.
-- `planner_export_ifc` — write the active document as an IFC file, in the IFC schema of the project (default IFC 4.3 ADD2). Only inside your user folder, and an existing file is only overwritten on explicit request. If the document was opened in a schema the app cannot write (such as IFC2X3), the tool refuses to write over that file itself, including a case variant or link to the same file. If the tool cannot establish that an existing target is a different file, it also refuses. This includes Windows, where the file layer provides no file ID. Choose a new file name, or save in the app yourself and answer the schema question. The project stays unsaved: an export is not a *Save*. Export leaves the document's save target and open schema question unchanged.
+- `document.list` (read) — all open documents with title, whether they are active and modified, the number of tasks, the project start and the calculated end.
+- `file.new` — a new, empty document in its own tab, without the *New project* window.
+- `document.duplicate` — copy the active document to a new tab, for a what-if or a tender variant. The copy is detached and has no file path. The copy shows as unsaved.
+- `document.close` — close an open document, as its close button does. If it has unsaved changes, the app asks you first. It needs the open app.
+- `document.switch` — make another document active. Also the way to confirm, after you switched tabs, which document the MCP client works on.
+- `file.open` — open a schedule file from disk as a document: `.ifc`, `.xml` (Primavera P6 or MS Project, recognized by content), `.csv`, `.xer` and `.mpp` (MS Project 2010 through 2021). Nothing is merged with the current plan. The file opens in the active tab if that is empty and unchanged, otherwise in a new tab. A CSV has no calendar, so dates can shift. Only inside your user folder. After a CSV, XML or `.mpp` import the document has no save target; only an IFC takes over its path. An IFC from an older version of the app is converted to calculation in minutes on opening, like in the app. If tasks get a different start or finish, the answer gives the number of tasks and the largest shift.
+- `file.export` — write the active document as an IFC file, in the IFC schema of the project (default IFC 4.3 ADD2). Only inside your user folder, and an existing file is only overwritten on explicit request. If the document was opened in a schema the app cannot write (such as IFC2X3), the command refuses to write over that file itself, including a case variant or link to the same file. If the command cannot establish that an existing target is a different file, it also refuses. This includes Windows, where the file layer provides no file ID. Choose a new file name, or save in the app yourself and answer the schema question. The project stays unsaved: an export is not a *Save*. Export leaves the document's save target and open schema question unchanged.
+- `file.save` and `file.saveAs` — save the active document, as *Save* and *Save as* do in the app. They are for you: an MCP client that runs them is refused and writes a copy with `file.export` instead. They need the open app.
+- `file.exportAs` — export the active document in another format: the app asks you where. `file.openRecent` opens a file from the list of recent files. Both need the open app.
+- `file.autoSave` — save the active document to its own file after each change, or stop doing so. It needs a file the app may write to without asking. `file.autoSaveByDefault` does the same for new documents. Like saving, both are for you: an MCP client that runs them is refused. Both need the open app.
+
+## Working on the selection
+
+These commands work on the tasks you selected, as the buttons and the right-click menu do. They take no task ids: the MCP client first selects with `edit.select`, or changes tasks by id with `task.update`. They need the open app.
+
+- `edit.select`, `edit.selectAll` and `edit.deselect` — select tasks, all tasks, or nothing. `edit.deselect` also ends drawing relations, splitting and tracing, and closes the task dialog and the project overview, as Escape does.
+- `edit.copy` and `edit.paste` (change) — copy the selected tasks with the relations among them, and paste them below the selection.
+- `task.insert` (change) — add a task or milestone where you work: near, above or below the selection, as a subtask of the first selected task, at the end, or on a date. The new task is selected and its name field gets the focus.
+- `task.setScheduling`, `task.setDurationUnit`, `task.setMilestone`, `task.setPriority` and `task.setCalendar` (change) — set the scheduling mode (manual or automatic), the duration unit, milestone or not, the leveling priority or the calendar of the selected tasks.
+- `task.setProgress` (change) — set the percent complete. On a summary task it sets its subtasks. If a task needs an actual start, the app asks you.
+- `task.dissolve` (change) — dissolve the selected summary tasks: their subtasks move to the parent.
+- `task.reorder` (change) — move the one selected task one place up or down among its siblings.
+- `task.removeInterruption` (change) — remove one interruption of the one selected task, or all of them.
+- `resource.assign` (change) — assign a resource to the one selected task, which has no subtasks.
+- `dependency.chain` (change) — link the selected tasks finish-to-start, in the order you selected them. `dependency.pick` opens the *Properties* panel at the predecessors or successors, for you to choose them.
+- `template.insert`, `template.save` and `template.delete` (change) — insert a WBS template as subtasks of the first selected task (or at the top level when nothing is selected), save the first selected task with its subtasks as a template, or delete a template.
+
+## View
+
+- `view.zoom` — zoom the Gantt chart one step in or out, back to the default, or so the whole project fits. Back to the default with `toStart` also scrolls back to the start of the chart and the top of the list. `view.timeScale` chooses the time scale and `view.goToToday` scrolls to the status date or today.
+- `view.panel` — show or hide a panel, such as *Properties*, the resource histogram, the schedule warnings, the columns, the mini map or the activity panel. `view.histogramResource` chooses whose load the histogram shows.
+- `view.overlay` — show or hide what is drawn over the bars: the baseline, the progress line, the status date line, float, relations and dates. `view.compareBaseline` shows one baseline as a comparison, and `view.barColors` chooses how the bars are colored.
+- `view.mode` — switch presentation mode, the split view, drawing relations or splitting tasks on or off. `view.trace` highlights the predecessors, successors or both of the selected task.
+- `view.sort`, `view.group` and `view.clearFilter` — sort or group the task list by fields, or show every task again. `view.collapse` and `view.expand` collapse or expand summary tasks or groups.
+- `layout.list` (read) and `layout.apply` list the saved layouts and apply one. `layout.duplicate` and `layout.delete` (change) copy or delete one.
+- `view.tab` opens a tab of the ribbon or a page of the *File* menu, and `view.compactRibbon` makes the ribbon compact.
+
+Without `on` or `open`, a switch goes to the other state. The commands without a label only change what you see, not your project: they also work during *Pause* and *Read-only*, but not while a dialog is open. They need the open app.
+
+## Dialogs and the window
+
+- `view.dialog` — open or close a dialog for you, such as the task dialog, *Project settings*, *App settings*, a calendar, leveling, the baselines, the filter or the shortcuts. What you fill in there stays yours: the MCP client does not fill in dialogs, and a dialog that holds up other work, such as the task dialog, only you can close.
+- `window.minimize`, `window.maximize` and `window.close` — operate the app window. Closing asks about unsaved work first.
+
+The commands on the *AI* tab (start and stop the connection, port, token, *Pause*, *Read-only*, *Auto-backup* and the backups) are for you only. The MCP client does not see them and cannot run them.
 
 ## Guide and source provenance
 
-- `planner_get_planning_guide` (read) — the English guide for MCP clients (planning principles, with the tools for each principle), the two skills *goed-plannen* (setting up a schedule) and *progress-update* (updating progress), or everything. Choose with `part`: `guide`, `skill` (both skills) or `both`; `both` by default. Returns, for each skill, the places where it belongs and the download addresses. The parameter `language` is still accepted for older MCP clients, but the text is always English. Does not touch the schedule.
-- `planner_inspect_xer_provenance` (read) — inspect the retained source semantics of an opened Primavera P6 file (`.xer`): what the file contained, with counts of the import and diagnostics. Free-text fields from the file stay invisible by default; the MCP client has to ask for them explicitly. Resource names also stay hidden by default, because a P6 resource is usually a person; the resource codes stay visible. The MCP client must ask you for permission before it requests the names, because they then go to the AI provider. Cannot be used in a script.
+- `guide.get` (read) — the English guide for MCP clients (planning principles, with the commands for each principle) and the two skills *goed-plannen* (setting up a schedule) and *progress-update* (updating progress). Choose with `part`: `guide` (the default), `goed-plannen` (the guide and that skill, to install), `progress-update` (that skill, to read) or `skill` (both skills, to install). To install, it also returns where each skill belongs and its download address. Does not touch the schedule.
+- `xer.inspect` (read) — inspect the retained source semantics of an opened Primavera P6 file (`.xer`): what the file contained, with counts of the import and diagnostics. Free-text fields from the file stay invisible by default; the MCP client has to ask for them explicitly. Resource names also stay hidden by default, because a P6 resource is usually a person; the resource codes stay visible. The MCP client must ask you for permission before it requests the names, because they then go to the AI provider.
 
-## The script
+## When a command is refused
 
-- `planner_batch` — run a script of at most 100 steps as one change: one undo step, one recalculation, one backup. If a step fails structurally, the whole script is rolled back and the response says per step what was carried out, failed or not reached. A refusal of one item inside a bulk step is not a structural failure: that item stays out and the rest is carried out. An error with code `CYCLE` rolls back the whole script. The refusals are at the top of the response, under `rejections`. Temporary names (`tmp-…`) from `planner_add_tasks` apply in later steps. Not allowed as a step: `planner_batch` itself, undo and redo, the document and file tools, `planner_save_baseline`, `planner_get_planning_guide` and `planner_inspect_xer_provenance`. A script is not a programming language: there are no variables, conditions or loops.
-
-## When a tool is refused
-
-The MCP client then gets a response with an error code and an explanation.
+The MCP client then gets an answer with an error code and an explanation.
 
 - `PAUSED` — *Pause* is on.
 - `READ_ONLY` — *Read-only* is on.
-- `DIALOG_OPEN` — a dialog is open. That counts for reading too, except for `planner_get_planning_guide`. The response names what is open by its internal name, for example `showTaskDialog`.
-- `DOC_DRIFT` — you switched tabs while the MCP client was working. It has to confirm with `planner_switch_document` which document it works on.
-- `VALIDATION` — the arguments do not match the schema, or the requested change is not allowed. The response almost always names the field that was wrong, and often what is allowed, such as the valid values.
+- `DIALOG_OPEN` — a dialog is open. That counts for every command except `guide.get`, also for reading and for the commands that only change what you see. What you are filling in stays yours: the MCP client cannot close it. The answer names what is open by its internal name, for example `showTaskDialog`.
+- `DOC_DRIFT` — you switched tabs while the MCP client was working. It has to confirm with `document.switch` which document it works on.
+- `VALIDATION` — the command or a parameter is unknown, the parameters do not match the description, or the requested change is not allowed. The answer almost always names the field that was wrong, and often what is allowed, such as the valid values.
+- `NEEDS_APP` — the command needs the open app, and the MCP client is connected to the planner without the app.
 - `NOT_FOUND` — an id or document does not exist.
-- `CYCLE` — the change would create a circular reference. Everything in that call is rolled back.
+- `CYCLE` — the change would create a circular reference. That command changes nothing.
 - `SCOPE` — the file path lies outside your user folder.
 - `BACKUP_FAILED` — the backup before the change failed; the change was not carried out.
-- `INTERNAL` — an unexpected error while running a tool, for example a file operation that failed. The response gives the original error message.
-- `STALE_PRECONDITION` — is part of the bridge's contract, but none of the current tools returns this code.
+- `INTERNAL` — an unexpected error while running a command, for example a file operation that failed. The answer gives the original error message.
+- `STALE_PRECONDITION` — is part of the bridge's contract, but none of the current commands returns this code.
 
 The bridge handles requests strictly one at a time. A request that sat in the queue longer than 110 seconds is no longer carried out by the app: the client has already received a time-out, and carrying it out would change things twice on a retry. A call that takes longer than 120 seconds gets a time-out from the bridge.
 
 ## What the MCP client cannot set
 
-Per task the MCP client cannot set: hammock, manual scheduling, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, and so is the resource library. It has no reports, layouts, filters or view either. The resource library applies to all your projects and falls outside *Undo*; that is why the MCP client cannot change it.
+Per task the MCP client cannot set: hammock, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon, and so is the resource library. Reports and the contents of a filter are out of reach. The resource library applies to all your projects and falls outside *Undo*; that is why the MCP client cannot change it.
 
 ## What the app stores
 

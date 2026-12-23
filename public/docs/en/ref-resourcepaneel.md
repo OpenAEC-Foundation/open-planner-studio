@@ -7,11 +7,11 @@ The resource panel is where you manage resources: who and what is available, wit
 - **Full panel** — *Resources › Manage › Resources* or *View › Panels › Resources*. It takes over the workspace; the cross at the top right closes it.
 - **Resource dock** — *Resources › Manage › Resource dock* or *View › Panels › Resource dock*: a compact list in the right-hand column next to the Gantt. See below.
 - **Histogram** — *Resources › Histogram › Histogram* or *View › Panels › Histogram*: a strip under the Gantt. See below.
-- **Views** — if your project belongs to a resource library, the top right of the panel has a choice between *Library*, *Project* and *Occupancy*. Without a library there is only the project table. Each time you open it, the panel starts on *Project*, so you do not end up in the shared library unnoticed.
+- Open *Utilisation* in the resource panel or under *File › Companies*. The projects included are listed above the table.
 
 ## New resource
 
-- **New resource in project** (in the *Library* view *New resource in library*) — button at the top right. Opens a draft row at the bottom of the table. Nothing is created until you enter a name and leave the row (or press Enter); clicking away empty or pressing Esc leaves nothing behind, no resource and no step under *Undo*. You may fill in the fields in any order; everything goes in at once. Enter or the down arrow commits the row and opens a fresh draft row; Shift+Enter or the up arrow commits it and goes back into the table. The draft row lacks the expander for capacity, the calendar pencil and the bin, because they work on a resource that does not exist yet. The button *New resource* on *Resources › Manage* does the same.
+- **New resource** — add a project resource. If the project is linked to a company, you can also save the resource there.
 - **Grid navigation** — in the table Enter and Shift+Enter, and the up and down arrows, move the cursor between rows. Enter on the last row opens a new draft row.
 
 ## The Project view
@@ -25,35 +25,32 @@ The table of what this project uses. Each row is a resource. Changes to text and
 - **Time-phased capacity** — steps with *From* (a date) and *Max units*. *Add step* adds a step with today and 1. Without steps it says *No steps — the flat max units always applies.* Effect: from the date of a step, its *Max units* applies instead of the flat value; the last step with a date on or before a day wins.
 - **Calendar** — a list with *Project calendar* (default), the calendars of the project and *+ Resource calendar* for a new one. The pencil (*Edit…*) opens the chosen calendar and is disabled for *Project calendar*. Effect: the days on which the resource works. On a day off the capacity is 0; if work is planned then, the resource is overallocated with the reason *Does not work this day per calendar "…"*. The resource calendar does not change the dates of a task. See [Calendar windows](docs://ref-kalenders).
 - **Rate/hour** — the cost per hour. Empty = no rate; an invalid number falls back. Effect: no influence on the schedule or the load. The rate determines the column *Total*, is stored in the IFC file and is written along when exporting to MS Project (standard rate) and Primavera P6 XML (price per unit).
-- **Total** — read-only: the loaded hours × the rate, with two decimals; *—* without a rate or load. For a cost resource: the sum of the amounts on its assignments; *—* without an amount. At the bottom a line *Total* adds up all resources. The hours come from the last calculation and count units × hours per day of the task's calendar; out of date? Press *Calculate*.
+- **Total** — read-only: the loaded hours × the rate, with two decimals; *—* without a rate or load. For a cost resource: the sum of the amounts on its assignments, without those on summary tasks; *—* without an amount. At the bottom a line *Total* adds up all resources. The hours come from the last calculation and count units × hours per day of the task's calendar; out of date? Press *Calculate*.
 - **Unit** — the unit of measure of the material, for example `m³`. Only fillable for the type *Material* (tooltip *Only applies to resources of type Material.*). Effect: a label; it does not calculate.
 - **Crew** — the crew the resource belongs to, from the resources of the type *Crew*. Default: *None*. Effect: grouping only; the capacity and load of a crew are not the sum of its members.
 - **Delete** (the bin) — deletes the resource. If it has assignments, the app first asks *'…' has … assignment(s) — delete?* with a tick to confirm and a cross to cancel.
-- **To the library** — only when the project belongs to a resource library, for a resource with a name that does not yet come from the library. Puts it in the library, or links it to an existing item with the same name, and reports what happened (*Added.*, *Already existed in the library — now linked.* or *Linked to the existing library item — the values differ, see the marker.*).
-- **Unlink from library** — the unlink icon on a resource that comes from the library. Removes the origin, after which all fields are free again.
-
-Without resources it says *No resources yet. Add one to get started.* If the project belongs to a library, it says *This project isn't using any library resources yet.* with a hint.
+- Right-click the project resource and choose *Add to company…*.
+- Right-click the resource and choose *Unlink from company*.
 
 ### Resources from the library
 
 A resource that comes from the library has a small library icon (*From the library*). Its *Name*, *Type*, *Rate/hour* and *Unit* are then plain text (*Library value — edit it in the Library view, or unlink this resource from the library.*), because the library decides what the resource is. *Color*, *Max units*, the capacity steps, *Calendar* and *Crew* stay editable, because the project decides how much and when. Changing those fields in the project does not count as a deviation from the library. The content of a calendar that came along with the resource does follow the library. Two badges may appear: *differs — decide* (a click opens the *Link resource library* window) and *no longer in the library*, with the button *Remove from project*.
 
-## The Library view
+## Company resources
 
-Only when the project belongs to a resource library. See [Using the resource library](docs://howto-resourcebibliotheek-gebruiken) and [Managing and sharing resource libraries](docs://howto-bibliotheken-beheren). At the top is a coloured notice: *This edits the library and applies to all projects — outside undo.* The table has the same fields as the *Project* view with these differences:
+Choose *File › Companies* and select the company. Open *Resources*.
 
 - There is no *Total* column: that is a calculation for one project.
 - The *Crew* column is there as soon as the library has resources.
 - The *Calendar* column offers the calendars of the library, with *No calendar* as default.
 - **Assign to project** — puts the resource in the project, with a copy of its calendar. Reports *Added.* or *Already in the project.*
 - **Delete** — asks *Remove '…' from the library? This applies to all projects and cannot be undone.*
-- Without resources it says *No resources in the pool yet.*
 
-## The Occupancy view
+## Utilisation
 
-A read-only view across all open documents: which library resources are booked where. There is no button for a new resource. See [Using the occupancy overview](docs://howto-bezettingsoverzicht-gebruiken).
+Open *Utilisation* in the resource panel or under *File › Companies*. The projects included are listed above the table.
 
-- **Table** — per library resource: *Name*, *Documents* (the number of documents counted for this resource), *Period* and *Peak / Capacity* (the highest combined load against the capacity on that day). A red *N days double-booked* means the total load exceeds capacity on those days. Choose a day in the expanded row and click a task to open it in its project. The arrow next to a name unfolds the documents, each with period and peak; a click on a row shows the histogram of that resource (*Select a resource to see the histogram.*).
+- Expand a resource to see the load by project. Select a day to see its tasks.
 - **What counts** — only documents that are open in this app (*This overview only sees the documents opened in this app.*). A document that has not been calculated gets a message at its line. The active document counts with its last calculated figures (*Out of date: these are the last calculated figures — press F5 in this document.*). Another document is calculated in advance by the overview (*Calculated in advance for this overview — the document itself still shows older dates until you press F5 there or turn on “Calculate automatically”.*); if *Calculate automatically* is on, the overview really calculates those documents. If calculating fails, the document does not count (*Not counted: schedule not calculated — activate this document and press F5.*). Without booked resources it says *No library resources booked in the open documents.*
 - **Order** — resources with double bookings are at the top, most conflict days first, then alphabetical.
 

@@ -36,7 +36,7 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 - **Task name** — the name of the task. Editable; required. A summary task is shown in bold, with a light background tint on the name cell; a milestone is shown in bold in the milestone color (the same color family as the milestone in the Gantt). An ordinary task stays as it is. That is formatting only: selecting, dragging and editing work the same.
 - **Description** — the description. Editable; free text.
 - **WBS** — the WBS code. Editable and required, but read-only while *WBS auto* is on.
-- **Work category** — the work category (*Construction*, *Installation*, *Demolition*, *Logistics*, *Inspection*, *Relocation*, *Renovation*, *Maintenance* or *Other*). Editable with a list.
+- **Work category** — the work category (*Construction*, *Installation*, *Demolition*, *Logistics*, *Inspection*, *Relocation*, *Renovation*, *Maintenance* or *Other*), or the name of the project's custom work category. Editable with a list that also holds the project's custom work categories. Sorting on this column follows the names as shown in your language.
 - **Custom work category** — the custom work category from the project, or a dash. Editable with a list of the project's custom work categories.
 - **Colour** — the stored colour of the task, as a colour code such as `#1a73e8`. Editable with a colour picker. It is stored in the IFC file, but no bar or report uses it; you set bar colours under *View › Bars › Bar colors*.
 - **Notes** — the notes as `✓ text; ○ text`. Editable as long as there is at most one note (you then edit its text); with more notes read-only.
@@ -79,7 +79,7 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 
 ## Resources
 
-- **Assigned resources** — the names of the assigned resources, separated by commas. Editable: adding a name assigns the resource with 1 unit per day, removing a name removes the assignment. Read-only on a milestone or summary task.
+- **Assigned resources** — the names of the assigned resources, separated by commas. Editable: adding a name assigns the resource with 1 unit per day, removing a name removes the assignment. On a summary task you can only remove names that are already there; without assignments the cell is read-only there.
 - **Units** — the units per resource, as `Name: 1; Name: 0.5`, with at most two decimals. The stored value stays exact. Editable on a task with assignments.
 - **Planned units** — the planned rate per resource, as `Name: 1.11`, with at most two decimals, like *Units*. Only for an assignment from Primavera P6 with a different remaining rate; *Units* then shows the remaining rate. Read-only.
 - **Assignment curve** — the curve per resource, as `Name: Uniform`. Editable on a task with assignments.

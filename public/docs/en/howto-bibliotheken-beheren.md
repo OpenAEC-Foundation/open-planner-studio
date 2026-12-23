@@ -12,36 +12,34 @@ You do not edit the resources themselves here but in the resource panel, see [Us
 
 ### Open the management screen
 
-Choose *File › Library*. On the left is the list *Resource libraries*. On the right are the details of the library you click: name, the buttons, and the list *Calendars*. At the top it says that you manage resources in the *Resources* tab.
+Choose *File › Companies* and select the company.
 
 ### Create, rename and choose a default library
 
-1. Click the plus above the list (*Add resource library*). A library *New resource library* is added, and it is selected straight away.
-2. Type the new name in the name field at the top of the right-hand part and press Enter, or click outside the field. The app does not accept an empty name.
-3. Click *Set as default* to have this library preselected for new projects from now on. The default library has a star in the list.
+1. Click *New company…*.
+2. Enter the name. You can rename the company under *Company details*.
+3. Use the *•••* menu to set the default company for new projects.
 
 The app creates the first library itself, with a name in the interface language: *My resource library* in English. If you switch language later, that name stays.
 
 ### Put a calendar in the library
 
-1. Under *Calendars*, click *From project*. A list opens with the calendars of your active project.
-2. Click the small arrow after the calendar you want to take over. Above the list it says *Added.* A calendar that is already linked to this library has *already linked* after its name.
-3. The calendar is now in the library's *Calendars* list. With the pencil (*Edit*) you change the name and save with the check mark. The trash can deletes the calendar immediately, without asking for confirmation. The copies in projects stay.
-
-After *Calendars* there is a version number, for example *v2*. It goes up with every change to the library. A library calendar travels along to a project when you assign a resource that uses it. You attach it to a resource in *Resources*, *Library* view, in the column *Calendar*.
+1. In the linked company, open *Calendars* and choose to add a calendar from the project.
+2. Select the calendar and confirm the name.
+3. Click the calendar name to edit the company calendar.
 
 ### Export a library
 
-1. Choose the library in the list.
-2. Click *Export*.
+1. Choose *File › Companies* and select the company.
+2. Choose *••• › Export company…*.
 3. In the desktop app and in Chrome and Edge you choose where the file goes. In other browsers it goes straight to your downloads folder and the app tells you so. The file is called `bibliotheek-` followed by the name of the library, with the extension `.ifc`.
 
 Below the buttons it says *Exporting is also your backup: keep the file somewhere safe.*
 
 ### Import a library
 
-1. Click *Import*. The window *Import library* opens for the library that you had selected in the list.
-2. Click *Choose file…* and pick the `.ifc` file of an export. If the file does not contain a library, it says *This IFC file does not contain a resource library.*
+1. Choose *••• › Import company…*.
+2. Click *Choose file…* and pick the `.ifc` file of an export. If the file does not contain a library, it says *This IFC file does not contain a resource library.* If calendars or resources in the file are damaged, the app names them and imports the rest.
 3. The app shows what is in it, for example *2 calendars, 5 resources (version 3).*
 4. Choose what you want to do with it, see below.
 5. Click *Add* or *Replace*, or *Cancel* to stop.
@@ -55,7 +53,7 @@ The app proposes a choice itself. For a file that contained the default library,
 
 ### Delete a library
 
-1. Choose the library in the list and click *Remove resource library*. The button is grey for the last library, because there always remains one.
+1. Choose *••• › Remove company…*. At least one company must remain.
 2. Confirm with *Delete*. The question is *Remove this resource library?* If open projects are linked to it, it says *This resource library is linked to 1 open project. Removing it will unlink that project. Continue?* For more projects it says the same with the number, for example *linked to 2 open projects*.
 
 The library is then gone, with all resources and calendars in it. The open projects that used it are unlinked: their resources stay as ordinary project resources. Export first if you want to keep the content.

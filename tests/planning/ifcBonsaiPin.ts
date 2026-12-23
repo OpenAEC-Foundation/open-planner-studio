@@ -9,6 +9,17 @@ import { IFC_SCHEMA_TABLES } from './ifcSchemaTable';
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const PIN_FILE = 'public/examples/showcase-verbouwing-eengezinswoning.ifc';
 
+export function withBonsaiWorkWeek(source: string): string {
+  const empty = "'Werkweek',$,$,$,$,$,.NOTDEFINED.);";
+  if (!source.includes(empty)) throw new Error('Bonsai-kalender zonder werktijden ontbreekt');
+  return source.replace(empty, [
+    "'Werkweek',$,$,$,(#8600),$,.NOTDEFINED.);",
+    "#8600=IFCWORKTIME('Werkweek',.PREDICTED.,$,#8601,$,$);",
+    '#8601=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,(#8602));',
+    "#8602=IFCTIMEPERIOD('07:00:00','16:00:00');",
+  ].join(source.includes('\r\n') ? '\r\n' : '\n'));
+}
+
 export const soort = (table: IfcSlotTable, k: number) => table.slots[k].soortVreemd ?? table.slots[k].soort;
 export function groupOf(table: IfcSlotTable, k: number): number[] | undefined {
   const main = table.slots[k].volgt ?? table.slots[k].key;

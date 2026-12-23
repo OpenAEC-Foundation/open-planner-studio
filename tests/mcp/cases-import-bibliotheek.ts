@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appStoreContext, makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import { fileToolDeps, type McpFileFs } from '@/services/mcp/tools/fileTools';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { appStoreContext, makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run } from './harness';
+import { fileToolDeps, type McpFileFs } from '@/commands/files';
+import type { CommandContext, CommandResult, CommandOk } from '@/commands/command';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 
 const S = () => useAppStore.getState();
@@ -27,23 +27,17 @@ const fs: McpFileFs = {
     if (v === undefined) throw new Error(`ENOENT: ${p}`);
     return new TextEncoder().encode(v);
   },
+  scanTarget: async (p) => (files.has(p) ? await scanForeignTargetBytes(new TextEncoder().encode(files.get(p)!)) : null),
 };
 fileToolDeps.getFs = async () => fs;
 
-let rpcId = 0;
-async function callTool(name: string, args: unknown, ctx: McpContext): Promise<McpToolResult> {
-  const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
-    ctx,
-  );
-  const resp = JSON.parse(raw);
-  assert(resp.result !== undefined, `${name}: JSON-RPC-fout i.p.v. een toolresultaat: ${raw.slice(0, 300)}`);
-  return resp.result.structuredContent as McpToolResult;
+function callTool(name: string, args: unknown, ctx: CommandContext): Promise<CommandResult> {
+  return rpcCommand(name, args, ctx);
 }
-async function callOk(name: string, args: unknown, ctx: McpContext): Promise<McpToolOk> {
+async function callOk(name: string, args: unknown, ctx: CommandContext): Promise<CommandOk> {
   const res = await callTool(name, args, ctx);
   assert(res.ok, `${name} gaf een fout: ${res.ok ? '' : res.error}`);
-  return res as McpToolOk;
+  return res as CommandOk;
 }
 
 function resetToSingleEmptyDocument(): void {
@@ -87,7 +81,7 @@ function assertLinked(companyId: string, poolResId: string, label: string): void
 test('import_schedule (IFC) opent een gekoppeld project GEKOPPELD — zelfde semantiek als Bestand → Openen', async () => {
   const { companyId, poolResId } = writeLinkedSource();
   const ctx = makeMcpContext(appStoreContext);
-  const res = await callOk('planner_import_schedule', { path: SOURCE }, ctx);
+  const res = await callOk('file.open', { path: SOURCE }, ctx);
   const data = res.data as { filePath: string | null; reusedActiveTab: boolean; format: string };
   assertEq(data.format, 'IFC', 'IFC herkend');
   assertEq(data.reusedActiveTab, true, 'het lege starttabblad is hergebruikt');
@@ -98,34 +92,34 @@ test('import_schedule (IFC) opent een gekoppeld project GEKOPPELD — zelfde sem
 test('het bibliotheekslot geldt na een AI-import: tariefwijziging op een bibliotheekresource wordt geweigerd', async () => {
   writeLinkedSource();
   const ctx = makeMcpContext(appStoreContext);
-  await callOk('planner_import_schedule', { path: SOURCE }, ctx);
+  await callOk('file.open', { path: SOURCE }, ctx);
   const resourceId = S().resources[0].id;
-  const res = await callOk('planner_manage_resources', {
+  const res = await callTool('resource.edit', {
     actions: [{ action: 'update', id: resourceId, costPerHour: 999 }],
   }, ctx);
-  const rej = res.itemRejections ?? [];
-  assertEq(rej.length, 1, `de tariefwijziging hoort per item geweigerd te worden, kreeg ${JSON.stringify(rej)}`);
-  assert(rej[0].reason.includes('costPerHour'), `de weigering noemt het veld, kreeg: ${rej[0].reason}`);
+  assert(!res.ok && res.code === 'VALIDATION', `de tariefwijziging hoort geweigerd te worden, kreeg ${JSON.stringify(res)}`);
+  const error = res.ok ? '' : res.error;
+  assert(error.includes(resourceId) && error.includes('costPerHour'), `de weigering noemt item en veld, kreeg: ${error}`);
   assertEq(S().resources[0].costPerHour, 65, 'het bibliotheektarief is ongewijzigd');
 });
 
 test('opnieuw opslaan na een AI-import behoudt de koppeling in het bronbestand', async () => {
   const { companyId, poolResId } = writeLinkedSource();
   const ctx = makeMcpContext(appStoreContext);
-  await callOk('planner_import_schedule', { path: SOURCE }, ctx);
+  await callOk('file.open', { path: SOURCE }, ctx);
 
   assertEq(S().filePath, SOURCE, 'Ctrl+S-doel is het bronbestand');
   const ctrlS = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   assert(ctrlS.includes("'CompanyId'"), 'wat Ctrl+S terugschrijft draagt de bibliotheekkoppeling nog (CompanyId)');
   assert(ctrlS.includes("'LibraryOrigin'"), 'wat Ctrl+S terugschrijft draagt de herkomststempels nog (LibraryOrigin)');
 
-  const exp = await callOk('planner_export_ifc', { path: SOURCE, overwrite: true }, ctx);
+  const exp = await callOk('file.export', { path: SOURCE, overwrite: true }, ctx);
   assertEq((exp.data as { overwritten: boolean }).overwritten, true, 'het bronbestand is overschreven');
   const written = files.get(SOURCE)!;
   assert(written.includes("'CompanyId'") && written.includes("'LibraryOrigin'"),
     'het overschreven bronbestand draagt koppeling + stempels nog');
   resetToSingleEmptyDocument();
-  await callOk('planner_import_schedule', { path: SOURCE }, makeMcpContext(appStoreContext));
+  await callOk('file.open', { path: SOURCE }, makeMcpContext(appStoreContext));
   assertLinked(companyId, poolResId, 'na opslaan + heropenen');
 });
 

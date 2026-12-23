@@ -21,10 +21,9 @@ import { fakeScanWorker, fakeScanWorkerStats } from './fakeScanWorker';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 import { cloneDomain, openForeign, openForeignRaw } from './ifcMergeKern';
-import { lengthen, lengthenedTask, loadStore, openInStore, recalculated } from './ifcAppRoute';
+import { lengthen, lengthenedTask, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
-import { settledAfterOpen } from './scanNaOpenen';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -165,7 +164,7 @@ await check('een oude lay-out bewaart geen tokens; een stuk aan een OPS-0.1-hist
   assert.deepEqual([...piece.slots.values()], tokens, 'byte-gelijk, zonder omzetting');
 });
 
-await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een lege kaart; met de flag uit geen bron', async () => {
+await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een lege kaart', async () => {
   const plain = await openInStore(bytesOf(PLAIN));
   assert.equal(plain.store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
   const plainSource = (await openForeignRaw(bytesOf(PLAIN))).ifcSource!;
@@ -176,16 +175,10 @@ await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een l
   const own = await openInStore(bytesOf(OWN));
   assert.equal(own.store.getState().ifcSource!.foreign, true);
   assert.deepEqual(own.store.getState().ifcSource!.sourceSlots, new Map(), 'eigen planning met model: alles eigen herkomst');
-  const { createAppStoreContext } = await loadStore();
-  const { store } = createAppStoreContext();
   const noModel = text('tests/fixtures/ifc-foreign/council/fix2-vendor-ops.ifc');
   const withFlag = await openInStore(bytesOf(noModel));
   assert.equal(withFlag.store.getState().ifcSource?.buildingModel, false, 'een planning van een ander programma zonder gebouwmodel');
-  assert((withFlag.store.getState().ifcSource?.sourceSlots?.size ?? 0) > 0, 'met de flag: sourceSlots');
-  await store.getState().openOpenedFile({ name: 'vendor.ifc', content: noModel, bytes: bytesOf(noModel), ref: null });
-  await settledAfterOpen(store);
-  assert(store.getState().tasks.length > 0, 'flag uit: de planning is geopend');
-  assert.equal(store.getState().ifcSource ?? null, null, 'flag uit: geen bron, zoals op main');
+  assert((withFlag.store.getState().ifcSource?.sourceSlots?.size ?? 0) > 0, 'een planning van een ander programma: sourceSlots');
 });
 
 await check('alleen openen verzamelt sourceSlots: de doelcontrole en de interne scans niet', async () => {

@@ -72,28 +72,36 @@ const serialize = (generated: string): string => `${JSON.stringify(buildDocument
 
 const check = process.argv.includes('--check');
 
-if (check) {
-  let actual: string;
+function readCurrent(): { text: string; generated: string } | null {
+  let text: string;
   try {
-    actual = readFileSync(OUTPUT, 'utf8');
+    text = readFileSync(OUTPUT, 'utf8');
   } catch {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(text) as { generated?: unknown };
+    return { text, generated: typeof parsed.generated === 'string' ? parsed.generated : '' };
+  } catch {
+    return { text, generated: '' };
+  }
+}
+
+const current = readCurrent();
+const upToDate = current !== null && serialize(current.generated) === current.text;
+
+if (check) {
+  if (current === null) {
     console.error('XX public/release-highlights.json ontbreekt — draai `npm run gen:release-highlights-json`');
     process.exit(1);
   }
-  let generated = '';
-  try {
-    const parsed = JSON.parse(actual) as { generated?: unknown };
-    if (typeof parsed.generated === 'string') generated = parsed.generated;
-  } catch {
-    console.error('XX public/release-highlights.json is geen geldige JSON');
-    process.exit(1);
-  }
-  const expected = serialize(generated);
-  if (expected !== actual) {
+  if (!upToDate) {
     console.error('XX public/release-highlights.json loopt achter op de catalogus — draai `npm run gen:release-highlights-json` en commit het resultaat');
     process.exit(1);
   }
   console.log('OK public/release-highlights.json is gelijk aan de catalogus');
+} else if (upToDate) {
+  console.log('OK public/release-highlights.json is al gelijk aan de catalogus');
 } else {
   writeFileSync(OUTPUT, serialize(new Date().toISOString()));
   console.log(`OK geschreven: public/release-highlights.json (${Object.keys(RELEASE_HIGHLIGHT_CATALOG).length} releases)`);

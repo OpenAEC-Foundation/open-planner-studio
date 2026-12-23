@@ -9,7 +9,6 @@ import { LOAD_BOUNDARY_MODEL_KEYS, NODES, OPEN_NOTICE_MODEL_KEYS, PATH_MODEL_KEY
 import { IFCX_PLACE_OF_SAVE_KEY } from '@/services/ifc/ifcx/saveKeyPlaces';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { freshPayload } from '@/state/documentContract';
-import type { FeatureFlagValues } from '@/utils/featureFlags';
 import { CLOCK, encode, stepToIfcxDifferences, publicRouteProblems, withFilledGlobalIds } from './ifcxProof';
 import { PROJECT_KEYS_CARRIED } from '@/services/ifc/ifcx/fields/documentFields';
 import { lengthenedTask, openInStore } from './ifcAppRoute';
@@ -17,7 +16,6 @@ import { fixture } from './ifcRoundtripFixture';
 import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const NO_FLAGS: FeatureFlagValues = {};
 
 let passed = 0, failed = 0;
 async function test(name: string, action: () => void | Promise<void>): Promise<void> {
@@ -27,7 +25,7 @@ async function test(name: string, action: () => void | Promise<void>): Promise<v
 
 type Store = Awaited<ReturnType<typeof openInStore>>['store'];
 const saveInput = (store: Store): WriteIFCInput => structuredClone(buildWriteIFCInput(store.getState(), 'merge'));
-const openedInApp = async (bytes: Uint8Array, name: string): Promise<Store> => (await openInStore(bytes, name, NO_FLAGS)).store;
+const openedInApp = async (bytes: Uint8Array, name: string): Promise<Store> => (await openInStore(bytes, name)).store;
 
 interface Planning { readonly name: string; readonly file: string; readonly bytes: Uint8Array }
 const filesIn = (folder: string): Planning[] => readdirSync(join(root, folder)).filter(name => name.endsWith('.ifc')).sort()
@@ -121,7 +119,7 @@ await test('elk veld van IFC_SAVE_KEYS heeft een plek in IFCX of een benoemde ui
         wrong.push(`${saveKey}: ${key} heeft geen plek`);
       }
     } else if ('attributes' in place) {
-      assert.deepEqual(place.attributes, ['openaec::ops::modelSource', 'openaec::links']);
+      assert.deepEqual(place.attributes, ['openaec::ops::modelSource', 'openaec::work', 'openaec::work::reference']);
     } else if (place.exception === 'xer-archive' || place.exception === 'step-only') {
       for (const key of place.modelKeys) if (!STEP_WRITER_INPUT_NOT_CARRIED.includes(key)) wrong.push(`${saveKey}: ${key} weigert de writer niet`);
     }

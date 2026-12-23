@@ -7,7 +7,7 @@ import {
 import {
   saveAiAutostart, saveAllowMixedDayHour, saveAutoFitColumns, saveAutoSaveByDefault, saveBarSplitMode, saveCompressNonWorkdays,
   saveConstructionMode, saveDateMarkers, saveDateNotation, saveDebugTerminalEnabled, saveDissolveSummaryMode, saveDocumentChromeStyle, saveDurationDisplay,
-  saveForeignChangesQuestion, saveFormatNoticeHidden, saveHouseStyle, saveRibbonWheelSwitchesTabs, saveShowClassicViewControls, saveShowTaskTypes,
+  saveForeignChangesQuestion, saveFormatNoticeHidden, saveRibbonWheelSwitchesTabs, saveShowClassicViewControls, saveShowTaskTypes,
   saveTimeNotation, saveUIFontFamily, saveUIFontScale, saveZoomSettings, startTheme,
 } from '@/utils/settingsStore';
 import { profileCountsWorkdays } from '@/utils/taskDuration';
@@ -16,7 +16,6 @@ import { AI_MODE_AVAILABLE, DOWNLOAD_STATS_AVAILABLE } from '@/utils/buildFlags'
 import { displayDate } from '@/utils/displayDate';
 import { localTodayIso } from '@/utils/dateUtils';
 import { FORMAT_NOTICE_KINDS } from '@/services/formatNoticeKinds';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { applyAutoCalcCPM, applySetting, applyTheme } from '../applySetting';
 import { LANGUAGE_OPTIONS, LanguageSelect } from '../settingControls';
 import {
@@ -27,7 +26,6 @@ import {
   BenchmarkControl, ExperimentalControl, FormatNoticesControl, ModifierMapControl, StatsControl, ThemeControl,
   TourControl, VersionControl, experimentalSearchTexts, modifierMapSearchTexts, themeSearchTexts, versionSearchTexts,
 } from '../settingCustomControls';
-import { HouseStyleSettingControl, houseStyleSearchTexts } from '../HouseStyleEditor';
 import { SETTING_IDS, SETTINGS_GROUP_IDS, type SettingId, type SettingsGroupId } from '@/utils/settingIds';
 import type { ChoiceOption, CommonKey, SettingBinding, SettingEntry } from './types';
 
@@ -210,13 +208,7 @@ const ENTRIES: readonly SettingEntry[] = [
     kind: 'toggle', id: 'foreignChangesQuestion', group: 'notices', labelKey: 'settings.foreignChangesQuestion',
     hintKey: 'settings.foreignChangesQuestionHint', keywordsKey: 'settings.keywords.foreignChangesQuestion',
     binding: bind('foreignChangesQuestion', saveForeignChangesQuestion),
-    requires: { met: s => ifcForeignContentEnabled(s.ui.featureFlags), reasonKey: 'settings.ifcForeignContent', hide: 'always' },
     inputProps: { 'data-ops-setting-foreign-changes-question': '' },
-  },
-  {
-    kind: 'custom', id: 'houseStyle', group: 'houseStyle', labelKey: 'settings.houseStyle', hintKey: 'settings.houseStyleHint',
-    keywordsKey: 'settings.keywords.houseStyle', Control: HouseStyleSettingControl, searchTexts: houseStyleSearchTexts,
-    binding: bind('houseStyle', saveHouseStyle),
   },
 
   {
@@ -284,7 +276,6 @@ export const GROUP_LABEL_KEYS = {
   timeline: 'settings.groups.timeline',
   workspace: 'settings.groups.workspace',
   planning: 'settings.groups.planning',
-  houseStyle: 'settings.groups.houseStyle',
   notices: 'settings.groups.notices',
   advanced: 'settings.groups.advanced',
   about: 'settings.groups.about',

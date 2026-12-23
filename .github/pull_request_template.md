@@ -8,14 +8,13 @@
 
 ### How it was verified
 
-<!-- `npm run verify` is the gate. CI runs it without the browser suite; the deploy
-     and release gates read that result. Note below what
+<!-- `npm run verify` is the gate. CI runs all of it, the browser suite included; the
+     deploy and release gates read that result. Note below what
      you ran and what came out of it. Tested by hand in the app? Say what you
      clicked. -->
 
 - [ ] PR-CI green
-- [ ] Browser coverage considered for dragging, focus, dialogs or saving: link the
-      browser run when needed, or explain why the targeted checks are sufficient.
+- [ ] Browser coverage considered for dragging, focus, dialogs or saving.
 
 ### Does this touch
 
@@ -24,7 +23,7 @@
 
 - [ ] **Project data** — round-trips through the IFC layer, and tested?
 - [ ] **Scheduling logic** — case added to `tests/planning/`?
-- [ ] **User-visible text** — goes through `t(...)`, and `nl` and `en` filled in (the translation pipeline fills the other 26 locales before a release)?
+- [ ] **User-visible text** — goes through `t(...)`, and `nl` and `en` filled in (the translation pipeline fills the other locales before a release)?
 - [ ] **`@tauri-apps/*`** — behind `isTauri()` or a dynamic import, so the browser
       build keeps working?
 - [ ] **User-visible feature** — in-app guide in `public/docs/{nl,en}/` (plus manifest

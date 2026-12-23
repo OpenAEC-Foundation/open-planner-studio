@@ -1,3 +1,5 @@
+import { reportCompany } from '@/components/companyWorkspace/useReportProject';
+import { useCompanyWorkspace } from '@/components/companyWorkspace/state';
 import { useCallback, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { documentContentOf, sameDocumentContent } from '@/state/documentSaveState';
@@ -17,6 +19,12 @@ export function useZoneImages(zones: ReportZones, change: (next: ReportZones) =>
 
   const pickImage = useCallback((where: ZoneAddress, target: ImageTarget) => {
     const initial = useAppStore.getState();
+    const company = reportCompany(initial)?.id;
+    if (target === 'logo' && company) {
+      useCompanyWorkspace.setState({company, page:'Bedrijfsgegevens', backTo:'report'});
+      initial.setUI({activeRibbonTab:'file', backstageSection:'library'});
+      return;
+    }
     const ref = documentContentOf(initial, initial.activeDocumentId);
     const previousLogo = initial.project.logo;
     if (!ref || !input.current || pending) return;

@@ -54,7 +54,7 @@ jobs:
       contents: write
     env:
       # Alleen de aanwezigheid is nodig voor de gate; de credential zelf pas bij publiceren.
-      HAS_SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+      HAS_SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAP_STABLE_CREDENTIALS == '' && secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
 
     steps:
       - uses: actions/checkout@v5

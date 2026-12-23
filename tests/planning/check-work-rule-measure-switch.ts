@@ -1,6 +1,6 @@
 import { makeMcpContext } from '../mcp/harness';
-import { getTool } from '@/services/mcp/toolRegistry';
-import type { McpToolResult } from '@/services/mcp/contracts';
+import { execute } from '@/commands/execute';
+import { runCommands } from '@/commands/runCommands';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { WorkCalendar } from '@/types/calendar';
 import type { WorkRule } from '@/types/workRule';
@@ -146,21 +146,21 @@ async function mcp() {
   {
     const f = fixture();
     const before = applied(f);
-    const res = await getTool('planner_update_tasks')!.handler({ updates: [{ id: f.aId, fields: { workRule: 'FIXED_WORK' } }] }, makeMcpContext(f.context)) as McpToolResult;
-    eq('m1 planner_update_tasks: slaagt', res.ok, true);
-    expectSwitched('m1 planner_update_tasks', f, { bLater: true });
-    eq('m1 planner_update_tasks: één undo-stap', applied(f), before + 1);
-    expectUndone('m1 planner_update_tasks', f, before);
+    const res = await execute('task.update', { updates: [{ id: f.aId, fields: { workRule: 'FIXED_WORK' } }] }, makeMcpContext(f.context));
+    eq('m1 task.update: slaagt', res.ok, true);
+    expectSwitched('m1 task.update', f, { bLater: true });
+    eq('m1 task.update: één undo-stap', applied(f), before + 1);
+    expectUndone('m1 task.update', f, before);
   }
   {
     const f = fixture();
     const before = applied(f);
-    const res = await getTool('planner_batch')!.handler({ steps: [
-      { tool: 'planner_update_tasks', args: { updates: [{ id: f.aId, fields: { workRule: 'FIXED_WORK' } }] } },
-      { tool: 'planner_get_task', args: { taskId: f.aId } },
-    ] }, makeMcpContext(f.context)) as McpToolResult;
+    const res = await runCommands([
+      { command: 'task.update', params: { updates: [{ id: f.aId, fields: { workRule: 'FIXED_WORK' } }] } },
+      { command: 'task.get', params: { taskId: f.aId } },
+    ], makeMcpContext(f.context));
     eq('m2 batch: slaagt', res.ok, true);
-    const read = res.ok ? JSON.stringify((res.data as { steps: unknown[] }).steps[1]) : '';
+    const read = res.ok ? JSON.stringify(res.results[1]) : '';
     eq('m2 batch: de leesstap ziet 24 u en het einde ma 09:00',
       [/"durationUnit":"hours"/.test(read), read.match(/"earlyFinish":"([^"]+)"/)?.[1] ?? null], [true, MA_0900]);
     expectSwitched('m2 batch', f, { bLater: true });
@@ -185,7 +185,7 @@ async function mcp() {
   {
     const f = fixture();
     const before = applied(f);
-    const res = await getTool('planner_update_tasks')!.handler({ updates: [{ id: f.aId, fields: { duration: 2, durationUnit: 'days', workRule: 'FIXED_WORK' } }] }, makeMcpContext(f.context)) as McpToolResult;
+    const res = await execute('task.update', { updates: [{ id: f.aId, fields: { duration: 2, durationUnit: 'days', workRule: 'FIXED_WORK' } }] }, makeMcpContext(f.context));
     eq('v1 MCP duur plus vast werk: slaagt', res.ok, true);
     const st = stand(f);
     eq('v1 MCP duur plus vast werk: 960 min urenmaat, einde do 16:00, modus uit, vers',
@@ -207,7 +207,7 @@ async function mcp() {
     const runs = viaUi(f, () => f.context.store.getState().setTaskWorkRule(f.aId, rule));
     eq(`v2 UI ${rule}: houdt de dagenmaat, de modus en vr 14:00; geen berekening`, [stand(f), runs, applied(f)], [OPGESLAGEN, 0, before + 1]);
     f.context.store.getState().undo();
-    const res = await getTool('planner_update_tasks')!.handler({ updates: [{ id: f.aId, fields: { workRule: rule } }] }, makeMcpContext(f.context)) as McpToolResult;
+    const res = await execute('task.update', { updates: [{ id: f.aId, fields: { workRule: rule } }] }, makeMcpContext(f.context));
     eq(`v2 MCP ${rule}: houdt de dagenmaat, de modus en vr 14:00`, [res.ok, stand(f)], [true, OPGESLAGEN]);
   }
 
@@ -220,7 +220,7 @@ async function mcp() {
     const cell: CellEditIntent = { kind: 'cell-edit', taskId: f.aId, columnId: 'task.time.durationUnit' as CellEditIntent['columnId'], route: 'task-schedule', value: 'days' };
     const res = f.context.store.getState().runGridMutation([cell]);
     eq('w2 raster: de maatcel weigert dagen onder vast werk', [res.ok, res.ok ? null : JSON.stringify(res).includes('fixedWorkIsHours'), taskOf(f, f.aId).time.durationUnit], [false, true, 'hours']);
-    const mcpRes = await getTool('planner_update_tasks')!.handler({ updates: [{ id: f.aId, fields: { duration: 2.5, durationUnit: 'days' } }] }, makeMcpContext(f.context)) as McpToolResult;
+    const mcpRes = await execute('task.update', { updates: [{ id: f.aId, fields: { duration: 2.5, durationUnit: 'days' } }] }, makeMcpContext(f.context));
     eq('w3 MCP: 2,5 d onder vast werk wordt 20 u urenmaat', [mcpRes.ok, taskOf(f, f.aId).time.durationUnit, taskOf(f, f.aId).time.durationMinutes], [true, 'hours', 1200]);
   }
 

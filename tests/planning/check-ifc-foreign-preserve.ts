@@ -46,7 +46,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 import { TINY_PNG } from './houseStyleFixture';
 import { logoFromStored } from '@/utils/houseStyle';
 import type { Project } from '@/types/project';
@@ -66,7 +66,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
 };
 const enc = new TextEncoder();
 /** Byte ↔ teken één op één (geen `TextDecoder('latin1')`: dat is windows-1252 en verandert 0x80–0x9F). */
-const latin1 = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+const latin1 = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 const text = (b: Uint8Array) => {
   let s = '';
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
@@ -108,8 +108,16 @@ function relationsOf(bytes: Uint8Array, type: string, relatingArg: number, relat
   return out;
 }
 
+let grouped = false;
+async function unit(body: () => Promise<void>) {
+  if (!inSlice()) return;
+  grouped = true;
+  try { await body(); } finally { grouped = false; }
+}
+
 /** Eén volledige ronde: openen, merge zonder wijziging (of met `edit`), alle invarianten, herlezen en een tweede ronde. */
 async function roundTrip(label: string, bytes: Uint8Array, edit?: (d: Domain) => void | Promise<Domain | void>): Promise<{ out: Uint8Array; reread: Opened; opened: Opened } | undefined> {
+  if (!grouped && !inSlice()) return undefined;
   const opened = await openForeign(bytes);
   const source = opened.ifcSource;
   if (!source?.foreign) { diffs.push(`${label}: geen vreemd deel na openen`); checks++; return undefined; }
@@ -180,56 +188,60 @@ for (const file of corpus) {
   const bytes = new Uint8Array(readFileSync(join(FOREIGN, file)));
   let opened: Opened;
   try { opened = await openForeign(bytes); } catch { continue; } // het IFC2X3-model blijft geweigerd bij openen
-  if (!opened.ifcSource?.foreign) continue;
-  const foreignWant = REFUSED[file];
-  if (foreignWant) {
-    const unchanged = await tryMerge(cloneDomain(opened), opened.ifcSource);
-    ok(`${file}: zonder bewerking schrijft dezelfde bronbytes`, unchanged.ok && sameBytes(unchanged.bytes, bytes));
-    const outcome = await tryMerge(await rewrite(cloneDomain(opened)), opened.ifcSource);
-    if (outcome.ok) { diffs.push(`${file}: met gewijzigde projectbeschrijving werd weigeren verwacht`); checks++; continue; }
-    eq(`${file}: de gevallen van de weigering`, outcome.kinds, foreignWant);
-    eq(`${file}: de vaste code`, outcome.error.code, 'merge-needs-phase2');
-    ok(`${file}: elk geval heeft een id en een uitleg`, outcome.error.cases.every(c => c.detail.length > 0));
-    ok(`${file}: elk niet-gedragen geval heeft het veld`, outcome.error.cases.every(c => c.kind !== 'niet-gedragen' || c.field !== undefined));
-    refused++;
-    continue;
-  }
-  // Elk ander bestand schrijft: een model met een eigen planning, ook van een oudere versie (fixronde 3).
-  if (!await roundTrip(file, bytes)) continue;
-  written++;
-  if (BONSAI_WRITES.has(file)) {
-    const edited = await roundTrip(`${file} met gewijzigde projectbeschrijving`, bytes, rewrite);
-    if (edited) {
-      const before = classify(scanStep(bytes)).foreignOrigin.map(c => scanStep(bytes).id(c));
-      const outIndex = scanStep(edited.out);
-      eq(`${file}: elk stuk van Bonsai houdt na opslaan zijn herkomst`, classify(outIndex).foreignOrigin.map(c => outIndex.id(c)).filter(id => before.includes(id)).length,
-        before.filter(id => outIndex.chunkOf(id) >= 0).length);
+  const source = opened.ifcSource;
+  if (!source?.foreign) continue;
+  if (!REFUSED[file] && !BONSAI_WRITES.has(file) && !WRITES_FOREIGN_PLANNING.has(file)) ownWritten++;
+  await unit(async () => {
+    const foreignWant = REFUSED[file];
+    if (foreignWant) {
+      const unchanged = await tryMerge(cloneDomain(opened), source);
+      ok(`${file}: zonder bewerking schrijft dezelfde bronbytes`, unchanged.ok && sameBytes(unchanged.bytes, bytes));
+      const outcome = await tryMerge(await rewrite(cloneDomain(opened)), source);
+      if (outcome.ok) { diffs.push(`${file}: met gewijzigde projectbeschrijving werd weigeren verwacht`); checks++; return; }
+      eq(`${file}: de gevallen van de weigering`, outcome.kinds, foreignWant);
+      eq(`${file}: de vaste code`, outcome.error.code, 'merge-needs-phase2');
+      ok(`${file}: elk geval heeft een id en een uitleg`, outcome.error.cases.every(c => c.detail.length > 0));
+      ok(`${file}: elk niet-gedragen geval heeft het veld`, outcome.error.cases.every(c => c.kind !== 'niet-gedragen' || c.field !== undefined));
+      refused++;
+      return;
     }
-    const leaf = opened.tasks.find(t => t.childIds.length === 0);
-    const renamed = leaf && await roundTrip(`${file} met een hernoemde taak`, bytes, d => storeEdit(d, s => { s.updateTask(leaf.id, { name: `${leaf.name} (hernoemd)` }); }));
-    if (renamed) {
-      const sourceIndex = scanStep(bytes), outIndex = scanStep(renamed.out);
-      const KEPT: Readonly<Record<string, readonly string[]>> = { IfcTask: ['ownerHistory', 'status'], IfcWorkPlan: ['ownerHistory', 'creators'],
-        'IfcWorkSchedule (live)': ['ownerHistory', 'creators'], IfcRelAssignsToProcess: ['ownerHistory', 'quantityInProcess'] };
-      for (const [id, piece] of opened.ifcSource.sourceSlots ?? []) {
-        const o = outIndex.chunkOf(String(id));
-        for (const key of KEPT[piece.table] ?? []) {
-          if (o >= 0 && outIndex.type(o) === sourceIndex.type(sourceIndex.chunkOf(String(id)))) {
-            const k = slotTableNamed(piece.table)!.slots.findIndex(slot => slot.key === key);
-            eq(`${file} met een hernoemde taak: #${id}.${key} byte-gelijk`, outIndex.argTokens(o)![k].trim(), piece.slots.get(key)!.trim());
+    // Elk ander bestand schrijft: een model met een eigen planning, ook van een oudere versie (fixronde 3).
+    if (!await roundTrip(file, bytes)) return;
+    written++;
+    if (BONSAI_WRITES.has(file)) {
+      const edited = await roundTrip(`${file} met gewijzigde projectbeschrijving`, bytes, rewrite);
+      if (edited) {
+        const before = classify(scanStep(bytes)).foreignOrigin.map(c => scanStep(bytes).id(c));
+        const outIndex = scanStep(edited.out);
+        eq(`${file}: elk stuk van Bonsai houdt na opslaan zijn herkomst`, classify(outIndex).foreignOrigin.map(c => outIndex.id(c)).filter(id => before.includes(id)).length,
+          before.filter(id => outIndex.chunkOf(id) >= 0).length);
+      }
+      const leaf = opened.tasks.find(t => t.childIds.length === 0);
+      const renamed = leaf && await roundTrip(`${file} met een hernoemde taak`, bytes, d => storeEdit(d, s => { s.updateTask(leaf.id, { name: `${leaf.name} (hernoemd)` }); }));
+      if (renamed) {
+        const sourceIndex = scanStep(bytes), outIndex = scanStep(renamed.out);
+        const KEPT: Readonly<Record<string, readonly string[]>> = { IfcTask: ['ownerHistory', 'status'], IfcWorkPlan: ['ownerHistory', 'creators'],
+          'IfcWorkSchedule (live)': ['ownerHistory', 'creators'], IfcRelAssignsToProcess: ['ownerHistory', 'quantityInProcess'] };
+        for (const [id, piece] of source.sourceSlots ?? []) {
+          const o = outIndex.chunkOf(String(id));
+          for (const key of KEPT[piece.table] ?? []) {
+            if (o >= 0 && outIndex.type(o) === sourceIndex.type(sourceIndex.chunkOf(String(id)))) {
+              const k = slotTableNamed(piece.table)!.slots.findIndex(slot => slot.key === key);
+              eq(`${file} met een hernoemde taak: #${id}.${key} byte-gelijk`, outIndex.argTokens(o)![k].trim(), piece.slots.get(key)!.trim());
+            }
           }
         }
       }
     }
-  } else if (!WRITES_FOREIGN_PLANNING.has(file)) ownWritten++;
-  // O1 is niet leeg: zonder bewerking is het domein dat de merge schrijft (`sourceFormWhereUnchanged`: wat alleen het openen
-  // veranderde, in de vorm van de bron) gelijk aan het domein van de toets (`changedScopes`).
-  const index = scanStep(bytes);
-  const pristine = await pristineDomain(index, classify(index), opened.ifcSource);
-  // Velden van de lezing die geen planning zijn en die de writer niet uit het domein schrijft, tellen niet.
-  const changed = [...changedScopes(sourceFormWhereUnchanged(cloneDomain(opened), opened.ifcSource.opened, pristine).input, pristine).keys]
-    .filter(k => !READ_ONLY_KEYS.has(k));
-  eq(`${file}: zonder bewerking verandert er niets (O1)`, changed.slice(0, 3), []);
+    // O1 is niet leeg: zonder bewerking is het domein dat de merge schrijft (`sourceFormWhereUnchanged`: wat alleen het openen
+    // veranderde, in de vorm van de bron) gelijk aan het domein van de toets (`changedScopes`).
+    const index = scanStep(bytes);
+    const pristine = await pristineDomain(index, classify(index), source);
+    // Velden van de lezing die geen planning zijn en die de writer niet uit het domein schrijft, tellen niet.
+    const changed = [...changedScopes(sourceFormWhereUnchanged(cloneDomain(opened), source.opened, pristine).input, pristine).keys]
+      .filter(k => !READ_ONLY_KEYS.has(k));
+    eq(`${file}: zonder bewerking verandert er niets (O1)`, changed.slice(0, 3), []);
+  });
 }
 eq('corpus: elk bestand uit REFUSED en BONSAI_WRITES bestaat',
   [...Object.keys(REFUSED), ...BONSAI_WRITES].filter(f => !corpus.includes(f)), []);
@@ -481,6 +493,7 @@ for (const rel of [...EDIT_FILES, 'tweede live-schema']) {
 /** De merge weigert met `kind` (en een geval dat `detail` noemt). Met `only`: elk geval `niet-gedragen` noemt `only`, dus de
  *  proef meet alleen haar eigen waarde. */
 async function expectRefusal(label: string, bytes: Uint8Array, kind: string, edit?: (d: Domain) => void, detail?: RegExp, only?: RegExp) {
+  if (!grouped && !inSlice()) return;
   let opened: Opened;
   try { opened = await openForeign(bytes); } catch (e) { diffs.push(`${label}: openen faalt (${(e as Error).message.slice(0, 120)})`); checks++; return; }
   if (!opened.ifcSource?.foreign) { diffs.push(`${label}: geen vreemd deel`); checks++; return; }
@@ -527,6 +540,7 @@ await expectRefusal('vreemde herkomst in een lay-out die de kaart niet draagt (t
   }
 }
 async function expectDeletion(label: string, bytes: Uint8Array, edit: (d: Domain) => void, dropped: string[], kept: string[]) {
+  if (!grouped && !inSlice()) return;
   const opened = await openForeign(bytes);
   const d = cloneDomain(opened);
   edit(d);
@@ -538,6 +552,7 @@ async function expectDeletion(label: string, bytes: Uint8Array, edit: (d: Domain
   for (const id of kept) ok(`${label}: #${id} staat er nog, byte-gelijk (regel 4)`, lineOf(r.bytes, id) === lineOf(bytes, id) && lineOf(bytes, id) !== '');
 }
 async function expectRelease(label: string, bytes: Uint8Array, edit: (d: Domain) => void, changes: string[], check: (out: Uint8Array, reread: Opened) => void) {
+  if (!grouped && !inSlice()) return;
   const opened = await openForeign(bytes);
   const d = cloneDomain(opened);
   edit(d);
@@ -631,35 +646,48 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     "#1572=IFCPROPERTYSETTEMPLATE('21BEfWwU0ulhEEz0WA5oeQ',#6,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#1569,#1570,#1571,#9001));"),
   ["#9001=IFCSIMPLEPROPERTYTEMPLATE('0vreemdVeld00000000000',#6,'VendorVeld',$,.P_SINGLEVALUE.,'IfcLabel',$,$,$,$,$,$);",
     "#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"]));
-  await expectRefusal('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, 'uitvoer-controle', (d) => {
+  await expectRelease('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, (d) => {
     d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1d', name: 'VendorVeld' }];
-  }, /#9001 vervalt, maar geen verwijderd stuk laat het vervallen/);
+  }, [], (out, reread) => {
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het eigen template', /IFCPROPERTYSETTEMPLATE\('21BEfWwU0ulhEEz0WA5oeQ'[^;]*#9001[,)]/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het tweede template', text(out).includes("#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"));
+    ok('vreemd lid in twee gelijknamige templates: het nieuwe veld krijgt een eigen naam naast het vreemde lid', /IFCSIMPLEPROPERTYTEMPLATE\([^;]*'VendorVeld \(2\)'/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: na heropenen is het veld van de planner er', reread.customFieldDefs?.some(f => f.id === 'veld-1d' && f.name === 'VendorVeld') === true);
+  });
 }
 {
-  const src = enc.encode(withLines(replaceLine(replaceLine(showcaseApp, '#1588=',
-    "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"), '#1589=',
-  "#1589=IFCRELDEFINESBYPROPERTIES('188lZ8h7Yy31YDHz5LPkqd',#6,$,$,(#58,#60),#1588);"), ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);"]));
-  await expectRefusal('een vreemd lid in een pset met twee eigenaren, en een veld met zijn naam', src, 'gemengde-relatie', (d) => {
-    d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1c', name: 'VendorVeld' }];
-  }, /^IFCRELDEFINESBYPROPERTIES #1589: de pset OPS_CustomFields van IFCTASK #58 veranderde/);
-  const twoRels = enc.encode(withLines(replaceLine(showcaseApp, '#1588=',
-    "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"),
-  ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);", "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"]));
+  const set = "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));";
+  const member = "#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);";
+  const shared = "#1589=IFCRELDEFINESBYPROPERTIES('188lZ8h7Yy31YDHz5LPkqd',#6,$,$,(#58,#60),#1588);";
+  const extra = "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);";
+  const base = replaceLine(showcaseApp, '#1588=', set);
+  const oneRel = enc.encode(withLines(replaceLine(base, '#1589=', shared), [member]));
+  const twoRels = enc.encode(withLines(base, [member, extra]));
+  const keepsMember = (written: string) => written.includes(member)
+    && /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',#\d+,'OPS_CustomFields',\$,\(#1587,#9002\)\);/.test(written);
   await expectRelease('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de projectnaam wijzigen', twoRels, (d) => {
     d.project.name = 'Andere projectnaam';
   }, [], (out) => {
-    ok('tweede relatie: de pset houdt haar vreemde lid', /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',[^\n]*#9002\)\);/.test(text(out)));
-    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes("\n#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"));
+    ok('tweede relatie: de pset houdt haar vreemde lid', keepsMember(text(out)));
+    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes(extra));
   });
   await expectRefusal('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de waarde van de eerste taak wijzigen', twoRels, 'gemengde-relatie', (d) => {
     const task = d.tasks.find(t => t.name === 'Obtain building permit')!;
     task.customFields = Object.fromEntries(Object.keys(task.customFields ?? {}).map(k => [k, 'nieuw']));
   }, /#9004: de pset OPS_CustomFields van IFCTASK #60 veranderde/);
-  await expectRefusal('een vreemd lid in een pset met twee eigen relaties, en een veld met zijn naam', twoRels, 'uitvoer-controle', (d) => {
-    d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
-  }, /#9002 vervalt, maar geen verwijderd stuk laat het vervallen/);
+  for (const [label, bytes, relation] of [['één relatie met twee taken', oneRel, shared], ['twee relaties met elk één taak', twoRels, extra]] as const) {
+    await expectRelease(`${label}: een veld met de naam van een gedeeld vreemd lid`, bytes, (d) => {
+      d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
+    }, [], (out, reread) => {
+      const written = text(out);
+      ok(`${label}: het vreemde lid blijft bij de oorspronkelijke taken`, keepsMember(written) && written.includes(relation));
+      ok(`${label}: het nieuwe veld krijgt een eigen naam naast het vreemde lid`, /IFCSIMPLEPROPERTYTEMPLATE\([^;]*'VendorVeld \(2\)'/.test(written));
+      ok(`${label}: na heropenen is het veld van de planner er`, reread.customFieldDefs?.some(f => f.id === 'veld-1e' && f.name === 'VendorVeld') === true);
+      ok(`${label}: het vreemde lid wordt geen waarde van het veld`, reread.tasks.every(t => t.customFields?.['veld-1e'] === undefined));
+    });
+  }
 }
-{
+await unit(async () => {
   // De laatste notitie van de taak met een vreemd lid in OPS_TaskNotes wissen: de writer schrijft die pset dan niet, en
   // de merge zet een pset met alleen het vreemde lid op dezelfde taak (met de GlobalId van de bron). De bron van de raad
   // heeft een lege lijst (`'[]'`), die de writer niet schrijft (sectie 1); hier staat er één notitie in.
@@ -676,7 +704,7 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     const second = await roundTrip('de laatste notitie wissen, heropenen en opnieuw opslaan', r.out);
     if (second) ok('de laatste notitie wissen: na heropenen hangt het lid nog aan de taak', text(second.out).includes(`(#${memberId}));`));
   }
-}
+});
 {
   // Alle taken wissen in een bestand met een Bonsai-baselineboom: de boom blijft (hij is niet P).
   const bytes = await settle(read('tests/fixtures/ifc-foreign/council/r5-eigen-plus-bonsai-baseline.ifc'));
@@ -794,7 +822,7 @@ await expectRefusal('een weggelaten property met een Description', enc.encode(wi
 // #804 fase 1c E8 / 1022: Projectgegevens gebruikt applyProjectInfo. Twee echte bewerkingen, elk gevolgd door merge en
 // de normale heropening. De oorspronkelijke gedeelde C-keten blijft ook in de tweede ronde letterlijk gelijk.
 for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5-eigen-plus-bonsai-baseline',
-  'r5sol-gedeelde-calendar-pset', 'r6sol-twee-werkplannen', 'r7sol-twee-werkplannen-bronplek']) {
+  'r5sol-gedeelde-calendar-pset', 'r6sol-twee-werkplannen', 'r7sol-twee-werkplannen-bronplek']) await unit(async () => {
   const original = read(`tests/fixtures/ifc-foreign/council/${file}.ifc`);
   const index = scanStep(original);
   const classes = classify(index).classes;
@@ -840,9 +868,9 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
     }
     console.log(`BEWIJS auteur-bedrijf ${file} ronde ${round}: heropend, auteur=${reopened.project.author}, bedrijf=${reopened.project.company}, C-keten=${shared.length}`);
   }
-}
+});
 
-{
+await unit(async () => {
   const file = 'r4-k2';
   const editContact = async (bytes: Uint8Array, contact: Project['contact']) => {
     const { store, snapshot } = await openInStore(bytes, `${file}.ifc`);
@@ -876,10 +904,10 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
       eq(`${file}: geen plaats na heropenen`, (await openForeign(cleared.bytes, `${file}.ifc`)).project.contact?.town, undefined);
     }
   }
-}
+});
 
 // §4.4: de aanwezige velden in OPS_ProjectSettings winnen van de eigen werkplaneigenaar, ook bewust leeg.
-{
+await unit(async () => {
   const original = readFileSync(join(ROOT, 'tests/fixtures/ifc-project-owner/vreemde-eerste-eigenaar.ifc'), 'utf8');
   const selected = await openForeign(enc.encode(original));
   const context = selected.ifcSource;
@@ -896,7 +924,7 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
   ])));
   eq('projectgegevens: settings winnen, een lege auteur blijft leeg',
     [settings.project.author, settings.project.company], ['', 'Bedrijf uit settings']);
-}
+});
 
 // ── 5d. Eigen zoektocht (fixronde 1 van #867): per P-entiteittype dat de writer opnieuw schrijft een proef ──
 // Elke proef zet in een eigen bestand met een vreemd deel één waarde die de writer niet terugschrijft. Tot fixronde 2
@@ -996,11 +1024,7 @@ for (const t of SEARCH) {
   if (r) ok(`zoektocht: ${t.label}: de bronwaarde staat in de uitvoer (${t.keep})`, has(r.out, t.keep));
 }
 
-// ── 5c. BLOKKEERT 1: de vier projectvelden alleen bij een project dat niet P is ──
-// Een eigen bestand zonder model met `ProjectName` in OPS_ProjectSettings (de proef van de reviewers). Met de flag aan is
-// het project P: de lezer leest de naam uit het IfcProject, zoals main, en Opslaan is de gewone writer. Met de flag uit
-// bewaakt `check-ifc-foreign-pariteit.ts` hetzelfde tegen de uitvoer van main zelf.
-for (const name of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgebouw-zuidas.ifc']) {
+for (const name of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgebouw-zuidas.ifc']) await unit(async () => {
   const bytes = read(`tests/planning/fixtures/projectnaam-in-settings/${name}`);
   const label = `${name} met ProjectName`;
   const opened = await openForeign(bytes);
@@ -1014,8 +1038,8 @@ for (const name of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgebouw
   reseed(0x1b01);
   const main = enc.encode(writeIFC(cloneDomain(plain as Opened)));
   ok(`${label}: Opslaan is de gewone writer, gelijk aan de lezer van main`, sameBytes(saved, main));
-}
-{
+});
+await unit(async () => {
   // De merge schrijft de vier velden alleen als het project van de bron niet P is (`projectSourceId`). In r4-k1 is het
   // project P (de writer schrijft het opnieuw); in eigen-plus-model is het C (het model hangt eronder).
   for (const [label, src, want] of [['r4-k1 (project P)', r4, false], ['eigen-plus-model (project C)', eigen, true]] as const) {
@@ -1025,7 +1049,7 @@ for (const name of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgebouw
     const saved = text(outcome.bytes);
     eq(`${label}: de merge schrijft ProjectName in OPS_ProjectSettings`, saved.includes("IFCPROPERTYSINGLEVALUE('ProjectName'"), want);
   }
-}
+});
 
 // ── 5e. Fixronde 2 van #867: de negen tegenvoorbeelden van ronde 2 ──
 // Elk op de concrete bronwaarde, zonder bewerking. Op `2848638cc` schreef de merge ze, en ging de waarde stil verloren; in
@@ -1421,7 +1445,7 @@ async function lossSetup(bytes: Uint8Array) {
   return { opened, o0, owner, run, withArg, lineFor: (pred: (l: OutLine) => boolean) => o0.find(pred)! };
 }
 // 1116: de uitzondering verklaart alleen de vervallen importvlag, nooit andere herkomstgegevens.
-{
+await unit(async () => {
   const raw = withLines(text(read('tests/planning/fixtures/ifc-arity-oude-writer.ifc')), REVIT_WALL);
   for (const extraProperty of [false, true]) {
     const src = extraProperty ? withLines(raw.replace('(#412));', '(#412,#89999));'), [
@@ -1447,7 +1471,7 @@ async function lossSetup(bytes: Uint8Array) {
       eq('1116: met ExtraHerkomst mag alleen de vlag uit de pset verdwijnen', run(o0, withoutFlag, d => { delete d.importPristine; }).found, []);
     }
   }
-}
+});
 
 const setupEigen = await lossSetup(enc.encode(eigen));
 if (setupEigen) {
@@ -1493,7 +1517,7 @@ if (setupEigen) {
   eq('schrijfveld: de CreationDate van de eigen owner history (geen terugzetting, geen melding)', [restoresOwner(run(later, later, () => {})), run(later, later, () => {}).found], [false, []]);
   ok('schrijfveld: dezelfde regel als ze niet de eigen owner history is: (b) zet de bronwaarde terug', restoresOwner(run(later, later, () => {}, -1)));
 }
-{
+await unit(async () => {
   // Besluit 2, verwijzing (ii): geen domeinveld schrijft een verwijzing die de lezer niet draagt, dus toetst deze proef de
   // regel zelf. O0 heeft de eenheid van ExactFloat leeg (zoals de writer schrijft); staat er in O1 ook niets, dan zet (b)
   // de bronwaarde terug; staat er in O1 iets anders, dan weigert de merge (de writer schrijft daar altijd `$`, fixronde 5).
@@ -1524,7 +1548,7 @@ if (setupEigen) {
   const renamed = run(plain, o1, rename51).found;
   ok(`verwijzing (ii): hernoemen verklaart een andere eenheid niet (${renamed.slice(0, 1).join('')})`, renamed.some(f => /^IFCPROPERTYSINGLEVALUE #265 \(ExactFloat\), argument 3 na de bewerking: #7 → #\d+$/.test(f)));
   }
-}
+});
 if (setupEigen) {
   // Besluit 3, toevoegingen (smal): een eigen pset mag er een property bij krijgen, maar niet met een naam die de bron in die
   // pset al had (dan is het een andere waarde, geen toevoeging).
@@ -1556,7 +1580,7 @@ if (setupEigen) {
   const ownPset = run(o0, withPset('OPS_Analysis'), () => {}).found;
   ok(`plek 34: een nieuwe registerpset heeft geen melding "nieuwe pset" (${ownPset.slice(0, 1).join('')})`, !ownPset.some(f => /nieuwe pset/.test(f)));
 }
-{
+await unit(async () => {
   const bytes = await settle(read('tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc'));
   const opened = await openForeign(bytes);
   const edit = plannerEdits(opened, 40).find(e => e.label === 'task-mvp6ekzlhuk71306 wissen');
@@ -1593,10 +1617,10 @@ if (setupEigen) {
     ok('1026: de werkweek en de uitzonderingen zijn byte-gelijk, op de #ids na (IfcTimePeriod, IfcRecurrencePattern, IfcWorkTime)', calendar(r.out) === calendar(bytes));
     ok('1026: LiteralTimes staat er nog', text(r.out).includes("=IFCPROPERTYSINGLEVALUE('LiteralTimes',$,IFCBOOLEAN(.T.),$);"));
   }
-}
+});
 
 // ── 6. De invarianten zelf ──
-{
+await unit(async () => {
   const good = await openForeign(secondSchedule);
   const outcome = await tryMerge(cloneDomain(good), good.ifcSource!);
   if (!outcome.ok) diffs.push(`invariant: de bron schrijft niet (${outcome.error.cases.map(c => c.detail).slice(0, 3).join(' | ')})`);
@@ -1615,7 +1639,7 @@ if (setupEigen) {
     ok(`invariant: ${label} geeft een afwijking`, mutated !== s && mergeProblems(secondSchedule, latin1(mutated)).length > 0);
   }
   eq('invariant: de echte uitvoer is schoon', mergeProblems(secondSchedule, out), []);
-}
+});
 
 // 1571: echte bytes → acties → voorbereiden → volledige bytes heropenen, met behoud van alle baselinerijen en typen.
 const kaartBronnen = [
@@ -1624,6 +1648,7 @@ const kaartBronnen = [
   ['oud', read('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc')],
 ] as const;
 async function kaartRonde(label: string, bytes: Uint8Array, edit: (d: Domain) => Promise<Domain>) {
+  if (!grouped && !inSlice()) return undefined;
   const original = bytes.slice();
   const opened = await openForeign(bytes), input = await edit(cloneDomain(opened));
   try {
@@ -1656,8 +1681,10 @@ await kaartRonde('oorspronkelijke eigen bron: taak → baseline', eigenKaart, ta
 await kaartRonde('baselines wissen → taak → nieuwe baseline', eigenKaart, async d => taakBaseline(await storeEdit(d, s => {
   for (const b of s.baselines) s.deleteBaseline(b.id);
 })));
-const metTaak = await kaartRonde('taak tussentijds opslaan', eigenKaart, async d => applyEdit(basicEdits(d).find(e => e.kind === 'taak-erbij')!, d));
-if (metTaak) await kaartRonde('heropenen → baseline', metTaak.output, d => storeEdit(d, s => { s.saveBaseline('Na tussentijdse opslag'); }));
+await unit(async () => {
+  const metTaak = await kaartRonde('taak tussentijds opslaan', eigenKaart, async d => applyEdit(basicEdits(d).find(e => e.kind === 'taak-erbij')!, d));
+  if (metTaak) await kaartRonde('heropenen → baseline', metTaak.output, d => storeEdit(d, s => { s.saveBaseline('Na tussentijdse opslag'); }));
+});
 
 // Uitvoermutaties: de echte O1 van een geslaagde voorbereiding, direct door dezelfde verliespoort als de merge.
 // O0 is de opgeslagen actuele beginstand; de ongemuteerde O1 moet eerst zonder bevindingen slagen.
@@ -1670,14 +1697,14 @@ const vervangJson = (lines: OutLine[], target: OutLine, value: unknown) => lines
   ? { ...l, args: l.args.map((a, k) => k === 2 ? `IFCTEXT(${ifcJson(value)})` : a) } : l);
 const verliesProef = (bytes: Uint8Array, input: Domain, output: Uint8Array) => lossProbe(bytes, input, output);
 const opgeslagenKaarten = await savedSequenceStart(eigenKaart);
-for (const kind of ['TaskGuids', 'TaskTypes'] as const) {
+for (const kind of ['TaskGuids', 'TaskTypes'] as const) await unit(async () => {
   const opened = await openForeign(opgeslagenKaarten), source = opened.ifcSource!;
   const edit = fixedSequenceEdits(opened)[kind === 'TaskGuids' ? 0 : 2];
   const input = await applyEdit(edit, cloneDomain(opened));
   let prepared;
   try { prepared = await prepareIfcWrite(input, source); } catch (e) {
     if (!(e instanceof MergeNeedsPhase2Error)) throw e;
-    ok(`${kind}: voorbereiding voor uitvoermutaties schrijft`, false); continue;
+    ok(`${kind}: voorbereiding voor uitvoermutaties schrijft`, false); return;
   }
   const { index, o0, o1, run } = await verliesProef(opgeslagenKaarten, input, prepared.bytes);
   eq(`${kind}: echte O1 slaagt door verliespoort`, run(o1), []);
@@ -1722,15 +1749,16 @@ for (const kind of ['TaskGuids', 'TaskTypes'] as const) {
     let refused = false;
     try { await prepareIfcWrite(d, broken.ifcSource!); } catch (e) {
       if (!(e instanceof MergeNeedsPhase2Error)) throw e;
-      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === 'niet-gedragen');
+      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === (mutation === 'ongeldige-json' ? 'vreemd-lid' : 'niet-gedragen'));
     }
     ok(`${kind}: bronmutatie ${mutation} bij groei weigert op de kaart`, refused);
     console.log(`BEWIJS ${kind} bronmutatie ${mutation}: ${refused ? 'geweigerd' : 'FOUT'}`);
   }
-}
+});
 
 // Afbakening: deze bestaande weigeringen blijven buiten de twee groeiende kaarten.
 async function blijvendeWeigering(label: string, bytes: Uint8Array, edit: (d: Domain) => Promise<Domain>) {
+  if (!grouped && !inSlice()) return;
   const opened = await openForeign(bytes), input = await edit(cloneDomain(opened));
   try {
     await prepareIfcWrite(input, opened.ifcSource!);
@@ -1747,6 +1775,7 @@ async function blijvendeWeigering(label: string, bytes: Uint8Array, edit: (d: Do
  * zoals na een gewone opslag zonder vreemd deel (die laat bijvoorbeeld een ongebruikte taaktypedefinitie ook weg).
  */
 async function opgelosteWeigering(label: string, bytes: Uint8Array, edit: (d: Domain) => Promise<Domain>) {
+  if (!grouped && !inSlice()) return;
   const opened = await openForeign(bytes), input = await edit(cloneDomain(opened));
   try {
     const output = (await prepareIfcWrite(input, opened.ifcSource!)).bytes;
@@ -1791,21 +1820,23 @@ for (const [name, raw] of kaartBronnen) {
   await kaartRonde(`7d ${name}: type verliezen met andere getypeerde taken`, saved, d => storeEdit(d, s => {
     s.updateTask(s.tasks.find(t => t.customTaskTypeId === 'type-7d-a')!.id, { taskType: 'CONSTRUCTION', customTaskTypeId: undefined });
   }));
-  const second = await kaartRonde(`7d ${name}: tweede code opslaan`, saved, d => applyEdit(edits[0], d));
-  if (second) await kaartRonde(`7d ${name}: heropenen en derde code`, second.output, d => storeEdit(d, s => {
-    const id = s.addActivityCodeType('Code C 7d'); s.addActivityCodeValue(id, { code: 'C', description: 'Derde waarde' });
-  }));
+  await unit(async () => {
+    const second = await kaartRonde(`7d ${name}: tweede code opslaan`, saved, d => applyEdit(edits[0], d));
+    if (second) await kaartRonde(`7d ${name}: heropenen en derde code`, second.output, d => storeEdit(d, s => {
+      const id = s.addActivityCodeType('Code C 7d'); s.addActivityCodeValue(id, { code: 'C', description: 'Derde waarde' });
+    }));
+  });
 }
 
 // 7d: een volledige gewijzigde waarde moet verklaard zijn; ook als de writer haar geheel op de bron laat staan.
 const catalogusBron = await savedCatalogStart(eigenKaart);
-for (const [i, property] of ['OPS_ActivityCodes', 'TaskTypes', 'TaskTypes', 'ActiveBaselineId'].entries()) {
+for (const [i, property] of ['OPS_ActivityCodes', 'TaskTypes', 'TaskTypes', 'ActiveBaselineId'].entries()) await unit(async () => {
   const bytes = i === 1 ? await savedCatalogStart(eigenKaart, false) : catalogusBron;
   const opened = await openForeign(bytes), input = await applyEdit(fixedCatalogEdits()[i], cloneDomain(opened));
   let prepared;
   try { prepared = await prepareIfcWrite(input, opened.ifcSource!); } catch (e) {
     if (!(e instanceof MergeNeedsPhase2Error)) throw e;
-    ok(`7d ${i}: voorbereiding tegenproeven schrijft`, false); continue;
+    ok(`7d ${i}: voorbereiding tegenproeven schrijft`, false); return;
   }
   const { index, o0, o1, run } = await verliesProef(bytes, input, prepared.bytes);
   eq(`7d ${i}: echte uitvoer door verliespoort`, run(o1), []);
@@ -1863,7 +1894,7 @@ for (const [i, property] of ['OPS_ActivityCodes', 'TaskTypes', 'TaskTypes', 'Act
     refuses('bestaande baseline anders dan domein', changeArg(target, 2, `IFCTEXT(${ifcStr(other)})`));
     refuses('O0 draagt actieve baseline niet', o1, input, o0.map(l => l === oldLine ? { ...l, args: l.args.map((a, k) => k === 2 ? "IFCTEXT('onbekend')" : a) } : l));
   }
-}
+});
 // De grenzen van 7d met echte acties: sinds PR 12b schrijft de merge ze (geen extra verklaringen in de verliescontrole).
 for (const [label, edit] of [
   ['codedefinitie hernoemen', (s: Parameters<Parameters<typeof storeEdit>[1]>[0]) => s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Andere codenaam')],
@@ -1874,15 +1905,17 @@ await kaartRonde('7d waarde bij bestaande codedefinitie', catalogusBron, d => st
 }));
 await kaartRonde('7d actieve baseline uitzetten', catalogusBron, d => storeEdit(d, s => { s.setActiveBaseline(null); }));
 
-const tweeCodes = await kaartRonde('7d grenzen: tweede code voorbereiden', catalogusBron, d => applyEdit(fixedCatalogEdits()[0], d));
-if (tweeCodes) {
-  await opgelosteWeigering('1585 code hernoemen met andere definitie over', tweeCodes.output, d => storeEdit(d, s => {
-    s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Hernoemde code');
-  }));
-  await opgelosteWeigering('1585 code wissen met andere definitie over', tweeCodes.output, d => storeEdit(d, s => {
-    s.removeActivityCodeType(s.activityCodeTypes[0].id);
-  }));
-}
+await unit(async () => {
+  const tweeCodes = await kaartRonde('7d grenzen: tweede code voorbereiden', catalogusBron, d => applyEdit(fixedCatalogEdits()[0], d));
+  if (tweeCodes) {
+    await opgelosteWeigering('1585 code hernoemen met andere definitie over', tweeCodes.output, d => storeEdit(d, s => {
+      s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Hernoemde code');
+    }));
+    await opgelosteWeigering('1585 code wissen met andere definitie over', tweeCodes.output, d => storeEdit(d, s => {
+      s.removeActivityCodeType(s.activityCodeTypes[0].id);
+    }));
+  }
+});
 await opgelosteWeigering('1586 laatste gebruik van een definitie weg terwijl ander type blijft', catalogusBron, d => storeEdit(d, s => {
   for (const t of s.tasks.filter(t => t.customTaskTypeId === 'type-7d-a')) s.updateTask(t.id, { customTaskTypeId: 'type-7d-b' });
 }));
@@ -1892,7 +1925,7 @@ await opgelosteWeigering('1586 taaktypedefinitie hernoemen (alleen domeininvoer)
   d.customTaskTypes![0].name = 'Hernoemd projecttype'; return d;
 });
 // Uitzetten mag geen andere property uit de baseline-pset laten verdwijnen.
-{
+await unit(async () => {
   const opened = await openForeign(catalogusBron), input = await storeEdit(cloneDomain(opened), s => { s.setActiveBaseline(null); });
   const prepared = await prepareIfcWrite(input, opened.ifcSource!);
   const { index, o0, o1, run } = await verliesProef(catalogusBron, input, prepared.bytes);
@@ -1900,7 +1933,7 @@ await opgelosteWeigering('1586 taaktypedefinitie hernoemen (alleen domeininvoer)
   const oldSet = o0.find(l => l.type === set.type && l.args[2] === set.args[2])!;
   const broken = o1.map(l => l === set ? { ...l, args: l.args.map((a, k) => k === 4 ? `(${a.slice(1, -1).split(',').slice(1).join(',')})` : a) } : l);
   ok('7d actieve baseline uitzetten: rest van de pset blijft bewaakt', run(broken).includes(index.chunkOf(String(oldSet.id))));
-}
+});
 
 // De nacontrole geldt alleen voor verwachte wijzigingen; onbekende broninhoud blijft bij ander werk via (b) staan.
 {

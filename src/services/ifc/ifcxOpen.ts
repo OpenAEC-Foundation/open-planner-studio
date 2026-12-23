@@ -33,9 +33,10 @@ function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string,
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult> {
   try {
     const read = readIfcx(bytes);
-    const { modelSource, elementLinks, sourcePaths, baselineStarts } = read;
-    return { ...read, ...(modelSource || elementLinks ? { ifcxReferences: { modelSource, elementLinks,
-      ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }) } } : {}),
+    const { modelSource, elementLinks, sourcePaths, baselineStarts, work, workReferences, otherImports } = read;
+    return { ...read, ...(modelSource || elementLinks || work || workReferences || otherImports ? { ifcxReferences: { modelSource, elementLinks,
+      ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }),
+      ...(work && { work }), ...(workReferences && { workReferences }), ...(otherImports && { otherImports }) } } : {}),
       ...(modelSource && !read.ifcPlanningRepairs && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
   } catch (error) {
@@ -55,7 +56,7 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     let ifcxImport: ReadImportResult['ifcxImport'];
     if (model.hasPlanning) {
       const imported = readForeignIfcxPlanning(bytes);
-      const { planning, elementLinks, planningContent, leftBehind, convertedToManual, origin } = imported;
+      const { planning, references, planningContent, leftBehind, convertedToManual, origin } = imported;
       ifcxImport = { planningContent, leftBehind, convertedToManual, origin };
       if (planningContent === 'known') {
         const sourcePaths = importedPaths(imported);
@@ -64,7 +65,7 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
           return start && !baselineStart(baseline) ? [[baseline.id, start]] : [];
         }));
         return { ...planning, ifcxImport, ifcxModel: model.elements, ifcxReferences: {
-          modelSource, ...(elementLinks.size ? { elementLinks } : {}), ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
+          modelSource, ...references, ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
           ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
         } };
       }

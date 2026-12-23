@@ -1,4 +1,4 @@
-import { withRegeneratedJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
+import { ifcGuid128, ifcObjectSeed, withRegeneratedJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { WithheldTaskTimeField } from '@/services/ifc/ifcTaskSlots';
 import type { ReadImportResult, RecordedTimesOrigin } from '@/services/importTypes';
 import type { DocumentPayload } from '@/state/documentContract';
@@ -6,7 +6,11 @@ import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { unrecordedExportFields } from '@/state/recordedDatesSelectors';
 import { hasTaskTypeData } from '@/state/taskTypesVisibility';
 import { normalizeComparedBaselines } from '@/types/baseline';
+import type { Project } from '@/types/project';
 import { projectForWbsRoundTrip } from '@/utils/wbs';
+import { isInheritedKey } from '@/utils/guards';
+import { recordById } from '@/utils/collections';
+import { xerProjectCode } from '@/utils/xerDocumentName';
 
 type ImportedDocumentData = Pick<DocumentPayload,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
@@ -14,9 +18,15 @@ type ImportedDocumentData = Pick<DocumentPayload,
   | 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId' | 'ifcSource' | 'foreignSourceMark' | 'ifcxReferences'
   | 'taskTypesVisible' | 'importPristine' | 'xerArchiveIssue' | 'ifcGlobalIds' | 'ifcLiteralCalendarIds' | 'ifcUnreadableJson' | 'minuteModelPending'>;
 
+function withoutUnsafeCompany(project: Project): Project {
+  if (!project.companyId || !isInheritedKey(project.companyId)) return project;
+  const { companyId: _companyId, companyName: _companyName, ...rest } = project;
+  return rest;
+}
+
 export function documentDataFromImport(parsed: ReadImportResult): ImportedDocumentData {
   const data: ImportedDocumentData = {
-    project: parsed.project,
+    project: withoutUnsafeCompany(parsed.project),
     calendar: parsed.calendar,
     tasks: parsed.tasks,
     sequences: parsed.sequences,
@@ -38,7 +48,7 @@ export function documentDataFromImport(parsed: ReadImportResult): ImportedDocume
     taskTypesVisible: hasTaskTypeData(parsed.tasks, parsed.assignments, parsed.project),
     importPristine: parsed.importPristine ?? isFreshImportOrigin(parsed.recordedTimesOrigin),
     xerArchiveIssue: parsed.xerArchiveIssue ?? null,
-    ifcGlobalIds: parsed.ifcGlobalIds ?? null,
+    ifcGlobalIds: parsed.ifcGlobalIds ?? xerTaskGlobalIds(parsed),
     ifcLiteralCalendarIds: parsed.ifcLiteralCalendarIds ?? null,
     ifcUnreadableJson: parsed.ifcUnreadableJson ?? null,
     minuteModelPending: false,
@@ -47,6 +57,12 @@ export function documentDataFromImport(parsed: ReadImportResult): ImportedDocume
   const opened = { ...migrated.payload, minuteModelPending: migrated.report.conversionPending };
   if (!opened.ifcUnreadableJson?.length) return opened;
   return { ...opened, ifcUnreadableJson: withRegeneratedJson(buildWriteIFCInput(opened, 'merge')) ?? null };
+}
+
+function xerTaskGlobalIds({ tasks, xer }: ReadImportResult): Record<string, string> | null {
+  if (!xer?.sourceProjectId) return null;
+  const schedule = `xer:${xer.sourceProjectId}:${xerProjectCode(xer) ?? ''}`;
+  return Object.fromEntries(tasks.map(({ id }) => [ifcObjectSeed('task', id), ifcGuid128(`${schedule}:${id}`)]));
 }
 
 export function isFreshImportOrigin(origin: RecordedTimesOrigin | undefined): boolean {
@@ -99,7 +115,7 @@ const ALL_COMPUTED_SLOTS: readonly WithheldTaskTimeField[] = [
 function withheldFieldsFor(src: IFCSaveSource): WriteIFCInput['withheldTaskTimeFields'] {
   const recorded = src.recordedDates;
   if (!src.datesAsRecorded || !recorded) return undefined;
-  const out: Record<string, readonly WithheldTaskTimeField[]> = {};
+  const out: Record<string, readonly WithheldTaskTimeField[]> = recordById();
   for (const task of src.tasks) {
     const rec = recorded.times[task.id];
     const fields = rec ? unrecordedExportFields(rec) : ALL_COMPUTED_SLOTS;

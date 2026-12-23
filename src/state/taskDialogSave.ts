@@ -1,4 +1,5 @@
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { appStoreContext, type AppState, type AppStoreContext } from '@/state/appStore';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
@@ -6,7 +7,7 @@ import {
   applyProgressInvariants, rememberProgressBeforeRecalculation,
 } from '@/engine/taskMutationRules';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
-import { startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
+import { startAnchorAfterEdit, startIsActual, timeWithEnteredStart } from '@/utils/taskDates';
 import {
   constraintBlockingStart, calculatedStartIds, rootStartIsCalculated, startConstraintAfterEdit,
 } from '@/engine/startEditConstraint';
@@ -104,7 +105,7 @@ export function planTaskDialogProgress(
   const time = live ? savedTime(live, draft, initialDuration) : { ...draft.time };
   const task = { ...draft, constraint: live ? start?.constraint : draft.constraint, time };
   if (start?.anchor !== undefined) {
-    time.scheduleStart = start.anchor;
+    Object.assign(time, timeWithEnteredStart(time, start.anchor));
     applyTimephasedStartEdit(task);
   }
   if (edit.field === 'completion') {
@@ -124,7 +125,8 @@ export function planTaskDialogProgress(
   const { completion, actualStart, actualFinish, remainingTime, remainingMinutes } = next.time;
   const inferredActualStart = actualStart && edit.field !== 'actualStart' && !context.actualStart
     && (draft.inferredActualStart || (edit.field === 'completion' && !time.actualStart)) ? true : undefined;
-  const inferredActualFinish = actualFinish && edit.field !== 'actualFinish'
+  const finishedAtAnswer = !!context.actualStart && isZeroDurationMilestone(next);
+  const inferredActualFinish = actualFinish && edit.field !== 'actualFinish' && !finishedAtAnswer
     && (draft.inferredActualFinish || (edit.field === 'completion' && !time.actualFinish)) ? true : undefined;
   if (!plan.change && draft.inferredActualStart === inferredActualStart
     && draft.inferredActualFinish === inferredActualFinish) return { ok: true, change: null };
@@ -189,6 +191,12 @@ function savedTime(
   return time;
 }
 
+function followUntouchedProgress(draft: TaskDialogDraft, opened: Task['time'], live: Task['time']): TaskDialogDraft {
+  const time = { ...draft.time };
+  for (const key of PROGRESS_KEYS) if (time[key] === opened[key]) Object.assign(time, { [key]: live[key] });
+  return { ...draft, time };
+}
+
 export function dialogDurationOf(time: Task['time']): TaskDialogInitialDuration {
   return { unit: time.durationUnit, scheduleDuration: time.scheduleDuration, durationMinutes: time.durationMinutes };
 }
@@ -236,12 +244,16 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
       if (definition) S().ensureProjectTaskType(definition);
     }
 
+    const taskToEdit = () => S().tasks.find(task => task.id === editingTaskId);
+    const opened = unitStep?.converted ?? taskToEdit();
+    if (editingTaskId) S().setTaskCalendar(editingTaskId, draft.calendarId);
     if (editingTaskId && unitStep) S().applyDurationUnitConversion(editingTaskId, unitStep.conversion, unitStep.calendar);
-    const editingTask = editingTaskId ? S().tasks.find(task => task.id === editingTaskId) : undefined;
-    if (editingTask) {
+    const editingTask = taskToEdit();
+    if (editingTask && opened) {
+      draft = followUntouchedProgress(draft, opened.time, editingTask.time);
       const time = savedTime(editingTask, draft, initialDuration);
       const start = planTaskDialogStart(S(), editingTask, draft, startDate);
-      if (start.anchor !== undefined) time.scheduleStart = start.anchor;
+      if (start.anchor !== undefined) Object.assign(time, timeWithEnteredStart(time, start.anchor));
       if (start.notice) notices.push(start.notice);
       const patch: Partial<Task> = {
         name: draft.name,
@@ -249,7 +261,6 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
         wbsCode: draft.wbsCode,
         taskType: draft.taskType,
         customTaskTypeId: draft.customTaskTypeId,
-        calendarId: draft.calendarId,
         isMilestone: draft.isMilestone,
         milestoneKind: draft.milestoneKind,
         mandatory: draft.mandatory,

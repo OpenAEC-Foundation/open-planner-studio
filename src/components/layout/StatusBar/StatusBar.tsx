@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
+import { runner } from '@/state/runCommand';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { scaleFromZoom } from '@/engine/renderer/timelineTiers';
@@ -10,6 +11,7 @@ import { BaselineLegend, useBaselineLegendLayers } from '@/components/canvas/Bas
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
 import { formatClock } from '@/utils/displayTime';
 import { saveStatusOf } from '@/state/documentSaveState';
+import { useDocumentCards } from '@/components/layout/DocumentChrome/useDocumentCards';
 import { useStatusFold } from './useStatusFold';
 import { StatusZoomButton } from './StatusZoomControls';
 
@@ -24,30 +26,33 @@ const FOLD_ORDER = [
   'saveState',
   'stale',
   'zoomControls',
+  'roomForFullName',
 ] as const;
 
 export function StatusBar() {
   const { t } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const tasks = useAppStore(s => s.tasks);
-  const cpmResult = useAppStore(s => s.cpmResult);
-  const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
-  const scheduleStale = useAppStore(s => s.scheduleStale);
-  const autoCalcCPM = useAppStore(s => s.ui.autoCalcCPM);
-  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
-  const zoom = useAppStore(s => s.view.zoom);
-  const isDirty = useAppStore(s => s.isDirty);
-  const saveState = useAppStore(s => s.documents.find(d => d.id === s.activeDocumentId)?.saveState);
+  const tasks = useAppData(s => s.tasks);
+  const cpmResult = useAppData(s => s.cpmResult);
+  const resourceLoadResult = useAppData(s => s.resourceLoadResult);
+  const scheduleStale = useAppData(s => s.scheduleStale);
+  const autoCalcCPM = useAppData(s => s.ui.autoCalcCPM);
+  const selectedTaskIds = useAppData(s => s.selectedTaskIds);
+  const zoom = useAppData(s => s.view.zoom);
+  const isDirty = useAppData(s => s.isDirty);
+  const saveState = useAppData(s => s.documents.find(d => d.id === s.activeDocumentId)?.saveState);
   const timeNotation = useTimeNotation();
-  const debugTerminalEnabled = useAppStore(s => s.ui.debugTerminalEnabled);
-  const debugTerminalOpen = useAppStore(s => s.ui.debugTerminalOpen);
-  const aiMode = useAppStore(s => s.ui.aiMode);
-  const aiServerStatus = useAppStore(s => s.ui.aiServerStatus);
+  const debugTerminalEnabled = useAppData(s => s.ui.debugTerminalEnabled);
+  const debugTerminalOpen = useAppData(s => s.ui.debugTerminalOpen);
+  const aiMode = useAppData(s => s.ui.aiMode);
+  const aiServerStatus = useAppData(s => s.ui.aiServerStatus);
 
-  const activeRibbonTab = useAppStore(s => s.ui.activeRibbonTab);
-  const setUI = useAppStore(s => s.setUI);
   const dd = useDisplayDate();
-  const projectCalendar = useAppStore(s => s.calendar);
+  const projectCalendar = useAppData(s => s.calendar);
+
+  const filePath = useAppData(s => s.filePath);
+  const activeCard = useDocumentCards().find(card => card.isActive);
+  const documentName = activeCard?.fileName ?? activeCard?.title ?? '';
 
   const barRef = useRef<HTMLDivElement>(null);
   const baselineLayers = useBaselineLegendLayers();
@@ -58,10 +63,7 @@ export function StatusBar() {
   const overallocatedCount = resourceLoadResult
     ? Object.values(resourceLoadResult.overallocatedDays).filter(days => days.length > 0).length
     : 0;
-  const openWarnings = () => setUI({
-    showWarningsPanel: true,
-    ...(activeRibbonTab === 'ifc' || activeRibbonTab === 'report' ? { activeRibbonTab: 'start' as const } : {}),
-  });
+  const openWarnings = runner('view.panel', { panel: 'warnings', open: true });
   const warnings = cpmResult ? [
     { key: 'missedDeadlines', count: cpmResult.missedDeadlineTaskIds?.length ?? 0 },
     { key: 'violatedConstraints', count: cpmResult.violatedConstraintTaskIds?.length ?? 0 },
@@ -83,7 +85,7 @@ export function StatusBar() {
       onClick={openWarnings}
       title={title}
       className="px-1 rounded hover:bg-surface-hover inline-flex items-center gap-1"
-      style={{ color: 'var(--theme-warning-text)' }}
+      style={{ color: key === 'overallocated' ? 'var(--error)' : 'var(--theme-warning-text)' }}
       data-ops-status-warning={key}
     >
       <Icon id={warningIcon(key)} size={16} className="text-inherit" />{label}
@@ -110,7 +112,7 @@ export function StatusBar() {
   const baselineNames = baselineLayers.map(l => l.name);
 
   const level = useStatusFold(barRef, FOLD_ORDER.length, [
-    tasksText, milestonesText, criticalText, endText, staleText, selectionText, scaleText, saveStateText,
+    documentName, tasksText, milestonesText, criticalText, endText, staleText, selectionText, scaleText, saveStateText,
     ...baselineNames, ...activeWarnings.map(w => w.label), aiMode, debugTerminalEnabled,
   ].join('|'), zoomText);
   const folded = (part: typeof FOLD_ORDER[number]) => FOLD_ORDER.indexOf(part) < level;
@@ -129,10 +131,17 @@ export function StatusBar() {
   return (
     <div
       ref={barRef}
-      className="flex items-center overflow-hidden whitespace-nowrap bg-surface-alt border-t border-border px-3 !text-body text-text-secondary select-none gap-4"
+      className={`flex items-center overflow-hidden whitespace-nowrap bg-surface-alt border-t border-border px-3 !text-body text-text-secondary select-none ${folded('roomForFullName') ? 'gap-2' : 'gap-4'}`}
       style={{ height: 'var(--statusbar-height)' }}
       data-tour-anchor="status-bar"
     >
+      <span
+        dir="auto"
+        title={filePath ?? documentName}
+        className={`${folded('roomForFullName') ? 'min-w-0' : 'flex-none'} max-w-[40%] truncate font-semibold text-text-primary`}
+      >
+        {documentName}
+      </span>
       {!folded('counts') && <span>{tasksText}</span>}
       {!folded('counts') && <span>{milestonesText}</span>}
       {criticalText && !folded('critical') && <span style={{ color: 'var(--theme-critical-text)' }}>{criticalText}</span>}
@@ -183,7 +192,7 @@ export function StatusBar() {
       )}
       {aiMode && (
         <button
-          onClick={() => setUI({ activeRibbonTab: 'ai' })}
+          onClick={runner('view.tab', { tab: 'ai' })}
           title={tCommon('ai.statusDot', { status: tCommon(`ai.status${aiServerStatus.state === 'live' ? 'Live' : aiServerStatus.state === 'port-busy' ? 'PortBusy' : aiServerStatus.state === 'error' ? 'Error' : 'Off'}`, { port: aiServerStatus.port }) })}
           className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-hover text-text-secondary"
         >
@@ -193,7 +202,7 @@ export function StatusBar() {
       )}
       {debugTerminalEnabled && (
         <button
-          onClick={() => setUI({ debugTerminalOpen: !debugTerminalOpen })}
+          onClick={runner('view.panel', { panel: 'debugTerminal', open: !debugTerminalOpen })}
           title={debugTerminalOpen ? tCommon('debugTerminal.hide') : tCommon('debugTerminal.show')}
           className={`flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-hover ${debugTerminalOpen ? 'text-text-primary' : 'text-text-secondary'}`}
         >

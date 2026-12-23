@@ -5,7 +5,9 @@ import {
   durationMinutesOf, splitTotalSpanDays, splitTotalSpanMinutes, taskDurationUnit,
   type DurationCalendar,
 } from './duration';
-import type { CalendarEngine } from './CalendarEngine';
+import { CalendarEngine } from './CalendarEngine';
+import { calendarForEngine } from '@/utils/effectiveWorkTime';
+import type { WorkCalendar } from '@/types/calendar';
 
 export type SplitPiece =
   | { kind: 'work'; minutes: number }
@@ -181,7 +183,7 @@ export function splitUnitMinutes(task: Task, hoursPerDay: number, hourSnapMinute
   return taskDurationUnit(task) === 'hours' ? hourSnapMinutes : minutesPerWorkDay(hoursPerDay);
 }
 
-export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean): SplitRefusal | null {
+export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean, shortestPieceMinutes = splitUnitMinutes(task, hoursPerDay)): SplitRefusal | null {
   if (task.isMilestone) return 'milestone';
   if (isSummary) return 'summary';
   if (task.isHammock) return 'hammock';
@@ -189,7 +191,7 @@ export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean
   if (task.manuallyScheduled) return 'manual';
   const work = durationMinutesOf(task, durCal(task, hoursPerDay));
   if (!isWellFormedSplit(task.splitGaps, work)) return 'not-editable';
-  if (work < 2 * splitUnitMinutes(task, hoursPerDay) - EPS) return 'too-short';
+  if (!task.splitGaps?.length && work < 2 * shortestPieceMinutes - EPS) return 'too-short';
   return null;
 }
 
@@ -229,4 +231,14 @@ export function clipUserGapsToWork(gaps: readonly TaskSplitGap[] | undefined, to
     kept.push({ ...g });
   }
   return kept;
+}
+
+export function editableSplitPieces(task: Task, calendar: WorkCalendar, segmentCount: number): SplitPiece[] | null {
+  if (segmentCount <= 1) return null;
+  const hourMode = taskDurationUnit(task) === 'hours';
+  const hoursPerDay = new CalendarEngine(hourMode ? calendarForEngine(calendar) : calendar).hoursPerDay;
+  if (canSplitTask(task, hoursPerDay, task.childIds.length > 0) !== null) return null;
+  const pieces = toSplitPieces(task.splitGaps, durationMinutesOf(task, { isHourMode: hourMode, hoursPerDay }));
+  if (!pieces || pieces.filter(p => p.kind === 'work').length !== segmentCount) return null;
+  return pieces;
 }

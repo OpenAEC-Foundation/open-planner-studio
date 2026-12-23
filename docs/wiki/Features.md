@@ -23,7 +23,9 @@ bridge and automatic updates.
 - **Baselines & progress** — capture baselines and track progress against them. Compare the active baseline and two earlier baselines together in the Gantt and in print.
 - **Calculation profiles** — one scheduling engine, three schools: Primavera P6, Microsoft Project and
   Open Planner Studio. A profile is a named set of conventions (per project, switchable, with custom
-  profiles as templates); the file's own calculation options stay per project.
+  profiles as templates); the file's own calculation options stay per project. Under Primavera P6,
+  unstarted *As Soon As Possible* activities follow their logic; *Keep the planned start from the file*
+  makes the planned start their earliest start.
 - **Dates as recorded** — when the app's own calculation differs from what a P6 or Microsoft Project file
   recorded, you can show the recorded dates instead and compare.
 - **Working back from an end date** — start a new project from its delivery date only, let the app propose a start date by calculating backwards, or check an existing schedule against its end date and see which task drives the finish. See [New project and Project settings](docs://ref-projectinfo).
@@ -95,7 +97,10 @@ bridge and automatic updates.
 - **Import/export** — CSV, Microsoft Project XML and Primavera P6 XML adapters, experimental
   Primavera P6 XER export, and read-only opening of native Microsoft Project `.mpp` files. P6 XML
   and XER export show explicit loss notices; save the editable project as IFC. An imported original
-  `.xer` travels inside the IFC as a source archive.
+  `.xer` travels inside the IFC as a source archive. CSV and MS Project XML keep custom text columns.
+- **Weekly lists** — compare a client's CSV or Excel list with the open schedule by a key such as a
+  project number, choose which changes to apply and undo the update in one step. See
+  [Updating the schedule from a weekly list](docs://howto-weeklijst).
 
 ## MCP clients
 
@@ -121,9 +126,9 @@ bridge and automatic updates.
 ## Reporting
 
 - **Progress curve** — planned, early, late and approximate actual S-curves with progress indicators and risk tasks, weighted by work days or by cost. The actual curve is reconstructed from current progress, not a stored daily history.
-- **Report workspace** — five steps follow the Gantt paper: tasks and grouping, columns, bars and timeline, page, and header and footer. Use all tasks, the current view or a layout, apply layout columns and bar options explicitly, and open the right step from the paper. A custom period limits the Gantt print to a date range. A Resource diagram layout shows resource bands.
+- **Report workspace** — five steps follow the Gantt paper: tasks and grouping, columns, bars and timeline, page, and header and footer. Use all tasks, the selected tasks, the current view or a layout, apply layout columns and bar options explicitly, and open the right step from the paper. Fill each header and footer box with a project field, short text or an image, and choose what the legend explains. A custom period limits the Gantt print to a date range. A Resource diagram layout shows resource bands.
 - **Table reports** — Look-ahead, Critical, Progress report, Resource assignments and WBS summary can show all tasks, the tasks of the current view or those of a layout. The WBS summary shows planned cost per work package; baseline variances are in work days with one decimal, counted in working time.
-- **House style** — a logo and contact details set once as the app default, copied into each new project and its IFC file, and shown in the Gantt report header and footer. See [Setting up a house style](docs://howto-huisstijl-instellen).
+- **House style** — a logo and contact details set once as the app default, copied into each new project and its IFC file, and shown in the Gantt report header and footer. Copy the house style of another IFC or IFCX project. See [Setting up a house style](docs://howto-huisstijl-instellen).
 - **Paper sizes** — ISO A and B, US (ANSI, such as Letter and Tabloid) and US architectural formats.
 - **Live print preview** — choose columns, dates beside bars, repeating headers and page scale. Settings are remembered between sessions and shared across open windows. The preview draws the sheets in view; PDF export recalculates stale schedules first.
 - **Report fonts** — five bundled families include monospace Liberation Mono. Supported TrueType fonts from this device or a file can be embedded in the PDF, subject to embedding permissions. See [Making and printing a report](docs://howto-rapport-maken-en-afdrukken).
@@ -145,5 +150,5 @@ bridge and automatic updates.
   default for every project you create or open.
 - **Automatic updates** — the desktop app updates itself where the install type supports it, and
   shows a one-off "you've just been updated" summary the first time you reopen it afterwards.
-- **28 languages** — Nederlands, English, Français, Deutsch, Español, 中文, Italiano, Português, Polski, Türkçe, العربية, 日本語, 한국어, فارسی, Русский, Українська, Čeština, Slovenčina, Српски, Hrvatski, Български, Magyar, Română, Svenska, Norsk bokmål, Dansk, Suomi and ລາວ, including right-to-left layout for Arabic and Persian. The in-app manual is available in all 28 languages, with its own language picker independent of the interface language; an article that is not yet translated shows the English text with a short notice.
-- **Extensible** — a frontend extension system for importers, ribbon buttons, PDF fonts and more. See [Extensions Authoring](Extensions-Authoring).
+- **29 languages** — Nederlands, English, Français, Deutsch, Español, 中文, Italiano, Português, Português (Brasil), Polski, Türkçe, العربية, 日本語, 한국어, فارسی, Русский, Українська, Čeština, Slovenčina, Српски, Hrvatski, Български, Magyar, Română, Svenska, Norsk bokmål, Dansk, Suomi and ລາວ, including right-to-left layout for Arabic and Persian. The in-app manual is available in 28 of them, with its own language picker independent of the interface language; with Português (Brasil) as the interface language it opens in Português; an article that is not yet translated shows the English text with a short notice.
+- **Extensible** — a frontend extension system for importers, ribbon buttons, PDF fonts and more. Catalog extensions can be updated from *File › Extensions*, and verified official ones such as the tutorials update at startup. See [Extensions Authoring](Extensions-Authoring).

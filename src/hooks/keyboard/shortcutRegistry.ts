@@ -16,24 +16,16 @@
 // (Escape tijdens presentatie) staat daarom vóór `edit.deselect` (de "gewone" Escape) — anders zou
 // een kale Escape-entry zonder `when` de presentatie-afsluiting nooit meer bereiken.
 
-import { useAppStore } from '@/state/appStore';
-import { milestoneGroups } from '@/engine/renderer/milestoneGroups';
 import type { ParseKeys } from 'i18next';
 import type { UIState } from '@/state/slices/types';
 import { isBlockingDialogOpen, otherDocumentAutoSaveQuestion } from '@/state/blockingDialogs';
-import type { AppState } from '@/state/appStore';
 import { isBlockedByDialog } from '@/state/dialogStack';
-import { isBackstageLeaveGuardActive, leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
-// DOM-vrij en JSX-vrij bij constructie (zie de kop van dat bestand): de anker- en weergaveregels
-// voor nieuwe taken wonen daar zodat sneltoets, menu, lintknop én regressiebatterij letterlijk
-// dezelfde functie draaien.
-import { insertTaskRelativeToScope, addTaskNearSelection } from '@/state/taskInsertActions';
-import { computeScrollToDate } from '@/utils/ganttViewport';
-// De acties die het lint EN het toetsenbord delen, staan één keer gedefinieerd.
-import { COMMANDS, isCommandEnabled } from '@/state/commands';
-import { linkTasksInChain, selectionInView } from '@/state/relationActions';
+import { isBackstageLeaveGuardActive } from '@/state/backstageLeaveGuard';
+import type { CommandCall } from '@/commands/command';
+import { isCommandEnabled } from '@/state/runCommand';
+import { readAppData } from '@/hooks/useCommand';
+import { selectionInView } from '@/state/editableSelection';
 import { isTaskListInView } from '@/state/ganttVisibility';
-import i18n from '@/i18n/config';
 import { isTauri } from '@/utils/platform';
 
 export type ShortcutCategory = 'file' | 'edit' | 'structure' | 'view' | 'nav' | 'grid';
@@ -50,7 +42,7 @@ export interface ShortcutDef {
   combo: ShortcutCombo;
   category: ShortcutCategory;
   labelKey: ParseKeys<['common', 'menu']>;    // i18n-key voor de overzichtsdialoog
-  run: (store: AppState) => void;             // roept bestaande store-acties aan
+  command?: CommandCall;
   allowInInput?: boolean;                     // werkt óók in invoervelden (zoals Ctrl+S/F5/F11)
   when?: () => boolean;                       // optionele extra-guard
   displayOnly?: boolean;                      // alleen tonen in de dialoog, niet zelf afhandelen
@@ -61,12 +53,14 @@ export interface ShortcutDef {
 }
 
 /** Dezelfde invoer- en actiepoort voor toetsenbord en native menu. */
-export function canRunShortcut(entry: ShortcutDef, typing: boolean): boolean {
-  return !entry.displayOnly && (!typing || !!entry.allowInInput) && (!entry.when || entry.when());
+export function canRunShortcut(entry: ShortcutDef, typing: boolean): entry is ShortcutDef & { command: CommandCall } {
+  const command = entry.command;
+  return !!command && (!typing || !!entry.allowInInput) && (!entry.when || entry.when())
+    && readAppData((s) => isCommandEnabled(command.id, s, command.params));
 }
 
 /** Zie `isBlockingDialogOpen` (`state/blockingDialogs.ts`); zonder argument leest hij de app-store. */
-export function hasBlockingDialogOpen(ui: UIState = useAppStore.getState().ui): boolean {
+export function hasBlockingDialogOpen(ui: UIState = readAppData((s) => s.ui)): boolean {
   return isBlockingDialogOpen(ui);
 }
 
@@ -79,7 +73,7 @@ export function hasBlockingDialogOpen(ui: UIState = useAppStore.getState().ui): 
  * benoemt wélke dialoog blokkeert en tegen een meegegeven (eventueel headless) `ui` evalueert.
  */
 export function isShortcutBlockedByDialog(): boolean {
-  return isBlockedByDialog(useAppStore.getState().ui);
+  return isBlockedByDialog(readAppData((s) => s.ui));
 }
 
 /**
@@ -91,7 +85,7 @@ export function isShortcutBlockedByDialog(): boolean {
  * zet alles stil: afsluiten of sluiten wacht, en niets mag de ronde intussen laten veranderen. En de laatste fase van
  * afsluiten (`appClosing`): het venster gaat weg, er wordt niets meer opgeslagen.
  */
-export function isGlobalShortcutFrozen(ui: UIState = useAppStore.getState().ui, savingDocumentId?: string): boolean {
+export function isGlobalShortcutFrozen(ui: UIState = readAppData((s) => s.ui), savingDocumentId?: string): boolean {
   return ui.pendingActualStartQuestion !== null || ui.pendingPhaseAssignmentQuestion !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingVariantDownload !== null
     || (ui.pendingForeignChangesQuestion !== null && !otherDocumentAutoSaveQuestion(ui, savingDocumentId))
     || ui.savingBeforeClose || ui.appClosing;
@@ -114,29 +108,16 @@ export function isDocumentLeaveBlocked(): boolean {
  * weergave, geen venster.
  */
 function isEditShortcutBlocked(): boolean {
-  const ui = useAppStore.getState().ui;
-  return isBlockedByDialog({ ...ui, presentationMode: false });
-}
-
-function canDeleteFromKeyboard(): boolean {
-  return !isEditShortcutBlocked() && isCommandEnabled(COMMANDS.delete, useAppStore.getState());
+  return isBlockedByDialog({ ...readAppData((s) => s.ui), presentationMode: false });
 }
 
 /** Zie `isTaskListInView` (`state/ganttVisibility.ts`), gedeeld met het lint. */
 function isTaskListOutOfView(): boolean {
-  return !isTaskListInView(useAppStore.getState().ui);
-}
-
-/** De ene taak waarop F2 en Alt+↑/↓ werken: de eerste gekozen. Niets als die een ruitje deelt met andere
- *  mijlpalen op dezelfde dag (#868): één lid daarvan bedien je na uitklappen, anders kiest de sneltoets er
- *  willekeurig één. */
-function singleTarget(store: AppState): string | undefined {
-  const id = store.selectedTaskIds[0];
-  return id && !milestoneGroups(store.viewRows).has(id) ? id : undefined;
+  return !isTaskListInView(readAppData((s) => s.ui));
 }
 
 function hasSelection(): boolean {
-  return useAppStore.getState().selectedTaskIds.length > 0;
+  return readAppData((s) => s.selectedTaskIds.length > 0);
 }
 
 /** Gebruikt door `view.showShortcuts` hieronder: BEWUST geen hergebruik van
@@ -144,8 +125,7 @@ function hasSelection(): boolean {
  *  SettingsDialog, …), terwijl Ctrl+/ juist tijdens die dialogen moet blijven werken. Deze guard is
  *  smaller: alléén de rondleiding/welkomstdialoog blokkeren Ctrl+/. */
 function isTourOrWelcomeOpen(): boolean {
-  const ui = useAppStore.getState().ui;
-  return ui.showTourOverlay || ui.showWelcomeDialog;
+  return readAppData((s) => s.ui.showTourOverlay || s.ui.showWelcomeDialog);
 }
 
 const documentSwitchShortcuts: ShortcutDef[] = Array.from({ length: 9 }, (_, i) => {
@@ -162,10 +142,7 @@ const documentSwitchShortcuts: ShortcutDef[] = Array.from({ length: 9 }, (_, i) 
     when: () => !isDocumentLeaveBlocked(),
     // preventDefault() altijd bij Ctrl+1..9 (ook zonder zóveel open documenten) — de "bestaat dit
     // document?"-guard zit in de actie zelf, niet ervóór.
-    run: (store) => {
-      const doc = store.documents[n - 1];
-      if (doc) store.switchDocument(doc.id);
-    },
+    command: { id: 'document.switch', params: { position: n } },
   };
 });
 
@@ -180,7 +157,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     // Zelfde tekst als de "Bereken"-ribbonknop (F5 doet exact dat).
     labelKey: 'menu:ribbon.calculate',
     allowInInput: true,
-    run: (store) => store.recalculate(),
+    command: { id: 'schedule.calculate' },
   },
   {
     id: 'file.save',
@@ -188,14 +165,14 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'file',
     labelKey: 'menu:ribbon.save',
     allowInInput: true,
-    run: COMMANDS.save.run,
+    command: { id: 'file.save' },
   },
   {
     id: 'file.saveAs',
     combo: { key: 's', mod: true, shift: true },
     category: 'file',
     labelKey: 'menu:backstage.saveAs',
-    run: COMMANDS.saveAs.run,
+    command: { id: 'file.saveAs' },
   },
   {
     id: 'file.open',
@@ -205,7 +182,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     // `openFile` opent doorgaans in een NIEUW document — dat is zelf een documentwissel
     // en moet dus dicht zolang een blokkerende dialoog (bv. de voortgangsimportdialoog) openstaat.
     when: () => !isDocumentLeaveBlocked(),
-    run: COMMANDS.open.run,
+    command: { id: 'file.open' },
   },
   {
     id: 'file.newProject',
@@ -218,7 +195,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     // `useKeyboardShortcuts.ts`. Plus de Projectinfo-draftbewaking (`isDocumentLeaveBlocked` omvat
     // `isAnyDialogOpen`).
     when: () => !isDocumentLeaveBlocked(),
-    run: (store) => store.setUI({ showNewProjectDialog: true }),
+    command: { id: 'view.dialog', params: { dialog: 'newProject', open: true } },
   },
 
   // --- Weergave: presentatie (Escape-prioriteit, zie bestandskop) ---
@@ -232,8 +209,8 @@ export const SHORTCUTS: ShortcutDef[] = [
     // We kapen de toets daar alleen om een lopende presentatie te verlaten; starten gaat via de
     // lintknop. In de desktopschil heeft F11 geen eigen betekenis en start hij de presentatie.
     hiddenInBrowser: true,
-    when: () => isTauri() || useAppStore.getState().ui.presentationMode,
-    run: (store) => store.setPresentationMode(!store.ui.presentationMode),
+    when: () => isTauri() || readAppData((s) => s.ui.presentationMode),
+    command: { id: 'view.mode', params: { mode: 'presentation' } },
   },
   {
     id: 'view.exitFullscreen',
@@ -241,8 +218,8 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'view',
     labelKey: 'shortcuts.view.exitFullscreen',
     allowInInput: true,
-    when: () => useAppStore.getState().ui.presentationMode,
-    run: (store) => store.setPresentationMode(false),
+    when: () => readAppData((s) => s.ui.presentationMode),
+    command: { id: 'view.mode', params: { mode: 'presentation', on: false } },
   },
 
   // --- Bewerken ---
@@ -258,7 +235,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'shortcuts.edit.copy',
     when: () => hasSelection() && !isEditShortcutBlocked() && !isTaskListOutOfView(),
-    run: (store) => store.copyTasks(),
+    command: { id: 'edit.copy' },
   },
   {
     id: 'edit.paste',
@@ -266,7 +243,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'context.paste',
     when: () => !isEditShortcutBlocked() && !isTaskListOutOfView(),
-    run: (store) => store.pasteTasks(),
+    command: { id: 'edit.paste' },
   },
   {
     id: 'edit.undo',
@@ -274,7 +251,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'menu:commands.undo',
     when: () => !isEditShortcutBlocked(),
-    run: COMMANDS.undo.run,
+    command: { id: 'edit.undo' },
   },
   {
     id: 'edit.redo',
@@ -282,7 +259,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'menu:commands.redo',
     when: () => !isEditShortcutBlocked(),
-    run: COMMANDS.redo.run,
+    command: { id: 'edit.redo' },
   },
   {
     id: 'edit.redoShiftZ',
@@ -290,23 +267,23 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'menu:commands.redo', // zelfde actie/label als edit.redo — alternatieve combinatie
     when: () => !isEditShortcutBlocked(),
-    run: COMMANDS.redo.run,
+    command: { id: 'edit.redo' },
   },
   {
     id: 'edit.delete',
     combo: { key: 'Delete' },
     category: 'edit',
     labelKey: 'context.delete',
-    when: canDeleteFromKeyboard,
-    run: COMMANDS.delete.run,
+    when: () => !isEditShortcutBlocked(),
+    command: { id: 'task.delete' },
   },
   {
     id: 'edit.deleteBackspace',
     combo: { key: 'Backspace' },
     category: 'edit',
     labelKey: 'context.delete',
-    when: canDeleteFromKeyboard,
-    run: COMMANDS.delete.run,
+    when: () => !isEditShortcutBlocked(),
+    command: { id: 'task.delete' },
   },
   // Let op volgorde: MOET na `view.exitFullscreen` staan (zie bestandskop).
   {
@@ -315,16 +292,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'shortcuts.edit.deselect',
     skipPreventDefault: true, // geen e.preventDefault() voor de gewone Escape
-    // Fixronde 1 van #1008: dezelfde blokkering als de knoppen van de sluitvraag. Anders verborg Escape de vraag terwijl
-    // haar opslag liep, en kon een nieuwe bewerking samen met het tabblad verdwijnen.
-    when: () => !useAppStore.getState().ui.closeQuestionSaving,
-    run: (store) => {
-      store.deselectAll();
-      store.setUI({
-        showTaskDialog: false, editingTaskId: null, showDependencyMode: false, showSplitMode: false,
-        showProjectOverview: false, pendingCloseDocId: null, traceMode: 'off',
-      });
-    },
+    command: { id: 'edit.deselect' },
   },
 
   // --- Structuur (indent/outdent, invoegen, mijlpaal, herordenen) ---
@@ -334,7 +302,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.indent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.indent.run,
+    command: { id: 'task.indent' },
   },
   {
     id: 'structure.outdent',
@@ -342,7 +310,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.outdent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.outdent.run,
+    command: { id: 'task.outdent' },
   },
   // Aliassen: Alt+→/← naast de MS Project-conventie Alt+Shift+→/←
   // hierboven (die blijft bestaan). Zelfde `run`/`when` — puur een extra combo voor dezelfde actie.
@@ -355,7 +323,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.indent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.indent.run,
+    command: { id: 'task.indent' },
   },
   {
     id: 'structure.outdentAlt',
@@ -363,7 +331,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.outdent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.outdent.run,
+    command: { id: 'task.outdent' },
   },
   {
     id: 'structure.insertAbove',
@@ -377,9 +345,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     // zodat sneltoets en contextmenu niet uit elkaar kunnen lopen. Die route bewaakt ook de
     // boommodus — buiten pure boommodus is de getoonde volgorde niet de documentvolgorde, dus wordt
     // de invoeging geweigerd met dezelfde melding als bij in-/uitspringen hierboven.
-    run: (store) => {
-      insertTaskRelativeToScope(store.selectedTaskIds, 'above', { name: i18n.t('defaultTask', { ns: 'task' }) });
-    },
+    command: { id: 'task.insert', params: { position: 'above' } },
   },
   {
     // Invoegen ónder de geselecteerde taak.
@@ -401,9 +367,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.insertBelow',
     when: () => !isShortcutBlockedByDialog(),
-    run: (store) => {
-      insertTaskRelativeToScope(store.selectedTaskIds, 'below', { name: i18n.t('defaultTask', { ns: 'task' }) });
-    },
+    command: { id: 'task.insert', params: { position: 'below' } },
   },
   {
     id: 'structure.addMilestone',
@@ -411,14 +375,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.addMilestone',
     when: () => !isShortcutBlockedByDialog(),
-    run: () => {
-      addTaskNearSelection({
-        name: i18n.t('defaultMilestone', { ns: 'task' }),
-        isMilestone: true,
-        milestoneKind: 'FINISH',
-        taskType: 'USERDEFINED',
-      });
-    },
+    command: { id: 'task.insert', params: { position: 'near', kind: 'finishMilestone' } },
   },
   {
     id: 'structure.moveUp',
@@ -426,10 +383,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'shortcuts.structure.moveUp',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: (store) => {
-      const id = singleTarget(store);
-      if (id) store.reorderSibling(id, 'up');
-    },
+    command: { id: 'task.reorder', params: { direction: 'up' } },
   },
   {
     id: 'structure.moveDown',
@@ -437,10 +391,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'shortcuts.structure.moveDown',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: (store) => {
-      const id = singleTarget(store);
-      if (id) store.reorderSibling(id, 'down');
-    },
+    command: { id: 'task.reorder', params: { direction: 'down' } },
   },
   {
     id: 'edit.editTask',
@@ -448,10 +399,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'context.edit',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: (store) => {
-      const id = singleTarget(store);
-      if (id) store.setUI({ showTaskDialog: true, editingTaskId: id });
-    },
+    command: { id: 'view.dialog', params: { dialog: 'task', open: true } },
   },
   {
     id: 'edit.selectAll',
@@ -459,11 +407,9 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'shortcuts.edit.selectAll',
     when: () => !isShortcutBlockedByDialog(),
-    run: (store) => store.selectAllTasks(),
+    command: { id: 'edit.selectAll' },
   },
   {
-    // Issue #1000: zoals Ctrl+F2 in MS Project. Koppelt de selectie als keten (Eind-Start), in de
-    // volgorde op het scherm — dezelfde functie als "Geselecteerde taken koppelen" in het lint.
     id: 'edit.linkSelected',
     combo: { key: 'F2', mod: true },
     category: 'edit',
@@ -471,9 +417,8 @@ export const SHORTCUTS: ShortcutDef[] = [
     // Zelfde poorten als Delete: niet in een dialoog en alleen met de takenlijst in beeld, anders
     // koppelt hij een selectie die de planner niet ziet (review #1004, vanuit Rapport).
     // En alleen als de hele selectie in beeld staat: een weggefilterde taak hoort niet in de keten.
-    when: () => useAppStore.getState().selectedTaskIds.length >= 2 && !isEditShortcutBlocked() && !isTaskListOutOfView()
-      && selectionInView(useAppStore.getState()),
-    run: (store) => { linkTasksInChain(store.selectedTaskIds); },
+    when: () => readAppData((s) => s.selectedTaskIds.length >= 2 && selectionInView(s)) && !isEditShortcutBlocked() && !isTaskListOutOfView(),
+    command: { id: 'dependency.chain' },
   },
 
   // --- Weergave: zoom (Ctrl+=/-) + rapport-navigatie + sneltoetsen-overzicht ---
@@ -482,14 +427,14 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: '=', mod: true },
     category: 'view',
     labelKey: 'menu:commands.zoomIn',
-    run: COMMANDS.zoomIn.run,
+    command: { id: 'view.zoom', params: { to: 'in' } },
   },
   {
     id: 'view.zoomOut',
     combo: { key: '-', mod: true },
     category: 'view',
     labelKey: 'menu:commands.zoomOut',
-    run: COMMANDS.zoomOut.run,
+    command: { id: 'view.zoom', params: { to: 'out' } },
   },
   {
     id: 'view.showShortcuts',
@@ -503,7 +448,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     // opent Ctrl+/ de overzichtsdialoog bovenop de tour, en sluit een volgende Escape beide lagen
     // tegelijk (geen enkele van de twee roept `stopPropagation()` op de Escape-keydown aan).
     when: () => !isTourOrWelcomeOpen(),
-    run: (store) => store.setUI({ showShortcutsDialog: !store.ui.showShortcutsDialog }),
+    command: { id: 'view.dialog', params: { dialog: 'shortcuts' } },
   },
   {
     // Histogram aan/uit: spiegelt de ribbon-knop 'toggleHistogram' (Resources-tab)
@@ -518,7 +463,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: 'h', mod: true, shift: true },
     category: 'view',
     labelKey: 'menu:ribbon.toggleHistogram',
-    run: COMMANDS.toggleHistogram.run,
+    command: { id: 'view.panel', params: { panel: 'histogram' } },
   },
   {
     // Waarschuwingenpaneel aan/uit: spiegelt de lintknop 'warningsPanel' (Beeld →
@@ -530,7 +475,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: 'l', mod: true, shift: true },
     category: 'view',
     labelKey: 'menu:ribbon.warningsPanel',
-    run: COMMANDS.toggleWarningsPanel.run,
+    command: { id: 'view.panel', params: { panel: 'warnings' } },
   },
 
   // --- Navigatie ---
@@ -541,7 +486,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     labelKey: 'shortcuts.nav.reportTab',
     // Verlaat Backstage → Projectinfo via de bewaker (keuzedialoog bij een niet-toegepaste draft).
     when: () => !isShortcutBlockedByDialog(),
-    run: (store) => leaveBackstageGuarded(() => store.setUI({ activeRibbonTab: 'report' })),
+    command: { id: 'view.tab', params: { tab: 'report' } },
   },
   // F1 opent de in-app help-viewer via de Backstage-sectie 'help' (geen aparte ribbon-knop).
   // `allowInInput` is BEWUST niet gezet: F1 in een invoerveld (bv. een taaknaam typen) mag niet
@@ -555,7 +500,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     // Ook niet door een vlagloze dialoog heen (bv. de niet-toegepast-keuzedialoog), en vanuit
     // Backstage → Projectinfo via de bewaker — anders verdwijnt een niet-toegepaste draft stil.
     when: () => !isShortcutBlockedByDialog(),
-    run: (store) => leaveBackstageGuarded(() => store.setUI({ activeRibbonTab: 'file', backstageSection: 'help' })),
+    command: { id: 'view.tab', params: { tab: 'file', section: 'help' } },
   },
   ...documentSwitchShortcuts,
   {
@@ -563,10 +508,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: 'Home', mod: true },
     category: 'nav',
     labelKey: 'shortcuts.nav.scrollToToday',
-    run: (store) => {
-      const scrollX = computeScrollToDate(undefined, store);
-      store.setScroll(scrollX, store.view.scrollY);
-    },
+    command: { id: 'view.goToToday' },
   },
 
   // --- displayOnly: leven functioneel in useZoomShortcuts.ts, hier alleen voor de
@@ -581,7 +523,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'view',
     labelKey: 'menu:commands.zoomIn',
     displayOnly: true,
-    run: () => { /* displayOnly: useZoomShortcuts.ts handelt dit af */ },
   },
   {
     id: 'view.zoomOutBare',
@@ -589,7 +530,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'view',
     labelKey: 'menu:commands.zoomOut',
     displayOnly: true,
-    run: () => { /* displayOnly: useZoomShortcuts.ts handelt dit af */ },
   },
   {
     id: 'view.zoomResetBare',
@@ -597,7 +537,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'view',
     labelKey: 'context.zoomReset',
     displayOnly: true,
-    run: () => { /* displayOnly: useZoomShortcuts.ts handelt dit af */ },
   },
   {
     id: 'view.zoomFitBare',
@@ -605,7 +544,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'view',
     labelKey: 'context.fitToProject',
     displayOnly: true,
-    run: () => { /* displayOnly: useZoomShortcuts.ts handelt dit af */ },
   },
 
   // --- displayOnly: taakgridtoetsen (zie src/engine/taskGrid/navigation.ts). Deze toetsen worden
@@ -619,7 +557,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'shortcuts.grid.navigate',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af */ },
   },
   {
     id: 'grid.navigatePrevious',
@@ -627,7 +564,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'shortcuts.grid.navigate',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af */ },
   },
   {
     id: 'grid.editEnter',
@@ -635,7 +571,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'shortcuts.grid.edit',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af */ },
   },
   {
     id: 'grid.editF2',
@@ -643,7 +578,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'shortcuts.grid.edit',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af */ },
   },
   {
     // Geen letterlijke toetscombinatie — ieder afdrukbaar teken start bewerken. `keyGlyph` in
@@ -654,7 +588,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'shortcuts.grid.typeToReplace',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af */ },
   },
   {
     // Zelfde betekenis als de globale `structure.insertAbove` (zie FullTaskGrid.tsx: de grid volgt
@@ -664,7 +597,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'context.insertAbove',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af */ },
   },
   {
     // Wist alleen de inhoud van de geselecteerde cellen — niet de taak/taken zelf (dat is
@@ -674,7 +606,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'shortcuts.grid.clearCell',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af */ },
   },
   {
     // Escape in selectiemodus verplaatst de
@@ -687,7 +618,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'grid',
     labelKey: 'shortcuts.edit.deselect',
     displayOnly: true,
-    run: () => { /* displayOnly: DataGridCore.tsx handelt dit af; bubbelt door naar edit.deselect */ },
   },
 ];
 
