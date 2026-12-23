@@ -50,10 +50,11 @@ import {
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
-import { COMPUTED_DATE_FALLBACKS, TASK_SLOT } from '../ifcTaskSlots';
+import { COMPUTED_DATE_FALLBACKS, taskSlots } from '../ifcTaskSlots';
 import { emptyMissingScheduleDates, resolveMissingScheduleDates } from '@/services/importDates';
 import { firstById } from '@/utils/firstById';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
+import { blocksClock, dayStartInstant, ELAPSED_CLOCK } from '@/engine/calendar/workdayRules';
 import { ownValue } from '@/utils/collections';
 import type { Task } from '@/types/task';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
@@ -759,7 +760,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
 }
 
-function sourceWithEdits(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult) {
+const timeKeyOf = (id: string, field: string) => `task:${id}#time.${field}`;
+
+function sourceWithEdits(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult, written: ReadonlySet<string>) {
   const kept = <V>(now: V, shown: V, read: V): V => (sameValue(now, shown) ? read : now);
   const shownTasks = firstById(opened.tasks), readTasks = firstById(pristine.tasks);
   const tasks = input.tasks.flatMap(task => {
@@ -767,7 +770,8 @@ function sourceWithEdits(input: WriteIFCInput, opened: WriteIFCInput, pristine: 
     if (!shown || !read) return [];
     const time = { ...read.time } as Record<string, unknown>;
     for (const [field, value] of Object.entries(task.time)) {
-      time[field] = kept<unknown>(value, shown.time[field as keyof Task['time']], time[field]);
+      if (written.has(timeKeyOf(task.id, field))) time[field] = value;
+      else time[field] = kept<unknown>(value, shown.time[field as keyof Task['time']], time[field]);
     }
     return [{ ...task, time: time as unknown as Task['time'] }];
   });
@@ -779,26 +783,40 @@ function sourceWithEdits(input: WriteIFCInput, opened: WriteIFCInput, pristine: 
   };
 }
 
-function emptyDatesThatWouldMove(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult, edited: ReadonlySet<string>): string[] {
-  const missing = emptyMissingScheduleDates();
-  const keyOf = (id: string, field: string) => `task:${id}#time.${field}`;
-  for (const { id } of input.tasks) {
-    const present = ownValue(pristine.recordedFields, id);
-    if (!present) continue;
-    if (!present.includes('scheduleStart') && !edited.has(keyOf(id, 'scheduleStart'))) missing.start.add(id);
-    if (!present.includes('scheduleFinish') && !edited.has(keyOf(id, 'scheduleFinish'))) missing.finish.add(id);
+function opensAs(task: Task, field: 'scheduleStart' | 'scheduleFinish', calendar: WorkCalendar, read: string | undefined): boolean {
+  const value = task.time[field];
+  if (value === read) return true;
+  if (field === 'scheduleFinish') return false;
+  return dayStartInstant(task.time.durationType === 'ELAPSEDTIME' ? ELAPSED_CLOCK : blocksClock(calendar), value) === read;
+}
+
+function emptyDatesThatWouldMove(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult, edited: ReadonlySet<string>): ReadonlySet<string> {
+  const readTasks = firstById(pristine.tasks), written = new Set<string>();
+  const staysEmpty = (id: string, field: 'scheduleStart' | 'scheduleFinish') => {
+    const present = ownValue(pristine.recordedFields, id), key = timeKeyOf(id, field);
+    return present !== undefined && !present.includes(field) && !edited.has(key) && !written.has(key);
+  };
+  for (;;) {
+    const missing = emptyMissingScheduleDates();
+    for (const { id } of input.tasks) {
+      if (staysEmpty(id, 'scheduleStart')) missing.start.add(id);
+      if (staysEmpty(id, 'scheduleFinish')) missing.finish.add(id);
+    }
+    if (missing.start.size + missing.finish.size === 0) return written;
+    const source = sourceWithEdits(input, opened, pristine, written);
+    resolveMissingScheduleDates(source.tasks, missing, source.startDate, source.calendarOf);
+    const moved = (field: 'scheduleStart' | 'scheduleFinish', ids: ReadonlySet<string>) => source.tasks
+      .filter(task => ids.has(task.id) && !opensAs(task, field, source.calendarOf(task), readTasks.get(task.id)?.time[field])).map(task => timeKeyOf(task.id, field));
+    const found = [...moved('scheduleStart', missing.start), ...moved('scheduleFinish', missing.finish)];
+    if (found.length === 0) return written;
+    for (const key of found) written.add(key);
   }
-  if (missing.start.size + missing.finish.size === 0) return [];
-  const source = sourceWithEdits(input, opened, pristine), readTasks = firstById(pristine.tasks);
-  resolveMissingScheduleDates(source.tasks, missing, source.startDate, source.calendarOf);
-  const moved = (field: 'scheduleStart' | 'scheduleFinish', ids: ReadonlySet<string>) => source.tasks
-    .filter(task => ids.has(task.id) && task.time[field] !== readTasks.get(task.id)?.time[field]).map(task => keyOf(task.id, field));
-  return [...moved('scheduleStart', missing.start), ...moved('scheduleFinish', missing.finish)];
 }
 
 function hasTimeInSource(index: StepIndex, stepIds: Readonly<Record<string, number>>, taskId: string): boolean {
   const step = ownValue(stepIds, `task:${taskId}`);
-  const time = step === undefined ? -1 : index.refAt(index.chunkOf(String(step)), TASK_SLOT.taskTime);
+  if (step === undefined) return false;
+  const task = index.chunkOf(String(step)), time = index.refAt(task, taskSlots({ length: index.argCount(task) }).taskTime);
   return time >= 0 && index.type(time) === 'IFCTASKTIME';
 }
 
