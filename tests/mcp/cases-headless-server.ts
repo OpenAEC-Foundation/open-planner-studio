@@ -744,6 +744,11 @@ test('B stdio: initialize, de twee tools en de opdrachtenlijst gelijk aan die va
   assertEq(canonical(tools), canonical(COMMAND_TOOLS), 'tools/list = de twee tools van de app');
   assertEq(tools.map((t) => t.name), [LIST_TOOL, RUN_TOOL], 'dezelfde volgorde van tools');
   assertEq(await commandList(stdio), listCommands().map((c) => c.id), 'opdrachtenlijst = die van de app (geen uitzonderingen)');
+  for (const { id } of listCommands()) {
+    const res = await stdio.callTool({ name: LIST_TOOL, arguments: { search: id } }, undefined, { timeout: 60_000 });
+    const listed = (res.structuredContent ?? {}) as { commands?: unknown };
+    assertEq(canonical(listed.commands), canonical(listCommands(id)), `${id}: beschrijving, schema, needsApp en changes = die van de app`);
+  }
 });
 
 test('B stdio: gids en beide skills komen uit de bundel (niets ontbreekt)', async () => {
