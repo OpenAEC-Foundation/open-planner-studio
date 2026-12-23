@@ -32,7 +32,7 @@ import {
 } from './p6CompletedRouteTrace';
 import { explainOpenXerLoeTargetSpanEligibilityResolved } from './p6OpenLoeTargetSpanTrace';
 import {
-  forwardConstraint, forwardFinishFloor, forwardBoundedFinishFloor, backwardConstraint, relationMomentBeforeSnap,
+  forwardConstraint, forwardFinishFloor, forwardBoundedFinishFloor, backwardConstraint, relationMomentBeforeSnap, latestFinishForStart,
   type RelationDeps,
   dayTaskRequiredFinish, finishFinishRequirement, finishStartLaggedStart, previousBlockEndIfSame, relationBoundaryFlags,
 } from './relationMath';
@@ -699,6 +699,8 @@ export class CPMSolver {
     snapStrictAfter: (eng, d) => this.snapStrictAfter(eng, d),
     snapStrictBefore: (eng, d) => this.snapStrictBefore(eng, d),
     countsInWorkdays: (task) => this.countsInWorkdays(task),
+    latestFittingFinish: (guess, fits) =>
+      this.latestFittingMoment(guess, null, finish => this.probeCalendarWalk(() => fits(finish)) ?? false) ?? guess,
   };
 
   private addDuration(eng: CalendarEngine, start: Date, task: Task): Date {
@@ -1168,7 +1170,7 @@ export class CPMSolver {
     return found;
   }
 
-  private latestFittingMoment(guess: Date, tooLate: Date, fits: (moment: Date) => boolean): Date | null {
+  private latestFittingMoment(guess: Date, tooLate: Date | null, fits: (moment: Date) => boolean): Date | null {
     const at = (minutes: number) => new Date(guess.getTime() + minutes * MS_PER_MIN);
     const guessFits = fits(guess);
     let near = 0;
@@ -1183,7 +1185,7 @@ export class CPMSolver {
       const middle = Math.floor((last + first) / 2);
       if (fits(at(middle))) last = middle; else first = middle;
     }
-    return at(last) < tooLate ? at(last) : tooLate;
+    return tooLate && at(last) > tooLate ? tooLate : at(last);
   }
 
   private startFromFinish(eng: CalendarEngine, finish: Date, task: Task, requireComplete = false): Date {
@@ -1415,7 +1417,13 @@ export class CPMSolver {
       progressCalendarFor: (t) => this.progressCalendarFor(t),
       signedFloat: (a, b, eng, task) => this.signedFloat(a, b, eng, task),
       signedFloatMinutes: (a, b, eng, task) => this.signedFloatMinutes(a, b, eng, task),
-      resolveElapsedMinutes: (seq, predTask) => this.resolveElapsedMinutes(seq, predTask),
+      relationFinishRoom: (seq, predTask, succTask, predecessor, successor) => {
+        const lagEng = this.relDeps.lagEngine(this.calendarFor(predTask), this.calendarFor(succTask));
+        return {
+          start: relationMomentBeforeSnap(this.relDeps, predecessor, predTask, seq, lagEng),
+          latestFinish: latestFinishForStart(this.relDeps, successor.es, predTask, seq, lagEng),
+        };
+      },
       countsInWorkdays: (task) => this.countsInWorkdays(task),
       constraintInstant: (c, eng) => this.constraintInstant(c, eng),
       snapOnOrAfter: (eng, d) => this.snapOnOrAfter(eng, d),
@@ -2515,11 +2523,11 @@ export class CPMSolver {
     const rel = link.relType;
     const startSide = rel === 'FS' || rel === 'SS';
     const { at: shifted, foreign, lagEng } = this.externalLag(task, link, anchor, eng, 1);
+    if (startSide && isElapsedTask(task)) return foreign ? shifted : anchor;
     if (!startSide && start && this.usesBoundedPlacement(task, eng)) {
       return this.boundedStartForFinishFloor(task, eng, start, foreign ? shifted : anchor);
     }
     if (foreign) {
-      if (startSide && isElapsedTask(task)) return shifted;
       if (rel === 'FS') return finishStartLaggedStart(this.relDeps, lagEng, eng, shifted, this.isFinishMilestone(task, eng));
       if (startSide) return eng.nextWorkInstant(shifted);
       const dayTask = !isZeroDurationMilestone(task) && !isElapsedTask(task) && this.countsInWorkdays(task);
