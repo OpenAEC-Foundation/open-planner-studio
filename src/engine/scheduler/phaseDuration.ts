@@ -10,7 +10,7 @@ import { isSummaryTask } from '@/utils/taskHierarchy';
 import { CalendarEngine } from './CalendarEngine';
 import { cachedCalendarEngine } from './engineCache';
 import {
-  isElapsedTask, isZeroDurationMilestone, taskDurationUnit, writeDerivedSpan, type SpanCalendar,
+  isElapsedTask, isZeroDurationMilestone, writeDerivedSpan, type SpanCalendar,
 } from './duration';
 import { resolveCalendar } from './resolveCalendar';
 
@@ -52,13 +52,13 @@ export function phaseDurationWriter(projectCalendar: WorkCalendar, calendars: re
     if (Number.isNaN(start.getTime()) || Number.isNaN(finish.getTime())) return;
     writeDerivedSpan(phase, start, finish, projectEngine, true);
     if (phase.time.scheduleDuration > 0 || !(finish > start)) return;
-    let mostWork = 0;
-    for (const calendar of new Set(leaves().filter(leaf => leaf.time.scheduleDuration > 0).map(calendarOf))) {
-      const work = calendar.workMinutesBetween(start, finish);
-      if (work <= mostWork) continue;
-      mostWork = work;
-      writeDerivedSpan(phase, start, finish, calendar, true);
-    }
+    const calendarsInUse = new Set(leaves().filter(leaf => leaf.time.scheduleDuration > 0).map(calendarOf));
+    const [busiest] = [...calendarsInUse]
+      .map(calendar => ({ calendar, work: calendar.workMinutesBetween(start, finish) }))
+      .filter(({ work }) => work > 0)
+      .sort((x, y) => y.work - x.work || x.calendar.hoursPerDay - y.calendar.hoursPerDay);
+    if (!busiest) return;
+    writeDerivedSpan(phase, start, finish, busiest.calendar, busiest.calendar.hoursPerDay === projectEngine.hoursPerDay);
   };
 }
 
@@ -83,12 +83,7 @@ export function phasePercent(relation: Pick<Sequence, 'lagPercent'>, predecessor
     ? relation.lagPercent : undefined;
 }
 
-export function fixedPhaseLag(
-  percent: number, lagUnit: Sequence['lagUnit'], phase: Task,
-): Pick<Sequence, 'lagDays' | 'lagMinutes' | 'lagPercent'> {
-  const share = isZeroDurationMilestone(phase) ? 0 : percent / 100;
-  if (taskDurationUnit(phase) === 'hours' && lagUnit !== 'ELAPSEDTIME') {
-    return { lagDays: 0, lagMinutes: Math.round((phase.time.durationMinutes ?? 0) * share), lagPercent: undefined };
-  }
-  return { lagDays: phase.time.scheduleDuration * share, lagMinutes: undefined, lagPercent: undefined };
+export function fixedPhaseLag(percent: number, phase: Task): Pick<Sequence, 'lagDays' | 'lagMinutes' | 'lagPercent'> {
+  const days = isZeroDurationMilestone(phase) ? 0 : phase.time.scheduleDuration;
+  return { lagDays: days * percent / 100, lagMinutes: undefined, lagPercent: undefined };
 }

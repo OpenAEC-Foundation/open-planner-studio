@@ -221,19 +221,21 @@
       }
     },
     {
-      "id": "lagadv-pct-phase-weekend",
-      "title": "FS+100% op een fase met alleen weekendwerk in een ma-vr-project: de fase duurt twee weekenddagen (6 en 7 juni), dus de lag is het volgende weekend en X begint ma 15 juni.",
-      "calendars": [{ "name": "Weekend", "workDays": [6, 7] }],
+      "id": "lagadv-pct-phase-curing",
+      "title": "FS+50% op een fase met alleen uitharden in het weekend (vr 5 juni 16:00 t/m zo 7 juni 16:00): de fase duurt twee dagen van 24 uur, dus de lag is een werkdag en X begint di 9 juni.",
       "tasks": [
-        { "name": "Fase", "dur": 0 }, { "name": "K", "dur": 2, "parent": "Fase", "calendar": "Weekend" }, { "name": "X", "dur": 1 }
+        { "name": "Storten", "dur": 5 }, { "name": "Fase", "dur": 0 }, { "name": "Uitharden", "dur": 2, "durationType": "ELAPSEDTIME", "parent": "Fase" }, { "name": "X", "dur": 1 }
       ],
-      "links": [{ "pred": "Fase", "succ": "X", "type": "FINISH_START", "lagPercent": 100 }],
+      "links": [
+        { "pred": "Storten", "succ": "Uitharden", "type": "FINISH_START" },
+        { "pred": "Fase", "succ": "X", "type": "FINISH_START", "lagPercent": 50 }
+      ],
       "expect": {
         "tasks": {
-          "K": { "es": "2026-06-06", "ef": "2026-06-07" },
-          "X": { "es": "2026-06-15", "ef": "2026-06-15" }
+          "Storten": { "es": "2026-06-01", "ef": "2026-06-05" },
+          "X": { "es": "2026-06-09", "ef": "2026-06-09" }
         },
-        "projectEnd": "2026-06-15"
+        "projectEnd": "2026-06-09"
       }
     },
     {

@@ -214,7 +214,7 @@ export function p6RelationshipLag(
   const phase = relation.phaseLag?.phase ?? taskById.get(relation.predecessorId);
   const percent = phasePercent(relation, phase);
   const seq = phase && percent !== undefined
-    ? { ...relation, ...fixedPhaseLag(percent, relation.lagUnit, phase) } : relation;
+    ? { ...relation, ...fixedPhaseLag(percent, phase) } : relation;
   const elapsed = seq.lagUnit === 'ELAPSEDTIME';
   if (typeof seq.lagPercent === 'number' && Number.isFinite(seq.lagPercent)) {
     const pred = taskById.get(seq.predecessorId);

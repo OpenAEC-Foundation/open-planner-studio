@@ -34,8 +34,9 @@ export function effHoursPerDay(cal: WorkCalendar): number {
   return isHourModeCalendar(cal) ? deriveHoursPerDay(cal.workTime!, cal.hoursPerDay) : cal.hoursPerDay;
 }
 
-export function durationHoursPerDay(task: Pick<Task, 'time'>, hoursPerDay: number): number {
-  return task.time.durationType === 'ELAPSEDTIME' ? 24 : hoursPerDay;
+export function durationHoursPerDay(task: Pick<Task, 'time'> & { childIds?: readonly string[] }, hoursPerDay: number): number {
+  if (task.time.durationType === 'ELAPSEDTIME') return 24;
+  return (task.childIds?.length ? pairedHoursPerDay(task) : undefined) ?? hoursPerDay;
 }
 
 export function hourTaskScheduleDuration(minutes: number, cal: WorkCalendar): number {
@@ -55,7 +56,7 @@ export function phaseUnitOf(unit: TaskDurationUnit, spanHoursPerDay: (task: Task
     : undefined;
 }
 
-export function pairedHoursPerDay(task: Pick<Task, 'time'>): number | undefined {
+function pairedHoursPerDay(task: Pick<Task, 'time'>): number | undefined {
   const { scheduleDuration, durationMinutes } = task.time;
   return durationMinutes !== undefined && durationMinutes > 0 && scheduleDuration > 0
     ? durationMinutes / scheduleDuration / 60

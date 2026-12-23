@@ -1545,7 +1545,9 @@ export class CPMSolver {
     const waiting = new Map<string, string[]>();
     const waitFor = (id: string, successorId: string) => {
       inDegree.set(successorId, (inDegree.get(successorId) || 0) + 1);
-      waiting.set(id, [...(waiting.get(id) ?? []), successorId]);
+      const successorIds = waiting.get(id);
+      if (successorIds) successorIds.push(successorId);
+      else waiting.set(id, [successorId]);
     };
     for (const seq of this.sequences) {
       waitFor(seq.predecessorId, seq.successorId);
@@ -1601,7 +1603,7 @@ export class CPMSolver {
     if (percentages.length === 0) return preds;
     for (const [phaseLag, sequences] of groupBy(percentages, seq => seq.phaseLag!)) {
       const phase = this.phaseWithDuration(phaseLag, sequences, results);
-      for (const seq of sequences) Object.assign(seq, fixedPhaseLag(phaseLag.percent, seq.lagUnit, phase));
+      for (const seq of sequences) Object.assign(seq, fixedPhaseLag(phaseLag.percent, phase));
     }
     const later = new Set(startingAfterPhase(percentages, seq => results.get(seq.predecessorId)?.es.getTime() ?? Infinity));
     for (const seq of percentages) seq.startsAfterPhase = later.has(seq);
