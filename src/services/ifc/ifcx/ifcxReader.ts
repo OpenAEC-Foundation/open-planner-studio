@@ -17,7 +17,7 @@ import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument, type IfcxFileForm } from './projection';
 import type { IfcxModelReferences, IfcxWork, IfcxWorkReference } from './modelReferences';
-import { otherImports } from './schemaImport';
+import { otherImports, schemaVersionOf } from './schemaImport';
 import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ownFileFor, type CanonicalPlanning, type OwnFile } from './ownFile';
 import { HEADER_VALUE } from './ownAttributes';
@@ -69,7 +69,7 @@ function invalid(detail: string, place?: IfcxErrorPlace): IfcxReadError {
   return new IfcxReadError('invalid', detail, place);
 }
 
-function parseDocument(text: string): { document: Record<string, unknown>; profileVersion?: string } {
+function parseDocument(text: string): { document: ReturnType<typeof parseIfcx>; profileVersion?: string } {
   const document = parseIfcx(text);
   const profileVersion = typeof document.header.id === 'string' && document.header.id.startsWith(OWN_HEADER_ID_PREFIX)
     ? ownProfileVersion(document.data) : undefined;
@@ -350,7 +350,12 @@ function assertOwnProjection(text: string, document: Record<string, unknown>, re
   throw invalid(difference.detail(path => labels.get(path) ?? path), difference.place);
 }
 
-export function readIfcxText(text: string, checked = true): IfcxImportResult {
+export interface OwnIfcxFile {
+  readonly planning: IfcxImportResult;
+  readonly schemaVersion?: string;
+}
+
+function readOwnText(text: string, checked: boolean): OwnIfcxFile {
   const { document, profileVersion } = parseDocument(text);
   const header = headerOf(document);
   const data = document.data as unknown[];
@@ -606,14 +611,23 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
     { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION), layout },
     originalParents && { parents: originalParents, places: originalPlaces! }, pathRepairs?.originalPaths);
-  return read;
+  const schemaVersion = schemaVersionOf(document);
+  return { planning: read, ...(schemaVersion !== undefined && { schemaVersion }) };
 }
 
-export function readIfcx(bytes: Uint8Array): IfcxImportResult {
+export function readIfcxText(text: string, checked = true): IfcxImportResult {
+  return readOwnText(text, checked).planning;
+}
+
+export function readOwnIfcx(bytes: Uint8Array): OwnIfcxFile {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     throw invalid('Het bestand begint met een UTF-8-BOM, die de eigen schrijver niet schrijft', { offset: 0 });
   }
-  return readIfcxText(decodeIfcx(bytes));
+  return readOwnText(decodeIfcx(bytes), true);
+}
+
+export function readIfcx(bytes: Uint8Array): IfcxImportResult {
+  return readOwnIfcx(bytes).planning;
 }
 
 export function classifyIfcx(bytes: Uint8Array): IfcxClassification {

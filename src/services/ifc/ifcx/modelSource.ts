@@ -5,6 +5,7 @@ import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import type { TaskElementLinks } from '../foreign/elementLinkTypes';
 import { IfcxReadError } from './ifcxErrors';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
+import { schemaVersionOf } from './schemaImport';
 
 interface ModelElement {
   readonly ifcClass: string;
@@ -16,6 +17,7 @@ export interface ModelSource {
   readonly header: { readonly id?: string; readonly author?: string };
   readonly elements: ReadonlyMap<string, ModelElement>;
   readonly hasPlanning: boolean;
+  readonly schemaVersion?: string;
 }
 
 const CLASS = 'bsi::ifc::class';
@@ -179,12 +181,15 @@ export async function readIfcxModelSource(bytes: Uint8Array, links?: TaskElement
   const digest = precomputeSha256(bytes.subarray());
   const text = decodeIfcx(bytes);
   const sha256 = await digest;
-  const { header: { id, author }, data } = parseIfcx(text);
+  const document = parseIfcx(text);
+  const { header: { id, author }, data } = document;
+  const schemaVersion = schemaVersionOf(document);
   return {
     sha256,
     header: { ...(typeof id === 'string' && { id }), ...(typeof author === 'string' && { author }) },
     elements: modelElements(data, links),
     hasPlanning: data.some(entry => isRecord(entry) && isRecord(entry.attributes)
       && Object.keys(entry.attributes).some(key => key.startsWith('openaec::planning::'))),
+    ...(schemaVersion !== undefined && { schemaVersion }),
   };
 }

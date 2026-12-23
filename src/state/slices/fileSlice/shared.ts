@@ -6,7 +6,7 @@ import {
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { addRecent, removeRecentRef } from '@/services/fileAccess/recentFiles';
+import { addRecent, noteRecentSchema, removeRecentRef } from '@/services/fileAccess/recentFiles';
 import { announceModelWrite, forgetReplacedModel } from '../../openDocumentFor';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { basename, isIfcxName } from '@/utils/filePath';
@@ -15,6 +15,8 @@ import { refusalNotice } from '@/state/refusalNotice';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
+import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import {
   bomMark, prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, IfcWriteBlockedError, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
@@ -158,10 +160,24 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     }
   };
 
-  const pushRecent = async (ref: FileRef | null, name: string, writtenFormat?: string) => {
+  const recordRecent = async (ref: FileRef | null, name: string, ifcxSchema: string | undefined, writtenFormat?: string) => {
     if (!ref || (writtenFormat && replacedIfcx(ref, name, writtenFormat))) return;
-    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences);
+    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences, ifcxSchema);
     set((s) => { s.recentFiles = list; });
+  };
+
+  const pushRecent = (ref: FileRef | null, name: string, writtenFormat?: string) =>
+    recordRecent(ref, name, (writtenFormat ? writtenFormat === 'ifcx' : isIfcxName(name)) ? OPENAEC_SCHEMA_VERSION : undefined, writtenFormat);
+
+  const pushOpenedRecent = (ref: FileRef | null, name: string, opened: OpenedImport) =>
+    recordRecent(ref, name, isMultiDocumentImport(opened) ? undefined : opened.ifcxSchema);
+
+  const noteWrittenIfcxSchema = (documentId: string) => {
+    const state = get();
+    const document = state.activeDocumentId === documentId ? state : state.documents.find(entry => entry.id === documentId)?.payload;
+    const ref = document?.fileFormat === 'ifcx' ? saveTargetRef(document) : null;
+    if (!ref) return;
+    void noteRecentSchema(ref, OPENAEC_SCHEMA_VERSION).then(list => { if (list) set(s => { s.recentFiles = list; }); }, () => undefined);
   };
 
   const downloadNotice = (outcome: SaveOutcome | null): NotifyInput | null => outcome?.viaDownload ? {
@@ -243,6 +259,8 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     snapshotContent,
     foreignTargetCheck,
     pushRecent,
+    pushOpenedRecent,
+    noteWrittenIfcxSchema,
     afterPickerWrite,
     pickerEmptied,
     downloadNotice,

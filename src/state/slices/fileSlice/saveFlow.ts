@@ -89,7 +89,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
     runtime, set, get,
     refuseForeignDocumentWrite, writerData, ifcxCopies, SAVE_CHANGED_NOTICE, snapshotContent,
-    pushRecent, pickerEmptied, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
+    pushRecent, noteWrittenIfcxSchema, pickerEmptied, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
     placePicked, writeBytes,
   } = shared;
   
@@ -586,6 +586,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       mergeDocumentLiteralCalendarIds(state, documentId, literalIds);
       if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
+    noteWrittenIfcxSchema(documentId);
     if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
       rememberSavedOrigin(savedSource.ifcSource, prepared.source);
       runtime.ifcSaveCompute?.finishRename?.(documentId, prepared.source);
