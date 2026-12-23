@@ -1,4 +1,4 @@
-import type { CommandContext } from '@/commands/command';
+import type { CommandContext, CommandInfo } from '@/commands/command';
 import { checkParams } from '@/commands/check';
 import { listCommands } from '@/commands/registry';
 import { MAX_COMMANDS_PER_RUN, runCommands, type CommandCall } from '@/commands/runCommands';
@@ -22,12 +22,14 @@ export const COMMAND_TOOLS: readonly McpTool[] = [
   {
     name: LIST_TOOL,
     description:
-      'List what Open Planner Studio can do: every command with its `id`, what it does, its parameters (JSON Schema), ' +
-      'whether it needs the open app (`needsApp`) and whether it changes something (`changes`). `search` keeps the ' +
-      'commands whose id or description holds every word. Run them with ' + RUN_TOOL + '.',
+      'Find what Open Planner Studio can do. Without `search` you get only the command ids, and in `changesNothing` the ' +
+      'ones that only read or show. With `search` you get the ' +
+      'commands whose id or description holds every word: what each does, its parameters (JSON Schema), whether it ' +
+      'needs the open app (`needsApp`) and whether it changes something (`changes`). When they are too many to show ' +
+      'like that, you get only their ids: search narrower, for example with a command id. Run them with ' + RUN_TOOL + '.',
     inputSchema: {
       type: 'object',
-      properties: { search: { type: 'string', description: 'Words that must all appear, e.g. "task" or "baseline".' } },
+      properties: { search: { type: 'string', description: 'Words that must all appear, e.g. "baseline" or "task.update".' } },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -75,11 +77,31 @@ export async function callCommandTool(name: string, args: unknown, ctx: CommandC
   const invalid = checkParams(name, tool.inputSchema, args);
   if (invalid) return { isError: true, structured: { ok: false, code: 'VALIDATION', error: invalid } };
   if (name === LIST_TOOL) {
-    const { search } = (args ?? {}) as { search?: string };
-    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, commands: listCommands(search) } };
+    const { search = '' } = (args ?? {}) as { search?: string };
+    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, ...listAnswer(search) } };
   }
   const ran = await runCommands((args as { commands: CommandCall[] }).commands, ctx);
   return { isError: !ran.ok, structured: { ...ran } };
+}
+
+export const MAX_DETAIL_CHARS = 12_000;
+
+function namesOnly(commands: readonly CommandInfo[], note: string): Record<string, unknown> {
+  return {
+    names: commands.map((command) => command.id),
+    changesNothing: commands.filter((command) => !command.changes).map((command) => command.id),
+    note,
+  };
+}
+
+function listAnswer(search: string): Record<string, unknown> {
+  const commands = listCommands(search);
+  if (search.trim() === '') {
+    return namesOnly(commands, `Only the command ids; \`changesNothing\` are the ones that only read or show. Call ${LIST_TOOL} ` +
+      'with `search` to see what a command does and its parameters, for example a command id or a word such as "baseline".');
+  }
+  if (JSON.stringify(commands).length <= MAX_DETAIL_CHARS) return { commands };
+  return namesOnly(commands, `${commands.length} commands match, too many to show with their parameters. Search narrower, for example with a command id.`);
 }
 
 export function unknownToolMessage(name: unknown): string {

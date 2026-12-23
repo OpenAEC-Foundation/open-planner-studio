@@ -7,7 +7,7 @@ export const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
 
 export const MCP_INSTRUCTIONS = [
   'You edit a real construction schedule people rely on.',
-  `Everything goes through two tools: ${LIST_TOOL} lists the commands and their parameters, ${RUN_TOOL} runs them.`,
+  `Everything goes through two tools: ${LIST_TOOL} finds the commands (search it to see their parameters), ${RUN_TOOL} runs them.`,
   '- Start with milestones and delivery. Tasks: about a day to two weeks.',
   '- Use relationships (Finish-to-start default): each task needs a predecessor and successor except the first task and final milestone. Constraints only for user-given hard external dates; never negative lag.',
   '- Changes/reads recalculate; check the result with the commands project.get and schedule.criticalPath. With `datesAsRecorded: true` in the envelope, say the dates are as recorded. `scheduleError`: fix it first; a change that leaves it is rolled back.',

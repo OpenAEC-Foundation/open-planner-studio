@@ -227,9 +227,9 @@ export function externalClientChecks(
     {
       name: 'planner_command_list noemt de opdrachten; project.get leest',
       fn: async () => {
-        const list = await callTool(client, LIST_TOOL, { search: 'project' });
+        const list = await callTool(client, LIST_TOOL, {});
         assert(!list.isError && list.structured.ok === true, `lijst faalde: ${JSON.stringify(list.structured)}`);
-        const ids = (list.structured.commands as Array<{ id: string }>).map((c) => c.id);
+        const ids = list.structured.names as string[];
         assert(ids.includes('project.get') && ids.includes('project.update'), `lijst mist project-opdrachten: ${ids.join(', ')}`);
         const res = await runCommand(client, 'project.get', {});
         assert(!res.isError && res.structured.ok === true, `project.get faalde: ${JSON.stringify(res.structured)}`);
