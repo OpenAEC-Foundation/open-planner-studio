@@ -6,6 +6,7 @@ import { isFiniteNumber } from '@/utils/guards';
 import { MS_PER_MIN, parseInstant } from '@/utils/dateUtils';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { finishInstant } from '@/utils/taskDates';
+import { phaseDays } from '@/utils/taskDuration';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { CalendarEngine } from './CalendarEngine';
 import { cachedCalendarEngine } from './engineCache';
@@ -84,6 +85,6 @@ export function phasePercent(relation: Pick<Sequence, 'lagPercent'>, predecessor
 }
 
 export function fixedPhaseLag(percent: number, phase: Task): Pick<Sequence, 'lagDays' | 'lagMinutes' | 'lagPercent'> {
-  const days = isZeroDurationMilestone(phase) ? 0 : phase.time.scheduleDuration;
+  const days = isZeroDurationMilestone(phase) ? 0 : phaseDays(phase);
   return { lagDays: days * percent / 100, lagMinutes: undefined, lagPercent: undefined };
 }
