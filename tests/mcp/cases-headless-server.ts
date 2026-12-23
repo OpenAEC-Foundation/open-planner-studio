@@ -11,6 +11,8 @@ import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/s
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { listCommands } from '@/commands/registry';
+import { execute } from '@/commands/execute';
+import type { CommandContext } from '@/commands/command';
 import { COMMAND_TOOLS, SEARCH_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
 import { MCP_INSTRUCTIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION, DEFAULT_PROTOCOL_VERSION } from '@/services/mcp/dispatcher';
 import { AGENT_GUIDE_PATH, AGENT_SKILLS, readingText, skillAssetPath } from '@/commands/guide';
@@ -423,6 +425,54 @@ test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaien
       assert(readFileSync(path, 'utf8').includes('IFCTASK('), `${name}: geschreven`);
     }
   } finally { await client.close(); }
+});
+
+test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als en wat alleen de app kan', async () => {
+  const person = (): CommandContext => ({ ...host.buildContext(), by: 'person' });
+  const run = (id: string, params: Record<string, unknown> = {}, ctx: CommandContext = person()) => execute(id, params, ctx);
+  const file = join(rootA, 'opslaan.ifc');
+  copyFileSync(EXAMPLE, file);
+  assert((await run('file.open', { path: file })).ok, 'geopend');
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-1', name: 'Zonder venster opgeslagen' }] })).ok, 'taak toegevoegd');
+  const saved = await run('file.save');
+  assert(saved.ok, `opgeslagen: ${JSON.stringify(saved).slice(0, 400)}`);
+  assert(readFileSync(file, 'utf8').includes('Zonder venster opgeslagen'), 'de taak staat in het bestand');
+  assertEq(app.store.getState().isDirty, false, 'het document is opgeslagen');
+
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-2', name: 'Niet over het andere werk heen' }] })).ok, 'tweede taak');
+  const register = join(tmp, 'geen-register');
+  mkdirSync(register, { recursive: true });
+  writeFileSync(join(register, 'open-files.json'), registerText(process.pid, [file]));
+  const whileAppRuns = await run('file.save');
+  rmSync(join(register, 'open-files.json'));
+  assert(!whileAppRuns.ok && JSON.stringify(whileAppRuns).includes('does not replace the existing file'),
+    `zolang de app draait: geweigerd, kreeg ${JSON.stringify(whileAppRuns).slice(0, 400)}`);
+  const other = readFileSync(file, 'utf8').replace('Zonder venster opgeslagen', 'Ander programma');
+  writeFileSync(file, other);
+  const stale = await run('file.save');
+  assert(!stale.ok && JSON.stringify(stale).includes('notices'), `daarna in de app gewijzigd: geweigerd, kreeg ${JSON.stringify(stale).slice(0, 400)}`);
+  assertEq(readFileSync(file, 'utf8'), other, 'het werk van de app staat er nog');
+
+  const copy = join(rootA, 'opslaan-als.ifcx');
+  const savedAs = await run('file.saveAs', { path: copy });
+  assert(savedAs.ok, `opgeslagen als: ${JSON.stringify(savedAs).slice(0, 400)}`);
+  assert(readFileSync(copy, 'utf8').includes('Niet over het andere werk heen'), 'de nieuwe file heeft de tweede taak');
+  assertEq([app.store.getState().filePath, app.store.getState().fileFormat, app.store.getState().isDirty], [copy, 'ifcx', false], 'verder in het nieuwe bestand');
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-3', name: 'Weer in de IFCX' }] })).ok, 'derde taak');
+  assert((await run('file.save')).ok, 'de IFCX opgeslagen');
+  assert(readFileSync(copy, 'utf8').includes('Weer in de IFCX'), 'de derde taak staat in de IFCX');
+
+  const taken = await run('file.saveAs', { path: file });
+  assert(!taken.ok && taken.code === 'VALIDATION', 'een bestaand bestand wordt zonder app niet vervangen');
+  assertEq(readFileSync(file, 'utf8'), other, 'nog steeds onaangeroerd');
+  const byAssistant = await run('file.save', {}, host.buildContext());
+  assert(!byAssistant.ok && byAssistant.error.includes('file.export'), 'een assistent slaat niet op');
+
+  const foreign = join(rootA, 'opslaan-model.ifc');
+  copyFileSync(join(FOREIGN_FIXTURES, 'model-ifc4.ifc'), foreign);
+  assert((await run('file.open', { path: foreign })).ok, 'model geopend');
+  const model = await run('file.save');
+  assert(!model.ok && model.error.includes('another program'), `een bestand met een gebouwmodel slaat alleen de app op: ${JSON.stringify(model).slice(0, 300)}`);
 });
 
 test('A export_ifc over het bestand van een ander open document weigert; het eigen bestand en een vrije naam niet', async () => {

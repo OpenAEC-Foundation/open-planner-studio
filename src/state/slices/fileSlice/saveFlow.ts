@@ -1,8 +1,9 @@
 import {
-  canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSaveTarget, sameFileRefSync, saveDataDialog,
+  canPickSaveTarget, canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSaveTarget, sameFileRefSync, saveDataDialog,
   saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
   type FileRef, type PickedSaveTarget, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
+import { pathFiles, UntouchedTargetError } from '@/services/fileAccess/pathFiles';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import { ownPathReplaceNotices, replaceOwnHandleWithRecovery, replaceOwnPathWithRecovery } from '../../ownFileReplace';
 import { isSiteConflict, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
@@ -397,6 +398,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     documentId: string, state: AppState, prepared: PreparedIfcWrite, write: IfcOutput,
     ref: Extract<FileRef, { kind: 'path' }>, failureNoticeKey: string,
   ): Promise<boolean> => {
+    if (!pathFiles()?.replacesWithRecords) return notifyUnperformedSave(state);
     let committed = false;
     try {
       const result = await replaceOwnPathWithRecovery({
@@ -429,13 +431,21 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       ? markSaveBeforePlacement(documentId, captured, own, write.prepared ? write.prepared.bytes : writerData(write)) : Promise.resolve();
   };
 
+  const chosenTarget = async (path: string): Promise<PickedSaveTarget | null> => {
+    const paths = pathFiles();
+    if (!paths) return null;
+    const seen = await paths.observe(path);
+    return { path, current: seen === 'missing' ? null : seen };
+  };
+
   const saveAsOnDesktop = async (
     documentId: string, state: AppState, write: IfcOutput | null, name: string, missingSourceSaveAs = false, typeChoice = false,
-    captured: number | null = null,
+    captured: number | null = null, chosenPath?: string,
   ): Promise<{ outcome: SaveOutcome; committed: boolean } | null> => {
     const format = attemptFormat(state);
     const own = write && { write, format, missingSourceSaveAs };
-    const picked = await pickSaveTarget(name, typeChoice ? saveAsFileFilters(format) : documentFileFilters(format));
+    const picked = chosenPath !== undefined ? await chosenTarget(chosenPath)
+      : await pickSaveTarget(name, typeChoice ? saveAsFileFilters(format) : documentFileFilters(format));
     if (!picked) return null;
     const attempt = typeChoice ? await saveAsInFormat(state, own, picked.path) : own;
     if (!attempt) return null;
@@ -841,7 +851,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }
         } catch (err) {
-          if (ref.kind === 'path') get().forgetKnownTargetFingerprint(documentId);
+          if (ref.kind === 'path' && !(err instanceof UntouchedTargetError)) get().forgetKnownTargetFingerprint(documentId);
           if (write.prepared || isTauri() || ref.kind !== 'handle') throw err;
           handleWriteFailed = true;
           notifyWriteError(err);
@@ -849,6 +859,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
 
       if (existingOnly) return false;
+      if (!canPickSaveTarget()) return notifyUnperformedSave(state);
       if (siteStorageAvailable()) {
         const choice = await askSiteSave({ defaultName: siteDefaultName(state) });
         if (!choice) return false;
@@ -900,93 +911,87 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
   }, () => false);
 
-  const saveActiveDocumentAs = (): Promise<void> => {
+  const saveActiveDocumentAs = (chosenPath?: string): Promise<boolean> => {
     const requested = documentContentOf(get(), get().activeDocumentId)!;
     return afterSourceSettled(get, requested.id,
-      () => trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested), () => undefined)));
+      () => trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested, chosenPath), () => false)));
   };
-  const saveDocumentAsOnTurn = async (requested: DocumentContentRef): Promise<void> => {
+  const saveDocumentAsOnTurn = async (requested: DocumentContentRef, chosenPath?: string): Promise<boolean> => {
     const before = get();
     const startDocumentId = before.activeDocumentId;
     if (!sameDocumentContent(before, requested)) {
       before.notify(SAVE_CHANGED_NOTICE);
-      return;
+      return false;
     }
     if (startDocumentId !== requested.id) {
       const source = saveSourceForDocument(before, requested.id);
       if (source) notifyUnperformedSave(source);
-      return;
+      return false;
     }
     const missingSourceSaveAs = missingSourceSaveAsAllowed(before);
     let planOnly: PlanOnlyConfirmation | undefined;
     if (missingSourceSaveAs) {
       planOnly = await askPlanOnly('missingSourceSaveAs') ?? undefined;
-      if (!planOnly) return;
+      if (!planOnly) return false;
       if (get().activeDocumentId !== startDocumentId || get().foreignSourceMark !== before.foreignSourceMark
-        || get().ifcSource !== before.ifcSource || !missingSourceSaveAsAllowed(get())) return;
-    } else if (refuseForeignDocumentWrite()) return;
-    if (!(await settleIfcSchemaQuestion())) return;
-    if (!(await settleDependentAnchors())) return;
+        || get().ifcSource !== before.ifcSource || !missingSourceSaveAsAllowed(get())) return false;
+    } else if (refuseForeignDocumentWrite()) return false;
+    if (!(await settleIfcSchemaQuestion())) return false;
+    if (!(await settleDependentAnchors())) return false;
     const state = get();
     const captured = captureRecoveryState();
     const documentId = state.activeDocumentId;
-    if (documentId !== startDocumentId || !sameDocumentContent(state, requested)) return;
+    if (documentId !== startDocumentId || !sameDocumentContent(state, requested)) return false;
     if (missingSourceSaveAs) {
       if (!missingSourceSaveAsAllowed(state) || state.foreignSourceMark !== before.foreignSourceMark
-        || state.ifcSource !== before.ifcSource) return;
-    } else if (refuseForeignDocumentWrite(state)) return;
+        || state.ifcSource !== before.ifcSource) return false;
+    } else if (refuseForeignDocumentWrite(state)) return false;
     let siteName: string | null = null;
 
     try {
       const defaultName = state.filePath ? newTargetName(state, state.filePath) : proposedPlanName(state, attemptFormat(state));
-      const typeChoice = isTauri();
-      const saveDesktop = async (write: IfcOutput | null) => {
-        const saved = await saveAsOnDesktop(documentId, state, write, defaultName, missingSourceSaveAs, typeChoice, captured);
+      const onDesktop = isTauri() || chosenPath !== undefined;
+      const saveDesktop = async (write: IfcOutput | null): Promise<boolean> => {
+        const saved = await saveAsOnDesktop(documentId, state, write, defaultName, missingSourceSaveAs, onDesktop, captured, chosenPath);
         if (saved && sameDocumentContent(get(), snapshotContent(state))) await pushRecent(saved.outcome.ref, saved.outcome.name);
+        return saved?.committed ?? false;
       };
-      if (typeChoice && planOnlyQuestionApplies(state, 'ifcxModelSaveAsIfc')) {
-        await saveDesktop(null);
-        return;
-      }
+      if (onDesktop && planOnlyQuestionApplies(state, 'ifcxModelSaveAsIfc')) return await saveDesktop(null);
       const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, missingSourceSaveAs ? 'planOnly' : 'merge'), planOnly);
-      if (!write || refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return;
-      if (!(await confirmForeignChanges(state, write, null))) return;
-      if (siteStorageAvailable()) {
+      if (!write || refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return false;
+      if (!(await confirmForeignChanges(state, write, null))) return false;
+      if (!onDesktop && !canPickSaveTarget()) return notifyUnperformedSave(state);
+      if (chosenPath === undefined && siteStorageAvailable()) {
         const choice = await askSiteSave({ defaultName: siteDefaultName(state) });
-        if (!choice) return;
+        if (!choice) return false;
         if (choice.kind === 'site') {
           siteName = choice.name;
-          await saveAsNewSiteFile(state, write, choice.name, missingSourceSaveAs);
-          return;
+          return await saveAsNewSiteFile(state, write, choice.name, missingSourceSaveAs);
         }
       }
-      if (isTauri()) {
-        await saveDesktop(write);
-        return;
-      }
+      if (onDesktop) return await saveDesktop(write);
       const format = attemptFormat(state);
       const hashing = writtenFingerprint(write)?.() ?? null;
       const outcome = await browserSaveDialog(state, write, defaultName, missingSourceSaveAs);
-      if (!outcome) return;
+      if (!outcome) return false;
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
       const { prepared } = write;
-      if (prepared && outcome.viaDownload) {
-        notifyWritten(prepared, () => outcome.name, true);
-        commitSavedDocument(snapshotContent(state), state);
-      } else {
-        commitSavedDocument(snapshotContent(state), state, localDestination(outcome, format), prepared, missingSourceSaveAs, fingerprint);
-      }
-      if (!sameDocumentContent(get(), snapshotContent(state))) return;
+      const committed = prepared && outcome.viaDownload
+        ? (notifyWritten(prepared, () => outcome.name, true), commitSavedDocument(snapshotContent(state), state))
+        : commitSavedDocument(snapshotContent(state), state, localDestination(outcome, format), prepared, missingSourceSaveAs, fingerprint);
+      if (!sameDocumentContent(get(), snapshotContent(state))) return committed;
       await pushRecent(outcome.ref, outcome.name, format);
       if (!activeVariant(state)) noticeIfDownloaded(outcome);
+      return committed;
     } catch (err) {
       if (siteName !== null) {
         notifySiteSaveError(err, siteName);
-        return;
+        return false;
       }
       console.error('Save As failed:', err);
       get().notify(newTargetWriteNotice(err)
         ?? { severity: 'error', messageKey: 'notifications.saveFailed', detail: saveErrorDetail(err) });
+      return false;
     } finally {
       if (state.ifcSource?.foreign) runtime.ifcSaveCompute?.finishRename?.(documentId);
     }
@@ -1057,12 +1062,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   return {
-    saveFile: async () => { await saveActiveDocument(); },
+    saveFile: () => saveActiveDocument(),
     saveDocumentBackup,
     saveFileForDocument: (documentId) => saveActiveDocument(documentId),
-    saveFileAs: async () => {
-      if (siteQuestionOpen()) return;
-      await saveActiveDocumentAs();
+    saveFileAs: async (path) => {
+      if (siteQuestionOpen()) return false;
+      return saveActiveDocumentAs(path);
     },
     confirmForeignChangesWrite,
     commitSavedDocument,
