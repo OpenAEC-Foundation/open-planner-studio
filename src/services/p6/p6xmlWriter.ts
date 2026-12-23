@@ -28,6 +28,7 @@ import { leaf, node, renderP6XmlWithReport, P6_ID_MAX_LENGTH, P6_MAX_LENGTH, typ
 import { codesKeepingOwn } from '@/services/p6Codes';
 import { groupBy } from '@/utils/collections';
 import { isElapsedTask, isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
+import { fixedPhaseLag, phasePercent, type ExpandedSequence } from '@/engine/scheduler/phaseDuration';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { computedStart, computedFinish } from '@/utils/taskDates';
 import {
@@ -196,7 +197,7 @@ function p6Lag(
 ): { hours: number; record?: LagRecord } {
   const lag = p6RelationshipLag(seq, taskById, effCalByTask, calendar, minutesPerLagDay);
   if (typeof seq.lagPercent === 'number' && Number.isFinite(seq.lagPercent)) {
-    console.warn(`P6-export: procent-lag (${seq.lagPercent}%) uitgebakken naar ${lag.minutes} minuten — P6 kent geen procent-lag.`);
+    console.warn(`P6-export: procent-lag (${seq.lagPercent}%) uitgebakken naar ${Math.round(lag.hours * 60)} minuten — P6 kent geen procent-lag.`);
   } else if (seq.lagUnit === 'ELAPSEDTIME') {
     console.warn('P6-export: kalenderdag-lag geëxporteerd als gewone lag-uren — P6 heeft geen lag-eenheid per relatie.');
   }
@@ -204,12 +205,16 @@ function p6Lag(
 }
 
 export function p6RelationshipLag(
-  seq: Sequence,
+  relation: ExpandedSequence,
   taskById: ReadonlyMap<string, Task>,
   effCalByTask: ReadonlyMap<string, WorkCalendar>,
   calendar: WorkCalendar,
   minutesPerLagDay: number,
-): { hours: number; minutes?: number; record?: LagRecord } {
+): { hours: number; record?: LagRecord } {
+  const phase = relation.phaseLag?.phase ?? taskById.get(relation.predecessorId);
+  const percent = phasePercent(relation, phase);
+  const seq = phase && percent !== undefined
+    ? { ...relation, ...fixedPhaseLag(percent, relation.lagUnit, phase) } : relation;
   const elapsed = seq.lagUnit === 'ELAPSEDTIME';
   if (typeof seq.lagPercent === 'number' && Number.isFinite(seq.lagPercent)) {
     const pred = taskById.get(seq.predecessorId);
@@ -217,7 +222,7 @@ export function p6RelationshipLag(
     const predHpd = pred?.time.durationType === 'ELAPSEDTIME' ? 24 : effHoursPerDay(predCal);
     const predMinutes = pred && !isZeroDurationMilestone(pred) ? taskMinutesForWrite(pred, predHpd) : 0;
     const minutes = Math.round(predMinutes * seq.lagPercent / 100);
-    return { hours: minutes / 60, minutes };
+    return { hours: minutes / 60 };
   }
   if (typeof seq.lagMinutes === 'number' && Number.isFinite(seq.lagMinutes)) {
     return {

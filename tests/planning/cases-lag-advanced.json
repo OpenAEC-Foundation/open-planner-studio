@@ -183,6 +183,60 @@
       }
     },
     {
+      "id": "lagadv-pct-phase-fs50",
+      "title": "FS+50% op een fase: de helft van de zes werkdagen van de fase (ma 1 t/m ma 8 juni), geteld vanaf haar einde. X begint vr 12 juni; met de vier dagen van K2 was dat do 11 juni.",
+      "tasks": [
+        { "name": "Fase", "dur": 0 }, { "name": "K1", "dur": 2, "parent": "Fase" }, { "name": "K2", "dur": 4, "parent": "Fase" }, { "name": "X", "dur": 1 }
+      ],
+      "links": [
+        { "pred": "K1", "succ": "K2", "type": "FINISH_START" },
+        { "pred": "Fase", "succ": "X", "type": "FINISH_START", "lagPercent": 50 }
+      ],
+      "expect": {
+        "tasks": {
+          "K1": { "es": "2026-06-01", "ef": "2026-06-02", "tf": 0, "crit": true },
+          "K2": { "es": "2026-06-03", "ef": "2026-06-08", "tf": 0, "crit": true },
+          "X": { "es": "2026-06-12", "ef": "2026-06-12", "tf": 0, "crit": true }
+        },
+        "projectEnd": "2026-06-12"
+      }
+    },
+    {
+      "id": "lagadv-pct-phase-ss50",
+      "title": "SS+50% op een fase van tien werkdagen (ma 1 t/m vr 12 juni): X begint halverwege, ma 8 juni, geteld vanaf de start van de fase. K2 begint later en krijgt van deze relatie geen late datum.",
+      "tasks": [
+        { "name": "Fase", "dur": 0 }, { "name": "K1", "dur": 4, "parent": "Fase" }, { "name": "K2", "dur": 6, "parent": "Fase" }, { "name": "X", "dur": 1 }
+      ],
+      "links": [
+        { "pred": "K1", "succ": "K2", "type": "FINISH_START" },
+        { "pred": "Fase", "succ": "X", "type": "START_START", "lagPercent": 50 }
+      ],
+      "expect": {
+        "tasks": {
+          "K1": { "es": "2026-06-01", "ef": "2026-06-04", "tf": 0, "crit": true },
+          "K2": { "es": "2026-06-05", "ef": "2026-06-12", "tf": 0, "crit": true },
+          "X": { "es": "2026-06-08", "ef": "2026-06-08", "tf": 4, "crit": false }
+        },
+        "projectEnd": "2026-06-12"
+      }
+    },
+    {
+      "id": "lagadv-pct-phase-weekend",
+      "title": "FS+100% op een fase met alleen weekendwerk in een ma-vr-project: de fase duurt twee weekenddagen (6 en 7 juni), dus de lag is het volgende weekend en X begint ma 15 juni.",
+      "calendars": [{ "name": "Weekend", "workDays": [6, 7] }],
+      "tasks": [
+        { "name": "Fase", "dur": 0 }, { "name": "K", "dur": 2, "parent": "Fase", "calendar": "Weekend" }, { "name": "X", "dur": 1 }
+      ],
+      "links": [{ "pred": "Fase", "succ": "X", "type": "FINISH_START", "lagPercent": 100 }],
+      "expect": {
+        "tasks": {
+          "K": { "es": "2026-06-06", "ef": "2026-06-07" },
+          "X": { "es": "2026-06-15", "ef": "2026-06-15" }
+        },
+        "projectEnd": "2026-06-15"
+      }
+    },
+    {
       "id": "lagadv-pct-fs50-odd-roundup",
       "title": "B7: FS+50% van 5 d = exact 2,5 d (20 u), niet afgerond. B begint wo 11:00 en telt in de dagenmaat tot do 11:00 (§3.3, §3.14).",
       "tasks": [{ "name": "A", "dur": 5 }, { "name": "B", "dur": 1 }],
