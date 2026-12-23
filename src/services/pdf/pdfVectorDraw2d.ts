@@ -8,14 +8,12 @@ import {
 import { resolveCornerRadii, type CornerRadii, type Draw2D, type ReportImage, type TextAlign, type TextBaseline } from './draw2d';
 import { layoutPdfText } from './embedReportFont';
 import {
-  shapeAndPlace, isArabicScriptCp, isNeutralCp,
+  shapeAndPlace, stripInvisibles,
   type ShapingFonts, type ShapedRun, type FontKey,
-  isBidiControlCp,
-  stripBidiControls,
 } from './bidiShape';
 import {
-  fallbackIndexFor, fallbackRunWidth, fontAdvanceWidth, fontVerticalMetrics, hasRtlText, isRtlCodepoint, measureReportText,
-  needsFallback, parseReportFont, splitFallbackRuns, type FallbackRun, type ReportMeasureFonts,
+  fallbackRunWidth, fontAdvanceWidth, fontVerticalMetrics, hasRtlText, measureReportText,
+  needsFallback, parseReportFont, splitFallbackRuns, uncoveredReportCodepoints, type FallbackRun, type ReportMeasureFonts,
 } from './reportTextMeasure';
 
 const KAPPA = 0.5522847498307936;
@@ -147,9 +145,6 @@ export class PdfVectorDraw2D implements Draw2D {
   private readonly cjkEmbedReady: boolean;
   private readonly baseDir: 'ltr' | 'rtl';
   private readonly shapingFonts?: ShapingFonts;
-  private readonly fkArabic?: FontkitFont;
-  private readonly coverageCache = new Map<number, boolean>();
-  private readonly coverageCacheComplex = new Map<number, boolean>();
   private readonly measureFonts: ReportMeasureFonts;
   private dash: number[] = [];
   private pathBuf: PDFOperator[] = [];
@@ -173,7 +168,6 @@ export class PdfVectorDraw2D implements Draw2D {
     this.cjkEmbedReady = this.cjkFonts.length > 0 && this.cjkFonts.every(c => c.embed !== undefined);
     this.baseDir = baseDir;
     if (arabicFonts) {
-      this.fkArabic = arabicFonts.regular;
       this.shapingFonts = {
         latinRegular: this.fkReg,
         latinBold: this.fkBold,
@@ -190,63 +184,17 @@ export class PdfVectorDraw2D implements Draw2D {
     };
   }
 
-  private checkCoverage(text: string, fk: FontkitFont): void {
-    for (const ch of text) {
-      const cp = ch.codePointAt(0);
-      if (cp === undefined || isBidiControlCp(cp)) continue;
-      if (isRtlCodepoint(cp)) this.hasRtl = true;
-      let covered = this.coverageCache.get(cp);
-      if (covered === undefined) {
-        covered =
-          fk.hasGlyphForCodePoint(cp) ||
-          (this.fkArabic?.hasGlyphForCodePoint(cp) ?? false) ||
-          this.cjkProviderIndexFor(cp) >= 0;
-        this.coverageCache.set(cp, covered);
-      }
-      if (!covered) this.uncoveredCodepoints.add(cp);
-    }
+  private noteCoverage(text: string, bold: boolean): void {
+    if (hasRtlText(text)) this.hasRtl = true;
+    for (const cp of uncoveredReportCodepoints(this.measureFonts, text, bold)) this.uncoveredCodepoints.add(cp);
   }
 
-  private checkCoverageComplex(text: string, bold: boolean): void {
-    const latinFk = bold ? this.fkBold : this.fkReg;
-    const arabicHas = (cp: number) => this.fkArabic?.hasGlyphForCodePoint(cp) ?? false;
-    for (const ch of text) {
-      const cp = ch.codePointAt(0);
-      if (cp === undefined || isBidiControlCp(cp)) continue;
-      if (isRtlCodepoint(cp)) this.hasRtl = true;
-      let covered = this.coverageCacheComplex.get(cp);
-      if (covered === undefined) {
-        if (isArabicScriptCp(cp)) {
-          covered = arabicHas(cp);
-        } else if (isNeutralCp(cp)) {
-          covered = latinFk.hasGlyphForCodePoint(cp) || arabicHas(cp);
-        } else {
-          covered = latinFk.hasGlyphForCodePoint(cp);
-        }
-        this.coverageCacheComplex.set(cp, covered);
-      }
-      if (!covered) this.uncoveredCodepoints.add(cp);
-    }
-  }
-
-  private cjkProviderIndexFor(cp: number): number {
-    return fallbackIndexFor(this.measureFonts, cp);
-  }
-
-  private textHasCjk(text: string): boolean {
-    return needsFallback(this.measureFonts, text);
-  }
-
-  private collectCjkCodepoints(text: string): void {
-    for (const ch of text) {
-      const cp = ch.codePointAt(0);
-      if (cp === undefined) continue;
-      if (this.fkReg.hasGlyphForCodePoint(cp)) continue;
-      const idx = this.cjkProviderIndexFor(cp);
-      if (idx < 0) continue;
-      let set = this.usedCjkCodepoints.get(idx);
-      if (!set) { set = new Set<number>(); this.usedCjkCodepoints.set(idx, set); }
-      set.add(cp);
+  private noteFallbackCodepoints(runs: readonly FallbackRun[]): void {
+    for (const { fallback, str } of runs) {
+      if (fallback < 0) continue;
+      let used = this.usedCjkCodepoints.get(fallback);
+      if (!used) { used = new Set<number>(); this.usedCjkCodepoints.set(fallback, used); }
+      for (const ch of str) used.add(ch.codePointAt(0)!);
       this.usedCjk = true;
     }
   }
@@ -301,20 +249,19 @@ export class PdfVectorDraw2D implements Draw2D {
     const pdfFont = bold ? this.pool.bold : this.pool.regular;
     const metrics = bold ? this.mBold : this.mReg;
 
+    this.noteCoverage(text, bold);
     if (this.shapingFonts && hasRtlText(text)) {
-      this.checkCoverageComplex(text, bold);
       this.fillTextComplex(text, x, y, bold, size, metrics);
       return;
     }
 
-    text = stripBidiControls(text);
+    text = stripInvisibles(text);
     if (!text) return;
 
-    this.checkCoverage(text, bold ? this.fkBold : this.fkReg);
-
-    if (this.textHasCjk(text)) {
-      this.collectCjkCodepoints(text);
-      if (this.cjkEmbedReady) this.fillTextCjk(text, x, y, bold, size, metrics);
+    if (needsFallback(this.measureFonts, text, bold)) {
+      const runs = splitFallbackRuns(this.measureFonts, text, bold);
+      this.noteFallbackCodepoints(runs);
+      if (this.cjkEmbedReady) this.fillTextCjk(runs, x, y, bold, size, metrics);
       return;
     }
 
@@ -383,11 +330,8 @@ export class PdfVectorDraw2D implements Draw2D {
   }
 
   private fillTextCjk(
-    text: string, x: number, y: number, bold: boolean, size: number, metrics: FontMetrics,
+    runs: readonly FallbackRun[], x: number, y: number, bold: boolean, size: number, metrics: FontMetrics,
   ): void {
-    const runs = splitFallbackRuns(this.measureFonts, text);
-    if (runs.length === 0) return;
-
     const widths = runs.map(r => fallbackRunWidth(this.measureFonts, r, bold, size));
     let total = 0;
     for (const w of widths) total += w;

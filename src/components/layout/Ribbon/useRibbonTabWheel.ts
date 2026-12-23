@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { useAppStore } from '@/state/appStore';
+import { readAppData } from '@/hooks/useCommand';
 import type { RibbonTab } from '@/state/slices/types';
 import { isBlockedByDialog } from '@/state/dialogStack';
 
@@ -29,7 +29,7 @@ export function useRibbonTabWheel(
     let accumulated = 0;
     let lastAt = 0;
     const onWheel = (e: WheelEvent) => {
-      const { ui } = useAppStore.getState();
+      const ui = readAppData(s => s.ui);
       if (!ui.ribbonWheelSwitchesTabs || isBlockedByDialog(ui)) return;
       if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
@@ -45,7 +45,7 @@ export function useRibbonTabWheel(
       if (!next) return;
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused !== document.body) focused.blur();
-      if (isBlockedByDialog(useAppStore.getState().ui)) return;
+      if (isBlockedByDialog(readAppData(s => s.ui))) return;
       latest.current.setActiveTab(next);
     };
     el.addEventListener('wheel', onWheel, { passive: false });

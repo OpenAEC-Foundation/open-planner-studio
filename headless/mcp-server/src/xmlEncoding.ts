@@ -1,4 +1,4 @@
-import { FileTextDecodingError } from '@/services/mcp/fileTextError';
+import { FileTextDecodingError } from '@/commands/fileTextError';
 
 export function decodeXmlBytes(bytes: Uint8Array): string {
   const starts = (...prefix: number[]) => prefix.every((value, i) => bytes[i] === value);

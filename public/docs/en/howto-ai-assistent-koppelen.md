@@ -16,7 +16,7 @@ Use the official release via https://api.github.com/repos/OpenAEC-Foundation/ope
 2. Extract open-planner-studio-mcp-<version>.zip into a separate permanent folder. If the server ZIP is missing, extract the .mcpb file as a ZIP.
 3. Add open-planner-studio through this client’s MCP settings. Use the absolute path to node as the command, the absolute path to server/index.mjs as the only argument and the new working folder as OPS_MCP_ROOT. Use t3_mcp_server_update in T3 Code, codex mcp add in Codex CLI and the native setup method in other clients.
 
-Reload the connection and call planner_get_planning_guide through this client. Do not change any schedule. Report a failed call as an error. On success check data.connectionMode.
+Reload the connection and, through this client, call planner_command_run with the command guide.get. Do not change any schedule. Report a failed call as an error. On success check data.connectionMode.
 - app means the desktop app answered. Report the active document title from envelope.documentTitle.
 - headless means only the standalone planner answered. Name the working folder if known.
 - If the field is missing, report that access to the open schedule is unconfirmed. Never infer access from a successful call or a document title alone.
@@ -37,11 +37,11 @@ Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https:
 - **Claude Code** can use the command in *Connect*. **Claude Desktop** has its own installer, see step 3.
 - **Other clients** that launch local programs use the same settings. Choose *MCP (stdio)* and enter the command, argument and environment variable in your client’s format.
 
-In the dialog, enter absolute paths to the Node executable (for example `C:/Program Files/nodejs/node.exe`), the extracted folder and your working folder. Run `node -p "process.execPath"` in your terminal to locate Node. Paste paths into the fields without surrounding quotes, then copy the generated example. Add only the new server. Reload the client and ask which `planner_` tools it sees. To work exclusively with files, see *Without the app*.
+In the dialog, enter absolute paths to the Node executable (for example `C:/Program Files/nodejs/node.exe`), the extracted folder and your working folder. Run `node -p "process.execPath"` in your terminal to locate Node. Paste paths into the fields without surrounding quotes, then copy the generated example. Add only the new server. Reload the client and ask which tools it sees: there should be two, `planner_command_list` and `planner_command_run`. To work exclusively with files, see *Without the app*.
 
 ## When you need this
 
-You want an MCP client to read, analyze or change your schedule. For example to have it draft a first WBS, correct tasks or explain the critical path. That works through the **Model Context Protocol** (MCP): a standard that lets an AI program, the **MCP client**, use tools of another program. For this, Open Planner Studio runs a small server on your own computer, the **bridge**. It offers a set of tools, all with a name that starts with `planner_`: reading and changing tasks, relations, resources, calendars, baselines, documents and files. Which ones there are and what they refuse is in [MCP tools](docs://ref-ai-tools). The MCP client works in the project you have open, not in a copy: a task it adds shows up in the Gantt straight away. It uses the same calculation and the same *Undo* history as you.
+You want an MCP client to read, analyze or change your schedule. For example to have it draft a first WBS, correct tasks or explain the critical path. That works through the **Model Context Protocol** (MCP): a standard that lets an AI program, the **MCP client**, use tools of another program. For this, Open Planner Studio runs a small server on your own computer, the **bridge**. It offers two tools: `planner_command_list` lists the commands, and `planner_command_run` runs them. With the commands the MCP client reads and changes tasks, relations, resources, calendars, baselines, documents and files. Which commands there are and what they refuse is in [Commands for an MCP client](docs://ref-ai-tools). The MCP client works in the project you have open, not in a copy: a task it adds shows up in the Gantt straight away. It uses the same calculation and the same *Undo* history as you.
 
 The bridge only works in the desktop app. If you allow the MCP connection in the browser, you do see the *MCP* tab, but the button *Start bridge* is grey with the text *The bridge only works in the desktop app.* For a local server without the bridge, follow the steps above. In the browser, *Back up now* and *Open backup folder* are grey too.
 
@@ -87,7 +87,7 @@ You can also put the snippet in the file `.mcp.json` in your project folder. The
 1. Download the `.mcpb` file from the latest release: `https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`.
 2. Double-click the file. Claude Desktop opens and shows the extension *Open Planner Studio*. Install it. If a double-click does not work, open *Settings › Extensions* in Claude Desktop and install the file there.
 3. At *Working folder*, choose the folder with your schedule files. Claude uses this folder only when the app is closed. Claude then reads and writes only in that folder.
-4. Turn on the extension and start a new chat. Ask Claude which tools of Open Planner Studio it sees.
+4. Turn on the extension and start a new chat. Ask Claude which tools of Open Planner Studio it sees: there should be two, `planner_command_list` and `planner_command_run`.
 
 You do not enter a token or a port: while the bridge runs, the extension finds the app by itself. For each question from Claude, the extension chooses again:
 
@@ -129,30 +129,30 @@ With the MCP connection on, there is a dot with *MCP* at the bottom right of the
 Under *Safety* are the buttons with which you limit the MCP client:
 
 - *Pause*: the MCP client may temporarily change nothing, reading is still allowed. The bridge stays active. The button becomes *Resume*.
-- *Read-only*: all tools that change something are refused while this is on.
+- *Read-only*: all commands that change something are refused while this is on.
 - *Auto-backup: on*: before the first change by the MCP client in a document, the app writes a backup in IFC or IFCX. This is on by default. With the button you turn it off, and then it says *Auto-backup: off*. This happens once per document each time you start the bridge.
 - *Back up now*: makes a backup of the active document straight away. Afterwards it says *Backup created:* with the file name.
 - *Open backup folder*: opens the folder with the backups.
 
-The backups are in the folder `ai-backups` in the data folder of the app. The app keeps the recent backups and thins out older ones; exactly how is in [MCP tools](docs://ref-ai-tools).
+The backups are in the folder `ai-backups` in the data folder of the app. The app keeps the recent backups and thins out older ones; exactly how is in [Commands for an MCP client](docs://ref-ai-tools).
 
 ### 6. Have the MCP client plan well
 
 An MCP client only plans well if it knows the planning rules. This is what you do yourself:
 
 1. **Do nothing for the core rules.** They come along when connecting: the bridge sends them in the `instructions` field of the MCP handshake. Whether your client puts them in its system prompt depends on the client.
-2. **Have the guide read.** The connection prompt from the window *Connection details* asks the MCP client to read the guide with the tool `planner_get_planning_guide`. If you do not use the prompt, ask yourself: *Read the planning guide with planner_get_planning_guide first, before you change anything.* You can read the guide yourself at `https://open-planner-studio.open-aec.com/agent/planning-guide.md`.
-3. **Optional skills.** Call `planner_get_planning_guide` with `part` set to `skill`. Save each file as `<name>/SKILL.md` in your client’s skills directory. Clients without skill support can read the texts directly.
+2. **Have the guide read.** The connection prompt from the window *Connection details* asks the MCP client to read the guide with the command `guide.get`. If you do not use the prompt, ask yourself: *Read the planning guide with the command guide.get first, before you change anything.* You can read the guide yourself at `https://open-planner-studio.open-aec.com/agent/planning-guide.md`.
+3. **Optional skills.** Ask the MCP client to run `guide.get` with `part` set to `skill`. Save each file as `<name>/SKILL.md` in your client’s skills directory. Clients without skill support can read the texts directly.
 
 You can also download the files from `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` and `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. If *goed-plannen* is still there from an older version of the app, replace it: that old text is in Dutch and points to the Help article instead of the guide for MCP clients.
 
-Whether the MCP client really read the guide you can see in the *Activity panel*: there is then a call of `planner_get_planning_guide`. The final answer it gives should contain a list of assumptions: estimated durations, the chosen breakdown, relations it created itself and every constraint it set. If that list is missing, ask for it. After a progress update following *progress-update*, the answer should name the status date, the new finish date and the variance against the baseline.
+Whether the MCP client really read the guide you can see in the *Activity panel*: there is then a call of `guide.get`. The final answer it gives should contain a list of assumptions: estimated durations, the chosen breakdown, relations it created itself and every constraint it set. If that list is missing, ask for it. After a progress update following *progress-update*, the answer should name the status date, the new finish date and the variance against the baseline.
 
 ## Pitfalls and what the app does then
 
-**The MCP client changes something that you want to take back.** Every change by the MCP client is a step that you undo with *Undo* (Ctrl+Z). A series of changes that the MCP client passes on as one whole is one step. Afterwards the project is shown as unsaved. After a change the schedule is calculated again, so you do not have to press F5 yourself.
+**The MCP client changes something that you want to take back.** Every change by the MCP client is a step that you undo with *Undo* (Ctrl+Z). If the MCP client runs several commands in one call, everything that call changes in a document is one step: one *Undo* takes it all back. Afterwards the project is shown as unsaved. After a change the schedule is calculated again, so you do not have to press F5 yourself.
 
-**The app refuses a call by the MCP client.** With *Pause* and *Read-only* the app refuses all changes and reading remains possible, including the recalculation of a stale schedule. If you are in the middle of an edit yourself, such as dragging a bar or typing in a field, the MCP client gets the dates from before your edit with a notice that they are stale. If you have a dialog open, for example the settings, a task dialog or the welcome window, or presentation mode is on, the app refuses all calls, including reading, until you close the dialog. The MCP client then gets an error message with the internal name of what is open, for example `showTaskDialog`. Only `planner_get_planning_guide` keeps working, because it does not read your schedule.
+**The app refuses a call by the MCP client.** With *Pause* and *Read-only* the app refuses all changes and reading remains possible, including the recalculation of a stale schedule. If you are in the middle of an edit yourself, such as dragging a bar or typing in a field, the MCP client gets the dates from before your edit with a notice that they are stale. If you have a dialog open, for example the settings, a task dialog or the welcome window, or presentation mode is on, the app refuses all calls, including reading, until you close the dialog. The MCP client then gets an error message with the internal name of what is open, for example `showTaskDialog`. Only `guide.get` and the view commands keep working, because they do not read your schedule.
 
 **You switch tabs while the MCP client is working.** The MCP client works on the document where its first change landed. If you switch tabs in the meantime, the app refuses its next change until it confirms that it wants to work on the other tab. That way nothing ends up in the wrong project. If the MCP client opens or duplicates a document itself, it works in that new document afterwards.
 
@@ -172,12 +172,12 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 Without an active bridge, both the local server and the Claude Desktop extension start the planner in the chosen working folder. To always work on disk, even while the bridge runs, start `node "<MCP_DIR>/server/headless.mjs" --transport stdio --root "<WORK_DIR>"` directly from the same ZIP.
 
-Ask your assistant to open a schedule such as `~/plan.ifc`. Here `~` means the working folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `planner_export_ifc` before the server stops.
+Ask your assistant to open a schedule such as `~/plan.ifc`. Here `~` means the working folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `file.export` before the server stops.
 
 Before the first change per document, the server makes an MCP backup, like the app. An MCP client that chooses a path outside the working folder, also through a shortcut (symbolic link), gets a refusal. While the app is open, the server does not overwrite an existing file.
 
 ## See also
 
 - [Giving feedback](docs://howto-feedback-geven): if the connection works differently from what is described here, report it.
-- [MCP tools](docs://ref-ai-tools): all `planner_*` tools by group, the error codes and how long backups are kept.
+- [Commands for an MCP client](docs://ref-ai-tools): all commands by group, the error codes and how long backups are kept.
 - [App settings](docs://ref-instellingen): the MCP settings.

@@ -24,7 +24,7 @@ import { hasOwn, isFiniteNumber } from '@/utils/guards';
 
 type Given = WriteIFCInput & IfcxModelReferences;
 
-const RECALCULATION_CACHE_KEYS = ['floatPath', 'interferingFloat', 'isNearCritical', 'progressBeforeRecalculation'] as const;
+const RECALCULATION_CACHE_KEYS = ['calculatedFromStart', 'floatPath', 'interferingFloat', 'isNearCritical', 'progressBeforeRecalculation'] as const;
 const UNNAMED_KINDS: ReadonlySet<IfcObjectKind> = new Set(['asgn', 'bl']);
 const FILE_KINDS: ReadonlySet<string> = new Set<IfcObjectKind>(['proj', 'wp', 'ws', 'cal', 'task', 'seq', 'res']);
 

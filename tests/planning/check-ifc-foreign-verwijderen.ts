@@ -22,7 +22,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { IFC_BUILDING_MODEL_TYPES } from '@/services/ifc/ifcBuildingModelTypes';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { arrayAndCollectionOperations } from './operationCount';
-import { checkVoltooid } from './checkKit';
+import { checkVoltooid, inSlice } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -48,6 +48,7 @@ function writeIfcPair(name: string, sourceKind: 'bron' | 'bron-ongeldig', source
 
 let passed = 0, failed = 0;
 async function check(label: string, run: () => Promise<void>) {
+  if (!inSlice()) return;
   try { await run(); passed++; console.log(`OK ${label}`); }
   catch (error) { failed++; console.error(`XX ${label}`, error); }
 }

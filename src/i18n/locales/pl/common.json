@@ -547,10 +547,10 @@
       "truncatedNames_few": "{{count}} nazwy lub kody zostały skrócone do długości dozwolonej w P6",
       "truncatedNames_many": "{{count}} nazw lub kodów zostało skróconych do długości dozwolonej w P6",
       "truncatedNames_other": "{{count}} nazwy lub kodu został skrócony do długości dozwolonej w P6",
-      "changedIds_one": "{{count}} pusty lub zduplikowany kod WBS dostał nowy identyfikator czynności",
-      "changedIds_few": "{{count}} puste lub zduplikowane kody WBS dostały nowy identyfikator czynności",
-      "changedIds_many": "{{count}} pustych lub zduplikowanych kodów WBS dostało nowy identyfikator czynności",
-      "changedIds_other": "{{count}} pustego lub zduplikowanego kodu WBS dostał nowy identyfikator czynności",
+      "changedIds_one": "{{count}} pusty lub zduplikowany kod zastąpiono unikalnym kodem (identyfikator czynności, kod WBS lub identyfikator zasobu)",
+      "changedIds_few": "{{count}} puste lub zduplikowane kody zastąpiono unikalnym kodem (identyfikator czynności, kod WBS lub identyfikator zasobu)",
+      "changedIds_many": "{{count}} pustych lub zduplikowanych kodów zastąpiono unikalnym kodem (identyfikator czynności, kod WBS lub identyfikator zasobu)",
+      "changedIds_other": "{{count}} pustego lub zduplikowanego kodu zastąpiono unikalnym kodem (identyfikator czynności, kod WBS lub identyfikator zasobu)",
       "nonLatinText_one": "{{count}} znak nie mieści się w Windows-1252: plik zapisano w UTF-8. Sprawdź tekst po imporcie w P6.",
       "nonLatinText_few": "{{count}} znaki nie mieszczą się w Windows-1252: plik zapisano w UTF-8. Sprawdź tekst po imporcie w P6.",
       "nonLatinText_many": "{{count}} znaków nie mieści się w Windows-1252: plik zapisano w UTF-8. Sprawdź tekst po imporcie w P6.",
@@ -2377,7 +2377,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplikacja przejęła zadania ze strukturą, a także relacje, ograniczenia, kalendarze, zasoby, przydziały, postęp, datę statusu i plan bazowy 0.",
-        "limited": "Aplikacja odczytuje pola tekstowe niestandardowe. Inne pola niestandardowe, kody czynności i notatki nie są uwzględniane. Projekt oblicza według profilu obliczeń Open Planner Studio.",
+        "limited": "Aplikacja odczytuje niestandardowe pola tekstowe i przejmuje notatkę zadania jako jego opis. Inne pola niestandardowe, kody czynności oraz notatki zasobów i przydziałów nie są uwzględniane. Projekt oblicza według profilu obliczeń Open Planner Studio.",
         "save": "Zapis tworzy nowy plik IFC: twój plik XML się nie zmienia. Zapisać z powrotem możesz przez Eksport › MS Project XML."
       },
       "p6xml": {

@@ -1,7 +1,7 @@
 import './domStub';
 import { makeMcpContext } from '../mcp/harness';
-import { getTool } from '@/services/mcp/toolRegistry';
-import type { McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { execute } from '@/commands/execute';
+import type { CommandOk } from '@/commands/command';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { SchedulingProfile } from '@/types/project';
@@ -132,14 +132,14 @@ const finishOf = (c: AppStoreContext) => c.store.getState().tasks.find(t => t.id
 
 async function mcp() {
   const { context } = fixture(P6);
-  const res = await getTool('planner_get_resource_histogram')!.handler(
-    { resourceIds: ['r'], bucket: 'dag', van: VR, tot: MA }, makeMcpContext(context)) as McpToolResult;
+  const res = await execute('resource.histogram',
+    { resourceIds: ['r'], bucket: 'dag', van: VR, tot: MA }, makeMcpContext(context));
   eq('p15 MCP-histogram: slaagt', res.ok, true);
-  const data = (res as McpToolOk).data as { resources: { buckets: { start: string; load: number }[] }[] };
+  const data = (res as CommandOk).data as { resources: { buckets: { start: string; load: number }[] }[] };
   const loads = Object.fromEntries((data.resources?.[0]?.buckets ?? []).filter(b => b.load > 0).map(b => [b.start, b.load]));
   eq('p16 MCP-histogram: vr 0,75 + ma 0,25', loads, P6_LOAD);
-  const aggregate = await getTool('planner_get_resource_histogram')!.handler({}, makeMcpContext(context)) as McpToolResult;
-  const agg = (aggregate as McpToolOk).data as { resources: { peakLoad: number; loadSum: number }[] };
+  const aggregate = await execute('resource.histogram', {}, makeMcpContext(context));
+  const agg = (aggregate as CommandOk).data as { resources: { peakLoad: number; loadSum: number }[] };
   eq('p17 MCP-histogram zonder venster: piek 0,75, som 1', [agg.resources?.[0]?.peakLoad, agg.resources?.[0]?.loadSum], [0.75, 1]);
 }
 

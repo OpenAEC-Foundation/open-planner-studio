@@ -256,7 +256,7 @@ await check('Wand A bouwen wissen, Ctrl+S, Wand B bouwen wissen, Ctrl+S weigert 
 await check('alle taken van bonsai-4d.ifc wissen en opslaan weigert met planning-na-openen (Ruwbouw is na heropenen terug), met precies de fout van één opslag aan het eind', async () => {
   const pinned: Pinned = {
     lines: 1, first: 'planning-na-openen: planning.tasks.0: undefined → {"id":"task-ifc-2XY6ipXO2O0kN0H4kEt7RW","name":"Ruwbouw","description":"","wbsCode":"1","taskType":"CONSTRUCTI',
-    sha256: 'a7903ac1731f609de7240aae47f2264af2276bfff56ee0c105af17547827b28e',
+    sha256: 'a8d52ce79e601488ceef043864d80ac7157821089919f6252f49f71b8fb56ec7',
   };
   const doc = await route.open(scheduledBonsai);
   try {

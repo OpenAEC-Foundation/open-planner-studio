@@ -1,5 +1,5 @@
-import { ScopeEscapeError } from '@/services/mcp/fileScopeError';
-export { ScopeEscapeError } from '@/services/mcp/fileScopeError';
+import { ScopeEscapeError } from '@/commands/fileScopeError';
+export { ScopeEscapeError } from '@/commands/fileScopeError';
 import {
   closeSync, constants as fsConstants, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync,
   promises as fsp, readFileSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync,
@@ -8,7 +8,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { decodeXmlBytes } from './xmlEncoding';
-import type { McpFileFs } from '@/services/mcp/tools/fileTools';
+import type { McpFileFs } from '@/commands/files';
 import type { FileIdentityInfo } from '@/services/fileAccess/fileIdentity';
 import { noAppLock, type AppLock } from './appLock';
 import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';

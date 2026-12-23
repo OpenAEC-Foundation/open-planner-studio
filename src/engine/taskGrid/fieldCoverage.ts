@@ -116,6 +116,7 @@ const TASK_TIME_FIELD_COVERAGE = {
   interferingFloat: field('derived', 'task.time.interferingFloat'),
   isNearCritical: field('derived', 'task.time.isNearCritical'),
   floatPath: field('derived', 'task.time.floatPath'),
+  calculatedFromStart: field('technical', 'task.time.scheduleStart'),
   actualStart: field('direct', 'task.time.actualStart'),
   actualFinish: field('direct', 'task.time.actualFinish'),
   actualDuration: field('direct', 'task.time.actualDuration'),

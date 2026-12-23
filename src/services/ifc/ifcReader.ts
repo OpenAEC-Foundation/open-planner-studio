@@ -53,7 +53,7 @@ import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
 import {
-  OPS_JSON_PROPS, PSET, PROP, readContractWeekValue, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
+  OPS_JSON_PROPS, encodeStepText, PSET, PROP, readContractWeekValue, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
   readRegisterPset, registerPsetOwner, xerArchiveChunkName,
   type XerArchiveChunkPrefix, readDayMeasureDurations, readExactFloat, readExactMinutes, readIfcDate,
 } from './ifcPsets';
@@ -66,7 +66,7 @@ import {
   IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING, taskSlots,
   COMPUTED_DATE_FALLBACKS, type RecordedFieldKey, type TaskTimeReadHelpers,
 } from './ifcTaskSlots';
-import { normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
+import { importedCompletion, normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import type { XerImportMetadata } from '@/services/importTypes';
 import {
@@ -390,6 +390,7 @@ export function readIFC(
   for (const task of tasks) {
     if (!isSummaryTask(task)) continue;
     const t = task.time;
+    t.completion = importedCompletion(t.completion);
     task.status = t.actualFinish ? 'COMPLETED'
       : t.actualStart || t.completion > 0 ? 'STARTED' : 'NOT_STARTED';
   }
@@ -412,7 +413,9 @@ export function readIFC(
     const exceptions = repairedWorkingExceptions.get(cal);
     return exceptions ? [{ calendarId: cal.id, calendar: cal.name, exceptions }] : [];
   });
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, carriedJson, () => {
+  const carriedArgs = (prop: StepEntity) => decoded.get(prop)
+    ?? (carriedJson.has(prop) ? (literal ? prop.args.map(encodeLiteralSegments) : prop.args) : undefined);
+  const ifcUnreadableJson = decoded.size === 0 && carriedJson.size === 0 ? [] : unreadableOpsJson(entities, entityMap, carriedArgs, carriedJson, () => {
     let seedByGuid: Map<string, string> | undefined;
     return (object: StepEntity) => {
       if (object.type === 'IFCPROJECT') return ifcObjectSeed('proj', project.id);
@@ -456,12 +459,11 @@ export function readIFC(
 function unreadableOpsJson(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
-  decoded: ReadonlyMap<StepEntity, readonly string[]>,
+  carriedArgs: (prop: StepEntity) => readonly string[] | undefined,
   carriedJson: ReadonlySet<StepEntity>,
   appSeeds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
-  if (decoded.size === 0 && carriedJson.size === 0) return [];
   const isStructure = (prop: StepEntity) => {
     const name = stripQuotes(prop.args[0] || '');
     return name === PROP.StructureMeta.structure || name === PROP.StructureMeta.structureUpdate;
@@ -477,7 +479,7 @@ function unreadableOpsJson(
     const found: { at: number; prop: StepEntity; name: string; args: readonly string[] }[] = [];
     refs.forEach((ref, at) => {
       const prop = entityMap.get(ref);
-      const args = prop && (decoded.get(prop) ?? (carriedJson.has(prop) ? prop.args : undefined));
+      const args = prop && carriedArgs(prop);
       if (!prop || !args) return;
       const name = stripQuotes(prop.args[0] || '');
       if (!jsonProps.has(name)) return;
@@ -1305,6 +1307,10 @@ function decodeEntityStrings(entities: StepEntity[]): ReadonlyMap<StepEntity, re
   return decoded;
 }
 
+function encodeLiteralSegments(arg: string): string {
+  return arg.replace(/'((?:[^']|'')*)'/g, (_, body: string) => `'${encodeStepText(body.replace(/''/g, "'"))}'`);
+}
+
 function nextAt(text: string, mark: string, from: number): number {
   const at = text.indexOf(mark, from);
   return at < 0 ? text.length : at;
@@ -1581,8 +1587,8 @@ function organizationContact(org: StepEntity, entityMap: Map<string, StepEntity>
     town: postal ? ifcSlotText(postal.args[6]) || undefined : undefined,
     postalCode: postal ? ifcSlotText(postal.args[8]) || undefined : undefined,
     country: postal ? ifcSlotText(postal.args[9]) || undefined : undefined,
-    phone: telecom ? stepTextList(telecom.args[3])[0] : undefined,
-    email: telecom ? stepTextList(telecom.args[6])[0] : undefined,
+    phone: telecom ? stepTextList(telecom.args[3]).find(entry => entry.trim()) : undefined,
+    email: telecom ? stepTextList(telecom.args[6]).find(entry => entry.trim()) : undefined,
     website: telecom ? ifcSlotText(telecom.args[7]) || undefined : undefined,
   };
   return normalizeContact(contact);

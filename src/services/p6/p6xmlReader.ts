@@ -1,7 +1,7 @@
 // Bron: MPXJ `XmlProjectReader`, `XmlProjectWriter` en `DurationTypeHelper` als referentie voor percentages en labels (LGPL-2.1, github.com/joniles/mpxj).
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
+import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
-import { hasOwn } from '@/utils/guards';
 import { P6XmlImportError } from './p6xmlErrors';
 import { p6ConstraintFromCodeOrLabel } from './p6ConstraintTypes';
 import { Task, TaskConstraint, ConstraintType } from '@/types/task';
@@ -51,14 +51,15 @@ import {
   isOpsInternalProjectId,
   isLegacyOpsProjectId,
 } from './p6xmlWriter';
-import { invertRecord } from '@/utils/collections';
+import { invertRecord, ownValue } from '@/utils/collections';
 import {
   decodeCustomTaskType, isTaskDurationUnit, OPS_DURATION_UNIT_NAME, OPS_LITERAL_CALENDARS_NAME, parseLiteralCalendars,
   statusDateFromXml, xmlTaskDate, xmlTimeRule, xmlTimeSignal, type XmlTimeRule,
 } from '@/services/xmlInterchange';
 import {
   canonicalizeBands, clockToMinutes, isSubDayMinutes, opsDayWithBreak,
-  promoteHourCalendars, registerCalendarBands, sameBlocks, sixDecimalHoursToMinutes,
+  keepSingleBlockWithoutBreak, promoteHourCalendars, registerCalendarBands, sameBlocks, sharedWeekBlocks, sixDecimalHoursToMinutes,
+  workDayFromSingleBlock,
 } from '@/services/subdayIo';
 
 function resourceTypeFromP6(p6Type: string): ResourceType {
@@ -117,8 +118,9 @@ function p6ActivityCompletionPercent(actEl: Element, writtenByOps: boolean): num
   if (status === 'Not Started') return 0;
   const label = getElementText(actEl, 'PercentCompleteType').trim();
   const legacyOpsPercent = writtenByOps && !label;
-  const type: P6CompletePctType = label ? P6_XML_PERCENT_TYPE[label] ?? 'CP_Drtn' : 'CP_Phys';
-  if (label && !P6_XML_PERCENT_TYPE[label]) {
+  const known = ownValue(P6_XML_PERCENT_TYPE, label);
+  const type: P6CompletePctType = known ?? (label ? 'CP_Drtn' : 'CP_Phys');
+  if (label && !known) {
     console.warn(`P6-XML-import: onbekende <PercentCompleteType>-waarde '${label}' — Duration aangenomen.`);
   }
   const pct = (tag: string): number | null => {
@@ -149,7 +151,8 @@ const P6_LEGACY_SEQUENCE_TYPE: Readonly<Record<string, SequenceType>> = {
 
 function sequenceTypeFromP6Token(token: string): SequenceType {
   return P6_LINK_TYPE_BY_NAME[token]
-    ?? (hasOwn(P6_LEGACY_SEQUENCE_TYPE, token) ? P6_LEGACY_SEQUENCE_TYPE[token] : 'FINISH_START');
+    ?? ownValue(P6_LEGACY_SEQUENCE_TYPE, token)
+    ?? 'FINISH_START';
 }
 
 const P6_DURATION_FIELDS = { duration: 'PlannedDuration', remaining: 'RemainingDuration' } as const;
@@ -173,7 +176,7 @@ const P6_XML_DURATION_TYPE_BY_LABEL: Readonly<Record<string, P6DurationType>> = 
 function p6DurationTypeFromXml(raw: string): P6DurationType | undefined {
   const label = raw.trim();
   if (!label) return undefined;
-  const known = P6_XML_DURATION_TYPE_BY_LABEL[label];
+  const known = ownValue(P6_XML_DURATION_TYPE_BY_LABEL, label);
   if (known) return known;
   console.warn(`P6-XML-import: onbekende <DurationType>-waarde '${label}' — p6DurationType blijft afwezig.`);
   return undefined;
@@ -236,6 +239,14 @@ function registerP6Bands(
       cal.simpleBreakDurationMinutes = second.start - first.end;
     }
   }
+  const sharedBlocks = deviates ? undefined : sharedWeekBlocks(bands);
+  const singleBlock = Array.isArray(sharedBlocks) ? workDayFromSingleBlock(sharedBlocks) : undefined;
+  if (singleBlock) {
+    cal.workStartHour = singleBlock.workStartHour;
+    cal.workEndHour = singleBlock.workEndHour;
+    if (fileHoursPerDay <= 0) cal.hoursPerDay = singleBlock.hoursPerDay;
+  }
+  keepSingleBlockWithoutBreak(cal, bands);
   registerCalendarBands(cal, { canonical: bands, deviates: deviates && !keepDay });
 }
 
@@ -762,7 +773,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       : calObjIdToId.has(objId) ? [calObjIdToId.get(objId)!] : []))
     : null;
 
-  const actualDateRaw = (actEl: Element, field: 'ActualStartDate' | 'ActualFinishDate'): string =>
+  const actualDateRaw = (actEl: Element, field: 'ActualStartDate' | 'ActualFinishDate' | 'SuspendDate' | 'ResumeDate'): string =>
     !writtenByOps && getElementText(actEl, 'Status').trim() === 'Not Started' ? '' : getElementText(actEl, field);
 
   const cSignalCalIds = new Set<string>();
@@ -859,6 +870,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     const remainingRaw = getElementText(actEl, 'RemainingDuration');
     const actualStart = parseTaskDate(actualStartRaw);
     const actualFinish = parseTaskDate(actualFinishRaw);
+    const stop = parseTaskDate(actualDateRaw(actEl, 'SuspendDate'));
+    const resume = parseTaskDate(actualDateRaw(actEl, 'ResumeDate'));
     const dayHoursPerDay = workdayIsWorkTime ? dayMeasureMinutesPerDay(effCal, false) / 60 : effHpd;
     const markerUnit = isHour ? 'hours' : 'days';
     const remainingHours = remainingRaw ? parseFloat(remainingRaw) : NaN;
@@ -877,9 +890,9 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     const durationMinutes = measure.durationMinutes;
     const durationDays = measure.scheduleDuration;
     const isMilestone = p6Type.includes('Milestone');
-    const p6ActivityType: P6ActivityType = P6_XML_ACTIVITY_TYPE[p6Type.trim()] ?? 'TT_Task';
+    const p6ActivityType: P6ActivityType = ownValue(P6_XML_ACTIVITY_TYPE, p6Type.trim()) ?? 'TT_Task';
     const completePctLabel = getElementText(actEl, 'PercentCompleteType').trim();
-    const completePctType = completePctLabel ? P6_XML_PERCENT_TYPE[completePctLabel] ?? 'CP_Drtn' : undefined;
+    const completePctType = completePctLabel ? ownValue(P6_XML_PERCENT_TYPE, completePctLabel) ?? 'CP_Drtn' : undefined;
     const expectedFinish = parseTaskDate(getElementText(actEl, 'ExpectedFinishDate'));
     const milestoneKind = !isMilestone ? undefined
       : p6Type.includes('Finish') ? 'FINISH' as const
@@ -953,6 +966,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
         isCritical: false,
         actualStart,
         actualFinish,
+        ...(stop ? { stop } : {}),
+        ...(resume ? { resume } : {}),
         remainingTime,
         ...(remainingMinutes != null ? { remainingMinutes } : {}),
         completion: percentComplete / 100,
@@ -960,6 +975,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       resourceIds: [],
       ...(taskCalendarId ? { calendarId: taskCalendarId } : {}),
     };
+    if (hasValidP6SuspendResume({ ...task, p6SuspendResume: true })) task.p6SuspendResume = true;
 
     leafTasks.push(task);
     if (!p6DurationType && projectDefaultDurationType) inheritsDefaultDurationType.add(id);
@@ -1103,10 +1119,10 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     let curve: ResourceCurve | undefined;
     let curveValues: number[] | undefined;
     if (catalogCurve && !isFlatCurveValues(catalogCurve.values)) {
-      curve = matchCurveValues(catalogCurve.values) ?? P6_NAME_TO_CURVE[catalogCurve.name];
+      curve = matchCurveValues(catalogCurve.values) ?? ownValue(P6_NAME_TO_CURVE, catalogCurve.name);
       curveValues = catalogCurve.values;
     } else if (plannedCurveRaw && plannedCurveRaw.indexOf(':') === -1) {
-      curve = P6_NAME_TO_CURVE[plannedCurveRaw];
+      curve = ownValue(P6_NAME_TO_CURVE, plannedCurveRaw);
     }
 
     const unitsMinutes = (tag: string): number | undefined => {

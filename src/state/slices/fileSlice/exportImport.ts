@@ -25,6 +25,7 @@ import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDial
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { withOpenNoticeSticky } from '@/state/openNoticeSticky';
+import { summaryAssignmentsNotice } from '@/state/summaryAssignmentsNotice';
 import { clearRefusals, refusalNotice } from '@/state/refusalNotice';
 import {
   EXPORT_LOSS_HELP_ARTICLE_ID, P6XML_IMPORT_HELP_ARTICLE_ID, RECORDED_DATES_HELP_ARTICLE_ID, XER_IMPORT_HELP_ARTICLE_ID,
@@ -411,6 +412,17 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     if (await settledUnchanged(get, snapshotContent(get()))) return true;
     get().notify(IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE);
     return false;
+  };
+
+  const failedScheduleForExport = (): Extract<ExportResult, { ok: false }> | null => {
+    if (get().scheduleStale) {
+      get().runCPM();
+    } else {
+      const storedFailure = scheduleFailedNotice(get().cpmResult);
+      if (storedFailure) get().notify(storedFailure);
+    }
+    const cpm = get().cpmResult;
+    return cpm?.error ? { ok: false, stage: 'schedule', error: cpm.error, errorInfo: cpm.errorInfo } : null;
   };
 
   const withIfcExportPriority = async (run: () => Promise<ExportResult>): Promise<ExportResult> => {
@@ -1076,6 +1088,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         notifyTaskTypesUnlockedClaimed(get().notify);
       }
 
+      const uncountedAssignments = withOpenNoticeSticky(summaryAssignmentsNotice(results));
+      if (uncountedAssignments) get().notify(uncountedAssignments);
       const jsonNotice = unreadableJsonNotice(results);
       if (jsonNotice) get().notify(jsonNotice);
       const readingsNotice = textReadingsNotice(results);
@@ -1231,9 +1245,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     exportAs: async (format: ExportFormat, options?: ExportOptions): Promise<ExportResult> => {
       if (!(await settledForExport())) return { ok: true, warnings: [], cancelled: true };
       if (format === 'ifc' && refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
-      if (get().scheduleStale) get().runCPM();
-      const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      const scheduleFailure = failedScheduleForExport();
+      if (scheduleFailure) return scheduleFailure;
 
       const state = get();
       const withoutModel = format === 'ifc' && options?.withoutBuildingModel === true;
@@ -1258,6 +1271,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       let preparedExport: PreparedIfcWrite | undefined;
       let ext: string;
       let p6Truncated = 0;
+      let p6ChangedIds = 0;
       let xerLoss: readonly XerWriteLoss[] | null = null;
       let invalidXmlChars = 0;
       let datedWorkTimesLost = 0;
@@ -1329,6 +1343,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             );
             payload = written.xml;
             p6Truncated = written.truncated;
+            p6ChangedIds = written.changedIds;
             invalidXmlChars = written.invalidXmlChars;
           }
           ext = 'xml';
@@ -1418,7 +1433,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           : format === 'p6' ? exportP6XmlLossNotice({
             project: state.project, calendars: [state.calendar, ...state.calendars.filter(cal => cal.id !== state.calendar.id)], tasks: state.tasks,
             sequences: state.sequences, resources: state.resources, assignments: state.assignments,
-            baselineCount: state.baselines.length,
+            baselineCount: state.baselines.length, changedIds: p6ChangedIds,
           }, categories) : null;
         if (xerLoss || format === 'p6') {
           notices.push(lossNotice);
@@ -1475,9 +1490,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     exportProjectWithPool: async (): Promise<ExportResult> => {
       if (!(await settledForExport())) return { ok: true, warnings: [], cancelled: true };
       if (refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
-      if (get().scheduleStale) get().runCPM();
-      const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      const scheduleFailure = failedScheduleForExport();
+      if (scheduleFailure) return scheduleFailure;
 
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');

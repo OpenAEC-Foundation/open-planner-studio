@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeMcpContext, useAppStore, test, assert, assertEq, run } from './harness';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import { fileToolDeps, type McpFileFs } from '@/services/mcp/tools/fileTools';
-import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
+import { makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run } from './harness';
+import { fileToolDeps, type McpFileFs } from '@/commands/files';
+import type { CommandContext, CommandOk } from '@/commands/command';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -33,17 +32,10 @@ const fs: McpFileFs = {
 };
 fileToolDeps.getFs = async () => fs;
 
-let rpcId = 0;
-async function callOk(name: string, args: unknown, ctx: McpContext): Promise<McpToolOk> {
-  const raw = await handleMcpMessage(
-    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
-    ctx,
-  );
-  const resp = JSON.parse(raw);
-  assert(resp.result !== undefined, `${name}: JSON-RPC-fout i.p.v. een toolresultaat: ${raw.slice(0, 300)}`);
-  const res = resp.result.structuredContent as McpToolResult;
+async function callOk(name: string, args: unknown, ctx: CommandContext): Promise<CommandOk> {
+  const res = await rpcCommand(name, args, ctx);
   assert(res.ok, `${name} gaf een fout: ${res.ok ? '' : res.error}`);
-  return res as McpToolOk;
+  return res as CommandOk;
 }
 
 interface ImportData {
@@ -70,7 +62,7 @@ test('de fixture is een oud bestand met het einde van vóór de omzetting', () =
 
 test('import van een oud bestand meldt de omzetting: aantal taken en grootste verschuiving', async () => {
   resetToSingleEmptyDocument();
-  const res = await callOk('planner_import_schedule', { path: LEGACY_PATH }, makeMcpContext());
+  const res = await callOk('file.open', { path: LEGACY_PATH }, makeMcpContext());
   const data = res.data as ImportData;
   assertEq(data.documents[0].minuteModelConversion, { shiftedTasks: 1, maxShiftWorkdays: 0.4 },
     'de inventaris noemt de omzetting');
@@ -86,7 +78,7 @@ test('import van een nieuw bestand (met TimeModel) meldt niets', async () => {
   assertEq(readIFC(modern).timeModel, 'MINUTES-1', 'het nieuwe bestand draagt de markering');
   files.set(MODERN_PATH, modern);
   resetToSingleEmptyDocument();
-  const res = await callOk('planner_import_schedule', { path: MODERN_PATH }, makeMcpContext());
+  const res = await callOk('file.open', { path: MODERN_PATH }, makeMcpContext());
   const data = res.data as ImportData;
   assertEq(data.documents[0].minuteModelConversion, undefined, 'geen omzetting in de inventaris');
   assertEq(data.notice, undefined, 'geen notice');

@@ -1,12 +1,10 @@
-import { useAppStore, type AppState } from '@/state/appStore';
-import { uniqueTaskIds, type ViewRow } from '@/engine/view/visibleRows';
+import type { AppStore, AppStoreContext } from '@/state/appStoreFactory';
 import { relationAddVerdict, type RelationAddRejection } from '@/state/relationRules';
-import type { Sequence, SequenceType } from '@/types/sequence';
+import type { Sequence } from '@/types/sequence';
 import type { NotificationMessageKey, RelationAssignDirection } from '@/state/slices/types';
 import { cycleLabel } from '@/state/notificationLabels';
 import { refusalNotice } from '@/state/refusalNotice';
-import { withTransaction } from '@/state/batchTransaction';
-import { isTaskListInView } from '@/state/ganttVisibility';
+import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 
 const REJECTION_MESSAGE: Record<RelationAddRejection, NotificationMessageKey> = {
   duplicate: 'notifications.relationDuplicate',
@@ -16,16 +14,8 @@ const REJECTION_MESSAGE: Record<RelationAddRejection, NotificationMessageKey> = 
   'unknown-task': 'notifications.relationDuplicate',
 };
 
-export function createRelationWithFeedback(
-  predecessorId: string,
-  successorId: string,
-  type: SequenceType = 'FINISH_START',
-): string | null {
-  return createRelationDraftWithFeedback({ predecessorId, successorId, type, lagDays: 0 });
-}
-
-export function createRelationDraftWithFeedback(relation: Omit<Sequence, 'id'>): string | null {
-  const st = useAppStore.getState();
+export function createRelationDraftWithFeedback(store: AppStore, relation: Omit<Sequence, 'id'>): string | null {
+  const st = store.getState();
   const verdict = relationAddVerdict(st.tasks, st.sequences, relation);
   if (!verdict.ok) {
     st.notify(refusalNotice({
@@ -41,32 +31,18 @@ export function createRelationDraftWithFeedback(relation: Omit<Sequence, 'id'>):
   return st.addSequence(relation);
 }
 
-export function createRelationsWithFeedback(relations: readonly Omit<Sequence, 'id'>[]): (string | null)[] {
-  if (relations.length <= 1) return relations.map(createRelationDraftWithFeedback);
-  const st = useAppStore.getState();
+export function createRelationsWithFeedback(context: AppStoreContext, relations: readonly Omit<Sequence, 'id'>[]): (string | null)[] {
+  const addOne = (relation: Omit<Sequence, 'id'>) => createRelationDraftWithFeedback(context.store, relation);
+  if (relations.length <= 1) return relations.map(addOne);
+  const st = context.store.getState();
   const anyAllowed = relations.some(rel => relationAddVerdict(st.tasks, st.sequences, rel).ok);
-  if (!anyAllowed) return relations.map(createRelationDraftWithFeedback);
-  return withTransaction(() => relations.map(createRelationDraftWithFeedback), 'Relaties toevoegen');
+  if (!anyAllowed) return relations.map(addOne);
+  return createBatchTransactions(context).withTransaction(() => relations.map(addOne), 'Relaties toevoegen');
 }
 
-const visibleIdsByRows = new WeakMap<readonly ViewRow[], ReadonlySet<string>>();
-
-export function selectionInView(state: Pick<AppState, 'selectedTaskIds' | 'viewRows'>): boolean {
-  const rows = state.viewRows;
-  let visible = visibleIdsByRows.get(rows);
-  if (!visible) {
-    visible = new Set(uniqueTaskIds(rows));
-    if (Object.isFrozen(rows)) visibleIdsByRows.set(rows, visible);
-  }
-  return state.selectedTaskIds.every(taskId => visible.has(taskId));
-}
-
-export const hasEditableSelection = (s: AppState): boolean =>
-  s.selectedTaskIds.length > 0 && isTaskListInView(s.ui) && selectionInView(s);
-
-export function linkTasksInChain(taskIds: readonly string[]): (string | null)[] {
+export function linkTasksInChain(context: AppStoreContext, taskIds: readonly string[]): (string | null)[] {
   const chain = [...new Set(taskIds)];
-  return createRelationsWithFeedback(chain.slice(1).map((successorId, index) => ({
+  return createRelationsWithFeedback(context, chain.slice(1).map((successorId, index) => ({
     predecessorId: chain[index],
     successorId,
     type: 'FINISH_START' as const,
@@ -74,11 +50,10 @@ export function linkTasksInChain(taskIds: readonly string[]): (string | null)[] 
   })));
 }
 
-export function requestRelationAssign(taskId: string, direction: RelationAssignDirection, rowKey?: string): void {
-  const st = useAppStore.getState();
+export function requestRelationAssign(store: AppStore, taskId: string, direction: RelationAssignDirection): void {
+  const st = store.getState();
   if (!st.tasks.some(task => task.id === taskId)) return;
   const alreadySelected = st.activeTaskId === taskId && st.selectedTaskIds.length === 1 && st.selectedTaskIds[0] === taskId;
-  if (rowKey !== undefined) st.selectTask(taskId, false, false, { rowKey });
-  else if (!alreadySelected) st.selectTask(taskId, false);
+  if (!alreadySelected) st.selectTask(taskId, false);
   st.setUI({ showPropertiesPanel: true, pendingRelationAssign: { taskId, direction } });
 }

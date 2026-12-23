@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useDisplayDate } from '@/hooks/displayDate';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
 import { useDocumentCards, useDocumentActions, type DocumentCard } from './useDocumentCards';
 import { projectOverviewCloseButtonId, projectOverviewCloseFocusTarget } from './projectOverviewFocus';
 import './DocumentChrome.css';
@@ -10,7 +10,7 @@ import './DocumentChrome.css';
 export function ProjectOverview() {
   const { t, i18n } = useTranslation(['common', 'menu']);
   const dd = useDisplayDate();
-  const open = useAppStore((s) => s.ui.showProjectOverview);
+  const open = useAppData((s) => s.ui.showProjectOverview);
   const cards = useDocumentCards(open);
   const { switchTo, closeWithGuard, chooseNewOrOpenProject, closeOverview } = useDocumentActions();
   const closeButtonRefs = useRef(new Map<string, HTMLButtonElement>());

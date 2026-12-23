@@ -4,6 +4,7 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { DayClockCache, normalizeTaskDate, taskDateContext, type TaskDateField } from '@/state/migrations/minuteModel';
 import { parseImportedInstant } from '@/services/importDates';
 import { formatInstant, isStrictIsoDateTime } from '@/utils/dateUtils';
+import { ownValue } from '@/utils/collections';
 import type { TaskTimeReading } from '../ifcReader';
 import type { WriteIFCInput } from '../ifcWriter';
 import { IFC_TIME_ANCHOR } from '../ifcConstants';
@@ -98,7 +99,7 @@ export function taskTimeSlotProblem(snapshot: WriteIFCInput, readings: ReadonlyM
       return `taak ${task.id}: IFCTASKTIME #${reading.id} heeft ${reading.args.length} argumenten, niet elk expliciet, in plaats van ${IFC_TASKTIME_SLOTS.length}`;
     }
     const withheld: readonly string[] = [
-      ...(snapshot.withheldTaskTimeFields?.[task.id] ?? []), ...(literal.emptySourceSlots?.[task.id] ?? []),
+      ...(ownValue(snapshot.withheldTaskTimeFields, task.id) ?? []), ...(ownValue(literal.emptySourceSlots, task.id) ?? []),
     ];
     const hours = taskDurationUnit(task) === 'hours';
     let context: ReturnType<typeof taskDateContext> | undefined;

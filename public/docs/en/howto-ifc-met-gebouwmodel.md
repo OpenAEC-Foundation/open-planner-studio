@@ -27,7 +27,12 @@ The exported file does contain your schedule: tasks, relations, calendars, resou
 
 **Saving a repaired schedule.** If the file had two tasks with the same GlobalId or a task under two parents when it was opened, the app repairs that only in the schedule you see. If the original file does not prove where your change lands in the model, the app does not write the IFC file and offers *Save planning separately*: after the question *Export without building model?* the complete schedule goes to a file of its own and the IFC file with the building model stays unchanged.
 
-**Working while the app still checks the file.** The app shows the schedule as soon as it has read it and finishes checking the file in the background. You can start working right away: edits, *Undo* and F5 from that time stay, also in a copy of the tab, and *Save* to the file remains possible. If the check reads part of the file differently than at first and your change touches exactly that part, your change stays, but saving to this file is not possible; a message says so. Use *Save As* to keep only the schedule in a new file.
+**Working while the app still checks the file.** The app shows the schedule as soon as it has read it and finishes checking the file in the background. You can start working right away: edits, *Undo* and F5 from that time stay, also in a copy of the tab. If you save during the check, the app finishes the check first. If the check succeeds, *Save* writes to the file as usual. In two cases saving to this file is not possible, and a message says so:
+
+- The check reads part of the file differently than at first, and your change touches exactly that part.
+- The check fails, or finds that the app cannot safely keep the building model or the other program's data. This can happen even if you changed nothing.
+
+The schedule stays open with your changes, and the original file stays as it was. Use *Save As* to keep only the schedule, without the building model, in a new file.
 
 **Links from another program.** If another program linked a task to building elements, the *Properties* panel shows how many (see [Task dialog and properties panel](docs://ref-taak-eigenschappen)).
 

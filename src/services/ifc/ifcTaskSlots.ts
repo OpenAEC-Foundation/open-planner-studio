@@ -225,6 +225,6 @@ const LEGACY_TASK_SLOT: SlotPositions<TaskSlotKey> = {
   predefinedType: TASK_SLOT.predefinedType - 1,
 };
 
-export function taskSlots(args: readonly string[]): SlotPositions<TaskSlotKey> {
+export function taskSlots(args: Pick<readonly string[], 'length'>): SlotPositions<TaskSlotKey> {
   return args.length === LEGACY_TASK_ARITY ? LEGACY_TASK_SLOT : TASK_SLOT;
 }

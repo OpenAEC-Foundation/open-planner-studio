@@ -3,11 +3,12 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { emptyMissingScheduleDates, resolveMissingScheduleDates } from '@/services/importDates';
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { generateId } from '@/utils/id';
-import type { TaskElementLinks } from '../foreign/elementLinkTypes';
 import { MINUTE_MODEL_TIME_MODEL } from '../ifcConstants';
 import { DOCUMENT_FIELDS, emptyProject, type DocumentReadTarget } from './fields/documentFields';
 import { emptyStructure } from './fields/structureFields';
 import type { IfcxImportResult } from './ifcxReader';
+import type { IfcxModelReferences } from './modelReferences';
+import type { SchemaVersions } from './schemaImport';
 import type { NodeKind } from './nodes';
 import { ATTRIBUTE } from './profile';
 import { uuidOfSourcePath } from './pathUuid';
@@ -20,16 +21,16 @@ import { readTasks } from './foreignPlanningTasks';
 export interface ForeignIfcxPlanning {
   planning: IfcxImportResult;
   paths: Readonly<Record<NodeKind, ReadonlyMap<string, string>>>;
-  elementLinks: TaskElementLinks;
+  references: Pick<IfcxModelReferences, 'elementLinks' | 'work' | 'workReferences' | 'otherImports'>;
   baselineStarts: ReadonlyMap<string, string>;
   planningContent: 'known' | 'unknown-only' | 'none';
   leftBehind: ForeignPlanningLoss;
-  origin: { author?: string; id?: string; hasOpsDocument: boolean };
+  origin: { author?: string; id?: string; hasOpsDocument: boolean; schemaVersions: SchemaVersions };
   convertedToManual: number;
 }
 
 export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcxPlanning {
-  const { header, nodes, leftBehind, planningContent, pathRepairs } = readPlanningSource(input);
+  const { header, nodes, work, otherImports, schemaVersions, leftBehind, planningContent, pathRepairs } = readPlanningSource(input);
   const of = (attribute: string) => nodes.filter(node => node.attributes.has(attribute));
   const ids = new PlanningIdentities(nodes);
   const [workplan, ...otherPlans] = of(ATTRIBUTE.workplan);
@@ -69,7 +70,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   }
   project.calendarId = calendar.id;
   const resourceCalendars = calendars.filter(cal => cal !== calendar);
-  const { tasks, recordedFields, elementLinks, convertedToManual, repairs } = readTasks(of(ATTRIBUTE.activity), ids, calendar, resourceCalendars);
+  const { tasks, recordedFields, elementLinks, workReferences, convertedToManual, repairs } = readTasks(of(ATTRIBUTE.activity), ids, calendar, resourceCalendars);
   const missing = emptyMissingScheduleDates();
   for (const task of tasks) {
     if (!task.time.scheduleStart) missing.start.add(task.id);
@@ -117,8 +118,13 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
       ...(document.literalCalendarPaths.length ? { ifcLiteralCalendarIds: document.literalCalendarPaths.map(path =>
         ids.reference('calendar', path, workplan, ATTRIBUTE.document, 'literalCalendars')) } : {}),
     },
-    paths: ids.paths, elementLinks, baselineStarts, planningContent, leftBehind, convertedToManual,
+    paths: ids.paths, baselineStarts,
+    references: {
+      ...(elementLinks.size ? { elementLinks } : {}), ...(work.size ? { work } : {}),
+      ...(workReferences.size ? { workReferences } : {}), ...(otherImports.length ? { otherImports } : {}),
+    },
+    planningContent, leftBehind, convertedToManual,
     origin: { ...(typeof header.author === 'string' ? { author: header.author } : {}), ...(headerId !== undefined ? { id: headerId } : {}),
-      hasOpsDocument: ops !== undefined },
+      hasOpsDocument: ops !== undefined, schemaVersions },
   };
 }

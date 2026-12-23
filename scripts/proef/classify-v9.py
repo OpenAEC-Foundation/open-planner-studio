@@ -10,7 +10,7 @@
 # tests/planning/check-ifc-foreign-classify.ts. De indeling zelf is die van PR #839 (ontwerp v17, commit 35268d437).
 # Benaderingen: het register komt uit de 'OPS_*'-namen in ifcPsets.ts/ifcWriter.ts; de bekende propertynamen zijn alle
 # tekstliteralen in src/services/ifc/*.ts (een ruime overmaat). De bouw haalt beide uit één bron in de code.
-import re, sys, os, glob, calendar
+import re, sys, os, glob, calendar, json
 from collections import defaultdict, Counter
 AS_JSON = '--json' in sys.argv[1:]
 if AS_JSON: sys.argv.remove('--json')
@@ -96,9 +96,25 @@ args = {i: split_args(a) for i, (_, a) in ents.items()}
 refs = {i: refs_in(a) for i, (_, a) in ents.items()}
 def r1(i, k): r = refs_in(args[i][k]) if k < len(args[i]) else []; return r[0] if r else None
 def rl(i, k): return refs_in(args[i][k]) if k < len(args[i]) else []
+STEP_ESCAPE = re.compile(r'\\\\|\\X2\\((?:[0-9A-Fa-f]{4})*)\\X0\\|\\X4\\((?:[0-9A-Fa-f]{8})*)\\X0\\|\\X\\([0-9A-Fa-f]{2})|\\S\\([\s\S])|\\P[A-I]\\')
+def step_escape(m):
+    wide, wider, byte, shifted = m.groups()
+    if wide is not None: return ''.join(chr(int(wide[k:k + 4], 16)) for k in range(0, len(wide), 4))
+    if wider is not None:
+        points = [int(wider[k:k + 8], 16) for k in range(0, len(wider), 8)]
+        return m[0] if any(p > 0x10FFFF for p in points) else ''.join(map(chr, points))
+    if byte is not None: return chr(int(byte, 16))
+    if shifted is not None: return chr(ord(shifted) + 128) if ord(shifted) < 0x10FF80 else m[0]
+    return '\\' if m[0] == '\\\\' else ''
+def step_text(body):
+    text = STEP_ESCAPE.sub(step_escape, body.replace("''", "'"))
+    return text.encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'surrogatepass')
+def typed_text(token):
+    match = re.fullmatch(r"\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*", token, re.I)
+    return step_text(match[1]) if match else None
 def name(i):
     a = args[i][2] if len(args[i]) > 2 else ''
-    return a.strip("'")
+    return step_text(a.strip("'"))
 W = set('''IFCPROPERTYSINGLEVALUE IFCPROPERTYSET IFCRELDEFINESBYPROPERTIES IFCWORKTIME IFCTIMEPERIOD IFCRECURRENCEPATTERN
 IFCRELNESTS IFCRELASSIGNSTOCONTROL IFCWORKSCHEDULE IFCSIUNIT IFCSIMPLEPROPERTYTEMPLATE IFCPROPERTYSETTEMPLATE IFCORGANIZATION
 IFCLAGTIME IFCTASKTIME IFCWORKPLAN IFCWORKCALENDAR IFCUNITASSIGNMENT IFCTASK IFCRELSEQUENCE IFCRELDECLARES IFCRELASSIGNSTOPROCESS
@@ -125,7 +141,7 @@ OWNER_KIND = {PSET_NAME[k]: v for k, v in re.findall(r"^  (\w+): '(project|sched
 GUID_KEYED = {'OPS_Assignments'}
 def pname(i):  # Name van een property (arg 0) of property-template (arg 2)
     k = 2 if ty[i].endswith('TEMPLATE') else 0
-    return args[i][k].strip("'") if k < len(args[i]) else ''
+    return step_text(args[i][k].strip("'")) if k < len(args[i]) else ''
 # --- Stap 1: D (huidige lezerregels) ---
 sched = {i for i in ents if ty[i] == 'IFCWORKSCHEDULE'}
 base = {i for i in sched if '.BASELINE.' in args[i][-1]}
@@ -133,7 +149,6 @@ live = sched - base
 nest = defaultdict(list)
 for i in ents:
     if ty[i] == 'IFCRELNESTS': nest[r1(i, 4)] += rl(i, 5)
-def pname_raw(i): return args[i][0].strip("'")
 def tree(roots_):
     out, todo = set(), list(roots_)
     while todo:
@@ -177,8 +192,10 @@ bl_keys = set()
 for i in ents:
     if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_Baselines' and chosen.get('OPS_Baselines') == i:
         for x in refs[i]:
-            if ty.get(x) == 'IFCPROPERTYSINGLEVALUE' and pname_raw(x) == 'Baselines':
-                bl_keys |= set(re.findall(r'"name":"((?:[^"\\]|\\.)*)","createdAt":"([^"]*)"', ents[x][1]))
+            if ty.get(x) != 'IFCPROPERTYSINGLEVALUE' or pname(x) != 'Baselines': continue
+            try: items = json.loads(typed_text(args[x][2]) or '')
+            except Exception: continue
+            if isinstance(items, list): bl_keys |= {(b.get('name'), b.get('createdAt')) for b in items if isinstance(b, dict)}
 own_base = {b for b in base & agg_sched if (name(b), args[b][6].strip("'")) in bl_keys and not tasks_of({b})}
 # v20: het eerste live-schema in de volgorde van het bestand is D (besluit wrakko, 9 november 2026); een ander
 # live-schema alleen bij eigen herkomst.
@@ -187,12 +204,8 @@ D = plans | live_d | own_base | (alltasks - excl) | {i for i in ents if ty[i] in
 D |= {i for i in ents if ty[i] == 'IFCRELSEQUENCE' and r1(i, 4) in D and r1(i, 5) in D}  # v6: IfcRelSequence is D
 # Bekende namen voor OPS_CustomFields: de property-templates onder het eigen template
 cf_names, ac_types = set(), {}
-def strs(a): return re.findall(r"'((?:[^']|'')*)'", a)
-import json
+def strs(a): return [step_text(body) for body in re.findall(r"'((?:[^']|'')*)'", a)]
 sm_ac, sm_cf = None, None
-def typed_text(token):
-    match = re.fullmatch(r"\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*", token, re.I)
-    return match[1].replace("''", "'") if match else None
 def written_name(definition, key, names):
     group = names.get(key)
     written = group.get(definition.get('id')) if isinstance(group, dict) else None
@@ -204,7 +217,7 @@ for i in ents:
             if ty.get(x) != 'IFCPROPERTYSINGLEVALUE': continue
             text = typed_text(args[x][2]) if len(args[x]) > 2 else None
             if text is None: continue
-            try: meta = json.loads(text.replace('\\\\', '\\'))
+            try: meta = json.loads(text)
             except Exception: continue
             if not isinstance(meta, dict): continue
             if pname(x) == 'propertyNames':

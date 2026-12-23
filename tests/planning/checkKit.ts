@@ -6,11 +6,25 @@ export function checkVoltooid(): void {
   voltooid = true;
 }
 
+const [sliceIndex, sliceCount] = (process.env.OPS_SLICE ?? '1/1').split('/').map(Number);
+let unitsSeen = 0;
+let unitsRun = 0;
+
+export function inSlice(): boolean {
+  const mine = unitsSeen++ % sliceCount === sliceIndex - 1;
+  if (mine) unitsRun++;
+  return mine;
+}
+
 if (isMainThread) {
   process.on('exit', (code) => {
     if (code === 0 && !voltooid) {
       console.log('XX  check stopte zonder voltooiingssignaal: checkVoltooid() is na de laatste toets niet bereikt');
       process.exitCode = 1;
+    }
+    if (sliceCount > 1) {
+      console.log(`${unitsRun > 0 ? 'OK ' : 'XX '} deel ${sliceIndex}/${sliceCount}: ${unitsRun} van ${unitsSeen} toetsen`);
+      if (unitsRun === 0) process.exitCode = 1;
     }
   });
 }

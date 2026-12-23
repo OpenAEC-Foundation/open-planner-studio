@@ -1,4 +1,3 @@
-import type { Task } from '@/types/task';
 import type { CalendarEngine } from './CalendarEngine';
 import { isDateOnly, workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 import type { InstantSide } from '@/engine/calendar/workdayRules';
@@ -8,7 +7,7 @@ export function projectDurationOf(
   engine: CalendarEngine,
   projStart: Date | string | null,
   projEnd: Date | string,
-  tasks: Iterable<Task>,
+  containsWork: boolean,
 ): number {
   if (!projStart) return 0;
   const dayOf = (value: Date | string, side: InstantSide): Date => {
@@ -18,10 +17,6 @@ export function projectDurationOf(
   };
   const startDay = dayOf(projStart, 'start');
   const endDay = dayOf(projEnd, 'end');
-  let duration = engine.workDaysBetween(startDay, endDay);
-  if (formatDate(startDay) === formatDate(endDay)) {
-    const anyRealWork = [...tasks].some((t) => !t.isMilestone && t.time.scheduleDuration > 0);
-    if (!anyRealWork) duration = 0;
-  }
-  return duration;
+  if (!containsWork && formatDate(startDay) === formatDate(endDay)) return 0;
+  return engine.workDaysBetween(startDay, endDay);
 }

@@ -229,7 +229,7 @@ export function NotificationHost() {
           <Icon id={n.severity === 'error' ? 'status.error' : 'status.info'} size={16} className="ops-toast-icon" />
           <div className="ops-toast-message">
             {t(n.messageKey, { ...n.params, ...localizedNumberParams(n.numberParams, i18n.language, n.messageKey === 'notifications.minuteModelConverted') })}
-            {n.count > 1 && <span className="ops-toast-count">{`×${n.count}`}</span>}
+            {n.count > 1 && <span key={n.count} className="ops-toast-count">{`×${n.count}`}</span>}
           </div>
           {/* Een vertaalbare reden (solverfout als code + parameters) gaat vóór de rauwe tekst. */}
           {n.detailKey

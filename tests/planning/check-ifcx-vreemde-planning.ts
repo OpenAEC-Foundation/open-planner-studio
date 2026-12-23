@@ -24,7 +24,7 @@ for (const name of readdirSync(dir).filter(name => name.endsWith('.ifcx'))) {
 const work = read('werkpakketten');
 const { planning, paths } = work;
 assert.equal(work.planningContent, 'known');
-assert.deepEqual(work.origin, { id: 'urn:voorbeeld:werkpakketten', author: 'Planbureau', hasOpsDocument: false });
+assert.deepEqual(work.origin, { id: 'urn:voorbeeld:werkpakketten', author: 'Planbureau', hasOpsDocument: false, schemaVersions: {} });
 assert.equal(planning.timeModel, MINUTE_MODEL_TIME_MODEL);
 assert.equal(planning.recordedTimesOrigin, 'ifc');
 assert.equal(paths.workplan.size, 0);
@@ -109,7 +109,7 @@ assert.equal(baseline.name, 'Contract');
 assert.equal(baseline.projectEnd, '2027-03-05T00:00');
 assert.equal(facade.baselineStarts.get(baseline.id), '2027-03-01');
 assert.equal(facade.paths.baseline.get(baseline.id), '/nulmeting');
-assert.deepEqual([...facade.elementLinks], [[wall.id, [{ direction: 'output', target: '/bouw/Muur-01', found: false }]]]);
+assert.deepEqual([...facade.references.elementLinks!], [[wall.id, [{ direction: 'output', target: '/bouw/Muur-01', found: false }]]]);
 assert.deepEqual(facade.leftBehind, {
   attributes: [], fields: [], workplans: ['/ander'], schedules: [], linkRelations: [{ relation: 'inspects', count: 1 }],
 });

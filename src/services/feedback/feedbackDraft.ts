@@ -1,6 +1,3 @@
-import type { ProjectSnapshot } from './anonymousProject';
-import type { FeedbackContext } from './feedbackContext';
-
 export interface AnnotationPoint { x: number; y: number; }
 
 interface AnnotationArrow { kind: 'arrow'; from: AnnotationPoint; to: AnnotationPoint; color: string; }
@@ -23,8 +20,6 @@ export type FeedbackAnswers = Partial<Record<FeedbackQuestionId, string>>;
 export interface FeedbackDraft {
   type: FeedbackType;
   answers: FeedbackAnswers;
-  context: FeedbackContext;
-  project: ProjectSnapshot | null;
   attachProject: boolean;
   suspect: string;
   email: string;

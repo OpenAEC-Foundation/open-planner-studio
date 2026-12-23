@@ -3,6 +3,7 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
 import { IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingReferenceError } from './ifcErrors';
 import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
+import { periodMinutes } from './workTimeRead';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { Resource } from '@/types/resource';
@@ -53,7 +54,7 @@ import {
 import { IFC_RESOURCE_SLOTS } from './ifcResourceSlots';
 import { IFC_LAG_TIME_SLOTS, IFC_SEQUENCE_SLOTS } from './ifcSequenceSlots';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
-import { groupBy } from '@/utils/collections';
+import { groupBy, ownValue } from '@/utils/collections';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import {
   DAY_MEASURE_LAGS_PROP, ELAPSED_MINUTES_PER_DAY, EXACT_MINUTE_LAGS_PROP, dayMeasureRecord, dayTaskWritesMinutes, exactFloatRecord,
@@ -62,7 +63,7 @@ import {
   type ExactMinutesKey, type ExactMinutesRecord,
 } from './dayMeasureIo';
 import type { PerTaskWriteOptions } from './ifcPsets';
-import type { OrganizationAddressKind } from './foreign/organizationAddresses';
+import type { HiddenAddressEntries, OrganizationAddressKind } from './foreign/organizationAddresses';
 
 export const WRITER_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'IFCPERSON', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCAPPLICATION', 'IFCOWNERHISTORY',
@@ -130,6 +131,11 @@ function ifcLabelList(values: readonly (string | undefined)[]): string {
   return present.length > 0 ? `(${present.map(ifcStr).join(',')})` : '$';
 }
 
+function ifcFirstOfList(value: string | undefined, hidden: readonly string[] = []): string {
+  const entries = [...(value ? [ifcStr(value)] : []), ...hidden];
+  return entries.length > 0 ? `(${entries.join(',')})` : '$';
+}
+
 function ifcOptionalStr(value: string | undefined): string {
   return value ? ifcStr(value) : '$';
 }
@@ -144,8 +150,9 @@ function writeOrganizationAddresses(ctx: WriteContext, raw: Project['contact']):
       `IFCPOSTALADDRESS(.OFFICE.,$,$,$,${ifcLabelList(lines)},$,${ifcOptionalStr(contact.town)},$,${ifcOptionalStr(contact.postalCode)},${ifcOptionalStr(contact.country)})`));
   }
   if (contact.phone || contact.email || contact.website || kept?.has('telecom')) {
+    const hidden = kept?.get('telecom');
     ids.push(addLine(ctx, '_org_telecom',
-      `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcLabelList([contact.phone])},$,$,${ifcLabelList([contact.email])},${ifcOptionalStr(contact.website)},$)`));
+      `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcFirstOfList(contact.phone, hidden?.phone)},$,$,${ifcFirstOfList(contact.email, hidden?.email)},${ifcOptionalStr(contact.website)},$)`));
   }
   return ids;
 }
@@ -236,13 +243,20 @@ export interface WriterMergeIds {
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
+  readonly sourceWeekRows?: ReadonlyMap<string, readonly SourceWeekRow[]>;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
   readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
-  readonly keptAddresses?: ReadonlySet<OrganizationAddressKind>;
+  readonly keptAddresses?: ReadonlyMap<OrganizationAddressKind, HiddenAddressEntries>;
   readonly keptStructureMembers?: KeptStructureMembers;
+}
+
+export interface SourceWeekRow {
+  readonly pattern: number;
+  readonly days: readonly number[];
+  readonly periods: readonly { readonly id: number; readonly start: number; readonly end: number }[];
 }
 
 export interface SourceTaskTime {
@@ -430,7 +444,7 @@ export function writeIfcTaskTimeRows(input: WriteIFCInput, tasks: Task[], litera
   const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
   const calendar = effectiveCalendarByTask(view.tasks, input.calendar, input.resourceCalendars ?? []);
   return view.tasks.map(task => ifcTaskTimeRow(projectIfcTaskTime(task, input.project.statusDate,
-    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, input.withheldTaskTimeFields?.[task.id]).slots));
+    effHoursPerDay(calendar.get(task.id) ?? input.calendar), undefined, ownValue(input.withheldTaskTimeFields, task.id)).slots));
 }
 
 export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: WorkCalendar, owner: number, firstId: number,
@@ -657,7 +671,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     taskRecords.set(task.id, writeTask(
       ctx, task, ownerHistId, project.statusDate, effHoursPerDay(effCal),
       customTaskTypes.find(type => type.id === task.customTaskTypeId)?.name,
-      withheldTaskTimeFields?.[task.id],
+      ownValue(withheldTaskTimeFields, task.id),
     ));
   }
 
@@ -1755,6 +1769,8 @@ function weekBandGroups(workDays: readonly number[], workTime: WorkTimeBands, ca
   return groups;
 }
 
+const weekRowLabel = (days: readonly number[]) => `Standard work week (${days.map(d => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
+
 function calendarClock(minutes: number, endOfDay = false): string {
   const text = minutesToClock(minutes, endOfDay);
   const parsed = parseIfcClock(text);
@@ -1801,7 +1817,7 @@ function calendarPeriodClocks(cal: WorkCalendar, band: { start: number; end: num
           if (Math.abs((period.end - period.start) - (band.end - band.start)) <= SOURCE_PERIOD_TOLERANCE_MINUTES) return text;
         }
       }
-      if (/(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) throw new IfcCalendarTimePrecisionError(band[side]);
+      if (parseIfcClock(text)?.zoned ?? true) throw new IfcCalendarTimePrecisionError(band[side]);
     }
     return calendarClock(band[side], side === 'end');
   };
@@ -1828,8 +1844,8 @@ function writeCalendar(
     const protectedSource = cal.ifcTimePeriods?.find(p => !p.binding.startsWith('bounded:') && [p.startText, p.endText].some((text, side) => {
       if (!text) return false;
       const clock = parseIfcClock(text);
-      if (!clock || /(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return true;
-      if (clock.legacyBand || /[.e]/i.test(text.split(':')[0])) return false;
+      if (!clock || clock.zoned) return true;
+      if (clock.twelveHour || clock.legacyBand || /[.e]/i.test(text.split(':')[0])) return false;
       return clock.preserve && calendarClock(clock.minutes, side === 1) !== text;
     }));
     if (protectedSource) throw new IfcCalendarTimePrecisionError(protectedSource.start);
@@ -1861,12 +1877,37 @@ function writeCalendar(
       `IFCRECURRENCEPATTERN(.WEEKLY.,$,(${days.join(',')}),$,$,$,$,(${ids.map((i) => `#${i}`).join(',')}))`);
     return addLine(ctx, '_worktime', `IFCWORKTIME(${ifcStr(label)},.PREDICTED.,$,#${recurrenceId},$,$)`);
   };
-  if (groups.length > 1) {
+  const writeSourceRows = (rows: readonly SourceWeekRow[]): number[] => {
+    const periodIds = new Map<number, number>(), patternIds = new Map<number, number>();
+    const once = (written: Map<number, number>, source: number, write: () => number): number => {
+      const known = written.get(source);
+      if (known !== undefined) return known;
+      const id = write();
+      written.set(source, id);
+      return id;
+    };
+    return rows.map(({ pattern, days, periods }) => {
+      const dayBands = workTime?.byWeekday[days[0] as 1] ?? [];
+      const recurrenceId = once(patternIds, pattern, () => {
+        const ids = periods.map(period => once(periodIds, period.id, () => {
+          const at = dayBands.findIndex(band => band.start === period.start && band.end === period.end);
+          return writePeriod(calendarPeriodClocks(cal, period, `week:${days[0]}:${at}`), '_timeperiod');
+        }));
+        return addLine(ctx, '_recurrence',
+          `IFCRECURRENCEPATTERN(.WEEKLY.,$,(${days.join(',')}),$,$,$,$,(${ids.map(id => `#${id}`).join(',')}))`);
+      });
+      return addLine(ctx, '_worktime', `IFCWORKTIME(${ifcStr(weekRowLabel(days))},.PREDICTED.,$,#${recurrenceId},$,$)`);
+    });
+  };
+  const sourceRows = ctx.merge?.sourceWeekRows?.get(cal.id);
+  if (sourceRows) {
+    perDayWeek = true;
+    workTimeIds.push(...writeSourceRows(sourceRows));
+  } else if (groups.length > 1) {
     const written = groups.filter((g) => g.bands.length > 0);
     perDayWeek = written.length > 1;
     for (const group of written) {
-      const label = `Standard work week (${group.days.map((d) => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
-      workTimeIds.push(writeWeek(group.days, group.bands, label));
+      workTimeIds.push(writeWeek(group.days, group.bands, weekRowLabel(group.days)));
     }
   } else if (cal.workDays.length > 0 && !omitEmptyBaseWeek) {
     const dayNums = cal.workDays.join(',');
@@ -1886,8 +1927,8 @@ function writeCalendar(
       const timePeriodId = writePeriod([startTime, endTime], '_timeperiod');
       timePeriodRefs = `#${timePeriodId}`;
       firstPeriod = [startTime, endTime];
-      const s = clockToMinutes(startTime);
-      const e = clockToMinutes(endTime);
+      const s = periodMinutes(startTime);
+      const e = periodMinutes(endTime);
       scalarPeriodReadsAsHour = parseIfcClock(startTime)?.legacyBand === true
         || parseIfcClock(endTime)?.legacyBand === true
         || (s != null && e != null && canonicalizeBands({ 1: [{ start: s, end: e }] }).deviates);

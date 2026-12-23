@@ -1335,9 +1335,6 @@ button.task-grid-relation-reference {
   /* Brand — primary */
   --deep-forge:      #36363E;
 
-  /* Path tracing (issue #114): de rijmarkering in het taakraster gebruikt dezelfde tinten als de
-     Gantt-balken — GANTT_TRACE_COLORS in src/engine/renderer/themePalette.ts is de bron;
-     tests/planning/check-dependency-presentation.ts bewaakt dat beide gelijk blijven. */
   --trace-predecessor: #F59E0B;
   --trace-successor:   #A78BFA;
 
@@ -1466,9 +1463,7 @@ button.task-grid-relation-reference {
        milestone #7C3AED  5.46 / 2.26 / 3.47 / 5.70
        baseline  #1F2937  14.06 / 1.14 / 1.35 / 14.68  (licht; donker en hoog contrast zetten een eigen, lichte tint)
      Die 3:1-eis is dus opgegeven op de donkere kaart; formeel is dat non-conform met WCAG 1.4.11 —
-     bewust aanvaard voor licht en donker. Sinds de tokens 0.4 zijn de kaarten #FFFFFF en #2A2A32;
-     de actuele getallen en hun drempels staan in tests/planning/theme-contrast-thresholds.json
-     (check-theme-contrast.ts). De taakbalk tekent deze tinten effen; alleen het voltooide
+     bewust aanvaard voor licht en donker. Sinds de tokens 0.4 zijn de kaarten #FFFFFF en #2A2A32. De taakbalk tekent deze tinten effen; alleen het voltooide
      deel wordt grijs (`doneBarTones` in themePalette.ts). De speling (`--theme-bar-float`) is als enige WEL per thema
      gescheiden: die band is halfdoorzichtig en draagt geen label, dus hij moet het puur van zijn
      ondergrond winnen (donker #10B981 op #2E3239 = 5.07; licht #059669 op #FAFAFA = 3.61;
@@ -1504,8 +1499,7 @@ button.task-grid-relation-reference {
 :root,
 [data-oa-theme="dark"] {
   /* Regel (Ethan, 2026-10-29): geen contrastpaar wordt slechter dan op main. Waar een token dat
-     niet haalt, staat hier een eigen OPS-waarde met de reden; de drempels bewaakt
-     tests/planning/check-theme-contrast.ts. De Blueprint-vlakken zijn lichter dan de oude
+     niet haalt, staat hier een eigen OPS-waarde met de reden. De Blueprint-vlakken zijn lichter dan de oude
      donkere vlakken, dus de kaart wordt `frame` (#2A2A32, donkerder dan de oude #2E3239: alle
      balken, lijnen en tekst op de Gantt winnen) en de diepere lagen houden hun oude waarde. */
   /* Werkruimte achter de kaarten: de oude OPS-waarde. Elk token is lichter en verlaagt tekst op de
@@ -2487,7 +2481,13 @@ body {
   background: var(--error);
 }
 
+@keyframes toast-count-in {
+  from { transform: scale(2); }
+}
+
 .ops-toast-count {
+  display: inline-block;
+  animation: toast-count-in 0.3s ease-out;
   font-size: var(--text-body);
   opacity: 0.8;
   margin-inline-start: var(--sp-2);

@@ -214,7 +214,7 @@ function checkPublicSkills(diffs: string[]): void {
 function checkAgentGuide(diffs: string[]): void {
   const agentPath = join(ROOT, AGENT_GUIDE_FILE);
   if (!existsSync(agentPath)) {
-    diffs.push(`ontbreekt: ${AGENT_GUIDE_FILE} (de agentgids die planner_get_planning_guide levert)`);
+    diffs.push(`ontbreekt: ${AGENT_GUIDE_FILE} (de agentgids die guide.get levert)`);
     return;
   }
   diffs.push(...checkAgentGuideLinks(readFileSync(agentPath, 'utf8')));

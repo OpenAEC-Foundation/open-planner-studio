@@ -533,8 +533,8 @@
     {
       "id": "ref-ai-tools",
       "title": {
-        "nl": "MCP-tools (planner_*)",
-        "en": "MCP tools (planner_*)"
+        "nl": "Opdrachten voor een MCP-client",
+        "en": "Commands for an MCP client"
       },
       "kind": "referentie"
     },

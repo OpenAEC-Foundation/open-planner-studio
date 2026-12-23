@@ -1,22 +1,22 @@
 # Planning guide for AI agents
 
-`tools/list` wins; never guess a tool or parameter.
+`planner_command_list` wins; never guess a command or parameter. Run commands with `planner_command_run`.
 
 ## Order
 
-1. Read the target before editing: planner_list_documents, planner_get_project_info, planner_get_project_overview.
-2. Before tasks: planner_update_project (name, `startDate`, user-given `endDate`); planner_get_calendars → planner_update_calendar.
-3. Milestones, then WBS, durations, relationships, constraints: one planner_batch.
-4. planner_manage_resources, then all assignments in one planner_manage_assignments.
-5. Read: planner_get_project_info, planner_get_critical_path, planner_get_task (float), planner_get_resource_histogram (load).
-6. planner_save_baseline only after user approval, before work; later only for a real scope change, beside the first. Set no `statusDate` while building.
+1. Read the target before editing: document.list, project.get, document.inspect.
+2. Before tasks: project.update (name, `startDate`, user-given `endDate`); calendar.list → calendar.update.
+3. Milestones, then WBS, durations, relationships, constraints: task.add, task.update, dependency.add in one run.
+4. resource.edit, then all assignments in one assignment.edit.
+5. Read: project.get, schedule.criticalPath, task.get (float), resource.histogram (load).
+6. baseline.save only after user approval, before work; later only for a real scope change, beside the first. Set no `statusDate` while building.
 
 ## Recalculation
 
-- No recalculate tool; no-op won't recalculate. No dummy change: ask the user.
+- No recalculate command; no-op won't recalculate. No dummy change: ask the user.
 - Report only numbers read after your last change.
 - `datesAsRecorded`: say so with every date; change nothing without the user's explicit consent.
-- What-if: in a planner_duplicate_document copy.
+- What-if: in a document.duplicate copy.
 - `scheduleError`: fix it first; a change that leaves it is rolled back.
 - Guards `PAUSED`, `READ_ONLY`, `DIALOG_OPEN`, `DOC_DRIFT`: no retry loop, tell the user.
 
@@ -25,7 +25,7 @@
 - Tasks ~1 day–2 weeks; >a few % above ~2 months = too coarse. Exceptions: lead times, continuous supervision.
 - Normal pace, available crew, no margin. Reserve: visible buffer before handover; weather: a task or days off in the calendar.
 - ~180 workable days/year already exclude holidays, shutdown and weather: count each once.
-- Every leaf: explicit `duration` + `durationUnit`; existing task: read the unit with planner_get_task.
+- Every leaf: explicit `duration` + `durationUnit`; existing task: read the unit with task.get.
 
 ## Relationships
 
@@ -33,8 +33,8 @@
 - FS default (~9 in 10). SS + lag only for real overlap, paired with FF. SF: almost never.
 - SS/SF between tasks, not phases.
 - Few lags; no negative lag (split the predecessor, or SS). No calendar-day lag: a visible `ELAPSEDTIME` curing task.
-- External links: only the user adds one (in-app). Before reporting dates that depend on one: planner_refresh_external_links; report `sourceMissing: true`.
-- Gaps: planner_list_tasks `zonder_relaties: true`. No successor = no `rels` on the leaf or its summary in planner_get_project_overview (except the final milestone or an external successor).
+- External links: only the user adds one (in-app). Before reporting dates that depend on one: externalLink.refresh; report `sourceMissing: true`.
+- Gaps: task.list `zonder_relaties: true`. No successor = no `rels` on the leaf or its summary in document.inspect (except the final milestone or an external successor).
 
 ## Constraints and dates
 

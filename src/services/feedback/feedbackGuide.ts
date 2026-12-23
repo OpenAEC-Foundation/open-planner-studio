@@ -5,6 +5,7 @@ const SENDABLE_LENGTH = 15;
 const DETAILED_LENGTH = 30;
 const DETAILED_DISTINCT_CHARACTERS = 8;
 const ANSWERS_MAX_LENGTH = 3600;
+const ANSWER_RESERVED_LENGTH = 600;
 const DENSE_SCRIPT_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 const DENSE_SCRIPT_EXTRA_WEIGHT = 2;
 
@@ -62,8 +63,10 @@ export const FEEDBACK_GUIDE = {
   }[];
 }>;
 
-export function answerMaxLength(type: FeedbackType): number {
-  return ANSWERS_MAX_LENGTH / FEEDBACK_GUIDE[type].questions.length;
+export function answerMaxLength(type: FeedbackType, question: FeedbackQuestionId, answers: FeedbackAnswers): number {
+  return FEEDBACK_GUIDE[type].questions
+    .filter(({ id }) => id !== question)
+    .reduce((room, { id }) => room - Math.max(answers[id]?.length ?? 0, ANSWER_RESERVED_LENGTH), ANSWERS_MAX_LENGTH);
 }
 
 function weightedLength(text: string): number {
@@ -81,9 +84,14 @@ export function isDetailedAnswer(answer = ''): boolean {
     && new Set(distinctWords.replace(/\s/g, '')).size >= DETAILED_DISTINCT_CHARACTERS;
 }
 
+function firstSentence(text: string): string {
+  const line = text.split('\n')[0].trim();
+  const ends = [...line.matchAll(/[.!?](?=\s)|[。！？]/g)].map(({ index }) => index + 1);
+  return line.slice(0, ends.find(end => isSendableAnswer(line.slice(0, end))) ?? line.length).replace(/[.。]$/, '');
+}
+
 export function composeTitle(type: FeedbackType, answers: FeedbackAnswers): string {
-  const answer = answers[FEEDBACK_GUIDE[type].titleFrom]?.trim() ?? '';
-  const sentence = answer.split(/\n|(?<=[.!?])\s|(?<=[。！？])/)[0].trim().replace(/[.。]$/, '');
+  const sentence = firstSentence(answers[FEEDBACK_GUIDE[type].titleFrom]?.trim() ?? '');
   if (sentence.length <= TITLE_MAX_LENGTH) return sentence;
   return `${sentence.slice(0, TITLE_MAX_LENGTH).replace(/\s+\S*$/, '')}…`;
 }

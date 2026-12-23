@@ -21,7 +21,7 @@ import type { StepIndex } from './stepScanner';
 import { jsonMembers, parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
 import {
-  ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, readContractWeekValue, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
+  ACTIVITY_CODE_ID_SUFFIX, OPS_JSON_PROPS, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSET_BY_NAME, PER_TASK_PSETS, PROP, PSET, readContractWeekValue, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
   isXerArchiveChunkName, ownValue, readRegisterPset, typedValueKind, recordedWrittenNames, parseWrittenNamesRecord, type WrittenNamesRecord, registerPsetOwner, type PsetOwnerKind,
 } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
@@ -132,6 +132,13 @@ export function isOwnPsetMember(index: StepIndex, structure: OwnStructure, psetN
     token: () => index.argTokens(prop)?.[2] ?? '',
     text: () => index.propertyText(prop),
   }, OWN_JSON) ?? true;
+}
+
+export function isUnreadableTaskJson(index: StepIndex, set: number, prop: number): boolean {
+  const setName = index.name(set) ?? '', name = index.name(prop) ?? '';
+  return index.type(prop) === 'IFCPROPERTYSINGLEVALUE' && PER_TASK_PSET_BY_NAME.has(setName) && OPS_JSON_PROPS.get(setName)?.has(name) === true
+    && index.propertyValueKind(prop) === 'text' && !OWN_JSON.parses(index.propertyText(prop) ?? '')
+    && !carriesMoreThanValue(index, prop) && index.refsAt(set, 4).every(m => m === prop || index.name(m) !== name);
 }
 
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */

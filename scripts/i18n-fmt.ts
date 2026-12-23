@@ -16,11 +16,11 @@ const off: string[] = [];
 for (const ns of NAMESPACES) {
   const nlPath = join(dir, 'nl', `${ns}.json`);
   const nlSource = readFileSync(nlPath, 'utf8');
-  const nlFormatted = formatLocale(nlSource, nlSource);
+  const nlFormatted = formatLocale(nlSource, nlSource, 'nl');
   for (const loc of LOCALES) {
     const path = join(dir, loc, `${ns}.json`);
     const source = loc === 'nl' ? nlSource : readFileSync(path, 'utf8');
-    const formatted = loc === 'nl' ? nlFormatted : formatLocale(source, nlFormatted);
+    const formatted = loc === 'nl' ? nlFormatted : formatLocale(source, nlFormatted, loc);
     if (formatted === source) continue;
     off.push(`${loc}/${ns}.json`);
     if (!check) writeFileSync(path, formatted);
@@ -30,7 +30,7 @@ for (const ns of NAMESPACES) {
 if (check) {
   if (off.length > 0) {
     console.log(`XX  i18n:fmt: ${off.length} locale-bestand(en) niet in de canonieke opmaak: ${off.join(', ')}`);
-    console.log('    (één sleutel per regel, volgorde van nl) — draai `npm run i18n:fmt` en commit het resultaat');
+    console.log('    (één sleutel per regel, volgorde van nl, `_many` gelijk aan `_other` waar die vorm alleen voor miljoenen geldt) — draai `npm run i18n:fmt` en commit het resultaat');
     process.exit(1);
   }
   console.log(`OK  i18n:fmt: alle ${LOCALES.length * NAMESPACES.length} locale-bestanden in de canonieke opmaak`);

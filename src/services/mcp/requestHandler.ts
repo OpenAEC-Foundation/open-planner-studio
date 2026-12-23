@@ -1,12 +1,14 @@
 import { errorText } from '@/utils/errors';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { record as recordActivity, capField } from './activityLog';
-import type { ActivityEntry, McpContext } from './contracts';
+import type { CommandContext } from '@/commands/command';
+import type { ActivityEntry } from './contracts';
+import { RUN_TOOL } from './commandTools';
 
 export interface RequestHandlerDeps {
   emit: (event: string, payload: unknown) => void | Promise<void>;
-  buildContext: () => McpContext;
-  handleMessage: (body: string, ctx: McpContext) => Promise<string>;
+  buildContext: () => CommandContext;
+  handleMessage: (body: string, ctx: CommandContext) => Promise<string>;
   now?: () => number;
   newSessionId?: () => string;
   sessions?: McpSessionTable;
@@ -86,6 +88,44 @@ function summarizeArgs(args: unknown): string {
   return keys.length ? keys.join(', ') : '';
 }
 
+interface RequestedCommand { command?: unknown; params?: unknown }
+interface AnsweredCommand { command?: unknown; ok?: unknown; error?: unknown }
+
+function requestedCommands(args: unknown): RequestedCommand[] {
+  const commands = args && typeof args === 'object' ? (args as { commands?: unknown }).commands : undefined;
+  return Array.isArray(commands) ? commands.filter((c): c is RequestedCommand => !!c && typeof c === 'object') : [];
+}
+
+function commandIds(commands: RequestedCommand[]): string {
+  const ids = [...new Set(commands.map((c) => String(c.command)))];
+  return ids.length > 4 ? `${ids.slice(0, 4).join(', ')} +${ids.length - 4}` : ids.join(', ');
+}
+
+function commandSteps(commands: RequestedCommand[], respBody: string, ts: number): ActivityEntry[] {
+  let answered: AnsweredCommand[] = [];
+  try {
+    const results = (JSON.parse(respBody) as { result?: { structuredContent?: { results?: unknown } } }).result?.structuredContent?.results;
+    if (Array.isArray(results)) answered = results as AnsweredCommand[];
+  } catch {
+    answered = [];
+  }
+  return commands.map((call, i) => {
+    const done = answered[i];
+    const params = call.params ?? {};
+    const summary = summarizeArgs(params);
+    return {
+      ts,
+      tool: String(call.command),
+      summary: summary ? `${String(call.command)}: ${summary}` : String(call.command),
+      durationMs: 0,
+      ok: done?.ok === true,
+      ...(done === undefined ? { error: 'not run' } : typeof done.error === 'string' ? { error: done.error } : {}),
+      argsJson: capField(JSON.stringify(params)),
+      resultJson: done === undefined ? '' : capField(JSON.stringify(done)),
+    };
+  });
+}
+
 function extractToolError(result: unknown): string | undefined {
   if (!result || typeof result !== 'object') return undefined;
   const r = result as Record<string, unknown>;
@@ -106,6 +146,7 @@ function recordRequestActivity(reqBody: string, respBody: string, durationMs: nu
     let argsJson = '';
     let summary = '';
     let summaryKind: ActivityEntry['summaryKind'];
+    let commands: RequestedCommand[] = [];
     try {
       const req = JSON.parse(reqBody) as { method?: unknown; params?: any };
       method = typeof req.method === 'string' ? req.method : '?';
@@ -113,7 +154,8 @@ function recordRequestActivity(reqBody: string, respBody: string, durationMs: nu
         tool = typeof req.params.name === 'string' ? req.params.name : '?';
         const args = req.params.arguments ?? {};
         argsJson = JSON.stringify(args);
-        const argsSummary = summarizeArgs(args);
+        if (tool === RUN_TOOL) commands = requestedCommands(args);
+        const argsSummary = commands.length > 0 ? commandIds(commands) : summarizeArgs(args);
         summary = argsSummary ? `${tool}: ${argsSummary}` : tool;
       } else {
         tool = method;
@@ -146,8 +188,9 @@ function recordRequestActivity(reqBody: string, respBody: string, durationMs: nu
       errorKind = 'unparseableResponse';
     }
 
+    const ts = Date.now();
     const entry: ActivityEntry = {
-      ts: Date.now(),
+      ts,
       tool,
       summary,
       ...(summaryKind ? { summaryKind } : {}),
@@ -157,6 +200,7 @@ function recordRequestActivity(reqBody: string, respBody: string, durationMs: nu
       ...(error ? { error } : {}),
       argsJson: capField(argsJson),
       resultJson: capField(respBody),
+      ...(commands.length > 1 ? { substeps: commandSteps(commands, respBody, ts) } : {}),
     };
     recordActivity(entry);
   } catch {
