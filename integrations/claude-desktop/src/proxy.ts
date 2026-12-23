@@ -67,7 +67,7 @@ export function offlineMessage(headless: ProxyFailure, app: ProxyFailure, port: 
     + 'To use the app, ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge".';
 }
 
-export const LIST_TOOL = 'planner_command_list';
+export const SEARCH_TOOL = 'planner_command_search';
 export const RUN_TOOL = 'planner_command_run';
 export const DOCUMENT_CHOICE = 'document.switch';
 const DOCUMENT_RECOVERY = new Set([DOCUMENT_CHOICE, 'file.new', 'file.open']);
@@ -458,7 +458,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
   async function learnCommands(): Promise<void> {
     const message = {
       jsonrpc: '2.0', id: `ops-mcpb-commands-${++internalId}`, method: 'tools/call',
-      params: { name: LIST_TOOL, arguments: {} },
+      params: { name: SEARCH_TOOL, arguments: {} },
     };
     const answer = mode === 'app' ? await postApp(message, true)
       : mode === 'headless' && channel !== null ? await channel.request(message, timeoutMs) : null;
@@ -522,7 +522,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       toolsShown = 'planner';
     }
     if (method === 'tools/call' && result && call !== null) {
-      if (call.tool === LIST_TOOL) rememberCommands(json);
+      if (call.tool === SEARCH_TOOL) rememberCommands(json);
       if (mode === 'headless') trackUnsaved(result);
       const chosen = ranCommands(result).find((ran) => ran.ok === true && DOCUMENT_RECOVERY.has(String(ran.command)));
       if (blocked !== null && chosen !== undefined) {
