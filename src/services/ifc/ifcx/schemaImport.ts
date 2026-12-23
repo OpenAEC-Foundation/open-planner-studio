@@ -29,6 +29,12 @@ export function schemaVersionOf(document: Parameters<typeof schemaVersionsOf>[0]
   return imported ?? inHeader;
 }
 
+const RELEASE_URI = /"uri"\s*:\s*"https:\/\/github\.com\/OpenAEC-Foundation\/ifcx-schema\/releases\/download\/v(\d+\.\d+\.\d+)\/openaec\.ifcx"/;
+
+export function schemaVersionInText(text: string): string | undefined {
+  return RELEASE_URI.exec(text)?.[1];
+}
+
 export function otherImports(imports: unknown): readonly unknown[] {
   return Array.isArray(imports) ? imports.filter(entry => importedVersion(entry) === undefined) : [];
 }

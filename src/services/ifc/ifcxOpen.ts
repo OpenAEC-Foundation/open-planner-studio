@@ -6,7 +6,8 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { basename } from '@/utils/filePath';
 import { baselineStart } from '@/types/baseline';
 import { IfcxReadError } from './ifcx/ifcxErrors';
-import { readOwnIfcx } from './ifcx/ifcxReader';
+import { readOwnIfcx, readOwnPartOfIfcx, type OwnIfcxFile } from './ifcx/ifcxReader';
+import { decodeIfcx } from './ifcx/ifcxInput';
 import { readForeignIfcxPlanning, type ForeignIfcxPlanning } from './ifcx/foreignPlanning';
 import { objectKinds } from './ifcx/foreignPlanningObjects';
 import { ifcObjectSeed } from './ifcWriter';
@@ -30,14 +31,29 @@ function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string,
   return Object.fromEntries(sourcePaths);
 }
 
+function ownPlanning(bytes: Uint8Array): OwnIfcxFile & { readonly tolerantText?: string } {
+  try {
+    return readOwnIfcx(bytes);
+  } catch (strict) {
+    if (!(strict instanceof IfcxReadError) || !(strict.code === 'foreign' || strict.code === 'invalid')) throw strict;
+    const text = decodeIfcx(bytes);
+    try {
+      return { ...readOwnPartOfIfcx(text.slice(utf8BomLength(bytes) ? 1 : 0)), tolerantText: text };
+    } catch (tolerant) {
+      throw tolerant instanceof IfcxReadError && tolerant.code === 'foreign' ? strict : tolerant;
+    }
+  }
+}
+
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult> {
   try {
-    const { planning: read, schemaVersion } = readOwnIfcx(bytes);
+    const { planning: read, schemaVersion, tolerantText } = ownPlanning(bytes);
     const { modelSource, elementLinks, sourcePaths, baselineStarts, work, workReferences, otherImports } = read;
     return { ...read, ...(modelSource || elementLinks || work || workReferences || otherImports ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }),
       ...(work && { work }), ...(workReferences && { workReferences }), ...(otherImports && { otherImports }) } } : {}),
-      ...(modelSource && !read.ifcPlanningRepairs && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(tolerantText !== undefined && { ifcxText: tolerantText }),
       ...(schemaVersion !== undefined && { ifcxSchema: schemaVersion }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
   } catch (error) {

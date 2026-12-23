@@ -89,6 +89,7 @@ import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryFo
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
 import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
+import { ifcxReferencesOf } from '../../ifcxReferencesOf';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
 import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
@@ -913,6 +914,12 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         ? { ...prepared, minuteModelPending: activation.payload.minuteModelPending } : activation.payload;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(openedPayload, 'merge') } };
+      }
+      if (!editing) {
+        const references = ifcxReferencesOf(openedPayload);
+        const opened = buildWriteIFCInput(openedPayload, 'merge');
+        activation.payload = { ...activation.payload, ifcxSource: parsed.ifcxText === undefined ? null
+          : { text: parsed.ifcxText, opened: references ? { ...opened, ...references } : opened } };
       }
       const sourceScan = pendingSource && new SourceScan(pendingSource, openedPayload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,

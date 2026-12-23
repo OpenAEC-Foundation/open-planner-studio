@@ -1957,7 +1957,7 @@ test('R6: geen IFCX-module roept de STEP-schrijver of -lezer aan; de lezer berei
   const reader = sources.get('ifcxReader.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred', undefined, undefined, form\)\)/);
   assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
-  assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
+  assert.match(reader, /if \(checked && !tolerant\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
 });
 
 interface R4Place { readonly attribute: string; readonly steps: readonly string[]; readonly spec: IfcxValue; readonly optional: boolean }

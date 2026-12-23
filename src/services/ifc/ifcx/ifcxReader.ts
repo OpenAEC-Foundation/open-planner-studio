@@ -21,6 +21,7 @@ import { otherImports, schemaVersionOf } from './schemaImport';
 import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ownFileFor, type CanonicalPlanning, type OwnFile } from './ownFile';
 import { HEADER_VALUE } from './ownAttributes';
+import { ownPartOf } from './ownPart';
 import { nodeShapesOf, type NodeKind } from './nodes';
 import { recordedFieldsOf } from './recordedFields';
 import { DOCUMENT_FIELDS, emptyProject, WORKPLAN_LAYOUT, type DocumentReadTarget } from './fields/documentFields';
@@ -355,8 +356,16 @@ export interface OwnIfcxFile {
   readonly schemaVersion?: string;
 }
 
-function readOwnText(text: string, checked: boolean): OwnIfcxFile {
-  const { document, profileVersion } = parseDocument(text);
+function tolerantDocument(text: string): ReturnType<typeof parseDocument> & { original: ReturnType<typeof parseIfcx> } {
+  const original = parseIfcx(text);
+  const profileVersion = ownProfileVersion(original.data);
+  if (profileVersion === undefined) throw foreign('Het bestand bevat geen planning van Open Planner Studio');
+  return { document: ownPartOf(original, layoutOf(profileVersion)), profileVersion, original };
+}
+
+function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxFile {
+  const parsed = tolerant ? tolerantDocument(text) : { ...parseDocument(text), original: undefined };
+  const { document, profileVersion } = parsed;
   const header = headerOf(document);
   const data = document.data as unknown[];
   const sourcePathsAllowed = profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && data.some(entry =>
@@ -372,7 +381,7 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
   const oneFact = layout === 'one-fact';
   const ownName = OWN_ATTRIBUTE[layout];
   if (checked) assertValues(nodes, legacyDocument, layout);
-  assertSchemas(document.schemas, nodes, legacyDocument, layout);
+  if (!tolerant) assertSchemas(document.schemas, nodes, legacyDocument, layout);
   const work = new Map<string, IfcxWork>();
   for (const { path, attributes } of nodes) {
     const value = attributes.get(ATTRIBUTE.work);
@@ -608,10 +617,10 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
-  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
+  if (checked && !tolerant) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
     { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION), layout },
     originalParents && { parents: originalParents, places: originalPlaces! }, pathRepairs?.originalPaths);
-  const schemaVersion = schemaVersionOf(document);
+  const schemaVersion = schemaVersionOf(parsed.original ?? document);
   return { planning: read, ...(schemaVersion !== undefined && { schemaVersion }) };
 }
 
@@ -624,6 +633,10 @@ export function readOwnIfcx(bytes: Uint8Array): OwnIfcxFile {
     throw invalid('Het bestand begint met een UTF-8-BOM, die de eigen schrijver niet schrijft', { offset: 0 });
   }
   return readOwnText(decodeIfcx(bytes), true);
+}
+
+export function readOwnPartOfIfcx(text: string): OwnIfcxFile {
+  return readOwnText(text, true, true);
 }
 
 export function readIfcx(bytes: Uint8Array): IfcxImportResult {

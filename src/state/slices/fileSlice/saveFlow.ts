@@ -57,6 +57,8 @@ import { sameValue } from '@/utils/sameValue';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { writerOutput } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { sameOwnIfcxContent } from '@/services/ifc/ifcx/ifcxInput';
+import { castDraft } from 'immer';
+import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 import { saveErrorDetail } from './exportImport';
 import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveDestination } from './shared';
 import type { FileSlice } from './index';
@@ -117,8 +119,16 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = refs && ifcxCopies.get(refs);
+    const into = format === 'ifcx' ? state.ifcxSource : null;
     const scoped = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
-    const worker: IfcOutputCompute | undefined = cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped;
+    const plain: IfcOutputCompute | undefined = cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped;
+    const worker: IfcOutputCompute | undefined = into && plain
+      ? async (job, stop) => {
+        if (job.kind !== 'writer') return plain(job, stop);
+        const output = await plain({ ...job, into }, stop);
+        return output.prepared ? output : { ...output, ifcxSource: { text: output.content, opened: job.input } };
+      }
+      : plain;
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
@@ -140,9 +150,18 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (write && !write.prepared) {
       rememberLiteralCalendarsWritten(state, write.literalCalendarIds);
       if (refs?.modelSource) ifcxCopies.set(refs, { matches: unchangedSaveFields(state), output: write });
+      if (write.ifcxSource) keepIfcxSource(state.activeDocumentId, write.ifcxSource);
     }
     return write;
   };
+
+  const keepIfcxSource = (documentId: string, source: IfcxSource) => set((s) => {
+    if (s.activeDocumentId === documentId) s.ifcxSource = castDraft(source);
+    else {
+      const entry = s.documents.find(document => document.id === documentId);
+      if (entry?.payload) entry.payload.ifcxSource = castDraft(source);
+    }
+  });
 
   const plainPlanWrite = (state: AppState, format: DocumentFileFormat): boolean => format === 'ifc'
     && !hasForeignContent(state.ifcSource);

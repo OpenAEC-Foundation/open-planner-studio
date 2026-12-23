@@ -545,6 +545,7 @@ export type ReadImportResult = ImportResult & {
   readonly ifcxRead?: { readonly sha256: string; readonly byteLength: number };
   readonly ifcxSchema?: string;
   readonly ownIfcxPlanBytes?: Uint8Array;
+  readonly ifcxText?: string;
   readonly ifcxReferences?: import('./ifc/ifcx/modelReferences').IfcxModelReferences;
   readonly ifcxModel?: import('./ifc/ifcxModelSession').ModelElements;
   readonly ifcxImport?: Pick<import('./ifc/ifcx/foreignPlanning').ForeignIfcxPlanning, 'leftBehind' | 'convertedToManual' | 'origin' | 'planningContent'>;

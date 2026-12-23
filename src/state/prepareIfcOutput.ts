@@ -10,13 +10,15 @@ import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
 import { ifcxReferencesOf } from './ifcxReferencesOf';
+import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 
 export type IfcOutput =
-  | { readonly content: string; readonly bytes?: Uint8Array; readonly sha256?: string; readonly literalCalendarIds: readonly string[]; readonly prepared?: never }
+  | { readonly content: string; readonly bytes?: Uint8Array; readonly sha256?: string; readonly literalCalendarIds: readonly string[]; readonly prepared?: never;
+      readonly ifcxSource?: IfcxSource }
   | { readonly content?: never; readonly bytes?: never; readonly sha256?: never; readonly literalCalendarIds: readonly string[]; readonly prepared: PreparedIfcWrite };
 
 export type IfcSaveJob =
-  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx' }
+  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx'; readonly into?: IfcxSource }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource; readonly checkRename?: true;
       readonly keepRenameCandidate?: true };
 
@@ -30,13 +32,17 @@ export function computeForDocument(compute: IfcOutputCompute | undefined, docume
   return compute && ((job, stop) => compute(job, stop, document));
 }
 
-async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
+async function writeIfcxOutput(input: WriteIFCInput, into?: IfcxSource): Promise<IfcOutput> {
+  if (into) {
+    const { writeIntoIfcxSource } = await import('@/services/ifc/ifcx/ifcxSource');
+    return writeIntoIfcxSource(input, into);
+  }
   const { writeIfcxWithChoices } = await import('@/services/ifc/ifcx');
   return writeIfcxWithChoices(input);
 }
 
 export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> {
-  if (job.kind === 'writer') return job.format === 'ifcx' ? writeIfcxOutput(job.input) : writeIFCWithChoices(job.input);
+  if (job.kind === 'writer') return job.format === 'ifcx' ? writeIfcxOutput(job.input, job.into) : writeIFCWithChoices(job.input);
   const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
   const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined,
     job.checkRename && { checkRename: true });
