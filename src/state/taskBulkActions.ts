@@ -1,4 +1,5 @@
-import { appStoreContext, type AppState, type AppStoreContext } from '@/state/appStore';
+import type { AppState } from '@/state/appStore';
+import type { AppStoreContext } from '@/state/appStoreFactory';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 
 interface TaskBulkActions {
@@ -39,4 +40,3 @@ export function createTaskBulkActions(context: AppStoreContext): TaskBulkActions
   return { applyToTaskIds, deleteTasksBulk, dissolveTasksBulk };
 }
 
-export const appTaskBulkActions = createTaskBulkActions(appStoreContext);

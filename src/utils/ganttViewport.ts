@@ -20,6 +20,11 @@ export const ZOOM_STEP = 10;
 
 export const DEFAULT_ZOOM = 30;
 
+export function resetZoom(view: { setZoom: (zoom: number) => void; setScroll: (x: number, y: number) => void }): void {
+  view.setZoom(DEFAULT_ZOOM);
+  view.setScroll(0, 0);
+}
+
 export const ORIGIN_PADDING_DAYS = 14;
 
 interface TimelineZoomResult {

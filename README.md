@@ -112,7 +112,7 @@ Schedule health includes a DCMA 14-point check. Reports can cover a reporting pe
 
 ## MCP
 
-OPS can run a local **MCP server** (Model Context Protocol) so that an AI assistant works with the schedule you have open. It offers two tools, `planner_command_list` and `planner_command_run`, through which the assistant finds and runs 49 commands to read and change tasks, relations, resources, calendars, baselines and documents. You decide what the assistant may do: pause, read-only mode, automatic backups and an activity log are on the *AI* tab. The server is off by default and runs in the desktop app only.
+OPS can run a local **MCP server** (Model Context Protocol) so that an AI assistant works with the schedule you have open. It offers two tools, `planner_command_list` and `planner_command_run`, through which the assistant finds and runs 100 commands to read and change tasks, relations, resources, calendars, baselines and documents. You decide what the assistant may do: pause, read-only mode, automatic backups and an activity log are on the *AI* tab. The server is off by default and runs in the desktop app only.
 
 See [Connecting an AI assistant](public/docs/en/howto-ai-assistent-koppelen.md) and the [tool reference](public/docs/en/ref-ai-tools.md).
 
@@ -129,7 +129,7 @@ See [Connecting an AI assistant](public/docs/en/howto-ai-assistent-koppelen.md) 
 - **Four suites** run behind `npm test`: `planning`, `library`, `mcp` and `browser`.
 - CI runs the whole gate (`npm run verify`) on every pull request. A red suite blocks the deploy and the release.
 
-Count sources: [`public/docs/manifest.json`](public/docs/manifest.json) (published articles; drafts excluded), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 languages), [`src/commands/registry.ts`](src/commands/registry.ts) and the command modules it registers (49 commands).
+Count sources: [`public/docs/manifest.json`](public/docs/manifest.json) (published articles; drafts excluded), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 languages), [`src/commands/registry.ts`](src/commands/registry.ts) and the command modules it registers (100 commands).
 
 ## Current limitations
 

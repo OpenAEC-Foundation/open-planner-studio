@@ -3,20 +3,16 @@ import { changeBarColorMode } from '@/types/barColor';
 import { CriticalBarColorsEditor } from '@/components/viewControls/CriticalBarColors';
 import { Fragment, useCallback, useMemo, useState, useRef, useEffect } from 'react';
 import { Popover } from '@/components/common/Popover';
-import { useAppStore } from '@/state/appStore';
+import { readAppData, subscribeExternalProjectRefresh, useAppData } from '@/hooks/useCommand';
+import { run, runCommand } from '@/state/runCommand';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
-import { listWbsTemplates, deleteWbsTemplate, type WbsTemplate } from '@/utils/wbsTemplates';
+import { listWbsTemplates, type WbsTemplate } from '@/utils/wbsTemplates';
 import { scaleFromZoom } from '@/engine/renderer/timelineTiers';
-import {
-  saveShowMiniMap, ignoreUnreadable, loadLayouts, updateLayouts,
-} from '@/utils/settingsStore';
-import { layoutsNotSaved } from '@/components/viewControls/layoutsNotSaved';
-import { applySetting } from '@/components/settings/applySetting';
-import { ExportFormat, type AppState } from '@/state/appStore';
-import { EXPORT_FORMATS } from '@/services/formatRegistry';
+import { ignoreUnreadable, loadLayouts } from '@/utils/settingsStore';
+import type { AppState } from '@/state/appStore';
+import { EXPORT_FORMATS, type ExportFormat } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
-import { addTaskNearSelection } from '@/state/taskInsertActions';
 import { supportsRecentFiles } from '@/services/fileAccess';
 import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { isTauri } from '@/utils/platform';
@@ -40,46 +36,39 @@ import {
   barColorFieldOptions,
   effectiveBarColorControl,
 } from '@/components/viewControls/barColorFieldOptions';
-import { buildImportLabels } from '@/i18n/importLabels';
-import { scheduleErrorText } from '@/i18n/scheduleErrors';
-import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
+import { builtinLayouts } from '@/engine/view/builtinLayouts';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
 import { LevelListEditor } from '@/components/viewControls/LevelListEditor';
 import { activeLayoutIds } from '@/state/layoutView';
 import { isBuiltinLayoutId, isFilterOnlyLayout } from '@/engine/view/layoutPresets';
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
-import { generateId } from '@/utils/id';
 import {
   RibbonButton, RibbonSmallButton, RibbonGroup, RibbonButtonStack, RibbonDropdown,
   RibbonInlineSelect, RibbonCompactTrigger, RibbonMenuItem, RibbonCollapsible, RibbonCollapsedTrigger, RibbonPopoverContent,
   encodeFieldRef, decodeFieldRef,
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
-import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { linkTasksInChain, requestRelationAssign } from '@/state/relationActions';
 import { selectionInView } from '@/state/editableSelection';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
-import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { useDisclosure } from '@/hooks/useDisclosure';
-import type { TaskDurationUnit } from '@/types/task';
+import type { BarColorSelection } from '@/types/barColor';
 
 export function BaselinesProgressGroupContent() {
   const { t: tMenu } = useTranslation('menu');
   const [open, { close, toggle }] = useDisclosure();
   const [keyboardOpen, { set: setKeyboardOpen }] = useDisclosure();
   const compact = useRibbonDensity() !== 'full';
-  const setUI = useAppStore(s => s.setUI);
-  const statusDate = useAppStore(s => s.project.statusDate);
-  const progressMode = useAppStore(s => s.project.progressMode);
-  const setStatusDate = useAppStore(s => s.setStatusDate);
-  const setProgressMode = useAppStore(s => s.setProgressMode);
-  const showTime = useAppStore(s => isHourModeCalendar(s.calendar));
+  const statusDate = useAppData(s => s.project.statusDate);
+  const progressMode = useAppData(s => s.project.progressMode);
+  const setStatusDate = (date: string | undefined) => run({ id: 'project.update', params: { statusDate: date ?? null } });
+  const setProgressMode = (mode: string) => run({ id: 'project.update', params: { progressMode: mode } });
+  const showTime = useAppData(s => isHourModeCalendar(s.calendar));
   const displayDate = useDisplayDate();
 
-  const onManageBaselines = () => setUI({ showBaselineDialog: true });
+  const onManageBaselines = () => run({ id: 'view.dialog', params: { dialog: 'baselines', open: true } });
 
   const statusDateControl = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 4px' }}>
@@ -256,24 +245,17 @@ function StatusDateTimeField({ statusDate, onCommit }: {
 
 export function MilestoneDropdown() {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tTask } = useTranslation('task');
   const [open, { close, toggle }] = useDisclosure();
 
-  const add = (kind: 'START' | 'FINISH', inspection: boolean) => {
-    addTaskNearSelection({
-      name: tTask(inspection ? 'defaultInspection' : 'defaultMilestone'),
-      isMilestone: true,
-      milestoneKind: kind,
-      taskType: inspection ? 'ATTENDANCE' : 'USERDEFINED',
-      ...(inspection ? { mandatory: true } : {}),
-    });
+  const add = (kind: 'startMilestone' | 'finishMilestone' | 'inspection') => {
+    run({ id: 'task.insert', params: { position: 'near', kind } });
     close();
   };
 
   const items: { key: string; label: string; onClick: () => void }[] = [
-    { key: 'start', label: tMenu('ribbon.startMilestone'), onClick: () => add('START', false) },
-    { key: 'finish', label: tMenu('ribbon.finishMilestone'), onClick: () => add('FINISH', false) },
-    { key: 'inspection', label: tMenu('ribbon.inspectionMilestone'), onClick: () => add('FINISH', true) },
+    { key: 'start', label: tMenu('ribbon.startMilestone'), onClick: () => add('startMilestone') },
+    { key: 'finish', label: tMenu('ribbon.finishMilestone'), onClick: () => add('finishMilestone') },
+    { key: 'inspection', label: tMenu('ribbon.inspectionMilestone'), onClick: () => add('inspection') },
   ];
 
   return (
@@ -317,7 +299,7 @@ export function relationActionAvailability(
 }
 
 export function RelationDropdown() {
-  const documentId = useAppStore(s => s.activeDocumentId);
+  const documentId = useAppData(s => s.activeDocumentId);
   return <DocumentRelationDropdown key={documentId} documentId={documentId} />;
 }
 
@@ -331,17 +313,14 @@ interface RelationRefreshReport {
 
 function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
   const ExternalLinkDialog = useLoadedComponent(externalTaskId !== null, loadExternalLinkDialog, () => setExternalTaskId(null));
-  const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
-  const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
-  const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
+  const dependencyMode = useAppData(s => s.ui.showDependencyMode);
   const [refreshReport, setRefreshReport] = useState<RelationRefreshReport>({ result: null, unreadProjectIds: [], otherUnread: 0 });
   const refreshOrder = useRef({ sequence: 0, reported: 0, reportedBatch: 0, lastProjectRead: new Map<string, number>() });
-  useEffect(() => useAppStore.getState().subscribeExternalProjectRefresh((sourceDocumentId, projectId) => {
-    if (sourceDocumentId !== documentId || useAppStore.getState().activeDocumentId !== documentId) return;
+  useEffect(() => subscribeExternalProjectRefresh((sourceDocumentId, projectId) => {
+    if (sourceDocumentId !== documentId || readAppData(s => s.activeDocumentId) !== documentId) return;
     const refresh = refreshOrder.current;
     refresh.lastProjectRead.set(projectId, ++refresh.sequence);
     setRefreshReport(current => current.unreadProjectIds.includes(projectId)
@@ -349,7 +328,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
       : current);
   }), [documentId]);
   const reportRefresh = (order: number, result: RelationRefreshResult) => {
-    if (!result || useAppStore.getState().activeDocumentId !== documentId) return;
+    if (!result || readAppData(s => s.activeDocumentId) !== documentId) return;
     const refresh = refreshOrder.current;
     const replacesReport = order >= refresh.reported;
     const batch = 'unread' in result && order >= refresh.reportedBatch ? result : null;
@@ -365,18 +344,15 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
       otherUnread: batch ? batch.unread - batch.unreadProjectIds.length : current.otherUnread,
     }));
   };
-  const refreshAll = () => {
+  const refresh = (chooseFiles: boolean) => {
     void (async () => {
       const order = ++refreshOrder.current.sequence;
-      reportRefresh(order, await refreshAllExternalAnchors(buildImportLabels(tCommon)));
+      const result = await runCommand('externalLink.refresh', chooseFiles ? { chooseFiles } : {});
+      if (result.ok) reportRefresh(order, result.data as RelationRefreshResult);
     })();
   };
-  const refreshChosen = () => {
-    void (async () => {
-      const order = ++refreshOrder.current.sequence;
-      reportRefresh(order, await refreshFromChosenFiles(buildImportLabels(tCommon)));
-    })();
-  };
+  const refreshAll = () => refresh(false);
+  const refreshChosen = () => refresh(true);
 
   return (
     <>
@@ -426,15 +402,14 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
-  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
-  const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
-  const taskListInView = useAppStore(s => isTaskListInView(s.ui));
-  const selectionVisible = useAppStore(selectionInView);
-  const externalRelationCount = useAppStore(s => s.tasks.reduce(
+  const selectedTaskIds = useAppData(s => s.selectedTaskIds);
+  const ganttVisible = useAppData(s => isGanttWorkspaceVisible(s.ui));
+  const taskListInView = useAppData(s => isTaskListInView(s.ui));
+  const selectionVisible = useAppData(selectionInView);
+  const externalRelationCount = useAppData(s => s.tasks.reduce(
     (count, task) => count + (task.externalLinks?.length ?? 0),
     0,
   ));
-  const setUI = useAppStore(s => s.setUI);
   const { result: lastResult, unreadProjectIds, otherUnread } = refreshReport;
   const unreadCount = unreadProjectIds.length + otherUnread;
   const unmatched = lastResult && 'unmatched' in lastResult ? lastResult.unmatched : 0;
@@ -465,7 +440,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
       title: !ganttVisible ? tMenu('ribbon.ganttOnlyHint')
         : tMenu(dependencyMode ? 'ribbon.relationDrawOffHint' : 'ribbon.relationDrawOnHint'),
       onClick: () => {
-        setUI({ showDependencyMode: !dependencyMode });
+        run({ id: 'view.mode', params: { mode: 'drawRelations' } });
         close();
       },
     },
@@ -478,7 +453,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
         : selectedTaskIds.length < 2 ? tMenu('ribbon.relationSelectAtLeastTwo')
         : tMenu('ribbon.relationSelectionHidden'),
       onClick: () => {
-        linkTasksInChain(selectedTaskIds);
+        run({ id: 'dependency.chain' });
         close();
       },
     },
@@ -490,7 +465,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
         : !availability.assign ? tMenu('ribbon.relationSelectOne')
         : tMenu(direction === 'predecessor' ? 'ribbon.relationAssignPredecessorsHint' : 'ribbon.relationAssignSuccessorsHint'),
       onClick: () => {
-        requestRelationAssign(selectedTaskIds[0], direction);
+        run({ id: 'dependency.pick', params: { direction } });
         close();
       },
     })),
@@ -522,7 +497,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
       title: tMenu('ribbon.relationFindDependentsHint'),
       onClick: () => {
         close();
-        void searchDependentProjectsManually(buildImportLabels(tCommon));
+        run({ id: 'externalLink.findDependents' });
       },
     },
   ];
@@ -570,11 +545,10 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
 export function DurationUnitDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const [open, { close, toggle }] = useDisclosure();
-  const editable = useAppStore(s => s.selectedTaskIds.length > 0);
+  const editable = useAppData(s => s.selectedTaskIds.length > 0);
 
-  const convert = (unit: TaskDurationUnit) => {
-    const state = useAppStore.getState();
-    state.setTasksDurationUnit(state.selectedTaskIds, unit);
+  const convert = (unit: 'days' | 'hours') => {
+    run({ id: 'task.setDurationUnit', params: { unit } });
     close();
   };
 
@@ -606,8 +580,6 @@ export function TemplatesDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const [open, { close, toggle }] = useDisclosure();
   const [templates, setTemplates] = useState<WbsTemplate[]>([]);
-  const insertWbsTemplate = useAppStore(s => s.insertWbsTemplate);
-  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
 
   useEffect(() => {
     if (open) setTemplates(listWbsTemplates());
@@ -637,7 +609,7 @@ export function TemplatesDropdown() {
               overflow="ellipsis"
               title={tMenu('ribbon.insertTemplateHint')}
               onClick={() => {
-                insertWbsTemplate(tpl, selectedTaskIds[0] ?? null);
+                run({ id: 'template.insert', params: { templateId: tpl.id } });
                 close();
               }}
             >
@@ -649,7 +621,7 @@ export function TemplatesDropdown() {
             <button
               style={{ padding: '0 10px', background: 'transparent', border: 'none', color: 'var(--error)', cursor: 'pointer' }}
               title={tMenu('ribbon.deleteTemplate')}
-              onClick={() => { deleteWbsTemplate(tpl.id); setTemplates(listWbsTemplates()); }}
+              onClick={() => { void runCommand('template.delete', { templateId: tpl.id }).then(() => setTemplates(listWbsTemplates())); }}
             >
               <Icon id="edit.delete" size={12} />
             </button>
@@ -662,10 +634,8 @@ export function TemplatesDropdown() {
 
 export function RecentFilesDropdown() {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
-  const allRecentFiles = useAppStore(s => s.recentFiles);
-  const openRecentFile = useAppStore(s => s.openRecentFile);
+  const allRecentFiles = useAppData(s => s.recentFiles);
 
   if (!supportsRecentFiles()) return null;
   const recentFiles = siteStorageAvailable() ? allRecentFiles : allRecentFiles.filter(e => e.ref.kind !== 'site');
@@ -697,7 +667,7 @@ export function RecentFilesDropdown() {
               key={e.id}
               overflow="ellipsis"
               title={sub}
-              onClick={() => { void openRecentFile(e.id, buildImportLabels(tCommon)); close(); }}
+              onClick={() => { run({ id: 'file.openRecent', params: { recentId: e.id } }); close(); }}
             >
               {e.name}
               <span className="!text-caption" style={{ display: 'block', color: 'var(--theme-text-dim)', marginTop: 1 }}>
@@ -713,10 +683,7 @@ export function RecentFilesDropdown() {
 
 export function ExportDropdown() {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
-  const exportAs = useAppStore(s => s.exportAs);
-  const notify = useAppStore(s => s.notify);
 
   const formats: { label: string; format: ExportFormat; experimental: boolean }[] = EXPORT_FORMATS.map(
     (f) => ({ label: tMenu(f.shortLabelKey ?? f.labelKey), format: f.format, experimental: 'experimental' in f && f.experimental }),
@@ -742,10 +709,7 @@ export function ExportDropdown() {
           key={f.format}
           overflow="wrap"
           onClick={() => {
-            void exportAs(f.format).then(result => {
-              if (result.ok || result.stage === 'schedule') return;
-              notify({ severity: 'error', messageKey: 'notifications.exportFailed', detail: scheduleErrorText(result, tCommon), dedupeKey: 'export-failed' });
-            });
+            run({ id: 'file.exportAs', params: { format: f.format } });
             close();
           }}
         >
@@ -759,7 +723,7 @@ export function ExportDropdown() {
 }
 
 export function ExtensionRibbonGroups({ tab }: { tab: RibbonTab }) {
-  const buttons = useAppStore(s => s.extensionRibbonButtons);
+  const buttons = useAppData(s => s.extensionRibbonButtons);
   const forTab = buttons.filter(b => b.tab === tab);
   if (forTab.length === 0) return null;
 
@@ -804,11 +768,10 @@ export function ResourceAssignDropdown() {
   const [open, { close, toggle }] = useDisclosure();
   const [units, setUnits] = useState(1);
   const [curve, setCurve] = useState<ResourceCurve>('UNIFORM');
-  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
-  const tasks = useAppStore(s => s.tasks);
-  const resources = useAppStore(s => s.resources);
-  const assignments = useAppStore(s => s.assignments);
-  const assignResource = useAppStore(s => s.assignResource);
+  const selectedTaskIds = useAppData(s => s.selectedTaskIds);
+  const tasks = useAppData(s => s.tasks);
+  const resources = useAppData(s => s.resources);
+  const assignments = useAppData(s => s.assignments);
 
   const task = selectedTaskIds.length === 1 ? tasks.find(t => t.id === selectedTaskIds[0]) : undefined;
   const valid = !!task && isLeafTask(task);
@@ -867,8 +830,7 @@ export function ResourceAssignDropdown() {
                 <RibbonMenuItem
                   key={r.id}
                   onClick={() => {
-                    if (isCostResource(r)) assignResource(task!.id, r.id, 1);
-                    else assignResource(task!.id, r.id, units, curve);
+                    run({ id: 'resource.assign', params: isCostResource(r) ? { resourceId: r.id } : { resourceId: r.id, unitsPerDay: units, curve } });
                     close();
                   }}
                 >
@@ -883,14 +845,13 @@ export function ResourceAssignDropdown() {
 
 export function ScreenColorsPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
-  const selection = useAppStore(s => s.ui.barColorSelection);
-  const setOverlays = useAppStore(s => s.setOverlays);
+  const selection = useAppData(s => s.ui.barColorSelection);
   const ctx = useFieldCatalogCtx();
   const fields = barColorFieldOptions(ctx);
   const control = effectiveBarColorControl(selection, ctx);
   const [open, { close, toggle }] = useDisclosure();
 
-  const updateSelection = (next: typeof selection) => setOverlays({ barColors: next });
+  const updateSelection = (next: BarColorSelection) => run({ id: 'view.barColors', params: barColorParams(next) });
   const selectMode = (mode: typeof selection.mode) => {
     if (mode !== 'category') {
       updateSelection(changeBarColorMode(selection, { mode }));
@@ -988,8 +949,7 @@ export function ScreenColorsPopoverButton() {
 function GroupPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const group = useAppStore(s => s.view.group);
-  const setGroup = useAppStore(s => s.setGroup);
+  const group = useAppData(s => s.view.group);
   const ctx = useFieldCatalogCtx();
   const fields = groupFieldList(ctx);
   const options = fieldOptions(fields, ctx);
@@ -1018,7 +978,7 @@ function GroupPopoverButton() {
       <span className="ribbon-info" style={{ fontWeight: 600 }}>{tCommon('view.group.title')}</span>
       <LevelListEditor
         levels={group}
-        onChange={setGroup}
+        onChange={levels => run({ id: 'view.group', params: { levels } })}
         options={options}
         maxLevels={2}
         emptyLabel={tCommon('view.group.noLevels')}
@@ -1031,8 +991,7 @@ function GroupPopoverButton() {
 function SortPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const sort = useAppStore(s => s.view.sort);
-  const setSort = useAppStore(s => s.setSort);
+  const sort = useAppData(s => s.view.sort);
   const ctx = useFieldCatalogCtx();
   const fields = sortFieldList(ctx);
   const options = fieldOptions(fields, ctx);
@@ -1061,7 +1020,7 @@ function SortPopoverButton() {
       <span className="ribbon-info" style={{ fontWeight: 600 }}>{tCommon('view.sort.title')}</span>
       <LevelListEditor
         levels={sort}
-        onChange={setSort}
+        onChange={levels => run({ id: 'view.sort', params: { levels } })}
         options={options}
         emptyLabel={tCommon('view.sort.noLevels')}
         addLabel={tCommon('view.sort.addLevel')}
@@ -1073,11 +1032,9 @@ function SortPopoverButton() {
 export function LayoutGroupContent() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const setUI = useAppStore(s => s.setUI);
-  const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
-  const showLayoutsDialog = useAppStore(s => s.ui.showLayoutsDialog);
-  const toggleLayout = useAppStore(s => s.toggleLayout);
-  const activeKey = useAppStore(s => activeLayoutIds(s).join('\n'));
+  const showFilterDialog = useAppData(s => s.ui.showFilterDialog);
+  const showLayoutsDialog = useAppData(s => s.ui.showLayoutsDialog);
+  const activeKey = useAppData(s => activeLayoutIds(s).join('\n'));
   const activeIds = useMemo(() => new Set(activeKey ? activeKey.split('\n') : []), [activeKey]);
 
   const [layouts, setLayouts] = useState<Layout[]>([]);
@@ -1099,11 +1056,8 @@ export function LayoutGroupContent() {
 
   const [menuId, setMenuId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Layout | null>(null);
-  const persist = (change: (current: Layout[]) => Layout[]) => { void updateLayouts(change).then(setLayouts, layoutsNotSaved); };
   const duplicate = (layout: Layout) => {
-    const { id: _id, ...rest } = layout;
-    const copy: Layout = { ...structuredClone(rest), id: generateId('layout'), name: tCommon('view.layout.copyName', { name: layout.name }) };
-    persist(current => [...current, copy]);
+    void runCommand('layout.duplicate', { layoutId: layout.id }).then(reload);
     setMenuId(null);
   };
 
@@ -1127,7 +1081,7 @@ export function LayoutGroupContent() {
                   icon={layoutIcon(layout.icon ?? (isFilterOnlyLayout(layout) ? 'filter' : undefined), 24)}
                   label={layout.name}
                   active={activeIds.has(layout.id)}
-                  onClick={() => toggleLayout(layout)}
+                  onClick={() => run({ id: 'layout.apply', params: { layoutId: layout.id, toggle: true } })}
                 />
               </span>
             }
@@ -1137,7 +1091,7 @@ export function LayoutGroupContent() {
                 {tCommon('view.layout.builtinReadonly')}
               </span>
             ) : (
-              <button className="ribbon-btn small" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => { setMenuId(null); setUI({ showLayoutsDialog: true, layoutDialogTargetId: layout.id }); }}>
+              <button className="ribbon-btn small" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => { setMenuId(null); run({ id: 'view.dialog', params: { dialog: 'layouts', open: true, layoutId: layout.id } }); }}>
                 <span className="ribbon-btn-label">{tCommon('view.layout.edit')}</span>
               </button>
             )}
@@ -1155,13 +1109,13 @@ export function LayoutGroupContent() {
       <RibbonButton
         icon={<Icon id="layout.manage" size={24} />}
         label={tMenu('ribbon.addLayout')}
-        onClick={() => setUI({ showLayoutsDialog: true, layoutDialogTargetId: null })}
+        onClick={() => run({ id: 'view.dialog', params: { dialog: 'layouts', open: true } })}
       />
       {pendingDelete && (
         <ConfirmDialog
           message={`${tCommon('view.layout.delete')}: ${pendingDelete.name}?`}
           danger
-          onConfirm={() => { const id = pendingDelete.id; persist(current => current.filter(l => l.id !== id)); setPendingDelete(null); }}
+          onConfirm={() => { void runCommand('layout.delete', { layoutId: pendingDelete.id }).then(reload); setPendingDelete(null); }}
           onCancel={() => setPendingDelete(null)}
         />
       )}
@@ -1171,19 +1125,9 @@ export function LayoutGroupContent() {
 
 export function PresentationGroupContent() {
   const { t: tMenu } = useTranslation('menu');
-  const presentationMode = useAppStore(s => s.ui.presentationMode);
-  const setPresentationMode = useAppStore(s => s.setPresentationMode);
-  const splitView = useAppStore(s => s.view.splitView);
-  const setSplitView = useAppStore(s => s.setSplitView);
-  const showMiniMap = useAppStore(s => s.ui.showMiniMap);
-  const zoom = useAppStore(s => s.view.zoom);
-  const scrollX = useAppStore(s => s.view.scrollX);
-
-  const toggleSplitView = () => {
-    if (splitView) setSplitView(undefined);
-    else setSplitView({ ratio: 0.5, secondaryZoom: zoom, secondaryScrollX: scrollX });
-  };
-  const toggleMiniMap = () => applySetting('showMiniMap', !showMiniMap, saveShowMiniMap);
+  const presentationMode = useAppData(s => s.ui.presentationMode);
+  const splitView = useAppData(s => !!s.view.splitView);
+  const showMiniMap = useAppData(s => s.ui.showMiniMap);
 
   return (
     <RibbonButtonStack>
@@ -1191,21 +1135,21 @@ export function PresentationGroupContent() {
         icon={presentationMode ? <Icon id="view.fullscreen-exit" size={16} /> : <Icon id="view.fullscreen" size={16} />}
         label={tMenu('ribbon.presentationMode')}
         title={tMenu('ribbon.presentationMode')}
-        onClick={() => setPresentationMode(!presentationMode)}
+        onClick={() => run({ id: 'view.mode', params: { mode: 'presentation' } })}
         active={presentationMode}
       />
       <RibbonSmallButton
         icon={<Icon id="view.gantt-split" size={16} />}
         label={tMenu('ribbon.splitView')}
         title={tMenu('ribbon.splitView')}
-        onClick={toggleSplitView}
-        active={!!splitView}
+        onClick={() => run({ id: 'view.mode', params: { mode: 'splitView' } })}
+        active={splitView}
       />
       <RibbonSmallButton
         icon={<Icon id="view.minimap" size={16} />}
         label={tMenu('ribbon.miniMap')}
         title={tMenu('ribbon.miniMap')}
-        onClick={toggleMiniMap}
+        onClick={() => run({ id: 'view.panel', params: { panel: 'miniMap' } })}
         active={showMiniMap}
       />
     </RibbonButtonStack>
@@ -1215,22 +1159,20 @@ export function PresentationGroupContent() {
 export function TimeScaleGroupContent() {
   const { t: tMenu } = useTranslation('menu');
   const compact = useRibbonDensity() !== 'full';
-  const zoom = useAppStore(s => s.view.zoom);
-  const setZoom = useAppStore(s => s.setZoom);
-  const setTimeScale = useAppStore(s => s.setTimeScale);
-  const requestFitToProject = useAppStore(s => s.requestFitToProject);
+  const zoom = useAppData(s => s.view.zoom);
+  const zoomTo = (to: 'in' | 'out' | 'reset' | 'fit') => run({ id: 'view.zoom', params: { to } });
 
 
   const zoomInOutButtons = (
     <>
-      <RibbonSmallButton icon={<Icon id="view.zoom-in" size={16} />} label={tMenu('ribbon.zoomIn')} title={tMenu('ribbon.zoomInTitle')} onClick={() => setZoom(zoom + ZOOM_STEP)} />
-      <RibbonSmallButton icon={<Icon id="view.zoom-out" size={16} />} label={tMenu('ribbon.zoomOut')} title={tMenu('ribbon.zoomOutTitle')} onClick={() => setZoom(zoom - ZOOM_STEP)} />
+      <RibbonSmallButton icon={<Icon id="view.zoom-in" size={16} />} label={tMenu('ribbon.zoomIn')} title={tMenu('ribbon.zoomInTitle')} onClick={() => zoomTo('in')} />
+      <RibbonSmallButton icon={<Icon id="view.zoom-out" size={16} />} label={tMenu('ribbon.zoomOut')} title={tMenu('ribbon.zoomOutTitle')} onClick={() => zoomTo('out')} />
     </>
   );
   const resetFitButtons = (
     <>
-      <RibbonSmallButton icon={<Icon id="view.zoom-default" size={16} />} label={tMenu('ribbon.zoomReset')} title={tMenu('ribbon.zoomResetTitle')} onClick={() => setZoom(DEFAULT_ZOOM)} />
-      <RibbonSmallButton icon={<Icon id="view.fit" size={16} />} label={tMenu('ribbon.zoomFit')} title={tMenu('ribbon.zoomFitTitle')} onClick={() => requestFitToProject('explicit')} />
+      <RibbonSmallButton icon={<Icon id="view.zoom-default" size={16} />} label={tMenu('ribbon.zoomReset')} title={tMenu('ribbon.zoomResetTitle')} onClick={() => zoomTo('reset')} />
+      <RibbonSmallButton icon={<Icon id="view.fit" size={16} />} label={tMenu('ribbon.zoomFit')} title={tMenu('ribbon.zoomFitTitle')} onClick={() => zoomTo('fit')} />
     </>
   );
   const dropdown = (
@@ -1244,7 +1186,7 @@ export function TimeScaleGroupContent() {
         { value: 'day', label: tMenu('ribbon.day') },
         { value: 'hour', label: tMenu('ribbon.hour') },
       ]}
-      onChange={v => setTimeScale(v as TimeScale)}
+      onChange={v => run({ id: 'view.timeScale', params: { scale: v as TimeScale } })}
     />
   );
 
@@ -1272,29 +1214,29 @@ export function TimeScaleGroupContent() {
   );
 }
 
-export function useColumnsButtonBinding() {
+export function useColumnsButtonLook(): { title: string } {
   const { t: tMenu } = useTranslation('menu');
-  const setUI = useAppStore(s => s.setUI);
-  const tableVisible = useAppStore(s => s.ui.activeRibbonTab === 'table'
+  const tableVisible = useAppData(s => s.ui.activeRibbonTab === 'table'
     && !(s.ui.showResourcePanel && !s.ui.resourcePanelDocked));
-  const chooserOpen = useAppStore(s => s.ui.showColumnsDialog);
+  return { title: tMenu(tableVisible ? 'ribbon.columnsHintTable' : 'ribbon.columnsHintGoToTable') };
+}
+
+function barColorParams(selection: BarColorSelection): Record<string, unknown> {
   return {
-    title: tMenu(tableVisible ? 'ribbon.columnsHintTable' : 'ribbon.columnsHintGoToTable'),
-    onClick: () => setUI(tableVisible && chooserOpen
-      ? { showColumnsDialog: false }
-      : { activeRibbonTab: 'table', showColumnsDialog: true }),
+    mode: selection.mode,
+    ...(selection.mode === 'category' ? { field: selection.field } : {}),
+    colors: selection.colors ?? {},
+    levelColors: Object.entries(selection.levelColors ?? {}).map(([level, color]) => ({ level: Number(level), color })),
   };
 }
 
 function SavedFilterDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const setUI = useAppStore(s => s.setUI);
-  const filter = useAppStore(s => s.view.filter);
-  const setFilter = useAppStore(s => s.setFilter);
-  const applyLayout = useAppStore(s => s.applyLayout);
-  const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
-  const showLayoutsDialog = useAppStore(s => s.ui.showLayoutsDialog);
+  const filter = useAppData(s => s.view.filter);
+  const showFilterDialog = useAppData(s => s.ui.showFilterDialog);
+  const showLayoutsDialog = useAppData(s => s.ui.showLayoutsDialog);
+  const openFilterDialog = () => run({ id: 'view.dialog', params: { dialog: 'filter', open: true } });
   const [open, { close, toggle }] = useDisclosure();
   const [savedFilters, setSavedFilters] = useState<Layout[]>([]);
 
@@ -1313,14 +1255,14 @@ function SavedFilterDropdown() {
     void loadFilterLayouts().then(filters => {
       setSavedFilters(filters);
       if (filters.length === 0) {
-        setUI({ showFilterDialog: true });
+        openFilterDialog();
         close();
         return;
       }
       toggle();
     }, (error: unknown) => {
       ignoreUnreadable(error);
-      setUI({ showFilterDialog: true });
+      openFilterDialog();
       close();
     });
   };
@@ -1342,17 +1284,17 @@ function SavedFilterDropdown() {
         </button>
       }
     >
-      <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { setUI({ showFilterDialog: true }); close(); }}>
+      <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { openFilterDialog(); close(); }}>
         <span className="ribbon-btn-icon"><Icon id="list.filter" size={16} /></span>
         <span className="ribbon-btn-label">{tMenu('ribbon.filter')}</span>
       </button>
       {filter !== null && (
-        <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { setFilter(null); close(); }}>
+        <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { run({ id: 'view.clearFilter' }); close(); }}>
           <span className="ribbon-btn-label">{tCommon('view.filter.clear')}</span>
         </button>
       )}
       {savedFilters.map(saved => (
-        <button key={saved.id} className="ribbon-btn small" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => { applyLayout(saved); close(); }}>
+        <button key={saved.id} className="ribbon-btn small" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => { run({ id: 'layout.apply', params: { layoutId: saved.id } }); close(); }}>
           <span className="ribbon-btn-label">{saved.name}</span>
         </button>
       ))}
@@ -1362,11 +1304,11 @@ function SavedFilterDropdown() {
 
 export function DisplayGroupContent() {
   const { t: tMenu } = useTranslation('menu');
-  const columns = useColumnsButtonBinding();
+  const columns = useColumnsButtonLook();
 
   return (
     <div className="ribbon-display-grid icons">
-      <RibbonSmallButton icon={<Icon id="table.columns" size={16} />} label={tMenu('ribbon.columns')} title={columns.title} onClick={columns.onClick} />
+      <RibbonSmallButton icon={<Icon id="table.columns" size={16} />} label={tMenu('ribbon.columns')} title={columns.title} onClick={() => run({ id: 'view.panel', params: { panel: 'columns' } })} />
       <SavedFilterDropdown />
       <GroupPopoverButton />
       <SortPopoverButton />
@@ -1376,8 +1318,8 @@ export function DisplayGroupContent() {
 
 export function OverallocationIndicator() {
   const { t: tMenu } = useTranslation('menu');
-  const resources = useAppStore(s => s.resources);
-  const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
+  const resources = useAppData(s => s.resources);
+  const resourceLoadResult = useAppData(s => s.resourceLoadResult);
 
   const overallocatedCount = resources.length === 0
     ? 0

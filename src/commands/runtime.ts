@@ -78,9 +78,8 @@ function blockingDialogName(ui: UIState): string | null {
   return null;
 }
 
-export function dialogGuard(ctx: CommandContext, action: string): CommandErr | null {
+export function dialogGuard(ctx: CommandContext, action: string, ui: UIState = ctx.app.store.getState().ui): CommandErr | null {
   if (ctx.by === 'person') return null;
-  const ui = ctx.app.store.getState().ui;
   if (!isBlockingDialogOpen(ui)) return null;
   const name = blockingDialogName(ui) ?? 'a dialog';
   return commandError(ctx, 'DIALOG_OPEN', `A dialog is open (${name}); close it first before the AI ${action}.`);

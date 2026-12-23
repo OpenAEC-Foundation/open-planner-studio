@@ -539,6 +539,7 @@ for (const outcome of ['een ander programma wijzigde het bestand', 'bewerken tij
 await check('gebouwmodel: Escape tijdens de laatste opslagstap verbergt de sluitvraag niet, en een latere bewerking houdt het tabblad open', async () => {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: {} } });
   const { SHORTCUTS, canRunShortcut, matchesCombo } = await import('@/hooks/keyboard/shortcutRegistry');
+  const { runCommand } = await import('@/state/runCommand');
   const { id, target } = await foreignDocument();
   state().requestCloseDocument(id);
   assert.equal(state().ui.pendingCloseDocId, id, 'de echte tabbladactie opent de sluitvraag');
@@ -551,7 +552,8 @@ await check('gebouwmodel: Escape tijdens de laatste opslagstap verbergt de sluit
   assert.equal(state().ui.pendingCloseDocId, id, 'de sluitvraag staat nog open tijdens het opruimen');
   // Escape zoals `useKeyboardShortcuts`: de eerste sneltoets die past en mag lopen.
   const escapeEvent = { key: 'Escape', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false } as KeyboardEvent;
-  SHORTCUTS.find(entry => matchesCombo(escapeEvent, entry.combo) && canRunShortcut(entry, false))?.run(state());
+  const escapeEntry = SHORTCUTS.find(entry => matchesCombo(escapeEvent, entry.combo) && canRunShortcut(entry, false));
+  if (escapeEntry?.command) await runCommand(escapeEntry.command.id, escapeEntry.command.params);
   assert.equal(state().ui.pendingCloseDocId, id, 'Escape verbergt de sluitvraag niet terwijl haar opslag loopt');
   // Een bewerking langs een andere weg (de store-actie) tijdens de laatste stap: het tabblad mag dan niet dicht.
   renameTask('Nieuwe bewerking tijdens de laatste stap');
@@ -692,9 +694,10 @@ for (const outcome of ['annuleren', 'fout'] as const) {
       state().requestCloseDocument(id);
       assert.equal(state().ui.pendingCloseDocId, id);
       const { SHORTCUTS, canRunShortcut } = await import('@/hooks/keyboard/shortcutRegistry');
+      const { runCommand } = await import('@/state/runCommand');
       const escape = SHORTCUTS.find(shortcut => shortcut.id === 'edit.deselect')!;
       assert.equal(canRunShortcut(escape, false), true);
-      escape.run(state());
+      await runCommand(escape.command!.id, escape.command!.params);
       assert.deepEqual([state().isDirty, state().ui.pendingCloseDocId, state().ui.closeQuestionSaving], [true, null, false]);
     } finally {
       win.__TAURI_INTERNALS__.invoke = originalInvoke;

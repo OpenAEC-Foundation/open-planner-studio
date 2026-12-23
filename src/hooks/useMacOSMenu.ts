@@ -5,6 +5,7 @@ import { isTauri } from '@/utils/platform';
 import { isMacPlatform } from '@/hooks/keyboard/shortcutFormat';
 import { openNativeSettings, runNativeShortcut, type NativeShortcutId } from '@/hooks/keyboard/nativeMenuActions';
 import { appLog } from '@/services/debug/appLog';
+import { run } from '@/state/runCommand';
 
 export function useMacOSMenu(): void {
   const { t } = useTranslation(['menu', 'common']);
@@ -30,11 +31,7 @@ export function useMacOSMenu(): void {
           { item: 'HideOthers', text: t('menu:native.hideOthers') },
           { item: 'ShowAll', text: t('menu:native.showAll') },
           { item: 'Separator' },
-          { id: 'ops.quit', text: t('menu:native.quit'), accelerator: 'Cmd+Q', action: () => {
-            if (disposed) return;
-            void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().close())
-              .catch(error => appLog.emit('error', 'native-menu', error));
-          } },
+          { id: 'ops.quit', text: t('menu:native.quit'), accelerator: 'Cmd+Q', action: () => { if (!disposed) run({ id: 'window.close' }); } },
         ] },
         { text: t('menu:ribbon.file'), items: [
           command('file.newProject', t('menu:commands.newProject'), 'Cmd+N'),

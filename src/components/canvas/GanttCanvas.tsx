@@ -21,7 +21,6 @@ import {
   type HistogramPickerSide,
   type HistogramSeries,
 } from '@/engine/renderer/HistogramRenderer';
-import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { resolveUIFontStack } from '@/utils/uiFont';
 import { scopeTaskResources } from '@/utils/taskResourceScope';
 import { computeResourceLoad, loadProgressOf } from '@/engine/scheduler/ResourceLoad';
@@ -35,15 +34,9 @@ import { effectiveCalendarByTask } from '@/services/subdayIo';
 import { durationSuffixesFrom, shownSplitAmount, type SplitLabelAmount } from '@/utils/taskDuration';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
-import { isTreeMode } from '@/engine/view/visibleRows';
 import { ContextMenu } from './ContextMenu';
-import { contextMenuOutlineScope, contextMenuBulk, contextMenuRemovalScope } from './contextMenuScope';
-import { addTaskAtEnd } from '@/state/taskInsertActions';
-import { buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, seedNewHourTaskFinish } from '@/utils/taskDefaults';
-import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
-import { effHoursPerDay } from '@/utils/taskDuration';
 import { RelationTypePopover } from './RelationTypePopover';
-import { createRelationDraftWithFeedback, requestRelationAssign } from '@/state/relationActions';
+import { createRelationDraftWithFeedback } from '@/state/relationActions';
 import { HoverTooltip } from './HoverTooltip';
 import { MilestoneGroupTooltipContent, TaskTooltipContent } from './TaskTooltipContent';
 import { getLocalizedMonths } from '@/i18n/dateFormat';
@@ -59,14 +52,11 @@ import {
 } from './ganttRenderOptions';
 import { buildTrace } from '@/engine/taskGrid/trace';
 import { calculatedStartIds, isLooseDayEndMilestone } from '@/engine/startEditConstraint';
-import { asapFromNetwork } from '@/engine/scheduler/asap';
 import { useGanttRendererHost, useGanttRendererRefs } from './hooks/useGanttRendererHost';
 import { useGanttViewportCoordinator } from './hooks/useGanttViewportCoordinator';
 import { useGanttHistogramInteraction } from './hooks/useGanttHistogramInteraction';
 import { useGanttHistogramPickerScroll } from './hooks/useGanttHistogramPickerScroll';
 import { useGanttPointerCoordinator } from './hooks/useGanttPointerCoordinator';
-import { editableSplitPieces } from './hooks/useBarDrag';
-import { removeGap } from '@/engine/scheduler/splitEdit';
 import { useGanttRowDragBridge } from './ganttRowDragBridge';
 import { TASK_ROW_HEIGHT } from '@/engine/taskGrid/rowHeight';
 import { OVERLAY_SCROLLBAR_SIZE } from '@/engine/taskGrid/scrollExtent';
@@ -123,7 +113,6 @@ export function GanttCanvas({
   const selectTask = useAppStore(s => s.selectTask);
   const selectTasks = useAppStore(s => s.selectTasks);
   const deselectAll = useAppStore(s => s.deselectAll);
-  const addTask = useAppStore(s => s.addTask);
   const updateTask = useAppStore(s => s.updateTask);
   const notify = useAppStore(s => s.notify);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
@@ -138,12 +127,6 @@ export function GanttCanvas({
   const setScroll = useAppStore(s => s.setScroll);
   const setUI = useAppStore(s => s.setUI);
   const setGridActiveRowKey = useCallback((rowKey: string) => setUI({ gridActiveRowKey: rowKey }), [setUI]);
-  const pasteTasks = useAppStore(s => s.pasteTasks);
-  const taskClipboard = useAppStore(s => s.taskClipboard);
-  const expandAllGroups = useAppStore(s => s.expandAllGroups);
-  const collapseAllGroups = useAppStore(s => s.collapseAllGroups);
-  const collapseTasks = useAppStore(s => s.collapseTasks);
-  const expandTasks = useAppStore(s => s.expandTasks);
   const setZoom = useAppStore(s => s.setZoom);
   const setViewStartDate = useAppStore(s => s.setViewStartDate);
   const uiTheme = useResolvedUITheme();
@@ -163,7 +146,6 @@ export function GanttCanvas({
   const traceMode = useAppStore(s => s.ui.traceMode);
   const cpmResult = useAppStore(s => s.cpmResult);
   const viewRows = useAppStore(s => s.viewRows);
-  const setCollapsedGroupKey = useAppStore(s => s.setCollapsedGroupKey);
   const splitView = useAppStore(s => s.view.splitView);
   const setSplitView = useAppStore(s => s.setSplitView);
   const clearPendingFit = useAppStore(s => s.clearPendingFit);
@@ -345,27 +327,6 @@ export function GanttCanvas({
     active: showHistogram,
   });
 
-  const defaultTaskName = tTask('defaultTask');
-  const defaultMilestoneName = tTask('defaultMilestone');
-  const addAtClickedDate = (milestone: boolean) => {
-    const date = pointer.contextMenu?.clickDate;
-    const partial = {
-      name: milestone ? defaultMilestoneName : defaultTaskName,
-      ...(milestone ? { isMilestone: true, milestoneKind: 'FINISH' as const, taskType: 'USERDEFINED' as const } : {}),
-    };
-    if (!date) { addTaskAtEnd(partial); return; }
-    if (milestone) { addTaskAtEnd({ ...partial, time: createDefaultTaskTime(date, 0, 'days', calendar) }); return; }
-    const state = useAppStore.getState();
-    const task = buildNewTask(partial, { id: '', parentId: null, parentTask: undefined, constructionMode: state.ui.constructionMode,
-      time: createDefaultTaskTime(date, milestone ? 0 : 5, newTaskTimeUnit(state.project), calendar) });
-    const hoursPerDay = effHoursPerDay(calendar);
-    deriveScheduleDurationFromMinutes(task.time, hoursPerDay);
-    settleNewTaskMeasure(task, state.project, false, hoursPerDay);
-    seedNewHourTaskFinish(task, undefined, calendar);
-    const constraint = asapFromNetwork(effectiveSchedulingOptions(state.project))
-      ? { type: 'SNET' as const, date: task.time.scheduleStart } : undefined;
-    addTaskAtEnd({ ...partial, time: task.time, constraint });
-  };
   const revealTaskIfOffscreen = useCallback((task: Task) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -971,123 +932,10 @@ export function GanttCanvas({
           task={contextMenu.task}
           barHit={contextMenu.barHit}
           group={contextMenu.group}
-          traceActive={traceMode !== 'off'}
-          isTreeMode={isTreeMode(view)}
           calendars={calendars}
-          canPaste={!!taskClipboard}
           onClose={pointer.closeContextMenu}
-          onEdit={() => {
-            if (contextMenu.task) setUI({ showTaskDialog: true, editingTaskId: contextMenu.task.id });
-          }}
-          onAddSubtask={() => {
-            const parentId = contextMenu.task?.id || null;
-            addTask({
-              name: defaultTaskName,
-              parentId,
-            });
-          }}
-          onAddMilestone={() => {
-            if (!contextMenu.task) { addAtClickedDate(true); return; }
-            addTask({
-              name: defaultMilestoneName,
-              isMilestone: true,
-              milestoneKind: 'FINISH',
-              taskType: 'USERDEFINED',
-              parentId: contextMenu.task?.id || null,
-            });
-          }}
-          onAddRelation={() => {
-            if (contextMenu.task) {
-              selectTask(contextMenu.task.id, false);
-              setUI({ showDependencyMode: true });
-            }
-          }}
-          onAssignRelation={direction => {
-            if (contextMenu.task) requestRelationAssign(contextMenu.task.id, direction, contextMenu.rowKey);
-          }}
-          onSaveTemplate={() => {
-            if (!contextMenu.task) return;
-            const st = useAppStore.getState();
-            const tpl = saveBranchAsWbsTemplate(contextMenu.task.name, contextMenu.task.id, st.tasks, st.sequences);
-            st.notify({
-              severity: 'info',
-              messageKey: 'notifications.templateSaved',
-              params: { name: tpl.name },
-            });
-          }}
-          onTracePath={() => {
-            if (traceMode !== 'off') {
-              setUI({ traceMode: 'off' });
-            } else if (contextMenu.task) {
-              selectTask(contextMenu.task.id);
-              setUI({ traceMode: 'both' });
-            }
-          }}
-          onCollapse={() => {
-            if (contextMenu.task) collapseTasks(contextMenuOutlineScope(contextMenu.task.id));
-          }}
-          onExpand={() => {
-            if (contextMenu.task) expandTasks(contextMenuOutlineScope(contextMenu.task.id));
-          }}
-          onDelete={() => {
-            if (contextMenu.task) contextMenuBulk.remove(contextMenu.task.id);
-          }}
-          onDissolve={() => {
-            if (contextMenu.task) contextMenuBulk.dissolve(contextMenu.task.id);
-          }}
-          removalBlocked={!!contextMenu.task && contextMenuRemovalScope(contextMenu.task.id) === null}
-          onAddTask={() => {
-            addAtClickedDate(false);
-          }}
-          onInsertAbove={() => {
-            if (contextMenu.task) contextMenuBulk.insert(contextMenu.task.id, 'above', defaultTaskName);
-          }}
-          onInsertBelow={() => {
-            if (contextMenu.task) contextMenuBulk.insert(contextMenu.task.id, 'below', defaultTaskName);
-          }}
-          onIndent={() => { if (contextMenu.task) contextMenuBulk.indent(contextMenu.task.id); }}
-          onOutdent={() => { if (contextMenu.task) contextMenuBulk.outdent(contextMenu.task.id); }}
-          onToggleMilestone={() => {
-            if (contextMenu.task) contextMenuBulk.toggleMilestone(contextMenu.task);
-          }}
-          onSetManualScheduling={(manual) => {
-            if (contextMenu.task) contextMenuBulk.setManualScheduling(contextMenu.task.id, manual);
-          }}
-          onSetDurationUnit={(unit) => {
-            if (contextMenu.task) contextMenuBulk.setDurationUnit(contextMenu.task.id, unit);
-          }}
-          onSetCalendar={(calendarId) => {
-            if (contextMenu.task) contextMenuBulk.setCalendar(contextMenu.task.id, calendarId);
-          }}
-          onSetProgress={(completion) => {
-            if (contextMenu.task) void contextMenuBulk.setProgress(contextMenu.task.id, completion);
-          }}
-          onSetPriority={(priority) => {
-            if (contextMenu.task) contextMenuBulk.setPriority(contextMenu.task.id, priority);
-          }}
           splitGapIndex={contextMenu.splitGapIndex}
-          onRemoveSplitGap={(gapIndex) => {
-            const task = contextMenu.task && useAppStore.getState().tasks.find(t => t.id === contextMenu.task!.id);
-            if (!task?.splitGaps) return;
-            const pieces = editableSplitPieces(task, effectiveCalById.get(task.id) ?? calendar, task.splitGaps.length + 1);
-            const result = pieces ? removeGap(pieces, gapIndex) : null;
-            if (result?.ok) setTaskSplits(task.id, result.pieces);
-          }}
-          onRemoveAllSplitGaps={() => { if (contextMenu.task) setTaskSplits(contextMenu.task.id, null); }}
-          onStartRelationFromBar={() => {
-            if (contextMenu.task) {
-              selectTask(contextMenu.task.id, false);
-              setUI({ showDependencyMode: true });
-            }
-          }}
-          onPaste={() => { pasteTasks(); }}
-          onZoomReset={viewport.resetZoom}
-          onFitToProject={viewport.fitToProject}
-          onToggleGroupCollapse={() => {
-            if (contextMenu.group) setCollapsedGroupKey(contextMenu.group.key, !contextMenu.group.collapsed);
-          }}
-          onExpandAll={() => expandAllGroups()}
-          onCollapseAll={() => collapseAllGroups()}
+          clickDate={contextMenu.clickDate}
         />
       )}
 
@@ -1098,7 +946,7 @@ export function GanttCanvas({
           x={relationPopover.x}
           y={relationPopover.y}
           onCommit={(relation) => {
-            createRelationDraftWithFeedback(relation);
+            createRelationDraftWithFeedback(useAppStore, relation);
             pointer.closeRelationPopover();
           }}
           onCancel={pointer.closeRelationPopover}

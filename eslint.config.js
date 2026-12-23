@@ -59,6 +59,25 @@ export default tseslint.config(
     },
   },
   {
+    files: [
+      'src/components/layout/Ribbon/**', 'src/components/ribbon/ai/**', 'src/components/layout/TitleBar/**',
+      'src/components/layout/StatusBar/**', 'src/components/layout/DocumentChrome/**', 'src/components/canvas/ContextMenu.tsx',
+      'src/hooks/keyboard/shortcutRegistry.ts', 'src/hooks/keyboard/nativeMenuActions.ts', 'src/hooks/useMacOSMenu.ts',
+    ],
+    ignores: ['src/components/layout/DocumentChrome/CloseDocumentDialog.tsx'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [
+          { name: 'lucide-react', message: 'Gebruik <Icon id="…" /> uit @/components/icons (OpenAEC B2-iconen).' },
+          { name: '@/state/appStore', importNames: ['useAppStore', 'appStoreContext'], message: 'Read with useAppData or readAppData from @/hooks/useCommand; change through a command.' },
+          ...['@/state/taskInsertActions', '@/state/relationActions', '@/state/taskBulkActions', '@/components/settings/applySetting', '@/services/mcp/server', '@/services/mcp/backup']
+            .map((name) => ({ name, message: 'A button changes the app only through a command (run, runCommand or useCommand).' })),
+        ],
+        patterns: [{ group: ['@/utils/settingsStore'], importNamePattern: '^save', message: 'A button changes a setting only through a command.' }],
+      }],
+    },
+  },
+  {
     // De oude Lucide-iconen zolang de B2-iconen achter de vlag `b2-icons` staan: alleen deze tabel mag lucide-react laden.
     files: ['src/components/icons/lucideMapping.ts'],
     rules: { 'no-restricted-imports': 'off' },

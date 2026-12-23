@@ -1,0 +1,265 @@
+import type { AppState } from '@/state/appStore';
+import type { Command, CommandContext, CommandResult } from './command';
+import { EXPORT_FORMATS, type ExportFormat } from '@/services/formatRegistry';
+import { canWriteToRefWithoutPrompt, sameFileRefSync, saveTargetRef, supportsHandles } from '@/services/fileAccess';
+import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/settingsStore';
+import { scheduleErrorText } from '@/i18n/scheduleErrors';
+import { errorText } from '@/utils/errors';
+import { commandError } from './runtime';
+import { done, NO_PARAMS, ON_PARAM, onlyThePerson } from './helpers';
+import { screen, type WindowAction } from './screen';
+
+const ON_PARAMS = { type: 'object', properties: { on: ON_PARAM }, additionalProperties: false } as const;
+
+function onOf(params: unknown, current: boolean): boolean {
+  return (params as { on?: boolean }).on ?? !current;
+}
+
+function aiSwitch(id: 'ai.pause' | 'ai.readOnly', description: string, read: (s: AppState) => boolean, write: (s: AppState, on: boolean) => void): Command {
+  return {
+    id,
+    description,
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: ON_PARAMS,
+    active: read,
+    run: (params, ctx) => {
+      const s = ctx.app.store.getState();
+      const on = onOf(params, read(s));
+      write(s, on);
+      return done(ctx, { on });
+    },
+  };
+}
+
+async function failsAsError(ctx: CommandContext, action: () => Promise<unknown>): Promise<CommandResult> {
+  try {
+    return done(ctx, { result: await action() });
+  } catch (e) {
+    return commandError(ctx, 'INTERNAL', errorText(e));
+  }
+}
+
+function windowCommand(action: WindowAction, description: string): Command {
+  return {
+    id: `window.${action}`,
+    description,
+    policy: 'look',
+    needsApp: true,
+    params: NO_PARAMS,
+    run: async (_params, ctx) => {
+      await screen().window(action);
+      return done(ctx);
+    },
+  };
+}
+
+function autoSaveTarget(s: AppState) {
+  const target = saveTargetRef(s);
+  const onSite = target?.kind === 'site';
+  const ref = onSite ? null : target;
+  const canPrepare = !target && supportsHandles() && s.autoSaveStart !== 'off';
+  return { onSite, ref, canPrepare };
+}
+
+export function autoSaveActive(s: AppState): boolean {
+  const { ref, canPrepare } = autoSaveTarget(s);
+  return s.autoSaveToFile && (!!ref || canPrepare);
+}
+
+async function switchAutoSave(ctx: CommandContext, on: boolean): Promise<CommandResult> {
+  const state = ctx.app.store.getState();
+  if (!on) {
+    state.setAutoSaveToFile(false);
+    return done(ctx, { on: false });
+  }
+  const { ref, canPrepare } = autoSaveTarget(state);
+  if (!ref) {
+    if (!canPrepare) return commandError(ctx, 'VALIDATION', 'This document has no file to save to automatically; save it first.');
+    state.setAutoSaveToFile(true);
+    return done(ctx, { on: true });
+  }
+  const canWrite = await canWriteToRefWithoutPrompt(ref);
+  const current = ctx.app.store.getState();
+  const target = saveTargetRef(current);
+  if (!canWrite || current.activeDocumentId !== state.activeDocumentId || !target || !sameFileRefSync(target, ref)) {
+    return commandError(ctx, 'VALIDATION', 'The app may not write to this file without asking; save it once with Save.');
+  }
+  if (!current.autoSaveToFile) current.setAutoSaveToFile(true);
+  return done(ctx, { on: true, offerAsDefault: !current.ui.autoSaveByDefault && shouldOfferAutoSaveDefault() });
+}
+
+const noQuestionPending = (s: AppState): boolean => s.ui.pendingActualStartQuestion === null;
+
+export const appCommands: Command[] = [
+  {
+    id: 'ai.server',
+    description: 'Start or stop the AI connection of the app.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: ON_PARAMS,
+    active: (s) => s.ui.aiServerStatus.state === 'live',
+    run: (params, ctx) => failsAsError(ctx, () => screen().ai.setServer(onOf(params, ctx.app.store.getState().ui.aiServerStatus.state === 'live'))),
+  },
+  {
+    id: 'ai.port',
+    description: 'Choose the port of the AI connection; the connection is stopped.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: {
+      type: 'object',
+      properties: { port: { type: 'integer', minimum: 1, maximum: 65535 } },
+      required: ['port'],
+      additionalProperties: false,
+    },
+    enabled: (s) => s.ui.aiServerStatus.state !== 'live',
+    run: (params, ctx) => {
+      const port = (params as { port: number }).port;
+      screen().ai.savePort(port);
+      ctx.app.store.getState().setAiServerStatus({ state: 'off', port });
+      return done(ctx, { port });
+    },
+  },
+  {
+    id: 'ai.regenerateToken',
+    description: 'Make a new token for the AI connection; connected assistants must connect again.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: NO_PARAMS,
+    run: (_params, ctx) => failsAsError(ctx, () => screen().ai.regenerateToken()),
+  },
+  aiSwitch('ai.pause', 'Pause the AI: commands that change something are refused until it resumes.', (s) => s.ui.aiPaused, (s, on) => s.setAiPaused(on)),
+  aiSwitch('ai.readOnly', 'Let the AI only read the schedule.', (s) => s.ui.aiReadOnly, (s, on) => s.setAiReadOnly(on)),
+  {
+    id: 'ai.autoBackup',
+    description: 'Let the app make a backup before the first change an AI makes to a document.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'], additionalProperties: false },
+    run: async (params, ctx) => {
+      const on = (params as { on: boolean }).on;
+      await screen().ai.setAutoBackup(on);
+      return done(ctx, { on });
+    },
+  },
+  {
+    id: 'ai.backup',
+    description: 'Make a backup of the active document now.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: NO_PARAMS,
+    run: (_params, ctx) => failsAsError(ctx, () => screen().ai.backupNow()),
+  },
+  {
+    id: 'ai.openBackupFolder',
+    description: 'Open the folder with the backups.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: NO_PARAMS,
+    run: (_params, ctx) => failsAsError(ctx, () => screen().ai.openBackupFolder()),
+  },
+  windowCommand('minimize', 'Minimize the app window.'),
+  windowCommand('maximize', 'Maximize the app window, or restore it when it is maximized.'),
+  windowCommand('close', 'Close the app window, as its close button does: unsaved work is asked about first.'),
+  {
+    id: 'file.autoSave',
+    description:
+      'Save the active document to its own file automatically after each change, or stop doing so. Needs a file ' +
+      'the app may write to without asking. Only the user saves: an assistant writes a copy with file.export.',
+    policy: 'write',
+    needsApp: true,
+    params: ON_PARAMS,
+    enabled: (s) => {
+      const { ref, canPrepare } = autoSaveTarget(s);
+      return noQuestionPending(s) && (!!ref || canPrepare);
+    },
+    active: autoSaveActive,
+    run: (params, ctx) => onlyThePerson(ctx, 'file.autoSave') ?? switchAutoSave(ctx, onOf(params, ctx.app.store.getState().autoSaveToFile)),
+  },
+  {
+    id: 'file.autoSaveByDefault',
+    description: 'Let new documents save to their own file automatically, or not. Only the user saves.',
+    policy: 'write',
+    needsApp: true,
+    params: ON_PARAMS,
+    active: (s) => s.ui.autoSaveByDefault,
+    run: (params, ctx) => {
+      const refused = onlyThePerson(ctx, 'file.autoSaveByDefault');
+      if (refused) return refused;
+      const on = onOf(params, ctx.app.store.getState().ui.autoSaveByDefault);
+      ctx.app.store.getState().setUI({ autoSaveByDefault: on });
+      void saveAutoSaveByDefault(on);
+      return done(ctx, { on });
+    },
+  },
+  {
+    id: 'file.openRecent',
+    description: 'Open a file from the list of recent files of the app.',
+    policy: 'tab',
+    needsApp: true,
+    params: {
+      type: 'object',
+      properties: { recentId: { type: 'string', minLength: 1 } },
+      required: ['recentId'],
+      additionalProperties: false,
+    },
+    run: async (params, ctx) => {
+      const s = ctx.app.store.getState();
+      const recentId = (params as { recentId: string }).recentId;
+      if (!s.recentFiles.some((f) => f.id === recentId)) return commandError(ctx, 'NOT_FOUND', `Unknown recent file '${recentId}'.`);
+      await s.openRecentFile(recentId, screen().importLabels());
+      return done(ctx);
+    },
+  },
+  {
+    id: 'file.exportAs',
+    description: 'Ask the user where to export the active document in a format, as Export does in the app. An assistant writes to a path with file.export.',
+    policy: 'write',
+    needsApp: true,
+    params: {
+      type: 'object',
+      properties: { format: { type: 'string', enum: EXPORT_FORMATS.map((f) => f.format) } },
+      required: ['format'],
+      additionalProperties: false,
+    },
+    enabled: (s, params) => params.format !== 'progress-xlsx' || s.tasks.length > 0,
+    run: async (params, ctx) => {
+      const s = ctx.app.store.getState();
+      const result = await s.exportAs((params as { format: ExportFormat }).format);
+      if (result.ok) return done(ctx, { cancelled: result.cancelled === true });
+      if (result.stage !== 'schedule') {
+        s.notify({
+          severity: 'error', messageKey: 'notifications.exportFailed', dedupeKey: 'export-failed',
+          detail: scheduleErrorText(result, (key: string, options?: Record<string, unknown>) => screen().text(key, 'common', options)),
+        });
+      }
+      return commandError(ctx, 'VALIDATION', 'The export failed.');
+    },
+  },
+  {
+    id: 'document.close',
+    description: 'Close an open document, as its close button does: unsaved work is asked about first. Omitted: the active one.',
+    policy: 'tab',
+    needsApp: true,
+    params: {
+      type: 'object',
+      properties: { documentId: { type: 'string', minLength: 1 } },
+      additionalProperties: false,
+    },
+    enabled: noQuestionPending,
+    run: (params, ctx) => {
+      const s = ctx.app.store.getState();
+      const documentId = (params as { documentId?: string }).documentId ?? s.activeDocumentId;
+      if (!s.documents.some((d) => d.id === documentId)) return commandError(ctx, 'NOT_FOUND', `Unknown document '${documentId}'; see document.list.`);
+      s.requestCloseDocument(documentId);
+      return done(ctx, { documentId });
+    },
+  },
+];

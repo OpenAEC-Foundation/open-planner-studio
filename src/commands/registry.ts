@@ -13,6 +13,11 @@ import { fileCommands } from './files';
 import { guideCommands } from './guide';
 import { editCommands } from './edit';
 import { viewCommands } from './view';
+import { dialogCommands } from './dialogs';
+import { selectionCommands } from './selection';
+import { appCommands } from './app';
+import { layoutCommands } from './layouts';
+import { COMMAND_IDS } from './ids';
 
 const COMMAND_ID = /^[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/;
 
@@ -49,7 +54,14 @@ const COMMANDS = register([
   guideCommands,
   editCommands,
   viewCommands,
+  dialogCommands,
+  selectionCommands,
+  appCommands,
+  layoutCommands,
 ]);
+
+const unregistered = COMMAND_IDS.filter((id) => !COMMANDS.has(id));
+if (unregistered.length > 0) throw new Error(`Commands named but not registered: ${unregistered.join(', ')}`);
 
 export function allCommands(): Command[] {
   return [...COMMANDS.values()];
@@ -65,13 +77,17 @@ export function commandInfo(command: Command): CommandInfo {
     description: command.description,
     params: command.params,
     needsApp: command.needsApp === true,
-    changes: command.policy !== 'read' && command.policy !== 'look',
+    changes: command.policy !== 'none' && command.policy !== 'read' && command.policy !== 'look',
   };
+}
+
+export function assistantCommands(): Command[] {
+  return allCommands().filter((command) => !command.onlyPerson);
 }
 
 export function listCommands(search = ''): CommandInfo[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  return allCommands()
+  return assistantCommands()
     .filter((command) => {
       const text = `${command.id} ${command.description}`.toLowerCase();
       return words.every((word) => text.includes(word));
@@ -82,7 +98,7 @@ export function listCommands(search = ''): CommandInfo[] {
 const MAX_SUGGESTIONS = 12;
 
 function similarIds(id: string): string[] {
-  const ids = [...COMMANDS.keys()];
+  const ids = assistantCommands().map((command) => command.id);
   const [group = '', name = ''] = id.toLowerCase().split('.');
   const groups = new Set([group, group.replace(/s$/, ''), `${group}s`]);
   const sameGroup = ids.filter((known) => groups.has(known.split('.')[0].toLowerCase()));

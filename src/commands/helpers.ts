@@ -30,3 +30,16 @@ export function okDirect(ctx: CommandContext, data: unknown, rejections: readonl
   const refused = refusedItems(rejections);
   return commandError(ctx, refused.code, refused.message);
 }
+
+export const NO_PARAMS = { type: 'object', properties: {}, additionalProperties: false } as const;
+
+export function onlyThePerson(ctx: CommandContext, id: string): CommandResult | null {
+  return ctx.by === 'person' ? null : commandError(ctx, 'VALIDATION',
+    `${id} is for the user in the app. To write the schedule to a file, use file.export.`);
+}
+
+export function done(ctx: CommandContext, data: unknown = {}): CommandResult {
+  return { ok: true, envelope: okEnvelope(ctx), data };
+}
+
+export const ON_PARAM = { type: 'boolean', description: 'Omitted: switch it to the other state.' } as const;

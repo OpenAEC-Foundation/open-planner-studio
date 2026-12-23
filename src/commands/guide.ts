@@ -104,7 +104,7 @@ export const guideCommands: Command[] = [
     id: 'guide.get',
     description:
       'Read before building or restructuring; for progress, `part: "progress-update"`.',
-    policy: 'look',
+    policy: 'none',
     params: {
       type: 'object',
       additionalProperties: false,
