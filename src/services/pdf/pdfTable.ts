@@ -22,6 +22,7 @@ export interface PdfTableColumn<Row> {
   color?(row: Row): string | undefined;
   bold?(row: Row): boolean;
   indent?(row: Row): number;
+  fitCells?: boolean;
 }
 
 interface PdfTableSpec<Row> {
@@ -96,14 +97,14 @@ function markerFont(fontStack: string): string {
   return `bold ${MARKER_FONT_SIZE}px ${fontStack}`;
 }
 
-function markedCellWidth<Row>(col: PdfTableColumn<Row>, rows: readonly Row[], measure: MeasureText, fontStack: string): number {
-  if (!col.marker) return 0;
+function widestCellWidth<Row>(col: PdfTableColumn<Row>, rows: readonly Row[], measure: MeasureText, fontStack: string): number {
+  if (!col.marker && !col.fitCells) return 0;
   const bodyFont = `${BODY_FONT_SIZE}px ${fontStack}`;
   let widest = 0;
   for (const row of rows) {
-    const marker = col.marker(row);
-    if (!marker) continue;
-    const width = measure(col.text(row), bodyFont) + MARKER_GAP + measure(marker.glyph, markerFont(fontStack));
+    const marker = col.marker?.(row);
+    if (!marker && !col.fitCells) continue;
+    const width = measure(col.text(row), bodyFont) + (marker ? MARKER_GAP + measure(marker.glyph, markerFont(fontStack)) : 0);
     widest = Math.max(widest, width);
   }
   return widest > 0 ? Math.ceil(widest + 2 * CELL_PAD_X + 1) : 0;
@@ -119,7 +120,7 @@ export function fitColumnsToHeaders<Row>(
   return columns.map(col => {
     const needed = Math.max(
       Math.ceil(measure(col.header, headerFont) + 2 * CELL_PAD_X + 1),
-      markedCellWidth(col, rows, measure, fontStack),
+      widestCellWidth(col, rows, measure, fontStack),
     );
     return needed > col.width ? { ...col, width: needed } : col;
   });

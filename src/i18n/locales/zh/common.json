@@ -256,7 +256,7 @@
       "holidayNames_other": "{{count}} 个假日名称（日期本身会保留）",
       "projectDetails": "项目描述、作者和公司",
       "truncatedNames_other": "{{count}} 个名称或代码已按 P6 允许的长度截短",
-      "changedIds_other": "{{count}} 个空白或重复的 WBS 代码获得了新的活动 ID",
+      "changedIds_other": "{{count}} 个空白或重复的代码（活动 ID、WBS 代码或资源 ID）已替换为唯一代码",
       "nonLatinText_other": "{{count}} 个字符无法放入 Windows-1252：文件已以 UTF-8 保存。导入 P6 后请检查文本。",
       "sourceDetails": "原始 XER 文件中应用不使用的数据，例如未知表和原始曲线"
     },
@@ -1913,7 +1913,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "应用保留了带结构的任务，以及关系、约束、日历、资源、分配、进度、状态日期和基线 0。",
-        "limited": "应用会读取自定义文本字段。其他自定义字段、活动代码和备注不会导入。项目按 Open Planner Studio 计算配置文件进行计算。",
+        "limited": "应用会读取自定义文本字段，并将任务的备注导入为描述。其他自定义字段、活动代码以及资源和分配的备注不会导入。项目按 Open Planner Studio 计算配置文件进行计算。",
         "save": "保存会写入一个新的 IFC 文件，你的 XML 文件不会改变。可以通过 导出 › MS Project XML 写回。"
       },
       "p6xml": {

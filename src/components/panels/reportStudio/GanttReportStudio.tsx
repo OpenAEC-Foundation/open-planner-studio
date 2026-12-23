@@ -19,7 +19,7 @@ import {
   fixedScaleStartDayWidth, NAME_COLUMN_WIDTH_MAX, NAME_COLUMN_WIDTH_MIN, REPORT_FONT_SCALES, REPORT_MAX_ZOOM, REPORT_MIN_DAY_WIDTH,
   type PrintTableColumn,
 } from '@/services/print/printPreview';
-import { printableWidthLogicalPx } from '@/services/print/tileLayout';
+import { printableWidthLogicalPx, timelineFitsBesideTable } from '@/services/print/tileLayout';
 import { documentFileBase } from '@/utils/documents';
 import { localTodayIso } from '@/utils/dateUtils';
 import { DateTextInput } from '@/components/common/DateTextInput';
@@ -571,6 +571,9 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const paperColumnCount = paperColumnLabels.length;
   const tableTooWide = tableShare !== null && tableShare > TABLE_SHARE_WARN;
   const sharePct = Math.round((tableShare ?? 0) * 100);
+  const besideTable = timelineFitsBesideTable(printable, paperInfo?.tableWidth ?? 0);
+  const tableWideText = t(besideTable ? 'studio.columns.wideWarning'
+    : settings.autoFit ? 'studio.columns.wideShrunk' : 'studio.columns.wideNotRepeated', { share: sharePct });
   const statusLineWithoutDate = settings.statusLine !== 'none' && !project.statusDate;
   const summaries: Record<StudioStepId, { text: string; warn?: boolean }> = {
     tasks: { text: rowsSummary },
@@ -617,7 +620,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const nameWidthText = mm(settings.taskNameColumnWidth * settings.reportFontScale / 100, { maximumFractionDigits: 0 });
   const dayUnit = DAY_UNITS.find(u => settings.customZoom * u.days * MM_PER_PX >= 1) ?? DAY_UNITS[DAY_UNITS.length - 1];
   const dayWidthValue = t(`studio.page.${dayUnit.key}`, { value: mm(settings.customZoom * dayUnit.days, { maximumSignificantDigits: 2 }) });
-  const daysPerPage = settings.customZoom > 0 ? (printable - (paperInfo?.tableWidth ?? 0)) / settings.customZoom : 0;
+  const daysPerPage = settings.customZoom > 0 ? (besideTable ? printable - (paperInfo?.tableWidth ?? 0) : printable) / settings.customZoom : 0;
   const pageSpanText = daysPerPage >= 0.5 ? spanText(daysPerPage) : '';
   const dayWidthText = pageSpanText ? `${dayWidthValue} · ${pageSpanText}` : dayWidthValue;
   function spanText(days: number): string {
@@ -775,7 +778,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                   </button>
                 ) : null}
               >
-                {t('studio.columns.wideWarning', { share: sharePct })}
+                {tableWideText}
               </StudioNotice>
             )}
             <ColumnsEditor
@@ -976,7 +979,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                     </button>
                   )}
                 >
-                  {t('studio.columns.wideWarning', { share: sharePct })}
+                  {tableWideText}
                 </StudioNotice>
               )}
             </StudioGroup>

@@ -6,7 +6,7 @@ import type { CpmBackwardFloatTrace, CpmFreeFloatSource, CPMResult, CPMTaskResul
 import { formatInstant } from '@/utils/dateUtils';
 import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
-import { isElapsedTask, isZeroDurationMilestone } from './duration';
+import { elapsedMilliseconds, isElapsedTask, isZeroDurationMilestone } from './duration';
 import { missesDeadline } from './deadlineBound';
 import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
@@ -15,6 +15,7 @@ import {
   explainDisplayActualLateEligibility,
   explainP6CompletedLateRemainingWindowEligibilityResolved,
 } from './p6CompletedRouteTrace';
+import { recordById } from '@/utils/collections';
 
 interface ScheduleAnalysisInput {
   order: string[];
@@ -38,6 +39,7 @@ interface ScheduleAnalysisInput {
   completedPhysicalPoints?: ReadonlyMap<string, Date>;
   signedFloat: (a: Date, b: Date, eng: CalendarEngine, task?: Task) => number;
   signedFloatMinutes: (a: Date, b: Date, eng: CalendarEngine, task?: Task) => number;
+  resolveElapsedMinutes: (seq: Sequence, predTask: Task) => number;
   countsInWorkdays: (task: Task) => boolean;
   constraintInstant: (c: TaskConstraint | undefined, eng: CalendarEngine) => Date | null;
   snapOnOrAfter: (eng: CalendarEngine, d: Date) => Date;
@@ -53,7 +55,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     schedulingOptions, dataDate,
     truncatedLeadIds, hardPinViolatedIds, exactFinishLimits, hammockNoFinishDriverIds,
     projectEngine,
-    calendarFor, progressCalendarFor, signedFloat, signedFloatMinutes, countsInWorkdays,
+    calendarFor, progressCalendarFor, signedFloat, signedFloatMinutes, resolveElapsedMinutes, countsInWorkdays,
     constraintInstant, snapOnOrAfter, snapOnOrBefore, milestoneLateMoment,
     backwardFloatTrace, completedPhysicalPoints,
   } = input;
@@ -61,8 +63,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
   const taskResults = new Map<string, CPMTaskResult>();
   const criticalPath: string[] = [];
 
-  const sequenceFreeFloat: Record<string, number> = {};
-  const sequenceFreeFloatMinutes: Record<string, number> = {};
+  const sequenceFreeFloat: Record<string, number> = recordById();
+  const sequenceFreeFloatMinutes: Record<string, number> = recordById();
   const drivingSequenceIds: string[] = [];
   const violatedConstraintTaskIds: string[] = [];
   const missedDeadlineTaskIds: string[] = [];
@@ -75,10 +77,20 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     const succCal = calendarFor(succTask);
     const reqStart = snapOnOrAfter(succCal, cRaw);
     const predTask = tasks.get(seq.predecessorId);
-    const relMinutes = succCal.workMinutesBetween(reqStart, succEarly.es);
-    const relFloat = predTask && countsInWorkdays(predTask)
+    let relMinutes = signedFloatMinutes(reqStart, succEarly.es, succCal);
+    let relFloat = succCal.hasWorkingTime && predTask && countsInWorkdays(predTask)
       ? succCal.measuredWorkdaysBetween(reqStart, succEarly.es)
-      : relMinutes / (succCal.hoursPerDay * 60);
+      : signedFloat(reqStart, succEarly.es, succCal);
+    const predFinish = earlyDates.get(seq.predecessorId)?.ef;
+    const elapsedLag = predTask && seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME' && isElapsedTask(succTask)
+      ? elapsedMilliseconds(resolveElapsedMinutes(seq, predTask))
+      : 0;
+    if (predTask && predFinish && elapsedLag > 0 && cRaw.getTime() === predFinish.getTime() + elapsedLag) {
+      const latestFinish = new Date(succEarly.es.getTime() - elapsedLag);
+      const predCal = calendarFor(predTask);
+      relMinutes = signedFloatMinutes(predFinish, latestFinish, predCal, predTask);
+      relFloat = signedFloat(predFinish, latestFinish, predCal, predTask);
+    }
     sequenceFreeFloat[seq.id] = relFloat;
     sequenceFreeFloatMinutes[seq.id] = relMinutes;
     if (relFloat === 0) drivingSequenceIds.push(seq.id);
@@ -127,10 +139,10 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     let freeFloatSource: CpmFreeFloatSource = 'derivedFromSuccessor';
     const succs = successors.get(taskId) || [];
     const inWorkdays = countsInWorkdays(taskObj);
-    const ownCalendarSpan = (a: Date, b: Date): { days: number; minutes: number } => {
-      const minutes = cal.workMinutesBetween(a, b);
-      return { minutes, days: inWorkdays ? cal.measuredWorkdaysBetween(a, b) : minutes / (cal.hoursPerDay * 60) };
-    };
+    const ownCalendarSpan = (a: Date, b: Date): { days: number; minutes: number } => ({
+      minutes: signedFloatMinutes(a, b, cal),
+      days: cal.hasWorkingTime && inWorkdays ? cal.measuredWorkdaysBetween(a, b) : signedFloat(a, b, cal),
+    });
     if (succs.length === 0) {
       freeFloat = signedFloat(early.ef, late.lf, cal, taskObj);
       freeFloatMinutes = signedFloatMinutes(early.ef, late.lf, cal, taskObj);
@@ -284,7 +296,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
         if (!cd) continue;
         const moment = milestoneLateMoment(task, cc, cal);
         const exactFinishLimit = exactFinishLimits.has(taskId) && (cc.type === 'FNLT' || cc.type === 'MFO') && cc.date?.includes('T') && cal.isWorkInstant(cd);
-        const dW = moment ?? (exactFinishLimit ? cd : snapOnOrBefore(cal, cd));
+        const elapsedFinishBound = cc.type === 'FNLT' && isElapsedTask(task) && cc.date?.includes('T');
+        const dW = moment ?? (exactFinishLimit || elapsedFinishBound ? cd : snapOnOrBefore(cal, cd));
         const dS = moment ?? (!isElapsedTask(task) && !isZeroDurationMilestone(task)
           ? snapOnOrAfter(cal, cd)
           : dW);
@@ -294,7 +307,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
           if (!violatedConstraintTaskIds.includes(taskId)) violatedConstraintTaskIds.push(taskId);
         }
       }
-      if (missesDeadline(early.ef, task.deadline, cal, exactFinishLimits.has(taskId))) missedDeadlineTaskIds.push(taskId);
+      if (missesDeadline(early.ef, task, cal, exactFinishLimits.has(taskId))) missedDeadlineTaskIds.push(taskId);
     }
 
     const displayActualLateDecision = explainDisplayActualLateEligibility(taskObj, dataDate, so);
@@ -343,10 +356,11 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
   for (const { es } of earlyDates.values()) {
     if (!projStart || es < projStart) projStart = es;
   }
-  const projectDuration = projectDurationOf(projectEngine, projStart, projectEnd, tasks.values());
+  const containsWork = [...tasks.values()].some(t => !t.isMilestone && t.time.scheduleDuration > 0);
+  const projectDuration = projectDurationOf(projectEngine, projStart, projectEnd, containsWork);
 
   let criticalPaths: string[][] = [criticalPath];
-  const floatPathByTask: Record<string, number> = {};
+  const floatPathByTask: Record<string, number> = recordById();
   const fpOpt = so?.floatPaths;
   if (fpOpt?.enabled) {
     const maxPaths = Math.max(0, Math.floor(fpOpt.maxPaths));

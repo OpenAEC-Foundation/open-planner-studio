@@ -381,6 +381,24 @@ const returnedSheet = (rows: readonly ProgressRow[], task: Task, filledIn: Parti
   eq('G3 de voltooiing komt uit het blad', live(a.id).time.completion, 0.4);
   eq('G3 de start blijft staan', live(a.id).time.actualStart, corrected);
 }
+{
+  freshProject();
+  const id = S().addTask({ name: 'Mijlpaal', isMilestone: true, time: { scheduleDuration: 0 } as Task['time'] });
+  S().runCPM();
+  S().setActualStart(id, '2026-03-02');
+  const rows = await exportedRows();
+  S().setActualFinish(id, '2026-03-05');
+  const recorded = live(id).time.actualFinish;
+  const sheet = returnedSheet(rows, live(id), { actualStart: { kind: 'value', iso: '2026-03-03' } });
+  const choice = { conflictChoices: choices([[sheet.find(r => r.taskId === id)!.rowNumber, 'sheet']]) };
+
+  const row = rowOf(S().previewProgressImport(sheet, undefined, choice).rows, id);
+  S().applyProgressImport(sheet, undefined, choice);
+  const moved = live(id).time;
+  eq('G4 de start uit het blad verzet het ene moment', moved.actualFinish?.slice(0, 10), '2026-03-03');
+  eq('G4 het voorbeeld noemt ook het einde dat meegaat', row.changes.find(c => c.field === 'actualFinish'),
+    { field: 'actualFinish', before: recorded, after: moved.actualFinish });
+}
 
 if (diffs.length > 0) {
   for (const d of diffs) console.log(`XX  check-progress-sinds-export: ${d}`);

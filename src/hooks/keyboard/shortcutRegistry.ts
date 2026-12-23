@@ -30,8 +30,9 @@ import { isBackstageLeaveGuardActive, leaveBackstageGuarded } from '@/state/back
 import { insertTaskRelativeToScope, addTaskNearSelection } from '@/state/taskInsertActions';
 import { computeScrollToDate } from '@/utils/ganttViewport';
 // De acties die het lint EN het toetsenbord delen, staan één keer gedefinieerd.
-import { COMMANDS, isCommandEnabled } from '@/state/commands';
-import { linkTasksInChain, selectionInView } from '@/state/relationActions';
+import { isCommandEnabled, runner } from '@/state/runCommand';
+import { linkTasksInChain } from '@/state/relationActions';
+import { selectionInView } from '@/state/editableSelection';
 import { isTaskListInView } from '@/state/ganttVisibility';
 import i18n from '@/i18n/config';
 import { isTauri } from '@/utils/platform';
@@ -119,7 +120,7 @@ function isEditShortcutBlocked(): boolean {
 }
 
 function canDeleteFromKeyboard(): boolean {
-  return !isEditShortcutBlocked() && isCommandEnabled(COMMANDS.delete, useAppStore.getState());
+  return !isEditShortcutBlocked() && isCommandEnabled('task.delete', useAppStore.getState());
 }
 
 /** Zie `isTaskListInView` (`state/ganttVisibility.ts`), gedeeld met het lint. */
@@ -188,14 +189,14 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'file',
     labelKey: 'menu:ribbon.save',
     allowInInput: true,
-    run: COMMANDS.save.run,
+    run: runner('file.save'),
   },
   {
     id: 'file.saveAs',
     combo: { key: 's', mod: true, shift: true },
     category: 'file',
     labelKey: 'menu:backstage.saveAs',
-    run: COMMANDS.saveAs.run,
+    run: runner('file.saveAs'),
   },
   {
     id: 'file.open',
@@ -205,7 +206,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     // `openFile` opent doorgaans in een NIEUW document — dat is zelf een documentwissel
     // en moet dus dicht zolang een blokkerende dialoog (bv. de voortgangsimportdialoog) openstaat.
     when: () => !isDocumentLeaveBlocked(),
-    run: COMMANDS.open.run,
+    run: runner('file.open'),
   },
   {
     id: 'file.newProject',
@@ -274,7 +275,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'menu:commands.undo',
     when: () => !isEditShortcutBlocked(),
-    run: COMMANDS.undo.run,
+    run: runner('edit.undo'),
   },
   {
     id: 'edit.redo',
@@ -282,7 +283,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'menu:commands.redo',
     when: () => !isEditShortcutBlocked(),
-    run: COMMANDS.redo.run,
+    run: runner('edit.redo'),
   },
   {
     id: 'edit.redoShiftZ',
@@ -290,7 +291,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'menu:commands.redo', // zelfde actie/label als edit.redo — alternatieve combinatie
     when: () => !isEditShortcutBlocked(),
-    run: COMMANDS.redo.run,
+    run: runner('edit.redo'),
   },
   {
     id: 'edit.delete',
@@ -298,7 +299,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'context.delete',
     when: canDeleteFromKeyboard,
-    run: COMMANDS.delete.run,
+    run: runner('task.delete'),
   },
   {
     id: 'edit.deleteBackspace',
@@ -306,7 +307,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'context.delete',
     when: canDeleteFromKeyboard,
-    run: COMMANDS.delete.run,
+    run: runner('task.delete'),
   },
   // Let op volgorde: MOET na `view.exitFullscreen` staan (zie bestandskop).
   {
@@ -334,7 +335,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.indent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.indent.run,
+    run: runner('task.indent'),
   },
   {
     id: 'structure.outdent',
@@ -342,7 +343,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.outdent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.outdent.run,
+    run: runner('task.outdent'),
   },
   // Aliassen: Alt+→/← naast de MS Project-conventie Alt+Shift+→/←
   // hierboven (die blijft bestaan). Zelfde `run`/`when` — puur een extra combo voor dezelfde actie.
@@ -355,7 +356,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.indent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.indent.run,
+    run: runner('task.indent'),
   },
   {
     id: 'structure.outdentAlt',
@@ -363,7 +364,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'structure',
     labelKey: 'context.outdent',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
-    run: COMMANDS.outdent.run,
+    run: runner('task.outdent'),
   },
   {
     id: 'structure.insertAbove',
@@ -480,14 +481,14 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: '=', mod: true },
     category: 'view',
     labelKey: 'menu:commands.zoomIn',
-    run: COMMANDS.zoomIn.run,
+    run: runner('view.zoomIn'),
   },
   {
     id: 'view.zoomOut',
     combo: { key: '-', mod: true },
     category: 'view',
     labelKey: 'menu:commands.zoomOut',
-    run: COMMANDS.zoomOut.run,
+    run: runner('view.zoomOut'),
   },
   {
     id: 'view.showShortcuts',
@@ -516,7 +517,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: 'h', mod: true, shift: true },
     category: 'view',
     labelKey: 'menu:ribbon.toggleHistogram',
-    run: COMMANDS.toggleHistogram.run,
+    run: runner('view.histogram'),
   },
   {
     // Waarschuwingenpaneel aan/uit: spiegelt de lintknop 'warningsPanel' (Beeld →
@@ -528,7 +529,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: 'l', mod: true, shift: true },
     category: 'view',
     labelKey: 'menu:ribbon.warningsPanel',
-    run: COMMANDS.toggleWarningsPanel.run,
+    run: runner('view.warnings'),
   },
 
   // --- Navigatie ---

@@ -190,7 +190,7 @@ function differences(left: unknown, right: unknown, path: string, out: string[])
   out.push(`${path}: ${shown(left)} → ${shown(right)}`);
 }
 
-const RECALCULATION_CACHE_KEYS = ['floatPath', 'interferingFloat', 'isNearCritical', 'progressBeforeRecalculation'];
+const RECALCULATION_CACHE_KEYS = ['calculatedFromStart', 'floatPath', 'interferingFloat', 'isNearCritical', 'progressBeforeRecalculation'];
 const PROFILE_DEFAULTS: Record<string, unknown> = { priority: 500, durationType: 'WORKTIME', completion: 0, unitsPerDay: 1, curve: 'UNIFORM', lagDays: 0 };
 
 function withDefaults(object: Model, defaults: Model = PROFILE_DEFAULTS): Model {

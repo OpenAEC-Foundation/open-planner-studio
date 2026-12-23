@@ -42,7 +42,6 @@ import {
 } from '@/components/viewControls/barColorFieldOptions';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
-import { scheduleFailedNotice } from '@/state/scheduleErrorNotice';
 import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
 import { LevelListEditor } from '@/components/viewControls/LevelListEditor';
@@ -57,7 +56,8 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { linkTasksInChain, requestRelationAssign, selectionInView } from '@/state/relationActions';
+import { linkTasksInChain, requestRelationAssign } from '@/state/relationActions';
+import { selectionInView } from '@/state/editableSelection';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
@@ -89,6 +89,7 @@ export function BaselinesProgressGroupContent() {
         <DateTextInput
           value={statusDate ?? ''}
           onCommit={v => setStatusDate(v || undefined)}
+          acceptsTime={showTime}
           ariaLabel={tMenu('ribbon.statusDate')}
           className="!text-body"
           style={{
@@ -747,10 +748,8 @@ export function ExportDropdown() {
           overflow="wrap"
           onClick={() => {
             void exportAs(f.format).then(result => {
-              if (result.ok) return;
-              const scheduleFailed = result.stage === 'schedule' ? scheduleFailedNotice(result) : null;
-              if (scheduleFailed) notify({ ...scheduleFailed, replaceOnDedupe: true });
-              else notify({ severity: 'error', messageKey: 'notifications.exportFailed', detail: scheduleErrorText(result, tCommon), dedupeKey: 'export-failed' });
+              if (result.ok || result.stage === 'schedule') return;
+              notify({ severity: 'error', messageKey: 'notifications.exportFailed', detail: scheduleErrorText(result, tCommon), dedupeKey: 'export-failed' });
             });
             close();
           }}

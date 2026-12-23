@@ -58,6 +58,7 @@ export const STICKY_OPEN_NOTICE_KEYS: ReadonlySet<string> = new Set<Notification
   // Alle formaten: dubbele id's hernummerd, relaties die niet meerekenen.
   'notifications.duplicateIdsRenamed',
   'notifications.summaryRelationsDropped',
+  'notifications.uncountedSummaryAssignments',
 ]);
 
 /** Moet deze openingsmelding blijven staan? Kijkt naar de melding zelf en naar elke detailregel. */

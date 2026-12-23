@@ -571,10 +571,7 @@ try {
   const { createAppStoreContext } = await loadStore();
   const { createMcpContext } = await import('@/services/mcp/context');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
-  const { registerToolModules } = await import('@/services/mcp/toolRegistry');
   const { handleMcpMessage } = await import('@/services/mcp/dispatcher');
-  const { calendarResourceTools } = await import('@/services/mcp/tools/calendarResourceTools');
-  registerToolModules([calendarResourceTools]);
 
   const datedOnly = writeIFC({
     project, calendar, resourceCalendars: [lastSaturday],
@@ -594,12 +591,12 @@ try {
     const context = createMcpContext(app, createMcpTransactions(app), { ensureBackup: async () => null, markDuplicateBorn: () => {} });
     const response = await handleMcpMessage(JSON.stringify({
       jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
-        name: 'planner_update_calendar', arguments: { calendars: [{ id: imported.id, boundedWorkingTimes: [] }] },
+        name: 'planner_command_run',
+        arguments: { commands: [{ command: 'calendar.update', params: { calendars: [{ id: imported.id, boundedWorkingTimes: [] }] } }] },
       },
     }), context);
-    const result = JSON.parse(response).result?.structuredContent;
+    const result = JSON.parse(response).result?.structuredContent?.results?.[0];
     assert.equal(result?.ok, true, response);
-    assert.deepEqual(result?.itemRejections ?? [], [], response);
     store.getState().setProjectCalendar(imported.id);
     assert.equal(store.getState().calendar.id, imported.id);
     assert.equal(store.getState().calendar.boundedWorkingTimes, undefined);

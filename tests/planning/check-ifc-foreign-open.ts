@@ -614,9 +614,10 @@ async function main(): Promise<void> {
       const { makeMcpContext } = await import('../mcp/harness');
       const { handleMcpMessage } = await import('@/services/mcp/dispatcher');
       const response = JSON.parse(await handleMcpMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
-        params: { name: 'planner_update_project', arguments: { ifcSchema: 'IFC4', name: 'Ongeoorloofd' } },
+        params: { name: 'planner_command_run', arguments: { commands: [{ command: 'project.update', params: { ifcSchema: 'IFC4', name: 'Ongeoorloofd' } }] } },
       }), makeMcpContext(contexts.get(store)!)));
-      ok(`${schema}: MCP-tool weigert een schemaparameter`, response.error !== undefined || response.result?.isError === true);
+      eq(`${schema}: project.update weigert een schemaparameter`,
+        [response.result?.isError, response.result?.structuredContent?.code, response.result?.structuredContent?.results], [true, 'VALIDATION', []]);
       eq(`${schema}: MCP-tool wijzigt geen schema`, S().project.ifcSchema, before);
       S().undo(); S().redo();
       eq(`${schema}: undo en redo behouden schema en bron`, [S().project.ifcSchema, S().ifcSource === source], [before, true]);

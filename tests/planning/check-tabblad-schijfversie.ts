@@ -834,8 +834,9 @@ await check('A2, Exporteren → IFC en de export met de resourcebibliotheek over
   } finally { ipc.dispose(); }
 });
 
-await check('A2, planner_export_ifc met overwrite over het eigen bestand: de vingerafdruk van de geschreven bytes; elders blijft de hash', async () => {
-  const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
+await check('A2, file.export met overwrite over het eigen bestand: de vingerafdruk van de geschreven bytes; elders blijft de hash', async () => {
+  const { fileToolDeps } = await import('@/commands/files');
+  const { execute } = await import('@/commands/execute');
   const { createMcpContext } = await import('@/services/mcp/context');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
   const ipc = desktop(), own = fileAt('mcp-eigen.ifc', plainBytes()), previous = fileToolDeps.getFs;
@@ -850,15 +851,14 @@ await check('A2, planner_export_ifc met overwrite over het eigen bestand: de vin
     const context = await openAt({ kind: 'path', path: own }, plainBytes());
     const opened = known(context.store);
     edit(context.store);
-    const tool = fileTools.find(t => t.name === 'planner_export_ifc')!;
-    const run = (path: string) => tool.handler({ path, overwrite: true },
+    const run = (path: string) => execute('file.export', { path, overwrite: true },
       createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} }));
     assert.equal((await run(join(dir, 'mcp-ander.ifc'))).ok, true);
     assert.deepEqual(known(context.store), opened);
     assert.equal((await run(own)).ok, true);
     assert.notDeepEqual(onDisk(own), opened, 'de export schreef het eigen bestand');
     assert.deepEqual(known(context.store), onDisk(own));
-    assert.equal(origin(context.store), 'written', 'planner_export_ifc');
+    assert.equal(origin(context.store), 'written', 'file.export');
   } finally { fileToolDeps.getFs = previous; ipc.dispose(); }
 });
 
@@ -955,7 +955,8 @@ const exportCells: Record<'linux' | 'windows', Record<ExportTarget, Record<Expor
 
 for (const platform of ['linux', 'windows'] as const) {
   await check(`A2-tabel, desktop ${platform}: elke exportroute naar het eigen bestand, een alias, een ander bestand en annuleren`, async () => {
-    const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
+    const { fileToolDeps } = await import('@/commands/files');
+    const { execute } = await import('@/commands/execute');
     const { createMcpContext } = await import('@/services/mcp/context');
     const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
     const previousFs = fileToolDeps.getFs;
@@ -1009,8 +1010,7 @@ for (const platform of ['linux', 'windows'] as const) {
             }
             if (route === 'library') { ipc.choose(chosen); await store.getState().exportLibrary(companyId); }
             if (route === 'mcp') {
-              const tool = fileTools.find(t => t.name === 'planner_export_ifc')!;
-              await tool.handler({ path: chosen!, overwrite: true },
+              await execute('file.export', { path: chosen!, overwrite: true },
                 createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} }));
             }
           } finally { ipc.faults.noIdentity = false; }
@@ -1146,13 +1146,13 @@ await check('een onzekere plaatsing op het eigen pad (unknown, previous-stranded
 });
 
 const mcpTool = async () => {
-  const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
+  const { fileToolDeps } = await import('@/commands/files');
+  const { execute } = await import('@/commands/execute');
   const { createMcpContext } = await import('@/services/mcp/context');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
-  const tool = fileTools.find(t => t.name === 'planner_export_ifc')!;
   return {
     fileToolDeps,
-    run: (context: Awaited<ReturnType<typeof openAt>>, path: string) => tool.handler({ path, overwrite: true },
+    run: (context: Awaited<ReturnType<typeof openAt>>, path: string) => execute('file.export', { path, overwrite: true },
       createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} })),
   };
 };
@@ -1167,7 +1167,7 @@ const mcpFs = (real: (path: string) => string, home: string, identity: boolean, 
   readTextFile: async (p: string) => readFileSync(real(p), 'utf8'), readFile: async (p: string) => new Uint8Array(readFileSync(real(p))),
 });
 
-await check('ronde 3: Windows, het tabblad op C:\\Users\\planner\\planning.ifc en planner_export_ifc met die padtekst (MCP maakt er C:/… van): de vingerafdruk van de geschreven bytes; een ander bestand met een gelijkende naam: blijft', async () => {
+await check('ronde 3: Windows, het tabblad op C:\\Users\\planner\\planning.ifc en file.export met die padtekst (MCP maakt er C:/… van): de vingerafdruk van de geschreven bytes; een ander bestand met een gelijkende naam: blijft', async () => {
   const { fileToolDeps, run } = await mcpTool();
   const home = join(dir, 'windows-home');
   mkdirSync(home);

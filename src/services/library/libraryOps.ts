@@ -6,6 +6,8 @@ import { DEFAULT_COMPANY_ID } from '@/types/library';
 import { DEMO_COMPANY_ID } from './demoLibrary';
 import { firstBlockScalarVariant, withRepairedFirstBlockScalar } from '@/services/subdayIo';
 import { withoutXerCalendarFields } from '@/services/xerCalendarFields';
+import { isInheritedKey, isRecord } from '@/utils/guards';
+import { readCalendar, readResource } from './readableItems';
 import { ifcCalendarBandLayout, invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from '@/services/ifc/ifcClock';
 
 export const RESERVED_COMPANY_IDS: ReadonlySet<string> = new Set([DEFAULT_COMPANY_ID, DEMO_COMPANY_ID]);
@@ -15,10 +17,9 @@ export function isReservedCompanyId(id: string): boolean {
 }
 
 const SAFE_COMPANY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const UNSAFE_COMPANY_IDS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function isSafeFileCompanyId(id: string): boolean {
-  return SAFE_COMPANY_ID_PATTERN.test(id) && !UNSAFE_COMPANY_IDS.has(id);
+  return SAFE_COMPANY_ID_PATTERN.test(id) && !isInheritedKey(id) && id !== 'prototype';
 }
 
 export type PoolImportPreselection =
@@ -45,13 +46,32 @@ export function bumpPool(pool: CompanyPool): CompanyPool {
   return { ...pool, poolVersion: pool.poolVersion + 1, modifiedAt: new Date().toISOString() };
 }
 
-export function normalizePoolShape(cid: string, raw: Partial<CompanyPool> | null | undefined, companies: Company[]): CompanyPool {
+function readableItems<T>(
+  raw: unknown, read: (item: unknown) => T | undefined, libraryName: string, unreadable: string[],
+): T[] {
+  if (!Array.isArray(raw)) {
+    if (raw !== undefined && raw !== null) unreadable.push(libraryName);
+    return [];
+  }
+  return raw.flatMap((stored: unknown) => {
+    const item = read(stored);
+    if (item) return [item];
+    const name = isRecord(stored) && typeof stored.name === 'string' ? stored.name.trim() : '';
+    unreadable.push(name ? `${name} (${libraryName})` : libraryName);
+    return [];
+  });
+}
+
+export function normalizePoolShape(
+  cid: string, raw: Partial<CompanyPool> | null | undefined, companies: Company[], unreadable: string[] = [],
+): CompanyPool {
   const p = raw ?? {};
+  const companyName = typeof p.companyName === 'string'
+    ? p.companyName
+    : (companies.find((c) => c.id === cid)?.name ?? cid);
   return {
     companyId: cid,
-    companyName: typeof p.companyName === 'string'
-      ? p.companyName
-      : (companies.find((c) => c.id === cid)?.name ?? cid),
+    companyName,
     poolVersion: (typeof p.poolVersion === 'number' && Number.isInteger(p.poolVersion))
       ? Math.max(1, p.poolVersion)
       : 1,
@@ -59,10 +79,8 @@ export function normalizePoolShape(cid: string, raw: Partial<CompanyPool> | null
     ...(typeof p.seedVersion === 'number' && Number.isInteger(p.seedVersion) && p.seedVersion >= 0
       ? { seedVersion: p.seedVersion }
       : {}),
-    calendars: Array.isArray(p.calendars)
-      ? p.calendars.map((c) => (c && typeof c === 'object' ? storedLibraryCalendar(c) : c))
-      : [],
-    resources: Array.isArray(p.resources) ? p.resources : [],
+    calendars: readableItems(p.calendars, readCalendar, companyName, unreadable).map(storedLibraryCalendar),
+    resources: readableItems(p.resources, readResource, companyName, unreadable),
   };
 }
 

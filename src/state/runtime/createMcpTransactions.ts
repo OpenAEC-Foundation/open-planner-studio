@@ -12,11 +12,12 @@ import {
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
 import { replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
+import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
 import { localTodayIso } from '@/utils/dateUtils';
 import {
   buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime, mergeTaskUpdate, taskTriggerChanges,
-  taskCalendarHoursPerDay, taskWorkMinutesOf, invalidateForTimeBaseChange, clearLevelingGaps,
+  taskCalendarHoursPerDay, taskWorkMinutesOf, clearLevelingGaps,
   writeLevelingResult, clearLevelingOutput,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish, type HourInputFinishBasis,
 } from '@/utils/taskDefaults';
@@ -32,7 +33,7 @@ import { notifyTimephasedLoss, notifyLevelingDelayRounded } from '../timephasedL
 import { notifyWorkRuleDurationsChanged } from '../taskTypesNotice';
 import { assignmentsByTask, tasksOnCalendar } from '../calendarTasks';
 import type { McpTransactionLease } from './storeRuntime';
-import type { DurationType, Task, TimephasedContourPeriod } from '@/types/task';
+import type { DurationType, Task, TaskTime, TimephasedContourPeriod } from '@/types/task';
 import {
   acceptedAssignmentPatch, acceptedCostAmount, acceptedCostResourcePatch, applyAssignmentCost, isCostAssignment,
   settleCostResourceFields,
@@ -54,7 +55,7 @@ import { isThenable } from '@/utils/guards';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import {
-  captureCalendarChange, captureTriangle, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleDurationAndProgressEdit,
+  captureCalendarChange, captureTriangle, changeTaskCalendar, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleDurationAndProgressEdit,
   captureProgressWork, settleProgressWork, syncAssignmentWorkToContour,
   settleCalendarChange, settleDurationAftermath, settleRuleChange,
   hourSourceOf, routeFixedWorkDurationToHours,
@@ -75,11 +76,13 @@ type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 
 export interface McpTransactions {
   run<T>(fn: () => Synchronous<T>): McpTransactionResult<T>;
+  undoGroup<T>(fn: () => Promise<T>): Promise<T>;
   draft: McpDraft;
   isActive(): boolean;
 }
 
-export type BulkTaskItem = Partial<Task> & {
+export type BulkTaskItem = Partial<Omit<Task, 'time'>> & {
+  time?: Partial<TaskTime>;
   name: string;
   tempId: string;
   position?: number;
@@ -112,7 +115,7 @@ function createMcpDraft(
   };
 
   const rawDraft = {
-  addTask(partial: Partial<Task> & { name: string }): string {
+  addTask(partial: Partial<Omit<Task, 'time'>> & { name: string; time?: Partial<TaskTime> }): string {
     const id = generateId('task');
     store.setState((s) => {
       const now = newTaskStart(s) || localTodayIso();
@@ -166,9 +169,9 @@ function createMcpDraft(
     }
 
     for (const item of items) {
-      if (item.isMilestone && item.time && item.time.scheduleDuration > 0) {
+      if (item.isMilestone && (item.time?.scheduleDuration ?? 0) > 0) {
         throw new Error(
-          `draft.addTasks: milestone '${item.tempId}' may not have a duration > 0 (scheduleDuration=${item.time.scheduleDuration})`,
+          `draft.addTasks: milestone '${item.tempId}' may not have a duration > 0 (scheduleDuration=${item.time?.scheduleDuration})`,
         );
       }
     }
@@ -279,6 +282,23 @@ function createMcpDraft(
     return reports;
   },
 
+  applyHierarchyEdit(edit: HierarchyEdit): { changed: boolean; phaseTransitions: PhaseTransitionReport[] } {
+    let outcome = { changed: false, phaseTransitions: [] as PhaseTransitionReport[] };
+    store.setState((s) => {
+      const verdict = hierarchyChangeVerdict(s, edit);
+      if (!verdict.ok) throw new Error(`circular dependency detected: ${verdict.cycle.join(' → ')}`);
+      if (!verdict.changed) return;
+      const plan = planPhaseTransitions(s, hierarchyPhaseGains(s.tasks, edit));
+      if (!plan.ok) throw new Error(describePhaseRefusal(s, plan.refusal));
+      edit(s.tasks);
+      if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
+      for (const lostId of applyPhaseTransitions(s, plan.transitions)) recordTimephasedLoss(lostId);
+      outcome = { changed: true, phaseTransitions: describePhaseTransitions(s, plan.transitions) };
+      markDocumentEdited(s);
+    });
+    return outcome;
+  },
+
   addSequence(seq: Omit<Sequence, 'id'>): string | null {
     const id = generateId('seq');
     let result: string | null = null;
@@ -312,13 +332,8 @@ function createMcpDraft(
       }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
-      const calendarChanged = 'calendarId' in updates && task.calendarId !== calendarId;
-      let lost = false;
-      if (calendarChanged) {
-        const before = captureCalendarChange(task, s.assignments, s);
-        task.calendarId = calendarId;
-        lost = settleCalendarChange(task, s.assignments, before, s).timephasedLost;
-      }
+      let lost = 'calendarId' in updates && task.calendarId !== calendarId
+        && changeTaskCalendar(task, calendarId, s.assignments, s);
       const afterRest = mergeTaskUpdate(task, time ? { ...rest, time } : rest);
       const changes = taskTriggerChanges(task, afterRest);
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
@@ -344,9 +359,8 @@ function createMcpDraft(
         if (workRule !== undefined) s.taskTypesVisible = true;
       }
       reconcileP6SuspendResume(task);
-      if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
-      if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
+      if (changes.levelingGaps) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
@@ -375,6 +389,7 @@ function createMcpDraft(
         if (tp.durationMinutes !== undefined) time.durationMinutes = tp.durationMinutes;
         if (tp.durationType !== undefined) time.durationType = tp.durationType;
         if (tp.clearDurationMinutes) delete time.durationMinutes;
+        if (top.isMilestone && !task.isMilestone && time.actualFinish) time.actualStart = time.actualFinish;
         return time;
       };
       const next = normalizeTaskDates({ ...task, ...top, time: patchTime(top.time ?? task.time) }, s);
@@ -391,13 +406,8 @@ function createMcpDraft(
       }
       const { workRule, calendarId, ...topRest } = top;
       const finishBasis = hourInputFinishBasis(task);
-      const calendarChanged = 'calendarId' in top && task.calendarId !== calendarId;
-      let lost = false;
-      if (calendarChanged) {
-        const before = captureCalendarChange(task, s.assignments, s);
-        task.calendarId = calendarId;
-        lost = settleCalendarChange(task, s.assignments, before, s).timephasedLost;
-      }
+      let lost = 'calendarId' in top && task.calendarId !== calendarId
+        && changeTaskCalendar(task, calendarId, s.assignments, s);
       const patchedTime = patchTime(topRest.time ?? task.time);
       const changes = taskTriggerChanges(task, { ...task, ...topRest, time: patchedTime });
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
@@ -423,9 +433,8 @@ function createMcpDraft(
         if (workRule !== undefined) s.taskTypesVisible = true;
       }
       reconcileP6SuspendResume(task);
-      if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
-      if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
+      if (changes.levelingGaps) clearLevelingGaps(task);
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
@@ -434,13 +443,13 @@ function createMcpDraft(
     return outcome;
   },
 
-  setTaskSplits(taskId: string, pieces: SplitPiece[] | null): SplitRefusal | null {
+  setTaskSplits(taskId: string, pieces: SplitPiece[] | null, shortestPieceMinutes: number): SplitRefusal | null {
     let refusal: SplitRefusal | null = null;
     store.setState((s) => {
       const task = s.tasks.find((t) => t.id === taskId);
       if (!task) throw new Error(`draft.setTaskSplits: unknown taskId '${taskId}'`);
       const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      refusal = taskSplitRefusal(task, pieces, hoursPerDay);
+      refusal = taskSplitRefusal(task, pieces, hoursPerDay, shortestPieceMinutes);
       if (refusal) return;
       const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
       if (outcome.timephasedLost) recordTimephasedLoss(taskId);
@@ -745,6 +754,17 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
   };
 
   const draft = createMcpDraft(context, requireCurrentLease);
+  let undoGroupEvents: Map<string, string> | null = null;
+
+  const undoGroup: McpTransactions['undoGroup'] = async (fn) => {
+    if (undoGroupEvents !== null) return fn();
+    undoGroupEvents = new Map();
+    try {
+      return await fn();
+    } finally {
+      undoGroupEvents = null;
+    }
+  };
 
   const run: McpTransactions['run'] = <T>(
     fn: () => Synchronous<T>,
@@ -813,7 +833,8 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
 
       runtime.resetUndoCoalescing();
       store.setState((state) => {
-        runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking');
+        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking', undoGroupEvents?.get(documentId));
+        if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
         markDocumentEdited(state);
       });
       const lostCount = runtime.countMcpTimephasedLoss(lease);
@@ -832,5 +853,5 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
-  return { run, draft, isActive: () => currentLease !== null };
+  return { run, undoGroup, draft, isActive: () => currentLease !== null };
 }

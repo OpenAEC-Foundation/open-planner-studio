@@ -29,6 +29,10 @@ export async function getInstallKind(): Promise<InstallKind> {
   }
 }
 
+interface RecoveryStop {
+  documents: readonly RecoveryBlockedDocument[];
+}
+
 export type UpdateStatus =
   | { kind: 'upToDate' }
   | { kind: 'available'; info: UpdateInfo }
@@ -36,7 +40,7 @@ export type UpdateStatus =
   | { kind: 'readyToInstall' }
   | { kind: 'installing' }
   | { kind: 'restarting' }
-  | { kind: 'error'; message: string; recoveryBlockedDocuments?: readonly RecoveryBlockedDocument[] };
+  | { kind: 'error'; message: string; recoveryStop?: RecoveryStop };
 
 export async function checkForUpdates(
   silent: boolean,
@@ -83,6 +87,7 @@ export async function downloadAndInstall(
 
   let releaseShutdown: (() => void) | undefined;
   let reopenWrites: (() => void) | undefined;
+  let recoveryStop: RecoveryStop | undefined;
   try {
     const installKind = await getInstallKind();
     if (installKind === 'aur' || installKind === 'snap') {
@@ -125,17 +130,19 @@ export async function downloadAndInstall(
 
     releaseShutdown = await claimShutdownWhenFree('update');
     reopenWrites = await closeProjectFileWrites();
-    await flushRecoveryNow(true);
+    try {
+      await flushRecoveryNow(true);
+    } catch (err) {
+      recoveryStop = { documents: err instanceof IncompleteRecoveryFlushError ? err.documents : [] };
+      throw err;
+    }
     onStatus?.({ kind: 'installing' });
     await update.install();
     onStatus?.({ kind: 'restarting' });
     await relaunch();
   } catch (err) {
     const message = errorText(err);
-    onStatus?.({
-      kind: 'error', message,
-      ...(err instanceof IncompleteRecoveryFlushError ? { recoveryBlockedDocuments: err.documents } : {}),
-    });
+    onStatus?.({ kind: 'error', message, ...(recoveryStop ? { recoveryStop } : {}) });
   } finally {
     reopenWrites?.();
     releaseShutdown?.();

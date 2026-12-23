@@ -34,6 +34,7 @@ import {
 } from '@/services/xmlDayMeasure';
 import { XER_RECORDED_OUTPUT_COLUMNS } from './xerRecordedTimes';
 import { capacityStepsJson, OPS_XER_UDFS, XER_DURATION_FIELDS, type CapacityStepRecord, type XerOpsField } from './xerOpsMarkers';
+import { clip, clipChars, normalizeCode, uniqueCode } from '@/services/p6Codes';
 import { LOSS_ORDER, type XerWriteInput, type XerWriteLossCode, type XerWriteResult } from '@/services/xerWriteTypes';
 
 export type { XerWriteInput, XerWriteLoss, XerWriteLossCode, XerWriteResult } from '@/services/xerWriteTypes';
@@ -106,42 +107,6 @@ function num(value: number | undefined | null): string {
 }
 
 const flag = (value: boolean): string => (value ? 'Y' : 'N');
-
-function clip(value: string, max: number, counter: { truncated: number }): string {
-  const chars = Array.from(value);
-  if (chars.length <= max) return value;
-  counter.truncated++;
-  return chars.slice(0, max).join('');
-}
-
-function normalizeCode(value: string | undefined): string {
-  return (value ?? '').replace(/[\t\r\n]+/g, ' ').trim();
-}
-
-function uniqueCode(
-  raw: string | undefined, max: number, used: Set<string>, fallback: () => string,
-  counter: { truncated: number }, changes: { changed: number },
-): string {
-  let code = clip(normalizeCode(raw), max, counter);
-  if (!code || used.has(code)) {
-    const base = code || fallback();
-    let n = code ? 2 : 1;
-    let candidate = code ? '' : clipChars(base, max);
-    while (!candidate || used.has(candidate)) {
-      const suffix = `-${n++}`;
-      candidate = `${clipChars(base, Math.max(1, max - suffix.length))}${suffix}`;
-    }
-    code = candidate;
-    changes.changed++;
-  }
-  used.add(code);
-  return code;
-}
-
-function clipChars(value: string, max: number): string {
-  const chars = Array.from(value);
-  return chars.length <= max ? value : chars.slice(0, max).join('');
-}
 
 function allocateIds<T>(items: readonly T[], keyOf: (item: T) => string, preferred: (item: T) => string | undefined): Map<string, string> {
   const out = new Map<string, string>();
@@ -779,6 +744,7 @@ export function writeXER(rawInput: XerWriteInput): XerWriteResult {
     }
   }
   lose('summaryNotes', wbsTasks.reduce((n, t) => n + (t.notes ?? []).filter(note => note.text.trim()).length, 0));
+  lose('summaryCalendars', wbsTasks.filter(t => t.calendarId && t.calendarId !== calendar.id).length);
   lose('summaryConstraints', wbsTasks.reduce((n, t) =>
     n + (t.constraint !== undefined && t.constraint.type !== 'ASAP' ? 1 : 0) + (t.constraint2 !== undefined ? 1 : 0), 0));
 

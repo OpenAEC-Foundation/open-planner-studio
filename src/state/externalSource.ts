@@ -11,6 +11,7 @@ import { ensureUniqueImportIds } from '@/services/importNormalize';
 import type { SiteSourceFile } from '@/services/fileAccess/siteBackend';
 import { payloadFromImport } from './documentContract';
 import { applyRecordedDatesOnLoad, prepareLoadedPayload } from './documentActivation';
+import { recordById } from '@/utils/collections';
 
 /** Een ingelezen bron, met de velden die de verversing en de dialoog lezen. */
 export interface ExternalSourceRead extends ExternalSourceDoc {
@@ -58,7 +59,7 @@ function lateDatesInFile(tasks: Task[], parsed: ImportResult): Record<string, La
   const own = (task: Task): LateDatesInFile => ({ start: !!times[task.id]?.lateStart, finish: !!times[task.id]?.lateFinish });
   const byId = new Map(tasks.map(task => [task.id, task] as const));
   const cache = new Map<string, Task[]>();
-  const out: Record<string, LateDatesInFile> = {};
+  const out: Record<string, LateDatesInFile> = recordById();
   for (const task of tasks) {
     if (task.childIds.length === 0 || times[task.id]) { out[task.id] = own(task); continue; }
     const leaves = descendantLeaves(task, byId, cache).map(own);

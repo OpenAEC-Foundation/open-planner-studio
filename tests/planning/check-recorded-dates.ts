@@ -13,7 +13,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import type { WorkTimeBands } from '@/types/calendar';
-import { createAppStoreContext, useAppStore } from '@/state/appStore';
+import { appStoreContext, createAppStoreContext, useAppStore } from '@/state/appStore';
 import { payloadFromImport, recoveryInputFromParsed } from '@/state/documentContract';
 import { LOCALES } from '../../scripts/i18n-tools';
 import { recordedDatesActiveKey, recordedDatesTaskMissingKey, recordedDatesTaskShownKey } from '@/components/layout/recordedDatesNoticeText';
@@ -36,7 +36,7 @@ import {
 import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import { currentRecordedTimes } from '@/state/minuteModelTransition';
 import { markScheduleStale } from '@/state/transaction';
-import { ensureFreshSchedule } from '@/services/mcp/staleGuard';
+import { ensureFreshSchedule } from '@/commands/freshness';
 import type { ExternalLink } from '@/types/task';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
@@ -434,6 +434,15 @@ async function main(): Promise<void> {
     [werkOpEenDag], cal, [],
   );
   eq('6b echte werk-taak op één dag ⇒ projectDuration 1', recWerk.projectDuration, 1);
+
+  const zonderDuur = mk('c', { scheduleDuration: 0, earlyStart: '2026-03-02T07:00', earlyFinish: '2026-03-02T16:00' });
+  eq('6c dagtaak zonder opgeslagen duur ⇒ projectDuration 1',
+    cpmResultFromRecorded({ c: { start: '2026-03-02T07:00', finish: '2026-03-02T16:00' } }, [zonderDuur], cal, []).projectDuration, 1);
+  const zonderVastlegging = mk('d', { earlyStart: '2026-03-02T07:00', earlyFinish: '2026-03-06T16:00' });
+  const gemengd = cpmResultFromRecorded(
+    { c: { start: '2026-03-03T07:00', finish: '2026-03-04T16:00' } }, [zonderDuur, zonderVastlegging], cal, []);
+  eq('6d een taak zonder vastlegging telt mee in projecteinde en projectduur',
+    [gemengd.projectEnd, gemengd.projectDuration], ['2026-03-06T16:00', 5]);
 
   const idOfWbs = (wbs: string) => S().tasks.find((t) => t.wbsCode === wbs)!.id;
   const earlyStartOf = (id: string) => S().tasks.find((t) => t.id === id)!.time.earlyStart;
@@ -889,7 +898,7 @@ async function main(): Promise<void> {
 
     const undoVoor = S().historyEvents.filter(event => event.state === 'applied').length;
     const bId = idOfWbs('1.2');
-    const res = ensureFreshSchedule();
+    const res = ensureFreshSchedule(appStoreContext);
     eq('10C-4 ensureFreshSchedule herrekent niet in de modus', res.recomputed, false);
     eq('10C-5 …raakt de undo-stack niet', S().historyEvents.filter(event => event.state === 'applied').length, undoVoor);
     eq('10C-6 …laat de modus staan', S().datesAsRecorded, true);

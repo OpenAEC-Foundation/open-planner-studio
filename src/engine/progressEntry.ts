@@ -28,11 +28,11 @@ export function applyProgressEdit(
   calendar?: WorkCalendar,
   planned?: PlannedProgressDates,
 ): void {
-  if (actualStart) task.time.actualStart = actualStart;
   if (edit.field === 'completion') {
-    applyCompletionEdit(task, Math.max(0, Math.min(1, edit.value)), statusDate, calendar, planned);
+    applyCompletionEdit(task, Math.max(0, Math.min(1, edit.value)), statusDate, calendar, planned, actualStart);
     applyProgressInvariants(task, statusDate, calendar, planned);
   } else {
+    if (actualStart) task.time.actualStart = actualStart;
     applyActualDateEdit(task, edit.field, edit.value, statusDate, calendar, planned);
   }
 }
@@ -52,7 +52,7 @@ export function actualStartQuestionFor(
   plannedStart?: () => string | undefined,
 ): ActualStartQuestion | null {
   if (!statusDate || before.time.actualStart || supplied.actualStart || !after.time.actualStart) return null;
-  if (after.isMilestone && supplied.actualFinish) return null;
+  if (isZeroDurationMilestone(after) && supplied.actualFinish) return null;
   const originalStart = isZeroDurationMilestone(after) && after.time.completion < 1 ? undefined : plannedStart?.();
   const planned = originalStart ?? (after.time.earlyStart || after.time.scheduleStart);
   if (!planned || !isTaskActualPastStatusDate(after, 'actualStart', planned, statusDate, calendar)) return null;

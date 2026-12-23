@@ -1,5 +1,6 @@
 import { clamp } from '@/utils/collections';
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
+import { effectiveActualStart } from '@/utils/taskDates';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -311,7 +312,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     const t = w.task;
     const state = progressState(t);
     if (state === 'notStarted' && !(t.time.completion > 0)) return undefined;
-    const start = t.time.actualStart || taskStart(t);
+    const start = effectiveActualStart(t) || taskStart(t);
     const finish = state === 'complete' ? (t.time.actualFinish || taskFinish(t)) : (moment ? ctx.statusDate : ref);
     return win(start, finish);
   };

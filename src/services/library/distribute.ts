@@ -14,6 +14,8 @@ import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { computeLibraryOccupancy, solveClone, type OccupancyDocInput, type OccupancySolveInput } from './occupancy';
 import { parseDate, formatDate, addCalendarDays } from '@/utils/dateUtils';
+import { isSummaryTask } from '@/utils/taskHierarchy';
+import { recordById } from '@/utils/collections';
 
 export interface DistributionDocInput extends OccupancyDocInput {
   rank: number;
@@ -125,7 +127,7 @@ function scopeHasDemand(doc: DistributionDocInput, scopeTaskIds: string[]): bool
     const res = resById.get(a.resourceId);
     if (!res || !resourceIsLevelable(res)) continue;
     const task = tasksById.get(a.taskId);
-    if (!task || task.isMilestone || task.childIds.length > 0) continue;
+    if (!task || isSummaryTask(task) || task.isMilestone) continue;
     if (task.time.scheduleDuration <= 0) continue;
     return true;
   }
@@ -200,7 +202,7 @@ export function computeDistribution(
     afterLoadByDay[booking.docId] = { ...booking.dailyLoad };
   }
 
-  const placedByItem: Record<string, Record<string, number>> = {};
+  const placedByItem: Record<string, Record<string, number>> = recordById();
   const bookPlaced = (itemId: string, iso: string, units: number, docId: string) => {
     const bucket = placedByItem[itemId] ?? (placedByItem[itemId] = {});
     bucket[iso] = (bucket[iso] ?? 0) + units;

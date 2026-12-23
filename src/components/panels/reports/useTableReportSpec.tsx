@@ -6,7 +6,7 @@ import { useDisplayDate } from '@/hooks/displayDate';
 import type { ResourceType } from '@/types/resource';
 import { localTodayIso } from '@/utils/dateUtils';
 import { makeMonthLabeler } from '@/utils/monthLabel';
-import { formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
+import { fixedAmountText, formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 import type { ReportType, TableReportOptions } from '@/utils/reportSettings';
 import type { ReportingPeriod } from '@/engine/reports';
 import { isTableReportType } from '@/utils/reportSettings';
@@ -40,6 +40,7 @@ import { REPORT_COLORS, section, type ReportColumn, type ReportSummaryItem, type
 type T = TFunction<'report'>;
 type DD = ReturnType<typeof useDisplayDate> & {
   num: (n: number) => string;
+  fixedAmount: (amount: number | undefined) => string;
   signed: (n: number) => string;
   lagText: (lag: HealthLag) => string;
   taskDate: (taskId: string, value: string | undefined, side: InstantSide, opts?: TaskDateLabelOptions) => string;
@@ -580,8 +581,8 @@ function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: 
     shownDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
     shownDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'finish', dd),
     remainingCol(t, dd),
-    { key: 'units', header: tTask('properties.assignments.units'), width: 75, align: 'right',
-      text: r => r.resourceType === 'COST' ? (r.costAmount !== undefined ? dd.num(r.costAmount) : '—') : dd.num(r.unitsPerDay) },
+    { key: 'units', header: tTask('properties.assignments.units'), width: 75, align: 'right', fitCells: true,
+      text: r => r.resourceType === 'COST' ? dd.fixedAmount(r.costAmount) : dd.num(r.unitsPerDay) },
     completionCol(t),
     { key: 'critical', header: t('tableReports.common.critical'), width: 60, align: 'left', text: r => (r.isCritical ? t('tableReports.common.yes') : ''), color: r => (r.isCritical ? REPORT_COLORS.error : undefined), bold: r => r.isCritical },
     statusCol(t, r => t(`tableReports.progress.status_${r.state}`), r => PROGRESS_COLOR[r.state], 110),
@@ -658,6 +659,7 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     return {
       ...dates,
       num: n => formatReportNumber(n, locale),
+      fixedAmount: amount => fixedAmountText(amount, tTask('properties.assignments.amount'), locale),
       signed: n => formatSignedReportNumber(n, locale),
       lagText: lag => localizeDecimalPoint(formatLagShort(
         lag.fields, hourSuffix, durationDisplay === 'auto' ? undefined : { display: durationDisplay, hoursPerDay: lag.hoursPerDay },
@@ -672,7 +674,7 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
         return marker ? markerLabel(marker) : undefined;
       },
     };
-  }, [dates, locale, hourSuffix, ctx, tCommon, durationDisplay, markersShown, markerLabel]);
+  }, [dates, locale, hourSuffix, ctx, tCommon, tTask, durationDisplay, markersShown, markerLabel]);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
   const depthLimit = reportType === 'wbsSummary' ? filterLevel(scope.filter) : undefined;
   const scoped = useMemo(() => {

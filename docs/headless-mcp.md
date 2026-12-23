@@ -1,7 +1,7 @@
 # Headless MCP-server
 
 De headless MCP-server geeft een MCP-client
-dezelfde `planner_*`-tools als de MCP-koppeling in de desktop-app. Hij draait op Node, zonder app,
+dezelfde twee tools (`planner_command_list` en `planner_command_run`) en dezelfde opdrachten als de MCP-koppeling in de desktop-app. Hij draait op Node, zonder app,
 zonder browser en zonder Tauri. De client plant dan direct in een IFC-bestand op schijf.
 
 Dit document hoort bij issue #570. Besluit eigenaar (Nozzit, 2026-10-23): volledig headless bouwen.
@@ -17,8 +17,8 @@ node dist-mcp-server/server.mjs --help
 De build levert één zelfstandig bestand, `server.mjs`. Het draait met alleen `node server.mjs`:
 zonder repo, zonder `node_modules` en zonder paden naar de repo. Naast het bestand staan een kleine
 `package.json` (met `bin: open-planner-mcp`), de licenties, `THIRD-PARTY-NOTICES.md` en een README.
-De teksten die een tool tijdens het draaien leest (de agentgids en de skills `goed-plannen` en
-`progress-update` voor `planner_get_planning_guide`), zitten in de bundel.
+De teksten die een opdracht tijdens het draaien leest (de agentgids en de skills `goed-plannen` en
+`progress-update` voor `guide.get`), zitten in de bundel.
 
 Node 22 of nieuwer. Voor de kant-en-klare download, zie de MCP-bundels hieronder.
 
@@ -29,14 +29,14 @@ Elke optie werkt als CLI-vlag en als omgevingsvariabele. De vlag wint.
 | vlag | omgevingsvariabele | standaard | wat |
 |---|---|---|---|
 | `--transport stdio\|http` | `OPS_MCP_TRANSPORT` | `stdio` | transport |
-| `--root <map>` | `OPS_MCP_ROOT` | huidige map | werkmap: de enige map waarin de bestandstools lezen en schrijven |
+| `--root <map>` | `OPS_MCP_ROOT` | huidige map | werkmap: de enige map waarin de bestandsopdrachten lezen en schrijven |
 | `--host <adres>` | `OPS_MCP_HOST` | `127.0.0.1` | alleen HTTP; alleen loopback (`127.x.x.x`, `::1`, `localhost`) |
 | `--port <n>` | `OPS_MCP_PORT` | `3878` | alleen HTTP; `0` = een vrije poort |
 | `--token-file <bestand>` | `OPS_MCP_TOKEN_FILE` | — | alleen HTTP; bestand met het Bearer-token |
 | — | `OPS_MCP_TOKEN` | — | alleen HTTP; het token zelf (geen vlag: een vlag is zichtbaar in `ps`) |
 | `--data-dir <map>` | `OPS_MCP_DATA_DIR` | gegevensmap per gebruiker | waar de MCP-backups komen (`<map>/ai-backups/`) |
 | `--no-backup` | `OPS_MCP_BACKUP=off` | aan | geen MCP-backup vóór de eerste wijziging per document |
-| `--read-only` | `OPS_MCP_READ_ONLY=1` | uit | elke wijzigende tool geeft `READ_ONLY` |
+| `--read-only` | `OPS_MCP_READ_ONLY=1` | uit | elke wijzigende opdracht geeft `READ_ONLY` |
 | `--open <bestand>` | `OPS_MCP_OPEN` | — | open dit bestand bij de start (pad in de werkmap) |
 | `--discovery-dir <map>` | `OPS_MCP_DISCOVERY_DIR` | mappen van de app | waar de desktop-app zijn open bestanden bijhoudt (`open-files*.json`); zie *Bestanden* |
 | `--version`, `--help` | — | — | versie of hulp tonen en stoppen |
@@ -81,9 +81,9 @@ Claude Code: `claude mcp add --transport http open-planner http://127.0.0.1:3878
 
 ## Werken zonder app: wat anders is
 
-- **Eén planning in het geheugen.** De server begint met één leeg document. `planner_import_schedule`
-  opent een bestand als document; `planner_new_document`, `planner_switch_document` en de andere
-  documenttools werken zoals in de app. In de app gaat `planner_import_schedule`
+- **Eén planning in het geheugen.** De server begint met één leeg document. `file.open`
+  opent een bestand als document; `file.new`, `document.switch` en de andere
+  documentopdrachten werken zoals in de app. In de app gaat `file.open`
   naar het tabblad dat een pad al open heeft en antwoordt met `alreadyOpen: true`. Alleen dezelfde padtekst telt, na de omzetting van het invoerpad binnen de thuismap
   (`checkScope`: `~/./kantoor.ifc` en het absolute pad zijn dan dezelfde tekst), na het parsen, zonder
   naar de schijf te kijken: een link of een anders geschreven pad naar hetzelfde bestand opent een eigen
@@ -94,24 +94,24 @@ Claude Code: `claude mcp add --transport http open-planner http://127.0.0.1:3878
   dat tabblad gesloten of heeft het intussen een ander bestand, dan opent het pad als nieuw document. De
   import leest buiten de schrijfrij van de app om, zoals main. De headless server wisselt niet naar een
   open tabblad: een tweede import van hetzelfde pad opent een tweede document, zoals main.
-- **Opslaan.** Er is geen opslagcommando en geen automatisch opslaan. De agent schrijft het actieve
-  document met `planner_export_ifc`; `overwrite: true` vervangt alleen een doel zonder gebouwmodel of gegevens van een ander programma, en nooit het bestand van een ander open document. Een document dat een gebouwmodel of gegevens van een ander programma bewaart, schrijft alleen naar een nieuwe naam (zie *Gegevens van een ander programma*). Wat niet
+- **Opslaan.** `file.save` en `file.saveAs` hebben de app nodig en geven hier `NEEDS_APP`; er is geen automatisch opslaan. De agent schrijft het actieve
+  document met `file.export`; `overwrite: true` vervangt alleen een doel zonder gebouwmodel of gegevens van een ander programma, en nooit het bestand van een ander open document. Een document dat een gebouwmodel of gegevens van een ander programma bewaart, schrijft alleen naar een nieuwe naam (zie *Gegevens van een ander programma*). Wat niet
   geëxporteerd is, is weg als de server stopt.
-- **Paden.** In de toolbeschrijvingen staat "home folder". In de headless server is dat de werkmap:
+- **Paden.** In de opdrachtbeschrijvingen staat "home folder". In de headless server is dat de werkmap:
   `~/plan.ifc` is `<werkmap>/plan.ifc`. Een absoluut pad moet in de werkmap liggen. Een relatief pad
-  weigert de tool, net als in de app. UNC-/netwerkpaden en Windows-devicepaden worden expliciet
-  geweigerd: kies een lokale werkmap en een lokaal absoluut bestandspad. De tool zet een netwerkpad
+  weigert de opdracht, net als in de app. UNC-/netwerkpaden en Windows-devicepaden worden expliciet
+  geweigerd: kies een lokale werkmap en een lokaal absoluut bestandspad. De opdracht zet een netwerkpad
   nooit om in een lokaal pad.
 - **Instructies.** `initialize.instructions` bevat de vaste instructies van de app plus een korte
   headless uitleg (werkmap, opslaan, geen bestaand bestand vervangen zolang de desktop-app draait, geen
   gebruikersinterface).
 - **Veiligheidsvlaggen.** `--read-only` zet `ui.aiReadOnly`. `paused` blijft altijd `false`: er is
   geen knop om te pauzeren. Dialogen bestaan niet, dus `DIALOG_OPEN` komt niet voor.
-- **Undo.** `planner_undo` en `planner_redo` werken op de undo-stapel van het document in het
+- **Undo.** `edit.undo` en `edit.redo` werken op de undo-stapel van het document in het
   geheugen.
 - **Meldingen.** De server heeft geen meldingenkanaal. Wat de agent moet weten, staat in het
-  toolantwoord. Voorbeeld: een oud bestand (een IFC zonder `TimeModel`) wordt bij het openen
-  omgerekend; verschuiven er taken, dan geeft `planner_import_schedule` per document
+  antwoord van de opdracht. Voorbeeld: een oud bestand (een IFC zonder `TimeModel`) wordt bij het openen
+  omgerekend; verschuiven er taken, dan geeft `file.open` per document
   `minuteModelConversion` (`shiftedTasks`, `maxShiftWorkdays`) en een `notice`.
 
 ## Beveiliging
@@ -131,7 +131,7 @@ gebonden bestandsroute, kan diezelfde eventloop blokkeren. Tijdens zo'n blokkade
 sessies stil en kan de timer niet afgaan: 120 s is geen gegarandeerde bovengrens, ook niet op trage
 of vastgelopen opslag. Zie [Node-timers](https://nodejs.org/api/timers.html#scheduling-timers).
 
-Een 504 beëindigt het HTTP-wachten, maar onderbreekt geen al gestarte toolbewerking. Behandel dat
+Een 504 beëindigt het HTTP-wachten, maar onderbreekt geen al gestarte opdracht. Behandel dat
 niet als bewijs dat er niets is gewijzigd: controleer de planning en eventuele doelbestanden vóór
 het opnieuw uitvoeren van een wijzigende opdracht. De headless server is hiermee niet getest of
 geschikt verklaard voor harde opslagdeadlines. Metingen op grote bestanden/trage opslag en een
@@ -143,7 +143,7 @@ logging gaat naar stderr.
 
 **Bestanden.** Twee poorten vóór elke lees- of schrijfactie, en een derde vóór elke schrijfactie:
 
-1. Lexicaal (`checkScope` in `fileTools.ts`, dezelfde code als de app): het pad wordt
+1. Lexicaal (`checkScope` in `src/commands/files.ts`, dezelfde code als de app): het pad wordt
    genormaliseerd (`..`, `.`, `~`) en moet in de werkmap liggen.
 2. Fysiek (`check` in `headless/mcp-server/src/nodeFs.ts`, vóór elke operatie): de `realpath` van het
    pad, of van de dichtstbijzijnde bestaande bovenmap, moet in de `realpath` van de werkmap liggen. De
@@ -216,7 +216,7 @@ Wat overblijft, per besturingssysteem:
 - **Linux.** Een proces dat de map van het doel naar buiten verplaatst NA de laatste controle en vóór de
   `rename`, kan de server niet tegenhouden. De `rename` gebeurt dan in die verplaatste map: hetzelfde
   map-object dat bij de controle in de werkmap lag, niet een map die via een pad of link is gevonden. De
-  server merkt de verplaatsing direct na de `rename` en de tool geeft een fout; terugdraaien kan hij niet.
+  server merkt de verplaatsing direct na de `rename` en de opdracht geeft een fout; terugdraaien kan hij niet.
   Bij lezen geeft de server niets terug als de map of het bestand na het lezen buiten ligt. Een bestand
   dat een ander proces van buiten in de werkmap zet, leest de server wel; dat proces had het ook zelf
   kunnen lezen.
@@ -241,7 +241,7 @@ gebruiker of in een container met alleen de werkmap.
 
 **Opslaan is altijd atomair.** Eerst een eigen halffabricaat naast het echte doel, dan `fsync` en
 `rename`. Op Linux/macOS volgt daarna een `fsync` van de doelmap, via een handle op het al gebonden
-map-object. Mislukt die stap, dan meldt de tool expliciet dat het bestand al vervangen is maar de
+map-object. Mislukt die stap, dan meldt de opdracht expliciet dat het bestand al vervangen is maar de
 crashbestendigheid niet bevestigd is: controleer het opgeslagen bestand vóór opnieuw proberen. Er is
 geen rollback na de `rename`. Windows houdt alleen de bestands-fsync; deze POSIX-directoryroute wordt
 daar niet uitgevoerd. Dit is geen bewijs tegen echte stroomuitval of weigerende opslaghardware, en
@@ -252,7 +252,7 @@ hetzelfde slot en hetzelfde halffabricaat met `fsync`, maar plaatst exclusief: `
 naam (bestaat die al, ook als hij pas na de controle verscheen, dan `create-new` en blijft dat bestand staan), een controle
 dat op de naam het eigen bestand staat, dan `unlink` van het halffabricaat en de `fsync` van de map. Een bestandssysteem
 zonder harde links weigert; er is geen terugval op direct schrijven.
-Mislukt schrijven of `rename` (volle schijf, afgebroken proces), dan geeft de tool een fout en blijft
+Mislukt schrijven of `rename` (volle schijf, afgebroken proces), dan geeft de opdracht een fout en blijft
 het origineel byte-gelijk. De server probeert het halffabricaat op te ruimen, in dezelfde map en alleen
 als de naam nog naar het eigen bestand wijst. Is die map verdwenen of stopt het proces hard (zoals bij
 een crash), dan kan een halffabricaat (`.<willekeurig>.ops-save.tmp`) blijven staan. Bij een nieuwe naam voor bytes
@@ -266,13 +266,13 @@ desktop-app ongewijzigd). De bestaande controle tegen een stille schemawissel vi
 
 **Gegevens van een ander programma (#804, fase 2 PR 10b).** De server schrijft nooit een bestand waaruit een gebouwmodel
 of gegevens van een ander programma stil verdwenen zijn: hij bewaart ze, of hij weigert met een fout. Elke geopende IFC
-krijgt bij `planner_import_schedule` precies één van drie standen, en `planner_export_ifc` beslist alleen daarop:
+krijgt bij `file.open` precies één van drie standen, en `file.export` beslist alleen daarop:
 
 1. **Bewezen eigen.** De schrijfpoort van de kern (`textWriteCheck` in `targetForeignScan.ts`, dezelfde controle als
    `openIfc`/`toIfc()` in [headless-kern.md](headless-kern.md)) leest het hele bestand en vindt geen gebouwmodel en geen
    stuk van een ander programma (C, A of V), én de gewone writer geeft elk slot van de planning terug (zie *Bewezen eigen,
    per slot*). Het bestand opent via precies de tekstroute van main (UTF-8 met de BOM erin, zoals `Buffer.toString`), met
-   één lezing, en geeft op elk tool dezelfde antwoorden en dezelfde geschreven bytes als main.
+   één lezing, en geeft op elke opdracht dezelfde antwoorden en dezelfde geschreven bytes als main.
 2. **Bewaarde vreemde bron.** De poort vindt een vreemd deel en de bytes-route van de app (`parseOpenedFile` met
    `ifcBytes`, de scanner zonder Worker) bewaart het. Het document opent met die bron, ook een bestand met een gebouwmodel
    dat main weigert. De export gebruikt de merge (`prepareIfcOutput`, zoals Ctrl+S in de app) en schrijft naar
@@ -285,7 +285,7 @@ krijgt bij `planner_import_schedule` precies één van drie standen, en `planner
    waarde van een ander programma in een slot dat de gewone writer niet teruggeeft).
    Het bestand opent zoals main het opent, met dezelfde antwoorden. Het document krijgt het bestaande kenmerk "bron ontbreekt"
    (`foreignSourceMark` met `sourceMissing`), zodat `ifcFullWriteBlocked` elke IFC-uitvoer van dat document weigert met
-   `VALIDATION`, als eerste controle van `planner_export_ifc` en dus vóór enige bestandsactie. Er staat daarna geen
+   `VALIDATION`, als eerste controle van `file.export` en dus vóór enige bestandsactie. Er staat daarna geen
    uitvoerbestand. De fout zegt waarom en wat de gebruiker kan doen: "… nothing was written. Reading and changing the
    schedule still work, but the changes made through this server stay in its memory only: neither route below includes
    them, so make them again after the new import. What the user can do: open the file in the Open
@@ -293,8 +293,8 @@ krijgt bij `planner_import_schedule` precies één van drie standen, en `planner
    when it cannot open or keep a file. Otherwise save the file again as IFC4 or IFC4X3 in the program that made it and
    import it again."
    Er komt ook geen MCP-backup: de headless host geeft de back-upbinding de controle `withheld` (dezelfde poort
-   `ifcFullWriteBlocked`), `runMutateTool` slaat de back-up dan over en de wijziging gaat gewoon door. Elk antwoord van een
-   wijzigende tool dat anders een back-up zou kunnen melden, zegt in de omhulling `backupWithheld`: "No AI backup was made:
+   `ifcFullWriteBlocked`), `execute` (`src/commands/execute.ts`) slaat de back-up dan over en de wijziging gaat gewoon door. Elk antwoord van een
+   wijzigende opdracht dat anders een back-up zou kunnen melden, zegt in de omhulling `backupWithheld`: "No AI backup was made:
    … The source file is untouched and stays the unchanged version." Dat is veilig: in deze stand schrijft de server nooit
    over de bron en nooit een IFC, dus de bron zelf is de onaangetaste versie. Een duplicaat draagt het kenmerk mee.
 
@@ -306,8 +306,8 @@ de weigering is getypeerd en verliest niets, en dezelfde grens geldt al voor de 
 van de kern. Wat de app met zulke bestanden doet (nagegaan met de openroute en de schrijfvoorbereiding van de store): de app weigert ze te
 openen (`ifcForeignOpenUnsafe`). Van de bestanden met gegevens van een ander programma in stand 3 weigert ze een bestand met ids vanaf de
 grens, en opent ze een IFC2X3 met de melding dat alleen de planning blijft. De andere kopvormen, een BOM, een BOM met een spatie, een los byte, een
-IFC2X3 en een oude eigen bron (versie `0.1`) zijn bewezen eigen. De proeven: `cases-headless-server.ts` ("A eigenschap" en
-"A 1136 ronde 1") en, tegen een werkmap van main, `cases-headless-pariteit.ts`.
+IFC2X3 en een oude eigen bron (versie `0.1`) zijn bewezen eigen. De proef: `cases-headless-server.ts`
+("A eigenschap").
 
 **Bewezen eigen, per slot (#1219, herstelronde 3).** Drie reviewrondes vonden telkens een bestand dat "bewezen eigen" heette
 terwijl de gewone writer er iets uit liet vallen: een bestand dat de scanner niet kon lezen (ronde 1), de automatische
@@ -367,8 +367,8 @@ Zulke bestanden blijven in stand 1, en de kern, de HTTP-API en de headless serve
 (`check-headless-core.ts` punt 20 vergelijkt met de vastgelegde antwoorden van main in `headless/server/main-reference.json`).
 
 Daarvoor zet de host `fileToolDeps.mainRouteUnlessForeign`. Dat houdt drie dingen van de app buiten de headless server: de
-tooltekst van `planner_export_ifc` (die van main), het wisselen naar een open tabblad en het lezen van
-externe bronnen als bytes in `planner_refresh_external_links` (dat blijft de tekstroute van main). Een bestand in stand 2
+opdrachttekst van `file.export` (die van main), het wisselen naar een open tabblad en het lezen van
+externe bronnen als bytes in `externalLink.refresh` (dat blijft de tekstroute van main). Een bestand in stand 2
 of 3 gaat door de poort, de bytes-route en zo nodig de tekstroute; een bestand in stand 1 door de poort en één lezing. De
 MCP-backup van een document in stand 2 bevat de planning en het bronkenmerk, geen modelbytes, zoals in de app (`mcp.md`);
 wie die backup opent, krijgt een document zonder bron dat geen IFC schrijft.
@@ -386,16 +386,14 @@ Node 22 ontbreken (nagelopen: `TextDecoder`, `crypto.subtle` en `structuredClone
 
 | weg | waar | stand 3 |
 |---|---|---|
-| `planner_export_ifc` | `prepareIfcOutput` en `writeTextFile`/`writeNewUserBytes` in `fileTools.ts` | dicht: `ifcFullWriteBlocked` als eerste controle, vóór de bestandslaag |
-| MCP-backup vóór een wijziging | `ensureBackup` in `runMutateTool` (`runtime.ts`), `writeIFC` of `writeIfcx` in `backupService.ts`, `backupFs.ts` | dicht: `withheld` op de back-upbinding (`host.ts`), met dezelfde poort |
-| opslaan, Opslaan als, automatisch opslaan, de export met bibliotheek | `fileSlice.ts`, `fileAutoSave.ts` | onbereikbaar: geen tool roept ze aan, en ze schrijven via Tauri of de browser |
+| `file.export` | `prepareIfcOutput` en `writeTextFile`/`writeNewUserBytes` in `src/commands/files.ts` | dicht: `ifcFullWriteBlocked` als eerste controle, vóór de bestandslaag |
+| MCP-backup vóór een wijziging | `ensureBackup` in `execute` (`src/commands/execute.ts`), `writeIFC` of `writeIfcx` in `backupService.ts`, `backupFs.ts` | dicht: `withheld` op de back-upbinding (`host.ts`), met dezelfde poort |
+| opslaan, Opslaan als, automatisch opslaan, de export met bibliotheek | `fileSlice.ts`, `fileAutoSave.ts` | onbereikbaar: `file.save` en `file.saveAs` geven zonder app `NEEDS_APP` voordat ze draaien, de rest roept geen opdracht aan, en ze schrijven via Tauri of de browser |
 | tekst om koppelingen terug te lezen | `dependentCandidates.ts`, `openSourceDocument.ts` | geen bestand: alleen tekst in het geheugen, en alleen vanuit `fileSlice.ts` |
 | bibliotheekbestand | `writePoolIFC` in `libraryIfc.ts` | onbereikbaar: alleen de knop in de app; de bibliotheek zelf is JSON en in Node een no-op |
 
-De andere tools schrijven geen bestand. `planner_refresh_external_links` leest alleen; dupliceren, wisselen, ongedaan maken
-en een nieuw document blijven in het geheugen. `tests/mcp/cases-headless-server.ts` ("A eigenschap (1136 ronde 2)") draait elke
-wijzigende tool uit de registry op elk bestand in stand 3 en controleert dat er daarna in de werkmap en de gegevensmap geen
-nieuw bestand staat dat met `ISO-10303-21` begint.
+De andere opdrachten schrijven geen bestand. `externalLink.refresh` leest alleen; dupliceren, wisselen, ongedaan maken
+en een nieuw document blijven in het geheugen.
 
 **MCP-backups.** Vóór de eerste wijziging per document schrijft de server een backup in IFC of IFCX naar
 `<data-dir>/ai-backups/<document>/`, met hetzelfde uitdunbeleid (`BACKUP_RETENTION`) als de app.
@@ -405,30 +403,30 @@ het opruimen niet mee en blijft staan. Oudere IFC-backups met alleen een tijdste
 Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet. Een document in stand 3 krijgt geen back-up; het antwoord zegt dat in `backupWithheld` (zie
 *Gegevens van een ander programma*).
 
-## Tool-inventaris
+## Inventaris van de opdrachten
 
-42 tools. Alle 42 staan in `tools/list`, met dezelfde namen, beschrijvingen, schema's en annotaties
-als in de app (`tests/mcp/cases-headless-server.ts` vergelijkt ze). Er zijn geen uitzonderingen.
+Twee tools en 49 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_list` dezelfde opdrachten, met dezelfde
+namen, beschrijvingen en schema's als in de app (`tests/mcp/cases-headless-server.ts` vergelijkt ze). Er zijn geen uitzonderingen.
 
-| groep | tools | stand |
+| groep | opdrachten | stand |
 |---|---|---|
-| lezen | `get_project_info`, `get_project_overview`, `list_tasks`, `get_task`, `get_critical_path`, `get_calendars`, `list_resources`, `get_resource_histogram`, `list_baselines`, `compare_baseline`, `analyze_delay`, `list_documents` | headless |
-| XER-herkomst | `inspect_xer_provenance` | headless |
-| taken | `add_tasks`, `update_tasks`, `delete_tasks`, `move_task`, `set_task_splits` | headless |
-| relaties | `add_dependencies`, `update_dependencies`, `remove_dependencies` | headless |
-| kalender, project | `update_calendar`, `update_project`, `move_project` | headless |
-| resources | `manage_resources`, `manage_assignments`, `level_resources`, `clear_leveling` | headless |
-| baselines | `save_baseline`, `activate_baseline`, `rename_baseline`, `delete_baseline` | headless |
-| documenten | `new_document`, `switch_document`, `duplicate_document`, `undo`, `redo` | headless |
-| batch | `batch` | headless |
-| bestanden | `export_ifc`, `import_schedule` | met adapter: Node `fs` in de werkmap |
-| externe relaties | `refresh_external_links` | met adapter: Node `fs` in de werkmap (leest alleen bronnen daarbinnen) |
-| gids | `get_planning_guide` | met adapter: teksten ingebed in de bundel |
+| lezen | `project.get`, `document.inspect`, `task.list`, `task.get`, `schedule.criticalPath`, `calendar.list`, `resource.list`, `resource.histogram`, `baseline.list`, `baseline.compare`, `schedule.analyzeDelay`, `document.list` | headless |
+| XER-herkomst | `xer.inspect` | headless |
+| taken | `task.add`, `task.update`, `task.delete`, `task.move`, `task.setInterruptions`, `task.indent`, `task.outdent` | headless |
+| relaties | `dependency.add`, `dependency.update`, `dependency.delete` | headless |
+| kalender, project | `calendar.update`, `project.update`, `project.move` | headless |
+| resources | `resource.edit`, `assignment.edit`, `resource.level`, `resource.clearLeveling` | headless |
+| baselines | `baseline.save`, `baseline.activate`, `baseline.rename`, `baseline.delete` | headless |
+| documenten | `file.new`, `document.switch`, `document.duplicate`, `edit.undo`, `edit.redo` | headless |
+| bestanden | `file.export`, `file.open` | met adapter: Node `fs` in de werkmap |
+| externe relaties | `externalLink.refresh` | met adapter: Node `fs` in de werkmap (leest alleen bronnen daarbinnen) |
+| gids | `guide.get` | met adapter: teksten ingebed in de bundel |
+| scherm | `file.save`, `file.saveAs`, `view.zoomIn`, `view.zoomOut`, `view.histogram`, `view.warnings` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 38 headless, 4 met adapter, 0 niet van toepassing. (Alle namen beginnen met `planner_`.)
+Samen: 39 headless, 4 met adapter, 6 alleen in de app.
 
-Wat er niet is, omdat het een scherm nodig heeft: Gantt, dialogen, lint, afdrukken en PDF. Daarvoor
-bestaat geen tool, ook niet in de app.
+Gantt, dialogen, lint, afdrukken en PDF hebben een scherm nodig en zitten niet in de server. De opdrachten die
+het scherm bedienen of opslaan staan wel in de lijst, met `needsApp: true`.
 
 ## Hoe het gebouwd is
 
@@ -442,13 +440,13 @@ bestaat geen tool, ook niet in de app.
 | transports | `headless/mcp-server/src/stdio.ts`, `http.ts` |
 | bouw en grenscontrole | `scripts/build-mcp-server.mjs`, `scripts/lib/headless-bundle.mjs` |
 
-Geen tweede kopie van toollogica. De server gebruikt de dispatcher, de registry, `runtime.ts`, alle
-tools en de requestlaag van de app ongewijzigd. Wat in de app uit Tauri komt, vult de host in via
+Geen tweede kopie van opdrachtlogica. De server gebruikt de dispatcher, de registry, `src/commands/runtime.ts`, alle
+opdrachten en de requestlaag van de app ongewijzigd. Wat in de app uit Tauri komt, vult de host in via
 naden die de app al had of die er voor deze server bij kwamen:
 
 | naad | app | headless |
 |---|---|---|
-| `fileToolDeps.getFs` (`fileTools.ts`) | Tauri plugin-fs, scope `$HOME` | `nodeFs.ts`, scope = werkmap |
+| `fileToolDeps.getFs` (`src/commands/files.ts`) | Tauri plugin-fs, scope `$HOME` | `nodeFs.ts`, scope = werkmap |
 | `fileToolDeps.mainRouteUnlessForeign` (nieuw) | `false` | `true`: bytes alleen voor een vreemd deel, anders de route van main |
 | `McpFileFs.writeNewUserBytes` | `place_file_exclusive` | `link` naar de nieuwe naam in `nodeFs.ts` |
 | `McpFileFs.confine` (optioneel, nieuw) | ontbreekt: de Tauri-capability is de harde grens | `realpath`-controle |
@@ -467,7 +465,7 @@ modules zonder singleton. De oude modules exporteren alles opnieuw, dus de app v
 - `src/state/blockingDialogs.ts` (`isBlockingDialogOpen`) uit `shortcutRegistry.ts`.
 
 De bouw faalt als React, React DOM, `@tauri-apps/*`, `src/state/appStore.ts`, `src/components/`,
-`src/hooks/` of de i18n-UI-config in de bundel komt, of als een toolmodule ontbreekt.
+`src/hooks/` of de i18n-UI-config in de bundel komt.
 `verify:store-boundaries` weigert een waarde-import uit `appStore` in de servercode en in de vijf
 modules hierboven. `verify:cycles` kijkt ook naar de servercode.
 
@@ -490,11 +488,10 @@ de opties van `server.mjs` hierboven.
 
 | test | wat hij bewijst |
 |---|---|
-| `tests/mcp/cases-headless-server.ts` (deel A) | De host achter `http.ts` doorstaat dezelfde controles als de bridge (`externalClient.ts`): sessies, 400/404, token, Origin, alleen lezen, pauze, documentanker. Verder: de MCP-backup en de opties. Het slot (A1): de echte `createAppLock` in `createNodeFileFs` met een tijdelijke registermap: open bestand geweigerd en byte-gelijk, lezen mag, ander bestand vrij, symlink en andere schrijfwijze geweigerd, dood pid vrij, onbruikbaar register (met levend pid, zonder pid, onleesbare map) weigert alles, `.tmp` genegeerd, `open-files.<slug>.json` telt, doel en registerpad allebei niet bestaand en gelijk geweigerd, dode link in het register geweigerd. |
-| `tests/mcp/cases-headless-server.ts` (deel B) | Bouwt `server.mjs`, kopieert de uitvoer naar een lege map buiten de repo en start hem daar. Over stdio met de officiële SDK-client: `tools/list` = de registry, gids en skills ingebed, een voorbeeld openen → taken en relaties toevoegen → rekenen → opslaan → opnieuw openen → vergelijken, de backup, en de padbeveiliging (buiten de werkmap, `..`, symlinks, dode link, relatief pad), en het slot met `OPS_MCP_DISCOVERY_DIR` op een tijdelijke map (`planner_export_ifc` met `overwrite: true` op een open bestand geweigerd en byte-gelijk, lezen mag, symlink, dev-register, `.tmp`, dood pid, onbruikbaar register). Over HTTP: `tools/list`, fout token, Origin, ontbrekende en onbekende sessie-id, en de startweigeringen. |
-| `tests/mcp/cases-headless-server.ts` (vreemd deel) | Deel A: een externe pset gaat mee naar een nieuwe naam met de wijziging, over de bron, de kopie en een gewoon bestand weigert de export bytegelijk; een gebouwmodel komt bytegelijk terug; een Bonsai-wijziging die de merge niet draagt weigert met `merge-needs-phase2` zonder bestand; de twee gevallen uit de review van #1219 (ids vanaf 2147483648, IFC2X3 met een externe pset) weigeren met `VALIDATION` zonder één aanroep van de bestandslaag; een eerste taakwijziging in het IFC2X3-geval geeft `backupWithheld` en geen back-up; de eigenschapsproef over 142 bestanden, met de verwachte importuitkomst per bestand en de tellingen als assertie, (`headlessCorpus.ts`: de eigen reeks met de verwachte stand per bestand en 48 bestanden met een externe pset aan project, taak of kalender, in IFC4X3_ADD2, IFC4X3_ADD1, IFC4 en IFC2X3, met gewone ids en ids vanaf de scannergrens, met en zonder BOM): de kopie bevat elke regel van de pset, of de export weigert met `VALIDATION` en er is geen kopie, en elk eigen bestand staat in zijn stand; `writeNewUserBytes` direct (nieuwe naam, bestaand doel, een doel dat vlak vóór de plaatsing verschijnt, schrijf- en plaatsingsfout). Deel B: dezelfde export met de gebouwde server, en een oude eigen bron (versie `0.1`) met de letterlijke taaknaam en de 59.171 tekens van main 51b9cac22. Ook in deel A: elke wijzigende tool uit de registry (28) op elk bestand in stand 3 (45): de verwachte uitkomst, geen `backupCreated`, `backupWithheld` bij elke tool van soort `mutate` of `batch` (in stand 2 maakt precies elk van die 21 tools een back-up; de proef vergelijkt die set exact), de export in een duplicaat vóór het terugwisselen, het verversen met een echte externe koppeling naar de bron, geen schrijfaanroep van de bestandslaag en geen nieuw bestand met `ISO-10303-21` in de werkmap en de gegevensmap. |
+| `tests/mcp/cases-headless-server.ts` (deel A) | De host achter `http.ts` doorstaat dezelfde controles als de bridge (`externalClient.ts`): sessies, 400/404, token, Origin, alleen lezen, pauze, documentanker. Het slot (A1): de echte `createAppLock` in `createNodeFileFs` met een tijdelijke registermap: open bestand geweigerd en byte-gelijk, lezen mag, ander bestand vrij, symlink en andere schrijfwijze geweigerd, dood pid vrij, onbruikbaar register (met levend pid, zonder pid, onleesbare map) weigert alles, `.tmp` genegeerd, `open-files.<slug>.json` telt, doel en registerpad allebei niet bestaand en gelijk geweigerd, dode link in het register geweigerd. |
+| `tests/mcp/cases-headless-server.ts` (deel B) | Bouwt `server.mjs`, kopieert de uitvoer naar een lege map buiten de repo en start hem daar. Over stdio met de officiële SDK-client: `tools/list` = de twee tools en `planner_command_list` = de opdrachten van de app, gids en skills ingebed, een voorbeeld openen → taken en relaties toevoegen → rekenen → opslaan → opnieuw openen → vergelijken, de backup, en de padbeveiliging (buiten de werkmap, `..`, symlinks, dode link, relatief pad), en het slot met `OPS_MCP_DISCOVERY_DIR` op een tijdelijke map (`file.export` met `overwrite: true` op een open bestand geweigerd en byte-gelijk, lezen mag, symlink, dev-register, `.tmp`, dood pid, onbruikbaar register). Over HTTP: `tools/list`, fout token, Origin, ontbrekende en onbekende sessie-id, en de startweigeringen. |
+| `tests/mcp/cases-headless-server.ts` (vreemd deel) | Deel A: een externe pset gaat mee naar een nieuwe naam met de wijziging, over de bron, de kopie en een gewoon bestand weigert de export bytegelijk; een gebouwmodel komt bytegelijk terug; een Bonsai-wijziging die de merge niet draagt weigert met `merge-needs-phase2` zonder bestand; de eigenschapsproef over 142 bestanden, met de verwachte importuitkomst per bestand en de tellingen als assertie, (`headlessCorpus.ts`: de eigen reeks met de verwachte stand per bestand en 48 bestanden met een externe pset aan project, taak of kalender, in IFC4X3_ADD2, IFC4X3_ADD1, IFC4 en IFC2X3, met gewone ids en ids vanaf de scannergrens, met en zonder BOM): de kopie bevat elke regel van de pset, of de export weigert met `VALIDATION` en er is geen kopie, en elk eigen bestand staat in zijn stand; `writeNewUserBytes` direct (nieuwe naam, bestaand doel, een doel dat vlak vóór de plaatsing verschijnt, schrijf- en plaatsingsfout). Deel B: dezelfde export met de gebouwde server. |
 | `tests/mcp/cases-headless-server.ts` (slots) | Deel A, "A eigenschap (1136 ronde 3)": per slot uit `IFC_SLOT_TABLES` een geval (`slotCorpus` in `headlessCorpus.ts`): elk constant slot bij eigen en bij vreemde herkomst, en elk domeinslot bij vreemde herkomst, met een waarde van een ander programma naar wat het schema toelaat (tekst, verwijzing, enumeratie, getal, datum, duur). 117 gevallen; een nieuw slot krijgt vanzelf een geval, en de proef faalt als een constant slot er geen heeft. Per geval: de kopie heeft het slot byte voor byte, of de export geeft `VALIDATION` en er is geen kopie; na een eerste taakwijziging in stand 3 `backupWithheld` en geen nieuw bestand, in stand 2 een planningsback-up met `OPS_RecoveryForeignSource`, in stand 1 een back-up met het slot. Deel B: het geval van de review (taak #52 met `OwnerHistory = $` en een `WorkMethod`) via stdio met de gebouwde server: export naar een nieuwe naam en over de bron `VALIDATION`, de eerste wijziging `backupWithheld`, geen bestand erbij, de bron bytegelijk. |
-| `tests/mcp/cases-headless-pariteit.ts` | Alleen met `OPS_MAIN_WORKTREE` (een werkmap van main met `node_modules`, bijvoorbeeld een `git archive`; anders slaat hij over). Bouwt de server van main en van deze werkmap en speelt over stdio met een vaste klok en een vaste `Math.random` per bestand vanaf een nieuw document dezelfde reeks af (openen, taken, een taak wijzigen, rekenen, exporteren naar een nieuwe naam, opslaan, heropenen) op de eigen reeks uit `headlessCorpus.ts` en een IFC2X3-model. Een bewezen eigen bestand: dezelfde antwoorden (gegenereerde id's per bestand één-op-één hernoemd) en dezelfde geschreven bytes. Een eigen bestand dat niet vast te stellen is: openen, lezen, wijzigen en rekenen zoals main, op één vastgelegde afwijking na (het antwoord van de wijziging heeft `backupWithheld` met de afgesproken tekst; de rest van dat antwoord is gelijk aan main), elke IFC-export `VALIDATION`, geen kopie en de bron bytegelijk. |
 | `cases-externe-client.ts` | Ongewijzigd; draait nu via `http.ts`. |
 
 ## Niet getest

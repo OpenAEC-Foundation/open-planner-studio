@@ -547,10 +547,10 @@
       "truncatedNames_few": "{{count}} názvy nebo kódy byly zkráceny na délku, kterou P6 povoluje",
       "truncatedNames_many": "{{count}} názvu nebo kódu byl zkrácen na délku, kterou P6 povoluje",
       "truncatedNames_other": "{{count}} názvů nebo kódů bylo zkráceno na délku, kterou P6 povoluje",
-      "changedIds_one": "{{count}} prázdný nebo duplicitní kód WBS dostal nové ID aktivity",
-      "changedIds_few": "{{count}} prázdné nebo duplicitní kódy WBS dostaly nové ID aktivity",
-      "changedIds_many": "{{count}} prázdného nebo duplicitního kódu WBS dostal nové ID aktivity",
-      "changedIds_other": "{{count}} prázdných nebo duplicitních kódů WBS dostalo nové ID aktivity",
+      "changedIds_one": "{{count}} prázdný nebo duplicitní kód byl nahrazen jedinečným kódem (ID aktivity, kód WBS nebo ID zdroje)",
+      "changedIds_few": "{{count}} prázdné nebo duplicitní kódy byly nahrazeny jedinečným kódem (ID aktivity, kód WBS nebo ID zdroje)",
+      "changedIds_many": "{{count}} prázdného nebo duplicitního kódu bylo nahrazeno jedinečným kódem (ID aktivity, kód WBS nebo ID zdroje)",
+      "changedIds_other": "{{count}} prázdných nebo duplicitních kódů bylo nahrazeno jedinečným kódem (ID aktivity, kód WBS nebo ID zdroje)",
       "nonLatinText_one": "{{count}} znak se do Windows-1252 nevejde: soubor je uložen v UTF-8. Zkontrolujte text po importu v P6.",
       "nonLatinText_few": "{{count}} znaky se do Windows-1252 nevejdou: soubor je uložen v UTF-8. Zkontrolujte text po importu v P6.",
       "nonLatinText_many": "{{count}} znaku se do Windows-1252 nevejde: soubor je uložen v UTF-8. Zkontrolujte text po importu v P6.",
@@ -2333,7 +2333,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplikace převzala úkoly se strukturou a také závislosti, omezení, kalendáře, zdroje, přiřazení, průběh, datum stavu a směrný plán 0.",
-        "limited": "Aplikace načítá vlastní textová pole. Ostatní vlastní pole, kódy aktivit a poznámky se nepřevezmou. Projekt počítá podle profilu výpočtu Open Planner Studio.",
+        "limited": "Aplikace načítá vlastní textová pole a poznámku úkolu převezme jako jeho popis. Ostatní vlastní pole, kódy aktivit a poznámky u zdrojů a přiřazení se nepřevezmou. Projekt počítá podle profilu výpočtu Open Planner Studio.",
         "save": "Uložením se zapíše nový soubor IFC: váš soubor XML se nemění. Zpětný zápis je možný v nabídce Export › MS Project XML."
       },
       "p6xml": {

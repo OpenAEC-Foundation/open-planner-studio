@@ -4,7 +4,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { effHoursPerDay, effectiveCalendarOf, taskDurationMinutes } from '@/utils/taskDuration';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { latestFinish } from '@/utils/taskDates';
+import { effectiveActualStart, latestFinish } from '@/utils/taskDates';
 import { elapsedMinutesOf, isElapsedTask } from './duration';
 
 export type ProgressState = 'notStarted' | 'inProgress' | 'complete';
@@ -91,7 +91,7 @@ export function summaryProgressOf(leaves: readonly Task[], workDaysOf: (t: Task)
     const state = progressState(l);
     if (state === 'complete') complete++;
     else if (state === 'inProgress') started++;
-    const as = l.time.actualStart;
+    const as = effectiveActualStart(l);
     if (as && (actualStart === undefined || as < actualStart)) actualStart = as;
     const af = l.time.actualFinish;
     if (af) actualFinish = actualFinish === undefined ? af : latestFinish([actualFinish, af]);

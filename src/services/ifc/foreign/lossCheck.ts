@@ -28,7 +28,7 @@ import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
 import { normalizeContact } from '@/utils/houseStyle';
-import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, type AddressType } from './organizationAddresses';
+import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, accountsForEveryEntry, hasHiddenEntries, holdsMoreThanTheEditor, keepsHiddenEntries, type AddressType, type OrganizationContactPlan } from './organizationAddresses';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -145,6 +145,7 @@ export interface LossCheckInput {
   readonly owner0?: number;
   readonly owner1?: number;
   readonly inheritedContact?: boolean;
+  readonly contact?: OrganizationContactPlan;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
   readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
@@ -289,6 +290,17 @@ const NAME_SLOT: Readonly<Record<string, number>> = {
   IFCPROPERTYSINGLEVALUE: 0, IFCPROPERTYENUMERATEDVALUE: 0, IFCSIMPLEPROPERTYTEMPLATE: 2, IFCPROPERTYSETTEMPLATE: 2,
   IFCWORKTIME: 0, IFCSIUNIT: 1, IFCCONVERSIONBASEDUNIT: 1, IFCDERIVEDUNIT: 1,
 };
+const weekdaysOf = (worktime: readonly string[] | undefined, pattern: readonly string[] | undefined): string | undefined =>
+  worktime?.[4] === '$' && worktime[5] === '$' && pattern?.[0] === '.WEEKLY.' && pattern[2]?.startsWith('(')
+    ? splitStepArgs(pattern[2].slice(1, -1)).map(day => day.trim()).sort().join() : undefined;
+const sharedDays = (a: string | undefined, b: string | undefined): number => {
+  if (!a || !b) return 0;
+  const days = new Set(a.split(',')), others = new Set(b.split(','));
+  const both = [...days].filter(day => others.has(day)).length;
+  return both / (days.size + others.size - both);
+};
+export const isWeekRow = (index: StepIndex, worktime: number): boolean =>
+  index.type(worktime) === 'IFCWORKTIME' && weekdaysOf(index.argTokens(worktime), index.argTokens(index.refAt(worktime, 3))) !== undefined;
 const NAME_ONLY: ReadonlySet<string> = new Set(['IFCPROPERTYSINGLEVALUE', 'IFCPROPERTYENUMERATEDVALUE', 'IFCSIMPLEPROPERTYTEMPLATE']);
 /** Hulpstukken zonder naam die eerst op hun inhoud paren, dan op positie: een blok werktijd paart zo met hetzelfde blok,
  *  ook als de writer de blokken anders ordent (de vergelijking ziet dan de andere volgorde). */
@@ -404,6 +416,14 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     const lost = new Set<number>();
     for (const r of restores) {
       const o1 = p1.pairedOut.get(r.chunk)?.[0];
+      const inWeekRow = weekRowSlot(input, p1, r);
+      if (inWeekRow) {
+        if (!inWeekRow.sameValue) say({ chunk: r.chunk, arg: r.arg, source: r.token, out: '', outArg: r.outArg, ambiguous: inWeekRow.lines.length > 1 }, true);
+        else for (const id of inWeekRow.lines) {
+          if (!edits.some(e => e.id === id && e.arg === r.outArg)) edits.push({ id, arg: r.outArg, token: r.token, chunk: r.chunk });
+        }
+        continue;
+      }
       const line1 = o1 === undefined ? undefined : p1.out.get(o1);
       const line0 = p0.out.get(p0.pairedOut.get(r.chunk)![0])!;
       // Geen regel: het object is weg (dan valt het stuk buiten de toets), of de bewerking haalde het stuk weg (dan weigert
@@ -415,7 +435,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       if (!line1) {
         if (deleted.has(r.chunk)) continue;
         const gone = { chunk: r.chunk, arg: r.arg, source: r.token, out: '', outArg: r.outArg };
-        if (PARTIAL_KINDS.has(r.kind) || explainO1(ctx1, gone) === undefined) lost.add(r.chunk);
+        if ((PARTIAL_KINDS.has(r.kind) && !accountsForEveryEntry(input.contact, r.chunk, r.arg)) || explainO1(ctx1, gone) === undefined) lost.add(r.chunk);
         continue;
       }
       if (line1.type !== line0.type || line1.args.length !== line0.args.length) {
@@ -435,11 +455,13 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       // (dezelfde tabellen per veld als de uitleg van O1), dan vervalt de bronwaarde en geldt de waarde van de writer, ook
       // als die gelijk bleef. Bij een soort die de lezer deels draagt, gaat dan een deel verloren: weigeren.
       if (explainO1(ctx1, after) !== undefined) {
-        if ((PARTIAL_KINDS.has(r.kind) && !plannerReplacedDate(ctx1, r))
+        const replaced = plannerReplacedDate(ctx1, r) || plannerReplacedWeekdays(ctx1, r) || accountsForEveryEntry(input.contact, r.chunk, r.arg);
+        if ((PARTIAL_KINDS.has(r.kind) && !replaced)
           || (r.kind === 'duur' && !ctx1.carried(r.chunk, r.outArg))) say(after, true);
         continue;
       }
-      if (normRefs(input, now, p1) === normRefs(input, line0.args[r.outArg], p0)) {
+      const writerLabel = r.outArg === NAME_SLOT.IFCWORKTIME && isWeekRow(index, r.chunk);
+      if (writerLabel || normRefs(input, now, p1) === normRefs(input, line0.args[r.outArg], p0)) {
         const token = mapToken(input, r.token, p1);
         if (token === undefined) say(after, true); // een verwijzing van de bron heeft in O1 geen tegenhanger meer
         else edits.push({ id: o1!, arg: r.outArg, token, chunk: r.chunk, ...(PARTIAL_KINDS.has(r.kind) ? { partial: true as const } : {}) });
@@ -464,6 +486,15 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       if (ownStructureRewritten(input, p1b, d)) { input.explainedO1?.(d, 'eigen structuurrecord van de planner'); continue; }
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
       if (why === undefined) say(d, true); else input.explainedO1?.(d, why);
+    }
+    if (input.contact?.replaced) {
+      for (const id of refList(p1b.out.get(ctx.ownOrg)?.args[4] ?? '$')) {
+        const line = p1b.out.get(id);
+        const type = ADDRESS_TYPES.find(name => name === line?.type);
+        if (line && type && holdsMoreThanTheEditor(type, line.args)) {
+          say({ chunk: p1b.sourceOf.get(id) ?? -1, arg: 4, source: 'gegevens van het vorige bedrijf', out: line.args.join(',') }, true);
+        }
+      }
     }
     // Een writerfout kan de verwachte definitie, koppeling of baselinekeuze geheel weglaten.
     // Ook zonder slotverschil moet de volledige verwachte wijziging aanwezig zijn.
@@ -490,6 +521,23 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   return { edits, output };
 }
 
+function weekRowSlot(input: LossCheckInput, p: Pairing, r: SlotRestore): { sameValue: boolean; lines: readonly number[] } | undefined {
+  const { index } = input;
+  const type = index.type(r.chunk), inPattern = type === 'IFCRECURRENCEPATTERN';
+  if ((!inPattern && type !== 'IFCWORKTIME') || !CONSTANT_SLOTS[type].includes(r.outArg)) return undefined;
+  const rows: number[] = [];
+  if (inPattern) for (let k = index.inStart(r.chunk); k < index.inEnd(r.chunk); k++) rows.push(index.inSource(k));
+  else rows.push(r.chunk);
+  if (!rows.every(row => row >= 0 && isWeekRow(index, row))) return undefined;
+  const parts = p.weekParts.get(rows[0]);
+  if (!parts) return !p.pairedOut.has(r.chunk) && r.token === '$' ? { sameValue: true, lines: [] } : undefined;
+  if (parts.sources.length + parts.written.length === 2) return undefined;
+  return {
+    sameValue: parts.sources.every(row => index.argTokens(inPattern ? index.refAt(row, 3) : row)?.[r.arg]?.trim() === r.token.trim()),
+    lines: parts.written.map(row => (inPattern ? refOf(p.out.get(row)?.args[3]) : row)),
+  };
+}
+
 /** De tekst van een melding: stuk, propertynaam, argument, bronwaarde en uitvoer. */
 function describe(index: StepIndex, d: LossDiff, after: boolean): string {
   const when = after ? ' na de bewerking' : '';
@@ -508,8 +556,11 @@ function describe(index: StepIndex, d: LossDiff, after: boolean): string {
   return `${what}, argument ${d.arg}${when}: ${d.source.slice(0, 60)} → ${d.out.slice(0, 60)}`;
 }
 
+interface WeekParts { readonly sources: readonly number[]; readonly written: readonly number[] }
+
 /** De paren van de P-stukken van de bron met de regels van een uitvoer. */
 interface Pairing {
+  readonly weekParts: ReadonlyMap<number, WeekParts>;
   readonly exceptions: ReadonlyMap<number, { working: readonly string[]; order: readonly number[] }>;
   readonly out: ReadonlyMap<number, OutLine>;
   /** Bronstuk, uitvoer-id: in de volgorde waarin ze gevonden zijn. */
@@ -689,6 +740,12 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
   };
 
+  const weekParts = new Map<number, WeekParts>();
+  const sourceWeekdays = (t: number) => weekdaysOf(index.argTokens(t), index.argTokens(index.refAt(t, 3)));
+  const writtenWeekdays = (o: number) => { const line = out.get(o); return weekdaysOf(line?.args, out.get(refOf(line?.args[3]))?.args); };
+  const sameWeekRows = (targets: readonly number[], outIds: readonly number[]) => targets.length === outIds.length
+    && targets.every((t, j) => isP(t) && outIdOf(t) === undefined && sourceWeekdays(t) !== undefined && sourceWeekdays(t) === writtenWeekdays(outIds[j]));
+
   /** Paar de P-stukken in `targets` met de stukken in `outIds`, per type: wat al een paar heeft blijft, dan op naam
    *  (`NAME_SLOT`), dan op inhoud (`CONTENT_PAIR`), dan op positie (niet voor properties en templates). */
   const pairGroup = (targets: readonly number[], outIds: readonly number[], keyOf: (name: string) => string = x => x, exceptions = false,
@@ -756,6 +813,32 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         });
         left = left.filter(x => !taken.has(x));
       };
+      const takeWeekRows = () => {
+        const matches = todo.flatMap(t => left.map(o => ({ t, o, shared: sharedDays(sourceWeekdays(t), writtenWeekdays(o)) })))
+          .filter(match => match.shared > 0)
+          .sort((a, b) => b.shared - a.shared);
+        for (const { t } of matches) {
+          if (weekParts.has(t)) continue;
+          const sources = new Set([t]), written = new Set<number>();
+          for (let size = 0; size !== sources.size + written.size;) {
+            size = sources.size + written.size;
+            for (const match of matches) if (sources.has(match.t) || written.has(match.o)) { sources.add(match.t); written.add(match.o); }
+          }
+          const parts = { sources: [...sources], written: [...written] };
+          for (const source of sources) weekParts.set(source, parts);
+        }
+        const placed = new Set<number>();
+        for (const { t, o } of matches) {
+          if (placed.has(t) || taken.has(o)) continue;
+          placed.add(t);
+          taken.add(o);
+          pair(t, o);
+        }
+        if (severalWeekRows) todo = todo.filter(t => sourceWeekdays(t) === undefined);
+        left = left.filter(x => !taken.has(x));
+      };
+      const severalWeekRows = type === 'IFCWORKTIME' && !exceptions && (todo.length > 1 || left.length > 1);
+      if (type === 'IFCWORKTIME' && !exceptions) takeWeekRows();
       const nameSlot = NAME_SLOT[type];
       if (nameSlot !== undefined) {
         // Een tekst gedecodeerd; een ander token (een UnitType als `.LENGTHUNIT.`) zoals het er staat.
@@ -781,7 +864,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
       // die niet op naam en datum paarde (dat kan een andere feestdag zijn: plek 27). De werkweek van een kalender heeft
       // een vast label van de writer (`Standard work week`); daar is de plek de sleutel.
       const named = nameSlot !== undefined && (type !== 'IFCWORKTIME' || exceptions);
-      const several = todo.length > 1 || left.length > 1 || named;
+      const several = severalWeekRows || todo.length > 1 || left.length > 1 || named;
       for (let j = 0; j < Math.min(todo.length, left.length); j++) {
         if (several) ambiguous[todo[j]] = 1;
         pair(todo[j], left[j]);
@@ -807,6 +890,10 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         const order = line.type === 'IFCWORKCALENDAR' && k2 === 7 ? exceptions.get(s)?.order : undefined;
         if (order && order.length === outIds.length && outIds.every(id => out.get(id)?.type === 'IFCWORKTIME')) {
           order.forEach((time, j) => pair(time, outIds[j]));
+          continue;
+        }
+        if (line.type === 'IFCWORKCALENDAR' && k2 === 6 && sameWeekRows(targets, outIds)) {
+          targets.forEach((time, j) => pair(time, outIds[j]));
           continue;
         }
         const assignments = line.type === 'IFCPROPERTYSET' && k2 === 4 && index.name(s) === PSET.Assignments;
@@ -844,7 +931,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (ps.length > 1) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
   }
   inheritAmbiguity(input, ambiguous, matched);
-  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, exceptions, structure };
+  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, exceptions, structure, weekParts };
 }
 
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
@@ -1861,7 +1948,7 @@ const TASK_SLOT_FIELDS: Readonly<Record<number, readonly string[]>> = {
  *  zoals opgeslagen", `withheldTaskTimeFields`). Dit is de ene definitie van "de planner wijzigde het veld van dit slot":
  *  ook de merge-writer leest haar (`taskTimeSlotFields`, vervolg-PR van #867). */
 const T = (...parts: string[]) => parts.map(p => `time.${p}`);
-const DATE_FORMAT = T('durationUnit', 'durationMinutes');
+const DATE_FORMAT = T('durationUnit');
 const WITHHELD = '@withheldTaskTimeFields';
 const TASKTIME_SLOT_FIELDS: Readonly<Record<number, readonly string[]>> = {
   0: ['name'],
@@ -2343,9 +2430,9 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
   if (obj === 'baselines') return changed.keys.has('baselines') ? 'baselines' : undefined;
   const kind = obj.slice(0, obj.indexOf(':'));
   const keys = mappedTables(input).has(d.chunk) ? ctx.plannerChanged : changed.keys;
-  const has = (f: string) => keys.has(`${obj}#${f}`) || keys.has(`${obj}#*`);
-  const any = (fields: readonly string[] | undefined) => {
-    const f = fields?.find(x => (x.startsWith('@') ? keys.has(x.slice(1)) : has(x)));
+  const has = (f: string, among = keys) => among.has(`${obj}#${f}`) || among.has(`${obj}#*`);
+  const any = (fields: readonly string[] | undefined, among = keys) => {
+    const f = fields?.find(x => (x.startsWith('@') ? among.has(x.slice(1)) : has(x, among)));
     return f === undefined ? undefined : `${obj}#${f}`;
   };
   if (has('@')) return undefined; // het object kwam erbij of verdween; dan is dit stuk geen stuk van hetzelfde object
@@ -2355,7 +2442,8 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
     if (type === 'IFCTASKTIME' && way.startsWith('slot:')) {
       if (d.whole) return undefined;
       if (arg === 14 && changed.keys.has('project.statusDate')) return 'statusdatum';
-      return any(TASKTIME_SLOT_FIELDS[arg]) ?? literalWriterForm(ctx, d, type, arg, scope);
+      return any(TASKTIME_SLOT_FIELDS[arg]) ?? (d.source.trim() === '$' ? any(TASKTIME_SLOT_FIELDS[arg], ctx.plannerChanged) : undefined)
+        ?? literalWriterForm(ctx, d, type, arg, scope);
     }
     if (way.startsWith('pset:')) return explainTaskPset(ctx, d, type, arg, obj.slice(5), way.slice(5), prop);
     return undefined;
@@ -2374,6 +2462,9 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
   }
   if (kind === 'cal') {
     if (way === 'self') return type === 'IFCWORKCALENDAR' && !d.whole ? any(CAL_SLOT_FIELDS[arg]) : undefined;
+    if (way === 'slot:6' && !d.whole && arg === NAME_SLOT.IFCWORKTIME && isWeekRow(index, d.chunk) && ctx.p.pairedOut.has(d.chunk)
+      && !ctx.carried(d.chunk, arg)) return undefined;
+    if (way === 'slot:6' && d.whole && isWeekRow(index, d.chunk)) return any(WEEK_FIELDS, ctx.plannerChanged);
     if (way === 'slot:6') return any(WEEK_FIELDS) ?? literalWriterForm(ctx, d, type, arg, scope);
     if (way === 'slot:7') return any(EXCEPTION_FIELDS);
     if (way === `pset:${PSET.Calendar}`) return any(prop !== undefined ? CAL_PROP_FIELDS[prop] : Object.values(CAL_PROP_FIELDS).flat());
@@ -2474,6 +2565,18 @@ function plannerReplacedDate(ctx: O1Context, r: SlotRestore): boolean {
     const bar = scope.indexOf('|');
     return scope.startsWith('task:') && ctx.plannerChanged.has(`${scope.slice(0, bar)}#${field}`);
   });
+}
+
+function plannerReplacedWeekdays(ctx: O1Context, r: SlotRestore): boolean {
+  const { index } = ctx.input;
+  if (index.type(r.chunk) !== 'IFCRECURRENCEPATTERN' || r.outArg !== 2) return false;
+  const row = onlyParent(index, r.chunk);
+  if (row < 0 || !isWeekRow(index, row)) return false;
+  const days = weekdaysOf(index.argTokens(row), index.argTokens(r.chunk))!.split(',');
+  const scopes = [...ctx.scopes.get(r.chunk) ?? []];
+  return days.every(day => /^[1-7]$/.test(day)) && scopes.length > 0 && scopes.every(scope =>
+    scope.startsWith('cal:') && scope.endsWith('|slot:6')
+    && WEEK_FIELDS.some(field => ctx.plannerChanged.has(`${scope.slice(0, scope.lastIndexOf('|'))}#${field}`)));
 }
 
 /** Minuten per dag van de bron-taak van dit slot; gedeelde slots moeten dezelfde maat hebben. */
@@ -2834,8 +2937,13 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   }
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
   if ((ADDRESS_TYPES as readonly string[]).includes(type)) {
-    const slotField = ADDRESS_SLOT_FIELDS[type as AddressType][arg];
-    return field('contact') && (d.whole || (slotField !== undefined && field(`contact.${slotField}`))) ? 'contactgegevens' : undefined;
+    const address = type as AddressType;
+    if (input.contact?.replaced && input.contact.records.has(s)) return 'contactgegevens van het vorige bedrijf';
+    if (!field('contact')) return undefined;
+    if (d.whole) return hasHiddenEntries(input.contact, s) || holdsMoreThanTheEditor(address, index.argTokens(s) ?? []) ? undefined : 'contactgegevens';
+    const slotField = ADDRESS_SLOT_FIELDS[address][arg];
+    return slotField !== undefined && field(`contact.${slotField}`)
+      && (address === 'IFCPOSTALADDRESS' || keepsHiddenEntries(input.contact, s, arg, d.source, d.out)) ? 'contactgegevens' : undefined;
   }
   if (d.whole) return undefined;
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
@@ -2860,6 +2968,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && input.contact?.replaced && input.contact.records.has(s) && (arg === 0 || arg === 2 || arg === 4)) return 'vorig bedrijf';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4) {
     if (field('contact')) return 'contactgegevens';
     if (input.inheritedContact && d.source === '$' && normalizeContact(input.domain.project.contact)) return 'contactgegevens uit project overgenomen';

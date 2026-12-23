@@ -503,7 +503,7 @@
     "updateError": "No se pudo actualizar. Se sigue usando la versión instalada.",
     "installedVersion": "Instalada: v{{version}}",
     "updatesAvailable_one": "{{count}} actualización disponible",
-    "updatesAvailable_many": "{{count}} de actualizaciones disponibles",
+    "updatesAvailable_many": "{{count}} actualizaciones disponibles",
     "updatesAvailable_other": "{{count}} actualizaciones disponibles",
     "quarantined": "Cuarentena",
     "quarantineReason": "Motivo: {{reason}}",

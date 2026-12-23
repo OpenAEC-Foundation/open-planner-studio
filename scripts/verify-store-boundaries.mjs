@@ -72,7 +72,7 @@ function report(file, sourceFile, node, message) {
 
 const strictFiles = [
   ...sourceFiles(resolve(root, 'src/state/runtime')),
-  ...sourceFiles(resolve(root, 'src/services/mcp/tools')),
+  ...sourceFiles(resolve(root, 'src/commands')),
 ];
 for (const file of strictFiles) {
   const sourceFile = parse(file);
@@ -185,7 +185,7 @@ while (pending.length > 0) {
 
 const headlessMcpFiles = [
   ...sourceFiles(resolve(root, 'headless/mcp-server/src')),
-  ...['src/services/mcp/freshness.ts', 'src/services/mcp/requestHandler.ts', 'src/services/mcp/context.ts',
+  ...['src/commands/freshness.ts', 'src/services/mcp/requestHandler.ts', 'src/services/mcp/context.ts',
     'src/services/mcp/backupService.ts', 'src/state/blockingDialogs.ts']
     .map((file) => resolve(root, file))
     .filter((file) => existsSync(file)),
@@ -195,26 +195,6 @@ for (const file of headlessMcpFiles) {
   for (const binding of importsOf(sourceFile, (specifier) => appStoreModule(file, specifier))) {
     report(file, sourceFile, binding.declaration,
       `waarde-import '${binding.imported}' uit appStore in code van de headless MCP-server (gebruik appStoreFactory)`);
-  }
-}
-
-const staleFile = resolve(root, 'src/services/mcp/staleGuard.ts');
-if (existsSync(staleFile)) {
-  const sourceFile = parse(staleFile);
-  for (const binding of importsOf(sourceFile, (specifier) => appStoreModule(staleFile, specifier))) {
-    if (binding.imported === 'useAppStore') {
-      report(staleFile, sourceFile, binding.declaration, "'useAppStore' is verboden in staleGuard");
-      continue;
-    }
-    if (binding.imported !== 'appStoreContext') continue;
-    for (const use of identifierUses(sourceFile, binding.local)) {
-      const fn = enclosingFunction(use);
-      const parameter = fn?.parameters.find((candidate) => isWithin(use, candidate));
-      if (functionName(fn) !== 'ensureFreshSchedule' || !parameter) {
-        report(staleFile, sourceFile, use,
-          `'${binding.local}' mag alleen de defaultparameter van ensureFreshSchedule binden`);
-      }
-    }
   }
 }
 

@@ -353,8 +353,8 @@
       "projectDetails": "Projektbeskrivning, författare och företag",
       "truncatedNames_one": "{{count}} namn eller kod har kortats ner till den längd P6 tillåter",
       "truncatedNames_other": "{{count}} namn eller koder har kortats ner till den längd P6 tillåter",
-      "changedIds_one": "{{count}} tom eller dubbel WBS-kod fick ett nytt aktivitets-ID",
-      "changedIds_other": "{{count}} tomma eller dubbla WBS-koder fick nya aktivitets-ID",
+      "changedIds_one": "{{count}} tom eller dubbel kod ersattes med en unik kod (aktivitets-ID, WBS-kod eller resurs-ID)",
+      "changedIds_other": "{{count}} tomma eller dubbla koder ersattes med en unik kod (aktivitets-ID, WBS-kod eller resurs-ID)",
       "nonLatinText_one": "{{count}} tecken ryms inte i Windows-1252: filen är sparad i UTF-8. Kontrollera texten efter importen i P6.",
       "nonLatinText_other": "{{count}} tecken ryms inte i Windows-1252: filen är sparad i UTF-8. Kontrollera texten efter importen i P6.",
       "sourceDetails": "Data från den ursprungliga XER-filen som appen inte använder, till exempel okända tabeller och råa kurvor"
@@ -2053,7 +2053,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Appen tog över uppgifter med struktur, samt samband, restriktioner, kalendrar, resurser, tilldelningar, framdrift, rapportdatumet och baslinje 0.",
-        "limited": "Appen läser egna textfält. Andra egna fält, uppgiftskoder och anteckningar tas inte med. Projektet beräknar med beräkningsprofilen ”Open Planner Studio”.",
+        "limited": "Appen läser egna textfält och tar med en uppgifts anteckning som dess beskrivning. Andra egna fält, uppgiftskoder och anteckningar för resurser och tilldelningar tas inte med. Projektet beräknar med beräkningsprofilen ”Open Planner Studio”.",
         "save": "Spara skriver en ny IFC-fil: din XML-fil ändras inte. Du kan skriva tillbaka med Exportera › ”MS Project XML”."
       },
       "p6xml": {

@@ -505,6 +505,89 @@
     {"id": "f3-startmijlpaal-ff-midden-in-blok", "title": "F3c (§3.14): een dagenmaat-voorganger van 0,375 d eindigt ma 10:00, midden in het ochtendblok. Een FF-startmijlpaal staat op ma 10:00, niet op het volgende blokbegin ma 13:00; achteruit bindt hij A op ma 10:00 (speling 0, niet 2 u).", "anchor": "2026-07-06", "calendar": {"workTime": {"byWeekday": {"1": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "2": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "3": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "4": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "5": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "6": [], "7": []}}}, "tasks": [{"name": "A", "dur": 0.375}, {"name": "M", "milestone": true, "milestoneKind": "START"}], "links": [{"pred": "A", "succ": "M", "type": "FINISH_FINISH"}], "expect": {"tasks": {"A": {"es": "2026-07-06T07:00", "ef": "2026-07-06T10:00", "ls": "2026-07-06T07:00", "lf": "2026-07-06T10:00", "tf": 0, "crit": true}, "M": {"es": "2026-07-06T10:00", "ef": "2026-07-06T10:00", "ls": "2026-07-06T10:00", "lf": "2026-07-06T10:00", "tf": 0}}}},
     {"id": "f3-startmijlpaal-ff-blokeinde", "title": "F3c: dezelfde FF naar een startmijlpaal vanaf een hele dag (ma 16:00, een blokeinde) houdt het volgende blokbegin di 07:00; achteruit is dat ma 16:00 voor A.", "anchor": "2026-07-06", "calendar": {"workTime": {"byWeekday": {"1": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "2": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "3": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "4": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "5": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "6": [], "7": []}}}, "tasks": [{"name": "A", "dur": 1}, {"name": "M", "milestone": true, "milestoneKind": "START"}], "links": [{"pred": "A", "succ": "M", "type": "FINISH_FINISH"}], "expect": {"tasks": {"A": {"ef": "2026-07-06T16:00", "lf": "2026-07-06T16:00", "tf": 0}, "M": {"es": "2026-07-07T07:00", "ls": "2026-07-07T07:00", "tf": 0}}}},
     {"id": "f3-fs-uur-blokeinde-naar-dagenmaat", "title": "F3c punt 5 (review #562 r4): een urentaak eindigt ma 16:00; een FS-opvolger in de dagenmaat begint di 07:00 en telt vanaf daar. Geen tweede afronding naar woensdag: D (1 d) di 07:00–16:00, D2 (2,5 d) di 07:00 – do 11:00.", "anchor": "2026-07-06", "calendar": {"workTime": {"byWeekday": {"1": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "2": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "3": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "4": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "5": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "6": [], "7": []}}}, "tasks": [{"name": "H", "dur": "8u"}, {"name": "D", "dur": 1}, {"name": "D2", "dur": 2.5}], "links": [{"pred": "H", "succ": "D", "type": "FINISH_START"}, {"pred": "H", "succ": "D2", "type": "FINISH_START"}], "expect": {"tasks": {"H": {"es": "2026-07-06T07:00", "ef": "2026-07-06T16:00"}, "D": {"es": "2026-07-07T07:00", "ef": "2026-07-07T16:00"}, "D2": {"es": "2026-07-07T07:00", "ef": "2026-07-09T11:00", "tf": 0}}, "projectEnd": "2026-07-09T11:00"}},
-    {"id": "f3-split-dagenmaat-breuk-middag", "title": "F3c (§3.14): een dagenmaat-taak van 2,5 d start do 11:00 (midden op de dag) met een pauze van 1 d na 0,5 d. Ma–do 8 u, vr 6 u. Werk do 11:00–16:00, pauze vr (een hele werkdag van 6 u), werk ma en di: einde di 16:00. De Gantt tekent dezelfde stukken (check-split-walk).", "anchor": "2026-06-01", "calendar": {"workTime": {"byWeekday": {"1": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "2": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "3": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "4": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "5": [{"start": 420, "end": 720}, {"start": 780, "end": 840}], "6": [], "7": []}}}, "tasks": [{"name": "A", "dur": 2.5, "constraint": {"type": "SNET", "date": "2026-06-04T11:00"}, "splitGaps": [{"afterMinutes": 240, "gapMinutes": 480}]}], "expect": {"tasks": {"A": {"es": "2026-06-04T11:00", "ef": "2026-06-09T16:00"}}}}
+    {"id": "f3-split-dagenmaat-breuk-middag", "title": "F3c (§3.14): een dagenmaat-taak van 2,5 d start do 11:00 (midden op de dag) met een pauze van 1 d na 0,5 d. Ma–do 8 u, vr 6 u. Werk do 11:00–16:00, pauze vr (een hele werkdag van 6 u), werk ma en di: einde di 16:00. De Gantt tekent dezelfde stukken (check-split-walk).", "anchor": "2026-06-01", "calendar": {"workTime": {"byWeekday": {"1": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "2": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "3": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "4": [{"start": 420, "end": 720}, {"start": 780, "end": 960}], "5": [{"start": 420, "end": 720}, {"start": 780, "end": 840}], "6": [], "7": []}}}, "tasks": [{"name": "A", "dur": 2.5, "constraint": {"type": "SNET", "date": "2026-06-04T11:00"}, "splitGaps": [{"afterMinutes": 240, "gapMinutes": 480}]}], "expect": {"tasks": {"A": {"es": "2026-06-04T11:00", "ef": "2026-06-09T16:00"}}}},
+    {
+      "id": "elapsed-late-finish-deadline-limit",
+      "title": "An elapsed-time task that finishes at night meets a deadline at that same moment. A work task with the same deadline still ends at the last working moment.",
+      "anchor": "2026-02-09",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "tasks": [
+        { "name": "A", "dur": "16h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00", "deadline": "2026-02-10T00:00" },
+        { "name": "W", "dur": "9h", "start": "2026-02-09T07:00", "deadline": "2026-02-10T00:00" },
+        { "name": "P", "dur": "36h", "start": "2026-02-09T07:00" }
+      ],
+      "expect": {
+        "tasks": {
+          "A": { "ef": "2026-02-10T00:00", "lf": "2026-02-10T00:00", "tf": 0 },
+          "W": { "ef": "2026-02-09T16:00", "lf": "2026-02-09T16:00", "tf": 0 }
+        },
+        "missedDeadlinesSet": []
+      }
+    },
+    {
+      "id": "elapsed-late-finish-before-ff-and-ss",
+      "title": "The late dates of an elapsed-time task follow the clock through finish-to-finish and start-to-start relations, so the driving chain has no float and no negative float.",
+      "anchor": "2026-02-05",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "tasks": [
+        { "name": "A", "dur": "10h", "durationType": "ELAPSEDTIME", "start": "2026-02-05T08:00" },
+        { "name": "B", "dur": "4h", "durationType": "ELAPSEDTIME" },
+        { "name": "C", "dur": "48h", "durationType": "ELAPSEDTIME" }
+      ],
+      "links": [
+        { "pred": "A", "succ": "B", "type": "FINISH_FINISH", "lagMinutes": 1440, "lagUnit": "ELAPSEDTIME" },
+        { "pred": "B", "succ": "C", "type": "START_START" }
+      ],
+      "expect": {
+        "tasks": {
+          "A": { "ef": "2026-02-05T18:00", "lf": "2026-02-05T18:00", "tf": 0 },
+          "B": { "ef": "2026-02-06T18:00", "lf": "2026-02-06T18:00", "tf": 0 },
+          "C": { "es": "2026-02-06T14:00", "ls": "2026-02-06T14:00", "tf": 0 }
+        }
+      }
+    },
+    {
+      "id": "elapsed-late-finish-until-successor-moves",
+      "title": "An elapsed-time task that ends at night may run on until the next opening, because only then its work successor moves.",
+      "anchor": "2026-02-09",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "tasks": [
+        { "name": "A", "dur": "12h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00" },
+        { "name": "W", "dur": "4h" },
+        { "name": "X", "dur": "8h" }
+      ],
+      "links": [
+        { "pred": "A", "succ": "W", "type": "FINISH_FINISH" },
+        { "pred": "W", "succ": "X", "type": "FINISH_START" }
+      ],
+      "expect": { "tasks": { "A": { "ef": "2026-02-09T20:00", "lf": "2026-02-10T07:00" } } }
+    },
+    {
+      "id": "elapsed-late-finish-zero-lag-calendar",
+      "title": "A lag of zero follows the calendar of the predecessor: from 16:00 the successor moves to the next morning, which is too late.",
+      "anchor": "2026-02-09",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "calendars": [{ "name": "Day and night", "workTime": { "byWeekday": { "1": [{ "start": 0, "end": 1440 }], "2": [{ "start": 0, "end": 1440 }], "3": [{ "start": 0, "end": 1440 }], "4": [{ "start": 0, "end": 1440 }], "5": [{ "start": 0, "end": 1440 }], "6": [{ "start": 0, "end": 1440 }], "7": [{ "start": 0, "end": 1440 }] } } }],
+      "tasks": [
+        { "name": "A", "dur": "4h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00" },
+        { "name": "W", "dur": "8h", "calendar": "Day and night" },
+        { "name": "Z", "dur": "13h", "start": "2026-02-09T07:00" }
+      ],
+      "links": [{ "pred": "A", "succ": "W", "type": "FINISH_START" }],
+      "expect": { "tasks": { "A": { "ef": "2026-02-09T12:00", "lf": "2026-02-09T15:59" }, "W": { "es": "2026-02-09T12:00" } } }
+    },
+    {
+      "id": "elapsed-late-finish-soft-milestone-date",
+      "title": "A finish milestone that must finish on 20:00 waits for that moment, so an elapsed-time task that ends at 18:00 has two hours of float.",
+      "anchor": "2026-02-09",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "tasks": [
+        { "name": "A", "dur": "10h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00" },
+        { "name": "M", "milestone": true, "milestoneKind": "FINISH", "constraint": { "type": "MFO", "date": "2026-02-09T20:00" } },
+        { "name": "Z", "dur": "13h", "start": "2026-02-09T07:00" }
+      ],
+      "links": [{ "pred": "A", "succ": "M", "type": "FINISH_START" }],
+      "expect": { "tasks": { "A": { "ef": "2026-02-09T18:00", "lf": "2026-02-09T20:00" }, "M": { "es": "2026-02-09T20:00" } } }
+    }
   ]
 }

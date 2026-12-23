@@ -1,3 +1,4 @@
+import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
@@ -116,7 +117,6 @@ export function buildProgressImportPlan(
   let needsConfirmationCount = 0;
   let conflictCount = 0;
   let unresolvedConflictCount = 0;
-  let appNewerCount = 0;
   let plannedShiftCount = 0;
   let withoutExportStateCount = 0;
   let latestExportedAt: string | undefined;
@@ -257,7 +257,6 @@ export function buildProgressImportPlan(
       ...(shifts.length > 0 ? { plannedShifts: shifts } : {}),
     };
     if (conflicts.length > 0) conflictCount++;
-    if (keptApp.length > 0) appNewerCount++;
     if (shifts.length > 0) plannedShiftCount++;
 
     if (conflicts.length > 0 && choice === undefined) {
@@ -293,8 +292,14 @@ export function buildProgressImportPlan(
       };
     }
 
-    const appFields = [...keptApp.map(kept => kept.field), ...(choice === 'app' ? conflicts.map(c => c.field) : [])];
-    if (appFields.some(field => !keepsAppValue(task.time, planned.value.task.time, field))) {
+    const plannedTime = planned.value.task.time;
+    const sheetSetsStart = edits.some(edit => String(edit.columnId) === 'task.time.actualStart');
+    const mayFollow = (field: ProgressField) => isZeroDurationMilestone(task)
+      && (field === 'actualStart' || (field === 'actualFinish' && sheetSetsStart));
+    const stillKept = keptApp.filter(kept => keepsAppValue(task.time, plannedTime, kept.field));
+    const overwrites = keptApp.some(kept => !stillKept.includes(kept) && !mayFollow(kept.field))
+      || (choice === 'app' && conflicts.some(conflict => !keepsAppValue(task.time, plannedTime, conflict.field)));
+    if (overwrites) {
       refusedCount++;
       return {
         rowNumber: row.rowNumber, outcome: 'refused', reason: 'conflictingProgressInputs',
@@ -303,15 +308,13 @@ export function buildProgressImportPlan(
     }
 
     const changes: ProgressFieldChange[] = [];
-    const plannedTime = planned.value.task.time;
-    if (row.completion?.kind === 'value'
-      && !isCompletionUnchanged(task.time.completion, plannedTime.completion)) {
+    if (!isCompletionUnchanged(task.time.completion, plannedTime.completion)) {
       changes.push({ field: 'completion', before: task.time.completion, after: plannedTime.completion });
     }
-    if (row.actualStart?.kind === 'value' && task.time.actualStart !== plannedTime.actualStart) {
+    if ((row.actualStart || task.time.actualStart) && task.time.actualStart !== plannedTime.actualStart) {
       changes.push({ field: 'actualStart', before: task.time.actualStart, after: plannedTime.actualStart });
     }
-    if (row.actualFinish?.kind === 'value' && task.time.actualFinish !== plannedTime.actualFinish) {
+    if ((row.actualFinish || task.time.actualFinish) && task.time.actualFinish !== plannedTime.actualFinish) {
       changes.push({ field: 'actualFinish', before: task.time.actualFinish, after: plannedTime.actualFinish });
     }
 
@@ -321,6 +324,7 @@ export function buildProgressImportPlan(
       rowNumber: row.rowNumber, outcome: 'apply',
       match: match.match, needsConfirmation, taskId, taskLabel: label,
       changes, plannedTask: planned.value.task, ...sinceExport,
+      keptApp: stillKept.length > 0 ? stillKept : undefined,
     };
   };
   let planRows: ProgressPlanRow[];
@@ -348,7 +352,7 @@ export function buildProgressImportPlan(
     untouchedTaskCount,
     conflictCount,
     unresolvedConflictCount,
-    appNewerCount,
+    appNewerCount: planRows.filter(row => row.keptApp).length,
     plannedShiftCount,
     withoutExportStateCount,
     ...(latestExportedAt !== undefined ? { exportedAt: latestExportedAt } : {}),

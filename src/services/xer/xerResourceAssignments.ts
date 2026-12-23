@@ -11,6 +11,7 @@ import {
   xerAssignmentSourceId,
 } from './xerAssignmentProvenance';
 import { isFlatCurveValues, matchCurveValues, normalizeCurveValues } from '@/engine/contour/contourEngine';
+import { ownValue } from '@/utils/collections';
 import { P6_NAME_TO_CURVE } from '@/services/p6/p6xmlWriter';
 import { importedAssignmentRate, importedWorkFields } from '@/engine/work/workRuleMapping';
 
@@ -79,7 +80,7 @@ function curveOf(curve: XerReadonly<XerResourceCurveSource> | undefined): { curv
   if (!curve?.numericPoints) return {};
   const values = normalizeCurveValues(curve.numericPoints);
   if (!values || isFlatCurveValues(values)) return {};
-  const matched = matchCurveValues(values) ?? P6_NAME_TO_CURVE[curve.name];
+  const matched = matchCurveValues(values) ?? ownValue(P6_NAME_TO_CURVE, curve.name);
   return { ...(matched ? { curve: matched } : {}), curveValues: values };
 }
 

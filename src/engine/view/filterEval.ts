@@ -4,7 +4,7 @@ import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource, ResourceAssignment, ResourceType } from '@/types/resource';
-import { groupBy } from '@/utils/collections';
+import { groupBy, ownValue } from '@/utils/collections';
 import type { FieldRef, FilterNode, FilterOperator } from '@/types/view';
 import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDates';
 
@@ -102,9 +102,9 @@ export function resolveField(field: FieldRef, task: Task, ctx: ViewContext): Fie
       }
       return undefined;
     case 'activityCode':
-      return task.activityCodes?.[field.typeId];
+      return ownValue(task.activityCodes, field.typeId);
     case 'customField':
-      return task.customFields?.[field.defId];
+      return ownValue(task.customFields, field.defId);
     case 'resource':
       return resourceNames(task, ctx);
     case 'resourceType':

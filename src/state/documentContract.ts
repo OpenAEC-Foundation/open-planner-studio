@@ -228,7 +228,7 @@ type AppGlobalKey =
   | 'scheduleShift'
   | 'installedExtensions' | 'quarantinedExtensions' | 'extensionRibbonButtons' | 'extensionImporters'
   | 'catalogEntries' | 'catalogIssues' | 'catalogLoading' | 'catalogError' | 'catalogLastFetched'
-  | 'companies' | 'defaultCompanyId' | 'pools' | 'libraryLoaded'
+  | 'companies' | 'defaultCompanyId' | 'pools' | 'libraryLoaded' | 'libraryLoadError'
   | 'taskGridSurfaces' | 'recentTaskColumns' | 'taskGridAutoWriteAllowed';
 
 type DerivedKey = 'viewRows';

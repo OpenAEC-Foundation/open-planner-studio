@@ -74,14 +74,21 @@ export function isArabicScriptCp(cp: number): boolean {
   );
 }
 
-export function isBidiControlCp(cp: number): boolean {
-  return cp === 0x200e || cp === 0x200f || cp === 0x061c || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069);
-}
-
 const BIDI_CONTROLS = /[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g;
 
 export function stripBidiControls(text: string): string {
   return text.replace(BIDI_CONTROLS, '');
+}
+
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
+const INVISIBLES = new RegExp(INVISIBLE.source, 'gu');
+
+export function isInvisibleCp(cp: number): boolean {
+  return INVISIBLE.test(String.fromCodePoint(cp));
+}
+
+export function stripInvisibles(text: string): string {
+  return text.replace(INVISIBLES, '');
 }
 
 export function isNeutralCp(cp: number): boolean {

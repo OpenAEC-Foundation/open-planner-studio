@@ -954,7 +954,7 @@ const R2 = `${VOLG}, ronde 2 van de bevindingen`;
       const tilers = assignmentOf(s, ROOF, 'Tilers').id;
       s.moveAssignment(tilers, taskId(s, 'Set up site'));
       s.moveAssignment(tilers, taskId(s, ROOF));
-    }, relations: [relations[0], relations[1], relations[2].replace('(#113)', '(#112,#113)')] },
+    }, relations: [relations[0], relations[1], relations[3], relations[2]] },
   ];
   for (const change of changes) {
     const at = `${label}: ${change.name}`;

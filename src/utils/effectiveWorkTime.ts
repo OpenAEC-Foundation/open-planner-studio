@@ -108,6 +108,17 @@ export function simpleBreakNetHours(
   return (end - start - (calendar.simpleBreakDurationMinutes ?? 0)) / 60;
 }
 
+const HALF_MINUTE_IN_HOURS = 0.5 / 60;
+
+export function sameHoursToTheMinute(a: number, b: number): boolean {
+  return Math.abs(a - b) < HALF_MINUTE_IN_HOURS;
+}
+
+export function deviatingDayMinusBreakHours(calendar: WorkCalendar): number | undefined {
+  const net = calendar.workTime ? undefined : simpleBreakNetHours(calendar);
+  return net === undefined || sameHoursToTheMinute(net, calendar.hoursPerDay) ? undefined : net;
+}
+
 type ScalarCalendar = Pick<WorkCalendar,
   'workStartHour' | 'workEndHour' | 'hoursPerDay' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'workTime'>;
 
@@ -212,4 +223,18 @@ export function calendarForEngine(calendar: WorkCalendar): WorkCalendar {
   if (effective !== calendar) scalarEngineCalendars.add(effective);
   engineCalendars.set(calendar, effective);
   return effective;
+}
+
+const solverCalendars = new WeakMap<WorkCalendar, WorkCalendar>();
+
+export function calendarForSolver(calendar: WorkCalendar): WorkCalendar {
+  const effective = calendarForEngine(calendar);
+  if (effective.workTime || effective.workDays.length > 0) return effective;
+  let withEmptyWeek = solverCalendars.get(calendar);
+  if (!withEmptyWeek) {
+    withEmptyWeek = { ...effective, workTime: makeBands([], []) };
+    scalarEngineCalendars.add(withEmptyWeek);
+    solverCalendars.set(calendar, withEmptyWeek);
+  }
+  return withEmptyWeek;
 }

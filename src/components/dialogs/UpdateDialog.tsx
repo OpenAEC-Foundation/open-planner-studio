@@ -27,7 +27,7 @@ export function UpdateDialog() {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [installKind, setInstallKind] = useState<InstallKind | null>(null);
-  const { copiedKey, copy } = useCopyFeedback(2000);
+  const { copiedKey, failedKey, copy } = useCopyFeedback(2000);
   const copied = copiedKey !== null;
 
   const close = () => setUI({ showUpdateDialog: false });
@@ -102,6 +102,7 @@ export function UpdateDialog() {
   const isSnap = installKind === 'snap';
   const isAur = installKind === 'aur';
   const isDeb = installKind === 'deb';
+  const canInstallDebByHand = isDeb && status?.kind === 'error' && !status.recoveryStop;
   const canAutoInstall = installKind !== null && !isSnap && !isAur;
 
   return (
@@ -211,11 +212,12 @@ export function UpdateDialog() {
                 <Icon id="status.error" size={14} />
                 <span>{t('updates.error')}</span>
               </div>
-              {status.recoveryBlockedDocuments ? (
+              {status.recoveryStop ? (
                 <>
                   <span className="text-text-secondary break-words">{t('updates.recoveryIncomplete')}</span>
                   <ul className="list-disc ps-4 text-text-secondary break-words">
-                    {status.recoveryBlockedDocuments.map(document => (
+                    {status.recoveryStop.documents.length === 0 && <li>{status.message}</li>}
+                    {status.recoveryStop.documents.map(document => (
                       <li key={document.id}>
                         <span className="font-medium">{document.name || t('updates.recoveryUnnamedProject')}: </span>
                         {document.kind === 'missing-reference'
@@ -231,7 +233,7 @@ export function UpdateDialog() {
             </div>
           )}
 
-          {status?.kind === 'error' && isDeb && (
+          {canInstallDebByHand && (
             <div className="flex flex-col gap-2">
               <span className="text-text-secondary">{t('updates.debExplanation')}</span>
               <div className="flex flex-col gap-1">
@@ -246,6 +248,7 @@ export function UpdateDialog() {
                     {copied ? t('updates.copied') : t('updates.copyCommand')}
                   </button>
                 </div>
+                {failedKey && <span role="alert" className="text-text-primary">{t('notifications.copyFailed')}</span>}
                 <pre className="whitespace-pre-wrap break-all bg-surface-hover border border-border rounded-[8px] p-3 text-text-primary max-h-[140px] overflow-y-auto font-mono !text-body select-all">
                   {DEB_INSTALL_COMMAND}
                 </pre>
@@ -274,7 +277,7 @@ export function UpdateDialog() {
             </button>
           )}
 
-          {status?.kind === 'error' && isDeb && (
+          {canInstallDebByHand && (
             <button
               onClick={handleOpenDownloads}
               className="btn btn--sm btn--secondary flex items-center gap-1.5"

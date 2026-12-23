@@ -1,0 +1,147 @@
+import type { AppState } from '@/state/appStore';
+import { bindExpectedDoc, buildEnvelope, commandError, mcpDocumentTitle, runRead } from './runtime';
+import type { Command, CommandResult } from './command';
+
+interface DocumentRow {
+  id: string;
+  title: string;
+  isActive: boolean;
+  isDirty: boolean;
+  taskCount: number;
+  projectStart: string;
+  projectEnd?: string;
+  notCalculated?: true;
+  calculationError?: string;
+  scheduleStale?: true;
+  datesAsRecorded?: true;
+}
+
+function listDocuments(s: AppState): { activeDocumentId: string; documents: DocumentRow[] } {
+  const infos = new Map(s.getOpenDocuments().map((d) => [d.id, d]));
+  const documents = s.documents.map((entry) => {
+    const isActive = entry.id === s.activeDocumentId;
+    const project = isActive ? s.project : entry.payload!.project;
+    const tasks = isActive ? s.tasks : entry.payload!.tasks;
+    const cpm = isActive ? s.cpmResult : entry.payload!.cpmResult;
+    const stale = isActive ? s.scheduleStale : entry.payload!.scheduleStale;
+    const asRecorded = isActive ? s.datesAsRecorded : entry.payload!.datesAsRecorded;
+    const info = infos.get(entry.id);
+    const row: DocumentRow = {
+      id: entry.id,
+      title: mcpDocumentTitle(info),
+      isActive,
+      isDirty: info ? info.isDirty : false,
+      taskCount: tasks.length,
+      projectStart: project.startDate,
+    };
+    if (cpm === null) {
+      row.notCalculated = true;
+    } else {
+      if (cpm.projectEnd) row.projectEnd = cpm.projectEnd;
+      if (cpm.error) row.calculationError = cpm.error;
+    }
+    if (stale) row.scheduleStale = stale;
+    if (asRecorded) row.datesAsRecorded = asRecorded;
+    return row;
+  });
+  return { activeDocumentId: s.activeDocumentId, documents };
+}
+
+export const documentCommands: Command[] = [
+  {
+    id: 'document.list',
+    description:
+      'Open documents (tabs) with id, project end and which is active. `title` is a ' +
+      'display title, not the project name. Only the active document is recalculated; others may be ' +
+      '`scheduleStale`.',
+    policy: 'read',
+    params: { type: 'object', properties: {}, additionalProperties: false },
+    run: (_args, ctx) => runRead(ctx, (s) => listDocuments(s), { freshSchedule: true }),
+  },
+  {
+    id: 'file.new',
+    description:
+      'Open a new empty document and make it active; later calls go there. For a copy use ' +
+      'document.duplicate.',
+    policy: 'tab',
+    params: { type: 'object', properties: {}, additionalProperties: false },
+    run: (_args, ctx): CommandResult => {
+      const s = ctx.app.store.getState();
+      const documentId = s.newDocument();
+      bindExpectedDoc(ctx);
+      const info = ctx.app.store.getState().getOpenDocuments().find((d) => d.id === documentId);
+      return {
+        ok: true,
+        envelope: buildEnvelope(ctx),
+        data: { documentId, title: mcpDocumentTitle(info) },
+      };
+    },
+  },
+  {
+    id: 'document.duplicate',
+    description:
+      'Copy the ACTIVE document into a new active tab, for what-if variants. Later calls go to the copy: switch back before making another variant. Leave closing to the user.',
+    policy: 'write',
+    params: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+    run: (args, ctx): CommandResult => {
+      const { name: given } = args as { name?: string };
+      const name = given?.trim() || undefined;
+      const documentId = ctx.app.store.getState().duplicateDocument(name);
+      ctx.markDuplicateBorn(documentId);
+      bindExpectedDoc(ctx);
+      const s = ctx.app.store.getState();
+      const info = s.getOpenDocuments().find((d) => d.id === documentId);
+      return {
+        ok: true,
+        envelope: buildEnvelope(ctx),
+        data: {
+          documentId,
+          title: mcpDocumentTitle(info),
+          projectName: s.project.name,
+          taskCount: s.tasks.length,
+        },
+      };
+    },
+  },
+  {
+    id: 'document.switch',
+    description:
+      'Make another open document active. Also resolves DOC_DRIFT (the user switched tabs): confirm the target ' +
+      'here.',
+    policy: 'tab',
+    params: {
+      type: 'object',
+      properties: {
+        documentId: { type: 'string', minLength: 1 },
+      },
+      required: ['documentId'],
+      additionalProperties: false,
+    },
+    run: (args, ctx): CommandResult => {
+      const { documentId } = args as { documentId: string };
+      const s = ctx.app.store.getState();
+      if (!s.documents.some((d) => d.id === documentId)) {
+        return commandError(ctx, 'NOT_FOUND', `Unknown document id '${documentId}'; open documents are: ${s.documents.map((d) => d.id).join(', ')}`);
+      }
+      s.switchDocument(documentId);
+      bindExpectedDoc(ctx);
+      const after = ctx.app.store.getState();
+      const info = after.getOpenDocuments().find((d) => d.id === documentId);
+      return {
+        ok: true,
+        envelope: buildEnvelope(ctx),
+        data: {
+          documentId,
+          title: mcpDocumentTitle(info),
+          taskCount: after.tasks.length,
+        },
+      };
+    },
+  },
+];

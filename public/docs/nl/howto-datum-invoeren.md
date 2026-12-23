@@ -9,10 +9,10 @@ Overal waar de app een datum vraagt: de start of de deadline van een taak, een c
 ## Typen
 
 1. Klik in het veld. Het bestaat uit drie vakjes voor dag, maand en jaar, in de volgorde van je datumnotatie (*App-instellingen*, tabblad *Weergave*, kop *Datumnotatie*).
-2. Typ de cijfers, bijvoorbeeld 28, 06 en 2027. Na twee cijfers springt de app zelf naar het volgende vakje. Een streepje, schuine streep of punt springt ook door.
+2. Typ de cijfers, bijvoorbeeld 28, 06 en 2027. Na twee cijfers springt de app zelf naar het volgende vakje. Je mag er ook streepjes, schuine strepen of punten tussen typen: 28-06-2027 geeft dezelfde datum als 28062027.
 3. Druk op Enter, of ga met Tab of een klik naar een ander veld. Pas dan neemt de app de datum over.
 
-Een jaar met twee cijfers wordt 20xx: 6-7-26 is 6 juli 2026. Een hele datum plakken (bijvoorbeeld 2027-06-28) vult alle drie de vakjes in één keer.
+Een jaar met twee cijfers wordt 20xx: 6-7-26 is 6 juli 2026. Een hele datum plakken vult alle drie de vakjes in één keer. De app leest hem in de volgorde van je datumnotatie, net als in de tabel; 2027-06-28 mag altijd. Staat er een tijd achter en hoort er bij het veld een tijdveld, dan neemt de app de tijd mee over. Kan het veld de geplakte tekst niet lezen, dan meldt het dat en blijft de oude datum staan.
 
 ## Aanklikken in de kalender
 

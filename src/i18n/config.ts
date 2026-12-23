@@ -2,7 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { readLocal, syncSettingToLocalStorage } from '@/utils/settingsStore';
 import { runsEmbedded, siteLanguageHints } from '@/services/fileAccess/siteHost';
-import { LOCALES, RTL_LOCALES, localeDirection, type Locale } from './locales';
+import { LOCALES, RTL_LOCALES, localeDirection, pluralLocale, type Locale } from './locales';
 
 import enCommon from './locales/en/common.json';
 import enTask from './locales/en/task.json';
@@ -73,6 +73,10 @@ void i18n
     interpolation: { escapeValue: false },
     react: { useSuspense: false },
   });
+
+const { pluralResolver } = i18n.services;
+const ruleFor = pluralResolver.getRule.bind(pluralResolver);
+pluralResolver.getRule = (code: string, options?: object) => ruleFor(pluralLocale(code), options);
 
 function updateDirection(lng: string) {
   document.documentElement.dir = localeDirection(lng);
