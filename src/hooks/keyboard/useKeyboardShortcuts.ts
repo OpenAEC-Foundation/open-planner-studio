@@ -40,7 +40,7 @@ export function handleFrozenShortcut(e: KeyboardEvent, state: AppState): boolean
   if (!isGlobalShortcutFrozen(state.ui)) return false;
   if (isBrowserShortcut(e)) e.preventDefault();
   if (matchesCombo(e, SAVE_COMBO) && !isGlobalShortcutFrozen(state.ui, state.activeDocumentId)) {
-    run({ id: 'file.save' });
+    void state.saveFile();
   }
   return true;
 }
