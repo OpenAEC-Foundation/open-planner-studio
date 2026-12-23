@@ -94,7 +94,11 @@ Claude Code: `claude mcp add --transport http open-planner http://127.0.0.1:3878
   dat tabblad gesloten of heeft het intussen een ander bestand, dan opent het pad als nieuw document. De
   import leest buiten de schrijfrij van de app om, zoals main. De headless server wisselt niet naar een
   open tabblad: een tweede import van hetzelfde pad opent een tweede document, zoals main.
-- **Opslaan.** `file.save` en `file.saveAs` hebben de app nodig en geven hier `NEEDS_APP`; er is geen automatisch opslaan. De agent schrijft het actieve
+- **Opslaan.** `file.save` en `file.saveAs` zijn voor de gebruiker; een agent krijgt een weigering. Zonder app gaan ze door dezelfde
+  opslagroute als in de app (`saveFlow.ts`), op de bestandslaag van `nodeFs.ts` (`installPathFiles` in `host.ts`). `file.save` weigert als een
+  ander programma het bestand intussen wijzigde. `file.saveAs` vraagt hier een `path` in de werkmap en schrijft alleen een nieuw bestand. Een
+  document met een gebouwmodel of gegevens van een ander programma slaat zonder app niet op: dat bestand vervangen kan alleen met het
+  herstelrecord van de app. Er is geen automatisch opslaan. De agent schrijft het actieve
   document met `file.export`; `overwrite: true` vervangt alleen een doel zonder gebouwmodel of gegevens van een ander programma, en nooit het bestand van een ander open document. Een document dat een gebouwmodel of gegevens van een ander programma bewaart, schrijft alleen naar een nieuwe naam (zie *Gegevens van een ander programma*). Wat niet
   geëxporteerd is, is weg als de server stopt.
 - **Paden.** In de opdrachtbeschrijvingen staat "home folder". In de headless server is dat de werkmap:
@@ -388,7 +392,8 @@ Node 22 ontbreken (nagelopen: `TextDecoder`, `crypto.subtle` en `structuredClone
 |---|---|---|
 | `file.export` | `prepareIfcOutput` en `writeTextFile`/`writeNewUserBytes` in `src/commands/files.ts` | dicht: `ifcFullWriteBlocked` als eerste controle, vóór de bestandslaag |
 | MCP-backup vóór een wijziging | `ensureBackup` in `execute` (`src/commands/execute.ts`), `writeIFC` of `writeIfcx` in `backupService.ts`, `backupFs.ts` | dicht: `withheld` op de back-upbinding (`host.ts`), met dezelfde poort |
-| opslaan, Opslaan als, automatisch opslaan, de export met bibliotheek | `fileSlice.ts`, `fileAutoSave.ts` | onbereikbaar: `file.save` en `file.saveAs` geven zonder app `NEEDS_APP` voordat ze draaien, de rest roept geen opdracht aan, en ze schrijven via Tauri of de browser |
+| opslaan, Opslaan als | `saveFlow.ts` via `file.save` en `file.saveAs` in `src/commands/files.ts` | dicht: zonder app weigeren ze elk document met gegevens van een ander programma voordat de opslagroute draait, en `prepareIfcOutput` toetst `ifcFullWriteBlocked` |
+| automatisch opslaan, de export met bibliotheek | `fileSlice.ts`, `fileAutoSave.ts` | onbereikbaar: `file.autoSave` geeft zonder app `NEEDS_APP` voordat het draait, de rest roept geen opdracht aan, en ze schrijven via Tauri of de browser |
 | tekst om koppelingen terug te lezen | `dependentCandidates.ts`, `openSourceDocument.ts` | geen bestand: alleen tekst in het geheugen, en alleen vanuit `fileSlice.ts` |
 | bibliotheekbestand | `writePoolIFC` in `libraryIfc.ts` | onbereikbaar: alleen de knop in de app; de bibliotheek zelf is JSON en in Node een no-op |
 
@@ -418,15 +423,15 @@ namen, beschrijvingen en schema's als in de app (`tests/mcp/cases-headless-serve
 | resources | `resource.edit`, `assignment.edit`, `resource.level`, `resource.clearLeveling` | headless |
 | baselines | `baseline.save`, `baseline.activate`, `baseline.rename`, `baseline.delete` | headless |
 | documenten | `file.new`, `document.switch`, `document.duplicate`, `edit.undo`, `edit.redo` | headless |
-| bestanden | `file.export`, `file.open` | met adapter: Node `fs` in de werkmap |
+| bestanden | `file.export`, `file.open`, `file.save`, `file.saveAs` | met adapter: Node `fs` in de werkmap |
 | externe relaties | `externalLink.refresh` | met adapter: Node `fs` in de werkmap (leest alleen bronnen daarbinnen) |
 | gids | `guide.get` | met adapter: teksten ingebed in de bundel |
-| scherm | alle `view.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.save`, `file.saveAs`, `file.exportAs`, `file.openRecent`, `file.autoSave`, `file.autoSaveByDefault`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
+| scherm | alle `view.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.exportAs`, `file.openRecent`, `file.autoSave`, `file.autoSaveByDefault`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 42 headless, 4 met adapter, 54 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
+Samen: 42 headless, 6 met adapter, 52 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
 
 Gantt, dialogen, lint, afdrukken en PDF hebben een scherm nodig en zitten niet in de server. De opdrachten die
-het scherm bedienen of opslaan staan wel in de lijst, met `needsApp: true`.
+het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp: true`.
 
 ## Hoe het gebouwd is
 

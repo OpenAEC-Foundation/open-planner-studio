@@ -24,7 +24,7 @@ import type { Command, CommandContext, CommandResult } from './command';
 import { writeUserTextFileTauri, writeNewUserBytesTauri } from '@/services/fileAccess/atomicWrite';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { compareFilePaths, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import { saveTargetRef, type FileRef, type PickedSaveTarget, type RefuseBeforePlace } from '@/services/fileAccess';
+import { canPickSaveTarget, saveTargetRef, type FileRef, type PickedSaveTarget, type RefuseBeforePlace } from '@/services/fileAccess';
 import { observeRegularFileTauri, scanTargetPathTauri } from '@/services/fileAccess/tauriBackend';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '@/state/ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
@@ -40,6 +40,7 @@ import {
 import { openTabFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 import { onlyThePerson } from './helpers';
+import { pathFiles } from '@/services/fileAccess/pathFiles';
 
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
   'save or export it as IFC yet, because the IFC would lose that content. Other export formats still work.';
@@ -315,33 +316,86 @@ async function refuseSilentSchemaChange(ctx: CommandContext, fs: McpFileFs, path
   );
 }
 
+function withoutAppRefusal(ctx: CommandContext): CommandResult | null {
+  if (pathFiles()?.replacesWithRecords !== false) return null;
+  const state = ctx.app.store.getState();
+  if (!hasForeignContent(state.ifcSource) && !state.foreignSourceMark) return null;
+  return commandError(ctx, 'VALIDATION', 'This plan carries data from another program, such as a building model. Without the app ' +
+    'it is not saved to a file of its own: open it in the app to save it, or write a copy with file.export.');
+}
+
+interface SaveNotice { severity: string; messageKey: string; params?: Record<string, string | number>; detail?: string }
+
+async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Promise<CommandResult> {
+  const store = ctx.app.store;
+  const counts = new Map(store.getState().ui.notifications.map(n => [n.id, n.count]));
+  const notices: SaveNotice[] = [];
+  const unsubscribe = store.subscribe(state => {
+    for (const n of state.ui.notifications) {
+      if (counts.get(n.id) === n.count) continue;
+      counts.set(n.id, n.count);
+      notices.push({ severity: n.severity, messageKey: n.messageKey, ...(n.params ? { params: n.params } : {}), ...(n.detail ? { detail: n.detail } : {}) });
+    }
+  });
+  let saved: boolean;
+  try {
+    saved = await save();
+  } finally {
+    unsubscribe();
+  }
+  const file = store.getState().filePath;
+  if (saved) return { ok: true, envelope: buildEnvelope(ctx), data: { file, ...(notices.length > 0 ? { notices } : {}) } };
+  return { ...commandError(ctx, 'VALIDATION', 'Not saved; `notices` says why.'), data: { notices } };
+}
+
 export const fileCommands: Command[] = [
   {
     id: 'file.save',
     description: 'Save the active document to its own file, as the user does with Save in the app. Only the user ' +
       'saves: an assistant writes a copy with file.export.',
     policy: 'write',
-    needsApp: true,
     params: { type: 'object', properties: {}, additionalProperties: false },
-    run: (_args, ctx) => {
-      const refused = onlyThePerson(ctx, 'file.save');
+    run: async (_args, ctx) => {
+      const refused = onlyThePerson(ctx, 'file.save') ?? withoutAppRefusal(ctx);
       if (refused) return refused;
-      void ctx.app.store.getState().saveFile();
-      return { ok: true, envelope: buildEnvelope(ctx), data: {} };
+      const state = ctx.app.store.getState();
+      if (!saveTargetRef(state) && !canPickSaveTarget()) {
+        return commandError(ctx, 'VALIDATION', 'This document has no file yet: save it with file.saveAs and a path.');
+      }
+      return savedOrNot(ctx, () => state.saveFile());
     },
   },
   {
     id: 'file.saveAs',
-    description: 'Ask the user where to save the active document, as Save as does in the app. Only the user saves: ' +
-      'an assistant writes a copy with file.export.',
+    description: 'Save the active document to another file and keep working in that file, as Save as does in the app. ' +
+      'Without `path` the app asks the user where. Only the user saves: an assistant writes a copy with file.export.',
     policy: 'write',
-    needsApp: true,
-    params: { type: 'object', properties: {}, additionalProperties: false },
-    run: (_args, ctx) => {
-      const refused = onlyThePerson(ctx, 'file.saveAs');
+    params: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~; ending in .ifcx or .ifc.' },
+      },
+      additionalProperties: false,
+    },
+    run: async (args, ctx) => {
+      const refused = onlyThePerson(ctx, 'file.saveAs') ?? withoutAppRefusal(ctx);
       if (refused) return refused;
-      void ctx.app.store.getState().saveFileAs();
-      return { ok: true, envelope: buildEnvelope(ctx), data: {} };
+      const raw = args as { path?: string };
+      if (raw.path === undefined) {
+        if (!canPickSaveTarget()) return commandError(ctx, 'VALIDATION', 'file.saveAs needs `path` without the app.');
+        return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs());
+      }
+      const ext = extensionOf(raw.path);
+      if (ext !== 'ifcx' && ext !== 'ifc') return commandError(ctx, 'VALIDATION', 'file.saveAs writes a plan: choose a path ending in .ifcx or .ifc.');
+      const fs = await fileToolDeps.getFs();
+      const scope = checkScope(await fs.homeDir(), raw.path);
+      if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
+      const escaped = await fs.confine?.(scope.path);
+      if (escaped) return commandError(ctx, 'SCOPE', escaped);
+      if (!pathFiles()?.replacesWithRecords && await fs.exists(scope.path)) {
+        return commandError(ctx, 'VALIDATION', `'${raw.path}' already exists. Without the app, file.saveAs only writes a new file: choose a name that does not exist yet.`);
+      }
+      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path));
     },
   },
   {
@@ -614,8 +668,7 @@ export const fileCommands: Command[] = [
       if (oneTab) await hashedForTabs(() => ctx.app.store.getState(), ref, null, parsed);
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
-      const withoutSource = fileToolDeps.mainRouteUnlessForeign ? undefined
-        : readWithoutSource({ name: path, ref, content, bytes: input.bytes }, parsed);
+      const withoutSource = readWithoutSource({ name: path, ref, content, bytes: input.bytes }, parsed);
       const tab = oneTab
         ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed, null, withoutSource)) : null;
       if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab, fileToolDeps.mainRouteUnlessForeign ? undefined : parsed);

@@ -53,10 +53,10 @@ export interface FileSlice {
   openOpenedFile: (
     opened: OpenedFile, labels?: ImportLabels, options?: OpenOpenedFileOptions,
   ) => Promise<void>;
-  saveFile: () => Promise<void>;
+  saveFile: () => Promise<boolean>;
   saveFileForDocument: (documentId: string) => Promise<boolean>;
   saveDocumentBackup: (documentId: string) => Promise<{ name: string; viaDownload?: boolean } | null>;
-  saveFileAs: () => Promise<void>;
+  saveFileAs: (path?: string) => Promise<boolean>;
   confirmForeignChangesWrite: (prepared: PreparedIfcWrite, question: ForeignChangesQuestion) => Promise<boolean>;
   commitSavedDocument: (document: DocumentContentRef, savedSource: IFCSaveSource, destination?: SaveDestination, prepared?: PreparedIfcWrite, missingSourceSaveAs?: boolean, written?: TargetFingerprint | null, writtenName?: string) => boolean;
   exportAs: (format: ExportFormat, options?: ExportOptions) => Promise<ExportResult>;

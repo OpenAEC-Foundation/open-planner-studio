@@ -754,7 +754,7 @@ async function main(): Promise<void> {
           const releasePlacement = gate();
           let parsed = false, saveStarted = false, statHeld = false, placementHeld = false, reads = 0;
           let openAtFirstTurn: boolean | null = null;
-          let saving: Promise<void> = Promise.resolve();
+          let saving: Promise<unknown> = Promise.resolve();
           ifcFormat.read = async (input, l, o) => {
             const result = await parse(input, l, o);
             if (input.name === kantoor && !parsed) {

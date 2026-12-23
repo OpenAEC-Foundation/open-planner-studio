@@ -41,7 +41,7 @@ test('wat zonder venster werkt, blijft zonder venster werken', async () => {
       'assignment.edit', 'baseline.activate', 'baseline.compare', 'baseline.delete', 'baseline.list', 'baseline.rename',
       'baseline.save', 'calendar.list', 'calendar.update', 'dependency.add', 'dependency.delete', 'dependency.update',
       'document.duplicate', 'document.inspect', 'document.list', 'document.switch', 'edit.redo', 'edit.undo',
-      'externalLink.refresh', 'file.export', 'file.new', 'file.open', 'guide.get', 'project.get', 'project.move',
+      'externalLink.refresh', 'file.export', 'file.new', 'file.open', 'file.save', 'file.saveAs', 'guide.get', 'project.get', 'project.move',
       'project.renumberWbs', 'project.update', 'project.wbsAutoNumber', 'resource.clearLeveling', 'resource.edit',
       'resource.histogram', 'resource.level', 'resource.list', 'schedule.analyzeDelay', 'schedule.calculate',
       'schedule.criticalPath', 'task.add', 'task.delete', 'task.get', 'task.indent', 'task.list', 'task.move',

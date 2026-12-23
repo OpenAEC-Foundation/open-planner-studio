@@ -2,10 +2,13 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFactory';
 import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
+import { computeIfcOutputHere } from '@/state/prepareIfcOutput';
+import { classifyIfcx } from '@/services/ifc/ifcx/ifcxReader';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { createMcpContext } from '@/services/mcp/context';
 import { createAppBackupService } from '@/services/mcp/backupService';
 import { fileToolDeps } from '@/commands/files';
+import { installPathFiles } from '@/services/fileAccess/pathFiles';
 import { guideToolDeps } from '@/commands/guide';
 import { execute } from '@/commands/execute';
 import type { TextAssetFetch } from '@/utils/textAsset';
@@ -86,11 +89,14 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
 
   installXmlDomParser();
 
-  const app = createAppStoreContext({ emitHostEvents: false });
+  const app = createAppStoreContext({
+    emitHostEvents: false, ifcSaveCompute: computeIfcOutputHere, ifcxClassify: async bytes => classifyIfcx(bytes),
+  });
 
   const appLock = opts.isPathOpenInApp ?? createAppLock(opts.discoveryDirs ?? platformDiscoveryDirs());
   const fileFs = await createNodeFileFs(root, appLock);
   fileToolDeps.getFs = async () => fileFs;
+  installPathFiles(fileFs.paths);
   fileToolDeps.mainRouteUnlessForeign = true;
   guideToolDeps.fetchImpl = embeddedAssetFetch(opts.assets);
 
