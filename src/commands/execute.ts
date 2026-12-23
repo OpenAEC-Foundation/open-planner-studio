@@ -18,7 +18,7 @@ export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext
 function guard(command: Command, ctx: CommandContext): CommandErr | null {
   switch (command.policy) {
     case 'none': return null;
-    case 'look': return dialogGuard(ctx, 'changes the view');
+    case 'look': return dialogGuard(ctx, 'changes the view', { ...ctx.app.store.getState().ui, presentationMode: false });
     case 'read': return dialogGuard(ctx, 'reads the schedule');
     default: return changeGuards(ctx);
   }

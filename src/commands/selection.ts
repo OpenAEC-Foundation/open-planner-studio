@@ -156,8 +156,7 @@ function onSelection(change: (ctx: CommandContext, ids: string[], params: unknow
 const hasSelection = (s: AppState): boolean => s.selectedTaskIds.length > 0;
 
 function sameSelection(current: readonly string[], ids: readonly string[]): boolean {
-  const wanted = new Set(ids);
-  return current.length === wanted.size && current.every((id) => wanted.has(id));
+  return current.length === ids.length && current.every((id, index) => id === ids[index]);
 }
 
 function notAdded(ctx: CommandContext, orderLocked: boolean): CommandResult {

@@ -256,7 +256,7 @@ export function ContextMenu({
           {showViewItems && (
             <>
               <Separator />
-              <MenuItem label={t('context.zoomReset')} onClick={act({ id: 'view.zoom', params: { to: 'reset' } })} onEnter={() => setOpenSub(null)} />
+              <MenuItem label={t('context.zoomReset')} onClick={act({ id: 'view.zoom', params: { to: 'reset', toStart: true } })} onEnter={() => setOpenSub(null)} />
               <MenuItem label={t('context.fitToProject')} onClick={act({ id: 'view.zoom', params: { to: 'fit' } })} onEnter={() => setOpenSub(null)} />
             </>
           )}

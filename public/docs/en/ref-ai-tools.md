@@ -109,7 +109,7 @@ These commands work on the tasks you selected, as the buttons and the right-clic
 
 ## View
 
-- `view.zoom` — zoom the Gantt chart one step in or out, back to the default, or so the whole project fits. `view.timeScale` chooses the time scale and `view.goToToday` scrolls to the status date or today.
+- `view.zoom` — zoom the Gantt chart one step in or out, back to the default, or so the whole project fits. Back to the default with `toStart` also scrolls back to the start of the chart and the top of the list. `view.timeScale` chooses the time scale and `view.goToToday` scrolls to the status date or today.
 - `view.panel` — show or hide a panel, such as *Properties*, the resource histogram, the schedule warnings, the columns, the mini map or the activity panel. `view.histogramResource` chooses whose load the histogram shows.
 - `view.overlay` — show or hide what is drawn over the bars: the baseline, the progress line, the status date line, float, relations and dates. `view.compareBaseline` shows one baseline as a comparison, and `view.barColors` chooses how the bars are colored.
 - `view.mode` — switch presentation mode, the split view, drawing relations or splitting tasks on or off. `view.trace` highlights the predecessors, successors or both of the selected task.

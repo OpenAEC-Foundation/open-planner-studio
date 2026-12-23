@@ -109,7 +109,7 @@ Deze opdrachten werken op de taken die jij hebt geselecteerd, zoals de knoppen e
 
 ## Weergave
 
-- `view.zoom` — de Gantt-grafiek één stap in- of uitzoomen, terug naar de standaard, of zo dat het hele project past. `view.timeScale` kiest de tijdschaal en `view.goToToday` scrolt naar de statusdatum of vandaag.
+- `view.zoom` — de Gantt-grafiek één stap in- of uitzoomen, terug naar de standaard, of zo dat het hele project past. Terug naar de standaard met `toStart` scrolt ook terug naar het begin van de grafiek en de bovenkant van de lijst. `view.timeScale` kiest de tijdschaal en `view.goToToday` scrolt naar de statusdatum of vandaag.
 - `view.panel` — een paneel tonen of verbergen, zoals *Eigenschappen*, het resourcehistogram, de planningswaarschuwingen, de kolommen, de minikaart of het activiteitenpaneel. `view.histogramResource` kiest van wie het histogram de belasting toont.
 - `view.overlay` — tonen of verbergen wat over de balken staat: de baseline, de voortgangslijn, de statusdatumlijn, speling, relaties en datums. `view.compareBaseline` toont één baseline als vergelijking, en `view.barColors` kiest hoe de balken gekleurd zijn.
 - `view.mode` — de presentatiemodus, de gesplitste weergave, relaties tekenen of taken splitsen aan- of uitzetten. `view.trace` licht de voorgangers, opvolgers of beide van de geselecteerde taak uit.

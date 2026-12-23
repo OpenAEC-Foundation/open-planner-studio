@@ -3,7 +3,7 @@ import type { BackstageSection, RibbonTab, TimeScale, TraceMode, UIState } from 
 import type { BuiltinFieldKey, FieldRef } from '@/types/fieldRef';
 import type { BarColorSelection, CriticalBarColors } from '@/types/barColor';
 import type { Command, CommandContext, CommandParams, CommandResult } from './command';
-import { computeScrollToDate, resetZoom, ZOOM_STEP } from '@/utils/ganttViewport';
+import { computeScrollToDate, DEFAULT_ZOOM, resetZoom, ZOOM_STEP } from '@/utils/ganttViewport';
 import { saveRibbonCompact, saveShowBarDates, saveShowHistogram, saveShowMiniMap } from '@/utils/settingsStore';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
@@ -244,15 +244,19 @@ export const viewCommands: Command[] = [
     needsApp: true,
     params: {
       type: 'object',
-      properties: { to: { type: 'string', enum: [...ZOOM_TARGETS] } },
+      properties: {
+        to: { type: 'string', enum: [...ZOOM_TARGETS] },
+        toStart: { type: 'boolean', description: 'With reset: also scroll back to the start of the chart and the top of the list.' },
+      },
       required: ['to'],
       additionalProperties: false,
     },
     run: (params, ctx) => {
       const s = ctx.app.store.getState();
-      const to = (params as { to: ZoomTarget }).to;
+      const { to, toStart } = params as { to: ZoomTarget; toStart?: boolean };
       if (to === 'fit') s.requestFitToProject('explicit');
-      else if (to === 'reset') resetZoom(s);
+      else if (to === 'reset' && toStart) resetZoom(s);
+      else if (to === 'reset') s.setZoom(DEFAULT_ZOOM);
       else s.setZoom(s.view.zoom + (to === 'in' ? ZOOM_STEP : -ZOOM_STEP));
       return done(ctx, { zoom: ctx.app.store.getState().view.zoom });
     },
