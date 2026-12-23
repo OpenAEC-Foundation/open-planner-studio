@@ -4,9 +4,9 @@ import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import {
   saveRecords, siteHostRecords, TASK_RECORD_KIND, tasksToRecords, type SiteRecordProject,
 } from '@/services/fileAccess/siteHostRecords';
+import { siteErrorMessage } from '@/services/fileAccess/siteHost';
 import { ifcGuid128, ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { useAppStore, type AppState } from '@/state/appStore';
-import { errorText } from '@/utils/errors';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 
 function scheduleRecords(s: AppState) {
@@ -49,7 +49,7 @@ export function SiteRecordsDialog() {
       } catch (e) {
         if (!current) return;
         setProjects([]);
-        setError(errorText(e));
+        setError(siteErrorMessage(e));
       }
     };
     void load();
@@ -65,7 +65,7 @@ export function SiteRecordsDialog() {
         const found = await siteHostRecords()?.list({ project, kind: TASK_RECORD_KIND });
         if (current && found) setKept(found.length);
       } catch (e) {
-        if (current) setError(errorText(e));
+        if (current) setError(siteErrorMessage(e));
       }
     };
     void count();
@@ -91,7 +91,7 @@ export function SiteRecordsDialog() {
       const count = await saveRecords(host, scheduleRecords(fresh), project);
       setDone(t('siteRecords.saved', { count }));
     } catch (e) {
-      setError(errorText(e));
+      setError(siteErrorMessage(e));
     } finally {
       setBusy(false);
       setSaves((n) => n + 1);
