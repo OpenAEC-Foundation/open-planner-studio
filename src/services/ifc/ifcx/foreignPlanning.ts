@@ -4,7 +4,7 @@ import { emptyMissingScheduleDates, resolveMissingScheduleDates } from '@/servic
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { generateId } from '@/utils/id';
 import { MINUTE_MODEL_TIME_MODEL } from '../ifcConstants';
-import { DOCUMENT_FIELDS, emptyProject, type DocumentReadTarget } from './fields/documentFields';
+import { DOCUMENT_FIELDS, emptyProject, WORKPLAN_LAYOUT, type DocumentReadTarget } from './fields/documentFields';
 import { emptyStructure } from './fields/structureFields';
 import type { IfcxImportResult } from './ifcxReader';
 import type { IfcxModelReferences } from './modelReferences';
@@ -36,15 +36,22 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   const [workplan, ...otherPlans] = of(ATTRIBUTE.workplan);
   leftBehind.workplans = otherPlans.map(node => node.path);
   const shared = workplan?.attributes.get(ATTRIBUTE.workplan);
-  const ops = workplan?.attributes.get(ATTRIBUTE.document);
+  const legacy = workplan?.attributes.get(ATTRIBUTE.document);
+  const ops = legacy ?? workplan?.attributes.get(ATTRIBUTE.oneFactDocument);
+  const opsName = legacy ? ATTRIBUTE.document : ATTRIBUTE.oneFactDocument;
   const project = emptyProject();
   const document: DocumentReadTarget = {
     project, projectPath: '', calendarPath: '', structure: emptyStructure(), literalCalendarPaths: [],
     minuteModelPending: false, importPristine: false, removedTasks: {}, comparedBaselinePaths: [],
   };
-  if (ops) supplied(DOCUMENT_FIELDS, ops, document);
+  if (legacy) supplied(DOCUMENT_FIELDS, legacy, document);
   if (shared) {
-    supplied(DOCUMENT_FIELDS, shared, document);
+    if (legacy) supplied(DOCUMENT_FIELDS, shared, document);
+    else {
+      supplied(WORKPLAN_LAYOUT.workplan, shared, document);
+      supplied(WORKPLAN_LAYOUT.metadata, workplan.attributes.get(ATTRIBUTE.metadata) ?? {}, document);
+      supplied(WORKPLAN_LAYOUT.own, ops ?? {}, document);
+    }
     project.startDate = sharedMoment(shared.start, project.startDate);
     project.endDate = sharedMoment(shared.finish, project.endDate);
   }
@@ -102,7 +109,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   const baselines = of(ATTRIBUTE.baseline).map(node => readBaseline(node, ids, baselineStarts, document.removedTasks));
   const planningRepairs = pathRepairs && repairs ? [...pathRepairs, ...repairs] : pathRepairs ?? repairs;
   const baselineId = (path: string | undefined, field: string) =>
-    path === undefined ? null : ids.reference('baseline', path, workplan, ATTRIBUTE.document, field);
+    path === undefined ? null : ids.reference('baseline', path, workplan, opsName, field);
   const [first, second] = document.comparedBaselinePaths;
   return {
     planning: {
@@ -116,7 +123,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
       comparedBaselineIds: [baselineId(first, 'comparedBaselines.1'), baselineId(second, 'comparedBaselines.2')],
       ...(Object.keys(document.removedTasks).length ? { baselineOrphanGuids: document.removedTasks } : {}),
       ...(document.literalCalendarPaths.length ? { ifcLiteralCalendarIds: document.literalCalendarPaths.map(path =>
-        ids.reference('calendar', path, workplan, ATTRIBUTE.document, 'literalCalendars')) } : {}),
+        ids.reference('calendar', path, workplan, opsName, 'literalCalendars')) } : {}),
     },
     paths: ids.paths, baselineStarts,
     references: {

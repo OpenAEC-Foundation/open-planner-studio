@@ -4,7 +4,7 @@ import { IfcxReadError, type IfcxErrorPlace } from './ifcxErrors';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { isModelPath, WORK_REFERENCES_VALUE, WORK_VALUE, type IfcxWork, type IfcxWorkReference } from './modelReferences';
 import { otherImports, schemaVersionsOf } from './schemaImport';
-import { OWN_ATTRIBUTE_VALUES } from './nodes';
+import { ONE_FACT_ATTRIBUTE_VALUES, OWN_ATTRIBUTE_VALUES } from './nodes';
 import { ATTRIBUTE, OPS_NAMESPACE, PLANNING_NAMESPACE } from './profile';
 import { foreignPathGlobalId, isCompleteTaskContribution, repairDuplicateTaskPaths } from './pathUuid';
 
@@ -39,8 +39,8 @@ function foreignSpec(spec: IfcxValue, sparse = false, task = false): IfcxValue {
     [key, { optional: sparse || member.optional, value: foreignSpec(member.value, task && key === 'time') }])) };
 }
 
-const specs = new Map<string, IfcxValue>([...OWN_ATTRIBUTE_VALUES]
-  .filter(([name]) => name.startsWith(PLANNING_NAMESPACE) || name.startsWith(OPS_NAMESPACE))
+const specs = new Map<string, IfcxValue>([...OWN_ATTRIBUTE_VALUES, ...ONE_FACT_ATTRIBUTE_VALUES]
+  .filter(([name]) => name.startsWith(PLANNING_NAMESPACE) || name.startsWith(OPS_NAMESPACE) || name === ATTRIBUTE.metadata)
   .map(([name, value]) => [name, foreignSpec(value, true, name === ATTRIBUTE.opsTask)]));
 
 function knownPart(spec: IfcxValue, raw: unknown, fields: Set<string>, prefix = ''): unknown {

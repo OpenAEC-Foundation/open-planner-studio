@@ -230,7 +230,9 @@ oudere indeling; het gedeelde schema draagt beide.
 Een versie van de app van vóór `2.0.0` kent `openaec::ops::v2::*` niet. Een onbekend attribuut onder `openaec::ops::`
 leest ze als werk van een nieuwere Open Planner Studio, en de gebruiker krijgt de vraag het bestand met een nieuwere
 versie te openen. Daarom staat `openaec::ops::v2::document` als eerste attribuut op het werkplan: dat ziet zo'n app vóór
-alle andere.
+alle andere. Dat geldt niet voor een bestand met paden van een ander programma (een import die als `.ifcx` is
+opgeslagen): zo'n app weigert eerst die paden, omdat ze de profielversie alleen in `openaec::ops::document` zoekt, en
+meldt dan dat ze het bestand niet kan openen. Er gaat niets verloren.
 
 Elke taak die OPS schrijft heeft een `duration`, en elke kalender `workDays`, `workStartHour`, `workEndHour` en
 `hoursPerDay`. In het gedeelde schema zijn die velden optioneel, omdat een ander programma ze niet altijd heeft; de
@@ -241,6 +243,13 @@ De lezer van een eigen bestand is in profiel `2.0.0` nog even streng als in `1.x
 wat de schrijver voor de gelezen planning schrijft (R4). Een gedeeld gegeven dat een ander programma veranderde, opent
 als die nieuwe waarde zolang de schrijver het zo terugschrijft; anders weigert de lezer met object en veld. Het verdraagzame
 lezen en opslaan zonder verlies volgen in een tweede stap (#1755, punt 1, 2 en 8).
+
+Een bestand van een ander programma leest de app met dezelfde veldtabellen (`*_LAYOUT`): de gedeelde velden van
+`2.0.0` die een ander programma schrijft (zoals `duration` en `scheduleStart`), en `openaec::ops::v2::*` op een object
+dat OPS schreef. Alleen op zo'n object betekent een ontbrekend veld de standaardwaarde; op een object van een ander
+programma blijft het onbekend. Een object met een attribuut van `1.x` leest de app zoals voorheen
+(`foreignPlanning*.ts`). Slaat een ander programma een bestand van `2.0.0` onder zijn eigen kop op, dan leest de app
+het zoals het bestand van `1.11.0` met dezelfde planning.
 
 **De `1.x`-indeling**, die de lezer voor oudere bestanden blijft lezen: de precieze kant draagt elk feit één keer (R3).
 De lezer leest alleen `openaec::ops::`. Een veld staat er niet als het de standaardwaarde heeft: een lege tekst,
@@ -339,7 +348,7 @@ elke waarde met dezelfde functie (`checkValue`). Een tekst- of datumveld zonder 
 | *lokaal moment* | als *moment*, niet leeg | in `2.0.0` de momenten van een taak, `constraint.date`, `availability.from`, `projectFinish` en de rijen van een baseline |
 | *moment op de minuut* | `YYYY-MM-DDTHH:MM` | in `2.0.0` `workStart` en `workFinish` |
 | *data-URL* | `data:image/png;base64,…` of `data:image/jpeg;base64,…` | in `2.0.0` `logo` |
-| *GlobalId-pad* | tekst met een pad in een van de twee vormen van *Paden en identiteit*, zonder dat er een object met dat pad in het bestand hoeft te staan | in `2.0.0` `project` in `openaec::ops::document` |
+| *GlobalId-pad* | tekst met een pad in een van de twee vormen van *Paden en identiteit*, zonder dat er een object met dat pad in het bestand hoeft te staan | in `2.0.0` `project` in `openaec::ops::v2::document` |
 | *getal* | een eindig getal; `completion` alleen 0–1 | |
 | *geheel getal* | een veilig geheel getal; `place` vanaf 0, `workDays` 1–7 | |
 | *ja/nee*, *keuze*, *pad* | `true`/`false`; een van de genoemde waarden; een pad in een van de twee vormen van *Paden en identiteit* | |
@@ -348,7 +357,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0`, `1.10.0`, `1.11.0` of `2.0.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0`, `1.10.0` of `1.11.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -736,7 +745,7 @@ Is het getal niet als ISO-duur te schrijven (een getal in e-notatie), dan ontbre
 In profiel `2.0.0` draagt het gedeelde deel de lag zelf: `timeLag` voor dagen en minuten, `timeLagRatio` voor een
 percentage, het percentage met de komma twee plaatsen verschoven (als tekst, zonder rekenfout). Geen lag schrijft niets
 (in `1.x` `P0D`). Een getal in e-notatie schrijft de schrijver uit. Alleen een percentage waarvan de verhouding niet
-precies terugkomt, staat in `openaec::ops::sequence.lag`, en dan ontbreekt `timeLagRatio`.
+precies terugkomt, staat in `openaec::ops::v2::sequence.lag`, en dan ontbreekt `timeLagRatio`.
 
 Bij import uit een ander programma geldt een verwijderde gedeelde vertraging als nul, ook als het OPS-veld
 nog een oude waarde bevat. Kan de schrijver de precieze waarde niet in `timeLag` of `timeLagRatio` weergeven,

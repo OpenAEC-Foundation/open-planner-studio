@@ -10,9 +10,10 @@ import type { ElementLink } from '../foreign/elementLinkTypes';
 import type { IfcxWorkReference } from './modelReferences';
 import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, type RecordedFieldKey } from '../ifcTaskSlots';
 import { emptyTask, derivedTaskStatus, remainingIsDerived, TASK_FIELDS, type TaskReadTarget } from './fields/taskFields';
+import { TASK_LAYOUT } from './fields/activityFields';
 import { childrenInPlace } from './childOrder';
 import { taskWindow } from './dateProjection';
-import { PlanningIdentities, supplied } from './foreignPlanningObjects';
+import { PlanningIdentities, supplied, suppliedOneFact } from './foreignPlanningObjects';
 import { invalidField, type SourceNode } from './foreignPlanningSource';
 import { ATTRIBUTE } from './profile';
 import { hourDurationIsDerived } from './projection';
@@ -22,15 +23,18 @@ import { resolveAcyclicParents } from '../acyclicParents';
 function readTask(node: SourceNode, ids: PlanningIdentities) {
   const shared = node.attributes.get(ATTRIBUTE.activity)!;
   const ops = node.attributes.get(ATTRIBUTE.opsTask);
+  const own = ops ?? node.attributes.get(ATTRIBUTE.oneFactTask);
   const task = emptyTask();
   const target: TaskReadTarget = { task, path: node.path, unrecorded: [] };
-  if (ops) supplied(TASK_FIELDS, ops, target);
-  supplied(TASK_FIELDS, {
-    ...shared,
-    ...(shared.identification !== undefined ? { wbsCode: shared.identification } : {}),
-    ...(shared.predefinedType !== undefined ? { taskType: shared.predefinedType } : {}),
-  }, target);
-  task.id = ids.add('task', node.path, ops?.id as string | undefined);
+  if (ops) {
+    supplied(TASK_FIELDS, ops, target);
+    supplied(TASK_FIELDS, {
+      ...shared,
+      ...(shared.identification !== undefined ? { wbsCode: shared.identification } : {}),
+      ...(shared.predefinedType !== undefined ? { taskType: shared.predefinedType } : {}),
+    }, target);
+  } else suppliedOneFact(TASK_LAYOUT, shared, own, target);
+  task.id = ids.add('task', node.path, own?.id as string | undefined);
   task.name = (shared.name as string | undefined) ?? node.label ?? task.name;
   task.status = derivedTaskStatus(task.time);
   return { node, target, task, shared, ops };
@@ -53,8 +57,8 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
   const useSharedStart = changedStart || (sharedStart !== undefined && !start.includes('T'));
   const useSharedEnd = changedEnd || (sharedEnd !== undefined && !finish.includes('T'));
   const precise = ops?.time as Record<string, unknown> | undefined;
-  const recorded = new Set<RecordedFieldKey>(ALL_RECORDED_SLOT_KEYS.filter(key =>
-    precise?.[key] !== undefined && precise[key] !== '' && !target.unrecorded.includes(key)));
+  const inFile = (key: RecordedFieldKey) => (precise ? precise[key] !== undefined && precise[key] !== '' : !!target.timeInFile?.has(key));
+  const recorded = new Set<RecordedFieldKey>(ALL_RECORDED_SLOT_KEYS.filter(key => inFile(key) && !target.unrecorded.includes(key)));
   const convert = !task.manuallyScheduled && ((!!start && changedStart) || (!!finish && changedEnd));
   if (useSharedStart || useSharedEnd) {
     if (changedStart || changedEnd) task.manuallyScheduled = true;
@@ -89,10 +93,10 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
         if (time.durationUnit === 'hours') time.durationMinutes = minutes;
       }
     }
-  } else if (hourDurationIsDerived(task, calendar)) {
+  } else if (!target.timeInFile?.has('scheduleDuration') && hourDurationIsDerived(task, calendar)) {
     time.scheduleDuration = hourTaskScheduleDuration(time.durationMinutes!, calendar);
   }
-  if (remainingIsDerived(time)) time.remainingTime = hourRemainingDays(time, time.remainingMinutes!);
+  if (!target.timeInFile?.has('remainingTime') && remainingIsDerived(time)) time.remainingTime = hourRemainingDays(time, time.remainingMinutes!);
   return { recorded: [...ALL_RECORDED_SLOT_KEYS.filter(key => recorded.has(key)), ...RECORDED_SPAN_SLOT_KEYS], convert };
 }
 

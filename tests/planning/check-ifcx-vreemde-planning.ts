@@ -12,6 +12,7 @@ import { shownStart, shownFinish } from '@/utils/taskDates';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { loadStore } from './ifcAppRoute';
 import { checkVoltooid } from './checkKit';
+import { CLOCK, encode, olderIfcx } from './ifcxProof';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/ifcx/planningsimport');
 const fixture = (name: string) => readFileSync(join(dir, name + '.ifcx'));
@@ -133,6 +134,14 @@ const precise = read('precieze-taken');
 const ownDates = readFileSync(join(dir, '../eigen/datumgevallen.ifcx'));
 for (const result of [precise.planning, readIfcx(ownDates), readForeignIfcxPlanning(ownDates).planning]) {
   assert.equal('recordedSourceFormat' in result, false);
+}
+const takenOver = (text: string) => {
+  const { planning, leftBehind } = readForeignIfcxPlanning(JSON.stringify({ ...JSON.parse(text), header: { ...JSON.parse(text).header, id: 'urn:ander:plan' } }));
+  return { planning, leftBehind };
+};
+for (const name of ['datumgevallen', 'verbouwing-eengezinswoning-kern']) {
+  const own = readFileSync(join(dir, `../eigen/${name}.ifcx`), 'utf8');
+  assert.deepEqual(takenOver(own), takenOver(olderIfcx(readIfcx(encode(own)), CLOCK)), `${name}: profiel 2.0.0 onder een andere kop leest als 1.11.0`);
 }
 assert.equal(precise.origin.hasOpsDocument, true);
 assert.equal(precise.planning.recordedTimesOrigin, 'ifc-own');
