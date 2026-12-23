@@ -1948,7 +1948,7 @@ const TASK_SLOT_FIELDS: Readonly<Record<number, readonly string[]>> = {
  *  zoals opgeslagen", `withheldTaskTimeFields`). Dit is de ene definitie van "de planner wijzigde het veld van dit slot":
  *  ook de merge-writer leest haar (`taskTimeSlotFields`, vervolg-PR van #867). */
 const T = (...parts: string[]) => parts.map(p => `time.${p}`);
-const DATE_FORMAT = T('durationUnit', 'durationMinutes');
+const DATE_FORMAT = T('durationUnit');
 const WITHHELD = '@withheldTaskTimeFields';
 const TASKTIME_SLOT_FIELDS: Readonly<Record<number, readonly string[]>> = {
   0: ['name'],

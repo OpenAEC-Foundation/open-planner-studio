@@ -10,7 +10,7 @@ import { sameValue } from '@/utils/sameValue';
 import { firstById } from '@/utils/firstById';
 import { ownValue, recordById } from '@/utils/collections';
 import { ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
-import { RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '../ifcTaskSlots';
+import { ALL_RECORDED_SLOT_KEYS, RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '../ifcTaskSlots';
 import { planningIdentities } from './planningIdentity';
 
 /** Een veld dat de merge in de vorm van de bron schrijft omdat de omzetting het maakte. */
@@ -59,6 +59,15 @@ const TASK_DATE_KEYS: ReadonlySet<string> = new Set(['deadline', 'constraint', '
 const TIME_DATE_KEYS: ReadonlySet<string> = new Set<string>(TIME_FIELDS);
 const isDateLeaf = (leaf: SourceFormLeaf) => leaf.kind === 'task'
   && (leaf.sub === undefined ? TASK_DATE_KEYS.has(leaf.field) : TIME_DATE_KEYS.has(leaf.sub));
+
+const RECORDED_DATE_KEYS: ReadonlySet<string> = new Set(ALL_RECORDED_SLOT_KEYS.filter(key => TIME_DATE_KEYS.has(key)));
+const COMPUTED_DATE_KEYS: ReadonlySet<string> = new Set(RECORDED_SLOT_KEYS.filter(key => TIME_DATE_KEYS.has(key)));
+
+function isDateWithoutSourceText(leaf: SourceFormLeaf, pristine: ImportResult): boolean {
+  if (leaf.kind !== 'task' || leaf.sub === undefined || !RECORDED_DATE_KEYS.has(leaf.sub)) return false;
+  const present: readonly string[] | undefined = ownValue(pristine.recordedFields, leaf.id);
+  return present !== undefined && !present.includes(leaf.sub);
+}
 
 /** De waarde van een veld, of `found: false` als het object ontbreekt. */
 function leafValues(planning: { tasks: readonly Task[]; baselines?: readonly Baseline[]; calendars?: readonly WorkCalendar[] }):
@@ -185,14 +194,21 @@ function reopened(input: WriteIFCInput) {
  * wat de app liet zien, en verandert er niets.
  */
 export function sourceFormWhereUnchanged(domain: WriteIFCInput, opened: WriteIFCInput | undefined, pristine: ImportResult,
-  literalCalendarIds: ReadonlySet<string> = new Set()): SourceForm {
+  literalCalendarIds: ReadonlySet<string> = new Set(), writesDate: (taskId: string, field: string) => boolean = () => false): SourceForm {
   if (!opened) return { input: domain, checked: [], emptySlots: {} };
   const literal = literalLeaves(domain, literalCalendarIds);
+  const openedValue = leafValues(opened), domainValue = leafValues(domain);
+  const isWrittenAsShown = (leaf: SourceFormLeaf) => leaf.kind === 'task' && isDateWithoutSourceText(leaf, pristine)
+    && writesDate(leaf.id, leaf.sub!);
+  const isRecomputedOnOpen = (leaf: SourceFormLeaf) => isDateWithoutSourceText(leaf, pristine) && !isWrittenAsShown(leaf)
+    && leaf.kind === 'task' && COMPUTED_DATE_KEYS.has(leaf.sub ?? '') && sameValue(domainValue(leaf).value, openedValue(leaf).value);
   const empty = emptySourceSlots(domain, opened, pristine);
   const keptEmpty = (leaf: SourceFormLeaf) => leaf.kind === 'task' && leaf.sub !== undefined
     && (empty[leaf.id] as readonly string[] | undefined)?.includes(leaf.sub) === true;
-  let restores = candidates(domain, opened, pristine).filter(r => !(isDateLeaf(r.leaf) && literal.taskIds.has(r.leaf.id))
-    && !(r.leaf.kind === 'baseline' && literal.baselineIds.has(r.leaf.id)) && !keptEmpty(r.leaf));
+  const changedByOpening = candidates(domain, opened, pristine).filter(r => !keptEmpty(r.leaf));
+  const writtenAsShown = changedByOpening.filter(r => isWrittenAsShown(r.leaf));
+  let restores = changedByOpening.filter(r => !isWrittenAsShown(r.leaf) && !(isDateLeaf(r.leaf) && literal.taskIds.has(r.leaf.id))
+    && !(r.leaf.kind === 'baseline' && literal.baselineIds.has(r.leaf.id)));
   // De voortoets (zie de kop): een veld van de omzetting dat met de taak en de kalender van nu niet weer d wordt, blijft d.
   // Elke ronde valt er minstens één af, of de toets is klaar.
   for (;;) {
@@ -207,7 +223,8 @@ export function sourceFormWhereUnchanged(domain: WriteIFCInput, opened: WriteIFC
   }
   return {
     input: withEmptySlots(withProjectSource(withRestores(domain, restores), opened, pristine), empty),
-    checked: [...restores.filter(r => r.converted).map(r => r.leaf), ...literal.leaves],
+    checked: [...[...restores, ...writtenAsShown].filter(r => r.converted).map(r => r.leaf),
+      ...literal.leaves.filter(leaf => !isRecomputedOnOpen(leaf))],
     emptySlots: empty,
   };
 }
