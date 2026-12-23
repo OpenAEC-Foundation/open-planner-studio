@@ -5,7 +5,7 @@ import { ColumnChooser, type ColumnChooserLabels } from '@/components/task-grid/
 import type { TaskGridAdapterColumn } from '@/engine/taskGrid/taskGridAdapter';
 import type { TaskColumnId } from '@/types/taskGrid';
 import { REPORT_MAX_COLUMNS, REPORT_REQUIRED_COLUMN } from '@/utils/reportSettings';
-import { addReportColumn, isDefaultReportColumns, moveReportColumn, placeReportColumn, removeReportColumn } from './reportColumns';
+import { addReportColumn, isDefaultReportColumns, moveReportColumn, placeReportColumn, removeReportColumn } from '@/services/print/reportColumns';
 
 export type ReportColumnsSource = 'table' | 'gantt';
 

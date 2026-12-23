@@ -5,7 +5,7 @@ dezelfde twee tools (`planner_command_search` en `planner_command_run`) en dezel
 zonder browser en zonder Tauri. De client plant dan direct in een IFC-bestand op schijf.
 
 Dit document hoort bij issue #570. Besluit eigenaar (Nozzit, 2026-10-23): volledig headless bouwen.
-Grens: alles wat zonder scherm zin heeft. Gantt, dialogen, lint, afdrukken en PDF horen er niet bij.
+Grens: alles wat zonder scherm zin heeft. Gantt, dialogen en lint horen er niet bij. Het Gantt-rapport als PDF wel (#1758).
 
 ## Bouwen en starten
 
@@ -410,7 +410,7 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 
 ## Inventaris van de opdrachten
 
-Twee tools en 100 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
+Twee tools en 101 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
 zonder `search` alleen de namen, met `search` ook dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
 hoogstens 12.000 tekens, met `total` als er treffers wegvallen (`tests/mcp/cases-headless-server.ts` vergelijkt ze per opdracht). Er zijn geen uitzonderingen.
 
@@ -427,12 +427,17 @@ hoogstens 12.000 tekens, met `total` als er treffers wegvallen (`tests/mcp/cases
 | bestanden | `file.export`, `file.open`, `file.save`, `file.saveAs` | met adapter: Node `fs` in de werkmap |
 | externe relaties | `externalLink.refresh` | met adapter: Node `fs` in de werkmap (leest alleen bronnen daarbinnen) |
 | gids | `guide.get` | met adapter: teksten ingebed in de bundel |
+| rapport | `report.pdf` | met adapter: letters, HarfBuzz en vertalingen ingebed in de bundel; schrijft alleen een nieuw bestand in de werkmap |
 | scherm | alle `view.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.exportAs`, `file.openRecent`, `file.autoSave`, `file.autoSaveByDefault`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 42 headless, 6 met adapter, 52 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
+Samen: 42 headless, 7 met adapter, 52 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
 
-Gantt, dialogen, lint, afdrukken en PDF hebben een scherm nodig en zitten niet in de server. De opdrachten die
+Gantt, dialogen en lint hebben een scherm nodig en zitten niet in de server. De opdrachten die
 het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp: true`.
+
+`report.pdf` maakt het Gantt-rapport met de standaardinstellingen van de Report Studio, in het Engels of in de taal van
+`language`. De letters en vertalingen zijn die van de app. Tekens die geen van de rapportletters heeft (zoals Chinees,
+Japans of Koreaans) zet de app als afbeelding in de PDF; zonder venster kan dat niet en weigert de opdracht met de reden.
 
 ## Hoe het gebouwd is
 
@@ -442,6 +447,7 @@ het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp:
 | host: storecontext en host-functies | `headless/mcp-server/src/host.ts` |
 | bestandstoegang, slot voor schrijfacties | `headless/mcp-server/src/nodeFs.ts`, `appLock.ts` |
 | XML-parser voor MSPDI en P6 XML | `headless/mcp-server/src/xmlDom.ts` |
+| letters en vertalingen van het rapport | `headless/mcp-server/src/reportFiles.ts` |
 | MCP-backups | `headless/mcp-server/src/backupFs.ts` |
 | transports | `headless/mcp-server/src/stdio.ts`, `http.ts` |
 | bouw en grenscontrole | `scripts/build-mcp-server.mjs`, `scripts/lib/headless-bundle.mjs` |
@@ -458,6 +464,8 @@ naden die de app al had of die er voor deze server bij kwamen:
 | `McpFileFs.confine` (optioneel, nieuw) | ontbreekt: de Tauri-capability is de harde grens | `realpath`-controle |
 | `globalThis.DOMParser` | de browser of webview | `xmlDom.ts` |
 | `guideToolDeps.fetchImpl` (nieuw) | ontbreekt: `fetch` op de eigen bundel | ingebedde teksten |
+| `installReportAssets` (`src/services/pdf/reportAssets.ts`) | Vite-URL's, ook als lettertype in de pagina | ingebedde letters en HarfBuzz, zonder pagina |
+| `reportToolDeps` (`src/commands/report.ts`) | vertalingen van `i18n/config`, eigen weergaven, instellingen van de Report Studio | ingebedde vertalingen, de standaardinstellingen |
 | `createAppBackupService(app, { getFs, autoBackupEnabled })` | `appDataDir` via Tauri | `backupFs.ts` |
 | `createRequestHandler` (`requestHandler.ts`) | via Tauri-events en Rust | `http.ts` |
 

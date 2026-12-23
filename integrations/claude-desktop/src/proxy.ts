@@ -72,6 +72,7 @@ export const RUN_TOOL = 'planner_command_run';
 export const DOCUMENT_CHOICE = 'document.switch';
 const DOCUMENT_RECOVERY = new Set([DOCUMENT_CHOICE, 'file.new', 'file.open']);
 export const EXPORT_COMMAND = 'file.export';
+const OUTPUT_COMMANDS = new Set([EXPORT_COMMAND, 'report.pdf']);
 
 export const SESSION_RESET_MESSAGE =
   'The connection to Open Planner Studio was reset (the app or its MCP bridge restarted), so this change was NOT carried out. '
@@ -468,7 +469,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
   const changing = (commands: readonly string[]) => commands.filter((command) => !readingCommands.has(command));
 
   const changesDocument = (commands: readonly string[]) =>
-    changing(commands).some((command) => !DOCUMENT_RECOVERY.has(command) && command !== EXPORT_COMMAND);
+    changing(commands).some((command) => !DOCUMENT_RECOVERY.has(command) && !OUTPUT_COMMANDS.has(command));
 
   const ranCommands = (result: Json): Json[] => isObject(result.structuredContent) && Array.isArray(result.structuredContent.results)
     ? result.structuredContent.results.filter(isObject) : [];

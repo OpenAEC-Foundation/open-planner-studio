@@ -5,7 +5,8 @@ import type { DurationDisplay } from '@/types/view';
 import { trimNumber } from '@/utils/durationFormat';
 import { parseFlexibleDecimal } from '@/utils/decimalInput';
 import { isFiniteNumber } from '@/utils/guards';
-import { effHoursPerDay } from '@/utils/taskDuration';
+import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
+import type { Task } from '@/types/task';
 
 type LagFields = Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'>;
 
@@ -48,6 +49,26 @@ function convertibleHoursPerDay(shown: LagShownUnit | undefined, elapsed: boolea
 function signed(value: number, text: string): string {
   if (value < 0 && !text.startsWith('-')) return `-${text}`;
   return `${value > 0 ? '+' : ''}${text}`;
+}
+
+export interface LagHoursPerDay {
+  internal: (seq: Pick<Sequence, 'predecessorId' | 'successorId'>) => number;
+  external: (ownTaskId: string) => number;
+}
+
+export function lagHoursPerDayOf(
+  tasks: readonly Task[], calendar: WorkCalendar, calendars: WorkCalendar[], lagCalendar: LagCalendarOption,
+): LagHoursPerDay {
+  let tasksById: Map<string, Task> | undefined;
+  const calendarOf = (taskId: string) => {
+    tasksById ??= new Map(tasks.map(task => [task.id, task] as const));
+    const task = tasksById.get(taskId);
+    return task ? effectiveCalendarOf(task, calendar, calendars) : undefined;
+  };
+  return {
+    internal: seq => lagCalendarHoursPerDay(seq, lagCalendar, calendar, calendarOf),
+    external: ownTaskId => externalLagHoursPerDay(lagCalendar, calendar, calendarOf(ownTaskId) ?? calendar),
+  };
 }
 
 export function formatLagAmount(

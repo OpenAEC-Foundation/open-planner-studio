@@ -42,6 +42,38 @@ const assetsPlugin = {
   },
 };
 
+function reportFiles() {
+  const pdfDir = join(root, 'src/services/pdf');
+  const files = { 'hb-subset.wasm': readFileSync(join(pdfDir, 'vendor/hb-subset.wasm')).toString('base64') };
+  for (const name of readdirSync(join(pdfDir, 'fonts')).sort()) {
+    if (name.endsWith('.ttf')) files[name] = readFileSync(join(pdfDir, 'fonts', name)).toString('base64');
+  }
+  const localesDir = join(root, 'src/i18n/locales');
+  const locales = {};
+  for (const lng of readdirSync(localesDir).sort()) {
+    const bundles = {};
+    for (const ns of ['common', 'task', 'report']) bundles[ns] = JSON.parse(readFileSync(join(localesDir, lng, `${ns}.json`), 'utf8'));
+    locales[lng] = JSON.stringify(bundles);
+  }
+  const licenses = [join(pdfDir, 'vendor/HarfBuzz-LICENSE.txt'), ...readdirSync(join(pdfDir, 'fonts')).sort()
+    .filter((name) => name.endsWith('-OFL.txt')).map((name) => join(pdfDir, 'fonts', name))]
+    .map((file) => `## ${relative(pdfDir, file)}\n\n\`\`\`\n${readFileSync(file, 'utf8').trim()}\n\`\`\`\n`);
+  return { files, locales, licenses };
+}
+
+const report = reportFiles();
+const reportFilesPlugin = {
+  name: 'ops-report-files',
+  setup(build) {
+    build.onResolve({ filter: /^ops:report-files$/ }, (args) => ({ path: args.path, namespace: 'ops-report-files' }));
+    build.onLoad({ filter: /.*/, namespace: 'ops-report-files' }, () => ({
+      contents: `export const REPORT_FILES = Object.freeze(${JSON.stringify(report.files)});\n`
+        + `export const REPORT_LOCALES = Object.freeze(${JSON.stringify(report.locales)});`,
+      loader: 'js',
+    }));
+  },
+};
+
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -52,8 +84,8 @@ const result = await esbuild.build({
   target: 'node22',
   format: 'esm',
   outfile: join(outDir, 'server.mjs'),
-  alias: { '@': join(root, 'src') },
-  plugins: [headlessStubPlugin(root, MCP_SERVER_PACKAGE_NAME), assetsPlugin],
+  alias: { '@': join(root, 'src'), '#binary-trie': join(root, 'node_modules/unicode-properties/binaryTrie.browser.js') },
+  plugins: [headlessStubPlugin(root, MCP_SERVER_PACKAGE_NAME), assetsPlugin, reportFilesPlugin],
   metafile: true,
   minifySyntax: true,
   legalComments: 'eof',
@@ -91,7 +123,13 @@ metafile.
 
 Bundled packages: ${notices.packages.join(', ')}.
 
-${notices.sections}`);
+${notices.sections}
+
+# Report fonts and HarfBuzz
+
+\`server.mjs\` also carries the fonts and the HarfBuzz subsetter of the PDF report, from \`src/services/pdf/\`.
+
+${report.licenses.join('\n')}`);
 
 const pkg = {
   name: MCP_SERVER_PACKAGE_NAME,

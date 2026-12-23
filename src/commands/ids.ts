@@ -11,6 +11,7 @@ export const COMMAND_IDS = [
   'guide.get',
   'layout.apply', 'layout.delete', 'layout.duplicate', 'layout.list',
   'project.get', 'project.move', 'project.renumberWbs', 'project.update', 'project.wbsAutoNumber',
+  'report.pdf',
   'resource.assign', 'resource.clearLeveling', 'resource.edit', 'resource.histogram', 'resource.level', 'resource.list',
   'schedule.analyzeDelay', 'schedule.calculate', 'schedule.criticalPath',
   'task.add', 'task.delete', 'task.dissolve', 'task.get', 'task.indent', 'task.insert', 'task.list', 'task.move', 'task.outdent', 'task.removeInterruption', 'task.reorder', 'task.setCalendar', 'task.setDurationUnit', 'task.setInterruptions', 'task.setMilestone', 'task.setPriority', 'task.setProgress', 'task.setScheduling', 'task.update',

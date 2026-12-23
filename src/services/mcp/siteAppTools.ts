@@ -4,7 +4,7 @@ import type { CommandsRan, RanCommand } from '@/commands/runCommands';
 import { createRequestHandler, type McpResponseEvent } from './requestHandler';
 import { COMMAND_TOOLS, RUN_TOOL, type McpTool } from './commandTools';
 
-export const SITE_APP_UNAVAILABLE_COMMANDS: ReadonlySet<string> = new Set(['file.export', 'file.open', 'file.save', 'file.saveAs']);
+export const SITE_APP_UNAVAILABLE_COMMANDS: ReadonlySet<string> = new Set(['file.export', 'file.open', 'file.save', 'file.saveAs', 'report.pdf']);
 
 export const SITE_APP_MAX_RESPONSE_CHARS = 30_000;
 
