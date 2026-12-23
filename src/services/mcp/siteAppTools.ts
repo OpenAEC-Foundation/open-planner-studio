@@ -362,7 +362,9 @@ function createdLinks(ran: CommandsRan): Record<string, unknown>[] {
 
 function listAnswer(answer: Record<string, unknown>): Record<string, unknown> {
   const available = (id: string) => !SITE_APP_UNAVAILABLE_COMMANDS.has(id);
-  if (Array.isArray(answer.names)) return { ...answer, names: (answer.names as string[]).filter(available) };
+  if (Array.isArray(answer.names)) {
+    return { ...answer, names: (answer.names as string[]).filter(available), changesNothing: (answer.changesNothing as string[]).filter(available) };
+  }
   return { ...answer, commands: (answer.commands as CommandInfo[]).filter((info) => available(info.id)) };
 }
 

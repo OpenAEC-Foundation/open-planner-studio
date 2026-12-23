@@ -11,7 +11,7 @@ interface Listed {
   changes: boolean;
 }
 
-interface ListAnswer { ok: boolean; commands?: Listed[]; names?: string[]; note?: string }
+interface ListAnswer { ok: boolean; commands?: Listed[]; names?: string[]; changesNothing?: string[]; note?: string }
 
 async function listOverRpc(search?: string): Promise<ListAnswer> {
   const raw = await handleMcpMessage(JSON.stringify({
@@ -34,6 +34,7 @@ test(`${LIST_TOOL} zonder search noemt alleen de namen, van elk command dat een 
   assertEq(listed.commands, undefined, 'zonder search geen parameters: die zouden de context van de AI vullen');
   assertEq([...(listed.names ?? [])].sort(), assistantCommands().map((c) => c.id).sort(), 'de namen zijn precies de commands voor een assistent');
   assert(listed.note?.includes('search'), 'de uitleg zegt dat de AI moet zoeken voor meer');
+  assertEq(listed.changesNothing, listCommands().filter((c) => !c.changes).map((c) => c.id), 'de Claude Desktop-bundel leest hieruit welke commands alleen lezen');
 });
 
 test(`${LIST_TOOL} met een te brede search geeft alleen de namen`, async () => {

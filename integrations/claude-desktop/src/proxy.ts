@@ -443,11 +443,15 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
   function rememberCommands(json: unknown): void {
     const answer = isObject(json) && isObject(json.result) && isObject(json.result.structuredContent)
       ? json.result.structuredContent : null;
-    if (answer === null || !Array.isArray(answer.commands)) return;
-    for (const command of answer.commands) {
-      if (!isObject(command) || typeof command.id !== 'string') continue;
-      if (command.changes === false) readingCommands.add(command.id);
-      else readingCommands.delete(command.id);
+    if (answer === null) return;
+    const changesNothing = Array.isArray(answer.changesNothing) ? answer.changesNothing : [];
+    const listed = Array.isArray(answer.commands)
+      ? answer.commands.filter(isObject).map((command) => ({ id: command.id, reads: command.changes === false }))
+      : Array.isArray(answer.names) ? answer.names.map((id) => ({ id, reads: changesNothing.includes(id) })) : [];
+    for (const { id, reads } of listed) {
+      if (typeof id !== 'string') continue;
+      if (reads) readingCommands.add(id);
+      else readingCommands.delete(id);
     }
   }
 

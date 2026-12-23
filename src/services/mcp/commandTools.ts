@@ -1,4 +1,4 @@
-import type { CommandContext } from '@/commands/command';
+import type { CommandContext, CommandInfo } from '@/commands/command';
 import { checkParams } from '@/commands/check';
 import { listCommands } from '@/commands/registry';
 import { MAX_COMMANDS_PER_RUN, runCommands, type CommandCall } from '@/commands/runCommands';
@@ -22,7 +22,8 @@ export const COMMAND_TOOLS: readonly McpTool[] = [
   {
     name: LIST_TOOL,
     description:
-      'Find what Open Planner Studio can do. Without `search` you get only the command ids. With `search` you get the ' +
+      'Find what Open Planner Studio can do. Without `search` you get only the command ids, and in `changesNothing` the ' +
+      'ones that only read or show. With `search` you get the ' +
       'commands whose id or description holds every word: what each does, its parameters (JSON Schema), whether it ' +
       'needs the open app (`needsApp`) and whether it changes something (`changes`). When they are too many to show ' +
       'like that, you get only their ids: search narrower, for example with a command id. Run them with ' + RUN_TOOL + '.',
@@ -85,20 +86,22 @@ export async function callCommandTool(name: string, args: unknown, ctx: CommandC
 
 export const MAX_DETAIL_CHARS = 12_000;
 
+function namesOnly(commands: readonly CommandInfo[], note: string): Record<string, unknown> {
+  return {
+    names: commands.map((command) => command.id),
+    changesNothing: commands.filter((command) => !command.changes).map((command) => command.id),
+    note,
+  };
+}
+
 function listAnswer(search: string): Record<string, unknown> {
   const commands = listCommands(search);
   if (search.trim() === '') {
-    return {
-      names: commands.map((command) => command.id),
-      note: `Only the command ids. Call ${LIST_TOOL} with \`search\` to see what a command does and its parameters, ` +
-        'for example a command id or a word such as "baseline".',
-    };
+    return namesOnly(commands, `Only the command ids; \`changesNothing\` are the ones that only read or show. Call ${LIST_TOOL} ` +
+      'with `search` to see what a command does and its parameters, for example a command id or a word such as "baseline".');
   }
   if (JSON.stringify(commands).length <= MAX_DETAIL_CHARS) return { commands };
-  return {
-    names: commands.map((command) => command.id),
-    note: `${commands.length} commands match, too many to show with their parameters. Search narrower, for example with a command id.`,
-  };
+  return namesOnly(commands, `${commands.length} commands match, too many to show with their parameters. Search narrower, for example with a command id.`);
 }
 
 export function unknownToolMessage(name: unknown): string {
