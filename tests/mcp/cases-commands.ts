@@ -11,12 +11,12 @@ interface Listed {
   changes: boolean;
 }
 
-interface ListAnswer { ok: boolean; commands?: Listed[]; names?: string[]; changesNothing?: string[]; note?: string }
+interface ListAnswer { ok: boolean; commands?: Listed[]; total?: number; names?: string[]; changesNothing?: string[]; note?: string }
 
-async function listOverRpc(search?: string): Promise<ListAnswer> {
+async function listOverRpc(search?: string, max?: number): Promise<ListAnswer> {
   const raw = await handleMcpMessage(JSON.stringify({
     jsonrpc: '2.0', id: 1, method: 'tools/call',
-    params: { name: SEARCH_TOOL, arguments: search === undefined ? {} : { search } },
+    params: { name: SEARCH_TOOL, arguments: { ...(search === undefined ? {} : { search }), ...(max === undefined ? {} : { max }) } },
   }), makeMcpContext(appStoreContext));
   const content = JSON.parse(raw).result.structuredContent as ListAnswer;
   assert(content.ok, `${SEARCH_TOOL} hoort te lukken, kreeg ${raw.slice(0, 200)}`);
@@ -37,10 +37,14 @@ test(`${SEARCH_TOOL} zonder search noemt alleen de namen, van elk command dat ee
   assertEq(listed.changesNothing, listCommands().filter((c) => !c.changes).map((c) => c.id), 'de Claude Desktop-bundel leest hieruit welke commands alleen lezen');
 });
 
-test(`${SEARCH_TOOL} met een te brede search geeft alleen de namen`, async () => {
+test(`${SEARCH_TOOL} geeft hoogstens max commands, die met het woord in hun naam eerst, en zegt hoeveel er waren`, async () => {
+  const matched = listCommands('task');
   const listed = await listOverRpc('task');
-  assertEq(listed.commands, undefined, 'te veel treffers: geen parameters');
-  assert(listed.names?.includes('task.update') && listed.note?.includes('narrower'), `namen en de vraag om te verfijnen, kreeg ${JSON.stringify(listed).slice(0, 200)}`);
+  const ids = (listed.commands ?? []).map((c) => c.id);
+  assert(ids.length > 0 && ids.length <= 20 && ids.every((id) => id.includes('task')), `de eerste treffers hebben task in hun naam, kreeg ${ids.join(', ')}`);
+  assertEq(listed.total, matched.length, 'total zegt hoeveel er overeenkwamen');
+  assertEq((await listOverRpc('task', 2)).commands?.map((c) => c.id), matched.slice(0, 2).map((c) => c.id), 'max: 2 geeft de eerste twee');
+  assertEq((await listOverRpc('baseline.save', 5)).total, undefined, 'niets weggelaten: geen total');
 });
 
 test('een assistent kan de AI-veiligheid niet zien of bedienen', async () => {

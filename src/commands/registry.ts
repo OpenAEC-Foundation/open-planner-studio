@@ -87,12 +87,15 @@ export function assistantCommands(): Command[] {
 
 export function listCommands(search = ''): CommandInfo[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const inId = (command: Command) => words.filter((word) => command.id.toLowerCase().includes(word)).length;
   return assistantCommands()
     .filter((command) => {
       const text = `${command.id} ${command.description}`.toLowerCase();
       return words.every((word) => text.includes(word));
     })
-    .map(commandInfo);
+    .map((command) => ({ command, score: inId(command) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ command }) => commandInfo(command));
 }
 
 const MAX_SUGGESTIONS = 12;

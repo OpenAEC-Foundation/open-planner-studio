@@ -5,6 +5,7 @@ import { MAX_COMMANDS_PER_RUN, runCommands, type CommandCall } from '@/commands/
 
 export const SEARCH_TOOL = 'planner_command_search';
 export const RUN_TOOL = 'planner_command_run';
+export const DEFAULT_MAX = 20;
 
 export interface McpTool {
   name: string;
@@ -24,12 +25,15 @@ export const COMMAND_TOOLS: readonly McpTool[] = [
     description:
       'Find what Open Planner Studio can do. Without `search` you get only the command ids, and in `changesNothing` the ' +
       'ones that only read or show. With `search` you get the ' +
-      'commands whose id or description holds every word: what each does, its parameters (JSON Schema), whether it ' +
-      'needs the open app (`needsApp`) and whether it changes something (`changes`). When they are too many to show ' +
-      'like that, you get only their ids: search narrower, for example with a command id. Run them with ' + RUN_TOOL + '.',
+      'commands whose id or description holds every word, those with the words in their id first: what each does, its ' +
+      'parameters (JSON Schema), whether it needs the open app (`needsApp`) and whether it changes something (`changes`). ' +
+      'You get at most `max` of them; when some are left out, `total` says how many matched. Run them with ' + RUN_TOOL + '.',
     inputSchema: {
       type: 'object',
-      properties: { search: { type: 'string', description: 'Words that must all appear, e.g. "baseline" or "task.update".' } },
+      properties: {
+        search: { type: 'string', description: 'Words that must all appear, e.g. "baseline" or "task.update".' },
+        max: { type: 'integer', minimum: 1, description: `With \`search\`: at most this many commands. Default ${DEFAULT_MAX}.` },
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -77,8 +81,8 @@ export async function callCommandTool(name: string, args: unknown, ctx: CommandC
   const invalid = checkParams(name, tool.inputSchema, args);
   if (invalid) return { isError: true, structured: { ok: false, code: 'VALIDATION', error: invalid } };
   if (name === SEARCH_TOOL) {
-    const { search = '' } = (args ?? {}) as { search?: string };
-    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, ...listAnswer(search) } };
+    const { search = '', max = DEFAULT_MAX } = (args ?? {}) as { search?: string; max?: number };
+    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, ...searchAnswer(search, max) } };
   }
   const ran = await runCommands((args as { commands: CommandCall[] }).commands, ctx);
   return { isError: !ran.ok, structured: { ...ran } };
@@ -86,22 +90,26 @@ export async function callCommandTool(name: string, args: unknown, ctx: CommandC
 
 export const MAX_DETAIL_CHARS = 12_000;
 
-function namesOnly(commands: readonly CommandInfo[], note: string): Record<string, unknown> {
-  return {
-    names: commands.map((command) => command.id),
-    changesNothing: commands.filter((command) => !command.changes).map((command) => command.id),
-    note,
-  };
-}
-
-function listAnswer(search: string): Record<string, unknown> {
-  const commands = listCommands(search);
+function searchAnswer(search: string, max: number): Record<string, unknown> {
+  const matched = listCommands(search);
   if (search.trim() === '') {
-    return namesOnly(commands, `Only the command ids; \`changesNothing\` are the ones that only read or show. Call ${SEARCH_TOOL} ` +
-      'with `search` to see what a command does and its parameters, for example a command id or a word such as "baseline".');
+    return {
+      names: matched.map((command) => command.id),
+      changesNothing: matched.filter((command) => !command.changes).map((command) => command.id),
+      note: `Only the command ids; \`changesNothing\` are the ones that only read or show. Call ${SEARCH_TOOL} with \`search\` ` +
+        'to see what a command does and its parameters, for example a command id or a word such as "baseline".',
+    };
   }
-  if (JSON.stringify(commands).length <= MAX_DETAIL_CHARS) return { commands };
-  return namesOnly(commands, `${commands.length} commands match, too many to show with their parameters. Search narrower, for example with a command id.`);
+  const commands: CommandInfo[] = [];
+  let chars = 0;
+  for (const command of matched.slice(0, max)) {
+    chars += JSON.stringify(command).length;
+    if (commands.length > 0 && chars > MAX_DETAIL_CHARS) break;
+    commands.push(command);
+  }
+  if (commands.length === matched.length) return { commands };
+  const more = commands.length < Math.min(max, matched.length) ? 'search narrower' : 'search narrower or raise `max`';
+  return { commands, total: matched.length, note: `${commands.length} of ${matched.length} matching commands; ${more} to see the others.` };
 }
 
 export function unknownToolMessage(name: unknown): string {
