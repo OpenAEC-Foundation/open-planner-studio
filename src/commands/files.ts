@@ -42,7 +42,7 @@ import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 import { onlyThePerson } from './helpers';
 import { pathFiles } from '@/services/fileAccess/pathFiles';
 import { hearingUnasked } from './unaskedSaveQuestions';
-import type { AppNotification } from '@/state/slices/types';
+import type { AppNotification, NotifyInput } from '@/state/slices/types';
 
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
   'save or export it as IFC yet, because the IFC would lose that content. Other export formats still work.';
@@ -329,7 +329,7 @@ function withoutAppRefusal(ctx: CommandContext): CommandResult | null {
 type SaveNotice = Pick<AppNotification, 'severity' | 'messageKey'>
   & Partial<Pick<AppNotification, 'params' | 'numberParams' | 'detail' | 'detailKey' | 'detailParams' | 'detailLines'>>;
 
-function noticeOf(n: AppNotification): SaveNotice {
+function noticeOf(n: NotifyInput): SaveNotice {
   const { severity, messageKey, params, numberParams, detail, detailKey, detailParams, detailLines } = n;
   const notice: SaveNotice = { severity, messageKey, params, numberParams, detail, detailKey, detailParams, detailLines };
   return Object.fromEntries(Object.entries(notice).filter(([, value]) => value !== undefined)) as SaveNotice;
@@ -337,20 +337,18 @@ function noticeOf(n: AppNotification): SaveNotice {
 
 async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Promise<CommandResult> {
   const store = ctx.app.store;
-  const seen = new Set(store.getState().ui.notifications);
   const notices: SaveNotice[] = [];
-  const unsubscribe = store.subscribe(state => {
-    for (const n of state.ui.notifications) {
-      if (seen.has(n)) continue;
-      seen.add(n);
-      notices.push(noticeOf(n));
-    }
-  });
+  const notify = store.getState().notify;
+  const hearing: typeof notify = (n) => {
+    notices.push(noticeOf(n));
+    notify(n);
+  };
+  store.setState({ notify: hearing });
   let outcome: { value: boolean; unasked: string[] };
   try {
     outcome = await hearingUnasked(save);
   } finally {
-    unsubscribe();
+    if (store.getState().notify === hearing) store.setState({ notify });
   }
   const file = store.getState().filePath;
   if (outcome.value) return { ok: true, envelope: buildEnvelope(ctx), data: { file, ...(notices.length > 0 ? { notices } : {}) } };

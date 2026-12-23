@@ -434,8 +434,8 @@ export async function createNodeFileFs(
     try {
       return await writeChecked(p, data, exclusive, refuse, progress);
     } catch (e) {
-      if (e instanceof ScopeEscapeError && !progress.placing) throw new UntouchedTargetError(e);
       if (e instanceof ByteWriteError) throw e;
+      if (!progress.placing) throw new UntouchedTargetError(e instanceof Error ? e : new Error(String(e)));
       if (exclusive) throw new ByteWriteError('write', e);
       throw e;
     }
