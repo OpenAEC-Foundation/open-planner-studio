@@ -27,7 +27,7 @@ import {
 import { saveFeedbackEmail } from '@/utils/settingsStore';
 import { useDialogKeys } from '@/hooks/useDialogKeys';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { collectFeedbackContext, contextReport, type FeedbackContext } from '@/services/feedback/feedbackContext';
+import { collectFeedbackContext, contextReport, suspectIn, type FeedbackContext } from '@/services/feedback/feedbackContext';
 import {
   NO_ACTIONS, UNKNOWN_ACTION, type AnnotationShape, type FeedbackAnswers, type FeedbackDraft,
 } from '@/services/feedback/feedbackDraft';
@@ -80,8 +80,8 @@ export function FeedbackDialog() {
   const [feedbackType, setFeedbackType] = useState<FeedbackType>(initialDraft?.type ?? 'bug');
   const [answers, setAnswers] = useState<FeedbackAnswers>(initialDraft?.answers ?? {});
   const [context, setContext] = useState<FeedbackContext>(
-    () => initialDraft?.context ?? collectFeedbackContext(useAppStore.getState()));
-  const [suspect, setSuspect] = useState(initialDraft?.suspect ?? UNKNOWN_ACTION);
+    () => collectFeedbackContext(useAppStore.getState()));
+  const [suspect, setSuspect] = useState(() => suspectIn(context, initialDraft?.suspect));
   const [email, setEmail] = useState(initialDraft?.email ?? storedEmail);
   const [attachScreenshot, setAttachScreenshot] = useState(
     !!initialDraft?.attachScreenshot && !!initialDraft.screenshotDataUrl);
@@ -105,7 +105,7 @@ export function FeedbackDialog() {
   const draftIsEmpty = Object.values(answers).every(answer => answer.trim() === '')
     && email.trim() === storedEmail.trim() && !attachScreenshot && suspect === UNKNOWN_ACTION;
   const draft: FeedbackDraft | null = draftIsEmpty ? null : {
-    type: feedbackType, answers, context, suspect, email, attachScreenshot, hadUncertain,
+    type: feedbackType, answers, suspect, email, attachScreenshot, hadUncertain,
     screenshotDataUrl: attachScreenshot ? screenshotDataUrl : null,
     annotatedDataUrl: attachScreenshot ? annotatedDataUrl : null,
     shapes: attachScreenshot ? shapes : [],
@@ -477,7 +477,7 @@ export function FeedbackDialog() {
                         setAnswers(previous => ({ ...previous, [question.id]: value }));
                       }}
                       placeholder={t(question.placeholder)}
-                      maxLength={answerMaxLength(feedbackType)}
+                      maxLength={answerMaxLength(feedbackType, question.id, answers)}
                       readOnly={sending}
                       rows={guide.questions.length === 1 ? 6 : 3}
                       aria-required={question.required}

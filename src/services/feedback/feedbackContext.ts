@@ -1,7 +1,7 @@
 import type { AppState } from '@/state/appStore';
 import type { DocumentDataHistoryDelta, SessionHistoryEvent } from '@/state/sessionHistory';
 import type { RibbonTab } from '@/state/slices/types';
-import { extensionOf } from '@/utils/filePath';
+import { NO_ACTIONS, UNKNOWN_ACTION } from './feedbackDraft';
 
 const MAX_RECENT_ACTIONS = 10;
 const MAX_REPORTED_FIELDS = 6;
@@ -44,6 +44,7 @@ export interface RecentAction {
 
 export interface FeedbackContext {
   file: string;
+  unsaved: boolean;
   taskCount: number;
   tab: RibbonTab;
   actions: RecentAction[];
@@ -126,19 +127,22 @@ function recentActions(state: AppState): RecentAction[] {
 
 function importedFileKind(state: AppState): string | null {
   if (state.filePath) return null;
-  if (state.xerImportMetadata) return 'xer';
-  if (state.recordedDates?.sourceFormat) return state.recordedDates.sourceFormat;
-  const latest = state.recentFiles[0];
-  return latest && state.tasks.length > 0 ? extensionOf(latest.name) : null;
+  return state.xerImportMetadata ? 'xer' : state.recordedDates?.sourceFormat ?? null;
 }
 
 export function collectFeedbackContext(state: AppState): FeedbackContext {
+  const imported = importedFileKind(state);
   return {
-    file: fileKindName(importedFileKind(state) ?? state.fileFormat),
+    file: fileKindName(imported ?? state.fileFormat),
+    unsaved: !state.filePath && !imported,
     taskCount: state.tasks.length,
     tab: state.ui.activeRibbonTab,
     actions: recentActions(state),
   };
+}
+
+export function suspectIn({ actions }: FeedbackContext, suspect = UNKNOWN_ACTION): string {
+  return suspect === NO_ACTIONS || actions.some(({ id }) => id === suspect) ? suspect : UNKNOWN_ACTION;
 }
 
 function actionReport({ detail, undone }: RecentAction): string {
@@ -147,7 +151,7 @@ function actionReport({ detail, undone }: RecentAction): string {
 }
 
 export function contextReport(context: FeedbackContext, suspectId: string | null, includeActions: boolean): string {
-  const lines = [`**File and screen**\n${context.file} · ${context.taskCount} tasks · ${TAB_NAMES[context.tab]} tab`];
+  const lines = [`**File and screen**\n${context.file}${context.unsaved ? ', not saved yet' : ''} · ${context.taskCount} tasks · ${TAB_NAMES[context.tab]} tab`];
   if (includeActions && context.actions.length > 0) {
     const actions = context.actions.map((action, index) => (
       `${index + 1}. ${actionReport(action)}${action.id === suspectId ? ' ← **it went wrong after this**' : ''}`));

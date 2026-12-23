@@ -22,7 +22,7 @@ De planning rekent iets door dat je niet begrijpt, een knop doet niet wat hij zo
 
 ## Wat de app bij een fout zelf meestuurt
 
-Bij *Iets werkt niet* stuurt de app ook de bestandssoort mee (bijvoorbeeld IFC of Primavera P6), het aantal taken, het tabblad en je laatste bewerkingen. Dat zijn alleen soorten en aantallen, zoals *Gewijzigd: taken (3)*. Bestandsnamen, taaknamen en andere inhoud van je planning gaan niet mee.
+Bij *Iets werkt niet* stuurt de app ook de bestandssoort mee (bijvoorbeeld IFC of Primavera P6), het aantal taken, het tabblad en je laatste bewerkingen. Per bewerking gaan de soort, het aantal en de namen van de gewijzigde velden mee, zoals taken, 3, duur. Wat er in die velden staat, gaat niet mee. Bestandsnamen, taaknamen en andere inhoud van je planning gaan niet mee.
 
 ## Waar je melding heen gaat
 

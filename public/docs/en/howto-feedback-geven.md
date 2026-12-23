@@ -22,7 +22,7 @@ The schedule calculates something you do not understand, a button does not do wh
 
 ## What the app sends along with an error
 
-With *Something's not working* the app also sends the file type (for example IFC or Primavera P6), the number of tasks, the tab and your last edits. These are only types and numbers, such as *Changed: tasks (3)*. File names, task names and other content of your schedule are not sent.
+With *Something's not working* the app also sends the file type (for example IFC or Primavera P6), the number of tasks, the tab and your last edits. For each edit it sends the type, the number and the names of the changed fields, such as tasks, 3, duration. What is in those fields is not sent. File names, task names and other content of your schedule are not sent.
 
 ## Where your report goes
 
