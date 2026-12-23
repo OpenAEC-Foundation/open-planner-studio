@@ -3,7 +3,7 @@ import {
   saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
   type FileRef, type PickedSaveTarget, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
-import { pathFiles } from '@/services/fileAccess/pathFiles';
+import { pathFiles, UntouchedTargetError } from '@/services/fileAccess/pathFiles';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import { ownPathReplaceNotices, replaceOwnHandleWithRecovery, replaceOwnPathWithRecovery } from '../../ownFileReplace';
 import { isSiteConflict, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
@@ -851,7 +851,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }
         } catch (err) {
-          if (ref.kind === 'path') get().forgetKnownTargetFingerprint(documentId);
+          if (ref.kind === 'path' && !(err instanceof UntouchedTargetError)) get().forgetKnownTargetFingerprint(documentId);
           if (write.prepared || isTauri() || ref.kind !== 'handle') throw err;
           handleWriteFailed = true;
           notifyWriteError(err);

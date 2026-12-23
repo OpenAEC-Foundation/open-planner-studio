@@ -9,6 +9,7 @@ import { createMcpContext } from '@/services/mcp/context';
 import { createAppBackupService } from '@/services/mcp/backupService';
 import { fileToolDeps } from '@/commands/files';
 import { installPathFiles } from '@/services/fileAccess/pathFiles';
+import { installUnaskedSaveQuestions } from '@/commands/unaskedSaveQuestions';
 import { guideToolDeps } from '@/commands/guide';
 import { execute } from '@/commands/execute';
 import type { TextAssetFetch } from '@/utils/textAsset';
@@ -97,6 +98,7 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   const fileFs = await createNodeFileFs(root, appLock);
   fileToolDeps.getFs = async () => fileFs;
   installPathFiles(fileFs.paths);
+  installUnaskedSaveQuestions();
   fileToolDeps.mainRouteUnlessForeign = true;
   guideToolDeps.fetchImpl = embeddedAssetFetch(opts.assets);
 

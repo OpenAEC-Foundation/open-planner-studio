@@ -41,6 +41,13 @@ const tauriPathFiles: PathFiles = {
   readBytes: path => readBytesFromRefTauri({ kind: 'path', path }),
 };
 
+export class UntouchedTargetError extends Error {
+  constructor(readonly cause: Error) {
+    super(cause.message);
+    this.name = 'UntouchedTargetError';
+  }
+}
+
 let installed: PathFiles | null = null;
 
 export function installPathFiles(files: PathFiles | null): void {

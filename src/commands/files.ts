@@ -41,6 +41,8 @@ import { openTabFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTa
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 import { onlyThePerson } from './helpers';
 import { pathFiles } from '@/services/fileAccess/pathFiles';
+import { hearingUnasked } from './unaskedSaveQuestions';
+import type { AppNotification } from '@/state/slices/types';
 
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
   'save or export it as IFC yet, because the IFC would lose that content. Other export formats still work.';
@@ -324,28 +326,37 @@ function withoutAppRefusal(ctx: CommandContext): CommandResult | null {
     'it is not saved to a file of its own: open it in the app to save it, or write a copy with file.export.');
 }
 
-interface SaveNotice { severity: string; messageKey: string; params?: Record<string, string | number>; detail?: string }
+type SaveNotice = Pick<AppNotification, 'severity' | 'messageKey'>
+  & Partial<Pick<AppNotification, 'params' | 'numberParams' | 'detail' | 'detailKey' | 'detailParams' | 'detailLines'>>;
+
+function noticeOf(n: AppNotification): SaveNotice {
+  const { severity, messageKey, params, numberParams, detail, detailKey, detailParams, detailLines } = n;
+  const notice: SaveNotice = { severity, messageKey, params, numberParams, detail, detailKey, detailParams, detailLines };
+  return Object.fromEntries(Object.entries(notice).filter(([, value]) => value !== undefined)) as SaveNotice;
+}
 
 async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Promise<CommandResult> {
   const store = ctx.app.store;
-  const counts = new Map(store.getState().ui.notifications.map(n => [n.id, n.count]));
+  const seen = new Set(store.getState().ui.notifications);
   const notices: SaveNotice[] = [];
   const unsubscribe = store.subscribe(state => {
     for (const n of state.ui.notifications) {
-      if (counts.get(n.id) === n.count) continue;
-      counts.set(n.id, n.count);
-      notices.push({ severity: n.severity, messageKey: n.messageKey, ...(n.params ? { params: n.params } : {}), ...(n.detail ? { detail: n.detail } : {}) });
+      if (seen.has(n)) continue;
+      seen.add(n);
+      notices.push(noticeOf(n));
     }
   });
-  let saved: boolean;
+  let outcome: { value: boolean; unasked: string[] };
   try {
-    saved = await save();
+    outcome = await hearingUnasked(save);
   } finally {
     unsubscribe();
   }
   const file = store.getState().filePath;
-  if (saved) return { ok: true, envelope: buildEnvelope(ctx), data: { file, ...(notices.length > 0 ? { notices } : {}) } };
-  return { ...commandError(ctx, 'VALIDATION', 'Not saved; `notices` says why.'), data: { notices } };
+  if (outcome.value) return { ok: true, envelope: buildEnvelope(ctx), data: { file, ...(notices.length > 0 ? { notices } : {}) } };
+  const reason = outcome.unasked.length > 0 ? `Not saved. ${outcome.unasked.join(' ')}`
+    : notices.length > 0 ? 'Not saved; `notices` says why.' : 'Not saved.';
+  return { ...commandError(ctx, 'VALIDATION', reason), data: { notices } };
 }
 
 export const fileCommands: Command[] = [

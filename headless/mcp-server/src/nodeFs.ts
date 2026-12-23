@@ -11,10 +11,10 @@ import { decodeXmlBytes } from './xmlEncoding';
 import type { McpFileFs } from '@/commands/files';
 import type { FileIdentityInfo } from '@/services/fileAccess/fileIdentity';
 import { noAppLock, type AppLock } from './appLock';
-import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
+import { scanForeignTargetBytesAsync } from '@/services/ifc/foreign/targetForeignScan';
 import { IFC_FOREIGN_SCAN_MAX_BYTES } from '@/services/ifc/foreign/foreignScan';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
-import type { PathFiles } from '@/services/fileAccess/pathFiles';
+import { UntouchedTargetError, type PathFiles } from '@/services/fileAccess/pathFiles';
 import type { RefuseBeforePlace } from '@/services/fileAccess/fileAccessTypes';
 import { fingerprintSeenOn, fingerprintStillOn, pathStamp, placedOn, type FileStamp } from '@/services/fileAccess/fileStamps';
 import { compareTargetChunks, type SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
@@ -264,6 +264,7 @@ export async function createNodeFileFs(
 
   async function writeChecked(
     target: string, content: string | Uint8Array, exclusive = false, refuseBeforePlace?: RefuseBeforePlace | null,
+    progress: { placing: boolean } = { placing: false },
   ): Promise<boolean> {
     if (refuseBeforePlace?.ready) await refuseBeforePlace.ready;
     const c = await check(target);
@@ -289,7 +290,7 @@ export async function createNodeFileFs(
         process.chdir(name);
         assertHere(target);
       }
-      return writeHere(c, target, content, exclusive, refuseBeforePlace);
+      return writeHere(c, target, content, exclusive, progress, refuseBeforePlace);
     });
   }
 
@@ -310,7 +311,8 @@ export async function createNodeFileFs(
   }
 
   function writeHere(
-    c: Checked, target: string, content: string | Uint8Array, exclusive: boolean, refuseBeforePlace?: RefuseBeforePlace | null,
+    c: Checked, target: string, content: string | Uint8Array, exclusive: boolean, progress: { placing: boolean },
+    refuseBeforePlace?: RefuseBeforePlace | null,
   ): boolean {
     const tmpName = `.${randomBytes(6).toString('hex')}.ops-save.tmp`;
     const fd = openHere(tmpName, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, target, c.file?.mode ?? 0o666);
@@ -345,6 +347,7 @@ export async function createNodeFileFs(
       }
       hooks.afterCheck?.('commit', c.real);
       hooks.fault?.('rename');
+      progress.placing = true;
       if (exclusive) {
         placeExclusive(tmpName, c.base, tmpId, target);
         renamed = true;
@@ -427,9 +430,11 @@ export async function createNodeFileFs(
     return bytes !== null && await compareTargetChunks(oneChunk(bytes), expected) === 'same';
   };
   const writePath = async (p: string, data: string | Uint8Array, exclusive: boolean, refuse?: RefuseBeforePlace | null) => {
+    const progress = { placing: false };
     try {
-      return await writeChecked(p, data, exclusive, refuse);
+      return await writeChecked(p, data, exclusive, refuse, progress);
     } catch (e) {
+      if (e instanceof ScopeEscapeError && !progress.placing) throw new UntouchedTargetError(e);
       if (e instanceof ByteWriteError) throw e;
       if (exclusive) throw new ByteWriteError('write', e);
       throw e;
@@ -438,11 +443,13 @@ export async function createNodeFileFs(
   const paths: PathFiles = {
     replacesWithRecords: false,
     identity: async () => ({ stat: fileStat }),
-    scanTarget: async p => {
-      try { return await scanForeignTargetBytes(await readChecked(p, IFC_FOREIGN_SCAN_MAX_BYTES)); } catch (e) {
+    scanTarget: async (p, ownBomVersion = null) => {
+      let bytes: Buffer;
+      try { bytes = await readChecked(p, IFC_FOREIGN_SCAN_MAX_BYTES); } catch (e) {
         if (e instanceof ScopeEscapeError) throw e;
         return errCode(e) === 'ENOENT' ? null : 'unreadable';
       }
+      return scanForeignTargetBytesAsync(bytes, { ownBomVersion });
     },
     readTarget: p => readOrNull(p, IFC_FOREIGN_SCAN_MAX_BYTES),
     stamp: p => stampOf(p).catch(() => null),
@@ -505,13 +512,7 @@ export async function createNodeFileFs(
       return path.extname(p).toLowerCase() === '.xml' ? decodeXmlBytes(bytes) : bytes.toString('utf8');
     },
     readFile: async (p) => new Uint8Array(await readChecked(p)),
-    scanTarget: async p => {
-      try { return await scanForeignTargetBytes(await readChecked(p, IFC_FOREIGN_SCAN_MAX_BYTES)); }
-      catch (e) {
-        if (e instanceof ScopeEscapeError) throw e;
-        return errCode(e) === 'ENOENT' ? null : 'unreadable';
-      }
-    },
+    scanTarget: p => paths.scanTarget(p),
     writeTextFile: async (p, content, refuseBeforePlace) => { await writeChecked(p, content, false, refuseBeforePlace); },
     writeNewUserBytes: async (p, bytes) => { await writeChecked(p, bytes, true); },
   };

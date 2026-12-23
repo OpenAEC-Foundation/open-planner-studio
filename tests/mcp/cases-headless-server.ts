@@ -440,11 +440,18 @@ test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als 
   assertEq(app.store.getState().isDirty, false, 'het document is opgeslagen');
 
   assert((await run('task.add', { tasks: [{ tempId: 'tmp-2', name: 'Niet over het andere werk heen' }] })).ok, 'tweede taak');
+  const register = join(tmp, 'geen-register');
+  mkdirSync(register, { recursive: true });
+  writeFileSync(join(register, 'open-files.json'), registerText(process.pid, [file]));
+  const whileAppRuns = await run('file.save');
+  rmSync(join(register, 'open-files.json'));
+  assert(!whileAppRuns.ok && JSON.stringify(whileAppRuns).includes('does not replace the existing file'),
+    `zolang de app draait: geweigerd, kreeg ${JSON.stringify(whileAppRuns).slice(0, 400)}`);
   const other = readFileSync(file, 'utf8').replace('Zonder venster opgeslagen', 'Ander programma');
   writeFileSync(file, other);
   const stale = await run('file.save');
-  assert(!stale.ok && JSON.stringify(stale).includes('notices'), `gewijzigd op schijf: geweigerd, kreeg ${JSON.stringify(stale).slice(0, 400)}`);
-  assertEq(readFileSync(file, 'utf8'), other, 'het werk van het andere programma staat er nog');
+  assert(!stale.ok && JSON.stringify(stale).includes('notices'), `daarna in de app gewijzigd: geweigerd, kreeg ${JSON.stringify(stale).slice(0, 400)}`);
+  assertEq(readFileSync(file, 'utf8'), other, 'het werk van de app staat er nog');
 
   const copy = join(rootA, 'opslaan-als.ifcx');
   const savedAs = await run('file.saveAs', { path: copy });
