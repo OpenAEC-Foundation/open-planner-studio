@@ -6,6 +6,7 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import type { Layout } from '@/types/view';
 import type { ReportTranslations } from '@/services/print/ganttReportOptions';
 import { buildGanttReport, EmptyGanttReportError } from '@/services/print/ganttReport';
+import { documentReportZones, studioSettingsOf } from '@/services/print/studioSettings';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { checkScope, fileToolDeps, type McpFileFs } from './files';
 import { ScopeEscapeError } from './fileScopeError';
@@ -70,8 +71,9 @@ export const reportCommands: Command[] = [
         language = tr.language;
         const blocked = postAwaitGuards(ctx) ?? driftGuard(ctx);
         if (blocked) return blocked;
+        const state = ctx.app.store.getState();
         report = await buildGanttReport({
-          state: ctx.app.store.getState(), settings: reportToolDeps.settings(), ownLayouts, tr, today: localTodayIso(),
+          state, settings: studioSettingsOf(reportToolDeps.settings(), documentReportZones(state)), ownLayouts, tr, today: localTodayIso(),
         });
       } catch (e) {
         if (e instanceof EmptyGanttReportError) return commandError(ctx, 'VALIDATION', `The report shows only the selected tasks, and none is selected. ${e.message}`);
