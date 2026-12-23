@@ -2,7 +2,7 @@ import { AGENT_GUIDE_URL, publicAssetUrl, skillAssetPath } from '@/commands/guid
 import type { CommandContext, CommandInfo } from '@/commands/command';
 import type { CommandsRan, RanCommand } from '@/commands/runCommands';
 import { createRequestHandler, type McpResponseEvent } from './requestHandler';
-import { COMMAND_TOOLS, LIST_TOOL, RUN_TOOL, type McpTool } from './commandTools';
+import { COMMAND_TOOLS, RUN_TOOL, type McpTool } from './commandTools';
 
 export const SITE_APP_UNAVAILABLE_COMMANDS: ReadonlySet<string> = new Set(['file.export', 'file.open', 'file.save', 'file.saveAs']);
 
@@ -361,18 +361,11 @@ function createdLinks(ran: CommandsRan): Record<string, unknown>[] {
 }
 
 function listAnswer(answer: Record<string, unknown>): Record<string, unknown> {
-  const commands = (Array.isArray(answer.commands) ? answer.commands as CommandInfo[] : [])
-    .filter((info) => !SITE_APP_UNAVAILABLE_COMMANDS.has(info.id));
-  const full = { ...answer, commands };
-  if (sizeOf(full) <= SITE_APP_MAX_RESPONSE_CHARS) return full;
-  const short = {
-    ...answer,
-    commands: commands.map(({ params: _params, ...rest }) => rest),
-    note: 'The full list is too large here, so the commands are shown without their parameters. Ask again with ' +
-      '`search` (for example the command id) to see the parameters.',
-  };
-  if (sizeOf(short) <= SITE_APP_MAX_RESPONSE_CHARS) return short;
-  throw new SiteAppToolError('te_groot', `${LIST_TOOL} found ${commands.length} commands, too many to show here. Narrow it with \`search\`.`);
+  const available = (id: string) => !SITE_APP_UNAVAILABLE_COMMANDS.has(id);
+  if (Array.isArray(answer.names)) {
+    return { ...answer, names: (answer.names as string[]).filter(available), changesNothing: (answer.changesNothing as string[]).filter(available) };
+  }
+  return { ...answer, commands: (answer.commands as CommandInfo[]).filter((info) => available(info.id)) };
 }
 
 function createSiteAppTools(loadDeps: () => Promise<SiteAppToolsDeps>): SiteAppTools {

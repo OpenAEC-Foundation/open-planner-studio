@@ -1,6 +1,6 @@
 # Planning guide for AI agents
 
-`planner_command_list` wins; never guess a command or parameter. Run commands with `planner_command_run`.
+`planner_command_search` wins; never guess a command or parameter. Run commands with `planner_command_run`.
 
 ## Order
 

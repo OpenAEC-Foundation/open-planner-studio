@@ -2526,5 +2526,20 @@
     "resource": "Resource",
     "type": "Type",
     "usePreviousName": "Use previous company name “{{name}}”"
+  },
+  "siteRecords": {
+    "title": "Tasks to the site",
+    "intro": "Keep the tasks of this schedule with a project in ERPNext. Each task becomes a task there too; saving again updates them. Summary tasks are left out.",
+    "loading": "Loading projects…",
+    "noProjects": "This site has no open projects you may see.",
+    "projectLabel": "Project",
+    "taskCount_one": "{{count}} task in this schedule.",
+    "taskCount_other": "{{count}} tasks in this schedule.",
+    "keptCount_one": "The planner has already kept {{count}} task with this project.",
+    "keptCount_other": "The planner has already kept {{count}} tasks with this project.",
+    "saved_one": "{{count}} task saved.",
+    "saved_other": "{{count}} tasks saved.",
+    "saveFileFirst": "Save the schedule as a planning file first. Then saving again updates the same tasks instead of adding new ones.",
+    "save": "Save with the project"
   }
 }

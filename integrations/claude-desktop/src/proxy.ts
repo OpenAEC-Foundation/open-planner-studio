@@ -67,7 +67,7 @@ export function offlineMessage(headless: ProxyFailure, app: ProxyFailure, port: 
     + 'To use the app, ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge".';
 }
 
-export const LIST_TOOL = 'planner_command_list';
+export const SEARCH_TOOL = 'planner_command_search';
 export const RUN_TOOL = 'planner_command_run';
 export const DOCUMENT_CHOICE = 'document.switch';
 const DOCUMENT_RECOVERY = new Set([DOCUMENT_CHOICE, 'file.new', 'file.open']);
@@ -443,18 +443,22 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
   function rememberCommands(json: unknown): void {
     const answer = isObject(json) && isObject(json.result) && isObject(json.result.structuredContent)
       ? json.result.structuredContent : null;
-    if (answer === null || !Array.isArray(answer.commands)) return;
-    for (const command of answer.commands) {
-      if (!isObject(command) || typeof command.id !== 'string') continue;
-      if (command.changes === false) readingCommands.add(command.id);
-      else readingCommands.delete(command.id);
+    if (answer === null) return;
+    const changesNothing = Array.isArray(answer.changesNothing) ? answer.changesNothing : [];
+    const listed = Array.isArray(answer.commands)
+      ? answer.commands.filter(isObject).map((command) => ({ id: command.id, reads: command.changes === false }))
+      : Array.isArray(answer.names) ? answer.names.map((id) => ({ id, reads: changesNothing.includes(id) })) : [];
+    for (const { id, reads } of listed) {
+      if (typeof id !== 'string') continue;
+      if (reads) readingCommands.add(id);
+      else readingCommands.delete(id);
     }
   }
 
   async function learnCommands(): Promise<void> {
     const message = {
       jsonrpc: '2.0', id: `ops-mcpb-commands-${++internalId}`, method: 'tools/call',
-      params: { name: LIST_TOOL, arguments: {} },
+      params: { name: SEARCH_TOOL, arguments: {} },
     };
     const answer = mode === 'app' ? await postApp(message, true)
       : mode === 'headless' && channel !== null ? await channel.request(message, timeoutMs) : null;
@@ -518,7 +522,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       toolsShown = 'planner';
     }
     if (method === 'tools/call' && result && call !== null) {
-      if (call.tool === LIST_TOOL) rememberCommands(json);
+      if (call.tool === SEARCH_TOOL) rememberCommands(json);
       if (mode === 'headless') trackUnsaved(result);
       const chosen = ranCommands(result).find((ran) => ran.ok === true && DOCUMENT_RECOVERY.has(String(ran.command)));
       if (blocked !== null && chosen !== undefined) {

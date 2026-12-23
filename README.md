@@ -112,7 +112,7 @@ Schedule health includes a DCMA 14-point check. Reports can cover a reporting pe
 
 ## MCP
 
-OPS can run a local **MCP server** (Model Context Protocol) so that an AI assistant works with the schedule you have open. It offers two tools, `planner_command_list` and `planner_command_run`, through which the assistant finds and runs 100 commands to read and change tasks, relations, resources, calendars, baselines and documents. You decide what the assistant may do: pause, read-only mode, automatic backups and an activity log are on the *AI* tab. The server is off by default and runs in the desktop app only.
+OPS can run a local **MCP server** (Model Context Protocol) so that an AI assistant works with the schedule you have open. It offers two tools, `planner_command_search` and `planner_command_run`, through which the assistant finds and runs 100 commands to read and change tasks, relations, resources, calendars, baselines and documents. You decide what the assistant may do: pause, read-only mode, automatic backups and an activity log are on the *AI* tab. The server is off by default and runs in the desktop app only.
 
 See [Connecting an AI assistant](public/docs/en/howto-ai-assistent-koppelen.md) and the [tool reference](public/docs/en/ref-ai-tools.md).
 

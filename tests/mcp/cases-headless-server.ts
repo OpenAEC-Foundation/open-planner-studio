@@ -13,7 +13,7 @@ import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { listCommands } from '@/commands/registry';
 import { execute } from '@/commands/execute';
 import type { CommandContext } from '@/commands/command';
-import { COMMAND_TOOLS, LIST_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
+import { COMMAND_TOOLS, SEARCH_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
 import { MCP_INSTRUCTIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION, DEFAULT_PROTOCOL_VERSION } from '@/services/mcp/dispatcher';
 import { AGENT_GUIDE_PATH, AGENT_SKILLS, readingText, skillAssetPath } from '@/commands/guide';
 import { createHeadlessHost, headlessInstructions } from '../../headless/mcp-server/src/host';
@@ -77,10 +77,10 @@ async function call(client: Client, command: string, params: Record<string, unkn
   return { isError: res.isError === true, s: ran.results?.[0] ?? ran };
 }
 async function commandList(client: Client): Promise<unknown> {
-  const res = await client.callTool({ name: LIST_TOOL, arguments: {} }, undefined, { timeout: 60_000 });
+  const res = await client.callTool({ name: SEARCH_TOOL, arguments: {} }, undefined, { timeout: 60_000 });
   const listed = (res.structuredContent ?? {}) as Record<string, any>;
-  assert(res.isError !== true && listed.ok === true, `${LIST_TOOL} faalde: ${JSON.stringify(listed).slice(0, 400)}`);
-  return listed.commands;
+  assert(res.isError !== true && listed.ok === true, `${SEARCH_TOOL} faalde: ${JSON.stringify(listed).slice(0, 400)}`);
+  return listed.names;
 }
 async function ok(client: Client, name: string, args: Record<string, unknown> = {}): Promise<any> {
   const r = await call(client, name, args);
@@ -792,8 +792,13 @@ test('B stdio: initialize, de twee tools en de opdrachtenlijst gelijk aan die va
   ({ client: stdio, transport: stdioTransport } = await stdioClient(['--data-dir', dataB]));
   const { tools } = await stdio.listTools();
   assertEq(canonical(tools), canonical(COMMAND_TOOLS), 'tools/list = de twee tools van de app');
-  assertEq(tools.map((t) => t.name), [LIST_TOOL, RUN_TOOL], 'dezelfde volgorde van tools');
-  assertEq(canonical(await commandList(stdio)), canonical(listCommands()), 'opdrachtenlijst = die van de app (geen uitzonderingen)');
+  assertEq(tools.map((t) => t.name), [SEARCH_TOOL, RUN_TOOL], 'dezelfde volgorde van tools');
+  assertEq(await commandList(stdio), listCommands().map((c) => c.id), 'opdrachtenlijst = die van de app (geen uitzonderingen)');
+  for (const { id } of listCommands()) {
+    const res = await stdio.callTool({ name: SEARCH_TOOL, arguments: { search: id } }, undefined, { timeout: 60_000 });
+    const listed = (res.structuredContent ?? {}) as { commands?: unknown };
+    assertEq(canonical(listed.commands), canonical(listCommands(id)), `${id}: beschrijving, schema, needsApp en changes = die van de app`);
+  }
 });
 
 test('B stdio: gids en beide skills komen uit de bundel (niets ontbreekt)', async () => {
