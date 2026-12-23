@@ -360,14 +360,6 @@ function createdLinks(ran: CommandsRan): Record<string, unknown>[] {
   });
 }
 
-function listAnswer(answer: Record<string, unknown>): Record<string, unknown> {
-  const available = (id: string) => !SITE_APP_UNAVAILABLE_COMMANDS.has(id);
-  if (Array.isArray(answer.names)) {
-    return { ...answer, names: (answer.names as string[]).filter(available), changesNothing: (answer.changesNothing as string[]).filter(available) };
-  }
-  return { ...answer, commands: (answer.commands as CommandInfo[]).filter((info) => available(info.id)) };
-}
-
 function createSiteAppTools(loadDeps: () => Promise<SiteAppToolsDeps>): SiteAppTools {
   let call: Promise<(body: (id: number) => string) => Promise<string>> | null = null;
   const session = () => (call ??= loadDeps().then(createSiteSession));
@@ -399,7 +391,7 @@ function createSiteAppTools(loadDeps: () => Promise<SiteAppToolsDeps>): SiteAppT
       const answer = response.result?.structuredContent;
       if (!answer) throw new SiteAppToolError('JSONRPC_ERROR', 'MCP response without a result');
       if (answer.ok !== true && name !== RUN_TOOL) throw boundedFailure(answer.code ?? 'ERROR', answer.error ?? '');
-      if (name !== RUN_TOOL) return listAnswer(answer);
+      if (name !== RUN_TOOL) return answer;
       const ran = answer as unknown as CommandsRan;
       if (!ran.ok) {
         const links = createdLinks(ran);
@@ -426,7 +418,11 @@ export function installSiteAppTools(target: { __OPDS_APP__?: SiteAppTools } = wi
         import('./server'),
         import('@/commands/registry'),
       ]);
-      return { commands: () => listCommands(), buildContext: () => buildMcpContext(), handleMessage: handleMcpMessage };
+      return {
+        commands: () => listCommands(),
+        buildContext: () => ({ ...buildMcpContext(), unavailable: SITE_APP_UNAVAILABLE_COMMANDS }),
+        handleMessage: handleMcpMessage,
+      };
     })();
     return deps;
   };

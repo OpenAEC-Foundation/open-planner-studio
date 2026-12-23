@@ -53,6 +53,7 @@ export interface CommandContext {
   ensureBackup: EnsureBackupFn;
   backupWithheld?: () => string | null;
   markDuplicateBorn: (docId: string) => void;
+  unavailable?: ReadonlySet<string>;
 }
 
 interface RecomputedRemainingWork {
