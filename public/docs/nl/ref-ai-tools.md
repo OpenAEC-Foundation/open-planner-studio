@@ -4,7 +4,7 @@ Alles wat een MCP-client in Open Planner Studio kan doen, is een opdracht met ee
 
 ## Hoe een MCP-client de opdrachten bereikt
 
-De MCP-client ziet twee tools. `planner_command_list` geeft de opdrachten: per opdracht de naam, wat hij doet, zijn parameters, of hij de open app nodig heeft (`needsApp`) en of hij iets wijzigt (`changes`). Met `search` houdt hij alleen de opdrachten over waarvan de naam of beschrijving elk woord bevat. `planner_command_run` voert in één aanroep 1 tot 500 opdrachten uit, in de gegeven volgorde.
+De MCP-client ziet twee tools. `planner_command_list` zoekt de opdrachten. Zonder `search` geeft hij alleen hun namen, zodat de lijst het geheugen van de MCP-client niet vult. Met `search` geeft hij de opdrachten waarvan de naam of beschrijving elk woord bevat: per opdracht wat hij doet, zijn parameters, of hij de open app nodig heeft (`needsApp`) en of hij iets wijzigt (`changes`). Passen er te veel opdrachten om zo te tonen, dan geeft hij alleen hun namen en vraagt hij om nauwer te zoeken, bijvoorbeeld op een opdrachtnaam. `planner_command_run` voert in één aanroep 1 tot 500 opdrachten uit, in de gegeven volgorde.
 
 Voordat er iets draait, controleert de app elke opdracht in de aanroep. Een onbekende opdrachtnaam wordt geweigerd met de namen die er het dichtst bij liggen. Een onbekende of verkeerde parameter wordt geweigerd met de plek waar het misging en de parameters die de opdracht wel neemt, soms met een hint, bijvoorbeeld dat de WBS-code wordt afgeleid. Dan is er niets uitgevoerd.
 

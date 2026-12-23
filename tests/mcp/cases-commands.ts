@@ -1,5 +1,5 @@
 import { appStoreContext, command, makeMcpContext, test, assert, assertEq, run } from './harness';
-import { allCommands, assistantCommands } from '@/commands/registry';
+import { allCommands, assistantCommands, listCommands } from '@/commands/registry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { LIST_TOOL } from '@/services/mcp/commandTools';
 
@@ -11,30 +11,46 @@ interface Listed {
   changes: boolean;
 }
 
-async function listCommandsOverRpc(search?: string): Promise<Listed[]> {
+interface ListAnswer { ok: boolean; commands?: Listed[]; names?: string[]; note?: string }
+
+async function listOverRpc(search?: string): Promise<ListAnswer> {
   const raw = await handleMcpMessage(JSON.stringify({
     jsonrpc: '2.0', id: 1, method: 'tools/call',
     params: { name: LIST_TOOL, arguments: search === undefined ? {} : { search } },
   }), makeMcpContext(appStoreContext));
-  const content = JSON.parse(raw).result.structuredContent as { ok: boolean; commands: Listed[] };
+  const content = JSON.parse(raw).result.structuredContent as ListAnswer;
   assert(content.ok, `${LIST_TOOL} hoort te lukken, kreeg ${raw.slice(0, 200)}`);
-  return content.commands;
+  return content;
 }
 
-test(`${LIST_TOOL} noemt elk command dat een assistent mag gebruiken`, async () => {
-  const listed = await listCommandsOverRpc();
-  assertEq(listed.map((c) => c.id).sort(), assistantCommands().map((c) => c.id).sort(), 'de lijst bevat precies de commands voor een assistent');
+async function listCommandsOverRpc(search: string): Promise<Listed[]> {
+  const { commands } = await listOverRpc(search);
+  if (!commands) throw new Error(`${LIST_TOOL} met search "${search}" hoort de commands met hun parameters te geven`);
+  return commands;
+}
+
+test(`${LIST_TOOL} zonder search noemt alleen de namen, van elk command dat een assistent mag gebruiken`, async () => {
+  const listed = await listOverRpc();
+  assertEq(listed.commands, undefined, 'zonder search geen parameters: die zouden de context van de AI vullen');
+  assertEq([...(listed.names ?? [])].sort(), assistantCommands().map((c) => c.id).sort(), 'de namen zijn precies de commands voor een assistent');
+  assert(listed.note?.includes('search'), 'de uitleg zegt dat de AI moet zoeken voor meer');
+});
+
+test(`${LIST_TOOL} met een te brede search geeft alleen de namen`, async () => {
+  const listed = await listOverRpc('task');
+  assertEq(listed.commands, undefined, 'te veel treffers: geen parameters');
+  assert(listed.names?.includes('task.update') && listed.note?.includes('narrower'), `namen en de vraag om te verfijnen, kreeg ${JSON.stringify(listed).slice(0, 200)}`);
 });
 
 test('een assistent kan de AI-veiligheid niet zien of bedienen', async () => {
-  const listed = (await listCommandsOverRpc()).map((c) => c.id);
+  const listed = (await listOverRpc()).names ?? [];
   assertEq(listed.filter((id) => id.startsWith('ai.')), [], 'geen ai.*-command in de lijst');
   const res = await command('ai.pause', { on: false });
   assert(!res.ok && res.error.startsWith('Unknown command ai.pause.'), `een assistent zet de pauze niet uit, kreeg ${JSON.stringify(res).slice(0, 200)}`);
 });
 
-test('wat zonder venster werkt, blijft zonder venster werken', async () => {
-  const listed = await listCommandsOverRpc();
+test('wat zonder venster werkt, blijft zonder venster werken', () => {
+  const listed = listCommands();
   assertEq(
     listed.filter((c) => !c.needsApp).map((c) => c.id).sort(),
     [

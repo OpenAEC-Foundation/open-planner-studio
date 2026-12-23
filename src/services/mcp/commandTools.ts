@@ -22,12 +22,13 @@ export const COMMAND_TOOLS: readonly McpTool[] = [
   {
     name: LIST_TOOL,
     description:
-      'List what Open Planner Studio can do: every command with its `id`, what it does, its parameters (JSON Schema), ' +
-      'whether it needs the open app (`needsApp`) and whether it changes something (`changes`). `search` keeps the ' +
-      'commands whose id or description holds every word. Run them with ' + RUN_TOOL + '.',
+      'Find what Open Planner Studio can do. Without `search` you get only the command ids. With `search` you get the ' +
+      'commands whose id or description holds every word: what each does, its parameters (JSON Schema), whether it ' +
+      'needs the open app (`needsApp`) and whether it changes something (`changes`). When they are too many to show ' +
+      'like that, you get only their ids: search narrower, for example with a command id. Run them with ' + RUN_TOOL + '.',
     inputSchema: {
       type: 'object',
-      properties: { search: { type: 'string', description: 'Words that must all appear, e.g. "task" or "baseline".' } },
+      properties: { search: { type: 'string', description: 'Words that must all appear, e.g. "baseline" or "task.update".' } },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -75,11 +76,29 @@ export async function callCommandTool(name: string, args: unknown, ctx: CommandC
   const invalid = checkParams(name, tool.inputSchema, args);
   if (invalid) return { isError: true, structured: { ok: false, code: 'VALIDATION', error: invalid } };
   if (name === LIST_TOOL) {
-    const { search } = (args ?? {}) as { search?: string };
-    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, commands: listCommands(search) } };
+    const { search = '' } = (args ?? {}) as { search?: string };
+    return { isError: false, structured: { ok: true, connectionMode: ctx.connectionMode, ...listAnswer(search) } };
   }
   const ran = await runCommands((args as { commands: CommandCall[] }).commands, ctx);
   return { isError: !ran.ok, structured: { ...ran } };
+}
+
+export const MAX_DETAIL_CHARS = 12_000;
+
+function listAnswer(search: string): Record<string, unknown> {
+  const commands = listCommands(search);
+  if (search.trim() === '') {
+    return {
+      names: commands.map((command) => command.id),
+      note: `Only the command ids. Call ${LIST_TOOL} with \`search\` to see what a command does and its parameters, ` +
+        'for example a command id or a word such as "baseline".',
+    };
+  }
+  if (JSON.stringify(commands).length <= MAX_DETAIL_CHARS) return { commands };
+  return {
+    names: commands.map((command) => command.id),
+    note: `${commands.length} commands match, too many to show with their parameters. Search narrower, for example with a command id.`,
+  };
 }
 
 export function unknownToolMessage(name: unknown): string {

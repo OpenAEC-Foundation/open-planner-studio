@@ -35,7 +35,7 @@ async function call(id: string, params: unknown, ctx: CommandContext): Promise<C
   return await execute(id, params, ctx);
 }
 async function listedParams(id: string, ctx: CommandContext): Promise<any> {
-  const raw = await handleMcpMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: LIST_TOOL, arguments: {} } }), ctx);
+  const raw = await handleMcpMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: LIST_TOOL, arguments: { search: id } } }), ctx);
   const commands: any[] = JSON.parse(raw).result.structuredContent.commands;
   const listed = commands.find((c) => c.id === id);
   assert(listed, `${id} staat in de commandolijst`);

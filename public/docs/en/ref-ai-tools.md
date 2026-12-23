@@ -4,7 +4,7 @@ Everything an MCP client can do in Open Planner Studio is a command with a name 
 
 ## How an MCP client reaches the commands
 
-The MCP client sees two tools. `planner_command_list` lists the commands: per command its name, what it does, its parameters, whether it needs the open app (`needsApp`) and whether it changes something (`changes`). With `search` it keeps only the commands whose name or description contains every word. `planner_command_run` runs from 1 to 500 commands in one call, in the given order.
+The MCP client sees two tools. `planner_command_list` finds the commands. Without `search` it gives only their names, so the list does not fill the MCP client's memory. With `search` it gives the commands whose name or description contains every word: per command what it does, its parameters, whether it needs the open app (`needsApp`) and whether it changes something (`changes`). When too many commands match to show like that, it gives only their names and asks for a narrower search, for example a command name. `planner_command_run` runs from 1 to 500 commands in one call, in the given order.
 
 Before anything runs, the app checks every command in the call. An unknown command name is refused with the names that come closest. An unknown or wrong parameter is refused with the place where it went wrong and the parameters the command does take, sometimes with a hint, for example that the WBS code is derived. Then nothing has run.
 
