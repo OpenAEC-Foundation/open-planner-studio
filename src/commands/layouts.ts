@@ -75,7 +75,7 @@ export const layoutCommands: Command[] = [
   {
     id: 'layout.duplicate',
     description: 'Save a copy of a layout under a new name.',
-    policy: 'look',
+    policy: 'write',
     needsApp: true,
     params: LAYOUT_ID,
     run: async (params, ctx) => {
@@ -89,7 +89,7 @@ export const layoutCommands: Command[] = [
   {
     id: 'layout.delete',
     description: 'Delete a saved layout; the built-in ones stay.',
-    policy: 'look',
+    policy: 'write',
     needsApp: true,
     params: LAYOUT_ID,
     enabled: (_s, params) => !isBuiltinLayoutId(params.layoutId as string),

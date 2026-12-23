@@ -243,8 +243,7 @@ export function useGanttPointerCoordinator(
       if (!group.every(member => selectedTaskIds.includes(member.id))) selectTasks(group.map(member => member.id), false);
       return;
     }
-    const rowKey = renderer.getRowAtY(y)?.rowKey;
-    if (!selectedTaskIds.includes(task.id)) selectTask(task.id, false, false, { rowKey });
+    if (!selectedTaskIds.includes(task.id)) selectTask(task.id, false, false, { rowKey: renderer.getRowAtY(y)?.rowKey });
     let splitGapIndex: number | null = null;
     if (!nameTask && task.splitGaps && task.splitGaps.length > 0) {
       const gap = renderer.getSplitGapAt(x, y);
@@ -263,7 +262,6 @@ export function useGanttPointerCoordinator(
       barHit: true,
       group: null,
       splitGapIndex,
-      rowKey,
     });
   }, [canvasRef, rendererRef, clearHistogramTooltip, headerHeight, selectedTaskIds, selectTask, selectTasks, effectiveCalendarByTaskId, calendar, viewport.sharedAxis]);
 

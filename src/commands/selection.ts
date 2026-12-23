@@ -155,6 +155,19 @@ function onSelection(change: (ctx: CommandContext, ids: string[], params: unknow
 
 const hasSelection = (s: AppState): boolean => s.selectedTaskIds.length > 0;
 
+function sameSelection(current: readonly string[], ids: readonly string[]): boolean {
+  const wanted = new Set(ids);
+  return current.length === wanted.size && current.every((id) => wanted.has(id));
+}
+
+function notAdded(ctx: CommandContext, orderLocked: boolean): CommandResult {
+  if (ctx.app.store.getState().ui.pendingPhaseAssignmentQuestion) {
+    return commandError(ctx, 'DIALOG_OPEN', 'The app asks the user what happens to the assignments of the parent task; it adds the task once they answer.');
+  }
+  if (orderLocked) return commandError(ctx, 'VALIDATION', 'The task list is filtered, grouped or sorted, so a task cannot go between others now.');
+  return commandError(ctx, 'VALIDATION', 'The parent task cannot become a summary task now; the app shows the user why.');
+}
+
 export const selectionCommands: Command[] = [
   {
     id: 'task.insert',
@@ -180,7 +193,7 @@ export const selectionCommands: Command[] = [
       const { position, kind = 'task', name, date } = params as { position: InsertPosition; kind?: InsertKind; name?: string; date?: string };
       const created = insert(ctx, position, newTaskInput(kind, name), date);
       if (created !== null && typeof created === 'object') return created;
-      if (!created) return commandError(ctx, 'VALIDATION', 'The task list is filtered, grouped or sorted, so a task cannot go between others now.');
+      if (!created) return notAdded(ctx, created === null);
       return done(ctx, { created });
     },
   },
@@ -398,7 +411,7 @@ export const selectionCommands: Command[] = [
       const missing = ids.filter((id) => !s.tasks.some((t) => t.id === id));
       if (missing.length > 0) return commandError(ctx, 'NOT_FOUND', `Unknown task id(s): ${missing.join(', ')}.`);
       if (ids.length === 0) s.deselectAll();
-      else s.selectTasks(ids, false);
+      else if (!sameSelection(s.selectedTaskIds, ids)) s.selectTasks(ids, false);
       return done(ctx, { selected: ids });
     },
   },
@@ -419,6 +432,7 @@ export const selectionCommands: Command[] = [
     policy: 'look',
     needsApp: true,
     params: NO_PARAMS,
+    enabled: (s) => !s.ui.closeQuestionSaving,
     run: (_params, ctx) => {
       const s = ctx.app.store.getState();
       s.deselectAll();
@@ -538,13 +552,15 @@ export const selectionCommands: Command[] = [
       const templateId = (params as { templateId: string }).templateId;
       const template = listWbsTemplates().find((t) => t.id === templateId);
       if (!template) return commandError(ctx, 'NOT_FOUND', `Unknown template '${templateId}'; there are: ${listWbsTemplates().map((t) => t.id).join(', ') || 'none'}.`);
-      return done(ctx, { created: s.insertWbsTemplate(template, s.selectedTaskIds[0] ?? null) });
+      const created = s.insertWbsTemplate(template, s.selectedTaskIds[0] ?? null);
+      if (!created && template.tasks.length > 0) return notAdded(ctx, false);
+      return done(ctx, { created });
     },
   },
   {
     id: 'template.save',
     description: 'Save the first selected task with its subtasks and their relationships as a WBS template.',
-    policy: 'look',
+    policy: 'write',
     needsApp: true,
     params: NO_PARAMS,
     enabled: hasSelection,
@@ -560,7 +576,7 @@ export const selectionCommands: Command[] = [
   {
     id: 'template.delete',
     description: 'Delete a saved WBS template.',
-    policy: 'look',
+    policy: 'write',
     needsApp: true,
     params: {
       type: 'object',

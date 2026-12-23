@@ -14,7 +14,7 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 
 **Lezen** betekent: de opdracht wijzigt niets. Dat werkt ook tijdens *Pauzeren* en *Alleen lezen*. Een open dialoog blokkeert wel (zie onder *Wanneer een opdracht wordt geweigerd*). Een leesopdracht geeft altijd actuele datums: is de planning verouderd, dan rekent hij eerst door, ook tijdens *Pauzeren* en *Alleen lezen*: die houden wijzigingen tegen, niet het doorrekenen bij het lezen. Dat doorrekenen geeft geen stap onder *Ongedaan* en zet het project niet op gewijzigd, want het raakt alleen berekende velden. Zit jij midden in een bewerking (een balk slepen, typen in een veld), dan rekent hij niet door; de MCP-client krijgt dan de datums van vóór jouw bewerking met een melding dat ze verouderd zijn. Staat het project in de weergave *Datums zoals opgeslagen*, dan rekent hij niet door; de MCP-client krijgt dan de opgeslagen datums met een melding dat ze niet zijn doorgerekend.
 
-**Wijzigen** betekent: de opdracht verandert je project of de open documenten. Hij wordt geweigerd tijdens *Pauzeren*, *Alleen lezen* en bij een open dialoog. Dat geldt ook voor de opdrachten zonder label hieronder (`edit.undo`, `edit.redo`, de bestandsopdrachten en de documentopdrachten, behalve `document.list`). Elke wijziging van projectdata is een stap in je ongedaan-maakgeschiedenis; een aanroep met meerdere opdrachten is één stap. Verandert er projectdata, dan rekent de app de planning daarna zelf door; jij hoeft niet op *Bereken* te drukken. Dat geldt ook in de weergave *Datums zoals opgeslagen*. Vóór de eerste wijziging per document schrijft de app een backup, als *Auto-backup* aan staat.
+**Wijzigen** betekent: de opdracht verandert je project, de open documenten of je bewaarde sjablonen en layouts. Hij wordt geweigerd tijdens *Pauzeren*, *Alleen lezen* en bij een open dialoog. Dat geldt ook voor de opdrachten zonder label hieronder (`edit.undo`, `edit.redo`, de bestandsopdrachten en de documentopdrachten, behalve `document.list`). Elke wijziging van projectdata is een stap in je ongedaan-maakgeschiedenis; een aanroep met meerdere opdrachten is één stap. Bewaarde sjablonen en layouts vallen buiten *Ongedaan*. Verandert er projectdata, dan rekent de app de planning daarna zelf door; jij hoeft niet op *Bereken* te drukken. Dat geldt ook in de weergave *Datums zoals opgeslagen*. Vóór de eerste wijziging per document schrijft de app een backup, als *Auto-backup* aan staat.
 
 **Bulk** betekent: één opdracht kan meerdere items bevatten. Wordt één item geweigerd, dan verandert de hele opdracht niets. Dat geldt voor een parameter die niet klopt met de beschrijving (een onbekend veld, een verkeerd type, een waarde buiten de toegestane waarden, een lege lijst) en voor een item dat de planning niet toelaat, bijvoorbeeld een relatie die een kringverwijzing zou maken. Het antwoord noemt elk geweigerd item met de reden. Een item dat al zo is, zoals een relatie die al met dezelfde lag bestaat, wordt niet geweigerd: het verandert niets.
 
@@ -89,7 +89,7 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 - `file.export` — het actieve document als IFC-bestand wegschrijven, in het IFC-schema van het project (standaard IFC 4.3 ADD2). Alleen binnen je gebruikersmap, en een bestaand bestand wordt alleen overschreven op uitdrukkelijk verzoek. Is het document geopend als een schema dat de app niet kan schrijven (zoals IFC2X3), dan weigert de opdracht om over dat eigen bestand te schrijven, ook via een hoofdlettervariant of link naar hetzelfde bestand. Kan de opdracht niet vaststellen dat een bestaand doel werkelijk een ander bestand is, dan weigert hij ook. Dit gebeurt onder meer op Windows, waar de bestandslaag geen bestands-ID levert. Kies dan een nieuwe bestandsnaam, of sla zelf in de app op en beantwoord de schemavraag. Het project blijft als niet opgeslagen staan: een export is geen *Opslaan*. De export verandert het opslagdoel en de open schemavraag van het document niet.
 - `file.save` en `file.saveAs` — het actieve document opslaan, zoals *Opslaan* en *Opslaan als* in de app. Ze zijn voor jou: een MCP-client die ze uitvoert, wordt geweigerd en schrijft in plaats daarvan een kopie met `file.export`. Ze hebben de open app nodig.
 - `file.exportAs` — het actieve document in een ander formaat exporteren: de app vraagt jou waarheen. `file.openRecent` opent een bestand uit de lijst met recente bestanden. Beide hebben de open app nodig.
-- `file.autoSave` — het actieve document na elke wijziging in zijn eigen bestand opslaan, of daarmee stoppen. Daarvoor is een bestand nodig waar de app zonder te vragen in mag schrijven. `file.autoSaveByDefault` doet hetzelfde voor nieuwe documenten. Beide hebben de open app nodig.
+- `file.autoSave` — het actieve document na elke wijziging in zijn eigen bestand opslaan, of daarmee stoppen. Daarvoor is een bestand nodig waar de app zonder te vragen in mag schrijven. `file.autoSaveByDefault` doet hetzelfde voor nieuwe documenten. Net als opslaan zijn ze voor jou: een MCP-client die ze uitvoert, wordt geweigerd. Beide hebben de open app nodig.
 
 ## Werken met de selectie
 
@@ -103,9 +103,9 @@ Deze opdrachten werken op de taken die jij hebt geselecteerd, zoals de knoppen e
 - `task.dissolve` (wijzigen) — de geselecteerde samenvattingstaken opheffen: hun subtaken gaan naar de bovenliggende taak.
 - `task.reorder` (wijzigen) — de ene geselecteerde taak één plaats omhoog of omlaag zetten tussen zijn zustertaken.
 - `task.removeInterruption` (wijzigen) — één onderbreking van de ene geselecteerde taak weghalen, of allemaal.
-- `resource.assign` (wijzigen) — een resource toewijzen aan de geselecteerde taken.
+- `resource.assign` (wijzigen) — een resource toewijzen aan de ene geselecteerde taak, die geen subtaken heeft.
 - `dependency.chain` (wijzigen) — de geselecteerde taken einde-begin aan elkaar koppelen, in de volgorde waarin je ze selecteerde. `dependency.pick` opent het paneel *Eigenschappen* bij de voorgangers of opvolgers, zodat jij ze kiest.
-- `template.insert` (wijzigen), `template.save` en `template.delete` — een WBS-sjabloon onder de selectie invoegen, de eerste geselecteerde taak met zijn subtaken als sjabloon bewaren, of een sjabloon verwijderen.
+- `template.insert`, `template.save` en `template.delete` (wijzigen) — een WBS-sjabloon invoegen als subtaken van de eerste geselecteerde taak (of op het hoogste niveau als er niets geselecteerd is), de eerste geselecteerde taak met zijn subtaken als sjabloon bewaren, of een sjabloon verwijderen.
 
 ## Weergave
 
@@ -114,14 +114,14 @@ Deze opdrachten werken op de taken die jij hebt geselecteerd, zoals de knoppen e
 - `view.overlay` — tonen of verbergen wat over de balken staat: de baseline, de voortgangslijn, de statusdatumlijn, speling, relaties en datums. `view.compareBaseline` toont één baseline als vergelijking, en `view.barColors` kiest hoe de balken gekleurd zijn.
 - `view.mode` — de presentatiemodus, de gesplitste weergave, relaties tekenen of taken splitsen aan- of uitzetten. `view.trace` licht de voorgangers, opvolgers of beide van de geselecteerde taak uit.
 - `view.sort`, `view.group` en `view.clearFilter` — de takenlijst sorteren of groeperen op velden, of alle taken weer tonen. `view.collapse` en `view.expand` klappen samenvattingstaken of groepen in of uit.
-- `layout.list` (lezen), `layout.apply`, `layout.duplicate` en `layout.delete` — de opgeslagen layouts: ze opsommen, er één toepassen, kopiëren of verwijderen.
+- `layout.list` (lezen) en `layout.apply` sommen de opgeslagen layouts op en passen er één toe. `layout.duplicate` en `layout.delete` (wijzigen) kopiëren of verwijderen er één.
 - `view.tab` opent een tabblad van het lint of een pagina van het menu *Bestand*, en `view.compactRibbon` maakt het lint compact.
 
-Zonder `on` of `open` gaat een schakelaar naar de andere stand. Deze opdrachten veranderen alleen wat je ziet, niet je project: ze werken ook tijdens *Pauzeren*, *Alleen lezen* en met een dialoog open. Ze hebben de open app nodig.
+Zonder `on` of `open` gaat een schakelaar naar de andere stand. De opdrachten zonder label veranderen alleen wat je ziet, niet je project: ze werken ook tijdens *Pauzeren* en *Alleen lezen*, maar niet terwijl er een dialoog openstaat. Ze hebben de open app nodig.
 
 ## Dialogen en het venster
 
-- `view.dialog` — een dialoog voor jou openen of sluiten, zoals de taakdialoog, *Projectinstellingen*, *App-instellingen*, een kalender, nivelleren, de baselines, het filter of de sneltoetsen. Wat je daarin invult, blijft van jou: de MCP-client vult geen dialogen in.
+- `view.dialog` — een dialoog voor jou openen of sluiten, zoals de taakdialoog, *Projectinstellingen*, *App-instellingen*, een kalender, nivelleren, de baselines, het filter of de sneltoetsen. Wat je daarin invult, blijft van jou: de MCP-client vult geen dialogen in, en een dialoog die ander werk tegenhoudt, zoals de taakdialoog, kun alleen jij sluiten.
 - `window.minimize`, `window.maximize` en `window.close` — het venster van de app bedienen. Sluiten vraagt eerst naar niet-opgeslagen werk.
 
 De opdrachten van het tabblad *AI* (de verbinding starten en stoppen, poort, token, *Pauzeren*, *Alleen lezen*, *Auto-backup* en de backups) zijn alleen voor jou. De MCP-client ziet ze niet en kan ze niet uitvoeren.
@@ -137,7 +137,7 @@ De MCP-client krijgt dan een antwoord met een foutcode en een uitleg.
 
 - `PAUSED` — *Pauzeren* staat aan.
 - `READ_ONLY` — *Alleen lezen* staat aan.
-- `DIALOG_OPEN` — er staat een dialoog open. Dat telt ook voor lezen, behalve bij `guide.get` en de opdrachten die alleen veranderen wat je ziet, zoals de weergaveopdrachten, selecteren en `view.dialog`. Het antwoord noemt wat openstaat met de interne naam, bijvoorbeeld `showTaskDialog`.
+- `DIALOG_OPEN` — er staat een dialoog open. Dat telt voor elke opdracht behalve `guide.get`, ook voor lezen en voor de opdrachten die alleen veranderen wat je ziet. Wat jij aan het invullen bent, blijft van jou: de MCP-client kan het niet sluiten. Het antwoord noemt wat openstaat met de interne naam, bijvoorbeeld `showTaskDialog`.
 - `DOC_DRIFT` — jij wisselde van tabblad terwijl de MCP-client werkte. Hij moet met `document.switch` bevestigen op welk document hij werkt.
 - `VALIDATION` — de opdracht of een parameter is onbekend, de parameters kloppen niet met de beschrijving, of de gevraagde wijziging mag niet. Het antwoord noemt bijna altijd het veld dat fout was, en vaak wat wel mag, zoals de geldige waarden.
 - `NEEDS_APP` — de opdracht heeft de open app nodig, en de MCP-client is gekoppeld aan de planner zonder app.
@@ -152,7 +152,7 @@ De bridge verwerkt aanvragen strikt één voor één. Een aanvraag die langer da
 
 ## Wat de MCP-client niet kan instellen
 
-Per taak kan de MCP-client niet zetten: hammock, een tweede constraint, aantekeningen, kleur, activiteitcodes, eigen velden, externe koppelingen en nivelleervertraging met de hand. De WBS-code berekent de app zelf. Op projectniveau kan hij het rekenprofiel en de reken-opties niet wijzigen. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve automatisch opslaan en het compacte lint, en ook de resourcebibliotheek niet. Rapporten en de inhoud van een filter zijn niet bereikbaar. De resourcebibliotheek geldt voor al je projecten en valt buiten *Ongedaan*; daarom kan de MCP-client hem niet wijzigen.
+Per taak kan de MCP-client niet zetten: hammock, een tweede constraint, aantekeningen, kleur, activiteitcodes, eigen velden, externe koppelingen en nivelleervertraging met de hand. De WBS-code berekent de app zelf. Op projectniveau kan hij het rekenprofiel en de reken-opties niet wijzigen. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint, en ook de resourcebibliotheek niet. Rapporten en de inhoud van een filter zijn niet bereikbaar. De resourcebibliotheek geldt voor al je projecten en valt buiten *Ongedaan*; daarom kan de MCP-client hem niet wijzigen.
 
 ## Wat de app bewaart
 

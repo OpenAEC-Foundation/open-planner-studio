@@ -14,6 +14,7 @@ type InsertWhere = 'above' | 'below';
 export type NewTaskInput = Partial<Task> & { name: string };
 
 function finishNewTask(store: AppStore, id: string): string {
+  if (!id) return id;
   const s = store.getState();
   s.focusOnTask(id, { preserveZoom: true });
   s.setUI({ showPropertiesPanel: true, pendingTaskNameFocusId: id });
@@ -93,13 +94,11 @@ export function endOfListPosition(store: AppStore): { position?: { anchorId: str
 }
 
 export function addTaskAtEnd(store: AppStore, partial: NewTaskInput): string {
-  const id = store.getState().addTask({ ...partial, ...endOfListPosition(store) });
-  return id ? finishNewTask(store, id) : id;
+  return finishNewTask(store, store.getState().addTask({ ...partial, ...endOfListPosition(store) }));
 }
 
 export function addTaskUnder(store: AppStore, parentId: string, partial: NewTaskInput): string {
-  const id = store.getState().addTask({ ...partial, parentId });
-  return id ? finishNewTask(store, id) : id;
+  return finishNewTask(store, store.getState().addTask({ ...partial, parentId }));
 }
 
 export function addTaskAtDate(store: AppStore, date: string, partial: NewTaskInput): string {

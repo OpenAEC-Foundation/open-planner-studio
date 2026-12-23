@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { Command, CommandContext, CommandErr, CommandResult } from './command';
 import { checkParams } from './check';
 import { getCommand, unknownCommandMessage } from './registry';
-import { changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards } from './runtime';
+import { buildEnvelope, changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards } from './runtime';
 
 export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext): CommandErr | Command {
   const command = getCommand(id);
@@ -17,7 +17,8 @@ export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext
 
 function guard(command: Command, ctx: CommandContext): CommandErr | null {
   switch (command.policy) {
-    case 'look': return null;
+    case 'none': return null;
+    case 'look': return dialogGuard(ctx, 'changes the view');
     case 'read': return dialogGuard(ctx, 'reads the schedule');
     default: return changeGuards(ctx);
   }
@@ -52,11 +53,18 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
     if (drift) return drift;
   }
 
+  const historyFrom = ctx.app.store.getState().nextHistorySequence;
   let result: CommandResult;
   try {
     result = await command.run(params ?? {}, ctx);
   } catch (e) {
-    return commandError(ctx, e instanceof CommandError ? e.code : 'INTERNAL', errorText(e));
+    result = commandError(ctx, e instanceof CommandError ? e.code : 'INTERNAL', errorText(e));
+  }
+  if (command.policy === 'edit' && ctx.by === 'assistant' && ctx.transactions.settleStoreEdits(historyFrom) && result.envelope) {
+    const { scheduleStale, scheduleError } = buildEnvelope(ctx);
+    result.envelope.scheduleStale = scheduleStale;
+    if (scheduleError) result.envelope.scheduleError = scheduleError;
+    else delete result.envelope.scheduleError;
   }
   if (result.ok) {
     if (backup.created) result.envelope.backupCreated = backup.created;

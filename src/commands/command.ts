@@ -12,7 +12,7 @@ export interface CommandInfo {
   changes: boolean;
 }
 
-export type CommandPolicy = 'look' | 'read' | 'edit' | 'write' | 'tab';
+export type CommandPolicy = 'none' | 'look' | 'read' | 'edit' | 'write' | 'tab';
 
 export type CommandRun = (params: unknown, ctx: CommandContext) => CommandResult | Promise<CommandResult>;
 

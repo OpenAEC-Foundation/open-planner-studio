@@ -77,7 +77,7 @@ export function commandInfo(command: Command): CommandInfo {
     description: command.description,
     params: command.params,
     needsApp: command.needsApp === true,
-    changes: command.policy !== 'read' && command.policy !== 'look',
+    changes: command.policy !== 'none' && command.policy !== 'read' && command.policy !== 'look',
   };
 }
 

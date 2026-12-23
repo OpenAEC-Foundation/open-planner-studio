@@ -10,7 +10,7 @@ import {
   type PhaseTransitionReport,
 } from '../structuralTransition';
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
-import { replaceSessionHistoryState } from '../sessionHistory';
+import { mergeDocumentDataEvents, replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
 import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
@@ -77,6 +77,7 @@ type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 export interface McpTransactions {
   run<T>(fn: () => Synchronous<T>): McpTransactionResult<T>;
   undoGroup<T>(fn: () => Promise<T>): Promise<T>;
+  settleStoreEdits(fromSequence: number): boolean;
   draft: McpDraft;
   isActive(): boolean;
 }
@@ -742,6 +743,8 @@ function createMcpDraft(
 
 export type McpDraft = ReturnType<typeof createMcpDraft>;
 
+const MCP_EDIT_LABEL = 'MCP-bewerking';
+
 export function createMcpTransactions(context: AppStoreContext): McpTransactions {
   const { store, runtime } = context;
   let currentLease: McpTransactionLease | null = null;
@@ -764,6 +767,23 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     } finally {
       undoGroupEvents = null;
     }
+  };
+
+  const settleStoreEdits: McpTransactions['settleStoreEdits'] = (fromSequence) => {
+    const before = store.getState();
+    if (before.nextHistorySequence === fromSequence) return false;
+    const recalculate = before.scheduleStale && !before.datesAsRecorded;
+    if (recalculate) before.runCPM({ withinEvent: true });
+    const documentId = before.activeDocumentId;
+    const events = store.getState().historyEvents;
+    const merged = undoGroupEvents && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, undoGroupEvents.get(documentId));
+    if (!merged) return recalculate;
+    undoGroupEvents?.set(documentId, merged.id);
+    if (merged.events !== events) {
+      store.setState((state) => replaceSessionHistoryState(state, [...merged.events], state.nextHistorySequence));
+      runtime.resetUndoCoalescing();
+    }
+    return recalculate;
   };
 
   const run: McpTransactions['run'] = <T>(
@@ -833,7 +853,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
 
       runtime.resetUndoCoalescing();
       store.setState((state) => {
-        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, 'MCP-bewerking', undoGroupEvents?.get(documentId));
+        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, undoGroupEvents?.get(documentId));
         if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
         markDocumentEdited(state);
       });
@@ -853,5 +873,5 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
-  return { run, undoGroup, draft, isActive: () => currentLease !== null };
+  return { run, undoGroup, settleStoreEdits, draft, isActive: () => currentLease !== null };
 }

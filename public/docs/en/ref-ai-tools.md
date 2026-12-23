@@ -14,7 +14,7 @@ Each command is carried out completely or not at all. The run stops at the first
 
 **Read** means: the command changes nothing. That works during *Pause* and *Read-only* too. An open dialog does block it (see *When a command is refused* below). A read command always gives current dates: if the schedule is stale, it recalculates first, also during *Pause* and *Read-only*: those hold back changes, not the recalculation when reading. That recalculation adds no *Undo* step and does not mark the project as changed, because it only touches calculated fields. If you are in the middle of an edit (dragging a bar, typing in a field), it does not recalculate; the MCP client then gets the dates from before your edit with a notice that they are stale. If the project is in the *Dates as recorded* view, it does not recalculate; the MCP client then gets the recorded dates with a notice that they have not been recalculated.
 
-**Change** means: the command changes your project or the open documents. It is refused during *Pause*, *Read-only* and when a dialog is open. That also goes for the commands without a label below (`edit.undo`, `edit.redo`, the file commands and the document commands, except `document.list`). Every change to project data is a step in your undo history; a call with several commands is one step. If project data changes, the app recalculates the schedule afterwards by itself; you do not have to press *Calculate*. That also applies in the *Dates as recorded* view. Before the first change per document the app writes a backup, if *Auto-backup* is on.
+**Change** means: the command changes your project, the open documents or your saved templates and layouts. It is refused during *Pause*, *Read-only* and when a dialog is open. That also goes for the commands without a label below (`edit.undo`, `edit.redo`, the file commands and the document commands, except `document.list`). Every change to project data is a step in your undo history; a call with several commands is one step. Saved templates and layouts fall outside *Undo*. If project data changes, the app recalculates the schedule afterwards by itself; you do not have to press *Calculate*. That also applies in the *Dates as recorded* view. Before the first change per document the app writes a backup, if *Auto-backup* is on.
 
 **Bulk** means: one command can contain several items. If one item is refused, the whole command changes nothing. That goes for a parameter that does not match the description (an unknown field, a wrong type, a value outside the allowed values, an empty list) and for an item the schedule does not allow, for example a relation that would make a loop. The answer names every refused item with its reason. An item that is already as asked, such as a relation that already exists with the same lag, is not refused: it changes nothing.
 
@@ -89,7 +89,7 @@ Each command is carried out completely or not at all. The run stops at the first
 - `file.export` — write the active document as an IFC file, in the IFC schema of the project (default IFC 4.3 ADD2). Only inside your user folder, and an existing file is only overwritten on explicit request. If the document was opened in a schema the app cannot write (such as IFC2X3), the command refuses to write over that file itself, including a case variant or link to the same file. If the command cannot establish that an existing target is a different file, it also refuses. This includes Windows, where the file layer provides no file ID. Choose a new file name, or save in the app yourself and answer the schema question. The project stays unsaved: an export is not a *Save*. Export leaves the document's save target and open schema question unchanged.
 - `file.save` and `file.saveAs` — save the active document, as *Save* and *Save as* do in the app. They are for you: an MCP client that runs them is refused and writes a copy with `file.export` instead. They need the open app.
 - `file.exportAs` — export the active document in another format: the app asks you where. `file.openRecent` opens a file from the list of recent files. Both need the open app.
-- `file.autoSave` — save the active document to its own file after each change, or stop doing so. It needs a file the app may write to without asking. `file.autoSaveByDefault` does the same for new documents. Both need the open app.
+- `file.autoSave` — save the active document to its own file after each change, or stop doing so. It needs a file the app may write to without asking. `file.autoSaveByDefault` does the same for new documents. Like saving, both are for you: an MCP client that runs them is refused. Both need the open app.
 
 ## Working on the selection
 
@@ -103,9 +103,9 @@ These commands work on the tasks you selected, as the buttons and the right-clic
 - `task.dissolve` (change) — dissolve the selected summary tasks: their subtasks move to the parent.
 - `task.reorder` (change) — move the one selected task one place up or down among its siblings.
 - `task.removeInterruption` (change) — remove one interruption of the one selected task, or all of them.
-- `resource.assign` (change) — assign a resource to the selected tasks.
+- `resource.assign` (change) — assign a resource to the one selected task, which has no subtasks.
 - `dependency.chain` (change) — link the selected tasks finish-to-start, in the order you selected them. `dependency.pick` opens the *Properties* panel at the predecessors or successors, for you to choose them.
-- `template.insert` (change), `template.save` and `template.delete` — insert a WBS template below the selection, save the first selected task with its subtasks as a template, or delete a template.
+- `template.insert`, `template.save` and `template.delete` (change) — insert a WBS template as subtasks of the first selected task (or at the top level when nothing is selected), save the first selected task with its subtasks as a template, or delete a template.
 
 ## View
 
@@ -114,14 +114,14 @@ These commands work on the tasks you selected, as the buttons and the right-clic
 - `view.overlay` — show or hide what is drawn over the bars: the baseline, the progress line, the status date line, float, relations and dates. `view.compareBaseline` shows one baseline as a comparison, and `view.barColors` chooses how the bars are colored.
 - `view.mode` — switch presentation mode, the split view, drawing relations or splitting tasks on or off. `view.trace` highlights the predecessors, successors or both of the selected task.
 - `view.sort`, `view.group` and `view.clearFilter` — sort or group the task list by fields, or show every task again. `view.collapse` and `view.expand` collapse or expand summary tasks or groups.
-- `layout.list` (read), `layout.apply`, `layout.duplicate` and `layout.delete` — the saved layouts: list them, apply one, copy one or delete one.
+- `layout.list` (read) and `layout.apply` list the saved layouts and apply one. `layout.duplicate` and `layout.delete` (change) copy or delete one.
 - `view.tab` opens a tab of the ribbon or a page of the *File* menu, and `view.compactRibbon` makes the ribbon compact.
 
-Without `on` or `open`, a switch goes to the other state. These commands only change what you see, not your project: they also work during *Pause*, *Read-only* and with a dialog open. They need the open app.
+Without `on` or `open`, a switch goes to the other state. The commands without a label only change what you see, not your project: they also work during *Pause* and *Read-only*, but not while a dialog is open. They need the open app.
 
 ## Dialogs and the window
 
-- `view.dialog` — open or close a dialog for you, such as the task dialog, *Project settings*, *App settings*, a calendar, leveling, the baselines, the filter or the shortcuts. What you fill in there stays yours: the MCP client does not fill in dialogs.
+- `view.dialog` — open or close a dialog for you, such as the task dialog, *Project settings*, *App settings*, a calendar, leveling, the baselines, the filter or the shortcuts. What you fill in there stays yours: the MCP client does not fill in dialogs, and a dialog that holds up other work, such as the task dialog, only you can close.
 - `window.minimize`, `window.maximize` and `window.close` — operate the app window. Closing asks about unsaved work first.
 
 The commands on the *AI* tab (start and stop the connection, port, token, *Pause*, *Read-only*, *Auto-backup* and the backups) are for you only. The MCP client does not see them and cannot run them.
@@ -137,7 +137,7 @@ The MCP client then gets an answer with an error code and an explanation.
 
 - `PAUSED` — *Pause* is on.
 - `READ_ONLY` — *Read-only* is on.
-- `DIALOG_OPEN` — a dialog is open. That counts for reading too, except for `guide.get` and the commands that only change what you see, such as the view commands, selecting and `view.dialog`. The answer names what is open by its internal name, for example `showTaskDialog`.
+- `DIALOG_OPEN` — a dialog is open. That counts for every command except `guide.get`, also for reading and for the commands that only change what you see. What you are filling in stays yours: the MCP client cannot close it. The answer names what is open by its internal name, for example `showTaskDialog`.
 - `DOC_DRIFT` — you switched tabs while the MCP client was working. It has to confirm with `document.switch` which document it works on.
 - `VALIDATION` — the command or a parameter is unknown, the parameters do not match the description, or the requested change is not allowed. The answer almost always names the field that was wrong, and often what is allowed, such as the valid values.
 - `NEEDS_APP` — the command needs the open app, and the MCP client is connected to the planner without the app.
@@ -152,7 +152,7 @@ The bridge handles requests strictly one at a time. A request that sat in the qu
 
 ## What the MCP client cannot set
 
-Per task the MCP client cannot set: hammock, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, except automatic saving and the compact ribbon, and so is the resource library. Reports and the contents of a filter are out of reach. The resource library applies to all your projects and falls outside *Undo*; that is why the MCP client cannot change it.
+Per task the MCP client cannot set: hammock, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon, and so is the resource library. Reports and the contents of a filter are out of reach. The resource library applies to all your projects and falls outside *Undo*; that is why the MCP client cannot change it.
 
 ## What the app stores
 

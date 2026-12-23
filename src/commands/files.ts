@@ -39,6 +39,7 @@ import {
 } from '@/state/ifcForeignGuard';
 import { openTabFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
+import { onlyThePerson } from './helpers';
 
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
   'save or export it as IFC yet, because the IFC would lose that content. Other export formats still work.';
@@ -312,11 +313,6 @@ async function refuseSilentSchemaChange(ctx: CommandContext, fs: McpFileFs, path
     `writing here would silently change the file type to ${DEFAULT_IFC_SCHEMA}. Ask the user to save the ` +
     'document in the app (Save asks which schema to use), or export to another path.',
   );
-}
-
-function onlyThePerson(ctx: CommandContext, id: string): CommandResult | null {
-  return ctx.by === 'person' ? null : commandError(ctx, 'VALIDATION',
-    `${id} is for the user in the app. To write the schedule to a file, use file.export.`);
 }
 
 export const fileCommands: Command[] = [

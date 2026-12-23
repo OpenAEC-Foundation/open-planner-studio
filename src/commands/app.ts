@@ -6,7 +6,7 @@ import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/setti
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { errorText } from '@/utils/errors';
 import { commandError } from './runtime';
-import { done, NO_PARAMS, ON_PARAM } from './helpers';
+import { done, NO_PARAMS, ON_PARAM, onlyThePerson } from './helpers';
 import { screen, type WindowAction } from './screen';
 
 const ON_PARAMS = { type: 'object', properties: { on: ON_PARAM }, additionalProperties: false } as const;
@@ -172,8 +172,8 @@ export const appCommands: Command[] = [
     id: 'file.autoSave',
     description:
       'Save the active document to its own file automatically after each change, or stop doing so. Needs a file ' +
-      'the app may write to without asking.',
-    policy: 'look',
+      'the app may write to without asking. Only the user saves: an assistant writes a copy with file.export.',
+    policy: 'write',
     needsApp: true,
     params: ON_PARAMS,
     enabled: (s) => {
@@ -181,16 +181,18 @@ export const appCommands: Command[] = [
       return noQuestionPending(s) && (!!ref || canPrepare);
     },
     active: autoSaveActive,
-    run: (params, ctx) => switchAutoSave(ctx, onOf(params, ctx.app.store.getState().autoSaveToFile)),
+    run: (params, ctx) => onlyThePerson(ctx, 'file.autoSave') ?? switchAutoSave(ctx, onOf(params, ctx.app.store.getState().autoSaveToFile)),
   },
   {
     id: 'file.autoSaveByDefault',
-    description: 'Let new documents save to their own file automatically, or not.',
-    policy: 'look',
+    description: 'Let new documents save to their own file automatically, or not. Only the user saves.',
+    policy: 'write',
     needsApp: true,
     params: ON_PARAMS,
     active: (s) => s.ui.autoSaveByDefault,
     run: (params, ctx) => {
+      const refused = onlyThePerson(ctx, 'file.autoSaveByDefault');
+      if (refused) return refused;
       const on = onOf(params, ctx.app.store.getState().ui.autoSaveByDefault);
       ctx.app.store.getState().setUI({ autoSaveByDefault: on });
       void saveAutoSaveByDefault(on);

@@ -1,9 +1,9 @@
 import type { AppState } from '@/state/appStore';
 import type { BackstageSection, RibbonTab, TimeScale, TraceMode, UIState } from '@/state/slices/types';
-import type { FieldRef } from '@/types/fieldRef';
+import type { BuiltinFieldKey, FieldRef } from '@/types/fieldRef';
 import type { BarColorSelection, CriticalBarColors } from '@/types/barColor';
 import type { Command, CommandContext, CommandParams, CommandResult } from './command';
-import { computeScrollToDate, DEFAULT_ZOOM, ZOOM_STEP } from '@/utils/ganttViewport';
+import { computeScrollToDate, resetZoom, ZOOM_STEP } from '@/utils/ganttViewport';
 import { saveRibbonCompact, saveShowBarDates, saveShowHistogram, saveShowMiniMap } from '@/utils/settingsStore';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
@@ -30,11 +30,21 @@ type TraceDirection = typeof TRACE_DIRECTIONS[number];
 const RIBBON_TABS: readonly RibbonTab[] = ['file', 'start', 'planning', 'resources', 'beeld', 'instellingen', 'table', 'ifc', 'report', 'ai'];
 const BACKSTAGE_SECTIONS: readonly BackstageSection[] = ['recent', 'examples', 'export', 'import', 'print', 'project-info', 'settings', 'extensions', 'library', 'help'];
 
+interface FieldRefParam { src: FieldRef['src']; key?: string; typeId?: string; defId?: string }
+
+const FIELD_REFS: { readonly [S in FieldRef['src']]: (raw: FieldRefParam) => FieldRef | string } = {
+  builtin: (raw) => raw.key ? { src: 'builtin', key: raw.key as BuiltinFieldKey } : 'a builtin field needs `key`',
+  activityCode: (raw) => raw.typeId ? { src: 'activityCode', typeId: raw.typeId } : 'an activityCode field needs `typeId`',
+  customField: (raw) => raw.defId ? { src: 'customField', defId: raw.defId } : 'a customField field needs `defId`',
+  resource: () => ({ src: 'resource' }),
+  resourceType: () => ({ src: 'resourceType' }),
+};
+
 const FIELD_REF = {
   type: 'object',
-  description: 'builtin needs `key` (a column key), activityCode needs `typeId`, customField needs `defId`.',
+  description: 'builtin needs `key` (a column key), activityCode needs `typeId`, customField needs `defId`; resource and resourceType need nothing more.',
   properties: {
-    src: { type: 'string', enum: ['builtin', 'activityCode', 'customField'] },
+    src: { type: 'string', enum: Object.keys(FIELD_REFS) },
     key: { type: 'string', minLength: 1 },
     typeId: { type: 'string', minLength: 1 },
     defId: { type: 'string', minLength: 1 },
@@ -61,12 +71,8 @@ const LEVELS_PARAMS = {
   additionalProperties: false,
 } as const;
 
-interface FieldRefParam { src: FieldRef['src']; key?: string; typeId?: string; defId?: string }
-
 function fieldRef(raw: FieldRefParam): FieldRef | string {
-  if (raw.src === 'builtin') return raw.key ? { src: 'builtin', key: raw.key as never } : 'a builtin field needs `key`';
-  if (raw.src === 'activityCode') return raw.typeId ? { src: 'activityCode', typeId: raw.typeId } : 'an activityCode field needs `typeId`';
-  return raw.defId ? { src: 'customField', defId: raw.defId } : 'a customField field needs `defId`';
+  return FIELD_REFS[raw.src](raw);
 }
 
 function levels(ctx: CommandContext, params: unknown): { field: FieldRef; dir: 'asc' | 'desc' }[] | CommandResult {
@@ -246,7 +252,8 @@ export const viewCommands: Command[] = [
       const s = ctx.app.store.getState();
       const to = (params as { to: ZoomTarget }).to;
       if (to === 'fit') s.requestFitToProject('explicit');
-      else s.setZoom(to === 'reset' ? DEFAULT_ZOOM : s.view.zoom + (to === 'in' ? ZOOM_STEP : -ZOOM_STEP));
+      else if (to === 'reset') resetZoom(s);
+      else s.setZoom(s.view.zoom + (to === 'in' ? ZOOM_STEP : -ZOOM_STEP));
       return done(ctx, { zoom: ctx.app.store.getState().view.zoom });
     },
   },
@@ -505,7 +512,8 @@ export const viewCommands: Command[] = [
     id: 'view.barColors',
     description:
       'Colour the Gantt bars: by critical path, automatically, by WBS level or by the values of a field. ' +
-      '`colors` sets the critical-path colours, `levelColors` the colour per WBS level.',
+      '`colors` sets the critical-path colours, `levelColors` the colour per WBS level; an empty one brings back the ' +
+      'default colours.',
     policy: 'look',
     needsApp: true,
     params: {
@@ -542,8 +550,9 @@ export const viewCommands: Command[] = [
       };
       const current = ctx.app.store.getState().ui.barColorSelection;
       const extras = {
-        colors: raw.colors ?? current.colors,
-        levelColors: raw.levelColors ? Object.fromEntries(raw.levelColors.map((l) => [l.level, l.color])) : current.levelColors,
+        colors: raw.colors === undefined ? current.colors : Object.keys(raw.colors).length > 0 ? raw.colors : undefined,
+        levelColors: raw.levelColors === undefined ? current.levelColors
+          : raw.levelColors.length > 0 ? Object.fromEntries(raw.levelColors.map((l) => [l.level, l.color])) : undefined,
       };
       let selection: BarColorSelection;
       if (raw.mode === 'category') {

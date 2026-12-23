@@ -50,11 +50,10 @@ export function linkTasksInChain(context: AppStoreContext, taskIds: readonly str
   })));
 }
 
-export function requestRelationAssign(store: AppStore, taskId: string, direction: RelationAssignDirection, rowKey?: string): void {
+export function requestRelationAssign(store: AppStore, taskId: string, direction: RelationAssignDirection): void {
   const st = store.getState();
   if (!st.tasks.some(task => task.id === taskId)) return;
   const alreadySelected = st.activeTaskId === taskId && st.selectedTaskIds.length === 1 && st.selectedTaskIds[0] === taskId;
-  if (rowKey !== undefined) st.selectTask(taskId, false, false, { rowKey });
-  else if (!alreadySelected) st.selectTask(taskId, false);
+  if (!alreadySelected) st.selectTask(taskId, false);
   st.setUI({ showPropertiesPanel: true, pendingRelationAssign: { taskId, direction } });
 }

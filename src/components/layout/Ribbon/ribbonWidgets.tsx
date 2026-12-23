@@ -1225,10 +1225,8 @@ function barColorParams(selection: BarColorSelection): Record<string, unknown> {
   return {
     mode: selection.mode,
     ...(selection.mode === 'category' ? { field: selection.field } : {}),
-    ...(selection.colors ? { colors: selection.colors } : {}),
-    ...(selection.levelColors
-      ? { levelColors: Object.entries(selection.levelColors).map(([level, color]) => ({ level: Number(level), color })) }
-      : {}),
+    colors: selection.colors ?? {},
+    levelColors: Object.entries(selection.levelColors ?? {}).map(([level, color]) => ({ level: Number(level), color })),
   };
 }
 

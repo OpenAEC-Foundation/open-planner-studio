@@ -18,8 +18,8 @@ import {
   computeFocusTaskHorizontal,
   computeFocusTaskScrollY,
   computeGanttScrollBounds,
-  DEFAULT_ZOOM,
   getGanttScrollBounds,
+  resetZoom as resetViewZoom,
   setGanttChartWidth,
   setGanttScrollBounds,
 } from '@/utils/ganttViewport';
@@ -182,11 +182,7 @@ export function useGanttViewportCoordinator(
     ));
   }, [contentWidthFor]);
 
-  const resetZoom = useCallback(() => {
-    const current = latest.current;
-    current.setZoom(DEFAULT_ZOOM);
-    current.setScroll(0, 0);
-  }, []);
+  const resetZoom = useCallback(() => resetViewZoom(latest.current), []);
 
   const fitToProject = useCallback((request: FitRequest = 'explicit') => {
     const current = latest.current;

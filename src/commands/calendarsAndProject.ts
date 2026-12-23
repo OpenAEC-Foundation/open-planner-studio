@@ -1,8 +1,8 @@
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import { workRuleApplies } from '@/engine/work/workRuleApply';
-import type { Command, CommandContext, CommandOk } from './command';
+import type { Command, CommandContext, CommandOk, CommandResult } from './command';
 import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
-import { enrichOk, okDirect, projectEndInfo } from './helpers';
+import { done, enrichOk, okDirect, projectEndInfo } from './helpers';
 import { hintsUnder } from './check';
 import type { AppState } from '@/state/appStore';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
@@ -1514,6 +1514,10 @@ const clearLeveling: Command = {
     if (count === 0) {
       return okDirect(ctx, { cleared: 0, projectEnd: projectEndInfo(state).projectEnd }, []);
     }
+    if (ctx.by === 'person') {
+      state.clearLeveling();
+      return done(ctx, { cleared: count });
+    }
     const res = await runEdit(ctx, (): MutationOutcome => clearLevelingCore(ctx));
     return enrichOk(res, () => ({ cleared: count, projectEnd: projectEndInfo(ctx.app.store.getState()).projectEnd }));
   },
@@ -1563,10 +1567,12 @@ const PROJECT_REFUSED: Readonly<Record<string, string>> = {
   modifiedAt: 'timestamps are managed by the app.',
 };
 
+type ProjectUpdate = { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] };
+
 function parseUpdateProject(
   args: unknown,
   current: Project,
-): { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] } | string {
+): ProjectUpdate | string {
   const given = (args ?? {}) as Record<string, unknown>;
   const a = withoutRepeated(given, current);
   const updates: Partial<Project> = {};
@@ -1638,10 +1644,16 @@ const STATUS_DATE_NOTE =
   'even without recorded progress. Set the status date only for progress. ' +
   '`startDate` stays unchanged; clear the status date (null) to remove that lower limit.';
 
-function updateProjectCore(
-  ctx: CommandContext,
-  p: { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] },
-): MutationOutcome {
+function updateProjectAsPerson(ctx: CommandContext, p: ProjectUpdate): CommandResult {
+  const s = ctx.app.store.getState();
+  const { statusDate, progressMode, ...rest } = p.updates;
+  if (p.touched.includes('statusDate')) s.setStatusDate(statusDate);
+  if (p.touched.includes('progressMode')) s.setProgressMode(progressMode);
+  if (Object.keys(rest).length > 0 || p.clearDefaultWorkRule) s.setProject(rest, p.clearDefaultWorkRule ? ['defaultWorkRule'] : []);
+  return done(ctx, { updated: p.touched });
+}
+
+function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutcome {
   if (p.touched.length === 0) return { data: { updated: [] } };
   const clear: ClearableProjectKey[] = [
     ...(p.clearStatusDate ? ['statusDate' as const] : []),
@@ -1701,6 +1713,7 @@ const updateProject: Command = {
   async run(args, ctx) {
     const parsed = parseUpdateProject(args, ctx.app.store.getState().project);
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    if (ctx.by === 'person') return updateProjectAsPerson(ctx, parsed);
     const touched = parsed.touched;
 
     const statusDateTouched = touched.includes('statusDate');
