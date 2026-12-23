@@ -9,6 +9,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { p6SchedulingRulesDiffer } from '@/services/p6SchedulingRules';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
+import { startingAfterPhase } from '@/engine/scheduler/phaseDuration';
 import { isElapsedTask, isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, isFlatCurveValues } from '@/engine/contour/contourEngine';
 import { XER_DURATION_TYPE_TOKEN } from '@/engine/work/workRuleMapping';
@@ -21,7 +22,7 @@ import { effHoursPerDay } from '@/utils/taskDuration';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { flattenOrder } from '@/utils/wbs';
 import { computedFinish, computedStart } from '@/utils/taskDates';
-import { isoDayOfWeek, parseDate } from '@/utils/dateUtils';
+import { isoDayOfWeek, parseDate, parseInstant } from '@/utils/dateUtils';
 import { blocksClock, dayEndInstant, dayStartInstant, type DayClock } from '@/engine/calendar/workdayRules';
 import { p6ConstraintToken } from '@/services/p6/p6ConstraintTypes';
 import {
@@ -610,10 +611,12 @@ export function writeXER(rawInput: XerWriteInput): XerWriteResult {
   const touchesSummary = (s: Sequence) => isSummaryTask(taskById.get(s.predecessorId)) || isSummaryTask(taskById.get(s.successorId));
   lose('summaryRelations', input.sequences.filter(touchesSummary).length);
   const expanded = expandSummaryRelations(tasks, [...input.sequences]).sequences;
+  const afterPhaseStart = new Set(startingAfterPhase(expanded, link => parseInstant(computedStart(taskById.get(link.predecessorId)!)).getTime()));
   const lagRecords = new LagRecordCollector();
   const predRows: Cells[] = [];
   let predId = 1;
   for (const seq of expanded) {
+    if (afterPhaseStart.has(seq)) continue;
     const pred = taskById.get(seq.predecessorId);
     const succ = taskById.get(seq.successorId);
     const predTaskId = taskIds.get(seq.predecessorId);

@@ -342,7 +342,7 @@ export function applyRecordedTimesToTasks(
     task.time.isNearCritical = undefined;
     task.time.floatPath = undefined;
   }
-  rollupSummaryTasks(tasks, { skip: task => times[task.id] !== undefined, projectCalendar: calendar });
+  rollupSummaryTasks(tasks, { skip: task => times[task.id] !== undefined, projectCalendar: calendar, calendars });
   for (const task of tasks) {
     if (isLeafTask(task) || times[task.id]) continue;
     task.time.interferingFloat = undefined;

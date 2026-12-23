@@ -310,12 +310,11 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     };
     if (!Number.isFinite(delta)) return empty;
 
-    const { sequences: expandedSequences } = expandSummaryRelations(s.tasks, s.sequences);
     const solve = (
       tasks: Task[], dataDate: string | undefined, projectStartDate: string, projectEndDate: string,
     ): CPMResult => {
       const leaf = leafTasksForSolve(tasks);
-      return new CPMSolver(leaf, expandedSequences, s.calendar, s.calendars, {
+      return new CPMSolver(leaf, expandSummaryRelations(tasks, s.sequences).sequences, s.calendar, s.calendars, {
         ...solveOptionsFor(s.project),
         dataDate,
         projectStartDate,
