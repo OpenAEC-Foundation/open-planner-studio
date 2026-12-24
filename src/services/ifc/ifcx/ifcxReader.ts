@@ -15,6 +15,7 @@ import type { IfcPlanningRepair } from '../planningRepairs';
 import { resolveAcyclicParents } from '../acyclicParents';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
+import { taskWindow } from './dateProjection';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument, type IfcxFileForm } from './projection';
 import type { IfcxModelReferences, IfcxWork, IfcxWorkReference } from './modelReferences';
 import { otherImports, schemaVersionOf } from './schemaImport';
@@ -43,7 +44,7 @@ import {
   SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName, type IfcxLayout,
 } from './profile';
 
-export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences;
+export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences & { readonly startsMovedByOthers?: Readonly<Record<string, string>> };
 
 export type IfcxClassification = 'own' | 'foreign' | 'not-ifcx' | 'unreadable';
 
@@ -514,6 +515,12 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
     if (!target.timeInFile?.has('remainingTime') && remainingIsDerived(task.time)) task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes!);
   }
 
+  const startsMovedByOthers: Record<string, string> = {};
+  taskTargets.forEach(({ task }, i) => {
+    const start = taskNodes[i].attributes.get(ATTRIBUTE.activity)?.start;
+    if (typeof start === 'string' && task.childIds.length === 0 && taskWindow(task).start !== start) startsMovedByOthers[task.id] = start;
+  });
+
   const sequenceTargets: SequenceReadTarget[] = of('sequence').map(node => {
     const target: SequenceReadTarget = { sequence: emptySequence(), path: node.path, predecessorPath: '', successorPath: '' };
     readNode(node, oneFact ? [[ATTRIBUTE.sequence, SEQUENCE_LAYOUT.shared], [ownName.sequence, SEQUENCE_LAYOUT.own]]
@@ -634,6 +641,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
     ifcGlobalIds,
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
+    ...(Object.keys(startsMovedByOthers).length > 0 ? { startsMovedByOthers } : {}),
   };
   if (checked && !tolerant) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
     { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION), layout },

@@ -136,6 +136,8 @@
     "notifications.startSnetCreated": "b24b087c81670fb0",
     "notifications.startSnetUpdated": "befeb699cd173bf6",
     "notifications.startSnetMany": "a90ad5b1b482343f",
+    "notifications.startMovedByOther": "84bde740a29dade0",
+    "notifications.startsMovedByOthers": "5f8f0ca660c8f593",
     "notifications.startBlockedByConstraint": "f834053db4fe91ad",
     "notifications.startBlockedByConstraintNoDate": "d87b775e09d8c818",
     "notifications.startBlockedByConstraintMany": "faec4ee233763776",

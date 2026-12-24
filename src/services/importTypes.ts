@@ -547,6 +547,7 @@ export type ReadImportResult = ImportResult & {
   readonly ownIfcxPlanBytes?: Uint8Array;
   readonly ifcxText?: string;
   readonly ifcxOwn?: true;
+  readonly startsMovedByOthers?: Readonly<Record<string, string>>;
   readonly ifcxReferences?: import('./ifc/ifcx/modelReferences').IfcxModelReferences;
   readonly ifcxModel?: import('./ifc/ifcxModelSession').ModelElements;
   readonly ifcxFile?: string;

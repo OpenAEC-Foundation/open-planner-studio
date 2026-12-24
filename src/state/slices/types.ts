@@ -563,6 +563,8 @@ export type NotificationMessageKey =
   | 'notifications.startSnetCreated'
   | 'notifications.startSnetUpdated'
   | 'notifications.startSnetMany'
+  | 'notifications.startMovedByOther'
+  | 'notifications.startsMovedByOthers'
   // Idem, "melden, beperking laten staan": een andere constraint (MSO, FNLT, …) houdt
   // de nieuwe start tegen. Het type staat er in gebruikerstaal in (i18next-nesting op
   // `task:constraintType`); `NoDate` voor ALAP, `Many` het meervoud (`count`).

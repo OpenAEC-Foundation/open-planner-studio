@@ -25,6 +25,7 @@ import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDial
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { withOpenNoticeSticky } from '@/state/openNoticeSticky';
+import { startsMovedByOthers } from '@/state/startsMovedByOthers';
 import { summaryAssignmentsNotice } from '@/state/summaryAssignmentsNotice';
 import { clearRefusals, refusalNotice } from '@/state/refusalNotice';
 import {
@@ -1024,6 +1025,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           params: { count: scheduleNotesTotal },
           dedupeKey: 'mpp-split-leveled',
         });
+      }
+      const moved = !editing && parsed.startsMovedByOthers ? startsMovedByOthers(get().tasks, parsed.startsMovedByOthers) : null;
+      if (moved) {
+        get().notify(moved.notice);
+        get().runGridMutation(moved.intents);
       }
       runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
         tasks: parsed.tasks.length,

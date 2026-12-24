@@ -1737,6 +1737,37 @@ await check('zonder classificatie in de worker weigert een IFCX-document een onb
   } finally { ipc.dispose(); }
 });
 
+await check('een ander programma verschoof starts in het eigen bestand: met een voorganger wordt dat SNET, zonder voorganger schuift de taak; opslaan bewaart het', async () => {
+  const ipc = desktop();
+  try {
+    const doc = JSON.parse(text(own)) as { data: { attributes: Record<string, { name?: string; start?: string }> }[] };
+    const activity = (name: string) => doc.data.find(entry => entry.attributes[ATTRIBUTE.activity]?.name === name)!.attributes[ATTRIBUTE.activity];
+    activity('Earthworks for extension').start = '2027-05-27';
+    activity('Start of refurbishment').start = '2027-05-10';
+    const path = join(dir, 'verschoven-starts.ifcx'); writeFileSync(path, JSON.stringify(doc));
+    const store = await openAt(path);
+    assert.equal(store.getState().scheduleStale, true, 'de overgenomen starts rekenen opnieuw, zoals na een eigen verschuiving');
+    store.getState().runCPM();
+    const task = (name: string) => store.getState().tasks.find(t => t.name === name)!;
+    const shown = store.getState().ui.notifications.map(n => n.messageKey);
+    assert(shown.includes('notifications.startsMovedByOthers') && shown.includes('notifications.startSnetCreated'), shown.join());
+    assert.equal(task('Earthworks for extension').constraint?.type, 'SNET');
+    assert.equal(shownStart(task('Earthworks for extension')).slice(0, 10), '2027-05-27');
+    assert.equal(task('Start of refurbishment').constraint?.type ?? 'ASAP', 'ASAP');
+    assert.equal(shownStart(task('Start of refurbishment')).slice(0, 10), '2027-05-10');
+    assert.equal(store.getState().isDirty, true);
+    assert.equal(await save(store), true);
+    assert.deepEqual(errors(store), []);
+    const reopened = await openAt(path);
+    const again = (name: string) => reopened.getState().tasks.find(t => t.name === name)!;
+    assert(!reopened.getState().ui.notifications.some(n => n.messageKey.startsWith('notifications.startsMovedBy') || n.messageKey === 'notifications.startMovedByOther'));
+    assert.equal(again('Earthworks for extension').constraint?.type, 'SNET');
+    assert.equal(shownStart(again('Earthworks for extension')).slice(0, 10), '2027-05-27');
+    assert.equal(shownStart(again('Start of refurbishment')).slice(0, 10), '2027-05-10');
+    assert.equal(reopened.getState().isDirty, false);
+  } finally { ipc.dispose(); }
+});
+
 await check('een P6-bronbestand zonder geldig project: de kern weigert het schrijven met één melding; Automatisch opslaan rekent dezelfde inhoud niet opnieuw', async () => {
   const ipc = desktop();
   try {
