@@ -13,7 +13,11 @@ import { ensureReportFontLoaded, loadReportTextMetrics } from '@/services/pdf/fo
 import { reportFontStack, type ReportFontChoice } from '@/services/pdf/reportFont';
 import type { PaperSize } from './paperSizes';
 import { reportBrowser } from '@/services/pdf/reportAssets';
-import { loadVectorReportFonts, windowlessFailure } from './exportGanttReportPdf';
+import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
+import type { Draw2D } from '@/services/pdf/draw2d';
+import { paginateCanvasToPdfBytes } from './paginate';
+import type { RenderReportResult } from './printPreview';
+import { describeVectorFallback, loadVectorReportFonts, windowlessFailure } from './exportGanttReportPdf';
 import { tableReportSpecOf, type TableReportInput, type TableReportState } from './tableReports';
 import { toPdfSpec } from './tableReportSpec';
 
@@ -157,6 +161,19 @@ export interface TableReportPdf {
   rows: number;
 }
 
+type RenderTableReport = (makeDraw2D: (w: number, h: number) => Draw2D) => RenderReportResult;
+
+const RASTER_SCALE = 2;
+
+function rasterTableReportPdf(report: RenderTableReport, input: Pick<TableReportPdfInput, 'paperSize' | 'orientation'>): Uint8Array {
+  const canvas = document.createElement('canvas');
+  const result = report((w, h) => new CanvasDraw2D(canvas, w, h, RASTER_SCALE));
+  return paginateCanvasToPdfBytes(canvas, {
+    paperSize: input.paperSize, orientation: input.orientation, mode: 'fit-width',
+    logicalWidth: result.width, logicalHeight: result.height, frozenColumnWidthPx: 0,
+  });
+}
+
 export async function buildTableReportPdf(input: TableReportPdfInput): Promise<TableReportPdf> {
   try {
     return await renderTableReportPdf(input);
@@ -182,7 +199,15 @@ async function renderTableReportPdf(input: TableReportPdfInput): Promise<TableRe
   const vectorOpts = {
     paperSize: input.paperSize, orientation: input.orientation, mode: 'fit-width', baseDir: tr.dir, subsetFont, fallbackFonts: fonts.fallbackFonts,
   } as const;
-  const render = (report: Parameters<typeof paginateVectorToPdfBytes>[0]) => paginateVectorToPdfBytes(report, vectorOpts, fonts.main, fonts.arabic);
+  const render = async (report: RenderTableReport): Promise<Uint8Array> => {
+    try {
+      return await paginateVectorToPdfBytes(report, vectorOpts, fonts.main, fonts.arabic);
+    } catch (err) {
+      if (!reportBrowser()) throw err;
+      console.warn('[tableReportPdf] Vector-PDF mislukt, terugval op raster:', describeVectorFallback(err));
+      return rasterTableReportPdf(report, input);
+    }
+  };
   const taskDate = taskIdDateText({ ...state, ...state.ui });
 
   if (reportType === 'milestones') {

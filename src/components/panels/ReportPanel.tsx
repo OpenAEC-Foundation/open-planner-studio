@@ -3,13 +3,11 @@ import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { documentFileBase } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
-import { paginateCanvasToPdfBytes } from '@/services/print/paginate';
 import { ensureReportFontLoaded } from '@/services/pdf/fontLoader';
 import { reportFontStack, type ReportFontChoice } from '@/services/pdf/reportFont';
 import { Select } from '@/components/common/Select';
 import { inlineDirectionOf, panelWidthAtPointer, useSplitter } from '@/hooks/useSplitter';
 import { saveBytesDialog } from '@/services/fileAccess';
-import { describeVectorFallback } from '@/services/print/exportGanttReportPdf';
 import {
   patchReportSettings, reportFontKey, TABLE_REPORT_TYPES,
   type ReportOrientation, type ReportType, type TableReportOptions,
@@ -81,9 +79,6 @@ export function ReportPanel() {
     onResize: w => { if (!Number.isNaN(w)) setSettingsWidth(w); },
   });
 
-  const milestoneRef = useRef<HTMLDivElement>(null);
-  const varianceRef = useRef<HTMLDivElement>(null);
-  const tableReportRef = useRef<HTMLDivElement>(null);
   const filterLayouts = useFilterLayouts();
   const taskScope = useTableReportTaskScope(reportType, tableOptions, filterLayouts);
   const tableSpec = useTableReportSpec(reportType, tableOptions, taskScope);
@@ -120,53 +115,13 @@ export function ReportPanel() {
       return;
     }
     setExportError(null);
-
-    await ensureReportFontLoaded(reportFontFamily);
-
-    const suffix = tableSpec ? tableSpec.fileSuffix : reportType === 'milestones' ? t('fileSuffix.milestones') : t('fileSuffix.variance');
-
-    const exportTableRaster = async (): Promise<Uint8Array> => {
-      const node = tableSpec ? tableReportRef.current : reportType === 'milestones' ? milestoneRef.current : varianceRef.current;
-      if (!node) throw new Error('exportTableRaster: DOM-node niet beschikbaar');
-
-      const pixelRatio = 2;
-      const { domToCanvas } = await import('modern-screenshot');
-      const rootEl = document.documentElement;
-      const themeAttrs = ['data-theme', 'data-oa-theme'] as const;
-      const prevThemes = themeAttrs.map(name => rootEl.getAttribute(name));
-      for (const name of themeAttrs) rootEl.setAttribute(name, 'light');
-      const shot = await domToCanvas(node, { scale: pixelRatio, backgroundColor: '#ffffff' })
-        .finally(() => {
-          themeAttrs.forEach((name, i) => {
-            const prev = prevThemes[i];
-            if (prev !== null) rootEl.setAttribute(name, prev);
-            else rootEl.removeAttribute(name);
-          });
-        });
-
-      return paginateCanvasToPdfBytes(shot, {
-        paperSize,
-        orientation,
-        mode: 'fit-width',
-        logicalWidth: node.offsetWidth,
-        logicalHeight: node.offsetHeight,
-        frozenColumnWidthPx: 0,
-      });
-    };
-
-    let pdf: { bytes: Uint8Array; fileSuffix: string };
-    try {
-      pdf = await buildTableReportPdf({
-        state: useAppStore.getState(), reportType, options: tableOptions, scope: taskScope, tr, today: localTodayIso(),
-        paperSize, orientation, fontFamily: reportFontFamily,
-      });
-    } catch (err) {
-      console.warn('[ReportPanel] Vector-tabel-PDF-export mislukt, terugval op DOM-screenshot:', describeVectorFallback(err));
-      pdf = { bytes: await exportTableRaster(), fileSuffix: suffix };
-    }
+    const pdf = await buildTableReportPdf({
+      state: useAppStore.getState(), reportType, options: tableOptions, scope: taskScope, tr, today: localTodayIso(),
+      paperSize, orientation, fontFamily: reportFontFamily,
+    });
 
     await writePdf(pdf.bytes, `${fileBase}-${pdf.fileSuffix}.pdf`);
-  }, [reportType, fileBase, paperSize, orientation, writePdf, t, tableOptions, taskScope, tr, tableSpec, scopeHeld, reportFontFamily]);
+  }, [reportType, fileBase, paperSize, orientation, writePdf, tableOptions, taskScope, tr, scopeHeld, reportFontFamily]);
 
   const exportPendingRef = useRef(false);
   const startExport = useCallback(() => {
@@ -313,13 +268,12 @@ export function ReportPanel() {
           </div>
         ) : tableSpec ? (
           <div className="h-full overflow-auto p-4">
-            <TableReportView ref={tableReportRef} spec={tableSpec} fontStack={reportFont} />
+            <TableReportView spec={tableSpec} fontStack={reportFont} />
           </div>
         ) : reportType === 'milestones' ? (
           <div className="h-full overflow-auto p-4">
             {recordedDatesNote}
             <div
-              ref={milestoneRef}
               className="bg-surface p-4"
               style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 960, ...reportFontStyle(reportFont) }}
             >
@@ -331,7 +285,6 @@ export function ReportPanel() {
           <div className="h-full overflow-auto p-4">
             {recordedDatesNote}
             <div
-              ref={varianceRef}
               className="bg-surface p-4"
               style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 1100, ...reportFontStyle(reportFont) }}
             >
