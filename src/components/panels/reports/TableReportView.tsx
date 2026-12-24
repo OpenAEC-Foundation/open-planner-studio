@@ -1,5 +1,5 @@
 import { forwardRef, type CSSProperties } from 'react';
-import type { TableReportSpec, ReportSection } from './tableReportSpec';
+import type { TableReportSpec, ReportSection } from '@/services/print/tableReportSpec';
 import { CurveChartView } from './CurveChartView';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 

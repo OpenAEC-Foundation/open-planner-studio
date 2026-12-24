@@ -453,7 +453,8 @@ Samen: 43 headless, 7 met adapter, 52 alleen in de app. De opdrachten van het ta
 Gantt, dialogen en lint hebben een scherm nodig en zitten niet in de server. De opdrachten die
 het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp: true`.
 
-`report.pdf` maakt het Gantt-rapport met de standaardinstellingen van de Report Studio, in het Engels of in de taal van
+`report.pdf` maakt het Gantt-rapport met de standaardinstellingen van de Report Studio, of met `report` een van de
+lijstrapporten van het paneel *Rapportage* (`services/print/tableReportPdf.ts`), in het Engels of in de taal van
 `language`. De letters en vertalingen zijn die van de app. Tekens die geen van de rapportletters heeft (zoals Chinees,
 Japans of Koreaans) zet de app als afbeelding in de PDF; zonder venster kan dat niet en weigert de opdracht met de reden.
 

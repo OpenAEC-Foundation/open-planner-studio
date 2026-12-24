@@ -6,7 +6,8 @@ import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { finishIsActual, startIsActual } from '@/utils/taskDates';
 import { isSummaryTask } from '@/utils/taskHierarchy';
-import type { TaskDateLabelOptions } from '@/utils/taskDateLabel';
+import type { TFunction } from 'i18next';
+import type { TaskDateLabelOptions, TaskIdDateText } from '@/utils/taskDateLabel';
 
 export type DateMarkerSide = 'start' | 'finish';
 
@@ -56,5 +57,33 @@ export function constraintMarkerDate(
     value: marker.constraint.date,
     side: constraintDateSide(marker.constraint.type) ?? 'start',
     options: { milestoneOwn: false },
+  };
+}
+
+export interface DateMarkerLabel {
+  kind: DateMarker['kind'];
+  glyph: string;
+  title: string;
+}
+
+export function dateMarkerLabeler(tTask: TFunction<'task'>, taskDate: TaskIdDateText): (marker: DateMarker) => DateMarkerLabel {
+  return (marker) => {
+    const glyph = DATE_MARKER_GLYPHS[marker.kind];
+    if (marker.kind === 'actual') {
+      return {
+        kind: marker.kind,
+        glyph,
+        title: marker.side === 'start' ? tTask('dateMarkers.actualStart') : tTask('dateMarkers.actualFinish'),
+      };
+    }
+    const { value, side, options } = constraintMarkerDate(marker);
+    return {
+      kind: marker.kind,
+      glyph,
+      title: tTask('dateMarkers.constraint', {
+        type: tTask(`constraintType.${marker.constraint.type}`),
+        date: taskDate(marker.taskId, value, side, options),
+      }),
+    };
   };
 }

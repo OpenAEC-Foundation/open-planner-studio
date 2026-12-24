@@ -1,0 +1,207 @@
+import type { TFunction } from 'i18next';
+import type { Task } from '@/types/task';
+import type { CPMResult } from '@/engine/scheduler/CPMSolver';
+import { constraintDateSide, type InstantSide } from '@/engine/calendar/workdayRules';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { computeVariance, type VarianceResult, type VarianceRow, type VarianceStatus } from '@/engine/variance';
+import { shownStart } from '@/utils/taskDates';
+import { formatSignedReportNumber } from '@/utils/reportNumber';
+import { taskIdDateText, type TaskIdDateText } from '@/utils/taskDateLabel';
+import { TABLE_REPORT_TYPES, type ReportOrientation, type ReportType } from '@/utils/reportSettings';
+import type { PdfTableColumn } from '@/services/pdf/pdfTable';
+import { ensureReportFontLoaded, loadReportTextMetrics } from '@/services/pdf/fontLoader';
+import { reportFontStack, type ReportFontChoice } from '@/services/pdf/reportFont';
+import type { PaperSize } from './paperSizes';
+import { reportBrowser } from '@/services/pdf/reportAssets';
+import { loadVectorReportFonts, windowlessFailure } from './exportGanttReportPdf';
+import { tableReportSpecOf, type TableReportInput, type TableReportState } from './tableReports';
+import { toPdfSpec } from './tableReportSpec';
+
+export interface MilestoneRow {
+  id: string;
+  wbs: string;
+  name: string;
+  kind: 'AUTO' | 'START' | 'FINISH';
+  date: string;
+  guardDate: string;
+  guardSide: InstantSide;
+  float: number | undefined;
+  mandatory: boolean;
+  status: 'late' | 'critical' | 'onSchedule';
+}
+
+export function computeMilestoneRows(tasks: readonly Task[], cpmResult: CPMResult | null): MilestoneRow[] {
+  const violated = new Set(cpmResult && !cpmResult.error ? cpmResult.violatedConstraintTaskIds : []);
+  const missed = new Set(cpmResult && !cpmResult.error ? cpmResult.missedDeadlineTaskIds : []);
+  return tasks
+    .filter(t => t.isMilestone)
+    .map(t => {
+      const tf = t.time.totalFloat;
+      const late = violated.has(t.id) || missed.has(t.id) || (tf !== undefined && tf < 0);
+      const status: MilestoneRow['status'] = late ? 'late' : t.time.isCritical ? 'critical' : 'onSchedule';
+      return {
+        id: t.id,
+        wbs: t.wbsCode,
+        name: t.name,
+        kind: (t.milestoneKind ?? 'AUTO') as MilestoneRow['kind'],
+        date: shownStart(t),
+        guardDate: t.constraint?.date ?? t.deadline ?? '',
+        guardSide: t.constraint?.date ? (constraintDateSide(t.constraint.type) ?? 'start') : 'end',
+        float: tf,
+        mandatory: !!t.mandatory,
+        status,
+      };
+    });
+}
+
+export const MILESTONE_STATUS_COLOR: Record<MilestoneRow['status'], string> = {
+  late: '#DC2626',
+  critical: '#D97706',
+  onSchedule: '#10B981',
+};
+
+export type VarianceReportResult = VarianceResult & { baselineName?: string };
+
+export function varianceResultOf(
+  state: Pick<TableReportState, 'tasks' | 'cpmResult' | 'baselines' | 'activeBaselineId' | 'calendar'>,
+): VarianceReportResult {
+  const active = state.activeBaselineId ? state.baselines.find(b => b.id === state.activeBaselineId) ?? null : null;
+  if (!active) return { rows: [] };
+  const currentEnd = state.cpmResult && !state.cpmResult.error ? state.cpmResult.projectEnd : undefined;
+  return { ...computeVariance(state.tasks, active, new CalendarEngine(state.calendar), currentEnd), baselineName: active.name };
+}
+
+export const VARIANCE_STATUS_COLOR: Record<VarianceStatus, string> = {
+  onSchedule: '#10B981',
+  late: '#DC2626',
+  early: '#2563EB',
+  new: '#7C3AED',
+  dropped: '#6B7280',
+};
+
+export function fmtDelta(v: number | undefined, locale?: string): string {
+  if (v === undefined) return '—';
+  return formatSignedReportNumber(v, locale);
+}
+
+function milestoneColumns(t: TFunction<'report'>, taskDate: TaskIdDateText): PdfTableColumn<MilestoneRow>[] {
+  return [
+    { header: t('milestoneReport.wbs'), width: 70, align: 'left', text: r => r.wbs },
+    { header: t('milestoneReport.name'), width: 260, align: 'left', text: r => `${r.mandatory ? '◆ ' : ''}${r.name}` },
+    { header: t('milestoneReport.kind'), width: 90, align: 'left', text: r => t(`milestoneReport.kind_${r.kind}`) },
+    { header: t('milestoneReport.date'), width: 100, align: 'left', text: r => taskDate(r.id, r.date, 'start') },
+    { header: t('milestoneReport.guardDate'), width: 130, align: 'left', text: r => taskDate(r.id, r.guardDate, r.guardSide, { milestoneOwn: false }) || '—' },
+    {
+      header: t('milestoneReport.float'), width: 70, align: 'right',
+      text: r => (r.float === undefined ? '—' : String(r.float)),
+      color: r => (r.float !== undefined && r.float < 0 ? '#DC2626' : undefined),
+      bold: r => r.float !== undefined && r.float < 0,
+    },
+    { header: t('milestoneReport.mandatory'), width: 90, align: 'left', text: r => (r.mandatory ? t('milestoneReport.yes') : '') },
+    {
+      header: t('milestoneReport.status'), width: 110, align: 'left',
+      text: r => t(`milestoneReport.status_${r.status}`),
+      color: r => MILESTONE_STATUS_COLOR[r.status],
+      bold: () => true,
+    },
+  ];
+}
+
+function varianceColumns(t: TFunction<'report'>, taskDate: TaskIdDateText, locale: string): PdfTableColumn<VarianceRow>[] {
+  return [
+    { header: t('milestoneReport.wbs'), width: 70, align: 'left', text: r => r.wbs },
+    { header: t('milestoneReport.name'), width: 220, align: 'left', text: r => r.name },
+    { header: t('variance.baselineStart'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.baselineStart, 'start') || '—' },
+    { header: t('variance.baselineFinish'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.baselineFinish, 'end') || '—' },
+    { header: t('variance.currentStart'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.currentStart, 'start') || '—' },
+    { header: t('variance.currentFinish'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.currentFinish, 'end') || '—' },
+    {
+      header: t('variance.deltaStart'), width: 90, align: 'right',
+      text: r => fmtDelta(r.deltaStart, locale),
+      color: r => (r.deltaStart !== undefined && r.deltaStart > 0 ? '#DC2626' : undefined),
+      bold: r => r.deltaStart !== undefined && r.deltaStart > 0,
+    },
+    {
+      header: t('variance.deltaFinish'), width: 90, align: 'right',
+      text: r => fmtDelta(r.deltaFinish, locale),
+      color: r => (r.deltaFinish !== undefined && r.deltaFinish > 0 ? '#DC2626' : undefined),
+      bold: r => r.deltaFinish !== undefined && r.deltaFinish > 0,
+    },
+    {
+      header: t('variance.status'), width: 110, align: 'left',
+      text: r => t(`variance.status_${r.status}`),
+      color: r => VARIANCE_STATUS_COLOR[r.status],
+      bold: () => true,
+    },
+  ];
+}
+
+export type ListReportType = Exclude<ReportType, 'gantt' | 'resourceGantt'>;
+
+export function isListReportType(type: ReportType): type is ListReportType {
+  return type !== 'gantt' && type !== 'resourceGantt';
+}
+
+export const LIST_REPORT_TYPES: readonly ListReportType[] = ['milestones', 'variance', ...TABLE_REPORT_TYPES.filter(isListReportType)];
+
+export interface TableReportPdfInput extends TableReportInput {
+  reportType: ListReportType;
+  paperSize: PaperSize;
+  orientation: ReportOrientation;
+  fontFamily: ReportFontChoice;
+}
+
+export interface TableReportPdf {
+  bytes: Uint8Array;
+  fileSuffix: string;
+  rows: number;
+}
+
+export async function buildTableReportPdf(input: TableReportPdfInput): Promise<TableReportPdf> {
+  try {
+    return await renderTableReportPdf(input);
+  } catch (err) {
+    if (reportBrowser()) throw err;
+    throw new Error(windowlessFailure(err));
+  }
+}
+
+async function renderTableReportPdf(input: TableReportPdfInput): Promise<TableReportPdf> {
+  const { state, reportType, tr, fontFamily } = input;
+  const t = tr.report;
+  await ensureReportFontLoaded(fontFamily);
+  const [{ paginateVectorToPdfBytes }, { makeTableRenderReport, makeSectionedRenderReport }, { subsetFont }, fonts, metrics] = await Promise.all([
+    import('@/services/print/paginateVector'),
+    import('@/services/pdf/pdfTable'),
+    import('@/services/pdf/hbSubset'),
+    loadVectorReportFonts(fontFamily),
+    loadReportTextMetrics(fontFamily, tr.dir),
+  ]);
+  const measure = (text: string, font: string) => metrics.measure(text, font);
+  const fontStack = reportFontStack(fontFamily);
+  const vectorOpts = {
+    paperSize: input.paperSize, orientation: input.orientation, mode: 'fit-width', baseDir: tr.dir, subsetFont, fallbackFonts: fonts.fallbackFonts,
+  } as const;
+  const render = (report: Parameters<typeof paginateVectorToPdfBytes>[0]) => paginateVectorToPdfBytes(report, vectorOpts, fonts.main, fonts.arabic);
+  const taskDate = taskIdDateText({ ...state, ...state.ui });
+
+  if (reportType === 'milestones') {
+    const rows = computeMilestoneRows(state.tasks, state.cpmResult);
+    const bytes = await render(makeTableRenderReport({
+      title: t('milestoneReport.title'), columns: milestoneColumns(t, taskDate), rows, emptyText: t('milestoneReport.empty'),
+    }, measure, fontStack));
+    return { bytes, fileSuffix: t('fileSuffix.milestones'), rows: rows.length };
+  }
+  if (reportType === 'variance') {
+    const variance = varianceResultOf(state);
+    const bytes = await render(makeTableRenderReport({
+      title: variance.baselineName ? t('variance.withBaseline', { name: variance.baselineName }) : t('variance.title'),
+      columns: varianceColumns(t, taskDate, tr.language), rows: variance.rows, emptyText: t('variance.noBaseline'),
+    }, measure, fontStack));
+    return { bytes, fileSuffix: t('fileSuffix.variance'), rows: variance.rows.length };
+  }
+  const spec = tableReportSpecOf(input);
+  if (!spec) throw new Error(`There is no table report '${reportType}'.`);
+  const bytes = await render(makeSectionedRenderReport(toPdfSpec(spec), measure, fontStack));
+  return { bytes, fileSuffix: spec.fileSuffix, rows: spec.sections.reduce((count, s) => count + s.rows.length, 0) };
+}

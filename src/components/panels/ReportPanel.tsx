@@ -4,9 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { documentFileBase } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import { paginateCanvasToPdfBytes } from '@/services/print/paginate';
-import { ensureReportFontLoaded, getArabicFontBytes, getInterFontBytes, getReportFontBytes, loadReportTextMetrics } from '@/services/pdf/fontLoader';
+import { ensureReportFontLoaded } from '@/services/pdf/fontLoader';
 import { reportFontStack, type ReportFontChoice } from '@/services/pdf/reportFont';
-import { RTL_LOCALES, type Locale } from '@/i18n/config';
 import { Select } from '@/components/common/Select';
 import { inlineDirectionOf, panelWidthAtPointer, useSplitter } from '@/hooks/useSplitter';
 import { saveBytesDialog } from '@/services/fileAccess';
@@ -20,69 +19,15 @@ import { TableReportOptionsBlock } from './reports/TableReportOptionsBlock';
 import { ReportOptionsCard } from './reports/reportFormPrimitives';
 import { useTableReportSpec } from './reports/useTableReportSpec';
 import { useFilterLayouts, useTableReportTaskScope } from './reports/useTableReportTaskScope';
-import { toPdfSpec } from './reports/tableReportSpec';
-import { useTaskIdDateText, type TaskIdDateText } from '@/hooks/displayDate';
-import { MilestoneReport, useMilestoneRows, STATUS_COLOR as MILESTONE_STATUS_COLOR, type MilestoneRow } from './MilestoneReport';
-import { VarianceReport, useVarianceResult, STATUS_COLOR as VARIANCE_STATUS_COLOR, fmtDelta } from './VarianceReport';
-import type { VarianceRow } from '@/engine/variance';
-import type { PdfTableColumn } from '@/services/pdf/pdfTable';
-import type { TFunction } from 'i18next';
+import { MilestoneReport, useMilestoneRows } from './MilestoneReport';
+import { VarianceReport, useVarianceResult } from './VarianceReport';
+import { buildTableReportPdf, fmtDelta, isListReportType } from '@/services/print/tableReportPdf';
+import { useReportTranslations } from './reportStudio/useStudioPrintOptions';
+import { localTodayIso } from '@/utils/dateUtils';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { useReportSettings } from '@/hooks/useReportSettings';
 import type { PaperSize } from '@/services/print/paperSizes';
-
-function buildMilestoneColumns(t: TFunction<'report'>, taskDate: TaskIdDateText): PdfTableColumn<MilestoneRow>[] {
-  return [
-    { header: t('milestoneReport.wbs'), width: 70, align: 'left', text: r => r.wbs },
-    { header: t('milestoneReport.name'), width: 260, align: 'left', text: r => `${r.mandatory ? '◆ ' : ''}${r.name}` },
-    { header: t('milestoneReport.kind'), width: 90, align: 'left', text: r => t(`milestoneReport.kind_${r.kind}`) },
-    { header: t('milestoneReport.date'), width: 100, align: 'left', text: r => taskDate(r.id, r.date, 'start') },
-    { header: t('milestoneReport.guardDate'), width: 130, align: 'left', text: r => taskDate(r.id, r.guardDate, r.guardSide, { milestoneOwn: false }) || '—' },
-    {
-      header: t('milestoneReport.float'), width: 70, align: 'right',
-      text: r => (r.float === undefined ? '—' : String(r.float)),
-      color: r => (r.float !== undefined && r.float < 0 ? '#DC2626' : undefined),
-      bold: r => r.float !== undefined && r.float < 0,
-    },
-    { header: t('milestoneReport.mandatory'), width: 90, align: 'left', text: r => (r.mandatory ? t('milestoneReport.yes') : '') },
-    {
-      header: t('milestoneReport.status'), width: 110, align: 'left',
-      text: r => t(`milestoneReport.status_${r.status}`),
-      color: r => MILESTONE_STATUS_COLOR[r.status],
-      bold: () => true,
-    },
-  ];
-}
-
-function buildVarianceColumns(t: TFunction<'report'>, taskDate: TaskIdDateText, locale: string): PdfTableColumn<VarianceRow>[] {
-  return [
-    { header: t('milestoneReport.wbs'), width: 70, align: 'left', text: r => r.wbs },
-    { header: t('milestoneReport.name'), width: 220, align: 'left', text: r => r.name },
-    { header: t('variance.baselineStart'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.baselineStart, 'start') || '—' },
-    { header: t('variance.baselineFinish'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.baselineFinish, 'end') || '—' },
-    { header: t('variance.currentStart'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.currentStart, 'start') || '—' },
-    { header: t('variance.currentFinish'), width: 110, align: 'left', text: r => taskDate(r.taskId, r.currentFinish, 'end') || '—' },
-    {
-      header: t('variance.deltaStart'), width: 90, align: 'right',
-      text: r => fmtDelta(r.deltaStart, locale),
-      color: r => (r.deltaStart !== undefined && r.deltaStart > 0 ? '#DC2626' : undefined),
-      bold: r => r.deltaStart !== undefined && r.deltaStart > 0,
-    },
-    {
-      header: t('variance.deltaFinish'), width: 90, align: 'right',
-      text: r => fmtDelta(r.deltaFinish, locale),
-      color: r => (r.deltaFinish !== undefined && r.deltaFinish > 0 ? '#DC2626' : undefined),
-      bold: r => r.deltaFinish !== undefined && r.deltaFinish > 0,
-    },
-    {
-      header: t('variance.status'), width: 110, align: 'left',
-      text: r => t(`variance.status_${r.status}`),
-      color: r => VARIANCE_STATUS_COLOR[r.status],
-      bold: () => true,
-    },
-  ];
-}
 
 const SETTINGS_PANEL_DEFAULT_WIDTH = 256;
 const SETTINGS_PANEL_MIN_WIDTH = 200;
@@ -90,7 +35,7 @@ const SETTINGS_PANEL_MIN_WIDTH = 200;
 export function ReportPanel() {
   const { t } = useTranslation('report');
   const { t: tCommon, i18n } = useTranslation('common');
-  const taskDate = useTaskIdDateText();
+  const tr = useReportTranslations();
   const project = useAppStore(s => s.project);
   const projectCode = useAppStore(s => documentProjectCode(s.project, s.xerImportMetadata));
   const fileBase = documentFileBase(project.name, projectCode);
@@ -168,7 +113,7 @@ export function ReportPanel() {
   }, []);
 
   const runExport = useCallback(async () => {
-    if (scopeHeld) return;
+    if (scopeHeld || !isListReportType(reportType)) return;
     const cpm = useAppStore.getState().cpmResult;
     if (cpm?.error) {
       setExportError({ error: cpm.error, errorInfo: cpm.errorInfo });
@@ -176,23 +121,7 @@ export function ReportPanel() {
     }
     setExportError(null);
 
-    const exportBaseDir: 'ltr' | 'rtl' = RTL_LOCALES.includes(locale as Locale) ? 'rtl' : 'ltr';
-
     await ensureReportFontLoaded(reportFontFamily);
-
-    const loadVectorFonts = async () => {
-      const [regular, bold, arabicRegular, arabicBold, fallbackFonts] = await Promise.all([
-        getReportFontBytes(reportFontFamily, 400),
-        getReportFontBytes(reportFontFamily, 700),
-        getArabicFontBytes(400),
-        getArabicFontBytes(700),
-        reportFontFamily === 'inter'
-          ? Promise.resolve([])
-          : Promise.all([getInterFontBytes(400), getInterFontBytes(700)])
-            .then(([interRegular, interBold]) => [{ id: 'inter', bytes: { regular: interRegular, bold: interBold } }]),
-      ]);
-      return { main: { regular, bold }, arabic: { regular: arabicRegular, bold: arabicBold }, fallbackFonts };
-    };
 
     const suffix = tableSpec ? tableSpec.fileSuffix : reportType === 'milestones' ? t('fileSuffix.milestones') : t('fileSuffix.variance');
 
@@ -225,61 +154,19 @@ export function ReportPanel() {
       });
     };
 
-    let tablePdfBytes: Uint8Array;
+    let pdf: { bytes: Uint8Array; fileSuffix: string };
     try {
-      const [{ paginateVectorToPdfBytes }, { makeTableRenderReport, makeSectionedRenderReport }, { subsetFont }, fonts] = await Promise.all([
-        import('@/services/print/paginateVector'),
-        import('@/services/pdf/pdfTable'),
-        import('@/services/pdf/hbSubset'),
-        loadVectorFonts(),
-      ]);
-      const vectorOpts = {
-        paperSize, orientation, mode: 'fit-width', baseDir: exportBaseDir, subsetFont, fallbackFonts: fonts.fallbackFonts,
-      } as const;
-
-      const headerMetrics = await loadReportTextMetrics(reportFontFamily, exportBaseDir);
-      const measureHeader = (text: string, font: string) => headerMetrics.measure(text, font);
-
-      if (tableSpec) {
-        tablePdfBytes = await paginateVectorToPdfBytes(
-          makeSectionedRenderReport(toPdfSpec(tableSpec), measureHeader, reportFont),
-          vectorOpts,
-          fonts.main,
-          fonts.arabic,
-        );
-      } else if (reportType === 'milestones') {
-        tablePdfBytes = await paginateVectorToPdfBytes(
-          makeTableRenderReport({
-            title: t('milestoneReport.title'),
-            columns: buildMilestoneColumns(t, taskDate),
-            rows: milestoneRows,
-            emptyText: t('milestoneReport.empty'),
-          }, measureHeader, reportFont),
-          vectorOpts,
-          fonts.main,
-          fonts.arabic,
-        );
-      } else {
-        tablePdfBytes = await paginateVectorToPdfBytes(
-          makeTableRenderReport({
-            title: varianceTitle,
-            columns: buildVarianceColumns(t, taskDate, locale),
-            rows: varianceResult.rows,
-            emptyText: t('variance.noBaseline'),
-          }, measureHeader, reportFont),
-          vectorOpts,
-          fonts.main,
-          fonts.arabic,
-        );
-      }
+      pdf = await buildTableReportPdf({
+        state: useAppStore.getState(), reportType, options: tableOptions, scope: taskScope, tr, today: localTodayIso(),
+        paperSize, orientation, fontFamily: reportFontFamily,
+      });
     } catch (err) {
       console.warn('[ReportPanel] Vector-tabel-PDF-export mislukt, terugval op DOM-screenshot:', describeVectorFallback(err));
-      tablePdfBytes = await exportTableRaster();
+      pdf = { bytes: await exportTableRaster(), fileSuffix: suffix };
     }
 
-    await writePdf(tablePdfBytes, `${fileBase}-${suffix}.pdf`);
-  }, [reportType, fileBase, paperSize, orientation, writePdf, t, taskDate, locale, milestoneRows, varianceResult, varianceTitle, tableSpec, scopeHeld,
-    reportFontFamily, reportFont]);
+    await writePdf(pdf.bytes, `${fileBase}-${pdf.fileSuffix}.pdf`);
+  }, [reportType, fileBase, paperSize, orientation, writePdf, t, tableOptions, taskScope, tr, tableSpec, scopeHeld, reportFontFamily]);
 
   const exportPendingRef = useRef(false);
   const startExport = useCallback(() => {
