@@ -6,9 +6,9 @@ import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/setti
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { errorText } from '@/utils/errors';
 import { commandError } from './runtime';
-import { done, NO_PARAMS, ON_PARAM, onlyThePerson } from './helpers';
+import { done, NO_PARAMS, ON_PARAM } from './helpers';
 import { screen, type WindowAction } from './screen';
-import { fileToolDeps } from './files';
+import { assistantOwnFileRefusal, fileToolDeps } from './files';
 import { agentHost, agentSettingsChanged } from '@/services/agents/agentHost';
 import { WHEN_APP_CLOSED, isNetworkPath, type AgentSettings, type WhenAppClosed } from '@/services/agents/agentChoice';
 
@@ -259,7 +259,7 @@ export const appCommands: Command[] = [
     keywords: ['autosave', 'automatic', 'continuous'],
     description:
       'Save the active document to its own file automatically after each change, or stop doing so. Needs a file ' +
-      'the app may write to without asking. Only the user saves: an assistant writes a copy with file.export.',
+      'the app may write to without asking; for an assistant, inside the folders it may save to (app.folders).',
     policy: 'write',
     needsApp: true,
     params: ON_PARAMS,
@@ -268,19 +268,20 @@ export const appCommands: Command[] = [
       return noQuestionPending(s) && (!!ref || canPrepare);
     },
     active: autoSaveActive,
-    run: (params, ctx) => onlyThePerson(ctx, 'file.autoSave') ?? switchAutoSave(ctx, onOf(params, ctx.app.store.getState().autoSaveToFile)),
+    run: async (params, ctx) => {
+      const on = onOf(params, ctx.app.store.getState().autoSaveToFile);
+      return (on ? await assistantOwnFileRefusal(ctx, 'file.autoSave') : null) ?? switchAutoSave(ctx, on);
+    },
   },
   {
     id: 'file.autoSaveByDefault',
     keywords: ['autosave', 'preference', 'setting'],
-    description: 'Let new documents save to their own file automatically, or not. Only the user saves.',
+    description: 'Let new documents save to their own file automatically, or not.',
     policy: 'write',
     needsApp: true,
     params: ON_PARAMS,
     active: (s) => s.ui.autoSaveByDefault,
     run: (params, ctx) => {
-      const refused = onlyThePerson(ctx, 'file.autoSaveByDefault');
-      if (refused) return refused;
       const on = onOf(params, ctx.app.store.getState().ui.autoSaveByDefault);
       ctx.app.store.getState().setUI({ autoSaveByDefault: on });
       void saveAutoSaveByDefault(on);

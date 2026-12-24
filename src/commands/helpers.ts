@@ -33,11 +33,6 @@ export function okDirect(ctx: CommandContext, data: unknown, rejections: readonl
 
 export const NO_PARAMS = { type: 'object', properties: {}, additionalProperties: false } as const;
 
-export function onlyThePerson(ctx: CommandContext, id: string): CommandResult | null {
-  return ctx.by === 'person' ? null : commandError(ctx, 'VALIDATION',
-    `${id} is for the user in the app. To write the schedule to a file, use file.export.`);
-}
-
 export function done(ctx: CommandContext, data: unknown = {}): CommandResult {
   return { ok: true, envelope: okEnvelope(ctx), data };
 }

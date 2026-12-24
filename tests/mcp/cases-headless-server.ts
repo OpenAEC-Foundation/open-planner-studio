@@ -430,7 +430,7 @@ test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaien
   } finally { await client.close(); }
 });
 
-test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als en wat alleen de app kan', async () => {
+test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als, door een assistent en wat alleen de app kan', async () => {
   const person = (): CommandContext => ({ ...host.buildContext(), by: 'person' });
   const run = (id: string, params: Record<string, unknown> = {}, ctx: CommandContext = person()) => execute(id, params, ctx);
   const file = join(rootA, 'opslaan.ifc');
@@ -468,8 +468,10 @@ test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als 
   const taken = await run('file.saveAs', { path: file });
   assert(!taken.ok && taken.code === 'VALIDATION', 'een bestaand bestand wordt zonder app niet vervangen');
   assertEq(readFileSync(file, 'utf8'), other, 'nog steeds onaangeroerd');
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-4', name: 'Door de assistent opgeslagen' }] })).ok, 'vierde taak');
   const byAssistant = await run('file.save', {}, host.buildContext());
-  assert(!byAssistant.ok && byAssistant.error.includes('file.export'), 'een assistent slaat niet op');
+  assert(byAssistant.ok, `een assistent slaat het eigen bestand op: ${JSON.stringify(byAssistant).slice(0, 400)}`);
+  assert(readFileSync(copy, 'utf8').includes('Door de assistent opgeslagen'), 'de vierde taak staat in de IFCX');
 
   const foreign = join(rootA, 'opslaan-model.ifc');
   copyFileSync(join(FOREIGN_FIXTURES, 'model-ifc4.ifc'), foreign);
