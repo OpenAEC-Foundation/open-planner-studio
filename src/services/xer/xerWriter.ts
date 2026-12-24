@@ -483,7 +483,7 @@ export function writeXER(rawInput: XerWriteInput): XerWriteResult {
     sched_setplantoforecast: 'N',
     sched_float_type: FLOAT_TYPE_TOKEN[options.totalFloatMode ?? 'finish'],
     sched_calendar_on_relationship_lag: LAG_CALENDAR_TOKEN[options.lagCalendar ?? 'predecessor'],
-    sched_use_expect_end_flag: flag(options.useExpectedFinishDates ?? false),
+    sched_use_expect_end_flag: flag(options.useExpectedFinishDates ?? true),
     sched_progress_override: flag(project.progressMode === 'PROGRESS_OVERRIDE'),
     sched_use_project_end_date_for_float: flag(options.useProjectEndDateForFloat === true && !!project.endDate),
     ...(floatPaths ? {

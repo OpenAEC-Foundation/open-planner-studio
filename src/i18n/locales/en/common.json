@@ -1052,6 +1052,8 @@
       "externalSuccessorViolatedFF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task finishes only on {{own}}",
       "externalSuccessorViolatedSS": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it starts no later than {{anchor}}, this task starts only on {{own}}",
       "externalSuccessorViolatedFS": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it starts no later than {{anchor}}, this task finishes only on {{own}}",
+      "actualAfterStatusDate": "Actual date {{date}} lies after the status date {{statusDate}}",
+      "expectedFinishNotPossible": "Expected finish {{date}} is not possible: the remaining work falls after this date. Enter a new date",
       "outOfSequence": "Out of sequence: the successor's progress contradicts the relation",
       "truncatedLead": "Lead truncated by the project start — the relation is not fully honoured",
       "droppedSequence": "Relation ignored: predecessor or successor is missing or is not a leaf task",

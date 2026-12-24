@@ -94,6 +94,7 @@ export interface TaskEditPlanEnvironment {
   projectId: string;
   wbsAutoNumber: boolean;
   statusDate?: string;
+  statusDateIsToday?: boolean;
   plannedDates?: (task: Task) => PlannedProgressDates | undefined;
   deferDurationCompletion?: boolean;
   calendarIds: ReadonlySet<string>;
@@ -181,7 +182,7 @@ function expectedRoute(columnId: string): CellEditIntent['route'] | null {
   }
   if (columnId === 'task.isMilestone' || columnId === 'task.milestoneKind'
     || columnId === 'task.mandatory') return 'task-milestone';
-  if (columnId.startsWith('task.constraint') || columnId === 'task.deadline') return 'task-constraint';
+  if (columnId.startsWith('task.constraint') || columnId === 'task.deadline' || columnId === 'task.expectedFinish') return 'task-constraint';
   if (columnId === 'task.isHammock') return 'task-hammock';
   if (columnId === 'task.calendarId' || columnId.startsWith('task.time.schedule')
     || columnId === 'task.manuallyScheduled'
@@ -726,7 +727,7 @@ function applyProgressEdit(
     applyCompletionEdit(task, edit.value, environment.statusDate, calendar, planned);
   } else if (id === 'task.time.actualStart' || id === 'task.time.actualFinish') {
     if (!optionalString(edit.value)) return failure('date', edit);
-    if (edit.value && environment.statusDate
+    if (edit.value && environment.statusDateIsToday && environment.statusDate
       && isTaskActualPastStatusDate(task, edit.columnId === 'task.time.actualFinish' ? 'actualFinish' : 'actualStart',
         edit.value, environment.statusDate, calendar)) {
       return failure('actualAfterStatusDate', edit);
@@ -864,6 +865,9 @@ function applyConstraintEdit(
   } else if (id === 'task.deadline') {
     if (!optionalString(edit.value)) return failure('date', edit);
     task.deadline = edit.value;
+  } else if (id === 'task.expectedFinish') {
+    if (!optionalString(edit.value)) return failure('date', edit);
+    task.p6ExpectedFinish = edit.value || undefined;
   } else return failure('plannerNotAvailable', edit);
   if (!result.ok) return result;
   if (validatePair) {
@@ -905,7 +909,7 @@ function applyProgressEdits(
   for (const edit of [actualStartEdit, actualFinishEdit]) {
     if (!edit) continue;
     if (!optionalString(edit.value)) return failure('date', edit);
-    if (edit.value && environment.statusDate && isTaskActualPastStatusDate(task,
+    if (edit.value && environment.statusDateIsToday && environment.statusDate && isTaskActualPastStatusDate(task,
         edit.columnId === 'task.time.actualFinish' ? 'actualFinish' : 'actualStart', edit.value, environment.statusDate, calendar)) {
       return failure('actualAfterStatusDate', edit);
     }

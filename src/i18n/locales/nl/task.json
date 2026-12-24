@@ -55,6 +55,7 @@
       "activityCodeData": "Activiteitscodedata",
       "actualDuration": "Werkelijke duur",
       "actualFinish": "Werkelijk einde",
+      "expectedFinish": "Verwacht einde",
       "actualStart": "Werkelijke start",
       "assignedResources": "Toegewezen resources",
       "assignmentCurve": "Toewijzingscurve",
@@ -463,8 +464,12 @@
     "progress": {
       "actualStart": "Werkelijke start",
       "actualFinish": "Werkelijk einde",
+      "expectedFinish": "Verwacht einde",
       "actualDate": "Werkelijke datum",
       "remaining": "Resterend",
+      "afterStatusDate": "Ligt na de statusdatum",
+      "expectedFinishNotPossible": "Dit einde kan niet: het resterende werk valt na deze datum. Vul een nieuwe datum in.",
+      "expectedFinishOff": "Telt niet mee: het bronbestand van deze planning heeft verwachte einddatums uitgezet.",
       "summaryDerived": "Afgeleid uit de onderliggende taken: wijzig de voortgang daar. De samenvattende taak volgt na berekenen (F5)."
     },
     "cpmResult": "CPM Resultaat",

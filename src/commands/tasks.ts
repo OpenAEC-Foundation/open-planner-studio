@@ -386,8 +386,8 @@ const updateTasks: Command = {
               type: 'object',
               properties: {
                 completion: { type: 'number', minimum: 0, maximum: 100, description: 'Percent.' },
-                actualStart: { type: ['string', 'null'], description: 'ISO date ≤ status date; null clears.' },
-                actualFinish: { type: ['string', 'null'], description: 'ISO date, ≥ actualStart and ≤ status date; null clears.' },
+                actualStart: { type: ['string', 'null'], description: 'ISO date; may lie after the status date; null clears.' },
+                actualFinish: { type: ['string', 'null'], description: 'ISO date ≥ actualStart; may lie after the status date; null clears.' },
               },
               additionalProperties: false,
             },

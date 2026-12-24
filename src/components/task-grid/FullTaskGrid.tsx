@@ -1,3 +1,5 @@
+import type { ActualStartQuestion } from '@/engine/progressEntry';
+import { usesExpectedFinish } from '@/engine/expectedFinish';
 import {
   useCallback,
   useEffect,
@@ -177,9 +179,9 @@ function askActualStartAndRetry(
   const items = errors.flatMap((error) => {
     const taskName = newRowNames.get(error.taskId ?? '')
       ?? tasks.find(candidate => candidate.id === error.taskId)?.name;
-    const value = error.value as { statusDate: string; latest: string };
+    const value = error.value as Pick<ActualStartQuestion, 'statusDate' | 'suggested' | 'latest'>;
     return error.taskId && taskName !== undefined
-      ? [{ taskId: error.taskId, taskName, statusDate: value.statusDate, latest: value.latest }]
+      ? [{ taskId: error.taskId, taskName, ...value }]
       : [];
   });
   if (items.length !== errors.length) return false;
@@ -307,6 +309,7 @@ export function TaskGridSurface({
   const customFieldDefs = useAppStore(state => state.customFieldDefs);
   const customTaskTypes = useAppStore(state => state.customTaskTypes);
   const project = useAppStore(state => state.project);
+  const expectedFinishInUse = usesExpectedFinish(project);
   const calendar = useAppStore(state => state.calendar);
   const calendars = useAppStore(state => state.calendars);
   const scheduleStale = useAppStore(state => state.scheduleStale);
@@ -465,6 +468,8 @@ export function TaskGridSurface({
     customFieldDefs,
     customTaskTypes,
     scheduleStale,
+    statusDate: project.statusDate,
+    usesExpectedFinish: expectedFinishInUse,
     wbsAutoNumber: project.wbsAutoNumber === true,
     dateNotation,
     timeNotation,
@@ -506,7 +511,7 @@ export function TaskGridSurface({
   }), [
     activityCodeTypes, assignments, baselines, calendar, calendarEngine, calendarOptions, calendars,
     cpmResult, customFieldDefs, customTaskTypes, dateMarkerLegend, dateMarkersShown, datesAsRecorded, dateNotation, timeNotation, durationDisplay, phaseUnit, lagHoursPerDay, countsWorkdays, project.id,
-    project.defaultWorkRule, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
+    project.defaultWorkRule, project.statusDate, expectedFinishInUse, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
     taskTypesVisible, tCommon, tTask, taskI18n.language, tasks, textDirection, showGhostRow, ghostTask,
   ]);
   const commitOnGhost = useCallback((

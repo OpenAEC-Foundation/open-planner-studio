@@ -1,3 +1,4 @@
+import { allowsExpectedFinish, expectedFinishOf } from '@/engine/expectedFinish';
 import { Task, type TaskConstraint, type ExternalLink } from '@/types/task';
 import type { EffectiveSchedulingOptions } from '@/types/project';
 import { Sequence } from '@/types/sequence';
@@ -211,6 +212,7 @@ export class CPMSolver {
   private hardPinViolatedIds: string[] = [];
   private hammockNoFinishDriverIds: string[] = [];
   private cappedTaskIds: string[] = [];
+  private readonly refusedExpectedFinishes = new Map<string, string>();
   private remainingStarts = new Map<string, string>();
   private boundedCalendarFailure: ScheduleErrorInfo | undefined;
   private externalLagCalendarFallbackIds = new Set<string>();
@@ -1250,6 +1252,7 @@ export class CPMSolver {
     this.hardPinViolatedIds = [];
     this.hammockNoFinishDriverIds = [];
     this.cappedTaskIds = [];
+    this.refusedExpectedFinishes.clear();
     this.remainingStarts.clear();
     this.boundedCalendarFailure = undefined;
     this.externalLagCalendarFallbackIds.clear();
@@ -1456,6 +1459,7 @@ export class CPMSolver {
       if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
       if (first) result.latestProjectStart = formatDate(first);
     }
+    if (this.refusedExpectedFinishes.size > 0) result.refusedExpectedFinishes = Object.fromEntries(this.refusedExpectedFinishes);
     if (this.cappedTaskIds.length > 0) result.cappedTaskIds = [...new Set(this.cappedTaskIds)];
     if (externalSuccessorViolations.length > 0) result.externalSuccessorViolations = externalSuccessorViolations;
     if (this.externalLagCalendarFallbackIds.size > 0) {
@@ -1950,8 +1954,7 @@ export class CPMSolver {
           const isElapsedTask = work.measure === 'elapsed';
           const remainingElapsedMinutes = isElapsedTask ? CPMSolver.elapsedWorkMinutes(remaining, task) : 0;
           let remStart = dataDate ?? actualES;
-          if (dataDate && dataDate < actualES && this.rawDataDate
-              && utcDayStart(this.rawDataDate).getTime() === utcDayStart(actualES).getTime()) remStart = actualES;
+          if (remStart < actualES) remStart = actualES;
           const resumeInstant = t.resume ? parseInstant(t.resume) : null;
           let usedResumeOverride = false;
           for (const seq of preds) {
@@ -1997,18 +2000,25 @@ export class CPMSolver {
           }
           const walkedFinish = ef;
           if (usedResumeOverride && ef < actualES) ef = actualES;
-          if (task.p6ProjectId && this.options.schedulingOptions?.useExpectedFinishDates === true
-              && task.p6ExpectedFinish) {
-            const parsedExpected = parseInstant(task.p6ExpectedFinish);
-            const expected = !task.p6ExpectedFinish.includes('T')
+          const expectedFinish = this.options.schedulingOptions?.useExpectedFinishDates !== false && allowsExpectedFinish(task)
+            ? expectedFinishOf(task) : undefined;
+          let usedExpectedFinish: Date | undefined;
+          if (expectedFinish) {
+            const parsedExpected = parseInstant(expectedFinish);
+            const expected = !expectedFinish.includes('T')
               ? progressCal.prevWorkInstantOrNull(new Date(
                 utcDayStart(parsedExpected).getTime() + MS_PER_DAY,
               ))
               : parsedExpected;
-            if (expected && !isNaN(expected.getTime())) ef = expected;
+            if (expected && !isNaN(expected.getTime()) && expected > remStart) {
+              ef = expected;
+              usedExpectedFinish = expected;
+            }
           }
           const unboundedRemainingFinish = ef;
           ef = this.finishNotBeforeFinishFinishBound(preds, results, progressCal, ef);
+          if (expectedFinish && ef.getTime() !== usedExpectedFinish?.getTime()) this.refusedExpectedFinishes.set(taskId, expectedFinish);
+          else this.refusedExpectedFinishes.delete(taskId);
           if (!isElapsedTask && (task.splitGaps?.length ?? 0) === 0
             && ef.getTime() === walkedFinish.getTime() && ef > remStart) {
             this.remainingStarts.set(taskId, formatInstant(remStart, 'hour'));

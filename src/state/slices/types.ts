@@ -724,11 +724,9 @@ export type DeferredNotification = NotifyInput;
 export interface ActualStartQuestionItem {
   taskId: string;
   taskName: string;
-  /** De statusdatum waartegen gevraagd wordt; het antwoord mag er niet na liggen. */
   statusDate: string;
-  /** Laatst mogelijke werkelijke start (opgegeven werkelijk einde, anders de statusdatum); ook het
-   *  voorstel in het veld. */
-  latest: string;
+  suggested: string;
+  latest?: string;
 }
 
 export interface ActualStartQuestionRequest {
