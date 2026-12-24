@@ -784,6 +784,7 @@ const optionalPageNote = (list: string): string =>
 export const readCommands: Command[] = [
   {
     id: 'project.get',
+    keywords: ['overview', 'summary', 'info', 'end date', 'finish date', 'deadline'],
     description:
       'Project metadata, counts (`criticalTasks`: leaf tasks), calendars, status date, `schedule.projectEnd`/' +
       '`projectDuration`. Reads of dates, float, critical path or load refresh a stale schedule first (no undo ' +
@@ -797,6 +798,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'document.inspect',
+    keywords: ['outline', 'structure', 'overview', 'dump'],
     description:
       'Read the whole document: the WBS tree with every relationship, in one call. Use ' +
       '`id` in other commands and `parentId` (not `parent`) for the tree. In "→2.3 FS+2d #seq-7", `seq-7` is ' +
@@ -807,6 +809,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'task.list',
+    keywords: ['activities', 'filter', 'query', 'critical', 'late', 'between dates'],
     description:
       'Paged task list (integer `limit` 1–1000, default 50; integer `offset` ≥ 0); filters combine with AND: `kritiek` (critical; ' +
       'summary tasks count too, marked `summary: true`), `status`, `van`/`tot` (ISO dates; tasks overlapping ' +
@@ -831,6 +834,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'task.get',
+    keywords: ['details', 'activity', 'slack', 'predecessors', 'successors', 'info'],
     description:
       'One task in full: early/late dates, total and free float, assignments, relationships. ' + FLOAT_UNIT_NOTE +
       ' `externalLinks`: links to a task in another project file, with the frozen `anchorDate`; ' +
@@ -854,6 +858,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'schedule.criticalPath',
+    keywords: ['longest path', 'cpm', 'bottleneck', 'driving tasks'],
     description:
       'Critical tasks in topological order with total float, and the driving relationships between them ' +
       '(`drivingRelations`: null = unknown, [] = none). ' + FLOAT_UNIT_NOTE + optionalPageNote('criticalTasks'),
@@ -863,6 +868,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'resource.list',
+    keywords: ['people', 'workers', 'crew', 'equipment', 'staff', 'labour', 'material', 'team'],
     description:
       'Resources with capacity and an assignment summary, paged like task.list; field names as in ' +
       'resource.edit. A COST resource has no units; it gets `totalCostAmount` (sum of its ' +
@@ -873,6 +879,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'resource.histogram',
+    keywords: ['workload', 'overload', 'utilization', 'usage', 'busy', 'chart'],
     description:
       'Resource load against capacity; COST resources have no load (a COST id is refused). Without `resourceIds` and `van`/`tot` (ISO dates) a summary per ' +
       'resource (`peakLoad`, `overallocatedDayCount`); with either, buckets per period (`load` = sum over the ' +
@@ -892,6 +899,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'calendar.list',
+    keywords: ['working days', 'holiday', 'work hours', 'weekend', 'day off'],
     description:
       'Complete calendars; pass an object unchanged to calendar.update (`create: true` in another ' +
       'document). Edit the project calendar at id `projectDefaultId`; changing the default requires the app.',
@@ -901,6 +909,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'baseline.compare',
+    keywords: ['variance', 'slip', 'against baseline', 'original plan', 'planned versus actual', 'behind'],
     description:
       'Tasks whose start or finish deviates from the ACTIVE baseline (refused without one), plus `new`/`dropped` ' +
       'tasks and `projectEndDelta`. `status` follows the finish (`late`/`early`/`onSchedule`), so a task that only ' +
@@ -913,6 +922,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'schedule.analyzeDelay',
+    keywords: ['slip', 'late', 'behind', 'impact', 'cause', 'variance'],
     description:
       'Delay against the ACTIVE baseline (refused without one). The delivery impact is `projectEndDelta` ' +
       '(working days with one decimal; `projectEndDeltaAvailable: false` = unknown, not 0); NEVER add up the deltas of ' +

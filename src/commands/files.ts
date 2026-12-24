@@ -360,6 +360,7 @@ async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Pr
 export const fileCommands: Command[] = [
   {
     id: 'file.save',
+    keywords: ['ctrl s', 'ifcx', 'keep'],
     description: 'Save the active document to its own file, as the user does with Save in the app. Only the user ' +
       'saves: an assistant writes a copy with file.export.',
     policy: 'write',
@@ -376,6 +377,7 @@ export const fileCommands: Command[] = [
   },
   {
     id: 'file.saveAs',
+    keywords: ['other name', 'ifcx', 'rename file'],
     description: 'Save the active document to another file and keep working in that file, as Save as does in the app. ' +
       'Without `path` the app asks the user where. Only the user saves: an assistant writes a copy with file.export.',
     policy: 'write',
@@ -409,6 +411,7 @@ export const fileCommands: Command[] = [
   },
   {
     id: 'file.export',
+    keywords: ['save copy', 'write copy', 'output', 'download'],
     get description() { return exportIfcDescription(appForeignContentRoute()); },
     policy: 'write',
     params: {
@@ -599,6 +602,7 @@ export const fileCommands: Command[] = [
   },
   {
     id: 'file.open',
+    keywords: ['import', 'primavera', 'microsoft project', 'excel', 'spreadsheet'],
     description:
       'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
       'new active tab, reusing an empty unchanged tab when available. Documents stay separate. For an IFCX schedule saved ' +

@@ -1,3 +1,4 @@
+import { rank } from './rank';
 import type { Command, CommandInfo } from './command';
 import { openObjects, unsupportedKeywords } from './check';
 import { readCommands } from './reads';
@@ -87,17 +88,27 @@ export function assistantCommands(): Command[] {
   return allCommands().filter((command) => !command.onlyPerson);
 }
 
+export function rankedCommands(search = ''): Command[] {
+  const commands = assistantCommands();
+  const asked = search.trim().toLowerCase();
+  if (asked === '') return commands;
+  const named = commands.find((command) => command.id.toLowerCase() === asked);
+  if (named) return [named];
+  const joined = asked.replace(/[^\p{L}\p{N}]+/gu, '');
+  const isName = (command: Command) => command.id.split('.')[1].toLowerCase() === joined;
+  const ranked = rank(commands, search).map((i) => commands[i]);
+  return [...ranked.filter(isName), ...ranked.filter((command) => !isName(command))];
+}
+
+export function nothingMatches(search: string, ids: readonly string[]): { groups: string[]; note: string } {
+  return {
+    groups: [...new Set(ids.map((id) => id.split('.')[0]))].sort(),
+    note: `Nothing matches "${search.trim()}". Search again with other words, or with the name of a group.`,
+  };
+}
+
 export function listCommands(search = ''): CommandInfo[] {
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const inId = (command: Command) => words.filter((word) => command.id.toLowerCase().includes(word)).length;
-  return assistantCommands()
-    .filter((command) => {
-      const text = `${command.id} ${command.description}`.toLowerCase();
-      return words.every((word) => text.includes(word));
-    })
-    .map((command) => ({ command, score: inId(command) }))
-    .sort((a, b) => b.score - a.score)
-    .map(({ command }) => commandInfo(command));
+  return rankedCommands(search).map(commandInfo);
 }
 
 const MAX_SUGGESTIONS = 12;

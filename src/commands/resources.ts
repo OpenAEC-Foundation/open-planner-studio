@@ -409,6 +409,7 @@ const EMPTY_DATA = { created: {}, resources: [], updated: [], deleted: [], remov
 
 const manageResources: Command = {
   id: 'resource.edit',
+  keywords: ['person', 'worker', 'crew', 'equipment', 'material', 'rate', 'capacity', 'team member'],
   description:
     'Create (`name`), update (`id` + fields, unchanged ones as read are fine) or delete (`id`) resources; assign with ' +
     'assignment.edit. Omitted = unchanged; null clears. Delete clears assignments (needs ' +

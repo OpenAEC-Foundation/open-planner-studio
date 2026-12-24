@@ -9,6 +9,7 @@ import { platformDiscoveryDirs } from './appLock';
 import { defaultDataDir } from './backupFs';
 import { runStdio } from './stdio';
 import { startHttpTransport } from './http';
+import { commandsOutput } from './commandsCli';
 
 const log = (line: string) => process.stderr.write(`[ops-mcp] ${line}\n`);
 
@@ -29,9 +30,16 @@ async function readToken(opts: ServerOptions): Promise<string> {
 }
 
 async function main(): Promise<number> {
+  const args = process.argv.slice(2);
+  if (args[0] === 'commands') {
+    const { text, code } = commandsOutput(args.slice(1));
+    if (code === 0) await writeStdout(text);
+    else process.stderr.write(text);
+    return code;
+  }
   let opts: ServerOptions;
   try {
-    opts = parseOptions(process.argv.slice(2), process.env, process.cwd());
+    opts = parseOptions(args, process.env, process.cwd());
   } catch (error) {
     log(error instanceof Error ? error.message : String(error));
     return 2;

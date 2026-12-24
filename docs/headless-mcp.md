@@ -12,6 +12,7 @@ Grens: alles wat zonder scherm zin heeft. Gantt, dialogen en lint horen er niet 
 ```bash
 npm run build:mcp-server                       # → dist-mcp-server/
 node dist-mcp-server/server.mjs --help
+node dist-mcp-server/server.mjs commands --json   # alle opdrachten met hun zoekwoorden, voor de launcher
 ```
 
 De build levert één zelfstandig bestand, `server.mjs`. Het draait met alleen `node server.mjs`:
@@ -411,8 +412,11 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 ## Inventaris van de opdrachten
 
 Twee tools en 101 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
-zonder `search` alleen de namen, met `search` ook dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
-hoogstens 12.000 tekens, met `total` als er treffers wegvallen (`tests/mcp/cases-headless-server.ts` vergelijkt ze per opdracht). Er zijn geen uitzonderingen.
+zonder `search` alleen de namen, met `search` de beste eerst met dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
+hoogstens 12.000 tekens, met `total` als er treffers wegvallen en `groups` als niets past. De rangschikking is die van de launcher
+(`src/commands/rank.ts`, een kopie van `rank.rs` in `openaec-command`; wijzig beide), met de Engelse `keywords` van elke opdracht.
+Een hele naam geeft alleen die opdracht. `server.mjs commands [--search …] [--json]` geeft dezelfde lijst zonder een server te starten,
+ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-headless-server.ts` vergelijkt ze per opdracht). Er zijn geen uitzonderingen.
 
 | groep | opdrachten | stand |
 |---|---|---|

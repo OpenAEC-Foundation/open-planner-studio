@@ -29,6 +29,7 @@ function historyStep(ctx: CommandContext, dir: 'undo' | 'redo'): CommandResult {
 export const editCommands: Command[] = [
   {
     id: 'edit.undo',
+    keywords: ['rollback', 'take back', 'ctrl z', 'mistake'],
     description:
       'Undo the last change in the ACTIVE document; check `undone`. The history is SHARED with the user (grid ' +
       'settings too): for what-if work use document.duplicate.',
@@ -39,6 +40,7 @@ export const editCommands: Command[] = [
   },
   {
     id: 'edit.redo',
+    keywords: ['ctrl y', 'again', 'repeat', 'reapply'],
     description: 'Redo the last undone change in the ACTIVE document; check `redone`.',
     policy: 'edit',
     params: NO_PARAMS,
