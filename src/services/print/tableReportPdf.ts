@@ -16,6 +16,7 @@ import { reportBrowser } from '@/services/pdf/reportAssets';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import { paginateCanvasToPdfBytes } from './paginate';
+import { reportTileInput } from './tileLayout';
 import type { RenderReportResult } from './printPreview';
 import { describeVectorFallback, loadVectorReportFonts, windowlessFailure } from './exportGanttReportPdf';
 import { tableReportSpecOf, type TableReportInput, type TableReportState } from './tableReports';
@@ -164,14 +165,22 @@ export interface TableReportPdf {
 type RenderTableReport = (makeDraw2D: (w: number, h: number) => Draw2D) => RenderReportResult;
 
 const RASTER_SCALE = 2;
+const MAX_CANVAS_SIDE = 32767;
 
 function rasterTableReportPdf(report: RenderTableReport, input: Pick<TableReportPdfInput, 'paperSize' | 'orientation'>): Uint8Array {
   const canvas = document.createElement('canvas');
-  const result = report((w, h) => new CanvasDraw2D(canvas, w, h, RASTER_SCALE));
-  return paginateCanvasToPdfBytes(canvas, {
-    paperSize: input.paperSize, orientation: input.orientation, mode: 'fit-width',
-    logicalWidth: result.width, logicalHeight: result.height, frozenColumnWidthPx: 0,
+  const result = report((w, h) => {
+    const scale = Math.min(RASTER_SCALE, MAX_CANVAS_SIDE / Math.max(w, h));
+    if (scale < 1) {
+      throw new Error('This report has characters the report fonts do not have, so the app makes it as a picture, '
+        + `and the report is too long for one picture (${Math.round(h)} px). Show fewer tasks in it, `
+        + 'or install a font extension for these characters.');
+    }
+    return new CanvasDraw2D(canvas, w, h, scale);
   });
+  return paginateCanvasToPdfBytes(canvas, reportTileInput(result, {
+    paperSize: input.paperSize, orientation: input.orientation, mode: 'fit-width', repeatHeader: false, repeatFooter: false,
+  }));
 }
 
 export async function buildTableReportPdf(input: TableReportPdfInput): Promise<TableReportPdf> {
@@ -187,21 +196,22 @@ async function renderTableReportPdf(input: TableReportPdfInput): Promise<TableRe
   const { state, reportType, tr, fontFamily } = input;
   const t = tr.report;
   await ensureReportFontLoaded(fontFamily);
-  const [{ paginateVectorToPdfBytes }, { makeTableRenderReport, makeSectionedRenderReport }, { subsetFont }, fonts, metrics] = await Promise.all([
-    import('@/services/print/paginateVector'),
+  const [{ makeTableRenderReport, makeSectionedRenderReport }, metrics] = await Promise.all([
     import('@/services/pdf/pdfTable'),
-    import('@/services/pdf/hbSubset'),
-    loadVectorReportFonts(fontFamily),
     loadReportTextMetrics(fontFamily, tr.dir),
   ]);
   const measure = (text: string, font: string) => metrics.measure(text, font);
   const fontStack = reportFontStack(fontFamily);
-  const vectorOpts = {
-    paperSize: input.paperSize, orientation: input.orientation, mode: 'fit-width', baseDir: tr.dir, subsetFont, fallbackFonts: fonts.fallbackFonts,
-  } as const;
   const render = async (report: RenderTableReport): Promise<Uint8Array> => {
     try {
-      return await paginateVectorToPdfBytes(report, vectorOpts, fonts.main, fonts.arabic);
+      const [{ paginateVectorToPdfBytes }, { subsetFont }, fonts] = await Promise.all([
+        import('@/services/print/paginateVector'),
+        import('@/services/pdf/hbSubset'),
+        loadVectorReportFonts(fontFamily),
+      ]);
+      return await paginateVectorToPdfBytes(report, {
+        paperSize: input.paperSize, orientation: input.orientation, mode: 'fit-width', baseDir: tr.dir, subsetFont, fallbackFonts: fonts.fallbackFonts,
+      }, fonts.main, fonts.arabic);
     } catch (err) {
       if (!reportBrowser()) throw err;
       console.warn('[tableReportPdf] Vector-PDF mislukt, terugval op raster:', describeVectorFallback(err));
