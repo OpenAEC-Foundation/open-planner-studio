@@ -24,8 +24,8 @@ export const tauriAgentHost: AgentHost = {
     });
   },
   async documents() {
-    const { documentDir } = await import('@tauri-apps/api/path');
-    return documentDir();
+    const { documentDir, homeDir, join } = await import('@tauri-apps/api/path');
+    return documentDir().catch(async () => join(await homeDir(), 'Documents'));
   },
   async save(settings) {
     const { invoke } = await import('@tauri-apps/api/core');
