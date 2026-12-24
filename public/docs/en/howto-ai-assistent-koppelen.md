@@ -161,7 +161,7 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 **You switch tabs while the MCP client is working.** The MCP client works on the document where its first change landed. If you switch tabs in the meantime, the app refuses its next change until it confirms that it wants to work on the other tab. That way nothing ends up in the wrong project. If the MCP client opens or duplicates a document itself, it works in that new document afterwards.
 
-**The MCP client writes or opens a file.** The MCP client can write a schedule as an IFC file and open a schedule file as a new tab. It opens files only from the folders *Open from* and *Save to*, and saves only in *Save to* (step 1). The command `app.folders` tells it which folders those are. It only overwrites an existing file if it explicitly asks to.
+**The MCP client writes or opens a file.** The MCP client can save the schedule to its own file, save it under a new name, write a copy as an IFC file and open a schedule file as a new tab. It opens files only from the folders *Open from* and *Save to*, and saves only in *Save to* (step 1). The command `app.folders` tells it which folders those are. Other than the schedule's own file, it only overwrites an existing file if it explicitly asks to, and *Save as* never replaces an existing file.
 
 **The status is *Port 3877 in use*.** Another program is using the port. The app's message is shown below it. The port field then stays locked (*Only editable while the server is stopped.*), even though the bridge is not running, and there is no stop button. That is a known shortcoming. Until it is fixed: turn *Allow MCP connection* off and on again. The status is then back to *Off* and you can choose another port. Then copy the connection details again, because the endpoint contains the port.
 
@@ -177,7 +177,7 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 Without an active bridge, the local server and the Claude Desktop extension do what you chose at *When the app is closed* (step 1). With *Work without a window* they start the planner in the folders under *Access for AI*. To always work on disk, even while the bridge runs, start `node "<MCP_DIR>/server/headless.mjs" --transport stdio` directly from the same ZIP. With `--root "<WORK_DIR>"` it reads and writes only in that one folder.
 
-Ask your assistant to open a schedule such as `~/Documents/plan.ifc`. Here `~` means your home folder; with `--root`, `~/plan.ifc` is a file in that folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `file.export` before the server stops.
+Ask your assistant to open a schedule such as `~/Documents/plan.ifc`. Here `~` means your home folder; with `--root`, `~/plan.ifc` is a file in that folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result before the server stops.
 
 Before the first change per document, the server makes an MCP backup, like the app. An MCP client that chooses a path outside those folders, also through a shortcut (symbolic link), gets a refusal. While the app is open, the server does not overwrite an existing file.
 

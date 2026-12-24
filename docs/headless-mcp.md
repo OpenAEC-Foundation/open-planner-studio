@@ -107,13 +107,12 @@ Claude Code: `claude mcp add --transport http open-planner http://127.0.0.1:3878
   dat tabblad gesloten of heeft het intussen een ander bestand, dan opent het pad als nieuw document. De
   import leest buiten de schrijfrij van de app om, zoals main. De headless server wisselt niet naar een
   open tabblad: een tweede import van hetzelfde pad opent een tweede document, zoals main.
-- **Opslaan.** `file.save` en `file.saveAs` zijn voor de gebruiker; een agent krijgt een weigering. Zonder app gaan ze door dezelfde
+- **Opslaan.** `file.save` en `file.saveAs` mogen ook voor een agent, binnen de mappen waarin hij mag opslaan; `file.saveAs` vraagt van een agent altijd een `path` en vervangt voor een agent nooit een bestaand bestand. `file.autoSaveByDefault` blijft voor de gebruiker. Zonder app gaan ze door dezelfde
   opslagroute als in de app (`saveFlow.ts`), op de bestandslaag van `nodeFs.ts` (`installPathFiles` in `host.ts`). `file.save` weigert als een
   ander programma het bestand intussen wijzigde. `file.saveAs` vraagt hier een `path` in een map waarin de agent mag schrijven en schrijft alleen een nieuw bestand. Een
   document met een gebouwmodel of gegevens van een ander programma slaat zonder app niet op: dat bestand vervangen kan alleen met het
-  herstelrecord van de app. Er is geen automatisch opslaan. De agent schrijft het actieve
-  document met `file.export`; `overwrite: true` vervangt alleen een doel zonder gebouwmodel of gegevens van een ander programma, en nooit het bestand van een ander open document. Een document dat een gebouwmodel of gegevens van een ander programma bewaart, schrijft alleen naar een nieuwe naam (zie *Gegevens van een ander programma*). Wat niet
-  geëxporteerd is, is weg als de server stopt.
+  herstelrecord van de app. Er is geen automatisch opslaan: wat niet opgeslagen is, is weg als de server stopt. Een kopie
+  schrijft de agent met `file.export`; `overwrite: true` vervangt alleen een doel zonder gebouwmodel of gegevens van een ander programma, en nooit het bestand van een ander open document. Een document dat een gebouwmodel of gegevens van een ander programma bewaart, schrijft alleen naar een nieuwe naam (zie *Gegevens van een ander programma*).
 - **Paden.** Met `--root` is "home folder" uit de opdrachtbeschrijvingen de werkmap: `~/plan.ifc` is
   `<werkmap>/plan.ifc`, en een absoluut pad moet in de werkmap liggen. Zonder `--root` is `~` de gebruikersmap
   en moet een pad in een van de gekozen mappen liggen (`app.folders`). Een relatief pad
