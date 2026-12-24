@@ -38,8 +38,9 @@ test(`${SEARCH_TOOL} geeft de beste eerst, hoogstens max, en zegt hoeveel er war
   assert((listed.commands ?? []).length <= 20 && listed.commands?.[0].id.startsWith('task.'), 'hoogstens twintig commands, een task.* bovenaan');
   assertEq(listed.total, matched.length, 'total zegt hoeveel er overeenkwamen');
   assertEq((await listOverRpc('task', 2)).commands?.map((c) => c.id), matched.slice(0, 2).map((c) => c.id), 'max: 2 geeft de eerste twee');
-  assertEq((await listOverRpc('baseline.save', 1)).commands?.map((c) => c.id), ['baseline.save'], 'een hele naam staat bovenaan');
-  assertEq((await listOverRpc('Baseline   save', 1)).commands?.map((c) => c.id), ['baseline.save'], 'losse woorden ook');
+  assertEq([(await listOverRpc('calendar.update')).commands?.map((c) => c.id), (await listOverRpc('calendar.update')).total], [['calendar.update'], undefined], 'een hele naam geeft alleen dat command');
+  assertEq(listCommands('save as')[0]?.id, 'file.saveAs', 'save as vindt eerst file.saveAs, al is as een woord dat niet telt');
+  assertEq(listCommands('Baseline   save')[0]?.id, 'baseline.save', 'losse woorden vinden het ook als eerste');
   for (const [search, best] of [['postpone the project', 'project.move'], ['public holiday in may', 'calendar.update'], ['print the gantt chart', 'report.pdf']]) {
     assertEq(listCommands(search)[0]?.id, best, `"${search}" vindt eerst ${best}, ook via zoekwoorden en woorden die hetzelfde betekenen`);
   }

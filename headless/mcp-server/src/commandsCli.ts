@@ -1,4 +1,4 @@
-import { commandInfo, rankedCommands } from '@/commands/registry';
+import { commandInfo, nothingMatches, rankedCommands } from '@/commands/registry';
 import { MCP_SERVER_VERSION } from '@/services/mcp/dispatcher';
 
 export const COMMANDS_HELP = `Usage: node server.mjs commands [--search <words>] [--json]
@@ -22,13 +22,16 @@ export function commandsOutput(argv: readonly string[]): { text: string; code: n
     else return { text: `Unexpected argument '${arg}'.\n\n${COMMANDS_HELP}`, code: 2 };
   }
   const found = rankedCommands(search ?? '');
+  const none = search !== null && found.length === 0 ? nothingMatches(search, rankedCommands().map((command) => command.id)) : null;
   if (json) {
     const commands = found.map((command) => ({
       ...commandInfo(command),
       ...(command.keywords.length > 0 ? { keywords: command.keywords } : {}),
     }));
-    return { text: `${JSON.stringify({ app: 'planner', name: 'Open Planner Studio', version: MCP_SERVER_VERSION, commands }, null, 2)}\n`, code: 0 };
+    const all = { app: 'planner', name: 'Open Planner Studio', version: MCP_SERVER_VERSION, commands, ...(none ? { groups: none.groups } : {}) };
+    return { text: `${JSON.stringify(all, null, 2)}\n`, code: 0 };
   }
+  if (none) return { text: `${none.note}\nGroups: ${none.groups.join(', ')}\n`, code: 0 };
   if (search === null) return { text: found.map((command) => `${command.id}\n`).join(''), code: 0 };
   const lines = found.flatMap((command) => {
     const params = command.params as { properties?: Record<string, Param>; required?: string[] };

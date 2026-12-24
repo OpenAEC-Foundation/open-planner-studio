@@ -92,9 +92,19 @@ export function rankedCommands(search = ''): Command[] {
   const commands = assistantCommands();
   const asked = search.trim().toLowerCase();
   if (asked === '') return commands;
+  const named = commands.find((command) => command.id.toLowerCase() === asked);
+  if (named) return [named];
+  const joined = asked.replace(/[^\p{L}\p{N}]+/gu, '');
+  const isName = (command: Command) => command.id.split('.')[1].toLowerCase() === joined;
   const ranked = rank(commands, search).map((i) => commands[i]);
-  const named = ranked.find((command) => command.id.toLowerCase() === asked);
-  return named ? [named, ...ranked.filter((command) => command !== named)] : ranked;
+  return [...ranked.filter(isName), ...ranked.filter((command) => !isName(command))];
+}
+
+export function nothingMatches(search: string, ids: readonly string[]): { groups: string[]; note: string } {
+  return {
+    groups: [...new Set(ids.map((id) => id.split('.')[0]))].sort(),
+    note: `Nothing matches "${search.trim()}". Search again with other words, or with the name of a group.`,
+  };
 }
 
 export function listCommands(search = ''): CommandInfo[] {

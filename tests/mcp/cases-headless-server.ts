@@ -818,7 +818,7 @@ test('B stdio: initialize, de twee tools en de opdrachtenlijst gelijk aan die va
   for (const { id } of listCommands()) {
     const res = await stdio.callTool({ name: SEARCH_TOOL, arguments: { search: id } }, undefined, { timeout: 60_000 });
     const listed = (res.structuredContent ?? {}) as { commands?: unknown[] };
-    assertEq(canonical(listed.commands?.[0]), canonical(listCommands().find((c) => c.id === id)), `${id}: bovenaan, met beschrijving, schema, needsApp en changes = die van de app`);
+    assertEq(canonical(listed.commands), canonical(listCommands().filter((c) => c.id === id)), `${id}: alleen dit command, met beschrijving, schema, needsApp en changes = die van de app`);
   }
 });
 
@@ -829,6 +829,8 @@ test('B: commands --json geeft de launcher alle opdrachten met hun zoekwoorden, 
   assertEq([all.app, all.name, all.version], ['planner', 'Open Planner Studio', appVersion], 'wie het is');
   assertEq(all.commands.map((c) => c.id), listCommands().map((c) => c.id), 'dezelfde opdrachten als een assistent ziet');
   assert(all.commands.find((c) => c.id === 'calendar.update')?.keywords?.includes('holiday'), 'met de zoekwoorden');
+  const none = spawnSync(process.execPath, [server, 'commands', '--search', 'zebra'], { encoding: 'utf8' });
+  assert(none.status === 0 && none.stdout.includes('Nothing matches "zebra"') && none.stdout.includes('task'), `niets gevonden zegt dat, met de groepen: ${none.stdout}`);
 });
 
 test('B stdio: gids en beide skills komen uit de bundel (niets ontbreekt)', async () => {

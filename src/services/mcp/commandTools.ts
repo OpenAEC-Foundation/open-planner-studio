@@ -1,6 +1,6 @@
 import type { CommandContext, CommandInfo } from '@/commands/command';
 import { checkParams } from '@/commands/check';
-import { listCommands } from '@/commands/registry';
+import { listCommands, nothingMatches } from '@/commands/registry';
 import { MAX_COMMANDS_PER_RUN, runCommands, type CommandCall } from '@/commands/runCommands';
 
 export const SEARCH_TOOL = 'planner_command_search';
@@ -101,8 +101,7 @@ function searchAnswer(search: string, max: number, unavailable?: ReadonlySet<str
     };
   }
   if (matched.length === 0) {
-    const groups = [...new Set(listCommands().filter((command) => !unavailable?.has(command.id)).map((command) => command.id.split('.')[0]))].sort();
-    return { commands: [], groups, note: `Nothing matches "${search.trim()}". Search again with other words, or with the name of a group.` };
+    return { commands: [], ...nothingMatches(search, listCommands().map((command) => command.id).filter((id) => !unavailable?.has(id))) };
   }
   const commands: CommandInfo[] = [];
   let chars = 0;

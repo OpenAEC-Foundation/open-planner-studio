@@ -415,7 +415,7 @@ Twee tools en 101 opdrachten. `tools/list` geeft dezelfde twee tools en `planner
 zonder `search` alleen de namen, met `search` de beste eerst met dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
 hoogstens 12.000 tekens, met `total` als er treffers wegvallen en `groups` als niets past. De rangschikking is die van de launcher
 (`src/commands/rank.ts`, een kopie van `rank.rs` in `openaec-command`; wijzig beide), met de Engelse `keywords` van elke opdracht.
-Een hele naam staat altijd bovenaan. `server.mjs commands [--search …] [--json]` geeft dezelfde lijst zonder een server te starten,
+Een hele naam geeft alleen die opdracht. `server.mjs commands [--search …] [--json]` geeft dezelfde lijst zonder een server te starten,
 ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-headless-server.ts` vergelijkt ze per opdracht). Er zijn geen uitzonderingen.
 
 | groep | opdrachten | stand |
