@@ -1,10 +1,7 @@
-import { useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { useAppStore } from '@/state/appStore';
-import { useDisplayDate } from '@/hooks/displayDate';
+import type { AppState } from '@/state/appStoreFactory';
 import type { ResourceType } from '@/types/resource';
-import { localTodayIso } from '@/utils/dateUtils';
+import { displayDate, displayDateTime } from '@/utils/displayDate';
 import { makeMonthLabeler } from '@/utils/monthLabel';
 import { fixedAmountText, formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 import type { ReportType, TableReportOptions } from '@/utils/reportSettings';
@@ -15,14 +12,12 @@ import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { SEQUENCE_TYPE_OPTIONS } from '@/types/sequence';
 import { formatLagShort } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
-import { useEffectiveDurationDisplay } from '@/hooks/useDurationMeasure';
-import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown, type DateMarkerLabel } from '@/hooks/useDateMarkers';
-import { dateMarkerFor, type DateMarkerSide } from '@/utils/dateMarkers';
+import { dateMarkerFor, dateMarkerLabeler, dateMarkersShown, type DateMarkerLabel, type DateMarkerSide } from '@/utils/dateMarkers';
 import {
-  durationSuffixesFrom, formatMeasuredDurationText, formatWorkDaysText, type MeasuredDuration,
+  durationSuffixesFrom, effectiveDurationDisplay, formatMeasuredDurationText, formatWorkDaysText, profileCountsWorkdays, type MeasuredDuration,
 } from '@/utils/taskDuration';
 import type { InstantSide } from '@/engine/calendar/workdayRules';
-import type { TaskDateLabelOptions } from '@/utils/taskDateLabel';
+import { taskIdDateText, type TaskDateLabelOptions } from '@/utils/taskDateLabel';
 import { constraintDateField, taskDateFieldSide } from '@/state/migrations/minuteModel';
 import {
   makeTaskDateLabeler,
@@ -33,12 +28,14 @@ import {
   narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
-import type { TableReportTaskScope } from './useTableReportTaskScope';
-import { scopeNoteCountOptions, type TableReportScopeLabel } from './tableReportScope';
+import type { ReportTranslations } from './ganttReportOptions';
+import { scopeNoteCountOptions, type TableReportScopeLabel, type TableReportTaskScope } from './tableReportScope';
 import { REPORT_COLORS, section, type ReportColumn, type ReportSummaryItem, type TableReportSpec } from './tableReportSpec';
 
 type T = TFunction<'report'>;
-type DD = ReturnType<typeof useDisplayDate> & {
+type DD = {
+  date: (iso: string | undefined) => string;
+  dateTime: (iso: string | undefined) => string;
   num: (n: number) => string;
   fixedAmount: (amount: number | undefined) => string;
   signed: (n: number) => string;
@@ -62,33 +59,54 @@ const RESOURCE_TYPE_KEY = {
 const pct = (c: number) => `${Math.round(c * 100)}%`;
 const floatColor = (tf: number) => (tf < 0 ? REPORT_COLORS.error : tf === 0 ? REPORT_COLORS.warn : undefined);
 
-function useReportContext(): { ctx: SolvedReportContext; stale: boolean } {
-  const tasks = useAppStore(s => s.tasks);
-  const sequences = useAppStore(s => s.sequences);
-  const resources = useAppStore(s => s.resources);
-  const assignments = useAppStore(s => s.assignments);
-  const calendar = useAppStore(s => s.calendar);
-  const calendars = useAppStore(s => s.calendars);
-  const cpmResult = useAppStore(s => s.cpmResult);
-  const baselines = useAppStore(s => s.baselines);
-  const activeBaselineId = useAppStore(s => s.activeBaselineId);
-  const statusDate = useAppStore(s => s.project.statusDate);
-  const progressMode = useAppStore(s => s.project.progressMode);
-  const schedulingOptions = useAppStore(s => s.project.schedulingOptions);
-  const schedulingProfile = useAppStore(s => s.project.schedulingProfile);
-  const startDate = useAppStore(s => s.project.startDate);
-  const endDate = useAppStore(s => s.project.endDate);
-  const stale = useAppStore(s => s.scheduleStale);
-  const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
-  const today = localTodayIso();
-  const ctx = useMemo<SolvedReportContext>(() => ({
-    tasks, sequences, resources, assignments, calendar, calendars, cpmResult,
-    baseline: activeBaselineId ? baselines.find(b => b.id === activeBaselineId) ?? null : null,
-    statusDate, today, datesAsRecorded,
-    solveOptions: solveOptionsFor({ statusDate, progressMode, schedulingOptions, schedulingProfile, startDate, endDate }),
-  }), [tasks, sequences, resources, assignments, calendar, calendars, cpmResult, baselines, activeBaselineId, statusDate, today, datesAsRecorded,
-    progressMode, schedulingOptions, schedulingProfile, startDate, endDate]);
-  return { ctx, stale };
+export type TableReportState = Pick<AppState,
+  'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendar' | 'calendars' | 'cpmResult' | 'baselines' | 'activeBaselineId'
+  | 'scheduleStale' | 'datesAsRecorded'
+> & {
+  project: Pick<AppState['project'], 'statusDate' | 'progressMode' | 'schedulingOptions' | 'schedulingProfile' | 'startDate' | 'endDate'>;
+  ui: Pick<AppState['ui'], 'dateNotation' | 'timeNotation' | 'durationDisplay' | 'dateMarkers'>;
+};
+
+function reportContextOf(state: TableReportState, today: string): SolvedReportContext {
+  const { project } = state;
+  return {
+    tasks: state.tasks, sequences: state.sequences, resources: state.resources, assignments: state.assignments,
+    calendar: state.calendar, calendars: state.calendars, cpmResult: state.cpmResult,
+    baseline: state.activeBaselineId ? state.baselines.find(b => b.id === state.activeBaselineId) ?? null : null,
+    statusDate: project.statusDate, today, datesAsRecorded: state.datesAsRecorded,
+    solveOptions: solveOptionsFor(project),
+  };
+}
+
+function reportFormatOf(state: TableReportState, ctx: ReportContext, tr: ReportTranslations, markersShown: boolean): DD {
+  const { dateNotation, timeNotation } = state.ui;
+  const locale = tr.language;
+  const durationDisplay = effectiveDurationDisplay(state.ui.durationDisplay, profileCountsWorkdays(state.project));
+  const hourSuffix = parseableHourSuffix(tr.common('duration.suffixHour'));
+  const label = makeTaskDateLabeler(ctx);
+  const suffixes = durationSuffixesFrom(tr.common);
+  const tasksById = new Map(ctx.tasks.map(task => [task.id, task] as const));
+  const dateTime = (iso: string | undefined) => displayDateTime(iso, dateNotation, timeNotation);
+  const markerLabel = dateMarkerLabeler(tr.task, taskIdDateText({ ...state, dateNotation, timeNotation }));
+  return {
+    date: iso => displayDate(iso, dateNotation),
+    dateTime,
+    num: n => formatReportNumber(n, locale),
+    fixedAmount: amount => fixedAmountText(amount, tr.task('properties.assignments.amount'), locale),
+    signed: n => formatSignedReportNumber(n, locale),
+    lagText: lag => localizeDecimalPoint(formatLagShort(
+      lag.fields, hourSuffix, durationDisplay === 'auto' ? undefined : { display: durationDisplay, hoursPerDay: lag.hoursPerDay },
+    ), locale),
+    taskDate: (taskId, value, side, opts) => dateTime(label(taskId, value, side, opts)),
+    duration: (duration, hoursPerDay) => formatMeasuredDurationText(duration, hoursPerDay, { display: durationDisplay, suffixes, locale }),
+    remaining: (duration, hoursPerDay) => formatMeasuredDurationText(duration, hoursPerDay, { display: durationDisplay, suffixes, locale }),
+    workDays: days => formatWorkDaysText(days, { suffixes, locale }),
+    marker: (taskId, side) => {
+      const task = markersShown ? tasksById.get(taskId) : undefined;
+      const marker = task ? dateMarkerFor(task, side) : null;
+      return marker ? markerLabel(marker) : undefined;
+    },
+  };
 }
 
 function wbsCol<R extends { wbs: string }>(t: T): ReportColumn<R> {
@@ -640,75 +658,53 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
   };
 }
 
-export function useTableReportSpec(reportType: ReportType, options: TableReportOptions, scope: TableReportTaskScope): TableReportSpec | null {
-  const { t, i18n } = useTranslation('report');
-  const { t: tCommon } = useTranslation('common');
-  const { t: tTask } = useTranslation('task');
-  const dates = useDisplayDate();
-  const { ctx, stale } = useReportContext();
-  const locale = i18n.language;
-  const hourSuffix = parseableHourSuffix(tCommon('duration.suffixHour'));
-  const durationDisplay = useEffectiveDurationDisplay();
-  const markersShown = useDateMarkersShown();
-  const markerLegend = useDateMarkerLegend();
-  const markerLabel = useDateMarkerLabel();
-  const dd = useMemo<DD>(() => {
-    const label = makeTaskDateLabeler(ctx);
-    const suffixes = durationSuffixesFrom(tCommon);
-    const tasksById = new Map(ctx.tasks.map(task => [task.id, task] as const));
-    return {
-      ...dates,
-      num: n => formatReportNumber(n, locale),
-      fixedAmount: amount => fixedAmountText(amount, tTask('properties.assignments.amount'), locale),
-      signed: n => formatSignedReportNumber(n, locale),
-      lagText: lag => localizeDecimalPoint(formatLagShort(
-        lag.fields, hourSuffix, durationDisplay === 'auto' ? undefined : { display: durationDisplay, hoursPerDay: lag.hoursPerDay },
-      ), locale),
-      taskDate: (taskId, value, side, opts) => dates.dateTime(label(taskId, value, side, opts)),
-      duration: (duration, hoursPerDay) => formatMeasuredDurationText(duration, hoursPerDay, { display: durationDisplay, suffixes, locale }),
-      remaining: (duration, hoursPerDay) => formatMeasuredDurationText(duration, hoursPerDay, { display: durationDisplay, suffixes, locale }),
-      workDays: days => formatWorkDaysText(days, { suffixes, locale }),
-      marker: (taskId, side) => {
-        const task = markersShown ? tasksById.get(taskId) : undefined;
-        const marker = task ? dateMarkerFor(task, side) : null;
-        return marker ? markerLabel(marker) : undefined;
-      },
-    };
-  }, [dates, locale, hourSuffix, ctx, tCommon, tTask, durationDisplay, markersShown, markerLabel]);
-  const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
+export interface TableReportInput {
+  state: TableReportState;
+  reportType: ReportType;
+  options: TableReportOptions;
+  scope: Pick<TableReportTaskScope, 'filter' | 'viewCtx' | 'label'>;
+  tr: ReportTranslations;
+  today: string;
+}
+
+export function tableReportSpecOf(input: TableReportInput): TableReportSpec | null {
+  const { state, reportType, options, scope, tr } = input;
+  if (!isTableReportType(reportType)) return null;
+  const t = tr.report;
+  const tCommon = tr.common;
+  const tTask = tr.task;
+  const locale = tr.language;
+  const stale = state.scheduleStale;
+  const ctx = reportContextOf(state, input.today);
+  const markersShown = dateMarkersShown(state.ui.dateMarkers, state.project.schedulingProfile);
+  const dd = reportFormatOf(state, ctx, tr, markersShown);
   const depthLimit = reportType === 'wbsSummary' ? filterLevel(scope.filter) : undefined;
-  const scoped = useMemo(() => {
-    const filter = scope.filter;
-    if (depthLimit && filter?.kind === 'group') {
-      return narrowReportContext(ctx, filter.children.length ? { ...filter, maxWbsLevel: undefined } : null, scope.viewCtx);
-    }
-    return narrowReportContext(ctx, filter, scope.viewCtx);
-  }, [ctx, scope.filter, scope.viewCtx, depthLimit]);
-  return useMemo(() => {
-    if (!isTableReportType(reportType)) return null;
-    const build = (): TableReportSpec | null => {
-      switch (reportType) {
-        case 'lookAhead': return buildLookAhead(scoped, options, t, dd, stale);
-        case 'critical': return buildCritical(scoped, options, t, dd, stale);
-        case 'progress': return buildProgress(scoped, options, t, dd, stale);
-        case 'progressCurve': return buildProgressCurve(ctx, options, t, dd, stale, locale);
-        case 'health': return buildHealth(ctx, options, t, dd, stale);
-        case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
-        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, tTask, dd, stale);
-        case 'wbsSummary': {
-          const maxLevel = depthLimit && (!options.wbsSummaryLevel || depthLimit < options.wbsSummaryLevel)
-            ? depthLimit : options.wbsSummaryLevel;
-          return buildWbsSummary(scoped, { ...options, wbsSummaryLevel: maxLevel }, t, dd, stale);
-        }
-        default: return null;
+  const filter = scope.filter;
+  const scoped = depthLimit && filter?.kind === 'group'
+    ? narrowReportContext(ctx, filter.children.length ? { ...filter, maxWbsLevel: undefined } : null, scope.viewCtx)
+    : narrowReportContext(ctx, filter, scope.viewCtx);
+  const build = (): TableReportSpec | null => {
+    switch (reportType) {
+      case 'lookAhead': return buildLookAhead(scoped, options, t, dd, stale);
+      case 'critical': return buildCritical(scoped, options, t, dd, stale);
+      case 'progress': return buildProgress(scoped, options, t, dd, stale);
+      case 'progressCurve': return buildProgressCurve(ctx, options, t, dd, stale, locale);
+      case 'health': return buildHealth(ctx, options, t, dd, stale);
+      case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
+      case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, tTask, dd, stale);
+      case 'wbsSummary': {
+        const maxLevel = depthLimit && (!options.wbsSummaryLevel || depthLimit < options.wbsSummaryLevel)
+          ? depthLimit : options.wbsSummaryLevel;
+        return buildWbsSummary(scoped, { ...options, wbsSummaryLevel: maxLevel }, t, dd, stale);
       }
-    };
-    const spec = build();
-    if (!spec) return spec;
-    const filterNote = scopeNote(t, reportType, options, scoped, scope.label);
-    if (filterNote) spec.notes = [filterNote, ...spec.notes];
-    if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
-    if (markersShown && spec.sections.some(s => s.columns.some(c => c.marker))) spec.footnote = markerLegend;
-    return spec;
-  }, [reportType, options, ctx, scoped, depthLimit, scope.label, stale, datesAsRecorded, t, tCommon, tTask, dd, locale, markersShown, markerLegend]);
+      default: return null;
+    }
+  };
+  const spec = build();
+  if (!spec) return spec;
+  const filterNote = scopeNote(t, reportType, options, scoped, scope.label);
+  if (filterNote) spec.notes = [filterNote, ...spec.notes];
+  if (state.datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
+  if (markersShown && spec.sections.some(s => s.columns.some(c => c.marker))) spec.footnote = tTask('dateMarkers.legend');
+  return spec;
 }

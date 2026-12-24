@@ -1,6 +1,6 @@
 import type { PdfTableColumn, PdfSectionedReportSpec, PdfReportKpi } from '@/services/pdf/pdfTable';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
-import type { DateMarkerLabel } from '@/hooks/useDateMarkers';
+import type { DateMarkerLabel } from '@/utils/dateMarkers';
 
 export interface ReportColumn<Row> extends PdfTableColumn<Row> {
   key: string;

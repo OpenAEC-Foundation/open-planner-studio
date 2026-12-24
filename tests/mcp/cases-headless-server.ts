@@ -12,6 +12,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { listCommands } from '@/commands/registry';
 import { execute } from '@/commands/execute';
+import { LIST_REPORT_TYPES } from '@/services/print/tableReportPdf';
 import type { CommandContext } from '@/commands/command';
 import { COMMAND_TOOLS, SEARCH_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
 import { MCP_INSTRUCTIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION, DEFAULT_PROTOCOL_VERSION } from '@/services/mcp/dispatcher';
@@ -477,7 +478,7 @@ test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als 
   assert(!model.ok && model.error.includes('another program'), `een bestand met een gebouwmodel slaat alleen de app op: ${JSON.stringify(model).slice(0, 300)}`);
 });
 
-test('A rapport zonder venster: het Gantt-rapport als PDF, in elke taal van de app, alleen naar een nieuwe naam', async () => {
+test('A rapport zonder venster: elk rapport als PDF, in elke taal van de app, alleen naar een nieuwe naam', async () => {
   const run = (id: string, params: Record<string, unknown> = {}) => execute(id, params, host.buildContext());
   const file = join(rootA, 'rapport.ifc');
   copyFileSync(EXAMPLE, file);
@@ -489,6 +490,12 @@ test('A rapport zonder venster: het Gantt-rapport als PDF, in elke taal van de a
     assertEq((made as { data: { language: string } }).data.language, language ?? 'en', 'de taal van het rapport');
     const bytes = readFileSync(target);
     assert(bytes.subarray(0, 5).toString() === '%PDF-' && bytes.length > 10_000, `een PDF van ${bytes.length} bytes`);
+  }
+  for (const report of LIST_REPORT_TYPES) {
+    const target = join(rootA, `rapport-${report}.pdf`);
+    const made = await run('report.pdf', { path: target, report });
+    assert(made.ok, `${report} als PDF: ${JSON.stringify(made).slice(0, 400)}`);
+    assert(readFileSync(target).subarray(0, 5).toString() === '%PDF-', `${report} is een PDF`);
   }
   const again = await run('report.pdf', { path: join(rootA, 'rapport-nl.pdf') });
   assert(!again.ok && again.code === 'VALIDATION', 'een bestaand bestand wordt niet vervangen');
