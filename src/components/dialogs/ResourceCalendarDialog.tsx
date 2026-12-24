@@ -11,7 +11,9 @@ import { CalendarForm } from './CalendarForm';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { calendarScalarBreakIssue } from '@/utils/effectiveWorkTime';
 import { calendarHasHolidayIssue, withCanonicalHolidayEnds } from '@/utils/holidayRange';
-import { withTransaction } from '@/state/batchTransaction';
+import { runTogether } from '@/state/runCommand';
+import { libraryWithProjectCalendar } from '@/state/syncProjectCalendar';
+import { resourceUpdate } from '@/commands/resources';
 import { RESOURCE_CALENDAR_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 export function ResourceCalendarDialog({
@@ -19,20 +21,20 @@ export function ResourceCalendarDialog({
   calendarId,
   poolCompanyId,
   onCreated,
+  linkResourceId,
   onClose,
 }: {
   companyName?: string;
   calendarId?: string;
   poolCompanyId?: string;
   onCreated?: (calendarId: string) => void;
+  linkResourceId?: string;
   onClose: () => void;
 }) {
   const l = useLabel();
   const { t: tCommon } = useTranslation('common');
   const resourceCalendars = useAppStore(s => s.calendars);
   const pools = useAppStore(s => s.pools);
-  const addCalendar = useAppStore(s => s.addCalendar);
-  const updateCalendar = useAppStore(s => s.updateCalendar);
   const addPoolCalendar = useAppStore(s => s.addPoolCalendar);
   const updatePoolCalendar = useAppStore(s => s.updatePoolCalendar);
   const project = useAppStore(s => s.project);
@@ -71,13 +73,18 @@ export function ResourceCalendarDialog({
         const newId = addPoolCalendar(poolCompanyId, rest);
         if (newId) onCreated?.(newId);
       }
-    } else if (existing) {
-      updateCalendar(existing.id, saved);
     } else {
-      withTransaction(() => {
-        const newId = addCalendar(rest);
-        onCreated?.(newId);
-      });
+      const state = useAppStore.getState();
+      const calendars = libraryWithProjectCalendar(state);
+      const projectDefaultId = state.project.calendarId;
+      const replaceAll = {
+        id: 'calendar.replaceAll' as const,
+        params: { calendars: existing ? calendars.map(c => (c.id === existing.id ? saved : c)) : [...calendars, saved], projectDefaultId },
+      };
+      const link = !existing && linkResourceId
+        ? [{ id: 'resource.edit' as const, params: { actions: [resourceUpdate(linkResourceId, { calendarId: saved.id })] } }]
+        : [];
+      void runTogether([replaceAll, ...link]);
     }
     onClose();
   };

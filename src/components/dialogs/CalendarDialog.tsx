@@ -10,7 +10,8 @@ import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { CalendarForm } from './CalendarForm';
 import type { WorkTimeSessionStart } from '@/services/subdayIo';
 import { calendarScalarBreakIssue } from '@/utils/effectiveWorkTime';
-import { calendarHasHolidayIssue, withCanonicalHolidayEnds } from '@/utils/holidayRange';
+import { calendarHasHolidayIssue } from '@/utils/holidayRange';
+import { run } from '@/state/runCommand';
 import { CALENDARS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 const calendarInvalid = (calendar: WorkCalendar): boolean =>
@@ -21,9 +22,7 @@ export function CalendarDialog() {
   const { t: tCommon } = useTranslation('common');
   const project = useAppStore(s => s.project);
   const calculatedEnd = useAppStore(s => s.cpmResult?.projectEnd);
-  const commitCalendarLibrary = useAppStore(s => s.commitCalendarLibrary);
   const ensureProjectCalendarInLibrary = useAppStore(s => s.ensureProjectCalendarInLibrary);
-  const runCPM = useAppStore(s => s.runCPM);
   const setUI = useAppStore(s => s.setUI);
 
   const [ready, setReady] = useState(false);
@@ -53,9 +52,9 @@ export function CalendarDialog() {
   const cancel = () => setUI({ showCalendarDialog: false });
 
   const commit = useCallback(() => {
-    if (commitCalendarLibrary(localCalendars.map(withCanonicalHolidayEnds), localProjectId)) runCPM({ withinEvent: true });
+    run({ id: 'calendar.replaceAll', params: { calendars: localCalendars, projectDefaultId: localProjectId } });
     setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
-  }, [commitCalendarLibrary, localCalendars, localProjectId, runCPM]);
+  }, [localCalendars, localProjectId]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
 
   const confirm = () => {

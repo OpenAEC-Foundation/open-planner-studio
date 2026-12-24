@@ -81,7 +81,7 @@ test('wat zonder venster werkt, blijft zonder venster werken', () => {
     listed.filter((c) => !c.needsApp).map((c) => c.id).sort(),
     [
       'app.folders', 'assignment.edit', 'baseline.activate', 'baseline.compare', 'baseline.delete', 'baseline.list', 'baseline.rename',
-      'baseline.save', 'calendar.list', 'calendar.update', 'dependency.add', 'dependency.delete', 'dependency.update',
+      'baseline.save', 'calendar.list', 'calendar.replaceAll', 'calendar.update', 'dependency.add', 'dependency.delete', 'dependency.update',
       'document.duplicate', 'document.inspect', 'document.list', 'document.switch', 'edit.redo', 'edit.undo',
       'externalLink.refresh', 'file.export', 'file.new', 'file.open', 'file.save', 'file.saveAs', 'guide.get', 'project.get', 'project.move',
       'project.renumberWbs', 'project.update', 'project.wbsAutoNumber', 'report.pdf', 'resource.clearLeveling', 'resource.edit',

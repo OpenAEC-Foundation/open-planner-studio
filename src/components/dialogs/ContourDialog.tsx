@@ -4,16 +4,10 @@ import { formatReportNumber } from '@/utils/reportNumber';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHelpButton } from '@/components/common/Dialog';
-import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { calendarForEngine } from '@/utils/effectiveWorkTime';
-import { contourLookup } from '@/engine/scheduler/ResourceLoad';
-import { contourSiblings, costResourceIds } from '@/types/resource';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { ContourShape } from '@/engine/contour/contourEngine';
 import { EDITABLE_CONTOUR_SHAPES, shapeSlotWork } from '@/engine/contour/contourEdit';
 import {
-  contourDayModel, contourPeriodsFromRates, ratesFromShapeWork, remainingMinutesOfRates,
+  ratesFromShapeWork, remainingMinutesOfRates,
 } from '@/engine/contour/contourDays';
 import {
   type ContourPhase, fitPhasesToDays, mergePhaseWithNext, phaseStartDay, phasesFromSlots,
@@ -24,6 +18,8 @@ import { useLiveGridNav } from '@/components/panels/hooks/useLiveGridNav';
 import { ContourPhaseStrip } from './ContourPhaseStrip';
 import { useEscapeCapture } from '@/hooks/useEscapeCapture';
 import { CONTOUR_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { contourEditModel } from '@/engine/contour/contourEditModel';
+import { run } from '@/state/runCommand';
 
 const PHASE_GRID_FIELDS = ['days', 'units'] as const;
 type PhaseGridField = typeof PHASE_GRID_FIELDS[number];
@@ -49,36 +45,12 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
   const tasks = useAppStore(s => s.tasks);
   const resources = useAppStore(s => s.resources);
   const assignments = useAppStore(s => s.assignments);
-  const calendar = useAppStore(s => s.calendar);
-  const calendars = useAppStore(s => s.calendars);
-  const schedulingProfile = useAppStore(s => s.project.schedulingProfile);
-  const schedulingOptions = useAppStore(s => s.project.schedulingOptions);
-  const setAssignmentContour = useAppStore(s => s.setAssignmentContour);
 
   const assignment = assignments.find(a => a.id === assignmentId);
   const task = assignment ? tasks.find(x => x.id === assignment.taskId) : undefined;
   const resource = assignment ? resources.find(r => r.id === assignment.resourceId) : undefined;
 
-  const [model] = useState(() => {
-    if (!assignment || !task) return null;
-    const engine = new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, calendars, calendar)));
-    const siblings = contourSiblings(assignments.filter(a => a.taskId === task.id), costResourceIds(resources));
-    const contour = contourLookup(siblings)(task, assignment);
-    const days = contourDayModel(task, assignment, contour, engine, effectiveSchedulingOptions({ schedulingProfile, schedulingOptions }));
-    const mpd = days.mpd;
-    const n = days.days.length;
-    const phases = fitPhasesToDays(phasesFromSlots(days.remainingRates.map(r => r * mpd), mpd), n, assignment.unitsPerDay);
-    return {
-      engine, mpd, contour, n, phases,
-      placement: days.days,
-      isos: days.isos,
-      shares: days.shares,
-      actual: days.actualMinutes,
-      actualRate: days.actualMinutes.map((m, i) => (days.shares[i] > 0 ? m / days.shares[i] : 0)),
-      hasActual: days.actualMinutes.some(m => m > 0),
-      hasPartialDay: days.shares.some(sh => Math.abs(sh - 1) > 1e-6),
-    };
-  });
+  const [model] = useState(() => (assignment && task ? contourEditModel(useAppStore.getState(), task, assignment) : null));
 
   const [phases, setPhasesState] = useState<ContourPhase[]>(() => model?.phases ?? []);
   const [unitsText, setUnitsText] = useState<string[]>(() => (model?.phases ?? []).map(p => fmtNum(p.unitsPerDay)));
@@ -152,13 +124,12 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
 
   const apply = (): boolean => {
     if (anyInvalid || totalDays === 0) return false;
-    const periods = contourPeriodsFromRates(model.contour?.periods, rates, model.placement, model.mpd);
-    setAssignmentContour(assignment.id, periods);
+    run({ id: 'assignment.edit', params: { actions: [{ action: 'update', assignmentId: assignment.id, contour: phases }] } });
     onClose();
     return true;
   };
   const release = () => {
-    setAssignmentContour(assignment.id, null);
+    run({ id: 'assignment.edit', params: { actions: [{ action: 'update', assignmentId: assignment.id, contour: null }] } });
     onClose();
   };
 

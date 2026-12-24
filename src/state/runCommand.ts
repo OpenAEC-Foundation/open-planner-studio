@@ -7,6 +7,7 @@ import i18n from '@/i18n/config';
 import { isTauri } from '@/utils/platform';
 import type { CommandCall, CommandContext, CommandId, CommandParams, CommandResult } from '@/commands/command';
 import { execute } from '@/commands/execute';
+import { runCommands } from '@/commands/runCommands';
 import { getCommand } from '@/commands/registry';
 import { installScreen, type WindowAction } from '@/commands/screen';
 import { askActualStart } from '@/state/pendingQuestion';
@@ -97,6 +98,12 @@ export async function runShowingRefusal(id: CommandId, params?: CommandParams): 
 
 export function run(call: CommandCall): void {
   void runCommand(call.id, call.params);
+}
+
+export async function runTogether(calls: readonly CommandCall[]): Promise<boolean> {
+  const ran = await runCommands(calls.map(call => ({ command: call.id, params: call.params })), personContext());
+  if (!ran.ok) appStoreContext.store.getState().notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: ran.error });
+  return ran.ok;
 }
 
 export async function runInOrder(calls: readonly CommandCall[]): Promise<void> {
