@@ -8,9 +8,9 @@ import { errorText } from '@/utils/errors';
 import { commandError } from './runtime';
 import { done, NO_PARAMS, ON_PARAM, onlyThePerson } from './helpers';
 import { screen, type WindowAction } from './screen';
-import { fileToolDeps, isNetworkPath } from './files';
+import { fileToolDeps } from './files';
 import { agentHost, agentSettingsChanged } from '@/services/agents/agentHost';
-import { WHEN_APP_CLOSED, type AgentSettings, type WhenAppClosed } from '@/services/agents/agentChoice';
+import { WHEN_APP_CLOSED, isNetworkPath, type AgentSettings, type WhenAppClosed } from '@/services/agents/agentChoice';
 
 const ON_PARAMS = { type: 'object', properties: { on: ON_PARAM }, additionalProperties: false } as const;
 

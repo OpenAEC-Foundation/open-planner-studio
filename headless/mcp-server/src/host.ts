@@ -130,9 +130,6 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   const explicitRoot = opts.root === null ? null : await realFolder(opts.root);
   const home = explicitRoot ?? opts.home ?? homedir();
   const documents = opts.documents ?? path.join(opts.home ?? homedir(), 'Documents');
-  const wantedFolders = (choice: AgentChoice): AgentFolders => (explicitRoot !== null
-    ? { read: [explicitRoot], write: [explicitRoot] }
-    : agentFolders(choice.settings, documents));
 
   installXmlDomParser();
 
@@ -141,21 +138,24 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   });
 
   const appLock = opts.isPathOpenInApp ?? createAppLock(opts.discoveryDirs ?? platformDiscoveryDirs());
+  async function installFiles(real: AgentFolders): Promise<void> {
+    const fileFs = await createNodeFileFs({ ...real, home }, appLock);
+    fileToolDeps.getFs = async () => fileFs;
+    installPathFiles(fileFs.paths);
+  }
   let used: { key: string; folders: AgentFolders } | null = null;
-  async function useFolders(wanted: AgentFolders): Promise<AgentFolders> {
+  async function useChosenFolders(choice: AgentChoice): Promise<AgentFolders> {
+    const wanted = agentFolders(choice.settings, documents);
     const [read, write] = await Promise.all([existingFolders(wanted.read), existingFolders(wanted.write)]);
     const key = JSON.stringify([read.map((f) => f.key), write.map((f) => f.key)]);
     if (used?.key === key) return used.folders;
-    const fileFs = await createNodeFileFs({ read: read.map((f) => f.real), write: write.map((f) => f.real), home }, appLock);
-    fileToolDeps.getFs = async () => fileFs;
-    installPathFiles(fileFs.paths);
+    await installFiles({ read: read.map((f) => f.real), write: write.map((f) => f.real) });
     used = { key, folders: { read: read.map((f) => f.wanted), write: write.map((f) => f.wanted) } };
     return used.folders;
   }
-  let current = await useFolders(wantedFolders(agent())).catch((error: unknown) => {
-    if (explicitRoot !== null) throw error;
-    return null;
-  });
+  const rootFolders: AgentFolders | null = explicitRoot === null ? null : { read: [explicitRoot], write: [explicitRoot] };
+  if (rootFolders !== null) await installFiles(rootFolders);
+  let current = rootFolders ?? await useChosenFolders(agent()).catch(() => null);
   installUnaskedSaveQuestions();
   fileToolDeps.mainRouteUnlessForeign = true;
   guideToolDeps.fetchImpl = embeddedAssetFetch(opts.assets);
@@ -182,8 +182,9 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   async function withChoice(ctx: CommandContext): Promise<CommandContext> {
     const choice = agent();
     const refusal = agentRefusal(choice);
+    if (rootFolders !== null) return chosen(ctx, rootFolders, refusal);
     try {
-      current = await useFolders(wantedFolders(choice));
+      current = await useChosenFolders(choice);
     } catch (error) {
       const missing = `${error instanceof Error ? error.message : String(error)}. The user chooses the folders for assistants in the app, under ${AGENT_SETTINGS_PLACE}.`;
       return chosen(ctx, undefined, refusal ?? missing);

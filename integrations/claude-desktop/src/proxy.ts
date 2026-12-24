@@ -72,7 +72,8 @@ export function appFailureMessage(failure: ProxyFailure, port: number | null): s
     case 'not-started':
       return `Open Planner Studio is closed; it starts when you call ${STATUS_TOOL_NAME} or a planner_ tool.`;
     case 'bridge-off':
-      return 'Open Planner Studio is open, but its AI connection is off. Ask the user to click "Start bridge" on the MCP tab.';
+      return 'Open Planner Studio is open, but its AI connection is off. Ask the user to click "Start bridge" on the MCP tab; '
+        + 'without an MCP tab, first turn on "Allow MCP connection" in Settings › Advanced.';
     case 'launch':
       return `Open Planner Studio did not start for you: ${failure.detail}. Ask the user to open the app.`;
   }
@@ -80,7 +81,8 @@ export function appFailureMessage(failure: ProxyFailure, port: number | null): s
 
 export function offlineMessage(headless: ProxyFailure, app: ProxyFailure, port: number | null): string {
   return `${appFailureMessage(app, port)} ${appFailureMessage(headless, null)} `
-    + 'To use the app, ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge".';
+    + 'To use the app, ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge" '
+    + '(without an MCP tab, first turn on "Allow MCP connection" in Settings › Advanced).';
 }
 
 export const SEARCH_TOOL = 'planner_command_search';

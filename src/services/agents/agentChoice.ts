@@ -4,6 +4,9 @@ export const AGENT_PROGRAM_FILE = 'program.json';
 export const LAUNCHER_DIR = 'launcher';
 export const LAUNCHER_GONE_AFTER_MS = 10 * 60 * 1000;
 
+const networkPath = /^[\\/]{2}/;
+export const isNetworkPath = (path: string): boolean => networkPath.test(path.trim());
+
 export const AGENT_SETTINGS_PLACE = 'Settings › Advanced › Access for AI';
 
 export const WHEN_APP_CLOSED = ['launch', 'headless', 'error'] as const;

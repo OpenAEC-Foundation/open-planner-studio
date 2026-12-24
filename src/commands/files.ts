@@ -3,7 +3,7 @@ import { dirnameOf } from '@/utils/filePath';
 import { ScopeEscapeError } from './fileScopeError';
 import { FileTextDecodingError } from './fileTextError';
 import { isTauri } from '@/utils/platform';
-import { AGENT_SETTINGS_PLACE } from '@/services/agents/agentChoice';
+import { AGENT_SETTINGS_PLACE, isNetworkPath } from '@/services/agents/agentChoice';
 import { prepareIfcOutput, IfcWriteBlockedError } from '@/state/prepareIfcOutput';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
@@ -226,12 +226,10 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
   };
 }
 
-const networkPath = /^[\\/]{2}/;
-export const isNetworkPath = (path: string): boolean => networkPath.test(path.trim());
 const windowsDrive = /^[A-Za-z]:[\\/]/;
 
 export function normalizeAbsolutePath(input: string): string | null {
-  if (networkPath.test(input)) return null;
+  if (isNetworkPath(input)) return null;
   const root = windowsDrive.test(input) ? input.slice(0, 2) : '';
   if (!root && !input.startsWith('/')) return null;
   const rest = root ? input.slice(2).replace(/\\/g, '/') : input;
@@ -261,7 +259,7 @@ function expandHome(home: string, input: string): string {
 export function checkScope(home: string, input: string): ScopeCheck {
   const windows = windowsDrive.test(home);
   const expanded = expandHome(home, input);
-  if (networkPath.test(expanded) || networkPath.test(home)) {
+  if (isNetworkPath(expanded) || isNetworkPath(home)) {
     return {
       ok: false,
       reason: 'UNC/network and Windows device paths are not supported by the file tools. ' +

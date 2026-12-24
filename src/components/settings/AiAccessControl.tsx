@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { runCommand } from '@/state/runCommand';
 import { agentHost, onAgentSettingsChanged } from '@/services/agents/agentHost';
-import { WHEN_APP_CLOSED, type AgentChoice, type WhenAppClosed } from '@/services/agents/agentChoice';
+import { WHEN_APP_CLOSED, isNetworkPath, type AgentChoice, type WhenAppClosed } from '@/services/agents/agentChoice';
 import { Select } from '@/components/common/Select';
 import { SettingToggle } from './settingControls';
 
@@ -45,12 +45,13 @@ export function aiAccessSearchTexts(t: TFunction<'common'>): string[] {
 export function AiAccessControl() {
   const { t } = useTranslation('common');
   const choice = useAgentChoice();
-  const [folderRefused, setFolderRefused] = useState(false);
+  const [folderFailure, setFolderFailure] = useState<'ai.localFolderOnly' | 'notifications.saveFailed' | null>(null);
   if (!choice) return null;
   const { settings, launcher } = choice;
 
   const setFolder = async (kind: 'read' | 'write', path: string | null) => {
-    setFolderRefused(!(await runCommand('ai.folder', { kind, path })).ok);
+    if ((await runCommand('ai.folder', { kind, path })).ok) setFolderFailure(null);
+    else setFolderFailure(path !== null && isNetworkPath(path) ? 'ai.localFolderOnly' : 'notifications.saveFailed');
   };
 
   const folderRow = (kind: 'read' | 'write') => {
@@ -90,7 +91,7 @@ export function AiAccessControl() {
       </label>
       {folderRow('read')}
       {folderRow('write')}
-      {folderRefused && <p className="settings-hint" role="alert">{t('ai.localFolderOnly')}</p>}
+      {folderFailure && <p className="settings-hint" role="alert">{t(folderFailure)}</p>}
     </div>
   );
 }
