@@ -4,6 +4,7 @@ export const COMMAND_IDS = [
   'assignment.edit',
   'baseline.activate', 'baseline.compare', 'baseline.delete', 'baseline.list', 'baseline.rename', 'baseline.save',
   'calendar.list', 'calendar.update',
+  'column.add', 'column.list', 'column.move', 'column.pin', 'column.remove', 'column.reset', 'column.width',
   'dependency.add', 'dependency.chain', 'dependency.delete', 'dependency.pick', 'dependency.update',
   'document.close', 'document.duplicate', 'document.inspect', 'document.list', 'document.switch',
   'edit.copy', 'edit.deselect', 'edit.paste', 'edit.redo', 'edit.select', 'edit.selectAll', 'edit.undo',

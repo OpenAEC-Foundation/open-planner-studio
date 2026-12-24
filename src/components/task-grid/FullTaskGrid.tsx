@@ -79,6 +79,7 @@ import {
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
 import { useEffectiveDurationDisplay, useLagHoursPerDay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
+import { run } from '@/state/runCommand';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 import { DATE_MARKER_GLYPHS } from '@/utils/dateMarkers';
@@ -362,12 +363,10 @@ export function TaskGridSurface({
   const moveTasksTo = useAppStore(state => state.moveTasksTo);
   const notifyStructureLocked = useAppStore(state => state.notifyStructureLocked);
   const runGridMutation = useAppStore(state => state.runGridMutation);
-  const commitTaskGridColumns = useAppStore(state => state.commitTaskGridColumns);
   const applyAutoFitTaskGridColumns = useAppStore(state => state.applyAutoFitTaskGridColumns);
   // Pas aanpassen als de opgeslagen kolomvoorkeuren geladen zijn; eerder staan er standaardkolommen.
   const autoFitColumns = useAppStore(state => state.ui.autoFitColumns && state.taskGridAutoWriteAllowed);
   const setTaskGridScrollX = useAppStore(state => state.setTaskGridScrollX);
-  const recordRecentTaskColumn = useAppStore(state => state.recordRecentTaskColumn);
   const constructionMode = useAppStore(state => state.ui.constructionMode);
   // De spookregel onderaan (review 2026-10-06, punt 1; zie `engine/taskGrid/ghostRow.ts`). Alleen
   // in de boomweergave: daar is "onderaan" ook de plek waar de nieuwe taak landt.
@@ -951,16 +950,6 @@ export function TaskGridSurface({
       resetDefault: tCommon('view.columns.resetDefault'),
     },
     noColumns: tTask('table.noColumns', { defaultValue: 'Voeg met + een kolom toe.' }),
-    history: {
-      addColumn: column => tTask('taskGrid.history.addColumn', { column }),
-      removeColumn: column => tTask('taskGrid.history.removeColumn', { column }),
-      pinColumn: column => tTask('taskGrid.history.pinColumn', { column }),
-      unpinColumn: column => tTask('taskGrid.history.unpinColumn', { column }),
-      moveColumn: column => tTask('taskGrid.history.moveColumn', { column }),
-      resizeColumn: column => tTask('taskGrid.history.resizeColumn', { column }),
-      autoFitColumn: column => tTask('taskGrid.history.autoFitColumn', { column }),
-      resetColumns: tTask('taskGrid.history.resetColumns'),
-    },
   }), [tCommon, tTask]);
 
   // Boom of gegroepeerd bepaalt hoe de naamkolom inspringt (zie nameIndent.ts) — voor de cel én
@@ -1370,8 +1359,7 @@ export function TaskGridSurface({
           if (meta?.kind !== 'task') return;
           startRowDrag({ taskId: meta.taskId, startClientX: event.clientX, startClientY: event.clientY });
         }}
-        onCommitColumns={(label, columns) => commitTaskGridColumns(surfaceId, label, columns)}
-        onRecordRecentColumn={recordRecentTaskColumn}
+        onColumnCommand={run}
         beforeColumnAction={finishEditing}
         columnSort={columnSort}
         onSortColumn={sortColumn}

@@ -116,6 +116,7 @@ Deze opdrachten werken op de taken die jij hebt geselecteerd, zoals de knoppen e
 - `view.overlay` — tonen of verbergen wat over de balken staat: de baseline, de voortgangslijn, de statusdatumlijn, speling, relaties en datums. `view.compareBaseline` toont één baseline als vergelijking, en `view.barColors` kiest hoe de balken gekleurd zijn.
 - `view.mode` — de presentatiemodus, de gesplitste weergave, relaties tekenen of taken splitsen aan- of uitzetten. `view.trace` licht de voorgangers, opvolgers of beide van de geselecteerde taak uit.
 - `view.sort`, `view.group` en `view.clearFilter` — de takenlijst sorteren of groeperen op velden, of alle taken weer tonen. `view.collapse` en `view.expand` klappen samenvattingstaken of groepen in of uit.
+- `column.list` noemt de kolommen die een takenlijst toont en de kolommen die erbij kunnen. `column.add`, `column.remove`, `column.move`, `column.pin` en `column.width` tonen, verbergen, verplaatsen, vastzetten of verbreden een kolom, en `column.reset` zet de standaardkolommen terug. `surface` kiest de lijst naast de Gantt of de tabelweergave.
 - `layout.list` (lezen) en `layout.apply` sommen de opgeslagen layouts op en passen er één toe. `layout.duplicate` en `layout.delete` (wijzigen) kopiëren of verwijderen er één.
 - `view.tab` opent een tabblad van het lint of een pagina van het menu *Bestand*, en `view.compactRibbon` maakt het lint compact.
 
