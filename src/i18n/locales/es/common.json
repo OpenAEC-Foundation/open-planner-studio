@@ -2339,7 +2339,6 @@
     "writeRefused": "El archivo IFCX no se ha escrito. Esta planificación contiene datos que la aplicación todavía no guarda en IFCX, o la comprobación posterior a la escritura encontró una diferencia. Guarde la planificación con Exportar → IFC.",
     "nameMismatch": "Este nombre no coincide con el formato del archivo de la planificación. Elija un nombre que termine en .ifc para IFC o en .ifcx para IFCX. No se ha escrito nada en este archivo.",
     "nameMismatchWritten": "{{file}} contiene ahora la planificación como IFC. Un nombre que termine en .ifcx se abre como IFCX: cambie el nombre del archivo a .ifc para volver a abrirlo.",
-    "downloadCopy": "Copia descargada como «{{file}}». Esta pestaña sigue conectada a «{{original}}». Con Ctrl+S, actualizará ese archivo en cuanto tenga acceso de escritura.",
     "saveAs": {
       "title": "Guardar como IFCX",
       "planOnlyBody": "El archivo IFCX contiene solo la planificación, sin el modelo de edificio y sin los datos de otros programas. El archivo IFC abierto no cambia. Después de guardar, seguirá trabajando en el archivo IFCX.",

@@ -2039,7 +2039,6 @@
     "writeRefused": "IFCX 文件未写入。此计划包含应用尚不会以 IFCX 保存的数据，或写入后的检查发现了差异。请使用 导出 → IFC 保存计划。",
     "nameMismatch": "这个名称与计划的格式不符。请为 IFC 选择以 .ifc 结尾的名称，或为 IFCX 选择以 .ifcx 结尾的名称。此文件中未写入任何内容。",
     "nameMismatchWritten": "{{file}} 现在以 IFC 格式包含该计划。以 .ifcx 结尾的名称会作为 IFCX 打开：请将文件重命名为以 .ifc 结尾，以便再次打开。",
-    "downloadCopy": "已将副本下载为“{{file}}”。此标签页仍与“{{original}}”保持链接。获得写入权限后，使用 Ctrl+S 更新该文件。",
     "saveAs": {
       "title": "另存为 IFCX",
       "planOnlyBody": "IFCX 文件只包含计划，不含建筑模型，也不含其他程序的数据。打开的 IFC 文件不会改变。保存后，你将继续在 IFCX 文件中工作。",

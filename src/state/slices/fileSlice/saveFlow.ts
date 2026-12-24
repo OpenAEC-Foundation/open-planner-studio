@@ -281,15 +281,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return copy;
     }
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
-    if (snapshot.fileFormat === 'ifcx') {
-      const copy = await saveNewBytesDialog(name, writeBytes(write), filters, options);
-      if (copy?.viaDownload && snapshot.fileHandle) {
-        get().notify({ severity: 'info', messageKey: 'ifcx.downloadCopy',
-          params: { file: copy.name, original: snapshot.fileHandle.name }, durationMs: 15_000 });
-        return null;
-      }
-      return copy;
-    }
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
     afterPickerWrite(outcome, attemptFormat(snapshot));
     return outcome;
@@ -863,7 +854,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
 
       if (isTauri()) {
-        const saved = await saveAsOnDesktop(documentId, state, write, proposedPlanName(state, format));
+        const saved = await saveAsOnDesktop(documentId, state, write, proposedPlanName(state, format), false, true);
         if (!saved || !sameDocumentContent(get(), snapshotContent(state))) return false;
         await pushRecent(saved.outcome.ref, saved.outcome.name);
         return saved.committed;
@@ -886,11 +877,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (!sameDocumentContent(get(), snapshotContent(state))) return false;
       await pushRecent(outcome.ref, outcome.name, format);
       if (!activeVariant(state) && (!handleWriteFailed || outcome.viaDownload)) {
-        if (format === 'ifcx') noticeIfDownloaded(outcome);
-        else {
-          const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
-          if (notice) get().notify(notice);
-        }
+        const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
+        if (notice) get().notify(notice);
       }
       return saved;
     } catch (err) {

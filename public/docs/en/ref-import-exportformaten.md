@@ -6,7 +6,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Opening** works by default with IFC, CSV, MS Project XML, Primavera P6 XML, `.mpp` and `.xer`. If you use *File › Open* with an unknown extension, the app tries to read the file as IFC.
 
-**Saving** writes IFC by default. With write access, the app can update the IFC file you opened. In Firefox, saving locally downloads a copy. A schedule imported from CSV, XML, `.mpp` or `.xer` gets a new IFC file when you choose *Save*.
+**Saving** writes a new schedule as IFCX by default. With write access, the app can update the IFC or IFCX file you opened; an opened IFC file stays IFC. In Firefox, saving locally downloads a copy. A schedule imported from CSV, XML, `.mpp` or `.xer` gets a new IFCX file when you choose *Save*.
 
 **Exporting** works to IFC, MS Project XML, Primavera P6 XML, Primavera XER (`.xer`), CSV and a progress sheet (Excel). An export does not change your project.
 
@@ -34,7 +34,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 ## IFCX
 
-**Opening and saving** — the app opens `.ifcx` schedules it wrote itself. With write access, *Save* updates the opened file. When you use *Save As* locally, or *Save* without a writable file, the browser downloads a `.ifcx` copy. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan) for the file type choice in the desktop app's save dialog.
+**Opening and saving** — the app opens `.ifcx` schedules it wrote itself. With write access, *Save* updates the opened file. When you use *Save As*, or *Save* without a writable file, you choose a location in Chrome and Edge; in Firefox the browser downloads a `.ifcx` copy. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan) for the file type choice in the desktop app's save dialog.
 
 **What goes along** — the IFCX format keeps tasks, relations, calendars, resources, assignments and baselines, among other data. When opened, the schedule keeps the saved calculation profile and options.
 
@@ -68,7 +68,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Open** — yes, from MS Project 2010 through 2021. Calculation profile: *Microsoft Project*. The app only reads the file: it never changes your `.mpp`. A file from MS Project 2007 or older, and a password-protected file, it refuses with a message that points to the XML export of MS Project. After opening, the app tells you in one message what it did not take over.
 
-**Save** — no, and there is no save target: *Save* writes a new IFC file.
+**Save** — no, and there is no save target: *Save* writes a new IFCX file.
 
 **Export** — no.
 
@@ -108,7 +108,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **Open** — yes. Calculation profile: *Primavera P6*. The app never changes your file. It opens one tab per project with tasks. A file without activities or with damaged tables it refuses with a message.
 
-**Save** — no, and there is no save target: *Save* writes a new IFC file, with the original `.xer` inside.
+**Save** — no, and there is no save target: *Save* writes a new IFCX file, with the original `.xer` inside.
 
 **Export** — yes, as *Primavera P6 XER* (*For Oracle Primavera P6, as a .xer file.*). Default name: the project name with `.xer`, with the project ID in brackets if the project has one. If the project has no project ID, the app writes the project name as the project ID (at most 40 characters). Activity IDs and WBS codes are unique in P6 and at most 40 characters; the app adjusts an empty, duplicate or too long code and reports how many. If you export a project from a `.xer` to CSV, MS Project XML or P6 XML, the app reports that XER source information is lost, even if you saved the project as IFC in between. To IFC nothing is lost.
 

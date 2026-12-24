@@ -2339,7 +2339,6 @@
     "writeRefused": "Le fichier IFCX n'a pas été écrit. Ce planning contient des données que l'application ne conserve pas encore en IFCX, ou la vérification après l'écriture a relevé une différence. Conservez le planning avec Exporter → IFC.",
     "nameMismatch": "Ce nom ne correspond pas au format du planning. Choisissez un nom se terminant par .ifc pour IFC ou par .ifcx pour IFCX. Rien n'a été écrit dans ce fichier.",
     "nameMismatchWritten": "{{file}} contient maintenant le planning au format IFC. Un nom se terminant par .ifcx s'ouvre en IFCX : donnez au fichier un nom se terminant par .ifc pour le rouvrir.",
-    "downloadCopy": "Copie téléchargée sous «{{file}}». Cet onglet reste lié à «{{original}}». Avec Ctrl+S, vous mettez ce fichier à jour dès que vous disposez de l’accès en écriture.",
     "saveAs": {
       "title": "Enregistrer en IFCX",
       "planOnlyBody": "Le fichier IFCX ne contient que le planning, sans le modèle de bâtiment et sans les données d'autres programmes. Le fichier IFC ouvert ne change pas. Après l'enregistrement, vous poursuivez votre travail dans le fichier IFCX.",

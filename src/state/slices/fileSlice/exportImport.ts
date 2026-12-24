@@ -88,7 +88,7 @@ import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryForDocumentFromState, reserveHistorySequence } from '../../sessionHistory';
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
-import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
+import { IFC_FILE_FILTERS, ifcxImportNotice, type DocumentFileFormat } from '../../ifcxGuard';
 import { ifcxReferencesOf } from '../../ifcxReferencesOf';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
@@ -368,6 +368,7 @@ export interface ApplyLoadedProjectOpts {
   recompute?: boolean;
   fit?: boolean;
   linkedOpen?: boolean;
+  openedFormat?: DocumentFileFormat;
   fromSite?: boolean;
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
@@ -877,7 +878,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         payload.siteFileId = null;
         payload.siteFileVersion = null;
       }
-      payload.fileFormat = editing || inheritsTarget ? current.fileFormat : parsed.ifcxRead || parsed.ifcxModel ? 'ifcx' : 'ifc';
+      payload.fileFormat = editing || inheritsTarget ? current.fileFormat
+        : parsed.ifcxRead || parsed.ifcxModel ? 'ifcx' : opts.openedFormat ?? 'ifcx';
       if (editing && parsed.pendingIfcSource) throw new Error('Een bewerking kan geen bron met een lopende scan meenemen.');
       const pendingSource = parsed.pendingIfcSource;
       const pendingTarget = pendingSource && saveTargetRef(payload);
@@ -1144,6 +1146,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         recompute: true,
         fit: true,
         linkedOpen: true,
+        ...(readFormatForFile(source.name).id === 'ifc' && { openedFormat: 'ifc' as const }),
         fromSite: source.fromSite || source.ref?.kind === 'site',
         ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
         ...(source.readWithoutSource && { readWithoutSource: source.readWithoutSource }),

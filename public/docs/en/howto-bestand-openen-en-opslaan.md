@@ -57,21 +57,21 @@ Choose *File › Examples* and click an example project. It opens in a tab, with
 Choose *Home › File › Save* or *File › Save*, or press Ctrl+S. For an IFC schedule, saving works as follows.
 
 1. If the app can update the project file, it writes back to that file. If you still need to choose an IFC schema, the app first asks *Which IFC schema to save in?* See [Choosing the IFC schema](docs://howto-ifc-schema-kiezen).
-2. If a plain IFC schedule has no file yet, the app suggests a name ending in `.ifc`. On the desktop and in browsers with a save dialog, you choose where the file goes.
+2. If the schedule has no file yet, the app suggests a name ending in `.ifcx`. On the desktop and in browsers with a save dialog, you choose where the file goes. In the desktop app you also choose the file type there.
 3. In Firefox, saving locally downloads a copy each time. The first time in a session you see the message *Saved as a download: 'name.ifc' is in your downloads folder. This browser does not let the app write to a place of its own, so every save creates a new download. In Chrome, Edge or the desktop app, Save simply updates the same file.*
-4. If you deny write access to a plain IFC schedule in Chrome or Edge, you can choose another file in the save dialog. If the browser also blocks that dialog, the app downloads a copy. The first time this happens in a session, you get an explanation with a link to [Files](docs://uitleg-bestanden).
+4. If you deny write access to a plain schedule in Chrome or Edge, you can choose another file in the save dialog. If the browser also blocks that dialog, the app downloads a copy. The first time this happens in a session, you get an explanation with a link to [Files](docs://uitleg-bestanden).
 
 While saving, the status bar shows *Saving…* at the bottom right; you can keep working in the meantime. After saving, the *Unsaved* marker disappears: the dot on the tab and the asterisk before the project name at the top. The status bar then shows *Saved* with the time, for example *Saved 14:32*. Anything you changed while saving is not in the file: after that it shows *Unsaved* again.
 
-*Save* (Ctrl+S) keeps the file type. In Chrome or Edge, Ctrl+S updates an open IFCX schedule if you grant write access. Without a writable file, saving locally downloads a `.ifcx` copy, including when you deny write access. There is no schema prompt.
+*Save* (Ctrl+S) keeps the file type. In Chrome or Edge, Ctrl+S updates an open IFCX schedule if you grant write access. Without a writable file, you choose a location, just as for IFC. There is no schema prompt.
 
 ### Saving under another name
 
-Choose *Home › File › Save As* or *File › Save As*, or press Ctrl+Shift+S. On the desktop, choose a name and location. You can also do this for a plain IFC schedule in Chrome and Edge. After you save to the chosen location, Ctrl+S writes to that file. In Firefox, saving locally downloads a copy each time.
+Choose *Home › File › Save As* or *File › Save As*, or press Ctrl+Shift+S. On the desktop, in Chrome and in Edge, choose a name and location. After you save to the chosen location, Ctrl+S writes to that file. In Firefox, saving locally downloads a copy each time.
 
-If the IFC file contains a building model or data from other programs, using *Save As* locally downloads a copy in the browser. The tab stays linked to the original file if the app was granted access when you opened it.
+If the file contains a building model or data from other programs, using *Save As* locally downloads a copy in the browser. The tab stays linked to the original file if the app was granted access when you opened it.
 
-You can choose a different file type only in the desktop app's save dialog. On Windows, choose *IFC Files* or *IFCX Files* from the list of file types. The dialog adjusts the default extension to match your choice. On Linux and macOS, end the file name in `.ifc` or `.ifcx` for the type you want. On macOS there is no list of file types. The document keeps its file type in the browser and when saving on the site. When you use *Save As* for a local copy of an IFCX schedule, the browser downloads the copy, including in Chrome and Edge. If the tab had access to the original, it stays linked to that file. The copy contains your changes and the tab still shows them as unsaved. Ctrl+S updates the original when you grant write access. To work only on the copy, turn off *AutoSave* first and open the copy after downloading it.
+You can choose a different file type only in the desktop app's save dialog. On Windows, choose *IFC Files* or *IFCX Files* from the list of file types. The dialog adjusts the default extension to match your choice. On Linux and macOS, end the file name in `.ifc` or `.ifcx` for the type you want. On macOS there is no list of file types. The document keeps its file type in the browser and when saving on the site.
 
 Converting an IFC file with a building model brings up the *Save as IFCX* dialog. Choose *Save schedule only* to continue working in the new IFCX file. The building model and data from other programs stay in the original IFC file. Choose *Cancel* to stop saving.
 
@@ -93,7 +93,7 @@ AutoSave also asks for permission the first time. If you choose *Save*, AutoSave
 
 **Changing an assignment or place that another program recorded together with the building model.** Another program may also have linked a crew and a wall to a task in one item, or put a task under its own schedule. If you delete that assignment, or move the task under another task, the app takes only the schedule out of that item when you save, and writes the new situation itself. The wall stays linked to the task. If you create a field of your own with the same name as a field of another program, that program's value is dropped. Whatever is adjusted or removed this way counts in the message after saving.
 
-**Other formats are never overwritten.** A `.csv`, `.xml`, `.mpp` or `.xer` has no file after opening. *Save* writes a new IFC file and leaves the original alone.
+**Other formats are never overwritten.** A `.csv`, `.xml`, `.mpp` or `.xer` has no file after opening. *Save* writes a new IFCX file and leaves the original alone.
 
 **Saving a local file in Firefox.** Each time you press Ctrl+S, the app downloads a copy. It uses the project name to suggest a file name.
 

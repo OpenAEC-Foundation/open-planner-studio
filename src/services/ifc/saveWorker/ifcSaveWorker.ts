@@ -280,7 +280,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
-      const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
+      const workerOnly = job.kind === 'merge' && startedOnce;
       const current = ensureConnection(workerOnly);
       if (!current) {
         if (workerOnly) throw notStartedError('De opslagworker kon niet worden aangemaakt.');

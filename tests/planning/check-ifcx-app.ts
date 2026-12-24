@@ -789,10 +789,6 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
   const { resolveObjectURL } = await import('node:buffer');
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const downloads: { name: string; bytes: Promise<ArrayBuffer> }[] = [];
-  const win = window as unknown as Record<string, unknown>;
-  let pickers = 0;
-  win.showOpenFilePicker = async () => [];
-  win.showSaveFilePicker = async () => { pickers++; throw new Error('Onverwachte opslaankiezer'); };
   Object.defineProperty(globalThis, 'document', { configurable: true, value: {
     documentElement: {},
     createElement: () => ({ href: '', download: '', click() {
@@ -804,7 +800,6 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
     await store.getState().openOpenedFile({ name: 'planning-met-model.ifcx', content: '', bytes: withModel, ref: null });
     await settledAfterOpen(store);
     await store.getState().saveFileAs();
-    assert.equal(pickers, 0);
     assert.deepEqual(errors(store), []);
     assert.deepEqual(downloads.map(d => d.name), ['planning-met-model.ifcx']);
     const saved = readIfcx(new Uint8Array(await downloads[0].bytes));
@@ -812,8 +807,6 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
     assert.deepEqual(saved.modelSource, original.modelSource);
     assert.deepEqual(linkedElements(saved), original.elementLinks);
   } finally {
-    delete win.showOpenFilePicker;
-    delete win.showSaveFilePicker;
     if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
     else Reflect.deleteProperty(globalThis, 'document');
   }
@@ -1700,29 +1693,25 @@ await check('Opslaan als over een leeg bestand of een andere eigen IFCX mag; een
   } finally { ipc.dispose(); }
 });
 
-await check('de worker start niet: IFCX geeft de bestaande opslagfout en rekent niets op de hoofdthread; STEP valt terug zoals main', async () => {
+await check('de worker start niet: IFCX valt terug op de hoofdthread, net als STEP', async () => {
   const ipc = desktop();
   try {
     const path = join(dir, 'zonder-worker.ifcx'); writeFileSync(path, own);
     const store = await openAt(path, saveWorker('none'));
     shiftFirstTask(store); clearNotices(store);
-    assert.equal(await save(store), false);
-    assert.deepEqual(errors(store), ['notifications.ifcSaveWorkerFailed']);
-    assert.equal(hash(bytesAt(path)), hash(own));
-    const target = join(dir, 'zonder-worker-nieuw.ifcx'); ipc.choose(target); clearNotices(store);
+    assert.equal(await save(store), true);
+    assert.deepEqual(errors(store), []);
+    assert(isIfcxText(bytesAt(path)) && hash(bytesAt(path)) !== hash(own));
+    const target = join(dir, 'zonder-worker-nieuw.ifcx'); ipc.choose(target);
+    shiftFirstTask(store); clearNotices(store);
     await store.getState().saveFileAs();
-    assert.deepEqual(errors(store), ['notifications.ifcSaveWorkerFailed']);
-    assert.equal(existsSync(target), false);
-    store.setState(s => { s.autoSaveToFile = true; }); clearNotices(store);
-    await autosaveOf(store).flush();
-    assert.deepEqual(errors(store), ['notifications.ifcSaveWorkerFailed']);
-    assert.equal(hash(bytesAt(path)), hash(own));
-    assert.equal(store.getState().isDirty, true);
+    assert.deepEqual(errors(store), []);
+    assert(isIfcxText(bytesAt(target)));
     const unmarked = (await newApp(null)).store;
     await openInto(unmarked, path);
     shiftFirstTask(unmarked); clearNotices(unmarked);
-    assert.equal(await save(unmarked), false, 'een context zonder worker schrijft geen IFCX');
-    assert.deepEqual(errors(unmarked), ['notifications.ifcSaveWorkerFailed']);
+    assert.equal(await save(unmarked), true, 'een context zonder worker schrijft IFCX zelf');
+    assert.deepEqual(errors(unmarked), []);
     const stepPath = join(dir, 'zonder-worker.ifc'); writeFileSync(stepPath, ownStep);
     const step = await openAt(stepPath, saveWorker('none'));
     shiftFirstTask(step);
@@ -1779,7 +1768,7 @@ await check('een P6-bronbestand zonder geldig project: de kern weigert het schri
   } finally { ipc.dispose(); }
 });
 
-await check('browser: een IFCX-document slaat een nieuw doel op als download met de naam op .ifcx, nooit via de kiezer', async () => {
+await check('browser: een IFCX-document kiest een nieuw doel met de kiezer zoals IFC; zonder kiezer wordt het een download op .ifcx', async () => {
   const win = window as unknown as Record<string, unknown>;
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const create = URL.createObjectURL, revoke = URL.revokeObjectURL, downloads: { blob: Blob; name: string }[] = [];
@@ -1790,13 +1779,37 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     documentElement: {},
   } });
   let pickerCalls = 0, writes = 0;
+  const picked: Blob[] = [];
   let pickedHandle = { kind: 'file', name: 'kopie.ifcx',
     getFile: async () => new File([], 'kopie.ifcx'),
-    createWritable: async () => { writes++; return { write: async () => {}, close: async () => {}, abort: async () => {} }; },
+    createWritable: async () => {
+      writes++;
+      const parts: BlobPart[] = [];
+      return { write: async (data: BlobPart) => { parts.push(data); }, close: async () => { picked.push(new Blob(parts)); }, abort: async () => {} };
+    },
     queryPermission: async () => 'granted', requestPermission: async () => 'granted', isSameEntry: async () => false };
   win.showOpenFilePicker = async () => [];
   win.showSaveFilePicker = async () => { pickerCalls++; return pickedHandle; };
   try {
+    const viaPicker = (await newApp()).store;
+    await viaPicker.getState().openOpenedFile({ name: 'download.ifcx', content: '', bytes: own, ref: null });
+    await settledAfterOpen(viaPicker);
+    shiftFirstTask(viaPicker);
+    await viaPicker.getState().saveFile();
+    assert.deepEqual(errors(viaPicker), []);
+    assert.equal(pickerCalls, 1, 'Ctrl+S zonder eigen handle opent de kiezer, zoals bij IFC');
+    assert.equal(downloads.length, 0);
+    assert(isIfcxText(new Uint8Array(await picked[0].arrayBuffer())));
+    assert.equal(viaPicker.getState().fileHandle, pickedHandle, 'het gekozen bestand is het nieuwe schrijfdoel');
+    assert.equal(viaPicker.getState().isDirty, false);
+    const fresh = (await newApp()).store;
+    assert.equal(fresh.getState().fileFormat, 'ifcx', 'een nieuwe planning is IFCX');
+    fresh.getState().addTask({ name: 'Nieuw' });
+    await fresh.getState().saveFile();
+    assert.deepEqual(errors(fresh), []);
+    assert.equal(pickerCalls, 2);
+    assert(isIfcxText(new Uint8Array(await picked[1].arrayBuffer())));
+    delete win.showOpenFilePicker; delete win.showSaveFilePicker;
     const store = (await newApp()).store;
     await store.getState().openOpenedFile({ name: 'download.ifcx', content: '', bytes: own, ref: null });
     await settledAfterOpen(store);
@@ -1811,7 +1824,9 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     await store.getState().saveFileAs();
     assert.equal(downloads.length, 2);
     assert.equal(downloads[1].name, downloads[0].name, 'Opslaan als stelt de naam van het document voor, op .ifcx');
-    assert.equal(pickerCalls, 0, 'een IFCX-document opent de opslaankiezer van de browser niet');
+    win.showOpenFilePicker = async () => [];
+    win.showSaveFilePicker = async () => { pickerCalls++; return pickedHandle; };
+    pickerCalls = 0; writes = 0;
     const step = (await newApp()).store;
     await step.getState().openOpenedFile({ name: 'stap.ifc', content: text(ownStep), ref: null });
     await settledAfterOpen(step);
@@ -1821,6 +1836,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(pickerCalls, 1, 'een IFC-document gebruikt de kiezer zoals main');
     assert.deepEqual(errors(step), [], 'de kiezer gaf kopie.ifcx terug en had het al leeggemaakt: geen weigering');
     assert.equal(writes, 1, 'de planning staat als IFC in het gekozen bestand');
+    delete win.showOpenFilePicker; delete win.showSaveFilePicker;
     await step.getState().openOpenedFile({ name: 'gevel.ifcx', content: '', bytes: facade, ref: null });
     await settledAfterOpen(step);
     step.getState().addTask({ name: 'Begane grond' });
@@ -1833,6 +1849,8 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     step.getState().switchDocument(stepTab);
     assert.equal(step.getState().fileFormat, 'ifc');
     pickedHandle = { ...pickedHandle, name: 'kopie.ifc' };
+    win.showOpenFilePicker = async () => [];
+    win.showSaveFilePicker = async () => { pickerCalls++; return pickedHandle; };
     const beforePicker: number = pickerCalls;
     const beforeWrites: number = writes;
     clearNotices(step);
@@ -1842,6 +1860,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(writes, beforeWrites + 1);
     assert.equal(step.getState().fileHandle, pickedHandle, 'de gekozen kopie is het nieuwe schrijfdoel');
     assert.equal(downloads.length, beforeModel + 1);
+    delete win.showOpenFilePicker; delete win.showSaveFilePicker;
     const imported = (await newApp()).store;
     const source = foreignFile('werkpakketten');
     await imported.getState().openOpenedFile({ name: basename(source.path), content: '', bytes: source.bytes, ref: null });

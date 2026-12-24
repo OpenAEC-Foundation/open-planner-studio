@@ -57,21 +57,21 @@ Kies *Bestand › Voorbeelden* en klik op een voorbeeldproject. Het opent in een
 Kies *Start › Bestand › Opslaan* of *Bestand › Opslaan*, of druk op Ctrl+S. Voor een IFC-planning werkt dat als volgt.
 
 1. Kan de app het bestand van je project bijwerken, dan schrijft ze ernaar terug. Staat er nog een keuze voor het IFC-schema open, dan vraagt ze eerst *In welk IFC-schema opslaan?* Zie [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen).
-2. Heeft een gewone IFC-planning nog geen bestand, dan stelt de app een naam op `.ifc` voor. Op de desktop en in browsers met een opslagvenster kies je waar het bestand komt.
+2. Heeft de planning nog geen bestand, dan stelt de app een naam op `.ifcx` voor. Op de desktop en in browsers met een opslagvenster kies je waar het bestand komt. In de desktop-app kies je daar ook het bestandstype.
 3. Bij lokaal opslaan in Firefox krijg je telkens een download. De eerste keer in een sessie zie je de melding *Opgeslagen als download: 'naam.ifc' staat in je downloadmap. Deze browser laat de app niet naar een eigen plek schrijven, dus elke keer opslaan maakt een nieuwe download. In Chrome, Edge of de desktop-app werkt Opslaan hetzelfde bestand gewoon bij.*
-4. Weiger je schrijftoegang tot een gewone IFC-planning in Chrome of Edge, dan kun je via het opslagvenster een ander bestand kiezen. Blokkeert de browser ook dat venster, dan downloadt de app een kopie. De eerste keer in een sessie krijg je uitleg met een link naar [Bestanden](docs://uitleg-bestanden).
+4. Weiger je schrijftoegang tot een gewone planning in Chrome of Edge, dan kun je via het opslagvenster een ander bestand kiezen. Blokkeert de browser ook dat venster, dan downloadt de app een kopie. De eerste keer in een sessie krijg je uitleg met een link naar [Bestanden](docs://uitleg-bestanden).
 
 Tijdens het opslaan staat rechtsonder in de statusbalk *Opslaan…*; je kunt intussen doorwerken. Na het opslaan verdwijnt de markering *Niet opgeslagen*: de stip op het tabblad en de asterisk voor de projectnaam bovenaan. In de statusbalk staat dan *Opgeslagen* met de tijd, bijvoorbeeld *Opgeslagen 14:32*. Wat je tijdens het opslaan nog wijzigde, staat niet in het bestand: daarna staat er weer *Niet opgeslagen*.
 
-*Opslaan* (Ctrl+S) houdt het bestandstype. Bij een geopende IFCX-planning werkt Ctrl+S het bestand in Chrome of Edge bij als je schrijftoegang geeft. Zonder schrijfbaar bestand krijg je bij lokaal opslaan een `.ifcx`-download, ook als je schrijftoegang weigert. Er is geen schemavraag.
+*Opslaan* (Ctrl+S) houdt het bestandstype. Bij een geopende IFCX-planning werkt Ctrl+S het bestand in Chrome of Edge bij als je schrijftoegang geeft. Zonder schrijfbaar bestand kies je een plek, net als bij IFC. Er is geen schemavraag.
 
 ### Opslaan onder een andere naam
 
-Kies *Start › Bestand › Opslaan als* of *Bestand › Opslaan als*, of druk op Ctrl+Shift+S. Op de desktop kies je een naam en plek. Voor een gewone IFC-planning kan dat ook in Chrome en Edge. Na opslaan op de gekozen plek schrijft Ctrl+S naar dat bestand. In Firefox krijg je bij lokaal opslaan telkens een download.
+Kies *Start › Bestand › Opslaan als* of *Bestand › Opslaan als*, of druk op Ctrl+Shift+S. Op de desktop, in Chrome en in Edge kies je een naam en plek. Na opslaan op de gekozen plek schrijft Ctrl+S naar dat bestand. In Firefox krijg je bij lokaal opslaan telkens een download.
 
-Bevat het IFC-bestand een gebouwmodel of gegevens van andere programma’s, dan downloadt de browser bij lokaal *Opslaan als* een kopie. Het tabblad blijft gekoppeld aan het origineel als het daar bij openen toegang toe kreeg.
+Bevat het bestand een gebouwmodel of gegevens van andere programma’s, dan downloadt de browser bij lokaal *Opslaan als* een kopie. Het tabblad blijft gekoppeld aan het origineel als het daar bij openen toegang toe kreeg.
 
-Een ander bestandstype kies je alleen in het opslagvenster van de desktop-app. Op Windows kies je *IFC Files* of *IFCX Files* in de lijst met bestandstypen. Het venster past de standaardextensie aan bij je keuze. Op Linux en macOS laat je de bestandsnaam eindigen op `.ifc` of `.ifcx` voor het gewenste type. Op macOS is er geen lijst met bestandstypen. In de browser en bij opslaan op de site houdt het document zijn bestandstype. Bij lokaal *Opslaan als* van een IFCX-planning downloadt de browser een kopie, ook in Chrome en Edge. Had het tabblad toegang tot het origineel, dan blijft die koppeling bestaan. Je wijzigingen staan nu in de kopie en blijven in het tabblad als onopgeslagen gemarkeerd. Ctrl+S werkt het origineel bij als je schrijftoegang geeft. Wil je alleen aan de kopie werken, zet dan eerst *Automatisch opslaan* uit en open na het downloaden de kopie.
+Een ander bestandstype kies je alleen in het opslagvenster van de desktop-app. Op Windows kies je *IFC Files* of *IFCX Files* in de lijst met bestandstypen. Het venster past de standaardextensie aan bij je keuze. Op Linux en macOS laat je de bestandsnaam eindigen op `.ifc` of `.ifcx` voor het gewenste type. Op macOS is er geen lijst met bestandstypen. In de browser en bij opslaan op de site houdt het document zijn bestandstype.
 
 Bij het omzetten van een IFC-bestand met een gebouwmodel vraagt de app in het venster *Opslaan als IFCX* om bevestiging. Kies *Alleen de planning opslaan* om verder te werken in het nieuwe IFCX-bestand. Het gebouwmodel en de gegevens van andere programma's blijven in het oorspronkelijke IFC-bestand. Met *Annuleren* breek je de opslag af.
 
@@ -93,7 +93,7 @@ Ook Automatisch opslaan vraagt de eerste keer toestemming. Kies je *Opslaan*, da
 
 **Een toewijzing of plek wijzigen die een ander programma samen met het gebouwmodel vastlegde.** Ook kan een ander programma in één gegeven een ploeg én een wand aan een taak hebben gekoppeld, of een taak onder een eigen schema hebben gezet. Wis je die toewijzing, of zet je de taak onder een andere taak, dan haalt de app bij het opslaan alleen de planning uit dat gegeven en schrijft ze de nieuwe stand zelf. De wand blijft aan de taak gekoppeld. Maak je een eigen veld met dezelfde naam als een veld van een ander programma, dan vervalt de waarde van dat programma. Wat zo is aangepast of verwijderd, telt mee in de melding na het opslaan.
 
-**Andere formaten worden nooit overschreven.** Een `.csv`, `.xml`, `.mpp` of `.xer` heeft na het openen geen bestand. *Opslaan* schrijft een nieuw IFC-bestand en laat het origineel ongemoeid.
+**Andere formaten worden nooit overschreven.** Een `.csv`, `.xml`, `.mpp` of `.xer` heeft na het openen geen bestand. *Opslaan* schrijft een nieuw IFCX-bestand en laat het origineel ongemoeid.
 
 **Een lokaal bestand bewaren in Firefox.** Bij elke druk op Ctrl+S downloadt de app een kopie. De app leidt de naam af van de projectnaam.
 

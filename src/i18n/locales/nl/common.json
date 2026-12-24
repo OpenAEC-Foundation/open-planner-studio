@@ -2055,31 +2055,31 @@
         "name": "Primavera-bestand (.xer)",
         "kept": "De app nam de WBS en de activiteiten over, met relaties, kalenders, resources, voortgang, activiteitcodes en eigen velden. Een baselineproject wordt de baseline van het project dat ernaar verwijst.",
         "limited": "Een relatie tussen twee projecten wordt geen relatie in je planning. Wijkt de berekening af, dan zie je eerst de datums zoals Primavera ze opsloeg.",
-        "save": "Opslaan schrijft een nieuw IFC-bestand, met het oorspronkelijke .xer erin. Terugschrijven naar .xer kan niet: je .xer verandert nooit."
+        "save": "Opslaan schrijft een nieuw IFCX-bestand, met het oorspronkelijke .xer erin. Terugschrijven naar .xer kan niet: je .xer verandert nooit."
       },
       "mpp": {
         "name": "MS Project-bestand (.mpp)",
         "kept": "De app nam taken met structuur, duur en constraints over, plus relaties, kalenders, resources, toewijzingen en voortgang.",
         "limited": "Baselines, kosten en tarieven, aantekeningen en de eigen velden van MS Project komen niet mee. Wijkt de berekening af, dan zie je eerst de datums zoals MS Project ze opsloeg.",
-        "save": "Opslaan schrijft een nieuw IFC-bestand: je .mpp verandert nooit. Terugschrijven naar .mpp kan niet. Exporteren naar MS Project XML kan wel."
+        "save": "Opslaan schrijft een nieuw IFCX-bestand: je .mpp verandert nooit. Terugschrijven naar .mpp kan niet. Exporteren naar MS Project XML kan wel."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "De app nam taken met structuur over, plus relaties, constraints, kalenders, resources, toewijzingen, voortgang, de statusdatum en baseline 0.",
         "limited": "De app leest eigen tekstvelden, en neemt de aantekening van een taak over als beschrijving. Andere eigen velden, activiteitcodes en aantekeningen bij resources en toewijzingen komen niet mee. Het project rekent met het profiel Open Planner Studio.",
-        "save": "Opslaan schrijft een nieuw IFC-bestand: je XML-bestand verandert niet. Terugschrijven kan met Exporteren › MS Project XML."
+        "save": "Opslaan schrijft een nieuw IFCX-bestand: je XML-bestand verandert niet. Terugschrijven kan met Exporteren › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "De app nam de WBS en de taken over, met relaties, constraints, kalenders, resources, toewijzingen, voortgang en de statusdatum. Een baselineproject wordt een baseline van het project waar het bij hoort.",
         "limited": "Deadlines, activiteitcodes, eigen velden en aantekeningen komen niet mee. Het project rekent als Primavera P6, met de rekenopties uit het bestand.",
-        "save": "Opslaan schrijft een nieuw IFC-bestand: je XML-bestand verandert niet. Terugschrijven kan met Exporteren › Primavera P6 XML."
+        "save": "Opslaan schrijft een nieuw IFCX-bestand: je XML-bestand verandert niet. Terugschrijven kan met Exporteren › Primavera P6 XML."
       },
       "csv": {
         "name": "CSV-bestand",
         "kept": "De app las per regel één taak met naam, WBS-code, duur, datums, voorgangers, voortgang en de gekozen tekstvelden.",
         "limited": "Een CSV bevat geen resources, kalenders, constraints, deadlines of baselines. Het project heet CSV Import.",
-        "save": "Opslaan schrijft een nieuw IFC-bestand: je CSV verandert niet. Terugschrijven kan met Exporteren › CSV (puntkomma-gescheiden)."
+        "save": "Opslaan schrijft een nieuw IFCX-bestand: je CSV verandert niet. Terugschrijven kan met Exporteren › CSV (puntkomma-gescheiden)."
       }
     }
   },
@@ -2202,7 +2202,6 @@
     "writeRefused": "Het IFCX-bestand is niet geschreven. Deze planning bevat gegevens die de app nog niet in IFCX bewaart, of de controle na het schrijven vond een verschil. Bewaar de planning met Exporteren → IFC.",
     "nameMismatch": "Deze naam past niet bij het formaat van de planning. Kies een naam op .ifc voor IFC of op .ifcx voor IFCX. In dit bestand is niets geschreven.",
     "nameMismatchWritten": "{{file}} bevat nu de planning als IFC. Een naam op .ifcx opent als IFCX: geef het bestand een naam op .ifc om het weer te openen.",
-    "downloadCopy": "Kopie gedownload als ‘{{file}}’. Dit tabblad blijft gekoppeld aan ‘{{original}}’. Met Ctrl+S werk je dat bestand bij zodra je schrijftoegang hebt.",
     "saveAs": {
       "title": "Opslaan als IFCX",
       "planOnlyBody": "Het IFCX-bestand bevat alleen de planning, zonder het gebouwmodel en zonder de gegevens van andere programma's. Het geopende IFC-bestand verandert niet. Daarna werk je verder in het IFCX-bestand.",

@@ -2189,7 +2189,6 @@
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplanen inneholder data som appen ennå ikke lagrer i IFCX, eller kontrollen etter skrivingen fant en forskjell. Lagre tidsplanen med Eksporter → IFC.",
     "nameMismatch": "Dette navnet passer ikke til formatet for tidsplanen. Velg et navn som slutter på .ifc for IFC eller på .ifcx for IFCX. Det er ikke skrevet noe til denne filen.",
     "nameMismatchWritten": "{{file}} inneholder nå tidsplanen som IFC. Et navn som ender på .ifcx åpnes som IFCX: gi filen et navn som ender på .ifc for å åpne den igjen.",
-    "downloadCopy": "Kopi lastet ned som «{{file}}». Denne fanen forblir koblet til «{{original}}». Med Ctrl+S oppdaterer du den filen når du har skrivetilgang.",
     "saveAs": {
       "title": "Lagre som IFCX",
       "planOnlyBody": "IFCX-filen inneholder bare tidsplanen, uten bygningsmodellen og uten data fra andre programmer. Den åpnede IFC-filen endres ikke. Etter lagring jobber du videre i IFCX-filen.",

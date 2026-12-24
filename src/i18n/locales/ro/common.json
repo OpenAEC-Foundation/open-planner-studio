@@ -2339,7 +2339,6 @@
     "writeRefused": "Fișierul IFCX nu a fost scris. Această planificare conține date pe care aplicația nu le salvează încă în IFCX, sau verificarea de după scriere a găsit o diferență. Salvați planificarea cu Exportare → IFC.",
     "nameMismatch": "Acest nume nu corespunde formatului planificării. Alegeți un nume cu extensia .ifc pentru IFC sau cu extensia .ifcx pentru IFCX. În acest fișier nu s-a scris nimic.",
     "nameMismatchWritten": "{{file}} conține acum planificarea ca IFC. Un nume terminat în .ifcx se deschide ca IFCX: redenumiți fișierul astfel încât să se termine în .ifc pentru a-l deschide din nou.",
-    "downloadCopy": "Copie descărcată ca „{{file}}”. Această filă rămâne legată de „{{original}}”. Cu Ctrl+S actualizați acel fișier de îndată ce aveți acces de scriere.",
     "saveAs": {
       "title": "Salvare ca IFCX",
       "planOnlyBody": "Fișierul IFCX conține doar planificarea, fără modelul de construcție și fără datele altor programe. Fișierul IFC deschis nu se modifică. După salvare, continuați lucrul în fișierul IFCX.",

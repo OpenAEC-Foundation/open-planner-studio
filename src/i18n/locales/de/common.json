@@ -2189,7 +2189,6 @@
     "writeRefused": "Die IFCX-Datei wurde nicht geschrieben. Dieser Terminplan enthält Daten, die die App noch nicht in IFCX speichert, oder die Prüfung nach dem Schreiben hat einen Unterschied gefunden. Speichern Sie den Terminplan mit Exportieren → IFC.",
     "nameMismatch": "Dieser Name passt nicht zum Dateiformat des Terminplans. Wählen Sie einen Namen mit der Endung .ifc für IFC oder .ifcx für IFCX. In diese Datei wurde nichts geschrieben.",
     "nameMismatchWritten": "{{file}} enthält jetzt den Terminplan als IFC. Ein Name, der auf .ifcx endet, öffnet als IFCX: Benennen Sie die Datei so um, dass sie auf .ifc endet, um sie wieder zu öffnen.",
-    "downloadCopy": "Kopie als ‚{{file}}‘ heruntergeladen. Dieser Tab bleibt mit ‚{{original}}‘ verbunden. Mit Strg+S aktualisieren Sie diese Datei, sobald Sie Schreibzugriff haben.",
     "saveAs": {
       "title": "Als IFCX speichern",
       "planOnlyBody": "Die IFCX-Datei enthält nur den Terminplan, ohne das Gebäudemodell und ohne Daten anderer Programme. Die geöffnete IFC-Datei bleibt unverändert. Nach dem Speichern arbeiten Sie in der IFCX-Datei weiter.",

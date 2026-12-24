@@ -4,9 +4,9 @@ What is actually in the file you save? And what happens to your schedule when yo
 
 ## The concept
 
-By default the app saves a schedule in the **IFC format** (`.ifc`), an open exchange format for construction information. The app writes the IFC schema of the project, IFC 4.3 ADD2 by default (see [Choosing the IFC schema](docs://howto-ifc-schema-kiezen)). The *IFC* tab shows the IFC text of the schedule. *Generate IFC* refreshes the text and *Copy* puts it on the clipboard. Use *Apply* to replace the schedule in the current tab with the edited text. The button is disabled for a building model or data from another program.
+By default the app saves a new schedule in the **IFCX format** (`.ifcx`), the new open exchange format for construction information. A schedule you import from CSV, XML, `.mpp` or `.xer` also becomes a `.ifcx` file when you choose *Save*. An IFC file you open stays IFC. If you convert an IFC file with a building model to IFCX, the building model stays in the original file.
 
-You can also save a schedule in the **IFCX format** (`.ifcx`), an exchange format for construction information that is still in development. On the desktop, use *Save As* to save your schedule in a new IFCX file and reopen it in Open Planner Studio. The building model stays in the original file. To exchange files with another program, use the IFC format if that program reads IFC.
+You can also save a schedule in the **IFC format** (`.ifc`), the open exchange format that most construction programs read. To exchange files with a program that does not read IFCX, choose IFC with *Save As* in the desktop app or with *Export › IFC*. The app writes the IFC schema of the project, IFC 4.3 ADD2 by default (see [Choosing the IFC schema](docs://howto-ifc-schema-kiezen)). The *IFC* tab shows the IFC text of the schedule. *Generate IFC* refreshes the text and *Copy* puts it on the clipboard. Use *Apply* to replace the schedule in the current tab with the edited text. The button is disabled for a building model or data from another program.
 
 CSV, XML, MPP and XER are for exchanging data with other programs. The app reads CSV, MS Project XML, Primavera P6 XML, MS Project files (`.mpp`) and Primavera files (`.xer`). It writes CSV, MS Project XML, Primavera P6 XML, Primavera files (`.xer`) and a progress sheet for Excel. You cannot export to `.mpp`.
 
@@ -22,9 +22,9 @@ Every file opens in a tab of its own. The exception is a tab that is still empty
 
 After opening, the app always recalculates. If the file comes from another package, the dates can differ from what the file said. That is described in [Dates as recorded](docs://uitleg-datums-zoals-opgeslagen).
 
-The **save target** is the file that *Save* updates. This can be the IFC file you opened, if the app can write to it. After importing CSV, XML, `.mpp` or `.xer`, *Save* writes the schedule to a new IFC file. In Firefox, saving locally downloads a copy.
+The **save target** is the file that *Save* updates. This can be the IFC or IFCX file you opened, if the app can write to it. After importing CSV, XML, `.mpp` or `.xer`, *Save* writes the schedule to a new IFCX file. In Firefox, saving locally downloads a copy.
 
-*Save* updates the open IFCX file if the app has write access. For a new local IFCX file, the browser downloads a copy. To change the type, use [Save As in the desktop app](docs://howto-bestand-openen-en-opslaan).
+*Save* updates the open IFCX file if the app has write access. For a new IFCX file, you choose a location in Chrome and Edge, just as for IFC. After that, *Save* updates that file. To change the type, use [Save As in the desktop app](docs://howto-bestand-openen-en-opslaan).
 
 ### What saving writes
 

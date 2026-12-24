@@ -231,7 +231,7 @@ const freshDocument = (dirty: boolean) => {
   state().addTask({ name: 'Een bewerking vóór het afsluiten' });
   const target = join(dir, `project-${++fileNumber}.ifc`);
   writeFileSync(target, projectFile);
-  useAppStore.setState((st) => { st.filePath = target; if (!dirty) st.isDirty = false; });
+  useAppStore.setState((st) => { st.filePath = target; st.fileFormat = 'ifc'; if (!dirty) st.isDirty = false; });
   return { id, target };
 };
 const closeQuestion = (id: string) => createCloseDocumentDialogActions({
@@ -422,7 +422,7 @@ await check('na een geweigerde destroy werkt het hervatte crashherstel weer', as
   state().addTask({ name: 'Tweede planning' });
   const second = join(dir, `project-${++fileNumber}.ifc`);
   writeFileSync(second, projectFile);
-  useAppStore.setState((st) => { st.filePath = second; });
+  useAppStore.setState((st) => { st.filePath = second; st.fileFormat = 'ifc'; });
   await flushRecoveryNow();
   assert.equal(await state().saveFileForDocument(two), true);
   state().switchDocument(one.id);

@@ -1,7 +1,6 @@
 import { writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
-import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import type { DocumentFileFormat } from './documentContractTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
@@ -52,18 +51,17 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
 type WrittenFingerprint = (() => TargetFingerprint | Promise<TargetFingerprint>) | null;
 
 function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat, into: IfcxSource | null): IfcOutputCompute {
+  const compute = worker ?? computeIfcOutputHere;
   if (format === 'ifcx') {
-    if (!worker) return () => Promise.reject(new IfcSaveWorkerError('not-started', 'IFCX rekent alleen in de opslagworker.'));
     return async (job, stop) => {
-      if (job.kind !== 'writer') return worker(job, stop);
-      const output = await worker(into ? { ...job, format, into } : { ...job, format }, stop);
+      if (job.kind !== 'writer') return compute(job, stop);
+      const output = await compute(into ? { ...job, format, into } : { ...job, format }, stop);
       if (!into || output.prepared) return output;
       const { written, sourceText, ...rest } = output;
       return { ...rest, ifcxSource: { text: sourceText ?? output.content, opened: job.input, ...(written === undefined ? {} : { written }),
         ...(sourceText === undefined ? {} : { othersSince: true as const }), ...(into.own ? { own: true as const } : {}) } };
     };
   }
-  const compute = worker ?? computeIfcOutputHere;
   return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);
 }
 

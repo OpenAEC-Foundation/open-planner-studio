@@ -2377,7 +2377,6 @@
     "writeRefused": "O arquivo IFCX não foi gravado. Este planejamento contém dados que o aplicativo ainda não mantém em IFCX, ou a verificação após a gravação encontrou uma diferença. Salve o planejamento com Exportar → IFC.",
     "nameMismatch": "Este nome não corresponde ao formato de arquivo do planejamento. Escolha um nome com a extensão .ifc para IFC ou .ifcx para IFCX. Nada foi gravado neste arquivo.",
     "nameMismatchWritten": "{{file}} agora contém o planejamento como IFC. Um nome terminado em .ifcx é aberto como IFCX: renomeie o arquivo para terminar em .ifc para abri-lo novamente.",
-    "downloadCopy": "Cópia baixada como ‘{{file}}’. Esta aba continua vinculada a ‘{{original}}’. Use Ctrl+S para atualizar esse arquivo assim que tiver acesso de gravação.",
     "saveAs": {
       "title": "Salvar como IFCX",
       "planOnlyBody": "O arquivo IFCX contém apenas o planejamento, sem o modelo da edificação e sem dados de outros programas. O arquivo IFC aberto não é alterado. Depois de salvar, você continua trabalhando no arquivo IFCX.",

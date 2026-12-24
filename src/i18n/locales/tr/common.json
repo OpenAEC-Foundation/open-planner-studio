@@ -2189,7 +2189,6 @@
     "writeRefused": "IFCX dosyası yazılmadı. Bu planlama, uygulamanın henüz IFCX'te saklamadığı veriler içeriyor veya yazmadan sonraki kontrol bir fark buldu. Planlamayı Dışa aktar → IFC ile saklayın.",
     "nameMismatch": "Bu ad planlamanın dosya biçimiyle eşleşmiyor. IFC için .ifc, IFCX için .ifcx ile biten bir ad seçin. Bu dosyaya hiçbir şey yazılmadı.",
     "nameMismatchWritten": "{{file}} artık planlamayı IFC olarak içeriyor. Adı .ifcx ile biten bir dosya IFCX olarak açılır: dosyayı yeniden açmak için adını .ifc ile bitecek şekilde değiştirin.",
-    "downloadCopy": "Kopya “{{file}}” adıyla indirildi. Bu sekme “{{original}}” ile bağlı kalır. Yazma erişiminiz olduğunda o dosyayı güncellemek için Ctrl+S kullanın.",
     "saveAs": {
       "title": "IFCX olarak kaydet",
       "planOnlyBody": "IFCX dosyası yalnızca planlamayı içerir; yapı modelini ve diğer programaların verilerini içermez. Açık IFC dosyası değişmez. Kaydettikten sonra IFCX dosyasıyla çalışmaya devam edersiniz.",

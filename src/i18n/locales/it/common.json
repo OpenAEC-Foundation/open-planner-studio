@@ -2339,7 +2339,6 @@
     "writeRefused": "Il file IFCX non è stato scritto. Questa pianificazione contiene dati che l'app non conserva ancora in IFCX, oppure il controllo dopo la scrittura ha trovato una differenza. Conserva la pianificazione con Esporta → IFC.",
     "nameMismatch": "Questo nome non corrisponde al formato della pianificazione. Scegli un nome che termina con .ifc per IFC o con .ifcx per IFCX. In questo file non è stato scritto nulla.",
     "nameMismatchWritten": "{{file}} ora contiene la pianificazione come IFC. Un nome che termina in .ifcx si apre come IFCX: rinomina il file in modo che termini con .ifc per riaprirlo.",
-    "downloadCopy": "Copia scaricata come «{{file}}». Questa scheda resta collegata a «{{original}}». Con Ctrl+S aggiorni quel file non appena hai accesso in scrittura.",
     "saveAs": {
       "title": "Salva come IFCX",
       "planOnlyBody": "Il file IFCX contiene solo la pianificazione, senza il modello dell'edificio e senza i dati di altri programmi. Il file IFC aperto non cambia. Dopo il salvataggio continui a lavorare nel file IFCX.",

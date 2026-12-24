@@ -293,7 +293,7 @@ async function main(): Promise<void> {
     S().newProject();
     S().setProject({ name: 'Tauri-proef', startDate: '2026-06-01' });
     S().addTask({ name: 'Fundering' });
-    useAppStore.setState({ filePath: RW });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: RW });
     await S().saveFile();
     eq('2-controle schrijfbaar doel: opgeslagen (isDirty false)', S().isDirty, false);
     truthy('2-controle het bestand heeft de nieuwe IFC-inhoud', tauri.files.get(RW)!.data.includes('Fundering'));
@@ -310,7 +310,7 @@ async function main(): Promise<void> {
       S().newDocument();
       S().setProject({ name: `Alleen-lezen ${naam}`, startDate: '2026-06-01' });
       S().addTask({ name: 'Wijziging' });
-      useAppStore.setState({ filePath: RO });
+      useAppStore.setState({ fileFormat: 'ifc', filePath: RO });
       tauri.calls = [];
       await eistMislukt(`2a Tauri Opslaan, ${naam}`, () => S().saveFile(), {
         target: () => tauri.files.get(RO)?.data, targetBefore: OUD, detail: /Permission denied|Access is denied/,
@@ -321,7 +321,7 @@ async function main(): Promise<void> {
 
       S().newDocument();
       S().addTask({ name: 'Nieuw document' });
-      useAppStore.setState({ filePath: RO });
+      useAppStore.setState({ fileFormat: 'ifc', filePath: RO });
       const ok = await S().saveFileForDocument(S().activeDocumentId);
       eq(`2c Tauri sluitvraag-opslaan, ${naam}: meldt false (sluiten breekt af)`, [ok, S().isDirty], [false, true]);
       useAppStore.setState({ filePath: null });
@@ -377,7 +377,7 @@ async function main(): Promise<void> {
     installPicker(() => Promise.resolve(handle));
     S().newDocument();
     S().addTask({ name: 'Web-wijziging' });
-    useAppStore.setState({ filePath: 'project.ifc', fileHandle: handle });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: 'project.ifc', fileHandle: handle });
     await eistMislukt('3a web Opslaan, NoModificationAllowedError', () => S().saveFile(), {
       target: () => ro.data, targetBefore: OUD, detail: /can not be modified/,
     });
@@ -397,13 +397,14 @@ async function main(): Promise<void> {
 
     installPicker(() => Promise.resolve(makeHandle(ro)));
     S().newDocument();
+    useAppStore.setState({ fileFormat: 'ifc' });
     S().addTask({ name: 'Web opslaan als' });
     await eistMislukt('3c web Opslaan als, NoModificationAllowedError', () => S().saveFileAs(), {
       target: () => ro.data, targetBefore: OUD, detail: /can not be modified/,
     });
 
     const vol: HandleState = { data: OUD, writeError: () => new DOMException('disk full', 'QuotaExceededError') };
-    useAppStore.setState({ filePath: 'project.ifc', fileHandle: handle });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: 'project.ifc', fileHandle: handle });
     installPicker(() => Promise.resolve(makeHandle(vol)));
     await eistMislukt('3c2 terugval mislukt met een andere reden', () => S().saveFile(), {
       target: () => [ro.data, vol.data], targetBefore: [OUD, OUD], detail: /disk full/,
@@ -433,7 +434,7 @@ async function main(): Promise<void> {
     eq('3c3 geen kiezer of melding bij direct opslaan', [pickerCalls, S().ui.notifications.length], [0, 0]);
 
     S().addTask({ name: 'Voor de kiezer' });
-    useAppStore.setState({ filePath: 'project.ifc', fileHandle: handle, knownTargetFingerprint: null });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: 'project.ifc', fileHandle: handle, knownTargetFingerprint: null });
     installPicker(async () => { S().addTask({ name: 'Tijdens de kiezer' }); return copyHandle; });
     eq('3c4 een wijziging tijdens de terugval geeft false aan de sluitvraag', await S().saveFileForDocument(S().activeDocumentId), false);
     eq('3c4 nieuwe wijziging blijft dirty, kopie is wel het opslagdoel', [S().isDirty, S().fileHandle === copyHandle], [true, true]);
@@ -453,7 +454,7 @@ async function main(): Promise<void> {
     S().newDocument();
     S().setProject({ name: 'Web geweigerd', startDate: '2026-06-01' });
     S().addTask({ name: 'X' });
-    useAppStore.setState({ filePath: 'project.ifc', fileHandle: handleNa });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: 'project.ifc', fileHandle: handleNa });
     downloads.length = 0;
     leegMeldingen();
     await S().saveFile();
@@ -480,7 +481,7 @@ async function main(): Promise<void> {
     resetBrowserSaveNoticeForTests();
     S().newDocument();
     S().addTask({ name: 'Download na schrijffout' });
-    useAppStore.setState({ filePath: 'project.ifc', fileHandle: handle });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: 'project.ifc', fileHandle: handle });
     installPicker(() => Promise.reject(new DOMException('Geen gebruikersactivatie', 'SecurityError')));
     downloads.length = 0;
     leegMeldingen();
@@ -514,7 +515,7 @@ async function main(): Promise<void> {
     });
     eq('4a de site kreeg één opslagpoging', saveCalls, 1);
 
-    useAppStore.setState({ filePath: 'Project.ifc', siteFileId: 'p1', siteFileVersion: 'v1' });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: 'Project.ifc', siteFileId: 'p1', siteFileVersion: 'v1' });
     await eistMislukt('4b site Opslaan, de site weigert', () => S().saveFile(), {
       target: () => versions.get('p1'), targetBefore: [OUD], detail: /Geen schrijfrecht/,
     });
@@ -522,7 +523,7 @@ async function main(): Promise<void> {
     S().newDocument();
     S().addTask({ name: 'Lokale kopie naar de site' });
     const local: HandleState = { data: OUD, writeError: vergrendeld };
-    useAppStore.setState({ filePath: 'project.ifc', fileHandle: makeHandle(local) });
+    useAppStore.setState({ fileFormat: 'ifc', filePath: 'project.ifc', fileHandle: makeHandle(local) });
     let firstNoticeId: string | undefined;
     setSiteSaveAsker(async () => {
       firstNoticeId = S().ui.notifications[0]?.id;

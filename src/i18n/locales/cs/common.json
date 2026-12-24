@@ -2489,7 +2489,6 @@
     "writeRefused": "Soubor IFCX nebyl zapsán. Tento plán obsahuje údaje, které aplikace zatím neukládá v IFCX, nebo kontrola po zápisu zjistila rozdíl. Uložte plán pomocí Export → IFC.",
     "nameMismatch": "Tento název neodpovídá formátu plánu. Zvolte název s příponou .ifc pro IFC nebo s příponou .ifcx pro IFCX. Do tohoto souboru nebylo nic zapsáno.",
     "nameMismatchWritten": "{{file}} nyní obsahuje plán jako IFC. Název končící na .ifcx se otevírá jako IFCX: přejmenujte soubor tak, aby končil na .ifc, a otevřete jej znovu.",
-    "downloadCopy": "Kopie stažena jako „{{file}}“. Tato karta zůstává propojená s „{{original}}“. Až budete mít přístup k zápisu, stiskněte Ctrl+S a aktualizujte tento soubor.",
     "saveAs": {
       "title": "Uložit jako IFCX",
       "planOnlyBody": "Soubor IFCX obsahuje pouze plán, bez modelu budovy a bez dat jiných programů. Otevřený soubor IFC se nezmění. Po uložení budete pokračovat v souboru IFCX.",

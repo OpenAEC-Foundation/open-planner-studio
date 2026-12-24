@@ -4,9 +4,9 @@ Wat staat er eigenlijk in het bestand dat je opslaat? En wat gebeurt er met je p
 
 ## Het begrip
 
-De app bewaart een planning standaard in het **IFC-formaat** (`.ifc`), een open uitwisselformaat voor bouwinformatie. De app schrijft het IFC-schema van het project, standaard IFC 4.3 ADD2 (zie [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen)). Het tabblad *IFC* toont de IFC-tekst van de planning. *Genereer IFC* ververst die tekst en *Kopieer* zet haar op het klembord. Met *Toepassen* kun je de planning in het huidige tabblad vervangen door de bewerkte tekst. Bij een gebouwmodel of gegevens van een ander programma is die knop uitgeschakeld.
+De app bewaart een nieuwe planning standaard in het **IFCX-formaat** (`.ifcx`), het nieuwe open uitwisselformaat voor bouwinformatie. Ook een planning die je importeert uit CSV, XML, `.mpp` of `.xer` wordt bij *Opslaan* een `.ifcx`-bestand. Een IFC-bestand dat je opent, blijft IFC. Zet je een IFC-bestand met een gebouwmodel om naar IFCX, dan blijft het gebouwmodel in het oorspronkelijke bestand.
 
-Je kunt een planning ook bewaren in het **IFCX-formaat** (`.ifcx`), een uitwisselformaat voor bouwinformatie dat nog in ontwikkeling is. Op de desktop kun je je planning met *Opslaan als* in een nieuw IFCX-bestand bewaren en dat weer openen in Open Planner Studio. Het gebouwmodel blijft in het oorspronkelijke bestand. Voor uitwisseling met een ander programma gebruik je het IFC-formaat als dat programma IFC leest.
+Je kunt een planning ook bewaren in het **IFC-formaat** (`.ifc`), het open uitwisselformaat dat de meeste bouwprogramma's lezen. Voor uitwisseling met een programma dat geen IFCX leest, kies je IFC met *Opslaan als* in de desktop-app of met *Exporteren › IFC*. De app schrijft het IFC-schema van het project, standaard IFC 4.3 ADD2 (zie [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen)). Het tabblad *IFC* toont de IFC-tekst van de planning. *Genereer IFC* ververst die tekst en *Kopieer* zet haar op het klembord. Met *Toepassen* kun je de planning in het huidige tabblad vervangen door de bewerkte tekst. Bij een gebouwmodel of gegevens van een ander programma is die knop uitgeschakeld.
 
 CSV, XML, MPP en XER dienen voor uitwisseling met andere programma's. De app leest CSV, MS Project XML, Primavera P6 XML, MS Project-bestanden (`.mpp`) en Primavera-bestanden (`.xer`). Ze schrijft CSV, MS Project XML, Primavera P6 XML, Primavera-bestanden (`.xer`) en een voortgangsblad voor Excel. Naar `.mpp` kun je niet exporteren.
 
@@ -22,9 +22,9 @@ Elk bestand opent in een eigen tabblad. De uitzondering is een tabblad dat nog l
 
 Na het openen rekent de app altijd door. Komt het bestand uit een ander pakket, dan kunnen de datums afwijken van wat het bestand zei. Dat staat beschreven in [Datums zoals opgeslagen](docs://uitleg-datums-zoals-opgeslagen).
 
-Het **opslagdoel** is het bestand dat *Opslaan* bijwerkt. Dat kan het IFC-bestand zijn dat je opende, als de app ernaar kan schrijven. Na een import uit CSV, XML, `.mpp` of `.xer` schrijft *Opslaan* de planning in een nieuw IFC-bestand. In Firefox krijg je bij lokaal opslaan een download.
+Het **opslagdoel** is het bestand dat *Opslaan* bijwerkt. Dat kan het IFC- of IFCX-bestand zijn dat je opende, als de app ernaar kan schrijven. Na een import uit CSV, XML, `.mpp` of `.xer` schrijft *Opslaan* de planning in een nieuw IFCX-bestand. In Firefox krijg je bij lokaal opslaan een download.
 
-*Opslaan* werkt een geopend IFCX-bestand bij als de app schrijftoegang heeft. Voor een nieuw lokaal IFCX-bestand downloadt de browser een kopie. Een ander type kies je met [Opslaan als in de desktop-app](docs://howto-bestand-openen-en-opslaan).
+*Opslaan* werkt een geopend IFCX-bestand bij als de app schrijftoegang heeft. Voor een nieuw IFCX-bestand kies je in Chrome en Edge een plek, net als bij IFC. Daarna werkt *Opslaan* dat bestand bij. Een ander type kies je met [Opslaan als in de desktop-app](docs://howto-bestand-openen-en-opslaan).
 
 ### Wat opslaan schrijft
 

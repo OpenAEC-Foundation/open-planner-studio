@@ -164,7 +164,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   siteFileId: null,
   siteFileVersion: null,
   knownTargetFingerprint: null,
-  fileFormat: 'ifc',
+  fileFormat: 'ifcx',
   autoSaveToFile: false,
   autoSaveStart: 'off',
   xerImportMetadata: null,

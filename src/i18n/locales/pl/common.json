@@ -2489,7 +2489,6 @@
     "writeRefused": "Plik IFCX nie został zapisany. Ten harmonogram zawiera dane, których aplikacja jeszcze nie zapisuje w IFCX, albo kontrola po zapisie wykryła różnicę. Zachowaj harmonogram przez Eksportuj → IFC.",
     "nameMismatch": "Ta nazwa nie pasuje do formatu harmonogramu. Wybierz nazwę kończącą się na .ifc dla IFC albo na .ifcx dla IFCX. Do tego pliku nic nie zapisano.",
     "nameMismatchWritten": "{{file}} zawiera teraz harmonogram jako IFC. Nazwa kończąca się na .ifcx otwiera się jako IFCX: zmień nazwę pliku tak, by kończyła się na .ifc, aby go znów otworzyć.",
-    "downloadCopy": "Pobrano kopię jako „{{file}}”. Ta karta pozostaje powiązana z „{{original}}”. Użyj Ctrl+S, aby zaktualizować ten plik, gdy będziesz mieć prawo zapisu.",
     "saveAs": {
       "title": "Zapisz jako IFCX",
       "planOnlyBody": "Plik IFCX zawiera tylko harmonogram, bez modelu budynku i bez danych z innych programów. Otwarty plik IFC się nie zmienia. Po zapisie pracujesz dalej w pliku IFCX.",

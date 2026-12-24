@@ -2339,7 +2339,6 @@
     "writeRefused": "IFCX-datoteka nije zapisana. Ovaj raspored sadrži podatke koje aplikacija još ne sprema u IFCX ili je kontrola nakon pisanja pronašla razliku. Spremite raspored naredbom Izvoz → IFC.",
     "nameMismatch": "Ovaj naziv ne odgovara formatu rasporeda. Odaberite naziv koji završava na .ifc za IFC ili na .ifcx za IFCX. U ovu datoteku nije ništa zapisano.",
     "nameMismatchWritten": "{{file}} sada sadrži raspored kao IFC. Naziv koji završava na .ifcx otvara se kao IFCX: preimenujte datoteku tako da završava na .ifc da biste je ponovno otvorili.",
-    "downloadCopy": "Kopija je preuzeta kao „{{file}}“. Ova kartica ostaje povezana s „{{original}}“. Upotrijebite Ctrl+S da ažurirate tu datoteku čim imate pristup za pisanje.",
     "saveAs": {
       "title": "Spremi kao IFCX",
       "planOnlyBody": "Datoteka IFCX sadrži samo raspored, bez modela zgrade i bez podataka drugih programa. Otvorena datoteka IFC se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX.",
