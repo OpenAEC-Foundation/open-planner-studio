@@ -213,6 +213,7 @@
     "ganttOnlyHint": "Yalnızca Gantt şeması görünürken kullanılabilir",
     "taskListOnlyHint": "Yalnızca görev tablosu ekranda göründüğünde kullanılabilir",
     "relationLinkSelected": "Seçili görevleri bağla",
+    "relationLinkSelectedOrderHint": "Seçtiğiniz sırayla görevler arasında ilişki oluşturur: her görev bir sonrakinin öncülü olur (FS, gecikme 0)",
     "relationSelectAtLeastTwo": "En az iki görev seçin",
     "relationSelectionHidden": "Seçili görevlerin tümü ekranda değil (filtre veya daraltılmış aşama)",
     "relationAssignPredecessorsHint": "Bu görev için öncülleri, tür ve gecikme ile birlikte aranabilir bir listeden seçin",

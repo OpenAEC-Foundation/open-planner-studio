@@ -215,6 +215,7 @@
     "ganttOnlyHint": "Dostępne tylko wtedy, gdy wykres Gantta jest widoczny",
     "taskListOnlyHint": "Dostępne tylko wtedy, gdy widoczna jest tabela zadań",
     "relationLinkSelected": "Połącz zaznaczone zadania",
+    "relationLinkSelectedOrderHint": "Połącz zadania w kolejności, w jakiej je zaznaczasz: każde zadanie staje się poprzednikiem następnego (FS, opóźnienie 0)",
     "relationSelectAtLeastTwo": "Wybierz co najmniej dwa zadania",
     "relationSelectionHidden": "Nie wszystkie wybrane zadania są widoczne (filtr lub zwinięta faza)",
     "relationAssignPredecessorsHint": "Wybierz poprzedników tego zadania z przeszukiwalnej listy, z typem i opóźnieniem",

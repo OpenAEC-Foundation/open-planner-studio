@@ -713,7 +713,7 @@
       "printed": "Utskriftsdatum",
       "field": "Innehåll",
       "move": "Flytta till",
-      "guide": "Klicka på en ruta för att fylla i den. Dra rutorna för att byta plats på dem. Dra en skiljelinje eller ange ett procenttal i fältet Bredd.",
+      "guide": "Klicka på en ruta för att fylla i den. Dra rutorna för att byta plats på dem. Dra en skiljelinje eller ange ett procenttal i fältet ”Bredd”.",
       "missing": "Det här fältet är ännu tomt i projektet.",
       "showLegend": "Visa förklaring",
       "auto": "Automatisk",

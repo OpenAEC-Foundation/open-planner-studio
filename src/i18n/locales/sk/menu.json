@@ -215,6 +215,7 @@
     "ganttOnlyHint": "Dostupné len vtedy, keď je Gantt zobrazený.",
     "taskListOnlyHint": "Dostupné iba vtedy, keď je tabuľka úloh zobrazená",
     "relationLinkSelected": "Prepojiť vybrané úlohy",
+    "relationLinkSelectedOrderHint": "Prepojí úlohy v poradí, v akom ich vyberiete: každá úloha sa stane predchádzajúcou úlohou pre nasledujúcu (FS, oneskorenie 0)",
     "relationSelectAtLeastTwo": "Vyberte aspoň dve úlohy",
     "relationSelectionHidden": "Nie všetky vybrané úlohy sú zobrazené (filter alebo zbalená fáza)",
     "relationAssignPredecessorsHint": "Vyberte predchádzajúce úlohy pre túto úlohu zo zoznamu s vyhľadávaním, s typom a oneskorením",

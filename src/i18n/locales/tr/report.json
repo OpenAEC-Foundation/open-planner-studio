@@ -713,7 +713,7 @@
       "printed": "Yazdırma tarihi",
       "field": "İçerik",
       "move": "Şuraya taşı",
-      "guide": "Doldurmak için bir kutuya tıklayın. Kutuları değiştirmek için sürükleyin. Ayırıcıyı sürükleyin veya Genişlik alanına bir yüzde girin.",
+      "guide": "Doldurmak için bir kutuya tıklayın. Kutuları değiştirmek için sürükleyin. Ayırıcıyı sürükleyin veya “Genişlik” alanına bir yüzde girin.",
       "missing": "Bu alan projede henüz boş.",
       "showLegend": "Açıklamayı göster",
       "auto": "Otomatik",

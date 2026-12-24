@@ -213,6 +213,7 @@
     "ganttOnlyHint": "Bare tilgjengelig når Gantt-diagrammet vises",
     "taskListOnlyHint": "Bare tilgjengelig når aktivitetstabellen er synlig",
     "relationLinkSelected": "Koble valgte aktiviteter",
+    "relationLinkSelectedOrderHint": "Kobler aktivitetene i den rekkefølgen du velger dem: hver aktivitet blir forgjenger til den neste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Velg minst to aktiviteter",
     "relationSelectionHidden": "Ikke alle valgte aktiviteter vises (filter eller sammenklappet fase)",
     "relationAssignPredecessorsHint": "Velg forgjengere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
