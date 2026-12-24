@@ -740,7 +740,7 @@
       "printed": "Fecha de impresión",
       "field": "Contenido",
       "move": "Mover a",
-      "guide": "Haga clic en un recuadro para rellenarlo. Arrastre los recuadros para intercambiarlos. Arrastre un separador o introduzca un porcentaje en el campo de ancho.",
+      "guide": "Haga clic en un recuadro para rellenarlo. Arrastre los recuadros para intercambiarlos. Arrastre un separador o introduzca un porcentaje en el campo «Ancho».",
       "missing": "Este campo aún está vacío en el proyecto.",
       "showLegend": "Mostrar leyenda",
       "auto": "Automático",
