@@ -366,7 +366,11 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       let name = r.name + l('copy'),
         i = 2;
       while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
-      if (!managed) return run({ id: 'resource.edit', params: { actions: [resourceCreate({ ...rest, name }, 'tmp-copy')] } });
+      if (!managed) {
+        const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+        const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
+        return run({ id: 'resource.edit', params: { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] } });
+      }
       const copyId = state.addPoolResource(managed, { ...rest, name });
       if (!copyId || r.type === 'COST') return;
       const calendarId = company?.calendars.find((c) => c.id === r.calendarId)?.id;

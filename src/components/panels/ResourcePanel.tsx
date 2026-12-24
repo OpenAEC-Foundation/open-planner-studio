@@ -3,13 +3,13 @@ import { CompanyCapacity, CapacityInput, capacityValue } from '../companyWorkspa
 import { ResourceTools } from '../companyWorkspace/ResourceTools';
 import { Picker, useLabel } from '../companyWorkspace/controls';
 import { useCompanyWorkspace } from '../companyWorkspace/state';
-import { useState, useMemo, useEffect, useCallback, type KeyboardEvent } from 'react';
+import { useState, useMemo, useEffect, useCallback, useReducer, type KeyboardEvent } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { Icon } from '@/components/icons';
 import { RESOURCE_TYPES as ALL_RESOURCE_TYPES, isCostResource, type Resource, type ResourceType, type AvailabilityStep } from '@/types/resource';
-import { localTodayIso } from '@/utils/dateUtils';
+import { addCalendarDays, formatDate, localTodayIso, parseDate } from '@/utils/dateUtils';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { UnitsInput } from '@/components/common/UnitsInput';
 import { DateTextInput } from '@/components/common/DateTextInput';
@@ -203,7 +203,11 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       }
     } else if (variant === 'project') {
       newId = await createResource(base);
-      if (draft.shareWith && newId) {
+      if (!newId) {
+        setPendingNew({ variant, draft });
+        return null;
+      }
+      if (draft.shareWith) {
         const current = useAppStore.getState();
         const target = current.pools[draft.shareWith];
         const resource = current.resources.find(r => r.id === newId);
@@ -236,6 +240,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
 
   const grid = useLiveGridNav<GridField>({ rowIds: gridRowIds, fields: activeFields, onAppendRow: appendRow });
   const { requestFocus, flushPendingFocus } = grid;
+  const [, focusAfterRender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const {company, focusResource, returnResource} = useCompanyWorkspace.getState();
     if (!managedId && returnResource) {
@@ -262,7 +267,10 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     }
     const rows = inPoolView && pool ? pool.resources : resources;
     const target = newId ?? rows[rows.length - 1]?.id;
-    if (target) requestFocus(target, 'name');
+    if (target) {
+      requestFocus(target, 'name');
+      focusAfterRender();
+    }
   };
 
   useEffect(() => {
@@ -651,7 +659,7 @@ function ResourceRow({
   const commitRateDraft = () => {
     const raw = rateDraft.trim();
     const next = raw === '' ? undefined : parseFloat(raw);
-    if (next !== undefined && !Number.isFinite(next)) { setRateDraft(rateText); return; }
+    if (next !== undefined && (!Number.isFinite(next) || next < 0)) { setRateDraft(rateText); return; }
     if (next !== resource.costPerHour) onPatch({ costPerHour: next });
   };
 
@@ -1097,7 +1105,7 @@ function PendingNewRow({
             const raw = e.target.value;
             if (raw === '') { onChange({ costPerHour: undefined }); return; }
             const n = parseFloat(raw);
-            if (Number.isFinite(n)) onChange({ costPerHour: n });
+            if (Number.isFinite(n) && n >= 0) onChange({ costPerHour: n });
           }}
           {...cell('cost')}
           disabled={isCost}
@@ -1164,7 +1172,12 @@ function AvailabilityStepsEditor({ steps, onChange }: {
     onChange(steps.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
   };
   const remove = (idx: number) => onChange(steps.filter((_, i) => i !== idx));
-  const add = () => onChange([...steps, { from: localTodayIso(), maxUnits: 1 }]);
+  const add = () => {
+    const taken = new Set(steps.map(s => s.from));
+    let from = localTodayIso();
+    while (taken.has(from)) from = formatDate(addCalendarDays(parseDate(from), 1));
+    onChange([...steps, { from, maxUnits: 1 }]);
+  };
 
   return (
     <div className="flex flex-col gap-1.5">

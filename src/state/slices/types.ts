@@ -200,6 +200,7 @@ export type NotificationMessageKey =
   // Bijwerken uit de bibliotheek zou een resource met toewijzingen naar of van een kostenresource
   // laten wisselen (issue #815); dat gaat niet door.
   | 'notifications.costTypeChangeRefused'
+  | 'notifications.editRefused'
   // MSPDI-export liet kostenresources weg (issue #815, deel 1). Parameter `count`.
   | 'notifications.exportCostResourcesLost'
   // Dezelfde tekst als de hint bij de exportkeuze, na een geslaagde export (`exportProfileNotice`).

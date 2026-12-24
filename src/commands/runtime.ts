@@ -196,7 +196,7 @@ export function runEdit(
       if (e instanceof CommandError) stepError = e;
       throw e;
     }
-  });
+  }, { by: ctx.by });
   if (!res.ok) {
     if (stepError) return commandError(ctx, stepError.code, stepError.message);
     return commandError(ctx, mapTransactionError(res.error), res.error);

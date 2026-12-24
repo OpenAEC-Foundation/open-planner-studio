@@ -1,6 +1,8 @@
 import { newTaskStart, rememberProvisionalStart } from '../finishAdvice';
 import { errorText } from '@/utils/errors';
-import { changesOnlyDateNeutralFields } from '../taskDateChanges';
+import { changesOnlyDateNeutralFields, changesPlanningDates } from '../taskDateChanges';
+import { markDateMutation } from '../scheduleStale';
+import { isAutoCalcHeld } from '../editHold';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
 import { assertMinuteModelTaskDates, normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
 import type { AppState, AppStoreContext } from '../appStore';
@@ -77,7 +79,7 @@ export type McpTransactionResult<T> =
 type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 
 export interface McpTransactions {
-  run<T>(fn: () => Synchronous<T>): McpTransactionResult<T>;
+  run<T>(fn: () => Synchronous<T>, opts?: { by: 'person' | 'assistant' }): McpTransactionResult<T>;
   undoGroup<T>(fn: () => Promise<T>): Promise<T>;
   settleStoreEdits(fromSequence: number): boolean;
   draft: McpDraft;
@@ -796,6 +798,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
 
   const run: McpTransactions['run'] = <T>(
     fn: () => Synchronous<T>,
+    opts?: { by: 'person' | 'assistant' },
   ): McpTransactionResult<T> => {
     const lease = runtime.enterMcpTransaction();
     currentLease = lease;
@@ -842,7 +845,14 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         if (import.meta.env?.DEV) assertMinuteModelTaskDates(store.getState().tasks);
         dataChanged = documentDataChanged(snapshot, createSnapshot(store.getState()));
 
-        if (dataChanged && !keepsRecordedDates(context)) {
+        if (dataChanged && opts?.by === 'person') {
+          if (changesPlanningDates(initial, store.getState())) {
+            store.setState(markDateMutation);
+            if (store.getState().ui.autoCalcCPM && !isAutoCalcHeld()) store.getState().runCPM({ withinEvent: true });
+          }
+          store.getState().recomputeViewRows();
+          store.getState().recomputeResourceLoad();
+        } else if (dataChanged && !keepsRecordedDates(context)) {
           store.getState().runCPM({ withinEvent: true });
           store.getState().recomputeViewRows();
           store.getState().recomputeResourceLoad();
@@ -858,7 +868,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
       }
 
       const cpm = store.getState().cpmResult;
-      if (cpm?.error) return rollback(cpm.error);
+      if (opts?.by !== 'person' && cpm?.error) return rollback(cpm.error);
 
       runtime.resetUndoCoalescing();
       let recordedSequence: number | undefined;
