@@ -3,7 +3,7 @@ import { IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingR
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepScanError, type StepIndex } from '@/services/ifc/foreign/stepScanner';
-import { IfcxTargetChangedError, IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxReleaseRefusedError, IfcxTargetChangedError, IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -74,7 +74,7 @@ export type IfcSaveResponse =
 
 const CONTENT_ERRORS = {
   MergeNeedsPhase2Error, IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingReferenceError, StepScanError, IfcParseError, XerSourceArchiveValidationError,
-  IfcxWriteRefusedError, IfcxTargetChangedError, TypeError, RangeError, Error,
+  IfcxReleaseRefusedError, IfcxWriteRefusedError, IfcxTargetChangedError, TypeError, RangeError, Error,
 } as const;
 type ContentErrorType = keyof typeof CONTENT_ERRORS;
 

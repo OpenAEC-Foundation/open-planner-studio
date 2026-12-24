@@ -25,6 +25,7 @@ export interface SourceNode {
   label?: string;
   links: string[];
   workReferences?: readonly IfcxWorkReference[];
+  predecessor?: string;
 }
 
 export function invalidField(place: IfcxErrorPlace, detail: string): never {
@@ -142,6 +143,9 @@ export function readPlanningSource(input: string | Uint8Array) {
       const problem = checkValue(spec, known);
       if (problem) invalidField({ path, attribute, field: problem.field || attribute }, problem.kind === 'invalid' ? problem.detail : 'Onbekend veld');
       node.attributes.set(attribute, known as Record<string, unknown>);
+      if (attribute === ATTRIBUTE.activity && isRecord(raw) && typeof raw.predecessor === 'string' && extra.delete('predecessor')) {
+        node.predecessor = raw.predecessor;
+      }
       if (shared) addFields(attribute, extra);
     }
     if (node.attributes.has(ATTRIBUTE.activity)) {

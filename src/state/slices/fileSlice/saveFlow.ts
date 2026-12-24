@@ -108,6 +108,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const newTargetName = (state: AppState, name: string): string => nameWithFormat(name, attemptFormat(state));
   const siteDefaultName = (state: AppState): string => ensureExtension(newTargetName(state, documentFileName(state)), attemptFormat(state));
 
+  const inCurrentReleaseForCopy = (state: AppState): AppState => (state.ifcxSource && !state.ifcxSource.own
+    ? { ...state, ifcxSource: { ...state.ifcxSource, copyInCurrentRelease: true } } : state);
   const missingSourceSaveAsAllowed = (state: Parameters<typeof planOnlyQuestionApplies>[0]) =>
     planOnlyQuestionApplies(state, 'missingSourceSaveAs');
   const prepareDocumentWrite = async (
@@ -920,7 +922,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     } else if (refuseForeignDocumentWrite()) return;
     if (!(await settleIfcSchemaQuestion())) return;
     if (!(await settleDependentAnchors())) return;
-    const state = get();
+    const state = inCurrentReleaseForCopy(get());
     const captured = captureRecoveryState();
     const documentId = state.activeDocumentId;
     if (documentId !== startDocumentId || !sameDocumentContent(state, requested)) return;

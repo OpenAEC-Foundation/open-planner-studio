@@ -4,11 +4,21 @@ import definitions from './releaseDefinitions.json';
 type Definition = Record<string, unknown>;
 export type DefinitionDifference = 'gelijk' | 'ouder' | 'aangevuld' | 'gewijzigd';
 
-const RELEASES: Readonly<Record<string, Readonly<Record<string, Definition>>>> = definitions;
+interface Release {
+  readonly definitions: Readonly<Record<string, Definition>>;
+  readonly changedIn: Readonly<Record<string, readonly string[]>>;
+}
+
+const RELEASES: Readonly<Record<string, Release>> = definitions;
 const LOOSE = new Set(['optional', 'enumRestrictions', 'arrayRestrictions', 'objectRestrictions']);
 
 export function releaseDefinitions(release: string): Readonly<Record<string, Definition>> | undefined {
-  return hasOwn(RELEASES, release) ? RELEASES[release] : undefined;
+  return hasOwn(RELEASES, release) ? RELEASES[release].definitions : undefined;
+}
+
+export function changedBetween(older: string, newer: string): readonly string[] | undefined {
+  const changedIn = hasOwn(RELEASES, older) ? RELEASES[older].changedIn : undefined;
+  return changedIn && hasOwn(changedIn, newer) ? changedIn[newer] : undefined;
 }
 
 const record = (value: unknown): Definition => (isRecord(value) ? value : {});

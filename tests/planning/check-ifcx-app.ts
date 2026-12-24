@@ -23,7 +23,9 @@ import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcO
 import { readIfcx, classifyIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { readOwnPartOfIfcx } from '@/services/ifc/ifcx/ifcxReader';
 import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
-import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
+import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
+import { schemaVersionOf } from '@/services/ifc/ifcx/schemaImport';
+import { ifcxSchemaProblems } from '@/services/ifc/ifcx/schemaCheck';
 import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
 import { isUuidPath, pathOfGlobalId } from '@/services/ifc/ifcx/identityPath';
 import type { IfcxEntry } from '@/services/ifc/ifcx/ifcxWriter';
@@ -1765,6 +1767,48 @@ await check('een ander programma verschoof starts in het eigen bestand: met een 
     assert.equal(shownStart(again('Earthworks for extension')).slice(0, 10), '2027-05-27');
     assert.equal(shownStart(again('Start of refurbishment')).slice(0, 10), '2027-05-10');
     assert.equal(reopened.getState().isDirty, false);
+  } finally { ipc.dispose(); }
+});
+
+await check('een planning uit schemarelease 2026.52.0: de voorganger wordt een relatie, Ctrl+S laat het bestand staan en Opslaan als bewaart alles', async () => {
+  const ipc = desktop();
+  try {
+    const first = '9fbf9795-f837-57b3-aa25-806146e7285a', second = '771a2752-df00-5687-95f5-44fd0fbdb607';
+    const old = new TextEncoder().encode(JSON.stringify({
+      header: { id: 'urn:ander:planning', ifcxVersion: 'ifcx_alpha', dataVersion: '0.1.0', author: 'Ander programma', timestamp: '2026-12-23T00:00:00Z' },
+      imports: [{ uri: 'https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.0/openaec.ifcx' }], schemas: {},
+      data: [
+        { path: first, attributes: { [ATTRIBUTE.activity]: { start: '2027-01-08', endExclusive: '2027-01-09', status: 'planned' } } },
+        { path: second, attributes: { [ATTRIBUTE.activity]: { start: '2027-01-11', endExclusive: '2027-01-12', status: 'planned', predecessor: first } } },
+      ],
+    }));
+    const path = join(dir, 'release-52-0.ifcx'); writeFileSync(path, old);
+    const store = await openAt(path);
+    assert.deepEqual(store.getState().sequences.map(s => [s.predecessorId, s.successorId, s.type, s.lagDays]), [[first, second, 'FINISH_START', 0]]);
+    store.getState().addTask({ name: 'Nieuw' }); clearNotices(store);
+    assert.equal(await save(store), false);
+    assert.deepEqual(errors(store), ['ifcx.releaseUnfit']);
+    assert.equal(store.getState().ui.notifications[0].params?.release, '2026.52.0');
+    assertSameBytes(bytesAt(path), old);
+    const copy = join(dir, 'release-52-0-kopie.ifcx'); ipc.choose(copy); clearNotices(store);
+    await store.getState().saveFileAs();
+    assert.deepEqual(errors(store), []);
+    const saved = (await openAt(copy)).getState();
+    const written = JSON.parse(new TextDecoder().decode(bytesAt(copy))) as { header: Record<string, unknown>; imports: unknown };
+    assert.equal(schemaVersionOf(written), OPENAEC_SCHEMA_VERSION);
+    assert.deepEqual(ifcxSchemaProblems(written), []);
+    assert.deepEqual(saved.sequences.map(s => [s.predecessorId, s.successorId]), [[first, second]]);
+    assert(saved.tasks.some(task => task.name === 'Nieuw'));
+    const withDrawing = JSON.parse(text(old)) as { data: unknown[] };
+    withDrawing.data.push({ path: 'laag-0', attributes: { 'ifccad::layer': { name: '0' } } });
+    const drawingPath = join(dir, 'release-52-0-tekening.ifcx'); writeFileSync(drawingPath, JSON.stringify(withDrawing));
+    const drawing = await openAt(drawingPath);
+    drawing.getState().addTask({ name: 'Nieuw' });
+    const drawingCopy = join(dir, 'release-52-0-tekening-kopie.ifcx'); ipc.choose(drawingCopy); clearNotices(drawing);
+    await drawing.getState().saveFileAs();
+    assert.deepEqual(errors(drawing), ['ifcx.releaseNotConvertible']);
+    assert.equal(drawing.getState().ui.notifications[0].detail, 'ifccad::layer');
+    assert(!existsSync(drawingCopy));
   } finally { ipc.dispose(); }
 });
 

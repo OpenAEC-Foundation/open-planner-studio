@@ -2203,6 +2203,9 @@
       "step": "Dit is een IFC-bestand met de extensie .ifcx. Wijzig de extensie in .ifc en open het bestand opnieuw."
     },
     "writeRefused": "Het IFCX-bestand is niet geschreven. Deze planning bevat gegevens die de app nog niet in IFCX bewaart, of de controle na het schrijven vond een verschil. Bewaar de planning met Exporteren → IFC.",
+    "releaseUnfit": "Niet opgeslagen. Dit bestand gebruikt IFCX-schemarelease {{release}}. Daarin past de planning van Open Planner Studio niet zonder omzetting. Je wijzigingen staan nog in de app. Kies Opslaan als om ze in een nieuw bestand in release {{current}} te bewaren.",
+    "releaseUnknown": "Niet opgeslagen. Dit bestand gebruikt IFCX-schemarelease {{release}}, die deze versie van Open Planner Studio nog niet kent. Je wijzigingen staan nog in de app. Werk de app bij, of bewaar de planning met Exporteren → IFC.",
+    "releaseNotConvertible": "Niet opgeslagen. Dit bestand gebruikt IFCX-schemarelease {{release}}. Een deel van de andere gegevens erin is in release {{current}} anders gedefinieerd, en dat kan Open Planner Studio niet omzetten. Je wijzigingen staan nog in de app. Bewaar de planning met Exporteren → IFC.",
     "nameMismatch": "Deze naam past niet bij het formaat van de planning. Kies een naam op .ifc voor IFC of op .ifcx voor IFCX. In dit bestand is niets geschreven.",
     "nameMismatchWritten": "{{file}} bevat nu de planning als IFC. Een naam op .ifcx opent als IFCX: geef het bestand een naam op .ifc om het weer te openen.",
     "saveAs": {

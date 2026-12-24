@@ -6,6 +6,7 @@ import { generateId } from '@/utils/id';
 import { MINUTE_MODEL_TIME_MODEL } from '../ifcConstants';
 import { DOCUMENT_FIELDS, emptyProject, WORKPLAN_LAYOUT, type DocumentReadTarget } from './fields/documentFields';
 import { emptyStructure } from './fields/structureFields';
+import { emptySequence } from './fields/sequenceFields';
 import type { IfcxImportResult } from './ifcxReader';
 import type { IfcxModelReferences } from './modelReferences';
 import type { SchemaVersions } from './schemaImport';
@@ -102,6 +103,18 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   }
 
   const sequences = of(ATTRIBUTE.sequence).map(node => readSequence(node, ids));
+  let unresolvedPredecessors = 0;
+  for (const node of of(ATTRIBUTE.activity)) {
+    if (node.predecessor === undefined) continue;
+    const predecessorId = ids.at('task', node.predecessor);
+    const successorId = ids.at('task', node.path);
+    if (successorId === undefined) continue;
+    if (predecessorId === undefined || predecessorId === successorId) unresolvedPredecessors++;
+    else if (!sequences.some(sequence => sequence.predecessorId === predecessorId && sequence.successorId === successorId)) {
+      sequences.push({ ...emptySequence(), id: ids.add('sequence', `${node.path}/predecessor`), predecessorId, successorId });
+    }
+  }
+  if (unresolvedPredecessors) leftBehind.fields.push({ attribute: ATTRIBUTE.activity, field: 'predecessor', count: unresolvedPredecessors });
   const resources = readResources(of(ATTRIBUTE.resource), ids);
   const assignments = of(ATTRIBUTE.assignment).map(node => readAssignment(node, ids));
   reconstructResourceIds(tasks, assignments);

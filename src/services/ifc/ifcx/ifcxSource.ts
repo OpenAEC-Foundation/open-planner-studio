@@ -1,11 +1,11 @@
 import { hasOwn, isRecord } from '@/utils/guards';
 import type { WriteIFCInput } from '../ifcWriter';
-import { IfcxReadError, IfcxTargetChangedError, IfcxWriteRefusedError } from './ifcxErrors';
+import { IfcxReadError, IfcxReleaseRefusedError, IfcxTargetChangedError, IfcxWriteRefusedError } from './ifcxErrors';
 import { readOwnPartOfIfcx } from './ifcxReader';
 import { IfcxSaveRefusedError, loadIfcxSave, type IfcxSave } from './ifcxSave';
 import { writeIfcx, writeIfcxWithChoices, type IfcxDocument } from './ifcxWriter';
 import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION } from './profile';
-import { compareDefinition, releaseDefinitions } from './releaseDefinitions';
+import { changedBetween, compareDefinition, releaseDefinitions } from './releaseDefinitions';
 import { releaseImportOf, SCHEMA_IMPORT, schemaVersionOf } from './schemaImport';
 
 export interface IfcxSource {
@@ -14,6 +14,7 @@ export interface IfcxSource {
   readonly written?: string;
   readonly othersSince?: true;
   readonly own?: true;
+  readonly copyInCurrentRelease?: true;
 }
 
 interface OpenedText {
@@ -62,28 +63,62 @@ function inReleaseOf(file: OpenedText, content: string): string {
   const theirs = releaseDefinitions(file.release);
   const ours = releaseDefinitions(OPENAEC_SCHEMA_VERSION)!;
   if (!theirs) {
-    throw new IfcxWriteRefusedError('unsupported', `Open Planner Studio kent schemarelease ${file.release} van dit bestand niet`, ['imports']);
+    throw new IfcxReleaseRefusedError(file.release, 'unknown');
   }
   const document = JSON.parse(content) as IfcxDocument;
   const schemas: Record<string, unknown> = { ...document.schemas };
   const unfit: string[] = [];
   for (const name of new Set(document.data.flatMap(entry => Object.keys(entry.attributes)))) {
-    if (hasOwn(schemas, name) || !hasOwn(ours, name)) continue;
-    if (!hasOwn(theirs, name)) {
-      schemas[name] = ours[name];
+    const local = (hasOwn(schemas, name) ? schemas[name] : ours[name]) as Record<string, unknown> | undefined;
+    if (local === undefined) continue;
+    if (!hasOwn(theirs, name) || (hasOwn(schemas, name) && file.releaseImport === undefined)) {
+      schemas[name] = local;
       continue;
     }
-    const { valid, difference } = compareDefinition(theirs[name], ours[name]);
+    const { valid, difference } = compareDefinition(theirs[name], local);
     if (difference === 'gewijzigd') unfit.push(name);
     else if (difference === 'aangevuld') schemas[name] = valid;
+    else delete schemas[name];
   }
-  if (unfit.length) {
-    throw new IfcxWriteRefusedError('unsupported',
-      `Dit bestand gebruikt schemarelease ${file.release}; daarin past ${unfit.join(', ')} van Open Planner Studio niet zonder omzetting`, unfit);
-  }
+  if (unfit.length) throw new IfcxReleaseRefusedError(file.release, 'unfit', unfit);
   const imports = document.imports.flatMap(entry => uriOf(entry) !== SCHEMA_IMPORT.uri ? [entry]
     : file.releaseImport === undefined ? [] : [file.releaseImport]);
   return JSON.stringify({ ...document, imports, schemas });
+}
+
+const fieldsOf = (definition: unknown): Record<string, unknown> | undefined => {
+  const value = isRecord(definition) && isRecord(definition.value) ? definition.value : undefined;
+  const values = value && isRecord(value.objectRestrictions) ? value.objectRestrictions.values : undefined;
+  return isRecord(values) ? values : undefined;
+};
+
+function textInCurrentRelease(text: string): string {
+  const file: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+  if (!isRecord(file) || !isRecord(file.header)) return text;
+  const release = schemaVersionOf({ header: file.header, imports: file.imports });
+  if (release === undefined || release === OPENAEC_SCHEMA_VERSION) return text;
+  const changed = changedBetween(release, OPENAEC_SCHEMA_VERSION);
+  if (!changed) throw new IfcxReleaseRefusedError(release, 'unknown');
+  const theirs = releaseDefinitions(release)!, ours = releaseDefinitions(OPENAEC_SCHEMA_VERSION)!;
+  const inline = isRecord(file.schemas) ? file.schemas : {};
+  const unconvertible = new Set<string>();
+  const inOurs = (name: string, value: unknown): unknown => {
+    if (hasOwn(inline, name) || !changed.includes(name)) return value;
+    const fields = hasOwn(theirs, name) && hasOwn(ours, name) ? fieldsOf(ours[name]) : undefined;
+    if (!fields || !isRecord(value)) {
+      unconvertible.add(name);
+      return value;
+    }
+    return Object.fromEntries(Object.entries(value).filter(([key]) => hasOwn(fields, key)));
+  };
+  const data = listOf(file.data).map(entry => (isRecord(entry) && isRecord(entry.attributes)
+    ? { ...entry, attributes: Object.fromEntries(Object.entries(entry.attributes).map(([name, value]) => [name, inOurs(name, value)])) }
+    : entry));
+  if (unconvertible.size) throw new IfcxReleaseRefusedError(release, 'notConvertible', [...unconvertible]);
+  const releaseImport = releaseImportOf(file.imports);
+  const imports = listOf(file.imports).map(entry => (entry === releaseImport ? SCHEMA_IMPORT : entry));
+  const header = hasOwn(file.header, 'openaecSchema') ? { ...file.header, openaecSchema: OPENAEC_SCHEMA_VERSION } : file.header;
+  return JSON.stringify({ ...file, header, ...(Array.isArray(file.imports) ? { imports } : {}), data });
 }
 
 function fieldsTheFileHas(written: unknown, there: unknown): unknown {
@@ -170,8 +205,9 @@ export interface IntoIfcxSource {
 }
 
 export async function writeIntoIfcxSource(
-  input: WriteIFCInput, source: IfcxSource, onto?: string, writtenAt: Date = new Date(),
+  input: WriteIFCInput, given: IfcxSource, onto?: string, writtenAt: Date = new Date(),
 ): Promise<IntoIfcxSource> {
+  const source = given.copyInCurrentRelease && !given.own ? { ...given, text: textInCurrentRelease(given.text) } : given;
   const changed = onto !== undefined && onto !== source.text;
   if (source.own && !changed) {
     const whole = writeIfcxWithChoices(input, writtenAt);

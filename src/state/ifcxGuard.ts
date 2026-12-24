@@ -1,6 +1,7 @@
 import type { FileFilter } from '@/services/fileAccess';
-import type { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxReleaseRefusedError, type IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FILE_FILTERS } from '@/services/formatRegistry';
+import { OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
 import { isIfcxName } from '@/utils/filePath';
 import type { DocumentFileFormat } from './documentContractTypes';
 import { refusalNotice } from './refusalNotice';
@@ -40,7 +41,15 @@ export function fileNameWithFormat(base: string, format: DocumentFileFormat): st
 
 export const IFCX_NAME_MISMATCH_NOTICE: NotifyInput = refusalNotice({ messageKey: 'ifcx.nameMismatch', dedupeKey: 'ifcx-name-mismatch' });
 
+const RELEASE_NOTICES = {
+  unknown: 'ifcx.releaseUnknown', unfit: 'ifcx.releaseUnfit', notConvertible: 'ifcx.releaseNotConvertible',
+} as const satisfies Record<IfcxReleaseRefusedError['refusal'], NotifyInput['messageKey']>;
+
 export function ifcxWriteRefusedNotice(error: IfcxWriteRefusedError): NotifyInput {
+  if (error instanceof IfcxReleaseRefusedError) {
+    return refusalNotice({ messageKey: RELEASE_NOTICES[error.refusal], params: { release: error.release, current: OPENAEC_SCHEMA_VERSION },
+      ...(error.refusal === 'unknown' ? {} : { detail: error.fields.join(', ') }), dedupeKey: 'ifcx-write-refused', replaceOnDedupe: true });
+  }
   const detail = error.fields.length > 0 ? error.fields.join(', ') : error.message;
   return refusalNotice({ messageKey: 'ifcx.writeRefused', detail, dedupeKey: 'ifcx-write-refused', replaceOnDedupe: true });
 }

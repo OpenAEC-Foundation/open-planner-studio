@@ -36,6 +36,26 @@ export class IfcxWriteRefusedError extends Error {
   }
 }
 
+export type IfcxReleaseRefusal = 'unknown' | 'unfit' | 'notConvertible';
+
+const RELEASE_REFUSALS: Readonly<Record<IfcxReleaseRefusal, (release: string, names: string) => string>> = {
+  unknown: release => `Open Planner Studio kent schemarelease ${release} van dit bestand niet`,
+  unfit: (release, names) => `Dit bestand gebruikt schemarelease ${release}; daarin past ${names} van Open Planner Studio niet zonder omzetting`,
+  notConvertible: (release, names) => `Dit bestand gebruikt schemarelease ${release}; ${names} kan Open Planner Studio niet omzetten`,
+};
+
+export class IfcxReleaseRefusedError extends IfcxWriteRefusedError {
+  readonly release: string;
+  readonly refusal: IfcxReleaseRefusal;
+
+  constructor(release: string, refusal: IfcxReleaseRefusal, names: readonly string[] = []) {
+    super('unsupported', RELEASE_REFUSALS[refusal](release, names.join(', ')), names.length ? names : ['imports']);
+    this.name = 'IfcxReleaseRefusedError';
+    this.release = release;
+    this.refusal = refusal;
+  }
+}
+
 export class IfcxTargetChangedError extends Error {
   readonly clash: boolean;
 
