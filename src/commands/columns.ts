@@ -3,7 +3,7 @@ import type { TaskColumnId, TaskGridColumnPreference, TaskGridSurfaceId } from '
 import type { TaskGridAdapterColumn } from '@/engine/taskGrid/taskGridAdapter';
 import {
   addTaskGridColumn, cloneColumns, defaultTaskGridSurfaceColumns, moveTaskGridColumn, removeTaskGridColumn,
-  resizeTaskGridColumn, sameTaskGridColumns, setTaskGridColumnPinned,
+  resizeTaskGridColumn, sameTaskGridColumns, setTaskGridColumnPinned, TASK_GRID_AUTOFIT_MAX_WIDTH, TASK_GRID_COLUMN_MIN_WIDTH,
 } from '@/engine/taskGrid/preferences';
 import { reportColumnDomainOf } from '@/services/print/ganttReportOptions';
 import type { Command, CommandContext, CommandId, CommandResult } from './command';
@@ -19,7 +19,7 @@ const SURFACE_PARAM = {
   description: 'Which task list: gantt-task-grid is the list next to the Gantt chart, full-task-grid the table view. Omitted: gantt-task-grid.',
 } as const;
 
-const COLUMN_PARAM = { type: 'string', pattern: '\\S', description: 'A column id from column.list, e.g. "start" or "totalFloat".' } as const;
+const COLUMN_PARAM = { type: 'string', pattern: '\\S', description: 'A column id from column.list, e.g. "task.time.start" or "task.time.totalFloat".' } as const;
 
 type HistoryKey = 'addColumn' | 'removeColumn' | 'pinColumn' | 'unpinColumn' | 'moveColumn' | 'resizeColumn' | 'autoFitColumn';
 
@@ -36,7 +36,8 @@ function commit(ctx: CommandContext, surface: TaskGridSurfaceId, label: string, 
   const before = s.taskGridSurfaces[surface].columns;
   const changed = !sameTaskGridColumns(before, after);
   if (changed) s.commitTaskGridColumns(surface, label, after);
-  return done(ctx, { surface, changed, columns: ctx.app.store.getState().taskGridSurfaces[surface].columns.map(column => column.id) });
+  const columns = ctx.app.store.getState().taskGridSurfaces[surface].columns;
+  return done(ctx, { surface, changed, columns: columns.map(column => ({ id: column.id, width: column.width, pinned: column.pinned })) });
 }
 
 type ColumnChange = (
@@ -113,7 +114,7 @@ export const columnCommands: Command[] = [
       ? { key: params.pinned ? 'pinColumn' : 'unpinColumn', after: setTaskGridColumnPinned(columns, column.id, params.pinned as boolean) }
       : `The column '${column.id}' is not shown.`)),
   columnCommand('column.move', ['reorder columns', 'drag column', 'column order'],
-    'Move a shown column of a task list next to another shown column.',
+    'Move a shown column of a task list next to another shown column. Both must be pinned or both unpinned: pin or unpin first.',
     {
       target: { ...COLUMN_PARAM, description: 'The shown column it goes next to.' },
       placement: { type: 'string', enum: ['before', 'after'], description: 'Before or after the target column.' },
@@ -122,13 +123,23 @@ export const columnCommands: Command[] = [
       const target = params.target as TaskColumnId;
       if (!shown(columns, column.id)) return `The column '${column.id}' is not shown.`;
       if (!shown(columns, target)) return `The column '${target}' is not shown.`;
+      const pinned = (id: TaskColumnId) => columns.find(candidate => candidate.id === id)?.pinned === true;
+      if (pinned(column.id) !== pinned(target)) {
+        return `'${column.id}' is ${pinned(column.id) ? '' : 'not '}pinned and '${target}' is ${pinned(target) ? '' : 'not '}pinned. `
+          + 'A column moves only among the pinned or among the unpinned columns: run column.pin first.';
+      }
       return { key: 'moveColumn', after: moveTaskGridColumn(columns, column.id, target, params.placement as 'before' | 'after') };
     }),
-  columnCommand('column.width', ['resize column', 'column size', 'wider', 'narrower', 'auto-fit'],
-    'Set the width of a shown column of a task list, in pixels.',
+  columnCommand('column.width', ['resize column', 'column size', 'wider', 'narrower'],
+    `Set the width of a shown column of a task list, in pixels, between ${TASK_GRID_COLUMN_MIN_WIDTH} and ${TASK_GRID_AUTOFIT_MAX_WIDTH}: `
+      + 'a width outside that is brought within it. The answer gives the widths that apply.',
     {
       width: { type: 'number', minimum: 1, description: 'The width in pixels.' },
-      fitted: { type: 'boolean', description: 'true when the width was measured to fit the contents: the column then keeps fitting itself.' },
+      fitted: {
+        type: 'boolean',
+        description: 'true when the width was measured to fit the contents, as the auto-fit of the column menu does. '
+          + 'With the setting for automatic column fitting on, the column then keeps fitting itself; otherwise it only keeps this width.',
+      },
     }, ['width'],
     (columns, column, params) => (shown(columns, column.id)
       ? {
