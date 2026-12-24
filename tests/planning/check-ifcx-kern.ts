@@ -413,7 +413,7 @@ test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
 });
 
 const NOT_CARRIED_YET = [
-  'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
+  'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
   'suggestedProfileId', 'xer', 'xerOrigin', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
   'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
   'xerSourceArchiveStorage',
@@ -515,14 +515,14 @@ test('wat geen IFCX is, heet not-ifcx', () => {
   assert.equal(classifyIfcx(encode(goodText)), 'own');
 });
 
-const companyPool = () => ({ companyId: 'bedrijf-1', companyName: 'Bouwbedrijf', poolVersion: 1, modifiedAt: '2027-05-01T08:00:00Z', calendars: [], resources: [] });
+const scheduleNotes = () => ({ total: 2, leveled: 1, split: 1, timephased: 0 });
 
 test('de voorcontrole noemt wat deze versie van IFCX nog niet draagt', () => {
   const plan = datePlan();
-  const refusal = writeRefusal({ ...plan, libraryPool: companyPool() });
+  const refusal = writeRefusal({ ...plan, sourceScheduleNotes: scheduleNotes() });
   assert.equal(refusal.code, 'unsupported');
-  assert.deepEqual(refusal.fields, ['libraryPool']);
-  assert.match(refusal.message, /IFCX draagt deze gegevens nog niet: libraryPool/);
+  assert.deepEqual(refusal.fields, ['sourceScheduleNotes']);
+  assert.match(refusal.message, /IFCX draagt deze gegevens nog niet: sourceScheduleNotes/);
   const later = { ...plan, tasks: plan.tasks.map((task, index) => (index === 0 ? { ...task, eenLaterVeld: 1 } : task)) } as WriteIFCInput;
   assert.deepEqual(unsupportedContent(later), [{ field: 'task.eenLaterVeld', objects: ['taak binnen-een-dag'] }]);
 });
@@ -671,7 +671,7 @@ test('een veld buiten het model bewaart IFCX niet: geen fout (besluit 3 van Tria
 const FILLED_IS_REFUSED: Readonly<Record<string, () => WriteIFCInput>> = {
   'een vergelijking met een baseline die er niet is': () => ({ ...datePlan(), comparedBaselineIds: ['b1', null] }),
   'een actieve baseline die er niet is': () => ({ ...datePlan(), activeBaselineId: 'b1' }),
-  'de bibliotheek van het bedrijf': () => ({ ...datePlan(), libraryPool: companyPool() }),
+  'aantekeningen uit het bronprogramma': () => ({ ...datePlan(), sourceScheduleNotes: scheduleNotes() }),
 };
 
 test('wat IFCX niet draagt, weigert de writer met unsupported; een verwijzing naar een baseline die er niet is, betekent niets en valt weg', () => {
@@ -1077,8 +1077,13 @@ function absentPlan(): WriteIFCInput {
 function variantPlan(): WriteIFCInput & IfcxModelReferences {
   const plan = datePlan();
   const day = [{ start: 420, end: 960 }];
+  const libraryCalendar = { ...plan.calendar, id: 'ploeg', name: 'Ploeg' };
+  const libraryResource: Resource = { id: 'timmerman', name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1, calendarId: 'ploeg' };
   return {
     ...plan,
+    resourceCalendars: [libraryCalendar], resources: [libraryResource],
+    libraryPool: { companyId: 'bedrijf-1', companyName: 'Bouwbedrijf', poolVersion: 3, modifiedAt: '2027-05-01T08:00:00Z', seedVersion: 1,
+      calendars: [libraryCalendar], resources: [libraryResource] },
     p6Source: { data: 'UDY=', byteLength: 2, sha256: '771da04c14bc846203f04afa65c93e8ce2c9e6797ab55fa93c35cb141b1d0bd7', project: '1' },
     project: { ...plan.project, startDate: '2027-06-01T07:00', author: '', ifcSchemaUnconfirmed: 'IFC2X3' },
     recordedFields: { [plan.tasks[0].id]: [] },

@@ -1113,7 +1113,7 @@
     "importTitle": "Import library",
     "importInto": "Import into resource library",
     "chooseFile": "Choose file…",
-    "importNotAPool": "This IFC file does not contain a resource library.",
+    "importNotAPool": "This file does not contain a resource library.",
     "entryDetails": "details of {{name}}",
     "importUnreadable": "Unreadable and therefore left out: {{items}}.",
     "importPreview": "{{calendars}} calendars, {{resources}} resources (version {{version}}).",

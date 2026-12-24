@@ -26,6 +26,7 @@ export interface IfcxModelReferences {
   readonly workReferences?: ReadonlyMap<string, readonly IfcxWorkReference[]>;
   readonly otherImports?: readonly unknown[];
   readonly p6Source?: EmbeddedP6Source;
+  readonly libraryItemIds?: Readonly<Record<string, string>>;
 }
 
 export type IfcxSchedulesLink = { readonly relation: 'schedules'; readonly target: string };

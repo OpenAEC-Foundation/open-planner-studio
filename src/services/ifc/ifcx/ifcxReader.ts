@@ -621,6 +621,12 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
   const p6 = documentTarget.p6Source;
   const p6Source = p6.data !== undefined && p6.byteLength !== undefined && p6.sha256 !== undefined && p6.project !== undefined
     ? { data: p6.data, byteLength: p6.byteLength, sha256: p6.sha256, project: p6.project } : undefined;
+  const library = documentTarget.library && (() => {
+    const { items, ...head } = documentTarget.library!;
+    const idAt = new Map([...calendarTargets.map(target => [target.path, target.calendar.id] as const), ...resourceIdAt]);
+    return { pool: { ...head, calendars: resourceCalendars, resources },
+      itemIds: Object.fromEntries(items.flatMap(({ node, id }) => (idAt.has(node) ? [[idAt.get(node)!, id]] : []))) };
+  })();
   const read: IfcxImportResult = {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
@@ -632,6 +638,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
     ...(workReferences.size ? { workReferences } : {}),
     ...(others.length ? { otherImports: others } : {}),
     ...(p6Source ? { p6Source } : {}),
+    ...(library ? { libraryPool: library.pool, libraryItemIds: library.itemIds } : {}),
     ...(documentTarget.timeModel !== undefined ? { timeModel: documentTarget.timeModel } : {}),
     ...(documentTarget.minuteModelPending ? { minuteModelPending: true } : {}),
     ...documentTarget.structure, resourceCalendars,

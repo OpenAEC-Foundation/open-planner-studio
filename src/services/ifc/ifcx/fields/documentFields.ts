@@ -1,6 +1,6 @@
 import { IFC_SCHEMAS, type Project } from '@/types/project';
 import {
-  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, IDENTITY_PATH, integer, ISO_DATE_OR_MOMENT_OR_EMPTY, ISO_MOMENT, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
+  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, objectOf, IDENTITY_PATH, integer, ISO_DATE_OR_MOMENT_OR_EMPTY, ISO_MOMENT, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
   type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
 import { logoFromStored } from '@/utils/houseStyle';
@@ -173,6 +173,21 @@ export const LOGO_DATA_URL: IfcxValue = {
   dataType: 'String', form: { name: 'een data-URL data:image/png;base64,… of data:image/jpeg;base64,…', pattern: /^data:image\/(png|jpeg);base64,\S+$/ },
 };
 
+const LIBRARY: IfcxValue = objectOf({
+  companyId: { value: TEXT },
+  companyName: { value: TEXT },
+  poolVersion: { value: integer(0) },
+  modifiedAt: { value: TEXT },
+  seedVersion: { value: integer(0), optional: true },
+  items: { value: arrayOf(objectOf({ node: { value: REFERENCE }, id: { value: TEXT } })) },
+});
+
+const LIBRARY_HEAD: DocumentField = {
+  key: 'library', value: LIBRARY, optional: true,
+  write: s => s.library,
+  read: (v, t) => { if (v !== undefined) t.library = v as DocumentReadTarget['library']; },
+};
+
 const unwritten = (key: string): DocumentField => ({ key, value: TEXT, optional: true, write: () => undefined, read: () => {} });
 
 const BASE64: IfcxValue = {
@@ -240,5 +255,6 @@ export const WORKPLAN_LAYOUT = {
     own('importPristine'),
     own('literalCalendars'),
     ...PROJECT_SETTINGS_FIELDS, ...SCHEDULING_FIELDS, ...BASELINE_SET_FIELDS,
+    LIBRARY_HEAD,
   ],
 } as const satisfies Record<string, readonly DocumentField[]>;

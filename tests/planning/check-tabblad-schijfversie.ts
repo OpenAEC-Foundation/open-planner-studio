@@ -825,7 +825,7 @@ await check('A2, Exporteren → IFC en de export met de resourcebibliotheek over
     assert.equal(origin(store), 'written', 'export met de resourcebibliotheek');
     assert.equal(await ctrlS(store), true);
     const saved = known(store);
-    const loose = join(dir, 'bibliotheek-los.ifc');
+    const loose = join(dir, 'bibliotheek-los.ifcx');
     ipc.onPick(() => {}); ipc.choose(loose);
     await store.getState().exportLibrary(companyId);
     assert(existsSync(loose), 'het bibliotheekbestand is geschreven');
@@ -938,16 +938,16 @@ await check('een mislukte schrijfactie naar het eigen pad maakt het veld onbeken
 type ExportRoute = 'exportAs' | 'pool-project' | 'pool-library' | 'library' | 'mcp';
 type ExportTarget = 'eigen' | 'alias' | 'ander' | 'annuleren';
 const exportRoutes: ExportRoute[] = ['exportAs', 'pool-project', 'pool-library', 'library', 'mcp'];
-const exportCells: Record<'linux' | 'windows', Record<ExportTarget, Record<ExportRoute, 'bijgewerkt' | 'behouden' | 'geweigerd' | 'n.v.t.'>>> = {
+const exportCells: Record<'linux' | 'windows', Record<ExportTarget, Record<ExportRoute, 'bijgewerkt' | 'behouden' | 'geweigerd' | 'ernaast' | 'n.v.t.'>>> = {
   linux: {
-    eigen: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'geweigerd', library: 'geweigerd', mcp: 'bijgewerkt' },
-    alias: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'geweigerd', library: 'geweigerd', mcp: 'bijgewerkt' },
+    eigen: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'geweigerd', library: 'ernaast', mcp: 'bijgewerkt' },
+    alias: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'geweigerd', library: 'ernaast', mcp: 'bijgewerkt' },
     ander: { exportAs: 'behouden', 'pool-project': 'behouden', 'pool-library': 'behouden', library: 'behouden', mcp: 'behouden' },
     annuleren: { exportAs: 'behouden', 'pool-project': 'behouden', 'pool-library': 'behouden', library: 'behouden', mcp: 'n.v.t.' },
   },
   windows: {
-    eigen: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'geweigerd', library: 'geweigerd', mcp: 'bijgewerkt' },
-    alias: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'bijgewerkt', library: 'bijgewerkt', mcp: 'bijgewerkt' },
+    eigen: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'geweigerd', library: 'ernaast', mcp: 'bijgewerkt' },
+    alias: { exportAs: 'bijgewerkt', 'pool-project': 'bijgewerkt', 'pool-library': 'bijgewerkt', library: 'ernaast', mcp: 'bijgewerkt' },
     ander: { exportAs: 'behouden', 'pool-project': 'behouden', 'pool-library': 'behouden', library: 'behouden', mcp: 'behouden' },
     annuleren: { exportAs: 'behouden', 'pool-project': 'behouden', 'pool-library': 'behouden', library: 'behouden', mcp: 'n.v.t.' },
   },
@@ -981,7 +981,7 @@ for (const platform of ['linux', 'windows'] as const) {
           const own = fileAt(`tabel-${platform}-${route}-${target}.ifc`, plainBytes());
           const alias = join(dir, `tabel-${platform}-${route}-${target}-alias.ifc`);
           symlinkSync(own, alias);
-          const other = join(dir, `tabel-${platform}-${route}-${target}-ander.ifc`);
+          const other = join(dir, `tabel-${platform}-${route}-${target}-ander.${route === 'library' ? 'ifcx' : 'ifc'}`);
           const elsewhere = join(dir, `tabel-${platform}-${route}-${target}-elders.ifc`);
           const context = await openAt({ kind: 'path', path: own }, plainBytes());
           const store = context.store;
@@ -1017,7 +1017,10 @@ for (const platform of ['linux', 'windows'] as const) {
           const ownChanged = !isDeepStrictEqual(onDisk(own), onDiskBefore);
           if (target === 'ander') assert.equal(existsSync(other), true, `${label}: de export schreef het andere bestand`);
           if (target === 'ander' || target === 'annuleren') assert.equal(ownChanged, false, `${label}: het eigen bestand is niet geschreven`);
-          if (target === 'eigen' || target === 'alias') assert.equal(ownChanged, expected !== 'geweigerd', `${label}: ${expected === 'geweigerd' ? 'geweigerd vóór het schrijven' : 'het eigen bestand is geschreven'}`);
+          if (expected === 'ernaast') {
+            assert.equal(ownChanged, false, `${label}: het eigen bestand is niet geschreven`);
+            assert.equal(existsSync(`${chosen}.ifcx`), true, `${label}: de bibliotheek staat ernaast als .ifcx`);
+          } else if (target === 'eigen' || target === 'alias') assert.equal(ownChanged, expected !== 'geweigerd', `${label}: ${expected === 'geweigerd' ? 'geweigerd vóór het schrijven' : 'het eigen bestand is geschreven'}`);
           const updated = expected === 'bijgewerkt';
           assert.deepEqual(known(store), updated ? onDisk(own) : before, `${label}: ${updated ? 'bijgewerkt' : 'behouden'}`);
           if (updated) assert.notDeepEqual(known(store), before, `${label}: een nieuwe vingerafdruk`);

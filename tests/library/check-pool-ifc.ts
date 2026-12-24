@@ -1,4 +1,4 @@
-import { writePoolIFC, readPoolIFC } from '@/services/library/libraryIfc';
+import { writePoolIFC, writePoolIFCX, readPoolIFC } from '@/services/library/libraryIfc';
 import type { CompanyPool } from '@/types/library';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource } from '@/types/resource';
@@ -38,6 +38,16 @@ assert(back.resources.find(r => r.id === 'pr2')?.unitOfMeasure === 'm3', 'pool r
 const ifc2 = writePoolIFC(back);
 const back2 = await readPoolIFC(ifc2);
 assert(JSON.stringify(back) === JSON.stringify(back2), 'pool round-trip: idempotent');
+
+{
+  const withCost: CompanyPool = { ...pool, seedVersion: 2, resources: [...resources, { id: 'pr3', name: 'Huur', type: 'COST', description: '', maxUnits: 1 }] };
+  const ifcx = writePoolIFCX(withCost);
+  assert(ifcx.trimStart().startsWith('{') && ifcx.includes('openaec::ops::v2::document'), 'IFCX-bibliotheek: een eigen IFCX-bestand');
+  const fromIfcx = await readPoolIFC(ifcx);
+  const fromIfc = await readPoolIFC(writePoolIFC(withCost));
+  assert(JSON.stringify(fromIfcx) === JSON.stringify(fromIfc), 'IFCX-bibliotheek: dezelfde pool als uit IFC');
+  assert(fromIfcx.seedVersion === 2 && fromIfcx.resources.find(r => r.id === 'pr3')?.type === 'COST', 'IFCX-bibliotheek: seedversie en kostenresource');
+}
 
 let threw = false;
 try {

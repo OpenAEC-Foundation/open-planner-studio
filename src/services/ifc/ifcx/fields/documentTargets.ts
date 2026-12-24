@@ -2,6 +2,7 @@ import type { Project } from '@/types/project';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { CustomTaskType } from '@/types/task';
 import type { RecordedSourceFormat } from '@/engine/scheduler/recordedDates';
+import type { CompanyPool } from '@/types/library';
 import type { BaselineSetReadTarget, BaselineSetWriteSource } from './baselineFields';
 
 export interface PlanningStructure {
@@ -17,6 +18,8 @@ export interface EmbeddedP6Source {
   readonly project: string;
 }
 
+export type LibraryHead = Omit<CompanyPool, 'calendars' | 'resources'> & { readonly items: readonly { readonly node: string; readonly id: string }[] };
+
 export interface DocumentWriteSource extends BaselineSetWriteSource {
   readonly formatVersion: string;
   readonly project: Project;
@@ -30,6 +33,7 @@ export interface DocumentWriteSource extends BaselineSetWriteSource {
   readonly structure: Readonly<PlanningStructure>;
   readonly recordedSourceFormat?: RecordedSourceFormat;
   readonly p6Source?: EmbeddedP6Source;
+  readonly library?: LibraryHead;
 }
 
 export interface DocumentReadTarget extends BaselineSetReadTarget {
@@ -43,4 +47,5 @@ export interface DocumentReadTarget extends BaselineSetReadTarget {
   structure: PlanningStructure;
   recordedSourceFormat?: RecordedSourceFormat;
   p6Source: { -readonly [K in keyof EmbeddedP6Source]?: EmbeddedP6Source[K] };
+  library?: LibraryHead;
 }

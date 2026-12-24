@@ -1113,7 +1113,7 @@
     "importTitle": "Bibliotheek importeren",
     "importInto": "Importeren in resourcebibliotheek",
     "chooseFile": "Bestand kiezen…",
-    "importNotAPool": "Dit IFC-bestand bevat geen resourcebibliotheek.",
+    "importNotAPool": "Dit bestand bevat geen resourcebibliotheek.",
     "entryDetails": "gegevens van {{name}}",
     "importUnreadable": "Niet te lezen en daarom weggelaten: {{items}}.",
     "importPreview": "{{calendars}} kalenders, {{resources}} resources (versie {{version}}).",

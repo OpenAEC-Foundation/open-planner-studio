@@ -274,6 +274,11 @@ function asDocument(model: Model, guidOf: (kind: string, id: string) => string |
     activityCodeTypes: model.activityCodeTypes, customFieldDefs: model.customFieldDefs, customTaskTypes: model.customTaskTypes,
     importPristine: model.importPristine, minuteModelPending: model.minuteModelPending, recordedSourceFormat: model.recordedSourceFormat,
     modelSource: model.modelSource,
+    libraryPool: model.libraryPool && (({ calendars, resources, ...head }: Model) => {
+      const item = (id: string) => model.libraryItemIds?.[id] ?? id;
+      return { ...head, calendars: calendars.map((calendar: Model) => [calendarKey(calendar.id), item(calendar.id)]),
+        resources: resources.map((resource: Model) => [resourceKey(resource.id), item(resource.id)]) };
+    })(model.libraryPool),
     linkedElements: Object.fromEntries([...linkedElements(model as Parameters<typeof linkedElements>[0]) ?? []]
       .filter(([id]) => model.tasks.some((task: Model) => task.id === id)).map(([id, links]) => [id, links.map(link => link.target)])),
     literal: literal.map(calendarKey).sort(),

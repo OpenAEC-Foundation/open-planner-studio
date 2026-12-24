@@ -2305,6 +2305,8 @@ async function main(): Promise<void> {
         symlinkSync(target, alias);
         const csvAlias = join(dir, `${name}-link.csv`);
         symlinkSync(target, csvAlias);
+        const ifcxAlias = join(dir, `${name}-link.ifcx`);
+        symlinkSync(target, ifcxAlias);
         for (const route of ['Opslaan als', 'IFC-export', 'CSV-export', 'pool-project', 'pool-bibliotheek', 'bibliotheek', 'dev-bridge'] as const) {
           const store = await open('eigen.ifc', showcase, null);
           const S = () => store.getState();
@@ -2313,7 +2315,7 @@ async function main(): Promise<void> {
           S().setProject({ companyId, companyName: 'Proefbedrijf' });
           const projectPath = join(dir, `${name}-${route}-nieuw.ifc`);
           // De kiezer normaliseert de extensie; ook de CSV-route moet de bestaande IFC-bytes raken.
-          const chosen = route === 'CSV-export' ? csvAlias : alias;
+          const chosen = route === 'CSV-export' ? csvAlias : route === 'bibliotheek' ? ifcxAlias : alias;
           answers = route === 'pool-bibliotheek' ? [projectPath, chosen] : [chosen];
           const before = ipc.calls.length;
           if (route === 'Opslaan als') await S().saveFileAs();

@@ -50,6 +50,7 @@ export const NODES: readonly NodeRegistration[] = [
     modelKeys: [
       'project', 'timeModel', 'minuteModelPending', 'importPristine', 'ifcLiteralCalendarIds', 'recordedTimesOrigin',
       'activityCodeTypes', 'customFieldDefs', 'customTaskTypes', 'recordedSourceFormat', 'xerSourceArchive', 'xerSourceProjectId',
+      'libraryPool',
     ],
     objectKeys: [{ object: 'project', instances: model => [['het project', model.project]], keys: PROJECT_KEYS_CARRIED }],
   },

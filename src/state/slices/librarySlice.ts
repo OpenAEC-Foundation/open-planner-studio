@@ -14,7 +14,7 @@ import { generateId } from '@/utils/id';
 import { clearCostResourceFields, isCostResource } from '@/types/resource';
 import { sameValue } from '@/utils/sameValue';
 import { nextFreePaletteColor } from '@/engine/renderer/resourcePalette';
-import { keepUnreadableLibraryCopy, loadLibrary, saveLibrary, stripLibraryOrigins, bumpPool, makeOrigin, copyCalendarToProject, copyResourceToProject, diffCalendarVsPool, diffResourceVsPool, applyCalendarUpdate, applyResourceUpdate, resourceUpdateBlocked, writePoolIFC, isPoolNewer, computeCalendarHash, computeResourceHash, classifyCalendarOnOpen, classifyResourceOnOpen, matchByName, normalizePoolShape, resolveUniqueCompanyName, isReservedCompanyId, isSafeFileCompanyId, buildDemoLibrarySeed, migrateDemoLibrarySeed, DEMO_COMPANY_ID, DEMO_LIBRARY_SEED_VERSION, RESOURCE_DIFF_FIELDS as RESOURCE_DIFF_FIELDS_LOCAL } from '@/services/library';
+import { keepUnreadableLibraryCopy, loadLibrary, saveLibrary, stripLibraryOrigins, bumpPool, makeOrigin, copyCalendarToProject, copyResourceToProject, diffCalendarVsPool, diffResourceVsPool, applyCalendarUpdate, applyResourceUpdate, resourceUpdateBlocked, writePoolIFC, writePoolIFCX, isPoolNewer, computeCalendarHash, computeResourceHash, classifyCalendarOnOpen, classifyResourceOnOpen, matchByName, normalizePoolShape, resolveUniqueCompanyName, isReservedCompanyId, isSafeFileCompanyId, buildDemoLibrarySeed, migrateDemoLibrarySeed, DEMO_COMPANY_ID, DEMO_LIBRARY_SEED_VERSION, RESOURCE_DIFF_FIELDS as RESOURCE_DIFF_FIELDS_LOCAL } from '@/services/library';
 import { markScheduleStale } from '../transaction';
 import { refreshProjectCalendarCache, resetProjectCalendarCache, syncProjectCalendar } from '../syncProjectCalendar';
 import { appLog } from '@/services/debug/appLog';
@@ -129,6 +129,7 @@ export interface LibrarySlice {
   updateProjectResourceFromLibrary: (resourceId: string) => void;
 
   exportPoolIFC: (companyId: string) => string | null;
+  exportPoolIFCX: (companyId: string) => string | null;
   replacePool: (companyId: string, pool: import('@/types/library').CompanyPool) => void;
   importPoolAsNewCompany: (pool: import('@/types/library').CompanyPool) => string;
   isLocalPoolNewer: (companyId: string, imported: import('@/types/library').CompanyPool) => boolean;
@@ -707,6 +708,12 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const pool = get().pools[companyId];
     const style = get().companies.find(c => c.id === companyId)?.style;
     return pool ? writePoolIFC(pool, style) : null;
+  },
+
+  exportPoolIFCX: (companyId) => {
+    const pool = get().pools[companyId];
+    const style = get().companies.find(c => c.id === companyId)?.style;
+    return pool ? writePoolIFCX(pool, style) : null;
   },
 
   replacePool: (companyId, pool) => {

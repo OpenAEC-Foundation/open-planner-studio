@@ -89,7 +89,7 @@ import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryForDocumentFromState, reserveHistorySequence } from '../../sessionHistory';
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
-import { IFC_FILE_FILTERS, ifcxImportNotice, type DocumentFileFormat } from '../../ifcxGuard';
+import { documentFileFilters, IFC_FILE_FILTERS, ifcxImportNotice, type DocumentFileFormat } from '../../ifcxGuard';
 import { ifcxReferencesOf } from '../../ifcxReferencesOf';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
@@ -460,9 +460,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
   // In de ene schrijfrij, zoals elke schrijfactie naar een projectbestand (inclusief de kiezer, zoals `exportAs`): een
   // startbestand dat intussen gelezen werd, leest de app dan opnieuw (`projectFileWriteTurns`, review ronde 5 van #1116).
-  const saveLibraryFile = (documentId: string, name: string, content: string) => runProjectFileWrite(async () => {
-    const outcome = await saveFileDialog(name, content, IFC_FILE_FILTERS, { refuseTarget: foreignTargetCheck(null), refuseBeforePlace: protectExport() });
-    afterPickerWrite(outcome, 'ifc');
+  const saveLibraryFile = (documentId: string, name: string, content: string, format: DocumentFileFormat = 'ifc') => runProjectFileWrite(async () => {
+    const outcome = await saveFileDialog(name, content, documentFileFilters(format),
+      { refuseTarget: foreignTargetCheck(null), refuseBeforePlace: protectExport() });
+    afterPickerWrite(outcome, format);
     const settling = outcome ? settleAfterExport(documentId, outcome, content) : undefined;
     if (settling) await settling;
     return outcome;
@@ -1547,9 +1548,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
     exportLibrary: async (companyId) => {
       const company = get().companies.find(c => c.id === companyId);
-      const content = get().exportPoolIFC(companyId);
+      const content = get().exportPoolIFCX(companyId);
       if (!company || !content) return;
-      noticeIfDownloaded(await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifc`, content));
+      noticeIfDownloaded(await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifcx`, content, 'ifcx'));
     },
 
     hydrateRecentFiles: async () => {
