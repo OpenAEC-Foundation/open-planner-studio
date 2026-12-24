@@ -13,6 +13,10 @@ function importedVersion(entry: unknown): string | undefined {
   return /^\d+\.\d+\.\d+$/.test(version) ? version : undefined;
 }
 
+export function releaseImportOf(imports: unknown): unknown {
+  return Array.isArray(imports) ? imports.find(entry => importedVersion(entry) !== undefined) : undefined;
+}
+
 export interface SchemaVersions {
   readonly imported?: string;
   readonly inHeader?: string;

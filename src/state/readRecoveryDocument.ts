@@ -1,7 +1,7 @@
 import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
 import { fileIdentityFs, readBytesFromRef, saveTargetRef } from '@/services/fileAccess';
 import { loadRecents } from '@/services/fileAccess/recentFiles';
-import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
+import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { checkValue } from '@/services/ifc/ifcx/fieldTable';
 import { MODEL_SOURCE_VALUE } from '@/services/ifc/ifcx/modelReferences';
 import type { ImportLabels } from '@/services/importTypes';
@@ -53,12 +53,16 @@ export async function recoveryDocumentWithSource(
 }
 
 async function withRestoredIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<RecoveryDocInput> {
-  const ifcxSource = await unchangedIfcxSource(snapshot, labels).catch(() => null);
-  return ifcxSource ? { ...snapshot, ifcxSource }
-    : { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null };
+  const opened = await unchangedIfcxFile(snapshot, labels).catch(() => null);
+  if (!opened?.ifcxSource) return { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null };
+  const elements = ifcxModelSession(opened.ifcxReferences)?.elements;
+  if (!elements?.size) return { ...snapshot, ifcxSource: opened.ifcxSource };
+  const ifcxReferences = snapshot.ifcxReferences ?? {};
+  bindIfcxModel(ifcxReferences, null, elements);
+  return { ...snapshot, ifcxSource: opened.ifcxSource, ifcxReferences };
 }
 
-async function unchangedIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLabels) {
+async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabels) {
   const known = snapshot.ifcx?.known;
   const ref = snapshot.siteFileId ? null : snapshot.fileHandle ? { kind: 'handle' as const, handle: snapshot.fileHandle }
     : isTauri() && snapshot.filePath ? { kind: 'path' as const, path: snapshot.filePath } : null;
@@ -66,7 +70,7 @@ async function unchangedIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLa
   if (!known || !bytes || bytes.length !== known.byteLength || await precomputeSha256(bytes) !== known.sha256) return null;
   const { store } = createAppStoreContext();
   await store.getState().openOpenedFile({ name: 'herstelbron.ifcx', content: '', bytes, ref: null }, labels);
-  return store.getState().ifcxSource;
+  return store.getState();
 }
 
 export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {

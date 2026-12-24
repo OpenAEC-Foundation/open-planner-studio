@@ -98,6 +98,7 @@ import { msProjectImportNotice } from '../../msProjectImportNotice';
 import { isTauri } from '@/utils/platform';
 import { nextFrame } from '@/utils/nextFrame';
 import type { Task } from '@/types/task';
+import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { Resource } from '@/types/resource';
 import type { Project } from '@/types/project';
 import type { ScheduleErrorInfo } from '@/engine/scheduler/CPMSolver';
@@ -108,6 +109,15 @@ import { suggestedFileBase, type FileSliceShared } from './shared';
 import type { FileSlice } from './index';
 
 import { isActivePristine } from '../../activePlaceholder';
+
+function withDatesAsRead(shown: readonly Task[], read: readonly Task[]): Task[] {
+  const readById = new Map(read.map(task => [task.id, task]));
+  return shown.map(task => {
+    const asRead = readById.get(task.id);
+    return asRead && (shownStart(asRead) !== shownStart(task) || shownFinish(asRead) !== shownFinish(task)) ? asRead : task;
+  });
+}
+
 export { isActivePristine };
 
 export const OPEN_WAIT_POLL_MS = 200;
@@ -910,7 +920,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       }
       if (!editing) {
         const references = ifcxReferencesOf(openedPayload);
-        const opened = buildWriteIFCInput(openedPayload, 'merge');
+        const opened = buildWriteIFCInput({ ...openedPayload, tasks: withDatesAsRead(openedPayload.tasks, payload.tasks) }, 'merge');
         activation.payload = { ...activation.payload, ifcxSource: parsed.ifcxText === undefined ? null
           : { text: parsed.ifcxText, opened: references ? { ...opened, ...references } : opened } };
       }
@@ -1189,7 +1199,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
-            return ref?.kind === 'handle' ? [ref.handle] : [];
+            if (ref?.kind === 'handle') return [ref.handle];
+            return payload.fileFormat === 'ifcx' && payload.fileHandle ? [payload.fileHandle] : [];
           });
           handles.push(...get().recentFiles.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []));
           await findIfcxModel(parsed.ifcxReferences, opened.ref, handles,

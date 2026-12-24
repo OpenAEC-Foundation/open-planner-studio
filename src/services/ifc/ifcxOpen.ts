@@ -13,6 +13,7 @@ import { objectKinds } from './ifcx/foreignPlanningObjects';
 import { ifcObjectSeed } from './ifcWriter';
 import type { NodeKind } from './ifcx/nodes';
 import { pathOfGlobalId } from './ifcx/identityPath';
+import { uuidOfSourcePath } from './ifcx/pathUuid';
 import { readIfcxModelSource } from './ifcx/modelSource';
 import { OWN_HEADER_ID_PREFIX } from './ifcx/profile';
 import { startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -93,6 +94,7 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     }
     if (!model.elements.size) throw new IfcxReadError('no-planning', ifcxImport?.leftBehind.attributes.map(item => item.attribute).join(', ') ?? '');
     const project = createDefaultProject();
+    project.id = uuidOfSourcePath(model.header.id ?? model.sha256);
     project.name = `${fileName.slice(0, -5)} - ${labels?.ifcxPlanSuffix ?? 'planning'}`;
     return { project, calendar: createDefaultCalendar(), timeModel: MINUTE_MODEL_TIME_MODEL,
       tasks: [], sequences: [], resources: [], assignments: [], ifcxReferences: {}, ...inFile, ...(ifcxImport ? { ifcxImport } : {}) };

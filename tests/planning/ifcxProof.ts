@@ -3,7 +3,8 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid128, ifcObjectSeed, writeIFC, type IfcObjectKind, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { DEFAULT_CALENDAR_ID } from '@/engine/calendar/defaultCalendar';
 import { readIfcx, writeIfcx, writeIfcxWithChoices, type IfcxImportResult } from '@/services/ifc/ifcx';
-import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxReadError, IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { readOwnPartOfIfcx } from '@/services/ifc/ifcx/ifcxReader';
 import { intendedGlobalIds } from '@/services/ifc/ifcx/identity';
 import { recordedFieldsOf, unrecordedOf } from '@/services/ifc/ifcx/recordedFields';
 import { normalizeComparedBaselines } from '@/types/baseline';
@@ -316,6 +317,15 @@ function recalculatedDifferences(given: Given, back: IfcxImportResult): string[]
     .map(id => `${id || 'planning'}: ${before.get(id) ?? 'afwezig'} → ${after.get(id) ?? 'afwezig'}`);
 }
 
+function readAsTheAppOpens(content: string): IfcxImportResult {
+  try {
+    return readIfcx(new TextEncoder().encode(content));
+  } catch (strict) {
+    if (!(strict instanceof IfcxReadError) || !(strict.code === 'foreign' || strict.code === 'invalid')) throw strict;
+    return readOwnPartOfIfcx(content).planning;
+  }
+}
+
 export function roundTrip(given: Given): RoundTrip {
   let written: { content: string; literalCalendarIds: string[] };
   try {
@@ -326,7 +336,7 @@ export function roundTrip(given: Given): RoundTrip {
   }
   let back: IfcxImportResult;
   try {
-    back = readIfcx(new TextEncoder().encode(written.content));
+    back = readAsTheAppOpens(written.content);
   } catch (error) {
     return { problems: [`de eigen lezer opent de uitvoer niet: ${String(error).slice(0, 300)}`] };
   }

@@ -118,6 +118,18 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean, detectRe
   return [...nodes].map(([path, attributes]) => ({ path, attributes: attributes as Attributes }));
 }
 
+function ownNodesAmongOthers(nodes: readonly IfcxNode[], documentName: IfcxAttributeName): IfcxNode[] {
+  return nodes.filter(({ attributes }) => !attributes.has(ATTRIBUTE.workplan) || attributes.has(documentName)).map(node => {
+    const links: unknown = node.attributes.get(ATTRIBUTE.links);
+    if (!Array.isArray(links)) return node;
+    const schedules = links.filter(link => isRecord(link) && link.relation === 'schedules');
+    if (schedules.length === links.length) return node;
+    const attributes = new Map(node.attributes);
+    if (schedules.length) attributes.set(ATTRIBUTE.links, schedules as never); else attributes.delete(ATTRIBUTE.links);
+    return { path: node.path, attributes: attributes as Attributes };
+  });
+}
+
 const DOCUMENT_NAMES = [OWN_ATTRIBUTE.legacy.document, OWN_ATTRIBUTE['one-fact'].document] as const;
 
 function ownProfileVersion(data: readonly unknown[]): string | undefined {
@@ -380,6 +392,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
   const layout = layoutOf(profileVersion);
   const oneFact = layout === 'one-fact';
   const ownName = OWN_ATTRIBUTE[layout];
+  if (tolerant) nodes = ownNodesAmongOthers(nodes, ownName.document);
   if (checked) assertValues(nodes, legacyDocument, layout);
   if (!tolerant) assertSchemas(document.schemas, nodes, legacyDocument, layout);
   const work = new Map<string, IfcxWork>();
@@ -569,7 +582,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
   const sourcePaths = new Map<string, string>();
   for (const { path, attributes } of nodes) {
     const identity = attributes.get(ATTRIBUTE.sourceIdentity);
-    if (identity && (!modelSource || !profileAtLeast(profileVersion, SOURCE_IDENTITY_PROFILE_VERSION))) {
+    if (identity && ((!modelSource && !tolerant) || !profileAtLeast(profileVersion, SOURCE_IDENTITY_PROFILE_VERSION))) {
       throw invalid('Een bronidentiteit vereist een bronverwijzing en profiel 1.10.0 of hoger', { path, attribute: ATTRIBUTE.sourceIdentity });
     }
     const guid = identity?.globalId ?? (modelSource || tolerant

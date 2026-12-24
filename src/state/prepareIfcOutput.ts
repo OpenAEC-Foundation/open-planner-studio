@@ -14,7 +14,7 @@ import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 
 export type IfcOutput =
   | { readonly content: string; readonly bytes?: Uint8Array; readonly sha256?: string; readonly literalCalendarIds: readonly string[]; readonly prepared?: never;
-      readonly ifcxSource?: IfcxSource }
+      readonly ifcxSource?: IfcxSource; readonly written?: string }
   | { readonly content?: never; readonly bytes?: never; readonly sha256?: never; readonly literalCalendarIds: readonly string[]; readonly prepared: PreparedIfcWrite };
 
 export type IfcSaveJob =
@@ -57,7 +57,9 @@ function documentSaveCompute(worker: IfcOutputCompute | undefined, format: Docum
     return async (job, stop) => {
       if (job.kind !== 'writer') return worker(job, stop);
       const output = await worker(into ? { ...job, format, into } : { ...job, format }, stop);
-      return into && !output.prepared ? { ...output, ifcxSource: { text: output.content, opened: job.input } } : output;
+      if (!into || output.prepared) return output;
+      const { written, ...rest } = output;
+      return { ...rest, ifcxSource: { text: output.content, opened: job.input, ...(written === undefined ? {} : { written }) } };
     };
   }
   const compute = worker ?? computeIfcOutputHere;

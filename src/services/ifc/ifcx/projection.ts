@@ -228,7 +228,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   if (modelSource) workplanAttributes[ATTRIBUTE.modelSource] = { fileName: modelSource.fileName, sha256: modelSource.sha256 };
   const usedIds = new Set([globalIdOf('proj', project.id)]);
   function add(kind: NodeKind, path: string, attributes: IfcxAttributes): void {
-    if (modelSource && input.sourcePaths) {
+    if (input.sourcePaths) {
       const globalId = sourceIds.get(path) ?? globalIdOfPath(path)!;
       const sourcePath = hasOwn(input.sourcePaths, globalId) ? input.sourcePaths[globalId] : undefined;
       const moved = sourcePath !== undefined && path !== sourcePath;

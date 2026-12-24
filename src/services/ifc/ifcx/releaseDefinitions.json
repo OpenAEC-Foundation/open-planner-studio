@@ -1,0 +1,449 @@
+{
+ "2026.52.0": {
+  "openaec::links": {
+   "value": {
+    "arrayRestrictions": {
+     "value": {
+      "dataType": "Object",
+      "objectRestrictions": {
+       "values": {
+        "relation": {
+         "dataType": "String"
+        },
+        "target": {
+         "dataType": "Reference"
+        }
+       }
+      }
+     }
+    },
+    "dataType": "Array"
+   }
+  },
+  "openaec::planning::activity": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "endExclusive": {
+       "dataType": "String"
+      },
+      "predecessor": {
+       "dataType": "Reference",
+       "optional": true
+      },
+      "start": {
+       "dataType": "String"
+      },
+      "status": {
+       "dataType": "String"
+      }
+     }
+    }
+   }
+  }
+ },
+ "2026.52.1": {
+  "openaec::links": {
+   "value": {
+    "arrayRestrictions": {
+     "value": {
+      "dataType": "Object",
+      "objectRestrictions": {
+       "values": {
+        "relation": {
+         "dataType": "String"
+        },
+        "target": {
+         "dataType": "Reference"
+        }
+       }
+      }
+     }
+    },
+    "dataType": "Array"
+   }
+  },
+  "openaec::planning::activity": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "name": {
+       "dataType": "String"
+      },
+      "description": {
+       "dataType": "String",
+       "optional": true
+      },
+      "identification": {
+       "dataType": "String",
+       "optional": true
+      },
+      "parent": {
+       "dataType": "Reference",
+       "optional": true
+      },
+      "predefinedType": {
+       "dataType": "Enum",
+       "enumRestrictions": {
+        "options": [
+         "CONSTRUCTION",
+         "INSTALLATION",
+         "DEMOLITION",
+         "LOGISTIC",
+         "ATTENDANCE",
+         "MOVE",
+         "RENOVATION",
+         "MAINTENANCE",
+         "USERDEFINED"
+        ]
+       }
+      },
+      "isMilestone": {
+       "dataType": "Boolean",
+       "optional": true
+      },
+      "priority": {
+       "dataType": "Integer",
+       "optional": true
+      },
+      "calendar": {
+       "dataType": "Reference",
+       "optional": true
+      },
+      "durationType": {
+       "dataType": "Enum",
+       "optional": true,
+       "enumRestrictions": {
+        "options": [
+         "WORKTIME",
+         "ELAPSEDTIME"
+        ]
+       }
+      },
+      "completion": {
+       "dataType": "Real",
+       "optional": true
+      },
+      "start": {
+       "dataType": "DateTime",
+       "optional": true
+      },
+      "endExclusive": {
+       "dataType": "DateTime",
+       "optional": true
+      }
+     }
+    }
+   }
+  },
+  "openaec::planning::assignment": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "relatingProcess": {
+       "dataType": "Reference"
+      },
+      "relatedResource": {
+       "dataType": "Reference"
+      },
+      "scheduleUsage": {
+       "dataType": "Real"
+      },
+      "scheduleContour": {
+       "dataType": "Enum",
+       "optional": true,
+       "enumRestrictions": {
+        "options": [
+         "UNIFORM",
+         "FRONT_LOADED",
+         "BACK_LOADED",
+         "BELL",
+         "EARLY_PEAK",
+         "LATE_PEAK",
+         "DOUBLE_PEAK",
+         "TURTLE"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "openaec::planning::baseline": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "name": {
+       "dataType": "String"
+      },
+      "start": {
+       "dataType": "DateTime",
+       "optional": true
+      },
+      "finish": {
+       "dataType": "DateTime",
+       "optional": true
+      }
+     }
+    }
+   }
+  },
+  "openaec::planning::calendar": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "name": {
+       "dataType": "String"
+      },
+      "description": {
+       "dataType": "String",
+       "optional": true
+      },
+      "predefinedType": {
+       "dataType": "Enum",
+       "optional": true,
+       "enumRestrictions": {
+        "options": [
+         "FIRSTSHIFT",
+         "SECONDSHIFT",
+         "THIRDSHIFT",
+         "USERDEFINED"
+        ]
+       }
+      },
+      "exceptionTimes": {
+       "dataType": "Array",
+       "optional": true,
+       "arrayRestrictions": {
+        "value": {
+         "dataType": "Object",
+         "objectRestrictions": {
+          "values": {
+           "name": {
+            "dataType": "String"
+           },
+           "start": {
+            "dataType": "DateTime"
+           },
+           "end": {
+            "dataType": "DateTime",
+            "optional": true
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "openaec::planning::resource": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "name": {
+       "dataType": "String"
+      },
+      "description": {
+       "dataType": "String",
+       "optional": true
+      },
+      "resourceClass": {
+       "dataType": "Enum",
+       "enumRestrictions": {
+        "options": [
+         "IfcLaborResource",
+         "IfcConstructionEquipmentResource",
+         "IfcConstructionMaterialResource",
+         "IfcSubContractResource",
+         "IfcCrewResource"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "openaec::planning::schedule": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "workplan": {
+       "dataType": "Reference"
+      }
+     }
+    }
+   }
+  },
+  "openaec::planning::sequence": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "relatingProcess": {
+       "dataType": "Reference"
+      },
+      "relatedProcess": {
+       "dataType": "Reference"
+      },
+      "sequenceType": {
+       "dataType": "Enum",
+       "enumRestrictions": {
+        "options": [
+         "FINISH_START",
+         "START_START",
+         "FINISH_FINISH",
+         "START_FINISH"
+        ]
+       }
+      },
+      "timeLag": {
+       "dataType": "String",
+       "optional": true
+      },
+      "timeLagRatio": {
+       "dataType": "Real",
+       "optional": true
+      },
+      "lagDurationType": {
+       "dataType": "Enum",
+       "optional": true,
+       "enumRestrictions": {
+        "options": [
+         "WORKTIME",
+         "ELAPSEDTIME"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "openaec::planning::workplan": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "name": {
+       "dataType": "String"
+      },
+      "description": {
+       "dataType": "String",
+       "optional": true
+      },
+      "start": {
+       "dataType": "DateTime",
+       "optional": true
+      },
+      "finish": {
+       "dataType": "DateTime",
+       "optional": true
+      },
+      "calendar": {
+       "dataType": "Reference"
+      }
+     }
+    }
+   }
+  },
+  "openaec::project::metadata": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "author": {
+       "dataType": "String",
+       "optional": true
+      },
+      "organization": {
+       "dataType": "String",
+       "optional": true
+      },
+      "createdAt": {
+       "dataType": "String",
+       "optional": true
+      },
+      "modifiedAt": {
+       "dataType": "String",
+       "optional": true
+      },
+      "description": {
+       "dataType": "String",
+       "optional": true
+      },
+      "name": {
+       "dataType": "String",
+       "optional": true
+      },
+      "number": {
+       "dataType": "String",
+       "optional": true
+      },
+      "client": {
+       "dataType": "String",
+       "optional": true
+      }
+     }
+    }
+   }
+  },
+  "openaec::work": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "name": {
+       "dataType": "String"
+      },
+      "description": {
+       "dataType": "String",
+       "optional": true
+      },
+      "elements": {
+       "dataType": "Array",
+       "arrayRestrictions": {
+        "value": {
+         "dataType": "Reference"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "openaec::work::reference": {
+   "value": {
+    "dataType": "Array",
+    "arrayRestrictions": {
+     "value": {
+      "dataType": "Object",
+      "objectRestrictions": {
+       "values": {
+        "work": {
+         "dataType": "Reference"
+        },
+        "elements": {
+         "dataType": "Array",
+         "optional": true,
+         "arrayRestrictions": {
+          "value": {
+           "dataType": "Reference"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

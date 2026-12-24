@@ -210,7 +210,7 @@ export function filePlanning(given: Given, intended: ReadonlyMap<string, string>
   for (const kind of ['proj', 'wp', 'ws'] as const) keep(kind, given.project.id);
   keep('cal', projectCalendarId);
   for (const task of given.tasks) keep('task', task.id);
-  if (given.modelSource) {
+  if (given.modelSource || given.sourcePaths) {
     stepAssignmentIds(given.assignments ?? [], id => intended.get(ifcObjectSeed('res', id))!).forEach((canonical, index) => {
       const guid = seeds[ifcObjectSeed('asgn', given.assignments![index].id)];
       if (guid) globalIds[ifcObjectSeed('asgn', canonical)] = guid;

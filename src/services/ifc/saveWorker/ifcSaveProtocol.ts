@@ -56,7 +56,7 @@ type CompactMergeWrite = { readonly bytes: Uint8Array; readonly sha256: string; 
   readonly literalCalendarIds: readonly string[]; readonly recoveryPlan?: PreparedIfcWrite['recoveryPlan']; readonly candidate?: RenameIndex };
 
 export type IfcSaveResult =
-  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[] }
+  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly written?: Uint8Array }
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite; readonly candidate?: RenameIndex }
   | (CompactMergeWrite & ({ readonly kind: 'merge-rename' } | { readonly kind: 'merge-task-time' }))
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
@@ -88,7 +88,9 @@ interface IfcSaveWireError {
 export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
   const output = await computeIfcOutputHere(job);
   if (!output.prepared) {
-    return { kind: 'writer', bytes: new TextEncoder().encode(output.content), literalCalendarIds: output.literalCalendarIds };
+    const encoder = new TextEncoder();
+    return { kind: 'writer', bytes: encoder.encode(output.content), literalCalendarIds: output.literalCalendarIds,
+      ...(output.written === undefined ? {} : { written: encoder.encode(output.written) }) };
   }
   if (job.kind === 'merge' && output.prepared.source === job.source) {
     return { kind: 'merge-unchanged', literalCalendarIds: output.prepared.literalCalendarIds };
@@ -100,7 +102,7 @@ function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   if (result.kind === 'merge-unchanged') return [];
   const references = result.kind === 'merge' ? result.prepared.source.foreignReferences : undefined;
   const changes = result.kind === 'merge' ? result.prepared.foreignChanges ?? [] : [];
-  const views = result.kind === 'writer' ? [result.bytes] : (result.kind === 'merge-rename' || result.kind === 'merge-task-time')
+  const views = result.kind === 'writer' ? [result.bytes, ...(result.written ? [result.written] : [])] : (result.kind === 'merge-rename' || result.kind === 'merge-task-time')
     ? [result.bytes, result.chunkStarts] : [result.prepared.bytes, result.prepared.source.bytes,
     result.prepared.source.chunkStarts, result.prepared.source.chunkIds, result.prepared.source.classes,
     ...(references ? [references.stepIds, references.groupStart, references.groupSize, references.targetStart, references.targets] : []),
@@ -357,7 +359,7 @@ function recoveryPlanFits(value: unknown, length: number): boolean {
 export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveResult {
   if (!isRecord(result)) return false;
   if (result.kind === 'writer') return job.kind === 'writer' && result.bytes instanceof Uint8Array && isStringList(result.literalCalendarIds)
-    && result.sha256 === undefined;
+    && result.sha256 === undefined && (result.written === undefined || (job.into !== undefined && result.written instanceof Uint8Array));
   if (job.kind !== 'merge') return false;
   if (result.kind === 'merge-rename' || result.kind === 'merge-task-time') return job.checkRename === true && result.bytes instanceof Uint8Array
     && typeof result.sha256 === 'string' && /^[a-f0-9]{64}$/.test(result.sha256) && isStringList(result.literalCalendarIds)
@@ -394,7 +396,10 @@ export function wireErrorFits(error: unknown): error is IfcSaveWireError {
 }
 
 export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOutput {
-  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds);
+  if (result.kind === 'writer') {
+    const output = writerOutput(result.bytes, result.literalCalendarIds);
+    return result.written ? Object.assign(output, { written: new TextDecoder().decode(result.written) }) : output;
+  }
   if (job.kind !== 'merge') throw new Error('Opslagworker: een merge-antwoord op een writer-verzoek.');
   if (result.kind === 'merge-unchanged') {
     const { source } = job;

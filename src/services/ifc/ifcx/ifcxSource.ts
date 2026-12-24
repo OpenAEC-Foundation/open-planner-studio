@@ -4,11 +4,13 @@ import { IfcxWriteRefusedError } from './ifcxErrors';
 import { loadIfcxSave } from './ifcxSave';
 import { writeIfcx, writeIfcxWithChoices, type IfcxDocument } from './ifcxWriter';
 import { OPENAEC_SCHEMA_VERSION } from './profile';
-import { schemaVersionOf } from './schemaImport';
+import { compareDefinition, releaseDefinitions } from './releaseDefinitions';
+import { releaseImportOf, SCHEMA_IMPORT, schemaVersionOf } from './schemaImport';
 
 export interface IfcxSource {
   readonly text: string;
   readonly opened: WriteIFCInput;
+  readonly written?: string;
 }
 
 interface OpenedText {
@@ -16,11 +18,18 @@ interface OpenedText {
   readonly imports: ReadonlySet<unknown>;
   readonly schemas: ReadonlySet<string>;
   readonly release: string | undefined;
+  readonly releaseImport: unknown;
 }
 
 const PINNED = new Date(0);
 const KEPT_BASES = 4;
-const bases: { text: string; written: string; base: string }[] = [];
+interface Bases {
+  readonly text: string;
+  readonly written: string;
+  fitted?: { readonly file: OpenedText; readonly base: string };
+}
+
+const bases: Bases[] = [];
 
 const placeOf = (path: unknown, attribute: string) => `${String(path)}\n${attribute}`;
 const uriOf = (entry: unknown) => (isRecord(entry) ? entry.uri : undefined);
@@ -40,7 +49,37 @@ function openedText(text: string): OpenedText {
     imports: new Set(listOf(file.imports).map(uriOf)),
     schemas: new Set(isRecord(file.schemas) ? Object.keys(file.schemas) : []),
     release: schemaVersionOf({ header: file.header, imports: file.imports }),
+    releaseImport: releaseImportOf(file.imports),
   };
+}
+
+function inReleaseOf(file: OpenedText, content: string): string {
+  if (file.release === undefined || file.release === OPENAEC_SCHEMA_VERSION) return content;
+  const theirs = releaseDefinitions(file.release);
+  const ours = releaseDefinitions(OPENAEC_SCHEMA_VERSION)!;
+  if (!theirs) {
+    throw new IfcxWriteRefusedError('unsupported', `Open Planner Studio kent schemarelease ${file.release} van dit bestand niet`, ['imports']);
+  }
+  const document = JSON.parse(content) as IfcxDocument;
+  const schemas: Record<string, unknown> = { ...document.schemas };
+  const unfit: string[] = [];
+  for (const name of new Set(document.data.flatMap(entry => Object.keys(entry.attributes)))) {
+    if (hasOwn(schemas, name) || !hasOwn(ours, name)) continue;
+    if (!hasOwn(theirs, name)) {
+      schemas[name] = ours[name];
+      continue;
+    }
+    const { valid, difference } = compareDefinition(theirs[name], ours[name]);
+    if (difference === 'gewijzigd') unfit.push(name);
+    else if (difference === 'aangevuld') schemas[name] = valid;
+  }
+  if (unfit.length) {
+    throw new IfcxWriteRefusedError('unsupported',
+      `Dit bestand gebruikt schemarelease ${file.release}; daarin past ${unfit.join(', ')} van Open Planner Studio niet zonder omzetting`, unfit);
+  }
+  const imports = document.imports.flatMap(entry => uriOf(entry) !== SCHEMA_IMPORT.uri ? [entry]
+    : file.releaseImport === undefined ? [] : [file.releaseImport]);
+  return JSON.stringify({ ...document, imports, schemas });
 }
 
 function fieldsTheFileHas(written: unknown, there: unknown): unknown {
@@ -65,31 +104,34 @@ function onlyWhatTheFileHas(written: string, file: OpenedText): string {
   });
 }
 
-function basesOf(source: IfcxSource): { written: string; base: string } {
-  const known = bases.find(entry => entry.text === source.text);
+function basesOf(source: IfcxSource): Bases {
+  const written = source.written ?? writeIfcx(source.opened, PINNED);
+  const known = bases.find(entry => entry.text === source.text && entry.written === written);
   if (known) return known;
-  const file = openedText(source.text);
-  if (file.release !== undefined && file.release !== OPENAEC_SCHEMA_VERSION) {
-    throw new IfcxWriteRefusedError('unsupported',
-      `Dit bestand is geschreven met schemarelease ${file.release}; Open Planner Studio schrijft ${OPENAEC_SCHEMA_VERSION}`, ['imports']);
-  }
-  const written = writeIfcx(source.opened, PINNED);
-  const entry = { text: source.text, written, base: onlyWhatTheFileHas(written, file) };
+  const entry: Bases = { text: source.text, written };
   bases.unshift(entry);
   bases.length = Math.min(bases.length, KEPT_BASES);
   return entry;
+}
+
+function fittedOf(entry: Bases): { readonly file: OpenedText; readonly base: string } {
+  if (entry.fitted) return entry.fitted;
+  const file = openedText(entry.text);
+  return entry.fitted = { file, base: onlyWhatTheFileHas(inReleaseOf(file, entry.written), file) };
 }
 
 const stamped = (timestamp: string) => JSON.stringify({ header: { timestamp } });
 
 export async function writeIntoIfcxSource(
   input: WriteIFCInput, source: IfcxSource, writtenAt: Date = new Date(),
-): Promise<{ content: string; literalCalendarIds: string[] }> {
+): Promise<{ content: string; literalCalendarIds: string[]; written: string }> {
   const ifcxSave = await loadIfcxSave();
-  const { written, base } = basesOf(source);
+  const entry = basesOf(source);
   const ours = writeIfcxWithChoices(input, PINNED);
-  const merged = ours.content === written ? source.text : ifcxSave.save(source.text, base, ours.content);
-  const content = merged === source.text ? merged
-    : ifcxSave.save(merged, stamped(PINNED.toISOString()), stamped(writtenAt.toISOString()));
-  return { content, literalCalendarIds: ours.literalCalendarIds };
+  const kept = { literalCalendarIds: ours.literalCalendarIds, written: ours.content };
+  if (ours.content === entry.written) return { content: source.text, ...kept };
+  const { file, base } = fittedOf(entry);
+  const merged = ifcxSave.save(source.text, base, inReleaseOf(file, ours.content));
+  if (merged === source.text) return { content: merged, ...kept };
+  return { content: ifcxSave.save(merged, stamped(PINNED.toISOString()), stamped(writtenAt.toISOString())), ...kept };
 }

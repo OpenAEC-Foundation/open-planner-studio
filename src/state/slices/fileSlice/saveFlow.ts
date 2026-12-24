@@ -97,6 +97,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   
   const proposedPlanName = (state: AppState, format: DocumentFileFormat): string => {
     const source = state.ifcxReferences?.modelSource;
+    if (state.ifcxSource && state.filePath) return basename(state.filePath);
     if (!source || saveTargetRef(state)) return fileNameWithFormat(suggestedFileBase(state), format);
     const ref = ifcxModelSession(state.ifcxReferences)?.ref;
     const model = ref?.kind === 'path' ? ref.path : source.fileName;
