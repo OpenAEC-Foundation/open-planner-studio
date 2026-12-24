@@ -1,4 +1,4 @@
-import { actualAfterStatusDate, allowsExpectedFinish, expectedFinishOf } from '@/engine/expectedFinish';
+import { actualAfterStatusDate, allowsExpectedFinish, expectedFinishNotPossible, expectedFinishOf } from '@/engine/expectedFinish';
 import { WORK_RULES } from '@/types/workRule';
 import { remainingMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
 import { assignmentWorkDeviation, workDeviationEffectKey } from '@/engine/work/assignmentWorkDeviation';
@@ -737,7 +737,7 @@ function expectedFinishWarning(_value: unknown, task: Task, ctx: TaskColumnConte
   if (ctx.usesExpectedFinish === false && expectedFinishOf(task)) {
     return { kind: 'expected-finish-ignored', text: ctx.labelForText?.('properties.progress.expectedFinishOff') ?? '' };
   }
-  return !ctx.scheduleStale && ctx.expectedFinishNotPossible?.has(task.id)
+  return expectedFinishNotPossible(task, ctx.refusedExpectedFinishes)
     ? { kind: 'expected-finish-ignored', text: ctx.labelForText?.('properties.progress.expectedFinishNotPossible') ?? '' }
     : null;
 }

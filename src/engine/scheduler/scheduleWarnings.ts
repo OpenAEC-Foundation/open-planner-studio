@@ -5,7 +5,7 @@ import type { CPMResult, ScheduleErrorInfo } from './CPMSolver';
 import { effectiveExternalLinks } from './expandSummaryRelations';
 import { parseInstant } from '@/utils/dateUtils';
 import { effectiveActualStart } from '@/utils/taskDates';
-import { actualAfterStatusDate, expectedFinishOf } from '@/engine/expectedFinish';
+import { actualAfterStatusDate, expectedFinishNotPossible, expectedFinishOf } from '@/engine/expectedFinish';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceLoadResult } from './ResourceLoad';
 
@@ -190,9 +190,9 @@ export function collectScheduleWarnings(input: ScheduleWarningsInput): ScheduleW
     for (const id of cpmResult.truncatedLeadSequenceIds ?? []) pushSequence('truncatedLead', id);
     for (const id of cpmResult.droppedSequenceIds ?? []) pushSequence('droppedSequence', id);
     for (const id of cpmResult.hammockNoFinishDriverTaskIds ?? []) pushTask('hammockNoFinishDriver', id);
-    for (const id of cpmResult.expectedFinishNotPossibleTaskIds ?? []) {
+    for (const id of Object.keys(cpmResult.refusedExpectedFinishes ?? {})) {
       const task = taskById.get(id);
-      if (task) pushTask('expectedFinishNotPossible', id, { finish: expectedFinishOf(task) });
+      if (task && expectedFinishNotPossible(task, cpmResult.refusedExpectedFinishes)) pushTask('expectedFinishNotPossible', id, { finish: expectedFinishOf(task) });
     }
     for (const id of cpmResult.cappedTaskIds ?? []) pushTask('cappedTask', id);
     for (const id of cpmResult.externalLagCalendarFallbackTaskIds ?? []) pushTask('externalLagCalendar', id);

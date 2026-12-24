@@ -23,6 +23,11 @@ export function expectedFinishCounts(task: Task): boolean {
   return isPinnedInProgress(task.time) && allowsExpectedFinish(task);
 }
 
+export function expectedFinishNotPossible(task: Task, refusedDates: Readonly<Record<string, string>> | undefined): boolean {
+  const expected = expectedFinishOf(task);
+  return !!expected && expectedFinishCounts(task) && refusedDates?.[task.id] === expected;
+}
+
 export function actualAfterStatusDate(
   task: Task, field: 'actualStart' | 'actualFinish', statusDate: string | undefined, calendar?: WorkCalendar,
 ): string | undefined {

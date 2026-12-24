@@ -212,7 +212,7 @@ export class CPMSolver {
   private hardPinViolatedIds: string[] = [];
   private hammockNoFinishDriverIds: string[] = [];
   private cappedTaskIds: string[] = [];
-  private readonly expectedFinishNotPossible = new Set<string>();
+  private readonly refusedExpectedFinishes = new Map<string, string>();
   private remainingStarts = new Map<string, string>();
   private boundedCalendarFailure: ScheduleErrorInfo | undefined;
   private externalLagCalendarFallbackIds = new Set<string>();
@@ -1252,7 +1252,7 @@ export class CPMSolver {
     this.hardPinViolatedIds = [];
     this.hammockNoFinishDriverIds = [];
     this.cappedTaskIds = [];
-    this.expectedFinishNotPossible.clear();
+    this.refusedExpectedFinishes.clear();
     this.remainingStarts.clear();
     this.boundedCalendarFailure = undefined;
     this.externalLagCalendarFallbackIds.clear();
@@ -1459,7 +1459,7 @@ export class CPMSolver {
       if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
       if (first) result.latestProjectStart = formatDate(first);
     }
-    if (this.expectedFinishNotPossible.size > 0) result.expectedFinishNotPossibleTaskIds = [...this.expectedFinishNotPossible];
+    if (this.refusedExpectedFinishes.size > 0) result.refusedExpectedFinishes = Object.fromEntries(this.refusedExpectedFinishes);
     if (this.cappedTaskIds.length > 0) result.cappedTaskIds = [...new Set(this.cappedTaskIds)];
     if (externalSuccessorViolations.length > 0) result.externalSuccessorViolations = externalSuccessorViolations;
     if (this.externalLagCalendarFallbackIds.size > 0) {
@@ -2017,8 +2017,8 @@ export class CPMSolver {
           }
           const unboundedRemainingFinish = ef;
           ef = this.finishNotBeforeFinishFinishBound(preds, results, progressCal, ef);
-          if (expectedFinish && ef.getTime() !== usedExpectedFinish?.getTime()) this.expectedFinishNotPossible.add(taskId);
-          else this.expectedFinishNotPossible.delete(taskId);
+          if (expectedFinish && ef.getTime() !== usedExpectedFinish?.getTime()) this.refusedExpectedFinishes.set(taskId, expectedFinish);
+          else this.refusedExpectedFinishes.delete(taskId);
           if (!isElapsedTask && (task.splitGaps?.length ?? 0) === 0
             && ef.getTime() === walkedFinish.getTime() && ef > remStart) {
             this.remainingStarts.set(taskId, formatInstant(remStart, 'hour'));

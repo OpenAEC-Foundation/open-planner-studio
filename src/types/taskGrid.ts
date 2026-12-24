@@ -135,7 +135,7 @@ export interface TaskColumnContext {
   scheduleStale: boolean;
   statusDate?: string;
   usesExpectedFinish?: boolean;
-  expectedFinishNotPossible?: ReadonlySet<string>;
+  refusedExpectedFinishes?: Readonly<Record<string, string>>;
   labelForText?: (key: string, values?: Readonly<Record<string, string | number>>) => string;
   textDirection?: 'ltr' | 'rtl';
   wbsAutoNumber?: boolean;
