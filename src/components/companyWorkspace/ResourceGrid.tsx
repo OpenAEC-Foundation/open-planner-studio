@@ -12,8 +12,9 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
-import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
-import { appStoreContext, useAppStore } from '@/state/appStore';
+import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
+import { resourceCreate, resourceUpdate } from '@/commands/resources';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { placeMenuInViewport } from '@/components/canvas/ContextMenu';
 import { Columns, drag, useLayout } from './GridControls';
@@ -365,7 +366,11 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       let name = r.name + l('copy'),
         i = 2;
       while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
-      if (!managed) return state.addResource({ ...rest, name });
+      if (!managed) {
+        const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+        const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
+        return void runShowingRefusal('resource.edit', { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] });
+      }
       const copyId = state.addPoolResource(managed, { ...rest, name });
       if (!copyId || r.type === 'COST') return;
       const calendarId = company?.calendars.find((c) => c.id === r.calendarId)?.id;
@@ -480,12 +485,8 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
                       ? value
                       : Number(value),
               };
-              const apply = () => {
-                for (const r of eligible) state.updateResource(r.id, changes);
-              };
               if (managed) companyEdits.submit(eligible, field as keyof Resource, changes);
-              else if (eligible.length < 2) apply();
-              else createBatchTransactions(appStoreContext).withTransaction(apply, l('editResources'));
+              else void runShowingRefusal('resource.edit', { actions: eligible.map((r) => resourceUpdate(r.id, changes)) });
               edit('');
               select([]);
             }}

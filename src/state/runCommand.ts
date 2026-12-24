@@ -89,6 +89,12 @@ export async function runCommand(id: CommandId, params?: CommandParams): Promise
   return result;
 }
 
+export async function runShowingRefusal(id: CommandId, params?: CommandParams): Promise<CommandResult> {
+  const result = await execute(id, params, personContext());
+  if (!result.ok) appStoreContext.store.getState().notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: result.error });
+  return result;
+}
+
 export function run(call: CommandCall): void {
   void runCommand(call.id, call.params);
 }
