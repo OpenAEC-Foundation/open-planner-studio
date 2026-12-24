@@ -110,7 +110,8 @@ export function switchToHeadlessMessage(root: string | null): string {
   return 'The Open Planner Studio app closed (or its MCP bridge stopped), so requests now go to the planner without the app, '
     + `which works on files in ${inFolder(root)}. This change was NOT carried out: the documents from the app are not open here. `
     + `Open a file with the command file.open${root === null ? '' : ' (a path like ~/plan.ifc is a file in that folder)'} or start a new plan with `
-    + 'file.new, then send the change again. Changes here are only kept when you save them with file.save or file.saveAs.';
+    + 'file.new, then send the change again. Changes here are only kept when you save them with file.save or file.saveAs; '
+    + 'a plan with a building model or data from another program is kept only with file.export under a new file name.';
 }
 
 export function headlessLostMessage(root: string | null, detail: string): string {
@@ -131,7 +132,7 @@ export const HEADLESS_RESTART_NOTE = `${NOTE_PREFIX}the planner without the app 
 export const UNSAVED_STAY_NOTE = `${NOTE_PREFIX}the Open Planner Studio app is open now, but the planner without the app `
   + 'still has changes that are not saved. Requests stay with the planner without the app until you save them with file.save '
   + 'or file.saveAs. While the app runs, that planner does not replace an existing file, so save with file.saveAs under a '
-  + 'new file name. After that, requests go to the app.';
+  + 'new file name; a plan with a building model or data from another program is kept only with file.export under a new file name. After that, requests go to the app.';
 export const HEADLESS_BUSY_MESSAGE = 'The planner without the app did not answer an earlier change in time, and it does '
   + 'not answer yet. This request was NOT carried out, so that the earlier change stays with the right document. Try '
   + 'again in a moment; commands that only read still work.';
@@ -141,7 +142,7 @@ export const UNKNOWN_OUTCOME_MESSAGE = 'The connection to the Open Planner Studi
 
 export function bundleInstructions(root: string | null): string {
   return '\n\nThis server uses the Open Planner Studio app while its MCP bridge runs. Otherwise it works on '
-    + `files in ${inFolder(root)} (${root === null ? '' : '~/plan.ifc is a file there; '}no auto-save: keep changes with file.save or file.saveAs). It `
+    + `files in ${inFolder(root)} (${root === null ? '' : '~/plan.ifc is a file there; '}no auto-save: keep changes with file.save or file.saveAs, or with file.export under a new file name for a plan with a building model or data from another program). It `
     + 'switches by itself when the app opens or closes and says so in the next tool answer; then choose the document again '
     + 'before you change anything.';
 }

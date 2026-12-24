@@ -68,7 +68,7 @@ export function headlessInstructions(scope: string | AgentFolders): string {
     '',
     'Headless mode: no desktop app and no user interface; the schedule lives in memory and nobody else edits it.',
     files,
-    '- Save the active document with file.save, or with file.saveAs under a new file name; there is no auto-save, and what you do not save is lost when the server stops. file.export writes a copy (`overwrite: true` replaces only a target without a building model or data from other programs).',
+    '- Save the active document with file.save, or with file.saveAs under a new file name; there is no auto-save, and what you do not save is lost when the server stops. file.export writes a copy (`overwrite: true` replaces only a target without a building model or data from other programs); a plan with a building model or data from another program is not saved here, so keep it with file.export under a new file name.',
     '- While the desktop app runs, the server does not replace an existing file (SCOPE): use a new file name. Reading still works.',
   ].join('\n');
 }
