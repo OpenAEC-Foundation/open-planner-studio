@@ -19,7 +19,6 @@ import type { Sequence } from '@/types/sequence';
 import { revealScheduleWarning } from '@/state/warningNavigation';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import type { Task } from '@/types/task';
-import { usesExpectedFinish } from '@/engine/expectedFinish';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 
 /**
@@ -47,7 +46,6 @@ export function WarningsPanel() {
   const cpmResult = useAppStore(s => s.cpmResult);
   const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
   const statusDate = useAppStore(s => s.project.statusDate);
-  const expectedFinishInUse = useAppStore(s => usesExpectedFinish(s.project));
   const calendar = useAppStore(s => s.calendar);
   const calendars = useAppStore(s => s.calendars);
   const scheduleStale = useAppStore(s => s.scheduleStale);
@@ -59,10 +57,10 @@ export function WarningsPanel() {
     () => collectScheduleWarnings({
       tasks, sequences, resources, cpmResult, resourceLoadResult,
       ...(statusDate ? { progress: {
-        statusDate, usesExpectedFinish: expectedFinishInUse, calendarOf: task => effectiveCalendarOf(task, calendar, calendars),
+        statusDate, calendarOf: task => effectiveCalendarOf(task, calendar, calendars),
       } } : {}),
     }),
-    [tasks, sequences, resources, cpmResult, resourceLoadResult, statusDate, expectedFinishInUse, calendar, calendars],
+    [tasks, sequences, resources, cpmResult, resourceLoadResult, statusDate, calendar, calendars],
   );
   const summary = useMemo(() => summarizeScheduleWarnings(warnings), [warnings]);
 
@@ -140,8 +138,8 @@ export function WarningsPanel() {
         date: f.start ? dateOfTask(warningTaskId(w), f.start, 'start', true) : dateOfTask(warningTaskId(w), f.finish, 'end', true),
         statusDate: dd.dateTime(f.statusDate),
       });
-      case 'expectedFinishPassed': return t('warnings.kind.expectedFinishPassed', {
-        date: dateOfTask(warningTaskId(w), f.finish, 'end', false), statusDate: dd.dateTime(f.statusDate),
+      case 'expectedFinishNotPossible': return t('warnings.kind.expectedFinishNotPossible', {
+        date: dateOfTask(warningTaskId(w), f.finish, 'end', false),
       });
       case 'outOfSequence': return t('warnings.kind.outOfSequence');
       case 'truncatedLead': return t('warnings.kind.truncatedLead');

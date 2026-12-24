@@ -468,7 +468,7 @@
       "actualDate": "Actual date",
       "remaining": "Remaining",
       "afterStatusDate": "Lies after the status date",
-      "expectedFinishPassed": "The expected finish has been reached, but the task is not complete. Enter a new date.",
+      "expectedFinishNotPossible": "This finish is not possible: the remaining work falls after this date. Enter a new date.",
       "expectedFinishOff": "Not used: the source file of this schedule has expected finish dates switched off.",
       "summaryDerived": "Derived from the subtasks: change progress there. The summary task follows after calculating (F5)."
     },

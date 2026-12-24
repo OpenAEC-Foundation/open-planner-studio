@@ -5,7 +5,7 @@ import type { CPMResult, ScheduleErrorInfo } from './CPMSolver';
 import { effectiveExternalLinks } from './expandSummaryRelations';
 import { parseInstant } from '@/utils/dateUtils';
 import { effectiveActualStart } from '@/utils/taskDates';
-import { actualAfterStatusDate, expectedFinishOf, expectedFinishPassed } from '@/engine/expectedFinish';
+import { actualAfterStatusDate, expectedFinishOf } from '@/engine/expectedFinish';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceLoadResult } from './ResourceLoad';
 
@@ -15,7 +15,7 @@ type ScheduleWarningKind =
   | 'violatedConstraint'
   | 'externalSuccessorViolated'
   | 'actualAfterStatusDate'
-  | 'expectedFinishPassed'
+  | 'expectedFinishNotPossible'
   | 'outOfSequence'
   | 'truncatedLead'
   | 'droppedSequence'
@@ -66,7 +66,7 @@ interface ScheduleWarningsInput {
   resources: readonly Resource[];
   cpmResult: CPMResult | null;
   resourceLoadResult: ResourceLoadResult | null;
-  progress?: { statusDate: string; usesExpectedFinish: boolean; calendarOf: (task: Task) => WorkCalendar };
+  progress?: { statusDate: string; calendarOf: (task: Task) => WorkCalendar };
 }
 
 const KIND_ORDER: Record<ScheduleWarningKind, number> = {
@@ -75,7 +75,7 @@ const KIND_ORDER: Record<ScheduleWarningKind, number> = {
   violatedConstraint: 2,
   externalSuccessorViolated: 2.5,
   actualAfterStatusDate: 2.6,
-  expectedFinishPassed: 2.7,
+  expectedFinishNotPossible: 2.7,
   outOfSequence: 3,
   truncatedLead: 4,
   droppedSequence: 5,
@@ -91,7 +91,7 @@ const SEVERITY: Record<ScheduleWarningKind, ScheduleWarningSeverity> = {
   violatedConstraint: 'warning',
   externalSuccessorViolated: 'warning',
   actualAfterStatusDate: 'warning',
-  expectedFinishPassed: 'warning',
+  expectedFinishNotPossible: 'warning',
   outOfSequence: 'warning',
   truncatedLead: 'warning',
   droppedSequence: 'warning',
@@ -190,21 +190,22 @@ export function collectScheduleWarnings(input: ScheduleWarningsInput): ScheduleW
     for (const id of cpmResult.truncatedLeadSequenceIds ?? []) pushSequence('truncatedLead', id);
     for (const id of cpmResult.droppedSequenceIds ?? []) pushSequence('droppedSequence', id);
     for (const id of cpmResult.hammockNoFinishDriverTaskIds ?? []) pushTask('hammockNoFinishDriver', id);
+    for (const id of cpmResult.expectedFinishNotPossibleTaskIds ?? []) {
+      const task = taskById.get(id);
+      if (task) pushTask('expectedFinishNotPossible', id, { finish: expectedFinishOf(task) });
+    }
     for (const id of cpmResult.cappedTaskIds ?? []) pushTask('cappedTask', id);
     for (const id of cpmResult.externalLagCalendarFallbackTaskIds ?? []) pushTask('externalLagCalendar', id);
   }
 
   if (cpmResult && progress) {
-    const { statusDate, usesExpectedFinish, calendarOf } = progress;
+    const { statusDate, calendarOf } = progress;
     for (const task of tasks) {
-      if (!task.time.actualStart && !task.time.actualFinish && !expectedFinishOf(task)) continue;
+      if (!task.time.actualStart && !task.time.actualFinish) continue;
       const calendar = calendarOf(task);
       const start = actualAfterStatusDate(task, 'actualStart', statusDate, calendar);
       const finish = actualAfterStatusDate(task, 'actualFinish', statusDate, calendar);
       if (start || finish) pushTask('actualAfterStatusDate', task.id, { start, finish, statusDate });
-      if (usesExpectedFinish && expectedFinishPassed(task, statusDate, calendar)) {
-        pushTask('expectedFinishPassed', task.id, { finish: expectedFinishOf(task), statusDate });
-      }
     }
   }
 

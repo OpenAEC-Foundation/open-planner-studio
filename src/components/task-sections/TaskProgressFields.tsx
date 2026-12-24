@@ -10,7 +10,7 @@ import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 import {
-  actualAfterStatusDate, expectedFinishCounts, expectedFinishPassed, usesExpectedFinish,
+  actualAfterStatusDate, expectedFinishCounts, expectedFinishOf, usesExpectedFinish,
 } from '@/engine/expectedFinish';
 import { durationSuffixesFrom, formatRemainingDurationText } from '@/utils/taskDuration';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
@@ -50,8 +50,11 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
   const calendar = useAppStore(s => effectiveCalendarOf(task, s.calendar, s.calendars));
   const actualAfter = !!actualAfterStatusDate(task, 'actualStart', statusDate, calendar)
     || !!actualAfterStatusDate(task, 'actualFinish', statusDate, calendar);
+  const expectedFinishNotPossible = useAppStore(s => !s.scheduleStale
+    && !!s.cpmResult?.expectedFinishNotPossibleTaskIds?.includes(task.id)
+    && s.tasks.some(stored => stored.id === task.id && expectedFinishOf(stored) === expectedFinishOf(task)));
   const expectedFinishNote = !expectedFinishInUse ? 'properties.progress.expectedFinishOff'
-    : expectedFinishPassed(task, statusDate, calendar) ? 'properties.progress.expectedFinishPassed' : null;
+    : expectedFinishNotPossible ? 'properties.progress.expectedFinishNotPossible' : null;
   const derived = isSummaryTask(task);
   const releaseHold = useRef<(() => void) | null>(null);
   useEffect(() => () => { releaseHold.current?.(); }, []);

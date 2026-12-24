@@ -19,6 +19,7 @@ export interface CPMResult {
   floatPathByTask: Record<string, number>;
   hammockNoFinishDriverTaskIds: string[];
   cappedTaskIds?: string[];
+  expectedFinishNotPossibleTaskIds?: string[];
   externalSuccessorViolations?: { taskId: string; linkId: string }[];
   externalLagCalendarFallbackTaskIds?: string[];
   droppedSequenceIds?: string[];

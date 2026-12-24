@@ -93,12 +93,12 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 - **Progress** — the percentage, as `40%`. Editable with a number from 0 to 100, except on a summary task.
 - **Actual start** — the date the task began. Editable, except on a summary task.
 - **Actual finish** — the date the task was done. Editable, except on a summary task.
-- **Expected finish** — the date on which a running task is expected to be done. Editable once the task has started and is not done yet. The task then runs up to and including that day, whatever the percentage is.
+- **Expected finish** — the date on which a running task is expected to be done. Editable, except on a milestone, summary task, hammock or manually scheduled task. The date counts while the task has started and is not done yet. The task then runs up to and including that day, whatever the percentage is.
 - **Actual duration** — the actual duration, as a number. Editable, except on a summary task.
 - **Remaining** — the remaining duration, in the unit of the task. Editable, except on a summary task.
 - **Resume date** and **Stop date** — the resume and the stop of a running task from an MS Project or Primavera file. Read-only.
 
-The progress columns follow the progress rules of the app: an actual date after the status date gets a warning sign, and so does an expected finish that has been reached while the task is not done. On a summary task the app says *The progress of a summary task is derived from its subtasks and cannot be changed here.*
+The progress columns follow the progress rules of the app: an actual date after the status date gets a warning sign, and so does an expected finish that is not possible because the remaining work falls after that date. On a summary task the app says *The progress of a summary task is derived from its subtasks and cannot be changed here.*
 
 ## Calculated
 

@@ -299,6 +299,7 @@ export function createTaskGridAdapterDomain(
     scheduleStale: input.scheduleStale,
     statusDate: input.statusDate,
     usesExpectedFinish: input.usesExpectedFinish,
+    expectedFinishNotPossible: new Set(input.cpmResult?.expectedFinishNotPossibleTaskIds),
     labelForText: input.labelForText,
     textDirection: input.textDirection,
     wbsAutoNumber: input.wbsAutoNumber,

@@ -1,4 +1,4 @@
-import { actualAfterStatusDate, expectedFinishCounts, expectedFinishOf, expectedFinishPassed } from '@/engine/expectedFinish';
+import { actualAfterStatusDate, allowsExpectedFinish, expectedFinishOf } from '@/engine/expectedFinish';
 import { WORK_RULES } from '@/types/workRule';
 import { remainingMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
 import { assignmentWorkDeviation, workDeviationEffectKey } from '@/engine/work/assignmentWorkDeviation';
@@ -735,10 +735,10 @@ function actualDateWarning(field: 'actualStart' | 'actualFinish') {
 
 function expectedFinishWarning(_value: unknown, task: Task, ctx: TaskColumnContext): TaskCellWarning | null {
   if (ctx.usesExpectedFinish === false && expectedFinishOf(task)) {
-    return { kind: 'expected-finish-passed', text: ctx.labelForText?.('properties.progress.expectedFinishOff') ?? '' };
+    return { kind: 'expected-finish-ignored', text: ctx.labelForText?.('properties.progress.expectedFinishOff') ?? '' };
   }
-  return expectedFinishPassed(task, ctx.statusDate, ctx.effectiveCalendar?.(task))
-    ? { kind: 'expected-finish-passed', text: ctx.labelForText?.('properties.progress.expectedFinishPassed') ?? '' }
+  return !ctx.scheduleStale && ctx.expectedFinishNotPossible?.has(task.id)
+    ? { kind: 'expected-finish-ignored', text: ctx.labelForText?.('properties.progress.expectedFinishNotPossible') ?? '' }
     : null;
 }
 
@@ -1059,7 +1059,7 @@ function fixedTimeColumns(): TaskColumnDescriptor[] {
     }),
     editableColumn({ id: 'task.time.actualStart', labelKey: 'taskGrid.columns.actualStart', category: 'progress', valueKind: 'datetime', editorKind: 'datetime', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualStart, warning: actualDateWarning('actualStart'), parse: parseDate, validate: validateDate }),
     editableColumn({ id: 'task.time.actualFinish', labelKey: 'taskGrid.columns.actualFinish', category: 'progress', valueKind: 'datetime', editorKind: 'datetime', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualFinish, warning: actualDateWarning('actualFinish'), parse: parseDate, validate: validateDate }),
-    editableColumn({ id: 'task.expectedFinish', labelKey: 'taskGrid.columns.expectedFinish', category: 'progress', valueKind: 'datetime', editorKind: 'datetime', route: 'task-constraint', readOnly: task => !expectedFinishOf(task) && !expectedFinishCounts(task), read: expectedFinishOf, warning: expectedFinishWarning, parse: parseDate, validate: validateDate }),
+    editableColumn({ id: 'task.expectedFinish', labelKey: 'taskGrid.columns.expectedFinish', category: 'progress', valueKind: 'datetime', editorKind: 'datetime', route: 'task-constraint', readOnly: task => !expectedFinishOf(task) && !allowsExpectedFinish(task), read: expectedFinishOf, warning: expectedFinishWarning, parse: parseDate, validate: validateDate }),
     editableColumn({ id: 'task.time.actualDuration', labelKey: 'taskGrid.columns.actualDuration', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualDuration, parse: parseTaskDuration, validate: validateOptionalDuration }),
     editableColumn({ id: 'task.time.remainingTime', labelKey: 'taskGrid.columns.remainingTime', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.remainingTime, format: (_value, task, ctx) => formatRemainingDurationText(task, effectiveHoursPerDay(task, ctx), gridDurationFormat(ctx)), parse: parseTaskDuration, validate: validateOptionalDuration }),
     readonlyColumn({ id: 'task.time.remainingMinutes', labelKey: 'taskGrid.columns.remainingMinutes', category: 'technical', valueKind: 'number', read: task => task.time.remainingMinutes }),
