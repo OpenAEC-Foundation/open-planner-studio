@@ -8,6 +8,9 @@ import { errorText } from '@/utils/errors';
 import { commandError } from './runtime';
 import { done, NO_PARAMS, ON_PARAM, onlyThePerson } from './helpers';
 import { screen, type WindowAction } from './screen';
+import { fileToolDeps } from './files';
+import { agentHost, agentSettingsChanged } from '@/services/agents/agentHost';
+import { WHEN_APP_CLOSED, type AgentSettings, type WhenAppClosed } from '@/services/agents/agentChoice';
 
 const ON_PARAMS = { type: 'object', properties: { on: ON_PARAM }, additionalProperties: false } as const;
 
@@ -92,6 +95,21 @@ async function switchAutoSave(ctx: CommandContext, on: boolean): Promise<Command
   return done(ctx, { on: true, offerAsDefault: !current.ui.autoSaveByDefault && shouldOfferAutoSaveDefault() });
 }
 
+async function changeAgentSettings(ctx: CommandContext, change: (settings: AgentSettings) => AgentSettings): Promise<CommandResult> {
+  const host = agentHost();
+  if (!host?.save) return commandError(ctx, 'VALIDATION', 'Only the desktop app keeps the choice about assistants.');
+  const choice = await host.choice();
+  if (choice.launcher) return commandError(ctx, 'VALIDATION', 'The OpenAEC launcher decides this for every OpenAEC app; change it there.');
+  const settings = change(choice.settings);
+  try {
+    await host.save(settings);
+  } catch (e) {
+    return commandError(ctx, 'INTERNAL', errorText(e));
+  }
+  agentSettingsChanged();
+  return done(ctx, settings);
+}
+
 const noQuestionPending = (s: AppState): boolean => s.ui.pendingActualStartQuestion === null;
 
 export const appCommands: Command[] = [
@@ -172,6 +190,65 @@ export const appCommands: Command[] = [
     onlyPerson: true,
     params: NO_PARAMS,
     run: (_params, ctx) => failsAsError(ctx, () => screen().ai.openBackupFolder()),
+  },
+  {
+    id: 'ai.allow',
+    keywords: [],
+    description: 'Let assistants use the app, also when it is closed, or let no assistant in.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'], additionalProperties: false },
+    run: (params, ctx) => changeAgentSettings(ctx, (settings) => ({ ...settings, allow: (params as { on: boolean }).on })),
+  },
+  {
+    id: 'ai.whenAppClosed',
+    keywords: [],
+    description: 'Choose what happens to a request of an assistant while the app is closed: start the app, work without a window, or do nothing.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: {
+      type: 'object',
+      properties: { mode: { type: 'string', enum: [...WHEN_APP_CLOSED] } },
+      required: ['mode'],
+      additionalProperties: false,
+    },
+    run: (params, ctx) => changeAgentSettings(ctx, (settings) => ({ ...settings, whenAppClosed: (params as { mode: WhenAppClosed }).mode })),
+  },
+  {
+    id: 'ai.folder',
+    keywords: [],
+    description: 'Choose the folder an assistant may open files from (read) or save files to (write); null is the folder Documents.',
+    policy: 'look',
+    needsApp: true,
+    onlyPerson: true,
+    params: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['read', 'write'] }, path: { type: ['string', 'null'] } },
+      required: ['kind', 'path'],
+      additionalProperties: false,
+    },
+    run: (params, ctx) => {
+      const { kind, path } = params as { kind: 'read' | 'write'; path: string | null };
+      return changeAgentSettings(ctx, (settings) => ({ ...settings, [kind === 'read' ? 'readFolder' : 'writeFolder']: (path ?? '').trim() }));
+    },
+  },
+  {
+    id: 'app.folders',
+    keywords: ['allowed folders', 'where', 'directory', 'permission', 'scope'],
+    description: 'The folders you may open files from (`read`) and save files to (`write`), as the user chose them.',
+    policy: 'none',
+    params: NO_PARAMS,
+    run: async (_params, ctx) => {
+      if (ctx.folders) return done(ctx, ctx.folders);
+      try {
+        const home = await (await fileToolDeps.getFs()).homeDir();
+        return done(ctx, { read: [home], write: [home] });
+      } catch (e) {
+        return commandError(ctx, 'INTERNAL', errorText(e));
+      }
+    },
   },
   windowCommand('minimize', 'Minimize the app window.', ['hide', 'iconify', 'taskbar']),
   windowCommand('maximize', 'Maximize the app window, or restore it when it is maximized.', ['fullscreen', 'restore', 'bigger']),

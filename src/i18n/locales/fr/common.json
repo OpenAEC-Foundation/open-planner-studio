@@ -906,8 +906,6 @@
     "mcpLocalHint": "Décompressez le fichier ZIP MCP. Saisissez les chemins complets sans guillemets supplémentaires. L’exemple ci-dessous s’adapte pendant la saisie. Conservez vos autres serveurs.",
     "mcpNode": "Node.js 22 ou version ultérieure (node ou node.exe)",
     "mcpBundle": "Dossier décompressé contenant le sous-dossier server",
-    "mcpRoot": "Dossier de travail pour les plannings",
-    "mcpExtensionHint": "Pour une configuration manuelle, ouvrez le fichier .mcpb de la version dans Claude Desktop et sélectionnez votre dossier de planning sous «Working folder».",
     "mcpProfile": "VS Code · mcp.json du profil utilisateur",
     "endpoint": "Point de terminaison",
     "endpointHint": "Transport : HTTP streamable",

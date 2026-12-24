@@ -1,4 +1,5 @@
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { agentRefusal, DEFAULT_AGENT_SETTINGS, type AgentChoice } from '../../../src/services/agents/agentChoice';
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 130_000;
 export const STATUS_TOOL_NAME = 'open_planner_studio_status';
@@ -38,7 +39,10 @@ export type ProxyFailure =
   | { kind: 'timeout' }
   | { kind: 'refused'; message: string }
   | { kind: 'http'; status: number }
-  | { kind: 'headless'; message: string };
+  | { kind: 'headless'; message: string }
+  | { kind: 'not-allowed'; message: string }
+  | { kind: 'closed-by-choice' }
+  | { kind: 'launch'; detail: string };
 
 export function appFailureMessage(failure: ProxyFailure, port: number | null): string {
   const where = port === null ? 'the port in its runtime file' : `http://127.0.0.1:${port}/mcp`;
@@ -59,6 +63,12 @@ export function appFailureMessage(failure: ProxyFailure, port: number | null): s
       return `Something answers on ${where}, but it is not the Open Planner Studio MCP bridge (HTTP ${failure.status}).`;
     case 'headless':
       return failure.message;
+    case 'not-allowed':
+      return failure.message;
+    case 'closed-by-choice':
+      return 'Open Planner Studio is closed, and the user chose that an assistant then does nothing. Ask the user to open the app.';
+    case 'launch':
+      return `Open Planner Studio did not start for you: ${failure.detail}. Ask the user to open the app.`;
   }
 }
 
@@ -80,7 +90,7 @@ export const SESSION_RESET_MESSAGE =
   + `document.list, pick the document you mean, confirm it with ${DOCUMENT_CHOICE}, then send the change again. `
   + 'Alternatively, explicitly create a new plan with file.new or open a file with file.open.';
 
-const inFolder = (root: string | null) => (root === null ? 'the working folder' : `the working folder '${root}'`);
+const inFolder = (root: string | null) => (root === null ? 'the folders the user chose in the app (app.folders)' : `the working folder '${root}'`);
 
 export const SWITCH_TO_APP_MESSAGE =
   'The Open Planner Studio app is open now with its MCP bridge, so requests go to the app again. This change was NOT carried out: '
@@ -131,6 +141,8 @@ export interface PlannerProxyOptions {
   version: string;
   findApp: () => AppTarget | null;
   headless: HeadlessStarter;
+  agent?: () => AgentChoice;
+  launchApp?: () => Promise<string | null>;
   fetchImpl?: typeof fetch;
   requestTimeoutMs?: number;
   log?: (line: string) => void;
@@ -176,7 +188,19 @@ const STATUS_TOOL = {
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
+const WORK_WITHOUT_WINDOW: AgentChoice = { settings: { ...DEFAULT_AGENT_SETTINGS, whenAppClosed: 'headless' }, launcher: false };
+
 export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JSONRPCMessage) => Promise<void>): PlannerProxy {
+  const agent = opts.agent ?? (() => WORK_WITHOUT_WINDOW);
+  const launchApp = opts.launchApp ?? (async () => 'this MCP server cannot start the app');
+
+  function choiceFailure(choice: AgentChoice, appFound: boolean): ProxyFailure | null {
+    const refusal = agentRefusal(choice);
+    if (refusal !== null) return { kind: 'not-allowed', message: refusal };
+    if (appFound || choice.settings.whenAppClosed === 'headless') return null;
+    return choice.settings.whenAppClosed === 'error' ? { kind: 'closed-by-choice' } : null;
+  }
+
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const log = opts.log ?? (() => {});
@@ -375,7 +399,15 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       }
       log('the planner without the app ended unexpectedly; its unsaved changes are lost');
     }
-    const found = opts.findApp();
+    const choice = agent();
+    let found = opts.findApp();
+    const refused = choiceFailure(choice, found !== null);
+    if (refused !== null) return refused;
+    if (found === null && choice.settings.whenAppClosed === 'launch') {
+      const failed = await launchApp();
+      found = opts.findApp();
+      if (found === null) return { kind: 'launch', detail: failed ?? 'it did not open its AI connection in time' };
+    }
     const pending = unsaved.size > 0 || uncertainChange;
     if (found === null || !pending) unsavedNoted = false;
     const stayHeadless = found !== null && mode === 'headless' && headlessReady && channel?.alive === true && pending;
@@ -577,8 +609,11 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
     resumeSession = null;
     await closeHeadless();
     let appFailure: ProxyFailure = { kind: 'no-app' };
+    const choice = agent();
     const found = opts.findApp();
-    if (found !== null) {
+    const refused = choiceFailure(choice, found !== null)
+      ?? (found === null && choice.settings.whenAppClosed === 'launch' ? { kind: 'no-app' as const } : null);
+    if (found !== null && refused === null) {
       app = found;
       const result = await postApp({ jsonrpc: '2.0', id, method: 'initialize', params }, false);
       const failure = adoptInitialize(result);
@@ -591,7 +626,11 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       log(`${appFailureMessage(appFailure, found.port)}${appFailure.kind === 'timeout' ? '' : ' Working without the app.'}`);
     }
     let message: string;
-    if (appFailure.kind === 'timeout') {
+    if (refused !== null) {
+      message = refused.kind === 'no-app'
+        ? `The app is closed; it starts when you call ${STATUS_TOOL_NAME} or a planner_ tool.`
+        : appFailureMessage(refused, null);
+    } else if (appFailure.kind === 'timeout') {
       message = appFailureMessage(appFailure, found?.port ?? null);
     } else {
       const started = await connectHeadless(id);

@@ -784,8 +784,6 @@
     "mcpLocalHint": "فایل زیپ MCP را استخراج کنید. مسیرهای کامل را بدون علامت نقل‌قول اضافی وارد کنید. نمونهٔ زیر خودش به‌روز می‌شود. سرورهای دیگرتان را نگه دارید.",
     "mcpNode": "Node.js 22 یا جدیدتر (node یا node.exe)",
     "mcpBundle": "پوشهٔ استخراج‌شده شامل زیرپوشهٔ server",
-    "mcpRoot": "پوشهٔ کاری برای برنامه‌ها",
-    "mcpExtensionHint": "تنظیم دستی؟ فایل .mcpb انتشار را در Claude Desktop باز کنید و پوشهٔ برنامه‌تان را زیر «Working folder» انتخاب کنید.",
     "mcpProfile": "VS Code · mcp.json پروفایل کاربری‌تان",
     "endpoint": "نقطهٔ پایانی",
     "endpointHint": "انتقال: HTTP جریانی",

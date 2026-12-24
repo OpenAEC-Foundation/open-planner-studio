@@ -51,7 +51,12 @@ interface Identity { dev: bigint; ino: bigint }
 const idOf = (s: BigIntStats): Identity => ({ dev: s.dev, ino: s.ino });
 const sameId = (a: Identity, b: Identity) => a.dev === b.dev && a.ino === b.ino;
 
+interface Root { path: string; id: Identity; write: boolean }
+
+export interface NodeFolders { read: readonly string[]; write: readonly string[]; home: string }
+
 interface Checked {
+  root: Root;
   real: string;
   dir: string;
   base: string;
@@ -75,18 +80,27 @@ export interface NodeFsHooks {
 const O_NOFOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 
 export async function createNodeFileFs(
-  root: string,
+  scope: string | NodeFolders,
   appLock: AppLock = noAppLock,
   hooks: NodeFsHooks = {},
 ): Promise<McpFileFs & { root: string; paths: PathFiles }> {
-  const realRoot = root;
-  const rootId = idOf(await fsp.stat(realRoot, { bigint: true }));
+  const folders: NodeFolders = typeof scope === 'string' ? { read: [scope], write: [scope], home: scope } : scope;
+  const roots: Root[] = [];
+  for (const folder of [...folders.write, ...folders.read]) {
+    if (roots.some((r) => r.path === folder)) continue;
+    roots.push({ path: folder, id: idOf(await fsp.stat(folder, { bigint: true })), write: folders.write.includes(folder) });
+  }
+  const realRoot = roots[0].path;
+  let active: Root = roots[0];
+  const where = roots.length === 1 ? `the working folder '${realRoot}'` : `the folders ${roots.map((r) => `'${r.path}'`).join(', ')}`;
 
   const outside = (target: string) => new ScopeEscapeError(
-    `Path '${target}' leads outside the working folder '${realRoot}' (through a symbolic link, junction, ` +
-    'other alias or a different spelling). The headless server may only read and write inside its working folder.');
-  const rootReplaced = () => new ScopeEscapeError(
-    `The working folder '${realRoot}' was replaced while the server runs; refusing file access.`);
+    `Path '${target}' leads outside ${where} (through a symbolic link, junction, ` +
+    `other alias or a different spelling). The headless server may only read and write inside ${roots.length === 1 ? 'its working folder' : 'these folders'}.`);
+  const notWritable = (target: string) => new ScopeEscapeError(
+    `Path '${target}' is in a folder an assistant may only open files from. Save it in ${folders.write.map((f) => `'${f}'`).join(', ')}.`);
+  const rootReplaced = (root: Root) => new ScopeEscapeError(
+    `The working folder '${root.path}' was replaced while the server runs; refusing file access.`);
   const changed = (target: string) => new ScopeEscapeError(
     `Path '${target}' changed while the server was checking it (a folder or file was replaced or moved). ` +
     'Nothing was read or written; try again.');
@@ -94,8 +108,10 @@ export async function createNodeFileFs(
     `The folder of '${target}' was moved out of the working folder while the server saved. The file was saved ` +
     'in that moved folder, not in the working folder. Check where the folder went.');
 
-  async function check(target: string): Promise<Checked> {
-    if (!sameId(idOf(await fsp.stat(realRoot, { bigint: true })), rootId)) throw rootReplaced();
+  async function check(target: string, purpose: 'read' | 'write' = 'read'): Promise<Checked> {
+    for (const root of roots) {
+      if (!sameId(idOf(await fsp.stat(root.path, { bigint: true })), root.id)) throw rootReplaced(root);
+    }
     const native = path.resolve(target);
     let existing = native;
     const missing: string[] = [];
@@ -123,10 +139,11 @@ export async function createNodeFileFs(
     }
     const real = missing.length > 0 ? path.join(realExisting, ...missing) : realExisting;
     hooks.afterCheck?.('realpath', real);
-    if (!isInside(realRoot, real) || real === realRoot) {
-      if (real === realRoot) throw new ScopeEscapeError(`Path '${target}' is the working folder itself, not a file in it.`);
-      throw outside(target);
-    }
+    if (roots.some((r) => r.path === real)) throw new ScopeEscapeError(`Path '${target}' is the working folder itself, not a file in it.`);
+    const holding = roots.filter((r) => isInside(r.path, real)).sort((a, b) => Number(b.write) - Number(a.write));
+    const root = holding[0];
+    if (!root) throw outside(target);
+    if (purpose === 'write' && !root.write) throw notWritable(target);
     let file: Checked['file'] = null;
     if (missing.length === 0) {
       const info = await fsp.stat(real, { bigint: true });
@@ -138,6 +155,7 @@ export async function createNodeFileFs(
     }
     const dir = path.dirname(real);
     return {
+      root,
       real,
       dir,
       base: path.basename(real),
@@ -166,12 +184,12 @@ export async function createNodeFileFs(
     }
     let rootNow: Identity;
     try {
-      rootNow = idOf(statSync(realRoot, { bigint: true }));
+      rootNow = idOf(statSync(active.path, { bigint: true }));
     } catch {
-      throw rootReplaced();
+      throw rootReplaced(active);
     }
-    if (!sameId(rootNow, rootId)) throw rootReplaced();
-    if (!isInside(realRoot, here)) throw outside(target);
+    if (!sameId(rootNow, active.id)) throw rootReplaced(active);
+    if (!isInside(active.path, here)) throw outside(target);
   }
 
   function assertFdInside(fd: number, target: string): void {
@@ -182,15 +200,25 @@ export async function createNodeFileFs(
     } catch {
       return;
     }
-    if (!isInside(realRoot, where)) throw outside(target);
+    if (!isInside(active.path, where)) throw outside(target);
   }
 
-  function inDir<T>(dir: string, target: string, fn: () => T): T {
+  function inDir<T>(root: Root, dir: string, target: string, fn: () => T): T {
+    const before = active;
+    active = root;
+    try {
+      return inDirOf(dir, target, fn);
+    } finally {
+      active = before;
+    }
+  }
+
+  function inDirOf<T>(dir: string, target: string, fn: () => T): T {
     let previous: string;
     try {
       previous = process.cwd();
     } catch {
-      previous = realRoot;
+      previous = active.path;
     }
     try {
       process.chdir(dir);
@@ -213,7 +241,7 @@ export async function createNodeFileFs(
         process.chdir(previous);
       } catch (restoreError) {
         try {
-          process.chdir(realRoot);
+          process.chdir(active.path);
         } catch (fallbackError) {
           throw new WorkingDirectoryRestoreError([
             ...(operationFailed ? [operationError] : []), restoreError, fallbackError,
@@ -243,7 +271,7 @@ export async function createNodeFileFs(
     if (!c.file.isFile) throw new Error(`'${target}' is not a file`);
     const expected = c.file.id;
     hooks.afterCheck?.('open', c.real);
-    return inDir(c.dir, target, () => {
+    return inDir(c.root, c.dir, target, () => {
       const fd = openHere(c.base, fsConstants.O_RDONLY, target);
       try {
         const opened = fstatSync(fd, { bigint: true });
@@ -267,13 +295,13 @@ export async function createNodeFileFs(
     progress: { placing: boolean } = { placing: false },
   ): Promise<boolean> {
     if (refuseBeforePlace?.ready) await refuseBeforePlace.ready;
-    const c = await check(target);
+    const c = await check(target, 'write');
     if (exclusive && c.file) throw new ByteWriteError('create-new');
     if (c.file && !c.file.isFile) throw new Error(`'${target}' is a folder, not a file`);
     const locked = await appLock(c.real);
     if (locked !== null) throw new ScopeEscapeError(locked);
     hooks.afterCheck?.('create', c.real);
-    return inDir(c.anchor, target, () => {
+    return inDir(c.root, c.anchor, target, () => {
       for (const name of c.subdirs) {
         try {
           mkdirSync(name);
@@ -402,7 +430,7 @@ export async function createNodeFileFs(
   async function statChecked(target: string): Promise<{ id: Identity; isFile: boolean; mtime: Date; size: number } | null> {
     const c = await check(target);
     if (!c.file) return null;
-    return inDir(c.dir, target, () => {
+    return inDir(c.root, c.dir, target, () => {
       let info: BigIntStats;
       try {
         info = lstatSync(c.base, { bigint: true });
@@ -503,7 +531,7 @@ export async function createNodeFileFs(
   return {
     root: realRoot,
     paths,
-    homeDir: async () => realRoot,
+    homeDir: async () => folders.home,
     confine,
     exists: async (p) => (await statChecked(p)) !== null,
     stat: fileStat,

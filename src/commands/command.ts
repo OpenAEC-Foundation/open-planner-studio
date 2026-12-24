@@ -1,6 +1,7 @@
 import type { AppState, AppStoreContext } from '@/state/appStore';
 import type { McpTransactions } from '@/state/runtime/createMcpTransactions';
 import type { CommandId } from './ids';
+import type { AgentFolders } from '@/services/agents/agentChoice';
 
 export type { CommandId } from './ids';
 
@@ -55,6 +56,8 @@ export interface CommandContext {
   backupWithheld?: () => string | null;
   markDuplicateBorn: (docId: string) => void;
   unavailable?: ReadonlySet<string>;
+  folders?: AgentFolders;
+  refusal?: string;
 }
 
 interface RecomputedRemainingWork {

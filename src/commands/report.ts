@@ -8,7 +8,7 @@ import type { ReportTranslations } from '@/services/print/ganttReportOptions';
 import { buildGanttReport, EmptyGanttReportError } from '@/services/print/ganttReport';
 import { documentReportZones, studioSettingsOf } from '@/services/print/studioSettings';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
-import { checkScope, fileToolDeps, type McpFileFs } from './files';
+import { scopeFor, fileToolDeps, type McpFileFs } from './files';
 import { ScopeEscapeError } from './fileScopeError';
 import { ensureFreshSchedule } from './freshness';
 import { buildEnvelope, commandError, driftGuard, postAwaitGuards } from './runtime';
@@ -52,7 +52,7 @@ export const reportCommands: Command[] = [
       let path: string;
       try {
         fs = await fileToolDeps.getFs();
-        const scope = checkScope(await fs.homeDir(), raw.path);
+        const scope = await scopeFor(ctx, fs, raw.path, 'write');
         if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
         path = scope.path;
         const escaped = await fs.confine?.(path);

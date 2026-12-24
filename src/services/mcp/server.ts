@@ -11,6 +11,7 @@ import { getMcpDiscoveryWriter } from './discoveryFiles';
 import { createMcpContext } from './context';
 import type { CommandContext } from '@/commands/command';
 import type { McpBackupBinding, McpServerStatus } from './contracts';
+import { withAgentChoice } from '@/services/agents/agentHost';
 import {
   createRequestHandler, createMcpSessionTable, type McpRequestEvent, type McpSessionTable,
 } from './requestHandler';
@@ -233,7 +234,7 @@ async function buildLiveController(): Promise<BridgeController> {
     emit: (event, payload) => emit(event, payload),
     setStatus: useAppStore.getState().setAiServerStatus,
     buildContext: buildMcpContext,
-    handleMessage: handleMcpMessage,
+    handleMessage: async (body, ctx) => handleMcpMessage(body, await withAgentChoice(ctx)),
     getPort: loadMcpPort,
     getToken: ensureMcpToken,
     sessions: appMcpSessions,

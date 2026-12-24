@@ -10,6 +10,7 @@ import { defaultDataDir } from './backupFs';
 import { runStdio } from './stdio';
 import { startHttpTransport } from './http';
 import { commandsOutput } from './commandsCli';
+import { documentsFolder, readAgentChoice } from './agentFiles';
 
 const log = (line: string) => process.stderr.write(`[ops-mcp] ${line}\n`);
 
@@ -65,11 +66,11 @@ async function main(): Promise<number> {
   const dataDir = opts.dataDir ?? defaultDataDir();
   const discoveryDirs = opts.discoveryDir !== null ? [opts.discoveryDir] : platformDiscoveryDirs();
   const host = await createHeadlessHost({
-    root: opts.root, dataDir, backup: opts.backup, readOnly: opts.readOnly, assets: EMBEDDED_ASSETS, open: opts.open,
+    root: opts.root, agent: () => readAgentChoice(), documents: documentsFolder(), dataDir, backup: opts.backup, readOnly: opts.readOnly, assets: EMBEDDED_ASSETS, open: opts.open,
     reportFiles: embeddedReportFiles(REPORT_FILES, REPORT_LOCALES),
     discoveryDirs,
   });
-  log(`version ${MCP_SERVER_VERSION}; working folder ${host.root}; ` +
+  log(`version ${MCP_SERVER_VERSION}; ${opts.root === null ? 'folders chosen in the app, now ' : 'working folder '}${host.root}; ` +
     `MCP backups ${opts.backup ? `in ${dataDir}` : 'off'}${opts.readOnly ? '; read-only' : ''}; ` +
     `files open in the desktop app from ${discoveryDirs.join(', ')}`);
 

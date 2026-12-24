@@ -78,6 +78,7 @@ export interface ToolAnswer {
 export async function callCommandTool(name: string, args: unknown, ctx: CommandContext): Promise<ToolAnswer | null> {
   const tool = COMMAND_TOOLS.find((t) => t.name === name);
   if (!tool) return null;
+  if (ctx.refusal) return { isError: true, structured: { ok: false, code: 'NOT_ALLOWED', error: ctx.refusal } };
   const invalid = checkParams(name, tool.inputSchema, args);
   if (invalid) return { isError: true, structured: { ok: false, code: 'VALIDATION', error: invalid } };
   if (name === SEARCH_TOOL) {

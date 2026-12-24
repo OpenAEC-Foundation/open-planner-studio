@@ -12,6 +12,7 @@ import { Popover } from '@/components/common/Popover';
 import { useRibbonDensity } from '@/components/layout/Ribbon/ribbonDensity';
 import { useCopyWithNotice } from '@/hooks/useCopyFeedback';
 import { isTauri } from '@/utils/platform';
+import { AiAccessControls } from './AiAccessControls';
 
 const fieldStyle: React.CSSProperties = {
   padding: '3px 6px',
@@ -188,6 +189,8 @@ export function AiConnectionGroup() {
         {portControl}
         {tokenControl}
         <div style={{ height: 1, background: 'var(--theme-border-light)', margin: '4px 0' }} />
+        <AiAccessControls />
+        <div style={{ height: 1, background: 'var(--theme-border-light)', margin: '4px 0' }} />
         <button
           className="ribbon-btn small"
           style={{ width: '100%' }}
@@ -220,6 +223,7 @@ export function AiConnectionGroup() {
               {portControl}
               {tokenControl}
             </div>
+            <AiAccessControls />
 
             <span title={t('ai.connectHint')}>
               <RibbonButton

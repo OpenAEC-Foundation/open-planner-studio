@@ -4,7 +4,7 @@ import { ScopeEscapeError } from './fileScopeError';
 import type { ExternalSourceDoc } from '@/engine/externalLinks';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import { readExternalSource } from '@/state/externalSource';
-import { appForeignContentRoute, checkScope, fileToolDeps, type McpFileFs } from './files';
+import { appForeignContentRoute, scopeFor, fileToolDeps, type McpFileFs } from './files';
 import { commandError, runEdit } from './runtime';
 import { done } from './helpers';
 import { screen } from './screen';
@@ -63,11 +63,10 @@ export const externalLinkCommands: Command[] = [
       } catch (e) {
         return commandError(ctx, 'INTERNAL', errorText(e));
       }
-      const home = await fs.homeDir();
       const sources: ExternalSourceDoc[] = [];
       const report: SourceReport[] = [];
       for (const filePath of paths.values()) {
-        const scope = checkScope(home, filePath);
+        const scope = await scopeFor(ctx, fs, filePath, 'read');
         if (!scope.ok) {
           report.push({ path: filePath, status: 'outOfScope', reason: scope.reason });
           continue;

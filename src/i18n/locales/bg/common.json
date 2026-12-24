@@ -784,8 +784,6 @@
     "mcpLocalHint": "Разархивирайте MCP ZIP файла. Въведете пълните пътища без допълнителни кавички. Примерът по-долу се променя съответно. Запазете другите си сървъри.",
     "mcpNode": "Node.js 22 или по-нов (node или node.exe)",
     "mcpBundle": "Разархивирана папка, която съдържа подпапката server",
-    "mcpRoot": "Работна папка за графици",
-    "mcpExtensionHint": "Ръчна настройка? Отворете .mcpb файла от изданието в Claude Desktop и изберете папката с графици при „Working folder“.",
     "mcpProfile": "VS Code · mcp.json от потребителския ви профил",
     "endpoint": "Крайна точка",
     "endpointHint": "Транспорт: streamable HTTP",

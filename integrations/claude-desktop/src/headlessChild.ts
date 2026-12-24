@@ -17,18 +17,16 @@ export interface HeadlessStarterOptions {
 }
 
 export function createHeadlessStarter(opts: HeadlessStarterOptions): HeadlessStarter {
-  const choose = 'Set OPS_MCP_ROOT to a schedule folder in the MCP client, or choose "Working folder" in the desktop extension.';
   return {
     root: opts.root,
     async start() {
-      if (opts.root === null) {
-        throw new Error(`No working folder is set for working without the app. ${choose}`);
-      }
       const major = Number(opts.nodeVersion.split('.')[0]);
       if (!Number.isInteger(major) || major < HEADLESS_MIN_NODE_MAJOR) {
         throw new Error(`Working without the app needs Node.js ${HEADLESS_MIN_NODE_MAJOR} or newer, and this server runs on `
           + `Node.js ${opts.nodeVersion}. Update the Node runtime used by the MCP client.`);
       }
+      if (opts.root === null) return spawnChannel(opts, null);
+      const choose = 'Set OPS_MCP_ROOT to a schedule folder in the MCP client, or leave it out to use the folders chosen in the app.';
       let isFolder: boolean;
       try {
         isFolder = (await fsp.stat(opts.root)).isDirectory();
@@ -41,15 +39,15 @@ export function createHeadlessStarter(opts: HeadlessStarterOptions): HeadlessSta
   };
 }
 
-function spawnChannel(opts: HeadlessStarterOptions, root: string): HeadlessChannel {
+function spawnChannel(opts: HeadlessStarterOptions, root: string | null): HeadlessChannel {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(opts.env)) {
     if (value !== undefined && !CHILD_ENV_DROP.includes(key)) env[key] = value;
   }
-  const child = spawn(opts.execPath, [opts.serverFile, '--transport', 'stdio', '--root', root], {
+  const child = spawn(opts.execPath, [opts.serverFile, '--transport', 'stdio', ...(root === null ? [] : ['--root', root])], {
     env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   });
-  opts.log(`starting the planner without the app (pid ${child.pid ?? '?'}): ${opts.serverFile} --root ${root}`);
+  opts.log(`starting the planner without the app (pid ${child.pid ?? '?'}): ${opts.serverFile}${root === null ? '' : ` --root ${root}`}`);
   let alive = true;
   let exitDetail = '';
   const stderrTail: string[] = [];

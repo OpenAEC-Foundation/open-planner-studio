@@ -1,4 +1,5 @@
 import { promises as fsp } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFactory';
 import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
@@ -23,13 +24,20 @@ import { installReportAssets } from '@/services/pdf/reportAssets';
 import { reportToolDeps } from '@/commands/report';
 import { DEFAULT_REPORT_SETTINGS } from '@/utils/reportSettings';
 import { reportTranslationsFrom, type ReportFiles } from './reportFiles';
+import {
+  agentFolders, agentRefusal, DEFAULT_AGENT_SETTINGS, type AgentChoice, type AgentFolders,
+} from '@/services/agents/agentChoice';
+import { chosen } from '@/services/agents/agentHost';
 
 export const BACKUP_WITHHELD = 'No AI backup was made: this document comes from a file whose data from other programs this server ' +
   'cannot keep, so it writes no IFC for this document, not even a backup. The source file is untouched and stays the ' +
   'unchanged version.';
 
 export interface HostOptions {
-  root: string;
+  root: string | null;
+  agent?: () => AgentChoice;
+  home?: string;
+  documents?: string;
   dataDir: string;
   backup: boolean;
   readOnly: boolean;
@@ -50,11 +58,16 @@ export interface HeadlessHost {
   handleMessage: McpMessageHandler;
 }
 
-export function headlessInstructions(root: string): string {
+const quoted = (folders: readonly string[]) => folders.map((folder) => `'${folder}'`).join(', ');
+
+export function headlessInstructions(scope: string | AgentFolders): string {
+  const files = typeof scope === 'string'
+    ? `- Files only inside the working folder '${scope}': "home folder" in command texts means this folder, \`~/name.ifc\` is a file in it.`
+    : `- Files only in the folders the user chose: open from ${quoted(scope.read)}, save to ${quoted(scope.write)} (app.folders). \`~\` is the user's home folder.`;
   return [
     '',
     'Headless mode: no desktop app and no user interface; the schedule lives in memory and nobody else edits it.',
-    `- Files only inside the working folder '${root}': "home folder" in command texts means this folder, \`~/name.ifc\` is a file in it.`,
+    files,
     '- No save or auto-save: write the active document with the command file.export (`overwrite: true` replaces only a target without a building model or data from other programs); what you do not export is lost when the server stops.',
     '- While the desktop app runs, the server does not replace an existing file (SCOPE): use a new file name. Reading still works.',
   ].join('\n');
@@ -70,28 +83,42 @@ export function embeddedAssetFetch(assets: Readonly<Record<string, string>>): Te
   };
 }
 
-function withHeadlessInstructions(rawBody: string, response: string, root: string): string {
+function withHeadlessInstructions(rawBody: string, response: string, scope: string | AgentFolders): string {
   if (response === '') return response;
   try {
     const req = JSON.parse(rawBody) as { method?: unknown };
     if (!req || typeof req !== 'object' || req.method !== 'initialize') return response;
     const parsed = JSON.parse(response) as { result?: { instructions?: unknown } };
     if (!parsed.result || typeof parsed.result.instructions !== 'string') return response;
-    parsed.result.instructions += `\n${headlessInstructions(root)}`;
+    parsed.result.instructions += `\n${headlessInstructions(scope)}`;
     return JSON.stringify(parsed);
   } catch {
     return response;
   }
 }
 
-export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHost> {
-  let root: string;
+async function realFolder(folder: string): Promise<string> {
+  let real: string;
   try {
-    root = await fsp.realpath(opts.root);
+    real = await fsp.realpath(folder);
   } catch {
-    throw new Error(`The working folder '${opts.root}' does not exist`);
+    throw new Error(`The working folder '${folder}' does not exist`);
   }
-  if (!(await fsp.stat(root)).isDirectory()) throw new Error(`The working folder '${opts.root}' is not a folder`);
+  if (!(await fsp.stat(real)).isDirectory()) throw new Error(`The working folder '${folder}' is not a folder`);
+  return real;
+}
+
+const sameFolders = (a: AgentFolders, b: AgentFolders) =>
+  a.read.join('\n') === b.read.join('\n') && a.write.join('\n') === b.write.join('\n');
+
+export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHost> {
+  const agent = opts.agent ?? ((): AgentChoice => ({ settings: { ...DEFAULT_AGENT_SETTINGS }, launcher: false }));
+  const explicitRoot = opts.root === null ? null : await realFolder(opts.root);
+  const home = explicitRoot ?? opts.home ?? homedir();
+  const documents = opts.documents ?? path.join(opts.home ?? homedir(), 'Documents');
+  const wantedFolders = (choice: AgentChoice): AgentFolders => (explicitRoot !== null
+    ? { read: [explicitRoot], write: [explicitRoot] }
+    : agentFolders(choice.settings, documents));
 
   installXmlDomParser();
 
@@ -100,9 +127,20 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   });
 
   const appLock = opts.isPathOpenInApp ?? createAppLock(opts.discoveryDirs ?? platformDiscoveryDirs());
-  const fileFs = await createNodeFileFs(root, appLock);
-  fileToolDeps.getFs = async () => fileFs;
-  installPathFiles(fileFs.paths);
+  let used: { wanted: AgentFolders; real: AgentFolders } | null = null;
+  async function useFolders(wanted: AgentFolders): Promise<AgentFolders> {
+    if (used !== null && sameFolders(used.wanted, wanted)) return used.real;
+    const real = { read: await Promise.all(wanted.read.map(realFolder)), write: await Promise.all(wanted.write.map(realFolder)) };
+    const fileFs = await createNodeFileFs({ ...real, home }, appLock);
+    fileToolDeps.getFs = async () => fileFs;
+    installPathFiles(fileFs.paths);
+    used = { wanted, real };
+    return real;
+  }
+  let current = await useFolders(wantedFolders(agent())).catch((error: unknown) => {
+    if (explicitRoot !== null) throw error;
+    return null;
+  });
   installUnaskedSaveQuestions();
   fileToolDeps.mainRouteUnlessForeign = true;
   guideToolDeps.fetchImpl = embeddedAssetFetch(opts.assets);
@@ -121,17 +159,35 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
     withheld: () => (ifcFullWriteBlocked(app.store.getState()) ? BACKUP_WITHHELD : null),
   };
 
-  const buildContext = (): CommandContext => createMcpContext(app, createMcpTransactions(app), backup, 'headless');
-  const handleMessage: McpMessageHandler = async (body, ctx) =>
-    withHeadlessInstructions(body, await handleMcpMessage(body, ctx), root);
+  const buildContext = (): CommandContext => ({
+    ...createMcpContext(app, createMcpTransactions(app), backup, 'headless'),
+    ...(current ? { folders: current } : {}),
+  });
+
+  async function withChoice(ctx: CommandContext): Promise<CommandContext> {
+    const choice = agent();
+    const refusal = agentRefusal(choice);
+    try {
+      current = await useFolders(wantedFolders(choice));
+    } catch (error) {
+      const missing = `${error instanceof Error ? error.message : String(error)}. The user chooses the folders for assistants in the app, under Verbinden met AI.`;
+      return chosen(ctx, undefined, refusal ?? missing);
+    }
+    return chosen(ctx, current, refusal);
+  }
+
+  const handleMessage: McpMessageHandler = async (body, ctx) => {
+    const chosen = await withChoice(ctx);
+    return withHeadlessInstructions(body, await handleMcpMessage(body, chosen), explicitRoot ?? chosen.folders ?? { read: [], write: [] });
+  };
 
   async function openAtStart(file: string): Promise<void> {
-    const result = await execute('file.open', { path: path.resolve(root, file) }, buildContext());
+    const result = await execute('file.open', { path: path.resolve(explicitRoot ?? home, file) }, buildContext());
     if (!result.ok) throw new Error(`Could not open '${file}': ${result.error}`);
   }
 
   if (opts.open) await openAtStart(opts.open);
   if (opts.readOnly) app.store.getState().setUI({ aiReadOnly: true });
 
-  return { app, root, dataDir: opts.dataDir, buildContext, handleMessage };
+  return { app, root: explicitRoot ?? current?.write[0] ?? home, dataDir: opts.dataDir, buildContext, handleMessage };
 }

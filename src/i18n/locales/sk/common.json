@@ -1028,8 +1028,6 @@
     "mcpLocalHint": "Rozbaľte archív MCP ZIP. Zadajte úplné cesty bez obklopujúcich úvodzoviek. Príklad nižšie sa počas písania aktualizuje. Ostatné servery si ponechajte.",
     "mcpNode": "Node.js 22 alebo novší (node alebo node.exe)",
     "mcpBundle": "Rozbalený priečinok obsahujúci podpriečinok server",
-    "mcpRoot": "Pracovný priečinok pre plány",
-    "mcpExtensionHint": "Chcete nastaviť ručne? Otvorte súbor .mcpb z vydania v aplikácii Claude Desktop a pri položke „Working folder“ vyberte priečinok s plánmi.",
     "mcpProfile": "VS Code · mcp.json používateľa",
     "endpoint": "Endpoint",
     "endpointHint": "Prenos: streamable HTTP",

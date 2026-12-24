@@ -916,8 +916,6 @@
     "mcpLocalHint": "Descompacte o ZIP do MCP. Informe os caminhos completos, sem aspas. O exemplo abaixo é atualizado conforme você digita. Mantenha seus outros servidores.",
     "mcpNode": "Node.js 22 ou mais recente (node ou node.exe)",
     "mcpBundle": "Pasta descompactada com a subpasta server",
-    "mcpRoot": "Pasta de trabalho para planejamentos",
-    "mcpExtensionHint": "Configurar manualmente? Abra o arquivo .mcpb da versão no Claude Desktop e escolha sua pasta de planejamentos em “Working folder”.",
     "mcpProfile": "VS Code · mcp.json do seu perfil de usuário",
     "endpoint": "Endpoint",
     "endpointHint": "Transporte: HTTP com streaming",

@@ -30,7 +30,7 @@ Elke optie werkt als CLI-vlag en als omgevingsvariabele. De vlag wint.
 | vlag | omgevingsvariabele | standaard | wat |
 |---|---|---|---|
 | `--transport stdio\|http` | `OPS_MCP_TRANSPORT` | `stdio` | transport |
-| `--root <map>` | `OPS_MCP_ROOT` | huidige map | werkmap: de enige map waarin de bestandsopdrachten lezen en schrijven |
+| `--root <map>` | `OPS_MCP_ROOT` | de mappen van *Toegang voor AI* | werkmap: de enige map waarin de bestandsopdrachten lezen en schrijven; zonder deze optie de mappen uit `agents.json` (zie hieronder) |
 | `--host <adres>` | `OPS_MCP_HOST` | `127.0.0.1` | alleen HTTP; alleen loopback (`127.x.x.x`, `::1`, `localhost`) |
 | `--port <n>` | `OPS_MCP_PORT` | `3878` | alleen HTTP; `0` = een vrije poort |
 | `--token-file <bestand>` | `OPS_MCP_TOKEN_FILE` | — | alleen HTTP; bestand met het Bearer-token |
@@ -38,7 +38,7 @@ Elke optie werkt als CLI-vlag en als omgevingsvariabele. De vlag wint.
 | `--data-dir <map>` | `OPS_MCP_DATA_DIR` | gegevensmap per gebruiker | waar de MCP-backups komen (`<map>/ai-backups/`) |
 | `--no-backup` | `OPS_MCP_BACKUP=off` | aan | geen MCP-backup vóór de eerste wijziging per document |
 | `--read-only` | `OPS_MCP_READ_ONLY=1` | uit | elke wijzigende opdracht geeft `READ_ONLY` |
-| `--open <bestand>` | `OPS_MCP_OPEN` | — | open dit bestand bij de start (pad in de werkmap) |
+| `--open <bestand>` | `OPS_MCP_OPEN` | — | open dit bestand bij de start (relatief: in de werkmap, of in de gebruikersmap zonder `--root`) |
 | `--discovery-dir <map>` | `OPS_MCP_DISCOVERY_DIR` | mappen van de app | waar de desktop-app zijn open bestanden bijhoudt (`open-files*.json`); zie *Bestanden* |
 | `--version`, `--help` | — | — | versie of hulp tonen en stoppen |
 
@@ -53,6 +53,16 @@ Zonder `--discovery-dir` leest de server de map `mcp/` in de gegevensmap van de 
 Een HTTP-token is verplicht en heeft minstens 32 zichtbare ASCII-tekens, bijvoorbeeld
 `openssl rand -hex 32`. Zonder geldig token, of met een `--host` die geen loopback is, start de
 server niet (exit 2).
+
+## Toegang voor AI
+
+De gebruiker kiest in de app bij *Toegang voor AI* of een AI de app mag gebruiken, wat er gebeurt als de app
+dicht is, en in welke mappen een AI opent en opslaat. De app bewaart dat in `<OpenAEC>/planner/agents.json`
+(`%APPDATA%\OpenAEC`, `~/Library/Application Support/OpenAEC` of `$XDG_CONFIG_HOME/openaec`). Bestaat
+`<OpenAEC>/launcher/agents.json`, dan beslist de OpenAEC-launcher, met dezelfde voorrangsregels als `link::Choice`
+in Blueprint (`agentChoiceOf` in `src/services/agents/agentChoice.ts`). De server leest de keuze vóór elk
+request opnieuw: staat AI uit, dan geeft elke opdracht `NOT_ALLOWED`, ook met `--root`. Zonder `--root` leest en
+schrijft een agent alleen in de gekozen mappen; leeg is de map Documenten.
 
 ## Een MCP-client koppelen
 
@@ -97,18 +107,19 @@ Claude Code: `claude mcp add --transport http open-planner http://127.0.0.1:3878
   open tabblad: een tweede import van hetzelfde pad opent een tweede document, zoals main.
 - **Opslaan.** `file.save` en `file.saveAs` zijn voor de gebruiker; een agent krijgt een weigering. Zonder app gaan ze door dezelfde
   opslagroute als in de app (`saveFlow.ts`), op de bestandslaag van `nodeFs.ts` (`installPathFiles` in `host.ts`). `file.save` weigert als een
-  ander programma het bestand intussen wijzigde. `file.saveAs` vraagt hier een `path` in de werkmap en schrijft alleen een nieuw bestand. Een
+  ander programma het bestand intussen wijzigde. `file.saveAs` vraagt hier een `path` in een map waarin de agent mag schrijven en schrijft alleen een nieuw bestand. Een
   document met een gebouwmodel of gegevens van een ander programma slaat zonder app niet op: dat bestand vervangen kan alleen met het
   herstelrecord van de app. Er is geen automatisch opslaan. De agent schrijft het actieve
   document met `file.export`; `overwrite: true` vervangt alleen een doel zonder gebouwmodel of gegevens van een ander programma, en nooit het bestand van een ander open document. Een document dat een gebouwmodel of gegevens van een ander programma bewaart, schrijft alleen naar een nieuwe naam (zie *Gegevens van een ander programma*). Wat niet
   geëxporteerd is, is weg als de server stopt.
-- **Paden.** In de opdrachtbeschrijvingen staat "home folder". In de headless server is dat de werkmap:
-  `~/plan.ifc` is `<werkmap>/plan.ifc`. Een absoluut pad moet in de werkmap liggen. Een relatief pad
+- **Paden.** Met `--root` is "home folder" uit de opdrachtbeschrijvingen de werkmap: `~/plan.ifc` is
+  `<werkmap>/plan.ifc`, en een absoluut pad moet in de werkmap liggen. Zonder `--root` is `~` de gebruikersmap
+  en moet een pad in een van de gekozen mappen liggen (`app.folders`). Een relatief pad
   weigert de opdracht, net als in de app. UNC-/netwerkpaden en Windows-devicepaden worden expliciet
   geweigerd: kies een lokale werkmap en een lokaal absoluut bestandspad. De opdracht zet een netwerkpad
   nooit om in een lokaal pad.
 - **Instructies.** `initialize.instructions` bevat de vaste instructies van de app plus een korte
-  headless uitleg (werkmap, opslaan, geen bestaand bestand vervangen zolang de desktop-app draait, geen
+  headless uitleg (werkmap of gekozen mappen, opslaan, geen bestaand bestand vervangen zolang de desktop-app draait, geen
   gebruikersinterface).
 - **Veiligheidsvlaggen.** `--read-only` zet `ui.aiReadOnly`. `paused` blijft altijd `false`: er is
   geen knop om te pauzeren. Dialogen bestaan niet, dus `DIALOG_OPEN` komt niet voor.
@@ -411,7 +422,7 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 
 ## Inventaris van de opdrachten
 
-Twee tools en 101 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
+Twee tools en 102 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
 zonder `search` alleen de namen, met `search` de beste eerst met dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
 hoogstens 12.000 tekens, met `total` als er treffers wegvallen en `groups` als niets past. De rangschikking is die van de launcher
 (`src/commands/rank.ts`, een kopie van `rank.rs` in `openaec-command`; wijzig beide), met de Engelse `keywords` van elke opdracht.
@@ -428,13 +439,14 @@ ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-head
 | resources | `resource.edit`, `assignment.edit`, `resource.level`, `resource.clearLeveling` | headless |
 | baselines | `baseline.save`, `baseline.activate`, `baseline.rename`, `baseline.delete` | headless |
 | documenten | `file.new`, `document.switch`, `document.duplicate`, `edit.undo`, `edit.redo` | headless |
-| bestanden | `file.export`, `file.open`, `file.save`, `file.saveAs` | met adapter: Node `fs` in de werkmap |
-| externe relaties | `externalLink.refresh` | met adapter: Node `fs` in de werkmap (leest alleen bronnen daarbinnen) |
+| toegang | `app.folders` | headless |
+| bestanden | `file.export`, `file.open`, `file.save`, `file.saveAs` | met adapter: Node `fs` in de werkmap of de gekozen mappen |
+| externe relaties | `externalLink.refresh` | met adapter: Node `fs` in de werkmap of de gekozen mappen (leest alleen bronnen daarbinnen) |
 | gids | `guide.get` | met adapter: teksten ingebed in de bundel |
-| rapport | `report.pdf` | met adapter: letters, HarfBuzz en vertalingen ingebed in de bundel; schrijft alleen een nieuw bestand in de werkmap |
+| rapport | `report.pdf` | met adapter: letters, HarfBuzz en vertalingen ingebed in de bundel; schrijft alleen een nieuw bestand in de werkmap of de schrijfmap |
 | scherm | alle `view.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.exportAs`, `file.openRecent`, `file.autoSave`, `file.autoSaveByDefault`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 42 headless, 7 met adapter, 52 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
+Samen: 43 headless, 7 met adapter, 52 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
 
 Gantt, dialogen en lint hebben een scherm nodig en zitten niet in de server. De opdrachten die
 het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp: true`.
@@ -449,6 +461,7 @@ Japans of Koreaans) zet de app als afbeelding in de PDF; zonder venster kan dat 
 |---|---|
 | ingang, opties | `headless/mcp-server/src/main.ts`, `options.ts` |
 | host: storecontext en host-functies | `headless/mcp-server/src/host.ts` |
+| keuze van de gebruiker (*Toegang voor AI*) | `src/services/agents/agentChoice.ts`, `headless/mcp-server/src/agentFiles.ts` |
 | bestandstoegang, slot voor schrijfacties | `headless/mcp-server/src/nodeFs.ts`, `appLock.ts` |
 | XML-parser voor MSPDI en P6 XML | `headless/mcp-server/src/xmlDom.ts` |
 | letters en vertalingen van het rapport | `headless/mcp-server/src/reportFiles.ts` |
@@ -462,7 +475,7 @@ naden die de app al had of die er voor deze server bij kwamen:
 
 | naad | app | headless |
 |---|---|---|
-| `fileToolDeps.getFs` (`src/commands/files.ts`) | Tauri plugin-fs, scope `$HOME` | `nodeFs.ts`, scope = werkmap |
+| `fileToolDeps.getFs` (`src/commands/files.ts`) | Tauri plugin-fs, scope `$HOME`; een agent alleen in de gekozen mappen | `nodeFs.ts`, scope = werkmap of de gekozen mappen |
 | `fileToolDeps.mainRouteUnlessForeign` (nieuw) | `false` | `true`: bytes alleen voor een vreemd deel, anders de route van main |
 | `McpFileFs.writeNewUserBytes` | `place_file_exclusive` | `link` naar de nieuwe naam in `nodeFs.ts` |
 | `McpFileFs.confine` (optioneel, nieuw) | ontbreekt: de Tauri-capability is de harde grens | `realpath`-controle |
@@ -496,10 +509,12 @@ pas dan `http.ts` mee aan.
 `npm run build:mcpb` levert twee releasebestanden met dezelfde programma's. Claude Desktop
 installeert de `.mcpb`. Voor een andere lokale MCP-client pak je `open-planner-studio-mcp-<version>.zip`
 uit. Gebruik voor stdio het volledige pad naar `node` als opdracht, één argument met het volledige pad naar `server/index.mjs`
-en de omgevingsvariabele `OPS_MCP_ROOT` met het volledige pad naar je werkmap.
+en, als je één werkmap wilt, de omgevingsvariabele `OPS_MCP_ROOT` met het volledige pad ernaartoe.
 
-Met een actieve bridge werk je via de app. Zonder bridge start de bundel `server/headless.mjs`
-in je werkmap. Voor uitsluitend bestandswerk kun je dat bestand ook rechtstreeks starten met
+Met een actieve bridge werk je via de app. Zonder bridge doet de bundel wat de gebruiker bij
+*Als de app dicht is* koos: de app starten met `--ai` (`integrations/claude-desktop/src/launchApp.ts`, het
+programma staat in `program.json`), `server/headless.mjs` starten in de gekozen mappen, of alleen de
+statustool met de reden. Voor uitsluitend bestandswerk kun je dat bestand ook rechtstreeks starten met
 de opties van `server.mjs` hierboven.
 
 ## Tests
@@ -510,6 +525,7 @@ de opties van `server.mjs` hierboven.
 | `tests/mcp/cases-headless-server.ts` (deel B) | Bouwt `server.mjs`, kopieert de uitvoer naar een lege map buiten de repo en start hem daar. Over stdio met de officiële SDK-client: `tools/list` = de twee tools en `planner_command_search` = de opdrachten van de app, gids en skills ingebed, een voorbeeld openen → taken en relaties toevoegen → rekenen → opslaan → opnieuw openen → vergelijken, de backup, en de padbeveiliging (buiten de werkmap, `..`, symlinks, dode link, relatief pad), en het slot met `OPS_MCP_DISCOVERY_DIR` op een tijdelijke map (`file.export` met `overwrite: true` op een open bestand geweigerd en byte-gelijk, lezen mag, symlink, dev-register, `.tmp`, dood pid, onbruikbaar register). Over HTTP: `tools/list`, fout token, Origin, ontbrekende en onbekende sessie-id, en de startweigeringen. |
 | `tests/mcp/cases-headless-server.ts` (vreemd deel) | Deel A: een externe pset gaat mee naar een nieuwe naam met de wijziging, over de bron, de kopie en een gewoon bestand weigert de export bytegelijk; een gebouwmodel komt bytegelijk terug; een Bonsai-wijziging die de merge niet draagt weigert met `merge-needs-phase2` zonder bestand; de eigenschapsproef over 142 bestanden, met de verwachte importuitkomst per bestand en de tellingen als assertie, (`headlessCorpus.ts`: de eigen reeks met de verwachte stand per bestand en 48 bestanden met een externe pset aan project, taak of kalender, in IFC4X3_ADD2, IFC4X3_ADD1, IFC4 en IFC2X3, met gewone ids en ids vanaf de scannergrens, met en zonder BOM): de kopie bevat elke regel van de pset, of de export weigert met `VALIDATION` en er is geen kopie, en elk eigen bestand staat in zijn stand; `writeNewUserBytes` direct (nieuwe naam, bestaand doel, een doel dat vlak vóór de plaatsing verschijnt, schrijf- en plaatsingsfout). Deel B: dezelfde export met de gebouwde server. |
 | `tests/mcp/cases-headless-server.ts` (slots) | Deel A, "A eigenschap (1136 ronde 3)": per slot uit `IFC_SLOT_TABLES` een geval (`slotCorpus` in `headlessCorpus.ts`): elk constant slot bij eigen en bij vreemde herkomst, en elk domeinslot bij vreemde herkomst, met een waarde van een ander programma naar wat het schema toelaat (tekst, verwijzing, enumeratie, getal, datum, duur). 117 gevallen; een nieuw slot krijgt vanzelf een geval, en de proef faalt als een constant slot er geen heeft. Per geval: de kopie heeft het slot byte voor byte, of de export geeft `VALIDATION` en er is geen kopie; na een eerste taakwijziging in stand 3 `backupWithheld` en geen nieuw bestand, in stand 2 een planningsback-up met `OPS_RecoveryForeignSource`, in stand 1 een back-up met het slot. Deel B: het geval van de review (taak #52 met `OwnerHistory = $` en een `WorkMethod`) via stdio met de gebouwde server: export naar een nieuwe naam en over de bron `VALIDATION`, de eerste wijziging `backupWithheld`, geen bestand erbij, de bron bytegelijk. |
+| `tests/mcp/cases-agent-choice.ts` | De voorrang van de launcher boven de eigen keuze, met echte bestanden in een tijdelijke `XDG_CONFIG_HOME`; en een host zonder `--root`: openen uit de leesmap, `SCOPE` daarbuiten en bij schrijven in de leesmap, exporteren in Documenten, en `NOT_ALLOWED` met de launcher in de reden. |
 | `cases-externe-client.ts` | Ongewijzigd; draait nu via `http.ts`. |
 
 ## Niet getest

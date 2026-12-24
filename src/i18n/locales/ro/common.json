@@ -906,8 +906,6 @@
     "mcpLocalHint": "Dezarhivați arhiva ZIP MCP. Completați căile complete fără ghilimele suplimentare. Exemplul de mai jos se adaptează. Păstrați celelalte servere.",
     "mcpNode": "Node.js 22 sau o versiune ulterioară (node sau node.exe)",
     "mcpBundle": "Dosarul dezarhivat care conține subdosarul server",
-    "mcpRoot": "Dosar de lucru pentru planificări",
-    "mcpExtensionHint": "Configurare manuală? Deschideți fișierul .mcpb al versiunii în Claude Desktop și alegeți dosarul de planificare sub Working folder.",
     "mcpProfile": "VS Code · mcp.json din profilul de utilizator",
     "endpoint": "Endpoint",
     "endpointHint": "Transport: HTTP streamable",

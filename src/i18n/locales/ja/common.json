@@ -662,8 +662,6 @@
     "mcpLocalHint": "MCP の ZIP を解凍してください。絶対パスを、前後の引用符なしで入力してください。下の例は入力に合わせて更新されます。他のサーバーはそのまま残してください。",
     "mcpNode": "Node.js 22 以降（node または node.exe）",
     "mcpBundle": "server サブフォルダーを含む解凍済みフォルダー",
-    "mcpRoot": "スケジュールの作業フォルダー",
-    "mcpExtensionHint": "手動で設定しますか？ リリースの .mcpb ファイルを Claude Desktop で開き、「Working folder」でスケジュールのフォルダーを選択してください。",
     "mcpProfile": "VS Code · ユーザープロファイルの mcp.json",
     "endpoint": "エンドポイント",
     "endpointHint": "トランスポート: ストリーミング HTTP",
