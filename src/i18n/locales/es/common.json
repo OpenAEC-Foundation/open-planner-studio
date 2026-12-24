@@ -2334,8 +2334,7 @@
       "unsupportedVersion": "Este archivo IFCX tiene una versión de IFCX que esta aplicación no admite, así que no se abre.",
       "invalid": "El archivo IFCX contiene datos no válidos y no se puede abrir.",
       "notIfcx": "Este archivo no es un archivo IFCX.",
-      "step": "Este es un archivo IFC con la extensión .ifcx. Cambie la extensión a .ifc y vuelva a abrir el archivo.",
-      "noPlanning": "Este archivo IFCX no contiene datos de planificación compatibles ni elementos de construcción locales."
+      "step": "Este es un archivo IFC con la extensión .ifcx. Cambie la extensión a .ifc y vuelva a abrir el archivo."
     },
     "writeRefused": "El archivo IFCX no se ha escrito. Esta planificación contiene datos que la aplicación todavía no guarda en IFCX, o la comprobación posterior a la escritura encontró una diferencia. Guarde la planificación con Exportar → IFC.",
     "nameMismatch": "Este nombre no coincide con el formato del archivo de la planificación. Elija un nombre que termine en .ifc para IFC o en .ifcx para IFCX. No se ha escrito nada en este archivo.",

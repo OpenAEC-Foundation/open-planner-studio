@@ -2184,8 +2184,7 @@
       "unsupportedVersion": "Ez az IFCX-fájl olyan IFCX-verziót használ, amelyet ez az alkalmazás nem támogat, ezért nem nyílik meg.",
       "invalid": "Az IFCX-fájl érvénytelen adatokat tartalmaz, ezért nem nyitható meg.",
       "notIfcx": "Ez a fájl nem IFCX-fájl.",
-      "step": "Ez egy IFC-fájl „.ifcx” kiterjesztéssel. Módosítsa a kiterjesztést „.ifc”-re, és nyissa meg újra a fájlt.",
-      "noPlanning": "Ez az IFCX-fájl nem tartalmaz támogatott ütemezési adatokat és helyi épületelemeket."
+      "step": "Ez egy IFC-fájl „.ifcx” kiterjesztéssel. Módosítsa a kiterjesztést „.ifc”-re, és nyissa meg újra a fájlt."
     },
     "writeRefused": "Az IFCX-fájl nem lett megírva. Ez az ütemezés olyan adatokat tartalmaz, amelyeket az alkalmazás még nem őriz IFCX-ben, vagy az írás utáni ellenőrzés eltérést talált. Mentse az ütemezést az Exportálás → IFC paranccsal.",
     "nameMismatch": "Ez a név nem illik az ütemezés fájlformátumához. Válasszon .ifc végződésű nevet az IFC-hez, vagy .ifcx végződésűt az IFCX-hez. Ebbe a fájlba nem íródott semmi.",

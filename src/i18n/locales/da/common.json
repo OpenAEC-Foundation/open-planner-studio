@@ -2184,8 +2184,7 @@
       "unsupportedVersion": "Denne IFCX-fil har en IFCX-version, som denne app ikke understøtter, så den åbnes ikke.",
       "invalid": "IFCX-filen indeholder ugyldige data og kan ikke åbnes.",
       "notIfcx": "Denne fil er ikke en IFCX-fil.",
-      "step": "Dette er en IFC-fil med filendelsen .ifcx. Omdøb filen, så den slutter på .ifc, og åbn den igen.",
-      "noPlanning": "Denne IFCX-fil indeholder ingen understøttede planlægningsdata eller lokale bygningsdele."
+      "step": "Dette er en IFC-fil med filendelsen .ifcx. Omdøb filen, så den slutter på .ifc, og åbn den igen."
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplan indeholder data, som appen endnu ikke gemmer i IFCX, eller kontrollen efter skrivningen fandt en forskel. Gem tidsplanen med Eksportér → IFC.",
     "nameMismatch": "Dette navn passer ikke til tidsplanens filformat. Vælg et navn, der slutter på .ifc til IFC eller .ifcx til IFCX. Der er ikke skrevet noget til denne fil.",

@@ -474,10 +474,7 @@ for (const [name, text] of Object.entries({ ...FORMATS, ...LEGACY })) {
 }
 
 const UNOPENED: readonly string[] = [
-  'tests/fixtures/ifcx/extern/zonder-bouwdelen.ifcx',
   'tests/fixtures/ifcx/planningsimport/ongeldig-veld.ifcx',
-  'tests/fixtures/ifcx/planningsimport/oud-attribuut.ifcx',
-  'tests/fixtures/ifcx/vreemd/werkpakketten.ifcx',
   'CSV_FIXTURE_UNREADABLE_DATES.csv',
 ];
 

@@ -2334,8 +2334,7 @@
       "unsupportedVersion": "Acest fișier IFCX are o versiune IFCX pe care aplicația nu o acceptă, deci nu se deschide.",
       "invalid": "Fișierul IFCX conține date nevalide și nu poate fi deschis.",
       "notIfcx": "Acest fișier nu este un fișier IFCX.",
-      "step": "Acesta este un fișier IFC cu extensia .ifcx. Modificați extensia în .ifc și deschideți din nou fișierul.",
-      "noPlanning": "Acest fișier IFCX nu conține date de planificare acceptate sau elemente locale de clădire."
+      "step": "Acesta este un fișier IFC cu extensia .ifcx. Modificați extensia în .ifc și deschideți din nou fișierul."
     },
     "writeRefused": "Fișierul IFCX nu a fost scris. Această planificare conține date pe care aplicația nu le salvează încă în IFCX, sau verificarea de după scriere a găsit o diferență. Salvați planificarea cu Exportare → IFC.",
     "nameMismatch": "Acest nume nu corespunde formatului planificării. Alegeți un nume cu extensia .ifc pentru IFC sau cu extensia .ifcx pentru IFCX. În acest fișier nu s-a scris nimic.",

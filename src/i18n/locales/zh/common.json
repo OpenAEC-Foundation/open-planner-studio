@@ -2034,8 +2034,7 @@
       "unsupportedVersion": "此 IFCX 文件的 IFCX 版本不受此应用支持，因此无法打开。",
       "invalid": "IFCX 文件包含无效数据，无法打开。",
       "notIfcx": "此文件不是 IFCX 文件。",
-      "step": "这是扩展名为 .ifcx 的 IFC 文件。请将扩展名改为 .ifc，然后重新打开文件。",
-      "noPlanning": "此 IFCX 文件不包含受支持的计划数据或本地建筑构件。"
+      "step": "这是扩展名为 .ifcx 的 IFC 文件。请将扩展名改为 .ifc，然后重新打开文件。"
     },
     "writeRefused": "IFCX 文件未写入。此计划包含应用尚不会以 IFCX 保存的数据，或写入后的检查发现了差异。请使用 导出 → IFC 保存计划。",
     "nameMismatch": "这个名称与计划的格式不符。请为 IFC 选择以 .ifc 结尾的名称，或为 IFCX 选择以 .ifcx 结尾的名称。此文件中未写入任何内容。",

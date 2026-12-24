@@ -92,7 +92,6 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
         } };
       }
     }
-    if (!model.elements.size) throw new IfcxReadError('no-planning', ifcxImport?.leftBehind.attributes.map(item => item.attribute).join(', ') ?? '');
     const project = createDefaultProject();
     project.id = uuidOfSourcePath(model.header.id ?? model.sha256);
     project.name = `${fileName.slice(0, -5)} - ${labels?.ifcxPlanSuffix ?? 'planning'}`;

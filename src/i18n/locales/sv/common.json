@@ -2184,8 +2184,7 @@
       "unsupportedVersion": "Den här IFCX-filen har en IFCX-version som appen inte stöder, så den öppnas inte.",
       "invalid": "IFCX-filen innehåller ogiltiga data och kan inte öppnas.",
       "notIfcx": "Den här filen är ingen IFCX-fil.",
-      "step": "Det här är en IFC-fil med filändelsen .ifcx. Ändra filändelsen till .ifc och öppna filen igen.",
-      "noPlanning": "Den här IFCX-filen innehåller inga stödda tidsplansdata eller lokala byggdelar."
+      "step": "Det här är en IFC-fil med filändelsen .ifcx. Ändra filändelsen till .ifc och öppna filen igen."
     },
     "writeRefused": "IFCX-filen skrevs inte. Den här tidsplanen innehåller data som appen ännu inte sparar i IFCX, eller så hittade kontrollen efter skrivningen en skillnad. Spara tidsplanen med Exportera → IFC.",
     "nameMismatch": "Namnet passar inte till tidsplanens filformat. Välj ett namn som slutar på .ifc för IFC eller på .ifcx för IFCX. Ingenting har skrivits till den här filen.",

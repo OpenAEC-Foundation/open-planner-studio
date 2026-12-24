@@ -331,8 +331,10 @@ await check('modelbron openen, de planning in hetzelfde bestand opslaan en herop
     mixed.data = [unknown];
     writeFileSync(mixedPath, JSON.stringify(mixed));
     const unknownAlone = await openAt(mixedPath);
-    assert.deepEqual(errors(unknownAlone), ['ifcx.open.noPlanning']);
-    assert.match(unknownAlone.getState().ui.notifications.find(n => n.severity === 'error')?.detail ?? '', /openaec::planning::weather/);
+    assert.deepEqual(errors(unknownAlone), [], 'zonder model en zonder planning opent een lege planning in het bestand');
+    assert.equal(unknownAlone.getState().tasks.length, 0);
+    assert.match(JSON.stringify(unknownAlone.getState().ui.notifications.find(n => n.messageKey === 'ifcx.model.opened')?.detailLines),
+      /openaec::planning::weather/);
   } finally { ipc.dispose(); }
 });
 
@@ -528,7 +530,9 @@ await check('vreemde planning met gewijzigde datums: twee taken zijn omgezet naa
 
 await check('vreemde planning met alleen de oude attribuutnaam of een ongeldig bekend veld: reden bij openen', async () => {
   const old = await openAt(foreignFile('oud-attribuut').path);
-  assert.deepEqual(errors(old), ['ifcx.open.noPlanning']);
+  assert.deepEqual(errors(old), []);
+  assert.equal(old.getState().tasks.length, 0);
+  assert(old.getState().ui.notifications.some(n => n.messageKey === 'ifcx.model.opened'), 'een lege planning in het bestand, met wat er achterblijft');
   const invalid = await openAt(foreignFile('ongeldig-veld').path);
   assert.deepEqual(errors(invalid), ['ifcx.open.invalid']);
   assert.match(invalid.getState().ui.notifications.find(n => n.severity === 'error')?.detail ?? '', /\/planning\/work-0 openaec::planning::activity start/);
@@ -1586,6 +1590,58 @@ await check('een mislukte opslag telt niet als geschreven: na een wijziging door
     assert.deepEqual(errors(store), []);
     await assertBothIn(path, store, id, another);
   } finally { ipc.dispose(); }
+});
+
+const shared = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifcx/extern/shared.ifcx')));
+const OTHER_NODE = '{"path": "check-tool-other-program", "attributes": {"example::other": {"text": "é €", "number": 1.10000000000000000001}}}';
+const withANode = (data: Uint8Array) => {
+  const content = text(data);
+  const at = content.search(/"data"\s*:\s*\[/);
+  const open = content.indexOf('[', at) + 1;
+  return content.slice(0, open) + OTHER_NODE + ',' + content.slice(open);
+};
+
+const everything = new TextEncoder().encode(writeIfcx(buildWriteIFCInput(documentDataFromImport(readIFC(writeIFC(maximalFixture))), 'planOnly')));
+async function savedByTheApp(bytes: Uint8Array, slug: string) {
+  const path = join(dir, `${slug}-eerste.ifcx`); writeFileSync(path, bytes);
+  assert.equal(await save(await openAt(path)), true);
+  return bytesAt(path);
+}
+for (const [name, given] of [['shared.ifcx uit de Blueprint', shared], ['een eigen bestand met alles wat de app kan maken', everything]] as const) {
+  await check(`${name}: openen en opslaan verliest niets, ook met een wijziging en als een ander tussendoor opsloeg`, async () => {
+    const ipc = desktop();
+    try {
+      const slug = given === shared ? 'shared' : 'alles';
+      const original = given === shared ? shared : await savedByTheApp(given, slug);
+      const path = join(dir, `${slug}.ifcx`); writeFileSync(path, original);
+      const store = await openAt(path);
+      assert.deepEqual(errors(store), []);
+      assert.equal(await save(store), true);
+      assertSameBytes(bytesAt(path), original, 'opslaan zonder wijziging laat elke byte staan');
+      const copying = await openAt(path);
+      ipc.choose(join(dir, `${slug}-kopie.ifcx`));
+      await copying.getState().saveFileAs();
+      assert.deepEqual(errors(copying), []);
+      assertKeepsTheirs(original, bytesAt(join(dir, `${slug}-kopie.ifcx`)));
+      store.getState().addTask({ name: 'Wand plaatsen' });
+      assert.equal(await save(store), true);
+      if (original === shared) assertKeepsTheirs(shared, bytesAt(path));
+      store.getState().addTask({ name: 'Wand afwerken' });
+      writeFileSync(path, withANode(bytesAt(path)));
+      assert.equal(await save(store), true);
+      assert(text(bytesAt(path)).includes('1.10000000000000000001'), 'de node van de ander staat er met elk cijfer');
+      assert((await openAt(path)).getState().tasks.some(task => task.name === 'Wand afwerken'), 'de wijziging staat erin');
+    } finally { ipc.dispose(); }
+  });
+}
+
+await check('een kapot IFCX-bestand opent niet als leeg document', async () => {
+  for (const content of ['', '{', '[]', '{"header": {}}']) {
+    const path = join(dir, 'kapot.ifcx'); writeFileSync(path, content);
+    const store = await openAt(path);
+    assert.equal(errors(store).length, 1, `${JSON.stringify(content)} wordt geweigerd`);
+    assert.equal(store.getState().filePath, null, `${JSON.stringify(content)} opent geen document`);
+  }
 });
 
 const foreignIfcx = (() => {

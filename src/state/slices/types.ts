@@ -212,7 +212,6 @@ export type NotificationMessageKey =
   | 'notifications.ifcRepairedTaskParent'
   | 'notifications.ifcRepairedMergeRefused'
   | 'ifcx.open.foreign'
-  | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
   | 'ifcx.import.origin'
   | 'ifcx.import.schemaVersions'

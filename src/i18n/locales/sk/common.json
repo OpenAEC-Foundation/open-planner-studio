@@ -2484,8 +2484,7 @@
       "unsupportedVersion": "Tento súbor IFCX má verziu IFCX, ktorú táto aplikácia nepodporuje, preto sa neotvorí.",
       "invalid": "Súbor IFCX obsahuje neplatné údaje a nedá sa otvoriť.",
       "notIfcx": "Tento súbor nie je súbor IFCX.",
-      "step": "Toto je súbor IFC s príponou .ifcx. Premenujte ho tak, aby končil na .ifc, a znovu ho otvorte.",
-      "noPlanning": "Tento súbor IFCX neobsahuje podporované údaje plánovania ani lokálne stavebné prvky."
+      "step": "Toto je súbor IFC s príponou .ifcx. Premenujte ho tak, aby končil na .ifc, a znovu ho otvorte."
     },
     "writeRefused": "Súbor IFCX nebol zapísaný. Tento plán obsahuje údaje, ktoré aplikácia zatiaľ neuchováva v IFCX, alebo kontrola po zápise zistila rozdiel. Uložte plán pomocou Exportovať → IFC.",
     "nameMismatch": "Tento názov nezodpovedá formátu plánu. Vyberte názov s príponou .ifc pre IFC alebo .ifcx pre IFCX. Do tohto súboru sa nič nezapísalo.",

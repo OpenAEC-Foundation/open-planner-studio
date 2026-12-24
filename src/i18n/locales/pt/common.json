@@ -2334,8 +2334,7 @@
       "unsupportedVersion": "Este ficheiro IFCX tem uma versão IFCX que esta aplicação não suporta, por isso não é aberto.",
       "invalid": "O ficheiro IFCX contém dados inválidos e não pode ser aberto.",
       "notIfcx": "Este ficheiro não é um ficheiro IFCX.",
-      "step": "Este é um ficheiro IFC com a extensão .ifcx. Altere a extensão para .ifc e abra o ficheiro novamente.",
-      "noPlanning": "Este ficheiro IFCX não contém dados de planeamento suportados nem elementos de construção locais."
+      "step": "Este é um ficheiro IFC com a extensão .ifcx. Altere a extensão para .ifc e abra o ficheiro novamente."
     },
     "writeRefused": "O ficheiro IFCX não foi escrito. Este planeamento contém dados que a aplicação ainda não guarda em IFCX, ou a verificação após a escrita encontrou uma diferença. Guarde o planeamento com Exportar → IFC.",
     "nameMismatch": "Este nome não corresponde ao formato do ficheiro do planeamento. Escolha um nome com a extensão .ifc para IFC ou .ifcx para IFCX. Não foi escrito nada neste ficheiro.",

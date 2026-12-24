@@ -2184,8 +2184,7 @@
       "unsupportedVersion": "Tämän IFCX-tiedoston IFCX-versiota ei tueta tässä sovelluksessa, joten sitä ei avata.",
       "invalid": "IFCX-tiedosto sisältää virheellisiä tietoja, eikä sitä voi avata.",
       "notIfcx": "Tämä tiedosto ei ole IFCX-tiedosto.",
-      "step": "Tämä on IFC-tiedosto, jonka tiedostopääte on .ifcx. Vaihda päätteeksi .ifc ja avaa tiedosto uudelleen.",
-      "noPlanning": "Tämä IFCX-tiedosto ei sisällä tuettuja aikataulutietoja eikä paikallisia rakennusosia."
+      "step": "Tämä on IFC-tiedosto, jonka tiedostopääte on .ifcx. Vaihda päätteeksi .ifc ja avaa tiedosto uudelleen."
     },
     "writeRefused": "IFCX-tiedostoa ei kirjoitettu. Tämä aikataulu sisältää tietoja, joita sovellus ei vielä tallenna IFCX-muodossa, tai kirjoittamisen jälkeinen tarkistus löysi eron. Tallenna aikataulu komennolla Vie → IFC.",
     "nameMismatch": "Tämä nimi ei vastaa aikataulun tiedostomuotoa. Valitse nimi, joka päättyy .ifc-tunnisteeseen IFC-muodossa tai .ifcx-tunnisteeseen IFCX-muodossa. Tähän tiedostoon ei kirjoitettu mitään.",

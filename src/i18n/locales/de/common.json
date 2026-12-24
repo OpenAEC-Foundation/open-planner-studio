@@ -2184,8 +2184,7 @@
       "unsupportedVersion": "Diese IFCX-Datei hat eine IFCX-Version, die diese App nicht unterstützt, daher wird sie nicht geöffnet.",
       "invalid": "Die IFCX-Datei enthält ungültige Daten und kann nicht geöffnet werden.",
       "notIfcx": "Diese Datei ist keine IFCX-Datei.",
-      "step": "Dies ist eine IFC-Datei mit der Dateiendung .ifcx. Benennen Sie sie so um, dass sie auf .ifc endet, und öffnen Sie sie erneut.",
-      "noPlanning": "Diese IFCX-Datei enthält keine unterstützten Planungsdaten oder lokalen Bauteile."
+      "step": "Dies ist eine IFC-Datei mit der Dateiendung .ifcx. Benennen Sie sie so um, dass sie auf .ifc endet, und öffnen Sie sie erneut."
     },
     "writeRefused": "Die IFCX-Datei wurde nicht geschrieben. Dieser Terminplan enthält Daten, die die App noch nicht in IFCX speichert, oder die Prüfung nach dem Schreiben hat einen Unterschied gefunden. Speichern Sie den Terminplan mit Exportieren → IFC.",
     "nameMismatch": "Dieser Name passt nicht zum Dateiformat des Terminplans. Wählen Sie einen Namen mit der Endung .ifc für IFC oder .ifcx für IFCX. In diese Datei wurde nichts geschrieben.",

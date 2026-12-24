@@ -2184,8 +2184,7 @@
       "unsupportedVersion": "Bu IFCX dosyası, bu uygulamanın desteklemediği bir IFCX sürümüne sahip; bu yüzden açılmıyor.",
       "invalid": "IFCX dosyası geçersiz veri içeriyor ve açılamıyor.",
       "notIfcx": "Bu dosya bir IFCX dosyası değil.",
-      "step": "Bu, .ifcx uzantılı bir IFC dosyası. Uzantıyı .ifc olarak değiştirin ve dosyayı yeniden açın.",
-      "noPlanning": "Bu IFCX dosyası desteklenen planlama verisi veya yerel yapı öğeleri içermiyor."
+      "step": "Bu, .ifcx uzantılı bir IFC dosyası. Uzantıyı .ifc olarak değiştirin ve dosyayı yeniden açın."
     },
     "writeRefused": "IFCX dosyası yazılmadı. Bu planlama, uygulamanın henüz IFCX'te saklamadığı veriler içeriyor veya yazmadan sonraki kontrol bir fark buldu. Planlamayı Dışa aktar → IFC ile saklayın.",
     "nameMismatch": "Bu ad planlamanın dosya biçimiyle eşleşmiyor. IFC için .ifc, IFCX için .ifcx ile biten bir ad seçin. Bu dosyaya hiçbir şey yazılmadı.",

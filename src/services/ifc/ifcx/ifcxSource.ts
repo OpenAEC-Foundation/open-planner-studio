@@ -124,6 +124,11 @@ function fittedOf(entry: Bases): { readonly file: OpenedText; readonly base: str
   return entry.fitted = { file, base: onlyWhatTheFileHas(inReleaseOf(file, entry.written), file) };
 }
 
+function sameApartFromTime(content: string, text: string, writtenAt: Date): boolean {
+  const then = /"timestamp"\s*:\s*"([^"]*)"/.exec(text)?.[1];
+  return then !== undefined && content.replace(writtenAt.toISOString(), then) === text;
+}
+
 const stamped = (timestamp: string) => JSON.stringify({ header: { timestamp } });
 
 function stampedSave(ifcxSave: IfcxSave, merged: string, onto: string, writtenAt: Date): string {
@@ -168,7 +173,10 @@ export async function writeIntoIfcxSource(
   input: WriteIFCInput, source: IfcxSource, onto?: string, writtenAt: Date = new Date(),
 ): Promise<IntoIfcxSource> {
   const changed = onto !== undefined && onto !== source.text;
-  if (source.own && !changed) return writeIfcxWithChoices(input, writtenAt);
+  if (source.own && !changed) {
+    const whole = writeIfcxWithChoices(input, writtenAt);
+    return sameApartFromTime(whole.content, source.text, writtenAt) ? { ...whole, content: source.text } : whole;
+  }
   const ifcxSave = await loadIfcxSave();
   const entry = basesOf(source);
   const ours = writeIfcxWithChoices(input, PINNED);

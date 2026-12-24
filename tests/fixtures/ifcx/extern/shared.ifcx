@@ -1,0 +1,39 @@
+{
+  "acme": { "note": "a field of the file that we do not know" },
+  "header": {
+    "id": "acme-project-1",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "1.0.0",
+    "author": "Acme",
+    "timestamp": "2026-12-01T10:00:00Z",
+    "openaecSchema": "2026.52.0"
+  },
+  "imports": [{ "uri": "https://example.org/a.ifcx", "integrity": "x" }, { "uri": "https://example.org/b.ifcx" }],
+  "schemas": {
+    "acme::cost": { "value": { "dataType": "Object" } },
+    "openaec::blueprint::document": { "value": { "dataType": "Object" }, "uri": "https://example.org/later" }
+  },
+  "data": [
+    { "path": "wall", "attributes": { "acme::big": 9007199254740993123, "acme::fine": 0.1234567890123456789012345, "z": 1.50, "a": null } },
+    {
+      "path": "onze-node",
+      "children": { "acme": "wall", "drawing": "tekening", "calculation": "openaec-blueprint-calculation" },
+      "attributes": {
+        "acme::status": "goedgekeurd",
+        "openaec::blueprint::document": {
+          "name": "Gedeeld",
+          "later": { "field": "of a newer version" },
+          "report": { "date": "2026-11-17", "sections": [{ "title": "Een", "later": 1 }, { "title": "Twee", "later": 2 }] }
+        }
+      },
+      "acmeField": [1, 2.0, 3]
+    },
+    { "path": "tekening", "children": { "object-7": "lijn-7", "acme": "wall", "object-8": "openaec-blueprint-drawing-8" }, "attributes": { "openaec::canvas2d::drawing": { "unit": "mm", "layers": ["0"], "next": 9 } } },
+    { "path": "lijn-7", "attributes": { "openaec::canvas2d::entity": { "id": 7, "layer": 0, "type": "line", "a": { "x": 1.0, "y": 1.0 }, "b": { "x": 2.0, "y": 2.0 } } } },
+    { "path": "wall", "attributes": { "a": "the same path twice" } },
+    { "path": "lijn-7", "attributes": { "acme::cost": { "price": 12.5 }, "openaec::canvas2d::entity": { "id": 7, "layer": 0, "type": "line", "a": { "x": 0.0, "y": 0.0 }, "b": { "x": 4200.0, "y": 0.0 }, "colour": "red" }, "usd::usdgeom::basiscurves": { "points": [[0, 0, 0], [4.2, 0, 0]] } } },
+    { "path": "openaec-blueprint-drawing-8", "attributes": { "openaec::canvas2d::entity": { "id": 8, "layer": 0, "type": "circle", "c": { "x": 0.0, "y": 0.0 }, "r": 250.0 }, "usd::usdgeom::basiscurves": { "points": [] } } },
+    { "path": "openaec-blueprint-calculation", "attributes": { "openaec::calc::sheet": { "source": "L = 4.2 m", "results": [{ "name": "L", "value": "4.2 m" }] } } },
+    { "path": "wall-2", "inherits": { "type": "wall" } }
+  ]
+}

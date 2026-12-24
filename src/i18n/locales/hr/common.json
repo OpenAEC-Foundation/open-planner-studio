@@ -2334,8 +2334,7 @@
       "unsupportedVersion": "Ova IFCX-datoteka ima IFCX-verziju koju ova aplikacija ne podržava, pa se ne otvara.",
       "invalid": "IFCX-datoteka sadrži neispravne podatke i ne može se otvoriti.",
       "notIfcx": "Ova datoteka nije IFCX-datoteka.",
-      "step": "Ovo je IFC-datoteka s nastavkom .ifcx. Promijenite nastavak u .ifc i ponovno otvorite datoteku.",
-      "noPlanning": "Ova IFCX-datoteka ne sadrži podržane podatke o rasporedu niti lokalne građevinske elemente."
+      "step": "Ovo je IFC-datoteka s nastavkom .ifcx. Promijenite nastavak u .ifc i ponovno otvorite datoteku."
     },
     "writeRefused": "IFCX-datoteka nije zapisana. Ovaj raspored sadrži podatke koje aplikacija još ne sprema u IFCX ili je kontrola nakon pisanja pronašla razliku. Spremite raspored naredbom Izvoz → IFC.",
     "nameMismatch": "Ovaj naziv ne odgovara formatu rasporeda. Odaberite naziv koji završava na .ifc za IFC ili na .ifcx za IFCX. U ovu datoteku nije ništa zapisano.",
