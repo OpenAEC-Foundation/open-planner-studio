@@ -293,6 +293,7 @@
     "notifications.ifcWorkingExceptionsRepairedNone": "ee94d3dc3082e2c2",
     "notifications.ifcForeignReplaceBlocked": "51a7a30b75f6ca9e",
     "notifications.ifcForeignTargetChanged": "5ee98d3d8e4176ab",
+    "notifications.ifcxSaveClash": "537e9c1115f58ee0",
     "notifications.ifcForeignTargetGone": "09c5a7cd5ae27334",
     "notifications.ifcForeignReplaceNotRecorded": "2b2d4291d99c4e5d",
     "notifications.ifcForeignDownloadCopy": "9a9f6f8801d32143",

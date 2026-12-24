@@ -53,6 +53,9 @@ export const IFC_FOREIGN_REPLACE_BLOCKED_NOTICE: NotifyInput = refusalNotice({
 export const IFC_FOREIGN_TARGET_CHANGED_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignTargetChanged', dedupeKey: 'ifc-foreign-target-changed',
 });
+export const IFCX_SAVE_CLASH_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.ifcxSaveClash', dedupeKey: 'ifc-foreign-target-changed',
+});
 export const IFC_FOREIGN_TARGET_GONE_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignTargetGone', dedupeKey: 'ifc-foreign-target-gone',
 });

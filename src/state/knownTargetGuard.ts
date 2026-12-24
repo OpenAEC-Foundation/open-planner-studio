@@ -1,4 +1,8 @@
-import { knownTargetContent, type FileRef } from '@/services/fileAccess';
+import { knownTargetContent, readBytesFromRef, type FileRef } from '@/services/fileAccess';
+import { decodeIfcx } from '@/services/ifc/ifcx/ifcxInput';
+import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { bomMark } from './prepareIfcOutput';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import type { TargetFingerprint } from './documentContractTypes';
 import type { WriteTargetRefusal } from './ifcForeignGuard';
@@ -36,4 +40,24 @@ export async function changedKnownTarget(
   const content = await knownTargetContent(ref, known);
   if (content !== 'changed' && content !== 'unreadable') return null;
   return guardedKnownTarget(current(), ref) === known ? content : null;
+}
+
+const textOf = (bytes: Uint8Array): string | null => {
+  try { return decodeIfcx(bytes); } catch { return null; }
+};
+
+export interface IfcxOnto {
+  readonly start: KnownTargetState;
+  readonly onto?: string;
+}
+
+export async function ifcxOntoCurrent(start: KnownTargetState, ref: FileRef | null, source: IfcxSource | null | undefined): Promise<IfcxOnto> {
+  if (!ref || ref.kind === 'site' || !source) return { start };
+  const known = guardedKnownTarget(start, ref);
+  if (known && !source.othersSince && await knownTargetContent(ref, known) !== 'changed') return { start };
+  const bytes = await readBytesFromRef(ref).catch(() => null);
+  const current = bytes && textOf(bytes);
+  if (!bytes || current === null) return { start };
+  const read = { known: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength, origin: 'opened' as const, ...bomMark(bytes) } };
+  return current === source.text ? { start: read } : { start: read, onto: current };
 }

@@ -1497,6 +1497,97 @@ await check(`een tweede instantie zet een andere geldige IFCX op het pad vóór 
   } finally { ipc.dispose(); }
 });
 
+type Attributes = Record<string, Record<string, unknown>>;
+const activityOf = (data: readonly IfcxEntry[], taskId: string) => (data.find(entry =>
+  (entry.attributes as Attributes)['openaec::ops::v2::task']?.id === taskId)!.attributes as Attributes)['openaec::planning::activity'];
+const editedOnDisk = (path: string, edit: (data: IfcxEntry[]) => void) => {
+  const document = JSON.parse(text(bytesAt(path)));
+  edit(document.data);
+  writeFileSync(path, JSON.stringify(document, null, 2));
+};
+const dataAt = (path: string): IfcxEntry[] => JSON.parse(text(bytesAt(path))).data;
+const RENAMED = 'Hernoemd in een ander programma';
+const renameAnother = (store: Store, path: string, shifted: string) => {
+  const another = store.getState().tasks.find(t => t.id !== shifted && t.childIds.length === 0)!.id;
+  editedOnDisk(path, data => { activityOf(data, another).name = RENAMED; });
+  return another;
+};
+const durationOf = (store: Store, id: string) => store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration;
+async function assertBothIn(path: string, store: Store, shifted: string, renamed: string) {
+  assert.equal(activityOf(dataAt(path), renamed).name, RENAMED, 'de naam van de ander blijft');
+  const reopened = await openAt(path);
+  assert.equal(durationOf(reopened, shifted), durationOf(store, shifted), 'de wijziging van OPS staat erin');
+  assert.equal(reopened.getState().tasks.find(t => t.id === renamed)?.name, RENAMED, 'het bestand gaat open met de naam van de ander');
+}
+
+await check('Ctrl+S nadat een ander programma het bestand wijzigde: de wijziging van OPS komt erbij en die van de ander blijft, ook bij de volgende opslag', async () => {
+  const ipc = desktop();
+  try {
+    const path = join(dir, 'erbovenop.ifcx'); writeFileSync(path, own);
+    const store = await openAt(path);
+    const id = shiftFirstTask(store);
+    const another = renameAnother(store, path, id);
+    assert.equal(await save(store), true);
+    assert.deepEqual(errors(store), []);
+    await assertBothIn(path, store, id, another);
+    shiftFirstTask(store);
+    assert.equal(await save(store), true);
+    await assertBothIn(path, store, id, another);
+  } finally { ipc.dispose(); }
+});
+
+await check('Ctrl+S nadat een ander programma hetzelfde gegeven wijzigde: weigert, het bestand van de ander blijft byte-gelijk', async () => {
+  const ipc = desktop();
+  try {
+    const path = join(dir, 'botsing.ifcx'); writeFileSync(path, own);
+    const store = await openAt(path);
+    const id = shiftFirstTask(store);
+    editedOnDisk(path, data => { activityOf(data, id).duration = 'P40D'; });
+    const theirs = bytesAt(path);
+    assert.equal(await save(store), false);
+    assert.deepEqual(errors(store), ['notifications.ifcxSaveClash']);
+    assertSameBytes(bytesAt(path), theirs);
+    store.setState(s => { s.autoSaveToFile = true; }); clearNotices(store);
+    await autosaveOf(store).flush();
+    assert.deepEqual(errors(store), ['notifications.ifcForeignAutoSaveTargetChanged']);
+    assertSameBytes(bytesAt(path), theirs);
+    assert.equal(store.getState().isDirty, true);
+  } finally { ipc.dispose(); }
+});
+
+await check('Automatisch opslaan nadat een ander programma het bestand wijzigde: de wijziging van de ander blijft', async () => {
+  const ipc = desktop();
+  try {
+    const path = join(dir, 'autosave-erbovenop.ifcx'); writeFileSync(path, own);
+    const store = await openAt(path);
+    const id = shiftFirstTask(store);
+    const another = renameAnother(store, path, id);
+    store.setState(s => { s.autoSaveToFile = true; });
+    await autosaveOf(store).flush();
+    assert.deepEqual(errors(store), []);
+    assert.equal(store.getState().isDirty, false);
+    await assertBothIn(path, store, id, another);
+  } finally { ipc.dispose(); }
+});
+
+await check('een mislukte opslag telt niet als geschreven: na een wijziging door een ander komt de wijziging van OPS er alsnog in', async () => {
+  const ipc = desktop();
+  try {
+    const path = join(dir, 'mislukt.ifcx'); writeFileSync(path, own);
+    const store = await openAt(path);
+    const id = shiftFirstTask(store);
+    ipc.faults.writeErrorAfter = 3;
+    assert.equal(await save(store), false);
+    ipc.faults.writeErrorAfter = null;
+    assertSameBytes(bytesAt(path), own, 'niets geschreven');
+    const another = renameAnother(store, path, id);
+    clearNotices(store);
+    assert.equal(await save(store), true);
+    assert.deepEqual(errors(store), []);
+    await assertBothIn(path, store, id, another);
+  } finally { ipc.dispose(); }
+});
+
 const foreignIfcx = (() => {
   const document = JSON.parse(text(own));
   document.header.id = 'urn:ifccad:model:hello-wall';
@@ -1524,6 +1615,12 @@ await check('doelbescherming: een bestaand IFCX van een ander, onleesbaar of afg
       assert.equal(hash(bytesAt(target)), hash(content), 'het doel bleef byte-gelijk');
       assert.equal(sw.classified(), 1, 'de opslagworker classificeerde het onbekende doel');
       writeFileSync(path, content); clearNotices(store);
+      if (kind === 'onleesbaar') {
+        assert.equal(await save(store), true, 'Ctrl+S zet de wijziging op het bestand met een onbekend veld in de kop');
+        assert.equal(JSON.parse(text(bytesAt(path))).header.extra, 1, 'het onbekende veld blijft');
+        assert.equal((await openAt(path)).getState().tasks.length, store.getState().tasks.length, 'en het bestand gaat open');
+        continue;
+      }
       assert.equal(await save(store), false);
       assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged'], 'Ctrl+S weigert op de versie');
       assert.equal(hash(bytesAt(path)), hash(content));

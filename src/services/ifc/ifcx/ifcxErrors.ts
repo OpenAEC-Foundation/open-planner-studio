@@ -35,3 +35,13 @@ export class IfcxWriteRefusedError extends Error {
     this.place = place;
   }
 }
+
+export class IfcxTargetChangedError extends Error {
+  readonly clash: boolean;
+
+  constructor(detail: string, clash = false) {
+    super(detail);
+    this.name = 'IfcxTargetChangedError';
+    this.clash = clash;
+  }
+}

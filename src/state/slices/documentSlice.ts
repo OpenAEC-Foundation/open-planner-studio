@@ -115,7 +115,8 @@ export interface DocumentSlice {
   restoreDocuments: (docs: RecoveryDocInput[], activeId: string | null) => { skippedIds: string[] };
   recalculateStaleSleepingDocuments: () => number;
   setAutoSaveToFile: (enabled: boolean) => void;
-  markAutoSaveVersionSaved: (document: DocumentContentRef, source: IFCSaveSource, prepared?: PreparedIfcWrite, written?: TargetFingerprint | null, writtenName?: string) => void;
+  markAutoSaveVersionSaved: (document: DocumentContentRef, source: IFCSaveSource, prepared?: PreparedIfcWrite, written?: TargetFingerprint | null, writtenName?: string,
+    ifcxSource?: import('@/services/ifc/ifcx/ifcxSource').IfcxSource) => void;
 }
 
 function deepClone<T>(v: T): T {
@@ -517,8 +518,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     set((s) => { setProjectAutoSave(s, enabled); });
   },
 
-  markAutoSaveVersionSaved: (document, source, prepared, written = null, writtenName) => {
-    get().commitSavedDocument(document, source, undefined, prepared, false, written, writtenName);
+  markAutoSaveVersionSaved: (document, source, prepared, written = null, writtenName, ifcxSource) => {
+    get().commitSavedDocument(document, source, undefined, prepared, false, written, writtenName, ifcxSource);
   },
 
   restoreDocuments: (docs, activeId) => {

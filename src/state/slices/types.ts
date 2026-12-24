@@ -278,6 +278,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcSourceCopyFailed'
   | 'notifications.ifcForeignReplaceBlocked'
   | 'notifications.ifcForeignTargetChanged'
+  | 'notifications.ifcxSaveClash'
   | 'notifications.ifcForeignTargetGone'
   | 'notifications.ifcForeignReplaceNotRecorded'
   | 'notifications.ifcForeignDownloadCopy'

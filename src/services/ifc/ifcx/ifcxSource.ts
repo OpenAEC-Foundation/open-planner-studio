@@ -1,9 +1,10 @@
 import { hasOwn, isRecord } from '@/utils/guards';
 import type { WriteIFCInput } from '../ifcWriter';
-import { IfcxWriteRefusedError } from './ifcxErrors';
-import { loadIfcxSave } from './ifcxSave';
+import { IfcxReadError, IfcxTargetChangedError, IfcxWriteRefusedError } from './ifcxErrors';
+import { readOwnPartOfIfcx } from './ifcxReader';
+import { IfcxSaveRefusedError, loadIfcxSave, type IfcxSave } from './ifcxSave';
 import { writeIfcx, writeIfcxWithChoices, type IfcxDocument } from './ifcxWriter';
-import { OPENAEC_SCHEMA_VERSION } from './profile';
+import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION } from './profile';
 import { compareDefinition, releaseDefinitions } from './releaseDefinitions';
 import { releaseImportOf, SCHEMA_IMPORT, schemaVersionOf } from './schemaImport';
 
@@ -11,6 +12,8 @@ export interface IfcxSource {
   readonly text: string;
   readonly opened: WriteIFCInput;
   readonly written?: string;
+  readonly othersSince?: true;
+  readonly own?: true;
 }
 
 interface OpenedText {
@@ -22,6 +25,7 @@ interface OpenedText {
 }
 
 const PINNED = new Date(0);
+const SEPARATE_FIELDS = [ATTRIBUTE.activity, ATTRIBUTE.oneFactTask, ATTRIBUTE.resource, ATTRIBUTE.oneFactResource, ATTRIBUTE.metadata];
 const KEPT_BASES = 4;
 interface Bases {
   readonly text: string;
@@ -122,16 +126,58 @@ function fittedOf(entry: Bases): { readonly file: OpenedText; readonly base: str
 
 const stamped = (timestamp: string) => JSON.stringify({ header: { timestamp } });
 
+function stampedSave(ifcxSave: IfcxSave, merged: string, onto: string, writtenAt: Date): string {
+  return merged === onto ? merged : ifcxSave.save(merged, stamped(PINNED.toISOString()), stamped(writtenAt.toISOString()));
+}
+
+function documentOf(text: string): { readonly id: unknown; readonly release: string | undefined } {
+  let file: unknown;
+  try { file = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new IfcxTargetChangedError('Het bestand op schijf is geen IFCX meer'); }
+  if (!isRecord(file) || !isRecord(file.header)) throw new IfcxTargetChangedError('Het bestand op schijf is geen IFCX meer');
+  return { id: file.header.id, release: schemaVersionOf({ header: file.header, imports: file.imports }) };
+}
+
+function savedOnto(ifcxSave: IfcxSave, current: string, opened: string, base: string, ours: string): string {
+  const there = documentOf(current), known = documentOf(opened);
+  if (there.id !== known.id) throw new IfcxTargetChangedError('Op de plek van het bestand staat nu een ander document');
+  if (there.release !== known.release) throw new IfcxTargetChangedError(`Het bestand gebruikt nu schemarelease ${there.release ?? 'onbekend'}`);
+  let merged: string;
+  try {
+    merged = ifcxSave.saveOnto(current, opened, base, ours, SEPARATE_FIELDS);
+  } catch (error) {
+    if (error instanceof IfcxSaveRefusedError) throw new IfcxTargetChangedError(error.message, true);
+    throw error;
+  }
+  try {
+    readOwnPartOfIfcx(merged.replace(/^\uFEFF/, ''));
+  } catch (error) {
+    if (error instanceof IfcxReadError) throw new IfcxTargetChangedError(`Samen met de versie op schijf is het bestand niet te openen: ${error.message}`);
+    throw error;
+  }
+  return merged;
+}
+
+export interface IntoIfcxSource {
+  readonly content: string;
+  readonly literalCalendarIds: string[];
+  readonly written?: string;
+  readonly sourceText?: string;
+}
+
 export async function writeIntoIfcxSource(
-  input: WriteIFCInput, source: IfcxSource, writtenAt: Date = new Date(),
-): Promise<{ content: string; literalCalendarIds: string[]; written: string }> {
+  input: WriteIFCInput, source: IfcxSource, onto?: string, writtenAt: Date = new Date(),
+): Promise<IntoIfcxSource> {
+  const changed = onto !== undefined && onto !== source.text;
+  if (source.own && !changed) return writeIfcxWithChoices(input, writtenAt);
   const ifcxSave = await loadIfcxSave();
   const entry = basesOf(source);
   const ours = writeIfcxWithChoices(input, PINNED);
   const kept = { literalCalendarIds: ours.literalCalendarIds, written: ours.content };
-  if (ours.content === entry.written) return { content: source.text, ...kept };
+  if (ours.content === entry.written) return changed ? { content: onto, sourceText: source.text, ...kept } : { content: source.text, ...kept };
   const { file, base } = fittedOf(entry);
-  const merged = ifcxSave.save(source.text, base, inReleaseOf(file, ours.content));
-  if (merged === source.text) return { content: merged, ...kept };
-  return { content: ifcxSave.save(merged, stamped(PINNED.toISOString()), stamped(writtenAt.toISOString())), ...kept };
+  const fitted = inReleaseOf(file, ours.content);
+  const own = stampedSave(ifcxSave, ifcxSave.save(source.text, base, fitted), source.text, writtenAt);
+  if (!changed) return { content: own, ...kept };
+  const merged = stampedSave(ifcxSave, savedOnto(ifcxSave, onto, source.text, base, fitted), onto, writtenAt);
+  return { content: merged, sourceText: own, ...kept };
 }

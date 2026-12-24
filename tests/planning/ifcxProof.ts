@@ -346,7 +346,13 @@ export function roundTrip(given: Given): RoundTrip {
   if (lost.length) problems.push(`de planning na heen en terug is niet die van het document: ${lost.join('; ')}`);
   const moved = recalculatedDifferences(given, back);
   if (moved.length) problems.push(`na doorrekenen plant de gelezen planning anders dan het document: ${moved.join('; ')}`);
-  const again = writeIfcx(back, CLOCK);
+  let again: string;
+  try {
+    again = writeIfcx(back, CLOCK);
+  } catch (error) {
+    if (!(error instanceof IfcxWriteRefusedError)) throw error;
+    return { problems: [...problems, `de gelezen planning is niet meer te schrijven: ${error.message.slice(0, 300)}`] };
+  }
   if (again !== written.content) {
     let at = 0;
     while (at < again.length && again[at] === written.content[at]) at++;

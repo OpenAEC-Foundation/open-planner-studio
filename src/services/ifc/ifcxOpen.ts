@@ -54,7 +54,7 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }),
       ...(work && { work }), ...(workReferences && { workReferences }), ...(otherImports && { otherImports }) } } : {}),
       ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
-      ...(tolerantText !== undefined && { ifcxText: tolerantText }),
+      ...(tolerantText !== undefined ? { ifcxText: tolerantText } : { ifcxText: decodeIfcx(bytes), ifcxOwn: true as const }),
       ...(elements?.size ? { ifcxModel: elements } : {}),
       ...(schemaVersion !== undefined && { ifcxSchema: schemaVersion }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };

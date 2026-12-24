@@ -14,7 +14,7 @@ import { documentContentOf, type DocumentContentRef } from '../../documentSaveSt
 import { refusalNotice } from '@/state/refusalNotice';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxTargetChangedError, IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
 import { schemaVersionInText } from '@/services/ifc/ifcx/schemaImport';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
@@ -24,7 +24,7 @@ import {
 import type { PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import {
   EXPORT_TARGET_OPEN_DOCUMENT_NOTICE, EXPORT_TARGET_OPEN_IN_TAB_NOTICE, EXPORT_TARGET_OWN_FILE_NOTICE,
-  IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
+  IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_CHANGED_NOTICE, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFCX_SAVE_CLASH_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
   exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, ifcWriteErrorDetail, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { DOCUMENT_READ_OPTIONS, type FormatReadOptions } from '@/services/formatRegistry';
@@ -100,6 +100,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     catch (error) {
       const detail = ifcWriteErrorDetail(error);
       if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
+      else if (error instanceof IfcxTargetChangedError) notify(error.clash ? IFCX_SAVE_CLASH_NOTICE : IFC_FOREIGN_TARGET_CHANGED_NOTICE);
       else if (error instanceof MergeNeedsPhase2Error) {
         const source = state.ifcSource, records = source?.planningRepairRecords;
         notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
@@ -168,7 +169,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   };
 
   const writtenIfcxSchema = (document: Pick<DocumentPayload, 'ifcxSource'>): string | undefined =>
-    document.ifcxSource ? schemaVersionInText(document.ifcxSource.text) : OPENAEC_SCHEMA_VERSION;
+    document.ifcxSource && !document.ifcxSource.own ? schemaVersionInText(document.ifcxSource.text) : OPENAEC_SCHEMA_VERSION;
 
   const pushRecent = (ref: FileRef | null, name: string, writtenFormat?: string) =>
     recordRecent(ref, name, (writtenFormat ? writtenFormat === 'ifcx' : isIfcxName(name)) ? writtenIfcxSchema(get()) : undefined, writtenFormat);
