@@ -8,7 +8,7 @@ import { errorText } from '@/utils/errors';
 import { commandError } from './runtime';
 import { done, NO_PARAMS, ON_PARAM } from './helpers';
 import { screen, type WindowAction } from './screen';
-import { assistantOwnFileRefusal, fileToolDeps } from './files';
+import { assistantOwnFileRefusal, assistantStillOnCheckedDocument, fileToolDeps } from './files';
 import { agentHost, agentSettingsChanged } from '@/services/agents/agentHost';
 import { WHEN_APP_CLOSED, isNetworkPath, type AgentSettings, type WhenAppClosed } from '@/services/agents/agentChoice';
 
@@ -270,18 +270,21 @@ export const appCommands: Command[] = [
     active: autoSaveActive,
     run: async (params, ctx) => {
       const on = onOf(params, ctx.app.store.getState().autoSaveToFile);
-      return (on ? await assistantOwnFileRefusal(ctx, 'file.autoSave') : null) ?? switchAutoSave(ctx, on);
+      return (on ? await assistantOwnFileRefusal(ctx, 'file.autoSave') ?? assistantStillOnCheckedDocument(ctx) : null) ?? switchAutoSave(ctx, on);
     },
   },
   {
     id: 'file.autoSaveByDefault',
     keywords: ['autosave', 'preference', 'setting'],
-    description: 'Let new documents save to their own file automatically, or not.',
+    description: 'Let new documents save to their own file automatically, or not. For the user only.',
     policy: 'write',
     needsApp: true,
     params: ON_PARAMS,
     active: (s) => s.ui.autoSaveByDefault,
     run: (params, ctx) => {
+      if (ctx.by === 'assistant') {
+        return commandError(ctx, 'VALIDATION', 'file.autoSaveByDefault is a setting for the user: it also covers files outside the folders an assistant may save to. Use file.autoSave for the active document.');
+      }
       const on = onOf(params, ctx.app.store.getState().ui.autoSaveByDefault);
       ctx.app.store.getState().setUI({ autoSaveByDefault: on });
       void saveAutoSaveByDefault(on);

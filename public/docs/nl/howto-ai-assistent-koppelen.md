@@ -161,7 +161,7 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 **Je wisselt van tabblad terwijl de MCP-client werkt.** De MCP-client werkt op het document waarop zijn eerste wijziging landde. Wissel jij intussen van tabblad, dan weigert de app zijn volgende wijziging totdat hij bevestigt dat hij op het andere tabblad wil werken. Zo belandt er niets in het verkeerde project. Opent of dupliceert de MCP-client zelf een document, dan werkt hij daarna in dat nieuwe document.
 
-**De MCP-client schrijft of opent een bestand.** De MCP-client kan een planning als IFC-bestand wegschrijven en een planningsbestand openen als nieuw tabblad. Hij opent alleen bestanden uit de mappen *Openen uit* en *Opslaan in*, en slaat alleen op in *Opslaan in* (stap 1). Welke mappen dat zijn, vertelt de opdracht `app.folders` hem. Een bestaand bestand overschrijft hij alleen als hij daar uitdrukkelijk om vraagt.
+**De MCP-client schrijft of opent een bestand.** De MCP-client kan de planning in haar eigen bestand opslaan, onder een nieuwe naam opslaan, een kopie als IFC-bestand wegschrijven en een planningsbestand openen als nieuw tabblad. Hij opent alleen bestanden uit de mappen *Openen uit* en *Opslaan in*, en slaat alleen op in *Opslaan in* (stap 1). Welke mappen dat zijn, vertelt de opdracht `app.folders` hem. Behalve het eigen bestand van de planning overschrijft hij een bestaand bestand alleen als hij daar uitdrukkelijk om vraagt, en *Opslaan als* vervangt nooit een bestaand bestand.
 
 **De status is *Poort 3877 bezet*.** Een ander programma gebruikt de poort. De melding van de app staat eronder. Het poortveld blijft dan op slot (*Alleen wijzigbaar wanneer de server gestopt is.*), ook al draait de bridge niet, en een stopknop is er niet. Dat is een bekende tekortkoming. Tot die is opgelost: zet *MCP-koppeling toestaan* uit en weer aan. Dan staat de status weer op *Uit* en kun je een andere poort kiezen. Kopieer daarna de verbindingsgegevens opnieuw, want het endpoint bevat de poort.
 
@@ -177,7 +177,7 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 Zonder actieve bridge doen de lokale server en de Claude Desktop-extensie wat je bij *Als de app dicht is* kiest (stap 1). Met *Zonder venster werken* starten ze de planner in de mappen bij *Toegang voor AI*. Wil je altijd op schijf werken, ook wanneer de bridge draait? Start dan rechtstreeks `node "<MCP_DIR>/server/headless.mjs" --transport stdio` uit dezelfde zip. Met `--root "<WORK_DIR>"` leest en schrijft hij alleen in die ene map.
 
-Vraag je assistent bijvoorbeeld `~/Documents/plan.ifc` te openen. Hier staat `~` voor je gebruikersmap; met `--root` is `~/plan.ifc` een bestand in die map. Je ziet wijzigingen niet in de Gantt en kunt ze niet ongedaan maken in de app. Vraag om het resultaat op te slaan met `file.export` voordat de server stopt.
+Vraag je assistent bijvoorbeeld `~/Documents/plan.ifc` te openen. Hier staat `~` voor je gebruikersmap; met `--root` is `~/plan.ifc` een bestand in die map. Je ziet wijzigingen niet in de Gantt en kunt ze niet ongedaan maken in de app. Vraag je assistent het resultaat op te slaan voordat de server stopt.
 
 Vóór de eerste wijziging per document maakt de server een MCP-backup, net als de app. Een MCP-client die een pad buiten die mappen kiest, ook via een snelkoppeling (symbolische link), krijgt een weigering. Zolang de app open staat, overschrijft de server geen bestaand bestand.
 

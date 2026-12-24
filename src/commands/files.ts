@@ -347,6 +347,10 @@ async function refuseSilentSchemaChange(ctx: CommandContext, fs: McpFileFs, path
   );
 }
 
+export function assistantStillOnCheckedDocument(ctx: CommandContext): CommandResult | null {
+  return ctx.by === 'assistant' ? postAwaitGuards(ctx) ?? driftGuard(ctx) : null;
+}
+
 export async function assistantOwnFileRefusal(ctx: CommandContext, id: string): Promise<CommandResult | null> {
   if (ctx.by !== 'assistant') return null;
   const { filePath } = ctx.app.store.getState();
@@ -403,7 +407,7 @@ export const fileCommands: Command[] = [
     policy: 'write',
     params: { type: 'object', properties: {}, additionalProperties: false },
     run: async (_args, ctx) => {
-      const refused = await assistantOwnFileRefusal(ctx, 'file.save') ?? withoutAppRefusal(ctx);
+      const refused = await assistantOwnFileRefusal(ctx, 'file.save') ?? assistantStillOnCheckedDocument(ctx) ?? withoutAppRefusal(ctx);
       if (refused) return refused;
       const state = ctx.app.store.getState();
       if (!saveTargetRef(state) && !canPickSaveTarget()) {
@@ -416,7 +420,7 @@ export const fileCommands: Command[] = [
     id: 'file.saveAs',
     keywords: ['other name', 'ifcx', 'rename file'],
     description: 'Save the active document to another file and keep working in that file, as Save as does in the app. ' +
-      'Without `path` the app asks the user where; an assistant always passes `path`, inside the folders it may save to (app.folders).',
+      'Without `path` the app asks the user where. An assistant always passes `path`: a file that does not exist yet, inside the folders it may save to (app.folders).',
     policy: 'write',
     params: {
       type: 'object',
@@ -441,9 +445,14 @@ export const fileCommands: Command[] = [
       if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
       const escaped = await fs.confine?.(scope.path);
       if (escaped) return commandError(ctx, 'SCOPE', escaped);
+      if (ctx.by === 'assistant' && await fs.exists(scope.path)) {
+        return commandError(ctx, 'VALIDATION', `'${raw.path}' already exists. An assistant's file.saveAs only writes a new file: choose a name that does not exist yet, or save the open file with file.save.`);
+      }
       if (!pathFiles()?.replacesWithRecords && await fs.exists(scope.path)) {
         return commandError(ctx, 'VALIDATION', `'${raw.path}' already exists. Without the app, file.saveAs only writes a new file: choose a name that does not exist yet.`);
       }
+      const late = assistantStillOnCheckedDocument(ctx);
+      if (late) return late;
       return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path));
     },
   },
