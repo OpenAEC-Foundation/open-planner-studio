@@ -19,6 +19,8 @@ import { resourceDisplayColor, nextFreePaletteColor } from '@/engine/renderer/re
 import { useLiveGridNav } from './hooks/useLiveGridNav';
 import { controlKindOf, liveGridNavDirection } from '@/utils/gridNavigation';
 import { CommitColorInput } from '@/components/common/CommitInput';
+import { runCommand } from '@/state/runCommand';
+import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
 
 const loadResourceCalendarDialog = () => import('@/components/dialogs/ResourceCalendarDialog').then(m => m.ResourceCalendarDialog);
 
@@ -56,6 +58,13 @@ const TYPE_KEY = {
 } as const satisfies Record<ResourceType, string>;
 
 const NEW_CAL = '__new';
+
+const NEW_RESOURCE = 'tmp-new-resource';
+
+async function createResource(fields: ResourceFields & { name: string }): Promise<string | null> {
+  const result = await runCommand('resource.edit', { actions: [resourceCreate(fields, NEW_RESOURCE)] });
+  return result.ok ? (result.data as { created: Record<string, string> }).created[NEW_RESOURCE] ?? null : null;
+}
 
 type ResourceView = 'company' | 'project' | 'occupancy';
 type PendingResourceDraft = { variant: 'project' | 'pool'; draft: ResourceDraft };
@@ -121,9 +130,6 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const assignments = useAppStore(s => s.assignments);
   const tasks = useAppStore(s => s.tasks);
   const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
-  const addResource = useAppStore(s => s.addResource);
-  const updateResource = useAppStore(s => s.updateResource);
-  const removeResource = useAppStore(s => s.removeResource);
   const unlinkResourceFromLibrary = useAppStore(s => s.unlinkResourceFromLibrary);
   const setUI = useAppStore(s => s.setUI);
   const project = useAppStore(s => s.project);
@@ -168,7 +174,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     setPendingNew(previous => previous?.variant === variant ? previous : { variant, draft: freshDraft() });
   }, [variantForView]);
 
-  const commitPendingNew = (): string | null => {
+  const commitPendingNew = async (): Promise<string | null> => {
     if (!pendingNew) return null;
     const { variant, draft } = pendingNew;
     const trimmed = draft.name.trim();
@@ -189,13 +195,14 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       color: draft.color,
     };
     let newId: string | null = null;
+    setPendingNew(null);
     if (variant === 'pool' && companyId) {
       newId = addPoolResource(companyId, base);
       if (newId && !cost && (draft.calendarId || draft.parentId)) {
         updatePoolResource(companyId, newId, { calendarId: draft.calendarId, parentId: draft.parentId });
       }
     } else if (variant === 'project') {
-      newId = addResource(base);
+      newId = await createResource(base);
       if (draft.shareWith && newId) {
         const current = useAppStore.getState();
         const target = current.pools[draft.shareWith];
@@ -207,7 +214,6 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
         }
       }
     }
-    setPendingNew(null);
     return newId;
   };
 
@@ -243,9 +249,10 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     flushPendingFocus();
   });
 
-  const commitDraftAndMove = (mode: 'nextRow' | 'prevRow') => {
-    const newId = commitPendingNew();
-    if (!newId && pendingNew?.draft.name.trim()) return;
+  const commitDraftAndMove = async (mode: 'nextRow' | 'prevRow') => {
+    const typed = !!pendingNew?.draft.name.trim();
+    const newId = await commitPendingNew();
+    if (!newId && typed) return;
     if (mode === 'nextRow') {
       if (newId) {
         openDraft(managedId ? 'company' : useAppStore.getState().ui.resourcesView);
@@ -317,12 +324,19 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     }
   };
 
+  const removeResource = (resourceId: string) => {
+    void runCommand('resource.edit', { actions: [{ action: 'delete', id: resourceId, cascade: true }] });
+  };
+
   const onAddClick = () => {
     openDraft(resourcesView);
     requestFocus(DRAFT_ROW_ID, 'name');
   };
 
-  const patch = (id: string, updates: Partial<Resource>) => updateResource(id, updates);
+  const updateResource = (id: string, fields: ResourceFields) => {
+    void runCommand('resource.edit', { actions: [resourceUpdate(id, fields)] });
+  };
+  const patch = updateResource;
   const poolPatch = (id: string, updates: Partial<Resource>) => {
     if (companyId) updatePoolResource(companyId, id, updates);
   };
@@ -330,7 +344,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const linkNewCalendar = (dialog: { poolCompanyId?: string; linkResourceId?: string }, calendarId: string) => {
     if (!dialog.linkResourceId) return;
     if (dialog.poolCompanyId) updatePoolResource(dialog.poolCompanyId, dialog.linkResourceId, { calendarId });
-    else updateResource(dialog.linkResourceId, { calendarId });
+    else useAppStore.getState().updateResource(dialog.linkResourceId, { calendarId });
   };
 
   const onCalendarChange = (resource: Resource, value: string) => {
@@ -373,8 +387,8 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       calendarOptions={calendarOptions}
       crews={crewOptions}
       onChange={patch => setPendingNew(p => (p ? { variant: p.variant, draft: { ...p.draft, ...patch } } : p))}
-      onCommit={() => { commitPendingNew(); }}
-      onMove={commitDraftAndMove}
+      onCommit={() => { void commitPendingNew(); }}
+      onMove={mode => { void commitDraftAndMove(mode); }}
       onCancel={() => setPendingNew(null)}
       onReveal={() => grid.revealCell(DRAFT_ROW_ID, 'name')}
     />

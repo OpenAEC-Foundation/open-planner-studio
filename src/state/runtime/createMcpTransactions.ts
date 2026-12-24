@@ -62,6 +62,8 @@ import {
   type DurationEditProgress, type RecomputedRemainingWork,
 } from '@/engine/work/workRuleApply';
 import { remainingWorkRecomputedNotice } from '../remainingWorkNotice';
+import { notifyOtherWorkChanged, type AssignmentEdit } from '../otherWorkNotice';
+import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 import type { WorkRule } from '@/types/workRule';
 import { markDocumentEdited } from '@/state/documentEdited';
 
@@ -97,6 +99,7 @@ type McpDurationProgressOutcome =
 function createMcpDraft(
   context: AppStoreContext,
   activeLease: () => McpTransactionLease,
+  recordAssignmentEdit: (edit: Omit<AssignmentEdit, 'sequence'>) => void,
 ) {
   const { store, runtime } = context;
   const recordTimephasedLoss = (taskId: string): void => {
@@ -589,6 +592,7 @@ function createMcpDraft(
       }
       markDocumentEdited(s);
     });
+    recordAssignmentEdit({ taskId, assignmentId: id });
     return id;
   },
 
@@ -602,6 +606,7 @@ function createMcpDraft(
       const patch = acceptedAssignmentPatch(updates);
       if (!patch) return;
       for (const lostTaskId of applyAssignmentPatch(s, s.assignments[idx], patch).lostTaskIds) recordTimephasedLoss(lostTaskId);
+      recordAssignmentEdit({ taskId: s.assignments[idx].taskId, assignmentId });
       markDocumentEdited(s);
     });
   },
@@ -620,6 +625,7 @@ function createMcpDraft(
         throw new Error(`draft.setAssignmentWork: work ${String(remainingWorkMinutes)} refused (strictly positive required; the work rule does not apply to milestones, hammocks, summary tasks or ELAPSEDTIME tasks)`);
       }
       if (commitTrianglePlan(task, s.assignments, plan).durationChanged) afterTriangleDurationChange(s, task, oldWorkMinutes, finishBasis);
+      recordAssignmentEdit({ taskId: task.id, assignmentId });
       s.taskTypesVisible = true;
       markDocumentEdited(s);
     });
@@ -687,6 +693,7 @@ function createMcpDraft(
       const removed = s.assignments.find((a) => a.id === assignmentId);
       if (!removed) throw new Error(`draft.unassignResource: unknown assignmentId '${assignmentId}'`);
       for (const lostTaskId of removeAssignment(s, removed).lostTaskIds) recordTimephasedLoss(lostTaskId);
+      recordAssignmentEdit({ taskId: removed.taskId, assignmentId });
       markDocumentEdited(s);
     });
   },
@@ -756,7 +763,8 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     return currentLease;
   };
 
-  const draft = createMcpDraft(context, requireCurrentLease);
+  let assignmentEdits: Omit<AssignmentEdit, 'sequence'>[] = [];
+  const draft = createMcpDraft(context, requireCurrentLease, (edit) => { assignmentEdits.push(edit); });
   let undoGroupEvents: Map<string, string> | null = null;
 
   const undoGroup: McpTransactions['undoGroup'] = async (fn) => {
@@ -791,6 +799,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
   ): McpTransactionResult<T> => {
     const lease = runtime.enterMcpTransaction();
     currentLease = lease;
+    assignmentEdits = [];
 
     try {
       const initial = store.getState();
@@ -852,11 +861,17 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
       if (cpm?.error) return rollback(cpm.error);
 
       runtime.resetUndoCoalescing();
+      let recordedSequence: number | undefined;
       store.setState((state) => {
         const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, undoGroupEvents?.get(documentId));
         if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
+        recordedSequence = event?.sequence;
         markDocumentEdited(state);
       });
+      if (recordedSequence !== undefined) {
+        notifyForeignLinksDropped(store, initial, recordedSequence);
+        if (assignmentEdits.length === 1) notifyOtherWorkChanged(store, { sequence: recordedSequence, ...assignmentEdits[0] });
+      }
       const lostCount = runtime.countMcpTimephasedLoss(lease);
       if (lostCount > 0) {
         const state = store.getState();
