@@ -763,7 +763,8 @@
       "tour": "tour, introduction, onboarding",
       "stats": "statistics, downloads",
       "benchmark": "benchmark, performance, speed",
-      "houseStyle": "house style logo company address phone e-mail website contact report branding"
+      "houseStyle": "house style logo company address phone e-mail website contact report branding",
+      "aiAccess": "AI, assistant, MCP, allow, folder, Documents, launcher, closed, permission"
     },
     "houseStyle": "Default house style",
     "houseStyleHint": "Company, contact details and logo that every new project on this device starts with. After that the house style belongs to the project and travels with the file."
@@ -820,7 +821,9 @@
     "launcherDecides": "The OpenAEC launcher decides this for all OpenAEC apps.",
     "mcpRootOptional": "Working folder (optional)",
     "mcpRootPlaceholder": "Empty: the folders under Access for AI",
-    "mcpExtensionFolders": "Setting it up yourself? Open the release’s .mcpb file in Claude Desktop. It uses the folders you choose under Access for AI."
+    "mcpExtensionFolders": "Setting it up yourself? Open the release’s .mcpb file in Claude Desktop. It uses the folders you choose under Access for AI.",
+    "accessHint": "Holds for every AI on this computer, also while the app is closed.",
+    "localFolderOnly": "Choose a folder on this computer; a network folder does not work."
   },
   "aiSafety": {
     "pause": "Pause",

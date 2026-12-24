@@ -12,6 +12,7 @@ export const MCP_INSTRUCTIONS = [
   '- Use relationships (Finish-to-start default): each task needs a predecessor and successor except the first task and final milestone. Constraints only for user-given hard external dates; never negative lag.',
   '- Changes/reads recalculate; check the result with the commands project.get and schedule.criticalPath. With `datesAsRecorded: true` in the envelope, say the dates are as recorded. `scheduleError`: fix it first; a change that leaves it is rolled back.',
   '- Progress needs the user\'s status date: never invent it; pass their actual dates.',
+  '- Files: open and save only in the folders the user chose for you; the command app.folders lists them.',
   '- Report what you assumed (durations, relationships, capacities, calendars, constraints and why) and omitted.',
   'Before building or restructuring, run the command guide.get.',
 ].join('\n');

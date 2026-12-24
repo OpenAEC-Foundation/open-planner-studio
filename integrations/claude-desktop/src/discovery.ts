@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  mcpDiscoveryDirs, mcpDiscoveryNames, readRuntimeFile, type DiscoveryLocation, type PidState,
+  mcpDiscoveryDirs, mcpDiscoveryNames, readOpenFilesFile, readRuntimeFile, type DiscoveryLocation, type PidState,
 } from '../../../src/services/mcp/discoveryContract';
 import type { AppTarget } from './proxy';
 
@@ -73,4 +73,21 @@ export function createAppFinder(opts: AppFinderOptions): () => AppTarget | null 
     note(skipped.length > 0 ? `no running app: ${skipped.join('; ')}` : `no running app: no ${name} in ${dirs.join(' or ')}`);
     return null;
   };
+}
+
+export function createAppRunningCheck(opts: Omit<AppFinderOptions, 'log'>): () => boolean {
+  const dirs = mcpDiscoveryDirs(opts.location);
+  const name = mcpDiscoveryNames(opts.devInstance).openFiles;
+  const readText = opts.readText ?? readOrNull;
+  const alive = opts.pidState ?? pidState;
+  return () => dirs.some((dir) => {
+    let text: string | null;
+    try {
+      text = readText(join(dir, name));
+    } catch {
+      return false;
+    }
+    const read = readOpenFilesFile(text);
+    return read.status === 'valid' && alive(read.file.pid) !== 'dead';
+  });
 }

@@ -1052,7 +1052,7 @@ test('B stdio: staat AI uit in de app, dan weigert de losse server elke opdracht
   try {
     const res = await client.callTool({ name: RUN_TOOL, arguments: { commands: [{ command: 'project.get' }] } }, undefined, { timeout: 60_000 });
     const answer = (res.structuredContent ?? {}) as { code?: string; error?: string };
-    assert(res.isError === true && answer.code === 'NOT_ALLOWED' && answer.error?.includes('Verbinden met AI'), `geweigerd, kreeg ${JSON.stringify(res).slice(0, 300)}`);
+    assert(res.isError === true && answer.code === 'NOT_ALLOWED' && answer.error?.includes('Access for AI'), `geweigerd, kreeg ${JSON.stringify(res).slice(0, 300)}`);
   } finally {
     await transport.close();
   }

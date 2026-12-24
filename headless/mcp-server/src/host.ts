@@ -25,7 +25,7 @@ import { reportToolDeps } from '@/commands/report';
 import { DEFAULT_REPORT_SETTINGS } from '@/utils/reportSettings';
 import { reportTranslationsFrom, type ReportFiles } from './reportFiles';
 import {
-  agentFolders, agentRefusal, DEFAULT_AGENT_SETTINGS, type AgentChoice, type AgentFolders,
+  AGENT_SETTINGS_PLACE, agentFolders, agentRefusal, DEFAULT_AGENT_SETTINGS, type AgentChoice, type AgentFolders,
 } from '@/services/agents/agentChoice';
 import { chosen } from '@/services/agents/agentHost';
 
@@ -62,7 +62,7 @@ const quoted = (folders: readonly string[]) => folders.map((folder) => `'${folde
 
 export function headlessInstructions(scope: string | AgentFolders): string {
   const files = typeof scope === 'string'
-    ? `- Files only inside the working folder '${scope}': "home folder" in command texts means this folder, \`~/name.ifc\` is a file in it.`
+    ? `- Files only inside the working folder '${scope}' (app.folders): \`~/name.ifc\` is a file in it.`
     : `- Files only in the folders the user chose: open from ${quoted(scope.read)}, save to ${quoted(scope.write)} (app.folders). \`~\` is the user's home folder.`;
   return [
     '',
@@ -108,8 +108,22 @@ async function realFolder(folder: string): Promise<string> {
   return real;
 }
 
-const sameFolders = (a: AgentFolders, b: AgentFolders) =>
-  a.read.join('\n') === b.read.join('\n') && a.write.join('\n') === b.write.join('\n');
+interface ExistingFolder { wanted: string; real: string; key: string }
+
+async function existingFolder(folder: string): Promise<ExistingFolder | null> {
+  try {
+    const wanted = path.resolve(folder);
+    const real = await fsp.realpath(wanted);
+    const info = await fsp.stat(real, { bigint: true });
+    return info.isDirectory() ? { wanted, real, key: `${wanted}|${real}|${info.dev}|${info.ino}` } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function existingFolders(folders: readonly string[]): Promise<ExistingFolder[]> {
+  return (await Promise.all(folders.map(existingFolder))).filter((folder): folder is ExistingFolder => folder !== null);
+}
 
 export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHost> {
   const agent = opts.agent ?? ((): AgentChoice => ({ settings: { ...DEFAULT_AGENT_SETTINGS }, launcher: false }));
@@ -127,15 +141,16 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
   });
 
   const appLock = opts.isPathOpenInApp ?? createAppLock(opts.discoveryDirs ?? platformDiscoveryDirs());
-  let used: { wanted: AgentFolders; real: AgentFolders } | null = null;
+  let used: { key: string; folders: AgentFolders } | null = null;
   async function useFolders(wanted: AgentFolders): Promise<AgentFolders> {
-    if (used !== null && sameFolders(used.wanted, wanted)) return used.real;
-    const real = { read: await Promise.all(wanted.read.map(realFolder)), write: await Promise.all(wanted.write.map(realFolder)) };
-    const fileFs = await createNodeFileFs({ ...real, home }, appLock);
+    const [read, write] = await Promise.all([existingFolders(wanted.read), existingFolders(wanted.write)]);
+    const key = JSON.stringify([read.map((f) => f.key), write.map((f) => f.key)]);
+    if (used?.key === key) return used.folders;
+    const fileFs = await createNodeFileFs({ read: read.map((f) => f.real), write: write.map((f) => f.real), home }, appLock);
     fileToolDeps.getFs = async () => fileFs;
     installPathFiles(fileFs.paths);
-    used = { wanted, real };
-    return real;
+    used = { key, folders: { read: read.map((f) => f.wanted), write: write.map((f) => f.wanted) } };
+    return used.folders;
   }
   let current = await useFolders(wantedFolders(agent())).catch((error: unknown) => {
     if (explicitRoot !== null) throw error;
@@ -170,7 +185,7 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
     try {
       current = await useFolders(wantedFolders(choice));
     } catch (error) {
-      const missing = `${error instanceof Error ? error.message : String(error)}. The user chooses the folders for assistants in the app, under Verbinden met AI.`;
+      const missing = `${error instanceof Error ? error.message : String(error)}. The user chooses the folders for assistants in the app, under ${AGENT_SETTINGS_PLACE}.`;
       return chosen(ctx, undefined, refusal ?? missing);
     }
     return chosen(ctx, current, refusal);

@@ -8,7 +8,7 @@ import { errorText } from '@/utils/errors';
 import { commandError } from './runtime';
 import { done, NO_PARAMS, ON_PARAM, onlyThePerson } from './helpers';
 import { screen, type WindowAction } from './screen';
-import { fileToolDeps } from './files';
+import { fileToolDeps, isNetworkPath } from './files';
 import { agentHost, agentSettingsChanged } from '@/services/agents/agentHost';
 import { WHEN_APP_CLOSED, type AgentSettings, type WhenAppClosed } from '@/services/agents/agentChoice';
 
@@ -231,6 +231,7 @@ export const appCommands: Command[] = [
     },
     run: (params, ctx) => {
       const { kind, path } = params as { kind: 'read' | 'write'; path: string | null };
+      if (path !== null && isNetworkPath(path)) return commandError(ctx, 'VALIDATION', 'Choose a folder on this computer; the file commands do not work in a network folder.');
       return changeAgentSettings(ctx, (settings) => ({ ...settings, [kind === 'read' ? 'readFolder' : 'writeFolder']: (path ?? '').trim() }));
     },
   },

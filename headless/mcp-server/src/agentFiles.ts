@@ -46,15 +46,14 @@ function linuxDocuments(home: string, env: Record<string, string | undefined>): 
   return folder.startsWith('/') ? folder : null;
 }
 
-function windowsDocuments(env: Record<string, string | undefined>): string | null {
-  const shellFolders = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders';
-  const answer = spawnSync('reg', ['query', shellFolders, '/v', 'Personal'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
-  const line = /Personal\s+REG_(?:EXPAND_)?SZ\s+(.+)/.exec(answer.stdout ?? '');
-  if (!line) return null;
-  return line[1].trim().replace(/%([^%]+)%/g, (whole, name: string) => env[name] ?? whole);
+function windowsDocuments(): string | null {
+  const script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('MyDocuments')";
+  const answer = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  const folder = (answer.stdout ?? '').trim();
+  return folder === '' ? null : folder;
 }
 
 export function documentsFolder(loc: SettingsLocation = nodeSettingsLocation()): string {
-  const found = loc.platform === 'win32' ? windowsDocuments(loc.env) : loc.platform === 'linux' ? linuxDocuments(loc.home, loc.env) : null;
-  return found ?? join(loc.home, 'Documents');
+  const found = loc.platform === 'win32' ? windowsDocuments() : loc.platform === 'linux' ? linuxDocuments(loc.home, loc.env) : null;
+  return found !== null && existsSync(found) ? found : join(loc.home, 'Documents');
 }

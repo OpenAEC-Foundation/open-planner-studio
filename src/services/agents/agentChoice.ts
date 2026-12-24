@@ -4,6 +4,8 @@ export const AGENT_PROGRAM_FILE = 'program.json';
 export const LAUNCHER_DIR = 'launcher';
 export const LAUNCHER_GONE_AFTER_MS = 10 * 60 * 1000;
 
+export const AGENT_SETTINGS_PLACE = 'Settings › Advanced › Access for AI';
+
 export const WHEN_APP_CLOSED = ['launch', 'headless', 'error'] as const;
 export type WhenAppClosed = typeof WHEN_APP_CLOSED[number];
 
@@ -81,7 +83,7 @@ export function agentChoiceOf(files: AgentFiles, app = AGENT_APP): AgentChoice {
 
 export function agentRefusal(choice: AgentChoice): string | null {
   if (choice.settings.allow) return null;
-  const place = choice.launcher ? 'the OpenAEC launcher' : 'the app, under Verbinden met AI';
+  const place = choice.launcher ? 'the OpenAEC launcher' : `the app, under ${AGENT_SETTINGS_PLACE}`;
   return `The person does not let assistants use this app. Only the person can change that, in ${place}.`;
 }
 

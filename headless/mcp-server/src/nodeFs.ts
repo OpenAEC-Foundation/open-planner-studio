@@ -90,9 +90,10 @@ export async function createNodeFileFs(
     if (roots.some((r) => r.path === folder)) continue;
     roots.push({ path: folder, id: idOf(await fsp.stat(folder, { bigint: true })), write: folders.write.includes(folder) });
   }
-  const realRoot = roots[0].path;
+  const realRoot = roots[0]?.path ?? folders.home;
   let active: Root = roots[0];
-  const where = roots.length === 1 ? `the working folder '${realRoot}'` : `the folders ${roots.map((r) => `'${r.path}'`).join(', ')}`;
+  const where = roots.length === 0 ? 'the chosen folders, none of which exists'
+    : roots.length === 1 ? `the working folder '${realRoot}'` : `the folders ${roots.map((r) => `'${r.path}'`).join(', ')}`;
 
   const outside = (target: string) => new ScopeEscapeError(
     `Path '${target}' leads outside ${where} (through a symbolic link, junction, ` +

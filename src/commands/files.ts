@@ -3,6 +3,7 @@ import { dirnameOf } from '@/utils/filePath';
 import { ScopeEscapeError } from './fileScopeError';
 import { FileTextDecodingError } from './fileTextError';
 import { isTauri } from '@/utils/platform';
+import { AGENT_SETTINGS_PLACE } from '@/services/agents/agentChoice';
 import { prepareIfcOutput, IfcWriteBlockedError } from '@/state/prepareIfcOutput';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
@@ -71,7 +72,7 @@ const UNREADABLE_TARGET_REFUSAL = (path: string) => `'${path}' is an IFC/STEP fi
   'contain a building model. Writing here could replace that model with only the schedule. Export to another path.';
 
 const exportIfcDescription = (replaces: boolean) =>
-  'Write the ACTIVE document to `path` as IFC (complete, the native format), inside the home folder. ' +
+  'Write the ACTIVE document to `path` as IFC (complete, the native format), in a folder you may save to (app.folders `write`). ' +
   (replaces ? 'Replaces an existing file only with `overwrite: true`; the replaced file is then gone.'
     : 'Replaces a file only with `overwrite: true`; documents with preserved foreign content require a new file name.') +
   ' Returns characters for text or byteLength for bytes. An export, not "save as": the document stays unsaved. Tell ' +
@@ -226,6 +227,7 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
 }
 
 const networkPath = /^[\\/]{2}/;
+export const isNetworkPath = (path: string): boolean => networkPath.test(path.trim());
 const windowsDrive = /^[A-Za-z]:[\\/]/;
 
 export function normalizeAbsolutePath(input: string): string | null {
@@ -301,6 +303,13 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   if (inside) return inside;
   const unusable = checks.find((check) => !check.ok && !check.outside);
   if (unusable) return unusable;
+  if (folders.length === 0) {
+    return {
+      ok: false,
+      reason: `None of the folders the person lets an assistant ${kind === 'read' ? 'open from' : 'save to'} exists on this computer. ` +
+        `Ask the person to choose one in the app, under ${AGENT_SETTINGS_PLACE}.`,
+    };
+  }
   return {
     ok: false,
     reason: `Path '${input}' is outside the folders the person lets an assistant ${kind === 'read' ? 'open from' : 'save to'}: ` +
@@ -625,10 +634,10 @@ export const fileCommands: Command[] = [
     id: 'file.open',
     keywords: ['import', 'primavera', 'microsoft project', 'excel', 'spreadsheet'],
     description:
-      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
+      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) from a folder you may open from (app.folders `read`) in a ' +
       'new active tab, reusing an empty unchanged tab when available. Documents stay separate. For an IFCX schedule saved ' +
       'by this app, or for IFC when the running app (not the headless planner) answers, opening the same resolved path ' +
-      'inside the home folder switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
+      'switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
       'If the file differs from the version that tab last read or saved, the response also has `changedOnDisk: true` and the app ' +
       'shows the user a strip that says to close the tab and open the file again to see the new version. If the app does not ' +
       'know which version that tab has, the ' +

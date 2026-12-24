@@ -20,7 +20,7 @@ export const externalLinkCommands: Command[] = [
     description:
       'Re-read external relationship anchors (links to a task in another project file) from their source ' +
       'files: read-only, not opened. Updates anchors and `sourceMissing` in one undo step, then recalculates. ' +
-      'Reads only files inside the home folder; links to an unread file and site links (`siteLinks`) keep ' +
+      'Reads only files in the folders you may open from (app.folders `read`); links to an unread file and site links (`siteLinks`) keep ' +
       'their anchor. A link without a file path refreshes only via another link to the same source project ' +
       '(`manualLinks`). Report `sources` (read per file) and `changes` (`anchorBefore` → `anchorAfter`).',
     policy: 'edit',

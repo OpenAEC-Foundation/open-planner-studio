@@ -26,7 +26,7 @@ Ask me only for a necessary step you cannot perform yourself, such as approval o
 
 ## Set up a local server manually
 
-Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`). Keep both files together in the `server` folder. Use Node.js 22 or later. The server finds the active bridge automatically. Without a bridge it does what you chose at *When the app is closed* (step 5).
+Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`). Keep both files together in the `server` folder. Use Node.js 22 or later. The server finds the active bridge automatically. Without a bridge it does what you chose at *When the app is closed* (step 1).
 
 - **Cursor** uses `mcpServers` in `~/.cursor/mcp.json`.
 - **Windsurf** uses `mcpServers` in `~/.codeium/windsurf/mcp_config.json`. Open the MCP settings in your client if the location differs.
@@ -52,6 +52,14 @@ The bridge only works in the desktop app. If you allow the MCP connection in the
 3. If you want the bridge to be live as soon as the app starts, also turn on *Start bridge automatically*. That only switches when the MCP connection is on and only works in the desktop app. It is off by default, because opening a port is a deliberate choice.
 
 If you turn the MCP connection off, the bridge stops and the tab *MCP* disappears.
+
+In the same group *Advanced*, under [Access for AI](settings://aiAccess), you choose what an AI may do at all. This holds for every AI on this computer, also while the app is closed and while the MCP connection is off:
+
+- *Let AI use this app*: on by default. When it is off, every AI gets an error, also through the Claude Desktop extension and the local server.
+- *When the app is closed*: *Start the app* (the default) starts the app with the bridge on. If the MCP connection was off, the app turns it on, so that you see the tab *MCP*. *Work without a window* lets the AI work on files without the app. *Do nothing* gives the AI a message that the app is closed.
+- *Open from* and *Save to*: the folders in which an AI opens and saves files. It opens files from both folders and saves only in *Save to*. Empty means your Documents folder. Choose another one with *Choose folder*, or go back with *Use Documents*. This limits only the AI: you yourself open and save wherever you want.
+
+If you use the OpenAEC launcher, it decides this for all OpenAEC apps. The controls are then grey, with the text *The OpenAEC launcher decides this for all OpenAEC apps.* The app keeps your choice in the file `planner/agents.json` in the OpenAEC settings folder: `%APPDATA%\OpenAEC` on Windows, `~/Library/Application Support/OpenAEC` on macOS and `~/.config/openaec` on Linux.
 
 ### 2. Start the bridge
 
@@ -89,7 +97,7 @@ You can also put the snippet in the file `.mcp.json` in your project folder. The
 You do not enter a token or a port: while the bridge runs, the extension finds the app by itself. For each question from Claude, the extension chooses again:
 
 - *The app is open and the bridge runs*: Claude works in the plan that is open in the app. You see each change in the app at once.
-- *The app is closed, or the bridge is off*: the extension does what you chose at *When the app is closed* (step 5). With *Start the app* it starts the app, or turns on the bridge of the open app, and Claude works there. With *Work without a window* Claude works on a schedule file in the folders under *Access for AI*. A change is in the file only when Claude saves the file. There is no automatic saving. While the app is open, Claude does not overwrite an existing file, but saves under a new name. With *Do nothing* Claude gets a message that the app is closed.
+- *The app is closed, or the bridge is off*: the extension does what you chose at *When the app is closed* (step 1). With *Start the app* it starts the app with the bridge on and Claude works there. Is the app open with the bridge off, then Claude gets a message that asks you to start the bridge. With *Work without a window* Claude works on a schedule file in the folders under *Access for AI*. A change is in the file only when Claude saves the file. There is no automatic saving. While the app is open, Claude does not overwrite an existing file, but saves under a new name. With *Do nothing* Claude gets a message that the app is closed.
 
 If the app opens or closes while Claude works, the extension switches and tells Claude. Claude then first chooses or opens the plan again, and only then changes something. If Claude still has changes without the app that are not saved, the extension keeps working without the app until Claude has saved them. This way no work is lost. If the extension cannot reach the app and may not start it or work without it, Claude sees only the tool `open_planner_studio_status`, with a message that tells you what to do.
 
@@ -133,14 +141,6 @@ Under *Safety* are the buttons with which you limit the MCP client:
 
 The backups are in the folder `ai-backups` in the data folder of the app. The app keeps the recent backups and thins out older ones; exactly how is in [Commands for an MCP client](docs://ref-ai-tools).
 
-Under *Access for AI* in the group *Connection* you choose what an AI may do at all. This holds for every AI on this computer, also while the app is closed:
-
-- *Let AI use this app*: on by default. When it is off, every AI gets an error, also through the Claude Desktop extension and the local server.
-- *When the app is closed*: *Start the app* (the default) starts the app with the bridge on. If the MCP connection was off, the app turns it on, so that you see the tab *MCP*. *Work without a window* lets the AI work on files without the app. *Do nothing* gives the AI a message that the app is closed.
-- *Open from* and *Save to*: the folders in which an AI opens and saves files. It opens files from both folders and saves only in *Save to*. Empty means your Documents folder. Choose another one with *Choose folder*, or go back with *Use Documents*. This limits only the AI: you yourself open and save wherever you want.
-
-If you use the OpenAEC launcher, it decides this for all OpenAEC apps. The controls are then grey, with the text *The OpenAEC launcher decides this for all OpenAEC apps.* The app keeps your choice in the file `planner/agents.json` in the OpenAEC settings folder: `%APPDATA%\OpenAEC` on Windows, `~/Library/Application Support/OpenAEC` on macOS and `~/.config/openaec` on Linux.
-
 ### 6. Have the MCP client plan well
 
 An MCP client only plans well if it knows the planning rules. This is what you do yourself:
@@ -161,7 +161,7 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 **You switch tabs while the MCP client is working.** The MCP client works on the document where its first change landed. If you switch tabs in the meantime, the app refuses its next change until it confirms that it wants to work on the other tab. That way nothing ends up in the wrong project. If the MCP client opens or duplicates a document itself, it works in that new document afterwards.
 
-**The MCP client writes or opens a file.** The MCP client can write a schedule as an IFC file and open a schedule file as a new tab. It opens files only from the folders *Open from* and *Save to*, and saves only in *Save to* (step 5). The command `app.folders` tells it which folders those are. It only overwrites an existing file if it explicitly asks to.
+**The MCP client writes or opens a file.** The MCP client can write a schedule as an IFC file and open a schedule file as a new tab. It opens files only from the folders *Open from* and *Save to*, and saves only in *Save to* (step 1). The command `app.folders` tells it which folders those are. It only overwrites an existing file if it explicitly asks to.
 
 **The status is *Port 3877 in use*.** Another program is using the port. The app's message is shown below it. The port field then stays locked (*Only editable while the server is stopped.*), even though the bridge is not running, and there is no stop button. That is a known shortcoming. Until it is fixed: turn *Allow MCP connection* off and on again. The status is then back to *Off* and you can choose another port. Then copy the connection details again, because the endpoint contains the port.
 
@@ -175,9 +175,9 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 ## Without the app
 
-Without an active bridge, the local server and the Claude Desktop extension do what you chose at *When the app is closed* (step 5). With *Work without a window* they start the planner in the folders under *Access for AI*. To always work on disk, even while the bridge runs, start `node "<MCP_DIR>/server/headless.mjs" --transport stdio` directly from the same ZIP. With `--root "<WORK_DIR>"` it reads and writes only in that one folder.
+Without an active bridge, the local server and the Claude Desktop extension do what you chose at *When the app is closed* (step 1). With *Work without a window* they start the planner in the folders under *Access for AI*. To always work on disk, even while the bridge runs, start `node "<MCP_DIR>/server/headless.mjs" --transport stdio` directly from the same ZIP. With `--root "<WORK_DIR>"` it reads and writes only in that one folder.
 
-Ask your assistant to open a schedule such as `~/plan.ifc`. Here `~` means your home folder, or the folder from `--root`. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `file.export` before the server stops.
+Ask your assistant to open a schedule such as `~/Documents/plan.ifc`. Here `~` means your home folder; with `--root`, `~/plan.ifc` is a file in that folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `file.export` before the server stops.
 
 Before the first change per document, the server makes an MCP backup, like the app. An MCP client that chooses a path outside those folders, also through a shortcut (symbolic link), gets a refusal. While the app is open, the server does not overwrite an existing file.
 

@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 
@@ -13,13 +14,22 @@ pub const AI_LAUNCH_FLAG: &str = "--ai";
 pub const AI_LAUNCH_EVENT: &str = "ops://ai-launch";
 
 fn openaec_base() -> Option<PathBuf> {
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let var = |name: &str| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     if cfg!(windows) {
-        var("APPDATA").or_else(|| var("USERPROFILE").map(|h| h.join("AppData").join("Roaming"))).map(|d| d.join("OpenAEC"))
+        var("APPDATA")
+            .or_else(|| var("USERPROFILE").map(|h| h.join("AppData").join("Roaming")))
+            .map(|d| d.join("OpenAEC"))
     } else if cfg!(target_os = "macos") {
         var("HOME").map(|h| h.join("Library/Application Support/OpenAEC"))
     } else {
-        var("XDG_CONFIG_HOME").filter(|d| d.is_absolute()).or_else(|| var("HOME").map(|h| h.join(".config"))).map(|d| d.join("openaec"))
+        var("XDG_CONFIG_HOME")
+            .filter(|d| d.is_absolute())
+            .or_else(|| var("HOME").map(|h| h.join(".config")))
+            .map(|d| d.join("openaec"))
     }
 }
 
@@ -41,7 +51,10 @@ fn read_text(path: &Path) -> ReadText {
 
 fn written_lately(path: &Path) -> bool {
     let written = std::fs::metadata(path).and_then(|m| m.modified());
-    written.is_ok_and(|at| at.elapsed().map_or(true, |since| since < LAUNCHER_GONE_AFTER))
+    written.is_ok_and(|at| {
+        at.elapsed()
+            .map_or(true, |since| since < LAUNCHER_GONE_AFTER)
+    })
 }
 
 #[derive(Serialize)]
@@ -53,22 +66,102 @@ pub struct AgentFiles {
     launcher_written_lately: bool,
 }
 
+fn chosen_folders(own: &ReadText, launcher: &ReadText) -> Vec<String> {
+    let parse = |file: &ReadText| match file {
+        ReadText::Text { text } => serde_json::from_str::<serde_json::Value>(text).ok(),
+        _ => None,
+    };
+    let mut entries = Vec::new();
+    entries.extend(parse(own));
+    entries.extend(
+        parse(launcher).and_then(|file| file.get("apps").and_then(|apps| apps.get(APP)).cloned()),
+    );
+    let mut folders = Vec::new();
+    for entry in &entries {
+        for key in ["readFolder", "writeFolder"] {
+            if let Some(folder) = entry
+                .get(key)
+                .and_then(|value| value.as_str())
+                .map(str::trim)
+                .filter(|f| !f.is_empty())
+            {
+                folders.push(folder.to_owned());
+            }
+        }
+    }
+    folders
+}
+
+fn expand_home(folder: &str, home: Option<&Path>) -> PathBuf {
+    match (folder.strip_prefix('~'), home) {
+        (Some(rest), Some(home))
+            if rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\') =>
+        {
+            home.join(rest.trim_start_matches(|c: char| c == '/' || c == '\\'))
+        }
+        _ => PathBuf::from(folder),
+    }
+}
+
+static ALLOWED_FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn allow_chosen_folders(app: &tauri::AppHandle, own: &ReadText, launcher: &ReadText) {
+    use tauri_plugin_fs::FsExt;
+    let Some(scope) = app.try_fs_scope() else {
+        return;
+    };
+    let home = app.path().home_dir().ok();
+    let documents = app
+        .path()
+        .document_dir()
+        .ok()
+        .or_else(|| home.as_ref().map(|h| h.join("Documents")));
+    let chosen = chosen_folders(own, launcher)
+        .into_iter()
+        .map(|folder| expand_home(&folder, home.as_deref()));
+    let Ok(mut allowed) = ALLOWED_FOLDERS.lock() else {
+        return;
+    };
+    for folder in chosen
+        .chain(documents)
+        .filter(|folder| folder.is_absolute())
+    {
+        if allowed.contains(&folder) {
+            continue;
+        }
+        if scope.allow_directory(&folder, true).is_ok() {
+            allowed.push(folder);
+        }
+    }
+}
+
 #[tauri::command]
-pub fn agent_settings_files() -> AgentFiles {
+pub fn agent_settings_files(app: tauri::AppHandle) -> AgentFiles {
     let Some(base) = openaec_base() else {
-        return AgentFiles { own: ReadText::Missing, launcher: ReadText::Missing, launcher_program_exists: false, launcher_written_lately: false };
+        return AgentFiles {
+            own: ReadText::Missing,
+            launcher: ReadText::Missing,
+            launcher_program_exists: false,
+            launcher_written_lately: false,
+        };
     };
     let launcher_path = base.join(LAUNCHER).join(SETTINGS);
     let launcher = read_text(&launcher_path);
     let launcher_program_exists = match &launcher {
         ReadText::Text { text } => serde_json::from_str::<serde_json::Value>(text)
             .ok()
-            .and_then(|file| file.get("launcher").and_then(|p| p.as_str()).map(|p| Path::new(p).exists()))
+            .and_then(|file| {
+                file.get("launcher")
+                    .and_then(|p| p.as_str())
+                    .map(|p| Path::new(p).exists())
+            })
             .unwrap_or(false),
         _ => false,
     };
+    let own = read_text(&base.join(APP).join(SETTINGS));
+    allow_chosen_folders(&app, &own, &launcher);
     AgentFiles {
-        own: read_text(&base.join(APP).join(SETTINGS)),
+        own,
         launcher,
         launcher_program_exists,
         launcher_written_lately: written_lately(&launcher_path),
@@ -76,7 +169,9 @@ pub fn agent_settings_files() -> AgentFiles {
 }
 
 fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no folder"))?;
     std::fs::create_dir_all(dir)?;
     let temporary = path.with_extension("json.tmp");
     std::fs::write(&temporary, bytes)?;
@@ -94,12 +189,21 @@ pub fn agent_settings_save(text: String) -> Result<(), String> {
 }
 
 fn this_program() -> Option<PathBuf> {
-    std::env::var_os("APPIMAGE").filter(|p| !p.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok())
+    std::env::var_os("APPIMAGE")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok())
 }
 
 pub fn remember_program() {
-    let (Some(base), Some(program)) = (openaec_base(), this_program()) else { return };
-    let file = serde_json::json!({ "version": 1, "program": program, "launchFlag": AI_LAUNCH_FLAG });
+    if std::env::var_os("OPS_DEV_INSTANCE").is_some() {
+        return;
+    }
+    let (Some(base), Some(program)) = (openaec_base(), this_program()) else {
+        return;
+    };
+    let file =
+        serde_json::json!({ "version": 1, "program": program, "launchFlag": AI_LAUNCH_FLAG });
     let _ = replace(&base.join(APP).join(PROGRAM), file.to_string().as_bytes());
 }
 
@@ -108,7 +212,9 @@ pub struct AiLaunch(AtomicBool);
 
 impl AiLaunch {
     pub fn from_args<I: IntoIterator<Item = S>, S: AsRef<std::ffi::OsStr>>(args: I) -> Self {
-        Self(AtomicBool::new(args.into_iter().any(|arg| arg.as_ref() == AI_LAUNCH_FLAG)))
+        Self(AtomicBool::new(
+            args.into_iter().any(|arg| arg.as_ref() == AI_LAUNCH_FLAG),
+        ))
     }
 }
 

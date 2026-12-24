@@ -763,7 +763,8 @@
       "tour": "rondleiding, uitleg, introductie, tour",
       "stats": "statistieken, downloads",
       "benchmark": "benchmark, prestaties, snelheid",
-      "houseStyle": "huisstijl logo bedrijf adres telefoon e-mail website contact rapport"
+      "houseStyle": "huisstijl logo bedrijf adres telefoon e-mail website contact rapport",
+      "aiAccess": "AI, assistent, MCP, toestaan, map, Documenten, launcher, dicht, toestemming"
     },
     "houseStyle": "Standaard huisstijl",
     "houseStyleHint": "Bedrijf, contactgegevens en logo die elk nieuw project op dit apparaat meekrijgt. Daarna hoort de huisstijl bij het project en reist hij mee in het bestand."
@@ -820,7 +821,9 @@
     "launcherDecides": "De OpenAEC-launcher beslist dit voor alle OpenAEC-apps.",
     "mcpRootOptional": "Werkmap (mag leeg)",
     "mcpRootPlaceholder": "Leeg: de mappen bij Toegang voor AI",
-    "mcpExtensionFolders": "Zelf instellen? Open het .mcpb-bestand van de release in Claude Desktop. Het gebruikt de mappen die je bij Toegang voor AI kiest."
+    "mcpExtensionFolders": "Zelf instellen? Open het .mcpb-bestand van de release in Claude Desktop. Het gebruikt de mappen die je bij Toegang voor AI kiest.",
+    "accessHint": "Geldt voor elke AI op deze computer, ook als de app dicht is.",
+    "localFolderOnly": "Kies een map op deze computer; een netwerkmap werkt niet."
   },
   "aiSafety": {
     "pause": "Pauzeren",

@@ -56,13 +56,15 @@ server niet (exit 2).
 
 ## Toegang voor AI
 
-De gebruiker kiest in de app bij *Toegang voor AI* of een AI de app mag gebruiken, wat er gebeurt als de app
+De gebruiker kiest in de app bij *Instellingen › Geavanceerd › Toegang voor AI* of een AI de app mag gebruiken, wat er gebeurt als de app
 dicht is, en in welke mappen een AI opent en opslaat. De app bewaart dat in `<OpenAEC>/planner/agents.json`
 (`%APPDATA%\OpenAEC`, `~/Library/Application Support/OpenAEC` of `$XDG_CONFIG_HOME/openaec`). Bestaat
 `<OpenAEC>/launcher/agents.json`, dan beslist de OpenAEC-launcher, met dezelfde voorrangsregels als `link::Choice`
 in Blueprint (`agentChoiceOf` in `src/services/agents/agentChoice.ts`). De server leest de keuze vóór elk
 request opnieuw: staat AI uit, dan geeft elke opdracht `NOT_ALLOWED`, ook met `--root`. Zonder `--root` leest en
-schrijft een agent alleen in de gekozen mappen; leeg is de map Documenten.
+schrijft een agent alleen in de gekozen mappen; leeg is de map Documenten. Een map die niet bestaat valt weg; bestaat
+geen enkele, dan geeft elke bestandsopdracht `SCOPE` met de reden. De app geeft de gekozen mappen ook aan de
+bestandsscope van Tauri (`allow_chosen_folders` in `src-tauri/src/agent_settings.rs`).
 
 ## Een MCP-client koppelen
 

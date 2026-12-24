@@ -26,7 +26,7 @@ Vraag mij alleen om een noodzakelijke handeling die je zelf niet kunt uitvoeren,
 
 ## Zelf een lokale server instellen
 
-Pak `open-planner-studio-mcp-<version>.zip` van de nieuwste release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`) uit. Laat beide bestanden in de map `server` bij elkaar staan. Gebruik Node.js 22 of nieuwer. De server vindt de actieve bridge zelf. Zonder bridge doet hij wat je bij *Als de app dicht is* kiest (stap 5).
+Pak `open-planner-studio-mcp-<version>.zip` van de nieuwste release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`) uit. Laat beide bestanden in de map `server` bij elkaar staan. Gebruik Node.js 22 of nieuwer. De server vindt de actieve bridge zelf. Zonder bridge doet hij wat je bij *Als de app dicht is* kiest (stap 1).
 
 - **Cursor** gebruikt `mcpServers` in `~/.cursor/mcp.json`.
 - **Windsurf** gebruikt `mcpServers` in `~/.codeium/windsurf/mcp_config.json`. Open de MCP-instellingen van je client als de locatie afwijkt.
@@ -52,6 +52,14 @@ De bridge werkt alleen in de desktop-app. Sta je de MCP-koppeling in de browser 
 3. Wil je dat de bridge meteen live is zodra de app start, zet dan ook *Bridge automatisch starten* aan. Dat schakelt alleen als de MCP-koppeling aanstaat en werkt alleen in de desktop-app. Standaard staat het uit, want een poort openen is een bewuste keuze.
 
 Zet je de MCP-koppeling uit, dan stopt de bridge en verdwijnt het tabblad *MCP*.
+
+In dezelfde groep *Geavanceerd* kies je bij [Toegang voor AI](settings://aiAccess) wat een AI überhaupt mag. Dat geldt voor elke AI op deze computer, ook als de app dicht is en als de MCP-koppeling uit staat:
+
+- *AI mag deze app gebruiken*: staat standaard aan. Staat het uit, dan krijgt elke AI een fout, ook via de Claude Desktop-extensie en de lokale server.
+- *Als de app dicht is*: *De app starten* (de standaard) start de app met de bridge aan. Stond de MCP-verbinding uit, dan zet de app die aan, zodat je het tabblad *MCP* ziet. Met *Zonder venster werken* werkt de AI op bestanden zonder de app. Met *Niets doen* krijgt de AI de melding dat de app dicht is.
+- *Openen uit* en *Opslaan in*: de mappen waarin een AI bestanden opent en opslaat. Hij opent bestanden uit beide mappen en slaat alleen op in *Opslaan in*. Leeg betekent je map Documenten. Kies een andere met *Map kiezen*, of ga terug met *Documenten gebruiken*. Dit beperkt alleen de AI: zelf open en sla je op waar je wilt.
+
+Gebruik je de OpenAEC-launcher, dan beslist die dit voor alle OpenAEC-apps. De knoppen zijn dan grijs, met de tekst *De OpenAEC-launcher beslist dit voor alle OpenAEC-apps.* De app bewaart je keuze in het bestand `planner/agents.json` in de instellingenmap van OpenAEC: `%APPDATA%\OpenAEC` op Windows, `~/Library/Application Support/OpenAEC` op macOS en `~/.config/openaec` op Linux.
 
 ### 2. De bridge starten
 
@@ -89,7 +97,7 @@ Je kunt het fragment ook in het bestand `.mcp.json` in je projectmap zetten. Zet
 Een token of een poort vul je niet in: zolang de bridge draait, vindt de extensie de app zelf. Bij elke vraag van Claude kiest de extensie opnieuw:
 
 - *De app staat open en de bridge draait*: Claude werkt in het plan dat open is in de app. Je ziet elke wijziging meteen in de app.
-- *De app staat dicht, of de bridge staat uit*: de extensie doet wat je bij *Als de app dicht is* kiest (stap 5). Met *De app starten* start ze de app, of zet ze de bridge van de open app aan, en werkt Claude daar. Met *Zonder venster werken* werkt Claude op een planningsbestand in de mappen bij *Toegang voor AI*. Een wijziging staat pas in het bestand als Claude het bestand opslaat. Automatisch opslaan is er niet. Staat de app open, dan overschrijft Claude geen bestaand bestand, maar slaat het op onder een nieuwe naam. Met *Niets doen* krijgt Claude de melding dat de app dicht is.
+- *De app staat dicht, of de bridge staat uit*: de extensie doet wat je bij *Als de app dicht is* kiest (stap 1). Met *De app starten* start ze de app met de bridge aan en werkt Claude daar. Staat de app open met de bridge uit, dan krijgt Claude een melding die jou vraagt de bridge te starten. Met *Zonder venster werken* werkt Claude op een planningsbestand in de mappen bij *Toegang voor AI*. Een wijziging staat pas in het bestand als Claude het bestand opslaat. Automatisch opslaan is er niet. Staat de app open, dan overschrijft Claude geen bestaand bestand, maar slaat het op onder een nieuwe naam. Met *Niets doen* krijgt Claude de melding dat de app dicht is.
 
 Gaat de app open of dicht terwijl Claude werkt, dan wisselt de extensie en meldt dat aan Claude. Claude kiest of opent daarna eerst het plan opnieuw, en wijzigt pas dan iets. Heeft Claude zonder de app nog wijzigingen die niet zijn opgeslagen, dan blijft de extensie zonder de app werken tot Claude ze heeft opgeslagen. Zo gaat er geen werk verloren. Kan de extensie de app niet bereiken en mag ze die niet starten of zonder de app werken, dan ziet Claude alleen de tool `open_planner_studio_status`, met een melding wat je moet doen.
 
@@ -133,14 +141,6 @@ Bij *Veiligheid* staan de knoppen waarmee jij de MCP-client begrenst:
 
 De backups staan in de map `ai-backups` in de gegevensmap van de app. De app houdt de recente backups en dunt oudere uit; hoe precies, staat in [Opdrachten voor een MCP-client](docs://ref-ai-tools).
 
-Bij *Toegang voor AI* in de groep *Verbinding* kies je wat een AI überhaupt mag. Dat geldt voor elke AI op deze computer, ook als de app dicht is:
-
-- *AI mag deze app gebruiken*: staat standaard aan. Staat het uit, dan krijgt elke AI een fout, ook via de Claude Desktop-extensie en de lokale server.
-- *Als de app dicht is*: *De app starten* (de standaard) start de app met de bridge aan. Stond de MCP-verbinding uit, dan zet de app die aan, zodat je het tabblad *MCP* ziet. Met *Zonder venster werken* werkt de AI op bestanden zonder de app. Met *Niets doen* krijgt de AI de melding dat de app dicht is.
-- *Openen uit* en *Opslaan in*: de mappen waarin een AI bestanden opent en opslaat. Hij opent bestanden uit beide mappen en slaat alleen op in *Opslaan in*. Leeg betekent je map Documenten. Kies een andere met *Map kiezen*, of ga terug met *Documenten gebruiken*. Dit beperkt alleen de AI: zelf open en sla je op waar je wilt.
-
-Gebruik je de OpenAEC-launcher, dan beslist die dit voor alle OpenAEC-apps. De knoppen zijn dan grijs, met de tekst *De OpenAEC-launcher beslist dit voor alle OpenAEC-apps.* De app bewaart je keuze in het bestand `planner/agents.json` in de instellingenmap van OpenAEC: `%APPDATA%\OpenAEC` op Windows, `~/Library/Application Support/OpenAEC` op macOS en `~/.config/openaec` op Linux.
-
 ### 6. De MCP-client goed laten plannen
 
 Een MCP-client plant pas goed als hij de planningsregels kent. Dit doe je zelf:
@@ -161,7 +161,7 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 **Je wisselt van tabblad terwijl de MCP-client werkt.** De MCP-client werkt op het document waarop zijn eerste wijziging landde. Wissel jij intussen van tabblad, dan weigert de app zijn volgende wijziging totdat hij bevestigt dat hij op het andere tabblad wil werken. Zo belandt er niets in het verkeerde project. Opent of dupliceert de MCP-client zelf een document, dan werkt hij daarna in dat nieuwe document.
 
-**De MCP-client schrijft of opent een bestand.** De MCP-client kan een planning als IFC-bestand wegschrijven en een planningsbestand openen als nieuw tabblad. Hij opent alleen bestanden uit de mappen *Openen uit* en *Opslaan in*, en slaat alleen op in *Opslaan in* (stap 5). Welke mappen dat zijn, vertelt de opdracht `app.folders` hem. Een bestaand bestand overschrijft hij alleen als hij daar uitdrukkelijk om vraagt.
+**De MCP-client schrijft of opent een bestand.** De MCP-client kan een planning als IFC-bestand wegschrijven en een planningsbestand openen als nieuw tabblad. Hij opent alleen bestanden uit de mappen *Openen uit* en *Opslaan in*, en slaat alleen op in *Opslaan in* (stap 1). Welke mappen dat zijn, vertelt de opdracht `app.folders` hem. Een bestaand bestand overschrijft hij alleen als hij daar uitdrukkelijk om vraagt.
 
 **De status is *Poort 3877 bezet*.** Een ander programma gebruikt de poort. De melding van de app staat eronder. Het poortveld blijft dan op slot (*Alleen wijzigbaar wanneer de server gestopt is.*), ook al draait de bridge niet, en een stopknop is er niet. Dat is een bekende tekortkoming. Tot die is opgelost: zet *MCP-koppeling toestaan* uit en weer aan. Dan staat de status weer op *Uit* en kun je een andere poort kiezen. Kopieer daarna de verbindingsgegevens opnieuw, want het endpoint bevat de poort.
 
@@ -175,9 +175,9 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 ## Zonder de app
 
-Zonder actieve bridge doen de lokale server en de Claude Desktop-extensie wat je bij *Als de app dicht is* kiest (stap 5). Met *Zonder venster werken* starten ze de planner in de mappen bij *Toegang voor AI*. Wil je altijd op schijf werken, ook wanneer de bridge draait? Start dan rechtstreeks `node "<MCP_DIR>/server/headless.mjs" --transport stdio` uit dezelfde zip. Met `--root "<WORK_DIR>"` leest en schrijft hij alleen in die ene map.
+Zonder actieve bridge doen de lokale server en de Claude Desktop-extensie wat je bij *Als de app dicht is* kiest (stap 1). Met *Zonder venster werken* starten ze de planner in de mappen bij *Toegang voor AI*. Wil je altijd op schijf werken, ook wanneer de bridge draait? Start dan rechtstreeks `node "<MCP_DIR>/server/headless.mjs" --transport stdio` uit dezelfde zip. Met `--root "<WORK_DIR>"` leest en schrijft hij alleen in die ene map.
 
-Vraag je assistent bijvoorbeeld `~/plan.ifc` te openen. Hier staat `~` voor je gebruikersmap, of voor de map van `--root`. Je ziet wijzigingen niet in de Gantt en kunt ze niet ongedaan maken in de app. Vraag om het resultaat op te slaan met `file.export` voordat de server stopt.
+Vraag je assistent bijvoorbeeld `~/Documents/plan.ifc` te openen. Hier staat `~` voor je gebruikersmap; met `--root` is `~/plan.ifc` een bestand in die map. Je ziet wijzigingen niet in de Gantt en kunt ze niet ongedaan maken in de app. Vraag om het resultaat op te slaan met `file.export` voordat de server stopt.
 
 Vóór de eerste wijziging per document maakt de server een MCP-backup, net als de app. Een MCP-client die een pad buiten die mappen kiest, ook via een snelkoppeling (symbolische link), krijgt een weigering. Zolang de app open staat, overschrijft de server geen bestaand bestand.
 
