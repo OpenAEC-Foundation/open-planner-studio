@@ -102,6 +102,7 @@ export const guideToolDeps: { fetchImpl?: TextAssetFetch } = {};
 export const guideCommands: Command[] = [
   {
     id: 'guide.get',
+    keywords: ['help', 'instructions', 'how to', 'manual', 'documentation', 'rules'],
     description:
       'Read before building or restructuring; for progress, `part: "progress-update"`.',
     policy: 'none',

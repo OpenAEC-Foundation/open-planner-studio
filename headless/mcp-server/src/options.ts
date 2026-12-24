@@ -24,6 +24,7 @@ export const DEFAULT_HTTP_PORT = 3878;
 export const OPTION_HELP = `Open Planner Studio — headless MCP server
 
 Usage: node server.mjs [options]
+       node server.mjs commands [--search <words>] [--json]   the commands, without starting a server
 
 Options (each also as an environment variable; the flag wins):
   --transport <stdio|http>  OPS_MCP_TRANSPORT   default: stdio

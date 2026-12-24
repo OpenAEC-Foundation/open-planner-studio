@@ -1,7 +1,8 @@
 import { appStoreContext, command, makeMcpContext, test, assert, assertEq, run } from './harness';
-import { allCommands, assistantCommands, listCommands } from '@/commands/registry';
+import { assistantCommands, listCommands } from '@/commands/registry';
 import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { SEARCH_TOOL } from '@/services/mcp/commandTools';
+import { rank } from '@/commands/rank';
 
 interface Listed {
   id: string;
@@ -11,7 +12,7 @@ interface Listed {
   changes: boolean;
 }
 
-interface ListAnswer { ok: boolean; commands?: Listed[]; total?: number; names?: string[]; changesNothing?: string[]; note?: string }
+interface ListAnswer { ok: boolean; commands?: Listed[]; total?: number; names?: string[]; changesNothing?: string[]; groups?: string[]; note?: string }
 
 async function listOverRpc(search?: string, max?: number): Promise<ListAnswer> {
   const raw = await handleMcpMessage(JSON.stringify({
@@ -23,12 +24,6 @@ async function listOverRpc(search?: string, max?: number): Promise<ListAnswer> {
   return content;
 }
 
-async function listCommandsOverRpc(search: string): Promise<Listed[]> {
-  const { commands } = await listOverRpc(search);
-  if (!commands) throw new Error(`${SEARCH_TOOL} met search "${search}" hoort de commands met hun parameters te geven`);
-  return commands;
-}
-
 test(`${SEARCH_TOOL} zonder search noemt alleen de namen, van elk command dat een assistent mag gebruiken`, async () => {
   const listed = await listOverRpc();
   assertEq(listed.commands, undefined, 'zonder search geen parameters: die zouden de context van de AI vullen');
@@ -37,14 +32,39 @@ test(`${SEARCH_TOOL} zonder search noemt alleen de namen, van elk command dat ee
   assertEq(listed.changesNothing, listCommands().filter((c) => !c.changes).map((c) => c.id), 'de Claude Desktop-bundel leest hieruit welke commands alleen lezen');
 });
 
-test(`${SEARCH_TOOL} geeft hoogstens max commands, die met het woord in hun naam eerst, en zegt hoeveel er waren`, async () => {
+test(`${SEARCH_TOOL} geeft de beste eerst, hoogstens max, en zegt hoeveel er waren`, async () => {
   const matched = listCommands('task');
   const listed = await listOverRpc('task');
-  const ids = (listed.commands ?? []).map((c) => c.id);
-  assert(ids.length > 0 && ids.length <= 20 && ids.every((id) => id.includes('task')), `de eerste treffers hebben task in hun naam, kreeg ${ids.join(', ')}`);
+  assert((listed.commands ?? []).length <= 20 && listed.commands?.[0].id.startsWith('task.'), 'hoogstens twintig commands, een task.* bovenaan');
   assertEq(listed.total, matched.length, 'total zegt hoeveel er overeenkwamen');
   assertEq((await listOverRpc('task', 2)).commands?.map((c) => c.id), matched.slice(0, 2).map((c) => c.id), 'max: 2 geeft de eerste twee');
-  assertEq((await listOverRpc('baseline.save', 5)).total, undefined, 'niets weggelaten: geen total');
+  assertEq((await listOverRpc('baseline.save', 1)).commands?.map((c) => c.id), ['baseline.save'], 'een hele naam staat bovenaan');
+  assertEq((await listOverRpc('Baseline   save', 1)).commands?.map((c) => c.id), ['baseline.save'], 'losse woorden ook');
+  for (const [search, best] of [['postpone the project', 'project.move'], ['public holiday in may', 'calendar.update'], ['print the gantt chart', 'report.pdf']]) {
+    assertEq(listCommands(search)[0]?.id, best, `"${search}" vindt eerst ${best}, ook via zoekwoorden en woorden die hetzelfde betekenen`);
+  }
+  const none = await listOverRpc('zebra');
+  assert(none.commands?.length === 0 && none.groups?.includes('task') && none.groups.includes('report'), 'past er niets, dan de groepen');
+});
+
+const SOME = [
+  { id: 'task.add', description: 'Create tasks.', keywords: [] },
+  { id: 'task.delete', description: 'Delete tasks with everything below them.', keywords: [] },
+  { id: 'project.move', description: 'Shift every date of the plan.', keywords: [] },
+  { id: 'calendar.update', description: 'Change calendars.', keywords: ['holiday', 'day off'] },
+  { id: 'layer.newLayer', description: 'Layer…', keywords: [] },
+  { id: 'view.zoom', description: 'Zoom the chart.', keywords: [] },
+];
+const best = (search: string, entries = SOME) => rank(entries, search).map((i) => entries[i].id);
+
+test('het zoeken rangschikt als rank.rs van de launcher: dezelfde gevallen', () => {
+  assertEq(best('adding a task')[0], 'task.add', 'andere vorm');
+  assertEq(best('remove tasks')[0], 'task.delete', 'woord dat hetzelfde betekent');
+  assertEq(best('postpone the plan')[0], 'project.move', 'postpone vindt shift');
+  assertEq(best('new layer')[0], 'layer.newLayer', 'newLayer is twee woorden');
+  assertEq(best('holidays')[0], 'calendar.update', 'zoekwoord');
+  assertEq(best('public holiday in may')[0], 'calendar.update', 'niet elk woord hoeft te kloppen');
+  assertEq([best('zebra'), best(''), best('the of'), best('task', []), best('één ß 層')], [[], [], [], [], []], 'niets dat past');
 });
 
 test('een assistent kan de AI-veiligheid niet zien of bedienen', async () => {
@@ -70,16 +90,6 @@ test('wat zonder venster werkt, blijft zonder venster werken', () => {
     ],
     'een command dat headless werkte, vraagt nu de app: het ontbreekt dan voor MCP en de CLI zonder venster',
   );
-});
-
-test(`${SEARCH_TOOL} met search houdt alleen de commands waarin elk woord staat`, async () => {
-  const listed = await listCommandsOverRpc('Baseline   save');
-  const misses = listed.filter((c) => !/baseline/i.test(`${c.id} ${c.description}`) || !/save/i.test(`${c.id} ${c.description}`));
-  assertEq(misses.map((c) => c.id), [], 'elk gevonden command bevat beide woorden');
-  assert(listed.some((c) => c.id === 'baseline.save'), 'baseline.save hoort erbij');
-  const all = (await listCommandsOverRpc('baseline')).map((c) => c.id);
-  const baselineIds = allCommands().map((c) => c.id).filter((id) => id.startsWith('baseline.'));
-  assertEq(baselineIds.filter((id) => !all.includes(id)), [], 'elk baseline-command wordt gevonden');
 });
 
 test('een onbekend id noemt de commands die erop lijken', async () => {

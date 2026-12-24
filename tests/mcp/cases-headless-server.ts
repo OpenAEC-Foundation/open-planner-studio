@@ -817,9 +817,18 @@ test('B stdio: initialize, de twee tools en de opdrachtenlijst gelijk aan die va
   assertEq(await commandList(stdio), listCommands().map((c) => c.id), 'opdrachtenlijst = die van de app (geen uitzonderingen)');
   for (const { id } of listCommands()) {
     const res = await stdio.callTool({ name: SEARCH_TOOL, arguments: { search: id } }, undefined, { timeout: 60_000 });
-    const listed = (res.structuredContent ?? {}) as { commands?: unknown };
-    assertEq(canonical(listed.commands), canonical(listCommands(id)), `${id}: beschrijving, schema, needsApp en changes = die van de app`);
+    const listed = (res.structuredContent ?? {}) as { commands?: unknown[] };
+    assertEq(canonical(listed.commands?.[0]), canonical(listCommands().find((c) => c.id === id)), `${id}: bovenaan, met beschrijving, schema, needsApp en changes = die van de app`);
   }
+});
+
+test('B: commands --json geeft de launcher alle opdrachten met hun zoekwoorden, zonder een server te starten', () => {
+  const r = spawnSync(process.execPath, [server, 'commands', '--json'], { encoding: 'utf8', env: { ...process.env, OPS_MCP_TRANSPORT: 'http' } });
+  assertEq(r.status, 0, `exitcode, stderr: ${r.stderr.slice(0, 300)}`);
+  const all = JSON.parse(r.stdout) as { app: string; name: string; version: string; commands: { id: string; keywords?: string[] }[] };
+  assertEq([all.app, all.name, all.version], ['planner', 'Open Planner Studio', appVersion], 'wie het is');
+  assertEq(all.commands.map((c) => c.id), listCommands().map((c) => c.id), 'dezelfde opdrachten als een assistent ziet');
+  assert(all.commands.find((c) => c.id === 'calendar.update')?.keywords?.includes('holiday'), 'met de zoekwoorden');
 });
 
 test('B stdio: gids en beide skills komen uit de bundel (niets ontbreekt)', async () => {

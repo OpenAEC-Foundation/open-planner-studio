@@ -24,14 +24,14 @@ export const COMMAND_TOOLS: readonly McpTool[] = [
     name: SEARCH_TOOL,
     description:
       'Find what Open Planner Studio can do. Without `search` you get only the command ids, and in `changesNothing` the ' +
-      'ones that only read or show. With `search` you get the ' +
-      'commands whose id or description holds every word, those with the words in their id first: what each does, its ' +
+      'ones that only read or show. With `search` you get the commands that match, best first: what each does, its ' +
       'parameters (JSON Schema), whether it needs the open app (`needsApp`) and whether it changes something (`changes`). ' +
-      'You get at most `max` of them; when some are left out, `total` says how many matched. Run them with ' + RUN_TOOL + '.',
+      'Not every word has to match. You get at most `max` of them; when some are left out, `total` says how many matched. ' +
+      'When nothing matches, `groups` names the groups of commands. Run them with ' + RUN_TOOL + '.',
     inputSchema: {
       type: 'object',
       properties: {
-        search: { type: 'string', description: 'Words that must all appear, e.g. "baseline" or "task.update".' },
+        search: { type: 'string', description: 'What it should do in a few English words, e.g. "add task" or "postpone the project", or a whole command id.' },
         max: { type: 'integer', minimum: 1, description: `With \`search\`: at most this many commands. Default ${DEFAULT_MAX}.` },
       },
       additionalProperties: false,
@@ -99,6 +99,10 @@ function searchAnswer(search: string, max: number, unavailable?: ReadonlySet<str
       note: `Only the command ids; \`changesNothing\` are the ones that only read or show. Call ${SEARCH_TOOL} with \`search\` ` +
         'to see what a command does and its parameters, for example a command id or a word such as "baseline".',
     };
+  }
+  if (matched.length === 0) {
+    const groups = [...new Set(listCommands().filter((command) => !unavailable?.has(command.id)).map((command) => command.id.split('.')[0]))].sort();
+    return { commands: [], groups, note: `Nothing matches "${search.trim()}". Search again with other words, or with the name of a group.` };
   }
   const commands: CommandInfo[] = [];
   let chars = 0;

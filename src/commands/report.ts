@@ -29,6 +29,7 @@ export const reportToolDeps: ReportToolDeps = {
 export const reportCommands: Command[] = [
   {
     id: 'report.pdf',
+    keywords: ['print', 'gantt chart', 'paper', 'plot', 'handout', 'share'],
     description: 'Write the Gantt report of the active document as a PDF, with the settings of the Report Studio. '
       + 'Writes only a new file.',
     policy: 'write',

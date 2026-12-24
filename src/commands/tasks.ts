@@ -145,6 +145,7 @@ function addTasksCore(ctx: CommandContext, items: ParsedAddItem[]): MutationOutc
 
 const addTasks: Command = {
   id: 'task.add',
+  keywords: ['activity', 'milestone', 'phase', 'work package', 'subtask', 'step'],
   description:
     'Create tasks, a nested WBS in one call (items in any order); `parentId` = a task id or a `tempId` from ' +
     'this call. Without `duration`: the project default (5 working days, or 5 hours when new tasks are in hours). One invalid item fails ' +
@@ -351,6 +352,7 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
 
 const updateTasks: Command = {
   id: 'task.update',
+  keywords: ['rename', 'start date', 'finish date', 'constraint', 'deadline', 'percent complete', 'activity'],
   description:
     'Always pair `duration` with `durationUnit` (omitted = days). One refused item changes nothing at all. ' +
     `${TASK_FIELDS_DOC} \`progress\` needs the user's \`statusDate\` (project.update; ask, never ` +
@@ -465,6 +467,7 @@ const TASK_IDS = { type: 'array', minItems: 1, items: { type: 'string', minLengt
 
 const deleteTasks: Command = {
   id: 'task.delete',
+  keywords: ['activity', 'drop', 'discard', 'wipe'],
   description:
     'Delete tasks WITH their whole subtree, relationships and assignments; check `cascadedTaskIds`. Without ' +
     '`ids` the app deletes the tasks the user selected, as the Delete key does; an assistant always passes `ids`.',
@@ -535,6 +538,7 @@ function moveTaskCore(ctx: CommandContext, p: { id: string; newParentId: string 
 
 const moveTask: Command = {
   id: 'task.move',
+  keywords: ['reparent', 'nest', 'parent', 'drag', 'reorder'],
   description:
     `Move a task under \`newParentId\` (null = root) at \`position\` (index among the siblings). Refused under ` +
     `itself or a descendant, or when it creates a cycle. ${PHASE_TRANSITION_DOC}`,
@@ -595,6 +599,7 @@ function splitsReport(st: AppState, taskId: string) {
 
 const setTaskSplits: Command = {
   id: 'task.setInterruptions',
+  keywords: ['split', 'break', 'gap', 'suspend', 'resume', 'halt'],
   description:
     'Replace one task\'s work interruptions ([] clears) instead of splitting the task. Positions exclude ' +
     'pauses and count WORK from task start: `{afterWorkDays: 5, pauseDays: 3}`; hour tasks use ' +
@@ -703,6 +708,7 @@ export const taskCommands: Command[] = [
   setTaskSplits,
   {
     id: 'task.indent',
+    keywords: ['demote', 'subtask', 'level down', 'nest'],
     description: 'Indent tasks: each becomes a subtask of the task above it.',
     policy: 'edit',
     params: TASK_IDS_PARAMS,
@@ -711,6 +717,7 @@ export const taskCommands: Command[] = [
   },
   {
     id: 'task.outdent',
+    keywords: ['promote', 'level up', 'unindent'],
     description: 'Outdent tasks: each moves one level up in the structure.',
     policy: 'edit',
     params: TASK_IDS_PARAMS,

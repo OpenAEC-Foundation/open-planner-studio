@@ -16,6 +16,7 @@ type SourceReport =
 export const externalLinkCommands: Command[] = [
   {
     id: 'externalLink.refresh',
+    keywords: ['cross project', 'inter project', 'programme', 'reload', 'sync'],
     description:
       'Re-read external relationship anchors (links to a task in another project file) from their source ' +
       'files: read-only, not opened. Updates anchors and `sourceMissing` in one undo step, then recalculates. ' +
@@ -143,6 +144,7 @@ export const externalLinkCommands: Command[] = [
   },
   {
     id: 'externalLink.findDependents',
+    keywords: ['cross project', 'inter project', 'impact', 'programme', 'downstream projects'],
     description:
       'Ask the user for a folder and look there for projects that depend on this one through external ' +
       'relationships; the app shows what it finds.',

@@ -239,6 +239,7 @@ function param<T>(params: CommandParams, key: string): T {
 export const viewCommands: Command[] = [
   {
     id: 'view.zoom',
+    keywords: ['fit', 'magnify', 'timeline', 'closer', 'wider'],
     description: 'Zoom the Gantt chart: one step in or out, back to the default, or so the whole project fits.',
     policy: 'look',
     needsApp: true,
@@ -263,6 +264,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.timeScale',
+    keywords: ['days', 'weeks', 'months', 'years', 'timeline', 'timescale'],
     description: 'Set the time scale of the Gantt chart.',
     policy: 'look',
     needsApp: true,
@@ -279,6 +281,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.panel',
+    keywords: ['sidebar', 'pane', 'toggle', 'properties', 'warnings', 'minimap'],
     description:
       'Show or hide a panel: the properties, warnings or schedule-shift panel at the side, the resource workspace ' +
       '(resources = its own window, resourcesDocked = at the side), the resource histogram, the column chooser of ' +
@@ -302,6 +305,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.overlay',
+    keywords: ['slack', 'arrows', 'labels', 'today line', 'toggle', 'lines'],
     description:
       'Show or hide something drawn over the Gantt bars: the baseline bars, the progress line, the status date ' +
       'line, the resource colour accent, the float band, the relationship lines or the dates beside the bars.',
@@ -324,6 +328,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.mode',
+    keywords: ['fullscreen', 'split screen', 'draw links', 'toggle'],
     description:
       'Switch a mode of the window on or off: presentation (full screen), a split Gantt chart, drawing ' +
       'relationships by dragging between bars, or splitting bars by clicking them.',
@@ -347,6 +352,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.trace',
+    keywords: ['upstream', 'downstream', 'driving path', 'follow', 'logic'],
     description: 'Highlight the chain of predecessors, successors or both of the selected task.',
     policy: 'look',
     needsApp: true,
@@ -367,6 +373,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.sort',
+    keywords: ['ascending', 'descending', 'column'],
     description: 'Sort the task list by one or more fields.',
     policy: 'look',
     needsApp: true,
@@ -380,6 +387,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.group',
+    keywords: ['group by', 'categorize', 'bands', 'column'],
     description: 'Group the task list by one or more fields.',
     policy: 'look',
     needsApp: true,
@@ -393,6 +401,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.clearFilter',
+    keywords: ['show all', 'unfilter', 'reset', 'hidden'],
     description: 'Show every task again: remove the filter of the task list.',
     policy: 'look',
     needsApp: true,
@@ -405,6 +414,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.collapse',
+    keywords: ['fold', 'hide subtasks', 'outline', 'minimize'],
     description: 'Collapse summary tasks or group bands of the task list.',
     policy: 'look',
     needsApp: true,
@@ -413,6 +423,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.expand',
+    keywords: ['unfold', 'show subtasks', 'outline'],
     description: 'Expand summary tasks or group bands of the task list.',
     policy: 'look',
     needsApp: true,
@@ -421,6 +432,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.histogramResource',
+    keywords: ['workload', 'chart', 'person', 'load'],
     description: 'Choose whose load the resource histogram shows: a resource, all resources (null), or the previous or next one.',
     policy: 'look',
     needsApp: true,
@@ -445,6 +457,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.goToToday',
+    keywords: ['now', 'current date', 'jump'],
     description: 'Scroll the Gantt chart to the status date, or to today when there is none.',
     policy: 'look',
     needsApp: true,
@@ -457,6 +470,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.tab',
+    keywords: ['menu', 'toolbar', 'backstage'],
     description: 'Open a tab of the ribbon; `file` opens the file menu, at `section` when given.',
     policy: 'look',
     needsApp: true,
@@ -478,6 +492,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.compactRibbon',
+    keywords: ['toolbar', 'small', 'minimal', 'dense'],
     description: 'Show the ribbon compact (one row of small buttons) or full.',
     policy: 'look',
     needsApp: true,
@@ -493,6 +508,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.compareBaseline',
+    keywords: ['second baseline', 'ghost bars', 'side by side', 'overlay'],
     description: 'Show or hide a baseline as an extra layer of bars beside the active one (two at most).',
     policy: 'look',
     needsApp: true,
@@ -514,6 +530,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.barColors',
+    keywords: ['color', 'colour', 'palette', 'style', 'highlight'],
     description:
       'Colour the Gantt bars: by critical path, automatically, by WBS level or by the values of a field. ' +
       '`colors` sets the critical-path colours, `levelColors` the colour per WBS level; an empty one brings back the ' +

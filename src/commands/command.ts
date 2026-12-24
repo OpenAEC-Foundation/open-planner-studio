@@ -27,6 +27,7 @@ export interface CommandCall {
 
 export interface Command {
   id: CommandId;
+  keywords: readonly string[];
   description: string;
   params: object;
   policy: CommandPolicy;

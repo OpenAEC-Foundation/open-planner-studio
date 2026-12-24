@@ -83,6 +83,7 @@ function closePatch(dialog: Dialog): Partial<UIState> {
 export const dialogCommands: Command[] = [
   {
     id: 'view.dialog',
+    keywords: ['window', 'popup', 'form', 'screen', 'preferences'],
     description:
       'Open or close a dialog of the app for the user: task (the task dialog of `taskId`, or of the one selected ' +
       'task), newProject, newOrOpen, projectInfo, settings, calendar, structure (codes and fields), leveling, ' +

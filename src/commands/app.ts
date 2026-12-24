@@ -18,6 +18,7 @@ function onOf(params: unknown, current: boolean): boolean {
 function aiSwitch(id: 'ai.pause' | 'ai.readOnly', description: string, read: (s: AppState) => boolean, write: (s: AppState, on: boolean) => void): Command {
   return {
     id,
+    keywords: [],
     description,
     policy: 'look',
     needsApp: true,
@@ -41,9 +42,10 @@ async function failsAsError(ctx: CommandContext, action: () => Promise<unknown>)
   }
 }
 
-function windowCommand(action: WindowAction, description: string): Command {
+function windowCommand(action: WindowAction, description: string, keywords: readonly string[]): Command {
   return {
     id: `window.${action}`,
+    keywords,
     description,
     policy: 'look',
     needsApp: true,
@@ -95,6 +97,7 @@ const noQuestionPending = (s: AppState): boolean => s.ui.pendingActualStartQuest
 export const appCommands: Command[] = [
   {
     id: 'ai.server',
+    keywords: [],
     description: 'Start or stop the AI connection of the app.',
     policy: 'look',
     needsApp: true,
@@ -105,6 +108,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'ai.port',
+    keywords: [],
     description: 'Choose the port of the AI connection; the connection is stopped.',
     policy: 'look',
     needsApp: true,
@@ -125,6 +129,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'ai.regenerateToken',
+    keywords: [],
     description: 'Make a new token for the AI connection; connected assistants must connect again.',
     policy: 'look',
     needsApp: true,
@@ -136,6 +141,7 @@ export const appCommands: Command[] = [
   aiSwitch('ai.readOnly', 'Let the AI only read the schedule.', (s) => s.ui.aiReadOnly, (s, on) => s.setAiReadOnly(on)),
   {
     id: 'ai.autoBackup',
+    keywords: [],
     description: 'Let the app make a backup before the first change an AI makes to a document.',
     policy: 'look',
     needsApp: true,
@@ -149,6 +155,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'ai.backup',
+    keywords: [],
     description: 'Make a backup of the active document now.',
     policy: 'look',
     needsApp: true,
@@ -158,6 +165,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'ai.openBackupFolder',
+    keywords: [],
     description: 'Open the folder with the backups.',
     policy: 'look',
     needsApp: true,
@@ -165,11 +173,12 @@ export const appCommands: Command[] = [
     params: NO_PARAMS,
     run: (_params, ctx) => failsAsError(ctx, () => screen().ai.openBackupFolder()),
   },
-  windowCommand('minimize', 'Minimize the app window.'),
-  windowCommand('maximize', 'Maximize the app window, or restore it when it is maximized.'),
-  windowCommand('close', 'Close the app window, as its close button does: unsaved work is asked about first.'),
+  windowCommand('minimize', 'Minimize the app window.', ['hide', 'iconify', 'taskbar']),
+  windowCommand('maximize', 'Maximize the app window, or restore it when it is maximized.', ['fullscreen', 'restore', 'bigger']),
+  windowCommand('close', 'Close the app window, as its close button does: unsaved work is asked about first.', ['quit', 'exit', 'shut down']),
   {
     id: 'file.autoSave',
+    keywords: ['autosave', 'automatic', 'continuous'],
     description:
       'Save the active document to its own file automatically after each change, or stop doing so. Needs a file ' +
       'the app may write to without asking. Only the user saves: an assistant writes a copy with file.export.',
@@ -185,6 +194,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'file.autoSaveByDefault',
+    keywords: ['autosave', 'preference', 'setting'],
     description: 'Let new documents save to their own file automatically, or not. Only the user saves.',
     policy: 'write',
     needsApp: true,
@@ -201,6 +211,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'file.openRecent',
+    keywords: ['history', 'last', 'reopen', 'previous'],
     description: 'Open a file from the list of recent files of the app.',
     policy: 'tab',
     needsApp: true,
@@ -220,6 +231,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'file.exportAs',
+    keywords: ['xml', 'csv', 'excel', 'microsoft project', 'primavera', 'convert'],
     description: 'Ask the user where to export the active document in a format, as Export does in the app. An assistant writes to a path with file.export.',
     policy: 'write',
     needsApp: true,
@@ -245,6 +257,7 @@ export const appCommands: Command[] = [
   },
   {
     id: 'document.close',
+    keywords: ['tab', 'file', 'dismiss'],
     description: 'Close an open document, as its close button does: unsaved work is asked about first. Omitted: the active one.',
     policy: 'tab',
     needsApp: true,

@@ -830,6 +830,7 @@ const HOLIDAY_ITEM_SCHEMA = {
 
 const updateCalendar: Command = {
   id: 'calendar.update',
+  keywords: ['holiday', 'day off', 'vacation', 'working hours', 'work week', 'weekend'],
   description:
     'Update calendars by document-local `id`; create an unknown id with `create: true`, then use the returned ' +
     'id. `generate` replaces holidays; then `rawHolidays` adds (`holidaysMode: "replace"`: exact list) and ' +
@@ -1285,6 +1286,7 @@ function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[])
 
 const manageAssignments: Command = {
   id: 'assignment.edit',
+  keywords: ['assign', 'resource', 'allocate', 'staff', 'people', 'unassign', 'cost'],
   description:
     '`add`: `taskId`, `resourceId`, `unitsPerDay` (+ `curve`/`remainingWorkMinutes`); `update`: ' +
     '`assignmentId` + `unitsPerDay`/`curve`/`remainingWorkMinutes` (other resource: remove + add); `move`: ' +
@@ -1447,6 +1449,7 @@ function levelResourcesCore(ctx: CommandContext, p: { options: LevelingOptions; 
 
 const levelResources: Command = {
   id: 'resource.level',
+  keywords: ['overallocation', 'overload', 'balance', 'smooth', 'conflict'],
   description:
     'Level resource overloads by delaying tasks. Default `constrainToFloat: true` stays within total float ' +
     '(end fixed; remaining peaks in `unresolved`); `false` may move the end (`projectEndDelta`). Material is ' +
@@ -1503,6 +1506,7 @@ function clearLevelingCore(ctx: CommandContext): MutationOutcome {
 
 const clearLeveling: Command = {
   id: 'resource.clearLeveling',
+  keywords: ['reset', 'unlevel', 'overallocation'],
   description:
     'Remove all leveling delays.',
   policy: 'edit',
@@ -1673,6 +1677,7 @@ function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutco
 
 const updateProject: Command = {
   id: 'project.update',
+  keywords: ['rename project', 'title', 'client', 'data date', 'status date', 'settings', 'properties'],
   description:
     'Change project details. Set `startDate` before task.add: it anchors new tasks; a later start ' +
     'clamps roots without predecessor/constraint forward (`anchorsClamped`), leaving the rest. Shift all ' +
@@ -1789,6 +1794,7 @@ function moveProjectCore(ctx: CommandContext, p: { newStartDate: string; shiftBa
 
 const moveProject: Command = {
   id: 'project.move',
+  keywords: ['start later', 'push back', 'reschedule'],
   description:
     'Shift every date to start on `newStartDate`: tasks (incl. actuals, constraints, deadlines), `statusDate`, ' +
     '`endDate`, resource `availabilitySteps[].from`. Calendars and external link anchors stay, so the end can ' +
@@ -1846,6 +1852,7 @@ const moveProject: Command = {
 
 const saveBaseline: Command = {
   id: 'baseline.save',
+  keywords: ['snapshot', 'freeze', 'target', 'original plan'],
   description:
     'Save the current schedule as the new active baseline.',
   policy: 'edit',

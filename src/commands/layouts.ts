@@ -40,6 +40,7 @@ async function persist(ctx: CommandContext, change: (current: Layout[]) => Layou
 export const layoutCommands: Command[] = [
   {
     id: 'layout.list',
+    keywords: ['views', 'presets', 'column set'],
     description: 'List the layouts of the app: saved combinations of columns, filter, grouping, sorting, time scale and overlays.',
     policy: 'read',
     needsApp: true,
@@ -52,6 +53,7 @@ export const layoutCommands: Command[] = [
   },
   {
     id: 'layout.apply',
+    keywords: ['view', 'preset', 'switch view'],
     description: 'Apply a layout (layout.list). `toggle` switches a layout that is on back off, as its ribbon button does.',
     policy: 'look',
     needsApp: true,
@@ -74,6 +76,7 @@ export const layoutCommands: Command[] = [
   },
   {
     id: 'layout.duplicate',
+    keywords: ['view', 'preset'],
     description: 'Save a copy of a layout under a new name.',
     policy: 'write',
     needsApp: true,
@@ -88,6 +91,7 @@ export const layoutCommands: Command[] = [
   },
   {
     id: 'layout.delete',
+    keywords: ['view', 'preset'],
     description: 'Delete a saved layout; the built-in ones stay.',
     policy: 'write',
     needsApp: true,
