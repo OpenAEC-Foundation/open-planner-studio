@@ -51,10 +51,14 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
 
 type WrittenFingerprint = (() => TargetFingerprint | Promise<TargetFingerprint>) | null;
 
-export function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat): IfcOutputCompute {
+function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat, into: IfcxSource | null): IfcOutputCompute {
   if (format === 'ifcx') {
     if (!worker) return () => Promise.reject(new IfcSaveWorkerError('not-started', 'IFCX rekent alleen in de opslagworker.'));
-    return (job, stop) => worker(job.kind === 'writer' ? { ...job, format } : job, stop);
+    return async (job, stop) => {
+      if (job.kind !== 'writer') return worker(job, stop);
+      const output = await worker(into ? { ...job, format, into } : { ...job, format }, stop);
+      return into && !output.prepared ? { ...output, ifcxSource: { text: output.content, opened: job.input } } : output;
+    };
   }
   const compute = worker ?? computeIfcOutputHere;
   return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);
@@ -97,13 +101,14 @@ export class IfcWriteBlockedError extends Error {
 }
 
 type GuardState = IFCSaveSource & Parameters<typeof ifcFullWriteBlocked>[0];
+type DocumentState = GuardState & { readonly ifcxSource?: IfcxSource | null };
 
 export function prepareDocumentWrite(
-  state: GuardState, input: IFCWriteInput, format: DocumentFileFormat, worker?: IfcOutputCompute, planOnly?: PlanOnlyConfirmation,
+  state: DocumentState, input: IFCWriteInput, format: DocumentFileFormat, worker?: IfcOutputCompute, planOnly?: PlanOnlyConfirmation,
 ): Promise<IfcOutput> {
   const references = format === 'ifcx' ? ifcxReferencesOf(state) : null;
   return prepareIfcOutput(state, references ? { ...input, ...references } : input, planOnly,
-    documentSaveCompute(worker, format));
+    documentSaveCompute(worker, format, format === 'ifcx' ? state.ifcxSource ?? null : null));
 }
 
 export function encodedOnce(output: IfcOutput): IfcOutput {

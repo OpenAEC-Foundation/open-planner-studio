@@ -119,16 +119,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = refs && ifcxCopies.get(refs);
-    const into = format === 'ifcx' ? state.ifcxSource : null;
     const scoped = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
-    const plain: IfcOutputCompute | undefined = cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped;
-    const worker: IfcOutputCompute | undefined = into && plain
-      ? async (job, stop) => {
-        if (job.kind !== 'writer') return plain(job, stop);
-        const output = await plain({ ...job, into }, stop);
-        return output.prepared ? output : { ...output, ifcxSource: { text: output.content, opened: job.input } };
-      }
-      : plain;
+    const worker: IfcOutputCompute | undefined = cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped;
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
