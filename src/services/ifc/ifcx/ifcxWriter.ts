@@ -12,12 +12,13 @@ import { serializeIfcx } from './projection';
 import { savedModelReferences, type IfcxModelReferences } from './modelReferences';
 import { filePlanning as planningOf } from './filePlanning';
 import { linksAsWork } from './linksAsWork';
+import type { EmbeddedP6Source } from './fields/documentTargets';
 
 export type { IfcxDocument, IfcxEntry, IfcxHeader } from './projection';
 
 type Given = WriteIFCInput & IfcxModelReferences;
 
-const CONSUMED: ReadonlySet<string> = new Set(['withheldTaskTimeFields']);
+const CONSUMED: ReadonlySet<string> = new Set(['withheldTaskTimeFields', 'xer']);
 
 function assertCarried(given: Given, planning: CanonicalPlanning): void {
   const uncarried = STEP_WRITER_INPUT_NOT_CARRIED.filter(key => !CONSUMED.has(key))
@@ -40,8 +41,19 @@ function fileFrom(given: Given, planning: CanonicalPlanning): CanonicalPlanning 
     const start = given.baselineStarts?.[baseline.id];
     return start && !baselineStart(baseline) ? [[baseline.id, start]] : [];
   }));
+  const p6Source = p6SourceOf(given);
   return { ...planning, ...savedModelReferences(given, given.tasks), ...(paths.length ? { sourcePaths: Object.fromEntries(paths) } : {}),
-    ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}) };
+    ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}), ...(p6Source ? { p6Source } : {}) };
+}
+
+function p6SourceOf(given: Given): EmbeddedP6Source | undefined {
+  const archive = given.xerSourceArchive;
+  if (!archive) return given.p6Source;
+  const project = given.xer?.sourceProjectId ?? given.xerSourceProjectId;
+  if (!project || !hasOwn(archive.diagnostics.documentViews, project)) {
+    throw new IfcxWriteRefusedError('inconsistent', 'Het P6-bronbestand heeft geen geldig project voor deze planning', ['xerSourceProjectId']);
+  }
+  return { data: archive.byteChunks.join(''), byteLength: archive.byteLength, sha256: archive.sha256, project };
 }
 
 function checkedGiven(given: Given): ReadonlyMap<string, string> {

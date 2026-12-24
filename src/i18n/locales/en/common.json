@@ -2207,8 +2207,6 @@
       "title": "Save as IFCX",
       "planOnlyBody": "The IFCX file contains only the schedule, without the building model and without data from other programs. The open IFC file does not change. After saving, you continue working in the IFCX file.",
       "planOnlyContinue": "Save schedule only",
-      "xerArchiveBody": "The P6 source archive is not included in IFCX. The schedule itself is. The open file does not change. After saving, you continue working in the IFCX file, without the source archive.",
-      "xerArchiveContinue": "Continue",
       "cancel": "Cancel",
       "ifcWithoutLinksBody": "The IFC file contains only the schedule. It omits the model reference and the links to building elements. The model and the previously saved IFCX schedule stay unchanged. You will continue working in the IFC file."
     },

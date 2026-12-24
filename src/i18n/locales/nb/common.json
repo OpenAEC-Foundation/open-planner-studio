@@ -2194,8 +2194,6 @@
       "title": "Lagre som IFCX",
       "planOnlyBody": "IFCX-filen inneholder bare tidsplanen, uten bygningsmodellen og uten data fra andre programmer. Den åpnede IFC-filen endres ikke. Etter lagring jobber du videre i IFCX-filen.",
       "planOnlyContinue": "Lagre bare tidsplanen",
-      "xerArchiveBody": "P6-kildearkivet tas ikke med til IFCX. Selve tidsplanen tas med. Den åpnede filen endres ikke. Etter lagring jobber du videre i IFCX-filen, uten kildearkivet.",
-      "xerArchiveContinue": "Fortsett",
       "cancel": "Avbryt",
       "ifcWithoutLinksBody": "IFC-filen inneholder bare tidsplanen. Referansen til modellen og koblingene til bygningsdelene tas ikke med. Modellen og den tidligere lagrede IFCX-tidsplanen forblir uendret. Etter lagring jobber du videre i IFC-filen."
     },

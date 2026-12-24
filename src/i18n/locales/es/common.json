@@ -2344,8 +2344,6 @@
       "title": "Guardar como IFCX",
       "planOnlyBody": "El archivo IFCX contiene solo la planificación, sin el modelo de edificio y sin los datos de otros programas. El archivo IFC abierto no cambia. Después de guardar, seguirá trabajando en el archivo IFCX.",
       "planOnlyContinue": "Guardar solo la planificación",
-      "xerArchiveBody": "El archivo de origen P6 no se incluye en IFCX. La planificación sí. El archivo abierto no cambia. Después de guardar, seguirá trabajando en el archivo IFCX, sin el archivo de origen.",
-      "xerArchiveContinue": "Continuar",
       "cancel": "Cancelar",
       "ifcWithoutLinksBody": "El archivo IFC contiene solo la planificación. La referencia al modelo y los vínculos con los elementos de construcción no se incluyen. El modelo y la planificación IFCX guardada antes no cambian. Después seguirá trabajando en el archivo IFC."
     },

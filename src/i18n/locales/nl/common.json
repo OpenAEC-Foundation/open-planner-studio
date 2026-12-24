@@ -2207,8 +2207,6 @@
       "title": "Opslaan als IFCX",
       "planOnlyBody": "Het IFCX-bestand bevat alleen de planning, zonder het gebouwmodel en zonder de gegevens van andere programma's. Het geopende IFC-bestand verandert niet. Daarna werk je verder in het IFCX-bestand.",
       "planOnlyContinue": "Alleen de planning opslaan",
-      "xerArchiveBody": "Het P6-bronarchief gaat niet mee naar IFCX. De planning zelf gaat wel mee. Het geopende bestand verandert niet. Daarna werk je verder in het IFCX-bestand, zonder het bronarchief.",
-      "xerArchiveContinue": "Doorgaan",
       "cancel": "Annuleren",
       "ifcWithoutLinksBody": "Het IFC-bestand bevat alleen de planning. De verwijzing naar het model en de bouwdeelkoppelingen gaan niet mee. Het model en de eerder opgeslagen IFCX-planning blijven ongewijzigd. Daarna werk je verder in het IFC-bestand."
     },

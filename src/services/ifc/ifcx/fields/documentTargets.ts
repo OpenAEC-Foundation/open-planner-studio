@@ -10,6 +10,13 @@ export interface PlanningStructure {
   customTaskTypes: CustomTaskType[];
 }
 
+export interface EmbeddedP6Source {
+  readonly data: string;
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly project: string;
+}
+
 export interface DocumentWriteSource extends BaselineSetWriteSource {
   readonly formatVersion: string;
   readonly project: Project;
@@ -22,6 +29,7 @@ export interface DocumentWriteSource extends BaselineSetWriteSource {
   readonly literalCalendarPaths: readonly string[];
   readonly structure: Readonly<PlanningStructure>;
   readonly recordedSourceFormat?: RecordedSourceFormat;
+  readonly p6Source?: EmbeddedP6Source;
 }
 
 export interface DocumentReadTarget extends BaselineSetReadTarget {
@@ -34,4 +42,5 @@ export interface DocumentReadTarget extends BaselineSetReadTarget {
   literalCalendarPaths: string[];
   structure: PlanningStructure;
   recordedSourceFormat?: RecordedSourceFormat;
+  p6Source: { -readonly [K in keyof EmbeddedP6Source]?: EmbeddedP6Source[K] };
 }

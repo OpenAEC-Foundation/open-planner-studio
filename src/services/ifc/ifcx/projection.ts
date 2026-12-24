@@ -216,11 +216,14 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     ...(baselinePath(input.activeBaselineId) !== undefined ? { activeBaselinePath: baselinePath(input.activeBaselineId) } : {}),
     comparedBaselinePaths: [baselinePath(comparedFirst), baselinePath(comparedSecond)],
     removedTasks: input.baselineOrphanGuids ?? {},
+    ...(oneFact && input.p6Source ? { p6Source: input.p6Source } : {}),
   };
   const workplanAttributes = attributesOf(oneFact ? [
     [ownName.document, writeFields(WORKPLAN_LAYOUT.own, documentSource)],
     [ATTRIBUTE.workplan, writeFields(WORKPLAN_LAYOUT.workplan, documentSource)],
     [ATTRIBUTE.metadata, writeFields(WORKPLAN_LAYOUT.metadata, documentSource)],
+    [ATTRIBUTE.embeddedFile, writeFields(WORKPLAN_LAYOUT.source, documentSource)],
+    [ATTRIBUTE.oneFactP6Source, writeFields(WORKPLAN_LAYOUT.p6Source, documentSource)],
   ] : [
     [ATTRIBUTE.workplan, writeFields(WORKPLAN_SHARED_FIELDS, documentSource)],
     [ownName.document, writeFields(DOCUMENT_FIELDS, documentSource)],

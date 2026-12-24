@@ -2344,8 +2344,6 @@
       "title": "Enregistrer en IFCX",
       "planOnlyBody": "Le fichier IFCX ne contient que le planning, sans le modèle de bâtiment et sans les données d'autres programmes. Le fichier IFC ouvert ne change pas. Après l'enregistrement, vous poursuivez votre travail dans le fichier IFCX.",
       "planOnlyContinue": "Enregistrer seulement le planning",
-      "xerArchiveBody": "L'archive source P6 n'est pas incluse dans IFCX. Le planning lui-même l'est. Le fichier ouvert ne change pas. Après l'enregistrement, vous poursuivez votre travail dans le fichier IFCX, sans l'archive source.",
-      "xerArchiveContinue": "Continuer",
       "cancel": "Annuler",
       "ifcWithoutLinksBody": "Le fichier IFC ne contient que le planning. La référence au modèle et les liens vers les éléments de construction ne sont pas inclus. Le modèle et le planning IFCX enregistré précédemment restent inchangés. Vous poursuivez votre travail dans le fichier IFC."
     },

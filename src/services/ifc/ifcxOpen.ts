@@ -1,12 +1,14 @@
 import type { ImportLabels, ReadImportResult } from '@/services/importTypes';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { bindXerImportMetadataToArchive, precomputeSha256 } from '@/services/xerSourceArchive';
+import { base64ToBytes } from '@/utils/houseStyle';
+import { errorText } from '@/utils/errors';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultProject } from '@/state/defaults';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { basename } from '@/utils/filePath';
 import { baselineStart } from '@/types/baseline';
 import { IfcxReadError } from './ifcx/ifcxErrors';
-import { readOwnIfcx, readOwnPartOfIfcx, type OwnIfcxFile } from './ifcx/ifcxReader';
+import { readOwnIfcx, readOwnPartOfIfcx, type IfcxImportResult, type OwnIfcxFile } from './ifcx/ifcxReader';
 import { decodeIfcx } from './ifcx/ifcxInput';
 import { readForeignIfcxPlanning, type ForeignIfcxPlanning } from './ifcx/foreignPlanning';
 import { objectKinds } from './ifcx/foreignPlanningObjects';
@@ -44,9 +46,31 @@ function ownPlanning(bytes: Uint8Array): OwnIfcxFile & { readonly tolerantText?:
   }
 }
 
+async function withP6Source({ p6Source, ...read }: IfcxImportResult): Promise<Omit<IfcxImportResult, 'p6Source'>> {
+  if (!p6Source) return read;
+  const bytes = base64ToBytes(p6Source.data);
+  if (!bytes || bytes.byteLength !== p6Source.byteLength) {
+    return { ...read, xerArchiveIssue: { code: 'truncated', detail: 'Het ingesloten P6-bronbestand heeft niet de opgegeven lengte' } };
+  }
+  try {
+    const { reconstructXerSourceFromBytes } = await import('@/services/xer/xerReader');
+    const { archive, recordedTimesByProject } = reconstructXerSourceFromBytes(bytes);
+    if (archive.sha256 !== p6Source.sha256) {
+      return { ...read, xerArchiveIssue: { code: 'hash-mismatch', detail: 'Het ingesloten P6-bronbestand past niet bij zijn sha256' } };
+    }
+    const recordedTimes = recordedTimesByProject[p6Source.project];
+    return { ...read, xerSourceArchive: archive, xerSourceProjectId: p6Source.project,
+      xer: bindXerImportMetadataToArchive(archive, p6Source.project), xerOrigin: 'xer-archive',
+      ...(recordedTimes ? { recordedTimes, recordedTimesOrigin: 'xer-archive' as const } : {}) };
+  } catch (error) {
+    return { ...read, xerArchiveIssue: { code: 'metadata-invalid', detail: `Het ingesloten P6-bronbestand is onleesbaar: ${errorText(error)}`.slice(0, 500) } };
+  }
+}
+
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult> {
   try {
-    const { planning: read, schemaVersion, tolerantText } = ownPlanning(bytes);
+    const { planning: own, schemaVersion, tolerantText } = ownPlanning(bytes);
+    const read = await withP6Source(own);
     const { modelSource, elementLinks, sourcePaths, baselineStarts, work, workReferences, otherImports } = read;
     const elements = tolerantText === undefined ? undefined : (await readIfcxModelSource(bytes)).elements;
     const referenced = modelSource || elementLinks || work || workReferences || otherImports || sourcePaths || elements?.size;

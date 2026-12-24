@@ -75,8 +75,6 @@ You can choose a different file type only in the desktop app's save dialog. On W
 
 Converting an IFC file with a building model brings up the *Save as IFCX* dialog. Choose *Save schedule only* to continue working in the new IFCX file. The building model and data from other programs stay in the original IFC file. Choose *Cancel* to stop saving.
 
-Converting a schedule from a XER import brings up the *Save as IFCX* dialog with the message *The P6 source archive is not included in IFCX.* Choose *Continue* to save the schedule without the source archive, or *Cancel* to stop saving.
-
 ### Closing a project
 
 Click the cross on the tab, or choose *File › Close project*. If the project has changes that you did not save, the app asks: *Unsaved changes: 'name' has changes that haven't been saved yet.* You choose *Cancel* (the project stays open), *Don't save* (the project closes and your changes are gone) or *Save* (save first, then close). If a save is still running, closing waits for it: the screen shows *Still saving…*, and as soon as the save is done, closing continues. The same applies to quitting the app. Installing an update also waits until the save is done. If you close the whole app on the desktop (with the close button, Alt+F4 or your operating system's menu), it asks this for every project with changes; *Cancel*, or a save that fails, stops the closing. After such a normal close the app cleans up the recovery copies of that session, so the recovery window only appears after a real crash. If a project has changes and you close the browser tab or window, the browser asks for confirmation.

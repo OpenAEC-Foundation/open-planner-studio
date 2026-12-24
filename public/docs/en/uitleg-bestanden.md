@@ -6,7 +6,7 @@ What is actually in the file you save? And what happens to your schedule when yo
 
 By default the app saves a schedule in the **IFC format** (`.ifc`), an open exchange format for construction information. The app writes the IFC schema of the project, IFC 4.3 ADD2 by default (see [Choosing the IFC schema](docs://howto-ifc-schema-kiezen)). The *IFC* tab shows the IFC text of the schedule. *Generate IFC* refreshes the text and *Copy* puts it on the clipboard. Use *Apply* to replace the schedule in the current tab with the edited text. The button is disabled for a building model or data from another program.
 
-You can also save a schedule in the **IFCX format** (`.ifcx`), an exchange format for construction information that is still in development. On the desktop, use *Save As* to save your schedule in a new IFCX file and reopen it in Open Planner Studio. The building model or P6 source archive stays in the original file. To exchange files with another program, use the IFC format if that program reads IFC.
+You can also save a schedule in the **IFCX format** (`.ifcx`), an exchange format for construction information that is still in development. On the desktop, use *Save As* to save your schedule in a new IFCX file and reopen it in Open Planner Studio. The building model stays in the original file. To exchange files with another program, use the IFC format if that program reads IFC.
 
 CSV, XML, MPP and XER are for exchanging data with other programs. The app reads CSV, MS Project XML, Primavera P6 XML, MS Project files (`.mpp`) and Primavera files (`.xer`). It writes CSV, MS Project XML, Primavera P6 XML, Primavera files (`.xer`) and a progress sheet for Excel. You cannot export to `.mpp`.
 
@@ -95,7 +95,7 @@ Without that constraint the example itself also ends on 2 July 2027. So the diff
 
 ## Consequences and misunderstandings
 
-**Keeping your project.** Use *Save* to keep the schedule you are working on. The IFC format also keeps the source archive from a XER import. Use *Export* to make a copy for the program that will receive the schedule.
+**Keeping your project.** Use *Save* to keep the schedule you are working on. IFC and IFCX also keep the original `.xer` of a XER import. Use *Export* to make a copy for the program that will receive the schedule.
 
 **Opening an export again does not always give the same schedule.** The app always recalculates on opening, with the calculation profile that belongs to the format. If logic is missing, like the constraint in the CSV example, or the profile calculates differently, the outcome changes.
 

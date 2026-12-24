@@ -44,6 +44,7 @@ export const ATTRIBUTE = {
   assignment: 'openaec::planning::assignment',
   baseline: 'openaec::planning::baseline',
   metadata: 'openaec::project::metadata',
+  embeddedFile: 'openaec::source::embeddedFile',
   document: 'openaec::ops::document',
   modelSource: 'openaec::ops::modelSource',
   sourceIdentity: 'openaec::ops::sourceIdentity',
@@ -63,6 +64,7 @@ export const ATTRIBUTE = {
   oneFactResource: 'openaec::ops::v2::resource',
   oneFactAssignment: 'openaec::ops::v2::assignment',
   oneFactBaseline: 'openaec::ops::v2::baseline',
+  oneFactP6Source: 'openaec::ops::v2::p6Source',
 } as const;
 
 export type IfcxAttributeName = typeof ATTRIBUTE[keyof typeof ATTRIBUTE];

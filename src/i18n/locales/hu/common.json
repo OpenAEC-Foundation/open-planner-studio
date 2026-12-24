@@ -2194,8 +2194,6 @@
       "title": "Mentés IFCX-ként",
       "planOnlyBody": "Az IFCX-fájl csak az ütemezést tartalmazza, az épületmodellt és más programok adatait nem. A megnyitott IFC-fájl nem változik. A mentés után az IFCX-fájlban dolgozik tovább.",
       "planOnlyContinue": "Csak az ütemezés mentése",
-      "xerArchiveBody": "A P6-forrásarchívum nem kerül át az IFCX-be. Maga az ütemezés igen. A megnyitott fájl nem változik. A mentés után a forrásarchívum nélkül dolgozik tovább az IFCX-fájlban.",
-      "xerArchiveContinue": "Folytatás",
       "cancel": "Mégse",
       "ifcWithoutLinksBody": "Az IFC-fájl csak az ütemezést tartalmazza. A modellre mutató hivatkozás és az épületelem-kapcsolatok nem kerülnek át. A modell és a korábban mentett IFCX-ütemezés nem változik. Ezután az IFC-fájlban dolgozik tovább."
     },

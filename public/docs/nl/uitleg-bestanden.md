@@ -6,7 +6,7 @@ Wat staat er eigenlijk in het bestand dat je opslaat? En wat gebeurt er met je p
 
 De app bewaart een planning standaard in het **IFC-formaat** (`.ifc`), een open uitwisselformaat voor bouwinformatie. De app schrijft het IFC-schema van het project, standaard IFC 4.3 ADD2 (zie [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen)). Het tabblad *IFC* toont de IFC-tekst van de planning. *Genereer IFC* ververst die tekst en *Kopieer* zet haar op het klembord. Met *Toepassen* kun je de planning in het huidige tabblad vervangen door de bewerkte tekst. Bij een gebouwmodel of gegevens van een ander programma is die knop uitgeschakeld.
 
-Je kunt een planning ook bewaren in het **IFCX-formaat** (`.ifcx`), een uitwisselformaat voor bouwinformatie dat nog in ontwikkeling is. Op de desktop kun je je planning met *Opslaan als* in een nieuw IFCX-bestand bewaren en dat weer openen in Open Planner Studio. Het gebouwmodel of P6-bronarchief blijft in het oorspronkelijke bestand. Voor uitwisseling met een ander programma gebruik je het IFC-formaat als dat programma IFC leest.
+Je kunt een planning ook bewaren in het **IFCX-formaat** (`.ifcx`), een uitwisselformaat voor bouwinformatie dat nog in ontwikkeling is. Op de desktop kun je je planning met *Opslaan als* in een nieuw IFCX-bestand bewaren en dat weer openen in Open Planner Studio. Het gebouwmodel blijft in het oorspronkelijke bestand. Voor uitwisseling met een ander programma gebruik je het IFC-formaat als dat programma IFC leest.
 
 CSV, XML, MPP en XER dienen voor uitwisseling met andere programma's. De app leest CSV, MS Project XML, Primavera P6 XML, MS Project-bestanden (`.mpp`) en Primavera-bestanden (`.xer`). Ze schrijft CSV, MS Project XML, Primavera P6 XML, Primavera-bestanden (`.xer`) en een voortgangsblad voor Excel. Naar `.mpp` kun je niet exporteren.
 
@@ -95,7 +95,7 @@ Zonder die constraint komt ook het voorbeeld zelf uit op 2 juli 2027. Het versch
 
 ## Gevolgen en misverstanden
 
-**Je project bewaren.** Met *Opslaan* bewaar je de planning waaraan je werkt. Het IFC-formaat bewaart ook het bronarchief van een XER-import. Met *Exporteren* maak je een kopie voor het programma dat de planning ontvangt.
+**Je project bewaren.** Met *Opslaan* bewaar je de planning waaraan je werkt. IFC en IFCX bewaren ook het oorspronkelijke `.xer` van een XER-import. Met *Exporteren* maak je een kopie voor het programma dat de planning ontvangt.
 
 **Een export opnieuw openen levert niet altijd dezelfde planning.** De app rekent bij het openen altijd door, met het rekenprofiel dat bij het formaat hoort. Mist er logica, zoals de constraint in het CSV-voorbeeld, of rekent het profiel anders, dan verandert de uitkomst.
 

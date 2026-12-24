@@ -427,11 +427,10 @@ function mutate(given: Given): string {
 }
 
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
-const { ifcxInputWithoutXerArchive } = await import('@/state/ifcxGuard');
 type OpenedStore = Awaited<ReturnType<typeof openInStore>>['store'];
 const saveInputOf = (store: OpenedStore): Given => {
   const state = store.getState();
-  return { ...ifcxInputWithoutXerArchive(buildWriteIFCInput(state, 'planOnly')), ...(state.ifcxReferences ?? {}) };
+  return { ...buildWriteIFCInput(state, 'planOnly'), ...(state.ifcxReferences ?? {}) };
 };
 
 function withCodesFieldsAndBaselines(store: OpenedStore): void {

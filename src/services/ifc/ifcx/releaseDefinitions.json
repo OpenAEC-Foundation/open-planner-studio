@@ -395,6 +395,42 @@
     }
    }
   },
+  "openaec::source::embeddedFile": {
+   "value": {
+    "dataType": "Object",
+    "objectRestrictions": {
+     "values": {
+      "encoding": {
+       "dataType": "Enum",
+       "enumRestrictions": {
+        "options": [
+         "base64"
+        ]
+       }
+      },
+      "data": {
+       "dataType": "String"
+      },
+      "fileName": {
+       "dataType": "String",
+       "optional": true
+      },
+      "mediaType": {
+       "dataType": "String",
+       "optional": true
+      },
+      "byteLength": {
+       "dataType": "Integer",
+       "optional": true
+      },
+      "sha256": {
+       "dataType": "String",
+       "optional": true
+      }
+     }
+    }
+   }
+  },
   "openaec::work": {
    "value": {
     "dataType": "Object",

@@ -2494,8 +2494,6 @@
       "title": "Zapisz jako IFCX",
       "planOnlyBody": "Plik IFCX zawiera tylko harmonogram, bez modelu budynku i bez danych z innych programów. Otwarty plik IFC się nie zmienia. Po zapisie pracujesz dalej w pliku IFCX.",
       "planOnlyContinue": "Zapisz tylko harmonogram",
-      "xerArchiveBody": "Źródłowe archiwum P6 nie trafia do IFCX. Sam harmonogram tak. Otwarty plik się nie zmienia. Po zapisie pracujesz dalej w pliku IFCX, bez archiwum źródłowego.",
-      "xerArchiveContinue": "Kontynuuj",
       "cancel": "Anuluj",
       "ifcWithoutLinksBody": "Plik IFC zawiera tylko harmonogram. Odwołanie do modelu i powiązania z elementami budynku nie są w nim zapisane. Model i wcześniej zapisany harmonogram IFCX pozostają bez zmian. Po zapisie pracujesz dalej w pliku IFC."
     },

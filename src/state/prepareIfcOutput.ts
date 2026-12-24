@@ -128,7 +128,6 @@ export function planOnlyQuestionApplies(
   state: Parameters<typeof ifcSaveBlocked>[0] & Pick<IFCSaveSource, 'ifcxReferences'>, reason: PlanOnlyReason,
 ): boolean {
   if (reason === 'ifcxModelSaveAsIfc') return !!state.ifcxReferences && !ifcSaveBlocked(state);
-  if (reason === 'ifcxXerArchive') return false;
   const missing = state.foreignSourceMark?.sourceMissing === true;
   if (reason === 'ifcxSaveAs') return missing || hasForeignContent(state.ifcSource);
   return reason === 'missingSourceSaveAs'

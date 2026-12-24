@@ -2344,8 +2344,6 @@
       "title": "Salvare ca IFCX",
       "planOnlyBody": "Fișierul IFCX conține doar planificarea, fără modelul de construcție și fără datele altor programe. Fișierul IFC deschis nu se modifică. După salvare, continuați lucrul în fișierul IFCX.",
       "planOnlyContinue": "Salvare doar a planificării",
-      "xerArchiveBody": "Arhiva sursă P6 nu intră în IFCX. Planificarea în sine intră. Fișierul deschis nu se modifică. După salvare, continuați lucrul în fișierul IFCX, fără arhiva sursă.",
-      "xerArchiveContinue": "Continuare",
       "cancel": "Anulare",
       "ifcWithoutLinksBody": "Fișierul IFC conține doar planificarea. Referința către model și legăturile cu elementele de construcție nu intră. Modelul și planificarea IFCX salvată anterior rămân neschimbate. După aceea continuați lucrul în fișierul IFC."
     },

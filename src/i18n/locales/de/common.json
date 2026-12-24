@@ -2194,8 +2194,6 @@
       "title": "Als IFCX speichern",
       "planOnlyBody": "Die IFCX-Datei enthält nur den Terminplan, ohne das Gebäudemodell und ohne Daten anderer Programme. Die geöffnete IFC-Datei bleibt unverändert. Nach dem Speichern arbeiten Sie in der IFCX-Datei weiter.",
       "planOnlyContinue": "Nur den Terminplan speichern",
-      "xerArchiveBody": "Das P6-Quellarchiv wird nicht in IFCX übernommen. Der Terminplan selbst wird übernommen. Die geöffnete Datei bleibt unverändert. Nach dem Speichern arbeiten Sie in der IFCX-Datei ohne das Quellarchiv weiter.",
-      "xerArchiveContinue": "Weiter",
       "cancel": "Abbrechen",
       "ifcWithoutLinksBody": "Die IFC-Datei enthält nur den Terminplan. Der Verweis auf das Modell und die Verknüpfungen mit Bauteilen werden nicht übernommen. Das Modell und der zuvor gespeicherte IFCX-Terminplan bleiben unverändert. Danach arbeiten Sie in der IFC-Datei weiter."
     },

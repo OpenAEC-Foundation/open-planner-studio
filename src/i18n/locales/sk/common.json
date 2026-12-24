@@ -2494,8 +2494,6 @@
       "title": "Uložiť ako IFCX",
       "planOnlyBody": "Súbor IFCX obsahuje len plán, bez modelu budovy a bez údajov iných programov. Otvorený súbor IFC sa nezmení. Po uložení pokračujete v súbore IFCX.",
       "planOnlyContinue": "Uložiť len plán",
-      "xerArchiveBody": "Zdrojový archív P6 sa do IFCX nedostane. Samotný plán sa dostane. Otvorený súbor sa nezmení. Po uložení pokračujete v súbore IFCX bez zdrojového archívu.",
-      "xerArchiveContinue": "Pokračovať",
       "cancel": "Zrušiť",
       "ifcWithoutLinksBody": "Súbor IFC obsahuje len plán. Odkaz na model a prepojenia na stavebné prvky sa nedostanú. Model a skôr uložený plán IFCX zostanú nezmenené. Potom pokračujete v súbore IFC."
     },

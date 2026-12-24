@@ -49,7 +49,7 @@ export const NODES: readonly NodeRegistration[] = [
     attributes: [{ name: ATTRIBUTE.workplan, fields: WORKPLAN_SHARED_FIELDS }, { name: ATTRIBUTE.document, fields: DOCUMENT_FIELDS }],
     modelKeys: [
       'project', 'timeModel', 'minuteModelPending', 'importPristine', 'ifcLiteralCalendarIds', 'recordedTimesOrigin',
-      'activityCodeTypes', 'customFieldDefs', 'customTaskTypes', 'recordedSourceFormat',
+      'activityCodeTypes', 'customFieldDefs', 'customTaskTypes', 'recordedSourceFormat', 'xerSourceArchive', 'xerSourceProjectId',
     ],
     objectKeys: [{ object: 'project', instances: model => [['het project', model.project]], keys: PROJECT_KEYS_CARRIED }],
   },
@@ -116,6 +116,8 @@ export const ONE_FACT_ATTRIBUTES: Readonly<Record<NodeKind, readonly AttributeRe
   workplan: [
     { name: ATTRIBUTE.workplan, fields: WORKPLAN_LAYOUT.workplan },
     { name: ATTRIBUTE.metadata, fields: WORKPLAN_LAYOUT.metadata, optional: true },
+    { name: ATTRIBUTE.embeddedFile, fields: WORKPLAN_LAYOUT.source, optional: true },
+    { name: ATTRIBUTE.oneFactP6Source, fields: WORKPLAN_LAYOUT.p6Source, optional: true },
     { name: ATTRIBUTE.oneFactDocument, fields: WORKPLAN_LAYOUT.own },
   ],
   schedule: [{ name: ATTRIBUTE.schedule, fields: SCHEDULE_SHARED_FIELDS }],

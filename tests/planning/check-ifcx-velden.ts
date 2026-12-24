@@ -120,7 +120,7 @@ await test('elk veld van IFC_SAVE_KEYS heeft een plek in IFCX of een benoemde ui
       }
     } else if ('attributes' in place) {
       assert.deepEqual(place.attributes, ['openaec::ops::modelSource', 'openaec::work', 'openaec::work::reference']);
-    } else if (place.exception === 'xer-archive' || place.exception === 'step-only') {
+    } else if (place.exception === 'step-only') {
       for (const key of place.modelKeys) if (!STEP_WRITER_INPUT_NOT_CARRIED.includes(key)) wrong.push(`${saveKey}: ${key} weigert de writer niet`);
     }
   }

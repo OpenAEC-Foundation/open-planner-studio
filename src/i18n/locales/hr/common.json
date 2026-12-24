@@ -2344,8 +2344,6 @@
       "title": "Spremi kao IFCX",
       "planOnlyBody": "Datoteka IFCX sadrži samo raspored, bez modela zgrade i bez podataka drugih programa. Otvorena datoteka IFC se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX.",
       "planOnlyContinue": "Spremi samo raspored",
-      "xerArchiveBody": "Izvorni P6 arhiv ne ide u IFCX. Sam raspored se prenosi. Otvorena datoteka se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX, bez izvornog arhiva.",
-      "xerArchiveContinue": "Nastavi",
       "cancel": "Odustani",
       "ifcWithoutLinksBody": "Datoteka IFC sadrži samo raspored. Poveznica na model i veze s elementima zgrade ne idu dalje. Model i ranije spremljeni raspored IFCX ostaju nepromijenjeni. Nastavljate rad u datoteci IFC."
     },

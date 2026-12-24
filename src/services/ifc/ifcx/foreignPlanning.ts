@@ -42,7 +42,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   const project = emptyProject();
   const document: DocumentReadTarget = {
     project, projectPath: '', calendarPath: '', structure: emptyStructure(), literalCalendarPaths: [],
-    minuteModelPending: false, importPristine: false, removedTasks: {}, comparedBaselinePaths: [],
+    minuteModelPending: false, importPristine: false, removedTasks: {}, comparedBaselinePaths: [], p6Source: {},
   };
   if (legacy) supplied(DOCUMENT_FIELDS, legacy, document);
   if (shared) {

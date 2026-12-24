@@ -1274,7 +1274,7 @@ await check('een open schemavraag bij IFC naar IFC komt vóór de kiezer', async
   } finally { ipc.dispose(); resetIfcSchemaAsker(); }
 });
 
-await check('een planning uit een XER-import naar IFCX: de melding over het P6-bronarchief; annuleren schrijft niets, doorgaan schrijft zonder archief en het document laat het archief los', async () => {
+await check('een planning uit een XER-import naar IFCX neemt het P6-bronbestand mee, zonder vraag, en houdt het bij heropenen en opnieuw opslaan', async () => {
   const ipc = desktop();
   try {
     const xerPath = join(dir, 'p6-import.xer');
@@ -1283,40 +1283,34 @@ await check('een planning uit een XER-import naar IFCX: de melding over het P6-b
     await store.getState().openOpenedFile({ name: 'p6-import.xer', content: '', bytes: bytesAt(xerPath), ref: { kind: 'path', path: xerPath } });
     await settledAfterOpen(store);
     assert.deepEqual(errors(store), []);
-    assert(store.getState().xerSourceArchive, 'het document draagt het P6-bronarchief');
+    const archive = store.getState().xerSourceArchive!;
+    const project = store.getState().xerSourceProjectId;
+    assert(archive && project, 'het document draagt het P6-bronbestand');
     const renamed = store.getState().tasks.find(t => t.childIds.length === 0)!.id;
     store.getState().updateTask(renamed, { name: 'Hernoemd vóór IFCX' });
     const target = join(dir, 'p6-import.ifcx'); ipc.choose(target);
-    await withPlanOnlyAnswers({ ifcxXerArchive: false }, async asked => {
+    await withPlanOnlyAnswers({}, async asked => {
       await store.getState().saveFileAs();
-      assert.deepEqual(asked, ['ifcxXerArchive']);
+      assert.deepEqual(asked, []);
     });
     assert.deepEqual(errors(store), []);
-    assert.equal(existsSync(target), false);
-    assert.deepEqual(timeline, ['ifc@0']);
-    assert(store.getState().xerSourceArchive, 'na annuleren houdt het document het archief');
-    assert.equal(store.getState().fileFormat, 'ifc');
-    await withPlanOnlyAnswers({ ifcxXerArchive: true }, async asked => {
-      await store.getState().saveFileAs();
-      assert.deepEqual(asked, ['ifcxXerArchive']);
-    });
-    assert.deepEqual(errors(store), []);
-    assert.deepEqual(timeline.slice(1), ['ifc@1', 'ifcx@2']);
-    const written = bytesAt(target);
-    assert(isIfcxText(written));
-    assert.equal(store.getState().fileFormat, 'ifcx');
-    assert.equal(store.getState().xerSourceArchive, null, 'het archief is uit het document');
-    assert.equal(store.getState().xerImportMetadata, null);
-    assert.equal(store.getState().xerSourceProjectId, null);
-    assert.equal(store.getState().isDirty, false);
-    store.getState().updateTask(renamed, { name: 'Hernoemd na IFCX' });
-    assert.equal(await save(store), true, 'Ctrl+S daarna weigert niet op het archief');
-    assert.deepEqual(errors(store), []);
+    assert.equal(timeline.at(-1)?.startsWith('ifcx@'), true);
     assert(isIfcxText(bytesAt(target)));
+    assert.equal(store.getState().fileFormat, 'ifcx');
+    assert.equal(store.getState().xerSourceArchive?.sha256, archive.sha256, 'het document houdt het P6-bronbestand');
     const reopened = await openAt(target);
     assert.deepEqual(errors(reopened), []);
-    assert.equal(shown(reopened.getState().tasks), shown(store.getState().tasks));
-    assert.equal(reopened.getState().tasks.find(t => t.id === renamed)?.name, 'Hernoemd na IFCX');
+    assert.equal(reopened.getState().xerSourceArchive?.sha256, archive.sha256, 'heropend draagt het P6-bronbestand');
+    assert.equal(reopened.getState().xerSourceProjectId, project);
+    assert.deepEqual(reopened.getState().xerImportMetadata, store.getState().xerImportMetadata);
+    store.getState().updateTask(renamed, { name: 'Hernoemd na IFCX' });
+    assert.equal(await save(store), true);
+    assert.deepEqual(errors(store), []);
+    const again = await openAt(target);
+    assert.deepEqual(errors(again), []);
+    assert.equal(again.getState().tasks.find(t => t.id === renamed)?.name, 'Hernoemd na IFCX');
+    assert.equal(again.getState().xerSourceArchive?.sha256, archive.sha256);
+    assert.equal(shown(again.getState().tasks), shown(store.getState().tasks));
   } finally { ipc.dispose(); }
 });
 
@@ -1754,7 +1748,7 @@ await check('zonder classificatie in de worker weigert een IFCX-document een onb
   } finally { ipc.dispose(); }
 });
 
-await check('het P6-bronarchief van een XER-import: IFCX draagt het niet, de kern weigert het schrijven met één melding die het archief noemt; Automatisch opslaan rekent dezelfde inhoud niet opnieuw', async () => {
+await check('een P6-bronbestand zonder geldig project: de kern weigert het schrijven met één melding; Automatisch opslaan rekent dezelfde inhoud niet opnieuw', async () => {
   const ipc = desktop();
   try {
     const path = join(dir, 'resource.ifcx'); writeFileSync(path, own);
@@ -1763,13 +1757,13 @@ await check('het P6-bronarchief van een XER-import: IFCX draagt het niet, de ker
     const imported = readXER(new Uint8Array(readFileSync(join(root, 'tests/browser/fixtures/xer/zonder-bijzonderheden.xer'))));
     assert(!('kind' in imported) && imported.xerSourceArchive && imported.xer, 'het XER-bestand geeft één document met bronarchief');
     store.setState({
-      xerSourceArchive: imported.xerSourceArchive, xerImportMetadata: imported.xer, xerSourceProjectId: imported.xer.sourceProjectId ?? null,
+      xerSourceArchive: imported.xerSourceArchive, xerImportMetadata: null, xerSourceProjectId: 'geen-project-in-dit-bestand',
     });
     shiftFirstTask(store);
     clearNotices(store);
     assert.equal(await save(store), false);
     assert.deepEqual(errors(store), ['ifcx.writeRefused']);
-    assert.equal(store.getState().ui.notifications[0].detail, 'xer, xerSourceArchive, xerSourceProjectId');
+    assert.equal(store.getState().ui.notifications[0].detail, 'xerSourceProjectId');
     assert.equal(hash(bytesAt(path)), hash(own));
     assert.equal(store.getState().isDirty, true);
     store.setState(s => { s.autoSaveToFile = true; }); clearNotices(store);

@@ -3,7 +3,6 @@ import type { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FILE_FILTERS } from '@/services/formatRegistry';
 import { isIfcxName } from '@/utils/filePath';
 import type { DocumentFileFormat } from './documentContractTypes';
-import type { IFCWriteInput } from './ifcSaveInput';
 import { refusalNotice } from './refusalNotice';
 import type { NotificationDetailLine, NotifyInput } from './slices/types';
 import type { ReadImportResult } from '@/services/importTypes';
@@ -33,10 +32,6 @@ export function saveAsFileFilters(format: DocumentFileFormat): FileFilter[] {
 
 export function formatOfName(name: string): DocumentFileFormat {
   return isIfcxName(name) ? 'ifcx' : 'ifc';
-}
-
-export function ifcxInputWithoutXerArchive(input: IFCWriteInput): IFCWriteInput {
-  return { ...input, xer: undefined, xerSourceArchive: undefined, xerSourceProjectId: undefined };
 }
 
 export function fileNameWithFormat(base: string, format: DocumentFileFormat): string {

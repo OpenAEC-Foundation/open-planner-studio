@@ -1,6 +1,6 @@
 import { IFC_SCHEMAS, type Project } from '@/types/project';
 import {
-  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, IDENTITY_PATH, ISO_DATE_OR_MOMENT_OR_EMPTY, ISO_MOMENT, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
+  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, IDENTITY_PATH, integer, ISO_DATE_OR_MOMENT_OR_EMPTY, ISO_MOMENT, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
   type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
 import { logoFromStored } from '@/utils/houseStyle';
@@ -175,7 +175,13 @@ export const LOGO_DATA_URL: IfcxValue = {
 
 const unwritten = (key: string): DocumentField => ({ key, value: TEXT, optional: true, write: () => undefined, read: () => {} });
 
+const BASE64: IfcxValue = {
+  dataType: 'String', form: { name: 'base64', pattern: /^[A-Za-z0-9+/]*={0,2}$/, accepts: value => value.length % 4 === 0 },
+};
+const SHA256: IfcxValue = { dataType: 'String', form: { name: '64 kleine hextekens', pattern: /^[0-9a-f]{64}$/ } };
+
 export const METADATA_LEFT_TO_OTHERS = ['name', 'description', 'number', 'client'] as const;
+export const EMBEDDED_FILE_LEFT_TO_OTHERS = ['fileName', 'mediaType'] as const;
 
 export const WORKPLAN_LAYOUT = {
   workplan: [
@@ -202,6 +208,22 @@ export const WORKPLAN_LAYOUT = {
         const logo = match ? logoFromStored(match[1], match[2]) : undefined;
         if (logo) t.project.logo = logo;
       },
+    },
+  ],
+  p6Source: [
+    { key: 'project', value: NON_EMPTY_TEXT, write: s => s.p6Source?.project, read: (v, t) => { if (typeof v === 'string') t.p6Source.project = v; } },
+  ],
+  source: [
+    { key: 'encoding', value: enumOf(['base64']), write: s => (s.p6Source ? 'base64' : undefined), read: () => {} },
+    { key: 'data', value: BASE64, write: s => s.p6Source?.data, read: (v, t) => { if (typeof v === 'string') t.p6Source.data = v; } },
+    ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(unwritten),
+    {
+      key: 'byteLength', value: integer(0), optionalForOthers: true,
+      write: s => s.p6Source?.byteLength, read: (v, t) => { if (typeof v === 'number') t.p6Source.byteLength = v; },
+    },
+    {
+      key: 'sha256', value: SHA256, optionalForOthers: true,
+      write: s => s.p6Source?.sha256, read: (v, t) => { if (typeof v === 'string') t.p6Source.sha256 = v; },
     },
   ],
   own: [

@@ -13,9 +13,10 @@ import {
   type IfcxWriteRefusedCode,
 } from '@/services/ifc/ifcx';
 import { ifcxSchemaProblems } from '@/services/ifc/ifcx/schemaCheck';
-import { LOGO_DATA_URL, METADATA_LEFT_TO_OTHERS } from '@/services/ifc/ifcx/fields/documentFields';
+import { EMBEDDED_FILE_LEFT_TO_OTHERS, LOGO_DATA_URL, METADATA_LEFT_TO_OTHERS } from '@/services/ifc/ifcx/fields/documentFields';
 import { readIfcxText } from '@/services/ifc/ifcx/ifcxReader';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
+import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
 import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
 import { HEADER_VALUE } from '@/services/ifc/ifcx/ownAttributes';
 import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, ONE_FACT_ATTRIBUTE_VALUES, ONE_FACT_ATTRIBUTES, OPEN_NOTICE_MODEL_KEYS, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
@@ -413,8 +414,8 @@ test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
 
 const NOT_CARRIED_YET = [
   'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
-  'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
-  'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
+  'suggestedProfileId', 'xer', 'xerOrigin', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
+  'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
   'xerSourceArchiveStorage',
 ];
 
@@ -817,6 +818,7 @@ const FORM_COUNTEREXAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   [IDENTITY_PATH_FORM.name]: ['geen-pad', '00000000-0000-4000-8000-00000000000A', `t-${[...'0'.repeat(22)].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('')}`],
   'een lokale IFCX-bestandsnaam': ['map/model.ifcx', 'model.ifc'],
   '64 kleine hextekens': ['ABC', '0'.repeat(63)],
+  base64: ['UDY', 'U DY=', 'UDY=UDY='],
   schedules: ['', 'leest'],
   [LOCAL_MOMENT_FORM.name]: ['', '2027-02-30', '2027-06-01T99:99', '2027-06-01T07:00+02:00'],
   [MINUTE_MOMENT_FORM.name]: ['2027-06-01', '2027-06-01T07:00:00', '2027-06-01T99:99'],
@@ -1072,11 +1074,12 @@ function absentPlan(): WriteIFCInput {
   });
 }
 
-function variantPlan(): WriteIFCInput {
+function variantPlan(): WriteIFCInput & IfcxModelReferences {
   const plan = datePlan();
   const day = [{ start: 420, end: 960 }];
   return {
     ...plan,
+    p6Source: { data: 'UDY=', byteLength: 2, sha256: '771da04c14bc846203f04afa65c93e8ce2c9e6797ab55fa93c35cb141b1d0bd7', project: '1' },
     project: { ...plan.project, startDate: '2027-06-01T07:00', author: '', ifcSchemaUnconfirmed: 'IFC2X3' },
     recordedFields: { [plan.tasks[0].id]: [] },
     tasks: plan.tasks.map(task => (task.id === 'binnen-een-dag' ? { ...task, time: { ...task.time, durationUnit: 'days', remainingTime: 0.5 } } : task)),
@@ -1101,7 +1104,10 @@ function fieldPathOf(spec: IfcxValue, steps: readonly string[]): string {
 
 const SAME_OBJECT: ReadonlyMap<string, readonly string[]> = new Map(Object.values(ONE_FACT_ATTRIBUTES)
   .flatMap(attributes => attributes.map(attribute => [attribute.name as string, attributes.map(other => other.name as string)] as const)));
-const LEFT_TO_OTHERS: readonly string[] = METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`);
+const LEFT_TO_OTHERS: readonly string[] = [
+  ...METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`),
+  ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(key => `openaec::source::embeddedFile.${key}`),
+];
 const PROJECTIONS_FOR_OTHERS: readonly string[] = [
   'openaec::planning::activity.start', 'openaec::planning::activity.endExclusive', 'openaec::planning::baseline.start', 'openaec::planning::baseline.finish',
 ];
@@ -1992,6 +1998,7 @@ const FORM_SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   [IDENTITY_PATH_FORM.name]: ['00000000-0000-4000-8000-000000000001', 't-0061'],
   'een lokale IFCX-bestandsnaam': ['ander.ifcx', 'nieuw.ifcx'],
   '64 kleine hextekens': ['1'.repeat(64), '2'.repeat(64)],
+  base64: ['UDZ6', 'UA=='],
   schedules: ['schedules'],
   [ISO_MOMENT_FORM.name]: ['2027-06-09T08:00', '2027-06-10'],
   [LOCAL_MOMENT_FORM.name]: ['2027-06-09T08:00', '2027-06-10'],

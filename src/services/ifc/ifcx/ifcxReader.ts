@@ -428,12 +428,13 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
   const documentTarget: DocumentReadTarget = {
     project, projectPath: header.projectPath, calendarPath: '', minuteModelPending: false, importPristine: false, literalCalendarPaths: [],
     structure: emptyStructure(),
-    comparedBaselinePaths: [undefined, undefined], removedTasks: {},
+    comparedBaselinePaths: [undefined, undefined], removedTasks: {}, p6Source: {},
   };
   const documentFields = workplan.attributes.get(ownName.document)!;
   const modelSource = workplan.attributes.get(ATTRIBUTE.modelSource);
   readNode(workplan, oneFact ? [
-    [ATTRIBUTE.workplan, WORKPLAN_LAYOUT.workplan], [ATTRIBUTE.metadata, WORKPLAN_LAYOUT.metadata], [ownName.document, WORKPLAN_LAYOUT.own],
+    [ATTRIBUTE.workplan, WORKPLAN_LAYOUT.workplan], [ATTRIBUTE.metadata, WORKPLAN_LAYOUT.metadata],
+    [ATTRIBUTE.embeddedFile, WORKPLAN_LAYOUT.source], [ATTRIBUTE.oneFactP6Source, WORKPLAN_LAYOUT.p6Source], [ownName.document, WORKPLAN_LAYOUT.own],
   ] : [[ATTRIBUTE.document, DOCUMENT_FIELDS]], documentTarget);
   const documentPlace = { path: workplan.path, attribute: oneFact ? ATTRIBUTE.workplan : ATTRIBUTE.document };
 
@@ -610,6 +611,9 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
 
   const imports = document.imports as unknown[];
   const others = otherImports(imports);
+  const p6 = documentTarget.p6Source;
+  const p6Source = p6.data !== undefined && p6.byteLength !== undefined && p6.sha256 !== undefined && p6.project !== undefined
+    ? { data: p6.data, byteLength: p6.byteLength, sha256: p6.sha256, project: p6.project } : undefined;
   const read: IfcxImportResult = {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
@@ -620,6 +624,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
     ...(work.size ? { work } : {}),
     ...(workReferences.size ? { workReferences } : {}),
     ...(others.length ? { otherImports: others } : {}),
+    ...(p6Source ? { p6Source } : {}),
     ...(documentTarget.timeModel !== undefined ? { timeModel: documentTarget.timeModel } : {}),
     ...(documentTarget.minuteModelPending ? { minuteModelPending: true } : {}),
     ...documentTarget.structure, resourceCalendars,

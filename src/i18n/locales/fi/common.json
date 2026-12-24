@@ -2194,8 +2194,6 @@
       "title": "Tallenna IFCX-muodossa",
       "planOnlyBody": "IFCX-tiedosto sisältää vain aikataulun, ilman rakennusmallia ja ilman muiden ohjelmien tietoja. Avattu IFC-tiedosto ei muutu. Tallennuksen jälkeen jatketaan IFCX-tiedostossa.",
       "planOnlyContinue": "Tallenna vain aikataulu",
-      "xerArchiveBody": "P6-lähdearkistoa ei sisällytetä IFCX-tiedostoon. Itse aikataulu sisältyy. Avattu tiedosto ei muutu. Tallennuksen jälkeen jatketaan IFCX-tiedostossa ilman lähdearkistoa.",
-      "xerArchiveContinue": "Jatka",
       "cancel": "Peruuta",
       "ifcWithoutLinksBody": "IFC-tiedosto sisältää vain aikataulun. Viite malliin ja rakennusosien linkit eivät sisälly siihen. Malli ja aiemmin tallennettu IFCX-aikataulu pysyvät ennallaan. Tallennuksen jälkeen jatketaan IFC-tiedostossa."
     },

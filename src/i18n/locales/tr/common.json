@@ -2194,8 +2194,6 @@
       "title": "IFCX olarak kaydet",
       "planOnlyBody": "IFCX dosyası yalnızca planlamayı içerir; yapı modelini ve diğer programaların verilerini içermez. Açık IFC dosyası değişmez. Kaydettikten sonra IFCX dosyasıyla çalışmaya devam edersiniz.",
       "planOnlyContinue": "Yalnızca planlamayı kaydet",
-      "xerArchiveBody": "P6 kaynak arşivi IFCX dosyasına eklenmez. Planlamanın kendisi eklenir. Açık dosya değişmez. Kaydettikten sonra kaynak arşivi olmadan IFCX dosyasıyla çalışmaya devam edersiniz.",
-      "xerArchiveContinue": "Devam et",
       "cancel": "İptal",
       "ifcWithoutLinksBody": "IFC dosyası yalnızca planlamayı içerir. Model başvurusu ve yapı elemanı bağlantıları dahil edilmez. Model ve daha önce kaydedilmiş IFCX planlaması değişmez. Kaydettikten sonra IFC dosyasıyla çalışmaya devam edersiniz."
     },

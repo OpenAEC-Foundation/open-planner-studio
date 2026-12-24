@@ -2044,8 +2044,6 @@
       "title": "另存为 IFCX",
       "planOnlyBody": "IFCX 文件只包含计划，不含建筑模型，也不含其他程序的数据。打开的 IFC 文件不会改变。保存后，你将继续在 IFCX 文件中工作。",
       "planOnlyContinue": "仅保存计划",
-      "xerArchiveBody": "P6 源档案不会包含在 IFCX 中，但计划本身会包含。打开的文件不会改变。保存后，你将继续在 IFCX 文件中工作，但不含源档案。",
-      "xerArchiveContinue": "继续",
       "cancel": "取消",
       "ifcWithoutLinksBody": "IFC 文件只包含计划。模型引用和构件链接不会包含在内。模型以及之前保存的 IFCX 计划保持不变。之后你将继续在 IFC 文件中工作。"
     },

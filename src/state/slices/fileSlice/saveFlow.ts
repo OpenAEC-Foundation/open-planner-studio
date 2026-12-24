@@ -37,7 +37,7 @@ import { browserSaveNotice } from '../../browserSaveNotice';
 import { basename, ensureExtension, stripExtension } from '@/utils/filePath';
 import { generateId } from '@/utils/id';
 import {
-  documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, nameWithFormat,
+  documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, nameFitsFormat, nameWithFormat,
   saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
 import { literalCalendarIdsWritten, mergeDocumentLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
@@ -496,19 +496,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     return outcome && { outcome, committed };
   };
 
-  const carriesXerImport = (state: AppState): boolean =>
-    state.xerSourceArchive !== null || state.xerImportMetadata !== null || state.xerSourceProjectId !== null;
-
   const saveAsInFormat = async (state: AppState, own: SaveAsAttempt | null, path: string): Promise<SaveAsAttempt | null> => {
     const format = formatOfName(path);
     if (format === own?.format) return own;
     const reason = format === 'ifcx' ? 'ifcxSaveAs' : 'ifcxModelSaveAsIfc';
     const planOnly = planOnlyQuestionApplies(state, reason) ? await askPlanOnly(reason) : undefined;
     if (planOnly === null) return null;
-    const toIfcx = format === 'ifcx' && format !== attemptFormat(state);
-    if (toIfcx && carriesXerImport(state) && !(await askPlanOnly('ifcxXerArchive'))) return null;
-    const input = buildWriteIFCInput(state, planOnly ? 'planOnly' : 'merge');
-    const write = await prepareDocumentWrite(state, toIfcx ? ifcxInputWithoutXerArchive(input) : input, planOnly, format);
+    const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, planOnly ? 'planOnly' : 'merge'), planOnly, format);
     const missingSourceSaveAs = own?.missingSourceSaveAs ?? false;
     if (!write || refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return null;
     return { write, format, missingSourceSaveAs };
@@ -544,7 +538,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const sourceStamp = {
       clearIfcxReferences: destination?.fileFormat === 'ifc' && !!savedSource.ifcxReferences,
       writtenIfcxReferences: destination?.fileFormat === 'ifcx' ? ifcxReferencesOf(savedSource) : null,
-      dropXerSource: destination?.fileFormat === 'ifcx',
+      wroteIfcx: destination?.fileFormat === 'ifcx',
       clearForeignMark: missingSourceSaveAs || destination?.fileFormat === 'ifcx',
       foreignSourceMark: savedSource.foreignSourceMark,
       prepared,
@@ -1022,7 +1016,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (refuseForeignDocumentWrite(state)) return null;
       const format = state.fileFormat;
       if (state.xerArchiveIssue || state.ifcUnreadableJson?.length || ifcSchemaBlocksSilentWrite(state.project, state.ifcSource)
-        || (format === 'ifcx' ? carriesXerImport(state) || hasForeignContent(state.ifcSource) : state.ifcxReferences)) {
+        || (format === 'ifcx' ? hasForeignContent(state.ifcSource) : state.ifcxReferences)) {
         notifyUnperformedSave(state);
         return null;
       }
