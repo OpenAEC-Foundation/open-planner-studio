@@ -29,6 +29,7 @@ export function taskFieldsView(task: Task, s: Pick<AppState, 'customTaskTypes'>)
     priority: task.priority ?? 500,
     ...(task.constraint ? { constraint: task.constraint } : {}),
     ...(task.deadline ? { deadline: task.deadline } : {}),
+    ...(task.p6ExpectedFinish ? { expectedFinish: task.p6ExpectedFinish } : {}),
     calendarId: task.calendarId ?? null,
     ...(task.workRule ? { workRule: task.workRule } : {}),
   };

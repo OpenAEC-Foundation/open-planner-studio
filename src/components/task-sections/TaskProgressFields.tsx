@@ -6,6 +6,12 @@ import { TaskDateTimeInput } from '@/components/common/TaskDateTimeInput';
 import type { ActualStartQuestion, ProgressEntryResult } from '@/engine/progressEntry';
 import { askActualStart } from '@/state/pendingQuestion';
 import { Field } from './shared';
+import { Icon } from '@/components/icons';
+import { useAppStore } from '@/state/appStore';
+import { effectiveCalendarOf } from '@/utils/taskDuration';
+import {
+  actualAfterStatusDate, expectedFinishCounts, expectedFinishPassed, usesExpectedFinish,
+} from '@/engine/expectedFinish';
 import { durationSuffixesFrom, formatRemainingDurationText } from '@/utils/taskDuration';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -13,14 +19,24 @@ import { useEffectiveDurationDisplay, usePhaseDurationUnit, useTaskHoursPerDay }
 
 let progressSeq = 0;
 
+function ProgressNote({ text }: { text: string }) {
+  return (
+    <span className="flex items-start gap-1 !text-small text-text-secondary" role="status" data-ops-progress-note>
+      <Icon id="status.warning" size={12} className="mt-0.5 shrink-0" aria-hidden />
+      {text}
+    </span>
+  );
+}
+
 type EntryOpts = { coalesceKey?: string; actualStart?: string };
 type EntryRefusal = 'afterStatusDate' | 'actualFinishBeforeStart';
 
-export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSetActualFinish }: {
+export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSetActualFinish, onSetExpectedFinish }: {
   task: Task;
   onSetProgress: (completion: number, opts?: EntryOpts) => ProgressEntryResult;
   onSetActualStart: (date: string | undefined, opts?: EntryOpts) => ProgressEntryResult;
   onSetActualFinish: (date: string | undefined, opts?: EntryOpts) => ProgressEntryResult;
+  onSetExpectedFinish: (date: string | undefined) => void;
 }) {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
@@ -29,6 +45,13 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
   const phaseUnit = usePhaseDurationUnit();
   const [actualError, setActualError] = useState<EntryRefusal | null>(null);
   const dragKey = useRef<string | undefined>(undefined);
+  const statusDate = useAppStore(s => s.project.statusDate);
+  const expectedFinishInUse = useAppStore(s => usesExpectedFinish(s.project));
+  const calendar = useAppStore(s => effectiveCalendarOf(task, s.calendar, s.calendars));
+  const actualAfter = !!actualAfterStatusDate(task, 'actualStart', statusDate, calendar)
+    || !!actualAfterStatusDate(task, 'actualFinish', statusDate, calendar);
+  const expectedFinishNote = !expectedFinishInUse ? 'properties.progress.expectedFinishOff'
+    : expectedFinishPassed(task, statusDate, calendar) ? 'properties.progress.expectedFinishPassed' : null;
   const derived = isSummaryTask(task);
   const releaseHold = useRef<(() => void) | null>(null);
   useEffect(() => () => { releaseHold.current?.(); }, []);
@@ -176,6 +199,21 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
               />
             </Field>
           </div>
+          {(expectedFinishCounts(task) || task.p6ExpectedFinish) && (
+            <Field label={t('properties.progress.expectedFinish')}>
+              <TaskDateTimeInput
+                task={task}
+                side="end"
+                milestoneOwn={false}
+                dataAttribute="expected-finish"
+                className="input !text-small !leading-4 !px-2.5 !py-1.5"
+                ariaLabel={t('properties.progress.expectedFinish')}
+                value={task.p6ExpectedFinish ?? ''}
+                onCommit={v => onSetExpectedFinish(v || undefined)}
+              />
+              {expectedFinishNote && <ProgressNote text={t(expectedFinishNote)} />}
+            </Field>
+          )}
           <Field label={t('properties.progress.remaining')}>
             <input
               value={formatRemainingDurationText(task, hoursPerDay, { display: durationDisplay, phaseUnit, suffixes: durationSuffixesFrom(tCommon), locale: i18n.language })}
@@ -185,6 +223,7 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
           </Field>
         </>
       )}
+      {actualAfter && <ProgressNote text={t('properties.progress.afterStatusDate')} />}
       {actualError && (
         <div className="!text-body" style={{ color: 'var(--error)' }}>
           {actualError === 'afterStatusDate'

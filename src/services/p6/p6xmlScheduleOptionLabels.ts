@@ -40,7 +40,7 @@ export function p6XmlScheduleOptionFields(
       ['OutOfSequenceScheduleType', P6XML_OUT_OF_SEQUENCE[project.progressMode === 'PROGRESS_OVERRIDE' ? 'PROGRESS_OVERRIDE' : 'RETAINED_LOGIC']],
       ['RelationshipLagCalendar', P6XML_LAG_CALENDAR[options.lagCalendar ?? 'predecessor']],
       ['StartToStartLagCalculationType', flag((options.startToStartLagFrom ?? 'earlyStart') === 'earlyStart')],
-      ['UseExpectedFinishDates', flag(options.useExpectedFinishDates ?? false)],
+      ['UseExpectedFinishDates', flag(options.useExpectedFinishDates ?? true)],
     ],
   };
 }

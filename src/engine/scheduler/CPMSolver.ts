@@ -1950,8 +1950,7 @@ export class CPMSolver {
           const isElapsedTask = work.measure === 'elapsed';
           const remainingElapsedMinutes = isElapsedTask ? CPMSolver.elapsedWorkMinutes(remaining, task) : 0;
           let remStart = dataDate ?? actualES;
-          if (dataDate && dataDate < actualES && this.rawDataDate
-              && utcDayStart(this.rawDataDate).getTime() === utcDayStart(actualES).getTime()) remStart = actualES;
+          if (remStart < actualES) remStart = actualES;
           const resumeInstant = t.resume ? parseInstant(t.resume) : null;
           let usedResumeOverride = false;
           for (const seq of preds) {
@@ -1997,15 +1996,14 @@ export class CPMSolver {
           }
           const walkedFinish = ef;
           if (usedResumeOverride && ef < actualES) ef = actualES;
-          if (task.p6ProjectId && this.options.schedulingOptions?.useExpectedFinishDates === true
-              && task.p6ExpectedFinish) {
+          if (this.options.schedulingOptions?.useExpectedFinishDates !== false && task.p6ExpectedFinish) {
             const parsedExpected = parseInstant(task.p6ExpectedFinish);
             const expected = !task.p6ExpectedFinish.includes('T')
               ? progressCal.prevWorkInstantOrNull(new Date(
                 utcDayStart(parsedExpected).getTime() + MS_PER_DAY,
               ))
               : parsedExpected;
-            if (expected && !isNaN(expected.getTime())) ef = expected;
+            if (expected && !isNaN(expected.getTime()) && expected > remStart) ef = expected;
           }
           const unboundedRemainingFinish = ef;
           ef = this.finishNotBeforeFinishFinishBound(preds, results, progressCal, ef);

@@ -351,7 +351,6 @@ function getTask(s: AppState, args: GetTaskArgs) {
     ...(task.p6TaskId !== undefined ? { p6TaskId: task.p6TaskId } : {}),
     ...(task.p6ExplicitTargetWindow !== undefined ? { p6ExplicitTargetWindow: task.p6ExplicitTargetWindow } : {}),
     ...(task.p6CompletePctType !== undefined ? { p6CompletePctType: task.p6CompletePctType } : {}),
-    ...(task.p6ExpectedFinish !== undefined ? { p6ExpectedFinish: task.p6ExpectedFinish } : {}),
     ...(task.p6SuspendResume !== undefined ? { p6SuspendResume: task.p6SuspendResume } : {}),
     parentId: task.parentId,
     childIds: task.childIds,

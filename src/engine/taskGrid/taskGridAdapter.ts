@@ -124,6 +124,8 @@ interface CreateTaskGridAdapterDomainInput {
   customFieldDefs: readonly CustomFieldDef[];
   customTaskTypes?: readonly CustomTaskType[];
   scheduleStale: boolean;
+  statusDate?: string;
+  usesExpectedFinish?: boolean;
   wbsAutoNumber: boolean;
   labelForColumn: (labelKey: string) => string;
   labelForBoolean?: (value: boolean) => string;
@@ -295,6 +297,8 @@ export function createTaskGridAdapterDomain(
     resourcesById: new Map(input.resources.map(resource => [resource.id, resource] as const)),
     baselinesById: new Map(input.baselines.map(baseline => [baseline.id, baseline] as const)),
     scheduleStale: input.scheduleStale,
+    statusDate: input.statusDate,
+    usesExpectedFinish: input.usesExpectedFinish,
     labelForText: input.labelForText,
     textDirection: input.textDirection,
     wbsAutoNumber: input.wbsAutoNumber,
