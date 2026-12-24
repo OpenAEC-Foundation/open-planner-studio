@@ -291,8 +291,8 @@ for (const explicit of [true, false]) {
 
   const input = f.open(dialog);
   for (const field of ['actualStart', 'actualFinish'] as const) {
-    eq(`3d ${field} ná statusdatum geweigerd`, planTaskDialogProgress(f.S(), input.draft, undefined,
-      { field, value: '2026-03-09' }, { today }), { ok: false, reason: 'afterStatusDate' });
+    eq(`3d ${field} ná statusdatum mag`, planTaskDialogProgress(f.S(), input.draft, undefined,
+      { field, value: '2026-03-09' }, { today }).ok, true);
   }
 }
 
