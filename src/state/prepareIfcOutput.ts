@@ -9,7 +9,7 @@ import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
 import { ifcxReferencesOf } from './ifcxReferencesOf';
-import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
+import type { IfcxSource, IfcxWriteSource } from '@/services/ifc/ifcx/ifcxSource';
 
 export type IfcOutput =
   | { readonly content: string; readonly bytes?: Uint8Array; readonly sha256?: string; readonly literalCalendarIds: readonly string[]; readonly prepared?: never;
@@ -17,7 +17,7 @@ export type IfcOutput =
   | { readonly content?: never; readonly bytes?: never; readonly sha256?: never; readonly literalCalendarIds: readonly string[]; readonly prepared: PreparedIfcWrite };
 
 export type IfcSaveJob =
-  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx'; readonly into?: IfcxSource; readonly onto?: string }
+  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx'; readonly into?: IfcxWriteSource; readonly onto?: string }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource; readonly checkRename?: true;
       readonly keepRenameCandidate?: true };
 
@@ -31,7 +31,14 @@ export function computeForDocument(compute: IfcOutputCompute | undefined, docume
   return compute && ((job, stop) => compute(job, stop, document));
 }
 
-async function writeIfcxOutput(input: WriteIFCInput, into?: IfcxSource, onto?: string): Promise<IfcOutput> {
+export function intoWithoutUnusedOpened(into: IfcxWriteSource, onto: string | undefined): IfcxWriteSource {
+  const wholeOwnWrite = into.own && (onto === undefined || onto === into.text);
+  if (!into.opened || (!wholeOwnWrite && into.written === undefined)) return into;
+  const { opened: _opened, ...rest } = into;
+  return rest;
+}
+
+async function writeIfcxOutput(input: WriteIFCInput, into?: IfcxWriteSource, onto?: string): Promise<IfcOutput> {
   if (into) {
     const { writeIntoIfcxSource } = await import('@/services/ifc/ifcx/ifcxSource');
     return writeIntoIfcxSource(input, into, onto);

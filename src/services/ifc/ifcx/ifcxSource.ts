@@ -17,6 +17,8 @@ export interface IfcxSource {
   readonly copyInCurrentRelease?: true;
 }
 
+export type IfcxWriteSource = IfcxSource | (Omit<IfcxSource, 'opened'> & { readonly opened?: never });
+
 interface OpenedText {
   readonly attributes: ReadonlyMap<string, unknown>;
   readonly imports: ReadonlySet<unknown>;
@@ -143,8 +145,8 @@ function onlyWhatTheFileHas(written: string, file: OpenedText): string {
   });
 }
 
-function basesOf(source: IfcxSource): Bases {
-  const written = source.written ?? writeIfcx(source.opened, PINNED);
+function basesOf(source: IfcxWriteSource): Bases {
+  const written = source.written ?? (source.opened ? writeIfcx(source.opened, PINNED) : source.text);
   const known = bases.find(entry => entry.text === source.text && entry.written === written);
   if (known) return known;
   const entry: Bases = { text: source.text, written };
@@ -205,7 +207,7 @@ export interface IntoIfcxSource {
 }
 
 export async function writeIntoIfcxSource(
-  input: WriteIFCInput, given: IfcxSource, onto?: string, writtenAt: Date = new Date(),
+  input: WriteIFCInput, given: IfcxWriteSource, onto?: string, writtenAt: Date = new Date(),
 ): Promise<IntoIfcxSource> {
   const source = given.copyInCurrentRelease && !given.own ? { ...given, text: textInCurrentRelease(given.text) } : given;
   const changed = onto !== undefined && onto !== source.text;
