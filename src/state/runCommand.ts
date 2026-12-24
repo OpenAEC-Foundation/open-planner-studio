@@ -85,9 +85,13 @@ export function personContext(app: AppStoreContext = appStoreContext): CommandCo
 
 export async function runCommand(id: CommandId, params?: CommandParams): Promise<CommandResult> {
   const result = await execute(id, params, personContext());
-  if (!result.ok && getCommand(id)?.policy === 'edit') {
-    appStoreContext.store.getState().notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: result.error });
-  } else if (!result.ok) console.warn(`${id}: ${result.error}`);
+  if (!result.ok) console.warn(`${id}: ${result.error}`);
+  return result;
+}
+
+export async function runShowingRefusal(id: CommandId, params?: CommandParams): Promise<CommandResult> {
+  const result = await execute(id, params, personContext());
+  if (!result.ok) appStoreContext.store.getState().notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: result.error });
   return result;
 }
 

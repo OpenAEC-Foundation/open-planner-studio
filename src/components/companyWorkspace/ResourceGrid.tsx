@@ -13,7 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
 import { useAppStore } from '@/state/appStore';
-import { run } from '@/state/runCommand';
+import { runShowingRefusal } from '@/state/runCommand';
 import { resourceCreate, resourceUpdate } from '@/commands/resources';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { placeMenuInViewport } from '@/components/canvas/ContextMenu';
@@ -369,7 +369,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       if (!managed) {
         const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
         const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
-        return run({ id: 'resource.edit', params: { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] } });
+        return void runShowingRefusal('resource.edit', { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] });
       }
       const copyId = state.addPoolResource(managed, { ...rest, name });
       if (!copyId || r.type === 'COST') return;
@@ -486,7 +486,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
                       : Number(value),
               };
               if (managed) companyEdits.submit(eligible, field as keyof Resource, changes);
-              else run({ id: 'resource.edit', params: { actions: eligible.map((r) => resourceUpdate(r.id, changes)) } });
+              else void runShowingRefusal('resource.edit', { actions: eligible.map((r) => resourceUpdate(r.id, changes)) });
               edit('');
               select([]);
             }}

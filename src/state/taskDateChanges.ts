@@ -17,10 +17,10 @@ export function changesOnlyDateNeutralFields(before: Task, after: Task): boolean
 
 type PlanningState = Parameters<typeof planningInputOf>[0];
 
-export function changesPlanningDates(before: PlanningState, after: PlanningState): boolean {
+export function changesPlanningDates(before: PlanningState, after: PlanningState, settledByAssignments: ReadonlySet<string>): boolean {
   if (before.tasks.length !== after.tasks.length) return true;
   const sameDates = after.tasks.every((task, i) => before.tasks[i].id === task.id
-    && changesOnlyDateNeutralFields({ ...before.tasks[i], resourceIds: [] }, { ...task, resourceIds: [] }));
+    && (settledByAssignments.has(task.id) || changesOnlyDateNeutralFields(before.tasks[i], task)));
   if (!sameDates) return true;
   const { tasks: _beforeTasks, ...beforeInput } = planningInputOf(before);
   const { tasks: _afterTasks, ...afterInput } = planningInputOf(after);

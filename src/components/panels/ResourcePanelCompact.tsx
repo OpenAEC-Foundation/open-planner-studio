@@ -6,7 +6,7 @@ import { isCostResource } from '@/types/resource';
 import { scopeTaskResources } from '@/utils/taskResourceScope';
 import { ensureThemeVisible, resourceDisplayColor } from '@/engine/renderer/resourcePalette';
 import { useResolvedUITheme } from '@/hooks/useResolvedUITheme';
-import { run } from '@/state/runCommand';
+import { runShowingRefusal } from '@/state/runCommand';
 import { resourceUpdate } from '@/commands/resources';
 
 export function ResourcePanelCompact() {
@@ -60,7 +60,7 @@ export function ResourcePanelCompact() {
             <UnitsInput
               value={r.maxUnits}
               ariaLabel={t('resource.maxUnits')}
-              onCommit={n => run({ id: 'resource.edit', params: { actions: [resourceUpdate(r.id, { maxUnits: n })] } })}
+              onCommit={n => { void runShowingRefusal('resource.edit', { actions: [resourceUpdate(r.id, { maxUnits: n })] }); }}
               className="input !text-body !px-1 !py-0.5 !w-14 text-right"
               title={t('resource.maxUnits')}
             />

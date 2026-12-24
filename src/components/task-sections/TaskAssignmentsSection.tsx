@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { run } from '@/state/runCommand';
+import { runShowingRefusal } from '@/state/runCommand';
 import { refusalNotice } from '@/state/refusalNotice';
 import { contourSiblings, isCostResource, type ResourceCurve } from '@/types/resource';
 import { AmountInput, UnitsInput } from '@/components/common/UnitsInput';
@@ -62,7 +62,7 @@ function MoveToSelect({ label, candidates, onMove }: {
 }
 
 function editAssignment(action: Record<string, unknown>): void {
-  run({ id: 'assignment.edit', params: { actions: [action] } });
+  void runShowingRefusal('assignment.edit', { actions: [action] });
 }
 
 export function TaskAssignmentsSection({ taskId }: { taskId: string }) {

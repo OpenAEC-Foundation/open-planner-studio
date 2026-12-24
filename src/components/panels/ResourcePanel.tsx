@@ -19,7 +19,7 @@ import { resourceDisplayColor, nextFreePaletteColor } from '@/engine/renderer/re
 import { useLiveGridNav } from './hooks/useLiveGridNav';
 import { controlKindOf, liveGridNavDirection } from '@/utils/gridNavigation';
 import { CommitColorInput } from '@/components/common/CommitInput';
-import { runCommand } from '@/state/runCommand';
+import { runShowingRefusal } from '@/state/runCommand';
 import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
 
 const loadResourceCalendarDialog = () => import('@/components/dialogs/ResourceCalendarDialog').then(m => m.ResourceCalendarDialog);
@@ -62,7 +62,7 @@ const NEW_CAL = '__new';
 const NEW_RESOURCE = 'tmp-new-resource';
 
 async function createResource(fields: ResourceFields & { name: string }): Promise<string | null> {
-  const result = await runCommand('resource.edit', { actions: [resourceCreate(fields, NEW_RESOURCE)] });
+  const result = await runShowingRefusal('resource.edit', { actions: [resourceCreate(fields, NEW_RESOURCE)] });
   return result.ok ? (result.data as { created: Record<string, string> }).created[NEW_RESOURCE] ?? null : null;
 }
 
@@ -333,7 +333,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   };
 
   const removeResource = (resourceId: string) => {
-    void runCommand('resource.edit', { actions: [{ action: 'delete', id: resourceId, cascade: true }] });
+    void runShowingRefusal('resource.edit', { actions: [{ action: 'delete', id: resourceId, cascade: true }] });
   };
 
   const onAddClick = () => {
@@ -342,7 +342,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   };
 
   const updateResource = (id: string, fields: ResourceFields) => {
-    void runCommand('resource.edit', { actions: [resourceUpdate(id, fields)] });
+    void runShowingRefusal('resource.edit', { actions: [resourceUpdate(id, fields)] });
   };
   const patch = updateResource;
   const poolPatch = (id: string, updates: Partial<Resource>) => {
