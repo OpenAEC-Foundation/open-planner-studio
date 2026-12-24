@@ -1996,9 +1996,10 @@ export class CPMSolver {
           }
           const walkedFinish = ef;
           if (usedResumeOverride && ef < actualES) ef = actualES;
-          if (this.options.schedulingOptions?.useExpectedFinishDates !== false && task.p6ExpectedFinish) {
-            const parsedExpected = parseInstant(task.p6ExpectedFinish);
-            const expected = !task.p6ExpectedFinish.includes('T')
+          const expectedFinish = task.p6ExpectedFinish;
+          if (this.options.schedulingOptions?.useExpectedFinishDates !== false && expectedFinish) {
+            const parsedExpected = parseInstant(expectedFinish);
+            const expected = !expectedFinish.includes('T')
               ? progressCal.prevWorkInstantOrNull(new Date(
                 utcDayStart(parsedExpected).getTime() + MS_PER_DAY,
               ))

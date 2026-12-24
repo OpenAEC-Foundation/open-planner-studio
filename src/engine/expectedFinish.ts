@@ -11,14 +11,19 @@ export function usesExpectedFinish(project: Pick<Project, 'schedulingOptions' | 
   return effectiveSchedulingOptions(project).useExpectedFinishDates !== false;
 }
 
+export function expectedFinishOf(task: Task): string | undefined {
+  return task.p6ExpectedFinish;
+}
+
 export function expectedFinishCounts(task: Task): boolean {
   return isPinnedInProgress(task.time) && !task.isMilestone && !task.isHammock
     && !isSummaryTask(task) && !isManuallyScheduled(task);
 }
 
 export function expectedFinishPassed(task: Task, statusDate: string | undefined, calendar?: WorkCalendar): boolean {
-  return !!statusDate && !!task.p6ExpectedFinish && expectedFinishCounts(task)
-    && !isActualPastStatusDate(task.p6ExpectedFinish, statusDate, isElapsedTask(task) ? undefined : calendar, 'end');
+  const expected = expectedFinishOf(task);
+  return !!statusDate && !!expected && expectedFinishCounts(task)
+    && !isActualPastStatusDate(expected, statusDate, isElapsedTask(task) ? undefined : calendar, 'end');
 }
 
 export function actualAfterStatusDate(

@@ -5,7 +5,7 @@ import type { CPMResult, ScheduleErrorInfo } from './CPMSolver';
 import { effectiveExternalLinks } from './expandSummaryRelations';
 import { parseInstant } from '@/utils/dateUtils';
 import { effectiveActualStart } from '@/utils/taskDates';
-import { actualAfterStatusDate, expectedFinishPassed } from '@/engine/expectedFinish';
+import { actualAfterStatusDate, expectedFinishOf, expectedFinishPassed } from '@/engine/expectedFinish';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceLoadResult } from './ResourceLoad';
 
@@ -197,13 +197,13 @@ export function collectScheduleWarnings(input: ScheduleWarningsInput): ScheduleW
   if (cpmResult && progress) {
     const { statusDate, usesExpectedFinish, calendarOf } = progress;
     for (const task of tasks) {
-      if (!task.time.actualStart && !task.time.actualFinish && !task.p6ExpectedFinish) continue;
+      if (!task.time.actualStart && !task.time.actualFinish && !expectedFinishOf(task)) continue;
       const calendar = calendarOf(task);
       const start = actualAfterStatusDate(task, 'actualStart', statusDate, calendar);
       const finish = actualAfterStatusDate(task, 'actualFinish', statusDate, calendar);
       if (start || finish) pushTask('actualAfterStatusDate', task.id, { start, finish, statusDate });
       if (usesExpectedFinish && expectedFinishPassed(task, statusDate, calendar)) {
-        pushTask('expectedFinishPassed', task.id, { finish: task.p6ExpectedFinish, statusDate });
+        pushTask('expectedFinishPassed', task.id, { finish: expectedFinishOf(task), statusDate });
       }
     }
   }
