@@ -50,7 +50,8 @@ export function ifcxWriteRefusedNotice(error: IfcxWriteRefusedError): NotifyInpu
   return refusalNotice({ messageKey: 'ifcx.writeRefused', detail, dedupeKey: 'ifcx-write-refused', replaceOnDedupe: true });
 }
 
-export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportResult['ifcxImport']>): NotifyInput {
+export function ifcxImportNotice(file: string, summary: ReadImportResult['ifcxImport']): NotifyInput {
+  if (!summary) return { severity: 'info', messageKey: 'ifcx.model.opened', params: { file } };
   const { leftBehind, convertedToManual, origin, planningContent } = summary;
   const detailLines: NotificationDetailLine[] = [];
   const { imported, inHeader } = origin.schemaVersions;

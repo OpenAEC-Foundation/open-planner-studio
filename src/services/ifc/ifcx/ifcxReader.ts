@@ -368,8 +368,8 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
   const { document, profileVersion } = parsed;
   const header = headerOf(document);
   const data = document.data as unknown[];
-  const sourcePathsAllowed = profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && data.some(entry =>
-    isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource));
+  const sourcePathsAllowed = tolerant || (profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && data.some(entry =>
+    isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource)));
   let pathRepairs: ReturnType<typeof repairDuplicateTaskPaths>;
   let nodes = nodesOf(data, sourcePathsAllowed);
   if (!nodes) {
@@ -541,7 +541,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
     readNode(node, oneFact ? [[ATTRIBUTE.baseline, BASELINE_LAYOUT.shared], [ownName.baseline, BASELINE_LAYOUT.own]]
       : [[ATTRIBUTE.opsBaseline, BASELINE_FIELDS]], target);
     const start = node.attributes.get(ATTRIBUTE.baseline)?.start;
-    if (modelSource && typeof start === 'string' && !baselineStart(target.baseline)) baselineStarts[target.baseline.id] = start;
+    if ((modelSource || tolerant) && typeof start === 'string' && !baselineStart(target.baseline)) baselineStarts[target.baseline.id] = start;
     target.rowTaskPaths.forEach((path, index) => {
       const taskPath = reference(path, 'task', { path: node.path, attribute: oneFact ? ATTRIBUTE.baseline : ATTRIBUTE.opsBaseline, field: `tasks[${index}].task` });
       if (taskPath !== undefined) target.baseline.tasks[index].taskId = taskIdAt.get(taskPath)!;
@@ -572,7 +572,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
     if (identity && (!modelSource || !profileAtLeast(profileVersion, SOURCE_IDENTITY_PROFILE_VERSION))) {
       throw invalid('Een bronidentiteit vereist een bronverwijzing en profiel 1.10.0 of hoger', { path, attribute: ATTRIBUTE.sourceIdentity });
     }
-    const guid = identity?.globalId ?? (modelSource
+    const guid = identity?.globalId ?? (modelSource || tolerant
       ? availablePathGlobalId(path, kindAt.get(path)!, usedGlobalIds)
       : globalIdOfPath(path)!);
     usedGlobalIds.add(guid);

@@ -33,9 +33,6 @@ function fileFrom(given: Given, planning: CanonicalPlanning): CanonicalPlanning 
   const { sourcePaths } = given;
   const paths = sourcePaths ? Object.values(planning.ifcGlobalIds ?? {}).flatMap(guid =>
     hasOwn(sourcePaths, guid) ? [[guid, sourcePaths[guid]] as const] : []) : [];
-  if (paths.length && !given.modelSource) {
-    throw new IfcxWriteRefusedError('inconsistent', 'Bronpaden vereisen een bronverwijzing', ['sourcePaths']);
-  }
   if (paths.some(([, path]) => typeof path !== 'string' || path.length === 0)) {
     throw new IfcxWriteRefusedError('invalid', 'Een bronpad moet niet-lege tekst zijn', [`${ATTRIBUTE.sourceIdentity}.sourcePath`]);
   }

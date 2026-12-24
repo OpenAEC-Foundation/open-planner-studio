@@ -2215,14 +2215,14 @@
     "fileDropRefused": "Not opened: {{names}}. The app only opens IFC, IFCX, XML, MPP, XER and CSV.",
     "planSuffix": "schedule",
     "model": {
-      "opened": "New schedule for {{file}}. The model stays unchanged.",
+      "opened": "New schedule in {{file}}. Saving puts the schedule in this file. Everything already in it stays.",
       "unchecked": "The model {{file}} is missing or has changed. The element links are unchecked.",
       "checked": "The model {{file}} is available again. Its element links have been checked again.",
       "saveAsIfc": "Save this schedule as IFCX to keep its model references.",
       "ifcExportLoss": "The model reference and element links stay in the IFCX schedule. The IFC export omits them."
     },
     "import": {
-      "opened": "Opened the schedule from {{file}}. Saving creates a separate schedule file.",
+      "opened": "Opened the schedule from {{file}}. Saving puts your changes in this file. Data from other programs stays.",
       "origin": "Source listed in the file header: {{origin}}.",
       "schemaVersions": "The file header lists IFCX schema {{inHeader}}, but the file uses {{imported}}. {{imported}} applies.",
       "leftBehind": "Only in {{file}}: {{items}}.",

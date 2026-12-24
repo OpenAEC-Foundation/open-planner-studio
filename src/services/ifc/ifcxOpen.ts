@@ -15,8 +15,6 @@ import type { NodeKind } from './ifcx/nodes';
 import { pathOfGlobalId } from './ifcx/identityPath';
 import { readIfcxModelSource } from './ifcx/modelSource';
 import { OWN_HEADER_ID_PREFIX } from './ifcx/profile';
-import { checkValue } from './ifcx/fieldTable';
-import { MODEL_SOURCE_VALUE } from './ifcx/modelReferences';
 import { startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { utf8BomLength } from './foreign/stepScanner';
 
@@ -49,11 +47,14 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
   try {
     const { planning: read, schemaVersion, tolerantText } = ownPlanning(bytes);
     const { modelSource, elementLinks, sourcePaths, baselineStarts, work, workReferences, otherImports } = read;
-    return { ...read, ...(modelSource || elementLinks || work || workReferences || otherImports ? { ifcxReferences: { modelSource, elementLinks,
+    const elements = tolerantText === undefined ? undefined : (await readIfcxModelSource(bytes)).elements;
+    const referenced = modelSource || elementLinks || work || workReferences || otherImports || sourcePaths || elements?.size;
+    return { ...read, ...(referenced ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }),
       ...(work && { work }), ...(workReferences && { workReferences }), ...(otherImports && { otherImports }) } } : {}),
       ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
       ...(tolerantText !== undefined && { ifcxText: tolerantText }),
+      ...(elements?.size ? { ifcxModel: elements } : {}),
       ...(schemaVersion !== undefined && { ifcxSchema: schemaVersion }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
   } catch (error) {
@@ -68,9 +69,11 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     const model = await readIfcxModelSource(bytes);
     if (model.header.id?.startsWith(OWN_HEADER_ID_PREFIX)) throw error;
     const fileName = basename(name);
-    const modelSource = { fileName, sha256: model.sha256 };
-    if (checkValue(MODEL_SOURCE_VALUE, modelSource)) throw error;
-    const schema = model.schemaVersion !== undefined ? { ifcxSchema: model.schemaVersion } : {};
+    const inFile = {
+      ...(model.schemaVersion !== undefined ? { ifcxSchema: model.schemaVersion } : {}),
+      ...(model.elements.size ? { ifcxModel: model.elements } : {}),
+      ifcxFile: fileName, ifcxText: decodeIfcx(bytes), ifcxRead: { sha256: model.sha256, byteLength: bytes.byteLength },
+    };
     let ifcxImport: ReadImportResult['ifcxImport'];
     if (model.hasPlanning) {
       const imported = readForeignIfcxPlanning(bytes);
@@ -82,8 +85,8 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
           const start = imported.baselineStarts.get(baseline.id);
           return start && !baselineStart(baseline) ? [[baseline.id, start]] : [];
         }));
-        return { ...planning, ...schema, ifcxImport, ifcxModel: model.elements, ifcxReferences: {
-          modelSource, ...references, ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
+        return { ...planning, ...inFile, ifcxImport, ifcxReferences: {
+          ...references, ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
           ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
         } };
       }
@@ -92,6 +95,6 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     const project = createDefaultProject();
     project.name = `${fileName.slice(0, -5)} - ${labels?.ifcxPlanSuffix ?? 'planning'}`;
     return { project, calendar: createDefaultCalendar(), timeModel: MINUTE_MODEL_TIME_MODEL,
-      tasks: [], sequences: [], resources: [], assignments: [], ifcxReferences: { modelSource }, ifcxModel: model.elements, ifcxImport, ...schema };
+      tasks: [], sequences: [], resources: [], assignments: [], ifcxReferences: {}, ...inFile, ...(ifcxImport ? { ifcxImport } : {}) };
   }
 }
