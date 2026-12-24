@@ -784,8 +784,6 @@
     "mcpLocalHint": "Packa upp MCP-zipfilen. Ange de fullständiga sökvägarna utan extra citattecken. Exemplet nedan uppdateras medan du skriver. Behåll dina andra servrar.",
     "mcpNode": "Node.js 22 eller senare (node eller node.exe)",
     "mcpBundle": "Uppackad mapp med undermappen server",
-    "mcpRoot": "Arbetsmapp för tidsplaner",
-    "mcpExtensionHint": "Vill du ställa in själv? Öppna .mcpb-filen från releasen i Claude Desktop och välj din tidsplansmapp under ”Working folder”.",
     "mcpProfile": "VS Code · mcp.json i din användarprofil",
     "endpoint": "Slutpunkt",
     "endpointHint": "Transport: streamable HTTP",

@@ -662,8 +662,6 @@
     "mcpLocalHint": "MCP ZIP 파일의 압축을 푸세요. 절대 경로를 입력하세요. 경로를 따옴표로 감싸지 마세요. 아래 예시는 입력하는 대로 바뀝니다. 다른 서버는 그대로 두세요.",
     "mcpNode": "Node.js 22 이상(node 또는 node.exe)",
     "mcpBundle": "server 하위 폴더가 들어 있는 압축 푼 폴더",
-    "mcpRoot": "일정용 작업 폴더",
-    "mcpExtensionHint": "직접 설정하려면 릴리스의 .mcpb 파일을 Claude Desktop에서 열고 “Working folder”에서 일정 폴더를 선택하세요.",
     "mcpProfile": "VS Code · 사용자 프로필의 mcp.json",
     "endpoint": "엔드포인트",
     "endpointHint": "전송: 스트리밍 HTTP",

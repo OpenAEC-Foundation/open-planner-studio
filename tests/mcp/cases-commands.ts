@@ -80,7 +80,7 @@ test('wat zonder venster werkt, blijft zonder venster werken', () => {
   assertEq(
     listed.filter((c) => !c.needsApp).map((c) => c.id).sort(),
     [
-      'assignment.edit', 'baseline.activate', 'baseline.compare', 'baseline.delete', 'baseline.list', 'baseline.rename',
+      'app.folders', 'assignment.edit', 'baseline.activate', 'baseline.compare', 'baseline.delete', 'baseline.list', 'baseline.rename',
       'baseline.save', 'calendar.list', 'calendar.update', 'dependency.add', 'dependency.delete', 'dependency.update',
       'document.duplicate', 'document.inspect', 'document.list', 'document.switch', 'edit.redo', 'edit.undo',
       'externalLink.refresh', 'file.export', 'file.new', 'file.open', 'file.save', 'file.saveAs', 'guide.get', 'project.get', 'project.move',

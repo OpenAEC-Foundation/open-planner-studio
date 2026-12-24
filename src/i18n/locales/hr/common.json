@@ -906,8 +906,6 @@
     "mcpLocalHint": "Raspakirajte MCP-zip. Unesite pune putanje bez dodatnih navodnika. Primjer ispod prilagođava se dok tipkate. Zadržite ostale poslužitelje.",
     "mcpNode": "Node.js 22 ili noviji (node ili node.exe)",
     "mcpBundle": "Raspakirana mapa s podmapom server",
-    "mcpRoot": "Radna mapa za rasporede",
-    "mcpExtensionHint": "Želite li sami postaviti? Otvorite .mcpb-datoteku izdanja u Claude Desktopu i u polju „Working folder“ odaberite svoju mapu rasporeda.",
     "mcpProfile": "VS Code · mcp.json vašeg korisničkog profila",
     "endpoint": "Krajnja točka",
     "endpointHint": "Prijenos: streamable HTTP",

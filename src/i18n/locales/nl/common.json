@@ -763,7 +763,8 @@
       "tour": "rondleiding, uitleg, introductie, tour",
       "stats": "statistieken, downloads",
       "benchmark": "benchmark, prestaties, snelheid",
-      "houseStyle": "huisstijl logo bedrijf adres telefoon e-mail website contact rapport"
+      "houseStyle": "huisstijl logo bedrijf adres telefoon e-mail website contact rapport",
+      "aiAccess": "AI, assistent, MCP, toestaan, map, Documenten, launcher, dicht, toestemming"
     },
     "houseStyle": "Standaard huisstijl",
     "houseStyleHint": "Bedrijf, contactgegevens en logo die elk nieuw project op dit apparaat meekrijgt. Daarna hoort de huisstijl bij het project en reist hij mee in het bestand."
@@ -793,8 +794,6 @@
     "mcpLocalHint": "Pak de MCP-zip uit. Vul de volledige paden in zonder extra aanhalingstekens. Het voorbeeld hieronder past zich aan. Behoud je andere servers.",
     "mcpNode": "Node.js 22 of nieuwer (node of node.exe)",
     "mcpBundle": "Uitgepakte map met de submap server",
-    "mcpRoot": "Werkmap voor planningen",
-    "mcpExtensionHint": "Zelf instellen? Open het .mcpb-bestand van de release in Claude Desktop en kies je planningsmap bij Working folder.",
     "mcpProfile": "VS Code · mcp.json van je gebruikersprofiel",
     "endpoint": "Endpoint",
     "endpointHint": "Transport: streamable HTTP",
@@ -806,7 +805,25 @@
     "connectPrompt": "Koppelprompt",
     "connectPromptHint": "Deze prompt bevat je token. Gebruik hem alleen in een vertrouwde lokale client.",
     "connectPromptText": "Verbind met een MCP-server die op mijn computer draait: naam {{name}}, transport streamable HTTP, URL {{url}}, met de header Authorization: Bearer {{token}}. Voeg hem toe aan je MCP-configuratie (bijvoorbeeld als mcpServers-blok) en maak verbinding. Vraag daarna de toollijst op ter controle: je zou {{count}} tools moeten zien met het voorvoegsel {{prefix}}: de ene geeft de opdrachten, de andere voert ze uit. Vat kort samen wat je met deze server kunt doen. Lees vóór je iets wijzigt eerst de planningsgids met de opdracht guide.get.",
-    "statusDot": "MCP-bridge: {{status}}"
+    "statusDot": "MCP-bridge: {{status}}",
+    "access": "Toegang voor AI",
+    "allow": "AI mag deze app gebruiken",
+    "allowHint": "Ook als de app dicht is. Staat dit uit, dan krijgt elke AI een fout.",
+    "whenClosed": "Als de app dicht is",
+    "whenClosedLaunch": "De app starten",
+    "whenClosedHeadless": "Zonder venster werken",
+    "whenClosedError": "Niets doen",
+    "readFolder": "Openen uit",
+    "writeFolder": "Opslaan in",
+    "documents": "Documenten",
+    "chooseFolder": "Map kiezen",
+    "useDocuments": "Documenten gebruiken",
+    "launcherDecides": "De OpenAEC-launcher beslist dit voor alle OpenAEC-apps.",
+    "mcpRootOptional": "Werkmap (mag leeg)",
+    "mcpRootPlaceholder": "Leeg: de mappen bij Toegang voor AI",
+    "mcpExtensionFolders": "Zelf instellen? Open het .mcpb-bestand van de release in Claude Desktop. Het gebruikt de mappen die je bij Toegang voor AI kiest.",
+    "accessHint": "Geldt voor elke AI op deze computer, ook als de app dicht is.",
+    "localFolderOnly": "Kies een map op deze computer; een netwerkmap werkt niet."
   },
   "aiSafety": {
     "pause": "Pauzeren",

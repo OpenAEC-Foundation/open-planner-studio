@@ -4,7 +4,7 @@ import { ScopeEscapeError } from './fileScopeError';
 import type { ExternalSourceDoc } from '@/engine/externalLinks';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import { readExternalSource } from '@/state/externalSource';
-import { appForeignContentRoute, checkScope, fileToolDeps, type McpFileFs } from './files';
+import { appForeignContentRoute, scopeFor, fileToolDeps, type McpFileFs } from './files';
 import { commandError, runEdit } from './runtime';
 import { done } from './helpers';
 import { screen } from './screen';
@@ -20,7 +20,7 @@ export const externalLinkCommands: Command[] = [
     description:
       'Re-read external relationship anchors (links to a task in another project file) from their source ' +
       'files: read-only, not opened. Updates anchors and `sourceMissing` in one undo step, then recalculates. ' +
-      'Reads only files inside the home folder; links to an unread file and site links (`siteLinks`) keep ' +
+      'Reads only files in the folders you may open from (app.folders `read`); links to an unread file and site links (`siteLinks`) keep ' +
       'their anchor. A link without a file path refreshes only via another link to the same source project ' +
       '(`manualLinks`). Report `sources` (read per file) and `changes` (`anchorBefore` → `anchorAfter`).',
     policy: 'edit',
@@ -63,11 +63,10 @@ export const externalLinkCommands: Command[] = [
       } catch (e) {
         return commandError(ctx, 'INTERNAL', errorText(e));
       }
-      const home = await fs.homeDir();
       const sources: ExternalSourceDoc[] = [];
       const report: SourceReport[] = [];
       for (const filePath of paths.values()) {
-        const scope = checkScope(home, filePath);
+        const scope = await scopeFor(ctx, fs, filePath, 'read');
         if (!scope.ok) {
           report.push({ path: filePath, status: 'outOfScope', reason: scope.reason });
           continue;

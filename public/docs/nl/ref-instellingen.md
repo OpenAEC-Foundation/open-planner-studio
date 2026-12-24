@@ -87,6 +87,8 @@ Een wijziging werkt direct. Er is geen knop *Toepassen* en geen *Annuleren*.
 
 **Bridge automatisch starten** — start de MCP-bridge bij het opstarten. Alleen aanzetbaar als *MCP-koppeling toestaan* aan staat. Standaard: uit. Effect: de bridge staat direct live, zodat een MCP-client kan koppelen zonder dat je eerst het tabblad *MCP* opent. Dit werkt alleen in de desktopapp, en eenmalig per start: zet je de bridge daarna zelf uit, dan start hij niet opnieuw. Waar: [Geavanceerd](settings://aiAutostart).
 
+**Toegang voor AI** — wat een AI met deze app mag, ook als de app dicht is en als de MCP-koppeling uit staat: of hij de app überhaupt mag gebruiken (standaard: ja), wat er gebeurt als de app dicht is (standaard: de app starten; of zonder venster werken, of niets doen), en de mappen waaruit hij bestanden opent en waarin hij ze opslaat (standaard: Documenten). Alleen in de desktop-app. Beslist de OpenAEC-launcher, dan zijn de knoppen grijs. Waar: [Geavanceerd](settings://aiAccess). Zie [Een MCP-client koppelen](docs://howto-ai-assistent-koppelen).
+
 **Debug-terminal inschakelen** — een logpaneel voor probleemonderzoek. Standaard: uit. Effect: aan zet een terminalknop in de statusbalk, waarmee je het logpaneel toont of verbergt. Uit sluit het paneel. Waar: [Geavanceerd](settings://debugTerminal).
 
 **Klassieke weergaveknoppen tonen** — een vervangen functie, gemarkeerd met *Legacy*. Standaard: uit. Effect: aan zet op het tabblad *Beeld* een groep *Weergave* terug met de losse knoppen *Kolommen…*, *Filteren…*, *Groeperen…* en *Sorteren…*. Die zijn vervangen door de plus in de tabelkop, de layoutknoppen en het layoutvenster. Waar: [Geavanceerd](settings://classicViewControls).

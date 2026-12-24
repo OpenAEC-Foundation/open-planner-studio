@@ -1028,8 +1028,6 @@
     "mcpLocalHint": "Распакуйте MCP-ZIP. Укажите полные пути без окружающих кавычек. Пример ниже обновляется по мере ввода. Сохраните остальные серверы.",
     "mcpNode": "Node.js 22 или новее (node или node.exe)",
     "mcpBundle": "Распакованная папка с вложенной папкой server",
-    "mcpRoot": "Рабочая папка для графиков",
-    "mcpExtensionHint": "Хотите настроить вручную? Откройте файл .mcpb из релиза в Claude Desktop и выберите папку для графиков в поле «Working folder».",
     "mcpProfile": "VS Code · mcp.json из профиля пользователя",
     "endpoint": "Конечная точка",
     "endpointHint": "Транспорт: streamable HTTP",

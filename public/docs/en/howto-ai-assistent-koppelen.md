@@ -9,16 +9,14 @@ Choose *MCP › Connect › Copy prompt* or copy the prompt below. Paste it into
 ```prompt
 Connect Open Planner Studio to the program hosting this chat. Perform the setup and test yourself. Identify the local MCP client from the environment. Preserve my settings and reuse an existing connection. Do not request, read or show tokens or passwords.
 
-For a new local connection create an empty working folder for schedules under my home directory. Pick an unused name yourself. Do not use an existing project folder.
-
-Use the official release via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest and verify the SHA-256 if available. In Claude Desktop use the .mcpb file with the new folder as Working folder. For other local stdio clients follow these steps.
+Use the official release via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest and verify the SHA-256 if available. In Claude Desktop use the .mcpb file. For other local stdio clients follow these steps.
 1. Use Node.js 22 or later. If missing, install an official copy for this user where permitted, preserving any other installations.
 2. Extract open-planner-studio-mcp-<version>.zip into a separate permanent folder. If the server ZIP is missing, extract the .mcpb file as a ZIP.
-3. Add open-planner-studio through this client’s MCP settings. Use the absolute path to node as the command, the absolute path to server/index.mjs as the only argument and the new working folder as OPS_MCP_ROOT. Use t3_mcp_server_update in T3 Code, codex mcp add in Codex CLI and the native setup method in other clients.
+3. Add open-planner-studio through this client’s MCP settings. Use the absolute path to node as the command, the absolute path to server/index.mjs as the only argument. Leave OPS_MCP_ROOT out: the planner then uses the folders I choose in the app. Use t3_mcp_server_update in T3 Code, codex mcp add in Codex CLI and the native setup method in other clients.
 
 Reload the connection and, through this client, call planner_command_run with the command guide.get. Do not change any schedule. Report a failed call as an error. On success check data.connectionMode.
 - app means the desktop app answered. Report the active document title from envelope.documentTitle.
-- headless means only the standalone planner answered. Name the working folder if known.
+- headless means only the standalone planner answered. Call app.folders and name the folders it may use.
 - If the field is missing, report that access to the open schedule is unconfirmed. Never infer access from a successful call or a document title alone.
 
 If the mode is headless or the field is missing, ask me to choose MCP › Start bridge in the desktop app if the bridge is stopped. Then call the guide once more. Confirm access to the open schedule only if data.connectionMode is app.
@@ -28,7 +26,7 @@ Ask me only for a necessary step you cannot perform yourself, such as approval o
 
 ## Set up a local server manually
 
-Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`). Keep both files together in the `server` folder. Use Node.js 22 or later. The server finds the active bridge automatically. Without a bridge it works on files in your working folder, even if the app is still open.
+Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`). Keep both files together in the `server` folder. Use Node.js 22 or later. The server finds the active bridge automatically. Without a bridge it does what you chose at *When the app is closed* (step 1).
 
 - **Cursor** uses `mcpServers` in `~/.cursor/mcp.json`.
 - **Windsurf** uses `mcpServers` in `~/.codeium/windsurf/mcp_config.json`. Open the MCP settings in your client if the location differs.
@@ -37,7 +35,7 @@ Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https:
 - **Claude Code** can use the command in *Connect*. **Claude Desktop** has its own installer, see step 3.
 - **Other clients** that launch local programs use the same settings. Choose *MCP (stdio)* and enter the command, argument and environment variable in your client’s format.
 
-In the dialog, enter absolute paths to the Node executable (for example `C:/Program Files/nodejs/node.exe`), the extracted folder and your working folder. Run `node -p "process.execPath"` in your terminal to locate Node. Paste paths into the fields without surrounding quotes, then copy the generated example. Add only the new server. Reload the client and ask which tools it sees: there should be two, `planner_command_search` and `planner_command_run`. To work exclusively with files, see *Without the app*.
+In the dialog, enter absolute paths to the Node executable (for example `C:/Program Files/nodejs/node.exe`) and the extracted folder. Leave *Working folder (optional)* empty: the server then uses the folders under *Access for AI*. Run `node -p "process.execPath"` in your terminal to locate Node. Paste paths into the fields without surrounding quotes, then copy the generated example. Add only the new server. Reload the client and ask which tools it sees: there should be two, `planner_command_search` and `planner_command_run`. To work exclusively with files, see *Without the app*.
 
 ## When you need this
 
@@ -54,6 +52,14 @@ The bridge only works in the desktop app. If you allow the MCP connection in the
 3. If you want the bridge to be live as soon as the app starts, also turn on *Start bridge automatically*. That only switches when the MCP connection is on and only works in the desktop app. It is off by default, because opening a port is a deliberate choice.
 
 If you turn the MCP connection off, the bridge stops and the tab *MCP* disappears.
+
+In the same group *Advanced*, under [Access for AI](settings://aiAccess), you choose what an AI may do at all. This holds for every AI on this computer, also while the app is closed and while the MCP connection is off:
+
+- *Let AI use this app*: on by default. When it is off, every AI gets an error, also through the Claude Desktop extension and the local server.
+- *When the app is closed*: *Start the app* (the default) starts the app with the bridge on. If the MCP connection was off, the app turns it on, so that you see the tab *MCP*. *Work without a window* lets the AI work on files without the app. *Do nothing* gives the AI a message that the app is closed.
+- *Open from* and *Save to*: the folders in which an AI opens and saves files. It opens files from both folders and saves only in *Save to*. Empty means your Documents folder. Choose another one with *Choose folder*, or go back with *Use Documents*. This limits only the AI: you yourself open and save wherever you want.
+
+If you use the OpenAEC launcher, it decides this for all OpenAEC apps. The controls are then grey, with the text *The OpenAEC launcher decides this for all OpenAEC apps.* The app keeps your choice in the file `planner/agents.json` in the OpenAEC settings folder: `%APPDATA%\OpenAEC` on Windows, `~/Library/Application Support/OpenAEC` on macOS and `~/.config/openaec` on Linux.
 
 ### 2. Start the bridge
 
@@ -86,15 +92,14 @@ You can also put the snippet in the file `.mcp.json` in your project folder. The
 
 1. Download the `.mcpb` file from the latest release: `https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`.
 2. Double-click the file. Claude Desktop opens and shows the extension *Open Planner Studio*. Install it. If a double-click does not work, open *Settings › Extensions* in Claude Desktop and install the file there.
-3. At *Working folder*, choose the folder with your schedule files. Claude uses this folder only when the app is closed. Claude then reads and writes only in that folder.
-4. Turn on the extension and start a new chat. Ask Claude which tools of Open Planner Studio it sees: there should be two, `planner_command_search` and `planner_command_run`.
+3. Turn on the extension and start a new chat. Ask Claude which tools of Open Planner Studio it sees: there should be two, `planner_command_search` and `planner_command_run`.
 
 You do not enter a token or a port: while the bridge runs, the extension finds the app by itself. For each question from Claude, the extension chooses again:
 
 - *The app is open and the bridge runs*: Claude works in the plan that is open in the app. You see each change in the app at once.
-- *The app is closed, or the bridge is off*: Claude works on a schedule file in the working folder. A change is in the file only when Claude saves the file. There is no automatic saving. While the app is open, Claude does not overwrite an existing file, but saves under a new name.
+- *The app is closed, or the bridge is off*: the extension does what you chose at *When the app is closed* (step 1). With *Start the app* it starts the app with the bridge on and Claude works there. Is the app open with the bridge off, then Claude gets a message that asks you to start the bridge. If you do not see the tab *MCP*, first turn on *Allow MCP connection* under *Settings › Advanced*. With *Work without a window* Claude works on a schedule file in the folders under *Access for AI*. A change is in the file only when Claude saves the file. There is no automatic saving. While the app is open, Claude does not overwrite an existing file, but saves under a new name. With *Do nothing* Claude gets a message that the app is closed.
 
-If the app opens or closes while Claude works, the extension switches and tells Claude. Claude then first chooses or opens the plan again, and only then changes something. If Claude still has changes without the app that are not saved, the extension keeps working without the app until Claude has saved them. This way no work is lost. If the extension cannot reach the app and there is no usable working folder, Claude sees only the tool `open_planner_studio_status`, with a message that tells you what to do.
+If the app opens or closes while Claude works, the extension switches and tells Claude. Claude then first chooses or opens the plan again, and only then changes something. If Claude still has changes without the app that are not saved, the extension keeps working without the app until Claude has saved them. This way no work is lost. If the extension cannot reach the app and may not start it or work without it, Claude sees only the tool `open_planner_studio_status`, with a message that tells you what to do.
 
 **Claude Desktop without the extension.** If you cannot use the extension, connect Claude Desktop with the external tool `mcp-remote`. The configuration snippet does not fit Claude Desktop directly: in the file `claude_desktop_config.json` you name a program that Claude Desktop starts itself, not an address. `mcp-remote` needs Node.js. In Claude Desktop choose *Settings › Developer › Edit Config*, put this in the file (with your own token) and start Claude Desktop again:
 
@@ -156,7 +161,7 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 **You switch tabs while the MCP client is working.** The MCP client works on the document where its first change landed. If you switch tabs in the meantime, the app refuses its next change until it confirms that it wants to work on the other tab. That way nothing ends up in the wrong project. If the MCP client opens or duplicates a document itself, it works in that new document afterwards.
 
-**The MCP client writes or opens a file.** The MCP client can write a schedule as an IFC file and open a schedule file as a new tab. It can only do that within your user folder. It only overwrites an existing file if it explicitly asks to.
+**The MCP client writes or opens a file.** The MCP client can write a schedule as an IFC file and open a schedule file as a new tab. It opens files only from the folders *Open from* and *Save to*, and saves only in *Save to* (step 1). The command `app.folders` tells it which folders those are. It only overwrites an existing file if it explicitly asks to.
 
 **The status is *Port 3877 in use*.** Another program is using the port. The app's message is shown below it. The port field then stays locked (*Only editable while the server is stopped.*), even though the bridge is not running, and there is no stop button. That is a known shortcoming. Until it is fixed: turn *Allow MCP connection* off and on again. The status is then back to *Off* and you can choose another port. Then copy the connection details again, because the endpoint contains the port.
 
@@ -170,11 +175,11 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 ## Without the app
 
-Without an active bridge, both the local server and the Claude Desktop extension start the planner in the chosen working folder. To always work on disk, even while the bridge runs, start `node "<MCP_DIR>/server/headless.mjs" --transport stdio --root "<WORK_DIR>"` directly from the same ZIP.
+Without an active bridge, the local server and the Claude Desktop extension do what you chose at *When the app is closed* (step 1). With *Work without a window* they start the planner in the folders under *Access for AI*. To always work on disk, even while the bridge runs, start `node "<MCP_DIR>/server/headless.mjs" --transport stdio` directly from the same ZIP. With `--root "<WORK_DIR>"` it reads and writes only in that one folder.
 
-Ask your assistant to open a schedule such as `~/plan.ifc`. Here `~` means the working folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `file.export` before the server stops.
+Ask your assistant to open a schedule such as `~/Documents/plan.ifc`. Here `~` means your home folder; with `--root`, `~/plan.ifc` is a file in that folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `file.export` before the server stops.
 
-Before the first change per document, the server makes an MCP backup, like the app. An MCP client that chooses a path outside the working folder, also through a shortcut (symbolic link), gets a refusal. While the app is open, the server does not overwrite an existing file.
+Before the first change per document, the server makes an MCP backup, like the app. An MCP client that chooses a path outside those folders, also through a shortcut (symbolic link), gets a refusal. While the app is open, the server does not overwrite an existing file.
 
 ## See also
 

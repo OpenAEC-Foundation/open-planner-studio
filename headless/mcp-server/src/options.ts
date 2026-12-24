@@ -5,7 +5,7 @@ export type Transport = 'stdio' | 'http';
 
 export interface ServerOptions {
   transport: Transport;
-  root: string;
+  root: string | null;
   host: string;
   port: number;
   token: string | null;
@@ -28,7 +28,8 @@ Usage: node server.mjs [options]
 
 Options (each also as an environment variable; the flag wins):
   --transport <stdio|http>  OPS_MCP_TRANSPORT   default: stdio
-  --root <dir>              OPS_MCP_ROOT        working folder for file tools; default: current folder
+  --root <dir>              OPS_MCP_ROOT        the one folder to read and write; default: the folders chosen in the app,
+                                                under Settings › Advanced › Access for AI
   --host <address>          OPS_MCP_HOST        HTTP only; loopback only; default: 127.0.0.1
   --port <n>                OPS_MCP_PORT        HTTP only; default: ${DEFAULT_HTTP_PORT} (0 = any free port)
   --token-file <file>       OPS_MCP_TOKEN_FILE  HTTP only; file with the Bearer token
@@ -121,7 +122,7 @@ export function parseOptions(argv: readonly string[], env: NodeJS.ProcessEnv, cw
 
   return {
     transport: transportRaw,
-    root: path.resolve(cwd, pick('root', 'OPS_MCP_ROOT') ?? '.'),
+    root: resolveFrom(pick('root', 'OPS_MCP_ROOT')),
     host,
     port,
     token,

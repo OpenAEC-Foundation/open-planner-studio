@@ -662,8 +662,6 @@
     "mcpLocalHint": "解压 MCP ZIP 文件。输入完整路径，不要加引号。下面的示例会随你输入而更新。保留你的其他服务器。",
     "mcpNode": "Node.js 22 或更高版本（node 或 node.exe）",
     "mcpBundle": "包含 server 子文件夹的解压文件夹",
-    "mcpRoot": "计划文件夹",
-    "mcpExtensionHint": "手动设置？在 Claude Desktop 中打开发行版中的 .mcpb 文件，并在 Working folder 中选择你的计划文件夹。",
     "mcpProfile": "VS Code · 用户配置文件中的 mcp.json",
     "endpoint": "端点",
     "endpointHint": "传输方式：流式 HTTP",

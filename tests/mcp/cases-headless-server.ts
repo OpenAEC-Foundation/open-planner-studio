@@ -771,7 +771,7 @@ class SpawnStdioTransport implements Transport {
       ? [process.execPath, [server, ...this.args]]
       : ['/bin/bash', ['-c', `ulimit -f ${this.fileSizeLimitKb}; exec "$0" "$@"`, process.execPath, server, ...this.args]];
     this.child = spawn(cmd, argv, {
-      cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, ...this.env }, stdio: ['pipe', 'pipe', 'pipe'],
+      cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, OPS_MCP_ROOT: work, ...this.env }, stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child.stderr.on('data', (d: Buffer) => { this.stderr += d.toString(); });
     this.child.stdin.on('error', () => { /* een gestopte server sluit zijn stdin; dat is geen testfout */ });
@@ -1044,6 +1044,20 @@ test('B stdio bevinding 1: afbreken midden in het opslaan (bestandsgrootte-limie
   assert(Buffer.compare(readFileSync(join(work, 'crash.ifc')), before) === 0, 'het origineel is byte-gelijk');
 });
 
+test('B stdio: staat AI uit in de app, dan weigert de losse server elke opdracht', async () => {
+  const home = join(tmp, 'ai-uit');
+  mkdirSync(join(home, '.config', 'openaec', 'planner'), { recursive: true });
+  writeFileSync(join(home, '.config', 'openaec', 'planner', 'agents.json'), JSON.stringify({ allow: false }));
+  const { client, transport } = await stdioClient(['--no-backup'], { HOME: home });
+  try {
+    const res = await client.callTool({ name: RUN_TOOL, arguments: { commands: [{ command: 'project.get' }] } }, undefined, { timeout: 60_000 });
+    const answer = (res.structuredContent ?? {}) as { code?: string; error?: string };
+    assert(res.isError === true && answer.code === 'NOT_ALLOWED' && answer.error?.includes('Access for AI'), `geweigerd, kreeg ${JSON.stringify(res).slice(0, 300)}`);
+  } finally {
+    await transport.close();
+  }
+});
+
 test('B stdio: OPS_MCP_READ_ONLY=1 weigert mutaties (READ_ONLY), lezen werkt', async () => {
   const { client, transport } = await stdioClient(['--no-backup', '--open', 'villa.ifc'], { OPS_MCP_READ_ONLY: '1' });
   try {
@@ -1112,7 +1126,7 @@ test('B stdio slot (#730): OPS_MCP_DISCOVERY_DIR — zolang de app draait wordt 
 /** Start de gebouwde server met HTTP en wacht op de regel `listening on <url>`. */
 async function startHttp(env: Record<string, string>, args: string[] = []): Promise<{ child: ChildProcessWithoutNullStreams; url: string }> {
   const child = spawn(process.execPath, [server, '--transport', 'http', '--port', '0', '--no-backup', ...args], {
-    cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, ...env }, stdio: ['pipe', 'pipe', 'pipe'],
+    cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, OPS_MCP_ROOT: work, ...env }, stdio: ['pipe', 'pipe', 'pipe'],
   });
   let err = '';
   const url = await new Promise<string>((res, rej) => {

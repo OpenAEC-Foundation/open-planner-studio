@@ -906,8 +906,6 @@
     "mcpLocalHint": "Распакујте MCP ZIP. Унесите пуне путање без наводника. Пример испод се прилагођава док куцате. Задржите остале сервере.",
     "mcpNode": "Node.js 22 или новији (node или node.exe)",
     "mcpBundle": "Распакована фасцикла с подфасциклом server",
-    "mcpRoot": "Радна фасцикла за распореде",
-    "mcpExtensionHint": "Желите ли сами да подесите? Отворите .mcpb датотеку издања у Claude Desktop и изаберите своју фасциклу са распоредима код „Working folder“.",
     "mcpProfile": "VS Code · mcp.json из вашег корисничког профила",
     "endpoint": "Крајња тачка",
     "endpointHint": "Транспорт: streamable HTTP",

@@ -784,8 +784,6 @@
     "mcpLocalHint": "Entpacken Sie die MCP-ZIP-Datei. Geben Sie die vollständigen Pfade ohne zusätzliche Anführungszeichen ein. Das Beispiel unten passt sich beim Tippen an. Behalten Sie Ihre anderen Server bei.",
     "mcpNode": "Node.js 22 oder neuer (node oder node.exe)",
     "mcpBundle": "Entpackter Ordner mit dem Unterordner server",
-    "mcpRoot": "Arbeitsordner für Terminpläne",
-    "mcpExtensionHint": "Selbst einrichten? Öffnen Sie die .mcpb-Datei der Version in Claude Desktop und wählen Sie unter „Working folder“ Ihren Ordner für Terminpläne.",
     "mcpProfile": "VS Code · mcp.json in Ihrem Benutzerprofil",
     "endpoint": "Endpunkt",
     "endpointHint": "Transport: Streamable HTTP",

@@ -13,6 +13,7 @@ import {
 import { profileCountsWorkdays } from '@/utils/taskDuration';
 import { applyAiModeLive } from '@/services/mcp/server';
 import { AI_MODE_AVAILABLE, DOWNLOAD_STATS_AVAILABLE } from '@/utils/buildFlags';
+import { isTauri } from '@/utils/platform';
 import { displayDate } from '@/utils/displayDate';
 import { localTodayIso } from '@/utils/dateUtils';
 import { FORMAT_NOTICE_KINDS } from '@/services/formatNoticeKinds';
@@ -28,6 +29,7 @@ import {
 } from '../settingCustomControls';
 import { SETTING_IDS, SETTINGS_GROUP_IDS, type SettingId, type SettingsGroupId } from '@/utils/settingIds';
 import type { ChoiceOption, CommonKey, SettingBinding, SettingEntry } from './types';
+import { AiAccessControl, aiAccessSearchTexts } from '../AiAccessControl';
 
 function bind<K extends keyof UIState>(field: K, save: (value: UIState[K]) => unknown): SettingBinding {
   return { field, apply: value => applySetting(field, value as UIState[K], save) };
@@ -221,6 +223,11 @@ const ENTRIES: readonly SettingEntry[] = [
     keywordsKey: 'settings.keywords.aiAutostart', available: AI_MODE_AVAILABLE,
     binding: bind('aiAutostart', saveAiAutostart),
     requires: { met: s => s.ui.aiMode, reasonKey: 'settings.requiresAiMode' },
+  },
+  {
+    kind: 'custom', id: 'aiAccess', group: 'advanced', labelKey: 'ai.access', hintKey: 'ai.accessHint',
+    keywordsKey: 'settings.keywords.aiAccess', available: AI_MODE_AVAILABLE && isTauri(), Control: AiAccessControl,
+    searchTexts: aiAccessSearchTexts,
   },
   {
     kind: 'toggle', id: 'debugTerminal', group: 'advanced', labelKey: 'settings.debugTerminalEnable', hintKey: 'settings.debugTerminalHint',

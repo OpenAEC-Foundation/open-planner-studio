@@ -662,8 +662,6 @@
     "mcpLocalHint": "ແຕກໄຟລ໌ MCP ZIP. ໃສ່ເສັ້ນທາງເຕັມໂດຍບໍ່ມີເຄື່ອງໝາຍອ້າງອີງ. ຕົວຢ່າງດ້ານລຸ່ມຈະປັບຕາມທີ່ທ່ານພິມ. ຮັກສາເຊີບເວີອື່ນຂອງທ່ານໄວ້.",
     "mcpNode": "Node.js 22 ຫຼື ໃໝ່ກວ່າ (node ຫຼື node.exe)",
     "mcpBundle": "ໂຟນເດີທີ່ແຕກໄຟລ໌ແລ້ວ ທີ່ມີໂຟນເດີຍ່ອຍ server",
-    "mcpRoot": "ໂຟນເດີເຮັດວຽກສຳລັບແຜນງານ",
-    "mcpExtensionHint": "ຕັ້ງຄ່າດ້ວຍຕົນເອງ? ເປີດໄຟລ໌ .mcpb ຂອງ release ໃນ Claude Desktop ແລ້ວເລືອກໂຟນເດີແຜນງານຂອງທ່ານໃນ “Working folder”.",
     "mcpProfile": "VS Code · mcp.json ຂອງໂປຣໄຟລ໌ຜູ້ໃຊ້ຂອງທ່ານ",
     "endpoint": "Endpoint",
     "endpointHint": "ການຮັບສົ່ງຂໍ້ມູນ: streamable HTTP",

@@ -3,6 +3,7 @@ import { dirnameOf } from '@/utils/filePath';
 import { ScopeEscapeError } from './fileScopeError';
 import { FileTextDecodingError } from './fileTextError';
 import { isTauri } from '@/utils/platform';
+import { AGENT_SETTINGS_PLACE, isNetworkPath } from '@/services/agents/agentChoice';
 import { prepareIfcOutput, IfcWriteBlockedError } from '@/state/prepareIfcOutput';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
@@ -71,7 +72,7 @@ const UNREADABLE_TARGET_REFUSAL = (path: string) => `'${path}' is an IFC/STEP fi
   'contain a building model. Writing here could replace that model with only the schedule. Export to another path.';
 
 const exportIfcDescription = (replaces: boolean) =>
-  'Write the ACTIVE document to `path` as IFC (complete, the native format), inside the home folder. ' +
+  'Write the ACTIVE document to `path` as IFC (complete, the native format), in a folder you may save to (app.folders `write`). ' +
   (replaces ? 'Replaces an existing file only with `overwrite: true`; the replaced file is then gone.'
     : 'Replaces a file only with `overwrite: true`; documents with preserved foreign content require a new file name.') +
   ' Returns characters for text or byteLength for bytes. An export, not "save as": the document stays unsaved. Tell ' +
@@ -225,11 +226,10 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
   };
 }
 
-const networkPath = /^[\\/]{2}/;
 const windowsDrive = /^[A-Za-z]:[\\/]/;
 
 export function normalizeAbsolutePath(input: string): string | null {
-  if (networkPath.test(input)) return null;
+  if (isNetworkPath(input)) return null;
   const root = windowsDrive.test(input) ? input.slice(0, 2) : '';
   if (!root && !input.startsWith('/')) return null;
   const rest = root ? input.slice(2).replace(/\\/g, '/') : input;
@@ -246,15 +246,20 @@ export function normalizeAbsolutePath(input: string): string | null {
   return `${root}/${out.join('/')}`;
 }
 
-type ScopeCheck = { ok: true; path: string } | { ok: false; reason: string };
+type ScopeCheck = { ok: true; path: string } | { ok: false; reason: string; outside?: true };
+
+function expandHome(home: string, input: string): string {
+  const windows = windowsDrive.test(home);
+  const path = input.startsWith('~\\') ? input.replace(/\\/g, '/') : input;
+  return path === '~' || path.startsWith('~/')
+    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${path.slice(2)}`
+    : path;
+}
 
 export function checkScope(home: string, input: string): ScopeCheck {
   const windows = windowsDrive.test(home);
-  const path = input.startsWith('~\\') ? input.replace(/\\/g, '/') : input;
-  const expanded = path === '~' || path.startsWith('~/')
-    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${path.slice(2)}`
-    : path;
-  if (networkPath.test(expanded) || networkPath.test(home)) {
+  const expanded = expandHome(home, input);
+  if (isNetworkPath(expanded) || isNetworkPath(home)) {
     return {
       ok: false,
       reason: 'UNC/network and Windows device paths are not supported by the file tools. ' +
@@ -277,12 +282,37 @@ export function checkScope(home: string, input: string): ScopeCheck {
   if (!t.startsWith(prefix)) {
     return {
       ok: false,
+      outside: true,
       reason:
         `Path '${input}' is outside the allowed file scope. The app may only read and write inside the home ` +
         `folder '${home}'; choose a path inside it.`,
     };
   }
   return { ok: true, path: target };
+}
+
+export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string, kind: 'read' | 'write'): Promise<ScopeCheck> {
+  const home = await fs.homeDir();
+  const folders = ctx.by === 'assistant' ? ctx.folders?.[kind] : undefined;
+  if (!folders) return checkScope(home, input);
+  const expanded = expandHome(home, input);
+  const checks = folders.map((folder) => checkScope(folder, expanded));
+  const inside = checks.find((check) => check.ok);
+  if (inside) return inside;
+  const unusable = checks.find((check) => !check.ok && !check.outside);
+  if (unusable) return unusable;
+  if (folders.length === 0) {
+    return {
+      ok: false,
+      reason: `None of the folders the person lets an assistant ${kind === 'read' ? 'open from' : 'save to'} exists on this computer. ` +
+        `Ask the person to choose one in the app, under ${AGENT_SETTINGS_PLACE}.`,
+    };
+  }
+  return {
+    ok: false,
+    reason: `Path '${input}' is outside the folders the person lets an assistant ${kind === 'read' ? 'open from' : 'save to'}: ` +
+      `${folders.join(', ')}. Choose a path inside ${folders.length === 1 ? 'it' : 'one of them'}; app.folders lists them.`,
+  };
 }
 
 const IFCX_EXPORT_REFUSAL = 'file.export writes IFC (STEP), never IFCX: choose a path ending in .ifc.';
@@ -399,7 +429,7 @@ export const fileCommands: Command[] = [
       const ext = extensionOf(raw.path);
       if (ext !== 'ifcx' && ext !== 'ifc') return commandError(ctx, 'VALIDATION', 'file.saveAs writes a plan: choose a path ending in .ifcx or .ifc.');
       const fs = await fileToolDeps.getFs();
-      const scope = checkScope(await fs.homeDir(), raw.path);
+      const scope = await scopeFor(ctx, fs, raw.path, 'write');
       if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
       const escaped = await fs.confine?.(scope.path);
       if (escaped) return commandError(ctx, 'SCOPE', escaped);
@@ -443,11 +473,9 @@ export const fileCommands: Command[] = [
       }
 
       let path: string;
-      let home: string;
       let existed: boolean;
       try {
-        home = await fs.homeDir();
-        const scope = checkScope(home, raw.path);
+        const scope = await scopeFor(ctx, fs, raw.path, 'write');
         if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
         path = scope.path;
         const escaped = await fs.confine?.(path);
@@ -604,10 +632,10 @@ export const fileCommands: Command[] = [
     id: 'file.open',
     keywords: ['import', 'primavera', 'microsoft project', 'excel', 'spreadsheet'],
     description:
-      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
+      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) from a folder you may open from (app.folders `read`) in a ' +
       'new active tab, reusing an empty unchanged tab when available. Documents stay separate. For an IFCX schedule saved ' +
       'by this app, or for IFC when the running app (not the headless planner) answers, opening the same resolved path ' +
-      'inside the home folder switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
+      'switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
       'If the file differs from the version that tab last read or saved, the response also has `changedOnDisk: true` and the app ' +
       'shows the user a strip that says to close the tab and open the file again to see the new version. If the app does not ' +
       'know which version that tab has, the ' +
@@ -641,7 +669,7 @@ export const fileCommands: Command[] = [
 
       let path: string;
       try {
-        const scope = checkScope(await fs.homeDir(), raw.path);
+        const scope = await scopeFor(ctx, fs, raw.path, 'read');
         if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
         path = scope.path;
         const escaped = await fs.confine?.(path);
