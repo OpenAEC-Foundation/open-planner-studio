@@ -116,6 +116,7 @@ These commands work on the tasks you selected, as the buttons and the right-clic
 - `view.overlay` — show or hide what is drawn over the bars: the baseline, the progress line, the status date line, float, relations and dates. `view.compareBaseline` shows one baseline as a comparison, and `view.barColors` chooses how the bars are colored.
 - `view.mode` — switch presentation mode, the split view, drawing relations or splitting tasks on or off. `view.trace` highlights the predecessors, successors or both of the selected task.
 - `view.sort`, `view.group` and `view.clearFilter` — sort or group the task list by fields, or show every task again. `view.collapse` and `view.expand` collapse or expand summary tasks or groups.
+- `column.list` names the columns a task list shows and the columns it can add. `column.add`, `column.remove`, `column.move`, `column.pin` and `column.width` show, hide, move, pin or size a column, and `column.reset` brings back the standard columns. `surface` chooses the list next to the Gantt chart or the table view.
 - `layout.list` (read) and `layout.apply` list the saved layouts and apply one. `layout.duplicate` and `layout.delete` (change) copy or delete one.
 - `view.tab` opens a tab of the ribbon or a page of the *File* menu, and `view.compactRibbon` makes the ribbon compact.
 
