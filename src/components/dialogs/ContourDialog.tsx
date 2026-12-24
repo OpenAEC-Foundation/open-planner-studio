@@ -19,7 +19,7 @@ import { ContourPhaseStrip } from './ContourPhaseStrip';
 import { useEscapeCapture } from '@/hooks/useEscapeCapture';
 import { CONTOUR_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { contourEditModel } from '@/engine/contour/contourEditModel';
-import { run } from '@/state/runCommand';
+import { runShowingRefusal } from '@/state/runCommand';
 
 const PHASE_GRID_FIELDS = ['days', 'units'] as const;
 type PhaseGridField = typeof PHASE_GRID_FIELDS[number];
@@ -124,12 +124,12 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
 
   const apply = (): boolean => {
     if (anyInvalid || totalDays === 0) return false;
-    run({ id: 'assignment.edit', params: { actions: [{ action: 'update', assignmentId: assignment.id, contour: phases }] } });
+    void runShowingRefusal('assignment.edit', { actions: [{ action: 'update', assignmentId: assignment.id, contour: phases }] });
     onClose();
     return true;
   };
   const release = () => {
-    run({ id: 'assignment.edit', params: { actions: [{ action: 'update', assignmentId: assignment.id, contour: null }] } });
+    void runShowingRefusal('assignment.edit', { actions: [{ action: 'update', assignmentId: assignment.id, contour: null }] });
     onClose();
   };
 

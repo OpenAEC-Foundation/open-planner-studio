@@ -11,7 +11,7 @@ import { CalendarForm } from './CalendarForm';
 import type { WorkTimeSessionStart } from '@/services/subdayIo';
 import { calendarScalarBreakIssue } from '@/utils/effectiveWorkTime';
 import { calendarHasHolidayIssue } from '@/utils/holidayRange';
-import { run } from '@/state/runCommand';
+import { runShowingRefusal } from '@/state/runCommand';
 import { CALENDARS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 const calendarInvalid = (calendar: WorkCalendar): boolean =>
@@ -52,7 +52,7 @@ export function CalendarDialog() {
   const cancel = () => setUI({ showCalendarDialog: false });
 
   const commit = useCallback(() => {
-    run({ id: 'calendar.replaceAll', params: { calendars: localCalendars, projectDefaultId: localProjectId } });
+    void runShowingRefusal('calendar.replaceAll', { calendars: localCalendars, projectDefaultId: localProjectId });
     setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
   }, [localCalendars, localProjectId]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
