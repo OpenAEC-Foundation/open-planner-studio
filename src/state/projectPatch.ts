@@ -1,3 +1,4 @@
+import type { IfcxModelReferences, IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { sourceScanPending, type ScannedDocuments } from './documentSource';
 import { splitIfcSchemaPatch } from './ifcSchemaChoice';
@@ -63,4 +64,9 @@ export function clearProjectDirty(s: { isDirty: boolean }): void {
 export function setProjectAutoSave(s: Pick<DocumentPayload, 'autoSaveToFile' | 'autoSaveStart'>, enabled: boolean): void {
   s.autoSaveToFile = enabled;
   if (enabled && s.autoSaveStart === 'off') s.autoSaveStart = 'on';
+}
+
+export function relateToOtherPlanning(s: { ifcxReferences: IfcxModelReferences | null }, linkId: string, relation: IfcxPlanningRelation): void {
+  const references = s.ifcxReferences;
+  s.ifcxReferences = { ...references, planningRelations: { ...references?.planningRelations, [linkId]: relation } };
 }

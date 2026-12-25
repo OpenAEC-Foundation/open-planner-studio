@@ -137,7 +137,9 @@ async function openPlannings(bytes: Uint8Array, name: string, labels: ImportLabe
     const { ifcxOwn: _own, ownIfcxPlanBytes: _plan, ...read } = await openOnePlanning(partBytes, name, labels, true);
     results.push({ ...read, ifcxText, ifcxRead });
   }
-  return { kind: 'multi-document', results: withPlanningRelations(results, parts), activeDocumentIndex: 0 };
+  const [first, ...rest] = withPlanningRelations(results, parts);
+  const withoutPlanning = parts[0].withoutPlanning;
+  return { kind: 'multi-document', results: [withoutPlanning.length ? { ...first, ifcxWithoutPlanning: withoutPlanning } : first, ...rest], activeDocumentIndex: 0 };
 }
 
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult | MultiDocumentImport> {

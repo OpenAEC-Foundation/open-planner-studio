@@ -664,6 +664,7 @@
     "action": "External link…",
     "dialogTitle": "External (cross-project) link",
     "sourceFile": "Source file",
+    "pickPlanning": "Choose another schedule in this file",
     "pickRecent": "Choose a recent file",
     "noRecent": "No recent files",
     "readOnlyNote": "The source file is read only — it is not opened as a document.",

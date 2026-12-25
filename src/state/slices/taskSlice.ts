@@ -3,6 +3,8 @@ import { normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteMode
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { Task, type ExternalLink, type TaskDurationUnit } from '@/types/task';
+import type { IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
+import { relateToOtherPlanning } from '@/state/projectPatch';
 import { currentAppState, originalAppState, taskAssignmentDrafts, taskIndexById } from '@/state/immerDraft';
 import { carryLiveProgressPlan, liveProgressPlannedDates, progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit';
@@ -132,8 +134,8 @@ export interface TaskSlice {
     opts?: { coalesceKey?: string },
   ) => SplitRefusal | null;
   setTaskCalendar: (taskId: string, calendarId: string | undefined) => void;
-  addExternalLink: (taskId: string, link: Omit<ExternalLink, 'id'>) => string;
-  updateExternalLink: (taskId: string, linkId: string, link: Omit<ExternalLink, 'id'>) => boolean;
+  addExternalLink: (taskId: string, link: Omit<ExternalLink, 'id'>, planning?: IfcxPlanningRelation) => string;
+  updateExternalLink: (taskId: string, linkId: string, link: Omit<ExternalLink, 'id'>, planning?: IfcxPlanningRelation) => boolean;
   removeExternalLink: (taskId: string, linkId: string) => void;
   previewProgressImport: (
     rows: readonly ProgressRow[],
@@ -950,7 +952,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     get().recomputeViewRows();
   },
 
-  addExternalLink: (taskId, link) => {
+  addExternalLink: (taskId, link, planning) => {
     const id = generateId('extlink');
     runtime.mutate(set, (s) => {
       const task = s.tasks.find((t) => t.id === taskId);
@@ -958,12 +960,13 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const full: ExternalLink = { ...link, id };
       task.externalLinks = [...(task.externalLinks ?? []), full];
       Object.assign(task, normalizeTaskDates(task, s));
+      if (planning) relateToOtherPlanning(s, id, planning);
     }, { stale: true });
     get().recomputeViewRows();
     return id;
   },
 
-  updateExternalLink: (taskId, linkId, link) => {
+  updateExternalLink: (taskId, linkId, link, planning) => {
     let found = false;
     let changed = false;
     runtime.mutate(set, (s) => {
@@ -978,8 +981,11 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           candidateIndex === index ? { ...link, id: linkId } : candidate
         )),
       }, s);
-      if (sameExternalLink(current, next.externalLinks![index])) return false;
+      const relation = s.ifcxReferences?.planningRelations?.[linkId];
+      const relationChanged = !!planning && (relation?.sequence !== planning.sequence || relation?.task !== planning.task);
+      if (sameExternalLink(current, next.externalLinks![index]) && !relationChanged) return false;
       Object.assign(task, next);
+      if (planning && relationChanged) relateToOtherPlanning(s, linkId, planning);
       changed = true;
     }, { stale: true });
     if (changed) get().recomputeViewRows();

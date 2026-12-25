@@ -220,6 +220,7 @@ export type NotificationMessageKey =
   | 'ifcx.import.workplans'
   | 'ifcx.import.schedules'
   | 'ifcx.import.manual'
+  | 'ifcx.import.withoutPlanning'
   | 'ifcx.import.noTasks'
   | 'ifcx.open.newer'
   | 'ifcx.open.unsupportedVersion'

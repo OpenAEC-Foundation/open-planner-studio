@@ -1,3 +1,5 @@
+import { hasOwn } from '@/utils/guards';
+import { otherPlanningsOf } from '@/state/otherPlannings';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { refusalNotice } from '@/state/refusalNotice';
 import { normalizeTaskDates } from '../../migrations/minuteModel';
@@ -80,6 +82,7 @@ export interface FileSlice {
   dismissExternalSourceUpdate: (key: string) => void;
   beginExternalSourceRefresh: () => ExternalSourceRefresh;
   acceptExternalSourceUpdate: (source: ExternalSourceDoc) => boolean;
+  followOtherPlannings: () => void;
   externalProjectSourceVersion: (projectId: string) => Promise<string | undefined>;
   parseExternalProjectSource: (projectId: string, opts: { prompt: boolean }, labels?: ImportLabels) => Promise<ExternalSourceRead | null>;
   readExternalProjectSources: (projectIds: readonly string[], labels?: ImportLabels) => Promise<Map<string, ExternalSourceRead | null>>;
@@ -319,13 +322,19 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     }
   };
 
+  const linksFromOutside = (task: Task): readonly ExternalLink[] => {
+    const relations = get().ifcxReferences?.planningRelations;
+    const links = task.externalLinks ?? [];
+    return relations ? links.filter(link => !hasOwn(relations, link.id)) : links;
+  };
+
   const fileNameOf = (filePath: string) => filePath.split(/[\\\\/]/).pop() || filePath;
 
   const checkExternalSourcesOnce = async (labels?: ImportLabels) => {
     const documentId = get().activeDocumentId;
     const sources = new Map<string, { locator: ExternalSourceLocator; versions: Set<string | undefined> }>();
     for (const task of get().tasks) {
-      for (const link of task.externalLinks ?? []) {
+      for (const link of linksFromOutside(task)) {
         const locator = externalSourceLocatorOf(link.sourceRef);
         if (!locator) continue;
         const key = externalSourceKey(locator);
@@ -524,6 +533,15 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
     beginExternalSourceRefresh,
 
+    followOtherPlannings: () => {
+      const state = get();
+      const relations = state.ifcxReferences?.planningRelations;
+      if (!relations || !state.tasks.some(task => task.externalLinks?.some(link => hasOwn(relations, link.id)))) return;
+      for (const { source } of otherPlanningsOf(state, state.activeDocumentId, state.getOpenDocumentPayloads())) {
+        if (refreshExternalAnchors(get().tasks, source, 'project-without-path').changed) get().acceptExternalSourceUpdate(source);
+      }
+    },
+
     acceptExternalSourceUpdate: (source: ExternalSourceDoc) => {
       const refresh = beginExternalSourceRefresh();
       const result = refreshExternalAnchors(get().tasks, source, externalSourceScope(source));
@@ -647,7 +665,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       if (!picked || get().activeDocumentId !== refresh.documentId) return null;
       const projectIds = new Set<string>();
       for (const task of get().tasks) {
-        for (const link of task.externalLinks ?? []) {
+        for (const link of linksFromOutside(task)) {
           const locator = externalSourceLocatorOf(link.sourceRef);
           if (locator?.kind === 'project') projectIds.add(locator.projectId);
         }
@@ -710,8 +728,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       let unusablePathCount = 0;
       const projectIds = new Set<string>();
       const siteFileIds = new Set<string>();
+      get().followOtherPlannings();
       for (const task of get().tasks) {
-        for (const link of task.externalLinks ?? []) {
+        for (const link of linksFromOutside(task)) {
           const locator = externalSourceLocatorOf(link.sourceRef);
           if (locator?.kind === 'site') { siteFileIds.add(locator.siteFileId); continue; }
           const originalPath = link.sourceRef.filePath;

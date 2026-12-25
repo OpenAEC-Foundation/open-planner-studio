@@ -1064,6 +1064,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         openedDocumentIds.push(get().activeDocumentId);
         const conversion = get().applyLoadedProject(result, { ...opts, deferTaskTypesNotice: true });
         const source = result.ifcxReferences?.modelSource;
+        if (result.ifcxWithoutPlanning) {
+          get().notify({ severity: 'info', sticky: true, messageKey: 'ifcx.import.withoutPlanning',
+            params: { total: result.ifcxWithoutPlanning.length, names: result.ifcxWithoutPlanning.join(', ') } });
+        }
         if (result.ifcxFile) {
           get().notify(ifcxImportNotice(result.ifcxFile, result.ifcxImport));
         } else if (source && !ifcxModelSession(result.ifcxReferences)?.elements) {

@@ -399,6 +399,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     if (id === get().activeDocumentId) return;
     runtime.finishPendingTextEdits();
     activateOpenDocument(runtime, set, get, id);
+    get().followOtherPlannings();
   },
 
   closeDocument: (id, options) => {

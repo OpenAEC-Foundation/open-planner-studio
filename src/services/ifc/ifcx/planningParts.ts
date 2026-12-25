@@ -28,6 +28,7 @@ export interface IfcxPlanningPart {
   readonly withoutPlanning: readonly string[];
 }
 
+
 type Entry = { readonly path: string; readonly attributes: Readonly<Record<string, unknown>> };
 
 const entriesOf = (data: readonly unknown[]): Entry[] => data.flatMap(entry =>
@@ -93,7 +94,8 @@ export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] 
   const tasks = [...nodes].filter(([, node]) => attribute(node, ATTRIBUTE.activity)).map(([path]) => path);
   for (const path of tasks) planningOfTask(path);
   const withoutPlanning = tasks.filter(path => rootPlanning.get(path) === null
-    && text(attribute(nodes.get(path), ATTRIBUTE.activity)?.parent) === undefined);
+    && text(attribute(nodes.get(path), ATTRIBUTE.activity)?.parent) === undefined)
+    .map(path => text(attribute(nodes.get(path), ATTRIBUTE.activity)?.name) ?? path);
   const workplanOfBaseline = (node: Record<string, unknown>) => {
     const baseline = attribute(node, ATTRIBUTE.baseline);
     return text(baseline?.workplan) ?? null;
