@@ -1714,7 +1714,7 @@
   },
   "tour": {
     "step1Title": "Filele de panglică",
-    "step1Body": "Sus găsiți filele de panglică. Fiecare filă grupează funcții pe o temă, de exemplu $t(menu:ribbon.start), $t(menu:ribbon.planning) și $t(menu:ribbon.resources).",
+    "step1Body": "Sus găsiți filele de panglică. Fiecare filă grupează funcțiile pe o temă, de exemplu $t(menu:ribbon.start), $t(menu:ribbon.planning) și $t(menu:ribbon.resources).",
     "step2Title": "Tabel de activități și diagramă Gantt",
     "step2Body": "În stânga este tabelul de activități, în dreapta diagrama Gantt. Aici planificați și editați activități și vedeți cronologia.",
     "step3Title": "Panou de proprietăți",

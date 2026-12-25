@@ -1585,19 +1585,19 @@
     "step3Title": "Özellikler paneli",
     "step3Body": "Ayrıntılarını görüntülemek ve düzenlemek için bu panelde bir görev seçin.",
     "step4Title": "Histogram",
-    "step4Body": "Histogram şeridi, Gantt şemasının altında kaynak yükünü gösterir — aşırı ataması tespit etmek için kullanışlıdır.",
+    "step4Body": "Histogram alanı, Gantt şemasının altında kaynak yükünü gösterir — aşırı atanmışlık tespit etmek için kullanışlıdır.",
     "step5Title": "Raporlar",
     "step5Body": "$t(menu:ribbon.report) şerit sekmesinde planlamanızın yazdırılabilir özetlerini oluşturursunuz.",
     "step6Title": "Örnek projeler",
-    "step6Body": "Dosya → Örnekler altında başlamak veya öğrenmek için hazır planlar bulabilirsiniz.",
+    "step6Body": "Dosya → Örnekler altında başlamak veya öğrenmek için hazır planlamalar bulabilirsiniz.",
     "previous": "Geri",
     "next": "İleri",
     "skip": "Atla",
     "finish": "Kapat",
     "restartButton": "Tur",
     "backstageRestart": "Turu başlat",
-    "step7Title": "Görüşün bizim için önemli",
-    "step7Body": "Eksik bir şey mi var, bir şey kullanışsız mı geliyor, ya da küçük bir hata mı gördün — ne kadar küçük olursa olsun? Bu düğmeyi kullanarak bize bildir. Her geri bildirim değerlidir, gerçekten her ayrıntı uygulamayı daha iyi hale getirmemize yardımcı olur."
+    "step7Title": "Geri bildiriminiz önemli",
+    "step7Body": "Bir şey mi eksik, bir şey mi kullanışsız, yoksa küçük bir hata mı fark ettiniz — ne kadar küçük olursa olsun? Bu düğmeyi kullanarak bize bildirin. Her türlü geri bildirim memnuniyetle karşılanır; gerçekten her küçük ayrıntı uygulamayı daha iyi hale getirmemize yardımcı olur."
   },
   "moveProject": {
     "title": "Projeyi taşı",

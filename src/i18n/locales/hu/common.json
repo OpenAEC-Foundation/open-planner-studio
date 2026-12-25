@@ -1583,7 +1583,7 @@
     "step2Title": "Tevékenységtáblázat és Gantt-diagram",
     "step2Body": "A tevékenységtáblázat balra, a Gantt-diagram jobbra látható. Itt tervezi és szerkeszti a tevékenységeket, és itt látja az idővonalat.",
     "step3Title": "Tulajdonságok panel",
-    "step3Body": "Jelöljön ki egy tevékenységet, és ebben a panelben megtekintheti és szerkesztheti a részleteit.",
+    "step3Body": "Jelöljön ki egy tevékenységet, és ebben a panelben tekintse meg és szerkessze a részleteit.",
     "step4Title": "Hisztogram",
     "step4Body": "A hisztogramsáv a Gantt-diagram alatt mutatja az erőforrások terhelését. Hasznos a túlterhelés felismeréséhez.",
     "step5Title": "Jelentések",

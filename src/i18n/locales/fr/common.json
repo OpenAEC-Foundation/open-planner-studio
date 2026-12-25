@@ -1730,9 +1730,9 @@
     "skip": "Passer",
     "finish": "Fermer",
     "restartButton": "Visite guidée",
-    "backstageRestart": "Démarrer la visite guidée",
+    "backstageRestart": "Lancer la visite",
     "step7Title": "Votre avis compte",
-    "step7Body": "Il vous manque quelque chose, un détail est peu pratique, ou vous avez repéré un petit bug — aussi minime soit-il ? Dites-le-nous via ce bouton. Tout retour est le bienvenu, vraiment le moindre détail nous aide à améliorer l'application."
+    "step7Body": "Il vous manque quelque chose, un élément est peu pratique à utiliser, ou vous avez repéré un petit bug — aussi minime soit-il ? Dites-le-nous via ce bouton. Tout retour est le bienvenu, vraiment le moindre détail nous aide à améliorer l'application."
   },
   "moveProject": {
     "title": "Déplacer le projet",

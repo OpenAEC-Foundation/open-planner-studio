@@ -1857,7 +1857,7 @@
     "step4Title": "Histogram",
     "step4Body": "Pruh histogramu pod diagramem Gantt ukazuje vytížení zdrojů. Pomáhá odhalit přetížení.",
     "step5Title": "Sestavy",
-    "step5Body": "Na kartě $t(menu:ribbon.report) vytvoříte tiskové přehledy svého plánu.",
+    "step5Body": "Na záložce $t(menu:ribbon.report) vytvoříte tiskové přehledy svého plánu.",
     "step6Title": "Ukázkové projekty",
     "step6Body": "V nabídce Soubor → Příklady najdete hotové plány, ze kterých můžete začít nebo se z nich učit.",
     "previous": "Předchozí",
