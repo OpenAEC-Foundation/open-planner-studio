@@ -247,7 +247,10 @@ lezen en opslaan zonder verlies volgen in een tweede stap (#1755, punt 1, 2 en 8
 Een bestand van een ander programma leest de app met dezelfde veldtabellen (`*_LAYOUT`): de gedeelde velden van
 `2.0.0` die een ander programma schrijft (zoals `duration` en `scheduleStart`), en `openaec::ops::v2::*` op een object
 dat OPS schreef. Alleen op zo'n object betekent een ontbrekend veld de standaardwaarde; op een object van een ander
-programma blijft het onbekend. Een object met een attribuut van `1.x` leest de app zoals voorheen
+programma blijft het onbekend. Staan er momenten bij een taak (`scheduleStart`, `scheduleFinish`), dan gaan die voor:
+`start` en `endExclusive` vullen alleen aan wat ontbreekt, en een `duration` uit het bestand blijft staan. Een nieuw gedeeld
+veld van `2.0.0` dat de app niet kan lezen, bijvoorbeeld een duur `PT8H` of een moment met tijdzone, blijft achter en staat
+in de melding; de rest van het bestand opent. Een object met een attribuut van `1.x` leest de app zoals voorheen
 (`foreignPlanning*.ts`). Slaat een ander programma een bestand van `2.0.0` onder zijn eigen kop op, dan leest de app
 het zoals het bestand van `1.11.0` met dezelfde planning.
 
