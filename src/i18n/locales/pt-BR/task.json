@@ -158,6 +158,7 @@
       "scheduleFinishNotManual": "O término agendado só se aplica a uma tarefa agendada manualmente. Altere o término pela coluna Término ou pela duração.",
       "finishFromDuration": "Nesta tarefa, o término resulta do início e da duração. Altere o início ou a duração.",
       "finishBeforeStart": "O término é anterior ao início.",
+      "finishBeforeCalculatedStart": "Esta tarefa só pode começar a partir de {{date}}. O término fica antes disso.",
       "startIsActual": "Esta tarefa já começou; seu início é o início real. Altere-o pelo progresso.",
       "finishIsActual": "Esta tarefa está concluída; seu término é o término real. Altere-o pelo progresso.",
       "invalid": "O valor inserido não é válido.",

@@ -1,20 +1,80 @@
 import { appStoreContext, type AppState } from '@/state/appStore';
 import { mcpTransactions } from '@/state/mcpTransaction';
+import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
+import type { AppStoreContext } from '@/state/appStoreFactory';
 import { buildImportLabels } from '@/i18n/importLabels';
 import i18n from '@/i18n/config';
-import type { CommandContext, CommandResult } from '@/commands/command';
+import { isTauri } from '@/utils/platform';
+import type { CommandCall, CommandContext, CommandId, CommandParams, CommandResult } from '@/commands/command';
 import { execute } from '@/commands/execute';
 import { getCommand } from '@/commands/registry';
-import { screenDeps } from '@/commands/files';
+import { installScreen, type WindowAction } from '@/commands/screen';
+import { askActualStart } from '@/state/pendingQuestion';
+import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
+import { saveAiAutoBackup, saveMcpPort } from '@/utils/settingsStore';
+import { makeManualBackup, openBackupFolder } from '@/services/mcp/backup';
+import { record as recordActivity } from '@/services/mcp/activityLog';
+import { basename } from '@/utils/filePath';
+import { errorText } from '@/utils/errors';
 
-screenDeps.importLabels = () => buildImportLabels((key) => i18n.t(key, { ns: 'common' }));
+async function windowAction(action: WindowAction): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const appWindow = getCurrentWindow();
+  if (action === 'minimize') await appWindow.minimize();
+  else if (action === 'close') await appWindow.close();
+  else if (await appWindow.isMaximized()) await appWindow.unmaximize();
+  else await appWindow.maximize();
+}
 
-function personContext(): CommandContext {
+async function backupNow(): Promise<string> {
+  const started = Date.now();
+  try {
+    const path = await makeManualBackup();
+    recordActivity({
+      ts: started, tool: 'manual_backup', summary: basename(path), durationMs: Date.now() - started, ok: true,
+      argsJson: '{}', resultJson: JSON.stringify({ path }),
+    });
+    return path;
+  } catch (err) {
+    const error = errorText(err);
+    recordActivity({
+      ts: started, tool: 'manual_backup', summary: i18n.t('aiSafety.backupNow', { ns: 'common' }), durationMs: Date.now() - started,
+      ok: false, error, argsJson: '{}', resultJson: JSON.stringify({ error }),
+    });
+    throw err;
+  }
+}
+
+const aiServerLive = () => appStoreContext.store.getState().ui.aiServerStatus.state === 'live';
+
+installScreen({
+  importLabels: () => buildImportLabels((key) => i18n.t(key, { ns: 'common' })),
+  text: (key, ns, options) => (i18n.t as (key: string, options: object) => string)(key, { ...options, ns }),
+  window: windowAction,
+  askActualStart,
+  ai: {
+    setServer: async (on) => {
+      if (!isTauri()) return;
+      const server = await import('@/services/mcp/server');
+      if (on) await server.startMcpServer();
+      else await server.stopMcpServer();
+    },
+    backupNow,
+    openBackupFolder,
+    regenerateToken: async () => (await import('@/services/mcp/server')).regenerateAndApplyMcpToken(aiServerLive),
+    savePort: saveMcpPort,
+    setAutoBackup: saveAiAutoBackup,
+  },
+  searchDependents: () => searchDependentProjectsManually(buildImportLabels((key) => i18n.t(key, { ns: 'common' }))),
+});
+
+export function personContext(app: AppStoreContext = appStoreContext): CommandContext {
   return {
     by: 'person',
     connectionMode: 'app',
-    app: appStoreContext,
-    transactions: mcpTransactions,
+    app,
+    transactions: app === appStoreContext ? mcpTransactions : createMcpTransactions(app),
     expectedDocId: null,
     paused: false,
     readOnly: false,
@@ -23,16 +83,36 @@ function personContext(): CommandContext {
   };
 }
 
-export async function runCommand(id: string, params?: Record<string, unknown>): Promise<CommandResult> {
+export async function runCommand(id: CommandId, params?: CommandParams): Promise<CommandResult> {
   const result = await execute(id, params, personContext());
-  if (!result.ok && result.code === 'INTERNAL') console.error(`${id}: ${result.error}`);
+  if (!result.ok) console.warn(`${id}: ${result.error}`);
   return result;
 }
 
-export function runner(id: string): () => void {
-  return () => { void runCommand(id); };
+export async function runShowingRefusal(id: CommandId, params?: CommandParams): Promise<CommandResult> {
+  const result = await execute(id, params, personContext());
+  if (!result.ok) appStoreContext.store.getState().notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: result.error });
+  return result;
 }
 
-export function isCommandEnabled(id: string, state: AppState): boolean {
-  return getCommand(id)?.enabled?.(state) ?? true;
+export function run(call: CommandCall): void {
+  void runCommand(call.id, call.params);
+}
+
+export async function runInOrder(calls: readonly CommandCall[]): Promise<void> {
+  for (const call of calls) {
+    if (!(await runCommand(call.id, call.params)).ok) return;
+  }
+}
+
+export function runner(id: CommandId, params?: CommandParams): () => void {
+  return () => { void runCommand(id, params); };
+}
+
+export function isCommandEnabled(id: CommandId, state: AppState, params: CommandParams = {}): boolean {
+  return getCommand(id)?.enabled?.(state, params) ?? true;
+}
+
+export function isCommandActive(id: CommandId, state: AppState, params: CommandParams = {}): boolean {
+  return getCommand(id)?.active?.(state, params) ?? false;
 }

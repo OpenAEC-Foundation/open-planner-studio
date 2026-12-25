@@ -113,6 +113,7 @@ export function TaskPropertiesPanel() {
           enterTaskProgress(task.id, { field: 'actualStart', value: d }, { ...opts, today: localTodayIso() })}
         onSetActualFinish={(d, opts) =>
           enterTaskProgress(task.id, { field: 'actualFinish', value: d }, { ...opts, today: localTodayIso() })}
+        onSetExpectedFinish={d => update({ p6ExpectedFinish: d })}
       />
 
       <TaskCpmResultSection taskId={task.id} />

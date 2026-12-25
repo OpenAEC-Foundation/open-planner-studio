@@ -3,12 +3,14 @@ import type { Sequence } from '@/types/sequence';
 import type { CPMResult } from './CPMSolver';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { taskDurationUnit } from './duration';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { recordById } from '@/utils/collections';
+import { phasePercent, type ExpandedSequence, type PhaseLag } from './phaseDuration';
 
 export const MAX_EXPANDED_RELATIONS = 50_000;
 
 export interface ExpandSummaryRelationsResult {
-  sequences: Sequence[];
+  sequences: ExpandedSequence[];
   droppedSequenceIds: string[];
 }
 
@@ -51,10 +53,31 @@ export function expandSummaryRelations(
     return out;
   }
 
+  function phaseLagOf(seq: Sequence, phase: Task): PhaseLag | undefined {
+    const percent = phasePercent(seq, phase);
+    if (percent === undefined) return undefined;
+    const manualPhases: Task[] = [];
+    const visited = new Set<string>([phase.id]);
+    const stack = [phase];
+    while (stack.length > 0) {
+      for (const id of stack.pop()!.childIds) {
+        const child = byId.get(id);
+        if (!child || visited.has(id) || isLeafTask(child)) continue;
+        visited.add(id);
+        if (isManuallyScheduled(child)) manualPhases.push(child);
+        else stack.push(child);
+      }
+    }
+    return {
+      percent, phase, manualPhases,
+      manualLeafIds: new Set(manualPhases.flatMap(manual => leafDescendantsOf(manual.id))),
+    };
+  }
+
   const usedIds = new Set(sequences.map((s) => s.id));
   let idCollisionWarned = false;
 
-  const outSeqs: Sequence[] = [];
+  const outSeqs: ExpandedSequence[] = [];
   const dropped: string[] = [];
   let budget = maxExpanded;
   let budgetExhausted = false;
@@ -130,6 +153,7 @@ export function expandSummaryRelations(
       continue;
     }
 
+    const phaseLag = phaseLagOf(seq, predTask);
     let n = 0;
     for (const p of predIds) {
       for (const s of succIds) {
@@ -148,7 +172,7 @@ export function expandSummaryRelations(
         }
         usedIds.add(id);
         n++;
-        outSeqs.push({ ...seq, id, predecessorId: p, successorId: s });
+        outSeqs.push({ ...seq, id, predecessorId: p, successorId: s, ...(phaseLag ? { phaseLag } : {}) });
       }
     }
     budget -= size;

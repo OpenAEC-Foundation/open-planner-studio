@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Plánované dokončení platí jen pro ručně plánovaný úkol. Změňte dokončení ve sloupci Dokončení nebo změňte dobu trvání.",
       "finishFromDuration": "U tohoto úkolu vyplývá dokončení ze zahájení a doby trvání. Změňte zahájení nebo dobu trvání.",
       "finishBeforeStart": "Dokončení je před zahájením.",
+      "finishBeforeCalculatedStart": "Tento úkol může začít až od {{date}}. Jeho dokončení leží před tím.",
       "startIsActual": "Tento úkol byl zahájen; jeho začátek je skutečné zahájení. Změňte jej prostřednictvím průběhu.",
       "finishIsActual": "Tento úkol je dokončen; dokončení je skutečné dokončení. Změňte to přes průběh.",
       "invalid": "Zadaná hodnota není platná.",

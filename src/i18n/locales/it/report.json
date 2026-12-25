@@ -138,7 +138,7 @@
     "includeUnassigned": "Includi le attività senza risorsa",
     "groupByType": "Raggruppa per tipo di risorsa",
     "showAssignmentColumns": "Mostra le colonne {{units}} e {{curve}}",
-    "columnsDropped": "Le colonne {{units}} e {{curve}} sono state omesse: la tabella lasciava troppo poco spazio all'asse temporale. Una carta più grande o orizzontale, un carattere più piccolo o una tabella più stretta danno più spazio.",
+    "columnsDropped": "Le colonne {{units}} e {{curve}} sono state omesse: la tabella lasciava troppo poco spazio alla linea temporale. Una carta più grande o orizzontale, un carattere più piccolo o una tabella più stretta danno più spazio.",
     "emptyPeriod": "Nessuna attività nel periodo personalizzato — scegli altre date o disattiva Periodo personalizzato.",
     "outsidePeriod": "Fuori dal periodo:",
     "empty": "Nessuna assegnazione di risorse — assegna prima le risorse alle attività.",
@@ -544,6 +544,8 @@
       "summaryList_many": "{{count}} colonne: {{list}}",
       "summaryList_other": "{{count}} colonne: {{list}}",
       "wideWarning": "La tabella occupa il {{share}} % della larghezza; la linea temporale diventa stretta.",
+      "wideNotRepeated": "La tabella è il {{share}}% della larghezza del foglio: troppo larga per ripeterla su ogni foglio. Compare solo sui primi fogli, poi segue solo la linea temporale.",
+      "wideShrunk": "La tabella è il {{share}}% della larghezza del foglio. Il report viene stampato più piccolo, in modo che la linea temporale ci stia accanto.",
       "narrowerName": "Colonna nome più stretta",
       "truncateInstead": "Tronca i nomi",
       "missing_one": "{{count}} colonna non esiste in questo progetto. Il report la omette.",
@@ -717,7 +719,7 @@
       "page": "Pagina"
     },
     "period": {
-      "hint": "Solo le attività in questo periodo sono nel report. La sequenza temporale copre esattamente il periodo; una barra che va oltre viene tagliata al bordo.",
+      "hint": "Solo le attività in questo periodo sono nel report. La linea temporale copre esattamente il periodo; una barra che va oltre viene tagliata al bordo.",
       "outside_one": "{{count}} attività è fuori dal periodo e non è nel report.",
       "outside_many": "{{count}} attività sono fuori dal periodo e non sono nel report.",
       "outside_other": "{{count}} attività sono fuori dal periodo e non sono nel report.",

@@ -1,4 +1,4 @@
-import hbSubsetWasmUrl from './vendor/hb-subset.wasm?url';
+import { HB_SUBSET_WASM, reportAssets } from './reportAssets';
 
 const HB_SUBSET_FLAGS_RETAIN_GIDS = 0x00000002;
 const HB_MEMORY_MODE_WRITABLE = 2;
@@ -28,8 +28,7 @@ let instancePromise: Promise<HbExports> | null = null;
 async function loadHarfbuzz(): Promise<HbExports> {
   if (instancePromise) return instancePromise;
   instancePromise = (async () => {
-    const res = await fetch(hbSubsetWasmUrl);
-    const bytes = await res.arrayBuffer();
+    const bytes = await reportAssets().bytes(HB_SUBSET_WASM);
     const { instance } = await WebAssembly.instantiate(bytes, {});
     return instance.exports as unknown as HbExports;
   })();

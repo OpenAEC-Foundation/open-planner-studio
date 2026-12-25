@@ -50,6 +50,7 @@ function listDocuments(s: AppState): { activeDocumentId: string; documents: Docu
 export const documentCommands: Command[] = [
   {
     id: 'document.list',
+    keywords: ['open files', 'windows'],
     description:
       'Open documents (tabs) with id, project end and which is active. `title` is a ' +
       'display title, not the project name. Only the active document is recalculated; others may be ' +
@@ -60,6 +61,7 @@ export const documentCommands: Command[] = [
   },
   {
     id: 'file.new',
+    keywords: ['blank', 'fresh', 'project', 'schedule', 'plan'],
     description:
       'Open a new empty document and make it active; later calls go there. For a copy use ' +
       'document.duplicate.',
@@ -79,6 +81,7 @@ export const documentCommands: Command[] = [
   },
   {
     id: 'document.duplicate',
+    keywords: ['scenario', 'alternative', 'fork'],
     description:
       'Copy the ACTIVE document into a new active tab, for what-if variants. Later calls go to the copy: switch back before making another variant. Leave closing to the user.',
     policy: 'write',
@@ -111,21 +114,30 @@ export const documentCommands: Command[] = [
   },
   {
     id: 'document.switch',
+    keywords: ['go to', 'focus', 'other file'],
     description:
-      'Make another open document active. Also resolves DOC_DRIFT (the user switched tabs): confirm the target ' +
-      'here.',
+      'Make another open document active, by its id or by its place among the tabs (1 = the first). Also ' +
+      'resolves DOC_DRIFT (the user switched tabs): confirm the target here.',
     policy: 'tab',
     params: {
       type: 'object',
       properties: {
         documentId: { type: 'string', minLength: 1 },
+        position: { type: 'integer', minimum: 1 },
       },
-      required: ['documentId'],
       additionalProperties: false,
     },
+    enabled: (s) => s.ui.pendingActualStartQuestion === null,
     run: (args, ctx): CommandResult => {
-      const { documentId } = args as { documentId: string };
+      const given = args as { documentId?: string; position?: number };
       const s = ctx.app.store.getState();
+      if ((given.documentId === undefined) === (given.position === undefined)) {
+        return commandError(ctx, 'VALIDATION', 'Give either `documentId` or `position`.');
+      }
+      const documentId = given.documentId ?? s.documents[given.position! - 1]?.id;
+      if (documentId === undefined) {
+        return commandError(ctx, 'NOT_FOUND', `There is no tab ${given.position}; ${s.documents.length} documents are open.`);
+      }
       if (!s.documents.some((d) => d.id === documentId)) {
         return commandError(ctx, 'NOT_FOUND', `Unknown document id '${documentId}'; open documents are: ${s.documents.map((d) => d.id).join(', ')}`);
       }

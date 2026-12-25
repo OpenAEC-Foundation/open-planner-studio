@@ -274,7 +274,7 @@ const stubDeps: ProgressPlanDeps = { planEdits: stubPlanEdits };
   ];
   const plan = buildProgressImportPlan(rows, S().tasks, realDeps);
 
-  eq('actual ná de statusdatum wordt geweigerd', plan.rows[0].reason, 'actualAfterStatusDate');
+  eq('actual ná de statusdatum mag', plan.rows[0].changes.some(c => c.field === 'actualStart'), true);
   eq('afgeleide actualStart staat NIET in de changes',
     plan.rows[1].changes.some(c => c.field === 'actualStart'), false);
   eq('…de aangeleverde completion wél', plan.rows[1].changes.map(c => c.field), ['completion']);

@@ -1,6 +1,6 @@
 import './domShim';
 import { createAppStoreContext, useAppStore, type AppState, type AppStoreContext } from '@/state/appStore';
-import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
+import { runCommand } from '@/state/runCommand';
 import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
 import { answerActualStartQuestion } from '@/state/pendingQuestion';
 import { askActualStart } from '@/state/pendingQuestion';
@@ -137,7 +137,7 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
   S().selectTask(B, false);
   S().selectTask(C, true);
   const d0 = undoDepth(S);
-  contextMenuBulk.setProgress(B, 0.5);
+  await runCommand('task.setProgress', { completion: 50 });
   eq('1c contextmenu (selectie B+C): beide 50 %, A niet', [A, B, C].map(id => taskOf(S, id).time.completion), [0, 0.5, 0.5]);
   expectRule1('1c contextmenu', S, B, d0);
 }
@@ -303,8 +303,8 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   eq('3.0 voorwaarde: geplande start B ligt na de statusdatum', taskOf(S, B).time.earlyStart! > SD, true);
   const d0 = undoDepth(S);
   const res = S().enterTaskProgress(B, { field: 'completion', value: 0.5 }, { today: TODAY });
-  eq('3a paneel 50 %: eerst de vraag, met de statusdatum als uiterste datum',
-    res, { ok: false, reason: 'needsActualStart', question: { taskId: B, statusDate: SD, latest: SD } });
+  eq('3a paneel 50 %: eerst de vraag, met de statusdatum als voorstel',
+    res, { ok: false, reason: 'needsActualStart', question: { taskId: B, statusDate: SD, suggested: SD } });
   eq('3a zolang er geen antwoord is: niets veranderd, geen undo-stap',
     { p: progressOf(S, B), steps: undoDepth(S) - d0 }, { p: UNTOUCHED, steps: 0 });
   const answer = daysBeforeToday(4);
@@ -330,13 +330,13 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   const af = daysBeforeToday(3);
   eq('3c werkelijk einde zonder start: vraag, met dat einde als uiterste datum',
     S().enterTaskProgress(B, { field: 'actualFinish', value: af }, { today: TODAY }),
-    { ok: false, reason: 'needsActualStart', question: { taskId: B, statusDate: SD, latest: `${af}T16:00` } });
+    { ok: false, reason: 'needsActualStart', question: { taskId: B, statusDate: SD, suggested: `${af}T16:00`, latest: `${af}T16:00` } });
   eq('3c antwoord ná het werkelijke einde: gemeld, niets veranderd',
     { res: S().enterTaskProgress(B, { field: 'actualFinish', value: af }, { today: TODAY, actualStart: daysBeforeToday(2) }), p: progressOf(S, B) },
     { res: { ok: false, reason: 'actualFinishBeforeStart' }, p: UNTOUCHED });
   eq('3c antwoord ná de statusdatum: gemeld, niets veranderd',
     { res: S().enterTaskProgress(B, { field: 'actualFinish', value: af }, { today: TODAY, actualStart: TODAY }), p: progressOf(S, B) },
-    { res: { ok: false, reason: 'afterStatusDate' }, p: UNTOUCHED });
+    { res: { ok: false, reason: 'actualFinishBeforeStart' }, p: UNTOUCHED });
   const answer = daysBeforeToday(8);
   S().enterTaskProgress(B, { field: 'actualFinish', value: af }, { today: TODAY, actualStart: answer });
   eq('3c geldig antwoord: start en einde zoals opgegeven', progressOf(S, B), { completion: 1, status: 'COMPLETED', as: `${answer}T07:00`, af: `${af}T16:00` });
@@ -356,7 +356,7 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   const d0 = undoDepth(S);
   eq('3e zonder statusdatum: de vraag gaat tegen vandaag',
     S().enterTaskProgress(B, { field: 'completion', value: 0.3 }, { today: TODAY }),
-    { ok: false, reason: 'needsActualStart', question: { taskId: B, statusDate: TODAY, latest: TODAY } });
+    { ok: false, reason: 'needsActualStart', question: { taskId: B, statusDate: TODAY, suggested: TODAY, latest: TODAY } });
   eq('3e zolang er geen antwoord is: ook geen statusdatum', S().project.statusDate ?? null, null);
   S().enterTaskProgress(B, { field: 'completion', value: 0.3 }, { today: TODAY, actualStart: TODAY });
   eq('3e met antwoord: statusdatum vandaag + voortgang, één undo-stap',
@@ -457,7 +457,7 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   const res = S().runGridMutation(intents, { progressEntry: { today: TODAY } });
   eq('3g raster (twee taken): één vraag per taak, niets veranderd',
     { res: res.ok ? 'ok' : res.errors.map(e => ({ code: e.code, taskId: e.taskId, value: e.value })), steps: undoDepth(S) - d0 },
-    { res: [B, C].map(taskId => ({ code: 'actualStartRequired', taskId, value: { statusDate: SD, latest: SD } })), steps: 0 });
+    { res: [B, C].map(taskId => ({ code: 'actualStartRequired', taskId, value: { statusDate: SD, suggested: SD } })), steps: 0 });
   const answer = daysBeforeToday(3);
   const retry = S().runGridMutation(
     [...intents, cell(B, 'task.time.actualStart', answer), cell(C, 'task.time.actualStart', answer)],
@@ -471,7 +471,7 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   const { B: B2 } = setupFuture(S2, SD);
   const afRes = S2().runGridMutation([cell(B2, 'task.time.actualFinish', af)], { progressEntry: { today: TODAY } });
   eq('3g raster werkelijk einde: vraag met dat einde als uiterste datum',
-    afRes.ok ? 'ok' : afRes.errors.map(e => e.value), [{ statusDate: SD, latest: `${af}T16:00` }]);
+    afRes.ok ? 'ok' : afRes.errors.map(e => e.value), [{ statusDate: SD, suggested: `${af}T16:00`, latest: `${af}T16:00` }]);
   const status = S2().runGridMutation([cell(B2, 'task.status', 'STARTED')], { progressEntry: { today: TODAY } });
   eq('3g raster status "gestart": ook de vraag', status.ok ? 'ok' : status.errors.map(e => e.code), ['actualStartRequired']);
 }
@@ -481,16 +481,16 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   S().selectTask(B, false);
   S().selectTask(C, true);
   const d0 = undoDepth(S);
-  const cancelled = contextMenuBulk.setProgress(B, 0.5);
+  const cancelled = runCommand('task.setProgress', { completion: 50 });
   eq('3h contextmenu: één vraag voor beide taken',
-    S().ui.pendingActualStartQuestion?.items.map(item => ({ taskId: item.taskId, taskName: item.taskName, latest: item.latest })),
-    [{ taskId: B, taskName: 'B', latest: SD }, { taskId: C, taskName: 'C', latest: SD }]);
+    S().ui.pendingActualStartQuestion?.items.map(item => ({ taskId: item.taskId, taskName: item.taskName, suggested: item.suggested })),
+    [{ taskId: B, taskName: 'B', suggested: SD }, { taskId: C, taskName: 'C', suggested: SD }]);
   answerActualStartQuestion(null);
   await cancelled;
   eq('3h annuleren: niets veranderd, vraag weg',
     { b: progressOf(S, B), c: progressOf(S, C), steps: undoDepth(S) - d0, q: S().ui.pendingActualStartQuestion },
     { b: UNTOUCHED, c: UNTOUCHED, steps: 0, q: null });
-  const done = contextMenuBulk.setProgress(B, 0.5);
+  const done = runCommand('task.setProgress', { completion: 50 });
   answerActualStartQuestion({ [B]: daysBeforeToday(2), [C]: daysBeforeToday(3) });
   await done;
   eq('3h beantwoord: beide toegepast met hun eigen start, één undo-stap',
@@ -504,8 +504,8 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   const unsub = useAppStore.subscribe((state) => {
     seen.push(state.ui.pendingActualStartQuestion === null ? null : 'vraag');
   });
-  const itemX = { taskId: 'X', taskName: 'X', statusDate: SD, latest: SD };
-  const itemY = { taskId: 'Y', taskName: 'Y', statusDate: SD, latest: SD };
+  const itemX = { taskId: 'X', taskName: 'X', statusDate: SD, suggested: SD };
+  const itemY = { taskId: 'Y', taskName: 'Y', statusDate: SD, suggested: SD };
   const p1 = askActualStart([itemX]);
   const p2 = askActualStart([itemY]);
   eq('3i vervanging: UI-veld eerst null, dan de nieuwe vraag', seen, ['vraag', null, 'vraag']);

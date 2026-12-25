@@ -48,7 +48,7 @@ const result = await esbuild.build({
   define: { __OPS_MCPB_VERSION__: JSON.stringify(appPkg.version) },
 });
 const inputs = Object.keys(result.metafile.inputs).map((p) => p.replace(/\\/g, '/'));
-const ALLOWED_APP_INPUTS = new Set(['src/services/mcp/discoveryContract.ts']);
+const ALLOWED_APP_INPUTS = new Set(['src/services/mcp/discoveryContract.ts', 'src/services/agents/agentChoice.ts']);
 const leaks = inputs.filter((p) => !ALLOWED_APP_INPUTS.has(p)
   && (p.startsWith('src/') || p.includes('/src/state/') || p.includes('/src/core/')));
 if (leaks.length > 0) fail(`het schakelstuk bevat app-code:\n  ${leaks.join('\n  ')}`);

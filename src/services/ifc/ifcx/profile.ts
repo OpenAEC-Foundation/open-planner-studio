@@ -14,7 +14,7 @@ export const SOURCE_IDENTITY_PROFILE_VERSION = '1.10.0';
 export const SCHEMA_IMPORT_PROFILE_VERSION = '1.11.0';
 export const ONE_FACT_PROFILE_VERSION = '2.0.0';
 export const LATEST_PROFILE_VERSION = ONE_FACT_PROFILE_VERSION;
-export const OPENAEC_SCHEMA_VERSION = '2026.52.1';
+export const OPENAEC_SCHEMA_VERSION = '2026.52.2';
 
 export type IfcxLayout = 'legacy' | 'one-fact';
 

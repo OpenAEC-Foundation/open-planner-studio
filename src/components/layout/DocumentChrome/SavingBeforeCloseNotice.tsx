@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { Dialog } from '@/components/common/Dialog';
 
 export function SavingBeforeCloseNotice() {
   const { t } = useTranslation('common');
-  const shown = useAppStore((s) => s.ui.savingBeforeClose && !saveQuestionOpen(s.ui));
+  const shown = useAppData((s) => s.ui.savingBeforeClose && !saveQuestionOpen(s.ui));
   if (!shown) return null;
   return (
     <Dialog

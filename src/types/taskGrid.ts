@@ -133,6 +133,9 @@ export interface TaskColumnContext {
   resourcesById: ReadonlyMap<string, Resource>;
   baselinesById: ReadonlyMap<string, Baseline>;
   scheduleStale: boolean;
+  statusDate?: string;
+  usesExpectedFinish?: boolean;
+  refusedExpectedFinishes?: Readonly<Record<string, string>>;
   labelForText?: (key: string, values?: Readonly<Record<string, string | number>>) => string;
   textDirection?: 'ltr' | 'rtl';
   wbsAutoNumber?: boolean;
@@ -160,7 +163,7 @@ export type TaskColumnLabelSource =
 export type TaskColumnDescriptor = TaskColumnDescriptorFields & TaskColumnLabelSource;
 
 export interface TaskCellWarning {
-  kind: 'baseline-old-day' | 'remaining-work-deviates';
+  kind: 'baseline-old-day' | 'remaining-work-deviates' | 'actual-after-status-date' | 'expected-finish-ignored';
   text: string;
 }
 

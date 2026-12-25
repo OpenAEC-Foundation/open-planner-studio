@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createHeadlessHost, type HeadlessHost } from '../../headless/mcp-server/src/host';
+import { checkoutReportFiles } from '../../headless/mcp-server/src/reportFiles';
 import type { AppState } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { computeIfcOutputHere, type IfcSaveJob } from '@/state/prepareIfcOutput';
@@ -374,6 +375,7 @@ export async function maakHost(root: string): Promise<HeadlessHost> {
     backup: false,
     readOnly: false,
     assets: {},
+    reportFiles: checkoutReportFiles(join(import.meta.dirname, '../..')),
     discoveryDirs: [],
   });
 }

@@ -1,7 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 import {
-  mcpDiscoveryDirs, mcpDiscoveryNames, readRuntimeFile, type DiscoveryLocation, type PidState,
+  mcpDiscoveryDirs, mcpDiscoveryNames, readOpenFilesFile, readRuntimeFile, type DiscoveryLocation, type PidState,
 } from '../../../src/services/mcp/discoveryContract';
 import type { AppTarget } from './proxy';
 
@@ -17,12 +19,44 @@ export function pidState(pid: number): PidState {
   }
 }
 
+const LINUX_TICKS_PER_SECOND = 100;
+
+function linuxProcessStart(pid: number): number | null {
+  const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+  const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+  const bootSeconds = Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]);
+  return Number.isFinite(ticks) && Number.isFinite(bootSeconds) ? (bootSeconds + ticks / LINUX_TICKS_PER_SECOND) * 1000 : null;
+}
+
+function windowsProcessStart(pid: number): number | null {
+  const script = `[DateTimeOffset]::new((Get-Process -Id ${pid}).StartTime).ToUnixTimeMilliseconds()`;
+  const started = Number(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 5000, windowsHide: true }).trim());
+  return Number.isFinite(started) && started > 0 ? started : null;
+}
+
+function psProcessStart(pid: number): number | null {
+  const started = Date.parse(execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000, env: { ...process.env, LC_ALL: 'C' } }).trim());
+  return Number.isNaN(started) ? null : started;
+}
+
+export function processStart(pid: number): number | null {
+  try {
+    if (process.platform === 'linux') return linuxProcessStart(pid);
+    return process.platform === 'win32' ? windowsProcessStart(pid) : psProcessStart(pid);
+  } catch {
+    return null;
+  }
+}
+
+const CLOCK_ROUNDING_MS = 2000;
+
 export interface AppFinderOptions {
   location: DiscoveryLocation;
   devInstance: string | null;
   log: (line: string) => void;
   readText?: (file: string) => string | null;
   pidState?: (pid: number) => PidState;
+  processStart?: (pid: number) => number | null;
 }
 
 function readOrNull(file: string): string | null {
@@ -73,4 +107,24 @@ export function createAppFinder(opts: AppFinderOptions): () => AppTarget | null 
     note(skipped.length > 0 ? `no running app: ${skipped.join('; ')}` : `no running app: no ${name} in ${dirs.join(' or ')}`);
     return null;
   };
+}
+
+export function createAppRunningCheck(opts: Omit<AppFinderOptions, 'log'>): () => boolean {
+  const dirs = mcpDiscoveryDirs(opts.location);
+  const name = mcpDiscoveryNames(opts.devInstance).openFiles;
+  const readText = opts.readText ?? readOrNull;
+  const alive = opts.pidState ?? pidState;
+  const startOf = opts.processStart ?? processStart;
+  const startedBefore = (pid: number, written: number): boolean =>
+    (startOf(pid) ?? Date.now() - uptime() * 1000) <= written + CLOCK_ROUNDING_MS;
+  return () => dirs.some((dir) => {
+    let text: string | null;
+    try {
+      text = readText(join(dir, name));
+    } catch {
+      return false;
+    }
+    const read = readOpenFilesFile(text);
+    return read.status === 'valid' && alive(read.file.pid) !== 'dead' && startedBefore(read.file.pid, Date.parse(read.file.updatedAt));
+  });
 }

@@ -24,6 +24,7 @@ const COLUMN_LABEL_ALIASES: Readonly<Record<string, string>> = {
   'taskGrid.columns.deadline': 'properties.deadline',
   'taskGrid.columns.actualStart': 'properties.progress.actualStart',
   'taskGrid.columns.actualFinish': 'properties.progress.actualFinish',
+  'taskGrid.columns.expectedFinish': 'properties.progress.expectedFinish',
   'taskGrid.columns.remainingTime': 'properties.progress.remaining',
 };
 

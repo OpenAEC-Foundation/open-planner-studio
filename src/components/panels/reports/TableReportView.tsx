@@ -1,5 +1,5 @@
-import { forwardRef, type CSSProperties } from 'react';
-import type { TableReportSpec, ReportSection } from './tableReportSpec';
+import type { CSSProperties } from 'react';
+import type { TableReportSpec, ReportSection } from '@/services/print/tableReportSpec';
 import { CurveChartView } from './CurveChartView';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 
@@ -56,10 +56,9 @@ export function reportFontStyle(fontStack: string): CSSProperties {
   return { fontFamily: fontStack, '--font-body': fontStack, '--font-heading': fontStack } as CSSProperties;
 }
 
-export const TableReportView = forwardRef<HTMLDivElement, { spec: TableReportSpec; fontStack: string }>(function TableReportView({ spec, fontStack }, ref) {
+export function TableReportView({ spec, fontStack }: { spec: TableReportSpec; fontStack: string }) {
   return (
     <div
-      ref={ref}
       className="bg-surface p-4"
       style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 1200, ...reportFontStyle(fontStack) }}
       data-ops-table-report={spec.fileSuffix}
@@ -110,4 +109,4 @@ export const TableReportView = forwardRef<HTMLDivElement, { spec: TableReportSpe
       )}
     </div>
   );
-});
+}

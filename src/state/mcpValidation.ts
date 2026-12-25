@@ -3,7 +3,7 @@ import { isElapsedTask } from '@/engine/scheduler/duration';
 import type { AppState } from './appStore';
 import type { Task, TaskTime } from '@/types/task';
 import {
-  applyProgressInvariants, datesForProgress, fillMissingActualStart, isActualFinishBeforeStart, isTaskActualPastStatusDate,
+  applyProgressInvariants, datesForProgress, fillMissingActualStart, isActualFinishBeforeStart,
   keepMilestoneOnOneMoment, normalizeActualDate, rememberProgressBeforeRecalculation,
   type PlannedProgressDates,
 } from '@/engine/taskMutationRules';
@@ -127,7 +127,6 @@ export const progress = {
     for (const field of ['actualStart', 'actualFinish'] as const) {
       if (field in update) time[field] = normalizeActualDate(task, field, time[field], statusDate, calendar);
     }
-    const suppliedActualStart = time.actualStart;
     const suppliedActualFinish = time.actualFinish;
 
     if (update.completion !== undefined && time.completion < 1) time.actualFinish = undefined;
@@ -138,15 +137,6 @@ export const progress = {
       actualStart: 'actualStart' in update,
       actualFinish: 'actualFinish' in update && time.actualFinish === suppliedActualFinish,
     });
-
-    if (statusDate) {
-      if (update.actualStart && isTaskActualPastStatusDate(task, 'actualStart', suppliedActualStart!, statusDate, calendar)) {
-        return { applied: false, reason: `actualStart ${update.actualStart} lies after the status date ${statusDate}` };
-      }
-      if (update.actualFinish && isTaskActualPastStatusDate(task, 'actualFinish', suppliedActualFinish!, statusDate, calendar)) {
-        return { applied: false, reason: `actualFinish ${update.actualFinish} lies after the status date ${statusDate}` };
-      }
-    }
 
     if (isActualFinishBeforeStart(time)) {
       return { applied: false, reason: `actualFinish ${time.actualFinish} lies before actualStart ${time.actualStart}` };
@@ -185,8 +175,8 @@ export const progress = {
         applied: false,
         reason: `task '${taskId}' has no actual start yet and was planned to start only after the status ` +
           `date (${question.statusDate}) (planned start ${plannedStart}): progress means it has already started, ` +
-          'but only the user knows when. Pass the actual start in `progress.actualStart` (at the latest ' +
-          `${question.latest}); the AI connection does not derive it`,
+          'but only the user knows when. Pass the actual start in `progress.actualStart`' +
+          `${question.latest ? ` (at the latest ${question.latest})` : ''}; the AI connection does not derive it`,
       };
     }
     if (sameValue(task, scratch)) return { applied: true };

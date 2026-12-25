@@ -16,7 +16,7 @@ const RESOURCE_TYPES: readonly ResourceType[] = ALL_RESOURCE_TYPES;
 
 const RESOURCE_FIELD_KEYS = [
   'name', 'type', 'description', 'maxUnits', 'costPerHour', 'unitOfMeasure',
-  'calendarId', 'parentId', 'availabilitySteps',
+  'calendarId', 'parentId', 'availabilitySteps', 'color',
 ] as const;
 type ResourceFieldKey = (typeof RESOURCE_FIELD_KEYS)[number];
 
@@ -27,6 +27,7 @@ const ALLOWED_KEYS: Record<string, string[]> = {
 };
 
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 type FieldPatch = Partial<Record<ResourceFieldKey, unknown>>;
 
@@ -109,6 +110,12 @@ function parseFields(item: Record<string, unknown>): FieldPatch | string {
     else if (typeof item.parentId !== 'string' || item.parentId === '') {
       return '`parentId` must be the id of a CREW resource or `null` (= no crew)';
     } else patch.parentId = item.parentId;
+  }
+  if (item.color !== undefined) {
+    if (item.color === null) patch.color = undefined;
+    else if (typeof item.color !== 'string' || !HEX_COLOR.test(item.color)) {
+      return `\`color\` must be a colour as #RRGGBB or \`null\` (= the colour of its type), got '${String(item.color)}'`;
+    } else patch.color = item.color;
   }
   if (item.availabilitySteps !== undefined) {
     if (item.availabilitySteps === null) patch.availabilitySteps = undefined;
@@ -339,6 +346,7 @@ function buildNewResource(fields: FieldPatch): Omit<Resource, 'id'> {
   if (fields.calendarId !== undefined) res.calendarId = fields.calendarId as string;
   if (fields.parentId !== undefined) res.parentId = fields.parentId as string;
   if (fields.availabilitySteps !== undefined) res.availabilitySteps = fields.availabilitySteps as AvailabilityStep[];
+  if (fields.color !== undefined) res.color = fields.color as string;
   return res;
 }
 
@@ -409,6 +417,7 @@ const EMPTY_DATA = { created: {}, resources: [], updated: [], deleted: [], remov
 
 const manageResources: Command = {
   id: 'resource.edit',
+  keywords: ['person', 'worker', 'crew', 'equipment', 'material', 'rate', 'capacity', 'team member'],
   description:
     'Create (`name`), update (`id` + fields, unchanged ones as read are fine) or delete (`id`) resources; assign with ' +
     'assignment.edit. Omitted = unchanged; null clears. Delete clears assignments (needs ' +
@@ -448,6 +457,7 @@ const manageResources: Command = {
             unitOfMeasure: { type: ['string', 'null'], description: 'MATERIAL only (e.g. "m3").' },
             calendarId: { type: ['string', 'null'], description: 'null = project calendar.' },
             parentId: { type: ['string', 'null'], description: 'A CREW resource (grouping only).' },
+            color: { type: ['string', 'null'], description: '#RRGGBB; null = the colour of its type.' },
             availabilitySteps: {
               type: ['array', 'null'],
               description:
@@ -519,5 +529,19 @@ const manageResources: Command = {
     });
   },
 };
+
+export type ResourceFields = Partial<Pick<Resource, ResourceFieldKey>>;
+
+function fieldParams(fields: ResourceFields): Record<string, unknown> {
+  return Object.fromEntries(RESOURCE_FIELD_KEYS.filter((key) => key in fields).map((key) => [key, fields[key] ?? null]));
+}
+
+export function resourceCreate(fields: ResourceFields & { name: string }, tempId: string): Record<string, unknown> {
+  return { action: 'create', tempId, ...fieldParams(fields) };
+}
+
+export function resourceUpdate(id: string, fields: ResourceFields): Record<string, unknown> {
+  return { action: 'update', id, ...fieldParams(fields) };
+}
 
 export const resourceCommands: Command[] = [manageResources];

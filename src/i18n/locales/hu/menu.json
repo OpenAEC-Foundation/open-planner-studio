@@ -213,6 +213,7 @@
     "ganttOnlyHint": "Csak akkor érhető el, ha a Gantt-diagram látható",
     "taskListOnlyHint": "Csak akkor érhető el, ha a tevékenységtáblázat látszik",
     "relationLinkSelected": "Kijelöltek összekapcsolása",
+    "relationLinkSelectedOrderHint": "Összekapcsolja a tevékenységeket abban a sorrendben, ahogyan kijelöli őket: minden tevékenység a következő tevékenység elődje lesz (FS, késleltetés 0)",
     "relationSelectAtLeastTwo": "Válasszon ki legalább két tevékenységet",
     "relationSelectionHidden": "Nem minden kiválasztott tevékenység látszik (szűrő vagy összecsukott fázis)",
     "relationAssignPredecessorsHint": "Válassza ki ehhez a tevékenységhez az elődöket egy kereshető listából, típussal és késleltetéssel",

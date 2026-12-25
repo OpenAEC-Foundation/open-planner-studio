@@ -2,19 +2,12 @@ import { ARABIC_REPORT_FAMILY, ARABIC_REPORT_UNICODE_RANGE, CUSTOM_REPORT_FAMILY
 import { getCustomFont, type CustomFontRecord } from './customFontStore';
 import { assembleReportMeasureFonts, createReportTextMetrics, type ReportFontkitFont, type ReportTextMetrics } from './reportTextMeasure';
 import { createCanvasTextMetrics } from './canvasTextMetrics';
-
-const FONT_URLS = import.meta.glob<string>('./fonts/*.ttf', { query: '?url', import: 'default', eager: true });
+import { reportAssets, reportBrowser } from './reportAssets';
 
 function fontUrl(file: string): string {
-  const url = FONT_URLS[`./fonts/${file}`];
-  if (!url) throw new Error(`Gevendord font ontbreekt: ${file}`);
-  return url;
-}
-
-async function fetchBytes(url: string): Promise<Uint8Array> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Font laden mislukt (${res.status}): ${url}`);
-  return new Uint8Array(await res.arrayBuffer());
+  const browser = reportBrowser();
+  if (!browser) throw new Error(`The font ${file} cannot be loaded as a face here.`);
+  return browser.faceUrl(file);
 }
 
 const byteCache = new Map<string, Promise<Uint8Array>>();
@@ -22,7 +15,7 @@ const byteCache = new Map<string, Promise<Uint8Array>>();
 function cachedBytes(file: string): Promise<Uint8Array> {
   let pending = byteCache.get(file);
   if (!pending) {
-    pending = fetchBytes(fontUrl(file));
+    pending = reportAssets().bytes(file);
     pending.catch(() => { byteCache.delete(file); });
     byteCache.set(file, pending);
   }
@@ -62,9 +55,9 @@ interface FaceSpec {
   sample?: string;
 }
 
-const ARABIC_FACES: FaceSpec = {
+const arabicFaces = (): FaceSpec => ({
   family: ARABIC_REPORT_FAMILY, urls: { regular: fontUrl(ARABIC_FILES.regular), bold: fontUrl(ARABIC_FILES.bold) }, unicodeRange: ARABIC_REPORT_UNICODE_RANGE, sample: '\u0627\u0628',
-};
+});
 
 const faceLoads = new Map<string, Promise<void>>();
 
@@ -118,11 +111,12 @@ async function ensureCustomFaces(): Promise<void> {
 }
 
 export async function ensureReportFontLoaded(id: ReportFontChoice = 'inter'): Promise<void> {
+  if (!reportBrowser()) return;
   try {
     await Promise.all([
       ensureReportFaces('inter'),
       ...(id === 'inter' ? [] : [id === 'custom' ? ensureCustomFaces() : ensureReportFaces(id)]),
-      ensureFaces('arabic', ARABIC_FACES),
+      ensureFaces('arabic', arabicFaces()),
     ]);
     await document.fonts.ready;
   } catch (err) {
@@ -162,9 +156,10 @@ function loadMetrics(key: string, id: ReportFontChoice, baseDir: 'ltr' | 'rtl'):
           baseDir,
         },
       );
-      return createReportTextMetrics(fonts, createCanvasTextMetrics());
+      return createReportTextMetrics(fonts, reportBrowser() ? createCanvasTextMetrics() : undefined);
     } catch (err) {
       metricLoads.delete(key);
+      if (!reportBrowser()) throw err;
       console.warn(`[fontLoader] Lettermaten van '${id}' niet geladen; het papier meet met het canvas:`, err);
       return createCanvasTextMetrics();
     }

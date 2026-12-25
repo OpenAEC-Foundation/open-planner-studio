@@ -1112,6 +1112,8 @@ const SAME_OBJECT: ReadonlyMap<string, readonly string[]> = new Map(Object.value
 const LEFT_TO_OTHERS: readonly string[] = [
   ...METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`),
   ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(key => `openaec::source::embeddedFile.${key}`),
+  'openaec::planning::activity.schedule',
+  'openaec::planning::baseline.workplan',
 ];
 const PROJECTIONS_FOR_OTHERS: readonly string[] = [
   'openaec::planning::activity.start', 'openaec::planning::activity.endExclusive', 'openaec::planning::baseline.start', 'openaec::planning::baseline.finish',

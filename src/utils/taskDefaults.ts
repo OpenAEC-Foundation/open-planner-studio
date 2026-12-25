@@ -197,6 +197,7 @@ export function buildNewTask(
     isHammock: partial.isHammock,
     externalLinks: partial.externalLinks,
     deadline: partial.deadline,
+    p6ExpectedFinish: partial.p6ExpectedFinish,
     calendarId: partial.calendarId,
     notes: partial.notes,
     splitGaps: partial.splitGaps,

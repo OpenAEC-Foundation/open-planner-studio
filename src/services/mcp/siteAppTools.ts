@@ -2,9 +2,9 @@ import { AGENT_GUIDE_URL, publicAssetUrl, skillAssetPath } from '@/commands/guid
 import type { CommandContext, CommandInfo } from '@/commands/command';
 import type { CommandsRan, RanCommand } from '@/commands/runCommands';
 import { createRequestHandler, type McpResponseEvent } from './requestHandler';
-import { COMMAND_TOOLS, LIST_TOOL, RUN_TOOL, type McpTool } from './commandTools';
+import { COMMAND_TOOLS, RUN_TOOL, type McpTool } from './commandTools';
 
-export const SITE_APP_UNAVAILABLE_COMMANDS: ReadonlySet<string> = new Set(['file.export', 'file.open', 'file.save', 'file.saveAs']);
+export const SITE_APP_UNAVAILABLE_COMMANDS: ReadonlySet<string> = new Set(['file.export', 'file.open', 'file.save', 'file.saveAs', 'report.pdf']);
 
 export const SITE_APP_MAX_RESPONSE_CHARS = 30_000;
 
@@ -360,21 +360,6 @@ function createdLinks(ran: CommandsRan): Record<string, unknown>[] {
   });
 }
 
-function listAnswer(answer: Record<string, unknown>): Record<string, unknown> {
-  const commands = (Array.isArray(answer.commands) ? answer.commands as CommandInfo[] : [])
-    .filter((info) => !SITE_APP_UNAVAILABLE_COMMANDS.has(info.id));
-  const full = { ...answer, commands };
-  if (sizeOf(full) <= SITE_APP_MAX_RESPONSE_CHARS) return full;
-  const short = {
-    ...answer,
-    commands: commands.map(({ params: _params, ...rest }) => rest),
-    note: 'The full list is too large here, so the commands are shown without their parameters. Ask again with ' +
-      '`search` (for example the command id) to see the parameters.',
-  };
-  if (sizeOf(short) <= SITE_APP_MAX_RESPONSE_CHARS) return short;
-  throw new SiteAppToolError('te_groot', `${LIST_TOOL} found ${commands.length} commands, too many to show here. Narrow it with \`search\`.`);
-}
-
 function createSiteAppTools(loadDeps: () => Promise<SiteAppToolsDeps>): SiteAppTools {
   let call: Promise<(body: (id: number) => string) => Promise<string>> | null = null;
   const session = () => (call ??= loadDeps().then(createSiteSession));
@@ -406,7 +391,7 @@ function createSiteAppTools(loadDeps: () => Promise<SiteAppToolsDeps>): SiteAppT
       const answer = response.result?.structuredContent;
       if (!answer) throw new SiteAppToolError('JSONRPC_ERROR', 'MCP response without a result');
       if (answer.ok !== true && name !== RUN_TOOL) throw boundedFailure(answer.code ?? 'ERROR', answer.error ?? '');
-      if (name !== RUN_TOOL) return listAnswer(answer);
+      if (name !== RUN_TOOL) return answer;
       const ran = answer as unknown as CommandsRan;
       if (!ran.ok) {
         const links = createdLinks(ran);
@@ -433,7 +418,11 @@ export function installSiteAppTools(target: { __OPDS_APP__?: SiteAppTools } = wi
         import('./server'),
         import('@/commands/registry'),
       ]);
-      return { commands: () => listCommands(), buildContext: () => buildMcpContext(), handleMessage: handleMcpMessage };
+      return {
+        commands: () => listCommands(),
+        buildContext: () => ({ ...buildMcpContext(), unavailable: SITE_APP_UNAVAILABLE_COMMANDS }),
+        handleMessage: handleMcpMessage,
+      };
     })();
     return deps;
   };

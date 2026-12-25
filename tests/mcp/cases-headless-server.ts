@@ -11,12 +11,16 @@ import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/s
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { listCommands } from '@/commands/registry';
-import { COMMAND_TOOLS, LIST_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
+import { execute } from '@/commands/execute';
+import { LIST_REPORT_TYPES } from '@/services/print/tableReportPdf';
+import type { CommandContext } from '@/commands/command';
+import { COMMAND_TOOLS, SEARCH_TOOL, RUN_TOOL } from '@/services/mcp/commandTools';
 import { MCP_INSTRUCTIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION, DEFAULT_PROTOCOL_VERSION } from '@/services/mcp/dispatcher';
 import { AGENT_GUIDE_PATH, AGENT_SKILLS, readingText, skillAssetPath } from '@/commands/guide';
 import { createHeadlessHost, headlessInstructions } from '../../headless/mcp-server/src/host';
 import { startHttpTransport } from '../../headless/mcp-server/src/http';
 import { createAppLock } from '../../headless/mcp-server/src/appLock';
+import { checkoutReportFiles } from '../../headless/mcp-server/src/reportFiles';
 import { createNodeFileFs, isInside, ScopeEscapeError, type NodeFsPhase } from '../../headless/mcp-server/src/nodeFs';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { createAppStoreContext } from '@/state/appStoreFactory';
@@ -75,10 +79,10 @@ async function call(client: Client, command: string, params: Record<string, unkn
   return { isError: res.isError === true, s: ran.results?.[0] ?? ran };
 }
 async function commandList(client: Client): Promise<unknown> {
-  const res = await client.callTool({ name: LIST_TOOL, arguments: {} }, undefined, { timeout: 60_000 });
+  const res = await client.callTool({ name: SEARCH_TOOL, arguments: {} }, undefined, { timeout: 60_000 });
   const listed = (res.structuredContent ?? {}) as Record<string, any>;
-  assert(res.isError !== true && listed.ok === true, `${LIST_TOOL} faalde: ${JSON.stringify(listed).slice(0, 400)}`);
-  return listed.commands;
+  assert(res.isError !== true && listed.ok === true, `${SEARCH_TOOL} faalde: ${JSON.stringify(listed).slice(0, 400)}`);
+  return listed.names;
 }
 async function ok(client: Client, name: string, args: Record<string, unknown> = {}): Promise<any> {
   const r = await call(client, name, args);
@@ -99,7 +103,8 @@ mkdirSync(rootA);
 const dataA = join(tmp, 'data-a');
 // Een lege registermap: de echte map van de app op deze machine telt in de test niet mee.
 const host = await createHeadlessHost({
-  root: rootA, dataDir: dataA, backup: true, readOnly: false, assets: publicAssets(), discoveryDirs: [join(tmp, 'geen-register')],
+  root: rootA, dataDir: dataA, backup: true, readOnly: false, assets: publicAssets(), reportFiles: checkoutReportFiles(ROOT),
+  discoveryDirs: [join(tmp, 'geen-register')],
 });
 const httpA = await startHttpTransport({
   token: TOKEN, port: 0, buildContext: host.buildContext, handleMessage: host.handleMessage,
@@ -425,6 +430,81 @@ test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaien
   } finally { await client.close(); }
 });
 
+test('A opslaan zonder venster: eigen bestand, gewijzigd op schijf, opslaan als, door een assistent en wat alleen de app kan', async () => {
+  const person = (): CommandContext => ({ ...host.buildContext(), by: 'person' });
+  const run = (id: string, params: Record<string, unknown> = {}, ctx: CommandContext = person()) => execute(id, params, ctx);
+  const file = join(rootA, 'opslaan.ifc');
+  copyFileSync(EXAMPLE, file);
+  assert((await run('file.open', { path: file })).ok, 'geopend');
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-1', name: 'Zonder venster opgeslagen' }] })).ok, 'taak toegevoegd');
+  const saved = await run('file.save');
+  assert(saved.ok, `opgeslagen: ${JSON.stringify(saved).slice(0, 400)}`);
+  assert(readFileSync(file, 'utf8').includes('Zonder venster opgeslagen'), 'de taak staat in het bestand');
+  assertEq(app.store.getState().isDirty, false, 'het document is opgeslagen');
+
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-2', name: 'Niet over het andere werk heen' }] })).ok, 'tweede taak');
+  const register = join(tmp, 'geen-register');
+  mkdirSync(register, { recursive: true });
+  writeFileSync(join(register, 'open-files.json'), registerText(process.pid, [file]));
+  const whileAppRuns = await run('file.save');
+  rmSync(join(register, 'open-files.json'));
+  assert(!whileAppRuns.ok && JSON.stringify(whileAppRuns).includes('does not replace the existing file'),
+    `zolang de app draait: geweigerd, kreeg ${JSON.stringify(whileAppRuns).slice(0, 400)}`);
+  const other = readFileSync(file, 'utf8').replace('Zonder venster opgeslagen', 'Ander programma');
+  writeFileSync(file, other);
+  const stale = await run('file.save');
+  assert(!stale.ok && JSON.stringify(stale).includes('notices'), `daarna in de app gewijzigd: geweigerd, kreeg ${JSON.stringify(stale).slice(0, 400)}`);
+  assertEq(readFileSync(file, 'utf8'), other, 'het werk van de app staat er nog');
+
+  const copy = join(rootA, 'opslaan-als.ifcx');
+  const savedAs = await run('file.saveAs', { path: copy });
+  assert(savedAs.ok, `opgeslagen als: ${JSON.stringify(savedAs).slice(0, 400)}`);
+  assert(readFileSync(copy, 'utf8').includes('Niet over het andere werk heen'), 'de nieuwe file heeft de tweede taak');
+  assertEq([app.store.getState().filePath, app.store.getState().fileFormat, app.store.getState().isDirty], [copy, 'ifcx', false], 'verder in het nieuwe bestand');
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-3', name: 'Weer in de IFCX' }] })).ok, 'derde taak');
+  assert((await run('file.save')).ok, 'de IFCX opgeslagen');
+  assert(readFileSync(copy, 'utf8').includes('Weer in de IFCX'), 'de derde taak staat in de IFCX');
+
+  const taken = await run('file.saveAs', { path: file });
+  assert(!taken.ok && taken.code === 'VALIDATION', 'een bestaand bestand wordt zonder app niet vervangen');
+  assertEq(readFileSync(file, 'utf8'), other, 'nog steeds onaangeroerd');
+  assert((await run('task.add', { tasks: [{ tempId: 'tmp-4', name: 'Door de assistent opgeslagen' }] })).ok, 'vierde taak');
+  const byAssistant = await run('file.save', {}, host.buildContext());
+  assert(byAssistant.ok, `een assistent slaat het eigen bestand op: ${JSON.stringify(byAssistant).slice(0, 400)}`);
+  assert(readFileSync(copy, 'utf8').includes('Door de assistent opgeslagen'), 'de vierde taak staat in de IFCX');
+
+  const foreign = join(rootA, 'opslaan-model.ifc');
+  copyFileSync(join(FOREIGN_FIXTURES, 'model-ifc4.ifc'), foreign);
+  assert((await run('file.open', { path: foreign })).ok, 'model geopend');
+  const model = await run('file.save');
+  assert(!model.ok && model.error.includes('another program'), `een bestand met een gebouwmodel slaat alleen de app op: ${JSON.stringify(model).slice(0, 300)}`);
+});
+
+test('A rapport zonder venster: elk rapport als PDF, in elke taal van de app, alleen naar een nieuwe naam', async () => {
+  const run = (id: string, params: Record<string, unknown> = {}) => execute(id, params, host.buildContext());
+  const file = join(rootA, 'rapport.ifc');
+  copyFileSync(EXAMPLE, file);
+  assert((await run('file.open', { path: file })).ok, 'geopend');
+  for (const language of [undefined, 'nl', 'ar'] as const) {
+    const target = join(rootA, `rapport-${language ?? 'standaard'}.pdf`);
+    const made = await run('report.pdf', { path: target, ...(language ? { language } : {}) });
+    assert(made.ok, `PDF in ${language ?? 'de standaardtaal'}: ${JSON.stringify(made).slice(0, 400)}`);
+    assertEq((made as { data: { language: string } }).data.language, language ?? 'en', 'de taal van het rapport');
+    const bytes = readFileSync(target);
+    assert(bytes.subarray(0, 5).toString() === '%PDF-' && bytes.length > 10_000, `een PDF van ${bytes.length} bytes`);
+  }
+  for (const report of LIST_REPORT_TYPES) {
+    const target = join(rootA, `rapport-${report}.pdf`);
+    const made = await run('report.pdf', { path: target, report });
+    assert(made.ok, `${report} als PDF: ${JSON.stringify(made).slice(0, 400)}`);
+    assert(readFileSync(target).subarray(0, 5).toString() === '%PDF-', `${report} is een PDF`);
+  }
+  const again = await run('report.pdf', { path: join(rootA, 'rapport-nl.pdf') });
+  assert(!again.ok && again.code === 'VALIDATION', 'een bestaand bestand wordt niet vervangen');
+  const notPdf = await run('report.pdf', { path: join(rootA, 'rapport.ifc') });
+  assert(!notPdf.ok && notPdf.code === 'VALIDATION', 'alleen .pdf');
+});
+
 test('A export_ifc over het bestand van een ander open document weigert; het eigen bestand en een vrije naam niet', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
   try {
@@ -700,7 +780,7 @@ class SpawnStdioTransport implements Transport {
       ? [process.execPath, [server, ...this.args]]
       : ['/bin/bash', ['-c', `ulimit -f ${this.fileSizeLimitKb}; exec "$0" "$@"`, process.execPath, server, ...this.args]];
     this.child = spawn(cmd, argv, {
-      cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, ...this.env }, stdio: ['pipe', 'pipe', 'pipe'],
+      cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, OPS_MCP_ROOT: work, ...this.env }, stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child.stderr.on('data', (d: Buffer) => { this.stderr += d.toString(); });
     this.child.stdin.on('error', () => { /* een gestopte server sluit zijn stdin; dat is geen testfout */ });
@@ -742,8 +822,24 @@ test('B stdio: initialize, de twee tools en de opdrachtenlijst gelijk aan die va
   ({ client: stdio, transport: stdioTransport } = await stdioClient(['--data-dir', dataB]));
   const { tools } = await stdio.listTools();
   assertEq(canonical(tools), canonical(COMMAND_TOOLS), 'tools/list = de twee tools van de app');
-  assertEq(tools.map((t) => t.name), [LIST_TOOL, RUN_TOOL], 'dezelfde volgorde van tools');
-  assertEq(canonical(await commandList(stdio)), canonical(listCommands()), 'opdrachtenlijst = die van de app (geen uitzonderingen)');
+  assertEq(tools.map((t) => t.name), [SEARCH_TOOL, RUN_TOOL], 'dezelfde volgorde van tools');
+  assertEq(await commandList(stdio), listCommands().map((c) => c.id), 'opdrachtenlijst = die van de app (geen uitzonderingen)');
+  for (const { id } of listCommands()) {
+    const res = await stdio.callTool({ name: SEARCH_TOOL, arguments: { search: id } }, undefined, { timeout: 60_000 });
+    const listed = (res.structuredContent ?? {}) as { commands?: unknown[] };
+    assertEq(canonical(listed.commands), canonical(listCommands().filter((c) => c.id === id)), `${id}: alleen dit command, met beschrijving, schema, needsApp en changes = die van de app`);
+  }
+});
+
+test('B: commands --json geeft de launcher alle opdrachten met hun zoekwoorden, zonder een server te starten', () => {
+  const r = spawnSync(process.execPath, [server, 'commands', '--json'], { encoding: 'utf8', env: { ...process.env, OPS_MCP_TRANSPORT: 'http' } });
+  assertEq(r.status, 0, `exitcode, stderr: ${r.stderr.slice(0, 300)}`);
+  const all = JSON.parse(r.stdout) as { app: string; name: string; version: string; commands: { id: string; keywords?: string[] }[] };
+  assertEq([all.app, all.name, all.version], ['planner', 'Open Planner Studio', appVersion], 'wie het is');
+  assertEq(all.commands.map((c) => c.id), listCommands().map((c) => c.id), 'dezelfde opdrachten als een assistent ziet');
+  assert(all.commands.find((c) => c.id === 'calendar.update')?.keywords?.includes('holiday'), 'met de zoekwoorden');
+  const none = spawnSync(process.execPath, [server, 'commands', '--search', 'zebra'], { encoding: 'utf8' });
+  assert(none.status === 0 && none.stdout.includes('Nothing matches "zebra"') && none.stdout.includes('task'), `niets gevonden zegt dat, met de groepen: ${none.stdout}`);
 });
 
 test('B stdio: gids en beide skills komen uit de bundel (niets ontbreekt)', async () => {
@@ -925,6 +1021,12 @@ test('B stdio bevinding 3: MSPDI, P6 XML, CSV en XER openen in de losse server, 
   await refused(stdio, 'file.open', { path: '~/entiteit.xml' }, 'VALIDATION', 'DOCTYPE met eigen entiteit');
 });
 
+test('B stdio: het rapport als PDF komt met letters en vertalingen uit de bundel', async () => {
+  const made = await ok(stdio, 'report.pdf', { path: '~/villa.pdf', language: 'de' });
+  assertEq(made.language, 'de', 'Duits');
+  assertEq(readFileSync(join(work, 'villa.pdf')).subarray(0, 5).toString(), '%PDF-', 'een PDF');
+});
+
 test('B stdio: afsluiten', async () => {
   await stdio.close();
   await stdioTransport.close();
@@ -949,6 +1051,20 @@ test('B stdio bevinding 1: afbreken midden in het opslaan (bestandsgrootte-limie
     await transport.close();
   }
   assert(Buffer.compare(readFileSync(join(work, 'crash.ifc')), before) === 0, 'het origineel is byte-gelijk');
+});
+
+test('B stdio: staat AI uit in de app, dan weigert de losse server elke opdracht', async () => {
+  const home = join(tmp, 'ai-uit');
+  mkdirSync(join(home, '.config', 'openaec', 'planner'), { recursive: true });
+  writeFileSync(join(home, '.config', 'openaec', 'planner', 'agents.json'), JSON.stringify({ allow: false }));
+  const { client, transport } = await stdioClient(['--no-backup'], { HOME: home });
+  try {
+    const res = await client.callTool({ name: RUN_TOOL, arguments: { commands: [{ command: 'project.get' }] } }, undefined, { timeout: 60_000 });
+    const answer = (res.structuredContent ?? {}) as { code?: string; error?: string };
+    assert(res.isError === true && answer.code === 'NOT_ALLOWED' && answer.error?.includes('Access for AI'), `geweigerd, kreeg ${JSON.stringify(res).slice(0, 300)}`);
+  } finally {
+    await transport.close();
+  }
 });
 
 test('B stdio: OPS_MCP_READ_ONLY=1 weigert mutaties (READ_ONLY), lezen werkt', async () => {
@@ -1019,7 +1135,7 @@ test('B stdio slot (#730): OPS_MCP_DISCOVERY_DIR — zolang de app draait wordt 
 /** Start de gebouwde server met HTTP en wacht op de regel `listening on <url>`. */
 async function startHttp(env: Record<string, string>, args: string[] = []): Promise<{ child: ChildProcessWithoutNullStreams; url: string }> {
   const child = spawn(process.execPath, [server, '--transport', 'http', '--port', '0', '--no-backup', ...args], {
-    cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, ...env }, stdio: ['pipe', 'pipe', 'pipe'],
+    cwd: work, env: { PATH: process.env.PATH ?? '', HOME: tmp, OPS_MCP_ROOT: work, ...env }, stdio: ['pipe', 'pipe', 'pipe'],
   });
   let err = '';
   const url = await new Promise<string>((res, rej) => {

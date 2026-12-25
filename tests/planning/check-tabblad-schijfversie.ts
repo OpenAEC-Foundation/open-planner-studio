@@ -467,7 +467,7 @@ for (const [label, hasModel, saveAs] of [
       const before = onDisk(path), otherBefore = onDisk(otherPath);
       const callStart = ipc.calls.length;
       queue.release();
-      assert.equal(await waiting, saveAs ? undefined : false);
+      assert.equal(await waiting, false);
       const state = store.getState();
       const inactive = state.documents.find(doc => doc.id === original)!;
       assert.equal(state.activeDocumentId, other);

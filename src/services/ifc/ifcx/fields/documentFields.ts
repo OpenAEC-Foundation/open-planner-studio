@@ -4,7 +4,7 @@ import {
   type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
 import { logoFromStored } from '@/utils/houseStyle';
-import { encoded, fieldOf, renamed } from './placement';
+import { encoded, fieldOf, renamed, unwritten } from './placement';
 import { existingDatePart } from '../dateProjection';
 import { CONTRACT_WEEK_FIELDS, PROJECT_SETTINGS_FIELDS, PROJECT_SETTINGS_KEYS_CARRIED } from './projectSettingsFields';
 import { SCHEDULING_FIELDS, SCHEDULING_KEYS_CARRIED } from './schedulingFields';
@@ -188,8 +188,6 @@ const LIBRARY_HEAD: DocumentField = {
   read: (v, t) => { if (v !== undefined) t.library = v as DocumentReadTarget['library']; },
 };
 
-const unwritten = (key: string): DocumentField => ({ key, value: TEXT, optional: true, write: () => undefined, read: () => {} });
-
 const BASE64: IfcxValue = {
   dataType: 'String', form: { name: 'base64', pattern: /^[A-Za-z0-9+/]*={0,2}$/, accepts: value => value.length % 4 === 0 },
 };
@@ -209,7 +207,7 @@ export const WORKPLAN_LAYOUT = {
     ...STRUCTURE_DOCUMENT_FIELDS,
   ],
   metadata: [
-    ...METADATA_LEFT_TO_OTHERS.map(unwritten),
+    ...METADATA_LEFT_TO_OTHERS.map(key => unwritten<DocumentWriteSource, DocumentReadTarget>(key, TEXT)),
     renamed(own('author'), 'author'),
     renamed(own('company'), 'organization'),
     renamed(own('createdAt'), 'createdAt'),
@@ -231,7 +229,7 @@ export const WORKPLAN_LAYOUT = {
   source: [
     { key: 'encoding', value: enumOf(['base64']), write: s => (s.p6Source ? 'base64' : undefined), read: () => {} },
     { key: 'data', value: BASE64, write: s => s.p6Source?.data, read: (v, t) => { if (typeof v === 'string') t.p6Source.data = v; } },
-    ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(unwritten),
+    ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(key => unwritten<DocumentWriteSource, DocumentReadTarget>(key, TEXT)),
     {
       key: 'byteLength', value: integer(0), optionalForOthers: true,
       write: s => s.p6Source?.byteLength, read: (v, t) => { if (typeof v === 'number') t.p6Source.byteLength = v; },

@@ -8,7 +8,7 @@ import {
   type ReportContext,
 } from '@/engine/reports';
 import { buildLogicIndex } from '@/engine/reports/logicIndex';
-import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
+import { runCommand } from '@/state/runCommand';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -164,7 +164,7 @@ async function main(): Promise<void> {
     const ids = reset();
     S().selectTask(ids.P, false);
     const beforeP = progressOf(ids.P);
-    contextMenuBulk.setProgress(ids.P, 1);
+    await runCommand('task.setProgress', { completion: 100 });
     eq('Contextmenu: alle bladtaken onder de fase op 100%',
       [ids.K1, ids.K2, ids.K3, ids.L1].map(id => task(id).time.completion), [1, 1, 1, 1]);
     eq('Contextmenu: de fase zelf krijgt géén eigen voortgang (tot F5)', progressOf(ids.P), beforeP);

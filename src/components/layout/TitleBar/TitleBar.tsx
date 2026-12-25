@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
+import { run, runCommand, runner } from '@/state/runCommand';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import { useTranslation } from 'react-i18next';
@@ -12,9 +13,7 @@ import { SwitcherPill } from '@/components/layout/DocumentChrome/SwitcherPill';
 import { canRedo, canUndo } from '@/state/sessionHistory';
 import { isGlobalShortcutFrozen } from '@/hooks/keyboard/shortcutRegistry';
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
-import { applySetting } from '@/components/settings/applySetting';
-import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/settingsStore';
-import { canWriteToRefWithoutPrompt, sameFileRefSync, saveTargetRef, supportsHandles } from '@/services/fileAccess';
+import { saveTargetRef, supportsHandles } from '@/services/fileAccess';
 import { isFeatureEnabled } from '@/utils/featureFlags';
 import { FEEDBACK_AVAILABLE } from '@/utils/buildFlags';
 
@@ -32,23 +31,20 @@ async function withAppWindow(fn: (appWindow: AppWindow) => unknown): Promise<voi
 export function TitleBar() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const project = useAppStore(s => s.project);
-  const activeCode = useAppStore(s => documentProjectCode(s.project, s.xerImportMetadata));
-  const undo = useAppStore(s => s.undo);
-  const redo = useAppStore(s => s.redo);
-  const undoAvailable = useAppStore(canUndo);
-  const redoAvailable = useAppStore(canRedo);
-  const questionPending = useAppStore(s => isGlobalShortcutFrozen(s.ui));
-  const isDirty = useAppStore(s => s.isDirty);
-  const setUI = useAppStore(s => s.setUI);
-  const filePath = useAppStore(s => s.filePath);
-  const fileHandle = useAppStore(s => s.fileHandle);
-  const siteFileId = useAppStore(s => s.siteFileId);
-  const autoSaveToFile = useAppStore(s => s.autoSaveToFile);
-  const autoSaveStart = useAppStore(s => s.autoSaveStart);
+  const project = useAppData(s => s.project);
+  const activeCode = useAppData(s => documentProjectCode(s.project, s.xerImportMetadata));
+  const undoAvailable = useAppData(canUndo);
+  const redoAvailable = useAppData(canRedo);
+  const questionPending = useAppData(s => isGlobalShortcutFrozen(s.ui));
+  const isDirty = useAppData(s => s.isDirty);
+  const filePath = useAppData(s => s.filePath);
+  const fileHandle = useAppData(s => s.fileHandle);
+  const siteFileId = useAppData(s => s.siteFileId);
+  const autoSaveToFile = useAppData(s => s.autoSaveToFile);
+  const autoSaveStart = useAppData(s => s.autoSaveStart);
   const [offerAutoSave, setOfferAutoSave] = useState(false);
-  const documentChromeStyle = useAppStore(s => s.ui.documentChromeStyle);
-  const demoAnimation = useAppStore(s => isFeatureEnabled(s.ui.featureFlags, 'demo-topbar-animation'));
+  const documentChromeStyle = useAppData(s => s.ui.documentChromeStyle);
+  const demoAnimation = useAppData(s => isFeatureEnabled(s.ui.featureFlags, 'demo-topbar-animation'));
 
   const [maximized, setMaximized] = useState(false);
 
@@ -100,13 +96,6 @@ export function TitleBar() {
     };
   }, []);
 
-  const handleMinimize = useCallback(() => withAppWindow(w => { void w.minimize(); }), []);
-  const handleMaximize = useCallback(() => withAppWindow(async w => {
-    if (await w.isMaximized()) void w.unmaximize();
-    else void w.maximize();
-  }), []);
-  const handleClose = useCallback(() => withAppWindow(w => { void w.close(); }), []);
-
   const autoSaveTarget = useMemo(
     () => saveTargetRef({ filePath, fileHandle, siteFileId }),
     [fileHandle, filePath, siteFileId],
@@ -122,21 +111,10 @@ export function TitleBar() {
       : !autoSaveActive ? tCommon('autosave.offHint')
         : tCommon(autoSaveRef.kind === 'handle' ? 'autosave.browserHint' : 'autosave.onHint');
   const toggleAutoSave = useCallback(() => {
-    const state = useAppStore.getState();
-    if (state.autoSaveToFile) { state.setAutoSaveToFile(false); return; }
-    if (!autoSaveRef) {
-      if (canPrepareAutoSave) state.setAutoSaveToFile(true);
-      return;
-    }
-    void canWriteToRefWithoutPrompt(autoSaveRef).then((canWrite) => {
-      const current = useAppStore.getState();
-      const target = saveTargetRef(current);
-      if (!canWrite || current.autoSaveToFile || current.activeDocumentId !== state.activeDocumentId
-        || !target || !sameFileRefSync(target, autoSaveRef)) return;
-      current.setAutoSaveToFile(true);
-      if (!current.ui.autoSaveByDefault && shouldOfferAutoSaveDefault()) setOfferAutoSave(true);
+    void runCommand('file.autoSave').then((result) => {
+      if (result.ok && (result.data as { offerAsDefault?: boolean }).offerAsDefault) setOfferAutoSave(true);
     });
-  }, [autoSaveRef, canPrepareAutoSave]);
+  }, []);
 
   return (
     <div ref={rootRef} className="title-bar" data-tauri-drag-region style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
@@ -169,7 +147,7 @@ export function TitleBar() {
               requireButtonFocus
               onCancel={() => setOfferAutoSave(false)}
               onConfirm={() => {
-                applySetting('autoSaveByDefault', true, saveAutoSaveByDefault);
+                run({ id: 'file.autoSaveByDefault', params: { on: true } });
                 setOfferAutoSave(false);
               }}
             />,
@@ -182,7 +160,7 @@ export function TitleBar() {
             className="quick-access-btn"
             title={tMenu('ribbon.undoTitle')}
             disabled={questionPending || !undoAvailable}
-            onClick={() => { if (!isGlobalShortcutFrozen()) undo(); }}
+            onClick={() => { if (!isGlobalShortcutFrozen()) run({ id: 'edit.undo' }); }}
           >
             <Icon id="edit.undo" size={16} className="ops-icon-inline-flip" />
           </button>
@@ -190,7 +168,7 @@ export function TitleBar() {
             className="quick-access-btn"
             title={tMenu('ribbon.redoTitle')}
             disabled={questionPending || !redoAvailable}
-            onClick={() => { if (!isGlobalShortcutFrozen()) redo(); }}
+            onClick={() => { if (!isGlobalShortcutFrozen()) run({ id: 'edit.redo' }); }}
           >
             <Icon id="edit.redo" size={16} className="ops-icon-inline-flip" />
           </button>
@@ -201,7 +179,7 @@ export function TitleBar() {
             className="quick-access-btn"
             title={tMenu('ribbon.projectSettings')}
             disabled={questionPending}
-            onClick={() => setUI({ showSettingsDialog: true })}
+            onClick={runner('view.dialog', { dialog: 'settings', open: true })}
           >
             <Icon id="ui.settings" size={16} />
           </button>
@@ -214,7 +192,7 @@ export function TitleBar() {
                 className="title-bar-feedback-btn"
                 data-tour-anchor="feedback-button"
                 disabled={questionPending}
-                onClick={() => setUI({ showFeedbackDialog: true })}
+                onClick={runner('view.dialog', { dialog: 'feedback', open: true })}
               >
                 {tCommon(FEEDBACK_LABEL_KEYS[feedbackLabelIdx])}
               </button>
@@ -238,13 +216,13 @@ export function TitleBar() {
 
       {isTauri() && !isMacPlatform() && (
         <div ref={rightRef} className="window-controls">
-          <button className="window-btn" title={tCommon('window.minimize')} onClick={() => { void handleMinimize(); }}>
+          <button className="window-btn" title={tCommon('window.minimize')} onClick={runner('window.minimize')}>
             <Icon id="window.minimize" size={14} />
           </button>
-          <button className="window-btn" title={maximized ? tCommon('window.restore') : tCommon('window.maximize')} onClick={() => { void handleMaximize(); }}>
+          <button className="window-btn" title={maximized ? tCommon('window.restore') : tCommon('window.maximize')} onClick={runner('window.maximize')}>
             {maximized ? <Icon id="window.restore" size={11} /> : <Icon id="window.maximize" size={11} />}
           </button>
-          <button className="window-btn window-btn-close" title={tCommon('close')} onClick={() => { void handleClose(); }}>
+          <button className="window-btn window-btn-close" title={tCommon('close')} onClick={runner('window.close')}>
             <Icon id="window.close" size={14} />
           </button>
         </div>

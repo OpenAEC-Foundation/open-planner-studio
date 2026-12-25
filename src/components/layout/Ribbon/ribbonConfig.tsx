@@ -1,32 +1,27 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ParseKeys } from 'i18next';
 import { Icon } from '@/components/icons';
-import { useAppStore, type AppState } from '@/state/appStore';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { hasEditableSelection } from '@/state/editableSelection';
-import { useCommandBinding } from './useCommandBinding';
-import { addTaskNearSelection } from '@/state/taskInsertActions';
+import type { CommandCall } from '@/commands/command';
+import { useAppData } from '@/hooks/useCommand';
 import { isTreeMode } from '@/engine/view/visibleRows';
-import { hasLevelingOutput } from '@/utils/taskDefaults';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
-import type { RibbonTab, UIState } from '@/state/slices/types';
+import type { RibbonTab } from '@/state/slices/types';
 import { BaselineOverlaySplitButton } from './BaselineOverlaySplitButton';
-import { applySetting } from '@/components/settings/applySetting';
-import { saveShowBarDates } from '@/utils/settingsStore';
 import {
   BaselinesProgressGroupContent, DurationUnitDropdown, MilestoneDropdown, RelationDropdown, TemplatesDropdown, RecentFilesDropdown,
   ScreenColorsPopoverButton,
   ExportDropdown, ResourceAssignDropdown, LayoutGroupContent, PresentationGroupContent,
   TimeScaleGroupContent, DisplayGroupContent, OverallocationIndicator, IfcInfo,
-  useColumnsButtonBinding,
+  useColumnsButtonLook,
 } from './ribbonWidgets';
 import { AiServerGroup } from '@/components/ribbon/ai/AiServerGroup';
 import { AiConnectionGroup } from '@/components/ribbon/ai/AiConnectionGroup';
 import { AiSafetyGroup } from '@/components/ribbon/ai/AiSafetyGroup';
 import { AiActivityGroup } from '@/components/ribbon/ai/AiActivityGroup';
 
-import type { RibbonButtonBinding } from './ribbonTypes';
-export type { RibbonButtonBinding } from './ribbonTypes';
+import type { RibbonButtonLook } from './ribbonTypes';
+export type { RibbonButtonLook } from './ribbonTypes';
 export type NsKey = `${'menu' | 'common' | 'task' | 'report'}:${string}`;
 
 export interface RibbonButtonSpec {
@@ -34,10 +29,11 @@ export interface RibbonButtonSpec {
   id: string;
   icon: ReactNode;
   labelKey: NsKey;
+  command: CommandCall;
   primary?: boolean;
   danger?: boolean;
   form?: string;
-  use?: () => RibbonButtonBinding;
+  useLook?: () => RibbonButtonLook;
 }
 
 interface RibbonStackSpec {
@@ -63,32 +59,31 @@ export interface RibbonGroupSpec {
 
 type RibbonTabConfig = RibbonGroupSpec[];
 
-function uiAction(patch: Partial<UIState>): () => RibbonButtonBinding {
-  return function useUiAction() {
-    const setUI = useAppStore(s => s.setUI);
-    return { onClick: () => setUI({ ...patch }) };
+function titled(key: ParseKeys<'menu'>): () => RibbonButtonLook {
+  return function useTitle() {
+    const { t } = useTranslation('menu');
+    return { title: t(key) };
   };
+}
+
+function useStructureLockedTitle(): RibbonButtonLook {
+  const treeMode = useAppData(s => isTreeMode(s.view));
+  const { t } = useTranslation('common');
+  return { title: treeMode ? undefined : t('view.structureLockedHint') };
 }
 
 const calcButton: RibbonButtonSpec = {
   kind: 'button', id: 'calc', icon: <Icon id="solver.run" size={24} />, labelKey: 'menu:ribbon.calculate', primary: true,
-  use: () => {
-    const recalculate = useAppStore(s => s.recalculate);
-    return { onClick: () => recalculate() };
-  },
+  command: { id: 'schedule.calculate' },
 };
 
 const addTaskButton: RibbonButtonSpec = {
   kind: 'button', id: 'addTask', icon: <Icon id="task.add" size={24} />, labelKey: 'menu:ribbon.task',
-  use: () => {
-    const { t } = useTranslation('task');
-    const { t: tMenu } = useTranslation('menu');
-    const hasSelection = useAppStore(s => s.selectedTaskIds.length > 0);
-    const treeMode = useAppStore(s => isTreeMode(s.view));
-    return {
-      title: hasSelection && treeMode ? tMenu('ribbon.taskHintBelow') : tMenu('ribbon.taskHintAppend'),
-      onClick: () => addTaskNearSelection({ name: t('defaultTask') }),
-    };
+  command: { id: 'task.insert', params: { position: 'near' } },
+  useLook: () => {
+    const { t } = useTranslation('menu');
+    const below = useAppData(s => s.selectedTaskIds.length > 0 && isTreeMode(s.view));
+    return { title: t(below ? 'ribbon.taskHintBelow' : 'ribbon.taskHintAppend') };
   },
 };
 
@@ -98,24 +93,21 @@ const relationDropdownItem: RibbonComponentSpec = {
 
 const splitTaskButton: RibbonButtonSpec = {
   kind: 'button', id: 'splitTask', icon: <Icon id="task.split-mode" size={24} />, labelKey: 'menu:ribbon.splitTask',
-  use: () => {
+  command: { id: 'view.mode', params: { mode: 'splitTasks' } },
+  useLook: () => {
     const { t } = useTranslation('menu');
-    const splitMode = useAppStore(s => s.ui.showSplitMode);
-    const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
-    const setUI = useAppStore(s => s.setUI);
+    const splitMode = useAppData(s => s.ui.showSplitMode);
+    const ganttVisible = useAppData(s => isGanttWorkspaceVisible(s.ui));
     return {
-      active: splitMode,
-      disabled: !ganttVisible,
       title: !ganttVisible ? t('ribbon.ganttOnlyHint')
         : t(splitMode ? 'ribbon.splitTaskOffHint' : 'ribbon.splitTaskOnHint'),
-      onClick: () => setUI({ showSplitMode: !splitMode }),
     };
   },
 };
 
 const calendarButton: RibbonButtonSpec = {
   kind: 'button', id: 'calendar', icon: <Icon id="calendar.manage" size={24} />, labelKey: 'menu:ribbon.calendar',
-  use: uiAction({ showCalendarDialog: true }),
+  command: { id: 'view.dialog', params: { dialog: 'calendar' } },
 };
 
 const tasksGroup: RibbonGroupSpec = {
@@ -133,37 +125,11 @@ const traceGroup: RibbonGroupSpec = {
   items: [
     {
       kind: 'button', id: 'tracePred', icon: <Icon id="planning.trace-predecessors" size={24} />, labelKey: 'menu:ribbon.tracePredecessors',
-      use: () => {
-        const traceMode = useAppStore(s => s.ui.traceMode);
-        const setUI = useAppStore(s => s.setUI);
-        return {
-          active: traceMode === 'predecessors' || traceMode === 'both',
-          onClick: () => setUI({
-            traceMode:
-              traceMode === 'off' ? 'predecessors'
-              : traceMode === 'predecessors' ? 'off'
-              : traceMode === 'successors' ? 'both'
-              : 'successors',
-          }),
-        };
-      },
+      command: { id: 'view.trace', params: { direction: 'predecessors' } },
     },
     {
       kind: 'button', id: 'traceSucc', icon: <Icon id="planning.trace-successors" size={24} />, labelKey: 'menu:ribbon.traceSuccessors',
-      use: () => {
-        const traceMode = useAppStore(s => s.ui.traceMode);
-        const setUI = useAppStore(s => s.setUI);
-        return {
-          active: traceMode === 'successors' || traceMode === 'both',
-          onClick: () => setUI({
-            traceMode:
-              traceMode === 'off' ? 'successors'
-              : traceMode === 'successors' ? 'off'
-              : traceMode === 'predecessors' ? 'both'
-              : 'predecessors',
-          }),
-        };
-      },
+      command: { id: 'view.trace', params: { direction: 'successors' } },
     },
   ],
 };
@@ -175,15 +141,15 @@ const fileGroup: RibbonGroupSpec = {
       kind: 'stack', id: 'fileStack1', items: [
         {
           kind: 'small', id: 'new', icon: <Icon id="file.new" size={16} />, labelKey: 'menu:ribbon.new',
-          use: uiAction({ showNewProjectDialog: true }),
+          command: { id: 'view.dialog', params: { dialog: 'newProject' } },
         },
         {
           kind: 'small', id: 'save', icon: <Icon id="file.save" size={16} />, labelKey: 'menu:ribbon.save',
-          use: () => useCommandBinding('file.save'),
+          command: { id: 'file.save' },
         },
         {
           kind: 'small', id: 'open', icon: <Icon id="file.open" size={16} />, labelKey: 'menu:ribbon.open',
-          use: () => useCommandBinding('file.open'),
+          command: { id: 'file.open' },
         },
       ],
     },
@@ -191,7 +157,7 @@ const fileGroup: RibbonGroupSpec = {
       kind: 'stack', id: 'fileStack2', items: [
         {
           kind: 'small', id: 'saveAs', icon: <Icon id="file.save-as" size={16} />, labelKey: 'menu:backstage.saveAs',
-          use: () => useCommandBinding('file.saveAs'),
+          command: { id: 'file.saveAs' },
         },
         { kind: 'component', id: 'recentFiles', Component: RecentFilesDropdown },
         { kind: 'component', id: 'export', Component: ExportDropdown },
@@ -207,15 +173,15 @@ const editGroup: RibbonGroupSpec = {
       kind: 'stack', id: 'editStack', items: [
         {
           kind: 'small', id: 'undo', icon: <Icon id="edit.undo" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.undo',
-          use: () => useCommandBinding('edit.undo'),
+          command: { id: 'edit.undo' },
         },
         {
           kind: 'small', id: 'redo', icon: <Icon id="edit.redo" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.redo',
-          use: () => useCommandBinding('edit.redo'),
+          command: { id: 'edit.redo' },
         },
         {
           kind: 'small', id: 'delete', icon: <Icon id="edit.delete" size={16} />, labelKey: 'menu:ribbon.delete', danger: true,
-          use: () => useCommandBinding('task.delete'),
+          command: { id: 'task.delete' },
         },
       ],
     },
@@ -223,18 +189,8 @@ const editGroup: RibbonGroupSpec = {
       kind: 'stack', id: 'editStack2', items: [
         {
           kind: 'small', id: 'dissolve', icon: <Icon id="planning.relations-menu" size={16} />, labelKey: 'menu:ribbon.dissolve',
-          use: () => {
-            const { t } = useTranslation('menu');
-            const editable = useAppStore(hasEditableSelection);
-            return {
-              title: t('ribbon.dissolveTitle'),
-              disabled: !editable,
-              onClick: () => {
-                const s = useAppStore.getState();
-                if (hasEditableSelection(s)) s.dissolveTasksBulk(s.selectedTaskIds);
-              },
-            };
-          },
+          command: { id: 'task.dissolve' },
+          useLook: titled('ribbon.dissolveTitle'),
         },
       ],
     },
@@ -249,7 +205,8 @@ const tableColumnsGroup: RibbonGroupSpec = {
   id: 'tableColumns', labelKey: 'common:view.columns.title',
   items: [{
     kind: 'button', id: 'tableColumns', icon: <Icon id="table.columns" size={24} />, labelKey: 'menu:ribbon.columns',
-    use: useColumnsButtonBinding,
+    command: { id: 'view.panel', params: { panel: 'columns' } },
+    useLook: useColumnsButtonLook,
   }],
 };
 
@@ -265,11 +222,11 @@ const startTab: RibbonTabConfig = [
         kind: 'stack', id: 'zoomStack', items: [
           {
             kind: 'small', id: 'zoomIn', icon: <Icon id="view.zoom-in" size={16} />, labelKey: 'menu:ribbon.zoomIn',
-            use: () => useCommandBinding('view.zoomIn'),
+            command: { id: 'view.zoom', params: { to: 'in' } },
           },
           {
             kind: 'small', id: 'zoomOut', icon: <Icon id="view.zoom-out" size={16} />, labelKey: 'menu:ribbon.zoomOut',
-            use: () => useCommandBinding('view.zoomOut'),
+            command: { id: 'view.zoom', params: { to: 'out' } },
           },
         ],
       },
@@ -279,29 +236,17 @@ const startTab: RibbonTabConfig = [
 
 const moveProjectButton: RibbonButtonSpec = {
   kind: 'button', id: 'moveProject', icon: <Icon id="planning.move-date" size={24} />, labelKey: 'menu:ribbon.moveProject',
-  use: () => {
-    const setUI = useAppStore(s => s.setUI);
-    const hasStart = useAppStore(s => !!s.project.startDate);
-    return { onClick: () => setUI({ showMoveProjectDialog: true }), disabled: !hasStart };
-  },
+  command: { id: 'view.dialog', params: { dialog: 'moveProject' } },
 };
 
 const progressImportButton: RibbonButtonSpec = {
   kind: 'small', id: 'progressImport', icon: <Icon id="planning.progress-sheet-import" size={16} />, labelKey: 'menu:ribbon.progressImport',
-  use: () => {
-    const setUI = useAppStore(s => s.setUI);
-    const hasTasks = useAppStore(s => s.tasks.length > 0);
-    return { onClick: () => setUI({ showProgressImportDialog: true }), disabled: !hasTasks };
-  },
+  command: { id: 'view.dialog', params: { dialog: 'progressImport' } },
 };
 
 const progressExportButton: RibbonButtonSpec = {
   kind: 'small', id: 'progressExport', icon: <Icon id="planning.progress-sheet-export" size={16} />, labelKey: 'menu:ribbon.progressExport',
-  use: () => {
-    const exportAs = useAppStore(s => s.exportAs);
-    const hasTasks = useAppStore(s => s.tasks.length > 0);
-    return { onClick: () => { void exportAs('progress-xlsx'); }, disabled: !hasTasks };
-  },
+  command: { id: 'file.exportAs', params: { format: 'progress-xlsx' } },
 };
 
 const progressGroup: RibbonGroupSpec = {
@@ -311,43 +256,13 @@ const progressGroup: RibbonGroupSpec = {
 
 const warningsPanelButton: RibbonButtonSpec = {
   kind: 'button', id: 'warningsPanel', icon: <Icon id="panel.warnings" size={24} />, labelKey: 'menu:ribbon.warningsPanel',
-  use: () => {
-    const binding = useCommandBinding('view.warnings');
-    const rightPanelCollapsed = useAppStore(s => s.ui.rightPanelCollapsed);
-    const showWarningsPanel = useAppStore(s => s.ui.showWarningsPanel);
-    const showResourcePanel = useAppStore(s => s.ui.showResourcePanel);
-    const resourcePanelDocked = useAppStore(s => s.ui.resourcePanelDocked);
-    const railVisible = !rightPanelCollapsed && !(showResourcePanel && !resourcePanelDocked);
-    return { ...binding, active: railVisible && showWarningsPanel };
-  },
+  command: { id: 'view.panel', params: { panel: 'warnings' } },
 };
 
 const scheduleShiftPanelButton: RibbonButtonSpec = {
   kind: 'button', id: 'scheduleShiftPanel', icon: <Icon id="panel.schedule-shift" size={24} />, labelKey: 'menu:ribbon.scheduleShiftPanel',
-  use: () => {
-    const setUI = useAppStore(s => s.setUI);
-    const rightPanelCollapsed = useAppStore(s => s.ui.rightPanelCollapsed);
-    const showScheduleShiftPanel = useAppStore(s => s.ui.showScheduleShiftPanel);
-    const showResourcePanel = useAppStore(s => s.ui.showResourcePanel);
-    const resourcePanelDocked = useAppStore(s => s.ui.resourcePanelDocked);
-    const railVisible = !rightPanelCollapsed && !(showResourcePanel && !resourcePanelDocked);
-    return { onClick: () => setUI({ showScheduleShiftPanel: !showScheduleShiftPanel }), active: railVisible && showScheduleShiftPanel };
-  },
+  command: { id: 'view.panel', params: { panel: 'scheduleShift' } },
 };
-
-function selectionScheduleMode(s: AppState): 'manual' | 'auto' | 'mixed' | null {
-  if (s.selectedTaskIds.length === 0) return null;
-  const selected = new Set(s.selectedTaskIds);
-  let manual = 0;
-  let auto = 0;
-  for (const task of s.tasks) {
-    if (!selected.has(task.id)) continue;
-    if (isManuallyScheduled(task)) manual++;
-    else auto++;
-  }
-  if (manual > 0 && auto > 0) return 'mixed';
-  return manual > 0 ? 'manual' : auto > 0 ? 'auto' : null;
-}
 
 function scheduleModeButton(manual: boolean): RibbonButtonSpec {
   return {
@@ -355,20 +270,8 @@ function scheduleModeButton(manual: boolean): RibbonButtonSpec {
     id: manual ? 'manualSchedule' : 'autoSchedule',
     icon: <Icon id={manual ? 'status.structure-locked' : 'planning.driving'} size={16} />,
     labelKey: manual ? 'menu:ribbon.manualSchedule' : 'menu:ribbon.autoSchedule',
-    use: () => {
-      const { t } = useTranslation('menu');
-      const editable = useAppStore(hasEditableSelection);
-      const allInMode = useAppStore(s => selectionScheduleMode(s) === (manual ? 'manual' : 'auto'));
-      return {
-        title: t(manual ? 'ribbon.manualScheduleTitle' : 'ribbon.autoScheduleTitle'),
-        disabled: !editable,
-        active: editable && allInMode,
-        onClick: () => {
-          const s = useAppStore.getState();
-          s.setTasksManuallyScheduled(s.selectedTaskIds, manual);
-        },
-      };
-    },
+    command: { id: 'task.setScheduling', params: { mode: manual ? 'manual' : 'auto' } },
+    useLook: titled(manual ? 'ribbon.manualScheduleTitle' : 'ribbon.autoScheduleTitle'),
   };
 }
 
@@ -396,25 +299,17 @@ const planningTab: RibbonTabConfig = [
     items: [
       {
         kind: 'button', id: 'codesFields', icon: <Icon id="planning.structure" size={24} />, labelKey: 'menu:ribbon.codesFields',
-        use: uiAction({ showStructureDialog: true }),
+        command: { id: 'view.dialog', params: { dialog: 'structure' } },
       },
       {
         kind: 'stack', id: 'structureStack1', items: [
           {
             kind: 'small', id: 'wbsAuto', icon: <Icon id="wbs.auto-number" size={16} />, labelKey: 'menu:ribbon.wbsAuto',
-            use: () => {
-              const wbsAutoNumber = useAppStore(s => !!s.project.wbsAutoNumber);
-              const setWbsAutoNumber = useAppStore(s => s.setWbsAutoNumber);
-              return { onClick: () => setWbsAutoNumber(!wbsAutoNumber), active: wbsAutoNumber };
-            },
+            command: { id: 'project.wbsAutoNumber' },
           },
           {
             kind: 'small', id: 'renumberWbs', icon: <Icon id="wbs.renumber" size={16} />, labelKey: 'menu:ribbon.renumberWbs',
-            use: () => {
-              const renumberWbs = useAppStore(s => s.renumberWbs);
-              const wbsAutoNumber = useAppStore(s => !!s.project.wbsAutoNumber);
-              return { onClick: () => renumberWbs(), disabled: wbsAutoNumber };
-            },
+            command: { id: 'project.renumberWbs' },
           },
           { kind: 'component', id: 'templates', Component: TemplatesDropdown },
         ],
@@ -423,21 +318,13 @@ const planningTab: RibbonTabConfig = [
         kind: 'stack', id: 'structureStack2', items: [
           {
             kind: 'small', id: 'indent', icon: <Icon id="task.indent" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.indent',
-            use: () => {
-              const binding = useCommandBinding('task.indent');
-              const treeMode = useAppStore(s => isTreeMode(s.view));
-              const { t: tCommon } = useTranslation('common');
-              return { ...binding, title: !treeMode ? tCommon('view.structureLockedHint') : undefined };
-            },
+            command: { id: 'task.indent' },
+            useLook: useStructureLockedTitle,
           },
           {
             kind: 'small', id: 'outdent', icon: <Icon id="task.outdent" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.outdent',
-            use: () => {
-              const binding = useCommandBinding('task.outdent');
-              const treeMode = useAppStore(s => isTreeMode(s.view));
-              const { t: tCommon } = useTranslation('common');
-              return { ...binding, title: !treeMode ? tCommon('view.structureLockedHint') : undefined };
-            },
+            command: { id: 'task.outdent' },
+            useLook: useStructureLockedTitle,
           },
         ],
       },
@@ -452,64 +339,20 @@ const planningTab: RibbonTabConfig = [
 
 const openResourcePanelButton: RibbonButtonSpec = {
   kind: 'button', id: 'openResourcePanel', icon: <Icon id="resource.workspace" size={24} />, labelKey: 'menu:ribbon.openResourcePanel',
-  use: () => {
-    const setUI = useAppStore(s => s.setUI);
-    const showResourcePanel = useAppStore(s => s.ui.showResourcePanel);
-    const resourcePanelDocked = useAppStore(s => s.ui.resourcePanelDocked);
-    const { t } = useTranslation('menu');
-    const visible = showResourcePanel && !resourcePanelDocked;
-    return {
-      onClick: () => setUI(visible ? { showResourcePanel: false } : { showResourcePanel: true, resourcePanelDocked: false }),
-      active: visible,
-      title: t('ribbon.openResourcePanelTitle'),
-    };
-  },
+  command: { id: 'view.panel', params: { panel: 'resources' } },
+  useLook: titled('ribbon.openResourcePanelTitle'),
 };
 
 const dockResourcePanelButton: RibbonButtonSpec = {
   kind: 'button', id: 'dockResourcePanel', icon: <Icon id="resource.dock" size={24} className="ops-icon-rail" />,
   labelKey: 'menu:ribbon.dockResourcePanel',
-  use: () => {
-    const setUI = useAppStore(s => s.setUI);
-    const rightPanelCollapsed = useAppStore(s => s.ui.rightPanelCollapsed);
-    const showResourcePanel = useAppStore(s => s.ui.showResourcePanel);
-    const resourcePanelDocked = useAppStore(s => s.ui.resourcePanelDocked);
-    const { t } = useTranslation('menu');
-    const visible = showResourcePanel && resourcePanelDocked && !rightPanelCollapsed;
-    return {
-      onClick: () => setUI(
-        visible
-          ? { showResourcePanel: false, resourcePanelDocked: false }
-          : { showResourcePanel: true, resourcePanelDocked: true },
-      ),
-      active: visible,
-      title: t('ribbon.dockResourcePanelTitle'),
-    };
-  },
+  command: { id: 'view.panel', params: { panel: 'resourcesDocked' } },
+  useLook: titled('ribbon.dockResourcePanelTitle'),
 };
-
-function histogramResourceStep(step: -1 | 1): () => RibbonButtonBinding {
-  return function useHistogramResourceStep() {
-    const resources = useAppStore(s => s.resources);
-    const showHistogram = useAppStore(s => s.ui.showHistogram);
-    const histogramResourceId = useAppStore(s => s.view.histogramResourceId);
-    const setHistogramResource = useAppStore(s => s.setHistogramResource);
-    const cycle = () => {
-      const ids: (string | undefined)[] = [undefined, ...resources.map(r => r.id)];
-      const cur = ids.findIndex(id => id === histogramResourceId);
-      setHistogramResource(ids[(cur + step + ids.length) % ids.length]);
-    };
-    return { onClick: cycle, disabled: !showHistogram || resources.length === 0 };
-  };
-}
 
 const toggleHistogramButton: RibbonButtonSpec = {
   kind: 'button', id: 'toggleHistogram', icon: <Icon id="data.chart" size={24} />, labelKey: 'menu:ribbon.toggleHistogram',
-  use: () => {
-    const binding = useCommandBinding('view.histogram');
-    const active = useAppStore(s => s.ui.showHistogram);
-    return { ...binding, active };
-  },
+  command: { id: 'view.panel', params: { panel: 'histogram' } },
 };
 
 const resourcesTab: RibbonTabConfig = [
@@ -520,7 +363,7 @@ const resourcesTab: RibbonTabConfig = [
       dockResourcePanelButton,
       {
         kind: 'button', id: 'newResource', icon: <Icon id="company.new" size={24} />, labelKey: 'menu:ribbon.newResource',
-        use: uiAction({ showResourcePanel: true, resourcePanelDocked: false, pendingNewResource: true }),
+        command: { id: 'view.dialog', params: { dialog: 'newResource' } },
       },
     ],
   },
@@ -536,11 +379,11 @@ const resourcesTab: RibbonTabConfig = [
         kind: 'stack', id: 'histogramStack', items: [
           {
             kind: 'small', id: 'prevResource', icon: <Icon id="resource.previous" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.prevResource',
-            use: histogramResourceStep(-1),
+            command: { id: 'view.histogramResource', params: { step: 'previous' } },
           },
           {
             kind: 'small', id: 'nextResource', icon: <Icon id="resource.next" size={16} className="ops-icon-inline-flip" />, labelKey: 'menu:ribbon.nextResource',
-            use: histogramResourceStep(1),
+            command: { id: 'view.histogramResource', params: { step: 'next' } },
           },
         ],
       },
@@ -551,15 +394,11 @@ const resourcesTab: RibbonTabConfig = [
     items: [
       {
         kind: 'button', id: 'levelResources', icon: <Icon id="resource.level" size={24} />, labelKey: 'menu:ribbon.levelResourcesDialog',
-        use: uiAction({ showLevelingDialog: true }),
+        command: { id: 'view.dialog', params: { dialog: 'leveling' } },
       },
       {
         kind: 'button', id: 'clearLeveling', icon: <Icon id="resource.clear-level" size={24} />, labelKey: 'menu:ribbon.clearLeveling',
-        use: () => {
-          const clearLeveling = useAppStore(s => s.clearLeveling);
-          const hasLeveling = useAppStore(s => s.tasks.some(hasLevelingOutput));
-          return { onClick: () => clearLeveling(), disabled: !hasLeveling };
-        },
+        command: { id: 'resource.clearLeveling' },
       },
     ],
   },
@@ -575,30 +414,20 @@ const outlineGroup: RibbonGroupSpec = {
     kind: 'stack', id: 'outlineStack', items: [
       {
         kind: 'small', id: 'collapseTasks', icon: <Icon id="tree.collapse-scope" size={16} />, labelKey: 'menu:ribbon.collapseTasks',
-        use: () => {
-          const collapseTasks = useAppStore(s => s.collapseTasks);
-          const collapseAllGroups = useAppStore(s => s.collapseAllGroups);
-          const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
-          const grouped = useAppStore(s => (s.view.group?.length ?? 0) > 0);
+        command: { id: 'view.collapse' },
+        useLook: () => {
+          const grouped = useAppData(s => (s.view.group?.length ?? 0) > 0);
           const { t } = useTranslation('menu');
-          return {
-            onClick: () => (grouped ? collapseAllGroups() : collapseTasks(selectedTaskIds)),
-            title: t(grouped ? 'ribbon.collapseGroupsTitle' : 'ribbon.collapseTasksTitle'),
-          };
+          return { title: t(grouped ? 'ribbon.collapseGroupsTitle' : 'ribbon.collapseTasksTitle') };
         },
       },
       {
         kind: 'small', id: 'expandTasks', icon: <Icon id="tree.expand-scope" size={16} />, labelKey: 'menu:ribbon.expandTasks',
-        use: () => {
-          const expandTasks = useAppStore(s => s.expandTasks);
-          const expandAllGroups = useAppStore(s => s.expandAllGroups);
-          const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
-          const grouped = useAppStore(s => (s.view.group?.length ?? 0) > 0);
+        command: { id: 'view.expand' },
+        useLook: () => {
+          const grouped = useAppData(s => (s.view.group?.length ?? 0) > 0);
           const { t } = useTranslation('menu');
-          return {
-            onClick: () => (grouped ? expandAllGroups() : expandTasks(selectedTaskIds)),
-            title: t(grouped ? 'ribbon.expandGroupsTitle' : 'ribbon.expandTasksTitle'),
-          };
+          return { title: t(grouped ? 'ribbon.expandGroupsTitle' : 'ribbon.expandTasksTitle') };
         },
       },
     ],
@@ -610,7 +439,7 @@ const beeldTab: RibbonTabConfig = [
   {
     id: 'display', labelKey: 'menu:ribbon.display',
     items: [{ kind: 'component', id: 'display', Component: DisplayGroupContent }],
-    useVisible: () => useAppStore(s => s.ui.showClassicViewControls),
+    useVisible: () => useAppData(s => s.ui.showClassicViewControls),
   },
   outlineGroup,
   { id: 'layout', labelKey: 'menu:ribbon.layout', items: [{ kind: 'component', id: 'layout', Component: LayoutGroupContent }] },
@@ -620,19 +449,10 @@ const beeldTab: RibbonTabConfig = [
     items: [
       {
         kind: 'button', id: 'properties', icon: <Icon id="panel.properties" size={24} />, labelKey: 'menu:ribbon.properties',
-        use: () => {
-          const rightPanelCollapsed = useAppStore(s => s.ui.rightPanelCollapsed);
-          const showPropertiesPanel = useAppStore(s => s.ui.showPropertiesPanel);
-          const showResourcePanel = useAppStore(s => s.ui.showResourcePanel);
-          const resourcePanelDocked = useAppStore(s => s.ui.resourcePanelDocked);
-          const setUI = useAppStore(s => s.setUI);
-          const railVisible = !rightPanelCollapsed && !(showResourcePanel && !resourcePanelDocked);
-          const visible = railVisible && showPropertiesPanel;
-          return {
-            icon: visible ? <Icon id="panel.properties" size={24} /> : <Icon id="panel.properties-hidden" size={24} />,
-            active: visible,
-            onClick: () => setUI(visible ? { showPropertiesPanel: false } : { showPropertiesPanel: true }),
-          };
+        command: { id: 'view.panel', params: { panel: 'properties' } },
+        useLook: () => {
+          const visible = useAppData(s => s.ui.showPropertiesPanel && !s.ui.rightPanelCollapsed && !(s.ui.showResourcePanel && !s.ui.resourcePanelDocked));
+          return { icon: visible ? <Icon id="panel.properties" size={24} /> : <Icon id="panel.properties-hidden" size={24} /> };
         },
       },
       openResourcePanelButton,
@@ -650,19 +470,11 @@ const beeldTab: RibbonTabConfig = [
         kind: 'stack', id: 'overlaysStack', items: [
           {
             kind: 'small', id: 'toggleProgressLine', icon: <Icon id="planning.progress-line" size={16} />, labelKey: 'menu:ribbon.toggleProgressLine',
-            use: () => {
-              const showProgressLine = useAppStore(s => s.ui.showProgressLine);
-              const setOverlays = useAppStore(s => s.setOverlays);
-              return { active: showProgressLine, onClick: () => setOverlays({ progressLine: !showProgressLine }) };
-            },
+            command: { id: 'view.overlay', params: { overlay: 'progressLine' } },
           },
           {
             kind: 'small', id: 'toggleStatusDateLine', icon: <Icon id="planning.status-date-line" size={16} />, labelKey: 'menu:ribbon.toggleStatusDateLine',
-            use: () => {
-              const showStatusDateLine = useAppStore(s => s.ui.showStatusDateLine);
-              const setOverlays = useAppStore(s => s.setOverlays);
-              return { active: showStatusDateLine, onClick: () => setOverlays({ statusDateLine: !showStatusDateLine }) };
-            },
+            command: { id: 'view.overlay', params: { overlay: 'statusDateLine' } },
           },
         ],
       },
@@ -676,19 +488,11 @@ const beeldTab: RibbonTabConfig = [
           { kind: 'component', id: 'screenColors', Component: ScreenColorsPopoverButton },
           {
             kind: 'small', id: 'toggleResourceAccent', icon: <Icon id="planning.resource-accent" size={16} />, labelKey: 'menu:ribbon.toggleResourceAccent',
-            use: () => {
-              const showResourceAccent = useAppStore(s => s.ui.showResourceAccent);
-              const setOverlays = useAppStore(s => s.setOverlays);
-              return { active: showResourceAccent, onClick: () => setOverlays({ resourceAccent: !showResourceAccent }) };
-            },
+            command: { id: 'view.overlay', params: { overlay: 'resourceAccent' } },
           },
           {
             kind: 'small', id: 'toggleFloatBand', icon: <Icon id="planning.float-band" size={16} />, labelKey: 'menu:ribbon.toggleFloatBand',
-            use: () => {
-              const showFloatBand = useAppStore(s => s.ui.showFloatBand);
-              const setOverlays = useAppStore(s => s.setOverlays);
-              return { active: showFloatBand, onClick: () => setOverlays({ floatBand: !showFloatBand }) };
-            },
+            command: { id: 'view.overlay', params: { overlay: 'floatBand' } },
           },
         ],
       },
@@ -696,18 +500,11 @@ const beeldTab: RibbonTabConfig = [
         kind: 'stack', id: 'relationsStack', items: [
           {
             kind: 'small', id: 'toggleRelations', icon: <Icon id="planning.relations-visible" size={16} />, labelKey: 'menu:ribbon.toggleRelations',
-            use: () => {
-              const showRelations = useAppStore(s => s.view.showRelations ?? true);
-              const setShowRelations = useAppStore(s => s.setShowRelations);
-              return { active: showRelations, onClick: () => setShowRelations(!showRelations) };
-            },
+            command: { id: 'view.overlay', params: { overlay: 'relations' } },
           },
           {
             kind: 'small', id: 'toggleBarDates', icon: <Icon id="status.recorded-dates" size={16} />, labelKey: 'menu:ribbon.toggleBarDates',
-            use: () => {
-              const showBarDates = useAppStore(s => s.ui.showBarDates);
-              return { active: showBarDates, onClick: () => applySetting('showBarDates', !showBarDates, saveShowBarDates) };
-            },
+            command: { id: 'view.overlay', params: { overlay: 'barDates' } },
           },
         ],
       },
@@ -721,11 +518,11 @@ const instellingenTab: RibbonTabConfig = [
     items: [
       {
         kind: 'button', id: 'projectInfo', icon: <Icon id="project.properties" size={24} />, labelKey: 'menu:ribbon.projectInfo',
-        use: uiAction({ showProjectInfoDialog: true }),
+        command: { id: 'view.dialog', params: { dialog: 'projectInfo' } },
       },
       {
         kind: 'button', id: 'projectSettings', icon: <Icon id="ui.settings" size={24} />, labelKey: 'menu:ribbon.projectSettings',
-        use: uiAction({ showSettingsDialog: true }),
+        command: { id: 'view.dialog', params: { dialog: 'settings' } },
       },
     ],
   },
@@ -734,7 +531,7 @@ const instellingenTab: RibbonTabConfig = [
     id: 'shortcuts', labelKey: 'common:shortcuts.title',
     items: [{
       kind: 'small', id: 'shortcuts', icon: <Icon id="ui.shortcuts" size={16} />, labelKey: 'common:shortcuts.title',
-      use: uiAction({ showShortcutsDialog: true }),
+      command: { id: 'view.dialog', params: { dialog: 'shortcuts' } },
     }],
   },
 ];

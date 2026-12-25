@@ -228,9 +228,6 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
 // - Het scenario van de review letterlijk: *Beton uitharden* duurt twee kalenderdagen, werkelijk van vr 5 juni
 //   16:00 tot zo 7 juni 16:00. FS/FF: anker zo 7 juni 15:00 ⇒ melding; zo 7 juni 16:00 ⇒ geen. SS/SF: werkelijke
 //   start zo 7 juni 09:00; anker zo 7 juni 08:00 ⇒ melding; zo 7 juni 09:00 ⇒ geen.
-// - Zonder voortgang: *Beton storten* ma 1 t/m do 4 juni, dan uitharden van vr 5 juni 08:00 tot zo 7 juni
-//   08:00. FS/FF: anker zo 7 juni 07:00 ⇒ melding; zo 7 juni 08:00 ⇒ geen. De late finish is het anker zelf
-//   (dezelfde grens in de backward pass).
 for (const base of ['ops', 'p6', 'msproject'] as const) {
   const curing = (S: ReturnType<typeof storeFor>, pourDays: number) => {
     const pour = S().addTask({ name: 'Beton storten', time: createDefaultTaskTime('2026-06-01', pourDays, 'days') });
@@ -275,15 +272,14 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
   // Zonder voortgang: de vroege datums van de planning.
   for (const rel of ['FS', 'FF'] as const) {
     const tag = `7 ${base}/${rel} gepland`;
-    for (const [anchor, late] of [['2026-06-07T07:00', true], ['2026-06-07T08:00', false]] as const) {
+    for (const [anchor, late] of [['2026-06-06T15:00', true], ['2026-06-06T16:00', false]] as const) {
       const S = storeFor(base);
       const cure = curing(S, 4);
       const linkId = S().addExternalLink(cure, linkFields(successor('x', rel, anchor)));
       S().runCPM();
-      eq(`${tag} opzet: uitharden van vr 5 juni 08:00 tot zo 7 juni 08:00`, time(S, cure),
-        ['2026-06-05T08:00', '2026-06-07T08:00']);
+      eq(`${tag} opzet: uitharden van do 4 juni 16:00 tot za 6 juni 16:00`, time(S, cure),
+        ['2026-06-04T16:00', '2026-06-06T16:00']);
       verdict(tag, S, cure, linkId, anchor, late);
-      // De backward pass rekent met hetzelfde ankermoment: de late finish is het anker zelf, niet ma 08:00.
       eq(`${tag}: anker ${anchor} ⇒ late finish op het anker`, S().tasks.find(x => x.id === cure)?.time.lateFinish, anchor);
     }
   }
