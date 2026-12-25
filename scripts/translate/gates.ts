@@ -2,10 +2,10 @@ import {
   countToken, containsTerm, escapeRe, nestings, placeholders, pluralCategories, textsOf, type UnitText,
 } from './common';
 import { conceptErrors, styleErrors, termEntryErrors } from './termbase';
-import { uiFixedTextError, type UiLabel, type UiPackage } from './ui';
+import { normLabel, uiFixedTextError, type UiLabel, type UiPackage } from './ui';
 import { sectionHash, splitSections, structureOf, subsetErrors, type DocSection } from '../lib/docs-structure';
 import {
-  avoidWords, blocksOf, codesOf, fencesOf, hasStem, hasWord, italicsOf, normLabel, outSections, techTokens, type Block, type DocsPackage,
+  avoidWords, blocksOf, codesOf, fencesOf, hasStem, hasWord, italicsOf, outSections, techTokens, type Block, type DocsPackage,
 } from './docs';
 import type { TermsCheckPackage, TermsPackage } from './tbx';
 

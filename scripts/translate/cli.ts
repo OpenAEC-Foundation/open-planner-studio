@@ -10,7 +10,7 @@ import { applyFindings } from './findings';
 import { checkDocs, checkDocsArticle, checkPackage, formatResult } from './gates';
 import {
   articleState, buildDocsPackages, buildEnLabelIndex, docsReleaseGaps, docsStatus, mergeArticle, orderDocsSources,
-  ifcNames, literalCandidates, literalNames, normLabel, parseDocsIndex, tutorialNames, renameDocLinks, renameInEntry, sectionLabels, serializeDocsIndex, titleOf, DOCS_MAX_WORDS,
+  ifcNames, literalCandidates, literalNames, parseDocsIndex, tutorialNames, renameDocLinks, renameInEntry, sectionLabels, serializeDocsIndex, titleOf, DOCS_MAX_WORDS,
   type ArticleState, type DocsArticleInput, type DocsLiteral, type DocsMode, type DocsPackage, type DocsSources,
 } from './docs';
 import {
@@ -20,7 +20,7 @@ import { FEATURE_FLAGS } from '../../src/utils/featureFlags';
 import { bundlePackages, flagUnitKeys, guardCommits, nlHistory, settledUnits, type Git } from './night';
 import { buildTermsPackages, indexTbx, parseTbx, uiExamplesFor, type TermsCheckPackage, type TermsPackage } from './tbx';
 import {
-  avoidRules, buildUiPackages, orderSources, packageText, resolveKeyList, uiReleaseGaps, uiStatus,
+  avoidRules, buildUiPackages, normLabel, orderSources, packageText, resolveKeyList, uiReleaseGaps, uiStatus,
   type NsInput, type ReleaseGap, type Selection, type UiPackage, type UiSources,
 } from './ui';
 
