@@ -19,10 +19,9 @@ toewijzingen en baselines, met de velden van *De overige velden*. Wat IFCX nog n
 Sinds profiel `1.2.0` kan het eigen planningsbestand ook verwijzen naar een los IFCX-model en naar bouwdelen
 in dat model. De bronverwijzing staat op het werkplan. Sinds profiel `1.11.0` staan de bouwdelen van een taak in
 gedeeld werk (`openaec::work`), waar de taak met `openaec::work::reference` naar verwijst.
-Met de schakelaar IFCX opent de app ook een bestand van een ander programma met bekende attributen in
-`openaec::planning::`. De eerste opslag maakt een eigen planningsbestand naast de bron. Ook zonder bouwdelen
-houdt de planning de naam en SHA-256 van het oorspronkelijke bestand. Bij openen toont de app welke onbekende
-gegevens en overige werkplannen alleen in de bron staan.
+De app opent ook een bestand van een ander programma met bekende attributen in
+`openaec::planning::`. De eerste opslag schrijft in dat bestand en zet er `openaec::ops::v2::document` bij; wat het
+andere programma schreef blijft staan. Daarna leest de app het bestand als eigen bestand tussen de gegevens van anderen.
 
 **De profielversie.** Verandert later de projectie van de writer (wat de writer voor een planning in het bestand zet,
 gedeeld of precies), dan gaat de profielversie (`formatVersion`) omhoog, en moet de lezer voor een bestand met de oude

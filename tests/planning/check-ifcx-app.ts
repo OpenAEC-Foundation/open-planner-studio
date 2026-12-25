@@ -23,7 +23,7 @@ import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcO
 import { readIfcx, classifyIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { readOwnPartOfIfcx } from '@/services/ifc/ifcx/ifcxReader';
 import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
-import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
+import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION, OWN_ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { schemaVersionOf } from '@/services/ifc/ifcx/schemaImport';
 import { ifcxSchemaProblems } from '@/services/ifc/ifcx/schemaCheck';
 import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
@@ -87,10 +87,15 @@ function assertKeepsTheirs(original: Uint8Array, written: Uint8Array, changedPat
   assert.equal(after.header.id, before.header.id, 'de kop houdt de id van de andere partij');
   for (const entry of before.imports) assert(after.imports.some((other: unknown) => isDeepStrictEqual(other, entry)), 'elke import blijft');
   for (const [name, schema] of Object.entries(before.schemas)) assert.deepEqual(after.schemas[name], schema, `schema ${name} blijft`);
-  for (const entry of before.data as IfcxEntry[]) {
+  for (const entry of (before.data as IfcxEntry[]).map(withoutOurLegacyAttributes)) {
     const kept = changedPaths.includes(entry.path) ? (other: IfcxEntry) => other.path === entry.path : (other: IfcxEntry) => keepsAll(entry, other);
     assert((after.data as IfcxEntry[]).some(kept), `${entry.path} houdt elke waarde in het bestand`);
   }
+}
+const OUR_LEGACY = new Set<string>(Object.values(OWN_ATTRIBUTE.legacy));
+function withoutOurLegacyAttributes(entry: IfcxEntry): IfcxEntry {
+  if (!entry.attributes) return entry;
+  return { ...entry, attributes: Object.fromEntries(Object.entries(entry.attributes).filter(([name]) => !OUR_LEGACY.has(name))) };
 }
 function keepsAll(theirs: unknown, written: unknown): boolean {
   if (!isRecord(theirs) || !isRecord(written)) return isDeepStrictEqual(theirs, written);

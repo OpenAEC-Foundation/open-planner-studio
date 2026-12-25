@@ -74,6 +74,18 @@ const reportFilesPlugin = {
   },
 };
 
+const ifcxSaveWasm = readFileSync(join(root, 'src/services/ifc/ifcx/vendor/ifcx-save.wasm')).toString('base64');
+const ifcxSavePlugin = {
+  name: 'ops-ifcx-save',
+  setup(build) {
+    build.onResolve({ filter: /^ops:ifcx-save$/ }, (args) => ({ path: args.path, namespace: 'ops-ifcx-save' }));
+    build.onLoad({ filter: /.*/, namespace: 'ops-ifcx-save' }, () => ({
+      contents: `export const IFCX_SAVE_WASM = ${JSON.stringify(ifcxSaveWasm)};`,
+      loader: 'js',
+    }));
+  },
+};
+
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -85,7 +97,7 @@ const result = await esbuild.build({
   format: 'esm',
   outfile: join(outDir, 'server.mjs'),
   alias: { '@': join(root, 'src'), '#binary-trie': join(root, 'node_modules/unicode-properties/binaryTrie.browser.js') },
-  plugins: [headlessStubPlugin(root, MCP_SERVER_PACKAGE_NAME), assetsPlugin, reportFilesPlugin],
+  plugins: [headlessStubPlugin(root, MCP_SERVER_PACKAGE_NAME), assetsPlugin, reportFilesPlugin, ifcxSavePlugin],
   metafile: true,
   minifySyntax: true,
   legalComments: 'eof',

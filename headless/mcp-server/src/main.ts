@@ -2,6 +2,8 @@ import { promises as fsp } from 'node:fs';
 import { MCP_SERVER_VERSION } from '@/services/mcp/dispatcher';
 import { EMBEDDED_ASSETS } from 'ops:embedded-assets';
 import { REPORT_FILES, REPORT_LOCALES } from 'ops:report-files';
+import { IFCX_SAVE_WASM } from 'ops:ifcx-save';
+import { provideIfcxSaveModule } from '@/services/ifc/ifcx/ifcxSave';
 import { embeddedReportFiles } from './reportFiles';
 import { parseOptions, validateToken, OPTION_HELP, type ServerOptions } from './options';
 import { createHeadlessHost } from './host';
@@ -63,6 +65,7 @@ async function main(): Promise<number> {
     return 2;
   }
 
+  provideIfcxSaveModule(async () => Buffer.from(IFCX_SAVE_WASM, 'base64'));
   const dataDir = opts.dataDir ?? defaultDataDir();
   const discoveryDirs = opts.discoveryDir !== null ? [opts.discoveryDir] : platformDiscoveryDirs();
   const host = await createHeadlessHost({

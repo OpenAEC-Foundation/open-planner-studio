@@ -63,10 +63,10 @@ function documentSaveCompute(worker: IfcOutputCompute | undefined, format: Docum
     return async (job, stop) => {
       if (job.kind !== 'writer') return compute(job, stop);
       const output = await compute(into ? { ...job, format, into } : { ...job, format }, stop);
-      if (!into || output.prepared) return output;
+      if (output.prepared) return output;
       const { written, sourceText, ...rest } = output;
       return { ...rest, ifcxSource: { text: sourceText ?? output.content, opened: job.input, ...(written === undefined ? {} : { written }),
-        ...(sourceText === undefined ? {} : { othersSince: true as const }), ...(into.own ? { own: true as const } : {}) } };
+        ...(sourceText === undefined ? {} : { othersSince: true as const }), ...(!into || into.own ? { own: true as const } : {}) } };
     };
   }
   return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);

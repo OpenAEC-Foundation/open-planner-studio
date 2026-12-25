@@ -4,7 +4,7 @@ import { IfcxReadError, IfcxReleaseRefusedError, IfcxTargetChangedError, IfcxWri
 import { readOwnPartOfIfcx } from './ifcxReader';
 import { IfcxSaveRefusedError, loadIfcxSave, type IfcxSave } from './ifcxSave';
 import { writeIfcx, writeIfcxWithChoices, type IfcxDocument } from './ifcxWriter';
-import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION } from './profile';
+import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION, OWN_ATTRIBUTE } from './profile';
 import { changedBetween, compareDefinition, releaseDefinitions } from './releaseDefinitions';
 import { releaseImportOf, SCHEMA_IMPORT, schemaVersionOf } from './schemaImport';
 
@@ -155,10 +155,25 @@ function basesOf(source: IfcxWriteSource): Bases {
   return entry;
 }
 
+const LEGACY_OWN = new Set<string>(Object.values(OWN_ATTRIBUTE.legacy));
+
+function withLegacyOwnAttributes(base: string, file: OpenedText): string {
+  const document = JSON.parse(base) as IfcxDocument;
+  const legacy = new Map<string, Record<string, unknown>>();
+  for (const [place, value] of file.attributes) {
+    const at = place.lastIndexOf('\n');
+    const path = place.slice(0, at), name = place.slice(at + 1);
+    if (LEGACY_OWN.has(name)) legacy.set(path, { ...legacy.get(path), [name]: value });
+  }
+  if (!legacy.size) return base;
+  return JSON.stringify({ ...document, data: document.data.map(entry => (legacy.has(entry.path)
+    ? { ...entry, attributes: { ...entry.attributes, ...legacy.get(entry.path) } } : entry)) });
+}
+
 function fittedOf(entry: Bases): { readonly file: OpenedText; readonly base: string } {
   if (entry.fitted) return entry.fitted;
   const file = openedText(entry.text);
-  return entry.fitted = { file, base: onlyWhatTheFileHas(inReleaseOf(file, entry.written), file) };
+  return entry.fitted = { file, base: withLegacyOwnAttributes(onlyWhatTheFileHas(inReleaseOf(file, entry.written), file), file) };
 }
 
 function sameApartFromTime(content: string, text: string, writtenAt: Date): boolean {

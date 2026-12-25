@@ -34,11 +34,11 @@ Per file format: whether you can open, save and export it, what does and does no
 
 ## IFCX
 
-**Opening and saving** — the app opens `.ifcx` schedules it wrote itself. With write access, *Save* updates the opened file. When you use *Save As*, or *Save* without a writable file, you choose a location in Chrome and Edge; in Firefox the browser downloads a `.ifcx` copy. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan) for the file type choice in the desktop app's save dialog.
+**Opening and saving** — the app opens `.ifcx` schedules it wrote itself, and `.ifcx` files from other programs. With write access, *Save* updates the opened file, also a file from another program: what that program wrote stays in it. When you use *Save As*, or *Save* without a writable file, you choose a location in Chrome and Edge; in Firefox the browser downloads a `.ifcx` copy. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan) for the file type choice in the desktop app's save dialog.
 
 **What goes along** — the IFCX format keeps tasks, relations, calendars, resources, assignments and baselines, among other data. When opened, the schedule keeps the saved calculation profile and options.
 
-**What stays behind** — converting to IFCX keeps the schedule. If the source contains a building model or data from other programs, the app asks whether to save just the schedule. An embedded resource library is not included in IFCX.
+**What stays behind** — converting to IFCX keeps the schedule. If the source contains a building model or data from other programs, the app asks whether to save just the schedule. An embedded resource library goes along in IFCX.
 
 **Exporting** — IFCX is available from *File › Save As* in the desktop app. The list under *Export* includes IFC.
 

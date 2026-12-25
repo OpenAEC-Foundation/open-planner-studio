@@ -40,7 +40,7 @@ import {
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import {
-  ATTRIBUTE, LATEST_PROFILE_VERSION, layoutOf, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
+  ATTRIBUTE, LATEST_PROFILE_VERSION, layoutOf, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, PLANNING_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
   SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName, type IfcxLayout,
 } from './profile';
 
@@ -120,7 +120,13 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean, detectRe
 }
 
 function ownNodesAmongOthers(nodes: readonly IfcxNode[], documentName: IfcxAttributeName): IfcxNode[] {
-  return nodes.filter(({ attributes }) => !attributes.has(ATTRIBUTE.workplan) || attributes.has(documentName)).map(node => {
+  const ownWorkplan = nodes.find(({ attributes }) => attributes.has(ATTRIBUTE.workplan) && attributes.has(documentName))?.path;
+  const schedules = nodes.filter(({ attributes }) => attributes.has(ATTRIBUTE.schedule));
+  const otherSchedule = (node: IfcxNode) => {
+    const schedule: unknown = node.attributes.get(ATTRIBUTE.schedule);
+    return schedules.length > 1 && isRecord(schedule) && schedule.workplan !== ownWorkplan;
+  };
+  return nodes.filter(node => (!node.attributes.has(ATTRIBUTE.workplan) || node.attributes.has(documentName)) && !otherSchedule(node)).map(node => {
     const links: unknown = node.attributes.get(ATTRIBUTE.links);
     if (!Array.isArray(links)) return node;
     const schedules = links.filter(link => isRecord(link) && link.relation === 'schedules');
@@ -128,6 +134,27 @@ function ownNodesAmongOthers(nodes: readonly IfcxNode[], documentName: IfcxAttri
     const attributes = new Map(node.attributes);
     if (schedules.length) attributes.set(ATTRIBUTE.links, schedules as never); else attributes.delete(ATTRIBUTE.links);
     return { path: node.path, attributes: attributes as Attributes };
+  });
+}
+
+function withoutUnreadableSharedFields(nodes: readonly IfcxNode[], legacyDocument: boolean, layout: IfcxLayout): IfcxNode[] {
+  const paths = new Set(nodes.map(node => node.path));
+  return nodes.map(node => {
+    let attributes: Map<IfcxAttributeName, unknown> | undefined;
+    for (const [name, value] of node.attributes) {
+      if (!name.startsWith(PLANNING_NAMESPACE) && name !== ATTRIBUTE.metadata) continue;
+      let kept = value;
+      let problem = attributeValueProblem(node.path, name, kept, legacyDocument, paths, layout);
+      while (problem?.code === 'invalid' && isRecord(kept)) {
+        const field = problem.place.field?.split(/[.[]/)[0];
+        if (!field || !hasKey(kept, field)) break;
+        const { [field]: _unreadable, ...rest } = kept;
+        kept = rest;
+        problem = attributeValueProblem(node.path, name, kept, legacyDocument, paths, layout);
+      }
+      if (kept !== value) (attributes ??= new Map(node.attributes)).set(name, kept);
+    }
+    return attributes ? { path: node.path, attributes: attributes as Attributes } : node;
   });
 }
 
@@ -393,7 +420,7 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
   const layout = layoutOf(profileVersion);
   const oneFact = layout === 'one-fact';
   const ownName = OWN_ATTRIBUTE[layout];
-  if (tolerant) nodes = ownNodesAmongOthers(nodes, ownName.document);
+  if (tolerant) nodes = withoutUnreadableSharedFields(ownNodesAmongOthers(nodes, ownName.document), legacyDocument, layout);
   if (checked) assertValues(nodes, legacyDocument, layout);
   if (!tolerant) assertSchemas(document.schemas, nodes, legacyDocument, layout);
   const work = new Map<string, IfcxWork>();
