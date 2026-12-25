@@ -65,6 +65,9 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
     || (sharedEnd !== undefined && !finish.includes('T') && !keepsMoment('scheduleFinish', projected.endExclusive === sharedEnd));
   const recorded = new Set<RecordedFieldKey>(ALL_RECORDED_SLOT_KEYS.filter(key => inFile(key) && !target.unrecorded.includes(key)));
   const convert = !task.manuallyScheduled && ((!!start && changedStart) || (!!finish && changedEnd));
+  const keepsDuration = durationInFile && (changedStart || changedEnd
+    || (useSharedStart && !inFile('scheduleStart')) || (useSharedEnd && !inFile('scheduleFinish')));
+  let windowDuration = false;
   if (useSharedStart || useSharedEnd) {
     if (changedStart || changedEnd) task.manuallyScheduled = true;
     time.scheduleStart = useSharedStart ? (sharedStart ? sharedStart + 'T00:00' : '') : start;
@@ -87,7 +90,8 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
         recorded.delete('earlyFinish');
       }
     }
-    if (time.scheduleStart && time.scheduleFinish && !(durationInFile && (changedStart || changedEnd))) {
+    if (time.scheduleStart && time.scheduleFinish && !keepsDuration) {
+      windowDuration = true;
       const from = parseInstant(time.scheduleStart), to = parseInstant(time.scheduleFinish);
       if (time.durationType === 'ELAPSEDTIME') {
         time.scheduleDuration = Math.max(0, (to.getTime() - from.getTime()) / MS_PER_DAY);
@@ -98,7 +102,8 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
         if (time.durationUnit === 'hours') time.durationMinutes = minutes;
       }
     }
-  } else if (!target.timeInFile?.has('scheduleDuration') && hourDurationIsDerived(task, calendar)) {
+  }
+  if (!windowDuration && !target.timeInFile?.has('scheduleDuration') && hourDurationIsDerived(task, calendar)) {
     time.scheduleDuration = hourTaskScheduleDuration(time.durationMinutes!, calendar);
   }
   if (!target.timeInFile?.has('remainingTime') && remainingIsDerived(time)) time.remainingTime = hourRemainingDays(time, time.remainingMinutes!);
