@@ -231,6 +231,7 @@ function affectedTaskIds(state: AppState, seqIds: string[], before: Map<string, 
 
 const updateDependencies: Command = {
   id: 'dependency.update',
+  keywords: ['lag', 'lead', 'link type', 'predecessor', 'successor', 'logic'],
   description:
     'Change relationships by `seqId` (after `#` in the read tools); keeps the id, so use it instead of remove ' +
     '+ add. Only given fields change. A summary task as new endpoint is ALLOWED. A link to an own ancestor ' +
@@ -364,6 +365,7 @@ function addDependenciesCore(
 
 const addDependencies: Command = {
   id: 'dependency.add',
+  keywords: ['link', 'predecessor', 'successor', 'finish to start', 'lag', 'logic', 'relation'],
   description:
     'Add relationships. A summary task as endpoint is ALLOWED (it applies to its leaf tasks). A link to an ' +
     'own ancestor is refused; a cycle fails the whole call.',
@@ -428,6 +430,7 @@ function removeDependenciesCore(ctx: CommandContext, ids: string[]): MutationOut
 
 const removeDependencies: Command = {
   id: 'dependency.delete',
+  keywords: ['unlink', 'relation', 'predecessor', 'successor', 'logic'],
   description:
     'Delete relationships by seqId. To change one, use dependency.update instead.',
   policy: 'edit',

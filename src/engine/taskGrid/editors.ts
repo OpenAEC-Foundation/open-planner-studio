@@ -93,7 +93,7 @@ export function gridTaskDateField(columnId: string, task: Task): { side: Instant
   if (time && OWN_START.has(time)) return { side: 'start', milestoneOwn: true };
   if (time && OWN_END.has(time)) return { side: 'end', milestoneOwn: true };
   if (time === 'resume') return { side: 'start', milestoneOwn: false };
-  if (time === 'stop' || columnId === 'task.deadline') return { side: 'end', milestoneOwn: false };
+  if (time === 'stop' || columnId === 'task.deadline' || columnId === 'task.expectedFinish') return { side: 'end', milestoneOwn: false };
   const constraint = columnId === 'task.constraint.date' ? task.constraint
     : columnId === 'task.constraint2.date' ? task.constraint2 : undefined;
   if (constraint) return { side: constraintDateSide(constraint.type) ?? 'start', milestoneOwn: false };

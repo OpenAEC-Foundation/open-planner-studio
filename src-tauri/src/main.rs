@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_settings;
 mod commands;
 #[cfg(target_os = "linux")]
 mod desktop_integration;
@@ -134,6 +135,7 @@ fn main() {
     if std::env::var_os("OPS_DEV_INSTANCE").is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             focus_existing_window(app);
+            agent_settings::offer_ai_launch(app, &argv);
             // Een tweede start met een bestand (issue #1091): open het in dit venster. Een relatief pad
             // gaat uit van de werkmap van die tweede start, niet van deze.
             let paths = launch_files::launch_file_paths(argv, std::path::Path::new(&cwd));
@@ -157,6 +159,7 @@ fn main() {
         .plugin(process_info_plugin())
         // MCP-bridge-state (fase 1, Tauri-only): één actieve bridge of geen.
         .manage(mcp_bridge::BridgeState::default())
+        .manage(agent_settings::AiLaunch::from_args(std::env::args_os()))
         // Bestanden uit de opdrachtregel van deze start (issue #1091). Ze wachten tot de webview luistert.
         .manage(LaunchState(Mutex::new(launch_files::LaunchQueue::new(launch_files::launch_file_paths(
             std::env::args_os(),
@@ -166,6 +169,7 @@ fn main() {
             #[cfg(target_os = "linux")]
             linux_window_shadow(app);
             reveal_window_fallback(app.handle().clone());
+            agent_settings::remember_program();
             // Het klaarsignaal van de webview (`src/state/launchFiles.ts`): een event, geen command.
             let handle = app.handle().clone();
             app.listen_any(launch_files::OPEN_FILES_READY_EVENT, move |_| {
@@ -188,6 +192,9 @@ fn main() {
             commands::open_backup_folder::open_backup_folder,
             mcp_bridge::mcp_bridge_start,
             mcp_bridge::mcp_bridge_stop,
+            agent_settings::agent_settings_files,
+            agent_settings::agent_settings_save,
+            agent_settings::take_ai_launch,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Open Planner Studio");

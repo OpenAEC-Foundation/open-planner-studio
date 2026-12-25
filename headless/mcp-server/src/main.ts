@@ -1,12 +1,16 @@
 import { promises as fsp } from 'node:fs';
 import { MCP_SERVER_VERSION } from '@/services/mcp/dispatcher';
 import { EMBEDDED_ASSETS } from 'ops:embedded-assets';
+import { REPORT_FILES, REPORT_LOCALES } from 'ops:report-files';
+import { embeddedReportFiles } from './reportFiles';
 import { parseOptions, validateToken, OPTION_HELP, type ServerOptions } from './options';
 import { createHeadlessHost } from './host';
 import { platformDiscoveryDirs } from './appLock';
 import { defaultDataDir } from './backupFs';
 import { runStdio } from './stdio';
 import { startHttpTransport } from './http';
+import { commandsOutput } from './commandsCli';
+import { documentsFolder, readAgentChoice } from './agentFiles';
 
 const log = (line: string) => process.stderr.write(`[ops-mcp] ${line}\n`);
 
@@ -27,9 +31,16 @@ async function readToken(opts: ServerOptions): Promise<string> {
 }
 
 async function main(): Promise<number> {
+  const args = process.argv.slice(2);
+  if (args[0] === 'commands') {
+    const { text, code } = commandsOutput(args.slice(1));
+    if (code === 0) await writeStdout(text);
+    else process.stderr.write(text);
+    return code;
+  }
   let opts: ServerOptions;
   try {
-    opts = parseOptions(process.argv.slice(2), process.env, process.cwd());
+    opts = parseOptions(args, process.env, process.cwd());
   } catch (error) {
     log(error instanceof Error ? error.message : String(error));
     return 2;
@@ -55,10 +66,11 @@ async function main(): Promise<number> {
   const dataDir = opts.dataDir ?? defaultDataDir();
   const discoveryDirs = opts.discoveryDir !== null ? [opts.discoveryDir] : platformDiscoveryDirs();
   const host = await createHeadlessHost({
-    root: opts.root, dataDir, backup: opts.backup, readOnly: opts.readOnly, assets: EMBEDDED_ASSETS, open: opts.open,
+    root: opts.root, agent: () => readAgentChoice(), documents: documentsFolder(), dataDir, backup: opts.backup, readOnly: opts.readOnly, assets: EMBEDDED_ASSETS, open: opts.open,
+    reportFiles: embeddedReportFiles(REPORT_FILES, REPORT_LOCALES),
     discoveryDirs,
   });
-  log(`version ${MCP_SERVER_VERSION}; working folder ${host.root}; ` +
+  log(`version ${MCP_SERVER_VERSION}; ${opts.root === null ? 'folders chosen in the app, now ' : 'working folder '}${host.root}; ` +
     `MCP backups ${opts.backup ? `in ${dataDir}` : 'off'}${opts.readOnly ? '; read-only' : ''}; ` +
     `files open in the desktop app from ${discoveryDirs.join(', ')}`);
 

@@ -585,10 +585,13 @@ async function main(): Promise<void> {
           Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: {} } });
         }
         const { SHORTCUTS } = await import('@/hooks/keyboard/shortcutRegistry');
+        const { personContext } = await import('@/state/runCommand');
+        const { execute } = await import('@/commands/execute');
         const editTask = SHORTCUTS.find(shortcut => shortcut.id === 'edit.editTask')!;
         for (const route of ['openen', 'recent'] as const) {
           writeFileSync(kantoor, kantoorIfc);
-          const st = newStore();
+          const app = newApp();
+          const st = app.store;
           const T = () => st.getState();
           await openVia(st, 'openen', kantoor);
           await openVia(st, 'openen', school);
@@ -609,7 +612,7 @@ async function main(): Promise<void> {
             T().switchDocument(schoolId);
             const taskId = T().tasks[0].id;
             T().selectTask(taskId);
-            editTask.run(T());
+            await execute(editTask.command!.id, editTask.command!.params, personContext(app));
             const dialogAtF2 = T().ui.showTaskDialog;
             release.open();
             await opening;
@@ -751,7 +754,7 @@ async function main(): Promise<void> {
           const releasePlacement = gate();
           let parsed = false, saveStarted = false, statHeld = false, placementHeld = false, reads = 0;
           let openAtFirstTurn: boolean | null = null;
-          let saving: Promise<void> = Promise.resolve();
+          let saving: Promise<unknown> = Promise.resolve();
           ifcFormat.read = async (input, l, o) => {
             const result = await parse(input, l, o);
             if (input.name === kantoor && !parsed) {

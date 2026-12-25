@@ -55,7 +55,7 @@ function byId<T extends { id: string }>(list: readonly T[] | undefined): Map<str
 const fields = (x: unknown) => x as Record<string, unknown>;
 
 /** De datumvelden van een taak (`mapTaskDates`): in `time` de velden van `TIME_FIELDS`, daarbuiten deze. */
-const TASK_DATE_KEYS: ReadonlySet<string> = new Set(['deadline', 'constraint', 'constraint2', 'externalLinks']);
+const TASK_DATE_KEYS: ReadonlySet<string> = new Set(['deadline', 'p6ExpectedFinish', 'constraint', 'constraint2', 'externalLinks']);
 const TIME_DATE_KEYS: ReadonlySet<string> = new Set<string>(TIME_FIELDS);
 const isDateLeaf = (leaf: SourceFormLeaf) => leaf.kind === 'task'
   && (leaf.sub === undefined ? TASK_DATE_KEYS.has(leaf.field) : TIME_DATE_KEYS.has(leaf.sub));

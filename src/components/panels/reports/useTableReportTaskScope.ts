@@ -1,22 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
-import type { FilterNode } from '@/types/view';
 import type { ViewContext } from '@/engine/view/filterEval';
 import { getNoneLabelValue, getResourceTypeLabelsValue } from '@/utils/noneLabel';
 import {
   latestReportSettings, patchReportSettings, tableReportTaskSourceKey, type ReportType, type TableReportOptions,
 } from '@/utils/reportSettings';
 import { useReportLayouts, type ReportLayouts } from '../reportStudio/useReportLayouts';
-import {
-  resolveTableReportScope, tableReportTaskSource, type TableReportScopeHold, type TableReportScopeLabel,
-} from './tableReportScope';
-
-export interface TableReportTaskScope {
-  filter: FilterNode | null;
-  viewCtx: ViewContext;
-  label: TableReportScopeLabel | null;
-  held: TableReportScopeHold | null;
-}
+import { resolveTableReportScope, tableReportTaskSource, type TableReportTaskScope } from '@/services/print/tableReportScope';
 
 export function useFilterLayouts(): ReportLayouts {
   const reportLayouts = useReportLayouts();

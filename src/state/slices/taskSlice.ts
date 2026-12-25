@@ -154,19 +154,20 @@ interface ProgressImportEntryOptions {
 
 function progressImportDeps(s: AppState, today: string | undefined): ProgressPlanDeps {
   const statusDate = progressEntryStatusDate(s.project.statusDate, today);
+  const statusDateIsToday = !s.project.statusDate;
   const baseDates = progressPlannedDates(s);
   return {
     preparePlacement: ids => progressPlacementForBatch(s, ids, statusDate),
     planEdits: (task, edits, plannedDates = baseDates) => {
       const environment = { ...buildTaskEditPlanEnvironment(s, task), plannedDates };
-      const planned = planTaskCellEdits(task, edits, statusDate ? { ...environment, statusDate } : environment);
+      const planned = planTaskCellEdits(task, edits, statusDate ? { ...environment, statusDate, statusDateIsToday } : environment);
       if (!planned.ok || !today) return planned;
       const wrote = (columnId: string) => edits.some(edit => String(edit.columnId) === columnId && !!edit.value);
       const question = actualStartQuestionFor(task, planned.value.task, statusDate, {
         actualStart: wrote('task.time.actualStart'),
         actualFinish: wrote('task.time.actualFinish'),
       }, isElapsedTask(task) ? undefined : resolveCalendar(task.calendarId, s.calendars, s.calendar),
-      wrote('task.time.completion') ? () => plannedDates(task)?.earlyStart : undefined);
+      wrote('task.time.completion') ? () => plannedDates(task)?.earlyStart : undefined, statusDateIsToday);
       if (!question) return planned;
       return {
         ok: false,
@@ -174,7 +175,7 @@ function progressImportDeps(s: AppState, today: string | undefined): ProgressPla
           code: 'actualStartRequired',
           messageKey: 'taskGrid.validation.actualStartRequired',
           taskId: task.id,
-          value: { statusDate: question.statusDate, latest: question.latest },
+          value: { statusDate: question.statusDate, suggested: question.suggested, latest: question.latest },
         }],
       };
     },

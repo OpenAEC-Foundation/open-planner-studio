@@ -122,7 +122,7 @@ const assignmentCalendarFields = new Set(['unitsPerDay', 'workMinutes', 'timepha
 const planProjectFields = new Set(['project', 'tasks', 'writeMode', ...projectMetadataKeys]);
 const taskMetadataFields = new Set([
   'description', 'priority', 'mandatory', 'color', 'notes', 'activityCodes', 'customFields', 'taskType', 'customTaskTypeId',
-  'constraint', 'constraint2', 'deadline', 'workRule', 'manuallyScheduled', 'effortDriven',
+  'constraint', 'constraint2', 'deadline', 'p6ExpectedFinish', 'workRule', 'manuallyScheduled', 'effortDriven',
 ]);
 
 function retainedProjectIdentity(before: Project, after: Project): boolean {

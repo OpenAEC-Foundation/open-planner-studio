@@ -87,6 +87,8 @@ A change takes effect immediately. There is no *Apply* button and no *Cancel*.
 
 **Start bridge automatically** — starts the MCP bridge when the app starts. Can only be switched on when *Allow MCP connection* is on. Default: off. Effect: the bridge is live straight away, so an MCP client can connect without you first opening the *MCP* tab. This only works in the desktop app, and once per start: if you switch the bridge off yourself afterwards, it does not start again. Where: [Advanced](settings://aiAutostart).
 
+**Access for AI** — what an AI may do with this app, also while the app is closed and while the MCP connection is off: whether it may use the app at all (default: yes), what happens when the app is closed (default: start the app; or work without a window, or do nothing), and the folders it opens files from and saves them to (default: Documents). Only in the desktop app. When the OpenAEC launcher decides, the controls are grey. Where: [Advanced](settings://aiAccess). See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
+
 **Enable debug terminal** — a log panel for troubleshooting. Default: off. Effect: on puts a terminal button in the status bar, which shows or hides the log panel. Off closes the panel. Where: [Advanced](settings://debugTerminal).
 
 **Show classic view buttons** — a replaced feature, marked *Legacy*. Default: off. Effect: on puts a group *Display* back on the *View* tab with the separate buttons *Columns…*, *Filter…*, *Group…* and *Sort…*. They have been replaced by the plus in the table header, the layout buttons and the layout window. Where: [Advanced](settings://classicViewControls).

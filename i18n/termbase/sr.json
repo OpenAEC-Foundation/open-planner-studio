@@ -1860,6 +1860,17 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "временска линија",
+    "forms": [
+      "временска линија",
+      "временске линије",
+      "временску линију",
+      "временској линији"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "укупна временска резерва",
     "forms": [

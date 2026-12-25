@@ -128,6 +128,8 @@ function deriveActualFinish(
 ): string | undefined {
   const finish = normalizeActualDate(task, 'actualFinish',
     planned?.earlyFinish || task.time.earlyFinish || task.time.scheduleFinish, statusDate, calendar);
+  if (statusDate && task.time.actualStart
+    && isTaskActualPastStatusDate(task, 'actualStart', task.time.actualStart, statusDate, calendar)) return finish;
   if (!statusDate || !finish || !isTaskActualPastStatusDate(task, 'actualFinish', finish, statusDate, calendar)) return finish;
   return normalizeActualDate(task, 'actualFinish', statusDate, statusDate, calendar);
 }

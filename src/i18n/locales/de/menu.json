@@ -213,6 +213,7 @@
     "ganttOnlyHint": "Nur verfügbar, wenn das Gantt-Diagramm sichtbar ist",
     "taskListOnlyHint": "Nur verfügbar, wenn die Vorgangstabelle sichtbar ist",
     "relationLinkSelected": "Ausgewählte Vorgänge verknüpfen",
+    "relationLinkSelectedOrderHint": "Verknüpft die Vorgänge in der Reihenfolge, in der Sie sie auswählen: Jeder Vorgang wird Vorgänger des nächsten (FS, Zeitabstand 0)",
     "relationSelectAtLeastTwo": "Wählen Sie mindestens zwei Vorgänge aus",
     "relationSelectionHidden": "Nicht alle ausgewählten Vorgänge sind sichtbar (Filter oder eingeklappte Phase)",
     "relationAssignPredecessorsHint": "Wählen Sie Vorgänger für diesen Vorgang aus einer durchsuchbaren Liste, mit Typ und Zeitabstand",

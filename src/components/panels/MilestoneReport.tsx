@@ -2,59 +2,13 @@ import { useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { useTaskIdDateText } from '@/hooks/displayDate';
-import { constraintDateSide, type InstantSide } from '@/engine/calendar/workdayRules';
-import type { Task } from '@/types/task';
-import type { CPMResult } from '@/engine/scheduler/CPMSolver';
-import { shownStart } from '@/utils/taskDates';
-
-export interface MilestoneRow {
-  id: string;
-  wbs: string;
-  name: string;
-  kind: 'AUTO' | 'START' | 'FINISH';
-  date: string;
-  guardDate: string;
-  guardSide: InstantSide;
-  float: number | undefined;
-  mandatory: boolean;
-  status: 'late' | 'critical' | 'onSchedule';
-}
-
-export function computeMilestoneRows(tasks: readonly Task[], cpmResult: CPMResult | null): MilestoneRow[] {
-  const violated = new Set(cpmResult && !cpmResult.error ? cpmResult.violatedConstraintTaskIds : []);
-  const missed = new Set(cpmResult && !cpmResult.error ? cpmResult.missedDeadlineTaskIds : []);
-  return tasks
-    .filter(t => t.isMilestone)
-    .map(t => {
-      const tf = t.time.totalFloat;
-      const late = violated.has(t.id) || missed.has(t.id) || (tf !== undefined && tf < 0);
-      const status: MilestoneRow['status'] = late ? 'late' : t.time.isCritical ? 'critical' : 'onSchedule';
-      return {
-        id: t.id,
-        wbs: t.wbsCode,
-        name: t.name,
-        kind: (t.milestoneKind ?? 'AUTO') as MilestoneRow['kind'],
-        date: shownStart(t),
-        guardDate: t.constraint?.date ?? t.deadline ?? '',
-        guardSide: t.constraint?.date ? (constraintDateSide(t.constraint.type) ?? 'start') : 'end',
-        float: tf,
-        mandatory: !!t.mandatory,
-        status,
-      };
-    });
-}
+import { computeMilestoneRows, MILESTONE_STATUS_COLOR, type MilestoneRow } from '@/services/print/tableReportPdf';
 
 export function useMilestoneRows(): MilestoneRow[] {
   const tasks = useAppStore(s => s.tasks);
   const cpmResult = useAppStore(s => s.cpmResult);
   return useMemo(() => computeMilestoneRows(tasks, cpmResult), [tasks, cpmResult]);
 }
-
-export const STATUS_COLOR: Record<MilestoneRow['status'], string> = {
-  late: '#DC2626',
-  critical: '#D97706',
-  onSchedule: '#10B981',
-};
 
 export function MilestoneReport() {
   const { t } = useTranslation('report');
@@ -88,7 +42,7 @@ export function MilestoneReport() {
             </td>
             <td className="px-2 py-1.5">{r.mandatory ? t('milestoneReport.yes') : ''}</td>
             <td className="px-2 py-1.5">
-              <span style={{ color: STATUS_COLOR[r.status], fontWeight: 600 }}>
+              <span style={{ color: MILESTONE_STATUS_COLOR[r.status], fontWeight: 600 }}>
                 {t(`milestoneReport.status_${r.status}`)}
               </span>
             </td>

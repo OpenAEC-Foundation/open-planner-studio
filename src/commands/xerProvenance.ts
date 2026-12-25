@@ -665,6 +665,7 @@ const params = {
 
 export const xerProvenanceCommands: Command[] = [{
   id: 'xer.inspect',
+  keywords: ['primavera', 'p6', 'raw', 'original file'],
   description:
     'Read the retained P6/XER source of an imported file. Without `includeRawRows` only ' +
     'id/code/label fields show. Resource ' +

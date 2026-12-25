@@ -7,7 +7,8 @@ import { computeTileLayout, footerLayoutWidthFor, reportTileInput } from '@/serv
 import { computeHighResScale } from '@/utils/miniPdf';
 import { ensureReportFontLoaded, getArabicFontBytes, getInterFontBytes, getReportFontBytes } from '@/services/pdf/fontLoader';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
-import { RTL_LOCALES, type Locale } from '@/i18n/config';
+import { reportBrowser } from '@/services/pdf/reportAssets';
+import { RTL_LOCALES, type Locale } from '@/i18n/locales';
 import { REPORT_BANDS, ZONE_POSITIONS } from '@/utils/reportZones';
 import { loadReportImage } from '@/services/pdf/reportImages';
 import { ganttTileOptions } from '@/services/print/reportPaperModel';
@@ -20,6 +21,28 @@ export function describeVectorFallback(err: unknown): string {
     return `ongedekte glyphs${rtl}: ${list}`;
   }
   return String(err);
+}
+
+export function windowlessFailure(err: unknown): string {
+  if (!(err instanceof Error) || err.name !== 'VectorUnsupportedError') return `The PDF could not be made: ${String(err)}`;
+  const codepoints = (err as { codepoints?: number[] }).codepoints ?? [];
+  const shown = codepoints.slice(0, 8).map(cp => String.fromCodePoint(cp)).join(' ');
+  return `The report fonts have no letters for ${codepoints.length} characters (${shown}${codepoints.length > 8 ? ' …' : ''}). `
+    + 'The app makes such a report as an image; without a window it cannot. Choose another language, or make the report in the app.';
+}
+
+export async function loadVectorReportFonts(fontId: ReportFontChoice) {
+  const [regular, bold, arabicRegular, arabicBold, fallbackFonts] = await Promise.all([
+    getReportFontBytes(fontId, 400),
+    getReportFontBytes(fontId, 700),
+    getArabicFontBytes(400),
+    getArabicFontBytes(700),
+    fontId === 'inter'
+      ? Promise.resolve([])
+      : Promise.all([getInterFontBytes(400), getInterFontBytes(700)])
+        .then(([interRegular, interBold]) => [{ id: 'inter', bytes: { regular: interRegular, bold: interBold } }]),
+  ]);
+  return { main: { regular, bold }, arabic: { regular: arabicRegular, bold: arabicBold }, fallbackFonts };
 }
 
 interface GanttReportPdfInput {
@@ -62,17 +85,10 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
   };
 
   try {
-    const [{ paginateVectorToPdfBytes }, { subsetFont }, regular, bold, arabicRegular, arabicBold, fallbackFonts] = await Promise.all([
+    const [{ paginateVectorToPdfBytes }, { subsetFont }, fonts] = await Promise.all([
       import('@/services/print/paginateVector'),
       import('@/services/pdf/hbSubset'),
-      getReportFontBytes(fontId, 400),
-      getReportFontBytes(fontId, 700),
-      getArabicFontBytes(400),
-      getArabicFontBytes(700),
-      fontId === 'inter'
-        ? Promise.resolve([])
-        : Promise.all([getInterFontBytes(400), getInterFontBytes(700)])
-          .then(([interRegular, interBold]) => [{ id: 'inter', bytes: { regular: interRegular, bold: interBold } }]),
+      loadVectorReportFonts(fontId),
     ]);
     return await paginateVectorToPdfBytes(
       (make, footerLayoutWidth) => renderReport(make, tasks, sequences, calendar, projectName, { ...options, footerLayoutWidth }),
@@ -80,12 +96,13 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
         ...tile,
         baseDir: exportBaseDir,
         subsetFont,
-        fallbackFonts,
+        fallbackFonts: fonts.fallbackFonts,
       },
-      { regular, bold },
-      { regular: arabicRegular, bold: arabicBold },
+      fonts.main,
+      fonts.arabic,
     );
   } catch (err) {
+    if (!reportBrowser()) throw new Error(windowlessFailure(err));
     console.warn('[ReportPanel] Vector-PDF-export mislukt, terugval op raster:', describeVectorFallback(err));
     return exportRaster();
   }

@@ -1,5 +1,5 @@
 import type { CommandContext } from '@/commands/command';
-import { callCommandTool, COMMAND_TOOLS, LIST_TOOL, RUN_TOOL, unknownToolMessage, type ToolAnswer } from './commandTools';
+import { callCommandTool, COMMAND_TOOLS, SEARCH_TOOL, RUN_TOOL, unknownToolMessage, type ToolAnswer } from './commandTools';
 
 export const MCP_SERVER_NAME = 'open-planner-studio';
 export const MCP_SERVER_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -7,11 +7,12 @@ export const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
 
 export const MCP_INSTRUCTIONS = [
   'You edit a real construction schedule people rely on.',
-  `Everything goes through two tools: ${LIST_TOOL} lists the commands and their parameters, ${RUN_TOOL} runs them.`,
+  `Everything goes through two tools: ${SEARCH_TOOL} finds the commands (search it to see their parameters), ${RUN_TOOL} runs them.`,
   '- Start with milestones and delivery. Tasks: about a day to two weeks.',
   '- Use relationships (Finish-to-start default): each task needs a predecessor and successor except the first task and final milestone. Constraints only for user-given hard external dates; never negative lag.',
   '- Changes/reads recalculate; check the result with the commands project.get and schedule.criticalPath. With `datesAsRecorded: true` in the envelope, say the dates are as recorded. `scheduleError`: fix it first; a change that leaves it is rolled back.',
   '- Progress needs the user\'s status date: never invent it; pass their actual dates.',
+  '- Files: open and save only in the folders the user chose for you; the command app.folders lists them.',
   '- Report what you assumed (durations, relationships, capacities, calendars, constraints and why) and omitted.',
   'Before building or restructuring, run the command guide.get.',
 ].join('\n');

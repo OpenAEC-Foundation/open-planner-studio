@@ -1,4 +1,4 @@
-import { withRegeneratedJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
+import { ifcGuid128, ifcObjectSeed, withRegeneratedJson, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { WithheldTaskTimeField } from '@/services/ifc/ifcTaskSlots';
 import type { ReadImportResult, RecordedTimesOrigin } from '@/services/importTypes';
 import type { DocumentPayload } from '@/state/documentContract';
@@ -10,6 +10,7 @@ import type { Project } from '@/types/project';
 import { projectForWbsRoundTrip } from '@/utils/wbs';
 import { isInheritedKey } from '@/utils/guards';
 import { recordById } from '@/utils/collections';
+import { xerProjectCode } from '@/utils/xerDocumentName';
 
 type ImportedDocumentData = Pick<DocumentPayload,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
@@ -47,7 +48,7 @@ export function documentDataFromImport(parsed: ReadImportResult): ImportedDocume
     taskTypesVisible: hasTaskTypeData(parsed.tasks, parsed.assignments, parsed.project),
     importPristine: parsed.importPristine ?? isFreshImportOrigin(parsed.recordedTimesOrigin),
     xerArchiveIssue: parsed.xerArchiveIssue ?? null,
-    ifcGlobalIds: parsed.ifcGlobalIds ?? null,
+    ifcGlobalIds: parsed.ifcGlobalIds ?? xerTaskGlobalIds(parsed),
     ifcLiteralCalendarIds: parsed.ifcLiteralCalendarIds ?? null,
     ifcUnreadableJson: parsed.ifcUnreadableJson ?? null,
     minuteModelPending: false,
@@ -56,6 +57,12 @@ export function documentDataFromImport(parsed: ReadImportResult): ImportedDocume
   const opened = { ...migrated.payload, minuteModelPending: migrated.report.conversionPending };
   if (!opened.ifcUnreadableJson?.length) return opened;
   return { ...opened, ifcUnreadableJson: withRegeneratedJson(buildWriteIFCInput(opened, 'merge')) ?? null };
+}
+
+function xerTaskGlobalIds({ tasks, xer }: ReadImportResult): Record<string, string> | null {
+  if (!xer?.sourceProjectId) return null;
+  const schedule = `xer:${xer.sourceProjectId}:${xerProjectCode(xer) ?? ''}`;
+  return Object.fromEntries(tasks.map(({ id }) => [ifcObjectSeed('task', id), ifcGuid128(`${schedule}:${id}`)]));
 }
 
 export function isFreshImportOrigin(origin: RecordedTimesOrigin | undefined): boolean {

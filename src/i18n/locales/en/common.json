@@ -403,6 +403,7 @@
     "durationUnitSkippedStale_other": "{{count}} tasks skipped: calculate the schedule first (F5), because the conversion depends on where the tasks sit.",
     "durationUnitSkippedNotExact_one": "{{count}} task not converted: its duration, breaks or progress do not fit exactly in the other unit on its calendar.",
     "durationUnitSkippedNotExact_other": "{{count}} tasks not converted: their duration, breaks or progress do not fit exactly in the other unit on their calendar.",
+    "editRefused": "This change was not made.",
     "costTypeChangeRefused": "The resource library wants to switch the type between cost and another type. The resource has assignments in this project, so the type stays as it is. The resource now shows as deviating from the library.",
     "reportLayoutGone": "The report's layout no longer exists. The report shows all tasks again.",
     "reportFontNoBold": "{{name}} has no bold style. Bold text in the report uses the regular style.",
@@ -764,7 +765,8 @@
       "tour": "tour, introduction, onboarding",
       "stats": "statistics, downloads",
       "benchmark": "benchmark, performance, speed",
-      "houseStyle": "house style logo company address phone e-mail website contact report branding"
+      "houseStyle": "house style logo company address phone e-mail website contact report branding",
+      "aiAccess": "AI, assistant, MCP, allow, folder, Documents, launcher, closed, permission"
     },
     "houseStyle": "Default house style",
     "houseStyleHint": "Company, contact details and logo that every new project on this device starts with. After that the house style belongs to the project and travels with the file."
@@ -794,8 +796,6 @@
     "mcpLocalHint": "Extract the MCP ZIP. Enter absolute paths without surrounding quotes. The example below updates as you type. Keep your other servers.",
     "mcpNode": "Node.js 22 or later (node or node.exe)",
     "mcpBundle": "Extracted folder containing the server subfolder",
-    "mcpRoot": "Working folder for schedules",
-    "mcpExtensionHint": "For manual setup, open the release’s .mcpb file in Claude Desktop and select your schedule folder under Working folder.",
     "mcpProfile": "VS Code · user profile mcp.json",
     "endpoint": "Endpoint",
     "endpointHint": "Transport: streamable HTTP",
@@ -807,7 +807,25 @@
     "connectPrompt": "Connection prompt",
     "connectPromptHint": "This prompt includes your token. Use it only in a trusted local client.",
     "connectPromptText": "Connect to an MCP server running on my computer: name {{name}}, transport streamable HTTP, URL {{url}}, with the header Authorization: Bearer {{token}}. Add it to your MCP configuration (for example as an mcpServers block) and connect. Then list the tools as a check: you should see {{count}} tools with the prefix {{prefix}}: one lists the commands, the other runs them. Briefly summarise what you can do with this server. Before you change anything, first read the planning guide with the command guide.get.",
-    "statusDot": "MCP bridge: {{status}}"
+    "statusDot": "MCP bridge: {{status}}",
+    "access": "Access for AI",
+    "allow": "Let AI use this app",
+    "allowHint": "Also while the app is closed. When this is off, every AI gets an error.",
+    "whenClosed": "When the app is closed",
+    "whenClosedLaunch": "Start the app",
+    "whenClosedHeadless": "Work without a window",
+    "whenClosedError": "Do nothing",
+    "readFolder": "Open from",
+    "writeFolder": "Save to",
+    "documents": "Documents",
+    "chooseFolder": "Choose folder",
+    "useDocuments": "Use Documents",
+    "launcherDecides": "The OpenAEC launcher decides this for all OpenAEC apps.",
+    "mcpRootOptional": "Working folder (optional)",
+    "mcpRootPlaceholder": "Empty: the folders under Access for AI",
+    "mcpExtensionFolders": "Setting it up yourself? Open the release’s .mcpb file in Claude Desktop. It uses the folders you choose under Access for AI.",
+    "accessHint": "Holds for every AI on this computer, also while the app is closed.",
+    "localFolderOnly": "Choose a folder on this computer; a network folder does not work."
   },
   "aiSafety": {
     "pause": "Pause",
@@ -1036,6 +1054,8 @@
       "externalSuccessorViolatedFF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task finishes only on {{own}}",
       "externalSuccessorViolatedSS": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it starts no later than {{anchor}}, this task starts only on {{own}}",
       "externalSuccessorViolatedFS": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it starts no later than {{anchor}}, this task finishes only on {{own}}",
+      "actualAfterStatusDate": "Actual date {{date}} lies after the status date {{statusDate}}",
+      "expectedFinishNotPossible": "Expected finish {{date}} is not possible: the remaining work falls after this date. Enter a new date",
       "outOfSequence": "Out of sequence: the successor's progress contradicts the relation",
       "truncatedLead": "Lead truncated by the project start — the relation is not fully honoured",
       "droppedSequence": "Relation ignored: predecessor or successor is missing or is not a leaf task",
@@ -1582,7 +1602,7 @@
   },
   "tour": {
     "step1Title": "Ribbon tabs",
-    "step1Body": "At the top you'll find the ribbon tabs. Each tab groups features around a theme, such as Start, Planning and Resources.",
+    "step1Body": "At the top you'll find the ribbon tabs. Each tab groups features around a theme, such as $t(menu:ribbon.start), $t(menu:ribbon.planning) and $t(menu:ribbon.resources).",
     "step2Title": "Task table and Gantt chart",
     "step2Body": "The task table is on the left, the Gantt chart on the right. This is where you plan and edit tasks and see the timeline.",
     "step3Title": "Properties panel",
@@ -1590,7 +1610,7 @@
     "step4Title": "Histogram",
     "step4Body": "The histogram strip shows resource load below the Gantt chart — useful for spotting overallocation.",
     "step5Title": "Reports",
-    "step5Body": "The Report tab lets you create printable overviews of your schedule.",
+    "step5Body": "The $t(menu:ribbon.report) tab lets you create printable overviews of your schedule.",
     "step6Title": "Example projects",
     "step6Body": "Under File → Examples you'll find ready-made schedules to start from or learn from.",
     "previous": "Previous",
@@ -2527,5 +2547,20 @@
     "resource": "Resource",
     "type": "Type",
     "usePreviousName": "Use previous company name “{{name}}”"
+  },
+  "siteRecords": {
+    "title": "Tasks to the site",
+    "intro": "Keep the tasks of this schedule with a project in ERPNext. Each task becomes a task there too; saving again updates them. Summary tasks are left out.",
+    "loading": "Loading projects…",
+    "noProjects": "This site has no open projects you may see.",
+    "projectLabel": "Project",
+    "taskCount_one": "{{count}} task in this schedule.",
+    "taskCount_other": "{{count}} tasks in this schedule.",
+    "keptCount_one": "The planner has already kept {{count}} task with this project.",
+    "keptCount_other": "The planner has already kept {{count}} tasks with this project.",
+    "saved_one": "{{count}} task saved.",
+    "saved_other": "{{count}} tasks saved.",
+    "saveFileFirst": "Save the schedule as a planning file first. Then saving again updates the same tasks instead of adding new ones.",
+    "save": "Save with the project"
   }
 }

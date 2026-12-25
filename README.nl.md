@@ -102,7 +102,7 @@ Planningsgezondheid bevat een DCMA 14-puntencontrole. Rapporten kunnen een rappo
 
 ## MCP
 
-OPS kan een lokale **MCP-server** (Model Context Protocol) draaien, zodat een AI-assistent werkt met de planning die je open hebt. Hij biedt twee tools, `planner_command_list` en `planner_command_run`, waarmee de assistent 49 opdrachten vindt en uitvoert om taken, relaties, resources, kalenders, baselines en documenten te lezen en te wijzigen. Jij bepaalt wat de assistent mag: pauze, alleen-lezen, automatische back-ups en een activiteitenlog staan op het tabblad *AI*. De server staat standaard uit en draait alleen in de desktop-app.
+OPS kan een lokale **MCP-server** (Model Context Protocol) draaien, zodat een AI-assistent werkt met de planning die je open hebt. Hij biedt twee tools, `planner_command_search` en `planner_command_run`, waarmee de assistent 100 opdrachten vindt en uitvoert om taken, relaties, resources, kalenders, baselines en documenten te lezen en te wijzigen. Jij bepaalt wat de assistent mag: pauze, alleen-lezen, automatische back-ups en een activiteitenlog staan op het tabblad *AI*. De server staat standaard uit en draait alleen in de desktop-app.
 
 Zie [Een AI-assistent koppelen](public/docs/nl/howto-ai-assistent-koppelen.md) en de [toolreferentie](public/docs/nl/ref-ai-tools.md).
 
@@ -119,7 +119,7 @@ Zie [Een AI-assistent koppelen](public/docs/nl/howto-ai-assistent-koppelen.md) e
 - **Vier suites** draaien achter `npm test`: `planning`, `library`, `mcp` en `browser`.
 - CI draait de hele poort (`npm run verify`) bij elke pull request. Een rode suite blokkeert de deploy en de release.
 
-Bronnen van de aantallen: [`public/docs/manifest.json`](public/docs/manifest.json) (gepubliceerde artikelen; concepten tellen niet mee), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 talen), [`src/commands/registry.ts`](src/commands/registry.ts) en de opdrachtmodules die het registreert (49 opdrachten).
+Bronnen van de aantallen: [`public/docs/manifest.json`](public/docs/manifest.json) (gepubliceerde artikelen; concepten tellen niet mee), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 talen), [`src/commands/registry.ts`](src/commands/registry.ts) en de opdrachtmodules die het registreert (100 opdrachten).
 
 ## Huidige beperkingen
 

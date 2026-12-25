@@ -214,6 +214,7 @@
     "ganttOnlyHint": "Solo disponible cuando el diagrama de Gantt está visible",
     "taskListOnlyHint": "Solo disponible cuando la tabla de tareas está visible",
     "relationLinkSelected": "Vincular tareas seleccionadas",
+    "relationLinkSelectedOrderHint": "Vincula las tareas en el orden en que las seleccione: cada tarea pasa a ser predecesora de la siguiente (FS, desfase 0)",
     "relationSelectAtLeastTwo": "Seleccione al menos dos tareas",
     "relationSelectionHidden": "No todas las tareas seleccionadas están visibles (filtro o fase contraída)",
     "relationAssignPredecessorsHint": "Elija predecesores para esta tarea de una lista con búsqueda, con tipo y desfase",

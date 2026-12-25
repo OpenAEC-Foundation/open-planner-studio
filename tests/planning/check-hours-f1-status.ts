@@ -2,7 +2,7 @@ import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
 import { planProgressEntry } from '@/engine/progressEntry';
-import { isActualPastStatusDate, normalizeActualDate } from '@/engine/taskMutationRules';
+import { isActualPastStatusDate, isTaskActualPastStatusDate, normalizeActualDate } from '@/engine/taskMutationRules';
 import { cpmResultFromRecorded } from '@/engine/scheduler/recordedDates';
 import { progress } from '@/state/mcpValidation';
 import { makeBands } from '@/utils/effectiveWorkTime';
@@ -35,19 +35,19 @@ function fixture(statusDate: string, night = false, elapsed = false) {
   const task = () => S().tasks.find(t => t.id === id)!;
   return { context, S, id, task, calendar };
 }
-const cases: { status: string; value: string; want: string | null; night?: boolean; elapsed?: boolean }[] = [
+const cases: { status: string; value: string; want: string; late?: boolean; night?: boolean; elapsed?: boolean }[] = [
   { status: '2026-06-03', value: '2026-06-03', want: '2026-06-03T16:00' },
   { status: '2026-06-03T12:00', value: '2026-06-03', want: '2026-06-03T12:00' },
-  { status: '2026-06-03T12:00', value: '2026-06-03T14:00', want: null },
+  { status: '2026-06-03T12:00', value: '2026-06-03T14:00', want: '2026-06-03T14:00', late: true },
   { status: '2026-06-03', value: '2026-06-04T06:00', want: '2026-06-04T06:00', night: true },
-  { status: '2026-06-03', value: '2026-06-04T22:00', want: null, night: true },
-  { status: '2026-06-03', value: '2026-06-04T02:00', want: null, night: true, elapsed: true },
+  { status: '2026-06-03', value: '2026-06-04T22:00', want: '2026-06-04T22:00', late: true, night: true },
+  { status: '2026-06-03', value: '2026-06-04T02:00', want: '2026-06-04T02:00', late: true, night: true, elapsed: true },
   { status: '2026-06-03', value: '2026-06-03', want: '2026-06-04T00:00', night: true, elapsed: true },
 ];
 for (const c of cases) for (const route of ['dialoog', 'paneel', 'raster', 'plakken', 'MCP'] as const) {
   const f = fixture(c.status, c.night, c.elapsed);
   const label = route + ' ' + c.status + ' ' + c.value;
-  const before = JSON.stringify(f.task());
+  const before = f.task();
   let accepted: boolean;
   if (route === 'dialoog') {
     const today = c.status.slice(0, 10);
@@ -65,7 +65,6 @@ for (const c of cases) for (const route of ['dialoog', 'paneel', 'raster', 'plak
     const result = progress.applyProgressUpdate(draft, f.id, { actualFinish: c.value }, c.status);
     accepted = result.applied;
     eq(label + ' opgeslagen', draft.tasks[0].time.actualFinish ?? null, c.want);
-    if (!accepted) eq(label + ' weigering atomair', JSON.stringify(draft.tasks[0]), before);
   } else {
     const edit = {
       kind: 'cell-edit' as const, taskId: f.id, columnId: 'task.time.actualFinish' as CellEditIntent['columnId'],
@@ -73,14 +72,12 @@ for (const c of cases) for (const route of ['dialoog', 'paneel', 'raster', 'plak
     };
     accepted = f.S().runGridMutation(route === 'plakken' ? [{ kind: 'paste', writes: [edit] }] : [edit]).ok;
   }
-  eq(label + ' toegestaan', accepted, c.want !== null);
+  eq(label + ' toegestaan', accepted, true);
+  eq(label + ' na de statusdatum', isTaskActualPastStatusDate(before, 'actualFinish', c.want, c.status, f.calendar), c.late === true);
   if (route !== 'MCP') {
     eq(label + ' opgeslagen', f.task().time.actualFinish ?? null, c.want);
-    if (!accepted) eq(label + ' weigering atomair', JSON.stringify(f.task()), before);
-    if (accepted) {
-      f.S().runCPM();
-      eq(label + ' D6 berekend einde', f.task().time.earlyFinish, c.want);
-    }
+    f.S().runCPM();
+    eq(label + ' D6 berekend einde', f.task().time.earlyFinish, c.want);
   }
 }
 for (const [plannedFinish, finish] of [
@@ -119,19 +116,15 @@ for (const [plannedFinish, finish] of [
   eq('paneel accepteert ouder feit', f.S().setActualFinish(f.id, '2026-06-04'), true);
   eq('F2-paneel normaliseert ouder feit met D2', f.task().time.actualFinish, '2026-06-04T16:00');
 }
-for (const [actualFinish, applied] of [
-  ['2026-06-03T14:00', false], ['2026-06-03T10:00', true],
-] as const) {
+for (const actualFinish of ['2026-06-03T14:00', '2026-06-03T10:00']) {
   const f = fixture('2026-06-03T12:00');
   const draft = structuredClone({
     tasks: f.S().tasks, sequences: [], assignments: [], resources: [],
     calendars: f.S().calendars, calendar: f.S().calendar, project: f.S().project,
   });
-  const before = JSON.stringify(draft.tasks[0]);
   const result = progress.applyProgressUpdate(draft, f.id, { completion: 50, actualFinish }, '2026-06-03T12:00');
-  eq('MCP gecombineerd ' + actualFinish, result.applied, applied);
+  eq('MCP gecombineerd ' + actualFinish, result.applied, true);
   eq('MCP gecombineerd einde gewist', draft.tasks[0].time.actualFinish ?? null, null);
-  if (!applied) eq('MCP gecombineerde weigering atomair', JSON.stringify(draft.tasks[0]), before);
 }
 for (const failure of failures) console.log('XX ' + failure);
 console.log('F1-statusregel: ' + checks + ' controles, ' + failures.length + ' fouten');

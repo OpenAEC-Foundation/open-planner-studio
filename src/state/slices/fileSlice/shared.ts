@@ -5,6 +5,7 @@ import {
 } from '@/services/fileAccess';
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
+import { pathFiles } from '@/services/fileAccess/pathFiles';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { addRecent, noteRecentSchema, removeRecentRef } from '@/services/fileAccess/recentFiles';
 import { announceModelWrite, forgetReplacedModel } from '../../openDocumentFor';
@@ -226,6 +227,10 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     placement: Omit<DesktopPlacement, 'name' | 'filters'>, bytes: Uint8Array, path: string, current: Uint8Array, stopBeforeWrite: () => Promise<boolean>,
   ): Promise<boolean> => {
     const { replacement } = placement;
+    if (!pathFiles()?.replacesWithRecords) {
+      get().notify(replacement.failed(new Error(`${path} exists; without the app a file is only saved under a new name.`)));
+      return false;
+    }
     try {
       const pending = replacement.sha256(bytes);
       const prepared = { bytes, sha256: typeof pending === 'string' ? pending : await pending };

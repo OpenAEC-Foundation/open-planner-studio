@@ -211,7 +211,7 @@ export async function scanForeignTargetSource(source: TargetSource, opts: Target
   } finally { await source.close?.(); }
 }
 
-export function scanForeignTargetBytesAsync(bytes: Uint8Array, opts: ForeignScanRunOptions = {}): Promise<TargetForeignScan> {
+export function scanForeignTargetBytesAsync(bytes: Uint8Array, opts: TargetScanOptions = {}): Promise<TargetForeignScan> {
   let at: number | null = 0;
   return scanForeignTargetSource({
     next: async () => {

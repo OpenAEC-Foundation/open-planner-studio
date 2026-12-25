@@ -1,4 +1,5 @@
 import type { FilterNode, Layout } from '@/types/view';
+import type { ViewContext } from '@/engine/view/filterEval';
 import type { ScopedCountOptions } from '@/engine/reports/reportTaskScope';
 import {
   tableReportTaskSourceKey, type ReportTaskSource, type ReportType, type TableReportOptions,
@@ -15,6 +16,13 @@ export type ResolvedTableReportScope =
   | { state: 'filtered'; filter: FilterNode; label: TableReportScopeLabel }
   | { state: 'gone'; layoutId: string }
   | { state: 'held'; reason: TableReportScopeHold };
+
+export interface TableReportTaskScope {
+  filter: FilterNode | null;
+  viewCtx: ViewContext;
+  label: TableReportScopeLabel | null;
+  held: TableReportScopeHold | null;
+}
 
 export function tableReportTaskSource(reportType: ReportType, options: TableReportOptions): ReportTaskSource {
   const key = tableReportTaskSourceKey(reportType);

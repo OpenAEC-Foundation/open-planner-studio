@@ -38,8 +38,8 @@ const emptyPaths = { node: '', bundle: '', root: '' };
 function localSetup(client: Client, profile: string, paths: typeof emptyPaths) {
   const command = paths.node || '<NODE>';
   const script = `${(paths.bundle || '<MCP_DIR>').replace(/\/$/, '')}/server/index.mjs`;
-  const root = paths.root || '<WORK_DIR>';
-  const server = { command, args: [script], env: { OPS_MCP_ROOT: root } };
+  const root = paths.root.trim();
+  const server = { command, args: [script], ...(root ? { env: { OPS_MCP_ROOT: root } } : {}) };
   const json = (config: object) => JSON.stringify(config, null, 2);
   switch (client) {
     case 'cursor':
@@ -59,8 +59,8 @@ function localSetup(client: Client, profile: string, paths: typeof emptyPaths) {
         target: '~/.codex/config.toml',
         config: `[mcp_servers.${SERVER_KEY}]
 command = ${toml(command)}
-args = [${toml(script)}]
-env = { OPS_MCP_ROOT = ${toml(root)} }`,
+args = [${toml(script)}]${root ? `
+env = { OPS_MCP_ROOT = ${toml(root)} }` : ''}`,
       };
     }
     case 'claudeCode': {
@@ -70,7 +70,7 @@ env = { OPS_MCP_ROOT = ${toml(root)} }`,
         : `'${path.replace(/'/g, "'\\''")}'`;
       return {
         target: windows ? 'Claude Code CLI · PowerShell' : 'Claude Code CLI · Bash',
-        config: `claude mcp add ${SERVER_KEY} --scope user -e ${quote('OPS_MCP_ROOT=' + root)} -- ${quote(command)} ${quote(script)}`,
+        config: `claude mcp add ${SERVER_KEY} --scope user ${root ? `-e ${quote('OPS_MCP_ROOT=' + root)} ` : ''}-- ${quote(command)} ${quote(script)}`,
       };
     }
     case 'stdio':
@@ -216,7 +216,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
               <>
                 {pathInput('node', t('ai.mcpNode'), '<NODE>')}
                 {pathInput('bundle', t('ai.mcpBundle'), '<MCP_DIR>')}
-                {pathInput('root', t('ai.mcpRoot'), '<WORK_DIR>')}
+                {pathInput('root', t('ai.mcpRootOptional'), t('ai.mcpRootPlaceholder'))}
                 <div className="flex flex-wrap items-start gap-2">
                   <pre dir="ltr" className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
                     {local.config}
@@ -225,7 +225,7 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
                 </div>
               </>,
             )}
-            {client === 'claudeDesktop' && <p className="!text-body text-text-secondary">{t('ai.mcpExtensionHint')}</p>}
+            {client === 'claudeDesktop' && <p className="!text-body text-text-secondary">{t('ai.mcpExtensionFolders')}</p>}
             {client === 'http' && <>
               {section(
                 t('ai.endpoint'),

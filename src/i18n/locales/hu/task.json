@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "A tervezett befejezés csak kézzel ütemezett tevékenységnél érvényes. Módosítsa a befejezést a Befejezés oszlopban, vagy az időtartamon keresztül.",
       "finishFromDuration": "Ennél a tevékenységnél a befejezés a kezdésből és az időtartamból adódik. Módosítsa a kezdést vagy az időtartamot.",
       "finishBeforeStart": "A befejezés a kezdés előtt van.",
+      "finishBeforeCalculatedStart": "Ez a tevékenység legkorábban ekkor kezdődhet: {{date}}. A befejezés ez előtt van.",
       "startIsActual": "Ez a tevékenység már elindult; a kezdés a tényleges kezdés. Ezt az előrehaladáson keresztül módosítsa.",
       "finishIsActual": "Ez a tevékenység kész; a befejezés a tényleges befejezés. Módosítsa ezt az előrehaladáson keresztül.",
       "invalid": "A megadott érték nem érvényes.",

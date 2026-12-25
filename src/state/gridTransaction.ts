@@ -2,6 +2,7 @@ import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import { constraintDateField, DayClockCache, normalizeTaskDateInput, normalizeTaskDates, taskDateContext, type TaskDateField } from './migrations/minuteModel';
 import { workdayBoundaryLabel } from '@/engine/calendar/workdayRules';
 import { normalizeActualDate } from '@/engine/taskMutationRules';
+import { usesExpectedFinish } from '@/engine/expectedFinish';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { produce } from 'immer';
 import { replaceTaskAt } from './collectionFields';
@@ -176,6 +177,8 @@ function buildGridColumnRuntime(state: Readonly<AppState>): GridColumnRuntime {
     resourcesById: new Map(state.resources.map(resource => [resource.id, resource])),
     baselinesById: new Map(state.baselines.map(baseline => [baseline.id, baseline])),
     scheduleStale: state.scheduleStale,
+    statusDate: state.project.statusDate,
+    usesExpectedFinish: usesExpectedFinish(state.project),
     taskTypesUnlocked: state.ui.showTaskTypes || state.taskTypesVisible,
     wbsAutoNumber: state.project.wbsAutoNumber === true,
     effectiveHoursPerDay: task => effHoursPerDay(effectiveCalendarOf(
@@ -607,7 +610,7 @@ function applyCellEdits(
       else if (column === 'task.time.finish') field = 'earlyFinish';
       else if (/^task\.time\.(scheduleStart|scheduleFinish|actualStart|actualFinish|resume|stop)$/.test(column)) {
         field = column.slice('task.time.'.length) as TaskDateField;
-      } else if (column === 'task.deadline') field = 'deadline';
+      } else if (column === 'task.deadline' || column === 'task.expectedFinish') field = 'deadline';
       else if (column === 'task.constraint.date' || column === 'task.constraint2.date') {
         const key = column === 'task.constraint.date' ? 'constraint' : 'constraint2';
         const type = edits.find(candidate => String(candidate.columnId) === `task.${key}.type`)?.value ?? task[key]?.type;
@@ -638,7 +641,7 @@ function applyCellEdits(
     ...(placement ? { placementOf: placement } : {}),
     ...(startForTypedFinish === undefined ? {} : { startForTypedFinish }),
     deferDurationCompletion,
-    ...(statusDateOverride ? { statusDate: statusDateOverride } : {}),
+    ...(statusDateOverride ? { statusDate: statusDateOverride, statusDateIsToday: true } : {}),
     ...(validatedEdits.some(edit => TYPED_START_COLUMN_IDS.has(String(edit.columnId)))
       ? { startDrivenByPredecessor: startDrivenByPredecessor(task.id) }
       : {}),
@@ -892,6 +895,7 @@ function plannedDatesForGrid(
     const plan = planTaskCellEdits(before, edits, {
       ...environment,
       statusDate,
+      statusDateIsToday: !placed.project.statusDate,
       plannedDates: task => {
         const placement = batch.plannedDates(task);
         dates.set(id, placement);
@@ -908,14 +912,14 @@ function plannedDatesForGrid(
 
 function progressStartQuestion(
   before: Task, after: Task, edits: readonly CellEditIntent[], statusDate: string | undefined,
-  state: Pick<AppState, 'calendar' | 'calendars'>, plannedStart: string | undefined,
+  state: Pick<AppState, 'calendar' | 'calendars' | 'project'>, plannedStart: string | undefined,
 ) {
   const wrote = (columnId: string) => edits.some(edit => String(edit.columnId) === columnId && !!edit.value);
   return actualStartQuestionFor(before, after, statusDate, {
     actualStart: wrote('task.time.actualStart'),
     actualFinish: wrote('task.time.actualFinish'),
   }, isElapsedTask(after) ? undefined : resolveCalendar(after.calendarId, state.calendars, state.calendar),
-  () => plannedStart);
+  () => plannedStart, !state.project.statusDate);
 }
 
 type PreparedGridWrites = GridResult<
@@ -1208,7 +1212,7 @@ function planGridWrites(
         const question = progressStartQuestion(before, after, writes, entryStatusDate, draft, progressStarts.get(taskId));
         if (question) {
           errors.push(validationError('actualStartRequired', { taskId }, {
-            statusDate: question.statusDate, latest: question.latest,
+            statusDate: question.statusDate, suggested: question.suggested, latest: question.latest,
           }));
         }
       }

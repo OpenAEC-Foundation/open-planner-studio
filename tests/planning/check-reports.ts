@@ -8,7 +8,7 @@ import {
 } from '@/engine/reports';
 import type { ViewContext } from '@/engine/view/filterEval';
 import type { FilterNode, Layout } from '@/types/view';
-import { resolveTableReportScope, scopeNoteCountOptions } from '@/components/panels/reports/tableReportScope';
+import { resolveTableReportScope, scopeNoteCountOptions } from '@/services/print/tableReportScope';
 import { assignmentCurveState, contouredAssignmentIds } from '@/engine/contour/curveState';
 import { formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 import { layoutRuns, stripBidiControls, type ShapeFontkitFont, type ShapingFonts } from '@/services/pdf/bidiShape';

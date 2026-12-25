@@ -200,6 +200,7 @@ export type NotificationMessageKey =
   // Bijwerken uit de bibliotheek zou een resource met toewijzingen naar of van een kostenresource
   // laten wisselen (issue #815); dat gaat niet door.
   | 'notifications.costTypeChangeRefused'
+  | 'notifications.editRefused'
   // MSPDI-export liet kostenresources weg (issue #815, deel 1). Parameter `count`.
   | 'notifications.exportCostResourcesLost'
   // Dezelfde tekst als de hint bij de exportkeuze, na een geslaagde export (`exportProfileNotice`).
@@ -724,11 +725,9 @@ export type DeferredNotification = NotifyInput;
 export interface ActualStartQuestionItem {
   taskId: string;
   taskName: string;
-  /** De statusdatum waartegen gevraagd wordt; het antwoord mag er niet na liggen. */
   statusDate: string;
-  /** Laatst mogelijke werkelijke start (opgegeven werkelijk einde, anders de statusdatum); ook het
-   *  voorstel in het veld. */
-  latest: string;
+  suggested: string;
+  latest?: string;
 }
 
 export interface ActualStartQuestionRequest {
@@ -962,6 +961,7 @@ export interface UIState {
   showLevelingDialog: boolean;              // session — nivelleer-dialoog open
   showBaselineDialog: boolean;              // session — baseline-dialoog open
   showMoveProjectDialog: boolean;           // session — "Project verplaatsen…"-dialoog open
+  showSiteRecordsDialog: boolean;
   /** session — bronnen met een nieuwe versie (de balk onder het lint, stap 1.5). */
   externalSourceUpdates: ExternalSourceUpdate[];
   /** session — het venster *Bekijken* voor deze bron (`ExternalSourceUpdate.key`) staat open. */

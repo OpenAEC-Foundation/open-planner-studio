@@ -65,7 +65,7 @@ const BLOCKING_UI_FLAGS = [
   'showCalendarDialog', 'showUpdateDialog', 'showNewProjectDialog', 'showFeedbackDialog',
   'showStructureDialog', 'showLevelingDialog', 'showBaselineDialog', 'showColumnsDialog',
   'showFilterDialog', 'showLayoutsDialog', 'showProjectOverview', 'presentationMode',
-  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showWeeklyDialog', 'showProgressImportDialog', 'pendingActualStartQuestion',
+  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showWeeklyDialog', 'showProgressImportDialog', 'showSiteRecordsDialog', 'pendingActualStartQuestion',
   'pendingPhaseAssignmentQuestion', 'pendingCsvColumns', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion',
   'pendingVariantDownload', 'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning', 'savingBeforeClose', 'appClosing',
 ] as const;
@@ -78,9 +78,8 @@ function blockingDialogName(ui: UIState): string | null {
   return null;
 }
 
-export function dialogGuard(ctx: CommandContext, action: string): CommandErr | null {
+export function dialogGuard(ctx: CommandContext, action: string, ui: UIState = ctx.app.store.getState().ui): CommandErr | null {
   if (ctx.by === 'person') return null;
-  const ui = ctx.app.store.getState().ui;
   if (!isBlockingDialogOpen(ui)) return null;
   const name = blockingDialogName(ui) ?? 'a dialog';
   return commandError(ctx, 'DIALOG_OPEN', `A dialog is open (${name}); close it first before the AI ${action}.`);
@@ -197,7 +196,7 @@ export function runEdit(
       if (e instanceof CommandError) stepError = e;
       throw e;
     }
-  });
+  }, { by: ctx.by });
   if (!res.ok) {
     if (stepError) return commandError(ctx, stepError.code, stepError.message);
     return commandError(ctx, mapTransactionError(res.error), res.error);

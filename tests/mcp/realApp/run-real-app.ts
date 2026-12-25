@@ -1,5 +1,5 @@
 import { test, run, assert, assertEq } from '../harness';
-import { readFileSync, writeFileSync, renameSync, existsSync, rmSync, readdirSync, statSync, mkdtempSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, existsSync, rmSync, readdirSync, statSync, mkdtempSync, copyFileSync, mkdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,8 @@ import { readOpenFilesFile, readRuntimeFile, MCP_DISCOVERY_DIR } from '@/service
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { switchToHeadlessNote } from '../../../integrations/claude-desktop/src/proxy';
+import { nodeSettingsLocation } from '../../../headless/mcp-server/src/agentFiles';
+import { agentSettingsPaths, type AgentSettings } from '@/services/agents/agentChoice';
 
 const OPS_DIR = process.env.OPS_TEST_DIR ?? join(homedir(), '.local/share/org.openaec.planner/ops-test');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -80,6 +82,11 @@ await ops('dispatch', {
   args: [{ welcomePending: false, showWelcomeDialog: false, showTourOverlay: false, showTutorialOffer: false }],
 });
 await ops('dispatch', { action: 'setUI', args: [{ aiMode: true, aiAutostart: true }] });
+const agentSettings: AgentSettings = { allow: true, whenAppClosed: 'headless', readFolder: '', writeFolder: homedir() };
+const agentSettingsFile = agentSettingsPaths(nodeSettingsLocation()).own;
+mkdirSync(dirname(agentSettingsFile), { recursive: true });
+writeFileSync(agentSettingsFile, JSON.stringify(agentSettings));
+
 const conn = await waitLive();
 console.log(`bridge live op 127.0.0.1:${conn.port} (app ${APP_VERSION})`);
 

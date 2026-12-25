@@ -34,8 +34,11 @@ export function effHoursPerDay(cal: WorkCalendar): number {
   return isHourModeCalendar(cal) ? deriveHoursPerDay(cal.workTime!, cal.hoursPerDay) : cal.hoursPerDay;
 }
 
-export function durationHoursPerDay(task: Pick<Task, 'time'>, hoursPerDay: number): number {
-  return task.time.durationType === 'ELAPSEDTIME' ? 24 : hoursPerDay;
+const ELAPSED_HOURS_PER_DAY = 24;
+
+export function durationHoursPerDay(task: Pick<Task, 'time'> & { childIds?: readonly string[] }, hoursPerDay: number): number {
+  if (task.time.durationType === 'ELAPSEDTIME') return ELAPSED_HOURS_PER_DAY;
+  return (task.childIds?.length ? pairedHoursPerDay(task) : undefined) ?? hoursPerDay;
 }
 
 export function hourTaskScheduleDuration(minutes: number, cal: WorkCalendar): number {
@@ -55,7 +58,7 @@ export function phaseUnitOf(unit: TaskDurationUnit, spanHoursPerDay: (task: Task
     : undefined;
 }
 
-export function pairedHoursPerDay(task: Pick<Task, 'time'>): number | undefined {
+function pairedHoursPerDay(task: Pick<Task, 'time'>): number | undefined {
   const { scheduleDuration, durationMinutes } = task.time;
   return durationMinutes !== undefined && durationMinutes > 0 && scheduleDuration > 0
     ? durationMinutes / scheduleDuration / 60
@@ -74,7 +77,7 @@ function shownMeasure(task: Task, duration: MeasuredDuration, taskHoursPerDay: n
   if (!phase) return { duration, hoursPerDay: durationHoursPerDay(task, taskHoursPerDay) };
   const { unit, hoursPerDay } = phase;
   if (unit === duration.unit) return { duration, hoursPerDay };
-  if (duration.unit === 'hours') return { duration: { unit: 'days', days: hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN }, hoursPerDay };
+  if (duration.unit === 'hours') return { duration: { unit: 'days', days: daysOf(duration, hoursPerDay) }, hoursPerDay };
   return { duration: { unit: 'hours', minutes: duration.days * hoursPerDay * 60 }, hoursPerDay };
 }
 
@@ -103,6 +106,16 @@ export function formatTaskDurationText(task: Task, hoursPerDay: number, fmt?: Du
 
 export type MeasuredDuration = { unit: 'days'; days: number } | { unit: 'hours'; minutes: number };
 
+function daysOf(duration: MeasuredDuration, hoursPerDay: number): number {
+  if (duration.unit === 'days') return duration.days;
+  return hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN;
+}
+
+export function phaseDays(phase: Task): number {
+  return phase.time.durationType === 'ELAPSEDTIME'
+    ? daysOf(taskMeasuredDuration(phase), ELAPSED_HOURS_PER_DAY) : phase.time.scheduleDuration;
+}
+
 export function taskMeasuredDuration(task: Task): MeasuredDuration {
   return taskDurationUnit(task) === 'hours'
     ? { unit: 'hours', minutes: task.time.durationMinutes ?? 0 }
@@ -113,9 +126,7 @@ export function formatMeasuredDurationText(duration: MeasuredDuration, hoursPerD
   const display = fmt?.display ?? 'auto';
   const shownUnit = display === 'auto' ? duration.unit : display;
   if (shownUnit === 'days') {
-    return formatWorkDaysText(duration.unit === 'days'
-      ? duration.days
-      : hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN, fmt);
+    return formatWorkDaysText(daysOf(duration, hoursPerDay), fmt);
   }
   const minutes = duration.unit === 'hours' ? duration.minutes : duration.days * hoursPerDay * 60;
   if (display === 'hours') return formatWorkHoursText(minutes / 60, fmt);

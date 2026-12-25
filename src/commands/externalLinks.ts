@@ -4,8 +4,10 @@ import { ScopeEscapeError } from './fileScopeError';
 import type { ExternalSourceDoc } from '@/engine/externalLinks';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import { readExternalSource } from '@/state/externalSource';
-import { appForeignContentRoute, checkScope, fileToolDeps, type McpFileFs } from './files';
+import { appForeignContentRoute, scopeFor, fileToolDeps, type McpFileFs } from './files';
 import { commandError, runEdit } from './runtime';
+import { done } from './helpers';
+import { screen } from './screen';
 
 type SourceReport =
   | { path: string; status: 'read'; projectName: string }
@@ -14,16 +16,30 @@ type SourceReport =
 export const externalLinkCommands: Command[] = [
   {
     id: 'externalLink.refresh',
+    keywords: ['cross project', 'inter project', 'programme', 'reload', 'sync'],
     description:
       'Re-read external relationship anchors (links to a task in another project file) from their source ' +
       'files: read-only, not opened. Updates anchors and `sourceMissing` in one undo step, then recalculates. ' +
-      'Reads only files inside the home folder; links to an unread file and site links (`siteLinks`) keep ' +
+      'Reads only files in the folders you may open from (app.folders `read`); links to an unread file and site links (`siteLinks`) keep ' +
       'their anchor. A link without a file path refreshes only via another link to the same source project ' +
       '(`manualLinks`). Report `sources` (read per file) and `changes` (`anchorBefore` → `anchorAfter`).',
     policy: 'edit',
-    params: { type: 'object', properties: {}, additionalProperties: false },
-    run: async (_args, ctx): Promise<CommandResult> => {
+    params: {
+      type: 'object',
+      properties: {
+        chooseFiles: { type: 'boolean', description: 'The app only: let the user pick the source files.' },
+      },
+      additionalProperties: false,
+    },
+    enabled: (s) => s.tasks.some((task) => (task.externalLinks?.length ?? 0) > 0),
+    run: async (args, ctx): Promise<CommandResult> => {
       const start = ctx.app.store.getState();
+      if (ctx.by === 'person') {
+        const labels = screen().importLabels();
+        const chooseFiles = (args as { chooseFiles?: boolean }).chooseFiles === true;
+        return done(ctx, chooseFiles ? await start.refreshExternalAnchorsFromChosenFiles(labels) : await start.refreshAllExternalAnchors(labels));
+      }
+      if ((args as { chooseFiles?: boolean }).chooseFiles) return commandError(ctx, 'VALIDATION', 'Only the user picks files; leave out `chooseFiles`.');
       const refresh = start.beginExternalSourceRefresh();
 
       const paths = new Map<string, string>();
@@ -47,11 +63,10 @@ export const externalLinkCommands: Command[] = [
       } catch (e) {
         return commandError(ctx, 'INTERNAL', errorText(e));
       }
-      const home = await fs.homeDir();
       const sources: ExternalSourceDoc[] = [];
       const report: SourceReport[] = [];
       for (const filePath of paths.values()) {
-        const scope = checkScope(home, filePath);
+        const scope = await scopeFor(ctx, fs, filePath, 'read');
         if (!scope.ok) {
           report.push({ path: filePath, status: 'outOfScope', reason: scope.reason });
           continue;
@@ -124,6 +139,20 @@ export const externalLinkCommands: Command[] = [
       }, { afterTransaction: () => {
         if (publication) refresh.publish(publication.accepted, publication.result.matchedLinks);
       } });
+    },
+  },
+  {
+    id: 'externalLink.findDependents',
+    keywords: ['cross project', 'inter project', 'impact', 'programme', 'downstream projects'],
+    description:
+      'Ask the user for a folder and look there for projects that depend on this one through external ' +
+      'relationships; the app shows what it finds.',
+    policy: 'look',
+    needsApp: true,
+    params: { type: 'object', properties: {}, additionalProperties: false },
+    run: async (_args, ctx) => {
+      await screen().searchDependents();
+      return done(ctx);
     },
   },
 ];

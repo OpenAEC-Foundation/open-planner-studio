@@ -73,7 +73,7 @@ If a planned start or planned finish moved since the export, the row says so. Th
 
 A row that does not fit is refused with a reason. The rest of the sheet just carries on. These are the main messages:
 
-- *The actual date is after the status date.* Set the status date later or correct the sheet.
+- *The actual date is after the status date.* This only happens if the project has no status date yet; today then counts as the status date. Set a status date first or correct the sheet.
 - *This task is planned to start after the status date: fill in its actual start in the sheet first.* The app does not invent a start; supply it in the sheet.
 - *Percentage outside 0–100. Check the decimal separator: 8.38 can be read as 838 by a spreadsheet with a different locale.*
 - *Summary tasks cannot receive progress from a sheet.* The progress of a phase follows from the tasks below it.

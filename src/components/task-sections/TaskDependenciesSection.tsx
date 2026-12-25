@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAppStore } from '@/state/appStore';
+import { appStoreContext, useAppStore } from '@/state/appStore';
 import { SequenceType, SEQUENCE_TYPE_OPTIONS, type Sequence } from '@/types/sequence';
 import { Task } from '@/types/task';
 import { RelationSentence, relationSentenceName } from '@/components/common/RelationSentence';
@@ -164,7 +164,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
 
   const commitDraft = () => {
     if (pickedTasks.length === 0) return;
-    const created = createRelationsWithFeedback(pickedTasks.map(task => {
+    const created = createRelationsWithFeedback(appStoreContext, pickedTasks.map(task => {
       const { id: _id, ...relation } = draftSequenceWith(task.id);
       return relation;
     }));

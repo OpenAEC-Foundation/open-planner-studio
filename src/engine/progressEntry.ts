@@ -40,7 +40,8 @@ export function applyProgressEdit(
 export interface ActualStartQuestion {
   taskId: string;
   statusDate: string;
-  latest: string;
+  suggested: string;
+  latest?: string;
 }
 
 export function actualStartQuestionFor(
@@ -50,14 +51,15 @@ export function actualStartQuestionFor(
   supplied: { actualStart?: boolean; actualFinish?: boolean },
   calendar?: WorkCalendar,
   plannedStart?: () => string | undefined,
+  statusDateIsToday = false,
 ): ActualStartQuestion | null {
   if (!statusDate || before.time.actualStart || supplied.actualStart || !after.time.actualStart) return null;
   if (isZeroDurationMilestone(after) && supplied.actualFinish) return null;
   const originalStart = isZeroDurationMilestone(after) && after.time.completion < 1 ? undefined : plannedStart?.();
   const planned = originalStart ?? (after.time.earlyStart || after.time.scheduleStart);
   if (!planned || !isTaskActualPastStatusDate(after, 'actualStart', planned, statusDate, calendar)) return null;
-  const latest = supplied.actualFinish && after.time.actualFinish ? after.time.actualFinish : statusDate;
-  return { taskId: after.id, statusDate, latest };
+  const latest = (supplied.actualFinish && after.time.actualFinish) || (statusDateIsToday ? statusDate : undefined);
+  return { taskId: after.id, statusDate, suggested: latest ?? statusDate, latest };
 }
 
 export function actualStartAnswerIssue(
@@ -65,7 +67,10 @@ export function actualStartAnswerIssue(
   question: Pick<ActualStartQuestion, 'statusDate' | 'latest'>,
   calendar?: WorkCalendar,
 ): 'afterStatusDate' | 'actualFinishBeforeStart' | null {
-  if (isActualPastStatusDate(answer, question.statusDate, calendar, 'start')) return 'afterStatusDate';
+  if (!question.latest) return null;
+  if (question.latest === question.statusDate) {
+    return isActualPastStatusDate(answer, question.statusDate, calendar, 'start') ? 'afterStatusDate' : null;
+  }
   if (isActualFinishBeforeStart({ actualStart: answer, actualFinish: question.latest })) return 'actualFinishBeforeStart';
   return null;
 }
@@ -103,7 +108,7 @@ export function planProgressEntry(task: Task, edit: ProgressEdit, ctx: ProgressE
     [edit.field === 'completion' ? 'actualStart' : edit.field, edit.field === 'completion' ? undefined : edit.value],
     ['actualStart', answer],
   ] as const) {
-    if (date && statusDate && isTaskActualPastStatusDate(task, field, date, statusDate, ctx.calendar)) {
+    if (date && !ctx.statusDate && statusDate && isTaskActualPastStatusDate(task, field, date, statusDate, ctx.calendar)) {
       return { ok: false, reason: 'afterStatusDate' };
     }
   }
@@ -125,7 +130,7 @@ export function planProgressEntry(task: Task, edit: ProgressEdit, ctx: ProgressE
     const question = actualStartQuestionFor(task, next, statusDate, {
       actualStart: !!answer || (edit.field === 'actualStart' && !!edit.value),
       actualFinish: edit.field === 'actualFinish' && !!edit.value,
-    }, isElapsedTask(task) ? undefined : ctx.calendar, () => planned?.earlyStart);
+    }, isElapsedTask(task) ? undefined : ctx.calendar, () => planned?.earlyStart, !ctx.statusDate);
     if (question) return { ok: false, reason: 'needsActualStart', question };
   }
   const statusDateToday = !ctx.statusDate && ctx.today && hasRecordedProgress(next.time) ? ctx.today : undefined;

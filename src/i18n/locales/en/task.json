@@ -55,6 +55,7 @@
       "activityCodeData": "Activity code data",
       "actualDuration": "Actual duration",
       "actualFinish": "Actual finish",
+      "expectedFinish": "Expected finish",
       "actualStart": "Actual start",
       "assignedResources": "Assigned resources",
       "assignmentCurve": "Assignment curve",
@@ -463,8 +464,12 @@
     "progress": {
       "actualStart": "Actual start",
       "actualFinish": "Actual finish",
+      "expectedFinish": "Expected finish",
       "actualDate": "Actual date",
       "remaining": "Remaining",
+      "afterStatusDate": "Lies after the status date",
+      "expectedFinishNotPossible": "This finish is not possible: the remaining work falls after this date. Enter a new date.",
+      "expectedFinishOff": "Not used: the source file of this schedule has expected finish dates switched off.",
       "summaryDerived": "Derived from the subtasks: change progress there. The summary task follows after calculating (F5)."
     },
     "cpmResult": "CPM Result",

@@ -6,6 +6,8 @@ import { isCostResource } from '@/types/resource';
 import { scopeTaskResources } from '@/utils/taskResourceScope';
 import { ensureThemeVisible, resourceDisplayColor } from '@/engine/renderer/resourcePalette';
 import { useResolvedUITheme } from '@/hooks/useResolvedUITheme';
+import { runShowingRefusal } from '@/state/runCommand';
+import { resourceUpdate } from '@/commands/resources';
 
 export function ResourcePanelCompact() {
   const { t } = useTranslation('common');
@@ -13,7 +15,6 @@ export function ResourcePanelCompact() {
   const assignments = useAppStore(s => s.assignments);
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
   const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
-  const updateResource = useAppStore(s => s.updateResource);
   const darkTheme = useResolvedUITheme() === 'dark';
   const { resources } = scopeTaskResources(allResources, assignments, selectedTaskIds);
 
@@ -59,7 +60,7 @@ export function ResourcePanelCompact() {
             <UnitsInput
               value={r.maxUnits}
               ariaLabel={t('resource.maxUnits')}
-              onCommit={n => updateResource(r.id, { maxUnits: n })}
+              onCommit={n => { void runShowingRefusal('resource.edit', { actions: [resourceUpdate(r.id, { maxUnits: n })] }); }}
               className="input !text-body !px-1 !py-0.5 !w-14 text-right"
               title={t('resource.maxUnits')}
             />

@@ -9,6 +9,7 @@ ops_esbuild_base_args () {
     --log-level=error
     --bundle --platform=node --format=esm
     "--alias:@=$root/src"
+    "--alias:#binary-trie=$root/node_modules/unicode-properties/binaryTrie.browser.js"
   )
 }
 

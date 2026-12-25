@@ -1328,6 +1328,14 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "タイムライン",
+    "forms": [
+      "タイムライン"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "トータルフロート",
     "forms": [

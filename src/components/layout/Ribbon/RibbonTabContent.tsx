@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RibbonTab } from '@/state/slices/types';
 import { RibbonButton, RibbonSmallButton, RibbonGroup, RibbonButtonStack } from './ribbonPrimitives';
+import { useCommand } from '@/hooks/useCommand';
 import {
   RIBBON_TABS,
   type NsKey, type RibbonButtonSpec, type RibbonItemSpec, type RibbonGroupSpec, type RibbonComponentSpec,
@@ -30,9 +31,11 @@ const ribbonGroupAnchor = (tab: string, groupId: string) => `ribbon-group:${tab}
 
 function RibbonButtonView({ spec, anchor }: { spec: RibbonButtonSpec; anchor: string }) {
   const t = useRibbonTranslate();
-  const b = spec.use ? spec.use() : {};
+  const command = useCommand(spec.command);
+  const look = spec.useLook ? spec.useLook() : {};
+  const b = { onClick: command.onClick, active: look.active ?? command.active, disabled: command.disabled || look.disabled === true, title: look.title };
   const label = t(spec.labelKey);
-  const icon = b.icon ?? spec.icon;
+  const icon = look.icon ?? spec.icon;
   if (spec.kind === 'small') {
     return (
       <RibbonSmallButton

@@ -1,4 +1,5 @@
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { agentRefusal, DEFAULT_AGENT_SETTINGS, type AgentChoice } from '../../../src/services/agents/agentChoice';
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 130_000;
 export const STATUS_TOOL_NAME = 'open_planner_studio_status';
@@ -38,7 +39,12 @@ export type ProxyFailure =
   | { kind: 'timeout' }
   | { kind: 'refused'; message: string }
   | { kind: 'http'; status: number }
-  | { kind: 'headless'; message: string };
+  | { kind: 'headless'; message: string }
+  | { kind: 'not-allowed'; message: string }
+  | { kind: 'closed-by-choice' }
+  | { kind: 'not-started' }
+  | { kind: 'bridge-off' }
+  | { kind: 'launch'; detail: string };
 
 export function appFailureMessage(failure: ProxyFailure, port: number | null): string {
   const where = port === null ? 'the port in its runtime file' : `http://127.0.0.1:${port}/mcp`;
@@ -59,19 +65,33 @@ export function appFailureMessage(failure: ProxyFailure, port: number | null): s
       return `Something answers on ${where}, but it is not the Open Planner Studio MCP bridge (HTTP ${failure.status}).`;
     case 'headless':
       return failure.message;
+    case 'not-allowed':
+      return failure.message;
+    case 'closed-by-choice':
+      return 'Open Planner Studio is closed, and the user chose that an assistant then does nothing. Ask the user to open the app.';
+    case 'not-started':
+      return `Open Planner Studio is closed; it starts when you call ${STATUS_TOOL_NAME} or a planner_ tool.`;
+    case 'bridge-off':
+      return 'Open Planner Studio is open, but its AI connection is off. Ask the user to click "Start bridge" on the MCP tab; '
+        + 'without an MCP tab, first turn on "Allow MCP connection" in Settings › Advanced.';
+    case 'launch':
+      return `Open Planner Studio did not start for you: ${failure.detail}. Ask the user to open the app.`;
   }
 }
 
 export function offlineMessage(headless: ProxyFailure, app: ProxyFailure, port: number | null): string {
   return `${appFailureMessage(app, port)} ${appFailureMessage(headless, null)} `
-    + 'To use the app, ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge".';
+    + 'To use the app, ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge" '
+    + '(without an MCP tab, first turn on "Allow MCP connection" in Settings › Advanced).';
 }
 
-export const LIST_TOOL = 'planner_command_list';
+export const SEARCH_TOOL = 'planner_command_search';
 export const RUN_TOOL = 'planner_command_run';
 export const DOCUMENT_CHOICE = 'document.switch';
 const DOCUMENT_RECOVERY = new Set([DOCUMENT_CHOICE, 'file.new', 'file.open']);
 export const EXPORT_COMMAND = 'file.export';
+const OUTPUT_COMMANDS = new Set([EXPORT_COMMAND, 'report.pdf']);
+const WRITING_COMMANDS = new Set([EXPORT_COMMAND, 'file.save', 'file.saveAs']);
 
 export const SESSION_RESET_MESSAGE =
   'The connection to Open Planner Studio was reset (the app or its MCP bridge restarted), so this change was NOT carried out. '
@@ -79,7 +99,7 @@ export const SESSION_RESET_MESSAGE =
   + `document.list, pick the document you mean, confirm it with ${DOCUMENT_CHOICE}, then send the change again. `
   + 'Alternatively, explicitly create a new plan with file.new or open a file with file.open.';
 
-const inFolder = (root: string | null) => (root === null ? 'the working folder' : `the working folder '${root}'`);
+const inFolder = (root: string | null) => (root === null ? 'the folders the user chose in the app (app.folders)' : `the working folder '${root}'`);
 
 export const SWITCH_TO_APP_MESSAGE =
   'The Open Planner Studio app is open now with its MCP bridge, so requests go to the app again. This change was NOT carried out: '
@@ -89,13 +109,14 @@ export const SWITCH_TO_APP_MESSAGE =
 export function switchToHeadlessMessage(root: string | null): string {
   return 'The Open Planner Studio app closed (or its MCP bridge stopped), so requests now go to the planner without the app, '
     + `which works on files in ${inFolder(root)}. This change was NOT carried out: the documents from the app are not open here. `
-    + 'Open a file with the command file.open (a path like ~/plan.ifc is a file in that folder) or start a new plan with '
-    + 'file.new, then send the change again. Changes here are only kept when you write them with file.export.';
+    + `Open a file with the command file.open${root === null ? '' : ' (a path like ~/plan.ifc is a file in that folder)'} or start a new plan with `
+    + 'file.new, then send the change again. Changes here are only kept when you save them with file.save or file.saveAs; '
+    + 'a plan with a building model or data from another program is kept only with file.export under a new file name.';
 }
 
 export function headlessLostMessage(root: string | null, detail: string): string {
   return `The planner without the app (${inFolder(root)}) stopped unexpectedly (${detail}). It is not known whether the `
-    + 'last request was carried out, and changes that were not written with file.export are lost. Changes stay blocked '
+    + 'last request was carried out, and changes that were not saved are lost. Changes stay blocked '
     + 'until you open a file again with file.open (or start a new plan with file.new).';
 }
 
@@ -107,11 +128,11 @@ export function switchToHeadlessNote(root: string | null): string {
     + `${inFolder(root)}. Documents from the app are not open here.`;
 }
 export const HEADLESS_RESTART_NOTE = `${NOTE_PREFIX}the planner without the app stopped unexpectedly and started again, `
-  + 'so this answer comes from a new, empty planner. Changes that were not written with file.export are lost.';
+  + 'so this answer comes from a new, empty planner. Changes that were not saved are lost.';
 export const UNSAVED_STAY_NOTE = `${NOTE_PREFIX}the Open Planner Studio app is open now, but the planner without the app `
-  + 'still has changes that are not written to a file. Requests stay with the planner without the app until you write them '
-  + 'with file.export. While the app runs, that planner does not replace an existing file, so choose a new file name. '
-  + 'After that, requests go to the app.';
+  + 'still has changes that are not saved. Requests stay with the planner without the app until you save them with file.save '
+  + 'or file.saveAs. While the app runs, that planner does not replace an existing file, so save with file.saveAs under a '
+  + 'new file name; a plan with a building model or data from another program is kept only with file.export under a new file name. After that, requests go to the app.';
 export const HEADLESS_BUSY_MESSAGE = 'The planner without the app did not answer an earlier change in time, and it does '
   + 'not answer yet. This request was NOT carried out, so that the earlier change stays with the right document. Try '
   + 'again in a moment; commands that only read still work.';
@@ -121,7 +142,7 @@ export const UNKNOWN_OUTCOME_MESSAGE = 'The connection to the Open Planner Studi
 
 export function bundleInstructions(root: string | null): string {
   return '\n\nThis server uses the Open Planner Studio app while its MCP bridge runs. Otherwise it works on '
-    + `files in ${inFolder(root)} (~/plan.ifc is a file there; no auto-save: keep changes with file.export). It `
+    + `files in ${inFolder(root)} (${root === null ? '' : '~/plan.ifc is a file there; '}no auto-save: keep changes with file.save or file.saveAs, or with file.export under a new file name for a plan with a building model or data from another program). It `
     + 'switches by itself when the app opens or closes and says so in the next tool answer; then choose the document again '
     + 'before you change anything.';
 }
@@ -129,7 +150,10 @@ export function bundleInstructions(root: string | null): string {
 export interface PlannerProxyOptions {
   version: string;
   findApp: () => AppTarget | null;
+  appRunning?: () => boolean;
   headless: HeadlessStarter;
+  agent?: () => AgentChoice;
+  launchApp?: () => Promise<string | null>;
   fetchImpl?: typeof fetch;
   requestTimeoutMs?: number;
   log?: (line: string) => void;
@@ -169,13 +193,27 @@ const STATUS_TOOL = {
   name: STATUS_TOOL_NAME,
   title: 'Open Planner Studio connection status',
   description: 'Checks the connection of the Open Planner Studio MCP server. The planner_ tools appear while the desktop app '
-    + 'runs with its MCP bridge started, or while the server can start the planner without the app in its working folder. '
+    + 'runs with its MCP bridge started, or while the server may start the app or the planner without the app. '
     + 'Call this tool when they are missing: it connects if it can, and otherwise explains what the user must do.',
   inputSchema: { type: 'object', properties: {} },
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
+const WORK_WITHOUT_WINDOW: AgentChoice = { settings: { ...DEFAULT_AGENT_SETTINGS, whenAppClosed: 'headless' }, launcher: false };
+
 export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JSONRPCMessage) => Promise<void>): PlannerProxy {
+  const agent = opts.agent ?? (() => WORK_WITHOUT_WINDOW);
+  const launchApp = opts.launchApp ?? (async () => 'this MCP server cannot start the app');
+
+  const appRunning = opts.appRunning ?? (() => false);
+
+  function withoutApp(choice: AgentChoice, found: AppTarget | null, appFailure: ProxyFailure): ProxyFailure | null {
+    if (choice.settings.whenAppClosed === 'headless') return null;
+    if (found !== null) return appFailure;
+    if (appRunning()) return { kind: 'bridge-off' };
+    return choice.settings.whenAppClosed === 'error' ? { kind: 'closed-by-choice' } : { kind: 'not-started' };
+  }
+
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const log = opts.log ?? (() => {});
@@ -363,7 +401,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
     await notifyToolsChanged();
   }
 
-  async function selectBackend(): Promise<Mode | ProxyFailure> {
+  async function selectBackend(launch: boolean): Promise<Mode | ProxyFailure> {
     if (headlessReady && channel?.alive !== true) {
       headlessReady = false;
       unsaved.clear();
@@ -374,10 +412,19 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       }
       log('the planner without the app ended unexpectedly; its unsaved changes are lost');
     }
-    const found = opts.findApp();
+    const choice = agent();
+    const refusal = agentRefusal(choice);
+    if (refusal !== null) return { kind: 'not-allowed', message: refusal };
     const pending = unsaved.size > 0 || uncertainChange;
+    const keepsHeadlessWork = mode === 'headless' && headlessReady && channel?.alive === true && pending;
+    let found = opts.findApp();
+    if (found === null && launch && !keepsHeadlessWork && choice.settings.whenAppClosed === 'launch' && !appRunning()) {
+      const failed = await launchApp();
+      found = opts.findApp();
+      if (found === null) return { kind: 'launch', detail: failed ?? 'it did not open its AI connection in time' };
+    }
     if (found === null || !pending) unsavedNoted = false;
-    const stayHeadless = found !== null && mode === 'headless' && headlessReady && channel?.alive === true && pending;
+    const stayHeadless = found !== null && keepsHeadlessWork;
     if (stayHeadless && !unsavedNoted) {
       unsavedNoted = true;
       pendingNote = UNSAVED_STAY_NOTE;
@@ -410,7 +457,11 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       }
       if (failure.kind === 'timeout') return failure;
       appFailure = failure;
-      log(`${appFailureMessage(failure, found.port)} Working without the app.`);
+      log(appFailureMessage(failure, found.port));
+    }
+    if (!keepsHeadlessWork) {
+      const failure = withoutApp(choice, found, appFailure);
+      if (failure !== null) return failure;
     }
     if (!headlessReady) {
       const started = await connectHeadless();
@@ -443,18 +494,22 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
   function rememberCommands(json: unknown): void {
     const answer = isObject(json) && isObject(json.result) && isObject(json.result.structuredContent)
       ? json.result.structuredContent : null;
-    if (answer === null || !Array.isArray(answer.commands)) return;
-    for (const command of answer.commands) {
-      if (!isObject(command) || typeof command.id !== 'string') continue;
-      if (command.changes === false) readingCommands.add(command.id);
-      else readingCommands.delete(command.id);
+    if (answer === null) return;
+    const changesNothing = Array.isArray(answer.changesNothing) ? answer.changesNothing : [];
+    const listed = Array.isArray(answer.commands)
+      ? answer.commands.filter(isObject).map((command) => ({ id: command.id, reads: command.changes === false }))
+      : Array.isArray(answer.names) ? answer.names.map((id) => ({ id, reads: changesNothing.includes(id) })) : [];
+    for (const { id, reads } of listed) {
+      if (typeof id !== 'string') continue;
+      if (reads) readingCommands.add(id);
+      else readingCommands.delete(id);
     }
   }
 
   async function learnCommands(): Promise<void> {
     const message = {
       jsonrpc: '2.0', id: `ops-mcpb-commands-${++internalId}`, method: 'tools/call',
-      params: { name: LIST_TOOL, arguments: {} },
+      params: { name: SEARCH_TOOL, arguments: {} },
     };
     const answer = mode === 'app' ? await postApp(message, true)
       : mode === 'headless' && channel !== null ? await channel.request(message, timeoutMs) : null;
@@ -464,7 +519,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
   const changing = (commands: readonly string[]) => commands.filter((command) => !readingCommands.has(command));
 
   const changesDocument = (commands: readonly string[]) =>
-    changing(commands).some((command) => !DOCUMENT_RECOVERY.has(command) && command !== EXPORT_COMMAND);
+    changing(commands).some((command) => !DOCUMENT_RECOVERY.has(command) && !OUTPUT_COMMANDS.has(command));
 
   const ranCommands = (result: Json): Json[] => isObject(result.structuredContent) && Array.isArray(result.structuredContent.results)
     ? result.structuredContent.results.filter(isObject) : [];
@@ -478,7 +533,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
     for (const ran of ranCommands(result)) {
       docId = documentOf(ran.envelope, docId);
       if (ran.ok !== true || typeof ran.command !== 'string') continue;
-      if (ran.command === EXPORT_COMMAND) unsaved.delete(docId ?? '(unknown)');
+      if (WRITING_COMMANDS.has(ran.command)) unsaved.delete(docId ?? '(unknown)');
       else if (changesDocument([ran.command])) unsaved.add(docId ?? '(unknown)');
     }
   }
@@ -518,7 +573,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       toolsShown = 'planner';
     }
     if (method === 'tools/call' && result && call !== null) {
-      if (call.tool === LIST_TOOL) rememberCommands(json);
+      if (call.tool === SEARCH_TOOL) rememberCommands(json);
       if (mode === 'headless') trackUnsaved(result);
       const chosen = ranCommands(result).find((ran) => ran.ok === true && DOCUMENT_RECOVERY.has(String(ran.command)));
       if (blocked !== null && chosen !== undefined) {
@@ -546,7 +601,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
         if (ping.type === 'fail' && ping.failure.kind !== 'token') resumeSession = sessionId;
       }
     }
-    const selected = await selectBackend();
+    const selected = await selectBackend(true);
     if (typeof selected !== 'string') {
       await toolError(id, appFailureMessage(selected, app?.port ?? null));
       if (selected.kind !== 'timeout') await markOffline();
@@ -572,7 +627,9 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
     resumeSession = null;
     await closeHeadless();
     let appFailure: ProxyFailure = { kind: 'no-app' };
-    const found = opts.findApp();
+    const choice = agent();
+    const refusal = agentRefusal(choice);
+    const found = refusal === null ? opts.findApp() : null;
     if (found !== null) {
       app = found;
       const result = await postApp({ jsonrpc: '2.0', id, method: 'initialize', params }, false);
@@ -583,11 +640,14 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
         return;
       }
       appFailure = failure ?? { kind: 'refused', message: 'no valid initialize answer' };
-      log(`${appFailureMessage(appFailure, found.port)}${appFailure.kind === 'timeout' ? '' : ' Working without the app.'}`);
+      log(appFailureMessage(appFailure, found.port));
     }
+    const refused: ProxyFailure | null = refusal !== null ? { kind: 'not-allowed', message: refusal }
+      : appFailure.kind === 'timeout' ? appFailure
+      : withoutApp(choice, found, appFailure);
     let message: string;
-    if (appFailure.kind === 'timeout') {
-      message = appFailureMessage(appFailure, found?.port ?? null);
+    if (refused !== null) {
+      message = appFailureMessage(refused, found?.port ?? null);
     } else {
       const started = await connectHeadless(id);
       if ('json' in started) {
@@ -708,7 +768,7 @@ export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JS
       return;
     }
     for (let attempt = 0; attempt < 2; attempt++) {
-      const selected = await selectBackend();
+      const selected = await selectBackend(method === 'tools/call');
       if (cancelledIds.has(id)) return;
       if (typeof selected !== 'string') {
         await answerOffline(id, method, selected);

@@ -1,8 +1,8 @@
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import { workRuleApplies } from '@/engine/work/workRuleApply';
-import type { Command, CommandContext, CommandOk } from './command';
+import type { Command, CommandContext, CommandOk, CommandResult } from './command';
 import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
-import { enrichOk, okDirect, projectEndInfo } from './helpers';
+import { done, enrichOk, okDirect, projectEndInfo } from './helpers';
 import { hintsUnder } from './check';
 import type { AppState } from '@/state/appStore';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
@@ -830,6 +830,7 @@ const HOLIDAY_ITEM_SCHEMA = {
 
 const updateCalendar: Command = {
   id: 'calendar.update',
+  keywords: ['holiday', 'day off', 'vacation', 'working hours', 'work week', 'weekend'],
   description:
     'Update calendars by document-local `id`; create an unknown id with `create: true`, then use the returned ' +
     'id. `generate` replaces holidays; then `rawHolidays` adds (`holidaysMode: "replace"`: exact list) and ' +
@@ -1285,6 +1286,7 @@ function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[])
 
 const manageAssignments: Command = {
   id: 'assignment.edit',
+  keywords: ['assign', 'resource', 'allocate', 'staff', 'people', 'unassign', 'cost'],
   description:
     '`add`: `taskId`, `resourceId`, `unitsPerDay` (+ `curve`/`remainingWorkMinutes`); `update`: ' +
     '`assignmentId` + `unitsPerDay`/`curve`/`remainingWorkMinutes` (other resource: remove + add); `move`: ' +
@@ -1447,6 +1449,7 @@ function levelResourcesCore(ctx: CommandContext, p: { options: LevelingOptions; 
 
 const levelResources: Command = {
   id: 'resource.level',
+  keywords: ['overallocation', 'overload', 'balance', 'smooth', 'conflict'],
   description:
     'Level resource overloads by delaying tasks. Default `constrainToFloat: true` stays within total float ' +
     '(end fixed; remaining peaks in `unresolved`); `false` may move the end (`projectEndDelta`). Material is ' +
@@ -1503,15 +1506,21 @@ function clearLevelingCore(ctx: CommandContext): MutationOutcome {
 
 const clearLeveling: Command = {
   id: 'resource.clearLeveling',
+  keywords: ['reset', 'unlevel', 'overallocation'],
   description:
     'Remove all leveling delays.',
   policy: 'edit',
   params: { type: 'object', properties: {}, additionalProperties: false },
+  enabled: (s) => s.tasks.some(hasLevelingOutput),
   async run(_args, ctx) {
     const state = ctx.app.store.getState();
     const count = levelingOutputCount(state);
     if (count === 0) {
       return okDirect(ctx, { cleared: 0, projectEnd: projectEndInfo(state).projectEnd }, []);
+    }
+    if (ctx.by === 'person') {
+      state.clearLeveling();
+      return done(ctx, { cleared: count });
     }
     const res = await runEdit(ctx, (): MutationOutcome => clearLevelingCore(ctx));
     return enrichOk(res, () => ({ cleared: count, projectEnd: projectEndInfo(ctx.app.store.getState()).projectEnd }));
@@ -1562,10 +1571,12 @@ const PROJECT_REFUSED: Readonly<Record<string, string>> = {
   modifiedAt: 'timestamps are managed by the app.',
 };
 
+type ProjectUpdate = { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] };
+
 function parseUpdateProject(
   args: unknown,
   current: Project,
-): { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] } | string {
+): ProjectUpdate | string {
   const given = (args ?? {}) as Record<string, unknown>;
   const a = withoutRepeated(given, current);
   const updates: Partial<Project> = {};
@@ -1637,10 +1648,16 @@ const STATUS_DATE_NOTE =
   'even without recorded progress. Set the status date only for progress. ' +
   '`startDate` stays unchanged; clear the status date (null) to remove that lower limit.';
 
-function updateProjectCore(
-  ctx: CommandContext,
-  p: { updates: Partial<Project>; clearStatusDate: boolean; clearProgressMode: boolean; clearDefaultWorkRule: boolean; touched: string[] },
-): MutationOutcome {
+function updateProjectAsPerson(ctx: CommandContext, p: ProjectUpdate): CommandResult {
+  const s = ctx.app.store.getState();
+  const { statusDate, progressMode, ...rest } = p.updates;
+  if (p.touched.includes('statusDate')) s.setStatusDate(statusDate);
+  if (p.touched.includes('progressMode')) s.setProgressMode(progressMode);
+  if (Object.keys(rest).length > 0 || p.clearDefaultWorkRule) s.setProject(rest, p.clearDefaultWorkRule ? ['defaultWorkRule'] : []);
+  return done(ctx, { updated: p.touched });
+}
+
+function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutcome {
   if (p.touched.length === 0) return { data: { updated: [] } };
   const clear: ClearableProjectKey[] = [
     ...(p.clearStatusDate ? ['statusDate' as const] : []),
@@ -1660,6 +1677,7 @@ function updateProjectCore(
 
 const updateProject: Command = {
   id: 'project.update',
+  keywords: ['rename project', 'title', 'client', 'data date', 'status date', 'settings', 'properties'],
   description:
     'Change project details. Set `startDate` before task.add: it anchors new tasks; a later start ' +
     'clamps roots without predecessor/constraint forward (`anchorsClamped`), leaving the rest. Shift all ' +
@@ -1700,6 +1718,7 @@ const updateProject: Command = {
   async run(args, ctx) {
     const parsed = parseUpdateProject(args, ctx.app.store.getState().project);
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    if (ctx.by === 'person') return updateProjectAsPerson(ctx, parsed);
     const touched = parsed.touched;
 
     const statusDateTouched = touched.includes('statusDate');
@@ -1775,6 +1794,7 @@ function moveProjectCore(ctx: CommandContext, p: { newStartDate: string; shiftBa
 
 const moveProject: Command = {
   id: 'project.move',
+  keywords: ['start later', 'push back', 'reschedule'],
   description:
     'Shift every date to start on `newStartDate`: tasks (incl. actuals, constraints, deadlines), `statusDate`, ' +
     '`endDate`, resource `availabilitySteps[].from`. Calendars and external link anchors stay, so the end can ' +
@@ -1832,6 +1852,7 @@ const moveProject: Command = {
 
 const saveBaseline: Command = {
   id: 'baseline.save',
+  keywords: ['snapshot', 'freeze', 'target', 'original plan'],
   description:
     'Save the current schedule as the new active baseline.',
   policy: 'edit',

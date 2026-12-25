@@ -268,6 +268,7 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
         constraint: start.constraint,
         constraint2: draft.constraint2,
         deadline: draft.deadline,
+        p6ExpectedFinish: draft.p6ExpectedFinish,
         notes: draft.notes,
         time,
       };

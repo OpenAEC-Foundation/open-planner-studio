@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAppStore } from '@/state/appStore';
+import { useAppData } from '@/hooks/useCommand';
+import { run } from '@/state/runCommand';
 import { summaryProgressOf, taskWeightDays } from '@/engine/scheduler/summaryProgress';
 import { isHourModeCalendar } from '@/types/calendar';
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
@@ -34,17 +35,17 @@ export interface DocumentCard {
 
 export function useDocumentCards(includeOverview = false): DocumentCard[] {
   const { t } = useTranslation('common');
-  const documents = useAppStore((s) => s.documents);
-  const activeId = useAppStore((s) => s.activeDocumentId);
-  const project = useAppStore((s) => s.project);
-  const tasks = useAppStore((s) => s.tasks);
-  const calendar = useAppStore(s => s.calendar);
-  const calendars = useAppStore(s => s.calendars);
-  const scheduleStale = useAppStore(s => s.scheduleStale);
-  const cpmResult = useAppStore((s) => s.cpmResult);
-  const filePath = useAppStore((s) => s.filePath);
-  const isDirty = useAppStore((s) => s.isDirty);
-  const activeCode = useAppStore((s) => documentProjectCode(s.project, s.xerImportMetadata));
+  const documents = useAppData((s) => s.documents);
+  const activeId = useAppData((s) => s.activeDocumentId);
+  const project = useAppData((s) => s.project);
+  const tasks = useAppData((s) => s.tasks);
+  const calendar = useAppData(s => s.calendar);
+  const calendars = useAppData(s => s.calendars);
+  const scheduleStale = useAppData(s => s.scheduleStale);
+  const cpmResult = useAppData((s) => s.cpmResult);
+  const filePath = useAppData((s) => s.filePath);
+  const isDirty = useAppData((s) => s.isDirty);
+  const activeCode = useAppData((s) => documentProjectCode(s.project, s.xerImportMetadata));
 
   return useMemo(() => {
     const untitled = t('project.untitled');
@@ -105,29 +106,26 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
 }
 
 export function useDocumentActions() {
-  const switchDocument = useAppStore((s) => s.switchDocument);
-  const requestCloseDocument = useAppStore((s) => s.requestCloseDocument);
-  const setUI = useAppStore((s) => s.setUI);
-  const startQuestionOpen = useAppStore(s => s.ui.pendingActualStartQuestion !== null);
+  const startQuestionOpen = useAppData(s => s.ui.pendingActualStartQuestion !== null);
 
   const switchTo = useCallback((id: string) => {
-    if (!startQuestionOpen) switchDocument(id);
-  }, [startQuestionOpen, switchDocument]);
+    if (!startQuestionOpen) run({ id: 'document.switch', params: { documentId: id } });
+  }, [startQuestionOpen]);
 
   const closeWithGuard = useCallback(
     (doc: { id: string }) => {
-      if (!startQuestionOpen) requestCloseDocument(doc.id);
+      if (!startQuestionOpen) run({ id: 'document.close', params: { documentId: doc.id } });
     },
-    [requestCloseDocument, startQuestionOpen],
+    [startQuestionOpen],
   );
 
   const openOverview = useCallback(() => {
-    if (!startQuestionOpen) setUI({ showProjectOverview: true });
-  }, [setUI, startQuestionOpen]);
-  const closeOverview = useCallback(() => setUI({ showProjectOverview: false }), [setUI]);
+    if (!startQuestionOpen) run({ id: 'view.dialog', params: { dialog: 'projectOverview', open: true } });
+  }, [startQuestionOpen]);
+  const closeOverview = useCallback(() => run({ id: 'view.dialog', params: { dialog: 'projectOverview', open: false } }), []);
   const chooseNewOrOpenProject = useCallback(
-    () => { if (!startQuestionOpen) setUI({ showNewOrOpenProjectDialog: true }); },
-    [setUI, startQuestionOpen],
+    () => { if (!startQuestionOpen) run({ id: 'view.dialog', params: { dialog: 'newOrOpen', open: true } }); },
+    [startQuestionOpen],
   );
 
   return { switchTo, closeWithGuard, openOverview, closeOverview, chooseNewOrOpenProject };

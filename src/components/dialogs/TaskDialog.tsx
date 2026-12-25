@@ -373,6 +373,7 @@ export function TaskDialog() {
             onSetProgress={(raw, opts) => enterDraftProgress({ field: 'completion', value: raw }, opts)}
             onSetActualStart={(date, opts) => enterDraftProgress({ field: 'actualStart', value: date }, opts)}
             onSetActualFinish={(date, opts) => enterDraftProgress({ field: 'actualFinish', value: date }, opts)}
+            onSetExpectedFinish={date => onChange({ p6ExpectedFinish: date })}
           />
           {saveProgressError && (
             <div role="alert" className="text-body" style={{ color: 'var(--error)' }}>

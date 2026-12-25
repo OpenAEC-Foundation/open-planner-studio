@@ -66,6 +66,7 @@ export const TASK_FIELD_NAMES = [
   'priority',
   'constraint',
   'deadline',
+  'expectedFinish',
   'calendarId',
   'workRule',
 ] as const;
@@ -103,7 +104,7 @@ export const TASK_FIELD_HINTS: Readonly<Record<string, string>> = {
   p6ProjectId: 'P6\'s source project id is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
   p6TaskId: 'P6\'s source activity id is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
   p6CompletePctType: 'P6\'s Completion Percent Type is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
-  p6ExpectedFinish: 'P6\'s Expected Finish is not settable via the bridge (pure .xer import data, no agent input form — see task.get)',
+  p6ExpectedFinish: 'use `expectedFinish`',
 };
 
 type TaskFieldResult =
@@ -301,6 +302,11 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
     else if (isIsoDate(raw.deadline)) top.deadline = raw.deadline;
     else return { ok: false, reason: '`deadline` must be an ISO date (YYYY-MM-DD) or null to clear it' };
   }
+  if ('expectedFinish' in raw) {
+    if (raw.expectedFinish === null) top.p6ExpectedFinish = undefined;
+    else if (isIsoDate(raw.expectedFinish)) top.p6ExpectedFinish = raw.expectedFinish;
+    else return { ok: false, reason: '`expectedFinish` must be an ISO date (YYYY-MM-DD) or null to clear it' };
+  }
   let workRule: WorkRule | null | undefined;
   if ('workRule' in raw) {
     if (raw.workRule === null) workRule = null;
@@ -437,6 +443,7 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
     additionalProperties: false,
   },
   deadline: { type: ['string', 'null'], description: 'Soft (ISO date); only bounds the late finish. null clears.' },
+  expectedFinish: { type: ['string', 'null'], description: 'ISO date; while the task is started and unfinished, the task finishes then, whatever its remaining duration. null clears.' },
   calendarId: { type: ['string', 'null'], description: 'Library calendar (calendar.list); null = project calendar.' },
   workRule: {
     type: ['string', 'null'],
