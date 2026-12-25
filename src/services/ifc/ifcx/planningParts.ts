@@ -67,7 +67,7 @@ export function ifcxPlannings(data: readonly unknown[]): IfcxPlanningChoice[] {
 }
 
 export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] | null {
-  const plannings = ifcxPlannings(data);
+  const plannings = ifcxPlannings(data).filter(planning => planning.schedule !== undefined);
   if (plannings.length < 2) return null;
   const nodes = merged(data);
   const schedules = [...nodes].filter(([, node]) => attribute(node, ATTRIBUTE.schedule)).map(([path]) => path);

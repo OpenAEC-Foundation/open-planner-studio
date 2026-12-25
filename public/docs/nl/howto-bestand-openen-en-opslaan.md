@@ -23,6 +23,14 @@ De app opent `.ifc`, `.csv`, `.xml` (MS Project XML of Primavera P6 XML), `.mpp`
 
 De app opent ook `.ifcx`-bestanden, die ze zelf schreef en die van andere programma's. *Opslaan* schrijft in het geopende bestand en houdt wat een ander programma erin schreef. In een openingsvenster met een lijst van bestandstypen staat ook *IFCX Files*. Weigert de app het bestand, dan staat de reden bij [Meldingen en waarschuwingen](docs://ref-meldingen). Staat de `.ifcx`-planning al in een tabblad open, herkent de app dat het hetzelfde bestand is en kent ze de versie in dat tabblad, dan komt er geen tweede tabblad: de app gaat naar dat tabblad, ook via *Recent* en bij slepen. Dat tabblad houdt zijn inhoud. Is het bestand intussen buiten dat tabblad gewijzigd, dan staat erboven dezelfde strook als bij een IFC-bestand en toont het tabblad nog de eerdere versie. Wil je de nieuwe versie zien, sluit dan dat tabblad en open het bestand opnieuw; bewaar wijzigingen die je nog niet opsloeg eerst met *Opslaan als* in een nieuw bestand. Het herkennen heeft dezelfde grenzen als hierboven bij IFC: in de desktop-app precies dezelfde padtekst, in de browser op tijd herkennen. Herkent de app het bestand niet, zoals bij een bestand van je computer in browsers die alleen downloaden (Firefox), dan opent het in een nieuw tabblad.
 
+### Meer planningen in één `.ifcx`-bestand
+
+Een `.ifcx`-bestand kan meer dan één planning bevatten, bijvoorbeeld die van de ruwbouw en die van de afbouw. Bij het openen vraagt de app in het venster *Planningen openen* welke je wilt openen; standaard staan ze allemaal aan. Elke planning opent in een eigen tabblad, met de naam van het bestand en van de planning, bijvoorbeeld *woning · Afbouw*. Open je het bestand vanuit *Recent*, dan opent de app de planningen die je de vorige keer open had, zonder te vragen. Open je het bestand nog eens terwijl er al planningen uit openstaan, dan komen alleen de andere erbij.
+
+*Opslaan* in een tabblad schrijft alleen die planning in het bestand. De andere planningen, de begroting en het model blijven zoals ze zijn, ook als een ander tabblad of programma het bestand intussen opsloeg. Taken die bij geen planning horen, blijven in het bestand en openen niet; een melding noemt ze.
+
+Een nieuwe planning in het geopende bestand maak je met *Bestand › Nieuwe planning in dit bestand*. Ze opent in een nieuw tabblad met de kalenders en resources van het bestand, en komt in het bestand bij de eerste keer *Opslaan*. Hoe je taken van twee planningen aan elkaar koppelt, staat bij [Externe relaties naar een ander project](docs://howto-externe-relaties).
+
 ### Een bestand naar de app slepen
 
 1. Sleep een of meer bestanden vanuit je bestandsbeheer of Finder naar het venster van de app.

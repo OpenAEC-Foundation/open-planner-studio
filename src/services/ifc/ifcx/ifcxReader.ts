@@ -40,7 +40,7 @@ import {
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import {
-  ATTRIBUTE, LATEST_PROFILE_VERSION, layoutOf, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, PLANNING_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
+  ATTRIBUTE, LATEST_PROFILE_VERSION, layoutOf, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, PLANNING_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, PLANNING_MEMBERSHIP_PROFILE_VERSION, SCHEMA_IMPORT_PROFILE_VERSION,
   SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName, type IfcxLayout,
 } from './profile';
 
@@ -679,7 +679,8 @@ function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxF
     ...(Object.keys(startsMovedByOthers).length > 0 ? { startsMovedByOthers } : {}),
   };
   if (checked && !tolerant) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
-    { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION), layout },
+    { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION),
+      beforePlanningMembership: !profileAtLeast(profileVersion, PLANNING_MEMBERSHIP_PROFILE_VERSION), layout },
     originalParents && { parents: originalParents, places: originalPlaces! }, pathRepairs?.originalPaths);
   const schemaVersion = schemaVersionOf(parsed.original ?? document);
   return { planning: read, ...(schemaVersion !== undefined && { schemaVersion }) };

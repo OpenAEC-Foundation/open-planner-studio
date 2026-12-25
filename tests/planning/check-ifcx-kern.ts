@@ -2381,11 +2381,13 @@ for (const fixture of FIXTURES) {
   });
 }
 
-test('een planning in profiel 1.11 opent en slaat op als hetzelfde bestand in de nieuwe indeling', () => {
-  const older = readFileSync(join(fixturesDir, 'datumgevallen-1.11.ifcx'));
-  assert.equal(documentOf(older.toString('utf8')).data.map(entry => entry.attributes['openaec::ops::document']?.formatVersion).find(Boolean), '1.11.0');
-  assert.equal(writeIfcx(readIfcx(older), CLOCK), readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8'));
-});
+for (const [version, name, attribute] of [['1.11.0', 'datumgevallen-1.11.ifcx', 'openaec::ops::document'], ['2.0.0', 'datumgevallen-2.0.ifcx', 'openaec::ops::v2::document']] as const) {
+  test(`een planning in profiel ${version} opent en slaat op als hetzelfde bestand in de nieuwe indeling`, () => {
+    const older = readFileSync(join(fixturesDir, name));
+    assert.equal(documentOf(older.toString('utf8')).data.map(entry => entry.attributes[attribute]?.formatVersion).find(Boolean), version);
+    assert.equal(writeIfcx(readIfcx(older), CLOCK), readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8'));
+  });
+}
 
 console.log(`IFCX-kern: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed) process.exitCode = 1;

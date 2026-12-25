@@ -30,7 +30,7 @@ import type { LibraryHead } from './fields/documentTargets';
 import type { CompanyPool } from '@/types/library';
 import {
   ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, EXPLICIT_HOUR_TIME_PROFILE_VERSION, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
-  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, ONE_FACT_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_ATTRIBUTE, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
+  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, ONE_FACT_PROFILE_VERSION, OPS_PROFILE_VERSION, PLANNING_MEMBERSHIP_PROFILE_VERSION, OWN_ATTRIBUTE, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
   SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName, type IfcxLayout,
 } from './profile';
 
@@ -66,6 +66,7 @@ export interface IfcxDocument {
 export interface IfcxFileForm {
   readonly imports: readonly unknown[];
   readonly beforeSchemaImport: boolean;
+  readonly beforePlanningMembership: boolean;
   readonly layout: IfcxLayout;
 }
 
@@ -182,7 +183,7 @@ function withoutPlanningRelations(task: Task, relations: IfcxModelReferences['pl
 }
 
 export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject,
-  form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false, layout: 'one-fact' }): IfcxDocument {
+  form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false, beforePlanningMembership: false, layout: 'one-fact' }): IfcxDocument {
   const oneFact = form.layout === 'one-fact';
   const ownName = OWN_ATTRIBUTE[form.layout];
   const { pathOf, sourceIds } = pathsOf(input, globalIdOf);
@@ -222,7 +223,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const hourTimes = input.tasks.map(task => hourTimesOf(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)));
   const explicitHourTimes = hourTimes.some(times => times.explicit);
   const documentSource: DocumentWriteSource = {
-    formatVersion: oneFact ? ONE_FACT_PROFILE_VERSION
+    formatVersion: oneFact ? form.beforePlanningMembership ? ONE_FACT_PROFILE_VERSION : PLANNING_MEMBERSHIP_PROFILE_VERSION
       : !form.beforeSchemaImport ? SCHEMA_IMPORT_PROFILE_VERSION
       : explicitHourTimes ? EXPLICIT_HOUR_TIME_PROFILE_VERSION
       : ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
@@ -295,7 +296,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       derivesDays: hourTimes[index].derivesDays,
       derivesRemaining: hourTimes[index].derivesRemaining,
       unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
-      ...(parentPath !== undefined ? { parentPath } : { schedulePath }),
+      ...(parentPath !== undefined ? { parentPath } : form.beforePlanningMembership ? {} : { schedulePath }),
       ...(calendarPath !== undefined ? { calendarPath } : {}),
       ...(place !== undefined ? { place } : {}),
     };
@@ -349,7 +350,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   }
 
   for (const baseline of baselines) {
-    const source = { baseline, path: baselinePathById.get(baseline.id)!, taskPathById, workplanPath, sourceStart: input.baselineStarts?.[baseline.id] };
+    const source = { baseline, path: baselinePathById.get(baseline.id)!, taskPathById, ...(form.beforePlanningMembership ? {} : { workplanPath }), sourceStart: input.baselineStarts?.[baseline.id] };
     add('baseline', source.path, attributesOf([
       [ATTRIBUTE.baseline, writeFields(oneFact ? BASELINE_LAYOUT.shared : BASELINE_SHARED_FIELDS, source)],
       [ownName.baseline, writeFields(oneFact ? BASELINE_LAYOUT.own : BASELINE_FIELDS, source)],

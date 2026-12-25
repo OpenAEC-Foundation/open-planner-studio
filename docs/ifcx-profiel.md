@@ -214,8 +214,9 @@ evenmin. Een ISO-duur heeft nooit e-notatie (`plainNumber` in `isoValues.ts`).
 | `openaec::planning::assignment` | `relatingProcess`, `relatedResource`, `scheduleUsage`, `scheduleContour`, `plannedUsage`, `contourValues`, `workStart`, `workFinish`, `plannedWork`, `actualWork`, `remainingWork`, `cost` |
 | `openaec::planning::baseline` | `name`, `start`, `finish`, `createdAt`, `projectFinish`, `projectDuration`, `tasks`, `workplan` |
 
-`start` en `endExclusive` van een taak en `start` en `finish` van een baseline blijven een projectie (*Datums*): de lezer
-leest ze niet, en een andere waarde opent niet. Een ander programma verschuift een taak met de momenten.
+`start` en `endExclusive` van een taak, `start` en `finish` van een baseline, `schedule` van een taak zonder ouder en
+`workplan` van een baseline blijven een projectie (*Datums*, *Profiel 2.1.0*): de lezer van één planning leest ze niet,
+en een andere waarde opent niet. Een ander programma verschuift een taak met de momenten.
 
 **Wat van OPS zelf is** staat onder `openaec::ops::v2::`: `openaec::ops::v2::document` (profielversie, project-id en
 -pad, de projectinstellingen, de rekenopties en het rekenprofiel, de baselinekeuze, het tijdmodel),
@@ -267,6 +268,33 @@ weigert elk verschil (R2). In een bestand met bronverwijzing leest de lezer een 
 De status van een taak staat er niet: hij volgt uit de voortgang en de werkelijke datums, zoals de STEP-lezer hem ook
 teruggeeft.
 
+
+## Profiel 2.1.0: meer planningen in één bestand
+
+Sinds profiel `2.1.0` schrijft OPS op elke taak zonder ouder `schedule` (het pad van het werkschema) en op elke baseline
+`workplan` (het pad van het werkplan). Een bestand van `2.0.0` heeft die velden niet; de lezer rekent voor zo'n bestand
+de projectie zonder die velden na (`IfcxFileForm.beforePlanningMembership`).
+
+Een bestand met meer dan één werkplan met een werkschema deelt de app op in één deel per zo'n werkplan
+(`ifcxPlanningParts` in `planningParts.ts`). Heeft hooguit één werkplan een werkschema, dan opent de app het eerste
+werkplan met alle taken, zoals een bestand van een ander programma (*De route*). Een deel bevat het werkplan, zijn eerste werkschema, de taken waarvan de taak zonder ouder met
+`schedule` naar dat werkschema wijst, hun onderliggende taken, de relaties en toewijzingen van die taken, de baselines
+met dat `workplan`, en alles wat bij geen planning hoort (kalenders, resources, het model). Een taak zonder ouder en
+zonder `schedule` hoort bij het enige werkschema als het bestand er één heeft; een baseline zonder `workplan` bij het
+enige werkplan. Anders hoort ze bij geen planning: ze blijft in het bestand en opent niet, en de app meldt welke taken
+dat zijn. Elk deel opent in een eigen tabblad; de app vraagt welke planningen ze opent en Recent onthoudt de keuze.
+
+Een tabblad schrijft alleen de knopen van zijn eigen deel: de basis van de samenvoeging is wat het tabblad opende, beperkt
+tot wat het bestand heeft. De andere planningen, de begroting en het model blijven zoals ze zijn.
+
+Een relatie (`openaec::planning::sequence`) tussen taken van twee planningen opent in beide tabbladen als een koppeling
+met een taak van buiten (`ExternalLink` zonder bestandspad). De rekenkern gebruikt de momenten van de andere taak uit het
+bestand als vaste grens. Het tabblad bewaart het pad van de relatie en van de andere taak in
+`IfcxModelReferences.planningRelations` en schrijft de relatie bij het opslaan weer als relatieknoop. Staan beide
+planningen open, dan neemt een tabblad bij het wisselen de nieuwe momenten van het andere over.
+
+Een nieuwe planning in een geopend bestand (`addPlanningToFile`) krijgt een eigen werkplan en werkschema, en deelt de
+kalenders en resources van het bestand: ze houden hun GlobalId en hun pad.
 ## Paden en identiteit
 
 Het pad van een nieuw object volgt uit zijn GlobalId, met één functie heen en terug (`pathOfGlobalId` en `globalIdOfPath` in
@@ -300,7 +328,8 @@ ruim 1.500 paren die onder de oude afbeelding botsten.
 - Verwijzingen tussen objecten zijn paden: `parent` (van een taak en van een resource), `calendar` (van een taak, een
   resource en het werkplan), `literalCalendars`, `predecessor`, `successor`, `workplan`, `task` en `resource` (van een
   toewijzing), `task` in een baselinerij, `activeBaseline` en `comparedBaselines`. De gedeelde kant draagt dezelfde paden
-  als projectie (`parent`, `calendar`, `relatingProcess`, `relatedProcess`, `relatedResource`).
+  als projectie (`parent`, `calendar`, `relatingProcess`, `relatedProcess`, `relatedResource`, `schedule` van een taak
+  zonder ouder en `workplan` van een baseline).
 
 **R0, één regel voor alle soorten** (`IDENTITY_KINDS` en `identityProblems` in `identity.ts`): het interne id is uniek
 binnen de soort, en binnen de kalenderbibliotheek; de GlobalId is uniek over alle objecten samen, project, werkplan en werkschema inbegrepen; een relatie
@@ -439,7 +468,8 @@ bronpad, bewaart `sourceIdentity` ook `sourcePath` (niet-lege tekst). Verwijzing
 de aparte paden. De importeur van bestanden van andere programma’s reserveert de opgegeven GlobalIds voordat
 hij de overige afleidt. De gewone regels voor unieke GlobalIds en de controle op de eigen schrijfvorm blijven gelden.
 
-De schrijver kiest sinds de verwijzing naar het gedeelde schema altijd `1.11.0`, en sinds *Profiel 2.0.0* `2.0.0`; oudere lezers melden `newer-profile`.
+De schrijver kiest sinds de verwijzing naar het gedeelde schema altijd `1.11.0`, sinds *Profiel 2.0.0* `2.0.0` en sinds
+*Profiel 2.1.0* `2.1.0`; oudere lezers melden `newer-profile`.
 De regels hieronder gelden voor de oudere vorm, die de lezer nog narekent (`IfcxFileForm.beforeSchemaImport`):
 `1.10.0` als het bestand een `sourceIdentity` draagt, en anders kiest de schrijver `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
 lezer uit de minuten afleidt (zie `time` bij *Taak*). Zo'n bestand weigert een oudere lezer als nieuwer profiel
