@@ -151,6 +151,13 @@ export const LABEL_COMMON_WORD_MAX = 5;
 
 const wordRe = (s: string, flags = 'u') => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(s)}(?![\\p{L}\\p{N}])`, flags);
 
+export function normLabel(s: string): string {
+  const label = s.split('▾').map(part => part.trim()).join(' ').trim();
+  let end = label.length;
+  while (end > 0 && /[\s….:]/u.test(label[end - 1])) end--;
+  return label.slice(0, end);
+}
+
 export function buildLabelIndex(inputs: NsInput[], lang: string, sources: UiSources, rules: AvoidRule[] = []): LabelEntry[] {
   const byText = new Map<string, { keys: string[]; targets: string[] }>();
   const allNl: string[] = [];
@@ -168,7 +175,7 @@ export function buildLabelIndex(inputs: NsInput[], lang: string, sources: UiSour
       byText.set(t, e);
       e.keys.push(`${input.ns}:${u.key}`);
       const tu = target.get(u.key);
-      const label = typeof tu?.text === 'string' ? tu.text.trim() : '';
+      const label = typeof tu?.text === 'string' ? normLabel(tu.text) : '';
       if (label !== '' && isTranslated(tu, u, lang, hashes) && hashes[u.key] === hashUnit(u.text)
         && !e.targets.includes(label) && avoidHitsIn(label, rules).hits.length === 0) e.targets.push(label);
     }
