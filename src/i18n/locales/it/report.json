@@ -544,6 +544,8 @@
       "summaryList_many": "{{count}} colonne: {{list}}",
       "summaryList_other": "{{count}} colonne: {{list}}",
       "wideWarning": "La tabella occupa il {{share}} % della larghezza; la linea temporale diventa stretta.",
+      "wideNotRepeated": "La tabella è il {{share}}% della larghezza del foglio: troppo larga per ripeterla su ogni foglio. Compare solo sui primi fogli, poi segue solo la timeline.",
+      "wideShrunk": "La tabella è il {{share}}% della larghezza del foglio. Il report viene stampato più piccolo, in modo che la timeline ci stia accanto.",
       "narrowerName": "Colonna nome più stretta",
       "truncateInstead": "Tronca i nomi",
       "missing_one": "{{count}} colonna non esiste in questo progetto. Il report la omette.",

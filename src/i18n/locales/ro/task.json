@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Sfârșitul planificat se aplică doar unei activități planificate manual. Modificați sfârșitul în coloana Sfârșit sau prin durată.",
       "finishFromDuration": "Pentru această activitate, sfârșitul rezultă din început și din durată. Modificați începutul sau durata.",
       "finishBeforeStart": "Sfârșitul este înainte de început.",
+      "finishBeforeCalculatedStart": "Această activitate nu poate începe decât de la {{date}}. Sfârșitul ei se află înainte de această dată.",
       "startIsActual": "Această activitate a început; începutul ei este începutul efectiv. Modificați-l prin progres.",
       "finishIsActual": "Această activitate este finalizată; sfârșitul este sfârșitul efectiv. Modificați-l prin progres.",
       "invalid": "Valoarea introdusă nu este validă.",

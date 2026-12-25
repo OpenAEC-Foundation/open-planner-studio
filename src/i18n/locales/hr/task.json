@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Planirani završetak vrijedi samo za ručno planiran zadatak. Završetak promijenite u stupcu Završetak ili preko trajanja.",
       "finishFromDuration": "Za ovaj zadatak završetak proizlazi iz početka i trajanja. Promijenite početak ili trajanje.",
       "finishBeforeStart": "Završetak je prije početka.",
+      "finishBeforeCalculatedStart": "Ovaj zadatak može započeti tek od {{date}}. Završetak je prije toga.",
       "startIsActual": "Ovaj zadatak je započeo; njegov početak je stvarni početak. Promijenite ga putem napretka.",
       "finishIsActual": "Ovaj zadatak je dovršen; završetak je stvarni završetak. Promijenite ga preko napretka.",
       "invalid": "Unesena vrijednost nije valjana.",

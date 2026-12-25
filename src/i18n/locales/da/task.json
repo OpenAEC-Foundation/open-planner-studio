@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Planlagt slutdato gælder kun for en manuelt planlagt opgave. Ændr slutdatoen via kolonnen Slutdato eller via varigheden.",
       "finishFromDuration": "For denne opgave følger slutdatoen af startdatoen og varigheden. Ændr startdatoen eller varigheden.",
       "finishBeforeStart": "Slutdatoen ligger før startdatoen.",
+      "finishBeforeCalculatedStart": "Denne opgave kan først starte fra {{date}}. Slutdatoen ligger før det.",
       "startIsActual": "Denne opgave er startet; startdatoen er en faktisk startdato. Ændr den via fremdriften.",
       "finishIsActual": "Denne opgave er færdig, så slutdatoen er en faktisk slutdato. Ændr den via fremdriften.",
       "invalid": "Den indtastede værdi er ikke gyldig.",

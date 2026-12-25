@@ -544,6 +544,8 @@
       "summaryList_many": "{{count}} columnas: {{list}}",
       "summaryList_other": "{{count}} columnas: {{list}}",
       "wideWarning": "La tabla ocupa el {{share}} % del ancho; la línea de tiempo queda estrecha.",
+      "wideNotRepeated": "La tabla ocupa el {{share}} % del ancho de la hoja: demasiado ancha para repetirla en cada hoja. La tabla solo aparece en las primeras hojas; después sigue únicamente la línea de tiempo.",
+      "wideShrunk": "La tabla ocupa el {{share}} % del ancho de la hoja. El informe se imprime más pequeño para que la línea de tiempo quepa junto a ella.",
       "narrowerName": "Columna de nombre más estrecha",
       "truncateInstead": "Cortar los nombres",
       "missing_one": "{{count}} columna no existe en este proyecto. El informe la omite.",

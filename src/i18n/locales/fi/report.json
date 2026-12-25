@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} sarake: {{list}}",
       "summaryList_other": "{{count}} saraketta: {{list}}",
       "wideWarning": "Taulukko vie {{share}} % leveydestä; aikajana kapenee.",
+      "wideNotRepeated": "Taulukko on {{share}} % sivun leveydestä: liian leveä toistettavaksi jokaisella sivulla. Taulukko on vain ensimmäisillä sivuilla, sen jälkeen näkyy pelkkä aikajana.",
+      "wideShrunk": "Taulukko on {{share}} % sivun leveydestä. Raportti tulostetaan pienempänä, jotta aikajana mahtuu viereen.",
       "narrowerName": "Kapeampi nimisarake",
       "truncateInstead": "Katkaise nimet",
       "missing_one": "{{count}} sarake ei ole tässä projektissa. Raportti jättää sen pois.",

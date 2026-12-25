@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} Spalte: {{list}}",
       "summaryList_other": "{{count}} Spalten: {{list}}",
       "wideWarning": "Die Tabelle nimmt {{share}} % der Breite ein; die Zeitleiste wird schmal.",
+      "wideNotRepeated": "Die Tabelle nimmt {{share}} % der Blattbreite ein: zu breit, um sie auf jedem Blatt zu wiederholen. Die Tabelle steht nur auf den ersten Blättern, danach folgt nur noch die Zeitleiste.",
+      "wideShrunk": "Die Tabelle nimmt {{share}} % der Blattbreite ein. Der Bericht wird kleiner gedruckt, damit die Zeitleiste daneben passt.",
       "narrowerName": "Schmalere Namensspalte",
       "truncateInstead": "Namen abschneiden",
       "missing_one": "{{count}} Spalte existiert in diesem Projekt nicht. Der Bericht lässt sie weg.",

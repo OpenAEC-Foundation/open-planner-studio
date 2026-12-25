@@ -546,6 +546,8 @@
       "summaryList_many": "{{count}} colunas: {{list}}",
       "summaryList_other": "{{count}} colunas: {{list}}",
       "wideWarning": "A tabela ocupa {{share}}% da largura; a linha do tempo fica estreita.",
+      "wideNotRepeated": "A tabela ocupa {{share}}% da largura da folha: é larga demais para repetir em cada folha. A tabela fica só nas primeiras folhas; depois, segue apenas a linha do tempo.",
+      "wideShrunk": "A tabela ocupa {{share}}% da largura da folha. O relatório será impresso em tamanho menor, para que a linha do tempo caiba ao lado.",
       "narrowerName": "Coluna de nome mais estreita",
       "truncateInstead": "Truncar nomes",
       "missing_one": "{{count}} coluna não existe neste projeto. O relatório a deixa de fora.",

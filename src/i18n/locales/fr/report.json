@@ -544,6 +544,8 @@
       "summaryList_many": "{{count}} colonnes : {{list}}",
       "summaryList_other": "{{count}} colonnes : {{list}}",
       "wideWarning": "Le tableau occupe {{share}} % de la largeur ; la chronologie devient étroite.",
+      "wideNotRepeated": "Le tableau représente {{share}} % de la largeur de la feuille : trop large pour être répété sur chaque feuille. Le tableau n'apparaît que sur les premières feuilles, ensuite seule la frise chronologique suit.",
+      "wideShrunk": "Le tableau représente {{share}} % de la largeur de la feuille. Le rapport est imprimé plus petit afin que la frise chronologique puisse se placer à côté.",
       "narrowerName": "Colonne du nom plus étroite",
       "truncateInstead": "Tronquer les noms",
       "missing_one": "{{count}} colonne n'existe pas dans ce projet. Le rapport la omet.",

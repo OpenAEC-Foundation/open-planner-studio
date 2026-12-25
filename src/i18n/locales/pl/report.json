@@ -557,6 +557,8 @@
       "summaryList_many": "{{count}} kolumn: {{list}}",
       "summaryList_other": "{{count}} kolumny: {{list}}",
       "wideWarning": "Tabela zajmuje {{share}} % szerokości; oś czasu będzie wąska.",
+      "wideNotRepeated": "Tabela zajmuje {{share}}% szerokości strony: zbyt szeroka, by powtarzać ją na każdej stronie. Tabela jest tylko na pierwszych stronach, dalej jest już tylko oś czasu.",
+      "wideShrunk": "Tabela zajmuje {{share}}% szerokości strony. Raport jest drukowany w mniejszym rozmiarze, aby oś czasu zmieściła się obok niej.",
       "narrowerName": "Węższa kolumna nazwy",
       "truncateInstead": "Skracaj nazwy",
       "missing_one": "{{count}} kolumna nie istnieje w tym projekcie. Raport ją pomija.",

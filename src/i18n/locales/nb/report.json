@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} kolonne: {{list}}",
       "summaryList_other": "{{count}} kolonner: {{list}}",
       "wideWarning": "Tabellen tar {{share}} % av bredden; tidslinjen blir smal.",
+      "wideNotRepeated": "Tabellen er {{share}} % av arkbredden: for bred til å gjentas på hvert ark. Tabellen står bare på de første arkene, deretter følger bare tidslinjen.",
+      "wideShrunk": "Tabellen er {{share}} % av arkbredden. Rapporten skrives ut mindre, slik at tidslinjen får plass ved siden av den.",
       "narrowerName": "Smalere navnekolonne",
       "truncateInstead": "Kutt av navn",
       "missing_one": "{{count}} kolonne finnes ikke i dette prosjektet. Rapporten utelater den.",

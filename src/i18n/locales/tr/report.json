@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} sütun: {{list}}",
       "summaryList_other": "{{count}} sütun: {{list}}",
       "wideWarning": "Tablo genişliğin {{share}}%'sini alıyor; zaman çizelgesi dar kalır.",
+      "wideNotRepeated": "Tablo sayfa genişliğinin {{share}} %'si: her sayfada tekrarlanamayacak kadar geniş. Tablo yalnızca ilk sayfalarda yer alır, sonrasında yalnızca zaman çizelgesi gelir.",
+      "wideShrunk": "Tablo sayfa genişliğinin {{share}} %'si. Rapor daha küçük yazdırılır, böylece zaman çizelgesi yanına sığar.",
       "narrowerName": "Ad sütunu daha dar",
       "truncateInstead": "Adları kısaltın",
       "missing_one": "{{count}} sütun bu projede yok. Rapor onu dışarıda bırakır.",
