@@ -1,4 +1,4 @@
-import { hasOwn } from '@/utils/guards';
+import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
 import { otherPlanningsOf } from '@/state/otherPlannings';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { refusalNotice } from '@/state/refusalNotice';
@@ -324,8 +324,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
   const linksFromOutside = (task: Task): readonly ExternalLink[] => {
     const relations = get().ifcxReferences?.planningRelations;
-    const links = task.externalLinks ?? [];
-    return relations ? links.filter(link => !hasOwn(relations, link.id)) : links;
+    return (task.externalLinks ?? []).filter(link => !planningRelationOf(relations, link));
   };
 
   const fileNameOf = (filePath: string) => filePath.split(/[\\\\/]/).pop() || filePath;
@@ -536,7 +535,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     followOtherPlannings: () => {
       const state = get();
       const relations = state.ifcxReferences?.planningRelations;
-      if (!relations || !state.tasks.some(task => task.externalLinks?.some(link => hasOwn(relations, link.id)))) return;
+      if (!state.tasks.some(task => task.externalLinks?.some(link => planningRelationOf(relations, link)))) return;
       for (const { source } of otherPlanningsOf(state, state.activeDocumentId, state.getOpenDocumentPayloads())) {
         if (refreshExternalAnchors(get().tasks, source, 'project-without-path').changed) get().acceptExternalSourceUpdate(source);
       }

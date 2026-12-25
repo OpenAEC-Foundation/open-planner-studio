@@ -6,7 +6,7 @@ import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { descendantLeaves } from '@/engine/scheduler/summaryProgress';
 import type { Task } from '@/types/task';
 import { parseOpenedFile, readFormatInput, type FormatIO, type FormatReadOptions } from '@/services/formatRegistry';
-import { activeImportResult, type ImportLabels, type ImportResult } from '@/services/importTypes';
+import { activeImportResult, isMultiDocumentImport, type ImportLabels, type ImportResult, type OpenedImport } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
 import type { SiteSourceFile } from '@/services/fileAccess/siteBackend';
 import { payloadFromImport } from './documentContract';
@@ -71,6 +71,15 @@ function lateDatesInFile(tasks: Task[], parsed: ImportResult): Record<string, La
   return out;
 }
 
+function sourceFromOpened(opened: OpenedImport, filePath: string): ExternalSourceRead {
+  if (!isMultiDocumentImport(opened) || opened.results.some(result => result.ifcxReferences?.planning === undefined)) {
+    return externalSourceFromImport(activeImportResult(opened), filePath);
+  }
+  const [first, ...rest] = opened.results.map(result => externalSourceFromImport(result, filePath));
+  const all = [first, ...rest];
+  return { ...first, tasks: all.flatMap(source => source.tasks), lateDatesInFile: Object.assign(recordById(), ...all.map(source => source.lateDatesInFile)) };
+}
+
 /** Leest `filePath` via `io` met de lezer van zijn formaat en maakt er een bron van. Een meervoudige
  *  XER-import levert het actieve project, zoals bij openen. Fouten gaan naar de aanroeper. */
 export async function readExternalSource(
@@ -80,7 +89,7 @@ export async function readExternalSource(
   readOptions?: FormatReadOptions,
 ): Promise<ExternalSourceRead> {
   const input = await readFormatInput(filePath, io, readOptions);
-  return externalSourceFromImport(activeImportResult(await parseOpenedFile(input, labels, readOptions)), filePath);
+  return sourceFromOpened(await parseOpenedFile(input, labels, readOptions), filePath);
 }
 
 /** Het deel van een `File` dat de bronlezer gebruikt; de tests geven een eigen object. */
@@ -104,7 +113,7 @@ export async function readExternalSourceFile(
     readFile: async () => new Uint8Array(await file.arrayBuffer()),
   };
   const input = await readFormatInput(file.name, io, readOptions);
-  const { filePath: _path, ...read } = externalSourceFromImport(activeImportResult(await parseOpenedFile(input, labels, readOptions)), file.name);
+  const { filePath: _path, ...read } = sourceFromOpened(await parseOpenedFile(input, labels, readOptions), file.name);
   void _path;
   const modified = new Date(file.lastModified);
   return {
@@ -125,7 +134,7 @@ export async function readExternalSiteSource(
 ): Promise<ExternalSourceRead> {
   const io: FormatIO = { readTextFile: () => file.text(), readFile: () => file.bytes() };
   const input = await readFormatInput(file.name, io, readOptions);
-  const { filePath: _path, ...read } = externalSourceFromImport(activeImportResult(await parseOpenedFile(input, labels, readOptions)), file.name);
+  const { filePath: _path, ...read } = sourceFromOpened(await parseOpenedFile(input, labels, readOptions), file.name);
   void _path;
   return {
     ...read,

@@ -27,7 +27,7 @@ De app opent ook `.ifcx`-bestanden, die ze zelf schreef en die van andere progra
 
 Een `.ifcx`-bestand kan meer dan één planning bevatten, bijvoorbeeld die van de ruwbouw en die van de afbouw. Bij het openen vraagt de app in het venster *Planningen openen* welke je wilt openen; standaard staan ze allemaal aan. Elke planning opent in een eigen tabblad, met de naam van het bestand en van de planning, bijvoorbeeld *woning · Afbouw*. Open je het bestand vanuit *Recent*, dan opent de app de planningen die je de vorige keer open had, zonder te vragen. Open je het bestand nog eens terwijl er al planningen uit openstaan, dan komen alleen de andere erbij.
 
-*Opslaan* in een tabblad schrijft alleen die planning in het bestand. De andere planningen, de begroting en het model blijven zoals ze zijn, ook als een ander tabblad of programma het bestand intussen opsloeg. Taken die bij geen planning horen, blijven in het bestand en openen niet; een melding noemt ze.
+*Opslaan* in een tabblad schrijft alleen die planning in het bestand. De andere planningen, de begroting en het model blijven zoals ze zijn, ook als een ander tabblad of programma het bestand intussen opsloeg. Taken en baselines die bij geen planning horen, blijven in het bestand en openen niet; een melding noemt ze.
 
 Een nieuwe planning in het geopende bestand maak je met *Bestand › Nieuwe planning in dit bestand*. Ze opent in een nieuw tabblad met de kalenders en resources van het bestand, en komt in het bestand bij de eerste keer *Opslaan*. Hoe je taken van twee planningen aan elkaar koppelt, staat bij [Externe relaties naar een ander project](docs://howto-externe-relaties).
 

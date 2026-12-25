@@ -13,12 +13,7 @@ export interface IfcxCrossRelation {
   readonly otherTask: string;
   readonly otherIs: 'predecessor' | 'successor';
   readonly relation: Readonly<Record<string, unknown>>;
-  readonly other: {
-    readonly name?: string;
-    readonly workplan?: string;
-    readonly start?: string;
-    readonly finish?: string;
-  };
+  readonly otherWorkplan: string;
 }
 
 export interface IfcxPlanningPart {
@@ -70,9 +65,11 @@ export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] 
   const plannings = ifcxPlannings(data).filter(planning => planning.schedule !== undefined);
   if (plannings.length < 2) return null;
   const nodes = merged(data);
-  const schedules = [...nodes].filter(([, node]) => attribute(node, ATTRIBUTE.schedule)).map(([path]) => path);
-  const onlySchedule = schedules.length === 1 ? schedules[0] : undefined;
-  const planningOfSchedule = new Map(plannings.flatMap(planning => planning.schedule === undefined ? [] : [[planning.schedule, planning.workplan] as const]));
+  const opened = new Set(plannings.map(planning => planning.workplan));
+  const planningOfSchedule = new Map([...nodes].flatMap(([path, node]) => {
+    const workplan = text(attribute(node, ATTRIBUTE.schedule)?.workplan);
+    return workplan !== undefined && opened.has(workplan) ? [[path, workplan] as const] : [];
+  }));
 
   const rootPlanning = new Map<string, string | null>();
   const planningOfTask = (path: string, seen = new Set<string>()): string | null => {
@@ -85,7 +82,7 @@ export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] 
       seen.add(path);
       planning = planningOfTask(parent, seen);
     } else {
-      const schedule = text(activity?.schedule) ?? onlySchedule;
+      const schedule = text(activity?.schedule);
       planning = schedule === undefined ? null : planningOfSchedule.get(schedule) ?? null;
     }
     rootPlanning.set(path, planning);
@@ -93,22 +90,14 @@ export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] 
   };
   const tasks = [...nodes].filter(([, node]) => attribute(node, ATTRIBUTE.activity)).map(([path]) => path);
   for (const path of tasks) planningOfTask(path);
-  const withoutPlanning = tasks.filter(path => rootPlanning.get(path) === null
-    && text(attribute(nodes.get(path), ATTRIBUTE.activity)?.parent) === undefined)
-    .map(path => text(attribute(nodes.get(path), ATTRIBUTE.activity)?.name) ?? path);
-  const workplanOfBaseline = (node: Record<string, unknown>) => {
+  const workplanOfBaseline = (node: Record<string, unknown>) => text(attribute(node, ATTRIBUTE.baseline)?.workplan);
+  const withoutPlanning = [...nodes].flatMap(([path, node]) => {
+    const activity = attribute(node, ATTRIBUTE.activity);
+    if (activity && rootPlanning.get(path) === null && text(activity.parent) === undefined) return [text(activity.name) ?? path];
     const baseline = attribute(node, ATTRIBUTE.baseline);
-    return text(baseline?.workplan) ?? null;
-  };
-  const momentOf = (path: string) => {
-    const activity = attribute(nodes.get(path), ATTRIBUTE.activity);
-    return {
-      ...(text(activity?.name) !== undefined ? { name: text(activity?.name) } : {}),
-      ...(rootPlanning.get(path) ? { workplan: rootPlanning.get(path)! } : {}),
-      ...(text(activity?.scheduleStart) ?? text(activity?.start) ? { start: text(activity?.scheduleStart) ?? text(activity?.start) } : {}),
-      ...(text(activity?.scheduleFinish) ?? text(activity?.endExclusive) ? { finish: text(activity?.scheduleFinish) ?? text(activity?.endExclusive) } : {}),
-    };
-  };
+    const workplan = workplanOfBaseline(node);
+    return baseline && (workplan === undefined || !opened.has(workplan)) ? [text(baseline.name) ?? path] : [];
+  });
 
   return plannings.map(planning => {
     const ours = (path: string) => rootPlanning.get(path) === planning.workplan;
@@ -117,7 +106,7 @@ export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] 
     for (const [path, node] of nodes) {
       if (attribute(node, ATTRIBUTE.workplan)) { if (path === planning.workplan) kept.add(path); continue; }
       const schedule = attribute(node, ATTRIBUTE.schedule);
-      if (schedule) { if (path === planning.schedule) kept.add(path); continue; }
+      if (schedule) { if (planningOfSchedule.get(path) === planning.workplan) kept.add(path); continue; }
       if (attribute(node, ATTRIBUTE.activity)) { if (ours(path)) kept.add(path); continue; }
       const sequence = attribute(node, ATTRIBUTE.sequence);
       if (sequence) {
@@ -127,15 +116,17 @@ export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] 
         if (ours(predecessor) === ours(successor)) continue;
         const otherIs = ours(successor) ? 'predecessor' : 'successor';
         const otherTask = otherIs === 'predecessor' ? predecessor : successor;
-        crossRelations.push({ sequence: path, ownTask: otherIs === 'predecessor' ? successor : predecessor, otherTask, otherIs,
-          relation: sequence, other: momentOf(otherTask) });
+        const otherWorkplan = rootPlanning.get(otherTask);
+        if (otherWorkplan) {
+          crossRelations.push({ sequence: path, ownTask: otherIs === 'predecessor' ? successor : predecessor, otherTask, otherIs,
+            relation: sequence, otherWorkplan });
+        }
         continue;
       }
       const assignment = attribute(node, ATTRIBUTE.assignment);
       if (assignment) { const task = text(assignment.relatingProcess); if (task === undefined || ours(task)) kept.add(path); continue; }
       if (attribute(node, ATTRIBUTE.baseline)) {
-        const workplan = workplanOfBaseline(node);
-        if (workplan === planning.workplan) kept.add(path);
+        if (workplanOfBaseline(node) === planning.workplan) kept.add(path);
         continue;
       }
       kept.add(path);
@@ -143,4 +134,36 @@ export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] 
     return { planning, data: data.filter(entry => isRecord(entry) && typeof entry.path === 'string' && kept.has(entry.path)),
       crossRelations, withoutPlanning };
   });
+}
+
+export interface MembershipToWrite {
+  readonly base: readonly Entry[];
+  readonly ours: readonly Entry[];
+}
+
+export function membershipToKeep(before: readonly unknown[], after: readonly unknown[]): MembershipToWrite | null {
+  const was = merged(before), now = merged(after);
+  const only = (nodes: Map<string, Record<string, unknown>>, name: string) => {
+    const paths = [...nodes].filter(([, node]) => attribute(node, name)).map(([path]) => path);
+    return paths.length === 1 ? paths[0] : undefined;
+  };
+  const grown = (name: string) => [...now].filter(([, node]) => attribute(node, name)).length > 1;
+  const onlySchedule = grown(ATTRIBUTE.schedule) ? only(was, ATTRIBUTE.schedule) : undefined;
+  const onlyWorkplan = grown(ATTRIBUTE.workplan) ? only(was, ATTRIBUTE.workplan) : undefined;
+  const base: Entry[] = [], ours: Entry[] = [];
+  const claim = (path: string, name: string, field: string, value: string) => {
+    const current = attribute(now.get(path), name)!;
+    base.push({ path, attributes: { [name]: current } });
+    ours.push({ path, attributes: { [name]: { ...current, [field]: value } } });
+  };
+  for (const [path, node] of now) {
+    if (!was.has(path)) continue;
+    const activity = attribute(node, ATTRIBUTE.activity);
+    if (onlySchedule !== undefined && activity && text(activity.parent) === undefined && text(activity.schedule) === undefined) {
+      claim(path, ATTRIBUTE.activity, 'schedule', onlySchedule);
+    }
+    const baseline = attribute(node, ATTRIBUTE.baseline);
+    if (onlyWorkplan !== undefined && baseline && text(baseline.workplan) === undefined) claim(path, ATTRIBUTE.baseline, 'workplan', onlyWorkplan);
+  }
+  return ours.length ? { base, ours } : null;
 }

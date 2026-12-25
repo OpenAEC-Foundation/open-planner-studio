@@ -277,24 +277,32 @@ de projectie zonder die velden na (`IfcxFileForm.beforePlanningMembership`).
 
 Een bestand met meer dan één werkplan met een werkschema deelt de app op in één deel per zo'n werkplan
 (`ifcxPlanningParts` in `planningParts.ts`). Heeft hooguit één werkplan een werkschema, dan opent de app het eerste
-werkplan met alle taken, zoals een bestand van een ander programma (*De route*). Een deel bevat het werkplan, zijn eerste werkschema, de taken waarvan de taak zonder ouder met
-`schedule` naar dat werkschema wijst, hun onderliggende taken, de relaties en toewijzingen van die taken, de baselines
-met dat `workplan`, en alles wat bij geen planning hoort (kalenders, resources, het model). Een taak zonder ouder en
-zonder `schedule` hoort bij het enige werkschema als het bestand er één heeft; een baseline zonder `workplan` bij het
-enige werkplan. Anders hoort ze bij geen planning: ze blijft in het bestand en opent niet, en de app meldt welke taken
-dat zijn. Elk deel opent in een eigen tabblad; de app vraagt welke planningen ze opent en Recent onthoudt de keuze.
+werkplan met alle taken, zoals een bestand van een ander programma (*De route*). Een deel bevat het werkplan, zijn
+werkschema's, de taken waarvan de taak zonder ouder met `schedule` naar een van die werkschema's wijst, hun onderliggende
+taken, de relaties en toewijzingen van die taken, de baselines met dat `workplan`, en alles wat bij geen planning hoort
+(kalenders, resources, het model). Een taak zonder ouder en zonder `schedule`, en een baseline zonder `workplan`, horen
+in zo'n bestand bij geen planning: ze blijven in het bestand en openen niet, en de app meldt welke dat zijn. Elk deel
+opent in een eigen tabblad; de app vraagt welke planningen ze opent en Recent onthoudt welke openstaan.
 
 Een tabblad schrijft alleen de knopen van zijn eigen deel: de basis van de samenvoeging is wat het tabblad opende, beperkt
-tot wat het bestand heeft. De andere planningen, de begroting en het model blijven zoals ze zijn.
+tot wat het bestand heeft. De andere planningen, de begroting en het model blijven zoals ze zijn. Krijgt een bestand met
+één werkschema bij het opslaan een tweede, dan schrijft de app op de bestaande taken zonder ouder en zonder `schedule`
+het werkschema waar ze tot dan toe bij hoorden, en op baselines zonder `workplan` het enige werkplan
+(`membershipToKeep`); zo blijven ze bij hun planning.
 
 Een relatie (`openaec::planning::sequence`) tussen taken van twee planningen opent in beide tabbladen als een koppeling
 met een taak van buiten (`ExternalLink` zonder bestandspad). De rekenkern gebruikt de momenten van de andere taak uit het
-bestand als vaste grens. Het tabblad bewaart het pad van de relatie en van de andere taak in
-`IfcxModelReferences.planningRelations` en schrijft de relatie bij het opslaan weer als relatieknoop. Staan beide
-planningen open, dan neemt een tabblad bij het wisselen de nieuwe momenten van het andere over.
+bestand als vaste grens. Het tabblad bewaart per relatie het pad van de relatieknoop en van de andere taak, en het
+project en de taak van de andere planning, in `IfcxModelReferences.planningRelations`. Een koppeling hoort bij een
+relatie zolang ze naar die taak van de andere planning wijst (`planningRelationOf`); een gekopieerde koppeling krijgt een
+eigen relatieknoop. Bij het opslaan schrijft het tabblad de relatie weer als relatieknoop. Een nieuwe relatie kan alleen
+naar een taak die al in het bestand staat. Staan beide planningen open, dan neemt een tabblad bij het wisselen de nieuwe
+momenten van het andere over.
 
 Een nieuwe planning in een geopend bestand (`addPlanningToFile`) krijgt een eigen werkplan en werkschema, en deelt de
-kalenders en resources van het bestand: ze houden hun GlobalId en hun pad.
+kalenders en resources van het bestand: ze houden hun GlobalId en hun pad. Tot de eerste opslag bevat de basis van haar
+samenvoeging alleen die gedeelde objecten, zodat de eerste opslag het werkplan en het werkschema altijd toevoegt.
+
 ## Paden en identiteit
 
 Het pad van een nieuw object volgt uit zijn GlobalId, met één functie heen en terug (`pathOfGlobalId` en `globalIdOfPath` in

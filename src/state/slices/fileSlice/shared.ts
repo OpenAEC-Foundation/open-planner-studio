@@ -187,7 +187,8 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
       openPlanningsOf(get().activeDocumentId));
 
   const pushOpenedRecent = (ref: FileRef | null, name: string, opened: OpenedImport) =>
-    recordRecent(ref, name, isMultiDocumentImport(opened) ? opened.results[0]?.ifcxSchema : opened.ifcxSchema, undefined, ifcxPlanningsOf(opened));
+    recordRecent(ref, name, isMultiDocumentImport(opened) ? opened.results[0]?.ifcxSchema : opened.ifcxSchema, undefined,
+      openPlanningsOf(get().activeDocumentId) ?? ifcxPlanningsOf(opened));
 
   const noteWrittenIfcxSchema = (documentId: string) => {
     const state = get();

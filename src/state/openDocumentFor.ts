@@ -3,6 +3,7 @@ import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
 import { readFormatForFile } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { ifcxPlanningsOf } from './ifcxPlanningQuestion';
+import { workplanOf } from './otherPlannings';
 import { knownSha256, precomputeSha256, sha256Hex } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import type { AppState } from './appStoreFactory';
@@ -33,7 +34,7 @@ type ReadVersion =
   | { readonly kind: 'bytes'; readonly fingerprint: Pick<TargetFingerprint, 'sha256' | 'byteLength'> };
 
 export function readsOwnIfcx(parsed: OpenedImport): boolean {
-  return !isMultiDocumentImport(parsed) && !!parsed.ifcxRead;
+  return (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).some(result => !!result.ifcxRead);
 }
 
 export function trackOpen(s: Tabs, ref: HandleRef, name = ref.handle.name): OpenLookup | null {
@@ -121,7 +122,7 @@ interface OpenTab {
 export function openTabFor(s: ScanningTabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null, planning?: string): OpenTab | null {
   let changed: string | null = null;
   for (const { id, payload } of s.getOpenDocumentPayloads()) {
-    if (!holds(ref, id, payload, lookup) || (planning !== undefined && payload.ifcxReferences?.planning !== planning)) continue;
+    if (!holds(ref, id, payload, lookup) || (planning !== undefined && workplanOf(payload) !== planning)) continue;
     const same = versionMatches(s, id, payload, read);
     if (same) return { id, changedOnDisk: false, provenSame: true };
     if (same === false) changed ??= id;

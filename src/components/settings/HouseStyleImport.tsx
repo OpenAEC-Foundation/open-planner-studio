@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { openFileDialog } from '@/services/fileAccess';
 import { binaryExtensions, readFormatForFile } from '@/services/formatRegistry';
 import { isBuildingModelRefusal } from '@/services/ifc/ifcErrors';
-import { isMultiDocumentImport } from '@/services/importTypes';
+import { activeImportResult } from '@/services/importTypes';
 import { logoDataUrl } from '@/services/houseStyle/logoImport';
 import { contactFooterLines, isEmptyHouseStyle, parseHouseStyle, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
 
@@ -21,8 +21,7 @@ async function chooseHouseStyle(): Promise<Preview | null> {
     if (format.id !== 'ifc' || !isBuildingModelRefusal(error)) throw error;
     return format.read(input, undefined, { ...options, ifcBytes: true });
   });
-  if (isMultiDocumentImport(parsed)) throw new Error('IFC / IFCX');
-  const style = parseHouseStyle(parsed.project) ?? {};
+  const style = parseHouseStyle(activeImportResult(parsed).project) ?? {};
   if (style.logo) {
     const image = new Image();
     image.src = logoDataUrl(style.logo);

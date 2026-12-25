@@ -2251,7 +2251,7 @@
       "leftBehind": "Alleen in {{file}}: {{items}}.",
       "workplans": "Overige werkplannen in het bronbestand ({{total}}): {{paths}}.",
       "schedules": "Overige werkschema’s in het bronbestand ({{total}}) op de paden {{paths}}.",
-      "withoutPlanning": "Taken die bij geen planning horen, blijven in het bestand en openen niet ({{total}}): {{names}}.",
+      "withoutPlanning": "Taken en baselines die bij geen planning horen, blijven in het bestand en openen niet ({{total}}): {{names}}.",
       "manual": "Taken die door een gewijzigde datum nu handmatig zijn gepland: {{total}}.",
       "noTasks": "Geen ondersteunde planningsgegevens gevonden."
     }

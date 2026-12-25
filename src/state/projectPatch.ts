@@ -8,6 +8,8 @@ import { clampProjectStartAnchors } from '@/engine/scheduler/projectStartAnchorC
 import { settleDefaultWorkRuleSwitch, type DefaultWorkRuleSwitchState } from './defaultWorkRuleSwitch';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
+import { isDraft, original } from 'immer';
+import { continueIfcxModel } from '@/services/ifc/ifcxModelSession';
 
 export type ClearableProjectKey = 'statusDate' | 'progressMode' | 'defaultWorkRule';
 
@@ -67,6 +69,8 @@ export function setProjectAutoSave(s: Pick<DocumentPayload, 'autoSaveToFile' | '
 }
 
 export function relateToOtherPlanning(s: { ifcxReferences: IfcxModelReferences | null }, linkId: string, relation: IfcxPlanningRelation): void {
-  const references = s.ifcxReferences;
-  s.ifcxReferences = { ...references, planningRelations: { ...references?.planningRelations, [linkId]: relation } };
+  const references = s.ifcxReferences && isDraft(s.ifcxReferences) ? original(s.ifcxReferences)! : s.ifcxReferences;
+  const related = { ...references, planningRelations: { ...references?.planningRelations, [linkId]: relation } };
+  if (references) continueIfcxModel(references, related);
+  s.ifcxReferences = related;
 }

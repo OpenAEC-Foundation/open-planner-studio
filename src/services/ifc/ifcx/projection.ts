@@ -7,7 +7,7 @@ import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { writeFields } from './fieldTable';
 import { globalIdOfPath, pathOfGlobalId } from './identityPath';
-import { availablePathGlobalId } from './pathUuid';
+import { availablePathGlobalId, uuidOfSourcePath } from './pathUuid';
 import { intendedGlobalIds, type GlobalIdOfObject, type PlanningModel } from './identity';
 import { placesNeededForOrder } from './childOrder';
 import { DOCUMENT_FIELDS, SCHEDULE_SHARED_FIELDS, WORKPLAN_LAYOUT, WORKPLAN_SHARED_FIELDS, type DocumentWriteSource } from './fields/documentFields';
@@ -23,7 +23,7 @@ import { BASELINE_FIELDS, BASELINE_LAYOUT, BASELINE_SHARED_FIELDS } from './fiel
 import { oneFactSchemas, ownSchemas, type NodeKind } from './nodes';
 import { normalizeContact } from '@/utils/houseStyle';
 import { hasOwn } from '@/utils/guards';
-import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink, IfcxWork, IfcxWorkReference } from './modelReferences';
+import { planningRelationOf, type IfcxModelReferences, type IfcxModelSource, type IfcxSchedulesLink, type IfcxWork, type IfcxWorkReference } from './modelReferences';
 import { SCHEMA_IMPORT } from './schemaImport';
 import { taskWindow } from './dateProjection';
 import type { LibraryHead } from './fields/documentTargets';
@@ -162,12 +162,11 @@ function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalI
 }
 
 function planningRelationsOf(input: PlanningModel & IfcxModelReferences, taskPathById: ReadonlyMap<string, string>): IfcxEntry[] {
-  const relations = input.planningRelations;
-  if (!relations) return [];
   return input.tasks.flatMap(task => (task.externalLinks ?? []).flatMap(link => {
-    const relation = hasOwn(relations, link.id) ? relations[link.id] : undefined;
+    const found = planningRelationOf(input.planningRelations, link);
     const own = taskPathById.get(task.id);
-    if (!relation || own === undefined) return [];
+    if (!found || own === undefined) return [];
+    const relation = { task: found.task, sequence: found.sequence ?? uuidOfSourcePath(`relation:${link.id}`) };
     const sequence: Sequence = { id: link.id, predecessorId: '', successorId: '', type: seqTypeFromAbbrev(link.relType)!, lagDays: link.lagDays ?? 0,
       ...(link.lagMinutes !== undefined ? { lagMinutes: link.lagMinutes } : {}) };
     const [predecessorPath, successorPath] = link.direction === 'predecessor' ? [relation.task, own] : [own, relation.task];
@@ -177,8 +176,8 @@ function planningRelationsOf(input: PlanningModel & IfcxModelReferences, taskPat
 }
 
 function withoutPlanningRelations(task: Task, relations: IfcxModelReferences['planningRelations']): Task {
-  if (!relations || !task.externalLinks?.some(link => hasOwn(relations, link.id))) return task;
-  const externalLinks = task.externalLinks.filter(link => !hasOwn(relations, link.id));
+  if (!task.externalLinks?.some(link => planningRelationOf(relations, link))) return task;
+  const externalLinks = task.externalLinks.filter(link => !planningRelationOf(relations, link));
   return externalLinks.length ? { ...task, externalLinks } : { ...task, externalLinks: undefined };
 }
 

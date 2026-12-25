@@ -3,6 +3,8 @@ import { arrayOf, checkValue, objectOf, TEXT, type IfcxValue } from './fieldTabl
 import { IfcxWriteRefusedError } from './ifcxErrors';
 import { ATTRIBUTE } from './profile';
 import type { EmbeddedP6Source } from './fields/documentTargets';
+import type { ExternalLink } from '@/types/task';
+import { hasOwn } from '@/utils/guards';
 
 export type IfcxModelSource = { readonly fileName: string; readonly sha256: string };
 
@@ -34,6 +36,19 @@ export interface IfcxModelReferences {
 export interface IfcxPlanningRelation {
   readonly sequence: string;
   readonly task: string;
+  readonly projectId: string;
+  readonly taskId: string;
+}
+
+export function planningRelationOf(
+  relations: IfcxModelReferences['planningRelations'], link: Pick<ExternalLink, 'id' | 'sourceRef'>,
+): { readonly task: string; readonly sequence?: string } | undefined {
+  if (!relations || link.sourceRef.filePath !== undefined || link.sourceRef.siteFileId !== undefined) return undefined;
+  const target = Object.values(relations).find(relation =>
+    relation.projectId === link.sourceRef.projectId && relation.taskId === link.sourceRef.taskId)?.task;
+  if (target === undefined) return undefined;
+  const own = hasOwn(relations, link.id) ? relations[link.id] : undefined;
+  return own?.task === target ? { task: target, sequence: own.sequence } : { task: target };
 }
 
 export type IfcxSchedulesLink = { readonly relation: 'schedules'; readonly target: string };

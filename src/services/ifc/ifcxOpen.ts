@@ -104,7 +104,7 @@ function withPlanningRelations(results: ReadImportResult[], parts: readonly Ifcx
     const planningRelations: Record<string, IfcxPlanningRelation> = {};
     for (const relation of parts[index].crossRelations) {
       const ownTask = idsByPath[index].get(relation.ownTask);
-      const otherIndex = relation.other.workplan === undefined ? undefined : indexOf.get(relation.other.workplan);
+      const otherIndex = indexOf.get(relation.otherWorkplan);
       if (ownTask === undefined || otherIndex === undefined) continue;
       const otherId = idsByPath[otherIndex].get(relation.otherTask);
       const other = otherId === undefined ? undefined : results[otherIndex].tasks.find(task => task.id === otherId);
@@ -116,7 +116,7 @@ function withPlanningRelations(results: ReadImportResult[], parts: readonly Ifcx
         sourceRef: { projectId: results[otherIndex].project.id, projectName: parts[otherIndex].planning.name, taskId: other.id, taskName: other.name },
         sourceMissing: false };
       linksOf.set(ownTask, [...linksOf.get(ownTask) ?? [], link]);
-      planningRelations[link.id] = { sequence: relation.sequence, task: relation.otherTask };
+      planningRelations[link.id] = { sequence: relation.sequence, task: relation.otherTask, projectId: link.sourceRef.projectId, taskId: other.id };
     }
     const tasks = linksOf.size === 0 ? result.tasks : result.tasks.map(task => {
       const links = linksOf.get(task.id);

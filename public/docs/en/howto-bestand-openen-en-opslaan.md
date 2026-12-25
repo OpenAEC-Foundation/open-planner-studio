@@ -27,7 +27,7 @@ The app also opens `.ifcx` files, its own and those from other programs. *Save* 
 
 An `.ifcx` file can hold more than one schedule, for example one for the shell and one for the fit-out. When you open it, the app asks in the *Open schedules* window which ones to open; all are checked by default. Each schedule opens in its own tab, with the name of the file and of the schedule, for example *house · Fit-out*. When you open the file from *Recent*, the app opens the schedules you had open last time without asking. When you open the file again while some of its schedules are already open, only the others are added.
 
-*Save* in a tab writes only that schedule into the file. The other schedules, the budget and the model stay as they are, also when another tab or program saved the file in the meantime. Tasks that belong to no schedule stay in the file and do not open; a notice names them.
+*Save* in a tab writes only that schedule into the file. The other schedules, the budget and the model stay as they are, also when another tab or program saved the file in the meantime. Tasks and baselines that belong to no schedule stay in the file and do not open; a notice names them.
 
 To add a new schedule to the opened file, choose *File › New schedule in this file*. It opens in a new tab with the calendars and resources of the file, and goes into the file the first time you *Save*. How to link tasks of two schedules is described in [External relationships to another project](docs://howto-externe-relaties).
 

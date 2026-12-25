@@ -404,7 +404,7 @@ export interface OpenOpenedFileOptions {
    *  activeren; de aanroeper leest opnieuw (een startbestand, #1091). */
   stale?: () => boolean;
   lookup?: OpenLookup | null;
-  ifcxPlannings?: readonly string[];
+  ifcxPlannings?: readonly string[] | 'all';
 }
 
 export type FileExportImport = Pick<FileSlice,
@@ -1146,8 +1146,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     },
 
     openAsDocument: (parsed, source) => {
-      const model = !isMultiDocumentImport(parsed) && parsed.ifcxModel;
-      if (model && parsed.ifcxReferences) bindIfcxModel(parsed.ifcxReferences, null, model);
+      for (const result of isMultiDocumentImport(parsed) ? parsed.results : [parsed]) {
+        if (result.ifcxModel && result.ifcxReferences) bindIfcxModel(result.ifcxReferences, null, result.ifcxModel);
+      }
       const target = source.saveTarget === false
         ? { filePath: null, fileHandle: null, siteFileId: null }
         : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);
@@ -1214,25 +1215,28 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (!parsed) return;
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
-        if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
+        const withModel = (isMultiDocumentImport(parsed) ? parsed.results : [parsed])
+          .flatMap(result => result.ifcxRead && result.ifcxReferences?.modelSource ? [result.ifcxReferences] : []);
+        if (withModel.length) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
             if (ref?.kind === 'handle') return [ref.handle];
             return payload.fileFormat === 'ifcx' && payload.fileHandle ? [payload.fileHandle] : [];
           });
           handles.push(...get().recentFiles.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []));
-          await findIfcxModel(parsed.ifcxReferences, opened.ref, handles,
-            path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs());
+          const identityFs = await fileIdentityFs();
+          for (const references of withModel) {
+            await findIfcxModel(references, opened.ref, handles, path => readBytesFromRef({ kind: 'path', path }), identityFs);
+          }
         }
         if (options?.waitWhile) {
           while (options.waitWhile()) await new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_POLL_MS));
         }
         if (opened.ref) await hashedForTabs(get, opened.ref, lookup, parsed, !!options?.existingDocument);
-        if (!isMultiDocumentImport(parsed) && parsed.ifcxReferences && modelReadOutdated(parsed.ifcxReferences)) {
-          await recheckModelRead(parsed.ifcxReferences);
-        }
+        for (const references of withModel) if (modelReadOutdated(references)) await recheckModelRead(references);
         const withoutSource = readWithoutSource(opened, parsed);
         const read = opened.ref ? readVersionOf(opened.ref, parsed, null, withoutSource) : null;
+        let ref = opened.ref;
         if (options?.existingDocument) {
           const launched = options.existingDocument();
           if (launched !== null) {
@@ -1248,15 +1252,18 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             return;
           }
           if (remaining !== null && remaining !== parsed) parsed = remaining;
+          const handle = existing && opened.ref.kind === 'handle'
+            ? get().getOpenDocumentPayloads().find(document => document.id === existing.id)?.payload.fileHandle : null;
+          if (handle) ref = { kind: 'handle', handle };
         }
         if (options?.stale?.()) return;
 
         get().openAsDocument(parsed, {
-          name: opened.name, ref: opened.ref, ifcRepairNotice, readWithoutSource: withoutSource,
+          name: opened.name, ref, ifcRepairNotice, readWithoutSource: withoutSource,
         });
         offerFormatNotice(opened.name, opened.content);
 
-        await pushOpenedRecent(opened.ref, opened.name, parsed);
+        await pushOpenedRecent(ref, opened.name, parsed);
         const readBytes = opened.bytes;
         if (readBytes && opened.ref?.kind === 'path') whenIdle(unlessOpenedSince(() => stampOpenedReadLater(readBytes)));
       } catch (err) {

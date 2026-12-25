@@ -3,7 +3,7 @@ import type { WriteIFCInput } from '../ifcWriter';
 import { IfcxReadError, IfcxReleaseRefusedError, IfcxTargetChangedError, IfcxWriteRefusedError } from './ifcxErrors';
 import { readOwnPartOfIfcx } from './ifcxReader';
 import type { IfcxModelReferences } from './modelReferences';
-import { ifcxPlanningParts } from './planningParts';
+import { ifcxPlanningParts, membershipToKeep } from './planningParts';
 import { IfcxSaveRefusedError, loadIfcxSave, type IfcxSave } from './ifcxSave';
 import { writeIfcx, writeIfcxWithChoices, type IfcxDocument } from './ifcxWriter';
 import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION, OWN_ATTRIBUTE } from './profile';
@@ -223,6 +223,15 @@ function savedOnto(ifcxSave: IfcxSave, current: string, opened: string, base: st
   return merged;
 }
 
+function withMembershipKept(ifcxSave: IfcxSave, before: string, after: string): string {
+  const dataOf = (text: string) => {
+    const data = (JSON.parse(text.replace(/^\uFEFF/, '')) as { data?: unknown }).data;
+    return Array.isArray(data) ? data : [];
+  };
+  const membership = membershipToKeep(dataOf(before), dataOf(after));
+  return membership ? ifcxSave.save(after, JSON.stringify({ data: membership.base }), JSON.stringify({ data: membership.ours })) : after;
+}
+
 export interface IntoIfcxSource {
   readonly content: string;
   readonly literalCalendarIds: string[];
@@ -243,11 +252,12 @@ export async function writeIntoIfcxSource(
   const entry = basesOf(source);
   const ours = writeIfcxWithChoices(input, PINNED);
   const kept = { literalCalendarIds: ours.literalCalendarIds, written: ours.content };
-  if (ours.content === entry.written) return changed ? { content: onto, sourceText: source.text, ...kept } : { content: source.text, ...kept };
+  const inTheFile = input.planning === undefined || source.text.includes(JSON.stringify(input.planning));
+  if (ours.content === entry.written && inTheFile) return changed ? { content: onto, sourceText: source.text, ...kept } : { content: source.text, ...kept };
   const { file, base } = fittedOf(entry);
   const fitted = inReleaseOf(file, ours.content);
   const own = stampedSave(ifcxSave, ifcxSave.save(source.text, base, fitted), source.text, writtenAt);
-  if (!changed) return { content: own, ...kept };
+  if (!changed) return { content: withMembershipKept(ifcxSave, source.text, own), ...kept };
   const merged = stampedSave(ifcxSave, savedOnto(ifcxSave, onto, source.text, base, fitted, input.planning), onto, writtenAt);
-  return { content: merged, sourceText: own, ...kept };
+  return { content: withMembershipKept(ifcxSave, onto, merged), sourceText: own, ...kept };
 }

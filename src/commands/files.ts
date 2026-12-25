@@ -38,7 +38,7 @@ import {
   exportTargetPermission, ifcFullWriteBlocked, protectIfcxModels, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
-import { openTabFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
+import { openTabsFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 import { pathFiles } from '@/services/fileAccess/pathFiles';
 import { hearingUnasked } from './unaskedSaveQuestions';
@@ -712,8 +712,9 @@ export const fileCommands: Command[] = [
       try {
         if (headlessBytes) ({ parsed, unkept } = await headlessIfcRead(path, input.name, headlessBytes));
         else parsed = await parseOpenedFile(input, undefined, readOptions);
-        if (!fileToolDeps.mainRouteUnlessForeign && !isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences) {
-          await findIfcxModel(parsed.ifcxReferences, { kind: 'path', path }, [],
+        for (const result of fileToolDeps.mainRouteUnlessForeign ? [] : isMultiDocumentImport(parsed) ? parsed.results : [parsed]) {
+          if (!result.ifcxRead || !result.ifcxReferences) continue;
+          await findIfcxModel(result.ifcxReferences, { kind: 'path', path }, [],
             async candidate => await fs.confine?.(candidate) ? null : fs.readFile(candidate), fs);
         }
       } catch (e) {
@@ -727,10 +728,12 @@ export const fileCommands: Command[] = [
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
       const withoutSource = readWithoutSource({ name: path, ref, content, bytes: input.bytes }, parsed);
-      const tab = oneTab
-        ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed, null, withoutSource)) : null;
+      const tabs = oneTab
+        ? openTabsFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed, null, withoutSource), parsed) : { existing: null, remaining: parsed };
+      const tab = tabs.remaining === null ? tabs.existing : null;
       if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab, fileToolDeps.mainRouteUnlessForeign ? undefined : parsed);
-      const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref, readWithoutSource: withoutSource });
+      const opened = tabs.remaining === null ? null
+        : ctx.app.store.getState().openAsDocument(tabs.remaining, { name: path, ref, readWithoutSource: withoutSource });
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });
       bindExpectedDoc(ctx);

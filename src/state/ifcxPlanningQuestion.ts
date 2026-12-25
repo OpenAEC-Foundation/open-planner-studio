@@ -19,9 +19,9 @@ export function ifcxPlanningsOf(document: OpenedImport): string[] {
 }
 
 export async function selectIfcxPlannings(
-  name: string, document: OpenedImport, wait: { blocked: () => boolean; pollMs: number }, remembered?: readonly string[],
+  name: string, document: OpenedImport, wait: { blocked: () => boolean; pollMs: number }, remembered?: readonly string[] | 'all',
 ): Promise<OpenedImport | null> {
-  if (!isMultiDocumentImport(document) || ifcxPlanningsOf(document).length < 2) return document;
+  if (!isMultiDocumentImport(document) || ifcxPlanningsOf(document).length < 2 || remembered === 'all') return document;
   const chosen = (wanted: ReadonlySet<string>) => {
     const results = document.results.filter(result => wanted.has(result.ifcxReferences?.planning ?? ''));
     return results.length ? { ...document, results, activeDocumentIndex: 0 } : null;

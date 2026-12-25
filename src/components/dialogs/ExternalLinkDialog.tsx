@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { otherPlanningsOf, relationToTaskOf } from '@/state/otherPlannings';
+import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
 import type { ExternalLink } from '@/types/task';
@@ -105,7 +106,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
     const state = useAppStore.getState();
     return otherPlanningsOf(state, state.activeDocumentId, state.getOpenDocumentPayloads());
   });
-  const [existingRelation] = useState(() => (existing ? useAppStore.getState().ifcxReferences?.planningRelations?.[existing.id] : undefined));
+  const [existingRelation] = useState(() => (existing ? planningRelationOf(useAppStore.getState().ifcxReferences?.planningRelations, existing) : undefined));
   const [planningId, setPlanningId] = useState<string>(() => (existingRelation
     ? plannings.find(planning => planning.source.projectId === existing?.sourceRef.projectId)?.id ?? '' : ''));
   const chosenPlanning = plannings.find(planning => planning.id === planningId);
