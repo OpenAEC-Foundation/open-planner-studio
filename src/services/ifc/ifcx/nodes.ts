@@ -1,6 +1,6 @@
 import type { WriteIFCInput } from '../ifcWriter';
 import { ifc5ValueDescription, membersOf, NON_EMPTY_TEXT, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
-import { ATTRIBUTE, type IfcxAttributeName, type IfcxLayout } from './profile';
+import { ATTRIBUTE, PLANNING_NAMESPACE, type IfcxAttributeName, type IfcxLayout } from './profile';
 import { LINKS_VALUE, MODEL_SOURCE_VALUE, WORK_REFERENCES_VALUE, WORK_VALUE } from './modelReferences';
 import { DOCUMENT_FIELDS, DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_KEYS_CARRIED, CALENDAR_SHARED_FIELDS, calendarSchemaValue } from './fields/calendarFields';
@@ -49,7 +49,8 @@ export const NODES: readonly NodeRegistration[] = [
     attributes: [{ name: ATTRIBUTE.workplan, fields: WORKPLAN_SHARED_FIELDS }, { name: ATTRIBUTE.document, fields: DOCUMENT_FIELDS }],
     modelKeys: [
       'project', 'timeModel', 'minuteModelPending', 'importPristine', 'ifcLiteralCalendarIds', 'recordedTimesOrigin',
-      'activityCodeTypes', 'customFieldDefs', 'customTaskTypes', 'recordedSourceFormat',
+      'activityCodeTypes', 'customFieldDefs', 'customTaskTypes', 'recordedSourceFormat', 'xerSourceArchive', 'xerSourceProjectId',
+      'libraryPool',
     ],
     objectKeys: [{ object: 'project', instances: model => [['het project', model.project]], keys: PROJECT_KEYS_CARRIED }],
   },
@@ -116,6 +117,8 @@ export const ONE_FACT_ATTRIBUTES: Readonly<Record<NodeKind, readonly AttributeRe
   workplan: [
     { name: ATTRIBUTE.workplan, fields: WORKPLAN_LAYOUT.workplan },
     { name: ATTRIBUTE.metadata, fields: WORKPLAN_LAYOUT.metadata, optional: true },
+    { name: ATTRIBUTE.embeddedFile, fields: WORKPLAN_LAYOUT.source, optional: true },
+    { name: ATTRIBUTE.oneFactP6Source, fields: WORKPLAN_LAYOUT.p6Source, optional: true },
     { name: ATTRIBUTE.oneFactDocument, fields: WORKPLAN_LAYOUT.own },
   ],
   schedule: [{ name: ATTRIBUTE.schedule, fields: SCHEDULE_SHARED_FIELDS }],
@@ -237,4 +240,12 @@ export function ownSchemas(used: ReadonlySet<string>, choice: SchemaChoice): Rec
     schemas[name] = { value: ifc5ValueDescription(definition) };
   }
   return schemas;
+}
+
+const FIELDS_READ_BEFORE_ONE_FACT = new Map([...OWN_ATTRIBUTE_VALUES]
+  .filter(([name]) => name.startsWith(PLANNING_NAMESPACE))
+  .map(([name, value]) => [name as string, new Set(value.dataType === 'Object' ? Object.keys(value.members) : [])]));
+
+export function readBeforeOneFact(attribute: string, field: string): boolean {
+  return FIELDS_READ_BEFORE_ONE_FACT.get(attribute)?.has(field) ?? false;
 }

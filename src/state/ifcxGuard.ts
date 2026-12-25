@@ -1,9 +1,9 @@
 import type { FileFilter } from '@/services/fileAccess';
-import type { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxReleaseRefusedError, type IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FILE_FILTERS } from '@/services/formatRegistry';
+import { OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
 import { isIfcxName } from '@/utils/filePath';
 import type { DocumentFileFormat } from './documentContractTypes';
-import type { IFCWriteInput } from './ifcSaveInput';
 import { refusalNotice } from './refusalNotice';
 import type { NotificationDetailLine, NotifyInput } from './slices/types';
 import type { ReadImportResult } from '@/services/importTypes';
@@ -35,22 +35,27 @@ export function formatOfName(name: string): DocumentFileFormat {
   return isIfcxName(name) ? 'ifcx' : 'ifc';
 }
 
-export function ifcxInputWithoutXerArchive(input: IFCWriteInput): IFCWriteInput {
-  return { ...input, xer: undefined, xerSourceArchive: undefined, xerSourceProjectId: undefined };
-}
-
 export function fileNameWithFormat(base: string, format: DocumentFileFormat): string {
   return `${base}.${format}`;
 }
 
 export const IFCX_NAME_MISMATCH_NOTICE: NotifyInput = refusalNotice({ messageKey: 'ifcx.nameMismatch', dedupeKey: 'ifcx-name-mismatch' });
 
+const RELEASE_NOTICES = {
+  unknown: 'ifcx.releaseUnknown', unfit: 'ifcx.releaseUnfit', notConvertible: 'ifcx.releaseNotConvertible',
+} as const satisfies Record<IfcxReleaseRefusedError['refusal'], NotifyInput['messageKey']>;
+
 export function ifcxWriteRefusedNotice(error: IfcxWriteRefusedError): NotifyInput {
+  if (error instanceof IfcxReleaseRefusedError) {
+    return refusalNotice({ messageKey: RELEASE_NOTICES[error.refusal], params: { release: error.release, current: OPENAEC_SCHEMA_VERSION },
+      ...(error.refusal === 'unknown' ? {} : { detail: error.fields.join(', ') }), dedupeKey: 'ifcx-write-refused', replaceOnDedupe: true });
+  }
   const detail = error.fields.length > 0 ? error.fields.join(', ') : error.message;
   return refusalNotice({ messageKey: 'ifcx.writeRefused', detail, dedupeKey: 'ifcx-write-refused', replaceOnDedupe: true });
 }
 
-export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportResult['ifcxImport']>): NotifyInput {
+export function ifcxImportNotice(file: string, summary: ReadImportResult['ifcxImport']): NotifyInput {
+  if (!summary) return { severity: 'info', messageKey: 'ifcx.model.opened', params: { file } };
   const { leftBehind, convertedToManual, origin, planningContent } = summary;
   const detailLines: NotificationDetailLine[] = [];
   const { imported, inHeader } = origin.schemaVersions;

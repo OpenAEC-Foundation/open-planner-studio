@@ -13,9 +13,10 @@ import {
   type IfcxWriteRefusedCode,
 } from '@/services/ifc/ifcx';
 import { ifcxSchemaProblems } from '@/services/ifc/ifcx/schemaCheck';
-import { LOGO_DATA_URL, METADATA_LEFT_TO_OTHERS } from '@/services/ifc/ifcx/fields/documentFields';
+import { EMBEDDED_FILE_LEFT_TO_OTHERS, LOGO_DATA_URL, METADATA_LEFT_TO_OTHERS } from '@/services/ifc/ifcx/fields/documentFields';
 import { readIfcxText } from '@/services/ifc/ifcx/ifcxReader';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
+import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
 import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
 import { HEADER_VALUE } from '@/services/ifc/ifcx/ownAttributes';
 import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, ONE_FACT_ATTRIBUTE_VALUES, ONE_FACT_ATTRIBUTES, OPEN_NOTICE_MODEL_KEYS, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
@@ -412,9 +413,9 @@ test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
 });
 
 const NOT_CARRIED_YET = [
-  'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
-  'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
-  'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
+  'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
+  'suggestedProfileId', 'xer', 'xerOrigin', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
+  'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
   'xerSourceArchiveStorage',
 ];
 
@@ -514,14 +515,14 @@ test('wat geen IFCX is, heet not-ifcx', () => {
   assert.equal(classifyIfcx(encode(goodText)), 'own');
 });
 
-const companyPool = () => ({ companyId: 'bedrijf-1', companyName: 'Bouwbedrijf', poolVersion: 1, modifiedAt: '2027-05-01T08:00:00Z', calendars: [], resources: [] });
+const scheduleNotes = () => ({ total: 2, leveled: 1, split: 1, timephased: 0 });
 
 test('de voorcontrole noemt wat deze versie van IFCX nog niet draagt', () => {
   const plan = datePlan();
-  const refusal = writeRefusal({ ...plan, libraryPool: companyPool() });
+  const refusal = writeRefusal({ ...plan, sourceScheduleNotes: scheduleNotes() });
   assert.equal(refusal.code, 'unsupported');
-  assert.deepEqual(refusal.fields, ['libraryPool']);
-  assert.match(refusal.message, /IFCX draagt deze gegevens nog niet: libraryPool/);
+  assert.deepEqual(refusal.fields, ['sourceScheduleNotes']);
+  assert.match(refusal.message, /IFCX draagt deze gegevens nog niet: sourceScheduleNotes/);
   const later = { ...plan, tasks: plan.tasks.map((task, index) => (index === 0 ? { ...task, eenLaterVeld: 1 } : task)) } as WriteIFCInput;
   assert.deepEqual(unsupportedContent(later), [{ field: 'task.eenLaterVeld', objects: ['taak binnen-een-dag'] }]);
 });
@@ -670,7 +671,7 @@ test('een veld buiten het model bewaart IFCX niet: geen fout (besluit 3 van Tria
 const FILLED_IS_REFUSED: Readonly<Record<string, () => WriteIFCInput>> = {
   'een vergelijking met een baseline die er niet is': () => ({ ...datePlan(), comparedBaselineIds: ['b1', null] }),
   'een actieve baseline die er niet is': () => ({ ...datePlan(), activeBaselineId: 'b1' }),
-  'de bibliotheek van het bedrijf': () => ({ ...datePlan(), libraryPool: companyPool() }),
+  'aantekeningen uit het bronprogramma': () => ({ ...datePlan(), sourceScheduleNotes: scheduleNotes() }),
 };
 
 test('wat IFCX niet draagt, weigert de writer met unsupported; een verwijzing naar een baseline die er niet is, betekent niets en valt weg', () => {
@@ -817,6 +818,7 @@ const FORM_COUNTEREXAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   [IDENTITY_PATH_FORM.name]: ['geen-pad', '00000000-0000-4000-8000-00000000000A', `t-${[...'0'.repeat(22)].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('')}`],
   'een lokale IFCX-bestandsnaam': ['map/model.ifcx', 'model.ifc'],
   '64 kleine hextekens': ['ABC', '0'.repeat(63)],
+  base64: ['UDY', 'U DY=', 'UDY=UDY='],
   schedules: ['', 'leest'],
   [LOCAL_MOMENT_FORM.name]: ['', '2027-02-30', '2027-06-01T99:99', '2027-06-01T07:00+02:00'],
   [MINUTE_MOMENT_FORM.name]: ['2027-06-01', '2027-06-01T07:00:00', '2027-06-01T99:99'],
@@ -1072,11 +1074,17 @@ function absentPlan(): WriteIFCInput {
   });
 }
 
-function variantPlan(): WriteIFCInput {
+function variantPlan(): WriteIFCInput & IfcxModelReferences {
   const plan = datePlan();
   const day = [{ start: 420, end: 960 }];
+  const libraryCalendar = { ...plan.calendar, id: 'ploeg', name: 'Ploeg' };
+  const libraryResource: Resource = { id: 'timmerman', name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1, calendarId: 'ploeg' };
   return {
     ...plan,
+    resourceCalendars: [libraryCalendar], resources: [libraryResource],
+    libraryPool: { companyId: 'bedrijf-1', companyName: 'Bouwbedrijf', poolVersion: 3, modifiedAt: '2027-05-01T08:00:00Z', seedVersion: 1,
+      calendars: [libraryCalendar], resources: [libraryResource] },
+    p6Source: { data: 'UDY=', byteLength: 2, sha256: '771da04c14bc846203f04afa65c93e8ce2c9e6797ab55fa93c35cb141b1d0bd7', project: '1' },
     project: { ...plan.project, startDate: '2027-06-01T07:00', author: '', ifcSchemaUnconfirmed: 'IFC2X3' },
     recordedFields: { [plan.tasks[0].id]: [] },
     tasks: plan.tasks.map(task => (task.id === 'binnen-een-dag' ? { ...task, time: { ...task.time, durationUnit: 'days', remainingTime: 0.5 } } : task)),
@@ -1103,6 +1111,7 @@ const SAME_OBJECT: ReadonlyMap<string, readonly string[]> = new Map(Object.value
   .flatMap(attributes => attributes.map(attribute => [attribute.name as string, attributes.map(other => other.name as string)] as const)));
 const LEFT_TO_OTHERS: readonly string[] = [
   ...METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`),
+  ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(key => `openaec::source::embeddedFile.${key}`),
   'openaec::planning::activity.schedule',
   'openaec::planning::baseline.workplan',
 ];
@@ -1961,7 +1970,7 @@ test('R6: geen IFCX-module roept de STEP-schrijver of -lezer aan; de lezer berei
   const reader = sources.get('ifcxReader.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred', undefined, undefined, form\)\)/);
   assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
-  assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
+  assert.match(reader, /if \(checked && !tolerant\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
 });
 
 interface R4Place { readonly attribute: string; readonly steps: readonly string[]; readonly spec: IfcxValue; readonly optional: boolean }
@@ -1996,6 +2005,7 @@ const FORM_SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   [IDENTITY_PATH_FORM.name]: ['00000000-0000-4000-8000-000000000001', 't-0061'],
   'een lokale IFCX-bestandsnaam': ['ander.ifcx', 'nieuw.ifcx'],
   '64 kleine hextekens': ['1'.repeat(64), '2'.repeat(64)],
+  base64: ['UDZ6', 'UA=='],
   schedules: ['schedules'],
   [ISO_MOMENT_FORM.name]: ['2027-06-09T08:00', '2027-06-10'],
   [LOCAL_MOMENT_FORM.name]: ['2027-06-09T08:00', '2027-06-10'],

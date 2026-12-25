@@ -2345,19 +2345,15 @@
       "unsupportedVersion": "Ova IFCX-datoteka ima IFCX-verziju koju ova aplikacija ne podržava, pa se ne otvara.",
       "invalid": "IFCX-datoteka sadrži neispravne podatke i ne može se otvoriti.",
       "notIfcx": "Ova datoteka nije IFCX-datoteka.",
-      "step": "Ovo je IFC-datoteka s nastavkom .ifcx. Promijenite nastavak u .ifc i ponovno otvorite datoteku.",
-      "noPlanning": "Ova IFCX-datoteka ne sadrži podržane podatke o rasporedu niti lokalne građevinske elemente."
+      "step": "Ovo je IFC-datoteka s nastavkom .ifcx. Promijenite nastavak u .ifc i ponovno otvorite datoteku."
     },
     "writeRefused": "IFCX-datoteka nije zapisana. Ovaj raspored sadrži podatke koje aplikacija još ne sprema u IFCX ili je kontrola nakon pisanja pronašla razliku. Spremite raspored naredbom Izvoz → IFC.",
     "nameMismatch": "Ovaj naziv ne odgovara formatu rasporeda. Odaberite naziv koji završava na .ifc za IFC ili na .ifcx za IFCX. U ovu datoteku nije ništa zapisano.",
     "nameMismatchWritten": "{{file}} sada sadrži raspored kao IFC. Naziv koji završava na .ifcx otvara se kao IFCX: preimenujte datoteku tako da završava na .ifc da biste je ponovno otvorili.",
-    "downloadCopy": "Kopija je preuzeta kao „{{file}}“. Ova kartica ostaje povezana s „{{original}}“. Upotrijebite Ctrl+S da ažurirate tu datoteku čim imate pristup za pisanje.",
     "saveAs": {
       "title": "Spremi kao IFCX",
       "planOnlyBody": "Datoteka IFCX sadrži samo raspored, bez modela zgrade i bez podataka drugih programa. Otvorena datoteka IFC se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX.",
       "planOnlyContinue": "Spremi samo raspored",
-      "xerArchiveBody": "Izvorni P6 arhiv ne ide u IFCX. Sam raspored se prenosi. Otvorena datoteka se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX, bez izvornog arhiva.",
-      "xerArchiveContinue": "Nastavi",
       "cancel": "Odustani",
       "ifcWithoutLinksBody": "Datoteka IFC sadrži samo raspored. Poveznica na model i veze s elementima zgrade ne idu dalje. Model i ranije spremljeni raspored IFCX ostaju nepromijenjeni. Nastavljate rad u datoteci IFC."
     },

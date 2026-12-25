@@ -25,6 +25,8 @@ import { hasOwn } from '@/utils/guards';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink, IfcxWork, IfcxWorkReference } from './modelReferences';
 import { SCHEMA_IMPORT } from './schemaImport';
 import { taskWindow } from './dateProjection';
+import type { LibraryHead } from './fields/documentTargets';
+import type { CompanyPool } from '@/types/library';
 import {
   ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, EXPLICIT_HOUR_TIME_PROFILE_VERSION, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
   ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, ONE_FACT_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_ATTRIBUTE, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
@@ -90,6 +92,11 @@ function childPlaces(tasks: readonly Task[], taskPathById: ReadonlyMap<string, s
   }
   return places;
 }
+
+const libraryHeadOf = (pool: CompanyPool, items: LibraryHead['items']): LibraryHead => ({
+  companyId: pool.companyId, companyName: pool.companyName, poolVersion: pool.poolVersion, modifiedAt: pool.modifiedAt,
+  ...(pool.seedVersion !== undefined ? { seedVersion: pool.seedVersion } : {}), items,
+});
 
 export function hourDurationIsDerived(task: Task, calendar: WorkCalendar): boolean {
   return task.time.durationUnit === 'hours' && task.time.durationMinutes !== undefined && effHoursPerDay(calendar) > 0;
@@ -216,11 +223,18 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     ...(baselinePath(input.activeBaselineId) !== undefined ? { activeBaselinePath: baselinePath(input.activeBaselineId) } : {}),
     comparedBaselinePaths: [baselinePath(comparedFirst), baselinePath(comparedSecond)],
     removedTasks: input.baselineOrphanGuids ?? {},
+    ...(oneFact && input.p6Source ? { p6Source: input.p6Source } : {}),
+    ...(oneFact && input.libraryPool ? { library: libraryHeadOf(input.libraryPool, Object.entries(input.libraryItemIds ?? {}).flatMap(([id, item]) => {
+      const node = calendarPathById.get(id) ?? resourcePathById.get(id);
+      return node === undefined ? [] : [{ node, id: item }];
+    })) } : {}),
   };
   const workplanAttributes = attributesOf(oneFact ? [
     [ownName.document, writeFields(WORKPLAN_LAYOUT.own, documentSource)],
     [ATTRIBUTE.workplan, writeFields(WORKPLAN_LAYOUT.workplan, documentSource)],
     [ATTRIBUTE.metadata, writeFields(WORKPLAN_LAYOUT.metadata, documentSource)],
+    [ATTRIBUTE.embeddedFile, writeFields(WORKPLAN_LAYOUT.source, documentSource)],
+    [ATTRIBUTE.oneFactP6Source, writeFields(WORKPLAN_LAYOUT.p6Source, documentSource)],
   ] : [
     [ATTRIBUTE.workplan, writeFields(WORKPLAN_SHARED_FIELDS, documentSource)],
     [ownName.document, writeFields(DOCUMENT_FIELDS, documentSource)],
@@ -228,7 +242,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   if (modelSource) workplanAttributes[ATTRIBUTE.modelSource] = { fileName: modelSource.fileName, sha256: modelSource.sha256 };
   const usedIds = new Set([globalIdOf('proj', project.id)]);
   function add(kind: NodeKind, path: string, attributes: IfcxAttributes): void {
-    if (modelSource && input.sourcePaths) {
+    if (input.sourcePaths) {
       const globalId = sourceIds.get(path) ?? globalIdOfPath(path)!;
       const sourcePath = hasOwn(input.sourcePaths, globalId) ? input.sourcePaths[globalId] : undefined;
       const moved = sourcePath !== undefined && path !== sourcePath;

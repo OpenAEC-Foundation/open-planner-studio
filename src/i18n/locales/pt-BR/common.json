@@ -2383,19 +2383,15 @@
       "unsupportedVersion": "Este arquivo IFCX tem uma versão IFCX que este aplicativo não suporta, por isso ele não é aberto.",
       "invalid": "O arquivo IFCX contém dados inválidos e não pode ser aberto.",
       "notIfcx": "Este arquivo não é um arquivo IFCX.",
-      "step": "Este é um arquivo IFC com a extensão .ifcx. Altere a extensão para .ifc e abra o arquivo novamente.",
-      "noPlanning": "Este arquivo IFCX não contém dados de planejamento suportados nem elementos de construção locais."
+      "step": "Este é um arquivo IFC com a extensão .ifcx. Altere a extensão para .ifc e abra o arquivo novamente."
     },
     "writeRefused": "O arquivo IFCX não foi gravado. Este planejamento contém dados que o aplicativo ainda não mantém em IFCX, ou a verificação após a gravação encontrou uma diferença. Salve o planejamento com Exportar → IFC.",
     "nameMismatch": "Este nome não corresponde ao formato de arquivo do planejamento. Escolha um nome com a extensão .ifc para IFC ou .ifcx para IFCX. Nada foi gravado neste arquivo.",
     "nameMismatchWritten": "{{file}} agora contém o planejamento como IFC. Um nome terminado em .ifcx é aberto como IFCX: renomeie o arquivo para terminar em .ifc para abri-lo novamente.",
-    "downloadCopy": "Cópia baixada como ‘{{file}}’. Esta aba continua vinculada a ‘{{original}}’. Use Ctrl+S para atualizar esse arquivo assim que tiver acesso de gravação.",
     "saveAs": {
       "title": "Salvar como IFCX",
       "planOnlyBody": "O arquivo IFCX contém apenas o planejamento, sem o modelo da edificação e sem dados de outros programas. O arquivo IFC aberto não é alterado. Depois de salvar, você continua trabalhando no arquivo IFCX.",
       "planOnlyContinue": "Salvar apenas o planejamento",
-      "xerArchiveBody": "O arquivo de origem do P6 não é incluído no IFCX. O planejamento em si é. O arquivo aberto não é alterado. Depois de salvar, você continua trabalhando no arquivo IFCX, sem o arquivo de origem.",
-      "xerArchiveContinue": "Continuar",
       "cancel": "Cancelar",
       "ifcWithoutLinksBody": "O arquivo IFC contém apenas o planejamento. A referência ao modelo e os vínculos com os elementos de construção não são incluídos. O modelo e o planejamento IFCX salvo anteriormente não são alterados. Você continuará trabalhando no arquivo IFC."
     },

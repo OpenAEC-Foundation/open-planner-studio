@@ -3,7 +3,8 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid128, ifcObjectSeed, writeIFC, type IfcObjectKind, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { DEFAULT_CALENDAR_ID } from '@/engine/calendar/defaultCalendar';
 import { readIfcx, writeIfcx, writeIfcxWithChoices, type IfcxImportResult } from '@/services/ifc/ifcx';
-import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxReadError, IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { readOwnPartOfIfcx } from '@/services/ifc/ifcx/ifcxReader';
 import { intendedGlobalIds } from '@/services/ifc/ifcx/identity';
 import { recordedFieldsOf, unrecordedOf } from '@/services/ifc/ifcx/recordedFields';
 import { normalizeComparedBaselines } from '@/types/baseline';
@@ -273,6 +274,11 @@ function asDocument(model: Model, guidOf: (kind: string, id: string) => string |
     activityCodeTypes: model.activityCodeTypes, customFieldDefs: model.customFieldDefs, customTaskTypes: model.customTaskTypes,
     importPristine: model.importPristine, minuteModelPending: model.minuteModelPending, recordedSourceFormat: model.recordedSourceFormat,
     modelSource: model.modelSource,
+    libraryPool: model.libraryPool && (({ calendars, resources, ...head }: Model) => {
+      const item = (id: string) => model.libraryItemIds?.[id] ?? id;
+      return { ...head, calendars: calendars.map((calendar: Model) => [calendarKey(calendar.id), item(calendar.id)]),
+        resources: resources.map((resource: Model) => [resourceKey(resource.id), item(resource.id)]) };
+    })(model.libraryPool),
     linkedElements: Object.fromEntries([...linkedElements(model as Parameters<typeof linkedElements>[0]) ?? []]
       .filter(([id]) => model.tasks.some((task: Model) => task.id === id)).map(([id, links]) => [id, links.map(link => link.target)])),
     literal: literal.map(calendarKey).sort(),
@@ -316,6 +322,15 @@ function recalculatedDifferences(given: Given, back: IfcxImportResult): string[]
     .map(id => `${id || 'planning'}: ${before.get(id) ?? 'afwezig'} → ${after.get(id) ?? 'afwezig'}`);
 }
 
+function readAsTheAppOpens(content: string): IfcxImportResult {
+  try {
+    return readIfcx(new TextEncoder().encode(content));
+  } catch (strict) {
+    if (!(strict instanceof IfcxReadError) || !(strict.code === 'foreign' || strict.code === 'invalid')) throw strict;
+    return readOwnPartOfIfcx(content).planning;
+  }
+}
+
 export function roundTrip(given: Given): RoundTrip {
   let written: { content: string; literalCalendarIds: string[] };
   try {
@@ -326,7 +341,7 @@ export function roundTrip(given: Given): RoundTrip {
   }
   let back: IfcxImportResult;
   try {
-    back = readIfcx(new TextEncoder().encode(written.content));
+    back = readAsTheAppOpens(written.content);
   } catch (error) {
     return { problems: [`de eigen lezer opent de uitvoer niet: ${String(error).slice(0, 300)}`] };
   }
@@ -336,7 +351,13 @@ export function roundTrip(given: Given): RoundTrip {
   if (lost.length) problems.push(`de planning na heen en terug is niet die van het document: ${lost.join('; ')}`);
   const moved = recalculatedDifferences(given, back);
   if (moved.length) problems.push(`na doorrekenen plant de gelezen planning anders dan het document: ${moved.join('; ')}`);
-  const again = writeIfcx(back, CLOCK);
+  let again: string;
+  try {
+    again = writeIfcx(back, CLOCK);
+  } catch (error) {
+    if (!(error instanceof IfcxWriteRefusedError)) throw error;
+    return { problems: [...problems, `de gelezen planning is niet meer te schrijven: ${error.message.slice(0, 300)}`] };
+  }
   if (again !== written.content) {
     let at = 0;
     while (at < again.length && again[at] === written.content[at]) at++;

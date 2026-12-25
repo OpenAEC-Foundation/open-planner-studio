@@ -6,7 +6,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Openen** kan standaard met IFC, CSV, MS Project XML, Primavera P6 XML, `.mpp` en `.xer`. Bij *Bestand › Openen* met een onbekende extensie probeert de app het bestand als IFC te lezen.
 
-**Opslaan** schrijft standaard IFC. Met schrijftoegang kan de app het geopende IFC-bestand bijwerken. In Firefox levert lokaal opslaan een download op. Een planning die je importeert uit CSV, XML, `.mpp` of `.xer` krijgt bij *Opslaan* een nieuw IFC-bestand.
+**Opslaan** schrijft een nieuwe planning standaard als IFCX. Met schrijftoegang kan de app het geopende IFC- of IFCX-bestand bijwerken; een geopend IFC-bestand blijft IFC. In Firefox levert lokaal opslaan een download op. Een planning die je importeert uit CSV, XML, `.mpp` of `.xer` krijgt bij *Opslaan* een nieuw IFCX-bestand.
 
 **Exporteren** kan naar IFC, MS Project XML, Primavera P6 XML, Primavera XER (`.xer`), CSV en een voortgangsblad (Excel). Een export verandert je project niet.
 
@@ -34,11 +34,11 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 ## IFCX
 
-**Openen en opslaan** — de app opent `.ifcx`-planningen die ze zelf schreef. Met schrijftoegang werkt *Opslaan* het geopende bestand bij. Bij lokaal *Opslaan als*, of bij *Opslaan* zonder schrijfbaar bestand, downloadt de browser een `.ifcx`-kopie. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan) voor de typekeuze in het opslagvenster van de desktop-app.
+**Openen en opslaan** — de app opent `.ifcx`-planningen die ze zelf schreef, en `.ifcx`-bestanden van andere programma's. Met schrijftoegang werkt *Opslaan* het geopende bestand bij, ook een bestand van een ander programma: wat dat programma schreef, blijft erin staan. Bij *Opslaan als*, of bij *Opslaan* zonder schrijfbaar bestand, kies je in Chrome en Edge een plek; in Firefox downloadt de browser een `.ifcx`-kopie. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan) voor de typekeuze in het opslagvenster van de desktop-app.
 
 **Wat meegaat** — het IFCX-formaat bewaart onder meer de taken, relaties, kalenders, resources, toewijzingen en baselines. Bij openen houdt de planning het opgeslagen rekenprofiel en de reken-opties.
 
-**Wat achterblijft** — een omzetting naar IFCX bewaart de planning. Bevat de bron een gebouwmodel of gegevens van andere programma's, dan vraagt de app of je alleen de planning wilt opslaan. Bij een planning uit een XER-import vraagt ze of je zonder het P6-bronarchief wilt doorgaan. Een ingesloten resourcebibliotheek gaat niet mee naar IFCX.
+**Wat achterblijft** — een omzetting naar IFCX bewaart de planning. Bevat de bron een gebouwmodel of gegevens van andere programma's, dan vraagt de app of je alleen de planning wilt opslaan. Een ingesloten resourcebibliotheek gaat bij een omzetting niet mee naar IFCX. Opslaan in een geopend `.ifcx`-bestand houdt de bibliotheek die erin staat.
 
 **Exporteren** — IFCX is beschikbaar via *Bestand › Opslaan als* in de desktop-app. De lijst onder *Exporteren* bevat IFC.
 
@@ -68,7 +68,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Openen** — ja, van MS Project 2010 tot en met 2021. Rekenprofiel: *Microsoft Project*. De app leest het bestand alleen: ze verandert je `.mpp` nooit. Een bestand van MS Project 2007 of ouder, en een bestand met wachtwoord, weigert ze met een melding die verwijst naar de XML-export van MS Project. Na het openen zegt de app in één melding wat ze niet heeft overgenomen.
 
-**Opslaan** — nee, en er is geen opslagdoel: *Opslaan* schrijft een nieuw IFC-bestand.
+**Opslaan** — nee, en er is geen opslagdoel: *Opslaan* schrijft een nieuw IFCX-bestand.
 
 **Exporteren** — nee.
 
@@ -108,7 +108,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Openen** — ja. Rekenprofiel: *Primavera P6*. De app verandert je bestand nooit. Ze opent één tabblad per project met taken. Een bestand zonder activiteiten of met beschadigde tabellen weigert ze met een melding.
 
-**Opslaan** — nee, en er is geen opslagdoel: *Opslaan* schrijft een nieuw IFC-bestand, met het oorspronkelijke `.xer` erin.
+**Opslaan** — nee, en er is geen opslagdoel: *Opslaan* schrijft een nieuw IFCX-bestand, met het oorspronkelijke `.xer` erin.
 
 **Exporteren** — ja, als *Primavera P6 XER* (*Voor Oracle Primavera P6, als .xer-bestand.*). Standaardnaam: de projectnaam met `.xer`, met het project-ID tussen haakjes als het project er een heeft. Heeft het project geen project-ID, dan schrijft de app de projectnaam als project-ID (hooguit 40 tekens). Activiteit-ID's en WBS-codes zijn in P6 uniek en hooguit 40 tekens; een lege, dubbele of te lange code past de app aan en ze meldt hoeveel. Exporteer je een project uit een `.xer` naar CSV, MS Project XML of P6 XML, dan meldt de app dat XER-broninformatie verloren gaat, ook als je het project tussendoor als IFC hebt opgeslagen. Naar IFC gaat niets verloren.
 

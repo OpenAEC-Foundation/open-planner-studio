@@ -12,7 +12,7 @@ A client or main contractor works in Primavera and delivers their schedule as an
 2. The app opens one tab for each project that has tasks. The project with the most tasks is the active tab. A tab is called *Project name (Project ID)* if the P6 project ID differs from the name. *Project settings* shows only the name. If you rename the project, the project ID stays after it. A window then briefly explains what the app took over from the file and how saving works; see [Opening and saving a file](docs://howto-bestand-openen-en-opslaan).
 3. Read the message at the bottom. For a file with three projects it can look like this: *XER file opened: 3 project documents.* Below it are lines that explain what the app did. See the heading below.
 4. Check whether there is a bar under the ribbon: *You're viewing the schedule as Primavera recorded it; recalculating would shift 1 task.* Primavera records its own calculated dates in the file. If the app's calculation differs from them, the app shows Primavera's dates as long as you change nothing. A task that has started or is complete always sits on its actual dates, as in Primavera. What that means and how you switch to the app's own calculation is in [Dates as recorded](docs://uitleg-datums-zoals-opgeslagen).
-5. Save your project with Ctrl+S. Because an `.xer` is never overwritten, the app asks where the new IFC file should go. It suggests *Project name (Project ID)* as the file name.
+5. Save your project with Ctrl+S. Because an `.xer` is never overwritten, the app asks where the new IFCX file should go. It suggests *Project name (Project ID)* as the file name.
 
 ### The lines below the message
 
@@ -39,9 +39,9 @@ The other lines are diagnostics of the reading itself. They ask nothing of you:
 
 **Not everything becomes a tab or a relation.** A project without activities does not open, a baseline project does not open as a tab of its own and a relation between two projects does not become a relation in your schedule. The app reports that in the lines below the message.
 
-**Every tab is a project of its own.** If you save one, the IFC file keeps the complete original `.xer` along. If you reopen that IFC file later, the app still knows Primavera's dates. If that source archive is damaged, or another IFC program rewrote the file, the app reports: *The XER source archive in this file is unusable and was left out; the project itself opened in full.* The schedule, the calculation profile and all project data are complete. What is missing: the dates as Primavera stored them and the source provenance for MCP clients and extensions. Open the original `.xer` again to get the archive back.
+**Every tab is a project of its own.** If you save one, the IFC or IFCX file keeps the complete original `.xer` along. If you reopen that file later, the app still knows Primavera's dates. If that source archive is damaged, or another IFC program rewrote the file, the app reports: *The XER source archive in this file is unusable and was left out; the project itself opened in full.* The schedule, the calculation profile and all project data are complete. What is missing: the dates as Primavera stored them and the source provenance for MCP clients and extensions. Open the original `.xer` again to get the archive back.
 
-**The IFC file gets bigger.** Because the IFC file carries the whole original `.xer`, it is bigger than an IFC file without an archive. With a large `.xer` you notice that in the file size and in the time saving takes. If an `.xer` opens several projects, every tab you save carries the whole `.xer`, not only its own project.
+**The file gets bigger.** Because the IFC or IFCX file carries the whole original `.xer`, it is bigger than a file without an archive. With a large `.xer` you notice that in the file size and in the time saving takes. If an `.xer` opens several projects, every tab you save carries the whole `.xer`, not only its own project.
 
 **An export to CSV, MS Project XML or P6 XML loses data.** The app warns: *Exporting to CSV loses XER source information.* IFC loses nothing.
 

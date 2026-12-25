@@ -5,7 +5,9 @@ import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
 import { siteStamp, stampedRead } from './fileStamps';
 
-export const SITE_SAVE_MIME = 'application/x-step';
+function siteSaveMime(name: string): string {
+  return extensionOf(name) === 'ifcx' ? 'application/json' : 'application/x-step';
+}
 
 type SiteData = Blob | ArrayBuffer | Uint8Array | string;
 
@@ -116,12 +118,12 @@ function checkedSaveAnswer(answer: SiteFileInfo | null | undefined, name: string
 }
 
 export async function saveNewSiteFile(name: string, data: FileData): Promise<SavedSiteFile> {
-  const answer = await requireStorage().save({ name, data: new Blob([data as BlobPart], { type: SITE_SAVE_MIME }) });
+  const answer = await requireStorage().save({ name, data: new Blob([data as BlobPart], { type: siteSaveMime(name) }) });
   return checkedSaveAnswer(answer, name);
 }
 
 export async function saveNewSiteFileBytes(name: string, bytes: Uint8Array): Promise<SavedSiteFile> {
-  const answer = await requireStorage().save({ name, data: bytesBlob(bytes, SITE_SAVE_MIME) });
+  const answer = await requireStorage().save({ name, data: bytesBlob(bytes, siteSaveMime(name)) });
   return checkedSaveAnswer(answer, name);
 }
 
@@ -130,7 +132,7 @@ export async function saveSiteFileVersionBytes(
 ): Promise<SavedSiteFile> {
   if (typeof baseVersion !== 'string' || !baseVersion.length) throw new ByteWriteError('base-version');
   const answer = await requireStorage().save({
-    id, name, data: bytesBlob(bytes, SITE_SAVE_MIME), baseVersion,
+    id, name, data: bytesBlob(bytes, siteSaveMime(name)), baseVersion,
   });
   return checkedSaveAnswer(answer, name, id);
 }
@@ -144,7 +146,7 @@ export async function saveSiteFileVersion(
   const answer = await requireStorage().save({
     id,
     name,
-    data: new Blob([data as BlobPart], { type: SITE_SAVE_MIME }),
+    data: new Blob([data as BlobPart], { type: siteSaveMime(name) }),
     ...(baseVersion ? { baseVersion } : {}),
   });
   return checkedSaveAnswer(answer, name, id);

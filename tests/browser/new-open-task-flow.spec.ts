@@ -385,7 +385,7 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
     else await closeVariant();
     const file = await downloaded;
     expect(Buffer.byteLength(file.suggestedFilename())).toBeLessThanOrEqual(240);
-    expect(file.suggestedFilename()).toMatch(/ \(variant 2\) - [a-z0-9]+\.ifc$/);
+    expect(file.suggestedFilename()).toMatch(/ \(variant 2\) - [a-z0-9]+\.ifcx$/);
     expect(names.has(file.suggestedFilename())).toBe(false);
     names.add(file.suggestedFilename());
     await expect(receipt).toHaveAccessibleName(`I checked that “${file.suggestedFilename()}” finished downloading.`);
@@ -398,7 +398,7 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
     if (shortcut !== 'close') await expect.poll(dirty).toBe(false);
     else await expect.poll(() => state(page).then(s => s.documentIds)).not.toContain(copy.id);
   };
-  await downloadVariant('Control+Shift+s', 'IFCTASK');
+  await downloadVariant('Control+Shift+s', 'openaec::planning::activity');
   await rename('Twee ploegen');
   await page.evaluate(() => {
     document.documentElement.requestFullscreen = () => Promise.reject(new Error('Fullscreen denied'));
@@ -427,7 +427,7 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   await page.getByRole('button', { name: 'Create backup' }).click();
   const saved = await download;
   expect(Buffer.byteLength(saved.suggestedFilename())).toBeLessThanOrEqual(240);
-  expect(saved.suggestedFilename()).toMatch(/ - backup - [a-z0-9]+\.ifc$/);
+  expect(saved.suggestedFilename()).toMatch(/ - backup - [a-z0-9]+\.ifcx$/);
   await expect(receipt).toHaveAccessibleName(`I checked that “${saved.suggestedFilename()}” finished downloading.`);
   await expect(promote).toBeDisabled();
   await page.getByRole('checkbox', { name: /finished downloading/ }).check();

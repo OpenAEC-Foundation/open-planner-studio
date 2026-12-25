@@ -2041,19 +2041,15 @@
       "unsupportedVersion": "此 IFCX 文件的 IFCX 版本不受此应用支持，因此无法打开。",
       "invalid": "IFCX 文件包含无效数据，无法打开。",
       "notIfcx": "此文件不是 IFCX 文件。",
-      "step": "这是扩展名为 .ifcx 的 IFC 文件。请将扩展名改为 .ifc，然后重新打开文件。",
-      "noPlanning": "此 IFCX 文件不包含受支持的计划数据或本地建筑构件。"
+      "step": "这是扩展名为 .ifcx 的 IFC 文件。请将扩展名改为 .ifc，然后重新打开文件。"
     },
     "writeRefused": "IFCX 文件未写入。此计划包含应用尚不会以 IFCX 保存的数据，或写入后的检查发现了差异。请使用 导出 → IFC 保存计划。",
     "nameMismatch": "这个名称与计划的格式不符。请为 IFC 选择以 .ifc 结尾的名称，或为 IFCX 选择以 .ifcx 结尾的名称。此文件中未写入任何内容。",
     "nameMismatchWritten": "{{file}} 现在以 IFC 格式包含该计划。以 .ifcx 结尾的名称会作为 IFCX 打开：请将文件重命名为以 .ifc 结尾，以便再次打开。",
-    "downloadCopy": "已将副本下载为“{{file}}”。此标签页仍与“{{original}}”保持链接。获得写入权限后，使用 Ctrl+S 更新该文件。",
     "saveAs": {
       "title": "另存为 IFCX",
       "planOnlyBody": "IFCX 文件只包含计划，不含建筑模型，也不含其他程序的数据。打开的 IFC 文件不会改变。保存后，你将继续在 IFCX 文件中工作。",
       "planOnlyContinue": "仅保存计划",
-      "xerArchiveBody": "P6 源档案不会包含在 IFCX 中，但计划本身会包含。打开的文件不会改变。保存后，你将继续在 IFCX 文件中工作，但不含源档案。",
-      "xerArchiveContinue": "继续",
       "cancel": "取消",
       "ifcWithoutLinksBody": "IFC 文件只包含计划。模型引用和构件链接不会包含在内。模型以及之前保存的 IFCX 计划保持不变。之后你将继续在 IFC 文件中工作。"
     },

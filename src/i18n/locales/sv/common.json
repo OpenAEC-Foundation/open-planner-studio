@@ -2193,19 +2193,15 @@
       "unsupportedVersion": "Den här IFCX-filen har en IFCX-version som appen inte stöder, så den öppnas inte.",
       "invalid": "IFCX-filen innehåller ogiltiga data och kan inte öppnas.",
       "notIfcx": "Den här filen är ingen IFCX-fil.",
-      "step": "Det här är en IFC-fil med filändelsen .ifcx. Ändra filändelsen till .ifc och öppna filen igen.",
-      "noPlanning": "Den här IFCX-filen innehåller inga stödda tidsplansdata eller lokala byggdelar."
+      "step": "Det här är en IFC-fil med filändelsen .ifcx. Ändra filändelsen till .ifc och öppna filen igen."
     },
     "writeRefused": "IFCX-filen skrevs inte. Den här tidsplanen innehåller data som appen ännu inte sparar i IFCX, eller så hittade kontrollen efter skrivningen en skillnad. Spara tidsplanen med Exportera → IFC.",
     "nameMismatch": "Namnet passar inte till tidsplanens filformat. Välj ett namn som slutar på .ifc för IFC eller på .ifcx för IFCX. Ingenting har skrivits till den här filen.",
     "nameMismatchWritten": "{{file}} innehåller nu tidsplanen som IFC. Ett namn som slutar på .ifcx öppnas som IFCX: ge filen ett namn som slutar på .ifc för att öppna den igen.",
-    "downloadCopy": "En kopia har hämtats som ”{{file}}”. Den här fliken är fortfarande kopplad till ”{{original}}”. Använd Ctrl+S för att uppdatera filen när du har skrivbehörighet.",
     "saveAs": {
       "title": "Spara som IFCX",
       "planOnlyBody": "IFCX-filen innehåller bara tidsplanen, utan byggmodellen och utan data från andra program. Den öppnade IFC-filen ändras inte. Efter sparandet fortsätter du i IFCX-filen.",
       "planOnlyContinue": "Spara endast tidsplanen",
-      "xerArchiveBody": "P6-källarkivet tas inte med till IFCX. Tidsplanen i sig tas däremot med. Den öppnade filen ändras inte. Efter sparandet fortsätter du i IFCX-filen, utan källarkivet.",
-      "xerArchiveContinue": "Fortsätt",
       "cancel": "Avbryt",
       "ifcWithoutLinksBody": "IFC-filen innehåller bara tidsplanen. Hänvisningen till modellen och kopplingarna till byggdelarna tas inte med. Modellen och den tidigare sparade IFCX-tidsplanen ändras inte. Efter sparandet fortsätter du i IFC-filen."
     },

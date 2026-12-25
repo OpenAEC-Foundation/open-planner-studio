@@ -2193,19 +2193,15 @@
       "unsupportedVersion": "Tämän IFCX-tiedoston IFCX-versiota ei tueta tässä sovelluksessa, joten sitä ei avata.",
       "invalid": "IFCX-tiedosto sisältää virheellisiä tietoja, eikä sitä voi avata.",
       "notIfcx": "Tämä tiedosto ei ole IFCX-tiedosto.",
-      "step": "Tämä on IFC-tiedosto, jonka tiedostopääte on .ifcx. Vaihda päätteeksi .ifc ja avaa tiedosto uudelleen.",
-      "noPlanning": "Tämä IFCX-tiedosto ei sisällä tuettuja aikataulutietoja eikä paikallisia rakennusosia."
+      "step": "Tämä on IFC-tiedosto, jonka tiedostopääte on .ifcx. Vaihda päätteeksi .ifc ja avaa tiedosto uudelleen."
     },
     "writeRefused": "IFCX-tiedostoa ei kirjoitettu. Tämä aikataulu sisältää tietoja, joita sovellus ei vielä tallenna IFCX-muodossa, tai kirjoittamisen jälkeinen tarkistus löysi eron. Tallenna aikataulu komennolla Vie → IFC.",
     "nameMismatch": "Tämä nimi ei vastaa aikataulun tiedostomuotoa. Valitse nimi, joka päättyy .ifc-tunnisteeseen IFC-muodossa tai .ifcx-tunnisteeseen IFCX-muodossa. Tähän tiedostoon ei kirjoitettu mitään.",
     "nameMismatchWritten": "{{file}} sisältää nyt aikataulun IFC-muodossa. Nimi, joka päättyy .ifcx-päätteeseen, avautuu IFCX-muodossa: nimeä tiedosto uudelleen niin, että se päättyy .ifc-päätteeseen, jotta se avautuu taas.",
-    "downloadCopy": "Ladattu kopio nimellä ”{{file}}”. Tämä välilehti pysyy yhteydessä tiedostoon ”{{original}}”. Kun kirjoitusoikeus on, tiedosto päivitetään painamalla Ctrl+S.",
     "saveAs": {
       "title": "Tallenna IFCX-muodossa",
       "planOnlyBody": "IFCX-tiedosto sisältää vain aikataulun, ilman rakennusmallia ja ilman muiden ohjelmien tietoja. Avattu IFC-tiedosto ei muutu. Tallennuksen jälkeen jatketaan IFCX-tiedostossa.",
       "planOnlyContinue": "Tallenna vain aikataulu",
-      "xerArchiveBody": "P6-lähdearkistoa ei sisällytetä IFCX-tiedostoon. Itse aikataulu sisältyy. Avattu tiedosto ei muutu. Tallennuksen jälkeen jatketaan IFCX-tiedostossa ilman lähdearkistoa.",
-      "xerArchiveContinue": "Jatka",
       "cancel": "Peruuta",
       "ifcWithoutLinksBody": "IFC-tiedosto sisältää vain aikataulun. Viite malliin ja rakennusosien linkit eivät sisälly siihen. Malli ja aiemmin tallennettu IFCX-aikataulu pysyvät ennallaan. Tallennuksen jälkeen jatketaan IFC-tiedostossa."
     },

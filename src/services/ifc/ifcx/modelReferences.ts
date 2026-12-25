@@ -2,6 +2,7 @@ import type { ElementLink, TaskElementLinks } from '../foreign/elementLinkTypes'
 import { arrayOf, checkValue, objectOf, TEXT, type IfcxValue } from './fieldTable';
 import { IfcxWriteRefusedError } from './ifcxErrors';
 import { ATTRIBUTE } from './profile';
+import type { EmbeddedP6Source } from './fields/documentTargets';
 
 export type IfcxModelSource = { readonly fileName: string; readonly sha256: string };
 
@@ -24,6 +25,8 @@ export interface IfcxModelReferences {
   readonly work?: ReadonlyMap<string, IfcxWork>;
   readonly workReferences?: ReadonlyMap<string, readonly IfcxWorkReference[]>;
   readonly otherImports?: readonly unknown[];
+  readonly p6Source?: EmbeddedP6Source;
+  readonly libraryItemIds?: Readonly<Record<string, string>>;
 }
 
 export type IfcxSchedulesLink = { readonly relation: 'schedules'; readonly target: string };

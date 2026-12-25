@@ -21,7 +21,7 @@ Het vraagteken rechtsboven in het venster opent dit artikel zonder dat je iets k
 
 **Je krijgt de stand van de laatste kopie.** Wat je in de laatste seconden voor de crash deed, kan ontbreken. Een project dat wijzigingen had, staat weer als *Niet opgeslagen* gemarkeerd. De geschiedenis van *Ongedaan maken* is leeg: je kunt geen stappen van vóór de crash terugdraaien. Zoom, scrollpositie en selectie worden opnieuw opgebouwd.
 
-**Waar komt de herstelde planning terecht?** Op de desktop schrijft *Opslaan* naar het oorspronkelijke bestand. Ook in de browser kan een herstelde IFCX-planning haar bestand bijwerken als je het met bestandstoegang opende. Dat werkt ook nadat het bestand uit *Recent* is verdwenen. De browser kan je opnieuw om toestemming vragen. Zonder gekoppeld bestand krijg je bij IFCX een download. Voor een gewone IFC-planning vraagt de browser na herstel waar je die wilt opslaan.
+**Waar komt de herstelde planning terecht?** Op de desktop schrijft *Opslaan* naar het oorspronkelijke bestand. Ook in de browser kan een herstelde IFCX-planning haar bestand bijwerken als je het met bestandstoegang opende. Dat werkt ook nadat het bestand uit *Recent* is verdwenen. De browser kan je opnieuw om toestemming vragen. Zonder gekoppeld bestand vraagt de browser na herstel waar je de planning wilt opslaan.
 
 Viel de app uit vlak na het opslaan, dan controleert ze of de opgeslagen versie nog op schijf staat. Op de desktop en bij een gekoppeld IFCX-bestand in de browser krijg je in dat geval een melding dat je het bestand kunt openen. Kan de app de opslag niet bevestigen, dan blijft de herstelkopie beschikbaar.
 

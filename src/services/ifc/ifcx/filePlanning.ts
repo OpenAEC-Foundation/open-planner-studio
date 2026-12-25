@@ -87,6 +87,15 @@ function settledResources(resources: readonly Resource[], calendarIds: ReadonlyS
   }));
 }
 
+function libraryItemIdsOf(given: Given, calendarIds: ReadonlyMap<string, string>, resourceIds: ReadonlyMap<string, string>): Record<string, string> {
+  const pool = given.libraryPool!;
+  const item = (id: string) => given.libraryItemIds?.[id] ?? id;
+  return Object.fromEntries([
+    ...pool.calendars.flatMap(calendar => (calendarIds.has(calendar.id) ? [[calendarIds.get(calendar.id)!, item(calendar.id)]] : [])),
+    ...pool.resources.flatMap(resource => (resourceIds.has(resource.id) ? [[resourceIds.get(resource.id)!, item(resource.id)]] : [])),
+  ]);
+}
+
 export function filePlanning(given: Given, intended: ReadonlyMap<string, string>, literalGiven: readonly string[]): CanonicalPlanning {
   const reserved = new Set(Object.values(given.ifcGlobalIds ?? {}));
   for (const [seed, guid] of intended) {
@@ -201,6 +210,7 @@ export function filePlanning(given: Given, intended: ReadonlyMap<string, string>
     ...(given.minuteModelPending ? { minuteModelPending: true } : { timeModel: MINUTE_MODEL_TIME_MODEL }),
     ...(given.recordedSourceFormat !== undefined ? { recordedSourceFormat: given.recordedSourceFormat } : {}),
     ...(Object.keys(orphans).length > 0 ? { baselineOrphanGuids: orphans } : {}),
+    ...(given.libraryPool ? { libraryPool: given.libraryPool, libraryItemIds: libraryItemIdsOf(given, calendarIds, resourceIds) } : {}),
   } as CanonicalPlanning;
   const seeds = given.ifcGlobalIds ?? {};
   const keep = (kind: IfcObjectKind, id: string) => {
@@ -210,7 +220,7 @@ export function filePlanning(given: Given, intended: ReadonlyMap<string, string>
   for (const kind of ['proj', 'wp', 'ws'] as const) keep(kind, given.project.id);
   keep('cal', projectCalendarId);
   for (const task of given.tasks) keep('task', task.id);
-  if (given.modelSource) {
+  if (given.modelSource || given.sourcePaths) {
     stepAssignmentIds(given.assignments ?? [], id => intended.get(ifcObjectSeed('res', id))!).forEach((canonical, index) => {
       const guid = seeds[ifcObjectSeed('asgn', given.assignments![index].id)];
       if (guid) globalIds[ifcObjectSeed('asgn', canonical)] = guid;

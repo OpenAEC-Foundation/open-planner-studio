@@ -213,7 +213,6 @@ export type NotificationMessageKey =
   | 'notifications.ifcRepairedTaskParent'
   | 'notifications.ifcRepairedMergeRefused'
   | 'ifcx.open.foreign'
-  | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
   | 'ifcx.import.origin'
   | 'ifcx.import.schemaVersions'
@@ -228,7 +227,9 @@ export type NotificationMessageKey =
   | 'ifcx.open.notIfcx'
   | 'ifcx.open.step'
   | 'ifcx.writeRefused'
-  | 'ifcx.downloadCopy'
+  | 'ifcx.releaseUnfit'
+  | 'ifcx.releaseUnknown'
+  | 'ifcx.releaseNotConvertible'
   | 'ifcx.model.opened'
   | 'ifcx.model.unchecked'
   | 'ifcx.model.checked'
@@ -279,6 +280,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcSourceCopyFailed'
   | 'notifications.ifcForeignReplaceBlocked'
   | 'notifications.ifcForeignTargetChanged'
+  | 'notifications.ifcxSaveClash'
   | 'notifications.ifcForeignTargetGone'
   | 'notifications.ifcForeignReplaceNotRecorded'
   | 'notifications.ifcForeignDownloadCopy'
@@ -565,6 +567,8 @@ export type NotificationMessageKey =
   | 'notifications.startSnetCreated'
   | 'notifications.startSnetUpdated'
   | 'notifications.startSnetMany'
+  | 'notifications.startMovedByOther'
+  | 'notifications.startsMovedByOthers'
   // Idem, "melden, beperking laten staan": een andere constraint (MSO, FNLT, …) houdt
   // de nieuwe start tegen. Het type staat er in gebruikerstaal in (i18next-nesting op
   // `task:constraintType`); `NoDate` voor ALAP, `Many` het meervoud (`count`).

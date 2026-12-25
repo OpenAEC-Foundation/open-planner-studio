@@ -1,21 +1,23 @@
 import type { ImportLabels, ReadImportResult } from '@/services/importTypes';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { bindXerImportMetadataToArchive, precomputeSha256 } from '@/services/xerSourceArchive';
+import { base64ToBytes } from '@/utils/houseStyle';
+import { errorText } from '@/utils/errors';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultProject } from '@/state/defaults';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { basename } from '@/utils/filePath';
 import { baselineStart } from '@/types/baseline';
 import { IfcxReadError } from './ifcx/ifcxErrors';
-import { readOwnIfcx } from './ifcx/ifcxReader';
+import { readOwnIfcx, readOwnPartOfIfcx, type IfcxImportResult, type OwnIfcxFile } from './ifcx/ifcxReader';
+import { decodeIfcx } from './ifcx/ifcxInput';
 import { readForeignIfcxPlanning, type ForeignIfcxPlanning } from './ifcx/foreignPlanning';
 import { objectKinds } from './ifcx/foreignPlanningObjects';
 import { ifcObjectSeed } from './ifcWriter';
 import type { NodeKind } from './ifcx/nodes';
 import { pathOfGlobalId } from './ifcx/identityPath';
+import { uuidOfSourcePath } from './ifcx/pathUuid';
 import { readIfcxModelSource } from './ifcx/modelSource';
 import { OWN_HEADER_ID_PREFIX } from './ifcx/profile';
-import { checkValue } from './ifcx/fieldTable';
-import { MODEL_SOURCE_VALUE } from './ifcx/modelReferences';
 import { startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { utf8BomLength } from './foreign/stepScanner';
 
@@ -30,14 +32,54 @@ function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string,
   return Object.fromEntries(sourcePaths);
 }
 
+function ownPlanning(bytes: Uint8Array): OwnIfcxFile & { readonly tolerantText?: string } {
+  try {
+    return readOwnIfcx(bytes);
+  } catch (strict) {
+    if (!(strict instanceof IfcxReadError) || !(strict.code === 'foreign' || strict.code === 'invalid')) throw strict;
+    const text = decodeIfcx(bytes);
+    try {
+      return { ...readOwnPartOfIfcx(text.slice(utf8BomLength(bytes) ? 1 : 0)), tolerantText: text };
+    } catch (tolerant) {
+      throw tolerant instanceof IfcxReadError && tolerant.code === 'foreign' ? strict : tolerant;
+    }
+  }
+}
+
+async function withP6Source({ p6Source, ...read }: IfcxImportResult): Promise<Omit<IfcxImportResult, 'p6Source'>> {
+  if (!p6Source) return read;
+  const bytes = base64ToBytes(p6Source.data);
+  if (!bytes || bytes.byteLength !== p6Source.byteLength) {
+    return { ...read, xerArchiveIssue: { code: 'truncated', detail: 'Het ingesloten P6-bronbestand heeft niet de opgegeven lengte' } };
+  }
+  try {
+    const { reconstructXerSourceFromBytes } = await import('@/services/xer/xerReader');
+    const { archive, recordedTimesByProject } = reconstructXerSourceFromBytes(bytes);
+    if (archive.sha256 !== p6Source.sha256) {
+      return { ...read, xerArchiveIssue: { code: 'hash-mismatch', detail: 'Het ingesloten P6-bronbestand past niet bij zijn sha256' } };
+    }
+    const recordedTimes = recordedTimesByProject[p6Source.project];
+    return { ...read, xerSourceArchive: archive, xerSourceProjectId: p6Source.project,
+      xer: bindXerImportMetadataToArchive(archive, p6Source.project), xerOrigin: 'xer-archive',
+      ...(recordedTimes ? { recordedTimes, recordedTimesOrigin: 'xer-archive' as const } : {}) };
+  } catch (error) {
+    return { ...read, xerArchiveIssue: { code: 'metadata-invalid', detail: `Het ingesloten P6-bronbestand is onleesbaar: ${errorText(error)}`.slice(0, 500) } };
+  }
+}
+
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult> {
   try {
-    const { planning: read, schemaVersion } = readOwnIfcx(bytes);
+    const { planning: own, schemaVersion, tolerantText } = ownPlanning(bytes);
+    const read = await withP6Source(own);
     const { modelSource, elementLinks, sourcePaths, baselineStarts, work, workReferences, otherImports } = read;
-    return { ...read, ...(modelSource || elementLinks || work || workReferences || otherImports ? { ifcxReferences: { modelSource, elementLinks,
+    const elements = tolerantText === undefined ? undefined : (await readIfcxModelSource(bytes)).elements;
+    const referenced = modelSource || elementLinks || work || workReferences || otherImports || sourcePaths || elements?.size;
+    return { ...read, ...(referenced ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }),
       ...(work && { work }), ...(workReferences && { workReferences }), ...(otherImports && { otherImports }) } } : {}),
-      ...(modelSource && !read.ifcPlanningRepairs && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(tolerantText !== undefined || read.libraryPool ? { ifcxText: tolerantText ?? decodeIfcx(bytes) } : { ifcxText: decodeIfcx(bytes), ifcxOwn: true as const }),
+      ...(elements?.size ? { ifcxModel: elements } : {}),
       ...(schemaVersion !== undefined && { ifcxSchema: schemaVersion }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
   } catch (error) {
@@ -52,9 +94,11 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     const model = await readIfcxModelSource(bytes);
     if (model.header.id?.startsWith(OWN_HEADER_ID_PREFIX)) throw error;
     const fileName = basename(name);
-    const modelSource = { fileName, sha256: model.sha256 };
-    if (checkValue(MODEL_SOURCE_VALUE, modelSource)) throw error;
-    const schema = model.schemaVersion !== undefined ? { ifcxSchema: model.schemaVersion } : {};
+    const inFile = {
+      ...(model.schemaVersion !== undefined ? { ifcxSchema: model.schemaVersion } : {}),
+      ...(model.elements.size ? { ifcxModel: model.elements } : {}),
+      ifcxFile: fileName, ifcxText: decodeIfcx(bytes), ifcxRead: { sha256: model.sha256, byteLength: bytes.byteLength },
+    };
     let ifcxImport: ReadImportResult['ifcxImport'];
     if (model.hasPlanning) {
       const imported = readForeignIfcxPlanning(bytes);
@@ -66,16 +110,16 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
           const start = imported.baselineStarts.get(baseline.id);
           return start && !baselineStart(baseline) ? [[baseline.id, start]] : [];
         }));
-        return { ...planning, ...schema, ifcxImport, ifcxModel: model.elements, ifcxReferences: {
-          modelSource, ...references, ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
+        return { ...planning, ...inFile, ifcxImport, ifcxReferences: {
+          ...references, ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
           ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
         } };
       }
     }
-    if (!model.elements.size) throw new IfcxReadError('no-planning', ifcxImport?.leftBehind.attributes.map(item => item.attribute).join(', ') ?? '');
     const project = createDefaultProject();
+    project.id = uuidOfSourcePath(model.header.id ?? model.sha256);
     project.name = `${fileName.slice(0, -5)} - ${labels?.ifcxPlanSuffix ?? 'planning'}`;
     return { project, calendar: createDefaultCalendar(), timeModel: MINUTE_MODEL_TIME_MODEL,
-      tasks: [], sequences: [], resources: [], assignments: [], ifcxReferences: { modelSource }, ifcxModel: model.elements, ifcxImport, ...schema };
+      tasks: [], sequences: [], resources: [], assignments: [], ifcxReferences: {}, ...inFile, ...(ifcxImport ? { ifcxImport } : {}) };
   }
 }

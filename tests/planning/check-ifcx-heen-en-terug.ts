@@ -427,11 +427,10 @@ function mutate(given: Given): string {
 }
 
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
-const { ifcxInputWithoutXerArchive } = await import('@/state/ifcxGuard');
 type OpenedStore = Awaited<ReturnType<typeof openInStore>>['store'];
 const saveInputOf = (store: OpenedStore): Given => {
   const state = store.getState();
-  return { ...ifcxInputWithoutXerArchive(buildWriteIFCInput(state, 'planOnly')), ...(state.ifcxReferences ?? {}) };
+  return { ...buildWriteIFCInput(state, 'planOnly'), ...(state.ifcxReferences ?? {}) };
 };
 
 function withCodesFieldsAndBaselines(store: OpenedStore): void {
@@ -474,10 +473,7 @@ for (const [name, text] of Object.entries({ ...FORMATS, ...LEGACY })) {
 }
 
 const UNOPENED: readonly string[] = [
-  'tests/fixtures/ifcx/extern/zonder-bouwdelen.ifcx',
   'tests/fixtures/ifcx/planningsimport/ongeldig-veld.ifcx',
-  'tests/fixtures/ifcx/planningsimport/oud-attribuut.ifcx',
-  'tests/fixtures/ifcx/vreemd/werkpakketten.ifcx',
   'CSV_FIXTURE_UNREADABLE_DATES.csv',
 ];
 

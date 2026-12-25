@@ -719,6 +719,48 @@
                   }
                 }
               }
+            },
+            "library": {
+              "dataType": "Object",
+              "optional": true,
+              "objectRestrictions": {
+                "values": {
+                  "companyId": {
+                    "dataType": "String"
+                  },
+                  "companyName": {
+                    "dataType": "String"
+                  },
+                  "poolVersion": {
+                    "dataType": "Integer"
+                  },
+                  "modifiedAt": {
+                    "dataType": "String"
+                  },
+                  "seedVersion": {
+                    "dataType": "Integer",
+                    "optional": true
+                  },
+                  "items": {
+                    "dataType": "Array",
+                    "arrayRestrictions": {
+                      "value": {
+                        "dataType": "Object",
+                        "objectRestrictions": {
+                          "values": {
+                            "node": {
+                              "dataType": "Reference"
+                            },
+                            "id": {
+                              "dataType": "String"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

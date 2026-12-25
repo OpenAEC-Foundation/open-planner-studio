@@ -1,6 +1,6 @@
 import { IFC_SCHEMAS, type Project } from '@/types/project';
 import {
-  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, IDENTITY_PATH, ISO_DATE_OR_MOMENT_OR_EMPTY, ISO_MOMENT, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
+  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, objectOf, IDENTITY_PATH, integer, ISO_DATE_OR_MOMENT_OR_EMPTY, ISO_MOMENT, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
   type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
 import { logoFromStored } from '@/utils/houseStyle';
@@ -173,7 +173,28 @@ export const LOGO_DATA_URL: IfcxValue = {
   dataType: 'String', form: { name: 'een data-URL data:image/png;base64,… of data:image/jpeg;base64,…', pattern: /^data:image\/(png|jpeg);base64,\S+$/ },
 };
 
+const LIBRARY: IfcxValue = objectOf({
+  companyId: { value: TEXT },
+  companyName: { value: TEXT },
+  poolVersion: { value: integer(0) },
+  modifiedAt: { value: TEXT },
+  seedVersion: { value: integer(0), optional: true },
+  items: { value: arrayOf(objectOf({ node: { value: REFERENCE }, id: { value: TEXT } })) },
+});
+
+const LIBRARY_HEAD: DocumentField = {
+  key: 'library', value: LIBRARY, optional: true,
+  write: s => s.library,
+  read: (v, t) => { if (v !== undefined) t.library = v as DocumentReadTarget['library']; },
+};
+
+const BASE64: IfcxValue = {
+  dataType: 'String', form: { name: 'base64', pattern: /^[A-Za-z0-9+/]*={0,2}$/, accepts: value => value.length % 4 === 0 },
+};
+const SHA256: IfcxValue = { dataType: 'String', form: { name: '64 kleine hextekens', pattern: /^[0-9a-f]{64}$/ } };
+
 export const METADATA_LEFT_TO_OTHERS = ['name', 'description', 'number', 'client'] as const;
+export const EMBEDDED_FILE_LEFT_TO_OTHERS = ['fileName', 'mediaType'] as const;
 
 export const WORKPLAN_LAYOUT = {
   workplan: [
@@ -202,6 +223,22 @@ export const WORKPLAN_LAYOUT = {
       },
     },
   ],
+  p6Source: [
+    { key: 'project', value: NON_EMPTY_TEXT, write: s => s.p6Source?.project, read: (v, t) => { if (typeof v === 'string') t.p6Source.project = v; } },
+  ],
+  source: [
+    { key: 'encoding', value: enumOf(['base64']), write: s => (s.p6Source ? 'base64' : undefined), read: () => {} },
+    { key: 'data', value: BASE64, write: s => s.p6Source?.data, read: (v, t) => { if (typeof v === 'string') t.p6Source.data = v; } },
+    ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(key => unwritten<DocumentWriteSource, DocumentReadTarget>(key, TEXT)),
+    {
+      key: 'byteLength', value: integer(0), optionalForOthers: true,
+      write: s => s.p6Source?.byteLength, read: (v, t) => { if (typeof v === 'number') t.p6Source.byteLength = v; },
+    },
+    {
+      key: 'sha256', value: SHA256, optionalForOthers: true,
+      write: s => s.p6Source?.sha256, read: (v, t) => { if (typeof v === 'string') t.p6Source.sha256 = v; },
+    },
+  ],
   own: [
     own('formatVersion'),
     own('projectId'),
@@ -216,5 +253,6 @@ export const WORKPLAN_LAYOUT = {
     own('importPristine'),
     own('literalCalendars'),
     ...PROJECT_SETTINGS_FIELDS, ...SCHEDULING_FIELDS, ...BASELINE_SET_FIELDS,
+    LIBRARY_HEAD,
   ],
 } as const satisfies Record<string, readonly DocumentField[]>;

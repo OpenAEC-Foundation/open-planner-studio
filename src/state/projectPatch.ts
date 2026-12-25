@@ -6,6 +6,7 @@ import type { Sequence } from '@/types/sequence';
 import { clampProjectStartAnchors } from '@/engine/scheduler/projectStartAnchorClamp';
 import { settleDefaultWorkRuleSwitch, type DefaultWorkRuleSwitchState } from './defaultWorkRuleSwitch';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
+import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 
 export type ClearableProjectKey = 'statusDate' | 'progressMode' | 'defaultWorkRule';
 
@@ -49,6 +50,10 @@ export function clearKnownTargetFingerprint(s: { knownTargetFingerprint: TargetF
 
 export function setKnownTargetFingerprint(s: { knownTargetFingerprint: TargetFingerprint | null }, fingerprint: TargetFingerprint | null): void {
   s.knownTargetFingerprint = fingerprint;
+}
+
+export function setIfcxSource(s: { ifcxSource?: IfcxSource | null }, source: IfcxSource): void {
+  s.ifcxSource = source;
 }
 
 export function clearProjectDirty(s: { isDirty: boolean }): void {

@@ -13,6 +13,10 @@ function importedVersion(entry: unknown): string | undefined {
   return /^\d+\.\d+\.\d+$/.test(version) ? version : undefined;
 }
 
+export function releaseImportOf(imports: unknown): unknown {
+  return Array.isArray(imports) ? imports.find(entry => importedVersion(entry) !== undefined) : undefined;
+}
+
 export interface SchemaVersions {
   readonly imported?: string;
   readonly inHeader?: string;
@@ -27,6 +31,12 @@ export function schemaVersionsOf(document: { readonly header: Record<string, unk
 export function schemaVersionOf(document: Parameters<typeof schemaVersionsOf>[0]): string | undefined {
   const { imported, inHeader } = schemaVersionsOf(document);
   return imported ?? inHeader;
+}
+
+const RELEASE_URI = /"uri"\s*:\s*"https:\/\/github\.com\/OpenAEC-Foundation\/ifcx-schema\/releases\/download\/v(\d+\.\d+\.\d+)\/openaec\.ifcx"/;
+
+export function schemaVersionInText(text: string): string | undefined {
+  return RELEASE_URI.exec(text)?.[1];
 }
 
 export function otherImports(imports: unknown): readonly unknown[] {

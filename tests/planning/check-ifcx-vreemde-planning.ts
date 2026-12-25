@@ -121,6 +121,14 @@ assert.deepEqual(extended.leftBehind.fields, [{ attribute: ATTRIBUTE.activity, f
 assert(!JSON.stringify(extended).includes('blijft-in-bron'));
 assert.equal(extended.planning.tasks.length, 2);
 assert.equal(extended.planning.sequences.length, 0);
+const linked = JSON.parse(fixture('uitbreidingen').toString('utf8')) as { data: { path: string; attributes: Record<string, Record<string, unknown>> }[] };
+const [before, after] = linked.data.filter(entry => entry.attributes[ATTRIBUTE.activity]);
+after.attributes[ATTRIBUTE.activity].predecessor = before.path;
+const withPredecessor = readForeignIfcxPlanning(JSON.stringify(linked));
+const taskAt = (path: string) => [...withPredecessor.paths.task].find(([, at]) => at === path)![0];
+assert.deepEqual(withPredecessor.planning.sequences.map(sequence => [sequence.predecessorId, sequence.successorId, sequence.type, sequence.lagDays]),
+  [[taskAt(before.path), taskAt(after.path), 'FINISH_START', 0]], 'een voorganger uit 2026.52.0 wordt een relatie einde-begin zonder wachttijd');
+assert.deepEqual(withPredecessor.leftBehind.fields, [{ attribute: ATTRIBUTE.activity, field: 'predecessor', count: 1 }]);
 assert.equal(read('oud-attribuut').planningContent, 'none');
 assert.equal(read('oud-attribuut').planning.tasks.length, 0);
 const source = JSON.parse(fixture('uitbreidingen').toString('utf8'));

@@ -2345,19 +2345,15 @@
       "unsupportedVersion": "Ce fichier IFCX a une version IFCX que cette application ne prend pas en charge, il ne s'ouvre donc pas.",
       "invalid": "Le fichier IFCX contient des données non valides et ne peut pas être ouvert.",
       "notIfcx": "Ce fichier n'est pas un fichier IFCX.",
-      "step": "Il s’agit d’un fichier IFC dont l’extension est .ifcx. Remplacez l’extension par .ifc, puis ouvrez de nouveau le fichier.",
-      "noPlanning": "Ce fichier IFCX ne contient aucune donnée de planning prise en charge ni d'éléments de bâtiment locaux."
+      "step": "Il s’agit d’un fichier IFC dont l’extension est .ifcx. Remplacez l’extension par .ifc, puis ouvrez de nouveau le fichier."
     },
     "writeRefused": "Le fichier IFCX n'a pas été écrit. Ce planning contient des données que l'application ne conserve pas encore en IFCX, ou la vérification après l'écriture a relevé une différence. Conservez le planning avec Exporter → IFC.",
     "nameMismatch": "Ce nom ne correspond pas au format du planning. Choisissez un nom se terminant par .ifc pour IFC ou par .ifcx pour IFCX. Rien n'a été écrit dans ce fichier.",
     "nameMismatchWritten": "{{file}} contient maintenant le planning au format IFC. Un nom se terminant par .ifcx s'ouvre en IFCX : donnez au fichier un nom se terminant par .ifc pour le rouvrir.",
-    "downloadCopy": "Copie téléchargée sous «{{file}}». Cet onglet reste lié à «{{original}}». Avec Ctrl+S, vous mettez ce fichier à jour dès que vous disposez de l’accès en écriture.",
     "saveAs": {
       "title": "Enregistrer en IFCX",
       "planOnlyBody": "Le fichier IFCX ne contient que le planning, sans le modèle de bâtiment et sans les données d'autres programmes. Le fichier IFC ouvert ne change pas. Après l'enregistrement, vous poursuivez votre travail dans le fichier IFCX.",
       "planOnlyContinue": "Enregistrer seulement le planning",
-      "xerArchiveBody": "L'archive source P6 n'est pas incluse dans IFCX. Le planning lui-même l'est. Le fichier ouvert ne change pas. Après l'enregistrement, vous poursuivez votre travail dans le fichier IFCX, sans l'archive source.",
-      "xerArchiveContinue": "Continuer",
       "cancel": "Annuler",
       "ifcWithoutLinksBody": "Le fichier IFC ne contient que le planning. La référence au modèle et les liens vers les éléments de construction ne sont pas inclus. Le modèle et le planning IFCX enregistré précédemment restent inchangés. Vous poursuivez votre travail dans le fichier IFC."
     },

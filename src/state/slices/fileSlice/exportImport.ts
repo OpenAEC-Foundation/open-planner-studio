@@ -25,6 +25,7 @@ import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDial
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { withOpenNoticeSticky } from '@/state/openNoticeSticky';
+import { startsMovedByOthers } from '@/state/startsMovedByOthers';
 import { summaryAssignmentsNotice } from '@/state/summaryAssignmentsNotice';
 import { clearRefusals, refusalNotice } from '@/state/refusalNotice';
 import {
@@ -88,7 +89,8 @@ import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryForDocumentFromState, reserveHistorySequence } from '../../sessionHistory';
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
-import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
+import { documentFileFilters, IFC_FILE_FILTERS, ifcxImportNotice, type DocumentFileFormat } from '../../ifcxGuard';
+import { ifcxReferencesOf } from '../../ifcxReferencesOf';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
 import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
@@ -97,6 +99,7 @@ import { msProjectImportNotice } from '../../msProjectImportNotice';
 import { isTauri } from '@/utils/platform';
 import { nextFrame } from '@/utils/nextFrame';
 import type { Task } from '@/types/task';
+import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { Resource } from '@/types/resource';
 import type { Project } from '@/types/project';
 import type { ScheduleErrorInfo } from '@/engine/scheduler/CPMSolver';
@@ -107,6 +110,15 @@ import { suggestedFileBase, type FileSliceShared } from './shared';
 import type { FileSlice } from './index';
 
 import { isActivePristine } from '../../activePlaceholder';
+
+function withDatesAsRead(shown: readonly Task[], read: readonly Task[]): Task[] {
+  const readById = new Map(read.map(task => [task.id, task]));
+  return shown.map(task => {
+    const asRead = readById.get(task.id);
+    return asRead && (shownStart(asRead) !== shownStart(task) || shownFinish(asRead) !== shownFinish(task)) ? asRead : task;
+  });
+}
+
 export { isActivePristine };
 
 export const OPEN_WAIT_POLL_MS = 200;
@@ -357,6 +369,7 @@ export interface ApplyLoadedProjectOpts {
   recompute?: boolean;
   fit?: boolean;
   linkedOpen?: boolean;
+  openedFormat?: DocumentFileFormat;
   fromSite?: boolean;
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
@@ -447,9 +460,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
   // In de ene schrijfrij, zoals elke schrijfactie naar een projectbestand (inclusief de kiezer, zoals `exportAs`): een
   // startbestand dat intussen gelezen werd, leest de app dan opnieuw (`projectFileWriteTurns`, review ronde 5 van #1116).
-  const saveLibraryFile = (documentId: string, name: string, content: string) => runProjectFileWrite(async () => {
-    const outcome = await saveFileDialog(name, content, IFC_FILE_FILTERS, { refuseTarget: foreignTargetCheck(null), refuseBeforePlace: protectExport() });
-    afterPickerWrite(outcome, 'ifc');
+  const saveLibraryFile = (documentId: string, name: string, content: string, format: DocumentFileFormat = 'ifc') => runProjectFileWrite(async () => {
+    const outcome = await saveFileDialog(name, content, documentFileFilters(format),
+      { refuseTarget: foreignTargetCheck(null), refuseBeforePlace: protectExport() });
+    afterPickerWrite(outcome, format);
     const settling = outcome ? settleAfterExport(documentId, outcome, content) : undefined;
     if (settling) await settling;
     return outcome;
@@ -564,11 +578,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         { ...readOptions, deferForeignScan: true });
       const parsed = await selectCsvColumns(opened.name, document, columnWait());
       if (!parsed) return;
-      const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
       const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
         ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
       if (choice.version === undefined && opened.readOnly) {
-        get().openAsDocument(parsed, { name: opened.name, ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
+        get().openAsDocument(parsed, { name: opened.name, ref: null, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
         offerFormatNotice(opened.name, opened.content);
         await pushOpenedRecent({ kind: 'site', id: choice.id }, opened.name, parsed);
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
@@ -587,7 +600,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         await pushOpenedRecent(opened.ref, opened.name, parsed);
         return;
       }
-      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
+      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: null, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
       offerFormatNotice(opened.name, opened.content);
     } finally {
       releaseScan?.();
@@ -867,13 +880,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         payload.siteFileId = null;
         payload.siteFileVersion = null;
       }
-      payload.fileFormat = editing || inheritsTarget ? current.fileFormat : parsed.ifcxRead || parsed.ifcxModel ? 'ifcx' : 'ifc';
-      if (parsed.ifcxModel) {
-        payload.filePath = null;
-        payload.fileHandle = null;
-        payload.siteFileId = null;
-        payload.siteFileVersion = null;
-      }
+      payload.fileFormat = editing || inheritsTarget ? current.fileFormat
+        : parsed.ifcxRead || parsed.ifcxModel ? 'ifcx' : opts.openedFormat ?? 'ifcx';
       if (editing && parsed.pendingIfcSource) throw new Error('Een bewerking kan geen bron met een lopende scan meenemen.');
       const pendingSource = parsed.pendingIfcSource;
       const pendingTarget = pendingSource && saveTargetRef(payload);
@@ -913,6 +921,12 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         ? { ...prepared, minuteModelPending: activation.payload.minuteModelPending } : activation.payload;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(openedPayload, 'merge') } };
+      }
+      if (!editing) {
+        const references = ifcxReferencesOf(openedPayload);
+        const opened = buildWriteIFCInput({ ...openedPayload, tasks: withDatesAsRead(openedPayload.tasks, payload.tasks) }, 'merge');
+        activation.payload = { ...activation.payload, ifcxSource: parsed.ifcxText === undefined ? null
+          : { text: parsed.ifcxText, opened: references ? { ...opened, ...references } : opened, ...(parsed.ifcxOwn ? { own: true as const } : {}) } };
       }
       const sourceScan = pendingSource && new SourceScan(pendingSource, openedPayload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,
@@ -1013,6 +1027,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           dedupeKey: 'mpp-split-leveled',
         });
       }
+      const moved = !editing && parsed.startsMovedByOthers ? startsMovedByOthers(get().tasks, parsed.startsMovedByOthers) : null;
+      if (moved) {
+        get().notify(moved.notice);
+        get().runGridMutation(moved.intents);
+      }
       runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
         tasks: parsed.tasks.length,
         sequences: parsed.sequences.length,
@@ -1030,8 +1049,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const results: readonly ReadImportResult[] = isMultiDocumentImport(parsed) ? parsed.results : [parsed];
       if (results.length === 0) throw new Error('Openroute ontving geen projectdocumenten');
 
-      const opensModel = !isMultiDocumentImport(parsed) && !!parsed.ifcxModel;
-      const reusedActiveTab = !opensModel && isActivePristine(get());
+      const reusedActiveTab = isActivePristine(get());
       const openedDocumentIds: string[] = [];
       const minuteModelConversions: AppliedOpenedImport['minuteModelConversions'] = [];
       let datesAsRecordedShownTotal = 0;
@@ -1039,15 +1057,15 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       let freshShownTotal = 0;
       for (const result of results) {
         finishModelRead(result.ifcxReferences);
-        if (opensModel || !isActivePristine(get())) get().newDocument();
+        if (!isActivePristine(get())) get().newDocument();
         openedDocumentIds.push(get().activeDocumentId);
         const conversion = get().applyLoadedProject(result, { ...opts, deferTaskTypesNotice: true });
         const source = result.ifcxReferences?.modelSource;
-        if (source && result.ifcxImport) {
-          get().notify(ifcxImportNotice(source.fileName, result.ifcxImport));
-        } else if (source && (result.ifcxModel || !ifcxModelSession(result.ifcxReferences)?.elements)) {
-          get().notify({ severity: 'info', messageKey: result.ifcxModel ? 'ifcx.model.opened' : 'ifcx.model.unchecked',
-            params: { file: source.fileName }, sticky: !result.ifcxModel, dedupeKey: `ifcx-model-${get().activeDocumentId}` });
+        if (result.ifcxFile) {
+          get().notify(ifcxImportNotice(result.ifcxFile, result.ifcxImport));
+        } else if (source && !ifcxModelSession(result.ifcxReferences)?.elements) {
+          get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked',
+            params: { file: source.fileName }, sticky: true, dedupeKey: `ifcx-model-${get().activeDocumentId}` });
         }
         if (conversion && conversion.shifted.length > 0) {
           minuteModelConversions.push({ documentId: get().activeDocumentId,
@@ -1122,12 +1140,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
     openAsDocument: (parsed, source) => {
       const model = !isMultiDocumentImport(parsed) && parsed.ifcxModel;
-      if (model && parsed.ifcxReferences) {
-        const ref = source.ref;
-        const opened = ref?.kind === 'path' ? fileIdentityFs().then(fs => fs?.stat(ref.path)) : undefined;
-        bindIfcxModel(parsed.ifcxReferences, ref, model, opened);
-      }
-      const target = model || source.saveTarget === false
+      if (model && parsed.ifcxReferences) bindIfcxModel(parsed.ifcxReferences, null, model);
+      const target = source.saveTarget === false
         ? { filePath: null, fileHandle: null, siteFileId: null }
         : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);
 
@@ -1139,6 +1153,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         recompute: true,
         fit: true,
         linkedOpen: true,
+        ...(readFormatForFile(source.name).id === 'ifc' && { openedFormat: 'ifc' as const }),
         fromSite: source.fromSite || source.ref?.kind === 'site',
         ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
         ...(source.readWithoutSource && { readWithoutSource: source.readWithoutSource }),
@@ -1194,7 +1209,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
-            return ref?.kind === 'handle' ? [ref.handle] : [];
+            if (ref?.kind === 'handle') return [ref.handle];
+            return payload.fileFormat === 'ifcx' && payload.fileHandle ? [payload.fileHandle] : [];
           });
           handles.push(...get().recentFiles.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []));
           await findIfcxModel(parsed.ifcxReferences, opened.ref, handles,
@@ -1532,9 +1548,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
     exportLibrary: async (companyId) => {
       const company = get().companies.find(c => c.id === companyId);
-      const content = get().exportPoolIFC(companyId);
+      const content = get().exportPoolIFCX(companyId);
       if (!company || !content) return;
-      noticeIfDownloaded(await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifc`, content));
+      noticeIfDownloaded(await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifcx`, content, 'ifcx'));
     },
 
     hydrateRecentFiles: async () => {

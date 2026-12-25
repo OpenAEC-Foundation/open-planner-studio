@@ -2497,19 +2497,15 @@
       "unsupportedVersion": "Tento soubor IFCX má verzi IFCX, kterou tato aplikace nepodporuje, proto se neotevře.",
       "invalid": "Soubor IFCX obsahuje neplatné údaje a nelze jej otevřít.",
       "notIfcx": "Tento soubor není soubor IFCX.",
-      "step": "Toto je soubor IFC s příponou .ifcx. Změňte příponu na .ifc a soubor znovu otevřete.",
-      "noPlanning": "Tento soubor IFCX neobsahuje podporované plánovací údaje ani lokální stavební prvky."
+      "step": "Toto je soubor IFC s příponou .ifcx. Změňte příponu na .ifc a soubor znovu otevřete."
     },
     "writeRefused": "Soubor IFCX nebyl zapsán. Tento plán obsahuje údaje, které aplikace zatím neukládá v IFCX, nebo kontrola po zápisu zjistila rozdíl. Uložte plán pomocí Export → IFC.",
     "nameMismatch": "Tento název neodpovídá formátu plánu. Zvolte název s příponou .ifc pro IFC nebo s příponou .ifcx pro IFCX. Do tohoto souboru nebylo nic zapsáno.",
     "nameMismatchWritten": "{{file}} nyní obsahuje plán jako IFC. Název končící na .ifcx se otevírá jako IFCX: přejmenujte soubor tak, aby končil na .ifc, a otevřete jej znovu.",
-    "downloadCopy": "Kopie stažena jako „{{file}}“. Tato karta zůstává propojená s „{{original}}“. Až budete mít přístup k zápisu, stiskněte Ctrl+S a aktualizujte tento soubor.",
     "saveAs": {
       "title": "Uložit jako IFCX",
       "planOnlyBody": "Soubor IFCX obsahuje pouze plán, bez modelu budovy a bez dat jiných programů. Otevřený soubor IFC se nezmění. Po uložení budete pokračovat v souboru IFCX.",
       "planOnlyContinue": "Uložit pouze plán",
-      "xerArchiveBody": "Zdrojový archiv P6 se do IFCX nezahrne. Samotný plán se zahrne. Otevřený soubor se nezmění. Po uložení budete pokračovat v souboru IFCX bez zdrojového archivu.",
-      "xerArchiveContinue": "Pokračovat",
       "cancel": "Zrušit",
       "ifcWithoutLinksBody": "Soubor IFC obsahuje pouze plán. Odkaz na model a propojení se stavebními prvky se nezahrnou. Model a dříve uložený plán IFCX zůstanou nezměněny. Poté budete pokračovat v souboru IFC."
     },

@@ -2497,19 +2497,15 @@
       "unsupportedVersion": "Tento súbor IFCX má verziu IFCX, ktorú táto aplikácia nepodporuje, preto sa neotvorí.",
       "invalid": "Súbor IFCX obsahuje neplatné údaje a nedá sa otvoriť.",
       "notIfcx": "Tento súbor nie je súbor IFCX.",
-      "step": "Toto je súbor IFC s príponou .ifcx. Premenujte ho tak, aby končil na .ifc, a znovu ho otvorte.",
-      "noPlanning": "Tento súbor IFCX neobsahuje podporované údaje plánovania ani lokálne stavebné prvky."
+      "step": "Toto je súbor IFC s príponou .ifcx. Premenujte ho tak, aby končil na .ifc, a znovu ho otvorte."
     },
     "writeRefused": "Súbor IFCX nebol zapísaný. Tento plán obsahuje údaje, ktoré aplikácia zatiaľ neuchováva v IFCX, alebo kontrola po zápise zistila rozdiel. Uložte plán pomocou Exportovať → IFC.",
     "nameMismatch": "Tento názov nezodpovedá formátu plánu. Vyberte názov s príponou .ifc pre IFC alebo .ifcx pre IFCX. Do tohto súboru sa nič nezapísalo.",
     "nameMismatchWritten": "{{file}} teraz obsahuje plán ako IFC. Názov s príponou .ifcx sa otvára ako IFCX: premenujte súbor na príponu .ifc, aby sa znova otvoril.",
-    "downloadCopy": "Kópia bola stiahnutá ako „{{file}}“. Táto karta zostáva prepojená s „{{original}}“. Keď budete mať právo zápisu, aktualizujte tento súbor klávesmi Ctrl+S.",
     "saveAs": {
       "title": "Uložiť ako IFCX",
       "planOnlyBody": "Súbor IFCX obsahuje len plán, bez modelu budovy a bez údajov iných programov. Otvorený súbor IFC sa nezmení. Po uložení pokračujete v súbore IFCX.",
       "planOnlyContinue": "Uložiť len plán",
-      "xerArchiveBody": "Zdrojový archív P6 sa do IFCX nedostane. Samotný plán sa dostane. Otvorený súbor sa nezmení. Po uložení pokračujete v súbore IFCX bez zdrojového archívu.",
-      "xerArchiveContinue": "Pokračovať",
       "cancel": "Zrušiť",
       "ifcWithoutLinksBody": "Súbor IFC obsahuje len plán. Odkaz na model a prepojenia na stavebné prvky sa nedostanú. Model a skôr uložený plán IFCX zostanú nezmenené. Potom pokračujete v súbore IFC."
     },

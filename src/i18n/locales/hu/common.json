@@ -2193,19 +2193,15 @@
       "unsupportedVersion": "Ez az IFCX-fájl olyan IFCX-verziót használ, amelyet ez az alkalmazás nem támogat, ezért nem nyílik meg.",
       "invalid": "Az IFCX-fájl érvénytelen adatokat tartalmaz, ezért nem nyitható meg.",
       "notIfcx": "Ez a fájl nem IFCX-fájl.",
-      "step": "Ez egy IFC-fájl „.ifcx” kiterjesztéssel. Módosítsa a kiterjesztést „.ifc”-re, és nyissa meg újra a fájlt.",
-      "noPlanning": "Ez az IFCX-fájl nem tartalmaz támogatott ütemezési adatokat és helyi épületelemeket."
+      "step": "Ez egy IFC-fájl „.ifcx” kiterjesztéssel. Módosítsa a kiterjesztést „.ifc”-re, és nyissa meg újra a fájlt."
     },
     "writeRefused": "Az IFCX-fájl nem lett megírva. Ez az ütemezés olyan adatokat tartalmaz, amelyeket az alkalmazás még nem őriz IFCX-ben, vagy az írás utáni ellenőrzés eltérést talált. Mentse az ütemezést az Exportálás → IFC paranccsal.",
     "nameMismatch": "Ez a név nem illik az ütemezés fájlformátumához. Válasszon .ifc végződésű nevet az IFC-hez, vagy .ifcx végződésűt az IFCX-hez. Ebbe a fájlba nem íródott semmi.",
     "nameMismatchWritten": "{{file}} most az ütemezést IFC-ként tartalmazza. Az .ifcx-re végződő név IFCX-ként nyílik meg: nevezze át a fájlt .ifc-re végződő névre, hogy újra meg lehessen nyitni.",
-    "downloadCopy": "Másolat letöltve mint „{{file}}”. Ez a lap továbbra is a(z) „{{original}}” fájlhoz kapcsolódik. Ha írási joga van, a Ctrl+S-sel frissítheti ezt a fájlt.",
     "saveAs": {
       "title": "Mentés IFCX-ként",
       "planOnlyBody": "Az IFCX-fájl csak az ütemezést tartalmazza, az épületmodellt és más programok adatait nem. A megnyitott IFC-fájl nem változik. A mentés után az IFCX-fájlban dolgozik tovább.",
       "planOnlyContinue": "Csak az ütemezés mentése",
-      "xerArchiveBody": "A P6-forrásarchívum nem kerül át az IFCX-be. Maga az ütemezés igen. A megnyitott fájl nem változik. A mentés után a forrásarchívum nélkül dolgozik tovább az IFCX-fájlban.",
-      "xerArchiveContinue": "Folytatás",
       "cancel": "Mégse",
       "ifcWithoutLinksBody": "Az IFC-fájl csak az ütemezést tartalmazza. A modellre mutató hivatkozás és az épületelem-kapcsolatok nem kerülnek át. A modell és a korábban mentett IFCX-ütemezés nem változik. Ezután az IFC-fájlban dolgozik tovább."
     },

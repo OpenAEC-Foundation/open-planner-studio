@@ -4,7 +4,6 @@ import { setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 const IN_THE_APP = 'That needs your choice in the app.';
 
 const PLAN_ONLY: Partial<Record<PlanOnlyReason, string>> = {
-  ifcxXerArchive: 'The IFCX file would not keep the P6 source archive this plan holds.',
   ifcxModelSaveAsIfc: 'The IFC file would hold only the schedule, without the model reference and the links to building elements.',
 };
 

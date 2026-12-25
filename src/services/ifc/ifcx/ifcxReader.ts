@@ -15,13 +15,15 @@ import type { IfcPlanningRepair } from '../planningRepairs';
 import { resolveAcyclicParents } from '../acyclicParents';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
+import { taskWindow } from './dateProjection';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument, type IfcxFileForm } from './projection';
 import type { IfcxModelReferences, IfcxWork, IfcxWorkReference } from './modelReferences';
 import { otherImports, schemaVersionOf } from './schemaImport';
 import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ownFileFor, type CanonicalPlanning, type OwnFile } from './ownFile';
 import { HEADER_VALUE } from './ownAttributes';
-import { nodeShapesOf, type NodeKind } from './nodes';
+import { ownPartOf } from './ownPart';
+import { nodeShapesOf, readBeforeOneFact, type NodeKind } from './nodes';
 import { recordedFieldsOf } from './recordedFields';
 import { DOCUMENT_FIELDS, emptyProject, WORKPLAN_LAYOUT, type DocumentReadTarget } from './fields/documentFields';
 import { emptyStructure } from './fields/structureFields';
@@ -38,11 +40,11 @@ import {
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import {
-  ATTRIBUTE, LATEST_PROFILE_VERSION, layoutOf, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
+  ATTRIBUTE, LATEST_PROFILE_VERSION, layoutOf, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, PLANNING_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
   SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName, type IfcxLayout,
 } from './profile';
 
-export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences;
+export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences & { readonly startsMovedByOthers?: Readonly<Record<string, string>> };
 
 export type IfcxClassification = 'own' | 'foreign' | 'not-ifcx' | 'unreadable';
 
@@ -115,6 +117,46 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean, detectRe
     nodes.set(path, attributes);
   }
   return [...nodes].map(([path, attributes]) => ({ path, attributes: attributes as Attributes }));
+}
+
+function ownNodesAmongOthers(nodes: readonly IfcxNode[], documentName: IfcxAttributeName): IfcxNode[] {
+  const ownWorkplan = nodes.find(({ attributes }) => attributes.has(ATTRIBUTE.workplan) && attributes.has(documentName))?.path;
+  const schedules = nodes.filter(({ attributes }) => attributes.has(ATTRIBUTE.schedule));
+  const ownSchedule = schedules.find(({ attributes }) => {
+    const schedule: unknown = attributes.get(ATTRIBUTE.schedule);
+    return isRecord(schedule) && schedule.workplan === ownWorkplan;
+  });
+  const otherSchedule = (node: IfcxNode) => schedules.length > 1 && node.attributes.has(ATTRIBUTE.schedule) && node !== ownSchedule;
+  return nodes.filter(node => (!node.attributes.has(ATTRIBUTE.workplan) || node.attributes.has(documentName)) && !otherSchedule(node)).map(node => {
+    const links: unknown = node.attributes.get(ATTRIBUTE.links);
+    if (!Array.isArray(links)) return node;
+    const schedules = links.filter(link => isRecord(link) && link.relation === 'schedules');
+    if (schedules.length === links.length) return node;
+    const attributes = new Map(node.attributes);
+    if (schedules.length) attributes.set(ATTRIBUTE.links, schedules as never); else attributes.delete(ATTRIBUTE.links);
+    return { path: node.path, attributes: attributes as Attributes };
+  });
+}
+
+function withoutUnreadableSharedFields(nodes: readonly IfcxNode[], legacyDocument: boolean, layout: IfcxLayout): IfcxNode[] {
+  const paths = new Set(nodes.map(node => node.path));
+  return nodes.map(node => {
+    let attributes: Map<IfcxAttributeName, unknown> | undefined;
+    for (const [name, value] of node.attributes) {
+      if (!name.startsWith(PLANNING_NAMESPACE) && name !== ATTRIBUTE.metadata) continue;
+      let kept = value;
+      let problem = attributeValueProblem(node.path, name, kept, legacyDocument, paths, layout);
+      while (problem?.code === 'invalid' && isRecord(kept)) {
+        const field = problem.place.field?.split(/[.[]/)[0];
+        if (!field || !hasKey(kept, field) || readBeforeOneFact(name, field)) break;
+        const { [field]: _unreadable, ...rest } = kept;
+        kept = rest;
+        problem = attributeValueProblem(node.path, name, kept, legacyDocument, paths, layout);
+      }
+      if (kept !== value) (attributes ??= new Map(node.attributes)).set(name, kept);
+    }
+    return attributes ? { path: node.path, attributes: attributes as Attributes } : node;
+  });
 }
 
 const DOCUMENT_NAMES = [OWN_ATTRIBUTE.legacy.document, OWN_ATTRIBUTE['one-fact'].document] as const;
@@ -355,12 +397,20 @@ export interface OwnIfcxFile {
   readonly schemaVersion?: string;
 }
 
-function readOwnText(text: string, checked: boolean): OwnIfcxFile {
-  const { document, profileVersion } = parseDocument(text);
+function tolerantDocument(text: string): ReturnType<typeof parseDocument> & { original: ReturnType<typeof parseIfcx> } {
+  const original = parseIfcx(text);
+  const profileVersion = ownProfileVersion(original.data);
+  if (profileVersion === undefined) throw foreign('Het bestand bevat geen planning van Open Planner Studio');
+  return { document: ownPartOf(original, layoutOf(profileVersion)), profileVersion, original };
+}
+
+function readOwnText(text: string, checked: boolean, tolerant = false): OwnIfcxFile {
+  const parsed = tolerant ? tolerantDocument(text) : { ...parseDocument(text), original: undefined };
+  const { document, profileVersion } = parsed;
   const header = headerOf(document);
   const data = document.data as unknown[];
-  const sourcePathsAllowed = profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && data.some(entry =>
-    isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource));
+  const sourcePathsAllowed = tolerant || (profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && data.some(entry =>
+    isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource)));
   let pathRepairs: ReturnType<typeof repairDuplicateTaskPaths>;
   let nodes = nodesOf(data, sourcePathsAllowed);
   if (!nodes) {
@@ -371,8 +421,9 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
   const layout = layoutOf(profileVersion);
   const oneFact = layout === 'one-fact';
   const ownName = OWN_ATTRIBUTE[layout];
+  if (tolerant) nodes = withoutUnreadableSharedFields(ownNodesAmongOthers(nodes, ownName.document), legacyDocument, layout);
   if (checked) assertValues(nodes, legacyDocument, layout);
-  assertSchemas(document.schemas, nodes, legacyDocument, layout);
+  if (!tolerant) assertSchemas(document.schemas, nodes, legacyDocument, layout);
   const work = new Map<string, IfcxWork>();
   for (const { path, attributes } of nodes) {
     const value = attributes.get(ATTRIBUTE.work);
@@ -406,12 +457,13 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
   const documentTarget: DocumentReadTarget = {
     project, projectPath: header.projectPath, calendarPath: '', minuteModelPending: false, importPristine: false, literalCalendarPaths: [],
     structure: emptyStructure(),
-    comparedBaselinePaths: [undefined, undefined], removedTasks: {},
+    comparedBaselinePaths: [undefined, undefined], removedTasks: {}, p6Source: {},
   };
   const documentFields = workplan.attributes.get(ownName.document)!;
   const modelSource = workplan.attributes.get(ATTRIBUTE.modelSource);
   readNode(workplan, oneFact ? [
-    [ATTRIBUTE.workplan, WORKPLAN_LAYOUT.workplan], [ATTRIBUTE.metadata, WORKPLAN_LAYOUT.metadata], [ownName.document, WORKPLAN_LAYOUT.own],
+    [ATTRIBUTE.workplan, WORKPLAN_LAYOUT.workplan], [ATTRIBUTE.metadata, WORKPLAN_LAYOUT.metadata],
+    [ATTRIBUTE.embeddedFile, WORKPLAN_LAYOUT.source], [ATTRIBUTE.oneFactP6Source, WORKPLAN_LAYOUT.p6Source], [ownName.document, WORKPLAN_LAYOUT.own],
   ] : [[ATTRIBUTE.document, DOCUMENT_FIELDS]], documentTarget);
   const documentPlace = { path: workplan.path, attribute: oneFact ? ATTRIBUTE.workplan : ATTRIBUTE.document };
 
@@ -491,6 +543,12 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
     if (!target.timeInFile?.has('remainingTime') && remainingIsDerived(task.time)) task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes!);
   }
 
+  const startsMovedByOthers: Record<string, string> = {};
+  taskTargets.forEach(({ task }, i) => {
+    const start = taskNodes[i].attributes.get(ATTRIBUTE.activity)?.start;
+    if (typeof start === 'string' && task.childIds.length === 0 && taskWindow(task).start !== start) startsMovedByOthers[task.id] = start;
+  });
+
   const sequenceTargets: SequenceReadTarget[] = of('sequence').map(node => {
     const target: SequenceReadTarget = { sequence: emptySequence(), path: node.path, predecessorPath: '', successorPath: '' };
     readNode(node, oneFact ? [[ATTRIBUTE.sequence, SEQUENCE_LAYOUT.shared], [ownName.sequence, SEQUENCE_LAYOUT.own]]
@@ -532,7 +590,7 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
     readNode(node, oneFact ? [[ATTRIBUTE.baseline, BASELINE_LAYOUT.shared], [ownName.baseline, BASELINE_LAYOUT.own]]
       : [[ATTRIBUTE.opsBaseline, BASELINE_FIELDS]], target);
     const start = node.attributes.get(ATTRIBUTE.baseline)?.start;
-    if (modelSource && typeof start === 'string' && !baselineStart(target.baseline)) baselineStarts[target.baseline.id] = start;
+    if ((modelSource || tolerant) && typeof start === 'string' && !baselineStart(target.baseline)) baselineStarts[target.baseline.id] = start;
     target.rowTaskPaths.forEach((path, index) => {
       const taskPath = reference(path, 'task', { path: node.path, attribute: oneFact ? ATTRIBUTE.baseline : ATTRIBUTE.opsBaseline, field: `tasks[${index}].task` });
       if (taskPath !== undefined) target.baseline.tasks[index].taskId = taskIdAt.get(taskPath)!;
@@ -560,10 +618,10 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
   const sourcePaths = new Map<string, string>();
   for (const { path, attributes } of nodes) {
     const identity = attributes.get(ATTRIBUTE.sourceIdentity);
-    if (identity && (!modelSource || !profileAtLeast(profileVersion, SOURCE_IDENTITY_PROFILE_VERSION))) {
+    if (identity && ((!modelSource && !tolerant) || !profileAtLeast(profileVersion, SOURCE_IDENTITY_PROFILE_VERSION))) {
       throw invalid('Een bronidentiteit vereist een bronverwijzing en profiel 1.10.0 of hoger', { path, attribute: ATTRIBUTE.sourceIdentity });
     }
-    const guid = identity?.globalId ?? (modelSource
+    const guid = identity?.globalId ?? (modelSource || tolerant
       ? availablePathGlobalId(path, kindAt.get(path)!, usedGlobalIds)
       : globalIdOfPath(path)!);
     usedGlobalIds.add(guid);
@@ -588,6 +646,15 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
 
   const imports = document.imports as unknown[];
   const others = otherImports(imports);
+  const p6 = documentTarget.p6Source;
+  const p6Source = p6.data !== undefined && p6.byteLength !== undefined && p6.sha256 !== undefined && p6.project !== undefined
+    ? { data: p6.data, byteLength: p6.byteLength, sha256: p6.sha256, project: p6.project } : undefined;
+  const library = documentTarget.library && (() => {
+    const { items, ...head } = documentTarget.library!;
+    const idAt = new Map([...calendarTargets.map(target => [target.path, target.calendar.id] as const), ...resourceIdAt]);
+    return { pool: { ...head, calendars: resourceCalendars, resources },
+      itemIds: Object.fromEntries(items.flatMap(({ node, id }) => (idAt.has(node) ? [[idAt.get(node)!, id]] : []))) };
+  })();
   const read: IfcxImportResult = {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
@@ -598,6 +665,8 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
     ...(work.size ? { work } : {}),
     ...(workReferences.size ? { workReferences } : {}),
     ...(others.length ? { otherImports: others } : {}),
+    ...(p6Source ? { p6Source } : {}),
+    ...(library ? { libraryPool: library.pool, libraryItemIds: library.itemIds } : {}),
     ...(documentTarget.timeModel !== undefined ? { timeModel: documentTarget.timeModel } : {}),
     ...(documentTarget.minuteModelPending ? { minuteModelPending: true } : {}),
     ...documentTarget.structure, resourceCalendars,
@@ -607,11 +676,12 @@ function readOwnText(text: string, checked: boolean): OwnIfcxFile {
     ifcGlobalIds,
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
+    ...(Object.keys(startsMovedByOthers).length > 0 ? { startsMovedByOthers } : {}),
   };
-  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
+  if (checked && !tolerant) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
     { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION), layout },
     originalParents && { parents: originalParents, places: originalPlaces! }, pathRepairs?.originalPaths);
-  const schemaVersion = schemaVersionOf(document);
+  const schemaVersion = schemaVersionOf(parsed.original ?? document);
   return { planning: read, ...(schemaVersion !== undefined && { schemaVersion }) };
 }
 
@@ -624,6 +694,10 @@ export function readOwnIfcx(bytes: Uint8Array): OwnIfcxFile {
     throw invalid('Het bestand begint met een UTF-8-BOM, die de eigen schrijver niet schrijft', { offset: 0 });
   }
   return readOwnText(decodeIfcx(bytes), true);
+}
+
+export function readOwnPartOfIfcx(text: string): OwnIfcxFile {
+  return readOwnText(text, true, true);
 }
 
 export function readIfcx(bytes: Uint8Array): IfcxImportResult {

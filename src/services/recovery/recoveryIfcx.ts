@@ -24,9 +24,10 @@ export function readIfcxReferences(stored: string): IfcxModelReferences {
 export function ifcxMetaFields(record: object | null | undefined): { ifcx?: RecoveryIfcxMark } {
   const value = (record as { ifcx?: unknown } | null | undefined)?.ifcx;
   if (typeof value !== 'object' || value === null) return {};
-  const { known, references, targetRecentId, targetHandle, modelHandle, modelLocation, format } = value as RecoveryIfcxMark;
+  const { known, references, targetRecentId, targetHandle, modelHandle, modelLocation, format, lossless } = value as RecoveryIfcxMark;
   const fingerprint = fingerprintOf(known);
-  return { ifcx: { known: fingerprint, ...(fingerprint && targetHandle?.kind === 'file' ? { targetHandle } : {}), ...(references ? {
+  return { ifcx: { known: fingerprint, ...(lossless === true ? { lossless } : {}),
+    ...(fingerprint && targetHandle?.kind === 'file' ? { targetHandle } : {}), ...(references ? {
     ...(modelHandle?.kind === 'file' ? { modelHandle } : {}),
     references, ...(format === 'ifc' ? { format } : {}), ...(targetRecentId ? { targetRecentId } : {}), ...(modelLocation ? { modelLocation } : {}),
   } : {}) } };
@@ -46,5 +47,5 @@ export function sameRecoveryIfcx(a: { ifcx?: RecoveryIfcxMark }, b: { ifcx?: Rec
   return !!a.ifcx === !!b.ifcx && x?.sha256 === y?.sha256 && x?.byteLength === y?.byteLength && x?.origin === y?.origin
     && x?.utf8Bom === y?.utf8Bom && a.ifcx?.references === b.ifcx?.references && a.ifcx?.targetRecentId === b.ifcx?.targetRecentId
     && a.ifcx?.targetHandle === b.ifcx?.targetHandle && a.ifcx?.modelHandle === b.ifcx?.modelHandle
-    && a.ifcx?.modelLocation === b.ifcx?.modelLocation && a.ifcx?.format === b.ifcx?.format;
+    && a.ifcx?.modelLocation === b.ifcx?.modelLocation && a.ifcx?.format === b.ifcx?.format && a.ifcx?.lossless === b.ifcx?.lossless;
 }

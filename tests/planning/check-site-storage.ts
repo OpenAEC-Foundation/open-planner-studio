@@ -559,7 +559,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   downloads.length = 0;
   await S().saveFile();
   eq('G0 zonder host: geen site-vraag bij opslaan', asked, []);
-  eq('G0 zonder host: gewone route (download)', downloads, ['Zonder site.ifc']);
+  eq('G0 zonder host: gewone route (download)', downloads, ['Zonder site.ifcx']);
   eq('G0 zonder host: siteFileId blijft null', S().siteFileId, null);
   await S().saveFileAs();
   eq('G0 zonder host: ook opslaan als vraagt niets', asked, []);
@@ -645,11 +645,12 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   S().newDocument();
   S().setProject({ name: 'Nieuw op de site', startDate: '2026-08-03' });
   S().addTask({ name: 'X' });
-  setSiteSaveAsker(async (req) => { asked.push(`save:${req.defaultName}`); return { kind: 'site', name: 'Eigen naam.ifc' }; });
+  setSiteSaveAsker(async (req) => { asked.push(`save:${req.defaultName}`); return { kind: 'site', name: 'Eigen naam.ifcx' }; });
   await S().saveFile();
-  eq('G6 vraag met voorgestelde naam', asked, ['save:Nieuw op de site.ifc']);
-  eq('G6 opgeslagen onder de gekozen naam', [S().filePath, S().isDirty, S().siteFileVersion], ['Eigen naam.ifc', false, 'v1']);
+  eq('G6 vraag met voorgestelde naam', asked, ['save:Nieuw op de site.ifcx']);
+  eq('G6 opgeslagen onder de gekozen naam', [S().filePath, S().isDirty, S().siteFileVersion], ['Eigen naam.ifcx', false, 'v1']);
   truthy('G6 site-doel gezet', !!S().siteFileId);
+  eq('G6 IFCX gaat als JSON naar de site', site.saves().at(-1)?.type, 'application/json');
 
   // G7 — annuleren in de vraag ⇒ niets opgeslagen.
   S().addTask({ name: 'Y' });

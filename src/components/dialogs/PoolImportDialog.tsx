@@ -6,6 +6,7 @@ import type { HouseStyle } from '@/utils/houseStyle';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { readPoolIFC, resolveUniqueCompanyName, resolvePoolImportPreselection, classifyPoolImportIdentityHint } from '@/services/library';
+import { documentFileFilters } from '@/state/ifcxGuard';
 import { openFileDialog } from '@/services/fileAccess';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { LIBRARY_IMPORT_HELP_ARTICLE_ID } from '@/state/helpArticles';
@@ -59,7 +60,7 @@ export function PoolImportDialog() {
 
   const pick = async () => {
     setError(null);
-    const res = await openFileDialog([{ name: 'IFC', extensions: ['ifc'] }]);
+    const res = await openFileDialog([...documentFileFilters('ifcx'), ...documentFileFilters('ifc')]);
     if (!res) return;
     try {
       const unreadable: string[] = [];

@@ -2345,19 +2345,15 @@
       "unsupportedVersion": "Questo file IFCX ha una versione IFCX che questa app non supporta, quindi non si apre.",
       "invalid": "Il file IFCX contiene dati non validi e non può essere aperto.",
       "notIfcx": "Questo file non è un file IFCX.",
-      "step": "Questo è un file IFC con estensione .ifcx. Cambia l'estensione in .ifc e apri di nuovo il file.",
-      "noPlanning": "Questo file IFCX non contiene dati di pianificazione supportati né elementi edilizi locali."
+      "step": "Questo è un file IFC con estensione .ifcx. Cambia l'estensione in .ifc e apri di nuovo il file."
     },
     "writeRefused": "Il file IFCX non è stato scritto. Questa pianificazione contiene dati che l'app non conserva ancora in IFCX, oppure il controllo dopo la scrittura ha trovato una differenza. Conserva la pianificazione con Esporta → IFC.",
     "nameMismatch": "Questo nome non corrisponde al formato della pianificazione. Scegli un nome che termina con .ifc per IFC o con .ifcx per IFCX. In questo file non è stato scritto nulla.",
     "nameMismatchWritten": "{{file}} ora contiene la pianificazione come IFC. Un nome che termina in .ifcx si apre come IFCX: rinomina il file in modo che termini con .ifc per riaprirlo.",
-    "downloadCopy": "Copia scaricata come «{{file}}». Questa scheda resta collegata a «{{original}}». Con Ctrl+S aggiorni quel file non appena hai accesso in scrittura.",
     "saveAs": {
       "title": "Salva come IFCX",
       "planOnlyBody": "Il file IFCX contiene solo la pianificazione, senza il modello dell'edificio e senza i dati di altri programmi. Il file IFC aperto non cambia. Dopo il salvataggio continui a lavorare nel file IFCX.",
       "planOnlyContinue": "Salva solo la pianificazione",
-      "xerArchiveBody": "L'archivio sorgente P6 non viene incluso in IFCX. La pianificazione stessa sì. Il file aperto non cambia. Dopo il salvataggio continui a lavorare nel file IFCX, senza l'archivio sorgente.",
-      "xerArchiveContinue": "Continua",
       "cancel": "Annulla",
       "ifcWithoutLinksBody": "Il file IFC contiene solo la pianificazione. Il riferimento al modello e i collegamenti agli elementi dell'edificio non vengono inclusi. Il modello e la pianificazione IFCX salvata in precedenza restano invariati. Dopo continui a lavorare nel file IFC."
     },

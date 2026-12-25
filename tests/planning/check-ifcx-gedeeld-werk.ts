@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readIfcx, writeIfcx, type IfcxImportResult } from '@/services/ifc/ifcx';
+import { readOwnPartOfIfcx } from '@/services/ifc/ifcx/ifcxReader';
 import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
 import { ATTRIBUTE, LATEST_PROFILE_VERSION } from '@/services/ifc/ifcx/profile';
 import { SCHEMA_IMPORT } from '@/services/ifc/ifcx/schemaImport';
@@ -127,8 +128,9 @@ assert.deepEqual(result.ifcxImport?.leftBehind.attributes, [{ attribute: ATTRIBU
 assert.deepEqual(result.ifcxImport?.leftBehind.fields, [{ attribute: ATTRIBUTE.workReference, field: '[].share', count: 1 }]);
 assert.ok(ifcxImportNotice('heiwerk.ifcx', result.ifcxImport!).detailLines?.some(line => line.messageKey === 'ifcx.import.schemaVersions'));
 const both = saved(mixed);
-assert.deepEqual(readIfcx(encode(both)).work?.get('taak-heien-1'), { name: 'Taak en werk op een pad', elements: ['paal-01'] });
-assert.equal(writeIfcx(readIfcx(encode(both)), CLOCK), both);
+const bothRead = readOwnPartOfIfcx(both).planning;
+assert.deepEqual(bothRead.work?.get('taak-heien-1'), { name: 'Taak en werk op een pad', elements: ['paal-01'] });
+assert.equal(writeIfcx(bothRead, CLOCK), both);
 
 console.log('Gedeeld werk en imports: oude bestanden, delen, kopiëren, ongedaan maken en opslaan geslaagd');
 checkVoltooid();

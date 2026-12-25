@@ -909,6 +909,20 @@ test('B stdio: voorbeeld openen via ~/, taken en relatie toevoegen, rekenen, ops
   assertEq(detail.predecessors.length, 1, 'de relatie A → B is bewaard');
 });
 
+test('B stdio: een IFCX van een ander programma opent en slaat op in hetzelfde bestand, met alles van dat programma', async () => {
+  const source = readFileSync(join(ROOT, 'tests/fixtures/ifcx/planningsimport/heiwerk.ifcx'), 'utf8');
+  writeFileSync(join(work, 'heiwerk.ifcx'), source);
+  await ok(stdio, 'file.open', { path: '~/heiwerk.ifcx' });
+  const [task] = (await ok(stdio, 'task.list', { limit: 1000 })).tasks as Array<{ id: string }>;
+  await ok(stdio, 'task.update', { updates: [{ id: task.id, fields: { name: 'Door de server hernoemd' } }] });
+  await ok(stdio, 'file.save');
+  const saved = JSON.parse(readFileSync(join(work, 'heiwerk.ifcx'), 'utf8'));
+  const names = (document: { data: Array<{ attributes?: Record<string, { name?: string }> }> }) =>
+    document.data.map(node => node.attributes?.['openaec::planning::activity']?.name).filter(Boolean);
+  assert(names(saved).includes('Door de server hernoemd'), 'de nieuwe naam staat in het bestand');
+  assertEq(saved.header.id, JSON.parse(source).header.id, 'de kop van het andere programma blijft');
+});
+
 test('B stdio: de eerste mutatie schreef een MCP-backup in --data-dir', () => {
   const root = join(dataB, 'ai-backups');
   const files = existsSync(root) ? readdirSync(root).flatMap((bucket) => readdirSync(join(root, bucket))) : [];

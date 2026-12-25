@@ -4,7 +4,7 @@ import { IfcxReadError, type IfcxErrorPlace } from './ifcxErrors';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { isModelPath, WORK_REFERENCES_VALUE, WORK_VALUE, type IfcxWork, type IfcxWorkReference } from './modelReferences';
 import { otherImports, schemaVersionsOf } from './schemaImport';
-import { ONE_FACT_ATTRIBUTE_VALUES, OWN_ATTRIBUTE_VALUES } from './nodes';
+import { ONE_FACT_ATTRIBUTE_VALUES, OWN_ATTRIBUTE_VALUES, readBeforeOneFact } from './nodes';
 import { ATTRIBUTE, OPS_NAMESPACE, PLANNING_NAMESPACE } from './profile';
 import { foreignPathGlobalId, isCompleteTaskContribution, repairDuplicateTaskPaths } from './pathUuid';
 
@@ -25,6 +25,7 @@ export interface SourceNode {
   label?: string;
   links: string[];
   workReferences?: readonly IfcxWorkReference[];
+  predecessor?: string;
 }
 
 export function invalidField(place: IfcxErrorPlace, detail: string): never {
@@ -43,16 +44,11 @@ const specs = new Map<string, IfcxValue>([...OWN_ATTRIBUTE_VALUES, ...ONE_FACT_A
   .filter(([name]) => name.startsWith(PLANNING_NAMESPACE) || name.startsWith(OPS_NAMESPACE) || name === ATTRIBUTE.metadata)
   .map(([name, value]) => [name, foreignSpec(value, true, name === ATTRIBUTE.opsTask)]));
 
-const FIELDS_READ_BEFORE_ONE_FACT = new Map([...OWN_ATTRIBUTE_VALUES]
-  .filter(([name]) => name.startsWith(PLANNING_NAMESPACE))
-  .map(([name, value]) => [name as string, new Set(value.dataType === 'Object' ? Object.keys(value.members) : [])]));
-
 function withoutUnreadableNewFields(attribute: string, spec: IfcxValue, known: unknown, unreadable: Set<string>): IfcxValueProblem | undefined {
-  const strict = FIELDS_READ_BEFORE_ONE_FACT.get(attribute);
   let problem = checkValue(spec, known);
   while (problem?.kind === 'invalid' && isRecord(known)) {
     const field = problem.field.split(/[.[]/)[0];
-    if (strict?.has(field) || !hasKey(known, field)) break;
+    if (readBeforeOneFact(attribute, field) || !hasKey(known, field)) break;
     delete known[field];
     unreadable.add(field);
     problem = checkValue(spec, known);
@@ -160,6 +156,9 @@ export function readPlanningSource(input: string | Uint8Array) {
       const problem = shared || attribute === ATTRIBUTE.metadata ? withoutUnreadableNewFields(attribute, spec, known, unreadable) : checkValue(spec, known);
       if (problem) invalidField({ path, attribute, field: problem.field || attribute }, problem.kind === 'invalid' ? problem.detail : 'Onbekend veld');
       node.attributes.set(attribute, known as Record<string, unknown>);
+      if (attribute === ATTRIBUTE.activity && isRecord(raw) && typeof raw.predecessor === 'string' && extra.delete('predecessor')) {
+        node.predecessor = raw.predecessor;
+      }
       if (shared) addFields(attribute, extra);
       addFields(attribute, unreadable);
     }

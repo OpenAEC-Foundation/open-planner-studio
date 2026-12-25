@@ -545,8 +545,12 @@ export type ReadImportResult = ImportResult & {
   readonly ifcxRead?: { readonly sha256: string; readonly byteLength: number };
   readonly ifcxSchema?: string;
   readonly ownIfcxPlanBytes?: Uint8Array;
+  readonly ifcxText?: string;
+  readonly ifcxOwn?: true;
+  readonly startsMovedByOthers?: Readonly<Record<string, string>>;
   readonly ifcxReferences?: import('./ifc/ifcx/modelReferences').IfcxModelReferences;
   readonly ifcxModel?: import('./ifc/ifcxModelSession').ModelElements;
+  readonly ifcxFile?: string;
   readonly ifcxImport?: Pick<import('./ifc/ifcx/foreignPlanning').ForeignIfcxPlanning, 'leftBehind' | 'convertedToManual' | 'origin' | 'planningContent'>;
 };
 

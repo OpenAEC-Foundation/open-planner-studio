@@ -19,10 +19,9 @@ toewijzingen en baselines, met de velden van *De overige velden*. Wat IFCX nog n
 Sinds profiel `1.2.0` kan het eigen planningsbestand ook verwijzen naar een los IFCX-model en naar bouwdelen
 in dat model. De bronverwijzing staat op het werkplan. Sinds profiel `1.11.0` staan de bouwdelen van een taak in
 gedeeld werk (`openaec::work`), waar de taak met `openaec::work::reference` naar verwijst.
-Met de schakelaar IFCX opent de app ook een bestand van een ander programma met bekende attributen in
-`openaec::planning::`. De eerste opslag maakt een eigen planningsbestand naast de bron. Ook zonder bouwdelen
-houdt de planning de naam en SHA-256 van het oorspronkelijke bestand. Bij openen toont de app welke onbekende
-gegevens en overige werkplannen alleen in de bron staan.
+De app opent ook een bestand van een ander programma met bekende attributen in
+`openaec::planning::`. De eerste opslag schrijft in dat bestand en zet er `openaec::ops::v2::document` bij; wat het
+andere programma schreef blijft staan. Daarna leest de app het bestand als eigen bestand tussen de gegevens van anderen.
 
 **De profielversie.** Verandert later de projectie van de writer (wat de writer voor een planning in het bestand zet,
 gedeeld of precies), dan gaat de profielversie (`formatVersion`) omhoog, en moet de lezer voor een bestand met de oude
@@ -207,6 +206,7 @@ evenmin. Een ISO-duur heeft nooit e-notatie (`plainNumber` in `isoValues.ts`).
 |---|---|
 | `openaec::planning::workplan` | `name`, `description`, `start`, `finish`, `calendar`, `statusDate`, `activityCodeTypes`, `customFieldDefs`, `customTaskTypes` |
 | `openaec::project::metadata` | `author`, `organization` (het bedrijf), `createdAt`, `modifiedAt`, `contact`, `logo` (een data-URL `data:image/png;base64,…`); `name`, `description`, `number` en `client` schrijft OPS niet |
+| `openaec::source::embeddedFile` | het P6-bronbestand van een XER-import, op de knoop van het werkplan: `encoding` (`base64`), `data`, `byteLength`, `sha256`; `fileName` en `mediaType` schrijft OPS niet |
 | `openaec::planning::calendar` | `name`, `description`, `predefinedType`, `exceptionTimes`, `workDays`, `workStartHour`, `workEndHour`, `hoursPerDay`, `breakStartMinute`, `breakDurationMinutes`, `workTime`, `workingExceptions` |
 | `openaec::planning::activity` | `name`, `description`, `identification`, `parent`, `place`, `predefinedType`, `isMilestone`, `milestoneKind`, `milestoneMandatory`, `isSummary`, `manuallyScheduled`, `isHammock`, `priority`, `calendar`, `durationType`, `completion`, `start`, `endExclusive`, `duration`, `remainingDuration`, de momenten `scheduleStart` tot en met `stop`, `totalFloat`, `freeFloat`, `isCritical`, `actualDuration`, `constraint`, `secondaryConstraint`, `deadline`, `levelingDelay`, `levelingDelayType`, `splits`, `workRule`, `notes`, `activityCodes`, `customFields`, `customTaskType`; `schedule` schrijft OPS niet |
 | `openaec::planning::sequence` | `relatingProcess`, `relatedProcess`, `sequenceType`, `timeLag` of `timeLagRatio`, `lagDurationType` |
@@ -219,6 +219,7 @@ leest ze niet, en een andere waarde opent niet. Een ander programma verschuift e
 
 **Wat van OPS zelf is** staat onder `openaec::ops::v2::`: `openaec::ops::v2::document` (profielversie, project-id en
 -pad, de projectinstellingen, de rekenopties en het rekenprofiel, de baselinekeuze, het tijdmodel),
+`openaec::ops::v2::p6Source` (`project`: het P6-project in het ingesloten bronbestand),
 `openaec::ops::v2::task` (het interne id, de spelingen in minuten, de tijdverdeling, `unrecorded`, kleur, externe
 koppelingen, de MS Project- en P6-velden), `openaec::ops::v2::calendar` (id, herkomst van de feestdagen, P6-bron,
 bibliotheek, letterlijke IFC-tijden), `openaec::ops::v2::sequence` (id en de P6-grens), `openaec::ops::v2::resource`
@@ -707,9 +708,9 @@ IFCX niet; de writer weigert dan met `unsupported` en het veld.
 
 **De typepoort.** `IFCX_PLACE_OF_SAVE_KEY` in `saveKeyPlaces.ts` geeft elk veld van `IFC_SAVE_KEYS` een plek: de
 sleutels van de schrijverinvoer die het in IFCX draagt (`calendars` als `resourceCalendars`, `recordedDates` en
-`datesAsRecorded` als de ingevulde tijdvelden en `recordedSourceFormat`), of een benoemde uitzondering: het
-P6-bronarchief (`xerImportMetadata`, `xerSourceArchive`, `xerSourceProjectId`) en wat de STEP-schrijver niet krijgt
-(`foreignSourceMark`, `ifcSource`). Binnen `project` is `ifcSchemaUnconfirmed` de benoemde STEP-uitzondering.
+`datesAsRecorded` als de ingevulde tijdvelden en `recordedSourceFormat`, het P6-bronarchief als het ingesloten
+bronbestand en `openaec::ops::v2::p6Source`; `xerImportMetadata` leidt de lezer daar weer uit af, net als bij STEP), of een benoemde
+uitzondering: wat de STEP-schrijver niet krijgt (`foreignSourceMark`, `ifcSource`). Binnen `project` is `ifcSchemaUnconfirmed` de benoemde STEP-uitzondering.
 De ingestelde waarde `project.ifcSchema` gaat wel mee. Een nieuw veld in `IFC_SAVE_KEYS` zonder plek is een compileerfout;
 `check-ifcx-velden.ts` toetst dat elke plek gedragen wordt.
 
@@ -835,7 +836,9 @@ schrijver de vorm die de lezer teruggeeft. De planning blijft dezelfde:
 
 `project.calendarId` moet de projectkalender zijn; anders weigert de writer met `inconsistent`. Een XER-import houdt
 de P6-velden van een kalender niet meer in het document (`withoutXerCalendarFields` in de XER-lezer): die horen bij het
-bronarchief.
+bronarchief. Dat gaat als `openaec::source::embeddedFile` mee; bij openen bouwt de lezer het archief, de P6-metadata en
+de P6-tijden er weer uit op (`withP6Source` in `ifcxOpen.ts`). Past het bestand niet bij zijn lengte of `sha256`, dan
+opent de planning zonder archief, met dezelfde melding als bij STEP (`xerArchiveIssue`).
 
 ## R5: één canonieke planning
 
@@ -1096,7 +1099,7 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 - `invalid`: een waarde in de projectie valt buiten haar domein (attribuut en veld in `fields`, het precieze veld
   eerst), een taak zonder duur (`openaec::ops::task.time.scheduleDuration`), een planning waarvan de letterlijke
   kalenders niet te bepalen zijn (`planning`), of een ongeldig moment van schrijven (`header.timestamp`);
-- `unsupported`: de invoer heeft iets wat dit profiel nog niet draagt: de bibliotheek, het P6-bronarchief, elk veld van project, kalender, taak, relatie, resource,
+- `unsupported`: de invoer heeft iets wat dit profiel nog niet draagt: de bibliotheek, elk veld van project, kalender, taak, relatie, resource,
   toewijzing, baseline of baselinerij dat geen veldgroep draagt (`unsupportedContent.ts`), en een onbekend lid in een
   veld dat als geheel wordt doorgegeven, met de veldnamen in `fields`.
 

@@ -177,6 +177,9 @@
     "startSnetUpdated": "'{{name}}' now starts no earlier than {{date}} (SNET).",
     "startSnetMany_one": "{{count}} task starts no earlier than its new date (SNET).",
     "startSnetMany_other": "{{count}} tasks start no earlier than their new dates (SNET).",
+    "startMovedByOther": "Another program moved the start of '{{name}}' in this file. The schedule takes over that start. Save to keep it.",
+    "startsMovedByOthers_one": "Another program moved the start of {{count}} task in this file. The schedule takes over that start. Save to keep it.",
+    "startsMovedByOthers_other": "Another program moved the start of {{count}} tasks in this file. The schedule takes over those starts. Save to keep them.",
     "startBlockedByConstraint": "The new start of '{{name}}' was not applied: the task has a predecessor and the constraint $t(task:constraintType.{{type}}) {{date}}, and those determine its start. Change that constraint to move the start.",
     "startBlockedByConstraintNoDate": "The new start of '{{name}}' was not applied: the task has a predecessor and the constraint $t(task:constraintType.{{type}}), and those determine its start. Change that constraint to move the start.",
     "startBlockedByConstraintMany_one": "The new start of {{count}} task was not applied: it has a predecessor and a constraint other than Start no earlier than (SNET). Change that constraint to move the start.",
@@ -427,6 +430,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "In {{count}} calendars in this IFC file, no exception reads as a working day any more: {{calendars}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to exceptions with working hours. Those references therefore do not count. When you save after a change to the schedule, they are dropped.",
     "ifcForeignReplaceBlocked": "Not saved. This is the file you have open. Use Save to update it, or Save As with a new name for a copy.",
     "ifcForeignTargetChanged": "Not saved. The file was changed by another program in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.",
+    "ifcxSaveClash": "Not saved. Another program changed the same data in this file as you did in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignTargetGone": "Not saved. The file was moved or deleted, or can no longer be read. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignReplaceNotRecorded": "Not saved. The file cannot be replaced safely right now, because crash recovery cannot be updated. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignDownloadCopy": "Copy downloaded as {{file}}. The opened file has not been updated; the changes stay marked as unsaved.",
@@ -1129,7 +1133,7 @@
     "importTitle": "Import library",
     "importInto": "Import into resource library",
     "chooseFile": "Choose file…",
-    "importNotAPool": "This IFC file does not contain a resource library.",
+    "importNotAPool": "This file does not contain a resource library.",
     "entryDetails": "details of {{name}}",
     "importUnreadable": "Unreadable and therefore left out: {{items}}.",
     "importPreview": "{{calendars}} calendars, {{resources}} resources (version {{version}}).",
@@ -2074,31 +2078,31 @@
         "name": "Primavera file (.xer)",
         "kept": "The app took over the WBS and the activities, with relationships, calendars, resources, progress, activity codes and user-defined fields. A baseline project becomes the baseline of the project that refers to it.",
         "limited": "A relationship between two projects does not become a relationship in your schedule. If the calculation differs, you first see the dates as Primavera saved them.",
-        "save": "Save writes a new IFC file, with the original .xer inside it. Writing back to .xer is not possible: your .xer never changes."
+        "save": "Save writes a new IFCX file, with the original .xer inside it. Writing back to .xer is not possible: your .xer never changes."
       },
       "mpp": {
         "name": "MS Project file (.mpp)",
         "kept": "The app took over tasks with their structure, duration and constraints, plus relationships, calendars, resources, assignments and progress.",
         "limited": "Baselines, costs and rates, notes and MS Project's custom fields are not included. If the calculation differs, you first see the dates as MS Project saved them.",
-        "save": "Save writes a new IFC file: your .mpp never changes. Writing back to .mpp is not possible. Exporting to MS Project XML is."
+        "save": "Save writes a new IFCX file: your .mpp never changes. Writing back to .mpp is not possible. Exporting to MS Project XML is."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "The app took over tasks with their structure, plus relationships, constraints, calendars, resources, assignments, progress, the status date and baseline 0.",
         "limited": "The app reads custom text fields and takes over a task's note as its description. Other custom fields, activity codes, and notes on resources and assignments are omitted. The project uses the Open Planner Studio calculation profile.",
-        "save": "Save writes a new IFC file: your XML file does not change. You can write back with Export › MS Project XML."
+        "save": "Save writes a new IFCX file: your XML file does not change. You can write back with Export › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "The app took over the WBS and the tasks, with relationships, constraints, calendars, resources, assignments, progress and the status date. A baseline project becomes a baseline of the project it belongs to.",
         "limited": "Deadlines, activity codes, custom fields and notes are not included. The project calculates as Primavera P6, with the calculation options from the file.",
-        "save": "Save writes a new IFC file: your XML file does not change. You can write back with Export › Primavera P6 XML."
+        "save": "Save writes a new IFCX file: your XML file does not change. You can write back with Export › Primavera P6 XML."
       },
       "csv": {
         "name": "CSV file",
         "kept": "The app read one task per row with its name, WBS code, duration, dates, predecessors, progress and selected text fields.",
         "limited": "A CSV contains no resources, calendars, constraints, deadlines or baselines. The project is called CSV Import.",
-        "save": "Save writes a new IFC file: your CSV does not change. You can write back with Export › CSV (semicolon-separated)."
+        "save": "Save writes a new IFCX file: your CSV does not change. You can write back with Export › CSV (semicolon-separated)."
       }
     }
   },
@@ -2216,33 +2220,32 @@
       "unsupportedVersion": "This IFCX file has an IFCX version this app does not support, so it does not open.",
       "invalid": "The IFCX file contains invalid data and cannot be opened.",
       "notIfcx": "This file is not an IFCX file.",
-      "step": "This is an IFC file with the .ifcx extension. Rename it to end in .ifc and open it again.",
-      "noPlanning": "This IFCX file contains no supported scheduling data or local building elements."
+      "step": "This is an IFC file with the .ifcx extension. Rename it to end in .ifc and open it again."
     },
     "writeRefused": "The IFCX file was not written. This schedule contains data that the app does not yet keep in IFCX, or the check after writing found a difference. Keep the schedule with Export → IFC.",
+    "releaseUnfit": "Not saved. This file uses IFCX schema release {{release}}. The Open Planner Studio schedule does not fit that release without a conversion. Your changes are still in the app. Choose Save As to keep them in a new file in release {{current}}.",
+    "releaseUnknown": "Not saved. This file uses IFCX schema release {{release}}, which this version of Open Planner Studio does not know yet. Your changes are still in the app. Update the app, or keep the schedule with Export → IFC.",
+    "releaseNotConvertible": "Not saved. This file uses IFCX schema release {{release}}. Some of the other data in it is defined differently in release {{current}}, and Open Planner Studio cannot convert that. Your changes are still in the app. Keep the schedule with Export → IFC.",
     "nameMismatch": "This name does not match the file format of the schedule. Choose a name ending in .ifc for IFC or .ifcx for IFCX. Nothing was written to this file.",
     "nameMismatchWritten": "{{file}} now contains the schedule as IFC. A name ending in .ifcx opens as IFCX: rename the file to end in .ifc to open it again.",
-    "downloadCopy": "Downloaded a copy as ‘{{file}}’. This tab stays linked to ‘{{original}}’. Use Ctrl+S to update that file once you have write access.",
     "saveAs": {
       "title": "Save as IFCX",
       "planOnlyBody": "The IFCX file contains only the schedule, without the building model and without data from other programs. The open IFC file does not change. After saving, you continue working in the IFCX file.",
       "planOnlyContinue": "Save schedule only",
-      "xerArchiveBody": "The P6 source archive is not included in IFCX. The schedule itself is. The open file does not change. After saving, you continue working in the IFCX file, without the source archive.",
-      "xerArchiveContinue": "Continue",
       "cancel": "Cancel",
       "ifcWithoutLinksBody": "The IFC file contains only the schedule. It omits the model reference and the links to building elements. The model and the previously saved IFCX schedule stay unchanged. You will continue working in the IFC file."
     },
     "fileDropRefused": "Not opened: {{names}}. The app only opens IFC, IFCX, XML, MPP, XER and CSV.",
     "planSuffix": "schedule",
     "model": {
-      "opened": "New schedule for {{file}}. The model stays unchanged.",
+      "opened": "New schedule in {{file}}. Saving puts the schedule in this file. Everything already in it stays.",
       "unchecked": "The model {{file}} is missing or has changed. The element links are unchecked.",
       "checked": "The model {{file}} is available again. Its element links have been checked again.",
       "saveAsIfc": "Save this schedule as IFCX to keep its model references.",
       "ifcExportLoss": "The model reference and element links stay in the IFCX schedule. The IFC export omits them."
     },
     "import": {
-      "opened": "Opened the schedule from {{file}}. Saving creates a separate schedule file.",
+      "opened": "Opened the schedule from {{file}}. Saving puts your changes in this file. Data from other programs stays.",
       "origin": "Source listed in the file header: {{origin}}.",
       "schemaVersions": "The file header lists IFCX schema {{inHeader}}, but the file uses {{imported}}. {{imported}} applies.",
       "leftBehind": "Only in {{file}}: {{items}}.",

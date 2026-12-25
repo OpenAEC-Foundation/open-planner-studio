@@ -2497,19 +2497,15 @@
       "unsupportedVersion": "Ten plik IFCX ma wersję IFCX, której ta aplikacja nie obsługuje, więc się nie otworzy.",
       "invalid": "Plik IFCX zawiera nieprawidłowe dane i nie może zostać otwarty.",
       "notIfcx": "Ten plik nie jest plikiem IFCX.",
-      "step": "To jest plik IFC z rozszerzeniem .ifcx. Zmień rozszerzenie na .ifc i otwórz plik ponownie.",
-      "noPlanning": "Ten plik IFCX nie zawiera obsługiwanych danych harmonogramu ani lokalnych elementów budynku."
+      "step": "To jest plik IFC z rozszerzeniem .ifcx. Zmień rozszerzenie na .ifc i otwórz plik ponownie."
     },
     "writeRefused": "Plik IFCX nie został zapisany. Ten harmonogram zawiera dane, których aplikacja jeszcze nie zapisuje w IFCX, albo kontrola po zapisie wykryła różnicę. Zachowaj harmonogram przez Eksportuj → IFC.",
     "nameMismatch": "Ta nazwa nie pasuje do formatu harmonogramu. Wybierz nazwę kończącą się na .ifc dla IFC albo na .ifcx dla IFCX. Do tego pliku nic nie zapisano.",
     "nameMismatchWritten": "{{file}} zawiera teraz harmonogram jako IFC. Nazwa kończąca się na .ifcx otwiera się jako IFCX: zmień nazwę pliku tak, by kończyła się na .ifc, aby go znów otworzyć.",
-    "downloadCopy": "Pobrano kopię jako „{{file}}”. Ta karta pozostaje powiązana z „{{original}}”. Użyj Ctrl+S, aby zaktualizować ten plik, gdy będziesz mieć prawo zapisu.",
     "saveAs": {
       "title": "Zapisz jako IFCX",
       "planOnlyBody": "Plik IFCX zawiera tylko harmonogram, bez modelu budynku i bez danych z innych programów. Otwarty plik IFC się nie zmienia. Po zapisie pracujesz dalej w pliku IFCX.",
       "planOnlyContinue": "Zapisz tylko harmonogram",
-      "xerArchiveBody": "Źródłowe archiwum P6 nie trafia do IFCX. Sam harmonogram tak. Otwarty plik się nie zmienia. Po zapisie pracujesz dalej w pliku IFCX, bez archiwum źródłowego.",
-      "xerArchiveContinue": "Kontynuuj",
       "cancel": "Anuluj",
       "ifcWithoutLinksBody": "Plik IFC zawiera tylko harmonogram. Odwołanie do modelu i powiązania z elementami budynku nie są w nim zapisane. Model i wcześniej zapisany harmonogram IFCX pozostają bez zmian. Po zapisie pracujesz dalej w pliku IFC."
     },

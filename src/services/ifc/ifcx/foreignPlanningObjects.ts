@@ -62,6 +62,10 @@ export class PlanningIdentities {
     return id;
   }
 
+  at(kind: NodeKind, path: string): string | undefined {
+    return this.ids[kind].get(path);
+  }
+
   reference(kind: NodeKind, target: unknown, node: SourceNode, attribute: string, field: string): string {
     const id = typeof target === 'string' ? this.ids[kind].get(target) : undefined;
     return id ?? invalidField({ path: node.path, attribute, field }, `Geen ${kind} op het opgegeven pad`);

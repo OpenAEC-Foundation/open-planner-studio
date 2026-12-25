@@ -2193,19 +2193,15 @@
       "unsupportedVersion": "Denne IFCX-fil har en IFCX-version, som denne app ikke understøtter, så den åbnes ikke.",
       "invalid": "IFCX-filen indeholder ugyldige data og kan ikke åbnes.",
       "notIfcx": "Denne fil er ikke en IFCX-fil.",
-      "step": "Dette er en IFC-fil med filendelsen .ifcx. Omdøb filen, så den slutter på .ifc, og åbn den igen.",
-      "noPlanning": "Denne IFCX-fil indeholder ingen understøttede planlægningsdata eller lokale bygningsdele."
+      "step": "Dette er en IFC-fil med filendelsen .ifcx. Omdøb filen, så den slutter på .ifc, og åbn den igen."
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplan indeholder data, som appen endnu ikke gemmer i IFCX, eller kontrollen efter skrivningen fandt en forskel. Gem tidsplanen med Eksportér → IFC.",
     "nameMismatch": "Dette navn passer ikke til tidsplanens filformat. Vælg et navn, der slutter på .ifc til IFC eller .ifcx til IFCX. Der er ikke skrevet noget til denne fil.",
     "nameMismatchWritten": "{{file}} indeholder nu tidsplanen som IFC. Et navn, der ender på .ifcx, åbnes som IFCX: omdøb filen, så den ender på .ifc, for at åbne den igen.",
-    "downloadCopy": "Hentede en kopi som „{{file}}“. Denne fane forbliver knyttet til „{{original}}“. Med Ctrl+S opdaterer du den fil, når du har skriveadgang.",
     "saveAs": {
       "title": "Gem som IFCX",
       "planOnlyBody": "IFCX-filen indeholder kun tidsplanen, uden bygningsmodellen og uden data fra andre programmer. Den åbne IFC-fil ændrer sig ikke. Bagefter arbejder du videre i IFCX-filen.",
       "planOnlyContinue": "Gem kun tidsplanen",
-      "xerArchiveBody": "P6-kildearkivet medtages ikke i IFCX. Selve tidsplanen medtages. Den åbne fil ændrer sig ikke. Bagefter arbejder du videre i IFCX-filen uden kildearkivet.",
-      "xerArchiveContinue": "Fortsæt",
       "cancel": "Annuller",
       "ifcWithoutLinksBody": "IFC-filen indeholder kun tidsplanen. Henvisningen til modellen og koblingerne til bygningsdele medtages ikke. Modellen og den tidligere gemte IFCX-tidsplan forbliver uændret. Bagefter arbejder du videre i IFC-filen."
     },

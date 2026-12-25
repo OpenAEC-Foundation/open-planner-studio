@@ -220,7 +220,7 @@ const KEPT_ON_REREAD = {
   activityCodeTypes: false, customFieldDefs: false, customTaskTypes: false, cpmResult: false, resourceLoadResult: false,
   scheduleStale: false, recordedDates: false, datesAsRecorded: false, minuteModelPending: false, baselines: false,
   activeBaselineId: false, comparedBaselineIds: false, knownTargetFingerprint: false, fileFormat: false, isDirty: false,
-  xerImportMetadata: false, xerSourceArchive: false, xerSourceProjectId: false, ifcSource: false, ifcxReferences: false,
+  xerImportMetadata: false, xerSourceArchive: false, xerSourceProjectId: false, ifcSource: false, ifcxSource: false, ifcxReferences: false,
   foreignSourceMark: false, importPristine: false, xerArchiveIssue: false, ifcGlobalIds: false, ifcLiteralCalendarIds: false, ifcUnreadableJson: false,
   selectedTaskIds: true, activeTaskId: true, view: true, collapsedTaskIds: true, filePath: true, fileHandle: true,
   siteFileId: true, siteFileVersion: true, autoSaveToFile: true, autoSaveStart: true, taskTypesVisible: true,

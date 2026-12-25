@@ -2193,19 +2193,15 @@
       "unsupportedVersion": "Bu IFCX dosyası, bu uygulamanın desteklemediği bir IFCX sürümüne sahip; bu yüzden açılmıyor.",
       "invalid": "IFCX dosyası geçersiz veri içeriyor ve açılamıyor.",
       "notIfcx": "Bu dosya bir IFCX dosyası değil.",
-      "step": "Bu, .ifcx uzantılı bir IFC dosyası. Uzantıyı .ifc olarak değiştirin ve dosyayı yeniden açın.",
-      "noPlanning": "Bu IFCX dosyası desteklenen planlama verisi veya yerel yapı öğeleri içermiyor."
+      "step": "Bu, .ifcx uzantılı bir IFC dosyası. Uzantıyı .ifc olarak değiştirin ve dosyayı yeniden açın."
     },
     "writeRefused": "IFCX dosyası yazılmadı. Bu planlama, uygulamanın henüz IFCX'te saklamadığı veriler içeriyor veya yazmadan sonraki kontrol bir fark buldu. Planlamayı Dışa aktar → IFC ile saklayın.",
     "nameMismatch": "Bu ad planlamanın dosya biçimiyle eşleşmiyor. IFC için .ifc, IFCX için .ifcx ile biten bir ad seçin. Bu dosyaya hiçbir şey yazılmadı.",
     "nameMismatchWritten": "{{file}} artık planlamayı IFC olarak içeriyor. Adı .ifcx ile biten bir dosya IFCX olarak açılır: dosyayı yeniden açmak için adını .ifc ile bitecek şekilde değiştirin.",
-    "downloadCopy": "Kopya “{{file}}” adıyla indirildi. Bu sekme “{{original}}” ile bağlı kalır. Yazma erişiminiz olduğunda o dosyayı güncellemek için Ctrl+S kullanın.",
     "saveAs": {
       "title": "IFCX olarak kaydet",
       "planOnlyBody": "IFCX dosyası yalnızca planlamayı içerir; yapı modelini ve diğer programaların verilerini içermez. Açık IFC dosyası değişmez. Kaydettikten sonra IFCX dosyasıyla çalışmaya devam edersiniz.",
       "planOnlyContinue": "Yalnızca planlamayı kaydet",
-      "xerArchiveBody": "P6 kaynak arşivi IFCX dosyasına eklenmez. Planlamanın kendisi eklenir. Açık dosya değişmez. Kaydettikten sonra kaynak arşivi olmadan IFCX dosyasıyla çalışmaya devam edersiniz.",
-      "xerArchiveContinue": "Devam et",
       "cancel": "İptal",
       "ifcWithoutLinksBody": "IFC dosyası yalnızca planlamayı içerir. Model başvurusu ve yapı elemanı bağlantıları dahil edilmez. Model ve daha önce kaydedilmiş IFCX planlaması değişmez. Kaydettikten sonra IFC dosyasıyla çalışmaya devam edersiniz."
     },

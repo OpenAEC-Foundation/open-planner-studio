@@ -53,6 +53,9 @@ export const IFC_FOREIGN_REPLACE_BLOCKED_NOTICE: NotifyInput = refusalNotice({
 export const IFC_FOREIGN_TARGET_CHANGED_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignTargetChanged', dedupeKey: 'ifc-foreign-target-changed',
 });
+export const IFCX_SAVE_CLASH_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.ifcxSaveClash', dedupeKey: 'ifc-foreign-target-changed',
+});
 export const IFC_FOREIGN_TARGET_GONE_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignTargetGone', dedupeKey: 'ifc-foreign-target-gone',
 });
@@ -285,7 +288,14 @@ async function isOpenIfcxFile(
   const ifcx = s.getOpenDocumentPayloads().filter(document => document.payload.fileFormat === 'ifcx');
   if (ifcx.length === 0) return false;
   if (target.kind === 'site') return ifcx.some(document => document.payload.siteFileId === target.id);
-  return await openDocumentIdForPath({ getOpenDocumentPayloads: () => ifcx }, target.path, identityFs) !== null;
+  const open = { getOpenDocumentPayloads: () => ifcx };
+  if (await openDocumentIdForPath(open, target.path, identityFs) !== null) return true;
+  const paths = openFileDocuments(open, null);
+  const fs = paths.length ? await identityFs().catch(() => undefined) : undefined;
+  if (!fs) return false;
+  try {
+    return await compareWithProtectedPaths(fs, await fs.stat(target.path), paths) !== 'different';
+  } catch (error) { return !missingTarget(error); }
 }
 
 /** De open documenten zonder het document met deze id (`null`: alle). */

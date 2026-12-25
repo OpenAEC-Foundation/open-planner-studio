@@ -58,7 +58,7 @@ const makeHandle = (opts: HandleOpts): FileSystemFileHandle => ({
   kind: 'file',
   name: 'project.ifc',
   isSameEntry: () => Promise.resolve(false),
-  getFile: () => (opts.getFileError ? Promise.reject(opts.getFileError) : Promise.resolve(new File(['x'], 'project.ifc'))),
+  getFile: () => (opts.getFileError ? Promise.reject(opts.getFileError) : Promise.resolve(new File([], 'project.ifc'))),
   queryPermission: () => { permissionCalls++; return Promise.resolve(opts.permission ?? 'granted'); },
   requestPermission: () => { permissionCalls++; return Promise.resolve(opts.permission ?? 'granted'); },
   createWritable: () => {
