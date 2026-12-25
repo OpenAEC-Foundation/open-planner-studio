@@ -23,7 +23,7 @@ import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ownFileFor, type CanonicalPlanning, type OwnFile } from './ownFile';
 import { HEADER_VALUE } from './ownAttributes';
 import { ownPartOf } from './ownPart';
-import { nodeShapesOf, type NodeKind } from './nodes';
+import { nodeShapesOf, readBeforeOneFact, type NodeKind } from './nodes';
 import { recordedFieldsOf } from './recordedFields';
 import { DOCUMENT_FIELDS, emptyProject, WORKPLAN_LAYOUT, type DocumentReadTarget } from './fields/documentFields';
 import { emptyStructure } from './fields/structureFields';
@@ -122,10 +122,11 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean, detectRe
 function ownNodesAmongOthers(nodes: readonly IfcxNode[], documentName: IfcxAttributeName): IfcxNode[] {
   const ownWorkplan = nodes.find(({ attributes }) => attributes.has(ATTRIBUTE.workplan) && attributes.has(documentName))?.path;
   const schedules = nodes.filter(({ attributes }) => attributes.has(ATTRIBUTE.schedule));
-  const otherSchedule = (node: IfcxNode) => {
-    const schedule: unknown = node.attributes.get(ATTRIBUTE.schedule);
-    return schedules.length > 1 && isRecord(schedule) && schedule.workplan !== ownWorkplan;
-  };
+  const ownSchedule = schedules.find(({ attributes }) => {
+    const schedule: unknown = attributes.get(ATTRIBUTE.schedule);
+    return isRecord(schedule) && schedule.workplan === ownWorkplan;
+  });
+  const otherSchedule = (node: IfcxNode) => schedules.length > 1 && node.attributes.has(ATTRIBUTE.schedule) && node !== ownSchedule;
   return nodes.filter(node => (!node.attributes.has(ATTRIBUTE.workplan) || node.attributes.has(documentName)) && !otherSchedule(node)).map(node => {
     const links: unknown = node.attributes.get(ATTRIBUTE.links);
     if (!Array.isArray(links)) return node;
@@ -147,7 +148,7 @@ function withoutUnreadableSharedFields(nodes: readonly IfcxNode[], legacyDocumen
       let problem = attributeValueProblem(node.path, name, kept, legacyDocument, paths, layout);
       while (problem?.code === 'invalid' && isRecord(kept)) {
         const field = problem.place.field?.split(/[.[]/)[0];
-        if (!field || !hasKey(kept, field)) break;
+        if (!field || !hasKey(kept, field) || readBeforeOneFact(name, field)) break;
         const { [field]: _unreadable, ...rest } = kept;
         kept = rest;
         problem = attributeValueProblem(node.path, name, kept, legacyDocument, paths, layout);

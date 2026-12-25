@@ -38,7 +38,7 @@ Per file format: whether you can open, save and export it, what does and does no
 
 **What goes along** — the IFCX format keeps tasks, relations, calendars, resources, assignments and baselines, among other data. When opened, the schedule keeps the saved calculation profile and options.
 
-**What stays behind** — converting to IFCX keeps the schedule. If the source contains a building model or data from other programs, the app asks whether to save just the schedule. An embedded resource library goes along in IFCX.
+**What stays behind** — converting to IFCX keeps the schedule. If the source contains a building model or data from other programs, the app asks whether to save just the schedule. An embedded resource library does not go along when converting to IFCX. Saving into an opened `.ifcx` file keeps the library that is in it.
 
 **Exporting** — IFCX is available from *File › Save As* in the desktop app. The list under *Export* includes IFC.
 
