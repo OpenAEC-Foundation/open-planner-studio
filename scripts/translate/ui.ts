@@ -175,7 +175,7 @@ export function buildLabelIndex(inputs: NsInput[], lang: string, sources: UiSour
       byText.set(t, e);
       e.keys.push(`${input.ns}:${u.key}`);
       const tu = target.get(u.key);
-      const label = typeof tu?.text === 'string' ? normLabel(tu.text) : '';
+      const label = typeof tu?.text === 'string' ? (normLabel(t) === t ? normLabel(tu.text) : tu.text.trim()) : '';
       if (label !== '' && isTranslated(tu, u, lang, hashes) && hashes[u.key] === hashUnit(u.text)
         && !e.targets.includes(label) && avoidHitsIn(label, rules).hits.length === 0) e.targets.push(label);
     }
