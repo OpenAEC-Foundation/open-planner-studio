@@ -283,7 +283,7 @@ export async function checkUpdaterFinalPhase(): Promise<void> {
   const s = () => store.getState();
   s().newProject();
   s().addTask({ name: 'Nog niet weggeschreven bij de update' });
-  store.setState(st => { st.filePath = target; st.autoSaveToFile = true; });
+  store.setState(st => { st.filePath = target; st.fileFormat = 'ifc'; st.autoSaveToFile = true; });
   const autosave = createFileAutoSaveController({ getState: s, enabled: () => true });
   let phase = { calls: 0, hash: '' };
   let round = { flushEntered: deferred(), allowFlush: deferred() };

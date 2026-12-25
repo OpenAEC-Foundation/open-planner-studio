@@ -321,7 +321,7 @@ async function autoSaveRace(silent: boolean): Promise<boolean> {
     },
   };
   g.window = {};
-  store.setState({ filePath: 'Planning.ifc', fileHandle: handle as unknown as FileSystemFileHandle });
+  store.setState({ filePath: 'Planning.ifc', fileFormat: 'ifc', fileHandle: handle as unknown as FileSystemFileHandle });
   st().setAutoSaveToFile(true);
   const run = createFileAutoSaveController({ getState: st, enabled: () => true }).flush();
   await Promise.race([entered.promise, run.then(() => { throw new Error(`AutoSave schreef niet: ${JSON.stringify(st().ui.notifications)}`); })]);

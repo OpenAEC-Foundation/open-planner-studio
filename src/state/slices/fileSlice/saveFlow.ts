@@ -42,7 +42,7 @@ import {
   saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
 import { literalCalendarIdsWritten, mergeDocumentLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
-import { clearKnownTargetFingerprint, clearProjectDirty, setKnownTargetFingerprint } from '../../projectPatch';
+import { clearKnownTargetFingerprint, clearProjectDirty, setIfcxSource, setKnownTargetFingerprint } from '../../projectPatch';
 import {
   applyCarriedJsonStamp, applyPreparedSourceStamp, applySaveDestination, carriedJsonStamp, preparedSourceStampKeepsSource, type SavedWriteTarget,
 } from '../../savedWriteStamp';
@@ -59,7 +59,6 @@ import { sameValue } from '@/utils/sameValue';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { writerOutput } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { sameOwnIfcxContent } from '@/services/ifc/ifcx/ifcxInput';
-import { castDraft } from 'immer';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 import { saveErrorDetail } from './exportImport';
 import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveDestination } from './shared';
@@ -554,7 +553,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       : { sha256: prepared.sha256, byteLength: prepared.bytes.byteLength, origin: 'written', ...bomMark(prepared.bytes) };
     const applyKnownTarget = (target: SavedWriteTarget & { ifcxSource?: IfcxSource | null }) => {
       setKnownTargetFingerprint(target, onOwnFile(target, fingerprint));
-      if (ifcxSource) target.ifcxSource = castDraft(ifcxSource);
+      if (ifcxSource) setIfcxSource(target, ifcxSource);
     };
     const before = get();
     const beforeDocument = before.activeDocumentId === documentId ? before : before.documents.find(document => document.id === documentId)?.payload;

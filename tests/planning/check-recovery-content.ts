@@ -3,6 +3,8 @@ import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { loadRecovery } from '@/services/recovery/recoveryStore';
+import { ifcxMetaFields } from '@/services/recovery/recoveryIfcx';
+import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { useAppStore } from '@/state/appStore';
 import {
   DOCUMENT_FIELDS, capturePayload, recoveryInputFromParsed, type DocumentPayload, type RecoveryDocInput,
@@ -196,15 +198,7 @@ truthy('0l fixture: B en C zijn onderweg', taak(B).time.completion === 0.4 && !!
 eq('0m fixture: het document is gewijzigd en berekend', [voor.isDirty, voor.scheduleStale, voor.cpmResult !== null], [true, false, true]);
 
 const activeVoor = S().activeDocumentId;
-const docs: RecoverySourceDocument[] = S().getOpenDocumentPayloads().map(({ id, payload }) => ({
-  id,
-  source: payload,
-  filePath: payload.filePath,
-  siteFileId: payload.siteFileId,
-  siteFileVersion: payload.siteFileId ? payload.siteFileVersion : null,
-  isDirty: payload.isDirty,
-  datesAsRecorded: payload.datesAsRecorded,
-}));
+const docs: RecoverySourceDocument[] = S().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload));
 const geschreven = await runRecoveryTick(new RecoveryDeltaTracker(), activeVoor, docs);
 truthy('1a de herstelronde heeft een kopie geschreven', geschreven);
 
@@ -225,6 +219,7 @@ for (const d of loaded.docs) {
     siteFileVersion: d.siteFileVersion ?? null,
     isDirty: d.isDirty,
     datesAsRecorded: d.datesAsRecorded,
+    ...ifcxMetaFields(d),
   }));
 }
 const result = S().restoreDocuments(restored, loaded.activeDocumentId);

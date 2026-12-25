@@ -350,7 +350,7 @@ test('new_document: leeg + actief nieuw document en het drift-anker verzet mee',
 test('duplicate_document: kopie actief, markDuplicateBorn aangeroepen, anker verzet, filePath genuld', async () => {
   resetToSingleEmptyDocument();
   const taskCount = loadSmallProject('Basis');
-  useAppStore.setState({ filePath: '/home/tester/basis.ifc' });
+  useAppStore.setState({ filePath: '/home/tester/basis.ifc', fileFormat: 'ifc' });
   const sourceId = S().activeDocumentId;
 
   const born: string[] = [];
@@ -455,12 +455,12 @@ test('export_ifc met overwrite: true over het bestand van een ander open documen
   const other = `${HOME}/tabblad-b.ifc`;
   const otherText = 'ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n';
   files.set(other, otherText);
-  useAppStore.setState({ filePath: other });
+  useAppStore.setState({ filePath: other, fileFormat: 'ifc' });
   S().newDocument();
   loadSmallProject('Tabblad A');
   const own = `${HOME}/tabblad-a.ifc`;
   files.set(own, writeIFC(buildWriteIFCInput(S(), 'merge')));
-  useAppStore.setState({ filePath: own });
+  useAppStore.setState({ filePath: own, fileFormat: 'ifc' });
   aliases.set(`${HOME}/Tabblad-B.ifc`, other);
   for (const path of [other, `${HOME}/Tabblad-B.ifc`]) {
     const error = await callErr('file.export', { path, overwrite: true });
@@ -482,7 +482,7 @@ test('export_ifc over het eigen bestand legt de letterlijke kalenders vast (revi
   loadSmallProject('Export');
   const own = `${HOME}/eigen.ifc`;
   files.set(own, writeIFC(buildWriteIFCInput(S(), 'merge')));
-  useAppStore.setState({ filePath: own, ifcLiteralCalendarIds: null });
+  useAppStore.setState({ filePath: own, fileFormat: 'ifc', ifcLiteralCalendarIds: null });
   // Een urentaak van vier uur maakt de projectkalender letterlijk (T17).
   S().addTask({ name: 'Uurtaak', time: { ...S().tasks[0].time, durationUnit: 'hours', durationMinutes: 240 } });
   S().runCPM();
@@ -673,6 +673,7 @@ test('export_ifc: bestaand bestand zonder overwrite ⇒ nette fout; mét overwri
 const zetSchemaVraag = (path: string | null, schema: 'IFC4' | undefined, open: string) => {
   useAppStore.setState((s) => {
     s.filePath = path;
+    s.fileFormat = 'ifc';
     if (schema) s.project.ifcSchema = schema; else delete s.project.ifcSchema;
     s.project.ifcSchemaUnconfirmed = open;
   });
