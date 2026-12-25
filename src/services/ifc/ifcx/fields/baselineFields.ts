@@ -5,7 +5,7 @@ import {
   arrayOf, BOOLEAN, CALENDAR_DATE, checkValue, enumOf, hasKey, ISO_MOMENT, LOCAL_MOMENT, membersOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT,
   type IfcxField, type IfcxMember, type IfcxValue, type SharedField,
 } from '../fieldTable';
-import { encoded, fieldOf, placed, renamed, unwritten, type NodeLayout } from './placement';
+import { encoded, fieldOf, placed, renamed, type NodeLayout } from './placement';
 import { DAYS_FORM, daysDuration, durationDays, ISO_DAYS } from '../isoValues';
 import { existingDatePart } from '../dateProjection';
 
@@ -13,6 +13,7 @@ interface BaselineWriteSource {
   readonly baseline: Baseline;
   readonly path: string;
   readonly taskPathById: ReadonlyMap<string, string>;
+  readonly workplanPath?: string;
   readonly sourceStart?: string;
 }
 
@@ -240,7 +241,7 @@ const PROJECT_DURATION = encoded(own('projectDuration'), { key: 'projectDuration
 export const BASELINE_LAYOUT: NodeLayout<BaselineWriteSource, BaselineReadTarget> = {
   shared: [
     renamed(own('name'), 'name'),
-    unwritten('workplan', REFERENCE),
+    { key: 'workplan', value: REFERENCE, optional: true, write: s => s.workplanPath, read: () => {} },
     sharedProjection('start'),
     sharedProjection('finish'),
     CREATED_AT,

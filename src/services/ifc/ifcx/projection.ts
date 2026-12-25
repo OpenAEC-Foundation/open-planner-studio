@@ -273,7 +273,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       derivesDays: hourTimes[index].derivesDays,
       derivesRemaining: hourTimes[index].derivesRemaining,
       unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
-      ...(parentPath !== undefined ? { parentPath } : {}),
+      ...(parentPath !== undefined ? { parentPath } : { schedulePath }),
       ...(calendarPath !== undefined ? { calendarPath } : {}),
       ...(place !== undefined ? { place } : {}),
     };
@@ -326,7 +326,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   }
 
   for (const baseline of baselines) {
-    const source = { baseline, path: baselinePathById.get(baseline.id)!, taskPathById, sourceStart: input.baselineStarts?.[baseline.id] };
+    const source = { baseline, path: baselinePathById.get(baseline.id)!, taskPathById, workplanPath, sourceStart: input.baselineStarts?.[baseline.id] };
     add('baseline', source.path, attributesOf([
       [ATTRIBUTE.baseline, writeFields(oneFact ? BASELINE_LAYOUT.shared : BASELINE_SHARED_FIELDS, source)],
       [ownName.baseline, writeFields(oneFact ? BASELINE_LAYOUT.own : BASELINE_FIELDS, source)],
