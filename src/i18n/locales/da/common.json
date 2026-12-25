@@ -1579,7 +1579,7 @@
   },
   "tour": {
     "step1Title": "Båndfaner",
-    "step1Body": "Øverst finder du båndfanerne. Hver fane samler funktioner om ét tema, fx Start, Tidsplan og Ressourcer.",
+    "step1Body": "Øverst finder du båndfanerne. Hver fane samler funktioner om ét tema, fx $t(menu:ribbon.start), $t(menu:ribbon.planning) og $t(menu:ribbon.resources).",
     "step2Title": "Opgavetabel og Gantt-diagram",
     "step2Body": "Opgavetabellen er til venstre og Gantt-diagrammet til højre. Her tilrettelægger og redigerer du opgaver, og du ser tidslinjen.",
     "step3Title": "Egenskabspanel",
@@ -1587,7 +1587,7 @@
     "step4Title": "Histogram",
     "step4Body": "Histogramstrimlen viser ressourcebelastningen under Gantt-diagrammet. Nyttig til at se overallokering.",
     "step5Title": "Rapporter",
-    "step5Body": "På fanen Rapport opretter du udskrivbare rapporter over din tidsplan.",
+    "step5Body": "På fanen $t(menu:ribbon.report) opretter du udskrivbare rapporter over din tidsplan.",
     "step6Title": "Eksempelprojekter",
     "step6Body": "Under Fil → Eksempler finder du færdige tidsplaner. Start fra dem, eller lær af dem.",
     "previous": "Forrige",

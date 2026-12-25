@@ -1714,7 +1714,7 @@
   },
   "tour": {
     "step1Title": "Separadores do friso",
-    "step1Body": "No topo encontra os separadores do friso. Cada separador agrupa funcionalidades em torno de um tema, como «Início», «Planeamento» e «Recursos».",
+    "step1Body": "No topo encontra os separadores do friso. Cada separador agrupa funcionalidades em torno de um tema, como $t(menu:ribbon.start), $t(menu:ribbon.planning) e $t(menu:ribbon.resources).",
     "step2Title": "Tabela de tarefas e diagrama de Gantt",
     "step2Body": "A tabela de tarefas à esquerda, o diagrama de Gantt à direita. Aqui planeia e edita tarefas e vê a linha temporal.",
     "step3Title": "Painel de propriedades",
@@ -1722,7 +1722,7 @@
     "step4Title": "Histograma",
     "step4Body": "A faixa do histograma mostra a carga de recursos abaixo do Gantt — útil para ver quando um recurso fica sobrealocado.",
     "step5Title": "Relatórios",
-    "step5Body": "No separador «Relatório» cria resumos imprimíveis do seu planeamento.",
+    "step5Body": "No separador $t(menu:ribbon.report), cria resumos imprimíveis do seu planeamento.",
     "step6Title": "Projetos de exemplo",
     "step6Body": "Em «Ficheiro» → «Exemplos» encontra planeamentos prontos para começar ou aprender.",
     "previous": "Anterior",

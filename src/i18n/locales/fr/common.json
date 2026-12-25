@@ -1714,7 +1714,7 @@
   },
   "tour": {
     "step1Title": "Onglets du ruban",
-    "step1Body": "En haut se trouvent les onglets du ruban. Chaque onglet regroupe des fonctions autour d'un thème, comme Accueil, Planification et Ressources.",
+    "step1Body": "En haut, vous trouverez les onglets du ruban. Chaque onglet regroupe des fonctions autour d'un thème, comme $t(menu:ribbon.start), $t(menu:ribbon.planning) et $t(menu:ribbon.resources).",
     "step2Title": "Tableau des tâches et diagramme de Gantt",
     "step2Body": "Le tableau des tâches à gauche, le diagramme de Gantt à droite. C'est ici que vous planifiez et modifiez les tâches et visualisez la chronologie.",
     "step3Title": "Panneau des propriétés",
@@ -1722,7 +1722,7 @@
     "step4Title": "Histogramme",
     "step4Body": "La bande d'histogramme affiche la charge des ressources sous le Gantt — utile pour repérer les surallocations.",
     "step5Title": "Rapports",
-    "step5Body": "L'onglet Rapport permet de créer des synthèses imprimables de votre planning.",
+    "step5Body": "Dans l'onglet $t(menu:ribbon.report), vous créez des rapports imprimables de votre planning.",
     "step6Title": "Projets d'exemple",
     "step6Body": "Sous Fichier → Exemples, vous trouverez des plannings prêts à l'emploi pour démarrer ou apprendre.",
     "previous": "Précédent",

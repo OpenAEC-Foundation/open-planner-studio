@@ -1579,7 +1579,7 @@
   },
   "tour": {
     "step1Title": "Menüband-Registerkarten",
-    "step1Body": "Oben finden Sie die Menüband-Registerkarten. Jede Registerkarte gruppiert Funktionen rund um ein Thema, z. B. „Start“, „Planung“ und „Ressourcen“.",
+    "step1Body": "Oben finden Sie die Menüband-Registerkarten. Jede Registerkarte gruppiert Funktionen rund um ein Thema, z. B. $t(menu:ribbon.start), $t(menu:ribbon.planning) und $t(menu:ribbon.resources).",
     "step2Title": "Vorgangstabelle und Gantt-Diagramm",
     "step2Body": "Links die Vorgangstabelle, rechts das Gantt-Diagramm. Hier planen und bearbeiten Sie Vorgänge und sehen die Zeitleiste.",
     "step3Title": "Eigenschaftenbereich",
@@ -1587,7 +1587,7 @@
     "step4Title": "Histogramm",
     "step4Body": "Der Histogrammstreifen zeigt die Ressourcenauslastung unter dem Gantt-Diagramm — praktisch, um überlastete Ressourcen zu erkennen.",
     "step5Title": "Berichte",
-    "step5Body": "Auf der Registerkarte „Bericht“ erstellen Sie druckbare Übersichten Ihres Terminplans.",
+    "step5Body": "Auf der Menüband-Registerkarte $t(menu:ribbon.report) erstellen Sie druckbare Übersichten Ihres Terminplans.",
     "step6Title": "Beispielprojekte",
     "step6Body": "Unter „Datei“ → „Beispiele“ finden Sie fertige Terminpläne zum Starten oder Lernen.",
     "previous": "Zurück",

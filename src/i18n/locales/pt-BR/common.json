@@ -1752,7 +1752,7 @@
   },
   "tour": {
     "step1Title": "Abas da faixa de opções",
-    "step1Body": "No topo ficam as abas da faixa de opções. Cada aba agrupa funcionalidades em torno de um tema, como Início, Planejamento e Recursos.",
+    "step1Body": "No topo ficam as abas da faixa de opções. Cada aba agrupa funcionalidades em torno de um tema, como $t(menu:ribbon.start), $t(menu:ribbon.planning) e $t(menu:ribbon.resources).",
     "step2Title": "Tabela de tarefas e gráfico de Gantt",
     "step2Body": "A tabela de tarefas fica à esquerda e o gráfico de Gantt, à direita. Aqui você planeja e edita tarefas e vê a linha do tempo.",
     "step3Title": "Painel de propriedades",
@@ -1760,7 +1760,7 @@
     "step4Title": "Histograma",
     "step4Body": "A faixa do histograma mostra a carga de recursos abaixo do Gantt — útil para detectar superalocações.",
     "step5Title": "Relatórios",
-    "step5Body": "Na aba Relatório, você cria resumos imprimíveis do seu planejamento.",
+    "step5Body": "Na aba $t(menu:ribbon.report), você cria resumos imprimíveis do seu planejamento.",
     "step6Title": "Projetos de exemplo",
     "step6Body": "Em Arquivo → Exemplos, você encontra cronogramas prontos para começar ou aprender.",
     "previous": "Anterior",

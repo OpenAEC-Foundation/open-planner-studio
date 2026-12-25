@@ -1714,7 +1714,7 @@
   },
   "tour": {
     "step1Title": "Kartice vrpce",
-    "step1Body": "Na vrhu se nalaze kartice vrpce. Svaka kartica grupira funkcije prema temi, na primjer Start, Raspored i Resursi.",
+    "step1Body": "Na vrhu se nalaze kartice vrpce. Svaka kartica grupira funkcije prema temi, na primjer $t(menu:ribbon.start), $t(menu:ribbon.planning) i $t(menu:ribbon.resources).",
     "step2Title": "Tablica zadataka i Gantt-dijagram",
     "step2Body": "Lijevo je tablica zadataka, desno Gantt-dijagram. Ovdje planirate i uređujete zadatke te vidite vremensku crtu.",
     "step3Title": "Okno svojstava",
@@ -1722,7 +1722,7 @@
     "step4Title": "Histogram",
     "step4Body": "Traka histograma prikazuje opterećenje resursa ispod Gantt-dijagrama. Korisno za uočavanje preopterećenja resursa.",
     "step5Title": "Izvješća",
-    "step5Body": "Na kartici Izvješće možete stvoriti preglede rasporeda za ispis.",
+    "step5Body": "Na kartici $t(menu:ribbon.report) možete stvoriti preglede rasporeda za ispis.",
     "step6Title": "Primjeri projekata",
     "step6Body": "Pod Datoteka → Primjeri pronaći ćete gotove rasporede za početak ili učenje.",
     "previous": "Prethodno",

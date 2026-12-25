@@ -1579,7 +1579,7 @@
   },
   "tour": {
     "step1Title": "Menüszalag-lapok",
-    "step1Body": "Felül találja a menüszalag-lapokat. Minden lap egy téma köré csoportosítja a funkciókat, például Kezdés, Ütemezés és Erőforrások.",
+    "step1Body": "Felül találja a menüszalag-lapokat. Minden lap egy téma köré csoportosítja a funkciókat, például $t(menu:ribbon.start), $t(menu:ribbon.planning) és $t(menu:ribbon.resources).",
     "step2Title": "Tevékenységtáblázat és Gantt-diagram",
     "step2Body": "A tevékenységtáblázat balra, a Gantt-diagram jobbra látható. Itt tervezi és szerkeszti a tevékenységeket, és itt látja az idővonalat.",
     "step3Title": "Tulajdonságok panel",
@@ -1587,7 +1587,7 @@
     "step4Title": "Hisztogram",
     "step4Body": "A hisztogramsáv a Gantt-diagram alatt mutatja az erőforrások terhelését. Hasznos a túlterhelés felismeréséhez.",
     "step5Title": "Jelentések",
-    "step5Body": "A Jelentés lapon nyomtatható áttekintést készíthet az ütemezéséről.",
+    "step5Body": "A $t(menu:ribbon.report) lapon nyomtatható áttekintést készíthet az ütemezéséről.",
     "step6Title": "Példaprojektek",
     "step6Body": "A Fájl → Példák menüpontban kész ütemezéseket talál, amelyekből kiindulhat, vagy amelyekből tanulhat.",
     "previous": "Előző",

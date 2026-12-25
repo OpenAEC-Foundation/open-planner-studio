@@ -1714,7 +1714,7 @@
   },
   "tour": {
     "step1Title": "Pestañas de la cinta",
-    "step1Body": "Arriba encontrarás las pestañas de la cinta. Cada pestaña agrupa funciones en torno a un tema, como Inicio, Planificación y Recursos.",
+    "step1Body": "Arriba encontrará las pestañas de la cinta. Cada pestaña agrupa funciones en torno a un tema, como $t(menu:ribbon.start), $t(menu:ribbon.planning) y $t(menu:ribbon.resources).",
     "step2Title": "Tabla de tareas y diagrama de Gantt",
     "step2Body": "La tabla de tareas a la izquierda, el diagrama de Gantt a la derecha. Aquí planificas y editas tareas y ves la línea de tiempo.",
     "step3Title": "Panel de propiedades",
@@ -1722,7 +1722,7 @@
     "step4Title": "Histograma",
     "step4Body": "La franja del histograma muestra la carga de recursos debajo del Gantt — útil para detectar sobreasignaciones.",
     "step5Title": "Informes",
-    "step5Body": "En la pestaña Informe creas resúmenes imprimibles de tu planificación.",
+    "step5Body": "En la pestaña $t(menu:ribbon.report) puede crear resúmenes imprimibles de su planificación.",
     "step6Title": "Proyectos de ejemplo",
     "step6Body": "En Archivo → Ejemplos encontrarás planificaciones listas para empezar o aprender.",
     "previous": "Anterior",

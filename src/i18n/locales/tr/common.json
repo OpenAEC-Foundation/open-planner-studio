@@ -1579,7 +1579,7 @@
   },
   "tour": {
     "step1Title": "Şerit sekmeleri",
-    "step1Body": "Üstte şerit sekmelerini bulursunuz. Her sekme, Başlangıç, Planlama ve Kaynaklar gibi bir temaya göre işlevleri gruplar.",
+    "step1Body": "Üstte şerit sekmelerini bulursunuz. Her şerit sekmesi işlevleri bir temaya göre gruplar, örneğin $t(menu:ribbon.start), $t(menu:ribbon.planning) ve $t(menu:ribbon.resources).",
     "step2Title": "Görev tablosu ve Gantt şeması",
     "step2Body": "Solda görev tablosu, sağda Gantt şeması. Görevleri burada planlar ve düzenlersiniz, zaman çizelgesini görürsünüz.",
     "step3Title": "Özellikler paneli",
@@ -1587,7 +1587,7 @@
     "step4Title": "Histogram",
     "step4Body": "Histogram şeridi, Gantt şemasının altında kaynak yükünü gösterir — aşırı ataması tespit etmek için kullanışlıdır.",
     "step5Title": "Raporlar",
-    "step5Body": "Rapor sekmesinde planınızın yazdırılabilir özetlerini oluşturursunuz.",
+    "step5Body": "$t(menu:ribbon.report) şerit sekmesinde planlamanızın yazdırılabilir özetlerini oluşturursunuz.",
     "step6Title": "Örnek projeler",
     "step6Body": "Dosya → Örnekler altında başlamak veya öğrenmek için hazır planlar bulabilirsiniz.",
     "previous": "Geri",

@@ -1444,7 +1444,7 @@
   },
   "tour": {
     "step1Title": "功能区标签",
-    "step1Body": "顶部是功能区标签。每个标签按主题分组功能，例如首页、计划和资源。",
+    "step1Body": "顶部是功能区标签。每个标签按主题对功能分组，例如 $t(menu:ribbon.start)、$t(menu:ribbon.planning) 和 $t(menu:ribbon.resources)。",
     "step2Title": "任务表和Gantt图",
     "step2Body": "左侧是任务表，右侧是Gantt图。你可以在此规划和编辑任务，并查看时间线。",
     "step3Title": "属性面板",
@@ -1452,7 +1452,7 @@
     "step4Title": "直方图",
     "step4Body": "直方图条显示Gantt图下方的资源负荷 — 便于发现过度分配。",
     "step5Title": "报表",
-    "step5Body": "在报告标签中，可以创建计划的可打印报表概览。",
+    "step5Body": "在 $t(menu:ribbon.report) 标签中，你可以创建计划的可打印报表。",
     "step6Title": "示例项目",
     "step6Body": "在“文件”→“示例”中，你可以找到现成的计划用于开始或学习。",
     "previous": "上一步",

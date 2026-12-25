@@ -1849,7 +1849,7 @@
   },
   "tour": {
     "step1Title": "Karty na páse s nástrojmi",
-    "step1Body": "Hore nájdete karty na páse s nástrojmi. Každá karta zoskupuje funkcie podľa témy, napríklad Štart, Plán a Zdroje.",
+    "step1Body": "Hore nájdete karty na páse s nástrojmi. Každá karta zoskupuje funkcie podľa témy, napríklad $t(menu:ribbon.start), $t(menu:ribbon.planning) a $t(menu:ribbon.resources).",
     "step2Title": "Tabuľka úloh a Gantt diagram",
     "step2Body": "Vľavo je tabuľka úloh, vpravo Gantt diagram. Tu plánujete a upravujete úlohy a vidíte časovú os.",
     "step3Title": "Panel vlastností",
@@ -1857,7 +1857,7 @@
     "step4Title": "Histogram",
     "step4Body": "Pás histogramu pod Gantt diagramom zobrazuje zaťaženie zdrojov. Pomáha odhaliť preťaženie.",
     "step5Title": "Zostavy",
-    "step5Body": "Na karte Zostava vytvoríte tlačiteľné prehľady svojho plánu.",
+    "step5Body": "Na karte $t(menu:ribbon.report) vytvoríte tlačiteľné zostavy svojho plánu.",
     "step6Title": "Vzorové projekty",
     "step6Body": "V ponuke Súbor → Príklady nájdete hotové plány. Môžete z nich začať alebo sa z nich učiť.",
     "previous": "Prejsť späť",

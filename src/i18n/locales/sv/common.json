@@ -1579,7 +1579,7 @@
   },
   "tour": {
     "step1Title": "Menyflikar",
-    "step1Body": "Högst upp hittar du menyflikarna. Varje flik samlar funktioner kring ett tema, till exempel Start, Tidsplan och Resurser.",
+    "step1Body": "Högst upp hittar du menyflikarna. Varje menyflik samlar funktioner kring ett tema, till exempel $t(menu:ribbon.start), $t(menu:ribbon.planning) och $t(menu:ribbon.resources).",
     "step2Title": "Uppgiftstabell och Gantt-diagram",
     "step2Body": "Uppgiftstabellen finns till vänster, Gantt-diagrammet till höger. Här planerar och redigerar du uppgifter och ser du tidslinjen.",
     "step3Title": "Egenskapspanelen",
@@ -1587,7 +1587,7 @@
     "step4Title": "Histogram",
     "step4Body": "Histogramremsan visar resursbelastningen under Gantt-diagrammet. Användbart för att se överbeläggning.",
     "step5Title": "Rapporter",
-    "step5Body": "På menyfliken Rapport skapar du utskrivbara översikter av din tidsplan.",
+    "step5Body": "På menyfliken $t(menu:ribbon.report) skapar du utskrivbara översikter av din tidsplan.",
     "step6Title": "Exempelprojekt",
     "step6Body": "Under Fil → Exempel hittar du färdiga tidsplaner att börja med eller lära av.",
     "previous": "Föregående",
