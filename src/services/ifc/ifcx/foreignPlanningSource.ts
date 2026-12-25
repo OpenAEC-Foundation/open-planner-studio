@@ -1,5 +1,5 @@
 import { isRecord } from '@/utils/guards';
-import { checkValue, hasKey, NON_EMPTY_TEXT, type IfcxValue } from './fieldTable';
+import { checkValue, hasKey, NON_EMPTY_TEXT, type IfcxValue, type IfcxValueProblem } from './fieldTable';
 import { IfcxReadError, type IfcxErrorPlace } from './ifcxErrors';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { isModelPath, WORK_REFERENCES_VALUE, WORK_VALUE, type IfcxWork, type IfcxWorkReference } from './modelReferences';
@@ -43,6 +43,23 @@ function foreignSpec(spec: IfcxValue, sparse = false, task = false): IfcxValue {
 const specs = new Map<string, IfcxValue>([...OWN_ATTRIBUTE_VALUES, ...ONE_FACT_ATTRIBUTE_VALUES]
   .filter(([name]) => name.startsWith(PLANNING_NAMESPACE) || name.startsWith(OPS_NAMESPACE) || name === ATTRIBUTE.metadata)
   .map(([name, value]) => [name, foreignSpec(value, true, name === ATTRIBUTE.opsTask)]));
+
+const FIELDS_READ_BEFORE_ONE_FACT = new Map([...OWN_ATTRIBUTE_VALUES]
+  .filter(([name]) => name.startsWith(PLANNING_NAMESPACE))
+  .map(([name, value]) => [name as string, new Set(value.dataType === 'Object' ? Object.keys(value.members) : [])]));
+
+function withoutUnreadableNewFields(attribute: string, spec: IfcxValue, known: unknown, unreadable: Set<string>): IfcxValueProblem | undefined {
+  const strict = FIELDS_READ_BEFORE_ONE_FACT.get(attribute);
+  let problem = checkValue(spec, known);
+  while (problem?.kind === 'invalid' && isRecord(known)) {
+    const field = problem.field.split(/[.[]/)[0];
+    if (strict?.has(field) || !hasKey(known, field)) break;
+    delete known[field];
+    unreadable.add(field);
+    problem = checkValue(spec, known);
+  }
+  return problem;
+}
 
 function knownPart(spec: IfcxValue, raw: unknown, fields: Set<string>, prefix = ''): unknown {
   if (spec.dataType === 'Array' && Array.isArray(raw)) return raw.map(v => knownPart(spec.item, v, fields, prefix + '[]'));
@@ -139,14 +156,16 @@ export function readPlanningSource(input: string | Uint8Array) {
       }
       if (shared) hasKnown = true;
       const extra = new Set<string>();
+      const unreadable = new Set<string>();
       const known = knownPart(spec, raw, extra);
-      const problem = checkValue(spec, known);
+      const problem = shared || attribute === ATTRIBUTE.metadata ? withoutUnreadableNewFields(attribute, spec, known, unreadable) : checkValue(spec, known);
       if (problem) invalidField({ path, attribute, field: problem.field || attribute }, problem.kind === 'invalid' ? problem.detail : 'Onbekend veld');
       node.attributes.set(attribute, known as Record<string, unknown>);
       if (attribute === ATTRIBUTE.activity && isRecord(raw) && typeof raw.predecessor === 'string' && extra.delete('predecessor')) {
         node.predecessor = raw.predecessor;
       }
       if (shared) addFields(attribute, extra);
+      addFields(attribute, unreadable);
     }
     if (node.attributes.has(ATTRIBUTE.activity)) {
       if (attrs.has(LABEL)) {

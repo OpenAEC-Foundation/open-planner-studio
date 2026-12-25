@@ -142,7 +142,7 @@ export function ifc5ValueDescription(value: IfcxValue, optional = false): Record
   return base;
 }
 
-type IfcxValueProblem =
+export type IfcxValueProblem =
   | { readonly kind: 'unknown-field'; readonly field: string }
   | { readonly kind: 'invalid'; readonly field: string; readonly detail: string };
 

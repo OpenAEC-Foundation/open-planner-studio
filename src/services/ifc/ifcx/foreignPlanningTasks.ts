@@ -46,18 +46,23 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
   const projected = taskWindow(task);
   const start = shownStart(task);
   const finish = shownFinish(task);
-  if (!start && !finish) {
+  const precise = ops?.time as Record<string, unknown> | undefined;
+  const inFile = (key: RecordedFieldKey) => (precise ? precise[key] !== undefined && precise[key] !== '' : !!target.timeInFile?.has(key) && time[key] !== '');
+  const momentsLead = !ops && (inFile('scheduleStart') || inFile('scheduleFinish'));
+  const durationInFile = !ops && shared.duration !== undefined;
+  if (!start && !finish && !durationInFile) {
     task.manuallyScheduled = true;
     time.durationType = 'ELAPSEDTIME';
   }
   const sharedStart = shared.start as string | undefined;
   const sharedEnd = shared.endExclusive as string | undefined;
-  const changedStart = projected.start !== sharedStart;
-  const changedEnd = projected.endExclusive !== sharedEnd;
-  const useSharedStart = changedStart || (sharedStart !== undefined && !start.includes('T'));
-  const useSharedEnd = changedEnd || (sharedEnd !== undefined && !finish.includes('T'));
-  const precise = ops?.time as Record<string, unknown> | undefined;
-  const inFile = (key: RecordedFieldKey) => (precise ? precise[key] !== undefined && precise[key] !== '' : !!target.timeInFile?.has(key));
+  const changedStart = !momentsLead && projected.start !== sharedStart;
+  const changedEnd = !momentsLead && projected.endExclusive !== sharedEnd;
+  const keepsMoment = (key: 'scheduleStart' | 'scheduleFinish', agrees: boolean) => momentsLead && inFile(key) && !agrees;
+  const useSharedStart = changedStart
+    || (sharedStart !== undefined && !start.includes('T') && !keepsMoment('scheduleStart', projected.start === sharedStart));
+  const useSharedEnd = changedEnd
+    || (sharedEnd !== undefined && !finish.includes('T') && !keepsMoment('scheduleFinish', projected.endExclusive === sharedEnd));
   const recorded = new Set<RecordedFieldKey>(ALL_RECORDED_SLOT_KEYS.filter(key => inFile(key) && !target.unrecorded.includes(key)));
   const convert = !task.manuallyScheduled && ((!!start && changedStart) || (!!finish && changedEnd));
   if (useSharedStart || useSharedEnd) {
@@ -82,7 +87,7 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
         recorded.delete('earlyFinish');
       }
     }
-    if (time.scheduleStart && time.scheduleFinish) {
+    if (time.scheduleStart && time.scheduleFinish && !(durationInFile && (changedStart || changedEnd))) {
       const from = parseInstant(time.scheduleStart), to = parseInstant(time.scheduleFinish);
       if (time.durationType === 'ELAPSEDTIME') {
         time.scheduleDuration = Math.max(0, (to.getTime() - from.getTime()) / MS_PER_DAY);
