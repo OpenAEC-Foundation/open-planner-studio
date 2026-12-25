@@ -138,7 +138,7 @@
     "includeUnassigned": "Incluir tarefas sem recurso",
     "groupByType": "Agrupar por tipo de recurso",
     "showAssignmentColumns": "Mostrar as colunas {{units}} e {{curve}}",
-    "columnsDropped": "As colunas {{units}} e {{curve}} foram omitidas: a tabela deixava pouco espaço para o eixo do tempo. Um papel maior ou paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
+    "columnsDropped": "As colunas {{units}} e {{curve}} foram omitidas: a tabela deixava pouco espaço para a linha temporal. Um papel maior ou paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
     "emptyPeriod": "Nenhuma tarefa no período personalizado — escolha outras datas ou desative Período personalizado.",
     "outsidePeriod": "Fora do período:",
     "empty": "Sem atribuições de recursos — atribua primeiro recursos às tarefas.",
@@ -714,12 +714,12 @@
     "region": {
       "header": "Cabeçalho",
       "columns": "Colunas",
-      "chart": "Barras e linha do tempo",
+      "chart": "Barras e linha temporal",
       "footer": "Legenda e rodapé",
       "page": "Página"
     },
     "period": {
-      "hint": "Apenas as tarefas deste período aparecem no relatório. A linha do tempo cobre exatamente o período; uma barra que se estende além dele é cortada na borda.",
+      "hint": "Apenas as tarefas deste período aparecem no relatório. A linha temporal cobre exatamente o período; uma barra que se estende além dele é cortada na borda.",
       "outside_one": "{{count}} tarefa está fora do período e não aparece no relatório.",
       "outside_many": "{{count}} tarefas estão fora do período e não aparecem no relatório.",
       "outside_other": "{{count}} tarefas estão fora do período e não aparecem no relatório.",

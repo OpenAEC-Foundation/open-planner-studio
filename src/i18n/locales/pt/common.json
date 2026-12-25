@@ -821,7 +821,7 @@
     "groups": {
       "appearance": "Aspeto",
       "notation": "Formatos",
-      "timeline": "Linha do tempo",
+      "timeline": "Linha temporal",
       "workspace": "Espaço de trabalho",
       "planning": "Planeamento",
       "notices": "Avisos",
@@ -1716,7 +1716,7 @@
     "step1Title": "Separadores do friso",
     "step1Body": "No topo encontra os separadores do friso. Cada separador agrupa funcionalidades em torno de um tema, como Início, Planeamento e Recursos.",
     "step2Title": "Tabela de tarefas e diagrama de Gantt",
-    "step2Body": "A tabela de tarefas à esquerda, o diagrama de Gantt à direita. Aqui planeia e edita tarefas e vê a linha do tempo.",
+    "step2Body": "A tabela de tarefas à esquerda, o diagrama de Gantt à direita. Aqui planeia e edita tarefas e vê a linha temporal.",
     "step3Title": "Painel de propriedades",
     "step3Body": "Selecione uma tarefa para ver e editar os detalhes neste painel.",
     "step4Title": "Histograma",

@@ -697,7 +697,7 @@
     "groups": {
       "appearance": "Erscheinungsbild",
       "notation": "Formate",
-      "timeline": "Zeitachse",
+      "timeline": "Zeitleiste",
       "workspace": "Arbeitsbereich",
       "planning": "Planung",
       "notices": "Meldungen",
@@ -1581,7 +1581,7 @@
     "step1Title": "Menüband-Registerkarten",
     "step1Body": "Oben findest du die Menüband-Registerkarten. Jede Registerkarte gruppiert Funktionen rund um ein Thema, z. B. Start, Terminplanung und Ressourcen.",
     "step2Title": "Vorgangstabelle und Gantt-Diagramm",
-    "step2Body": "Links die Vorgangstabelle, rechts das Gantt-Diagramm. Hier planst und bearbeitest du Vorgänge und siehst den Terminplan.",
+    "step2Body": "Links die Vorgangstabelle, rechts das Gantt-Diagramm. Hier planen und bearbeiten Sie Vorgänge und sehen die Zeitleiste.",
     "step3Title": "Eigenschaftenbereich",
     "step3Body": "Wähle einen Vorgang aus, um seine Details in diesem Bereich anzuzeigen und zu bearbeiten.",
     "step4Title": "Histogramm",

@@ -2284,6 +2284,17 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "временная шкала",
+    "forms": [
+      "временная шкала",
+      "временной шкалы",
+      "временную шкалу",
+      "временной шкале"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "общий резерв времени",
     "forms": [

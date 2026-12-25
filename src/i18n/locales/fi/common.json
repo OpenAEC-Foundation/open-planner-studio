@@ -1744,7 +1744,7 @@
     "fileIssue": {
       "tooLarge": "Tämä tiedosto on liian suuri luettavaksi edistymistaulukkona.",
       "tooManyRows": "Tiedostossa on liian monta riviä, jotta sen voi lukea edistymistaulukkona.",
-      "noKeyColumn": "Tiedostossa ei ole saraketta ”OPS Task ID” tai ”WBS”, joiden avulla rivejä linkitään tehtäviin.",
+      "noKeyColumn": "Tiedostossa ei ole saraketta ”OPS Task ID” tai ”WBS”, joiden avulla rivit kohdistetaan tehtäviin.",
       "noProgressColumns": "Tiedostossa ei ole yhtään sarakkeista Valmiusaste, Toteutunut alkamispäivä tai Toteutunut valmistumispäivä.",
       "unreadable": "Tätä tiedostoa ei voitu lukea edistymistaulukkona.",
       "encrypted": "Tiedosto on suojattu salasanalla, eikä sitä voi lukea.",

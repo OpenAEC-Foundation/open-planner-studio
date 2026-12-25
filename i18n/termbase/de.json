@@ -1633,6 +1633,15 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "Zeitleiste",
+    "forms": [
+      "Zeitleiste",
+      "Zeitleisten"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "Gesamtpuffer",
     "forms": [

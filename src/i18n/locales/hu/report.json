@@ -135,7 +135,7 @@
     "includeUnassigned": "Erőforrás nélküli tevékenységek belefoglalása",
     "groupByType": "Csoportosítás erőforrástípus szerint",
     "showAssignmentColumns": "A(z) {{units}} és a(z) {{curve}} oszlop megjelenítése",
-    "columnsDropped": "A(z) {{units}} és a(z) {{curve}} oszlop kimaradt, mert a táblázat túl kevés helyet hagyott az idősávnak. Nagyobb papírméret vagy fekvő tájolás, kisebb betűméret vagy keskenyebb táblázat több helyet ad.",
+    "columnsDropped": "A(z) {{units}} és a(z) {{curve}} oszlop kimaradt, mert a táblázat túl kevés helyet hagyott az idővonalnak. Nagyobb papírméret vagy fekvő tájolás, kisebb betűméret vagy keskenyebb táblázat több helyet ad.",
     "emptyPeriod": "Az egyéni időszakban nincs tevékenység — válasszon más dátumokat, vagy kapcsolja ki az Egyéni időszakot.",
     "outsidePeriod": "Az időszakon kívül:",
     "empty": "Nincsenek erőforrás-hozzárendelések. Rendeljen először erőforrásokat a tevékenységekhez.",

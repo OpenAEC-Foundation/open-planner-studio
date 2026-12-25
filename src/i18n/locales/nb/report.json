@@ -135,7 +135,7 @@
     "includeUnassigned": "Ta med aktiviteter uten ressurs",
     "groupByType": "Grupper etter ressurstype",
     "showAssignmentColumns": "Vis kolonnene {{units}} og {{curve}}",
-    "columnsDropped": "Kolonnene {{units}} og {{curve}} er utelatt. Tabellen ga for lite plass til tidsaksen. For mer plass: velg større eller liggende papir, en mindre skriftstørrelse eller en smalere tabell.",
+    "columnsDropped": "Kolonnene {{units}} og {{curve}} er utelatt. Tabellen ga for lite plass til tidslinjen. For mer plass: velg større eller liggende papir, en mindre skriftstørrelse eller en smalere tabell.",
     "emptyPeriod": "Ingen aktiviteter i den egne perioden — velg andre datoer eller slå av Egen periode.",
     "outsidePeriod": "Utenfor perioden:",
     "empty": "Ingen ressurstilordninger — tilordne først ressurser til aktiviteter.",

@@ -573,7 +573,7 @@
     "groups": {
       "appearance": "外观",
       "notation": "格式",
-      "timeline": "时间轴",
+      "timeline": "时间线",
       "workspace": "工作区",
       "planning": "计划",
       "notices": "通知",
@@ -1446,7 +1446,7 @@
     "step1Title": "功能区标签",
     "step1Body": "顶部是功能区标签。每个标签按主题分组功能，例如开始、计划和资源。",
     "step2Title": "任务表和甘特图",
-    "step2Body": "左侧是任务表，右侧是甘特图。你可以在此规划和编辑任务，并查看时间轴。",
+    "step2Body": "左侧是任务表，右侧是Gantt图。你可以在此规划和编辑任务，并查看时间线。",
     "step3Title": "属性面板",
     "step3Body": "选择一个任务，即可在此面板中查看和编辑其详情。",
     "step4Title": "直方图",

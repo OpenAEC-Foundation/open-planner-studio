@@ -25,7 +25,7 @@
     "redo": "Tee uudelleen",
     "delete": "Poista",
     "dissolve": "Dissolve",
-    "dissolveTitle": "Dissolve: poistaa valitut tehtävät, ja jokainen edeltäjä linkitään jokaiseen seuraajaan (lopusta alkuun, ilman viivettä)",
+    "dissolveTitle": "Dissolve: poistaa valitut tehtävät, ja jokainen edeltäjä linkitetään jokaiseen seuraajaan (lopusta alkuun, ilman viivettä)",
     "undoTitle": "Kumoa (Ctrl+Z)",
     "redoTitle": "Tee uudelleen (Ctrl+Y)",
     "deleteTitle": "Poista valinta (Delete)",

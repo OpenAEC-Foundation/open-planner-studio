@@ -1833,6 +1833,17 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "часова шкала",
+    "forms": [
+      "часова шкала",
+      "часової шкали",
+      "часову шкалу",
+      "часовій шкалі"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "загальний часовий резерв",
     "forms": [

@@ -135,7 +135,7 @@
     "includeUnassigned": "Medtag opgaver uden ressource",
     "groupByType": "Gruppér efter ressourcetype",
     "showAssignmentColumns": "Vis kolonnerne {{units}} og {{curve}}",
-    "columnsDropped": "Kolonnerne {{units}} og {{curve}} er udeladt: tabellen gav for lidt plads til tidsaksen. Mere plads får du med større eller liggende papir, en mindre skriftstørrelse eller en smallere tabel.",
+    "columnsDropped": "Kolonnerne {{units}} og {{curve}} er udeladt: tabellen gav for lidt plads til tidslinjen. Mere plads får du med større eller liggende papir, en mindre skriftstørrelse eller en smallere tabel.",
     "emptyPeriod": "Ingen opgaver i den egne periode — vælg andre datoer eller slå Egen periode fra.",
     "outsidePeriod": "Uden for perioden:",
     "empty": "Ingen ressourcetildelinger — tildel først ressourcer til opgaver.",
