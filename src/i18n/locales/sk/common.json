@@ -1051,7 +1051,7 @@
     "tokenWarning": "Tento token dáva prístup k otvorenému plánu. Nezdieľajte ho s inými.",
     "connectPrompt": "Výzva na pripojenie",
     "connectPromptHint": "Táto výzva obsahuje váš token. Používajte ju len v dôveryhodnom lokálnom klientovi.",
-    "connectPromptText": "Pripojte sa k serveru MCP bežiacemu na mojom počítači: názov {{name}}, prenos streamable HTTP, URL {{url}}, s hlavičkou Authorization: Bearer {{token}}. Pridajte ho do konfigurácie MCP (napríklad ako blok mcpServers) a pripojte sa. Potom na kontrolu vyžiadajte zoznam nástrojov: mali by ste vidieť {{count}} nástrojov s predponou {{prefix}}: jeden vypíše príkazy, druhý ich spúšťa. Stručne zhrňte, čo s týmto serverom môžete robiť. Skôr než niečo zmeníte, najprv si prečítajte sprievodcu plánovaním príkazom guide.get.",
+    "connectPromptText": "Pripojte sa k serveru MCP bežiacemu na mojom počítači: názov {{name}}, prenos streamable HTTP, URL {{url}}, s hlavičkou Authorization: Bearer {{token}}. Pridajte ho do konfigurácie MCP (napríklad ako blok mcpServers) a pripojte sa. Potom na kontrolu vyžiadajte zoznam nástrojov: mali by ste vidieť nástroje s predponou {{prefix}} (počet: {{count}}): jeden vypíše príkazy, druhý ich spúšťa. Stručne zhrňte, čo s týmto serverom môžete robiť. Skôr než niečo zmeníte, najprv si prečítajte sprievodcu plánom príkazom guide.get.",
     "statusDot": "Most MCP: {{status}}"
   },
   "aiSafety": {

@@ -927,7 +927,7 @@
     "tokenWarning": "Ovaj token daje pristup otvorenom planu. Nemojte ga dijeliti s drugima.",
     "connectPrompt": "Upit za povezivanje",
     "connectPromptHint": "Ovaj upit sadrži vaš token. Koristite ga samo u pouzdanom lokalnom klijentu.",
-    "connectPromptText": "Povežite se s MCP-poslužiteljem koji radi na mom računalu: naziv {{name}}, prijenos streamable HTTP, URL {{url}}, s zaglavljem Authorization: Bearer {{token}}. Dodajte ga u svoju MCP-konfiguraciju (na primjer kao blok mcpServers) i uspostavite vezu. Zatim provjerite popis alata: trebali biste vidjeti otprilike {{count}} alata s prefiksom {{prefix}}: jedan navodi naredbe, a drugi ih izvršava. Ukratko opišite što možete raditi s ovim poslužiteljem. Prije nego što išta promijenite, prvo pročitajte vodič za raspored naredbom guide.get.",
+    "connectPromptText": "Povežite se s MCP-poslužiteljem koji radi na mom računalu: naziv {{name}}, prijenos streamable HTTP, URL {{url}}, s zaglavljem Authorization: Bearer {{token}}. Dodajte ga u svoju MCP-konfiguraciju (na primjer kao mcpServers-blok) i uspostavite vezu. Zatim provjerite popis alata: trebali biste vidjeti {{count}} alata s prefiksom {{prefix}}: jedan navodi naredbe, a drugi ih izvršava. Ukratko opišite što možete raditi s ovim poslužiteljem. Prije nego što išta promijenite, prvo pročitajte vodič za raspored naredbom guide.get.",
     "statusDot": "MCP-most: {{status}}"
   },
   "aiSafety": {

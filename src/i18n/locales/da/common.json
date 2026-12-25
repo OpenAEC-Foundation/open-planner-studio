@@ -169,7 +169,7 @@
     "pasteSkippedReadOnly_other": "{{count}} celler sprunget over: de er skrivebeskyttede (fx en automatisk nummereret WBS-kode eller en beregnet kolonne).",
     "librarySaveFailed": "Biblioteket kunne ikke gemmes",
     "libraryLoadFailed": "Ressourcebibliotekerne kunne ikke læses. De er ikke ændret, og de ændringer du nu laver i bibliotekerne, gemmes ikke. Genstart appen for at prøve igen.",
-    "libraryUnreadable": "De gemte ressourcebibliotekerne er ulæselige. Appen starter med et tomt bibliotek og har gemt en kopi af originalen.",
+    "libraryUnreadable": "De gemte ressourcebiblioteker er ulæselige. Appen starter med et tomt bibliotek og har gemt en kopi af originalen.",
     "libraryItemsUnreadable": "Disse dele af dine ressourcebiblioteker er ulæselige og er udeladt: {{items}}. Resten er indlæst. Appen har gemt en kopi af originalen.",
     "levelingDelayRoundedToWorkdays_one": "Udjævning runder MS Projects minutpræcise udjævningsforskydning for {{count}} opgave af til hele arbejdsdage.",
     "levelingDelayRoundedToWorkdays_other": "Udjævning runder MS Projects minutpræcise udjævningsforskydning for {{count}} opgaver af til hele arbejdsdage.",
