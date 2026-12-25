@@ -536,7 +536,7 @@ export function hasMsProjectImportLoss(report: MsProjectImportReport): boolean {
 
 export interface MultiDocumentImport {
   kind: 'multi-document';
-  results: ImportResult[];
+  results: ReadImportResult[];
   activeDocumentIndex: number;
 }
 

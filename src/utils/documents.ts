@@ -29,9 +29,11 @@ export function documentTitle(
   filePath: string | null,
   projectName: string,
   projectCode?: string | null,
+  oneOfPlannings = false,
 ): string {
   if (filePath) {
-    return stripExtension(basename(filePath));
+    const file = stripExtension(basename(filePath));
+    return oneOfPlannings && projectName ? `${file} · ${projectName}` : file;
   }
   if (projectCode) return nameWithProjectCode(projectName, projectCode);
   return projectName || '';

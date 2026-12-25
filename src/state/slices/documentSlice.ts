@@ -495,7 +495,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       const project = active ? s.project : d.payload!.project;
       const isDirty = active ? s.isDirty : d.payload!.isDirty;
       const xerMeta = active ? s.xerImportMetadata : d.payload!.xerImportMetadata;
-      return { id: d.id, title: documentTitle(filePath, project.name, documentProjectCode(project, xerMeta)), isDirty, isActive: active };
+      const planning = (active ? s.ifcxReferences : d.payload!.ifcxReferences)?.planning !== undefined;
+      return { id: d.id, title: documentTitle(filePath, project.name, documentProjectCode(project, xerMeta), planning), isDirty, isActive: active };
     });
     const ordinals = untitledOrdinals(rows.map((r) => r.title));
     return rows.map((r, i) => (ordinals[i] === undefined ? r : { ...r, untitledOrdinal: ordinals[i] }));

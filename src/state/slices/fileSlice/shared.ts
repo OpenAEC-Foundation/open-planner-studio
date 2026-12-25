@@ -1,3 +1,4 @@
+import { ifcxPlanningsOf } from '../../ifcxPlanningQuestion';
 import { documentFields } from '../../documentVersion';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
@@ -163,9 +164,9 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     }
   };
 
-  const recordRecent = async (ref: FileRef | null, name: string, ifcxSchema: string | undefined, writtenFormat?: string) => {
+  const recordRecent = async (ref: FileRef | null, name: string, ifcxSchema: string | undefined, writtenFormat?: string, ifcxPlannings?: string[]) => {
     if (!ref || (writtenFormat && replacedIfcx(ref, name, writtenFormat))) return;
-    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences, ifcxSchema);
+    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences, ifcxSchema, ifcxPlannings);
     set((s) => { s.recentFiles = list; });
   };
 
@@ -176,7 +177,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     recordRecent(ref, name, (writtenFormat ? writtenFormat === 'ifcx' : isIfcxName(name)) ? writtenIfcxSchema(get()) : undefined, writtenFormat);
 
   const pushOpenedRecent = (ref: FileRef | null, name: string, opened: OpenedImport) =>
-    recordRecent(ref, name, isMultiDocumentImport(opened) ? undefined : opened.ifcxSchema);
+    recordRecent(ref, name, isMultiDocumentImport(opened) ? opened.results[0]?.ifcxSchema : opened.ifcxSchema, undefined, ifcxPlanningsOf(opened));
 
   const noteWrittenIfcxSchema = (documentId: string) => {
     const state = get();

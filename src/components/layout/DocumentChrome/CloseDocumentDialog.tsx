@@ -27,6 +27,7 @@ export function CloseDocumentDialog() {
   const project = useAppStore((s) => s.project);
   const filePath = useAppStore((s) => s.filePath);
   const activeCode = useAppStore((s) => documentProjectCode(s.project, s.xerImportMetadata));
+  const activePlanning = useAppStore((s) => s.ifcxReferences?.planning !== undefined);
   const setUI = useAppStore((s) => s.setUI);
   const closeDocumentAfterSaves = useAppStore((s) => s.closeDocumentAfterSaves);
   const switchDocument = useAppStore((s) => s.switchDocument);
@@ -55,7 +56,8 @@ export function CloseDocumentDialog() {
   const proj = pendingId === activeId ? project : entry?.payload?.project;
   const fp = pendingId === activeId ? filePath : entry?.payload?.filePath ?? null;
   const code = pendingId === activeId ? activeCode : documentProjectCode(proj, entry?.payload?.xerImportMetadata);
-  const name = documentTitle(fp, proj?.name ?? '', code) || t('project.untitled');
+  const planning = pendingId === activeId ? activePlanning : entry?.payload?.ifcxReferences?.planning !== undefined;
+  const name = documentTitle(fp, proj?.name ?? '', code, planning) || t('project.untitled');
 
   const restoreOpenerFocus = () => {
     const opener = openerRef.current;

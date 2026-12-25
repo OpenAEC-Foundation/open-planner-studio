@@ -1,4 +1,5 @@
 import { setCsvColumnAsker, type CsvColumnQuestion, type CsvColumnsAnswer } from './csvColumnQuestion';
+import { setIfcxPlanningAsker, type IfcxPlanningQuestion, type IfcxPlanningsAnswer } from './ifcxPlanningQuestion';
 import { useAppStore } from '@/state/appStore';
 import type { ActualStartQuestionItem, ActualStartQuestionRequest } from './slices/types';
 import type { TightAnchor } from '@/engine/dependentProjects';
@@ -90,6 +91,20 @@ export function installCsvColumnAsker(): void {
 
 export function answerCsvColumns(choice: CsvColumnsAnswer): void {
   answerQuestion('csvColumns', choice);
+}
+
+defineQuestionKind<IfcxPlanningQuestion>('ifcxPlannings', {
+  show: (payload) => useAppStore.getState().setUI({ pendingIfcxPlannings: payload }),
+  hide: () => useAppStore.getState().setUI({ pendingIfcxPlannings: null }),
+  cancel: null,
+});
+
+export function installIfcxPlanningAsker(): void {
+  setIfcxPlanningAsker(request => askQuestion<IfcxPlanningsAnswer>('ifcxPlannings', request));
+}
+
+export function answerIfcxPlannings(choice: IfcxPlanningsAnswer): void {
+  answerQuestion('ifcxPlannings', choice);
 }
 
 defineQuestionKind<SiteOpenRequest>('siteOpen', {

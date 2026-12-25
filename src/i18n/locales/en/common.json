@@ -2307,6 +2307,13 @@
     "open": "Open",
     "selection": "{{selected}} of {{total}} selected"
   },
+  "ifcxPlannings": {
+    "title": "Open schedules",
+    "hint": "This file holds more than one schedule. Each schedule you choose opens in its own tab.",
+    "tasks_one": "{{count}} task",
+    "tasks_other": "{{count}} tasks",
+    "open": "Open"
+  },
   "weekly": {
     "title": "Update schedule from a weekly list",
     "intro": "Compare a CSV or Excel file (.xlsx) with this project. Choose which tasks, dates and text to apply.",

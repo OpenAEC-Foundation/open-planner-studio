@@ -2,6 +2,8 @@ import { hasOwn, isRecord } from '@/utils/guards';
 import type { WriteIFCInput } from '../ifcWriter';
 import { IfcxReadError, IfcxReleaseRefusedError, IfcxTargetChangedError, IfcxWriteRefusedError } from './ifcxErrors';
 import { readOwnPartOfIfcx } from './ifcxReader';
+import type { IfcxModelReferences } from './modelReferences';
+import { ifcxPlanningParts } from './planningParts';
 import { IfcxSaveRefusedError, loadIfcxSave, type IfcxSave } from './ifcxSave';
 import { writeIfcx, writeIfcxWithChoices, type IfcxDocument } from './ifcxWriter';
 import { ATTRIBUTE, OPENAEC_SCHEMA_VERSION, OWN_ATTRIBUTE } from './profile';
@@ -194,7 +196,14 @@ function documentOf(text: string): { readonly id: unknown; readonly release: str
   return { id: file.header.id, release: schemaVersionOf({ header: file.header, imports: file.imports }) };
 }
 
-function savedOnto(ifcxSave: IfcxSave, current: string, opened: string, base: string, ours: string): string {
+function planningText(text: string, planning: string | undefined): string {
+  if (planning === undefined) return text;
+  const document = JSON.parse(text) as { data?: unknown };
+  const part = Array.isArray(document.data) ? ifcxPlanningParts(document.data)?.find(candidate => candidate.planning.workplan === planning) : undefined;
+  return part ? JSON.stringify({ ...document, data: part.data }) : text;
+}
+
+function savedOnto(ifcxSave: IfcxSave, current: string, opened: string, base: string, ours: string, planning: string | undefined): string {
   const there = documentOf(current), known = documentOf(opened);
   if (there.id !== known.id) throw new IfcxTargetChangedError('Op de plek van het bestand staat nu een ander document');
   if (there.release !== known.release) throw new IfcxTargetChangedError(`Het bestand gebruikt nu schemarelease ${there.release ?? 'onbekend'}`);
@@ -206,7 +215,7 @@ function savedOnto(ifcxSave: IfcxSave, current: string, opened: string, base: st
     throw error;
   }
   try {
-    readOwnPartOfIfcx(merged.replace(/^\uFEFF/, ''));
+    readOwnPartOfIfcx(planningText(merged.replace(/^\uFEFF/, ''), planning));
   } catch (error) {
     if (error instanceof IfcxReadError) throw new IfcxTargetChangedError(`Samen met de versie op schijf is het bestand niet te openen: ${error.message}`);
     throw error;
@@ -222,7 +231,7 @@ export interface IntoIfcxSource {
 }
 
 export async function writeIntoIfcxSource(
-  input: WriteIFCInput, given: IfcxWriteSource, onto?: string, writtenAt: Date = new Date(),
+  input: WriteIFCInput & IfcxModelReferences, given: IfcxWriteSource, onto?: string, writtenAt: Date = new Date(),
 ): Promise<IntoIfcxSource> {
   const source = given.copyInCurrentRelease && !given.own ? { ...given, text: textInCurrentRelease(given.text) } : given;
   const changed = onto !== undefined && onto !== source.text;
@@ -239,6 +248,6 @@ export async function writeIntoIfcxSource(
   const fitted = inReleaseOf(file, ours.content);
   const own = stampedSave(ifcxSave, ifcxSave.save(source.text, base, fitted), source.text, writtenAt);
   if (!changed) return { content: own, ...kept };
-  const merged = stampedSave(ifcxSave, savedOnto(ifcxSave, onto, source.text, base, fitted), onto, writtenAt);
+  const merged = stampedSave(ifcxSave, savedOnto(ifcxSave, onto, source.text, base, fitted, input.planning), onto, writtenAt);
   return { content: merged, sourceText: own, ...kept };
 }

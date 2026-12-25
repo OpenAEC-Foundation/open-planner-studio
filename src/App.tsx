@@ -7,7 +7,7 @@ import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
 import {
-  installCsvColumnAsker, installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
+  installCsvColumnAsker, installIfcxPlanningAsker, installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
 } from '@/state/pendingQuestion';
 import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
@@ -94,6 +94,7 @@ const ExtensionConsentDialog = EXTENSIONS_ENABLED
 const ActualStartDialog = lazy(() => import('@/components/dialogs/ActualStartDialog').then(m => ({ default: m.ActualStartDialog })));
 const PhaseAssignmentDialog = lazy(() => import('@/components/dialogs/PhaseAssignmentDialog').then(m => ({ default: m.PhaseAssignmentDialog })));
 const CsvColumnsDialog = lazy(() => import('@/components/dialogs/CsvColumnsDialog').then(m => ({ default: m.CsvColumnsDialog })));
+const IfcxPlanningsDialog = lazy(() => import('@/components/dialogs/IfcxPlanningsDialog').then(m => ({ default: m.IfcxPlanningsDialog })));
 const SiteOpenDialog = lazy(() => import('@/components/dialogs/SiteOpenDialog').then(m => ({ default: m.SiteOpenDialog })));
 const FormatNoticeDialog = lazy(() => import('@/components/dialogs/FormatNoticeDialog').then(m => ({ default: m.FormatNoticeDialog })));
 const SiteSaveDialog = lazy(() => import('@/components/dialogs/SiteSaveDialog').then(m => ({ default: m.SiteSaveDialog })));
@@ -166,6 +167,7 @@ function AppContent() {
   const pendingVariantDownload = useAppStore(s => s.ui.pendingVariantDownload);
   const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
   const showCsvColumns = useAppStore(s => s.ui.pendingCsvColumns !== null);
+  const showIfcxPlannings = useAppStore(s => s.ui.pendingIfcxPlannings !== null);
   const showWeeklyDialog = useAppStore(s => s.ui.showWeeklyDialog);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
@@ -231,7 +233,7 @@ function AppContent() {
 
   // Opslag via de site (issue #309): de vragen "Openen van de site" / "Opslaan op de site" aan hun
   // dialogen koppelen. Zonder deze registratie valt de vraag terug op "van/op deze pc" (veilig).
-  useEffect(() => { installSiteDialogAskers(); installCsvColumnAsker(); }, []);
+  useEffect(() => { installSiteDialogAskers(); installCsvColumnAsker(); installIfcxPlanningAsker(); }, []);
   // De schemavraag bij opslaan (issue #292): zonder deze registratie houdt opslaan stil het schema van
   // het bestand (de veilige terugval), maar dan krijgt de gebruiker de keuze niet.
   useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); installVariantDownloadAsker(); }, []);
@@ -381,6 +383,7 @@ function AppContent() {
       <SiteOpenDialog />
       <SiteSaveDialog />
       {showCsvColumns && <CsvColumnsDialog />}
+      {showIfcxPlannings && <IfcxPlanningsDialog />}
       {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
       <IfcSchemaQuestionDialog />
       <PlanOnlyQuestionDialog />

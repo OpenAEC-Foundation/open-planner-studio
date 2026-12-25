@@ -30,12 +30,14 @@ export function assertIdentity(planning: PlanningModel, globalIdOf: GlobalIdOfOb
 
 const isSharedAttribute = (name: string) => name.startsWith(PLANNING_NAMESPACE);
 
-function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string, string>, layout: IfcxLayout): IfcxWriteRefusedError | undefined {
+function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string, string>, layout: IfcxLayout,
+  outside: readonly string[]): IfcxWriteRefusedError | undefined {
   const paths = new Set<string>();
   for (const entry of document.data) {
     if (!entry.path || paths.has(entry.path)) return refused([`Leeg of dubbel IFCX-pad: ${entry.path}`], ['path'], { path: entry.path });
     paths.add(entry.path);
   }
+  for (const path of outside) paths.add(path);
   const problemIn = (entry: IfcxEntry, shared: boolean): IfcxWriteRefusedError | undefined => {
     const attributes: Readonly<Record<string, unknown>> = entry.attributes;
     for (const name of Object.keys(attributes)) {
@@ -70,7 +72,8 @@ export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writte
   if (header) throw refused([`Ongeldige kop: ${header.kind === 'invalid' ? header.detail : 'onbekend veld'}`], [`header.${header.field}`]);
   let labels: Map<string, string> | undefined;
   const assertAttributeValues = () => {
-    const invalid = invalidAttributesIn(document, () => (labels ??= objectLabels(planning, globalIdOf)), form?.layout ?? 'one-fact');
+    const invalid = invalidAttributesIn(document, () => (labels ??= objectLabels(planning, globalIdOf)), form?.layout ?? 'one-fact',
+      Object.values(planning.planningRelations ?? {}).map(relation => relation.task));
     if (invalid) throw invalid;
   };
   if (attributeValues === 'checked') assertAttributeValues();

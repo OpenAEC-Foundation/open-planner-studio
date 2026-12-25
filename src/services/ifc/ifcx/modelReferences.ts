@@ -27,6 +27,13 @@ export interface IfcxModelReferences {
   readonly otherImports?: readonly unknown[];
   readonly p6Source?: EmbeddedP6Source;
   readonly libraryItemIds?: Readonly<Record<string, string>>;
+  readonly planning?: string;
+  readonly planningRelations?: Readonly<Record<string, IfcxPlanningRelation>>;
+}
+
+export interface IfcxPlanningRelation {
+  readonly sequence: string;
+  readonly task: string;
 }
 
 export type IfcxSchedulesLink = { readonly relation: 'schedules'; readonly target: string };
@@ -94,5 +101,7 @@ export function savedModelReferences(input: IfcxModelReferences, tasks: readonly
     ...(input.work?.size ? { work: input.work } : {}),
     ...(workReferences.size ? { workReferences } : {}),
     ...(input.otherImports?.length ? { otherImports: input.otherImports } : {}),
+    ...(input.planning !== undefined ? { planning: input.planning } : {}),
+    ...(input.planningRelations ? { planningRelations: input.planningRelations } : {}),
   };
 }

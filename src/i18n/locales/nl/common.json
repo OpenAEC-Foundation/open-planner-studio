@@ -2307,6 +2307,13 @@
     "open": "Openen",
     "selection": "{{selected}} van {{total}} geselecteerd"
   },
+  "ifcxPlannings": {
+    "title": "Planningen openen",
+    "hint": "Dit bestand bevat meer dan één planning. Elke planning die je kiest, opent in een eigen tabblad.",
+    "tasks_one": "{{count}} taak",
+    "tasks_other": "{{count}} taken",
+    "open": "Openen"
+  },
   "weekly": {
     "title": "Planning bijwerken uit een weeklijst",
     "intro": "Vergelijk een CSV of Excel-bestand (.xlsx) met dit project. Kies zelf welke taken, datums en teksten je overneemt.",

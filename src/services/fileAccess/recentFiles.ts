@@ -10,6 +10,7 @@ export interface RecentEntry {
   ref: FileRef;
   addedAt: number;
   ifcxSchema?: string;
+  ifcxPlannings?: string[];
 }
 
 const DB = 'ops-recent-files';
@@ -103,18 +104,19 @@ function visibleRecents(rows: RecentEntry[]): RecentEntry[] {
 }
 
 /** Voeg een bestand toe (MRU, dedupe op ref-identiteit, cap op MAX). Geeft de nieuwe lijst terug. */
-export function addRecent(ref: FileRef, name: string, preserveHandleId = false, ifcxSchema?: string): Promise<RecentEntry[]> {
-  return inRecentOrder(() => changeRecent(ref, name, preserveHandleId, undefined, ifcxSchema));
+export function addRecent(ref: FileRef, name: string, preserveHandleId = false, ifcxSchema?: string, ifcxPlannings?: string[]): Promise<RecentEntry[]> {
+  return inRecentOrder(() => changeRecent(ref, name, preserveHandleId, undefined, ifcxSchema, ifcxPlannings));
 }
 
 export function removeRecentRef(ref: FileRef, fallback: RecentEntry[]): Promise<RecentEntry[]> {
   return inRecentOrder(() => changeRecent(ref, null, false, fallback));
 }
 
-async function changeRecent(ref: FileRef, name: string | null, preserveHandleId: boolean, fallback?: RecentEntry[], ifcxSchema?: string): Promise<RecentEntry[]> {
+async function changeRecent(ref: FileRef, name: string | null, preserveHandleId: boolean, fallback?: RecentEntry[], ifcxSchema?: string,
+  ifcxPlannings?: string[]): Promise<RecentEntry[]> {
   let existing = await readRecents();
   for (;;) {
-    const next = await withRecent(existing, ref, name, preserveHandleId, ifcxSchema);
+    const next = await withRecent(existing, ref, name, preserveHandleId, ifcxSchema, ifcxPlannings);
     const [entry] = next;
     const priorStamps = new Map(existing.map(row => [row.id, row.addedAt]));
     let conflict: RecentEntry[] | null;
@@ -136,17 +138,21 @@ async function changeRecent(ref: FileRef, name: string | null, preserveHandleId:
   }
 }
 
-async function withRecent(rows: RecentEntry[], ref: FileRef, name: string | null, preserveHandleId: boolean, ifcxSchema?: string): Promise<RecentEntry[]> {
+async function withRecent(rows: RecentEntry[], ref: FileRef, name: string | null, preserveHandleId: boolean, ifcxSchema?: string,
+  ifcxPlannings?: string[]): Promise<RecentEntry[]> {
   const existing = [...rows].sort(recentFirst);
   const kept: RecentEntry[] = [];
   let existingId: string | undefined;
+  let plannings = ifcxPlannings;
   for (const e of existing) {
-    if (!(await sameRef(e.ref, ref))) kept.push(e);
-    else if (preserveHandleId && ref.kind === 'handle') existingId ??= e.id;
+    if (!(await sameRef(e.ref, ref))) { kept.push(e); continue; }
+    if (preserveHandleId && ref.kind === 'handle') existingId ??= e.id;
+    plannings ??= e.ifcxPlannings;
   }
   if (name === null) return kept;
   const addedAt = Math.max(Date.now(), (existing[0]?.addedAt ?? 0) + 1);
-  const entry: RecentEntry = { id: existingId ?? generateId('recent'), name, ref, addedAt, ...(ifcxSchema !== undefined && { ifcxSchema }) };
+  const entry: RecentEntry = { id: existingId ?? generateId('recent'), name, ref, addedAt, ...(ifcxSchema !== undefined && { ifcxSchema }),
+    ...(plannings?.length ? { ifcxPlannings: plannings } : {}) };
   return [entry, ...kept].slice(0, MAX);
 }
 

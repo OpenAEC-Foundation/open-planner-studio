@@ -46,6 +46,7 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
   const filePath = useAppData((s) => s.filePath);
   const isDirty = useAppData((s) => s.isDirty);
   const activeCode = useAppData((s) => documentProjectCode(s.project, s.xerImportMetadata));
+  const activePlanning = useAppData((s) => s.ifcxReferences?.planning !== undefined);
 
   return useMemo(() => {
     const untitled = t('project.untitled');
@@ -56,7 +57,7 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
       const p = active ? project : entry.payload!.project;
       const fp = active ? filePath : entry.payload!.filePath;
       const code = active ? activeCode : documentProjectCode(p, entry.payload!.xerImportMetadata);
-      return documentTitle(fp, p.name, code);
+      return documentTitle(fp, p.name, code, active ? activePlanning : entry.payload!.ifcxReferences?.planning !== undefined);
     });
     const ordinals = untitledOrdinals(rawTitles);
 
@@ -102,7 +103,7 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
         thumb: includeOverview ? buildThumbnail(tl, color) : [],
       };
     });
-  }, [documents, activeId, project, tasks, calendar, calendars, scheduleStale, cpmResult, filePath, isDirty, activeCode, t, includeOverview]);
+  }, [documents, activeId, project, tasks, calendar, calendars, scheduleStale, cpmResult, filePath, isDirty, activeCode, activePlanning, t, includeOverview]);
 }
 
 export function useDocumentActions() {

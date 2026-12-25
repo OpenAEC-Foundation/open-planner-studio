@@ -1,5 +1,6 @@
 import { ifcObjectSeed } from '../ifcWriter';
 import type { Task } from '@/types/task';
+import { seqTypeFromAbbrev, type Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
@@ -159,6 +160,27 @@ function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalI
   return { pathOf, sourceIds };
 }
 
+function planningRelationsOf(input: PlanningModel & IfcxModelReferences, taskPathById: ReadonlyMap<string, string>): IfcxEntry[] {
+  const relations = input.planningRelations;
+  if (!relations) return [];
+  return input.tasks.flatMap(task => (task.externalLinks ?? []).flatMap(link => {
+    const relation = hasOwn(relations, link.id) ? relations[link.id] : undefined;
+    const own = taskPathById.get(task.id);
+    if (!relation || own === undefined) return [];
+    const sequence: Sequence = { id: link.id, predecessorId: '', successorId: '', type: seqTypeFromAbbrev(link.relType)!, lagDays: link.lagDays ?? 0,
+      ...(link.lagMinutes !== undefined ? { lagMinutes: link.lagMinutes } : {}) };
+    const [predecessorPath, successorPath] = link.direction === 'predecessor' ? [relation.task, own] : [own, relation.task];
+    const source = { sequence, path: relation.sequence, predecessorPath, successorPath, shared: sharedLagOf(sequence) };
+    return [{ path: relation.sequence, attributes: attributesOf([[ATTRIBUTE.sequence, writeFields(SEQUENCE_LAYOUT.shared, source)]]) }];
+  }));
+}
+
+function withoutPlanningRelations(task: Task, relations: IfcxModelReferences['planningRelations']): Task {
+  if (!relations || !task.externalLinks?.some(link => hasOwn(relations, link.id))) return task;
+  const externalLinks = task.externalLinks.filter(link => !hasOwn(relations, link.id));
+  return externalLinks.length ? { ...task, externalLinks } : { ...task, externalLinks: undefined };
+}
+
 export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject,
   form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false, layout: 'one-fact' }): IfcxDocument {
   const oneFact = form.layout === 'one-fact';
@@ -269,7 +291,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     const calendarPath = task.calendarId === undefined ? undefined : calendarPathById.get(task.calendarId);
     const place = places.get(task.id);
     const source: TaskWriteSource = {
-      task, path: taskPaths[index], span: taskWindow(task),
+      task: oneFact ? withoutPlanningRelations(task, input.planningRelations) : task, path: taskPaths[index], span: taskWindow(task),
       derivesDays: hourTimes[index].derivesDays,
       derivesRemaining: hourTimes[index].derivesRemaining,
       unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
@@ -299,6 +321,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       [ownName.sequence, writeFields(oneFact ? SEQUENCE_LAYOUT.own : SEQUENCE_FIELDS, source)],
     ]));
   }
+  if (oneFact) data.push(...planningRelationsOf(input, taskPathById));
 
   for (const resource of resources) {
     const parentPath = resource.parentId === undefined ? undefined : resourcePathById.get(resource.parentId);
@@ -368,6 +391,11 @@ export function objectLabels(input: PlanningModel & IfcxModelReferences, globalI
   for (const assignment of input.assignments ?? []) labels.set(pathOf('asgn', assignment.id), `toewijzing ${assignment.id}`);
   for (const baseline of input.baselines ?? []) labels.set(pathOf('bl', baseline.id), `baseline ${baseline.id} (${baseline.name})`);
   return labels;
+}
+
+export function taskIdsByPath(input: PlanningModel & IfcxModelReferences): Map<string, string> {
+  const { pathOf } = pathsOf(input, globalIdsOf(input));
+  return new Map(input.tasks.map(task => [pathOf('task', task.id), task.id]));
 }
 
 export function globalIdsOf(input: PlanningModel): GlobalIdOfObject {
