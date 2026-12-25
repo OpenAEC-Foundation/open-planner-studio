@@ -1,3 +1,4 @@
+import { ifcxPlanningsOf } from '../../ifcxPlanningQuestion';
 import { documentFields } from '../../documentVersion';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
@@ -7,7 +8,7 @@ import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
 import { pathFiles } from '@/services/fileAccess/pathFiles';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { addRecent, noteRecentSchema, removeRecentRef } from '@/services/fileAccess/recentFiles';
+import { addRecent, noteRecentIfcx, removeRecentRef } from '@/services/fileAccess/recentFiles';
 import { announceModelWrite, forgetReplacedModel } from '../../openDocumentFor';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { basename, isIfcxName } from '@/utils/filePath';
@@ -37,6 +38,7 @@ import { documentProjectCode } from '@/utils/documentProjectCode';
 import type { AppSlice, NotifyInput } from '../types';
 import type { StoreRuntime } from '../../runtime/storeRuntime';
 import type { AppState } from '../../appStore';
+import { otherWorkplansOf } from '../../otherPlannings';
 
 export interface FileSliceDeps {
   readonly runtime: StoreRuntime;
@@ -163,20 +165,30 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     }
   };
 
-  const recordRecent = async (ref: FileRef | null, name: string, ifcxSchema: string | undefined, writtenFormat?: string) => {
+  const recordRecent = async (ref: FileRef | null, name: string, ifcxSchema: string | undefined, writtenFormat?: string, ifcxPlannings?: string[]) => {
     if (!ref || (writtenFormat && replacedIfcx(ref, name, writtenFormat))) return;
-    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences, ifcxSchema);
+    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences, ifcxSchema, ifcxPlannings);
     set((s) => { s.recentFiles = list; });
   };
 
   const writtenIfcxSchema = (document: Pick<DocumentPayload, 'ifcxSource'>): string | undefined =>
     document.ifcxSource && !document.ifcxSource.own ? schemaVersionInText(document.ifcxSource.text) : OPENAEC_SCHEMA_VERSION;
 
+  const openPlanningsOf = (documentId: string): string[] | undefined => {
+    const documents = get().getOpenDocumentPayloads();
+    const own = documents.find(document => document.id === documentId)?.payload;
+    const planning = own?.ifcxReferences?.planning;
+    if (!own || planning === undefined) return undefined;
+    return [planning, ...otherWorkplansOf(own, documentId, documents)];
+  };
+
   const pushRecent = (ref: FileRef | null, name: string, writtenFormat?: string) =>
-    recordRecent(ref, name, (writtenFormat ? writtenFormat === 'ifcx' : isIfcxName(name)) ? writtenIfcxSchema(get()) : undefined, writtenFormat);
+    recordRecent(ref, name, (writtenFormat ? writtenFormat === 'ifcx' : isIfcxName(name)) ? writtenIfcxSchema(get()) : undefined, writtenFormat,
+      openPlanningsOf(get().activeDocumentId));
 
   const pushOpenedRecent = (ref: FileRef | null, name: string, opened: OpenedImport) =>
-    recordRecent(ref, name, isMultiDocumentImport(opened) ? undefined : opened.ifcxSchema);
+    recordRecent(ref, name, isMultiDocumentImport(opened) ? opened.results[0]?.ifcxSchema : opened.ifcxSchema, undefined,
+      openPlanningsOf(get().activeDocumentId) ?? ifcxPlanningsOf(opened));
 
   const noteWrittenIfcxSchema = (documentId: string) => {
     const state = get();
@@ -184,7 +196,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     const ref = document?.fileFormat === 'ifcx' ? saveTargetRef(document) : null;
     const version = document && writtenIfcxSchema(document);
     if (!ref || !version) return;
-    void noteRecentSchema(ref, version).then(list => { if (list) set(s => { s.recentFiles = list; }); }, () => undefined);
+    void noteRecentIfcx(ref, version, openPlanningsOf(documentId)).then(list => { if (list) set(s => { s.recentFiles = list; }); }, () => undefined);
   };
 
   const downloadNotice = (outcome: SaveOutcome | null): NotifyInput | null => outcome?.viaDownload ? {

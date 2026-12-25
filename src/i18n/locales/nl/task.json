@@ -664,6 +664,7 @@
     "action": "Externe koppeling…",
     "dialogTitle": "Externe (cross-project) koppeling",
     "sourceFile": "Bronbestand",
+    "pickPlanning": "Kies een andere planning in dit bestand",
     "pickRecent": "Kies een recent bestand",
     "noRecent": "Geen recente bestanden",
     "readOnlyNote": "Het bronbestand wordt alleen-lezen ingelezen — het wordt niet als document geopend.",

@@ -8,6 +8,7 @@ import { documentContentOf, type DocumentContentRef, type DocumentSaveState, typ
 import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
 import { snapshotOfPayload } from '../snapshot';
 import { copyTitle, openProjectNames } from '../copyTitle';
+import { canAddPlanningTo, planningAddedTo } from '../otherPlannings';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import type { AppSlice, AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
@@ -103,6 +104,7 @@ export interface DocumentSlice {
   setReportZones: (zones: ReportZones | undefined) => void;
   newDocument: () => string;
   duplicateDocument: (name?: string, asVariant?: boolean) => string;
+  addPlanningToFile: (name: string) => string | null;
   prepareVariantPromotion: () => VariantPromotion | null;
   switchDocument: (id: string) => void;
   closeDocument: (id: string, options?: { onlyIfClean?: boolean }) => boolean;
@@ -299,6 +301,30 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return newId;
   },
 
+  addPlanningToFile: (name) => {
+    runtime.finishPendingTextEdits();
+    runtime.resetUndoCoalescing();
+    const source = get();
+    const src = capturePayload(source);
+    if (!canAddPlanningTo(src)) return null;
+    const { own, added } = planningAddedTo(src, freshPayload(), name);
+    const newId = generateId('doc');
+    const activation = materializeLibraryBoundary({
+      payload: added, companies: source.companies, pools: source.pools, mode: 'silent-switch',
+    });
+    set((s) => {
+      const cur = s.documents.find((d) => d.id === s.activeDocumentId);
+      if (cur) cur.payload = castDraft(own);
+      s.documents.push({ id: newId, payload: null });
+      s.activeDocumentId = newId;
+      resetDocumentScopedUI(s);
+      publishActivation(s, activation);
+    });
+    get().settleLayoutSession();
+    runtime.emitHostEvent(HOST_EVENTS.projectNew);
+    return newId;
+  },
+
   duplicateDocument: (name, asVariant = false) => {
     runtime.finishPendingTextEdits();
     runtime.resetUndoCoalescing();
@@ -399,6 +425,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     if (id === get().activeDocumentId) return;
     runtime.finishPendingTextEdits();
     activateOpenDocument(runtime, set, get, id);
+    get().followOtherPlannings();
   },
 
   closeDocument: (id, options) => {
@@ -495,7 +522,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       const project = active ? s.project : d.payload!.project;
       const isDirty = active ? s.isDirty : d.payload!.isDirty;
       const xerMeta = active ? s.xerImportMetadata : d.payload!.xerImportMetadata;
-      return { id: d.id, title: documentTitle(filePath, project.name, documentProjectCode(project, xerMeta)), isDirty, isActive: active };
+      const planning = (active ? s.ifcxReferences : d.payload!.ifcxReferences)?.planning !== undefined;
+      return { id: d.id, title: documentTitle(filePath, project.name, documentProjectCode(project, xerMeta), planning), isDirty, isActive: active };
     });
     const ordinals = untitledOrdinals(rows.map((r) => r.title));
     return rows.map((r, i) => (ordinals[i] === undefined ? r : { ...r, untitledOrdinal: ordinals[i] }));

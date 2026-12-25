@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
+import { otherPlanningsOf, relationToTaskOf } from '@/state/otherPlannings';
+import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
 import type { ExternalLink } from '@/types/task';
@@ -100,14 +102,22 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const [lag, setLag] = useState<string>(initialLagText);
   const existingRecentPath = existing?.sourceRef.filePath
     && recent.some(file => file.path === existing.sourceRef.filePath);
-  const [manual, setManual] = useState<boolean>(() => !existingRecentPath && !(siteMode && existing?.sourceRef.siteFileId));
+  const [plannings] = useState(() => {
+    const state = useAppStore.getState();
+    return otherPlanningsOf(state, state.activeDocumentId, state.getOpenDocumentPayloads());
+  });
+  const [existingRelation] = useState(() => (existing ? planningRelationOf(useAppStore.getState().ifcxReferences?.planningRelations, existing) : undefined));
+  const [planningId, setPlanningId] = useState<string>(() => (existingRelation
+    ? plannings.find(planning => planning.source.projectId === existing?.sourceRef.projectId)?.id ?? '' : ''));
+  const chosenPlanning = plannings.find(planning => planning.id === planningId);
+  const [manual, setManual] = useState<boolean>(() => !planningId && !existingRecentPath && !(siteMode && existing?.sourceRef.siteFileId));
   const modeInited = useRef(false);
   useEffect(() => {
     if (modeInited.current) return;
     if (existing) { modeInited.current = true; return; }
-    if (recent.length > 0 || siteMode) { setManual(false); modeInited.current = true; }
-  }, [existing, recent.length, siteMode]);
-  const sourceTabEnabled = recent.length > 0 || canChooseFile || siteMode;
+    if (recent.length > 0 || siteMode || plannings.length > 0) { setManual(false); modeInited.current = true; }
+  }, [existing, recent.length, siteMode, plannings.length]);
+  const sourceTabEnabled = recent.length > 0 || canChooseFile || siteMode || plannings.length > 0;
 
   // Bron-route
   const [sourceFile, setSourceFile] = useState<string>(existing?.sourceRef.filePath ?? '');
@@ -123,7 +133,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const [siteSource, setSiteSource] = useState<ExternalSourceRead | null>(null);
   const [siteLoading, setSiteLoading] = useState(false);
   const [siteReadFailed, setSiteReadFailed] = useState(false);
-  const source = picked?.source ?? (siteMode ? siteSource : readSource);
+  const source = chosenPlanning?.source ?? picked?.source ?? (siteMode ? siteSource : readSource);
 
   const chooseFile = () => {
     setChooseFailed(false);
@@ -230,7 +240,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const srcTask = source?.tasks.find((x) => x.id === sourceTaskId) ?? null;
   // De gelezen bron hoort bij de keuze van nu, en er wordt niets meer gelezen of gekozen (review #859 ronde 1):
   // een gekozen bestand (browser), het gekozen project op de site, of het gekozen pad.
-  const sourceIsCurrent = !loading && !choosing && !siteLoading && (picked
+  const sourceIsCurrent = chosenPlanning ? true : !loading && !choosing && !siteLoading && (picked
     ? source === picked.source
     : siteMode ? source?.siteFileId === siteFileId : source?.filePath === sourceFile);
   // Hetzelfde anker als "Bron vernieuwen" (`sourceAnchorDate`): een rekendatum, niet de getoonde
@@ -284,9 +294,11 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
           ...(source!.version !== undefined ? { sourceVersion: source!.version } : {}),
           ...(source!.readAt !== undefined ? { anchorReadAt: source!.readAt } : {}),
         };
+    const relation = !manual && chosenPlanning && srcTask
+      ? relationToTaskOf(chosenPlanning.payload, srcTask.id, existingRelation?.sequence ?? crypto.randomUUID()) ?? undefined : undefined;
     if (linkId) {
-      if (!existing || !updateExternalLink(taskId, linkId, link)) return false;
-    } else addExternalLink(taskId, link);
+      if (!existing || !updateExternalLink(taskId, linkId, link, relation)) return false;
+    } else addExternalLink(taskId, link, relation);
     // Chromium: het handvat onder het project-id van de bron, voor later verversen en het vangnet.
     if (!manual && picked) void picked.rememberHandle();
     onClose();
@@ -324,16 +336,23 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
               recent={recent}
               picked={picked}
               sourceFile={sourceFile}
-              onSelectRecent={(path) => { setPicked(null); setChooseFailed(false); setSourceFile(path); }}
+              plannings={plannings.map(planning => ({ id: planning.id, name: planning.source.projectName }))}
+              planningId={planningId}
+              onSelectPlanning={(id) => {
+                setPlanningId(id);
+                const tasksOfPlanning = plannings.find(planning => planning.id === id)?.source.tasks ?? [];
+                setSourceTaskId(tasksOfPlanning.some(task => task.id === existing?.sourceRef.taskId) ? existing!.sourceRef.taskId : tasksOfPlanning[0]?.id ?? '');
+              }}
+              onSelectRecent={(path) => { setPlanningId(''); setPicked(null); setChooseFailed(false); setSourceFile(path); }}
               siteMode={siteMode}
               siteFileId={siteFileId}
-              onSiteFileIdChange={setSiteFileId}
+              onSiteFileIdChange={(id) => { setPlanningId(''); setSiteFileId(id); }}
               siteFiles={siteFiles}
               siteOptions={siteOptions}
               siteReadFailed={siteReadFailed}
               canChooseFile={canChooseFile}
               choosing={choosing}
-              onChooseFile={chooseFile}
+              onChooseFile={() => { setPlanningId(''); chooseFile(); }}
               chooseFailed={chooseFailed}
               loading={loading}
               siteLoading={siteLoading}

@@ -23,6 +23,14 @@ The app opens `.ifc`, `.csv`, `.xml` (MS Project XML or Primavera P6 XML), `.mpp
 
 The app also opens `.ifcx` files, its own and those from other programs. *Save* writes into the opened file and keeps what another program wrote in it. A file picker with a list of file types also lists *IFCX Files*. If the app refuses to open the file, see [Notices and warnings](docs://ref-meldingen) for the reason. If the `.ifcx` schedule is already open in a tab, the app recognises that it is the same file and it knows the version held by that tab, no second tab appears: the app goes to that tab, also via *Recent* and when you drag the file. That tab keeps its content. If the file has been changed outside that tab in the meantime, the same strip as for an IFC file appears above it and the tab still shows the earlier version. To see the new version, close that tab and open the file again; first keep changes you have not saved with *Save As* in a new file. Recognising the file has the same limits as described above for IFC: exactly the same path text in the desktop app, and recognising it in time in the browser. If the app does not recognise the file, as with a file from your computer in browsers that only download (Firefox), it opens in a new tab.
 
+### More than one schedule in one `.ifcx` file
+
+An `.ifcx` file can hold more than one schedule, for example one for the shell and one for the fit-out. When you open it, the app asks in the *Open schedules* window which ones to open; all are checked by default. Each schedule opens in its own tab, with the name of the file and of the schedule, for example *house · Fit-out*. When you open the file from *Recent*, the app opens the schedules you had open last time without asking. When you open the file again while some of its schedules are already open, only the others are added.
+
+*Save* in a tab writes only that schedule into the file. The other schedules, the budget and the model stay as they are, also when another tab or program saved the file in the meantime. Tasks and baselines that belong to no schedule stay in the file and do not open; a notice names them.
+
+To add a new schedule to the opened file, choose *File › New schedule in this file*. It opens in a new tab with the calendars and resources of the file, and goes into the file the first time you *Save*. How to link tasks of two schedules is described in [External relationships to another project](docs://howto-externe-relaties).
+
 ### Dragging a file into the app
 
 1. Drag one or more files from your file manager or Finder onto the app window.

@@ -536,7 +536,7 @@ export function hasMsProjectImportLoss(report: MsProjectImportReport): boolean {
 
 export interface MultiDocumentImport {
   kind: 'multi-document';
-  results: ImportResult[];
+  results: ReadImportResult[];
   activeDocumentIndex: number;
 }
 
@@ -551,6 +551,7 @@ export type ReadImportResult = ImportResult & {
   readonly ifcxReferences?: import('./ifc/ifcx/modelReferences').IfcxModelReferences;
   readonly ifcxModel?: import('./ifc/ifcxModelSession').ModelElements;
   readonly ifcxFile?: string;
+  readonly ifcxWithoutPlanning?: readonly string[];
   readonly ifcxImport?: Pick<import('./ifc/ifcx/foreignPlanning').ForeignIfcxPlanning, 'leftBehind' | 'convertedToManual' | 'origin' | 'planningContent'>;
 };
 

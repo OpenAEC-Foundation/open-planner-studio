@@ -18,9 +18,11 @@ import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isTauri } from '@/utils/platform';
 import { supersededSince } from '@/services/ifc/ifcWriter';
 import { createAppStoreContext } from './appStoreFactory';
-import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
+import { freshPayload, payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
 import { prepareLoadedPayload } from './documentActivation';
 import { recoverySourceDocument } from './recoverySourceDocument';
+import { planningStartedIn, sourceOfUnsavedPlanning, workplanOf } from './otherPlannings';
+import type { DocumentPayload } from './documentContract';
 
 export async function recoveryDocumentWithSource(
   bytes: Uint8Array, snapshot: RecoveryDocInput, reference: RecoveryIfcSource, labels?: ImportLabels,
@@ -62,15 +64,26 @@ async function withRestoredIfcxSource(snapshot: RecoveryDocInput, labels?: Impor
   return { ...snapshot, ifcxSource: opened.ifcxSource, ifcxReferences };
 }
 
-async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabels) {
+async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<Pick<DocumentPayload, 'ifcxSource' | 'ifcxReferences'> | null> {
   const known = snapshot.ifcx?.known;
   const ref = snapshot.siteFileId ? null : snapshot.fileHandle ? { kind: 'handle' as const, handle: snapshot.fileHandle }
     : isTauri() && snapshot.filePath ? { kind: 'path' as const, path: snapshot.filePath } : null;
   const bytes = known && ref ? await readBytesFromRef(ref) : null;
   if (!known || !bytes || bytes.length !== known.byteLength || await precomputeSha256(bytes) !== known.sha256) return null;
   const { store } = createAppStoreContext();
-  await store.getState().openOpenedFile({ name: 'herstelbron.ifcx', content: '', bytes, ref: null }, labels);
-  return store.getState();
+  await store.getState().openOpenedFile({ name: 'herstelbron.ifcx', content: '', bytes, ref: null }, labels, { ifcxPlannings: 'all' });
+  const planning = snapshot.ifcxReferences?.planning;
+  if (planning === undefined) return store.getState();
+  const documents = store.getState().getOpenDocumentPayloads().map(document => document.payload);
+  const same = documents.find(document => workplanOf(document) === planning);
+  if (same?.ifcxSource) {
+    const { own: _own, ...shared } = same.ifcxSource;
+    return { ifcxSource: shared, ifcxReferences: same.ifcxReferences };
+  }
+  const [original] = documents;
+  if (!original?.ifcxSource) return null;
+  const startedFrom = planningStartedIn(original, { ...freshPayload(), project: payloadFromInput(snapshot).project });
+  return { ifcxSource: sourceOfUnsavedPlanning(original.ifcxSource.text, startedFrom), ifcxReferences: null };
 }
 
 export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {

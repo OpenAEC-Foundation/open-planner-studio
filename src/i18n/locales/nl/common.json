@@ -2251,6 +2251,7 @@
       "leftBehind": "Alleen in {{file}}: {{items}}.",
       "workplans": "Overige werkplannen in het bronbestand ({{total}}): {{paths}}.",
       "schedules": "Overige werkschema’s in het bronbestand ({{total}}) op de paden {{paths}}.",
+      "withoutPlanning": "Taken en baselines die bij geen planning horen, blijven in het bestand en openen niet ({{total}}): {{names}}.",
       "manual": "Taken die door een gewijzigde datum nu handmatig zijn gepland: {{total}}.",
       "noTasks": "Geen ondersteunde planningsgegevens gevonden."
     }
@@ -2306,6 +2307,14 @@
     "all": "Alle tekstkolommen selecteren",
     "open": "Openen",
     "selection": "{{selected}} van {{total}} geselecteerd"
+  },
+  "ifcxPlannings": {
+    "title": "Planningen openen",
+    "hint": "Dit bestand bevat meer dan één planning. Elke planning die je kiest, opent in een eigen tabblad.",
+    "tasks_one": "{{count}} taak",
+    "tasks_other": "{{count}} taken",
+    "open": "Openen",
+    "newName": "Nieuwe planning"
   },
   "weekly": {
     "title": "Planning bijwerken uit een weeklijst",

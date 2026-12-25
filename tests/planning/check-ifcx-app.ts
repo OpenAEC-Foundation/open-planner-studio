@@ -2266,6 +2266,32 @@ await check('regel F: elke schrijfroute naar het eigen doel schrijft het gelezen
   console.log(`  REGEL F: ${cases} gevallen ${JSON.stringify(outcomes)}`);
 });
 
+await check('twee planningen in één bestand: elk tabblad slaat alleen zijn eigen planning op en de relatie ertussen blijft', async () => {
+  const ipc = desktop();
+  try {
+    const [a, b] = [own, other].map(bytes => JSON.parse(text(bytes)) as { data: IfcxEntry[]; schemas: Record<string, unknown> });
+    const leaf = (data: IfcxEntry[]) => data.find(e => e.attributes[ATTRIBUTE.activity]
+      && !data.some(o => o.attributes[ATTRIBUTE.activity]?.parent === e.path))!.path;
+    const relation = { path: 'tussen', attributes: { [ATTRIBUTE.sequence]: { relatingProcess: leaf(a.data), relatedProcess: leaf(b.data), sequenceType: 'FINISH_START', timeLag: 'P2D' } } };
+    const path = join(dir, 'twee-planningen.ifcx');
+    writeFileSync(path, JSON.stringify({ ...a, schemas: { ...b.schemas, ...a.schemas }, data: [...a.data, ...b.data, relation] }, null, 2));
+    const store = await openAt(path);
+    const tabs = store.getState().getOpenDocumentPayloads().map(d => d.id);
+    assert.equal(tabs.length, 2, JSON.stringify(store.getState().ui.notifications));
+    for (const [index, id] of tabs.entries()) {
+      store.getState().switchDocument(id);
+      const task = store.getState().tasks.find(t => t.childIds.length === 0)!;
+      store.getState().updateTask(task.id, { name: `Gewijzigd in tabblad ${index + 1}` });
+      assert.equal(await save(store), true, JSON.stringify(store.getState().ui.notifications));
+    }
+    const saved: IfcxEntry[] = JSON.parse(text(bytesAt(path))).data;
+    assert.deepEqual(saved.find(e => e.path === 'tussen')?.attributes, relation.attributes);
+    const reopened = (await openAt(path)).getState().getOpenDocumentPayloads();
+    assert.deepEqual(reopened.map(d => d.payload.tasks.filter(t => t.name.startsWith('Gewijzigd')).length), [1, 1]);
+    assert.deepEqual(reopened.map(d => d.payload.tasks.flatMap(t => t.externalLinks ?? []).map(l => [l.direction, l.lagDays])), [[['successor', 2]], [['predecessor', 2]]]);
+  } finally { ipc.dispose(); }
+});
+
 console.log(`\nIFCX in de app: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed > 0) process.exit(1);
 checkVoltooid();

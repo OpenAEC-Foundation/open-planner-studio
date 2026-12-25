@@ -1112,11 +1112,10 @@ const SAME_OBJECT: ReadonlyMap<string, readonly string[]> = new Map(Object.value
 const LEFT_TO_OTHERS: readonly string[] = [
   ...METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`),
   ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(key => `openaec::source::embeddedFile.${key}`),
-  'openaec::planning::activity.schedule',
-  'openaec::planning::baseline.workplan',
 ];
 const PROJECTIONS_FOR_OTHERS: readonly string[] = [
   'openaec::planning::activity.start', 'openaec::planning::activity.endExclusive', 'openaec::planning::baseline.start', 'openaec::planning::baseline.finish',
+  'openaec::planning::activity.schedule', 'openaec::planning::baseline.workplan',
 ];
 const READ_OUTSIDE_THE_COMPARED_PLANNING: readonly string[] = ['openaec::ops::v2::document.timeModel', 'openaec::ops::v2::document.removedTasks'];
 
@@ -2382,11 +2381,13 @@ for (const fixture of FIXTURES) {
   });
 }
 
-test('een planning in profiel 1.11 opent en slaat op als hetzelfde bestand in de nieuwe indeling', () => {
-  const older = readFileSync(join(fixturesDir, 'datumgevallen-1.11.ifcx'));
-  assert.equal(documentOf(older.toString('utf8')).data.map(entry => entry.attributes['openaec::ops::document']?.formatVersion).find(Boolean), '1.11.0');
-  assert.equal(writeIfcx(readIfcx(older), CLOCK), readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8'));
-});
+for (const [version, name, attribute] of [['1.11.0', 'datumgevallen-1.11.ifcx', 'openaec::ops::document'], ['2.0.0', 'datumgevallen-2.0.ifcx', 'openaec::ops::v2::document']] as const) {
+  test(`een planning in profiel ${version} opent en slaat op als hetzelfde bestand in de nieuwe indeling`, () => {
+    const older = readFileSync(join(fixturesDir, name));
+    assert.equal(documentOf(older.toString('utf8')).data.map(entry => entry.attributes[attribute]?.formatVersion).find(Boolean), version);
+    assert.equal(writeIfcx(readIfcx(older), CLOCK), readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8'));
+  });
+}
 
 console.log(`IFCX-kern: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed) process.exitCode = 1;

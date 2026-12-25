@@ -2,6 +2,8 @@ import type { FileRef } from '@/services/fileAccess';
 import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
 import { readFormatForFile } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
+import { ifcxPlanningsOf } from './ifcxPlanningQuestion';
+import { workplanOf } from './otherPlannings';
 import { knownSha256, precomputeSha256, sha256Hex } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import type { AppState } from './appStoreFactory';
@@ -10,7 +12,7 @@ import { hasChangedOnDisk } from './documentSaveState';
 import { bindIfcxModel, currentModelHash, ifcxModelSession, modelReadOutdated, recordIfcxModelWrite } from '@/services/ifc/ifcxModelSession';
 
 type Tabs = Pick<AppState, 'getOpenDocumentPayloads'>;
-type TabFile = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId' | 'siteFileVersion' | 'knownTargetFingerprint'>;
+type TabFile = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId' | 'siteFileVersion' | 'knownTargetFingerprint' | 'ifcxReferences'>;
 type HandleRef = Extract<FileRef, { kind: 'handle' }>;
 
 export interface OpenLookup {
@@ -32,7 +34,7 @@ type ReadVersion =
   | { readonly kind: 'bytes'; readonly fingerprint: Pick<TargetFingerprint, 'sha256' | 'byteLength'> };
 
 export function readsOwnIfcx(parsed: OpenedImport): boolean {
-  return !isMultiDocumentImport(parsed) && !!parsed.ifcxRead;
+  return (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).some(result => !!result.ifcxRead);
 }
 
 export function trackOpen(s: Tabs, ref: HandleRef, name = ref.handle.name): OpenLookup | null {
@@ -52,7 +54,10 @@ export function readVersionOf(
   ref: FileRef, parsed: OpenedImport, siteVersion?: string | null, withoutSource?: TargetFingerprint,
 ): ReadVersion | null {
   if (ref.kind === 'site') return siteVersion ? { kind: 'site', version: siteVersion } : null;
-  if (isMultiDocumentImport(parsed)) return null;
+  if (isMultiDocumentImport(parsed)) {
+    const read = parsed.results[0]?.ifcxRead;
+    return read && parsed.results.every(result => result.ifcxRead === read) ? { kind: 'bytes', fingerprint: read } : null;
+  }
   if (parsed.ifcxRead) return { kind: 'bytes', fingerprint: parsed.ifcxRead };
   const source = parsed.ifcSource;
   if (source) return { kind: 'bytes', fingerprint: { sha256: source.sha256, byteLength: source.bytes.byteLength } };
@@ -114,15 +119,27 @@ interface OpenTab {
   readonly provenSame: boolean;
 }
 
-export function openTabFor(s: ScanningTabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null): OpenTab | null {
+export function openTabFor(s: ScanningTabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null, planning?: string): OpenTab | null {
   let changed: string | null = null;
   for (const { id, payload } of s.getOpenDocumentPayloads()) {
-    if (!holds(ref, id, payload, lookup)) continue;
+    if (!holds(ref, id, payload, lookup) || (planning !== undefined && workplanOf(payload) !== planning)) continue;
     const same = versionMatches(s, id, payload, read);
     if (same) return { id, changedOnDisk: false, provenSame: true };
     if (same === false) changed ??= id;
   }
   return changed === null ? null : { id: changed, changedOnDisk: true, provenSame: false };
+}
+
+export function openTabsFor(s: ScanningTabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null, parsed: OpenedImport)
+  : { readonly existing: OpenTab | null; readonly remaining: OpenedImport | null } {
+  const plannings = ifcxPlanningsOf(parsed);
+  if (!isMultiDocumentImport(parsed) || plannings.length === 0) {
+    const existing = openTabFor(s, ref, lookup, read);
+    return existing ? { existing, remaining: null } : { existing: null, remaining: parsed };
+  }
+  const tabs = parsed.results.map(result => openTabFor(s, ref, lookup, read, result.ifcxReferences?.planning));
+  const results = parsed.results.filter((_, index) => tabs[index] === null);
+  return { existing: tabs.find(tab => tab !== null) ?? null, remaining: results.length ? { ...parsed, results, activeDocumentIndex: 0 } : null };
 }
 
 export function launchTabFor(s: ScanningTabs, id: string, read: ReadVersion | null): OpenTab {

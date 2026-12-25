@@ -5,6 +5,9 @@ import type { SiteFileInfo } from '@/services/fileAccess/siteHost';
 import type { PickedSourceFile, RecentSourceOption, SiteSourceOption } from './types';
 
 interface ExternalSourceSectionProps {
+  plannings: { id: string; name: string }[];
+  planningId: string;
+  onSelectPlanning: (id: string) => void;
   recent: RecentSourceOption[];
   picked: PickedSourceFile | null;
   sourceFile: string;
@@ -27,6 +30,7 @@ interface ExternalSourceSectionProps {
 }
 
 export function ExternalSourceSection({
+  plannings, planningId, onSelectPlanning,
   recent, picked, sourceFile, onSelectRecent,
   siteMode, siteFileId, onSiteFileIdChange, siteFiles, siteOptions, siteReadFailed,
   canChooseFile, choosing, onChooseFile, chooseFailed,
@@ -36,12 +40,21 @@ export function ExternalSourceSection({
   const { t } = useTranslation('task');
   return (
     <>
+              {plannings.length > 0 && (
+                <label className="flex flex-col gap-1">
+                  <span className="text-text-muted">{t('externalLinks.pickPlanning')}</span>
+                  <select className="input" value={planningId} onChange={(e) => onSelectPlanning(e.target.value)} data-ops-external-planning>
+                    <option value="">—</option>
+                    {plannings.map((planning) => <option key={planning.id} value={planning.id}>{planning.name}</option>)}
+                  </select>
+                </label>
+              )}
               {recent.length > 0 && (
                 <label className="flex flex-col gap-1">
                   <span className="text-text-muted">{t('externalLinks.pickRecent')}</span>
                   <select
                     className="input"
-                    value={picked ? '' : sourceFile}
+                    value={picked || planningId ? '' : sourceFile}
                     onChange={(e) => onSelectRecent(e.target.value)}
                   >
                     <option value="">—</option>

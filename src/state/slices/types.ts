@@ -220,6 +220,7 @@ export type NotificationMessageKey =
   | 'ifcx.import.workplans'
   | 'ifcx.import.schedules'
   | 'ifcx.import.manual'
+  | 'ifcx.import.withoutPlanning'
   | 'ifcx.import.noTasks'
   | 'ifcx.open.newer'
   | 'ifcx.open.unsupportedVersion'
@@ -1053,6 +1054,7 @@ export interface UIState {
    *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingSiteOpen: SiteOpenRequest | null;
   pendingCsvColumns: import('../csvColumnQuestion').CsvColumnQuestion | null;
+  pendingIfcxPlannings: import('../ifcxPlanningQuestion').IfcxPlanningQuestion | null;
   /** session — de openstaande vraag "Opslaan op de site", of `null`. Zelfde opzet als
    *  `pendingSiteOpen`. */
   pendingSiteSave: SiteSaveRequest | null;

@@ -2251,6 +2251,7 @@
       "leftBehind": "Only in {{file}}: {{items}}.",
       "workplans": "Other work plans in the source file ({{total}}): {{paths}}.",
       "schedules": "Other work schedules in the source file ({{total}}) at paths {{paths}}.",
+      "withoutPlanning": "Tasks and baselines that belong to no schedule stay in the file and do not open ({{total}}): {{names}}.",
       "manual": "Tasks switched to manual scheduling because a date changed: {{total}}.",
       "noTasks": "No supported scheduling data found."
     }
@@ -2306,6 +2307,14 @@
     "all": "Select all text columns",
     "open": "Open",
     "selection": "{{selected}} of {{total}} selected"
+  },
+  "ifcxPlannings": {
+    "title": "Open schedules",
+    "hint": "This file holds more than one schedule. Each schedule you choose opens in its own tab.",
+    "tasks_one": "{{count}} task",
+    "tasks_other": "{{count}} tasks",
+    "open": "Open",
+    "newName": "New schedule"
   },
   "weekly": {
     "title": "Update schedule from a weekly list",

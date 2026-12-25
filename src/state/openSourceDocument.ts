@@ -5,13 +5,14 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { activeImportResult, type ImportLabels } from '@/services/importTypes';
 import { basename } from '@/utils/filePath';
+import { recordById } from '@/utils/collections';
 import type { DocumentPayload } from './documentContract';
 import { externalSourceFromImport, type ExternalSourceRead } from './externalSource';
 import { buildWriteIFCInput } from './ifcSaveInput';
 
 interface OpenDocumentForSource {
   id: string;
-  payload: Pick<DocumentPayload, 'filePath' | 'siteFileId' | 'project' | 'isDirty'>;
+  payload: Pick<DocumentPayload, 'filePath' | 'siteFileId' | 'project' | 'isDirty' | 'ifcxReferences'>;
 }
 
 export function openSourceDocument<T extends OpenDocumentForSource>(
@@ -19,8 +20,27 @@ export function openSourceDocument<T extends OpenDocumentForSource>(
   docs: readonly T[],
   activeDocumentId: string,
 ): T | null {
-  const matches = docs.filter(doc => doc.id !== activeDocumentId && documentIsSource(locator, doc.payload));
-  return matches.length === 1 ? matches[0] : null;
+  const matches = openSourceDocuments(locator, docs, activeDocumentId);
+  if (matches.length === 1) return matches[0];
+  const plannings = matches.filter(isOnePlanning);
+  return plannings.length > 0 && plannings.length === matches.length ? plannings.find(doc => doc.payload.isDirty) ?? plannings[0] : null;
+}
+
+export function openSourceDocuments<T extends OpenDocumentForSource>(locator: ExternalSourceLocator, docs: readonly T[], activeDocumentId: string): T[] {
+  return docs.filter(doc => doc.id !== activeDocumentId && documentIsSource(locator, doc.payload));
+}
+
+export const isOnePlanning = (doc: Pick<OpenDocumentForSource, 'payload'>) => doc.payload.ifcxReferences?.planning !== undefined;
+
+export function withOpenPlannings(saved: ExternalSourceRead, open: readonly ExternalSourceRead[]): ExternalSourceRead {
+  const openIds = new Set(open.flatMap(source => source.tasks.map(task => task.id)));
+  const { version: _version, ...read } = saved;
+  return {
+    ...read,
+    tasks: [...open.flatMap(source => source.tasks), ...saved.tasks.filter(task => !openIds.has(task.id))],
+    lateDatesInFile: Object.assign(recordById(), saved.lateDatesInFile, ...open.map(source => source.lateDatesInFile)),
+    ...(open[0]?.readAt !== undefined ? { readAt: open[0].readAt } : {}),
+  };
 }
 
 function documentIsSource(locator: ExternalSourceLocator, payload: OpenDocumentForSource['payload']): boolean {
