@@ -398,7 +398,7 @@ export function ordinaryEdits(d: Domain): Edit[] {
       const opts = { today: localTodayIso() };
       let result = store.getState().enterTaskProgress(leaf.id, edit, opts);
       if (!result.ok && result.reason === 'needsActualStart') {
-        result = store.getState().enterTaskProgress(leaf.id, edit, { ...opts, actualStart: result.question.latest });
+        result = store.getState().enterTaskProgress(leaf.id, edit, { ...opts, actualStart: result.question.suggested });
       }
       if (!result.ok) throw new Error(`voortgangsinvoer ${leaf.id}: ${result.reason}`);
       return structuredClone(buildWriteIFCInput(store.getState(), 'merge'));
