@@ -283,5 +283,9 @@ for (const task of [
     'de momenten van een ander programma gaan voor op start en endExclusive');
 }
 assert.equal(momentsOnly({ name: 'B', start: '2027-03-01', endExclusive: '2027-03-13', duration: 'P10D' }).time.scheduleDuration, 10);
+const hours = momentsOnly({ name: 'B', start: '2027-03-01', endExclusive: '2027-03-06', duration: 'PT2400M' }).time;
+assert.deepEqual([hours.durationMinutes, hours.scheduleDuration], [2400, 5], 'een duur in minuten krijgt ook zijn dagen');
+const oneMoment = momentsOnly({ name: 'C', scheduleStart: '2027-03-01T13:00', duration: 'PT480M', endExclusive: '2027-03-03' }).time;
+assert.deepEqual([oneMoment.scheduleStart, oneMoment.durationMinutes], ['2027-03-01T13:00', 480], 'met één moment blijft de duur uit het bestand staan');
 console.log('OK vreemde IFCX-planning, laadgrens, herkomst, identiteiten, brongegevens en eigen weigeringen');
 checkVoltooid();
