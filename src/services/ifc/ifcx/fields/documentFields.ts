@@ -4,7 +4,7 @@ import {
   type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
 import { logoFromStored } from '@/utils/houseStyle';
-import { encoded, fieldOf, renamed } from './placement';
+import { encoded, fieldOf, renamed, unwritten } from './placement';
 import { existingDatePart } from '../dateProjection';
 import { CONTRACT_WEEK_FIELDS, PROJECT_SETTINGS_FIELDS, PROJECT_SETTINGS_KEYS_CARRIED } from './projectSettingsFields';
 import { SCHEDULING_FIELDS, SCHEDULING_KEYS_CARRIED } from './schedulingFields';
@@ -173,8 +173,6 @@ export const LOGO_DATA_URL: IfcxValue = {
   dataType: 'String', form: { name: 'een data-URL data:image/png;base64,… of data:image/jpeg;base64,…', pattern: /^data:image\/(png|jpeg);base64,\S+$/ },
 };
 
-const unwritten = (key: string): DocumentField => ({ key, value: TEXT, optional: true, write: () => undefined, read: () => {} });
-
 export const METADATA_LEFT_TO_OTHERS = ['name', 'description', 'number', 'client'] as const;
 
 export const WORKPLAN_LAYOUT = {
@@ -188,7 +186,7 @@ export const WORKPLAN_LAYOUT = {
     ...STRUCTURE_DOCUMENT_FIELDS,
   ],
   metadata: [
-    ...METADATA_LEFT_TO_OTHERS.map(unwritten),
+    ...METADATA_LEFT_TO_OTHERS.map(key => unwritten<DocumentWriteSource, DocumentReadTarget>(key, TEXT)),
     renamed(own('author'), 'author'),
     renamed(own('company'), 'organization'),
     renamed(own('createdAt'), 'createdAt'),

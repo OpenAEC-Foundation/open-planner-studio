@@ -142,7 +142,7 @@ stil iets laten vallen, en nooit iets schrijven wat de lezer als een andere plan
   "header": { "id": "urn:openaec:planner:<pad van het project>", "ifcxVersion": "ifcx_alpha", "dataVersion": "1.0.0",
               "author": "…", "timestamp": "2026-11-24T08:00:00.000Z" },
   "imports": [
-    { "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.1/openaec.ifcx" }
+    { "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.2/openaec.ifcx" }
   ],
   "schemas": { "openaec::planning::activity": { "value": { "dataType": "Object", "objectRestrictions": { … } } }, … },
   "data": [ { "path": "<pad>", "attributes": { "openaec::planning::activity": { … }, "openaec::ops::v2::task": { … } } }, … ]
@@ -208,11 +208,11 @@ evenmin. Een ISO-duur heeft nooit e-notatie (`plainNumber` in `isoValues.ts`).
 | `openaec::planning::workplan` | `name`, `description`, `start`, `finish`, `calendar`, `statusDate`, `activityCodeTypes`, `customFieldDefs`, `customTaskTypes` |
 | `openaec::project::metadata` | `author`, `organization` (het bedrijf), `createdAt`, `modifiedAt`, `contact`, `logo` (een data-URL `data:image/png;base64,…`); `name`, `description`, `number` en `client` schrijft OPS niet |
 | `openaec::planning::calendar` | `name`, `description`, `predefinedType`, `exceptionTimes`, `workDays`, `workStartHour`, `workEndHour`, `hoursPerDay`, `breakStartMinute`, `breakDurationMinutes`, `workTime`, `workingExceptions` |
-| `openaec::planning::activity` | `name`, `description`, `identification`, `parent`, `place`, `predefinedType`, `isMilestone`, `milestoneKind`, `milestoneMandatory`, `isSummary`, `manuallyScheduled`, `isHammock`, `priority`, `calendar`, `durationType`, `completion`, `start`, `endExclusive`, `duration`, `remainingDuration`, de momenten `scheduleStart` tot en met `stop`, `totalFloat`, `freeFloat`, `isCritical`, `actualDuration`, `constraint`, `secondaryConstraint`, `deadline`, `levelingDelay`, `levelingDelayType`, `splits`, `workRule`, `notes`, `activityCodes`, `customFields`, `customTaskType` |
+| `openaec::planning::activity` | `name`, `description`, `identification`, `parent`, `place`, `predefinedType`, `isMilestone`, `milestoneKind`, `milestoneMandatory`, `isSummary`, `manuallyScheduled`, `isHammock`, `priority`, `calendar`, `durationType`, `completion`, `start`, `endExclusive`, `duration`, `remainingDuration`, de momenten `scheduleStart` tot en met `stop`, `totalFloat`, `freeFloat`, `isCritical`, `actualDuration`, `constraint`, `secondaryConstraint`, `deadline`, `levelingDelay`, `levelingDelayType`, `splits`, `workRule`, `notes`, `activityCodes`, `customFields`, `customTaskType`; `schedule` schrijft OPS niet |
 | `openaec::planning::sequence` | `relatingProcess`, `relatedProcess`, `sequenceType`, `timeLag` of `timeLagRatio`, `lagDurationType` |
 | `openaec::planning::resource` | `name`, `description`, `resourceClass`, `isCost`, `maxUnits`, `costPerHour`, `calendar`, `availability`, `unitOfMeasure`, `parent` |
 | `openaec::planning::assignment` | `relatingProcess`, `relatedResource`, `scheduleUsage`, `scheduleContour`, `plannedUsage`, `contourValues`, `workStart`, `workFinish`, `plannedWork`, `actualWork`, `remainingWork`, `cost` |
-| `openaec::planning::baseline` | `name`, `start`, `finish`, `createdAt`, `projectFinish`, `projectDuration`, `tasks` |
+| `openaec::planning::baseline` | `name`, `start`, `finish`, `createdAt`, `projectFinish`, `projectDuration`, `tasks`; `workplan` schrijft OPS niet |
 
 `start` en `endExclusive` van een taak en `start` en `finish` van een baseline blijven een projectie (*Datums*): de lezer
 leest ze niet, en een andere waarde opent niet. Een ander programma verschuift een taak met de momenten.

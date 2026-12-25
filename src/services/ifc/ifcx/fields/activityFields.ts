@@ -1,10 +1,10 @@
 import type { TaskSplitGap, TaskTime } from '@/types/task';
 import {
-  arrayOf, BOOLEAN, enumOf, LOCAL_MOMENT, objectOf, type IfcxField, type IfcxMember, type IfcxValue,
+  arrayOf, BOOLEAN, enumOf, LOCAL_MOMENT, objectOf, REFERENCE, type IfcxField, type IfcxMember, type IfcxValue,
 } from '../fieldTable';
 import { DAYS_FORM, daysDuration, ISO_DURATION, ISO_MINUTES, minutesDuration, parsedDuration } from '../isoValues';
 import { derivedTaskStatus, remainingIsDerived, TASK_FIELDS, TASK_SHARED_FIELDS, TASK_TIME_FIELDS } from './taskFields';
-import { encoded, fieldOf, placed, renamed, type NodeLayout, type SharedForm } from './placement';
+import { encoded, fieldOf, placed, renamed, unwritten, type NodeLayout, type SharedForm } from './placement';
 import type { TaskReadTarget, TaskWriteSource } from './taskTargets';
 
 type TaskField = IfcxField<TaskWriteSource, TaskReadTarget>;
@@ -145,6 +145,7 @@ export const TASK_LAYOUT: NodeLayout<TaskWriteSource, TaskReadTarget> & { readon
     renamed(own('description'), 'description'),
     renamed(own('wbsCode'), 'identification'),
     renamed(own('parent'), 'parent'),
+    unwritten('schedule', REFERENCE),
     renamed(own('place'), 'place'),
     renamed(own('taskType'), 'predefinedType'),
     renamed(own('isMilestone'), 'isMilestone'),

@@ -20,6 +20,10 @@ export function renamed<W, R>(field: IfcxField<W, R>, key: string, value: IfcxVa
   return { ...field, key, value };
 }
 
+export function unwritten<W, R>(key: string, value: IfcxValue): IfcxField<W, R> {
+  return { key, value, optional: true, write: () => undefined, read: () => {} };
+}
+
 export function optionalForOthers<W, R>(field: IfcxField<W, R>): IfcxField<W, R> {
   return { ...field, optionalForOthers: true };
 }

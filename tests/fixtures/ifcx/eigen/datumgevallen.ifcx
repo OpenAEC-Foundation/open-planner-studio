@@ -8,7 +8,7 @@
   },
   "imports": [
     {
-      "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.1/openaec.ifcx"
+      "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.2/openaec.ifcx"
     }
   ],
   "schemas": {
@@ -1015,6 +1015,10 @@
               "optional": true
             },
             "parent": {
+              "dataType": "Reference",
+              "optional": true
+            },
+            "schedule": {
               "dataType": "Reference",
               "optional": true
             },

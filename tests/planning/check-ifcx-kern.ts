@@ -1101,7 +1101,11 @@ function fieldPathOf(spec: IfcxValue, steps: readonly string[]): string {
 
 const SAME_OBJECT: ReadonlyMap<string, readonly string[]> = new Map(Object.values(ONE_FACT_ATTRIBUTES)
   .flatMap(attributes => attributes.map(attribute => [attribute.name as string, attributes.map(other => other.name as string)] as const)));
-const LEFT_TO_OTHERS: readonly string[] = METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`);
+const LEFT_TO_OTHERS: readonly string[] = [
+  ...METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`),
+  'openaec::planning::activity.schedule',
+  'openaec::planning::baseline.workplan',
+];
 const PROJECTIONS_FOR_OTHERS: readonly string[] = [
   'openaec::planning::activity.start', 'openaec::planning::activity.endExclusive', 'openaec::planning::baseline.start', 'openaec::planning::baseline.finish',
 ];
