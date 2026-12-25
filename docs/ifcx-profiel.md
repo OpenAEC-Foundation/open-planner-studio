@@ -288,7 +288,9 @@ Een tabblad schrijft alleen de knopen van zijn eigen deel: de basis van de samen
 tot wat het bestand heeft. De andere planningen, de begroting en het model blijven zoals ze zijn. Krijgt een bestand met
 één werkschema bij het opslaan een tweede, dan schrijft de app op de bestaande taken zonder ouder en zonder `schedule`
 het werkschema waar ze tot dan toe bij hoorden, en op baselines zonder `workplan` het enige werkplan
-(`membershipToKeep`); zo blijven ze bij hun planning.
+(`membershipToKeep`); zo blijven ze bij hun planning. Had het bestand nog geen werkschema, zoals een vreemd bestand,
+dan schrijft de app voor het eerste werkplan een werkschema en hangt ze de taken en baselines daaraan, want dat werkplan
+opende als de planning.
 
 Een relatie (`openaec::planning::sequence`) tussen taken van twee planningen opent in beide tabbladen als een koppeling
 met een taak van buiten (`ExternalLink` zonder bestandspad). De rekenkern gebruikt de momenten van de andere taak uit het

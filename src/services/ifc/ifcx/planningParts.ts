@@ -1,5 +1,6 @@
 import { isRecord } from '@/utils/guards';
 import { ATTRIBUTE } from './profile';
+import { uuidOfSourcePath } from './pathUuid';
 
 export interface IfcxPlanningChoice {
   readonly workplan: string;
@@ -143,27 +144,31 @@ export interface MembershipToWrite {
 
 export function membershipToKeep(before: readonly unknown[], after: readonly unknown[]): MembershipToWrite | null {
   const was = merged(before), now = merged(after);
-  const only = (nodes: Map<string, Record<string, unknown>>, name: string) => {
-    const paths = [...nodes].filter(([, node]) => attribute(node, name)).map(([path]) => path);
-    return paths.length === 1 ? paths[0] : undefined;
-  };
-  const grown = (name: string) => [...now].filter(([, node]) => attribute(node, name)).length > 1;
-  const onlySchedule = grown(ATTRIBUTE.schedule) ? only(was, ATTRIBUTE.schedule) : undefined;
-  const onlyWorkplan = grown(ATTRIBUTE.workplan) ? only(was, ATTRIBUTE.workplan) : undefined;
+  const pathsWith = (nodes: Map<string, Record<string, unknown>>, name: string) =>
+    [...nodes].filter(([, node]) => attribute(node, name)).map(([path]) => path);
+  const schedulesBefore = pathsWith(was, ATTRIBUTE.schedule), schedulesAfter = pathsWith(now, ATTRIBUTE.schedule);
+  const workplansBefore = pathsWith(was, ATTRIBUTE.workplan), workplansAfter = pathsWith(now, ATTRIBUTE.workplan);
+  const withoutSchedule = [...now].filter(([path, node]) => {
+    const activity = attribute(node, ATTRIBUTE.activity);
+    return was.has(path) && activity !== undefined && text(activity.parent) === undefined && text(activity.schedule) === undefined;
+  }).map(([path]) => path);
   const base: Entry[] = [], ours: Entry[] = [];
+  const firstSchedule = schedulesBefore.length === 0 && schedulesAfter.length > 0 && withoutSchedule.length > 0 ? workplansBefore[0] : undefined;
+  let schedule = schedulesBefore.length === 1 && schedulesAfter.length > 1 ? schedulesBefore[0] : undefined;
+  if (firstSchedule !== undefined) {
+    schedule = uuidOfSourcePath(`schedule:${firstSchedule}`);
+    ours.push({ path: schedule, attributes: { [ATTRIBUTE.schedule]: { workplan: firstSchedule } } });
+  }
+  const workplan = firstSchedule ?? (workplansBefore.length === 1 && workplansAfter.length > 1 ? workplansBefore[0] : undefined);
   const claim = (path: string, name: string, field: string, value: string) => {
     const current = attribute(now.get(path), name)!;
     base.push({ path, attributes: { [name]: current } });
     ours.push({ path, attributes: { [name]: { ...current, [field]: value } } });
   };
+  if (schedule !== undefined) for (const path of withoutSchedule) claim(path, ATTRIBUTE.activity, 'schedule', schedule);
   for (const [path, node] of now) {
-    if (!was.has(path)) continue;
-    const activity = attribute(node, ATTRIBUTE.activity);
-    if (onlySchedule !== undefined && activity && text(activity.parent) === undefined && text(activity.schedule) === undefined) {
-      claim(path, ATTRIBUTE.activity, 'schedule', onlySchedule);
-    }
     const baseline = attribute(node, ATTRIBUTE.baseline);
-    if (onlyWorkplan !== undefined && baseline && text(baseline.workplan) === undefined) claim(path, ATTRIBUTE.baseline, 'workplan', onlyWorkplan);
+    if (workplan !== undefined && was.has(path) && baseline && text(baseline.workplan) === undefined) claim(path, ATTRIBUTE.baseline, 'workplan', workplan);
   }
-  return ours.length ? { base, ours } : null;
+  return base.length ? { base, ours } : null;
 }

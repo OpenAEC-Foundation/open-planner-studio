@@ -11,7 +11,7 @@ import { buildWriteIFCInput } from './ifcSaveInput';
 
 interface OpenDocumentForSource {
   id: string;
-  payload: Pick<DocumentPayload, 'filePath' | 'siteFileId' | 'project' | 'isDirty'>;
+  payload: Pick<DocumentPayload, 'filePath' | 'siteFileId' | 'project' | 'isDirty' | 'ifcxReferences'>;
 }
 
 export function openSourceDocument<T extends OpenDocumentForSource>(
@@ -20,7 +20,7 @@ export function openSourceDocument<T extends OpenDocumentForSource>(
   activeDocumentId: string,
 ): T | null {
   const matches = docs.filter(doc => doc.id !== activeDocumentId && documentIsSource(locator, doc.payload));
-  return matches.length === 1 ? matches[0] : null;
+  return matches.length === 1 && matches[0].payload.ifcxReferences?.planning === undefined ? matches[0] : null;
 }
 
 function documentIsSource(locator: ExternalSourceLocator, payload: OpenDocumentForSource['payload']): boolean {

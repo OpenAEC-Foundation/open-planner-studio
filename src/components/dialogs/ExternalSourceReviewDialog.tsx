@@ -12,6 +12,7 @@ import { EXTERNAL_LINKS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
 import { formatLocalDateTime } from '@/utils/displayTime';
 import type { ExternalLink } from '@/types/task';
+import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
 
 type ReviewState =
   | { kind: 'reading' }
@@ -28,6 +29,7 @@ export function ExternalSourceReviewDialog() {
     u => u.documentId === s.activeDocumentId && u.key === s.ui.externalSourceReview,
   ));
   const tasks = useAppStore(s => s.tasks);
+  const planningRelations = useAppStore(s => s.ifcxReferences?.planningRelations);
   const calendar = useAppStore(s => s.calendar);
   const project = useAppStore(s => s.project);
   const sequences = useAppStore(s => s.sequences);
@@ -74,9 +76,9 @@ export function ExternalSourceReviewDialog() {
     if (!source) return null;
     // Alleen de koppelingen naar dít bestand, of zonder pad naar dit project, net als de balk
     // (`checkExternalSources`) en *Accepteren*.
-    const refreshed = refreshExternalAnchors(tasks, source, externalSourceScope(source));
+    const refreshed = refreshExternalAnchors(tasks, source, externalSourceScope(source), link => planningRelationOf(planningRelations, link) !== undefined);
     return previewExternalRefresh({ project, tasks, sequences, calendar, calendars, cpmResult }, refreshed.tasks);
-  }, [source, project, tasks, sequences, calendar, calendars, cpmResult]);
+  }, [source, project, tasks, sequences, calendar, calendars, cpmResult, planningRelations]);
 
   if (!update) return null;
 

@@ -19,6 +19,7 @@ import type { RecentEntry } from '@/services/fileAccess/recentFiles';
 import {
   externalSourceKey, externalSourceKeyOfDoc, externalSourceLocatorOf, externalSourceScope, externalSourceScopeOf,
   linkMatchesSource, refreshExternalAnchors, refreshFromSources, type ExternalSourceDoc, type ExternalSourceLocator, type MatchedExternalLink,
+  type ExternalSourceMatchScope,
 } from '@/engine/externalLinks';
 import { clearChangedOnDisk, markChangedOnDisk as markChangedOnDiskIn } from '../../documentSaveState';
 import type { AppSliceFactory, ExternalSourceUpdate } from '../types';
@@ -112,7 +113,7 @@ interface ExternalSourceRefresh {
   documentId: string;
   isCurrent: (source: ExternalSourceDoc) => boolean;
   observe: () => (source: ExternalSourceDoc) => void;
-  overlapsNewerRefresh: (link: ExternalLink, taskId: string) => boolean;
+  skipsLink: (link: ExternalLink, taskId: string) => boolean;
   prepareBatch: (tasks: Task[], sources: readonly ExternalSourceDoc[]) => {
     result: ReturnType<typeof refreshFromSources>;
     accepted: ExternalSourceDoc[];
@@ -193,6 +194,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     get().setUI({ externalSourceUpdates: next, ...(reviewRemoved ? { externalSourceReview: null } : {}) });
   };
 
+  const isPlanningRelation = (link: ExternalLink) => planningRelationOf(get().ifcxReferences?.planningRelations, link) !== undefined;
+  const refreshFromOutside = (tasks: Task[], source: ExternalSourceDoc, scope: ExternalSourceMatchScope) =>
+    refreshExternalAnchors(tasks, source, scope, isPlanningRelation);
+
   const beginExternalSourceRefresh = (): ExternalSourceRefresh => {
     const { activeDocumentId: documentId } = get();
     const order = ++nextEvent;
@@ -203,7 +208,8 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const key = externalSourceKeyOfDoc(source);
       return key !== null && get().activeDocumentId === documentId && !hasNewerPublication(key);
     };
-    const overlapsNewerRefresh = (link: ExternalLink, taskId: string) => {
+    const skipsLink = (link: ExternalLink, taskId: string) => {
+      if (isPlanningRelation(link)) return true;
       if ((publishedLinks.get(linkKey(taskId, link.id)) ?? 0) > order) return true;
       const locator = externalSourceLocatorOf(link.sourceRef);
       const key = locator && externalSourceKey(locator);
@@ -216,7 +222,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         const observed = ++nextEvent;
         return source => { observations.set(source, observed); };
       },
-      overlapsNewerRefresh,
+      skipsLink,
       prepareBatch: (tasks, sources) => {
         const accepted = new Set(sources.filter(isCurrent));
         const readPaths = new Set<string>();
@@ -224,7 +230,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           const path = normalizeExternalSourcePath(source.filePath ?? '');
           if (!source.siteFileId && path !== null) readPaths.add(path);
         }
-        const result = refreshFromSources(tasks, sources, readPaths, source => accepted.has(source), overlapsNewerRefresh);
+        const result = refreshFromSources(tasks, sources, readPaths, source => accepted.has(source), skipsLink);
         return { result, accepted: [...accepted] };
       },
       publish: (sources, matchedLinks) => {
@@ -244,7 +250,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           const observation = updateObservations.get(update);
           if (!observation || observation.order <= published.get(update.key)!) return false;
           const tasks = get().tasks;
-          const proposed = refreshExternalAnchors(tasks, observation.source, externalSourceScopeOf(update.locator));
+          const proposed = refreshFromOutside(tasks, observation.source, externalSourceScopeOf(update.locator));
           return externalAnchorChanges(tasks, proposed.tasks).length > 0;
         });
       },
@@ -322,10 +328,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     }
   };
 
-  const linksFromOutside = (task: Task): readonly ExternalLink[] => {
-    const relations = get().ifcxReferences?.planningRelations;
-    return (task.externalLinks ?? []).filter(link => !planningRelationOf(relations, link));
-  };
+  const linksFromOutside = (task: Task): readonly ExternalLink[] => (task.externalLinks ?? []).filter(link => !isPlanningRelation(link));
 
   const fileNameOf = (filePath: string) => filePath.split(/[\\\\/]/).pop() || filePath;
 
@@ -362,7 +365,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         if (!src) continue;
         if (stale(key)) { discarded = true; continue; }
         const tasks = get().tasks;
-        const changes = externalAnchorChanges(tasks, refreshExternalAnchors(tasks, src, externalSourceScopeOf(locator)).tasks);
+        const changes = externalAnchorChanges(tasks, refreshFromOutside(tasks, src, externalSourceScopeOf(locator)).tasks);
         if (changes.length === 0) { settled.add(key); continue; }
         const fingerprint = proposalFingerprint(changes);
         if (existing()?.version === fingerprint) continue;
@@ -386,7 +389,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       if (stale(key)) { discarded = true; continue; }
       if (locator.kind === 'site' && src.version !== undefined && src.version !== version) continue;
       const tasks = get().tasks;
-      const result = refreshExternalAnchors(tasks, src, externalSourceScopeOf(locator));
+      const result = refreshFromOutside(tasks, src, externalSourceScopeOf(locator));
       const changes = externalAnchorChanges(tasks, result.tasks);
       const changedLinks = changes.length;
       const readVersion = src.version ?? version;
@@ -461,7 +464,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       if (!src) return null;
       observe(src);
       if (!refresh.isCurrent(src)) return { refreshed: 0, missing: 0 };
-      const result = refreshExternalAnchors(get().tasks, src, 'project-or-path', refresh.overlapsNewerRefresh);
+      const result = refreshExternalAnchors(get().tasks, src, 'project-or-path', refresh.skipsLink);
       if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
       refresh.publish([src], result.matchedLinks);
       announceUnsavedOpenSources(refresh.documentId, [{ kind: 'path', filePath }]);
@@ -496,7 +499,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         const after = scopedLinks(tasks);
         if (before.size !== after.size || [...before].some(([key, link]) => after.get(key) !== link)) return null;
       }
-      const result = refreshExternalAnchors(tasks, src, scope, refresh.overlapsNewerRefresh);
+      const result = refreshExternalAnchors(tasks, src, scope, refresh.skipsLink);
       if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
       refresh.publish([src], result.matchedLinks);
       announceUnsavedOpenSources(refresh.documentId, [locator]);
@@ -537,13 +540,17 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const relations = state.ifcxReferences?.planningRelations;
       if (!state.tasks.some(task => task.externalLinks?.some(link => planningRelationOf(relations, link)))) return;
       for (const { source } of otherPlanningsOf(state, state.activeDocumentId, state.getOpenDocumentPayloads())) {
-        if (refreshExternalAnchors(get().tasks, source, 'project-without-path').changed) get().acceptExternalSourceUpdate(source);
+        const refresh = beginExternalSourceRefresh();
+        const result = refreshExternalAnchors(get().tasks, source, 'project-without-path');
+        if (!result.changed) continue;
+        applyRefreshedTasks(refresh.documentId, result.tasks);
+        refresh.publish([source], result.matchedLinks);
       }
     },
 
     acceptExternalSourceUpdate: (source: ExternalSourceDoc) => {
       const refresh = beginExternalSourceRefresh();
-      const result = refreshExternalAnchors(get().tasks, source, externalSourceScope(source));
+      const result = refreshFromOutside(get().tasks, source, externalSourceScope(source));
       const applied = result.changed && applyRefreshedTasks(refresh.documentId, result.tasks);
       refresh.publish([source], result.matchedLinks);
       return applied;
@@ -707,7 +714,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const sourceDocs = accepted.map(({ source }) => source);
       const readProjectIds = sourceDocs.map(source => source.projectId);
       const { tasks, refreshed, missing, changed, matchedLinks } = refreshFromSources(
-        get().tasks, sourceDocs, undefined, undefined, refresh.overlapsNewerRefresh,
+        get().tasks, sourceDocs, undefined, undefined, refresh.skipsLink,
       );
       if (changed) applyRefreshedTasks(refresh.documentId, tasks);
       refresh.publish(sourceDocs, matchedLinks);

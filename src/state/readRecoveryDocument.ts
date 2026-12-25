@@ -18,10 +18,10 @@ import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isTauri } from '@/utils/platform';
 import { supersededSince } from '@/services/ifc/ifcWriter';
 import { createAppStoreContext } from './appStoreFactory';
-import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
+import { freshPayload, payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
 import { prepareLoadedPayload } from './documentActivation';
 import { recoverySourceDocument } from './recoverySourceDocument';
-import { sourceOfUnsavedPlanning, workplanOf } from './otherPlannings';
+import { planningStartedIn, sourceOfUnsavedPlanning, workplanOf } from './otherPlannings';
 import type { DocumentPayload } from './documentContract';
 
 export async function recoveryDocumentWithSource(
@@ -80,8 +80,10 @@ async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabe
     const { own: _own, ...shared } = same.ifcxSource;
     return { ifcxSource: shared, ifcxReferences: same.ifcxReferences };
   }
-  const text = documents[0]?.ifcxSource?.text;
-  return text === undefined ? null : { ifcxSource: sourceOfUnsavedPlanning(text, payloadFromInput(snapshot)), ifcxReferences: null };
+  const [original] = documents;
+  if (!original?.ifcxSource) return null;
+  const startedFrom = planningStartedIn(original, { ...freshPayload(), project: payloadFromInput(snapshot).project });
+  return { ifcxSource: sourceOfUnsavedPlanning(original.ifcxSource.text, startedFrom), ifcxReferences: null };
 }
 
 export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {

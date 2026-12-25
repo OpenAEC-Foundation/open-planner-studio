@@ -38,7 +38,7 @@ import { documentProjectCode } from '@/utils/documentProjectCode';
 import type { AppSlice, NotifyInput } from '../types';
 import type { StoreRuntime } from '../../runtime/storeRuntime';
 import type { AppState } from '../../appStore';
-import { otherPlanningsOf } from '../../otherPlannings';
+import { otherWorkplansOf } from '../../otherPlannings';
 
 export interface FileSliceDeps {
   readonly runtime: StoreRuntime;
@@ -179,7 +179,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     const own = documents.find(document => document.id === documentId)?.payload;
     const planning = own?.ifcxReferences?.planning;
     if (!own || planning === undefined) return undefined;
-    return [planning, ...otherPlanningsOf(own, documentId, documents).flatMap(other => other.payload.ifcxReferences?.planning ?? [])];
+    return [planning, ...otherWorkplansOf(own, documentId, documents)];
   };
 
   const pushRecent = (ref: FileRef | null, name: string, writtenFormat?: string) =>
