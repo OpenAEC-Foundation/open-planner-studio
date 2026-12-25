@@ -8,7 +8,7 @@ import { fileFromHandleWeb, pickFilesWeb } from '@/services/fileAccess/webBacken
 import { beginExternalSourceHandleChoice, loadExternalSourceHandles, rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import {
-  externalSourceFromOpenDocument, proposalFingerprint, openSourceDocument, openSourceName, unsavedOpenSources,
+  externalSourceFromOpenDocument, proposalFingerprint, isOnePlanning, openSourceDocument, openSourceDocuments, openSourceName, unsavedOpenSources, withOpenPlannings,
 } from '../../openSourceDocument';
 import { externalAnchorChanges } from '@/engine/externalRefreshPreview';
 import { readExternalSiteSource, readExternalSource, readExternalSourceFile, type ExternalSourceRead } from '../../externalSource';
@@ -279,7 +279,11 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     doc: { payload: import('../../documentContract').DocumentPayload }, locator: ExternalSourceLocator, labels?: ImportLabels,
   ): Promise<ExternalSourceRead | null> => {
     try {
-      return await externalSourceFromOpenDocument(doc.payload, locator, labels);
+      if (!isOnePlanning(doc)) return await externalSourceFromOpenDocument(doc.payload, locator, labels);
+      const saved = await get().readExternalSourceAt(locator, labels);
+      if (!saved) return null;
+      const dirty = openSourceDocuments(locator, sleepingDocuments(), get().activeDocumentId).filter(open => open.payload.isDirty && isOnePlanning(open));
+      return withOpenPlannings(saved, await Promise.all(dirty.map(open => externalSourceFromOpenDocument(open.payload, locator, labels))));
     } catch (err) {
       if (err instanceof IfcMissingReferenceError) console.warn('externalSourceFromOpenDocument: ongeldige IFC-verwijzing:', err.referenceKey);
       else console.error('externalSourceFromOpenDocument: kon het geopende document niet lezen:', err);
