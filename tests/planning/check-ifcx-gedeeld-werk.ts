@@ -122,7 +122,9 @@ attributesAt('taak-heien-2')[ATTRIBUTE.workReference][0].share = 0.5;
 damaged.header.openaecSchema = '2026.52.0';
 const { store: mixed, result } = await openInStore(encode(JSON.stringify(damaged)), 'heiwerk.ifcx').then(async opened => {
   const { openIfcx } = await import('@/services/ifc/ifcxOpen');
-  return { ...opened, result: await openIfcx(encode(JSON.stringify(damaged)), 'heiwerk.ifcx') };
+  const result = await openIfcx(encode(JSON.stringify(damaged)), 'heiwerk.ifcx');
+  if ('results' in result) throw new Error('heiwerk.ifcx opende als meer planningen');
+  return { ...opened, result };
 });
 assert.deepEqual(result.ifcxImport?.leftBehind.attributes, [{ attribute: ATTRIBUTE.work, count: 1 }]);
 assert.deepEqual(result.ifcxImport?.leftBehind.fields, [{ attribute: ATTRIBUTE.workReference, field: '[].share', count: 1 }]);

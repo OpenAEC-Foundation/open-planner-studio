@@ -59,7 +59,6 @@ export function planningAddedTo(own: DocumentPayload, fresh: DocumentPayload, na
     fileFormat: 'ifcx',
     autoSaveToFile: false,
     autoSaveStart: 'off',
-    isDirty: true,
     ifcGlobalIds: sharedGlobalIds(ownInput),
     ifcxReferences: { ...(sourcePaths ? { sourcePaths } : {}), ...(otherImports ? { otherImports } : {}), ...(libraryItemIds ? { libraryItemIds } : {}) },
   };
