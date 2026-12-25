@@ -168,9 +168,9 @@ export function buildLabelIndex(inputs: NsInput[], lang: string, sources: UiSour
       byText.set(t, e);
       e.keys.push(`${input.ns}:${u.key}`);
       const tu = target.get(u.key);
-      if (isTranslated(tu, u, lang, hashes) && hashes[u.key] === hashUnit(u.text)
-        && typeof tu!.text === 'string' && !e.targets.includes(tu!.text)
-        && avoidHitsIn(tu!.text, rules).hits.length === 0) e.targets.push(tu!.text);
+      const label = typeof tu?.text === 'string' ? tu.text.trim() : '';
+      if (label !== '' && isTranslated(tu, u, lang, hashes) && hashes[u.key] === hashUnit(u.text)
+        && !e.targets.includes(label) && avoidHitsIn(label, rules).hits.length === 0) e.targets.push(label);
     }
   }
   const out: LabelEntry[] = [];
