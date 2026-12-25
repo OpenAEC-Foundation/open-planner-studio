@@ -104,7 +104,7 @@ const progress = (id: string, completion: number) => (d: Domain) => storeEdit(d,
   const edit = { field: 'completion', value: completion } as const;
   const opts = { today: localTodayIso() };
   let result = s.enterTaskProgress(id, edit, opts);
-  if (!result.ok && result.reason === 'needsActualStart') result = s.enterTaskProgress(id, edit, { ...opts, actualStart: result.question.latest });
+  if (!result.ok && result.reason === 'needsActualStart') result = s.enterTaskProgress(id, edit, { ...opts, actualStart: result.question.suggested });
   if (!result.ok) throw new Error(`voortgang: ${result.reason}`);
 });
 
@@ -297,7 +297,7 @@ const startLater = (s: State, id: string) => {
 const withProgress = (s: State, id: string) => {
   const edit = { field: 'completion', value: 0.5 } as const, opts = { today: localTodayIso() };
   let result = s.enterTaskProgress(id, edit, opts);
-  if (!result.ok && result.reason === 'needsActualStart') result = s.enterTaskProgress(id, edit, { ...opts, actualStart: result.question.latest });
+  if (!result.ok && result.reason === 'needsActualStart') result = s.enterTaskProgress(id, edit, { ...opts, actualStart: result.question.suggested });
   if (!result.ok) throw new Error(`voortgang: ${result.reason}`);
 };
 const reversed = (s: State, id: string) => {
