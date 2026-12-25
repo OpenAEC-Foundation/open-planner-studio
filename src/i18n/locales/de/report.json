@@ -135,7 +135,7 @@
     "includeUnassigned": "Vorgänge ohne Ressource einbeziehen",
     "groupByType": "Nach Ressourcentyp gruppieren",
     "showAssignmentColumns": "Spalten {{units}} und {{curve}} anzeigen",
-    "columnsDropped": "Die Spalten {{units}} und {{curve}} wurden weggelassen: die Tabelle ließ zu wenig Platz für die Zeitachse. Mehr Platz geben ein größeres Papier oder Querformat, eine kleinere Schriftgröße oder eine schmalere Tabelle.",
+    "columnsDropped": "Die Spalten {{units}} und {{curve}} wurden weggelassen: die Tabelle ließ zu wenig Platz für die Zeitleiste. Mehr Platz gibt ein größeres Papier oder Querformat, eine kleinere Schriftgröße oder eine schmalere Tabelle.",
     "emptyPeriod": "Keine Vorgänge im eigenen Zeitraum — wählen Sie andere Daten oder schalten Sie Eigener Zeitraum aus.",
     "outsidePeriod": "Außerhalb des Zeitraums:",
     "empty": "Keine Ressourcenzuweisungen — weisen Sie zuerst Ressourcen zu Vorgängen zu.",
@@ -693,7 +693,7 @@
       "page": "Seite"
     },
     "period": {
-      "hint": "Nur Vorgänge in diesem Zeitraum stehen im Bericht. Die Zeitachse umfasst genau den Zeitraum; ein Balken, der darüber hinausreicht, wird am Rand abgeschnitten.",
+      "hint": "Nur Vorgänge in diesem Zeitraum stehen im Bericht. Die Zeitleiste umfasst genau den Zeitraum; ein Balken, der darüber hinausreicht, wird am Rand abgeschnitten.",
       "outside_one": "{{count}} Vorgang liegt außerhalb des Zeitraums und steht nicht im Bericht.",
       "outside_other": "{{count}} Vorgänge liegen außerhalb des Zeitraums und stehen nicht im Bericht.",
       "own": "Eigener Zeitraum"

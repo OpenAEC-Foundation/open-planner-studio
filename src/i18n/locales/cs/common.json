@@ -1849,7 +1849,7 @@
   },
   "tour": {
     "step1Title": "Záložky pásu karet",
-    "step1Body": "Nahoře najdete záložky pásu karet. Každá záložka seskupuje funkce podle tématu, například Start, Plán a Zdroje.",
+    "step1Body": "Nahoře najdete záložky pásu karet. Každá záložka pásu karet seskupuje funkce podle tématu, například $t(menu:ribbon.start), $t(menu:ribbon.planning) a $t(menu:ribbon.resources).",
     "step2Title": "Tabulka úkolů a diagram Gantt",
     "step2Body": "Vlevo je tabulka úkolů, vpravo diagram Gantt. Zde plánujte a upravujte úkoly a sledujte časovou osu.",
     "step3Title": "Panel vlastností",
@@ -1857,7 +1857,7 @@
     "step4Title": "Histogram",
     "step4Body": "Pruh histogramu pod diagramem Gantt ukazuje vytížení zdrojů. Pomáhá odhalit přetížení.",
     "step5Title": "Sestavy",
-    "step5Body": "Na záložce Sestava vytvoříte tiskové přehledy svého plánu.",
+    "step5Body": "Na záložce $t(menu:ribbon.report) vytvoříte tiskové přehledy svého plánu.",
     "step6Title": "Ukázkové projekty",
     "step6Body": "V nabídce Soubor → Příklady najdete hotové plány, ze kterých můžete začít nebo se z nich učit.",
     "previous": "Předchozí",

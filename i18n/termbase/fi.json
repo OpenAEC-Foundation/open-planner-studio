@@ -1082,14 +1082,18 @@
     "term": "linkitä",
     "forms": [
       "linkitä",
-      "linkitse",
-      "linkitään",
-      "linkitty"
+      "linkittää",
+      "linkitetään",
+      "linkitetty",
+      "linkitys"
     ],
     "avoid": [
-      "linkittää",
       "yhdistää",
-      "koppelen"
+      "koppelen",
+      "linkitään",
+      "linkitse",
+      "linkitty",
+      "linkittynä"
     ],
     "source": "tbx",
     "status": "tbx-chosen"
@@ -1998,6 +2002,20 @@
     ],
     "source": "existing-ui",
     "status": "arbitrated"
+  },
+  "timeline": {
+    "term": "aikajana",
+    "forms": [
+      "aikajana",
+      "aikajanan",
+      "aikajanaa",
+      "aikajanassa",
+      "aikajanasta",
+      "aikajanalla",
+      "aikajanaan"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
   },
   "total-float": {
     "term": "kokonaispelivara",

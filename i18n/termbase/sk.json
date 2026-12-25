@@ -1894,6 +1894,16 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "časová os",
+    "forms": [
+      "časová os",
+      "časovej osi",
+      "časovú os"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "celková časová rezerva",
     "forms": [

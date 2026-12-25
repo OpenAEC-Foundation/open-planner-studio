@@ -139,7 +139,7 @@
     "includeUnassigned": "Incluir tarefas sem recurso",
     "groupByType": "Agrupar por tipo de recurso",
     "showAssignmentColumns": "Mostrar as colunas {{units}} e {{curve}}",
-    "columnsDropped": "As colunas {{units}} e {{curve}} foram omitidas: a tabela deixava pouco espaço para o eixo do tempo. Um papel maior ou a orientação paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
+    "columnsDropped": "As colunas {{units}} e {{curve}} foram omitidas: a tabela deixava pouco espaço para a linha do tempo. Um papel maior ou a orientação paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
     "emptyPeriod": "Nenhuma tarefa no período personalizado — escolha outras datas ou desative Período personalizado.",
     "outsidePeriod": "Fora do período:",
     "empty": "Sem atribuições de recursos — atribua primeiro recursos às tarefas.",

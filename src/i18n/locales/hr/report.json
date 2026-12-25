@@ -138,7 +138,7 @@
     "includeUnassigned": "Uključi zadatke bez resursa",
     "groupByType": "Grupiraj po vrsti resursa",
     "showAssignmentColumns": "Prikaži stupce {{units}} i {{curve}}",
-    "columnsDropped": "Stupci {{units}} i {{curve}} su izostavljeni: tablica je ostavila premalo mjesta za vremensku os. Veći papir ili vodoravna orijentacija, manja veličina slova ili uža tablica daju više prostora.",
+    "columnsDropped": "Stupci {{units}} i {{curve}} su izostavljeni: tablica je ostavila premalo mjesta za vremensku crtu. Veći papir ili vodoravna orijentacija, manja veličina slova ili uža tablica daju više prostora.",
     "emptyPeriod": "Nema zadataka u vlastitom razdoblju — odaberite druge datume ili isključite Vlastito razdoblje.",
     "outsidePeriod": "Izvan razdoblja:",
     "empty": "Nema dodjela resursa — najprije dodijelite resurse zadacima.",
@@ -714,7 +714,7 @@
     "region": {
       "header": "Zaglavlje",
       "columns": "Stupci",
-      "chart": "Trake i vremenska os",
+      "chart": "Trake i vremenska crta",
       "footer": "Legenda i podnožje",
       "page": "Stranica"
     },

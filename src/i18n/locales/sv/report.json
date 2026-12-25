@@ -135,7 +135,7 @@
     "includeUnassigned": "Ta med uppgifter utan resurs",
     "groupByType": "Gruppera efter resurstyp",
     "showAssignmentColumns": "Visa kolumnerna {{units}} och {{curve}}",
-    "columnsDropped": "Kolumnerna {{units}} och {{curve}} är utelämnade: tabellen lämnade för lite utrymme för tidsaxeln. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
+    "columnsDropped": "Kolumnerna {{units}} och {{curve}} är utelämnade: tabellen lämnade för lite utrymme för tidslinjen. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
     "emptyPeriod": "Inga uppgifter i den egna perioden — välj andra datum eller stäng av Egen period.",
     "outsidePeriod": "Utanför perioden:",
     "empty": "Inga resurstilldelningar — tilldela resurser till uppgifter först.",

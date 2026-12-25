@@ -1404,6 +1404,14 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "خط زمان",
+    "forms": [
+      "خط زمان"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "شناوری کل",
     "forms": [

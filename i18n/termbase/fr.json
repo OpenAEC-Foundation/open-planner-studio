@@ -1552,6 +1552,18 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "chronologie",
+    "forms": [
+      "chronologie",
+      "chronologies"
+    ],
+    "avoid": [
+      "ligne du temps"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "marge totale",
     "forms": [
