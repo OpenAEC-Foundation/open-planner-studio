@@ -985,7 +985,7 @@
       "dateMarkers": "A, *, rzeczywista, actual, ograniczenie, constraint, P6, Primavera, OPC, wskaźnik, znak, gwiazdka",
       "durationDisplay": "czas trwania, dni, godziny, jednostka, jednostka czasu trwania",
       "weekStartDay": "tydzień, poniedziałek, niedziela, numer tygodnia",
-      "compressNonWorkdays": "weekend, święta, dzień roboczy, dni wolne od pracy, oś czasu, kompresja",
+      "compressNonWorkdays": "weekend, święta, dni robocze, dni wolne od pracy, oś czasu, kompresja",
       "quarterHourZoom": "kwadrans, minuty, przybliżenie, skala godzinowa, przyciąganie",
       "barSplitMode": "pasek, przerwa, podział, dzielenie, pasmo pracy, zadanie godzinowe",
       "scrollMode": "przewijanie, powiększanie, kółko myszy, przeciąganie, przesuwanie, Gantt",

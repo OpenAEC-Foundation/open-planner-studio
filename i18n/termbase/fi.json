@@ -1089,7 +1089,11 @@
     ],
     "avoid": [
       "yhdistää",
-      "koppelen"
+      "koppelen",
+      "linkitään",
+      "linkitse",
+      "linkitty",
+      "linkittynä"
     ],
     "source": "tbx",
     "status": "tbx-chosen"

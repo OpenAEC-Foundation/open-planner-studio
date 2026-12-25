@@ -755,7 +755,7 @@
     "barSplitSelection": "Dividir ao selecionar",
     "barSplitAlways": "Sempre dividir",
     "compressNonWorkdays": "Mostrar somente dias úteis",
-    "compressNonWorkdaysHint": "Omite os fins de semana e feriados do calendário do projeto na linha do tempo.",
+    "compressNonWorkdaysHint": "Omite os fins de semana e os feriados do calendário do projeto na linha do tempo.",
     "enableQuarterHourZoom": "Mostrar quartos de hora com zoom bem aproximado",
     "enableQuarterHourZoomHint": "Graduação extra de quarto de hora na escala de horas quando o zoom está bem aproximado.",
     "weekStartDay": "A semana começa em",

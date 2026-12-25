@@ -500,7 +500,7 @@
     "barSplitSelection": "ແຍກເມື່ອຖືກເລືອກ",
     "barSplitAlways": "ແຍກສະເໝີ",
     "compressNonWorkdays": "ສະແດງສະເພາະມື້ເຮັດວຽກ",
-    "compressNonWorkdaysHint": "ຂ້າມວັນສຸດສັບປະດາ ແລະ ວັນພັກຂອງປະຕິທິນໂຄງການໃນເສັ້ນເວລາ.",
+    "compressNonWorkdaysHint": "ຂ້າມວັນສຸດສັບປະດາ ແລະ ວັນພັກຂອງປະຕິທິນໃນເສັ້ນເວລາ.",
     "enableQuarterHourZoom": "ສະແດງຊ່ວງ 15 ນາທີ ເມື່ອຊູມເຂົ້າໃກ້ສຸດ",
     "enableQuarterHourZoomHint": "ສະແດງຂີດແບ່ງເວລາລະດັບ 15 ນາທີເພີ່ມເຕີມເທິງມາດຕາສ່ວນເວລາ ເມື່ອຊູມເຂົ້າໃກ້ຫຼາຍ.",
     "weekStartDay": "ມື້ເລີ່ມຕົ້ນຂອງອາທິດ",
