@@ -281,6 +281,11 @@ function RecentSection() {
                 <span className="backstage-recent-path" data-ops-recent-site={e.ref.kind === 'site' || undefined}>
                   {e.ref.kind === 'path' ? e.ref.path : e.ref.kind === 'site' ? tMenu('backstage.recentOnSite') : e.name}
                 </span>
+                {e.ifcxSchema && (
+                  <span className="backstage-recent-path" data-ops-recent-schema>
+                    {tMenu('backstage.recentIfcxSchema', { version: e.ifcxSchema })}
+                  </span>
+                )}
               </span>
             </button>
           ))}

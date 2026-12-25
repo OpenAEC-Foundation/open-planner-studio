@@ -3,11 +3,12 @@ import { IFC_TO_RESOURCE_TYPE, RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
 import { ifcObjectSeed, type IfcObjectKind } from '../ifcWriter';
 import { parseIfcDuration } from '../isoDuration';
 import { hasKey, readFields, type IfcxField } from './fieldTable';
-import { BASELINE_FIELDS, emptyBaseline, type BaselineReadTarget } from './fields/baselineFields';
-import { CALENDAR_FIELDS, type CalendarReadTarget } from './fields/calendarFields';
-import { RESOURCE_FIELDS, emptyResource, type ResourceReadTarget } from './fields/resourceFields';
-import { SEQUENCE_FIELDS, emptySequence, sharedLagOf, type SequenceReadTarget } from './fields/sequenceFields';
-import { ASSIGNMENT_FIELDS, emptyAssignment, type AssignmentReadTarget } from './fields/assignmentFields';
+import { BASELINE_FIELDS, BASELINE_LAYOUT, emptyBaseline, type BaselineReadTarget } from './fields/baselineFields';
+import { CALENDAR_FIELDS, CALENDAR_LAYOUT, type CalendarReadTarget } from './fields/calendarFields';
+import { RESOURCE_FIELDS, RESOURCE_LAYOUT, emptyResource, type ResourceReadTarget } from './fields/resourceFields';
+import { SEQUENCE_FIELDS, SEQUENCE_LAYOUT, emptySequence, sharedLagOf, type SequenceReadTarget } from './fields/sequenceFields';
+import { ASSIGNMENT_FIELDS, ASSIGNMENT_LAYOUT, emptyAssignment, type AssignmentReadTarget } from './fields/assignmentFields';
+import type { NodeLayout } from './fields/placement';
 import { invalidField, type SourceNode } from './foreignPlanningSource';
 import { uuidToCompactGlobalId } from './identityPath';
 import { availablePathGlobalId, uuidOfSourcePath } from './pathUuid';
@@ -79,48 +80,70 @@ export function supplied<W, R>(fields: readonly IfcxField<W, R>[], values: Recor
   readFields(fields.filter(field => hasKey(values, field.key)), values, target);
 }
 
+export function suppliedOneFact<W, R>(layout: NodeLayout<W, R>, shared: Record<string, unknown>, own: Record<string, unknown> | undefined, target: R): void {
+  if (!own) return supplied(layout.shared, shared, target);
+  for (const [fields, values] of [[layout.shared, shared], [layout.own, own]] as const) {
+    readFields(fields.filter(field => field.optional || hasKey(values, field.key)), values, target);
+  }
+}
+
 export function readCalendar(node: SourceNode, isProjectCalendar: boolean, defaults: WorkCalendar, ids: PlanningIdentities) {
   const shared = node.attributes.get(ATTRIBUTE.calendar)!;
-  const ops = node.attributes.get(ATTRIBUTE.opsCalendar) ?? {};
+  const legacy = node.attributes.get(ATTRIBUTE.opsCalendar);
+  const own = legacy ?? node.attributes.get(ATTRIBUTE.oneFactCalendar);
   const calendar: WorkCalendar = { ...defaults, name: '', description: '', workDays: [...defaults.workDays], holidays: [] };
   delete calendar.generation;
   const target: CalendarReadTarget = { calendar, path: node.path, isProjectCalendar };
-  supplied(CALENDAR_FIELDS, ops, target);
-  supplied(CALENDAR_FIELDS, {
-    ...shared, ...(shared.exceptionTimes === undefined ? {} : { holidays: shared.exceptionTimes }),
-    ...(typeof shared.predefinedType === 'string' ? { shift: shared.predefinedType.replace(/SHIFT$/, '') } : {}),
-  }, target);
-  calendar.id = ids.add('calendar', node.path, isProjectCalendar ? DEFAULT_CALENDAR_ID : ops.id as string | undefined);
+  if (legacy) {
+    supplied(CALENDAR_FIELDS, legacy, target);
+    supplied(CALENDAR_FIELDS, {
+      ...shared, ...(shared.exceptionTimes === undefined ? {} : { holidays: shared.exceptionTimes }),
+      ...(typeof shared.predefinedType === 'string' ? { shift: shared.predefinedType.replace(/SHIFT$/, '') } : {}),
+    }, target);
+  } else suppliedOneFact(CALENDAR_LAYOUT, shared, own, target);
+  calendar.id = ids.add('calendar', node.path, isProjectCalendar ? DEFAULT_CALENDAR_ID : own?.id as string | undefined);
   return calendar;
 }
 
 export function readResources(nodes: SourceNode[], ids: PlanningIdentities) {
   const targets = nodes.map(node => {
     const shared = node.attributes.get(ATTRIBUTE.resource)!;
-    const ops = node.attributes.get(ATTRIBUTE.opsResource) ?? {};
+    const legacy = node.attributes.get(ATTRIBUTE.opsResource);
+    const own = legacy ?? node.attributes.get(ATTRIBUTE.oneFactResource);
     const resource = emptyResource();
     const target: ResourceReadTarget = { resource, path: node.path };
-    supplied(RESOURCE_FIELDS, ops, target);
-    supplied(RESOURCE_FIELDS, shared, target);
-    if (typeof shared.resourceClass === 'string' && RESOURCE_TYPE_TO_IFC[resource.type] !== shared.resourceClass.toUpperCase()) {
-      resource.type = IFC_TO_RESOURCE_TYPE[shared.resourceClass.toUpperCase()]!;
-    }
-    resource.id = ids.add('resource', node.path, ops.id as string | undefined);
-    return { target, node };
+    if (legacy) {
+      supplied(RESOURCE_FIELDS, legacy, target);
+      supplied(RESOURCE_FIELDS, shared, target);
+      if (typeof shared.resourceClass === 'string' && RESOURCE_TYPE_TO_IFC[resource.type] !== shared.resourceClass.toUpperCase()) {
+        resource.type = IFC_TO_RESOURCE_TYPE[shared.resourceClass.toUpperCase()]!;
+      }
+    } else suppliedOneFact(RESOURCE_LAYOUT, shared, own, target);
+    resource.id = ids.add('resource', node.path, own?.id as string | undefined);
+    return { target, node, attribute: legacy ? ATTRIBUTE.opsResource : ATTRIBUTE.resource };
   });
-  return targets.map(({ target, node }) => {
+  return targets.map(({ target, node, attribute }) => {
     const { resource, parentPath, calendarPath } = target;
-    if (parentPath) resource.parentId = ids.reference('resource', parentPath, node, ATTRIBUTE.opsResource, 'parent');
-    if (calendarPath) resource.calendarId = ids.reference('calendar', calendarPath, node, ATTRIBUTE.opsResource, 'calendar');
+    if (parentPath) resource.parentId = ids.reference('resource', parentPath, node, attribute, 'parent');
+    if (calendarPath) resource.calendarId = ids.reference('calendar', calendarPath, node, attribute, 'calendar');
     return resource;
   });
 }
 
 export function readSequence(node: SourceNode, ids: PlanningIdentities) {
   const shared = node.attributes.get(ATTRIBUTE.sequence)!;
-  const ops = node.attributes.get(ATTRIBUTE.opsSequence) ?? {};
+  const legacy = node.attributes.get(ATTRIBUTE.opsSequence);
   const sequence = emptySequence();
   const target: SequenceReadTarget = { sequence, path: node.path, predecessorPath: '', successorPath: '' };
+  if (!legacy) {
+    const own = node.attributes.get(ATTRIBUTE.oneFactSequence);
+    suppliedOneFact(SEQUENCE_LAYOUT, shared, own, target);
+    sequence.id = ids.add('sequence', node.path, own?.id as string | undefined);
+    sequence.predecessorId = ids.reference('task', target.predecessorPath, node, ATTRIBUTE.sequence, 'relatingProcess');
+    sequence.successorId = ids.reference('task', target.successorPath, node, ATTRIBUTE.sequence, 'relatedProcess');
+    return sequence;
+  }
+  const ops = legacy;
   supplied(SEQUENCE_FIELDS, ops, target);
   sequence.id = ids.add('sequence', node.path, ops.id as string | undefined);
   sequence.predecessorId = ids.reference('task', shared.relatingProcess ?? target.predecessorPath, node, ATTRIBUTE.sequence, 'relatingProcess');
@@ -151,9 +174,18 @@ export function readSequence(node: SourceNode, ids: PlanningIdentities) {
 
 export function readAssignment(node: SourceNode, ids: PlanningIdentities) {
   const shared = node.attributes.get(ATTRIBUTE.assignment)!;
-  const ops = node.attributes.get(ATTRIBUTE.opsAssignment) ?? {};
+  const legacy = node.attributes.get(ATTRIBUTE.opsAssignment);
   const assignment = emptyAssignment();
   const target: AssignmentReadTarget = { assignment, path: node.path, taskPath: '', resourcePath: '' };
+  if (!legacy) {
+    const own = node.attributes.get(ATTRIBUTE.oneFactAssignment);
+    suppliedOneFact(ASSIGNMENT_LAYOUT, shared, own, target);
+    assignment.id = ids.add('assignment', node.path, own?.id as string | undefined);
+    assignment.taskId = ids.reference('task', target.taskPath, node, ATTRIBUTE.assignment, 'relatingProcess');
+    assignment.resourceId = ids.reference('resource', target.resourcePath, node, ATTRIBUTE.assignment, 'relatedResource');
+    return assignment;
+  }
+  const ops = legacy;
   supplied(ASSIGNMENT_FIELDS, ops, target);
   assignment.id = ids.add('assignment', node.path, ops.id as string | undefined);
   assignment.taskId = ids.reference('task', shared.relatingProcess ?? target.taskPath, node, ATTRIBUTE.assignment, 'relatingProcess');
@@ -169,12 +201,15 @@ export function sharedMoment(shared: unknown, precise: string): string {
 
 export function readBaseline(node: SourceNode, ids: PlanningIdentities, starts: Map<string, string>, orphanGuids: Record<string, string>) {
   const shared = node.attributes.get(ATTRIBUTE.baseline)!;
-  const ops = node.attributes.get(ATTRIBUTE.opsBaseline) ?? {};
+  const legacy = node.attributes.get(ATTRIBUTE.opsBaseline);
+  const own = legacy ?? node.attributes.get(ATTRIBUTE.oneFactBaseline);
   const baseline = emptyBaseline();
   const target: BaselineReadTarget = { baseline, path: node.path, rowTaskPaths: [] };
-  supplied(BASELINE_FIELDS, ops, target);
-  baseline.id = ids.add('baseline', node.path, ops.id as string | undefined);
-  if (shared.name !== undefined) baseline.name = shared.name as string;
+  if (legacy) {
+    supplied(BASELINE_FIELDS, legacy, target);
+    if (shared.name !== undefined) baseline.name = shared.name as string;
+  } else suppliedOneFact(BASELINE_LAYOUT, shared, own, target);
+  baseline.id = ids.add('baseline', node.path, own?.id as string | undefined);
   baseline.projectEnd = sharedMoment(shared.finish, baseline.projectEnd);
   if (typeof shared.start === 'string') starts.set(baseline.id, shared.start);
   target.rowTaskPaths.forEach((path, index) => {

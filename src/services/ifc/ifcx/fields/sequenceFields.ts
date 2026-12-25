@@ -1,6 +1,8 @@
 import type { LagUnit, Sequence, SequenceType } from '@/types/sequence';
 import { enumOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, type IfcxField, type IfcxValue, type SharedField } from '../fieldTable';
 import { SEQUENCE_SOURCE_FIELDS, SEQUENCE_SOURCE_KEYS_CARRIED } from './sequenceSourceFields';
+import { daysDuration, ISO_DURATION, minutesDuration, parsedDuration, shiftedDecimal } from '../isoValues';
+import { fieldOf, renamed, type NodeLayout } from './placement';
 import type { SequenceReadTarget, SequenceWriteSource, SharedLag } from './sequenceTargets';
 export type { SequenceReadTarget, SequenceWriteSource } from './sequenceTargets';
 
@@ -17,10 +19,6 @@ interface PreciseLag {
 const SEQUENCE_TYPE = enumOf(['FINISH_START', 'START_START', 'FINISH_FINISH', 'START_FINISH']);
 const LAG_UNIT = enumOf(['WORKTIME', 'ELAPSEDTIME']);
 const PLAIN_NUMBER = /^\d+(\.\d+)?$/;
-
-const TIME_LAG: IfcxValue = {
-  dataType: 'String', form: { name: 'ISO 8601-duur P<dagen>D of PT<minuten>M, met een minteken voor een lead', pattern: /^-?P(\d+(\.\d+)?D|T\d+(\.\d+)?M)$/ },
-};
 
 const LAG: IfcxValue = objectOf({ amount: { value: REAL }, unit: { value: enumOf(LAG_AMOUNT_UNITS) } });
 
@@ -62,7 +60,7 @@ export const SEQUENCE_SHARED_FIELDS: readonly SharedField<SequenceWriteSource>[]
   { key: 'relatingProcess', value: REFERENCE, write: s => s.predecessorPath },
   { key: 'relatedProcess', value: REFERENCE, write: s => s.successorPath },
   { key: 'sequenceType', value: SEQUENCE_TYPE, write: s => s.sequence.type },
-  { key: 'timeLag', value: TIME_LAG, optional: true, write: s => s.shared.timeLag },
+  { key: 'timeLag', value: ISO_DURATION, optional: true, write: s => s.shared.timeLag },
   { key: 'timeLagRatio', value: REAL, optional: true, write: s => s.shared.timeLagRatio },
   { key: 'lagDurationType', value: LAG_UNIT, optional: true, write: s => s.sequence.lagUnit },
 ];
@@ -100,6 +98,57 @@ export const SEQUENCE_FIELDS: readonly SequenceField[] = [
   },
   ...SEQUENCE_SOURCE_FIELDS,
 ];
+
+const ratioOf = (percent: number) => {
+  const ratio = shiftedDecimal(percent, -2);
+  return ratio !== undefined && shiftedDecimal(ratio, 2) === percent ? ratio : undefined;
+};
+
+function sharedLag(sequence: Sequence): SharedLag & { readonly precise?: PreciseLag } {
+  const lag = preciseLagOf(sequence);
+  if (lag === undefined) return {};
+  if (lag.unit === 'DAYS') return { timeLag: daysDuration(lag.amount) };
+  if (lag.unit === 'MINUTES') return { timeLag: minutesDuration(lag.amount) };
+  const timeLagRatio = ratioOf(lag.amount);
+  return timeLagRatio === undefined ? { precise: lag } : { timeLagRatio };
+}
+
+const own = (key: string) => fieldOf(SEQUENCE_FIELDS, key);
+
+export const SEQUENCE_LAYOUT: NodeLayout<SequenceWriteSource, SequenceReadTarget> = {
+  shared: [
+    renamed(own('predecessor'), 'relatingProcess'),
+    renamed(own('successor'), 'relatedProcess'),
+    renamed(own('type'), 'sequenceType'),
+    {
+      key: 'timeLag', value: ISO_DURATION, optional: true,
+      write: s => sharedLag(s.sequence).timeLag,
+      read: (v, t) => {
+        if (v === undefined) return;
+        const { amount, unit } = parsedDuration(v as string);
+        applyPreciseLag(t.sequence, { amount, unit: unit === 'days' ? 'DAYS' : 'MINUTES' });
+      },
+    },
+    {
+      key: 'timeLagRatio', value: REAL, optional: true,
+      write: s => sharedLag(s.sequence).timeLagRatio,
+      read: (v, t) => {
+        const percent = v === undefined ? undefined : shiftedDecimal(v as number, 2);
+        if (percent !== undefined) applyPreciseLag(t.sequence, { amount: percent, unit: 'PERCENT' });
+      },
+    },
+    renamed(own('lagUnit'), 'lagDurationType'),
+  ],
+  own: [
+    own('id'),
+    {
+      key: 'lag', value: LAG, optional: true,
+      write: s => sharedLag(s.sequence).precise,
+      read: (v, t) => { if (v !== undefined) applyPreciseLag(t.sequence, v as PreciseLag); },
+    },
+    ...SEQUENCE_SOURCE_FIELDS,
+  ],
+};
 
 export const SEQUENCE_KEYS_CARRIED: readonly (keyof Sequence)[] = [
   'id', 'predecessorId', 'successorId', 'type', 'lagDays', 'lagMinutes', 'lagUnit', 'lagPercent', ...SEQUENCE_SOURCE_KEYS_CARRIED,

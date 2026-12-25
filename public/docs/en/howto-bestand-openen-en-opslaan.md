@@ -44,7 +44,7 @@ If a dialog is open when the app starts, such as the welcome dialog, the file op
 
 ### Opening a recent project
 
-Choose *Home › File › Recent* and click a file in the list, or choose *File › Recent*. The list keeps up to ten files that the app can reopen. Downloads and exported progress sheets do not appear in it. Here too, an explanation appears by default for CSV, MS Project XML, Primavera P6 XML, `.mpp` and `.xer`. The desktop app shows the path for each file, a browser only the name.
+Choose *Home › File › Recent* and click a file in the list, or choose *File › Recent*. The list keeps up to ten files that the app can reopen. Downloads and exported progress sheets do not appear in it. Here too, an explanation appears by default for CSV, MS Project XML, Primavera P6 XML, `.mpp` and `.xer`. The desktop app shows the path for each file, a browser only the name. Under an `.ifcx` file you also see the version of the shared IFCX schema the file is written in, for example *IFCX, schema 2026.52.2*. The app remembers that version when you open or save the file. If another program saves it afterwards, you see the new version only when you open the file again.
 
 If the app can no longer read a file in the list, for example because you moved it, it disappears from the list without a message. In browsers without file access, such as Firefox, *Recent* stays empty.
 

@@ -13,22 +13,24 @@ import {
   type IfcxWriteRefusedCode,
 } from '@/services/ifc/ifcx';
 import { ifcxSchemaProblems } from '@/services/ifc/ifcx/schemaCheck';
+import { LOGO_DATA_URL, METADATA_LEFT_TO_OTHERS } from '@/services/ifc/ifcx/fields/documentFields';
 import { readIfcxText } from '@/services/ifc/ifcx/ifcxReader';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
 import { HEADER_VALUE } from '@/services/ifc/ifcx/ownAttributes';
-import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, OPEN_NOTICE_MODEL_KEYS, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
+import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, ONE_FACT_ATTRIBUTE_VALUES, ONE_FACT_ATTRIBUTES, OPEN_NOTICE_MODEL_KEYS, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
 import { IDENTITY_KINDS, intendedGlobalIds, type PlanningModel } from '@/services/ifc/ifcx/identity';
 import { unsupportedContent } from '@/services/ifc/ifcx/unsupportedContent';
 import { TASK_TIME_FIELDS } from '@/services/ifc/ifcx/fields/taskFields';
 import {
-  CALENDAR_DATE_FORM, FREE_TEXT_FORM, ISO_DATE_OR_MOMENT_OR_EMPTY_FORM, ISO_MOMENT_FORM,
-  LOCAL_MOMENT_OR_EMPTY, LOCAL_MOMENT_OR_EMPTY_FORM, NON_EMPTY_TEXT_FORM, VERSION_FORM, type IfcxField, type IfcxValue,
+  CALENDAR_DATE_FORM, FREE_TEXT_FORM, IDENTITY_PATH_FORM, ISO_DATE_OR_MOMENT_OR_EMPTY_FORM, ISO_MOMENT_FORM, LOCAL_MOMENT_FORM,
+  LOCAL_MOMENT_OR_EMPTY, LOCAL_MOMENT_OR_EMPTY_FORM, MINUTE_MOMENT_FORM, NON_EMPTY_TEXT_FORM, VERSION_FORM, type IfcxField, type IfcxValue,
 } from '@/services/ifc/ifcx/fieldTable';
+import { ISO_DAYS, ISO_DURATION, ISO_MINUTES } from '@/services/ifc/ifcx/isoValues';
 import {
   compactGlobalIdToUuid, globalIdOfPath, isCompactGlobalId, isIdentityPath, pathOfGlobalId, uuidToCompactGlobalId,
 } from '@/services/ifc/ifcx/identityPath';
-import { LATEST_PROFILE_VERSION, OPS_NAMESPACE } from '@/services/ifc/ifcx/profile';
+import { LATEST_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, type IfcxAttributeName } from '@/services/ifc/ifcx/profile';
 import { SCHEMA_IMPORT } from '@/services/ifc/ifcx/schemaImport';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
@@ -157,6 +159,12 @@ for (const [name, full] of fullExamples) {
 
 const kern03 = kernOf(fullExamples.get('03-kantoorgebouw-zuidas.ifc')!);
 
+test('een oudere Open Planner Studio ziet als eerste een eigen attribuut dat ze niet kent, en vraagt om een nieuwere versie', () => {
+  const [first] = Object.keys(documentOf(writeIfcx(maximalPlan(), CLOCK)).data[0].attributes);
+  assert.equal(first, OWN_ATTRIBUTE['one-fact'].document);
+  assert.ok(first.startsWith(OPS_NAMESPACE) && !OWN_ATTRIBUTE_VALUES.has(first as IfcxAttributeName));
+});
+
 test('de kop heeft de vorm van §5.1, imports noemt alleen het gedeelde schema en er is geen klasse', () => {
   const text = writeIfcx(kern03, CLOCK);
   const document = documentOf(text);
@@ -167,7 +175,7 @@ test('de kop heeft de vorm van §5.1, imports noemt alleen het gedeelde schema e
   });
   assert.deepEqual(document.imports, [SCHEMA_IMPORT]);
   assert.ok(!text.includes('bsi::ifc::class') && !text.includes('"children"') && !text.includes('"inherits"'));
-  assert.equal(entryWith(document, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion, LATEST_PROFILE_VERSION);
+  assert.equal(entryWith(document, 'openaec::ops::v2::document').attributes['openaec::ops::v2::document'].formatVersion, LATEST_PROFILE_VERSION);
 });
 
 test('een taak uit STEP met OPS_TaskIdentity houdt haar interne id en GlobalId', () => {
@@ -176,7 +184,7 @@ test('een taak uit STEP met OPS_TaskIdentity houdt haar interne id en GlobalId',
   assert.ok(guid && !task.id.includes(guid), 'het interne id is niet uit de GlobalId afgeleid');
   const document = documentOf(writeIfcx(kern03, CLOCK));
   const entry = document.data.find(item => item.path === pathOfGlobalId(guid))!;
-  assert.equal(entry.attributes['openaec::ops::task'].id, task.id);
+  assert.equal(entry.attributes['openaec::ops::v2::task'].id, task.id);
   const back = readIfcx(encode(serializeIfcx(document as unknown as IfcxDocument)));
   assert.equal(back.tasks[1].id, task.id);
   assert.equal(back.ifcGlobalIds![`task:${task.id}`], guid);
@@ -241,29 +249,33 @@ test('de datumgevallen van §10 hebben de vaste projectie en komen terug zoals i
   const workplan = entryWith(document, 'openaec::planning::workplan').attributes;
   assert.equal(workplan['openaec::planning::workplan'].start, '2027-06-01');
   assert.equal(workplan['openaec::planning::workplan'].finish, '2027-06-30');
-  assert.equal(workplan['openaec::ops::document'].endDate, '2027-06-30T16:00');
-  assert.equal(workplan['openaec::ops::document'].startDate, '2027-06-01');
+  assert.equal(workplan['openaec::ops::v2::document'].endDate, '2027-06-30T16:00');
+  assert.equal(workplan['openaec::ops::v2::document'].startDate, undefined);
 });
 
 test('relaties dragen het lagtype en de lag als ISO 8601-duur of verhouding', () => {
   const plan = datePlan();
   const document = documentOf(writeIfcx(plan, CLOCK));
   const shared = (index: number) => entryWith(document, 'openaec::planning::sequence', index).attributes['openaec::planning::sequence'];
-  const ops = (index: number) => entryWith(document, 'openaec::planning::sequence', index).attributes['openaec::ops::sequence'];
+  const ops = (index: number) => entryWith(document, 'openaec::planning::sequence', index).attributes['openaec::ops::v2::sequence'];
   const step = stepRoundtrip(plan).sequences;
-  assert.equal(shared(0).timeLag, 'P0D');
-  assert.equal(ops(0).lag, undefined);
+  assert.equal(shared(0).timeLag, undefined);
   assert.equal(shared(1).timeLag, '-PT90M');
   assert.equal(shared(1).sequenceType, 'START_START');
-  assert.deepEqual(ops(1).lag, { amount: step[1].lagMinutes, unit: 'MINUTES' });
-  assert.equal(shared(2).timeLagRatio, (step[2].lagPercent ?? 0) / 100);
+  assert.equal(step[1].lagMinutes, -90);
+  assert.equal(shared(2).timeLagRatio, 0.07);
+  assert.equal(step[2].lagPercent, 7);
   assert.equal(shared(2).lagDurationType, 'ELAPSEDTIME');
-  assert.deepEqual(ops(2).lag, { amount: step[2].lagPercent, unit: 'PERCENT' });
   assert.equal(shared(3).timeLag, 'P2.5D');
-  assert.deepEqual(ops(3).lag, { amount: 2.5, unit: 'DAYS' });
-  for (let index = 0; index < 4; index++) {
-    assert.deepEqual(Object.keys(ops(index)).filter(key => key.startsWith('lag')).sort(), index === 0 ? [] : index === 2 ? ['lag', 'lagUnit'] : ['lag']);
-  }
+  for (let index = 0; index < 4; index++) assert.deepEqual(Object.keys(ops(index) ?? {}).filter(key => key.startsWith('lag')), []);
+  const ratio = (percent: number) => {
+    const withPercent = { ...plan, sequences: [{ ...plan.sequences[2], lagPercent: percent }] };
+    const written = documentOf(writeIfcx(withPercent, CLOCK));
+    const entry = entryWith(written, 'openaec::planning::sequence', 0).attributes;
+    return { ratio: entry['openaec::planning::sequence'].timeLagRatio, own: entry['openaec::ops::v2::sequence']?.lag, back: readIfcx(encode(serializeIfcx(written as unknown as IfcxDocument))).sequences[0].lagPercent };
+  };
+  assert.deepEqual(ratio(0.7), { ratio: 0.007, own: undefined, back: 0.7 });
+  assert.deepEqual(ratio(33.33), { ratio: 0.3333, own: undefined, back: 33.33 });
 });
 
 test('een gedeelde datum die een ander programma veranderde, opent niet en noemt veld en taak (§5.3 vervalt)', () => {
@@ -353,7 +365,7 @@ test('een GlobalId zonder 128-bitsvorm krijgt een tekstpad en geen apart veld', 
   const document = documentOf(text);
   const entry = document.data.find(item => item.path === pathOfGlobalId(odd))!;
   assert.match(entry.path, /^t-/);
-  assert.ok(!('globalId' in entry.attributes['openaec::ops::task']));
+  assert.ok(!('globalId' in entry.attributes['openaec::ops::v2::task']));
   const back = readIfcx(encode(text));
   assert.equal(back.ifcGlobalIds!['task:handmatig'], odd);
   assert.equal(back.ifcGlobalIds![`seq:${back.sequences[0].id}`], 'geen-guid');
@@ -379,9 +391,9 @@ test('de volgorde onder een ouder komt terug met zo weinig mogelijk volgnummers'
   const text = writeIfcx(input, CLOCK);
   const back = readIfcx(encode(text));
   assert.deepEqual(back.tasks.find(task => task.id === parent.id)!.childIds, reversed);
-  const places = documentOf(text).data.filter(entry => entry.attributes['openaec::ops::task']?.place !== undefined).length;
-  assert.equal(places, reversed.length - 1);
-  assert.equal(documentOf(writeIfcx(kern03, CLOCK)).data.filter(entry => entry.attributes['openaec::ops::task']?.place !== undefined).length, 0);
+  const placed = (document: ReturnType<typeof documentOf>) => document.data.filter(entry => entry.attributes['openaec::planning::activity']?.place !== undefined).length;
+  assert.equal(placed(documentOf(text)), reversed.length - 1);
+  assert.equal(placed(documentOf(writeIfcx(kern03, CLOCK))), 0);
 });
 
 test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
@@ -393,10 +405,10 @@ test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
     return ifcxSchemaProblems(document);
   };
   assert.ok(broken(d => { entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].priority = 'hoog'; }).length > 0);
-  assert.ok(broken(d => { entryWith(d, 'openaec::ops::task').attributes['openaec::ops::task'].onbekend = 1; }).length > 0);
+  assert.ok(broken(d => { entryWith(d, 'openaec::ops::v2::task').attributes['openaec::ops::v2::task'].onbekend = 1; }).length > 0);
   assert.ok(broken(d => { delete d.schemas['openaec::planning::sequence']; }).length > 0);
   assert.ok(broken(d => { (d.schemas['openaec::planning::calendar'] as { value: { dataType: string } }).value.dataType = 'String'; }).length > 0);
-  assert.ok(broken(d => { delete entryWith(d, 'openaec::ops::task').attributes['openaec::ops::task'].time; }).length > 0);
+  assert.ok(broken(d => { delete entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].duration; }).length > 0);
 });
 
 const NOT_CARRIED_YET = [
@@ -454,14 +466,14 @@ const REFUSALS: readonly { name: string; code: IfcxReadErrorCode; change: (docum
   { name: 'een onbekend eigen attribuut', code: 'newer-profile', change: d => { entryWith(d, 'openaec::planning::activity').attributes['openaec::ops::toekomst'] = {}; } },
   { name: 'children', code: 'foreign', change: d => { (entryWith(d, 'openaec::planning::activity') as Record<string, unknown>).children = {}; } },
   { name: 'inherits', code: 'foreign', change: d => { (entryWith(d, 'openaec::planning::activity') as Record<string, unknown>).inherits = {}; } },
-  { name: 'een onbekend veld in openaec::ops::', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::task').attributes['openaec::ops::task'].toekomst = 1; } },
+  { name: 'een onbekend veld in openaec::ops::', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::v2::task').attributes['openaec::ops::v2::task'].toekomst = 1; } },
   { name: 'een onbekend veld in openaec::planning::', code: 'foreign', change: d => { entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].status = 'example'; } },
   { name: 'een ongeldige waarde', code: 'invalid', change: d => { entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].start = '1 juni'; } },
   { name: 'een ongeldige verwijzing', code: 'invalid', change: d => {
     entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].parent = entryWith(d, 'openaec::planning::sequence').path;
   } },
   { name: 'een andere ifcxVersion', code: 'version', change: d => { d.header.ifcxVersion = 'ifcx_beta'; } },
-  { name: 'een hogere profielversie', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion = NEXT_MAJOR_PROFILE; } },
+  { name: 'een hogere profielversie', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::v2::document').attributes['openaec::ops::v2::document'].formatVersion = NEXT_MAJOR_PROFILE; } },
   { name: 'twee bijdragen op één pad', code: 'foreign', change: d => { d.data.push(structuredClone(entryWith(d, 'openaec::planning::activity'))); } },
   { name: 'een pad dat geen identiteitspad is', code: 'foreign', change: d => { entryWith(d, 'openaec::planning::sequence').path = '/planning/work-0'; } },
   { name: 'een tekstpad van een compacte GlobalId', code: 'foreign', change: d => {
@@ -471,7 +483,7 @@ const REFUSALS: readonly { name: string; code: IfcxReadErrorCode; change: (docum
   { name: 'een tweede werkplan', code: 'foreign', change: d => {
     d.data.push({ ...structuredClone(entryWith(d, 'openaec::planning::workplan')), path: '00000000-0000-4000-8000-000000000001' });
   } },
-  { name: 'een losse openaec::ops::task', code: 'foreign', change: d => { delete entryWith(d, 'openaec::ops::task').attributes['openaec::planning::activity']; } },
+  { name: 'een losse openaec::ops::v2::task', code: 'foreign', change: d => { delete entryWith(d, 'openaec::ops::v2::task').attributes['openaec::planning::activity']; } },
 ];
 
 for (const refusal of REFUSALS) {
@@ -487,11 +499,11 @@ for (const refusal of REFUSALS) {
 
 test('een ongeldige waarde noemt pad en veld', () => {
   const document = documentOf(goodText);
-  const entry = entryWith(document, 'openaec::ops::task', 2);
-  entry.attributes['openaec::ops::task'].time = { ...entry.attributes['openaec::ops::task'].time as object, freeFloat: 'veel' };
+  const entry = entryWith(document, 'openaec::planning::activity', 2);
+  entry.attributes['openaec::planning::activity'].freeFloat = 'veel';
   const error = readError(JSON.stringify(document));
   assert.equal(error.code, 'invalid');
-  assert.deepEqual(error.place, { path: entry.path, attribute: 'openaec::ops::task', field: 'time.freeFloat' });
+  assert.deepEqual(error.place, { path: entry.path, attribute: 'openaec::planning::activity', field: 'freeFloat' });
 });
 
 test('wat geen IFCX is, heet not-ifcx', () => {
@@ -532,7 +544,7 @@ for (const [name, input] of [...[...fullExamples].map(([file, full]) => [file, k
 function changedFixture(change: (document: ReturnType<typeof documentOf>, activities: { path: string; attributes: Record<string, Record<string, unknown>> }[]) => void): Uint8Array {
   const document = documentOf(goodText);
   change(document, document.data.filter(entry => 'openaec::planning::activity' in entry.attributes));
-  return encode(JSON.stringify(document));
+  return encode(serializeIfcx(document as unknown as IfcxDocument));
 }
 
 const HEADER_AND_SCHEMA_REFUSALS: readonly { name: string; code: IfcxReadErrorCode; schema?: true; change: (document: ReturnType<typeof documentOf>) => void }[] = [
@@ -541,7 +553,7 @@ const HEADER_AND_SCHEMA_REFUSALS: readonly { name: string; code: IfcxReadErrorCo
   } },
   { name: 'een vreemd schema', code: 'foreign', schema: true, change: d => { d.schemas['ander::maatvoering::veld'] = { value: { dataType: 'String' } }; } },
   { name: 'een schema van een nieuwere Open Planner Studio', code: 'newer-profile', schema: true, change: d => { d.schemas['openaec::ops::toekomst'] = { value: { dataType: 'String' } }; } },
-  { name: 'een ontbrekend schema', code: 'invalid', schema: true, change: d => { delete d.schemas['openaec::ops::sequence']; } },
+  { name: 'een ontbrekend schema', code: 'invalid', schema: true, change: d => { delete d.schemas['openaec::ops::v2::sequence']; } },
   { name: 'ontbrekende schemas', code: 'invalid', schema: true, change: d => { delete (d as Partial<typeof d>).schemas; } },
   { name: 'ontbrekende imports', code: 'invalid', change: d => { delete (d as Partial<typeof d>).imports; } },
   { name: 'een kop zonder timestamp', code: 'invalid', change: d => { delete d.header.timestamp; } },
@@ -560,7 +572,7 @@ for (const refusal of HEADER_AND_SCHEMA_REFUSALS) {
 
 test('dubbele interne id\'s worden bij lezen en bij schrijven geweigerd', () => {
   const error = readError(changedFixture((_document, [first, second]) => {
-    second.attributes['openaec::ops::task'].id = first.attributes['openaec::ops::task'].id ?? first.path;
+    second.attributes['openaec::ops::v2::task'].id = first.attributes['openaec::ops::v2::task'].id ?? first.path;
   }));
   assert.equal(error.code, 'invalid', error.message);
   assert.equal(error.place.field, 'task.id');
@@ -593,7 +605,7 @@ test('onmogelijke dagen en kloktijden worden geweigerd', () => {
       first.attributes['openaec::planning::activity'].start = '2027-02-30';
     },
     (_d: ReturnType<typeof documentOf>, [first]: { attributes: Record<string, Record<string, unknown>> }[]) => {
-      (first.attributes['openaec::ops::task'].time as Record<string, unknown>).lateStart = '2027-06-01T99:99';
+      first.attributes['openaec::planning::activity'].lateStart = '2027-06-01T99:99';
     },
     (d: ReturnType<typeof documentOf>) => {
       const calendar = entryWith(d, 'openaec::planning::calendar').attributes['openaec::planning::calendar'];
@@ -750,8 +762,8 @@ test('twee lagvormen of een oneindige lag openen niet; een oneindige lag telt al
 test('ongeldige projectdatums, voortgang en kop worden bij schrijven en bij lezen geweigerd (blokkade 5)', () => {
   const plan = datePlan();
   const cases: [WriteIFCInput, string][] = [
-    [{ ...plan, project: { ...plan.project, startDate: '2027-02-30T99:99' } }, 'openaec::ops::document.startDate'],
-    [{ ...plan, project: { ...plan.project, statusDate: '2027-02-30' } }, 'openaec::ops::document.statusDate'],
+    [{ ...plan, project: { ...plan.project, startDate: '2027-02-30T99:99' } }, 'openaec::ops::v2::document.startDate'],
+    [{ ...plan, project: { ...plan.project, statusDate: '2027-02-30' } }, 'openaec::ops::v2::document.statusDate'],
   ];
   for (const [input, field] of cases) {
     const outcome = attempt(() => writeIfcx(input, CLOCK));
@@ -792,6 +804,8 @@ test('een kaal einde telt tot het eind van die dag, zoals finishInstant (vervolg
 });
 
 const INFINITE = '__oneindig__';
+const formName = (spec: IfcxValue) => ('form' in spec ? spec.form.name : spec.dataType);
+
 const FORM_COUNTEREXAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   [FREE_TEXT_FORM.name]: [],
   [NON_EMPTY_TEXT_FORM.name]: [''],
@@ -800,10 +814,16 @@ const FORM_COUNTEREXAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   [ISO_DATE_OR_MOMENT_OR_EMPTY_FORM.name]: ['2027-02-30T99:99', '2027-02-30', 'gisteren'],
   [ISO_MOMENT_FORM.name]: ['', 'gisteren', '2027-02-30'],
   [VERSION_FORM.name]: ['een', '1.0'],
+  [IDENTITY_PATH_FORM.name]: ['geen-pad', '00000000-0000-4000-8000-00000000000A', `t-${[...'0'.repeat(22)].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('')}`],
   'een lokale IFCX-bestandsnaam': ['map/model.ifcx', 'model.ifc'],
   '64 kleine hextekens': ['ABC', '0'.repeat(63)],
   schedules: ['', 'leest'],
-  'ISO 8601-duur P<dagen>D of PT<minuten>M, met een minteken voor een lead': ['P2', 'PT', '2D'],
+  [LOCAL_MOMENT_FORM.name]: ['', '2027-02-30', '2027-06-01T99:99', '2027-06-01T07:00+02:00'],
+  [MINUTE_MOMENT_FORM.name]: ['2027-06-01', '2027-06-01T07:00:00', '2027-06-01T99:99'],
+  [formName(ISO_DURATION)]: ['P2', 'PT', '2D', 'P1DT2M'],
+  [formName(ISO_DAYS)]: ['', 'PT5M', 'P2'],
+  [formName(ISO_MINUTES)]: ['', 'P1D', 'PT'],
+  [formName(LOGO_DATA_URL)]: ['data:image/gif;base64,R0lGODlh', 'iVBORw0KGgo='],
   'urn:openaec:planner:<pad van het project>': ['urn:openaec:planner:geen-pad', 'urn:openaec:planner:00000000-0000-4000-8000-00000000000A',
     `urn:openaec:planner:t-${[...'0'.repeat(22)].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('')}`],
 };
@@ -1012,6 +1032,36 @@ function pendingPlan(): WriteIFCInput {
 
 const loadPlans = () => [d7Plan(), literalPlan(), pendingPlan()];
 
+function fallbackPlan(): WriteIFCInput {
+  const plan = maximalPlan();
+  const zoned = (day: number, time: string) => `${moment(day, time)}:00Z`;
+  const tasks = plan.tasks.map(task => {
+    if (task.id === 'binnen-een-dag') return { ...task, constraint: { type: 'ASAP' as const, date: '', hard: true }, constraint2: { type: 'ALAP' as const, date: '' } };
+    if (task.id === 'los') return { ...task, time: { ...task.time, durationUnit: 'hours' as const, durationMinutes: undefined, totalFloat: 2, freeFloat: 1 } };
+    if (task.id === 'leeg') return { ...task, time: { ...task.time, durationMinutes: 600, remainingMinutes: 300 } };
+    return task;
+  });
+  const baselines = plan.baselines!.map(baseline => {
+    if (baseline.id === 'bl-contract') return { ...baseline, projectEnd: zoned(9, '16:00'), tasks: baseline.tasks.map(row => ({ ...row, start: zoned(1, '07:00') })) };
+    if (baseline.id === 'bl-herplanning') return { ...baseline, tasks: baseline.tasks.map(row => ({ ...row, finish: zoned(4, '16:00') })) };
+    if (baseline.id === 'bl-weg') return { ...baseline, tasks: baseline.tasks.map(row => ({ ...row, sourceTaskId: 'A9000' })) };
+    return baseline;
+  });
+  const removedOnly = baselines.find(baseline => baseline.id === 'bl-weg')!;
+  baselines.push({
+    ...removedOnly, id: 'bl-weg-eigen', name: 'Verwijderd, eigen vorm', createdAt: '15-01-2027 08:00',
+    tasks: removedOnly.tasks.map(row => ({ ...row, start: zoned(8, '07:00') })),
+  });
+  return {
+    ...plan,
+    project: { ...plan.project, endDate: '2027-06-30' },
+    tasks, baselines,
+    sequences: [{ id: 'r7', predecessorId: 'leeg', successorId: 'los', type: 'FINISH_START', lagDays: 0, lagPercent: 10.425320808465644 }, ...plan.sequences],
+    resources: plan.resources.map(resource => (resource.id === 'metselaar' ? { ...resource, availabilitySteps: [{ from: zoned(1, '07:00'), maxUnits: 2 }] } : resource)),
+    assignments: plan.assignments.map(assignment => (assignment.id === 'a1' ? { ...assignment, workWindowStart: `${moment(1, '07:00')}:30`, workWindowFinish: zoned(1, '16:00') } : assignment)),
+  };
+}
+
 function absentPlan(): WriteIFCInput {
   return payloadPlan(payload => {
     const dag = dateCaseTask('dag', '2027-06-01T07:00', '2027-06-01T16:00');
@@ -1049,12 +1099,25 @@ function fieldPathOf(spec: IfcxValue, steps: readonly string[]): string {
   return path;
 }
 
+const SAME_OBJECT: ReadonlyMap<string, readonly string[]> = new Map(Object.values(ONE_FACT_ATTRIBUTES)
+  .flatMap(attributes => attributes.map(attribute => [attribute.name as string, attributes.map(other => other.name as string)] as const)));
+const LEFT_TO_OTHERS: readonly string[] = [
+  ...METADATA_LEFT_TO_OTHERS.map(key => `openaec::project::metadata.${key}`),
+  'openaec::planning::activity.schedule',
+  'openaec::planning::baseline.workplan',
+];
+const PROJECTIONS_FOR_OTHERS: readonly string[] = [
+  'openaec::planning::activity.start', 'openaec::planning::activity.endExclusive', 'openaec::planning::baseline.start', 'openaec::planning::baseline.finish',
+];
+const READ_OUTSIDE_THE_COMPARED_PLANNING: readonly string[] = ['openaec::ops::v2::document.timeModel', 'openaec::ops::v2::document.removedTasks'];
+
 test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweigerd, door de lezer en de writer (regel A, B)', () => {
-  const documents = [maximalPlan(), variantPlan(), datePlan(), ...loadPlans(), ...[...fullExamples.values()].map(kernOf)].map(input => documentOf(writeIfcx(input, CLOCK)));
+  const documents = [maximalPlan(), variantPlan(), datePlan(), ...loadPlans(), fallbackPlan(), ...[...fullExamples.values()].map(kernOf)].map(input => documentOf(writeIfcx(input, CLOCK)));
   documents.push(...linkedDocuments().map(documentOf));
   const missing: string[] = [], wrongReader: string[] = [], wrongWriter: string[] = [];
   const outcomes = {
     'de writer weigert om dit veld': 0, 'de writer weigert om hetzelfde veld in de kop': 0, 'de writer weigert in hetzelfde attribuut': 0,
+    'de writer weigert om het precieze veld van hetzelfde object': 0,
     'de writer weigert de planning': 0,
     'de ongetoetste lezer maakt er geen planning van': 0, 'de planning draagt de waarde niet': 0,
   };
@@ -1071,7 +1134,7 @@ test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweig
         const holder = locate(document).map(root => holderOf(root, steps)).find(Boolean);
         if (holder) { found = { document, holder }; break; }
       }
-      if (!found) { missing.push(where); continue; }
+      if (!found) { if (!LEFT_TO_OTHERS.includes(where)) missing.push(where); continue; }
       for (const bad of counterexamplesOf(value)) {
         const text = textWith(found.document, found.holder, steps[steps.length - 1], bad);
         const shown = `${where} = ${JSON.stringify(bad)}`;
@@ -1086,12 +1149,15 @@ test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweig
         } catch (refusal) {
           if (!(refusal instanceof IfcxWriteRefusedError) || refusal.code !== 'invalid') wrongWriter.push(`${shown}: ${String(refusal)}`);
           else if (refusal.fields.some(field => under(field, where))) outcomes['de writer weigert om dit veld']++;
-          else if (label === 'openaec::ops::document' && refusal.fields.some(field => under(`openaec::ops::document.${field.slice('header.'.length)}`, where))) {
+          else if (refusal.fields.some(field => field.startsWith('header.') && under(`${label}.${field.slice('header.'.length)}`, where))) {
             outcomes['de writer weigert om hetzelfde veld in de kop']++;
           }
           else if (refusal.fields.some(field => field.startsWith(`${label}.`))) {
             outcomes['de writer weigert in hetzelfde attribuut']++;
             console.log(`     ${shown}: geweigerd op ${refusal.fields.join(', ')}`);
+          }
+          else if (refusal.fields.some(field => (SAME_OBJECT.get(label) ?? []).some(name => field.startsWith(`${name}.`)))) {
+            outcomes['de writer weigert om het precieze veld van hetzelfde object']++;
           }
           else if (refusal.fields.length === 1 && refusal.fields[0] === 'planning') outcomes['de writer weigert de planning']++;
           else wrongWriter.push(`${shown}: ${String(refusal)} (${refusal.fields.join(', ')})`);
@@ -1104,7 +1170,7 @@ test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweig
       }
     }
   };
-  for (const [name, spec] of OWN_ATTRIBUTE_VALUES) {
+  for (const [name, spec] of ONE_FACT_ATTRIBUTE_VALUES) {
     check(name, spec, document => document.data.map(item => item.attributes[name]).filter(Boolean),
       error => error.code === 'invalid' && error.place.attribute === name);
   }
@@ -1378,39 +1444,44 @@ function mutationsOf(value: unknown, other: unknown): Mutation[] {
   ];
 }
 
-test('R2: elk gedeeld veld dat de writer schreef, veranderd, weggelaten of met een element erbij, opent niet: invalid, met veld en object', () => {
+test('R2: een gedeeld veld dat de writer schreef, veranderd, weggelaten of met een element erbij, opent als het nieuwe gegeven of weigert met object en veld', () => {
   const wrong: string[] = [];
-  let count = 0;
+  const opened = new Set<string>();
+  const refused = new Set<string>();
   for (const plan of [maximalPlan(), variantPlan(), datePlan()]) {
     const text = writeIfcx(plan, CLOCK);
     const document = documentOf(text);
-    const expectRefusal = (label: string, change: (copy: ReturnType<typeof documentOf>) => void, place: { path?: string; attribute?: string; field: string }) => {
+    const expectFactOrRefusal = (field: string, label: string, change: (copy: ReturnType<typeof documentOf>) => void) => {
       const copy = documentOf(text);
       change(copy);
-      count++;
-      const outcome = readOutcome(encode(JSON.stringify(copy)));
-      const right = outcome instanceof IfcxReadError && outcome.code === 'invalid' && outcome.place.path === place.path
-        && outcome.place.attribute === place.attribute
-        && (outcome.place.field === place.field || outcome.place.field?.startsWith(`${place.field}.`) || outcome.place.field?.startsWith(`${place.field}[`));
-      if (!right) wrong.push(`${label}: ${outcome instanceof IfcxReadError ? `${outcome.code} ${JSON.stringify(outcome.place)}` : 'geopend'}`);
+      const outcome = readOutcome(encode(serializeIfcx(copy as unknown as IfcxDocument)));
+      if (!(outcome instanceof IfcxReadError)) { opened.add(field); return; }
+      refused.add(field);
+      const located = outcome.code === 'invalid' && outcome.place.field !== undefined && (outcome.place.path !== undefined || outcome.place.field.startsWith('header.'));
+      if (!located) wrong.push(`${label}: ${outcome.code} ${JSON.stringify(outcome.place)}`);
     };
     document.data.forEach((entry, index) => {
       for (const [name, value] of Object.entries(entry.attributes)) {
-        if (!name.startsWith('openaec::planning::')) continue;
+        if (!name.startsWith('openaec::planning::') && !name.startsWith('openaec::project::')) continue;
         for (const field of Object.keys(value)) {
           for (const [label, change] of mutationsOf(value[field], otherValue(document, name, field, value[field]))) {
-            expectRefusal(`${name}.${field} op ${entry.path}: ${label}`, copy => change(copy.data[index].attributes[name], field), { path: entry.path, attribute: name, field });
+            expectFactOrRefusal(`${name}.${field}`, `${name}.${field} op ${entry.path}: ${label}`, copy => change(copy.data[index].attributes[name], field));
           }
         }
       }
     });
     for (const [label, change] of mutationsOf(document.header.author, 'Iemand anders')) {
-      expectRefusal(`header.author: ${label}`, copy => change(copy.header, 'author'), { field: 'header.author' });
+      expectFactOrRefusal('header.author', `header.author: ${label}`, copy => change(copy.header, 'author'));
     }
     assert.ok(!(readOutcome(encode(text)) instanceof IfcxReadError), 'het onveranderde bestand opent');
   }
   assert.deepEqual(wrong, []);
-  console.log(`   ${count} veranderde bestanden, elk geweigerd`);
+  assert.deepEqual([...PROJECTIONS_FOR_OTHERS, 'header.author'].filter(field => opened.has(field)), [], 'een projectie opent niet als ander gegeven');
+  for (const fact of ['openaec::planning::activity.name', 'openaec::planning::activity.priority', 'openaec::planning::workplan.name']) {
+    assert.ok(opened.has(fact), `${fact} is het gegeven zelf`);
+  }
+  console.log(`   geopend als nieuw gegeven: ${[...opened].sort().join(', ')}`);
+  console.log(`   geweigerd: ${[...refused].filter(field => !opened.has(field)).sort().join(', ')}`);
 });
 
 test('ronde 4, blokkade 1: werkplan en werkschema met een oude GlobalId slaan op en komen terug zoals in STEP', () => {
@@ -1423,7 +1494,7 @@ test('ronde 4, blokkade 1: werkplan en werkschema met een oude GlobalId slaan op
   assert.equal(back.ifcGlobalIds![`ws:${back.project.id}`], 'oud-schema');
   const document = documentOf(text);
   assert.ok(document.data.some(entry => entry.path === pathOfGlobalId('oud-schema') && 'openaec::planning::schedule' in entry.attributes));
-  entryWith(document, 'openaec::ops::document').attributes['openaec::ops::document'].scheduleGlobalId = 'ander-schema';
+  entryWith(document, 'openaec::ops::v2::document').attributes['openaec::ops::v2::document'].scheduleGlobalId = 'ander-schema';
   const error = readError(JSON.stringify(document));
   assert.equal(error.code, 'newer-profile', error.message);
   assert.equal(error.place.field, 'scheduleGlobalId');
@@ -1434,13 +1505,12 @@ test('ronde 4, blokkade 2: de projectkalender heeft één verwijzing; een tweede
   const calendars = documentOf(text).data.filter(entry => 'openaec::planning::calendar' in entry.attributes);
   assert.ok(calendars.length >= 2);
   const withId = documentOf(text);
-  entryWith(withId, 'openaec::ops::document').attributes['openaec::ops::document'].calendarId = 'ploegendienst';
+  entryWith(withId, 'openaec::ops::v2::document').attributes['openaec::ops::v2::document'].calendarId = 'ploegendienst';
   assert.ok(readOutcome(encode(JSON.stringify(withId))) instanceof IfcxReadError, 'een tweede verwijzing opent niet');
   const elsewhere = documentOf(text);
-  const workplan = entryWith(elsewhere, 'openaec::ops::document');
-  const ops = workplan.attributes['openaec::ops::document'];
-  ops.calendar = calendars.find(entry => entry.path !== ops.calendar)!.path;
-  const error = readError(JSON.stringify(elsewhere));
+  const workplan = entryWith(elsewhere, 'openaec::planning::workplan').attributes['openaec::planning::workplan'];
+  workplan.calendar = calendars.find(entry => entry.path !== workplan.calendar)!.path;
+  const error = readError(serializeIfcx(elsewhere as unknown as IfcxDocument));
   assert.equal(error.code, 'invalid', error.message);
   assert.ok(error.place.path !== undefined && error.place.field !== undefined, error.message);
 });
@@ -1448,8 +1518,7 @@ test('ronde 4, blokkade 2: de projectkalender heeft één verwijzing; een tweede
 test('ronde 4, blokkade 3: een gedeeld venster naast een werkelijk einde opent niet; dezelfde planning via de writer opent zoals in het document', () => {
   for (const endExclusive of ['2027-06-02', '2027-06-04']) {
     const error = readError(changedFixture((_document, [first]) => {
-      Object.assign(first.attributes['openaec::planning::activity'], { endExclusive, completion: 0.5 });
-      Object.assign(first.attributes['openaec::ops::task'].time as Record<string, unknown>, { actualStart: '2027-06-01T07:00', actualFinish: '2027-06-07T16:00' });
+      Object.assign(first.attributes['openaec::planning::activity'], { endExclusive, completion: 0.5, actualStart: '2027-06-01T07:00', actualFinish: '2027-06-07T16:00' });
     }));
     assert.equal(error.code, 'invalid', error.message);
     assert.match(error.message, /taak binnen-een-dag/);
@@ -1468,7 +1537,7 @@ test('ronde 4, blokkade 4: een gedeeld percentage naast een precieze lag in dage
     const entry = entryWith(document, 'openaec::planning::sequence');
     delete entry.attributes['openaec::planning::sequence'].timeLag;
     Object.assign(entry.attributes['openaec::planning::sequence'], shared);
-    Object.assign(entry.attributes['openaec::ops::sequence'], precise);
+    Object.assign(entry.attributes['openaec::ops::v2::sequence'], precise);
     const error = readError(JSON.stringify(document));
     assert.equal(error.code, 'invalid', error.message);
     assert.equal(error.place.path, entry.path);
@@ -1485,12 +1554,13 @@ test('ronde 5, blokkade 2: acht dagen naast 25 % lag kan de precieze kant niet m
   const plan = saveInputViaApp(datePlan());
   const input = { ...plan, sequences: plan.sequences.map((sequence, index) => index === 0 ? { ...sequence, lagDays: 0, lagPercent: 25 } : sequence) };
   const document = documentOf(writeIfcx(input, CLOCK));
-  const entry = entryWith(document, 'openaec::ops::sequence');
-  assert.deepEqual(entry.attributes['openaec::ops::sequence'].lag, { amount: 25, unit: 'PERCENT' });
-  entry.attributes['openaec::ops::sequence'].lagDays = 8;
+  const entry = entryWith(document, 'openaec::ops::v2::sequence');
+  assert.equal(entry.attributes['openaec::planning::sequence'].timeLagRatio, 0.25);
+  assert.equal(entry.attributes['openaec::ops::v2::sequence'].lag, undefined);
+  entry.attributes['openaec::ops::v2::sequence'].lagDays = 8;
   const error = readError(JSON.stringify(document));
   assert.equal(error.code, 'newer-profile', error.message);
-  assert.deepEqual(error.place, { path: entry.path, attribute: 'openaec::ops::sequence', field: 'lagDays' });
+  assert.deepEqual(error.place, { path: entry.path, attribute: 'openaec::ops::v2::sequence', field: 'lagDays' });
 });
 
 test('ronde 4, blokkade 5: lege vroege en late datums en de uurmaat komen terug zoals het document ze heeft', () => {
@@ -1526,8 +1596,8 @@ test('ronde 5, blokkade 1 en R6: de lezer geeft de planning na de laadgrens, voo
     assert.deepEqual(plain(pick(own)), expected, name);
   }
   const d7 = documentOf(writeIfcx(d7Plan(), CLOCK));
-  assert.ok(!('atDayEnd' in entryWith(d7, 'openaec::ops::task').attributes['openaec::ops::task']), 'de mijlpaal staat op haar moment; de hint gaat niet mee');
-  const pending = entryWith(documentOf(writeIfcx(pendingPlan(), CLOCK)), 'openaec::ops::document').attributes['openaec::ops::document'];
+  assert.ok(!('atDayEnd' in entryWith(d7, 'openaec::ops::v2::task').attributes['openaec::ops::v2::task']), 'de mijlpaal staat op haar moment; de hint gaat niet mee');
+  const pending = entryWith(documentOf(writeIfcx(pendingPlan(), CLOCK)), 'openaec::ops::v2::document').attributes['openaec::ops::v2::document'];
   assert.ok(!('timeModel' in pending));
   assert.equal(pending.minuteModelPending, true);
 });
@@ -1546,7 +1616,7 @@ type Document = ReturnType<typeof documentOf>;
 type Entry = Document['data'][number];
 
 function r4Plans(): WriteIFCInput[] {
-  return [maximalPlan(), variantPlan(), datePlan(), ...loadPlans(), absentPlan()];
+  return [maximalPlan(), variantPlan(), datePlan(), ...loadPlans(), absentPlan(), fallbackPlan()];
 }
 
 
@@ -1804,8 +1874,8 @@ test('ronde 6 en punt 8 onder R6: in een andere schrijfwijze opent geen van de g
     assert.equal(writeIfcx(back.value, CLOCK), exact, `${name}: de tweede opslag`);
   }
   const minutes = documentOf(writeIfcx(datePlan(), CLOCK));
-  const minutesEntry = entryWith(minutes, 'openaec::ops::task');
-  (minutesEntry.attributes['openaec::ops::task'].time as Record<string, unknown>).durationMinutes = 9999;
+  const minutesEntry = entryWith(minutes, 'openaec::ops::v2::task');
+  minutesEntry.attributes['openaec::ops::v2::task'] = { durationMinutes: 9999, ...minutesEntry.attributes['openaec::ops::v2::task'] };
   const misplaced = readError(serializeIfcx(minutes as unknown as IfcxDocument));
   assert.ok(misplaced.code === 'invalid' && misplaced.place.path === minutesEntry.path && typeof misplaced.place.offset === 'number', JSON.stringify(misplaced.place));
   assert.match(misplaced.message, /taak binnen-een-dag/, 'een veld op een andere plek dan de projectie het zet, opent niet en noemt taak en teken');
@@ -1824,14 +1894,14 @@ test('ronde 6 en punt 8 onder R6: in een andere schrijfwijze opent geen van de g
 test('een schrijfweigering om een waarde buiten haar domein noemt het object (vervolg ronde 6)', () => {
   const refusal = writeRefusal(withCalendar(calendar => ({ ...calendar, generation: { ruleSetId: 'XX' as never, generatedFromYear: 2027, generatedToYear: 2028 } })));
   assert.equal(refusal.code, 'invalid', refusal.message);
-  assert.match(refusal.message, /^kalender \S+: openaec::ops::calendar: /);
-  assert.deepEqual(refusal.fields, ['openaec::ops::calendar.generation.ruleSetId']);
+  assert.match(refusal.message, /^kalender \S+: openaec::ops::v2::calendar: /);
+  assert.deepEqual(refusal.fields, ['openaec::ops::v2::calendar.generation.ruleSetId']);
 });
 
 test('vervolg ronde 7: de uitgestelde waardetoets weigert met pad, attribuut en veld', () => {
   const document = documentOf(writeIfcx(datePlan(), CLOCK));
-  const entry = entryWith(document, 'openaec::ops::task');
-  Object.assign(entry.attributes['openaec::ops::task'].time as Record<string, unknown>, {
+  const entry = entryWith(document, 'openaec::planning::activity');
+  Object.assign(entry.attributes['openaec::planning::activity'], {
     scheduleStart: '9999-12-31T07:00', scheduleFinish: '9999-12-31T16:00', earlyStart: '9999-12-31T07:00', earlyFinish: '9999-12-31T16:00',
   });
   const late = readOutcome(encode(JSON.stringify(document)));
@@ -1923,10 +1993,17 @@ const FORM_SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   [LOCAL_MOMENT_OR_EMPTY_FORM.name]: ['2027-06-09T08:00', '2027-06-10', ''],
   [ISO_DATE_OR_MOMENT_OR_EMPTY_FORM.name]: ['2027-06-09T08:00', '2027-06-10', ''],
   [VERSION_FORM.name]: ['1.0.1', '1.0.0'],
+  [IDENTITY_PATH_FORM.name]: ['00000000-0000-4000-8000-000000000001', 't-0061'],
   'een lokale IFCX-bestandsnaam': ['ander.ifcx', 'nieuw.ifcx'],
   '64 kleine hextekens': ['1'.repeat(64), '2'.repeat(64)],
   schedules: ['schedules'],
-  'ISO 8601-duur P<dagen>D of PT<minuten>M, met een minteken voor een lead': ['P3D', '-PT45M'],
+  [ISO_MOMENT_FORM.name]: ['2027-06-09T08:00', '2027-06-10'],
+  [LOCAL_MOMENT_FORM.name]: ['2027-06-09T08:00', '2027-06-10'],
+  [MINUTE_MOMENT_FORM.name]: ['2027-06-09T08:00', '2027-06-10T09:30'],
+  [formName(ISO_DURATION)]: ['P3D', '-PT45M'],
+  [formName(ISO_DAYS)]: ['P3D', 'P0.5D'],
+  [formName(ISO_MINUTES)]: ['PT45M', 'PT480M'],
+  [formName(LOGO_DATA_URL)]: ['data:image/png;base64,iVBORw0KGgo=', 'data:image/jpeg;base64,/9j/4AAQ'],
 };
 
 function madeValue(spec: IfcxValue, current: unknown, paths: readonly string[]): unknown {
@@ -2017,7 +2094,8 @@ function changesFor(document: Document, index: number, placesByAttribute: Readon
   for (const [precise, preciseField, sharedField] of SAME_FACT) {
     const shared = SHARED_OF[precise];
     if (!entry.attributes[precise] || !entry.attributes[shared]) continue;
-    const place = (placesByAttribute.get(precise) ?? []).find(item => item.steps.length === 1 && item.steps[0] === preciseField)!;
+    const place = (placesByAttribute.get(precise) ?? []).find(item => item.steps.length === 1 && item.steps[0] === preciseField);
+    if (!place) continue;
     const value = madeValue(place.spec, entry.attributes[precise][preciseField], paths);
     out.push({
       keys: [placeKey(place), `${shared}.${sharedField}`], label: `${precise}.${preciseField} en ${shared}.${sharedField} samen ${JSON.stringify(value)}`,
@@ -2047,9 +2125,10 @@ function changesFor(document: Document, index: number, placesByAttribute: Readon
 }
 
 test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte voor byte de projectie van wat de lezer teruggeeft; elke andere mutatie weigert met object en veld', () => {
-  const placesByAttribute = new Map([...OWN_ATTRIBUTE_VALUES].map(([name, spec]) => [name as string, r4PlacesOf(name, spec)]));
+  const placesIn = (values: ReadonlyMap<string, IfcxValue>) => new Map([...values].map(([name, spec]) => [name, r4PlacesOf(name, spec)]));
+  const placesByLayout = { current: placesIn(ONE_FACT_ATTRIBUTE_VALUES), older: placesIn(OWN_ATTRIBUTE_VALUES) };
   const executed = new Map<string, { refused: number; accepted: number }>();
-  for (const places of placesByAttribute.values()) for (const place of places) executed.set(placeKey(place), { refused: 0, accepted: 0 });
+  for (const places of placesByLayout.current.values()) for (const place of places) executed.set(placeKey(place), { refused: 0, accepted: 0 });
   const wrong: string[] = [];
   const tally = { geweigerd: 0, 'aanvaard en precies de projectie': 0 };
   for (const text of [...r4Plans().map(plan => writeIfcx(plan, CLOCK)), ...linkedDocuments()]) {
@@ -2060,7 +2139,7 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
       const count = seen.get(kind) ?? 0;
       seen.set(kind, count + 1);
       if (count >= 3) return;
-      for (const change of changesFor(base, index, placesByAttribute)) {
+      for (const change of changesFor(base, index, base.imports.length ? placesByLayout.current : placesByLayout.older)) {
         const document = documentOf(text);
         change.apply(document);
         if (isDeepStrictEqual(document, base)) continue;
@@ -2102,40 +2181,35 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
   for (const [attribute, list] of byAttribute) console.log(`   ${attribute} (geweigerd/aanvaard): ${list.join(', ')}`);
 });
 
-const FIELD_TABLES: readonly [string, IfcxField<never, never>[]][] = [
-  ...NODES.flatMap(node => node.attributes.filter(attribute => attribute.name.startsWith(OPS_NAMESPACE))
-    .map(attribute => [attribute.name, attribute.fields as unknown as IfcxField<never, never>[]] as [string, IfcxField<never, never>[]])),
-  ['openaec::ops::task.time', TASK_TIME_FIELDS as unknown as IfcxField<never, never>[]],
-];
+const FIELD_TABLES: readonly [string, IfcxField<never, never>[]][] = Object.values(ONE_FACT_ATTRIBUTES).flatMap(attributes => attributes
+  .map(attribute => [attribute.name, attribute.fields as unknown as IfcxField<never, never>[]] as [string, IfcxField<never, never>[]]));
 
-test('elk precies veld draagt iets: zonder dat veld weigert writeIfcx, of de proef heen en terug ziet het verschil (besluit 3, ronde 4 blokkade 6)', () => {
-  const plans = [maximalPlan(), variantPlan(), datePlan(), ...loadPlans()];
+test('elk veld draagt iets: zonder dat veld weigert writeIfcx, of de proef heen en terug ziet het verschil (besluit 3, ronde 4 blokkade 6)', () => {
+  const plans = [maximalPlan(), variantPlan(), datePlan(), ...loadPlans(), fallbackPlan()];
   const written = plans.map(plan => documentOf(writeIfcx(plan, CLOCK)));
   const wrong: string[] = [];
   let count = 0;
-  assert.equal(FIELD_TABLES.length, 8);
-  for (const [label, table] of FIELD_TABLES) {
-    const [attribute, nested] = label.split('.');
+  for (const [attribute, table] of FIELD_TABLES) {
     for (let index = 0; index < table.length; index++) {
       const field = table[index];
-      const at = written.findIndex(document => document.data.some(entry => {
-        const value = entry.attributes[attribute];
-        const holder = nested ? value?.[nested] as Record<string, unknown> | undefined : value;
-        return holder !== undefined && field.key in holder;
-      }));
-      if (at < 0) { wrong.push(`${label}.${field.key}: geen proefplanning draagt het veld`); continue; }
+      const where = `${attribute}.${field.key}`;
+      if ([...LEFT_TO_OTHERS, ...PROJECTIONS_FOR_OTHERS, ...READ_OUTSIDE_THE_COMPARED_PLANNING].includes(where)) continue;
+      const carrying = plans.filter((_, at) => written[at].data.some(entry => entry.attributes[attribute] !== undefined && field.key in entry.attributes[attribute]));
+      if (carrying.length === 0) { wrong.push(`${where}: geen proefplanning draagt het veld`); continue; }
       table.splice(index, 1);
       try {
-        const outcome = roundTrip(plans[at]);
         count++;
-        if ('problems' in outcome && outcome.problems.length === 0) wrong.push(`${label}.${field.key}: geschreven en gelijk teruggelezen`);
+        if (carrying.every(plan => { const outcome = roundTrip(plan); return 'problems' in outcome && outcome.problems.length === 0; })) {
+          wrong.push(`${where}: geschreven en gelijk teruggelezen`);
+        }
       } finally {
         table.splice(index, 0, field);
       }
     }
   }
+  for (const line of wrong) console.error(`   ${line}`);
   assert.deepEqual(wrong, []);
-  console.log(`   ${count} precieze velden, elk nodig`);
+  console.log(`   ${count} velden, elk nodig`);
 });
 
 const FIXTURES: readonly { file: string; input: () => ImportResult }[] = [
@@ -2297,6 +2371,12 @@ for (const fixture of FIXTURES) {
     assert.equal(classifyIfcx(encode(onDisk)), 'own');
   });
 }
+
+test('een planning in profiel 1.11 opent en slaat op als hetzelfde bestand in de nieuwe indeling', () => {
+  const older = readFileSync(join(fixturesDir, 'datumgevallen-1.11.ifcx'));
+  assert.equal(documentOf(older.toString('utf8')).data.map(entry => entry.attributes['openaec::ops::document']?.formatVersion).find(Boolean), '1.11.0');
+  assert.equal(writeIfcx(readIfcx(older), CLOCK), readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8'));
+});
 
 console.log(`IFCX-kern: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed) process.exitCode = 1;

@@ -6,7 +6,7 @@ import { identityProblems, type GlobalIdOfObject, type PlanningModel } from './i
 import { HEADER_VALUE } from './ownAttributes';
 import { attributeValueProblem } from './schemaCheck';
 import { IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
-import { PLANNING_NAMESPACE } from './profile';
+import { PLANNING_NAMESPACE, type IfcxLayout } from './profile';
 import type { IfcxModelReferences } from './modelReferences';
 import { composeIfcxDocument, globalIdsOf, objectLabels, type IfcxDocument, type IfcxEntry, type IfcxFileForm } from './projection';
 
@@ -30,7 +30,7 @@ export function assertIdentity(planning: PlanningModel, globalIdOf: GlobalIdOfOb
 
 const isSharedAttribute = (name: string) => name.startsWith(PLANNING_NAMESPACE);
 
-function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string, string>): IfcxWriteRefusedError | undefined {
+function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string, string>, layout: IfcxLayout): IfcxWriteRefusedError | undefined {
   const paths = new Set<string>();
   for (const entry of document.data) {
     if (!entry.path || paths.has(entry.path)) return refused([`Leeg of dubbel IFCX-pad: ${entry.path}`], ['path'], { path: entry.path });
@@ -40,7 +40,7 @@ function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string,
     const attributes: Readonly<Record<string, unknown>> = entry.attributes;
     for (const name of Object.keys(attributes)) {
       if (isSharedAttribute(name) !== shared) continue;
-      const problem = attributeValueProblem(entry.path, name, attributes[name], false, paths);
+      const problem = attributeValueProblem(entry.path, name, attributes[name], false, paths, layout);
       if (problem) {
         const object = objectAt().get(entry.path) ?? entry.path;
         return refused([`${object}: ${name}: ${problem.detail}`], [`${name}.${problem.place.field ?? ''}`], problem.place);
@@ -70,7 +70,7 @@ export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writte
   if (header) throw refused([`Ongeldige kop: ${header.kind === 'invalid' ? header.detail : 'onbekend veld'}`], [`header.${header.field}`]);
   let labels: Map<string, string> | undefined;
   const assertAttributeValues = () => {
-    const invalid = invalidAttributesIn(document, () => (labels ??= objectLabels(planning, globalIdOf)));
+    const invalid = invalidAttributesIn(document, () => (labels ??= objectLabels(planning, globalIdOf)), form?.layout ?? 'one-fact');
     if (invalid) throw invalid;
   };
   if (attributeValues === 'checked') assertAttributeValues();

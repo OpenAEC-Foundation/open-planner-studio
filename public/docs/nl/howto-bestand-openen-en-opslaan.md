@@ -44,7 +44,7 @@ Staat er bij het starten een venster open, zoals het welkomstvenster, dan opent 
 
 ### Een recent project openen
 
-Kies *Start › Bestand › Recent* en klik op een bestand in de lijst, of kies *Bestand › Recent*. De lijst bewaart maximaal tien bestanden die de app opnieuw kan openen. Downloads en geëxporteerde voortgangsbladen komen er niet bij. Ook hier verschijnt standaard bij CSV, MS Project XML, Primavera P6 XML, `.mpp` en `.xer` de uitleg over het formaat. De desktopapp toont bij elk bestand het pad, een browser alleen de naam.
+Kies *Start › Bestand › Recent* en klik op een bestand in de lijst, of kies *Bestand › Recent*. De lijst bewaart maximaal tien bestanden die de app opnieuw kan openen. Downloads en geëxporteerde voortgangsbladen komen er niet bij. Ook hier verschijnt standaard bij CSV, MS Project XML, Primavera P6 XML, `.mpp` en `.xer` de uitleg over het formaat. De desktopapp toont bij elk bestand het pad, een browser alleen de naam. Onder een `.ifcx`-bestand staat ook de versie van het gedeelde IFCX-schema waarin het bestand is geschreven, bijvoorbeeld *IFCX, schema 2026.52.2*. Die versie onthoudt de app als je het bestand opent of opslaat. Slaat een ander programma het daarna op, dan zie je de nieuwe versie pas als je het bestand weer opent.
 
 Kan de app een bestand uit de lijst niet meer lezen, bijvoorbeeld omdat je het verplaatste, dan verdwijnt het zonder melding uit de lijst. In browsers zonder bestandstoegang, zoals Firefox, blijft *Recent* leeg.
 

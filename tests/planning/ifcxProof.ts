@@ -128,7 +128,7 @@ export function stepToIfcxDifferences(step: ImportResult, ifcx: ImportResult, li
 export const projectionOf = (model: ImportResult, writtenAt: Date, form?: IfcxFileForm) =>
   serializeIfcx(ownFileFor(model, writtenAt, undefined, undefined, undefined, form).document);
 
-export const OLDER_FORM: IfcxFileForm = { imports: [], beforeSchemaImport: true };
+export const OLDER_FORM: IfcxFileForm = { imports: [], beforeSchemaImport: true, layout: 'legacy' };
 
 export const olderIfcx = (input: Parameters<typeof writeIfcx>[0], writtenAt: Date) => projectionOf(filePlanning(input), writtenAt, OLDER_FORM);
 

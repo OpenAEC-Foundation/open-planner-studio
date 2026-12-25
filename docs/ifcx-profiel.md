@@ -142,10 +142,10 @@ stil iets laten vallen, en nooit iets schrijven wat de lezer als een andere plan
   "header": { "id": "urn:openaec:planner:<pad van het project>", "ifcxVersion": "ifcx_alpha", "dataVersion": "1.0.0",
               "author": "…", "timestamp": "2026-11-24T08:00:00.000Z" },
   "imports": [
-    { "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.1/openaec.ifcx" }
+    { "uri": "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.2/openaec.ifcx" }
   ],
   "schemas": { "openaec::planning::activity": { "value": { "dataType": "Object", "objectRestrictions": { … } } }, … },
-  "data": [ { "path": "<pad>", "attributes": { "openaec::planning::activity": { … }, "openaec::ops::task": { … } } }, … ]
+  "data": [ { "path": "<pad>", "attributes": { "openaec::planning::activity": { … }, "openaec::ops::v2::task": { … } } }, … ]
 }
 ```
 
@@ -158,7 +158,8 @@ stil iets laten vallen, en nooit iets schrijven wat de lezer als een andere plan
   `schemaImport.ts`). Dat is de enige plek voor die versie: de kop krijgt geen `openaecSchema`. De app haalt de URL niet
   op. Een andere versie, een onbekende import en een ontbrekende versie zijn geen reden om te weigeren. Bij het opslaan
   komt er één verwijzing naar de huidige schemaversie, gevolgd door elke andere import zoals die in het bestand stond
-  (`ifcxReferences.otherImports`). In bestanden tot en met `1.10.0` is `imports` leeg.
+  (`ifcxReferences.otherImports`). In bestanden tot en met `1.10.0` is `imports` leeg. De app toont de schemaversie
+  en de profielversie die ze schrijft in Instellingen, onder het versienummer (#1755, punt 9).
 - De app schrijft geen `bsi::ifc::class`, geen `children` en geen `inherits`.
 - **`schemas`** bevat voor elk attribuut dat in het bestand voorkomt de definitie. Die komt uit dezelfde tabel als het
   schrijven en lezen (de registratie per node in `nodes.ts`).
@@ -166,19 +167,101 @@ stil iets laten vallen, en nooit iets schrijven wat de lezer als een andere plan
   taken (in de volgorde van de takenlijst), relaties, resources, toewijzingen, baselines (elk in de volgorde van de
   planning) en gedeeld werk. Elke entry staat op één regel.
 
-## Twee kanten: precies en gedeeld
+## Profiel 2.0.0: elk gegeven één keer, in het gedeelde deel
 
-Elk object heeft een precies attribuut in `openaec::ops::` en een gedeeld attribuut in `openaec::planning::`.
+Tot en met profiel `1.11.0` droeg elk object een precies attribuut in `openaec::ops::` met alle feiten en een gedeeld
+attribuut in `openaec::planning::` als projectie voor andere programma's. Een ander programma kon het gedeelde deel
+lezen, maar een wijziging daarin opende niet: de lezer las alleen de precieze kant. Besluit van de eigenaar (#1755,
+punt 3): elk gegeven staat één keer, in het gedeelde `openaec::planning::*`, dat OPS uitbreidt waar het een woord
+mist. Het eigen deel houdt alleen wat van OPS zelf is. R2 en de dubbele kant vervallen. Sinds profiel `2.0.0`
+(`ONE_FACT_PROFILE_VERSION` in `profile.ts`) schrijft de app zo; de lezer kiest de indeling uit `formatVersion`
+(`layoutOf`). Een bestand tot en met `1.11.0` opent zoals voorheen en gaat bij de volgende opslag naar `2.0.0`
+(proef: `datumgevallen-1.11.ifcx` slaat op als `datumgevallen.ifcx`).
 
-- **De precieze kant draagt elk feit, één keer** (R3). De lezer leest alleen `openaec::ops::`. Een veld staat er niet
-  als het de standaardwaarde heeft: een lege tekst, prioriteit 500, geen mijlpaal, `WORKTIME`, voortgang 0, geen lag,
-  het id dat uit het pad volgt (`cal-default` voor de projectkalender, het pad uit de kop voor het project), de plaats
-  onder de ouder die uit de volgorde van de entries volgt, en de ingevulde velden die uit de waarden volgen.
-- **De gedeelde kant is alleen de projectie** voor andere programma's: het gedeelde attribuut en de kopauteur rekent
-  de writer uit de precieze gegevens uit (`composeIfcxDocument` in `projection.ts`). De lezer leest er niets uit, maar
-  rekent dezelfde projectie na en weigert elk verschil (R2). De ene uitzondering: in een bestand met bronverwijzing
-  leest de lezer een gedeelde `start` op `openaec::planning::baseline` waarvan de precieze kant geen start draagt wel,
-  als `ifcxReferences.baselineStarts` (`ifcxReader.ts`).
+**De regel van de precisie.** Het gedeelde deel heeft vaste vormen: een duur is een ISO 8601-duur, een moment is lokaal
+zonder zone, een lag in procenten is een verhouding. Een waarde die in die vorm niet precies terugkomt, staat in het
+eigen attribuut onder haar eigen naam, en het gedeelde veld ontbreekt dan (`placed` in `fields/placement.ts`). Waar elke
+geldige waarde in de gedeelde vorm past, is er geen eigen veld (`encoded`). Zo staat een feit nooit twee keer en kiest
+de lezer nooit tussen twee waarden. Waar dat geldt:
+
+- **Taak**, de duur: `duration` is `P<dagen>D` voor een dagtaak en `PT<minuten>M` voor een uurtaak met minuten; een
+  uurtaak zonder minuten houdt `durationUnit`, een dagtaak met minuten `durationMinutes`, een afwijkende dagtelling van
+  een uurtaak `scheduleDuration`, en de restduur `remainingTime` of `remainingMinutes` als `remainingDuration` haar niet
+  draagt. Een constraint met een lege datum staat als geheel in `constraint` of `constraint2` van `openaec::ops::v2::task`.
+- **Relatie**: `lag` alleen voor een percentage waarvan de verhouding niet precies terugkomt (`timeLagRatio` is het
+  percentage met de komma twee plaatsen naar links, als tekst verschoven: 0,7 % wordt precies `0.007`).
+- **Resource**: `availabilitySteps` als een `from` geen lokaal moment is. **Toewijzing**: `workWindowStart` en
+  `workWindowFinish` als ze geen moment op de minuut zijn. **Baseline**: `projectEnd` als het geen lokaal moment is,
+  `createdAt` als het geen ISO-moment is (een tekst uit P6 of XER), en de rijen als geheel (`tasks`) als een datum in
+  een rij dat niet is. `projectDuration` is `P<dagen>D` in werkdagen van de projectkalender; de `duration` van een rij
+  is `P<dagen>D` in de dagen die de taak telde.
+- **Werkplan**: `startDate` en `endDate` als de projectdatum een tijd heeft; `start` en `finish` dragen de dag.
+
+Een lege tekst in een moment (`''`) betekent "geen moment" en staat er niet; een verplicht moment leest dan als `''`,
+een optioneel als afwezig. Een speling van 0 dagen, `isCritical` onwaar en een duur van 0 voor de baseline staan er
+evenmin. Een ISO-duur heeft nooit e-notatie (`plainNumber` in `isoValues.ts`).
+
+**Wat het gedeelde deel draagt** (de veldnamen; de waardevormen staan in de schema's van het bestand):
+
+| Attribuut | Velden |
+|---|---|
+| `openaec::planning::workplan` | `name`, `description`, `start`, `finish`, `calendar`, `statusDate`, `activityCodeTypes`, `customFieldDefs`, `customTaskTypes` |
+| `openaec::project::metadata` | `author`, `organization` (het bedrijf), `createdAt`, `modifiedAt`, `contact`, `logo` (een data-URL `data:image/png;base64,…`); `name`, `description`, `number` en `client` schrijft OPS niet |
+| `openaec::planning::calendar` | `name`, `description`, `predefinedType`, `exceptionTimes`, `workDays`, `workStartHour`, `workEndHour`, `hoursPerDay`, `breakStartMinute`, `breakDurationMinutes`, `workTime`, `workingExceptions` |
+| `openaec::planning::activity` | `name`, `description`, `identification`, `parent`, `place`, `predefinedType`, `isMilestone`, `milestoneKind`, `milestoneMandatory`, `isSummary`, `manuallyScheduled`, `isHammock`, `priority`, `calendar`, `durationType`, `completion`, `start`, `endExclusive`, `duration`, `remainingDuration`, de momenten `scheduleStart` tot en met `stop`, `totalFloat`, `freeFloat`, `isCritical`, `actualDuration`, `constraint`, `secondaryConstraint`, `deadline`, `levelingDelay`, `levelingDelayType`, `splits`, `workRule`, `notes`, `activityCodes`, `customFields`, `customTaskType`; `schedule` schrijft OPS niet |
+| `openaec::planning::sequence` | `relatingProcess`, `relatedProcess`, `sequenceType`, `timeLag` of `timeLagRatio`, `lagDurationType` |
+| `openaec::planning::resource` | `name`, `description`, `resourceClass`, `isCost`, `maxUnits`, `costPerHour`, `calendar`, `availability`, `unitOfMeasure`, `parent` |
+| `openaec::planning::assignment` | `relatingProcess`, `relatedResource`, `scheduleUsage`, `scheduleContour`, `plannedUsage`, `contourValues`, `workStart`, `workFinish`, `plannedWork`, `actualWork`, `remainingWork`, `cost` |
+| `openaec::planning::baseline` | `name`, `start`, `finish`, `createdAt`, `projectFinish`, `projectDuration`, `tasks`; `workplan` schrijft OPS niet |
+
+`start` en `endExclusive` van een taak en `start` en `finish` van een baseline blijven een projectie (*Datums*): de lezer
+leest ze niet, en een andere waarde opent niet. Een ander programma verschuift een taak met de momenten.
+
+**Wat van OPS zelf is** staat onder `openaec::ops::v2::`: `openaec::ops::v2::document` (profielversie, project-id en
+-pad, de projectinstellingen, de rekenopties en het rekenprofiel, de baselinekeuze, het tijdmodel),
+`openaec::ops::v2::task` (het interne id, de spelingen in minuten, de tijdverdeling, `unrecorded`, kleur, externe
+koppelingen, de MS Project- en P6-velden), `openaec::ops::v2::calendar` (id, herkomst van de feestdagen, P6-bron,
+bibliotheek, letterlijke IFC-tijden), `openaec::ops::v2::sequence` (id en de P6-grens), `openaec::ops::v2::resource`
+(id, kleur, bibliotheek), `openaec::ops::v2::assignment` (id) en `openaec::ops::v2::baseline` (id, bronproject,
+`rowSources`: de bron-id's per rij, op volgorde van taak). Behalve `openaec::ops::v2::document` mag elk eigen attribuut
+ontbreken (`OWN_ATTRIBUTE` in `profile.ts`). De namen van `1.x` (`openaec::ops::document` enzovoort) blijven voor de
+oudere indeling; het gedeelde schema draagt beide.
+
+Een versie van de app van vóór `2.0.0` kent `openaec::ops::v2::*` niet. Een onbekend attribuut onder `openaec::ops::`
+leest ze als werk van een nieuwere Open Planner Studio, en de gebruiker krijgt de vraag het bestand met een nieuwere
+versie te openen. Daarom staat `openaec::ops::v2::document` als eerste attribuut op het werkplan: dat ziet zo'n app vóór
+alle andere. Dat geldt niet voor een bestand met paden van een ander programma (een import die als `.ifcx` is
+opgeslagen): zo'n app weigert eerst die paden, omdat ze de profielversie alleen in `openaec::ops::document` zoekt, en
+meldt dan dat ze het bestand niet kan openen. Er gaat niets verloren.
+
+Elke taak die OPS schrijft heeft een `duration`, en elke kalender `workDays`, `workStartHour`, `workEndHour` en
+`hoursPerDay`. In het gedeelde schema zijn die velden optioneel, omdat een ander programma ze niet altijd heeft; de
+schema's in het bestand zijn die van het gedeelde schema, en de lezer van een eigen bestand eist ze zelf
+(`optionalForOthers` in `fieldTable.ts`).
+
+De lezer van een eigen bestand is in profiel `2.0.0` nog even streng als in `1.x`: het bestand moet byte voor byte zijn
+wat de schrijver voor de gelezen planning schrijft (R4). Een gedeeld gegeven dat een ander programma veranderde, opent
+als die nieuwe waarde zolang de schrijver het zo terugschrijft; anders weigert de lezer met object en veld. Het verdraagzame
+lezen en opslaan zonder verlies volgen in een tweede stap (#1755, punt 1, 2 en 8).
+
+Een bestand van een ander programma leest de app met dezelfde veldtabellen (`*_LAYOUT`): de gedeelde velden van
+`2.0.0` die een ander programma schrijft (zoals `duration` en `scheduleStart`), en `openaec::ops::v2::*` op een object
+dat OPS schreef. Alleen op zo'n object betekent een ontbrekend veld de standaardwaarde; op een object van een ander
+programma blijft het onbekend. Staan er momenten bij een taak (`scheduleStart`, `scheduleFinish`), dan gaan die voor:
+`start` en `endExclusive` vullen alleen aan wat ontbreekt, en een `duration` uit het bestand blijft staan. Een nieuw gedeeld
+veld van `2.0.0` dat de app niet kan lezen, bijvoorbeeld een duur `PT8H` of een moment met tijdzone, blijft achter en staat
+in de melding; de rest van het bestand opent. Een object met een attribuut van `1.x` leest de app zoals voorheen
+(`foreignPlanning*.ts`). Slaat een ander programma een bestand van `2.0.0` onder zijn eigen kop op, dan leest de app
+het zoals het bestand van `1.11.0` met dezelfde planning.
+
+**De `1.x`-indeling**, die de lezer voor oudere bestanden blijft lezen: de precieze kant draagt elk feit één keer (R3).
+De lezer leest alleen `openaec::ops::`. Een veld staat er niet als het de standaardwaarde heeft: een lege tekst,
+prioriteit 500, geen mijlpaal, `WORKTIME`, voortgang 0, geen lag, het id dat uit het pad volgt (`cal-default` voor de
+projectkalender, het pad uit de kop voor het project), de plaats onder de ouder die uit de volgorde van de entries volgt,
+en de ingevulde velden die uit de waarden volgen. De gedeelde kant is alleen de projectie: de lezer rekent haar na en
+weigert elk verschil (R2). In een bestand met bronverwijzing leest de lezer een gedeelde `start` op
+`openaec::planning::baseline` waarvan de precieze kant geen start draagt wel, als `ifcxReferences.baselineStarts`
+(`ifcxReader.ts`). De subparagrafen van *Attributen* beschrijven deze indeling.
 
 De status van een taak staat er niet: hij volgt uit de voortgang en de werkelijke datums, zoals de STEP-lezer hem ook
 teruggeeft.
@@ -251,6 +334,7 @@ schrijver maakt de boom uit de kinderlijsten (*Wat de schrijver gelijkzet*).
 
 ## Attributen
 
+De subparagrafen hieronder beschrijven de attributen van de `1.x`-indeling; profiel `2.0.0` staat in *Profiel 2.0.0*.
 Elk veld heeft in de veldtabel (`fieldTable.ts` en `fields/`) een volledig waardedomein, en lezer en writer toetsen
 elke waarde met dezelfde functie (`checkValue`). Een tekst- of datumveld zonder vorm is een compileerfout. De vormen:
 
@@ -263,7 +347,11 @@ elke waarde met dezelfde functie (`checkValue`). Een tekst- of datumveld zonder 
 | *projectmoment* | een bestaande dag of een bestaand moment in ISO 8601, met of zonder zone, tot 9 decimalen, of leeg | `startDate`, `endDate`, `createdAt`, `modifiedAt`, `statusDate` |
 | *ISO-moment* | als *projectmoment*, niet leeg | `timestamp` in de kop |
 | *versie* | `MAJOR.MINOR.PATCH` | `formatVersion`, `dataVersion` |
-| *lagduur* | `P<dagen>D` of `PT<minuten>M`, met een minteken voor een lead | `timeLag` |
+| *ISO-duur* | `P<dagen>D` of `PT<minuten>M`, met een minteken voor een negatieve duur; alleen dagen of alleen minuten waar het veld dat zegt | `timeLag`, en in `2.0.0` `duration`, `remainingDuration`, de spelingen, `levelingDelay`, `splits`, het werk van een toewijzing |
+| *lokaal moment* | als *moment*, niet leeg | in `2.0.0` de momenten van een taak, `constraint.date`, `availability.from`, `projectFinish` en de rijen van een baseline |
+| *moment op de minuut* | `YYYY-MM-DDTHH:MM` | in `2.0.0` `workStart` en `workFinish` |
+| *data-URL* | `data:image/png;base64,…` of `data:image/jpeg;base64,…` | in `2.0.0` `logo` |
+| *GlobalId-pad* | tekst met een pad in een van de twee vormen van *Paden en identiteit*, zonder dat er een object met dat pad in het bestand hoeft te staan | in `2.0.0` `project` in `openaec::ops::v2::document` |
 | *getal* | een eindig getal; `completion` alleen 0–1 | |
 | *geheel getal* | een veilig geheel getal; `place` vanaf 0, `workDays` 1–7 | |
 | *ja/nee*, *keuze*, *pad* | `true`/`false`; een van de genoemde waarden; een pad in een van de twee vormen van *Paden en identiteit* | |
@@ -350,7 +438,7 @@ bronpad, bewaart `sourceIdentity` ook `sourcePath` (niet-lege tekst). Verwijzing
 de aparte paden. De importeur van bestanden van andere programma’s reserveert de opgegeven GlobalIds voordat
 hij de overige afleidt. De gewone regels voor unieke GlobalIds en de controle op de eigen schrijfvorm blijven gelden.
 
-De schrijver kiest sinds de verwijzing naar het gedeelde schema altijd `1.11.0`; oudere lezers melden `newer-profile`.
+De schrijver kiest sinds de verwijzing naar het gedeelde schema altijd `1.11.0`, en sinds *Profiel 2.0.0* `2.0.0`; oudere lezers melden `newer-profile`.
 De regels hieronder gelden voor de oudere vorm, die de lezer nog narekent (`IfcxFileForm.beforeSchemaImport`):
 `1.10.0` als het bestand een `sourceIdentity` draagt, en anders kiest de schrijver `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
 lezer uit de minuten afleidt (zie `time` bij *Taak*). Zo'n bestand weigert een oudere lezer als nieuwer profiel
@@ -656,6 +744,11 @@ naast `lag` bestaat niet; zo'n veld weigert de lezer als onbekend (`newer-profil
   ingevoerd. Bij `ELAPSEDTIME` zijn het kalenderdagen van 24 uur.
 
 Is het getal niet als ISO-duur te schrijven (een getal in e-notatie), dan ontbreekt `timeLag`.
+
+In profiel `2.0.0` draagt het gedeelde deel de lag zelf: `timeLag` voor dagen en minuten, `timeLagRatio` voor een
+percentage, het percentage met de komma twee plaatsen verschoven (als tekst, zonder rekenfout). Geen lag schrijft niets
+(in `1.x` `P0D`). Een getal in e-notatie schrijft de schrijver uit. Alleen een percentage waarvan de verhouding niet
+precies terugkomt, staat in `openaec::ops::v2::sequence.lag`, en dan ontbreekt `timeLagRatio`.
 
 Bij import uit een ander programma geldt een verwijderde gedeelde vertraging als nul, ook als het OPS-veld
 nog een oude waarde bevat. Kan de schrijver de precieze waarde niet in `timeLag` of `timeLagRatio` weergeven,
@@ -1013,8 +1106,9 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 
 - `not-ifcx`: geen UTF-8, geen JSON, of geen IFCX-kop met `ifcxVersion` en `data`;
 - `version`: een andere `ifcxVersion` dan `ifcx_alpha`;
-- `newer-profile`: een hogere hoofdversie of een onbekende hogere tussenversie in `formatVersion`, een onbekend
-  `openaec::ops::`-attribuut, of een onbekend veld in zo'n attribuut. Bij een eigen kop en één herkenbare
+- `newer-profile`: een hogere hoofdversie of een onbekende hogere tussenversie in `formatVersion`, een
+  `openaec::ops::`-attribuut dat de app in geen profiel kent, of een onbekend veld in een eigen attribuut. Een eigen
+  attribuut van het andere profiel (`openaec::ops::task` in een `2.0.0`-bestand) is `foreign`. Bij een eigen kop en één herkenbare
   documentbijdrage op het werkplan wordt bijvoorbeeld `1.7.0`
   al vóór de controle van attribuutwaarden en schema's geweigerd. De classificatie is dan `unreadable`.
 - `foreign`: niet helemaal van Open Planner Studio (keuze T2): een kop zonder `urn:openaec:planner:`, een onbekend

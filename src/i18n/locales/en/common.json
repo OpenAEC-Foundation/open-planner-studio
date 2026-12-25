@@ -586,6 +586,7 @@
     "languageHint": "The app's display language, applied immediately.",
     "version": "Version",
     "versionHint": "The app's current version number.",
+    "ifcxVersion": "IFCX: shared schema {{schema}}, profile {{profile}}",
     "experimentalSection": "Experimental",
     "experimentalEmpty": "There are no experimental features at the moment.",
     "experimentalHide": "Hide",

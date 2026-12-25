@@ -9,16 +9,17 @@ import { globalIdOfPath, pathOfGlobalId } from './identityPath';
 import { availablePathGlobalId } from './pathUuid';
 import { intendedGlobalIds, type GlobalIdOfObject, type PlanningModel } from './identity';
 import { placesNeededForOrder } from './childOrder';
-import { DOCUMENT_FIELDS, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS, type DocumentWriteSource } from './fields/documentFields';
-import { CALENDAR_FIELDS, CALENDAR_SHARED_FIELDS } from './fields/calendarFields';
+import { DOCUMENT_FIELDS, SCHEDULE_SHARED_FIELDS, WORKPLAN_LAYOUT, WORKPLAN_SHARED_FIELDS, type DocumentWriteSource } from './fields/documentFields';
+import { CALENDAR_FIELDS, CALENDAR_LAYOUT, CALENDAR_SHARED_FIELDS } from './fields/calendarFields';
+import { TASK_LAYOUT } from './fields/activityFields';
 import { carriesIfcTimePeriods } from './fields/calendarSourceFields';
 import { remainingIsDerived, TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
 import { unrecordedOf } from './recordedFields';
-import { SEQUENCE_FIELDS, SEQUENCE_SHARED_FIELDS, sharedLagOf } from './fields/sequenceFields';
-import { RESOURCE_FIELDS, RESOURCE_SHARED_FIELDS } from './fields/resourceFields';
-import { ASSIGNMENT_FIELDS, ASSIGNMENT_SHARED_FIELDS } from './fields/assignmentFields';
-import { BASELINE_FIELDS, BASELINE_SHARED_FIELDS } from './fields/baselineFields';
-import { ownSchemas, type NodeKind } from './nodes';
+import { SEQUENCE_FIELDS, SEQUENCE_LAYOUT, SEQUENCE_SHARED_FIELDS, sharedLagOf } from './fields/sequenceFields';
+import { RESOURCE_FIELDS, RESOURCE_LAYOUT, RESOURCE_SHARED_FIELDS } from './fields/resourceFields';
+import { ASSIGNMENT_FIELDS, ASSIGNMENT_LAYOUT, ASSIGNMENT_SHARED_FIELDS } from './fields/assignmentFields';
+import { BASELINE_FIELDS, BASELINE_LAYOUT, BASELINE_SHARED_FIELDS } from './fields/baselineFields';
+import { oneFactSchemas, ownSchemas, type NodeKind } from './nodes';
 import { normalizeContact } from '@/utils/houseStyle';
 import { hasOwn } from '@/utils/guards';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink, IfcxWork, IfcxWorkReference } from './modelReferences';
@@ -26,7 +27,8 @@ import { SCHEMA_IMPORT } from './schemaImport';
 import { taskWindow } from './dateProjection';
 import {
   ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, EXPLICIT_HOUR_TIME_PROFILE_VERSION, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
-  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
+  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, ONE_FACT_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_ATTRIBUTE, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
+  SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName, type IfcxLayout,
 } from './profile';
 
 export interface IfcxHeader {
@@ -61,6 +63,7 @@ export interface IfcxDocument {
 export interface IfcxFileForm {
   readonly imports: readonly unknown[];
   readonly beforeSchemaImport: boolean;
+  readonly layout: IfcxLayout;
 }
 
 function attributesOf(pairs: readonly [PlanningAttribute, Record<string, unknown>][]): IfcxAttributes {
@@ -150,7 +153,9 @@ function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalI
 }
 
 export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject,
-  form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false }): IfcxDocument {
+  form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false, layout: 'one-fact' }): IfcxDocument {
+  const oneFact = form.layout === 'one-fact';
+  const ownName = OWN_ATTRIBUTE[form.layout];
   const { pathOf, sourceIds } = pathsOf(input, globalIdOf);
   const { project, modelSource, elementLinks } = input;
   const projectPath = pathOf('proj', project.id);
@@ -188,7 +193,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const hourTimes = input.tasks.map(task => hourTimesOf(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)));
   const explicitHourTimes = hourTimes.some(times => times.explicit);
   const documentSource: DocumentWriteSource = {
-    formatVersion: !form.beforeSchemaImport ? SCHEMA_IMPORT_PROFILE_VERSION
+    formatVersion: oneFact ? ONE_FACT_PROFILE_VERSION
+      : !form.beforeSchemaImport ? SCHEMA_IMPORT_PROFILE_VERSION
       : explicitHourTimes ? EXPLICIT_HOUR_TIME_PROFILE_VERSION
       : ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
       : asapOption ? ASAP_PROFILE_VERSION
@@ -211,9 +217,13 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     comparedBaselinePaths: [baselinePath(comparedFirst), baselinePath(comparedSecond)],
     removedTasks: input.baselineOrphanGuids ?? {},
   };
-  const workplanAttributes = attributesOf([
+  const workplanAttributes = attributesOf(oneFact ? [
+    [ownName.document, writeFields(WORKPLAN_LAYOUT.own, documentSource)],
+    [ATTRIBUTE.workplan, writeFields(WORKPLAN_LAYOUT.workplan, documentSource)],
+    [ATTRIBUTE.metadata, writeFields(WORKPLAN_LAYOUT.metadata, documentSource)],
+  ] : [
     [ATTRIBUTE.workplan, writeFields(WORKPLAN_SHARED_FIELDS, documentSource)],
-    [ATTRIBUTE.document, writeFields(DOCUMENT_FIELDS, documentSource)],
+    [ownName.document, writeFields(DOCUMENT_FIELDS, documentSource)],
   ]);
   if (modelSource) workplanAttributes[ATTRIBUTE.modelSource] = { fileName: modelSource.fileName, sha256: modelSource.sha256 };
   const usedIds = new Set([globalIdOf('proj', project.id)]);
@@ -224,7 +234,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       const moved = sourcePath !== undefined && path !== sourcePath;
       if (moved || availablePathGlobalId(path, kind, usedIds) !== globalId) {
         attributes[ATTRIBUTE.sourceIdentity] = moved ? { globalId, sourcePath } : { globalId };
-        if (form.beforeSchemaImport) workplanAttributes[ATTRIBUTE.document]!.formatVersion = SOURCE_IDENTITY_PROFILE_VERSION;
+        if (form.beforeSchemaImport) workplanAttributes[ownName.document]!.formatVersion = SOURCE_IDENTITY_PROFILE_VERSION;
       }
       usedIds.add(globalId);
     }
@@ -235,8 +245,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
 
   for (const node of calendars) {
     add('calendar', node.path, attributesOf([
-      [ATTRIBUTE.calendar, writeFields(CALENDAR_SHARED_FIELDS, node)],
-      [ATTRIBUTE.opsCalendar, writeFields(CALENDAR_FIELDS, node)],
+      [ATTRIBUTE.calendar, writeFields(oneFact ? CALENDAR_LAYOUT.shared : CALENDAR_SHARED_FIELDS, node)],
+      [ownName.calendar, writeFields(oneFact ? CALENDAR_LAYOUT.own : CALENDAR_FIELDS, node)],
     ]));
   }
 
@@ -254,8 +264,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       ...(place !== undefined ? { place } : {}),
     };
     const attributes = attributesOf([
-      [ATTRIBUTE.activity, writeFields(TASK_SHARED_FIELDS, source)],
-      [ATTRIBUTE.opsTask, writeFields(TASK_FIELDS, source)],
+      [ATTRIBUTE.activity, writeFields(oneFact ? TASK_LAYOUT.shared : TASK_SHARED_FIELDS, source)],
+      [ownName.task, writeFields(oneFact ? TASK_LAYOUT.own : TASK_FIELDS, source)],
     ]);
     const links = elementLinks?.get(task.id);
     if (links?.length) attributes[ATTRIBUTE.links] = links.map(({ target }) => ({ relation: 'schedules', target }));
@@ -271,8 +281,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       shared: sharedLagOf(sequence),
     };
     add('sequence', source.path, attributesOf([
-      [ATTRIBUTE.sequence, writeFields(SEQUENCE_SHARED_FIELDS, source)],
-      [ATTRIBUTE.opsSequence, writeFields(SEQUENCE_FIELDS, source)],
+      [ATTRIBUTE.sequence, writeFields(oneFact ? SEQUENCE_LAYOUT.shared : SEQUENCE_SHARED_FIELDS, source)],
+      [ownName.sequence, writeFields(oneFact ? SEQUENCE_LAYOUT.own : SEQUENCE_FIELDS, source)],
     ]));
   }
 
@@ -285,8 +295,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       ...(calendarPath !== undefined ? { calendarPath } : {}),
     };
     add('resource', source.path, attributesOf([
-      [ATTRIBUTE.resource, writeFields(RESOURCE_SHARED_FIELDS, source)],
-      [ATTRIBUTE.opsResource, writeFields(RESOURCE_FIELDS, source)],
+      [ATTRIBUTE.resource, writeFields(oneFact ? RESOURCE_LAYOUT.shared : RESOURCE_SHARED_FIELDS, source)],
+      [ownName.resource, writeFields(oneFact ? RESOURCE_LAYOUT.own : RESOURCE_FIELDS, source)],
     ]));
   }
 
@@ -296,16 +306,16 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       taskPath: taskPathById.get(assignment.taskId)!, resourcePath: resourcePathById.get(assignment.resourceId)!,
     };
     add('assignment', source.path, attributesOf([
-      [ATTRIBUTE.assignment, writeFields(ASSIGNMENT_SHARED_FIELDS, source)],
-      [ATTRIBUTE.opsAssignment, writeFields(ASSIGNMENT_FIELDS, source)],
+      [ATTRIBUTE.assignment, writeFields(oneFact ? ASSIGNMENT_LAYOUT.shared : ASSIGNMENT_SHARED_FIELDS, source)],
+      [ownName.assignment, writeFields(oneFact ? ASSIGNMENT_LAYOUT.own : ASSIGNMENT_FIELDS, source)],
     ]));
   }
 
   for (const baseline of baselines) {
     const source = { baseline, path: baselinePathById.get(baseline.id)!, taskPathById, sourceStart: input.baselineStarts?.[baseline.id] };
     add('baseline', source.path, attributesOf([
-      [ATTRIBUTE.baseline, writeFields(BASELINE_SHARED_FIELDS, source)],
-      [ATTRIBUTE.opsBaseline, writeFields(BASELINE_FIELDS, source)],
+      [ATTRIBUTE.baseline, writeFields(oneFact ? BASELINE_LAYOUT.shared : BASELINE_SHARED_FIELDS, source)],
+      [ownName.baseline, writeFields(oneFact ? BASELINE_LAYOUT.own : BASELINE_FIELDS, source)],
     ]));
   }
 
@@ -325,7 +335,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
     imports: form.imports,
-    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption }),
+    schemas: oneFact ? oneFactSchemas(used)
+      : ownSchemas(used, { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption }),
     data,
   };
 }

@@ -64,7 +64,7 @@ fn ontbrekende_modeldoelen(document: &Value) -> BTreeSet<&str> {
     }
     let eigen: BTreeSet<_> = data.iter().filter_map(|entry| entry["path"].as_str()).collect();
     data.iter()
-        .filter(|entry| entry["attributes"]["openaec::ops::task"].is_object())
+        .filter(|entry| entry["attributes"]["openaec::planning::activity"].is_object())
         .filter_map(|entry| entry["attributes"]["openaec::links"].as_array())
         .flatten()
         .filter(|link| link["relation"] == "schedules")

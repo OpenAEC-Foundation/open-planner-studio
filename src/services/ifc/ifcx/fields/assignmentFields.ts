@@ -1,5 +1,7 @@
 import { RESOURCE_CURVES, type ResourceAssignment } from '@/types/resource';
-import { arrayOf, enumOf, NON_EMPTY_TEXT, REAL, REFERENCE, TEXT, type IfcxField, type IfcxValue, type SharedField } from '../fieldTable';
+import { arrayOf, enumOf, MINUTE_MOMENT, NON_EMPTY_TEXT, REAL, REFERENCE, TEXT, type IfcxField, type IfcxValue, type SharedField } from '../fieldTable';
+import { ISO_MINUTES, minutesDuration, parsedDuration } from '../isoValues';
+import { encoded, fieldOf, placed, renamed, type NodeLayout, type SharedForm } from './placement';
 
 interface AssignmentWriteSource {
   readonly assignment: ResourceAssignment;
@@ -69,6 +71,36 @@ export const ASSIGNMENT_FIELDS: readonly AssignmentField[] = [
   optionalField('remainingWorkMinutes', REAL),
   optionalField('costAmount', REAL),
 ];
+
+const own = (key: string) => fieldOf(ASSIGNMENT_FIELDS, key);
+const MINUTES: Omit<SharedForm, 'key'> = {
+  value: ISO_MINUTES, encode: value => minutesDuration(value as number), decode: value => parsedDuration(value as string).amount,
+};
+const WORK: readonly (readonly [AssignmentField, AssignmentField?])[] = [
+  placed(own('workWindowStart'), { key: 'workStart', value: MINUTE_MOMENT }),
+  placed(own('workWindowFinish'), { key: 'workFinish', value: MINUTE_MOMENT }),
+  [encoded(own('plannedWorkMinutes'), { key: 'plannedWork', ...MINUTES })],
+  [encoded(own('actualWorkMinutes'), { key: 'actualWork', ...MINUTES })],
+  [encoded(own('remainingWorkMinutes'), { key: 'remainingWork', ...MINUTES })],
+];
+
+export const ASSIGNMENT_LAYOUT: NodeLayout<AssignmentWriteSource, AssignmentReadTarget> = {
+  shared: [
+    renamed(own('task'), 'relatingProcess'),
+    renamed(own('resource'), 'relatedResource'),
+    {
+      key: 'scheduleUsage', value: REAL,
+      write: s => s.assignment.unitsPerDay,
+      read: (v, t) => { t.assignment.unitsPerDay = v as number; },
+    },
+    renamed(own('curve'), 'scheduleContour'),
+    renamed(own('plannedUnitsPerDay'), 'plannedUsage'),
+    renamed(own('curveValues'), 'contourValues'),
+    ...WORK.map(([shared]) => shared),
+    renamed(own('costAmount'), 'cost'),
+  ],
+  own: [own('id'), ...WORK.flatMap(([, precise]) => (precise ? [precise] : []))],
+};
 
 export const ASSIGNMENT_KEYS_CARRIED: readonly (keyof ResourceAssignment)[] = [
   'id', 'taskId', 'resourceId', 'unitsPerDay', 'plannedUnitsPerDay', 'curve', 'curveValues', 'workWindowStart', 'workWindowFinish',

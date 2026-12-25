@@ -8,7 +8,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { reconstructResourceIds } from '@/services/importNormalize';
-import { checkValue, hasKey, readFields, VERSION_FORM } from './fieldTable';
+import { checkValue, hasKey, readFields, VERSION_FORM, type IfcxField } from './fieldTable';
 import { globalIdOfPath, isIdentityPath, pathOfGlobalId } from './identityPath';
 import { availablePathGlobalId, isCompleteTaskContribution, ownPathGlobalId, repairDuplicateTaskPaths } from './pathUuid';
 import type { IfcPlanningRepair } from '../planningRepairs';
@@ -17,27 +17,29 @@ import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument, type IfcxFileForm } from './projection';
 import type { IfcxModelReferences, IfcxWork, IfcxWorkReference } from './modelReferences';
-import { otherImports } from './schemaImport';
+import { otherImports, schemaVersionOf } from './schemaImport';
 import type { ElementLink } from '../foreign/elementLinkTypes';
 import { ownFileFor, type CanonicalPlanning, type OwnFile } from './ownFile';
 import { HEADER_VALUE } from './ownAttributes';
-import { NODE_SHAPES, type NodeKind } from './nodes';
+import { nodeShapesOf, type NodeKind } from './nodes';
 import { recordedFieldsOf } from './recordedFields';
-import { DOCUMENT_FIELDS, emptyProject, type DocumentReadTarget } from './fields/documentFields';
+import { DOCUMENT_FIELDS, emptyProject, WORKPLAN_LAYOUT, type DocumentReadTarget } from './fields/documentFields';
 import { emptyStructure } from './fields/structureFields';
-import { CALENDAR_FIELDS, emptyCalendar, type CalendarReadTarget } from './fields/calendarFields';
+import { CALENDAR_FIELDS, CALENDAR_LAYOUT, emptyCalendar, type CalendarReadTarget } from './fields/calendarFields';
 import { emptyTask, remainingIsDerived, TASK_FIELDS, type TaskReadTarget } from './fields/taskFields';
-import { emptySequence, SEQUENCE_FIELDS, type SequenceReadTarget } from './fields/sequenceFields';
-import { emptyResource, RESOURCE_FIELDS, type ResourceReadTarget } from './fields/resourceFields';
-import { ASSIGNMENT_FIELDS, emptyAssignment, type AssignmentReadTarget } from './fields/assignmentFields';
-import { BASELINE_FIELDS, emptyBaseline, type BaselineReadTarget } from './fields/baselineFields';
+import { TASK_LAYOUT } from './fields/activityFields';
+import { emptySequence, SEQUENCE_FIELDS, SEQUENCE_LAYOUT, type SequenceReadTarget } from './fields/sequenceFields';
+import { emptyResource, RESOURCE_FIELDS, RESOURCE_LAYOUT, type ResourceReadTarget } from './fields/resourceFields';
+import { ASSIGNMENT_FIELDS, ASSIGNMENT_LAYOUT, emptyAssignment, type AssignmentReadTarget } from './fields/assignmentFields';
+import { BASELINE_FIELDS, BASELINE_LAYOUT, emptyBaseline, type BaselineReadTarget } from './fields/baselineFields';
 import {
   attributeValueProblem, schemaChoiceOf, schemaDefinitionProblems, usesLegacyDocumentSchema, type IfcxCheckProblem,
 } from './schemaCheck';
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import {
-  ATTRIBUTE, LATEST_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
+  ATTRIBUTE, LATEST_PROFILE_VERSION, layoutOf, MODEL_PROFILE_VERSION, OPS_NAMESPACE, OWN_ATTRIBUTE, profileAtLeast, OWN_HEADER_ID_PREFIX, SCHEMA_IMPORT_PROFILE_VERSION,
+  SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName, type IfcxLayout,
 } from './profile';
 
 export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences;
@@ -67,7 +69,7 @@ function invalid(detail: string, place?: IfcxErrorPlace): IfcxReadError {
   return new IfcxReadError('invalid', detail, place);
 }
 
-function parseDocument(text: string): { document: Record<string, unknown>; profileVersion?: string } {
+function parseDocument(text: string): { document: ReturnType<typeof parseIfcx>; profileVersion?: string } {
   const document = parseIfcx(text);
   const profileVersion = typeof document.header.id === 'string' && document.header.id.startsWith(OWN_HEADER_ID_PREFIX)
     ? ownProfileVersion(document.data) : undefined;
@@ -115,48 +117,60 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean, detectRe
   return [...nodes].map(([path, attributes]) => ({ path, attributes: attributes as Attributes }));
 }
 
+const DOCUMENT_NAMES = [OWN_ATTRIBUTE.legacy.document, OWN_ATTRIBUTE['one-fact'].document] as const;
+
 function ownProfileVersion(data: readonly unknown[]): string | undefined {
-  let workplan: { path: string; version: string } | undefined;
+  let workplan: { path: string; version: string; attribute: IfcxAttributeName } | undefined;
   for (const entry of data) {
-    if (!isRecord(entry) || !isRecord(entry.attributes) || !hasKey(entry.attributes, ATTRIBUTE.document)) continue;
-    if (workplan || !isRecord(entry.attributes[ATTRIBUTE.workplan]) || typeof entry.path !== 'string' || !entry.path) return;
-    const document = entry.attributes[ATTRIBUTE.document];
+    if (!isRecord(entry) || !isRecord(entry.attributes)) continue;
+    const attributes = entry.attributes;
+    const attribute = DOCUMENT_NAMES.find(name => hasKey(attributes, name));
+    if (attribute === undefined) continue;
+    if (workplan || !isRecord(attributes[ATTRIBUTE.workplan]) || typeof entry.path !== 'string' || !entry.path) return;
+    const document = attributes[attribute];
     const version = isRecord(document) ? document.formatVersion : undefined;
-    if (typeof version !== 'string' || !VERSION_FORM.pattern.test(version)) return;
-    workplan = { path: entry.path, version };
+    if (version === undefined) return;
+    if (typeof version !== 'string' || !VERSION_FORM.pattern.test(version)) {
+      throw invalid(`Profielversie ${JSON.stringify(version)} is geen ${VERSION_FORM.name}`, { path: entry.path, attribute, field: 'formatVersion' });
+    }
+    workplan = { path: entry.path, version, attribute };
   }
   if (!workplan) return;
+  const place = { path: workplan.path, attribute: workplan.attribute, field: 'formatVersion' };
   const [knownMajor, knownMinor] = LATEST_PROFILE_VERSION.split('.').map(Number);
   const [major, minor] = workplan.version.split('.').map(Number);
   if (major > knownMajor || (major === knownMajor && minor > knownMinor)) {
-    throw new IfcxReadError('newer-profile', `Profielversie ${workplan.version} is nieuwer dan deze app kent`,
-      { path: workplan.path, attribute: ATTRIBUTE.document, field: 'formatVersion' });
+    throw new IfcxReadError('newer-profile', `Profielversie ${workplan.version} is nieuwer dan deze app kent`, place);
+  }
+  if (OWN_ATTRIBUTE[layoutOf(workplan.version)].document !== workplan.attribute) {
+    throw invalid(`Profielversie ${workplan.version} hoort niet in ${workplan.attribute}`, place);
   }
   return workplan.version;
 }
 
-function assertValues(nodes: readonly IfcxNode[], legacyDocument: boolean): void {
+function assertValues(nodes: readonly IfcxNode[], legacyDocument: boolean, layout: IfcxLayout): void {
   const paths = new Set(nodes.map(node => node.path));
   for (const node of nodes) {
     for (const [name, value] of node.attributes) {
-      const problem = attributeValueProblem(node.path, name, value, legacyDocument, paths);
+      const problem = attributeValueProblem(node.path, name, value, legacyDocument, paths, layout);
       if (problem) throw thrown(problem);
     }
   }
 }
 
-function assertSchemas(schemas: unknown, nodes: readonly IfcxNode[], legacyDocument: boolean): void {
+function assertSchemas(schemas: unknown, nodes: readonly IfcxNode[], legacyDocument: boolean, layout: IfcxLayout): void {
   const used = new Set<string>(nodes.flatMap(node => [...node.attributes.keys()]));
   const choice = schemaChoiceOf(nodes.flatMap(node => [...node.attributes]));
-  const documentPath = nodes.find(node => node.attributes.has(ATTRIBUTE.document))?.path;
-  const problem = schemaDefinitionProblems(schemas, used, choice, legacyDocument)
-    .flatMap(found => (found.place.attribute !== ATTRIBUTE.document || found.place.path !== undefined ? [found]
+  const documentName = OWN_ATTRIBUTE[layout].document;
+  const documentPath = nodes.find(node => node.attributes.has(documentName))?.path;
+  const problem = schemaDefinitionProblems(schemas, used, choice, legacyDocument, layout)
+    .flatMap(found => (found.place.attribute !== documentName || found.place.path !== undefined ? [found]
       : documentPath === undefined ? [] : [{ ...found, place: { ...found.place, path: documentPath } }]))[0];
   if (problem) throw thrown(problem);
 }
 
-function kindOf(node: IfcxNode): NodeKind {
-  for (const shape of NODE_SHAPES) {
+function kindOf(node: IfcxNode, layout: IfcxLayout): NodeKind {
+  for (const shape of nodeShapesOf(layout)) {
     if (shape.required.every(name => node.attributes.has(name)) && [...node.attributes.keys()].every(name => shape.allowed.has(name))) return shape.kind;
   }
   throw foreign(`Een pad met attributen die samen geen planningsobject vormen: ${[...node.attributes.keys()].join(', ')}`, { path: node.path });
@@ -294,6 +308,10 @@ function differenceFrom(text: string, document: Record<string, unknown>, own: Ow
     ?? firstDifference(document, own.document, 'missing') ?? (ownText === text ? undefined : firstTextDifference(text, ownText));
 }
 
+function readNode<W, R>(node: IfcxNode, attributes: readonly (readonly [IfcxAttributeName, readonly IfcxField<W, R>[]])[], target: R): void {
+  for (const [name, fields] of attributes) readFields(fields, (node.attributes.get(name) as Record<string, unknown> | undefined) ?? {}, target);
+}
+
 interface OriginalTaskHierarchy {
   readonly parents: ReadonlyMap<string, { ops: string; shared: string }>;
   readonly places: ReadonlyMap<string, number | undefined>;
@@ -332,7 +350,12 @@ function assertOwnProjection(text: string, document: Record<string, unknown>, re
   throw invalid(difference.detail(path => labels.get(path) ?? path), difference.place);
 }
 
-export function readIfcxText(text: string, checked = true): IfcxImportResult {
+export interface OwnIfcxFile {
+  readonly planning: IfcxImportResult;
+  readonly schemaVersion?: string;
+}
+
+function readOwnText(text: string, checked: boolean): OwnIfcxFile {
   const { document, profileVersion } = parseDocument(text);
   const header = headerOf(document);
   const data = document.data as unknown[];
@@ -345,8 +368,11 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     nodes = nodesOf(pathRepairs?.data ?? data, sourcePathsAllowed, false)!;
   }
   const legacyDocument = !profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && usesLegacyDocumentSchema(document.schemas);
-  if (checked) assertValues(nodes, legacyDocument);
-  assertSchemas(document.schemas, nodes, legacyDocument);
+  const layout = layoutOf(profileVersion);
+  const oneFact = layout === 'one-fact';
+  const ownName = OWN_ATTRIBUTE[layout];
+  if (checked) assertValues(nodes, legacyDocument, layout);
+  assertSchemas(document.schemas, nodes, legacyDocument, layout);
   const work = new Map<string, IfcxWork>();
   for (const { path, attributes } of nodes) {
     const value = attributes.get(ATTRIBUTE.work);
@@ -356,9 +382,9 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const byKind = new Map<NodeKind, IfcxNode[]>();
   const kindAt = new Map<string, NodeKind>();
   for (const node of nodes) {
-    const kind = kindOf(node);
+    const kind = kindOf(node, layout);
     if (!profileAtLeast(profileVersion, MODEL_PROFILE_VERSION) && (node.attributes.has(ATTRIBUTE.modelSource) || node.attributes.has(ATTRIBUTE.links))) {
-      throw invalid(`De bronverwijzing en bouwdeelkoppelingen vereisen profiel ${MODEL_PROFILE_VERSION} of hoger`, { path: node.path, attribute: ATTRIBUTE.document, field: 'formatVersion' });
+      throw invalid(`De bronverwijzing en bouwdeelkoppelingen vereisen profiel ${MODEL_PROFILE_VERSION} of hoger`, { path: node.path, attribute: ownName.document, field: 'formatVersion' });
     }
     kindAt.set(node.path, kind);
     const list = byKind.get(kind);
@@ -382,15 +408,18 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     structure: emptyStructure(),
     comparedBaselinePaths: [undefined, undefined], removedTasks: {},
   };
-  const documentFields = workplan.attributes.get(ATTRIBUTE.document)!;
+  const documentFields = workplan.attributes.get(ownName.document)!;
   const modelSource = workplan.attributes.get(ATTRIBUTE.modelSource);
-  readFields(DOCUMENT_FIELDS, documentFields, documentTarget);
-  const documentPlace = { path: workplan.path, attribute: ATTRIBUTE.document };
+  readNode(workplan, oneFact ? [
+    [ATTRIBUTE.workplan, WORKPLAN_LAYOUT.workplan], [ATTRIBUTE.metadata, WORKPLAN_LAYOUT.metadata], [ownName.document, WORKPLAN_LAYOUT.own],
+  ] : [[ATTRIBUTE.document, DOCUMENT_FIELDS]], documentTarget);
+  const documentPlace = { path: workplan.path, attribute: oneFact ? ATTRIBUTE.workplan : ATTRIBUTE.document };
 
   const projectCalendarPath = reference(documentTarget.calendarPath, 'calendar', { ...documentPlace, field: 'calendar' })!;
   const calendarTargets: CalendarReadTarget[] = of('calendar').map(node => {
     const target: CalendarReadTarget = { calendar: emptyCalendar(), isProjectCalendar: node.path === projectCalendarPath, path: node.path };
-    readFields(CALENDAR_FIELDS, node.attributes.get(ATTRIBUTE.opsCalendar)!, target);
+    readNode(node, oneFact ? [[ATTRIBUTE.calendar, CALENDAR_LAYOUT.shared], [ownName.calendar, CALENDAR_LAYOUT.own]]
+      : [[ATTRIBUTE.opsCalendar, CALENDAR_FIELDS]], target);
     return target;
   });
   const calendarIdAt = new Map(calendarTargets.map(target => [target.path, target.calendar.id]));
@@ -405,7 +434,8 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const taskNodes = of('task');
   const taskTargets: TaskReadTarget[] = taskNodes.map(node => {
     const target: TaskReadTarget = { task: emptyTask(), path: node.path, unrecorded: [] };
-    readFields(TASK_FIELDS, node.attributes.get(ATTRIBUTE.opsTask)!, target);
+    readNode(node, oneFact ? [[ATTRIBUTE.activity, TASK_LAYOUT.shared], [ownName.task, TASK_LAYOUT.own]] : [[ATTRIBUTE.opsTask, TASK_FIELDS]], target);
+    if (oneFact) TASK_LAYOUT.complete(target);
     const links = node.attributes.get(ATTRIBUTE.links);
     if (links?.length) elementLinks.set(target.task.id, links.map(({ target }) => ({ direction: 'output', found: false, target })));
     const references = node.attributes.get(ATTRIBUTE.workReference);
@@ -421,10 +451,10 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const childrenOf = new Map<string, TaskReadTarget[]>();
   for (let i = 0; i < taskTargets.length; i++) {
     const target = taskTargets[i];
-    const place = { path: target.path, attribute: ATTRIBUTE.opsTask };
+    const place = { path: target.path, attribute: oneFact ? ATTRIBUTE.activity : ATTRIBUTE.opsTask };
     const parentPath = reference(target.parentPath, 'task', { ...place, field: 'parent' });
     const sharedParent = taskNodes[i].attributes.get(ATTRIBUTE.activity)?.parent;
-    if (parentPath && typeof sharedParent === 'string' && sharedParent !== parentPath && taskIdAt.has(sharedParent)) {
+    if (!oneFact && parentPath && typeof sharedParent === 'string' && sharedParent !== parentPath && taskIdAt.has(sharedParent)) {
       (originalParents ??= new Map()).set(target.path, { ops: parentPath, shared: sharedParent });
       const alternate = taskIdAt.get(sharedParent)!;
       (alternateParents ??= new Map()).set(target.task.id, [alternate]);
@@ -435,7 +465,9 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     if (calendarPath !== undefined) target.task.calendarId = calendarIdAt.get(calendarPath)!;
   }
   const resolvedParents = resolveAcyclicParents(taskById, alternateParents);
-  if (!resolvedParents) throw invalid('De IFCX-taakboom bevat een cyclus zonder bruikbare andere ouder', { attribute: ATTRIBUTE.opsTask, field: 'parent' });
+  if (!resolvedParents) {
+    throw invalid('De IFCX-taakboom bevat een cyclus zonder bruikbare andere ouder', { attribute: oneFact ? ATTRIBUTE.activity : ATTRIBUTE.opsTask, field: 'parent' });
+  }
   const originalPlaces = affectedParents && new Map<string, number | undefined>();
   for (const target of taskTargets) {
     const { task } = target;
@@ -461,21 +493,23 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
 
   const sequenceTargets: SequenceReadTarget[] = of('sequence').map(node => {
     const target: SequenceReadTarget = { sequence: emptySequence(), path: node.path, predecessorPath: '', successorPath: '' };
-    readFields(SEQUENCE_FIELDS, node.attributes.get(ATTRIBUTE.opsSequence)!, target);
-    const place = { path: node.path, attribute: ATTRIBUTE.opsSequence };
-    target.sequence.predecessorId = taskIdAt.get(reference(target.predecessorPath, 'task', { ...place, field: 'predecessor' })!)!;
-    target.sequence.successorId = taskIdAt.get(reference(target.successorPath, 'task', { ...place, field: 'successor' })!)!;
+    readNode(node, oneFact ? [[ATTRIBUTE.sequence, SEQUENCE_LAYOUT.shared], [ownName.sequence, SEQUENCE_LAYOUT.own]]
+      : [[ATTRIBUTE.opsSequence, SEQUENCE_FIELDS]], target);
+    const place = { path: node.path, attribute: oneFact ? ATTRIBUTE.sequence : ATTRIBUTE.opsSequence };
+    target.sequence.predecessorId = taskIdAt.get(reference(target.predecessorPath, 'task', { ...place, field: oneFact ? 'relatingProcess' : 'predecessor' })!)!;
+    target.sequence.successorId = taskIdAt.get(reference(target.successorPath, 'task', { ...place, field: oneFact ? 'relatedProcess' : 'successor' })!)!;
     return target;
   });
 
   const resourceTargets: ResourceReadTarget[] = of('resource').map(node => {
     const target: ResourceReadTarget = { resource: emptyResource(), path: node.path };
-    readFields(RESOURCE_FIELDS, node.attributes.get(ATTRIBUTE.opsResource)!, target);
+    readNode(node, oneFact ? [[ATTRIBUTE.resource, RESOURCE_LAYOUT.shared], [ownName.resource, RESOURCE_LAYOUT.own]]
+      : [[ATTRIBUTE.opsResource, RESOURCE_FIELDS]], target);
     return target;
   });
   const resourceIdAt = new Map(resourceTargets.map(target => [target.path, target.resource.id]));
   for (const target of resourceTargets) {
-    const place = { path: target.path, attribute: ATTRIBUTE.opsResource };
+    const place = { path: target.path, attribute: oneFact ? ATTRIBUTE.resource : ATTRIBUTE.opsResource };
     const parentPath = reference(target.parentPath, 'resource', { ...place, field: 'parent' });
     if (parentPath !== undefined) target.resource.parentId = resourceIdAt.get(parentPath)!;
     const calendarPath = reference(target.calendarPath, 'calendar', { ...place, field: 'calendar' });
@@ -484,21 +518,23 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
 
   const assignmentTargets: AssignmentReadTarget[] = of('assignment').map(node => {
     const target: AssignmentReadTarget = { assignment: emptyAssignment(), path: node.path, taskPath: '', resourcePath: '' };
-    readFields(ASSIGNMENT_FIELDS, node.attributes.get(ATTRIBUTE.opsAssignment)!, target);
-    const place = { path: node.path, attribute: ATTRIBUTE.opsAssignment };
-    target.assignment.taskId = taskIdAt.get(reference(target.taskPath, 'task', { ...place, field: 'task' })!)!;
-    target.assignment.resourceId = resourceIdAt.get(reference(target.resourcePath, 'resource', { ...place, field: 'resource' })!)!;
+    readNode(node, oneFact ? [[ATTRIBUTE.assignment, ASSIGNMENT_LAYOUT.shared], [ownName.assignment, ASSIGNMENT_LAYOUT.own]]
+      : [[ATTRIBUTE.opsAssignment, ASSIGNMENT_FIELDS]], target);
+    const place = { path: node.path, attribute: oneFact ? ATTRIBUTE.assignment : ATTRIBUTE.opsAssignment };
+    target.assignment.taskId = taskIdAt.get(reference(target.taskPath, 'task', { ...place, field: oneFact ? 'relatingProcess' : 'task' })!)!;
+    target.assignment.resourceId = resourceIdAt.get(reference(target.resourcePath, 'resource', { ...place, field: oneFact ? 'relatedResource' : 'resource' })!)!;
     return target;
   });
 
   const baselineStarts: Record<string, string> = Object.create(null);
   const baselineTargets: BaselineReadTarget[] = of('baseline').map(node => {
     const target: BaselineReadTarget = { baseline: emptyBaseline(), path: node.path, rowTaskPaths: [] };
-    readFields(BASELINE_FIELDS, node.attributes.get(ATTRIBUTE.opsBaseline)!, target);
+    readNode(node, oneFact ? [[ATTRIBUTE.baseline, BASELINE_LAYOUT.shared], [ownName.baseline, BASELINE_LAYOUT.own]]
+      : [[ATTRIBUTE.opsBaseline, BASELINE_FIELDS]], target);
     const start = node.attributes.get(ATTRIBUTE.baseline)?.start;
     if (modelSource && typeof start === 'string' && !baselineStart(target.baseline)) baselineStarts[target.baseline.id] = start;
     target.rowTaskPaths.forEach((path, index) => {
-      const taskPath = reference(path, 'task', { path: node.path, attribute: ATTRIBUTE.opsBaseline, field: `tasks[${index}].task` });
+      const taskPath = reference(path, 'task', { path: node.path, attribute: oneFact ? ATTRIBUTE.baseline : ATTRIBUTE.opsBaseline, field: `tasks[${index}].task` });
       if (taskPath !== undefined) target.baseline.tasks[index].taskId = taskIdAt.get(taskPath)!;
     });
     return target;
@@ -573,16 +609,25 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
   if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
-    { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION) },
+    { imports, beforeSchemaImport: !profileAtLeast(profileVersion, SCHEMA_IMPORT_PROFILE_VERSION), layout },
     originalParents && { parents: originalParents, places: originalPlaces! }, pathRepairs?.originalPaths);
-  return read;
+  const schemaVersion = schemaVersionOf(document);
+  return { planning: read, ...(schemaVersion !== undefined && { schemaVersion }) };
 }
 
-export function readIfcx(bytes: Uint8Array): IfcxImportResult {
+export function readIfcxText(text: string, checked = true): IfcxImportResult {
+  return readOwnText(text, checked).planning;
+}
+
+export function readOwnIfcx(bytes: Uint8Array): OwnIfcxFile {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     throw invalid('Het bestand begint met een UTF-8-BOM, die de eigen schrijver niet schrijft', { offset: 0 });
   }
-  return readIfcxText(decodeIfcx(bytes));
+  return readOwnText(decodeIfcx(bytes), true);
+}
+
+export function readIfcx(bytes: Uint8Array): IfcxImportResult {
+  return readOwnIfcx(bytes).planning;
 }
 
 export function classifyIfcx(bytes: Uint8Array): IfcxClassification {

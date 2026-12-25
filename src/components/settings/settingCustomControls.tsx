@@ -10,6 +10,7 @@ import {
 import { FORMAT_NOTICE_KINDS, withFormatNoticeShown } from '@/services/formatNoticeKinds';
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/utils/featureFlags';
 import { UPDATES_AVAILABLE } from '@/utils/buildFlags';
+import { LATEST_PROFILE_VERSION, OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
 import { isTauri } from '@/utils/platform';
 import { Select } from '@/components/common/Select';
 import { AppLogo } from '@/components/common/AppLogo';
@@ -134,8 +135,11 @@ export function FormatNoticesControl() {
   );
 }
 
+const IFCX_VERSIONS = { schema: OPENAEC_SCHEMA_VERSION, profile: LATEST_PROFILE_VERSION };
+
 export const versionSearchTexts = (t: TFunction<'common'>): string[] => [
   __APP_VERSION__,
+  t('settings.ifcxVersion', IFCX_VERSIONS),
   ...(UPDATES_AVAILABLE ? [t('updates.checkButton'), t('updates.justUpdated.whatsNewButton')] : []),
 ];
 
@@ -185,6 +189,7 @@ export function VersionControl() {
           {__APP_VERSION__}
         </button>
       </div>
+      <p className="settings-hint" data-ops-ifcx-version>{t('settings.ifcxVersion', IFCX_VERSIONS)}</p>
       {UPDATES_AVAILABLE && (
         <div className="settings-button-row">
           <button className="settings-link" onClick={() => setUI({ showSettingsDialog: false, showUpdateDialog: true })}>

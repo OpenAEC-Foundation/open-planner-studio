@@ -24,6 +24,11 @@ export function schemaVersionsOf(document: { readonly header: Record<string, unk
   return { ...(imported !== undefined ? { imported } : {}), ...(typeof inHeader === 'string' ? { inHeader } : {}) };
 }
 
+export function schemaVersionOf(document: Parameters<typeof schemaVersionsOf>[0]): string | undefined {
+  const { imported, inHeader } = schemaVersionsOf(document);
+  return imported ?? inHeader;
+}
+
 export function otherImports(imports: unknown): readonly unknown[] {
   return Array.isArray(imports) ? imports.filter(entry => importedVersion(entry) === undefined) : [];
 }

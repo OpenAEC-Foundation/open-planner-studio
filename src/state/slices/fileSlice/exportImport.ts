@@ -404,7 +404,7 @@ export type FileExportImport = Pick<FileSlice,
 export function createFileExportImport(shared: FileSliceShared, subscribe: (listener: () => void) => () => void): FileExportImport {
   const {
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
-    foreignTargetCheck, pushRecent, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
+    foreignTargetCheck, pushRecent, pushOpenedRecent, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
 
 
@@ -570,7 +570,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (choice.version === undefined && opened.readOnly) {
         get().openAsDocument(parsed, { name: opened.name, ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
         offerFormatNotice(opened.name, opened.content);
-        await pushRecent({ kind: 'site', id: choice.id }, opened.name);
+        await pushOpenedRecent({ kind: 'site', id: choice.id }, opened.name, parsed);
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
         return;
       }
@@ -579,12 +579,12 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           ? openTabFor(get(), opened.ref, null, readVersionOf(opened.ref, parsed, opened.version)) : null;
         if (existing !== null) {
           switchToOpenDocument(get(), existing);
-          await pushRecent(opened.ref, opened.name);
+          await pushOpenedRecent(opened.ref, opened.name, parsed);
           return;
         }
         get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version, ...(ifcRepairNotice && { ifcRepairNotice }) });
         offerFormatNotice(opened.name, opened.content);
-        await pushRecent(opened.ref, opened.name);
+        await pushOpenedRecent(opened.ref, opened.name, parsed);
         return;
       }
       get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
@@ -1220,7 +1220,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           const existing = openTabFor(get(), opened.ref, lookup, read);
           if (existing !== null) {
             switchToOpenDocument(get(), existing, parsed);
-            await pushRecent(opened.ref, opened.name);
+            await pushOpenedRecent(opened.ref, opened.name, parsed);
             return;
           }
         }
@@ -1231,7 +1231,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         });
         offerFormatNotice(opened.name, opened.content);
 
-        await pushRecent(opened.ref, opened.name);
+        await pushOpenedRecent(opened.ref, opened.name, parsed);
         const readBytes = opened.bytes;
         if (readBytes && opened.ref?.kind === 'path') whenIdle(unlessOpenedSince(() => stampOpenedReadLater(readBytes)));
       } catch (err) {

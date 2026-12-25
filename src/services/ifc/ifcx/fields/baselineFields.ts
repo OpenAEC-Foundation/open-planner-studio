@@ -2,9 +2,11 @@ import { baselineStart, isBaselineCostCurve, type Baseline, type BaselineCostCur
 import type { MilestoneKind } from '@/types/task';
 import { isRecord } from '@/utils/guards';
 import {
-  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, hasKey, membersOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT, type IfcxField,
-  type IfcxMember, type IfcxValue, type SharedField,
+  arrayOf, BOOLEAN, CALENDAR_DATE, checkValue, enumOf, hasKey, ISO_MOMENT, LOCAL_MOMENT, membersOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT,
+  type IfcxField, type IfcxMember, type IfcxValue, type SharedField,
 } from '../fieldTable';
+import { encoded, fieldOf, placed, renamed, unwritten, type NodeLayout } from './placement';
+import { DAYS_FORM, daysDuration, durationDays, ISO_DAYS } from '../isoValues';
 import { existingDatePart } from '../dateProjection';
 
 interface BaselineWriteSource {
@@ -170,6 +172,107 @@ export const BASELINE_SET_FIELDS: readonly IfcxField<BaselineSetWriteSource, Bas
     },
   },
 ];
+
+const SHARED_ROW: IfcxValue = objectOf({
+  task: { value: REFERENCE, optional: true },
+  removedTask: { value: TEXT, optional: true },
+  start: { value: LOCAL_MOMENT, optional: true },
+  finish: { value: LOCAL_MOMENT, optional: true },
+  duration: { value: ISO_DAYS },
+  isMilestone: { value: BOOLEAN, optional: true },
+  milestoneKind: { value: enumOf(['START', 'FINISH']), optional: true },
+  costCurve: { value: COST_CURVE, optional: true },
+});
+
+const ROW_SOURCE: IfcxValue = objectOf({
+  task: { value: REFERENCE, optional: true },
+  removedTask: { value: TEXT, optional: true },
+  sourceTaskId: { value: TEXT, optional: true },
+  sourceTaskCode: { value: TEXT, optional: true },
+});
+
+type SharedRowValue = Omit<RowValue, 'sourceTaskId' | 'sourceTaskCode' | 'start' | 'finish' | 'duration'>
+  & { readonly start?: string; readonly finish?: string; readonly duration: string };
+type RowSourceValue = Pick<RowValue, 'task' | 'removedTask' | 'sourceTaskId' | 'sourceTaskCode'>;
+
+const datedOrEmpty = (value: string) => value === '' || checkValue(LOCAL_MOMENT, value) === undefined;
+const sharesRows = (baseline: Baseline) => baseline.tasks.every(row => datedOrEmpty(row.start) && datedOrEmpty(row.finish));
+const rowKey = (row: Pick<RowValue, 'task' | 'removedTask'>) => (row.task !== undefined ? `task:${row.task}` : `removed:${row.removedTask ?? ''}`);
+
+function sharedRowOut(row: RowValue): SharedRowValue {
+  const { sourceTaskId: _id, sourceTaskCode: _code, start, finish, duration, ...rest } = row;
+  return { ...rest, duration: daysDuration(duration)!, ...(start !== '' ? { start } : {}), ...(finish !== '' ? { finish } : {}) };
+}
+
+function rowSourcesOut(rows: readonly RowValue[]): RowSourceValue[] | undefined {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(rowKey(row), (counts.get(rowKey(row)) ?? 0) + 1);
+  const sources = rows.filter(row => row.sourceTaskId !== undefined || row.sourceTaskCode !== undefined || counts.get(rowKey(row))! > 1)
+    .map(row => ({
+      ...(row.task !== undefined ? { task: row.task } : { removedTask: row.removedTask ?? '' }),
+      ...(row.sourceTaskId !== undefined ? { sourceTaskId: row.sourceTaskId } : {}),
+      ...(row.sourceTaskCode !== undefined ? { sourceTaskCode: row.sourceTaskCode } : {}),
+    }));
+  return sources.length > 0 ? sources : undefined;
+}
+
+function applyRowSources(target: BaselineReadTarget, sources: readonly RowSourceValue[]): void {
+  const waiting = new Map<string, number[]>();
+  target.baseline.tasks.forEach((row, index) => {
+    const key = rowKey({ task: target.rowTaskPaths[index], removedTask: row.taskId });
+    waiting.set(key, [...waiting.get(key) ?? [], index]);
+  });
+  for (const source of sources) {
+    const index = waiting.get(rowKey(source))?.shift();
+    if (index === undefined) continue;
+    const row = target.baseline.tasks[index];
+    if (source.sourceTaskId !== undefined) row.sourceTaskId = source.sourceTaskId;
+    if (source.sourceTaskCode !== undefined) row.sourceTaskCode = source.sourceTaskCode;
+  }
+}
+
+const own = (key: string) => fieldOf(BASELINE_FIELDS, key);
+const sharedProjection = (key: string) => ({ ...fieldOf(BASELINE_SHARED_FIELDS.map(field => ({ ...field, read: () => {} })), key) });
+const [PROJECT_FINISH, PRECISE_PROJECT_END] = placed(own('projectEnd'), { key: 'projectFinish', value: LOCAL_MOMENT, absent: '' });
+const [CREATED_AT, PRECISE_CREATED_AT] = placed(own('createdAt'), { key: 'createdAt', value: ISO_MOMENT, absent: '' });
+const PROJECT_DURATION = encoded(own('projectDuration'), { key: 'projectDuration', ...DAYS_FORM, absent: 0 });
+
+export const BASELINE_LAYOUT: NodeLayout<BaselineWriteSource, BaselineReadTarget> = {
+  shared: [
+    renamed(own('name'), 'name'),
+    unwritten('workplan', REFERENCE),
+    sharedProjection('start'),
+    sharedProjection('finish'),
+    CREATED_AT,
+    PROJECT_FINISH,
+    PROJECT_DURATION,
+    {
+      key: 'tasks', value: arrayOf(SHARED_ROW), optional: true,
+      write: s => (s.baseline.tasks.length > 0 && sharesRows(s.baseline) ? s.baseline.tasks.map(row => sharedRowOut(rowOut(row, s.taskPathById))) : undefined),
+      read: (v, t) => {
+        if (v === undefined) return;
+        t.baseline.tasks = (v as SharedRowValue[]).map(row => rowIn({ ...row, start: row.start ?? '', finish: row.finish ?? '', duration: durationDays(row.duration) }));
+        t.rowTaskPaths = (v as SharedRowValue[]).map(row => row.task);
+      },
+    },
+  ],
+  own: [
+    own('id'),
+    own('sourceProjectId'),
+    PRECISE_CREATED_AT,
+    PRECISE_PROJECT_END,
+    {
+      key: 'rowSources', value: arrayOf(ROW_SOURCE), optional: true,
+      write: s => (sharesRows(s.baseline) ? rowSourcesOut(s.baseline.tasks.map(row => rowOut(row, s.taskPathById))) : undefined),
+      read: (v, t) => { if (v !== undefined) applyRowSources(t, v as RowSourceValue[]); },
+    },
+    {
+      ...own('tasks'), optional: true,
+      write: s => (sharesRows(s.baseline) ? undefined : own('tasks').write(s)),
+      read: (v, t) => { if (v !== undefined) own('tasks').read(v, t); },
+    },
+  ],
+};
 
 export const BASELINE_VALUE_1_0 = objectOf({ ...membersOf(BASELINE_FIELDS), tasks: { value: arrayOf(ROW_1_0) } });
 

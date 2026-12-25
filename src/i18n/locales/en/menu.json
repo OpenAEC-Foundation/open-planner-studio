@@ -381,6 +381,7 @@
     "recentLoading": "Loading recent files…",
     "recentUnavailable": "This browser cannot reopen local files from Recent. Use Open to choose your project file again.",
     "recentOnSite": "On the site",
+    "recentIfcxSchema": "IFCX, schema {{version}}",
     "examples": "Examples",
     "examplesTitle": "Example projects",
     "examplesSubtitle": "Bundled construction schedules. Click to open in a new tab.",

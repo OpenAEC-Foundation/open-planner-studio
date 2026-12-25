@@ -543,6 +543,7 @@ export interface MultiDocumentImport {
 /** Het resultaat van een reader op de centrale open-pijplijn. */
 export type ReadImportResult = ImportResult & {
   readonly ifcxRead?: { readonly sha256: string; readonly byteLength: number };
+  readonly ifcxSchema?: string;
   readonly ownIfcxPlanBytes?: Uint8Array;
   readonly ifcxReferences?: import('./ifc/ifcx/modelReferences').IfcxModelReferences;
   readonly ifcxModel?: import('./ifc/ifcxModelSession').ModelElements;

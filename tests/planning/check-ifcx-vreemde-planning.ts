@@ -12,6 +12,7 @@ import { shownStart, shownFinish } from '@/utils/taskDates';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { loadStore } from './ifcAppRoute';
 import { checkVoltooid } from './checkKit';
+import { CLOCK, encode, olderIfcx } from './ifcxProof';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/ifcx/planningsimport');
 const fixture = (name: string) => readFileSync(join(dir, name + '.ifcx'));
@@ -134,6 +135,14 @@ const ownDates = readFileSync(join(dir, '../eigen/datumgevallen.ifcx'));
 for (const result of [precise.planning, readIfcx(ownDates), readForeignIfcxPlanning(ownDates).planning]) {
   assert.equal('recordedSourceFormat' in result, false);
 }
+const takenOver = (text: string) => {
+  const { planning, leftBehind } = readForeignIfcxPlanning(JSON.stringify({ ...JSON.parse(text), header: { ...JSON.parse(text).header, id: 'urn:ander:plan' } }));
+  return { planning, leftBehind };
+};
+for (const name of ['datumgevallen', 'verbouwing-eengezinswoning-kern']) {
+  const own = readFileSync(join(dir, `../eigen/${name}.ifcx`), 'utf8');
+  assert.deepEqual(takenOver(own), takenOver(olderIfcx(readIfcx(encode(own)), CLOCK)), `${name}: profiel 2.0.0 onder een andere kop leest als 1.11.0`);
+}
 assert.equal(precise.origin.hasOpsDocument, true);
 assert.equal(precise.planning.recordedTimesOrigin, 'ifc-own');
 assert.equal(precise.planning.project.id, 'project-uit-bron');
@@ -244,5 +253,31 @@ assert.throws(() => read('ongeldig-veld'), (error: unknown) => {
   assert.deepEqual(error.place, { path: '/planning/work-0', attribute: ATTRIBUTE.activity, field: 'start' });
   return true;
 });
+const otherNotation = JSON.parse(fixture('werkpakketten').toString('utf8'));
+Object.assign(otherNotation.data[1].attributes[ATTRIBUTE.activity], { duration: 'PT8H', scheduleStart: '2027-03-06T08:00:00Z' });
+assert.deepEqual(readForeignIfcxPlanning(JSON.stringify(otherNotation)).leftBehind.fields.map(f => f.field), ['duration', 'scheduleStart'],
+  'een nieuw gedeeld veld in een andere schrijfwijze blijft achter, het bestand opent');
+const ownMoved = JSON.parse(readFileSync(join(dir, '../eigen/datumgevallen.ifcx'), 'utf8'));
+ownMoved.header.id = 'urn:ander:plan';
+const movedTask = ownMoved.data.find((e: { attributes: Record<string, Record<string, unknown>> }) => e.attributes[ATTRIBUTE.activity]?.name === 'Taak binnen-een-dag');
+Object.assign(movedTask.attributes[ATTRIBUTE.activity], { scheduleStart: '2027-06-08T07:00', scheduleFinish: '2027-06-08T16:00' });
+delete movedTask.attributes[ATTRIBUTE.activity].earlyStart;
+delete movedTask.attributes[ATTRIBUTE.activity].earlyFinish;
+const momentsOnly = (activity: Record<string, unknown>) => readForeignIfcxPlanning(JSON.stringify({
+  header: { id: 'urn:ander:plan', ifcxVersion: 'ifcx_alpha', dataVersion: '1.0.0', author: 'x', timestamp: '2027-01-01T00:00:00Z' },
+  imports: [], schemas: {}, data: [{ path: '/planning/t-0', attributes: { [ATTRIBUTE.activity]: activity } }],
+})).planning.tasks[0];
+for (const task of [
+  readForeignIfcxPlanning(JSON.stringify(ownMoved)).planning.tasks.find(t => t.name === 'Taak binnen-een-dag')!,
+  momentsOnly({ name: 'Taak binnen-een-dag', duration: 'PT540M', scheduleStart: '2027-06-08T07:00', scheduleFinish: '2027-06-08T16:00' }),
+]) {
+  assert.deepEqual([shownStart(task), shownFinish(task), !!task.manuallyScheduled], ['2027-06-08T07:00', '2027-06-08T16:00', false],
+    'de momenten van een ander programma gaan voor op start en endExclusive');
+}
+assert.equal(momentsOnly({ name: 'B', start: '2027-03-01', endExclusive: '2027-03-13', duration: 'P10D' }).time.scheduleDuration, 10);
+const hours = momentsOnly({ name: 'B', start: '2027-03-01', endExclusive: '2027-03-06', duration: 'PT2400M' }).time;
+assert.deepEqual([hours.durationMinutes, hours.scheduleDuration], [2400, 5], 'een duur in minuten krijgt ook zijn dagen');
+const oneMoment = momentsOnly({ name: 'C', scheduleStart: '2027-03-01T13:00', duration: 'PT480M', endExclusive: '2027-03-03' }).time;
+assert.deepEqual([oneMoment.scheduleStart, oneMoment.durationMinutes], ['2027-03-01T13:00', 480], 'met één moment blijft de duur uit het bestand staan');
 console.log('OK vreemde IFCX-planning, laadgrens, herkomst, identiteiten, brongegevens en eigen weigeringen');
 checkVoltooid();

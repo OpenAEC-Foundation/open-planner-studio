@@ -10,9 +10,10 @@ import type { ElementLink } from '../foreign/elementLinkTypes';
 import type { IfcxWorkReference } from './modelReferences';
 import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, type RecordedFieldKey } from '../ifcTaskSlots';
 import { emptyTask, derivedTaskStatus, remainingIsDerived, TASK_FIELDS, type TaskReadTarget } from './fields/taskFields';
+import { TASK_LAYOUT } from './fields/activityFields';
 import { childrenInPlace } from './childOrder';
 import { taskWindow } from './dateProjection';
-import { PlanningIdentities, supplied } from './foreignPlanningObjects';
+import { PlanningIdentities, supplied, suppliedOneFact } from './foreignPlanningObjects';
 import { invalidField, type SourceNode } from './foreignPlanningSource';
 import { ATTRIBUTE } from './profile';
 import { hourDurationIsDerived } from './projection';
@@ -22,15 +23,18 @@ import { resolveAcyclicParents } from '../acyclicParents';
 function readTask(node: SourceNode, ids: PlanningIdentities) {
   const shared = node.attributes.get(ATTRIBUTE.activity)!;
   const ops = node.attributes.get(ATTRIBUTE.opsTask);
+  const own = ops ?? node.attributes.get(ATTRIBUTE.oneFactTask);
   const task = emptyTask();
   const target: TaskReadTarget = { task, path: node.path, unrecorded: [] };
-  if (ops) supplied(TASK_FIELDS, ops, target);
-  supplied(TASK_FIELDS, {
-    ...shared,
-    ...(shared.identification !== undefined ? { wbsCode: shared.identification } : {}),
-    ...(shared.predefinedType !== undefined ? { taskType: shared.predefinedType } : {}),
-  }, target);
-  task.id = ids.add('task', node.path, ops?.id as string | undefined);
+  if (ops) {
+    supplied(TASK_FIELDS, ops, target);
+    supplied(TASK_FIELDS, {
+      ...shared,
+      ...(shared.identification !== undefined ? { wbsCode: shared.identification } : {}),
+      ...(shared.predefinedType !== undefined ? { taskType: shared.predefinedType } : {}),
+    }, target);
+  } else suppliedOneFact(TASK_LAYOUT, shared, own, target);
+  task.id = ids.add('task', node.path, own?.id as string | undefined);
   task.name = (shared.name as string | undefined) ?? node.label ?? task.name;
   task.status = derivedTaskStatus(task.time);
   return { node, target, task, shared, ops };
@@ -42,20 +46,28 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
   const projected = taskWindow(task);
   const start = shownStart(task);
   const finish = shownFinish(task);
-  if (!start && !finish) {
+  const precise = ops?.time as Record<string, unknown> | undefined;
+  const inFile = (key: RecordedFieldKey) => (precise ? precise[key] !== undefined && precise[key] !== '' : !!target.timeInFile?.has(key) && time[key] !== '');
+  const momentsLead = !ops && (inFile('scheduleStart') || inFile('scheduleFinish'));
+  const durationInFile = !ops && shared.duration !== undefined;
+  if (!start && !finish && !durationInFile) {
     task.manuallyScheduled = true;
     time.durationType = 'ELAPSEDTIME';
   }
   const sharedStart = shared.start as string | undefined;
   const sharedEnd = shared.endExclusive as string | undefined;
-  const changedStart = projected.start !== sharedStart;
-  const changedEnd = projected.endExclusive !== sharedEnd;
-  const useSharedStart = changedStart || (sharedStart !== undefined && !start.includes('T'));
-  const useSharedEnd = changedEnd || (sharedEnd !== undefined && !finish.includes('T'));
-  const precise = ops?.time as Record<string, unknown> | undefined;
-  const recorded = new Set<RecordedFieldKey>(ALL_RECORDED_SLOT_KEYS.filter(key =>
-    precise?.[key] !== undefined && precise[key] !== '' && !target.unrecorded.includes(key)));
+  const changedStart = !momentsLead && projected.start !== sharedStart;
+  const changedEnd = !momentsLead && projected.endExclusive !== sharedEnd;
+  const keepsMoment = (key: 'scheduleStart' | 'scheduleFinish', agrees: boolean) => momentsLead && inFile(key) && !agrees;
+  const useSharedStart = changedStart
+    || (sharedStart !== undefined && !start.includes('T') && !keepsMoment('scheduleStart', projected.start === sharedStart));
+  const useSharedEnd = changedEnd
+    || (sharedEnd !== undefined && !finish.includes('T') && !keepsMoment('scheduleFinish', projected.endExclusive === sharedEnd));
+  const recorded = new Set<RecordedFieldKey>(ALL_RECORDED_SLOT_KEYS.filter(key => inFile(key) && !target.unrecorded.includes(key)));
   const convert = !task.manuallyScheduled && ((!!start && changedStart) || (!!finish && changedEnd));
+  const keepsDuration = durationInFile && (changedStart || changedEnd
+    || (useSharedStart && !inFile('scheduleStart')) || (useSharedEnd && !inFile('scheduleFinish')));
+  let windowDuration = false;
   if (useSharedStart || useSharedEnd) {
     if (changedStart || changedEnd) task.manuallyScheduled = true;
     time.scheduleStart = useSharedStart ? (sharedStart ? sharedStart + 'T00:00' : '') : start;
@@ -78,7 +90,8 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
         recorded.delete('earlyFinish');
       }
     }
-    if (time.scheduleStart && time.scheduleFinish) {
+    if (time.scheduleStart && time.scheduleFinish && !keepsDuration) {
+      windowDuration = true;
       const from = parseInstant(time.scheduleStart), to = parseInstant(time.scheduleFinish);
       if (time.durationType === 'ELAPSEDTIME') {
         time.scheduleDuration = Math.max(0, (to.getTime() - from.getTime()) / MS_PER_DAY);
@@ -89,10 +102,11 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
         if (time.durationUnit === 'hours') time.durationMinutes = minutes;
       }
     }
-  } else if (hourDurationIsDerived(task, calendar)) {
+  }
+  if (!windowDuration && !target.timeInFile?.has('scheduleDuration') && hourDurationIsDerived(task, calendar)) {
     time.scheduleDuration = hourTaskScheduleDuration(time.durationMinutes!, calendar);
   }
-  if (remainingIsDerived(time)) time.remainingTime = hourRemainingDays(time, time.remainingMinutes!);
+  if (!target.timeInFile?.has('remainingTime') && remainingIsDerived(time)) time.remainingTime = hourRemainingDays(time, time.remainingMinutes!);
   return { recorded: [...ALL_RECORDED_SLOT_KEYS.filter(key => recorded.has(key)), ...RECORDED_SPAN_SLOT_KEYS], convert };
 }
 

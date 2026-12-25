@@ -381,6 +381,7 @@
     "recentLoading": "Recente bestanden laden…",
     "recentUnavailable": "Deze browser kan eerder geopende lokale bestanden niet opnieuw openen vanuit Recent. Gebruik Openen om je projectbestand opnieuw te kiezen.",
     "recentOnSite": "Op de site",
+    "recentIfcxSchema": "IFCX, schema {{version}}",
     "examples": "Voorbeelden",
     "examplesTitle": "Voorbeeldprojecten",
     "examplesSubtitle": "Meegeleverde bouwplanningen. Klik om te openen in een nieuw tabblad.",

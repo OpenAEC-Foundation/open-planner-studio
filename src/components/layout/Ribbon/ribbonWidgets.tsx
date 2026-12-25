@@ -674,6 +674,11 @@ export function RecentFilesDropdown() {
               <span className="!text-caption" style={{ display: 'block', color: 'var(--theme-text-dim)', marginTop: 1 }}>
                 {sub}
               </span>
+              {e.ifcxSchema && (
+                <span className="!text-caption" style={{ display: 'block', color: 'var(--theme-text-dim)' }} data-ops-recent-schema>
+                  {tMenu('backstage.recentIfcxSchema', { version: e.ifcxSchema })}
+                </span>
+              )}
             </RibbonMenuItem>
           );
         })
