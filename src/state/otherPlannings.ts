@@ -1,8 +1,9 @@
 import { buildWriteIFCInput } from '@/services/documentData';
-import { taskIdsByPath } from '@/services/ifc/ifcx/projection';
+import { sharedGlobalIds, taskIdsByPath, workplanPathOf } from '@/services/ifc/ifcx/projection';
 import type { IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
 import type { DocumentPayload } from './documentContract';
 import type { ExternalSourceRead } from './externalSource';
+import { ifcxReferencesOf } from './ifcxReferencesOf';
 
 type FileOf = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'ifcxReferences'>;
 
@@ -27,4 +28,42 @@ export function relationToTaskOf(other: DocumentPayload, taskId: string, sequenc
     if (id === taskId) return { sequence, task: path };
   }
   return null;
+}
+
+const writeInputOf = (payload: DocumentPayload) => ({ ...buildWriteIFCInput(payload, 'merge'), ...ifcxReferencesOf(payload) });
+
+export function canAddPlanningTo(payload: Pick<DocumentPayload, 'fileFormat' | 'ifcxSource' | 'filePath' | 'fileHandle'>): boolean {
+  return payload.fileFormat === 'ifcx' && payload.ifcxSource !== null && (payload.filePath !== null || payload.fileHandle !== null);
+}
+
+export function planningAddedTo(own: DocumentPayload, fresh: DocumentPayload, name: string): { own: DocumentPayload; added: DocumentPayload } {
+  const ownInput = writeInputOf(own);
+  const { own: _own, ...shared } = own.ifcxSource!;
+  const ownWithPlanning: DocumentPayload = {
+    ...own,
+    ifcxSource: shared,
+    ifcxReferences: { ...own.ifcxReferences, planning: own.ifcxReferences?.planning ?? workplanPathOf(ownInput) },
+  };
+  const { sourcePaths, otherImports, libraryItemIds } = own.ifcxReferences ?? {};
+  const base: DocumentPayload = {
+    ...fresh,
+    project: { ...fresh.project, name },
+    calendar: structuredClone(own.calendar),
+    calendars: structuredClone(own.calendars),
+    resources: structuredClone(own.resources),
+    filePath: own.filePath,
+    fileHandle: own.fileHandle,
+    siteFileId: own.siteFileId,
+    siteFileVersion: own.siteFileVersion,
+    knownTargetFingerprint: own.knownTargetFingerprint,
+    fileFormat: 'ifcx',
+    autoSaveToFile: false,
+    autoSaveStart: 'off',
+    isDirty: true,
+    ifcGlobalIds: sharedGlobalIds(ownInput),
+    ifcxReferences: { ...(sourcePaths ? { sourcePaths } : {}), ...(otherImports ? { otherImports } : {}), ...(libraryItemIds ? { libraryItemIds } : {}) },
+  };
+  const planning = workplanPathOf(writeInputOf(base));
+  const added: DocumentPayload = { ...base, ifcxReferences: { ...base.ifcxReferences, planning } };
+  return { own: ownWithPlanning, added: { ...added, ifcxSource: { text: shared.text, opened: writeInputOf(added) } } };
 }

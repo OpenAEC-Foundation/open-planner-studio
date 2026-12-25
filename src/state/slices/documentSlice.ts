@@ -8,6 +8,7 @@ import { documentContentOf, type DocumentContentRef, type DocumentSaveState, typ
 import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
 import { snapshotOfPayload } from '../snapshot';
 import { copyTitle, openProjectNames } from '../copyTitle';
+import { canAddPlanningTo, planningAddedTo } from '../otherPlannings';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import type { AppSlice, AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
@@ -103,6 +104,7 @@ export interface DocumentSlice {
   setReportZones: (zones: ReportZones | undefined) => void;
   newDocument: () => string;
   duplicateDocument: (name?: string, asVariant?: boolean) => string;
+  addPlanningToFile: (name: string) => string | null;
   prepareVariantPromotion: () => VariantPromotion | null;
   switchDocument: (id: string) => void;
   closeDocument: (id: string, options?: { onlyIfClean?: boolean }) => boolean;
@@ -295,6 +297,30 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       resetDocumentScopedUI(s);
       publishActivation(s, activation);
     });
+    runtime.emitHostEvent(HOST_EVENTS.projectNew);
+    return newId;
+  },
+
+  addPlanningToFile: (name) => {
+    runtime.finishPendingTextEdits();
+    runtime.resetUndoCoalescing();
+    const source = get();
+    const src = capturePayload(source);
+    if (!canAddPlanningTo(src)) return null;
+    const { own, added } = planningAddedTo(src, freshPayload(), name);
+    const newId = generateId('doc');
+    const activation = materializeLibraryBoundary({
+      payload: added, companies: source.companies, pools: source.pools, mode: 'silent-switch',
+    });
+    set((s) => {
+      const cur = s.documents.find((d) => d.id === s.activeDocumentId);
+      if (cur) cur.payload = castDraft(own);
+      s.documents.push({ id: newId, payload: null });
+      s.activeDocumentId = newId;
+      resetDocumentScopedUI(s);
+      publishActivation(s, activation);
+    });
+    get().settleLayoutSession();
     runtime.emitHostEvent(HOST_EVENTS.projectNew);
     return newId;
   },

@@ -156,17 +156,21 @@ async function withRecent(rows: RecentEntry[], ref: FileRef, name: string | null
   return [entry, ...kept].slice(0, MAX);
 }
 
-export function noteRecentSchema(ref: FileRef, ifcxSchema: string): Promise<RecentEntry[] | null> {
+const samePlannings = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(planning => b.includes(planning));
+
+export function noteRecentIfcx(ref: FileRef, ifcxSchema: string, ifcxPlannings?: readonly string[]): Promise<RecentEntry[] | null> {
   return inRecentOrder(async () => {
     let entry: RecentEntry | undefined;
     for (const row of await readRecents()) {
       if (await sameRef(row.ref, ref)) { entry = row; break; }
     }
-    if (!entry || entry.ifcxSchema === ifcxSchema) return null;
+    if (!entry) return null;
+    const plannings = ifcxPlannings && !samePlannings(ifcxPlannings, entry.ifcxPlannings ?? []) ? [...ifcxPlannings] : undefined;
+    if (entry.ifcxSchema === ifcxSchema && !plannings) return null;
     const { id, addedAt } = entry;
     await updateStoredRecents((current, store) => {
       const now = current.find(row => row.id === id && row.addedAt === addedAt);
-      if (now) store.put({ ...now, ifcxSchema });
+      if (now) store.put({ ...now, ifcxSchema, ...(plannings ? { ifcxPlannings: plannings } : {}) });
     });
     return visibleRecents(await readRecents());
   });

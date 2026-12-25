@@ -2313,7 +2313,8 @@
     "hint": "This file holds more than one schedule. Each schedule you choose opens in its own tab.",
     "tasks_one": "{{count}} task",
     "tasks_other": "{{count}} tasks",
-    "open": "Open"
+    "open": "Open",
+    "newName": "New schedule"
   },
   "weekly": {
     "title": "Update schedule from a weekly list",

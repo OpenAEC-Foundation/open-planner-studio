@@ -398,6 +398,14 @@ export function taskIdsByPath(input: PlanningModel & IfcxModelReferences): Map<s
   return new Map(input.tasks.map(task => [pathOf('task', task.id), task.id]));
 }
 
+export function workplanPathOf(input: PlanningModel & IfcxModelReferences): string {
+  return pathsOf(input, globalIdsOf(input)).pathOf('wp', input.project.id);
+}
+
+export function sharedGlobalIds(input: PlanningModel): Record<string, string> {
+  return Object.fromEntries(intendedGlobalIds(input, new Set(['cal', 'res'])));
+}
+
 export function globalIdsOf(input: PlanningModel): GlobalIdOfObject {
   const intended = intendedGlobalIds(input);
   return (kind, id) => intended.get(ifcObjectSeed(kind, id))!;

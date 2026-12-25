@@ -26,6 +26,7 @@ import { notifyToastLayoutChange } from '@/components/layout/toastPlacement';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { canAddPlanningTo } from '@/state/otherPlannings';
 import './Backstage.css';
 
 const loadSettingsPanel = () => import('@/components/settings/SettingsPanelContent');
@@ -62,6 +63,8 @@ export function Backstage() {
   const setUI = useAppStore(s => s.setUI);
   const section = useAppStore(s => s.ui.backstageSection);
   const startQuestionOpen = useAppStore(s => s.ui.pendingActualStartQuestion !== null);
+  const planningCanBeAdded = useAppStore(canAddPlanningTo);
+  const addPlanningToFile = useAppStore(s => s.addPlanningToFile);
 
   const { closeWithGuard } = useDocumentActions();
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
@@ -124,6 +127,7 @@ export function Backstage() {
         </button>
 
         <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.new" size={14} />} label={tMenu('ribbon.new')} onClick={() => leave(() => { handleNewProject(); closeBackstage(); })} />
+        {planningCanBeAdded && <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.new" size={14} />} label={tMenu('backstage.newPlanningInFile')} onClick={() => leave(() => { addPlanningToFile(tCommon('ifcxPlannings.newName')); closeBackstage(); })} />}
         <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.open" size={14} />} label={tMenu('ribbon.open')} onClick={() => leave(() => { handleOpen(buildImportLabels(tCommon)); closeBackstage(); })} />
         <NavItem icon={<Icon id="project.recent" size={14} />} label={tMenu('backstage.recent')} active={section === 'recent'} onClick={() => goTo('recent')} />
         <NavItem icon={<Icon id="file.examples" size={14} />} label={tMenu('backstage.examples')} active={section === 'examples'} onClick={() => goTo('examples')} tourAnchor="backstage-examples" />

@@ -2313,7 +2313,8 @@
     "hint": "Dit bestand bevat meer dan één planning. Elke planning die je kiest, opent in een eigen tabblad.",
     "tasks_one": "{{count}} taak",
     "tasks_other": "{{count}} taken",
-    "open": "Openen"
+    "open": "Openen",
+    "newName": "Nieuwe planning"
   },
   "weekly": {
     "title": "Planning bijwerken uit een weeklijst",
