@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Planerat slut gäller bara för en manuellt schemalagd uppgift. Ändra slutet via kolumnen Slut eller via varaktigheten.",
       "finishFromDuration": "För den här uppgiften följer slutet av start och varaktighet. Ändra start eller varaktighet.",
       "finishBeforeStart": "Slutet ligger före starten.",
+      "finishBeforeCalculatedStart": "Den här uppgiften kan först börja från {{date}}. Slutet ligger dessförinnan.",
       "startIsActual": "Den här uppgiften har startat. Dess start är den verkliga starten. Ändra den via framdriften.",
       "finishIsActual": "Den här uppgiften är klar. Slutet är det verkliga slutet. Ändra det via framdriften.",
       "invalid": "Det angivna värdet är inte giltigt.",

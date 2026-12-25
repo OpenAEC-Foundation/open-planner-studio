@@ -557,6 +557,8 @@
       "summaryList_many": "{{count}} stĺpca: {{list}}",
       "summaryList_other": "{{count}} stĺpcov: {{list}}",
       "wideWarning": "Tabuľka zaberá {{share}} % šírky; časová os bude úzka.",
+      "wideNotRepeated": "Tabuľka má {{share}} % šírky listu: je príliš široká na to, aby sa opakovala na každom liste. Tabuľka je iba na prvých listoch, potom nasleduje už len časová os.",
+      "wideShrunk": "Tabuľka má {{share}} % šírky listu. Zostava sa vytlačí zmenšená, aby sa vedľa nej zmestila časová os.",
       "narrowerName": "Užší stĺpec názvu",
       "truncateInstead": "Skrátiť názvy",
       "missing_one": "{{count}} stĺpec v tomto projekte neexistuje. Zostava ho vynechá.",

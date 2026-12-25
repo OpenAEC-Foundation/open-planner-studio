@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} kolonne: {{list}}",
       "summaryList_other": "{{count}} kolonner: {{list}}",
       "wideWarning": "Tabellen fylder {{share}} % af bredden; tidslinjen bliver smal.",
+      "wideNotRepeated": "Tabellen er {{share}} % af sidebredden: for bred til at gentage på hvert ark. Tabellen står kun på de første ark, derefter følger kun tidslinjen.",
+      "wideShrunk": "Tabellen er {{share}} % af sidebredden. Rapporten udskrives mindre, så tidslinjen ved siden af passer.",
       "narrowerName": "Smallere navnekolonne",
       "truncateInstead": "Afkort navne",
       "missing_one": "{{count}} kolonne findes ikke i dette projekt. Rapporten udelader den.",

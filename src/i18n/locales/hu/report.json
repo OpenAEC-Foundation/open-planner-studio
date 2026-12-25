@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} oszlop: {{list}}",
       "summaryList_other": "{{count}} oszlop: {{list}}",
       "wideWarning": "A táblázat a szélesség {{share}}%-át foglalja el; az idővonal keskeny lesz.",
+      "wideNotRepeated": "A táblázat a lapszélesség {{share}} %-a: túl széles ahhoz, hogy minden lapon megismétlődjön. A táblázat csak az első lapokon szerepel, utána már csak az idővonal következik.",
+      "wideShrunk": "A táblázat a lapszélesség {{share}} %-a. A jelentés kisebbre nyomtatódik, hogy mellette elférjen az idővonal.",
       "narrowerName": "Keskenyebb névoszlop",
       "truncateInstead": "Nevek levágása",
       "missing_one": "{{count}} oszlop nem létezik ebben a projektben. A jelentés kihagyja.",

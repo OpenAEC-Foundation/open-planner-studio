@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Planlagt slutt gjelder bare for en manuelt planlagt aktivitet. Endre slutt i kolonnen Slutt eller i varigheten.",
       "finishFromDuration": "For denne aktiviteten følger slutten av start og varighet. Endre start eller varighet.",
       "finishBeforeStart": "Slutten ligger før starten.",
+      "finishBeforeCalculatedStart": "Denne aktiviteten kan først starte fra {{date}}. Slutten ligger før det.",
       "startIsActual": "Denne aktiviteten er startet; starten er den faktiske starten. Endre den via fremdriften.",
       "finishIsActual": "Denne aktiviteten er ferdig; slutten er den faktiske slutten. Endre den via fremdriften.",
       "invalid": "Verdien du skrev inn er ugyldig.",

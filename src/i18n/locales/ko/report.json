@@ -518,6 +518,8 @@
       "summaryWide_other": "{{count}}개 열, 표가 너비의 {{share}} %를 차지합니다.",
       "summaryList_other": "{{count}}개 열: {{list}}",
       "wideWarning": "표가 너비의 {{share}}%를 차지하여 타임라인이 좁아집니다.",
+      "wideNotRepeated": "표가 용지 너비의 {{share}}%입니다. 모든 페이지에 반복하기에는 너무 넓습니다. 표는 처음 페이지에만 있고, 이후에는 타임라인만 표시됩니다.",
+      "wideShrunk": "표가 용지 너비의 {{share}}%입니다. 타임라인이 옆에 들어가도록 보고서를 더 작게 인쇄합니다.",
       "narrowerName": "이름 열 좁게",
       "truncateInstead": "이름 자르기",
       "missing_other": "{{count}}개 열이 이 프로젝트에 없습니다. 보고서에서 제외됩니다.",

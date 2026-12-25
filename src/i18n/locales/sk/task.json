@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Plánované dokončenie platí len pre manuálne plánovanú úlohu. Zmeňte dokončenie v stĺpci Dokončenie alebo zmeňte trvanie.",
       "finishFromDuration": "Pri tejto úlohe vyplýva dokončenie zo začiatku a trvania. Zmeňte začiatok alebo trvanie.",
       "finishBeforeStart": "Dokončenie je pred začiatkom.",
+      "finishBeforeCalculatedStart": "Táto úloha môže začať až od {{date}}. Dokončenie by ležalo pred týmto dátumom.",
       "startIsActual": "Táto úloha sa začala; jej začiatok je skutočný začiatok. Zmeňte ho prostredníctvom postupu.",
       "finishIsActual": "Táto úloha je hotová; dokončenie je skutočné dokončenie. Zmeňte ho cez postup.",
       "invalid": "Zadaná hodnota nie je platná.",

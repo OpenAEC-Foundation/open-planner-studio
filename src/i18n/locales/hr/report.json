@@ -544,6 +544,8 @@
       "summaryList_few": "{{count}} stupca: {{list}}",
       "summaryList_other": "{{count}} stupaca: {{list}}",
       "wideWarning": "Tablica zauzima {{share}} % širine; vremenska crta postaje uska.",
+      "wideNotRepeated": "Tablica zauzima {{share}} % širine stranice: preširoka je da bi se ponavljala na svakoj stranici. Tablica se nalazi samo na prvim stranicama, a zatim slijedi samo vremenska crta.",
+      "wideShrunk": "Tablica zauzima {{share}} % širine stranice. Izvješće se ispisuje smanjeno da bi vremenska crta mogla stati uz nju.",
       "narrowerName": "Uži stupac naziva",
       "truncateInstead": "Skrati nazive",
       "missing_one": "{{count}} stupac ne postoji u ovom projektu. Izvješće ga izostavlja.",

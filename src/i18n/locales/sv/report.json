@@ -531,6 +531,8 @@
       "summaryList_one": "{{count}} kolumn: {{list}}",
       "summaryList_other": "{{count}} kolumner: {{list}}",
       "wideWarning": "Tabellen tar {{share}} % av bredden; tidslinjen blir smal.",
+      "wideNotRepeated": "Tabellen är {{share}} % av sidbredden: för bred för att upprepas på varje sida. Tabellen finns bara på de första sidorna, därefter visas bara tidslinjen.",
+      "wideShrunk": "Tabellen är {{share}} % av sidbredden. Rapporten skrivs ut mindre, så att tidslinjen får plats bredvid.",
       "narrowerName": "Smalare namnkolumn",
       "truncateInstead": "Förkorta namn",
       "missing_one": "{{count}} kolumn finns inte i det här projektet. Rapporten utelämnar den.",

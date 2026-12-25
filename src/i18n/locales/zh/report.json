@@ -518,6 +518,8 @@
       "summaryWide_other": "{{count}} 列，表格占宽度的 {{share}}%",
       "summaryList_other": "{{count}} 列：{{list}}",
       "wideWarning": "表格占宽度的 {{share}}%；时间线会变窄。",
+      "wideNotRepeated": "表格占页面宽度的 {{share}}%：太宽，无法在每页重复。表格只出现在前几页，之后只保留时间线。",
+      "wideShrunk": "表格占页面宽度的 {{share}}%。报表将以较小比例打印，以便时间线能并排放下。",
       "narrowerName": "缩小名称列",
       "truncateInstead": "截断名称",
       "missing_other": "{{count}} 列在本项目中不存在。报表会将其省略。",

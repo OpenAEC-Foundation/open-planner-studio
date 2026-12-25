@@ -156,6 +156,7 @@
       "scheduleFinishNotManual": "Suunniteltu loppu koskee vain manuaalisesti ajoitettua tehtävää. Loppu muutetaan Loppu-sarakkeessa tai kestossa.",
       "finishFromDuration": "Tässä tehtävässä loppu määräytyy alun ja keston mukaan. Muuta alkua tai kestoa.",
       "finishBeforeStart": "Loppu on ennen alkua.",
+      "finishBeforeCalculatedStart": "Tämä tehtävä voi alkaa aikaisintaan {{date}}. Sen loppu on sitä ennen.",
       "startIsActual": "Tehtävä on jo alkanut; sen alkamispäivä on toteutunut alkamispäivä. Muuta se edistymisen kautta.",
       "finishIsActual": "Tämä tehtävä on valmis. Sen loppu on toteutunut valmistumispäivä. Muuta sitä edistymisen kautta.",
       "invalid": "Syötetty arvo ei ole kelvollinen.",
