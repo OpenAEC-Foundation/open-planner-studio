@@ -5,7 +5,7 @@ import { canWriteToRefWithoutPrompt, sameFileRefSync, saveTargetRef, supportsHan
 import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/settingsStore';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { errorText } from '@/utils/errors';
-import { bindExpectedDoc, commandError } from './runtime';
+import { bindExpectedDoc, commandError, postAwaitGuards } from './runtime';
 import { exampleList, exampleText } from '@/services/examples';
 import { applyDemoLibraryToShowcaseProject } from '@/state/demoLibraryShowcase';
 import { done, NO_PARAMS, ON_PARAM } from './helpers';
@@ -343,6 +343,8 @@ export const appCommands: Command[] = [
       } catch (e) {
         return commandError(ctx, 'INTERNAL', `The example '${example.name}' could not be read: ${errorText(e)}`);
       }
+      const late = postAwaitGuards(ctx);
+      if (late) return late;
       if (!(await ctx.app.store.getState().openExampleFromString(content, example.name, screen().importLabels()))) {
         return commandError(ctx, 'VALIDATION', `The example '${example.name}' could not be opened.`);
       }

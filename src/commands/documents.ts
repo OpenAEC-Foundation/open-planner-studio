@@ -1,6 +1,6 @@
 import type { AppState } from '@/state/appStore';
 import { canAddPlanningTo } from '@/state/otherPlannings';
-import { bindExpectedDoc, buildEnvelope, commandError, mcpDocumentTitle, runRead } from './runtime';
+import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, mcpDocumentTitle, runRead } from './runtime';
 import type { Command, CommandResult } from './command';
 
 interface DocumentRow {
@@ -96,6 +96,8 @@ export const documentCommands: Command[] = [
     },
     enabled: canAddPlanningTo,
     run: (args, ctx): CommandResult => {
+      const drifted = driftGuard(ctx);
+      if (drifted) return drifted;
       const s = ctx.app.store.getState();
       if (!canAddPlanningTo(s)) return commandError(ctx, 'VALIDATION', 'The active document is not a saved IFCX file; save it as .ifcx first (file.saveAs).');
       const documentId = s.addPlanningToFile((args as { name: string }).name.trim());

@@ -1,5 +1,5 @@
 import type { Command, CommandContext, CommandResult } from './command';
-import { commandError, type ItemRejection } from './runtime';
+import { commandError, postAwaitGuards, type ItemRejection } from './runtime';
 import { done, okDirect, TEMP_ID_PATTERN } from './helpers';
 import type { AppState } from '@/state/appStore';
 import type { Resource, ResourceType } from '@/types/resource';
@@ -11,6 +11,8 @@ import { logoFromStored } from '@/utils/houseStyle';
 import { errorText } from '@/utils/errors';
 import { extensionOf } from '@/utils/filePath';
 import { readPoolIFC } from '@/services/library/libraryIfc';
+import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { fileToolDeps, scopeFor } from './files';
 import { ScopeEscapeError } from './fileScopeError';
 import { calendarClockLayoutAllowsSync, copyCalendarSyncFields, copyCalendarToProject, copyResourceToProject, isResourceFieldLocked, makeOrigin, matchByName, normalizeName, resourceUpdateBlocked } from '@/services/library/libraryOps';
@@ -867,16 +869,15 @@ const exportLibrary: Command = {
   keywords: ['export library', 'save library', 'share library file', 'company file', 'ifcx'],
   description:
     'Write a company of the resource library (its resources, calendars and house style) to an IFCX file that ' +
-    'library.import reads. Without `path` the app asks the user where; an assistant passes `path`, inside the ' +
-    'folders it may save to (app.folders), and replaces an existing file only with `overwrite: true`.',
+    'library.import reads. Without `path` the app asks the user where; an assistant passes `path`: a file that ' +
+    'does not exist yet, inside the folders it may save to (app.folders).',
   policy: 'write',
   needsApp: true,
   params: {
     type: 'object',
     properties: {
       companyId: { type: 'string', minLength: 1 },
-      path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~; ending in .ifcx.' },
-      overwrite: { type: 'boolean' },
+      path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~; ending in .ifcx; not an existing file.' },
     },
     required: ['companyId'],
     additionalProperties: false,
@@ -884,7 +885,7 @@ const exportLibrary: Command = {
   run: async (params, ctx) => {
     const unavailable = libraryUnavailable(ctx);
     if (unavailable) return unavailable;
-    const { companyId, path, overwrite } = params as { companyId: string; path?: string; overwrite?: boolean };
+    const { companyId, path } = params as { companyId: string; path?: string };
     const s = ctx.app.store.getState();
     const company = s.companies.find((c) => c.id === companyId);
     if (!company) return commandError(ctx, 'NOT_FOUND', `Unknown company '${companyId}'; library.list shows the companies.`);
@@ -895,17 +896,26 @@ const exportLibrary: Command = {
     if (extensionOf(path) !== 'ifcx') return commandError(ctx, 'VALIDATION', 'library.export writes IFCX: choose a path ending in .ifcx.');
     const content = s.exportPoolIFCX(companyId);
     if (!content) return commandError(ctx, 'INTERNAL', `The library of '${company.name}' could not be written.`);
+    const exists = (at: string) => commandError(ctx, 'VALIDATION', `A file already exists at '${at}'. library.export only writes a new file: choose a name that does not exist yet.`);
     try {
       const target = await scopedPath(ctx, path, 'write');
       if ('ok' in target) return target;
-      const existed = await target.fs.exists(target.path);
-      if (existed && overwrite !== true) {
-        return commandError(ctx, 'VALIDATION', `A file already exists at '${target.path}'. Pass \`overwrite: true\` to replace it, or choose another path.`);
-      }
-      await target.fs.writeTextFile(target.path, content);
-      return done(ctx, { path: target.path, overwritten: existed, resources: s.pools[companyId]?.resources.length ?? 0, calendars: s.pools[companyId]?.calendars.length ?? 0 });
+      if (!target.fs.writeNewUserBytes) return commandError(ctx, 'VALIDATION', 'This file host cannot create a new file safely. Nothing was written.');
+      if (await target.fs.exists(target.path)) return exists(target.path);
+      const failed = await runProjectFileWrite(async () => {
+        try {
+          await target.fs.writeNewUserBytes!(target.path, new TextEncoder().encode(content));
+          return null;
+        } catch (e) {
+          if (e instanceof ByteWriteError && e.reason === 'create-new') return exists(target.path);
+          throw e;
+        }
+      }, () => commandError(ctx, 'VALIDATION', 'The app is closing or installing an update. Nothing was written.'));
+      if (failed) return failed;
+      return done(ctx, { path: target.path, resources: s.pools[companyId]?.resources.length ?? 0, calendars: s.pools[companyId]?.calendars.length ?? 0 });
     } catch (e) {
-      return commandError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Writing '${path}' failed: ${errorText(e)}`);
+      const cause = e instanceof ByteWriteError && e.cause !== undefined ? e.cause : e;
+      return commandError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Writing '${path}' failed: ${errorText(cause)}`);
     }
   },
 };
@@ -956,7 +966,12 @@ const importLibrary: Command = {
     } catch (e) {
       return commandError(ctx, 'VALIDATION', `This is not a resource library file: ${errorText(e)}`);
     }
+    const late = postAwaitGuards(ctx);
+    if (late) return late;
     const s = ctx.app.store.getState();
+    if (companyId !== undefined && !s.companies.some((c) => c.id === companyId)) {
+      return commandError(ctx, 'NOT_FOUND', `The company '${companyId}' was removed while the file was read. Nothing was imported.`);
+    }
     const localWasNewer = companyId !== undefined && s.isLocalPoolNewer(companyId, pool);
     const id = companyId ?? s.importPoolAsNewCompany(pool);
     if (companyId !== undefined) ctx.app.store.getState().replacePool(companyId, pool);

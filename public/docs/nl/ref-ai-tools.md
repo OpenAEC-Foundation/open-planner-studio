@@ -82,7 +82,7 @@ De resourcebibliotheek geldt voor al je projecten. Deze opdrachten hebben de ope
 - `library.useInProject` (wijzigen) — resources en kalenders uit de bibliotheek aan het project toevoegen.
 - `library.share` (wijzigen) — een projectresource of -kalender in de bibliotheek van het gekoppelde bedrijf zetten.
 - `library.resolve` (wijzigen) — een resource of kalender die van de bibliotheek afwijkt rechtzetten: de waarden van de bibliotheek nemen, of de waarden van het project in de bibliotheek zetten.
-- `library.export` — een bedrijf uit de bibliotheek naar een IFCX-bestand schrijven. Een MCP-client schrijft alleen in de map *Opslaan in*, en overschrijft een bestaand bestand alleen op uitdrukkelijk verzoek.
+- `library.export` — een bedrijf uit de bibliotheek naar een IFCX-bestand schrijven. Een MCP-client schrijft alleen een nieuw bestand, in de map *Opslaan in*.
 - `library.import` (wijzigen) — een bibliotheekbestand lezen, uit de mappen *Openen uit* en *Opslaan in*: als nieuw bedrijf, of in plaats van de resources en kalenders van een bedrijf.
 
 ## Baselines beheren

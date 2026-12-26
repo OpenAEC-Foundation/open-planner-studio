@@ -1315,11 +1315,13 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
       switch (format) {
         case 'progress-xlsx': {
-          const [{ default: i18n }, { buildProgressHeaderNotes, buildProgressSummaryNote, buildProgressXlsxValidationText }, { writeProgressSheetXLSX }] = await Promise.all([
+          const writer = await loadExportWriter(() => Promise.all([
             import('@/i18n/config'),
             import('@/i18n/progressHeaderNotes'),
             import('@/services/xlsx/writeProgressXlsx'),
-          ]);
+          ]));
+          if (!writer) return exportWriterUnavailable();
+          const [{ default: i18n }, { buildProgressHeaderNotes, buildProgressSummaryNote, buildProgressXlsxValidationText }, { writeProgressSheetXLSX }] = writer;
           const menuT: ImportLabelT = (key) => i18n.t(key, { ns: 'menu' });
           payload = await writeProgressSheetXLSX([...flattenOrder(state.tasks)], {
             headerNotes: buildProgressHeaderNotes(menuT),

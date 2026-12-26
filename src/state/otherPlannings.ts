@@ -103,5 +103,5 @@ export function planningAddedTo(own: DocumentPayload, fresh: DocumentPayload, na
   if (own.ifcxReferences) continueIfcxModel(own.ifcxReferences, ownReferences);
   const ownWithPlanning: DocumentPayload = { ...own, ifcxSource: shared, ifcxReferences: ownReferences };
   const added = planningStartedIn(own, { ...fresh, project: { ...fresh.project, name } });
-  return { own: ownWithPlanning, added: { ...added, ifcxSource: sourceOfUnsavedPlanning(shared.text, added) } };
+  return { own: ownWithPlanning, added: { ...added, isDirty: true, ifcxSource: sourceOfUnsavedPlanning(shared.text, added) } };
 }
