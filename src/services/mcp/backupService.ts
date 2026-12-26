@@ -1,4 +1,4 @@
-import type { EnsureBackupFn } from '@/commands/command';
+import type { EnsureBackupFn, EnsureLibraryBackupFn } from '@/commands/command';
 import type { AppStoreContext } from '@/state/appStoreFactory';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -46,7 +46,7 @@ export interface BackupDeps {
 
 export interface BackupService {
   ensureBackup: EnsureBackupFn;
-  ensureLibraryBackup: () => Promise<string | null>;
+  ensureLibraryBackup: EnsureLibraryBackupFn;
   makeManualBackup: () => Promise<string>;
   markDuplicateBorn: (docId: string) => void;
   resetSession: () => void;
@@ -224,14 +224,14 @@ export function createBackupService(deps: BackupDeps): BackupService {
   };
 
   let libraryBackedUp = false;
-  const ensureLibraryBackup = async (): Promise<string | null> => {
+  const ensureLibraryBackup: EnsureLibraryBackupFn = async () => {
     if (libraryBackedUp) return null;
     if (!(await deps.autoBackupEnabled())) return null;
     const library = deps.getLibrary();
     if (!library) return null;
     const path = await writeBackup(LIBRARY_BACKUP_BUCKET, LIBRARY_BACKUP_TITLE, JSON.stringify(library), 'json');
     libraryBackedUp = true;
-    return path;
+    return { path, unused: () => { libraryBackedUp = false; } };
   };
 
   async function makeManualBackup(): Promise<string> {

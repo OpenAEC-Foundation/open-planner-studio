@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import type { Command, CommandContext, CommandErr, CommandResult } from './command';
+import type { Command, CommandContext, CommandErr, CommandResult, LibraryBackup } from './command';
 import { checkParams } from './check';
 import { getCommand, unknownCommandMessage } from './registry';
 import { buildEnvelope, changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards } from './runtime';
@@ -24,7 +24,7 @@ function guard(command: Command, ctx: CommandContext): CommandErr | null {
   }
 }
 
-interface Backups { created: string | null; library: string | null; withheld: string | null }
+interface Backups { created: string | null; library: LibraryBackup | null; withheld: string | null }
 
 async function backUp(ctx: CommandContext, policy: Command['policy']): Promise<Backups | CommandErr> {
   const withheld = ctx.backupWithheld?.() ?? null;
@@ -35,6 +35,11 @@ async function backUp(ctx: CommandContext, policy: Command['policy']): Promise<B
   } catch (e) {
     return commandError(ctx, 'BACKUP_FAILED', `AI backup before the change failed: ${errorText(e)}`);
   }
+}
+
+function librarySnapshot(ctx: CommandContext): readonly unknown[] {
+  const { companies, pools, defaultCompanyId } = ctx.app.store.getState();
+  return [companies, pools, defaultCompanyId];
 }
 
 export async function execute(id: string, params: unknown, ctx: CommandContext): Promise<CommandResult> {
@@ -58,6 +63,7 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   }
 
   const historyFrom = ctx.app.store.getState().nextHistorySequence;
+  const libraryBefore = librarySnapshot(ctx);
   let result: CommandResult;
   try {
     result = await command.run(params ?? {}, ctx);
@@ -70,9 +76,13 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
     if (scheduleError) result.envelope.scheduleError = scheduleError;
     else delete result.envelope.scheduleError;
   }
+  if (backup.library && librarySnapshot(ctx).every((part, i) => part === libraryBefore[i])) {
+    backup.library.unused();
+    backup.library = null;
+  }
   if (result.ok) {
     if (backup.created) result.envelope.backupCreated = backup.created;
-    if (backup.library) result.envelope.libraryBackupCreated = backup.library;
+    if (backup.library) result.envelope.libraryBackupCreated = backup.library.path;
     if (backup.withheld) result.envelope.backupWithheld = backup.withheld;
   }
   return result;

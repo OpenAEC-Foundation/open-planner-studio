@@ -1,8 +1,8 @@
-import type { EnsureBackupFn } from '@/commands/command';
+import type { EnsureBackupFn, EnsureLibraryBackupFn } from '@/commands/command';
 
 export interface McpBackupBinding {
   ensureBackup: EnsureBackupFn;
-  ensureLibraryBackup?: () => Promise<string | null>;
+  ensureLibraryBackup?: EnsureLibraryBackupFn;
   markDuplicateBorn: (docId: string) => void;
   withheld?: () => string | null;
 }

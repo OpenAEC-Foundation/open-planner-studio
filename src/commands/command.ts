@@ -43,6 +43,8 @@ export interface Command {
 export type Caller = 'person' | 'assistant';
 
 export type EnsureBackupFn = (docId: string) => Promise<string | null>;
+export interface LibraryBackup { path: string; unused: () => void }
+export type EnsureLibraryBackupFn = () => Promise<LibraryBackup | null>;
 
 export interface CommandContext {
   by: Caller;
@@ -53,7 +55,7 @@ export interface CommandContext {
   paused: boolean;
   readOnly: boolean;
   ensureBackup: EnsureBackupFn;
-  ensureLibraryBackup?: () => Promise<string | null>;
+  ensureLibraryBackup?: EnsureLibraryBackupFn;
   backupWithheld?: () => string | null;
   markDuplicateBorn: (docId: string) => void;
   unavailable?: ReadonlySet<string>;

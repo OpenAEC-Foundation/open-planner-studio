@@ -1041,7 +1041,7 @@ export const KEPT_AS_READ: readonly (keyof WorkCalendar)[] = [
   'ifcTimePeriods', 'libraryOrigin', 'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState',
 ];
 
-const LISTED_ONLY = ['isProjectDefault', 'usedByTasks', 'usedByResources', 'dayMinusBreakHours'] as const;
+export const LISTED_ONLY = ['isProjectDefault', 'usedByTasks', 'usedByResources', 'dayMinusBreakHours'] as const;
 
 export function asStoredCalendar(given: unknown): unknown {
   if (!isRecord(given)) return given;

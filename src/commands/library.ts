@@ -8,11 +8,11 @@ import type { Company, CompanyPool } from '@/types/library';
 import type { ProjectContact } from '@/types/project';
 import type { HouseStyle } from '@/utils/houseStyle';
 import { logoFromStored } from '@/utils/houseStyle';
-import { calendarClockLayoutAllowsSync, normalizeName } from '@/services/library/libraryOps';
+import { calendarClockLayoutAllowsSync, copyCalendarSyncFields, copyCalendarToProject, copyResourceToProject, isResourceFieldLocked, makeOrigin, normalizeName, resourceUpdateBlocked } from '@/services/library/libraryOps';
 import { isRecord } from '@/utils/guards';
 import { withoutRepeated } from '@/utils/withoutRepeated';
 import { buildNewResource, parseResourceFields, RESOURCE_FIELD_KEYS, RESOURCE_FIELD_SCHEMA, typeFieldReason, type FieldPatch } from './resources';
-import { asStoredCalendar, keptAsRead, WHOLE_CALENDAR_KEYS, WHOLE_CALENDAR_PROPERTIES, wholeCalendarReason } from './calendarsAndProject';
+import { asStoredCalendar, keptAsRead, LISTED_ONLY, WHOLE_CALENDAR_KEYS, WHOLE_CALENDAR_PROPERTIES, wholeCalendarReason } from './calendarsAndProject';
 import { resourceView } from './resourceView';
 import { calendarView } from './calendarView';
 
@@ -252,9 +252,10 @@ const editCompanies: Command = {
       if (plan.mode === 'delete') { s.removeCompany(created[plan.id] ?? plan.id); continue; }
       let id: string;
       if (plan.mode === 'create') {
-        const source = plan.copyOf ? s.companies.find((c) => c.id === plan.copyOf) : undefined;
-        id = plan.copyOf
-          ? s.importPoolAsNewCompany({ ...structuredClone(s.pools[plan.copyOf]), companyName: plan.name, seedVersion: undefined })
+        const copyOf = plan.copyOf === undefined ? undefined : created[plan.copyOf] ?? plan.copyOf;
+        const source = copyOf ? s.companies.find((c) => c.id === copyOf) : undefined;
+        id = copyOf
+          ? s.importPoolAsNewCompany({ ...structuredClone(s.pools[copyOf]), companyName: plan.name, seedVersion: undefined })
           : s.addCompany(plan.name);
         if (source?.style) ctx.app.store.getState().updateCompanyStyle(id, structuredClone(source.style));
         if (plan.tempId) created[plan.tempId] = id;
@@ -287,8 +288,8 @@ type PoolResourcePlan =
 function planPoolResources(pool: CompanyPool, actions: Item[]): { plans: PoolResourcePlan[]; rejections: ItemRejection[] } {
   const plans: PoolResourcePlan[] = [];
   const rejections: ItemRejection[] = [];
-  const sim = new Map<string, { type: ResourceType; parentId?: string; created: boolean }>(
-    pool.resources.map((r) => [r.id, { type: r.type, parentId: r.parentId, created: false }]));
+  const sim = new Map<string, { type: ResourceType; parentId?: string; created: boolean; shown?: Item }>(
+    pool.resources.map((r) => [r.id, { type: r.type, parentId: r.parentId, created: false, shown: resourceView(r) }]));
   const calendarIds = new Set(pool.calendars.map((c) => c.id));
   const temps = new Set<string>();
   const wouldCycle = (selfId: string, parentId: string): boolean => {
@@ -346,14 +347,14 @@ function planPoolResources(pool: CompanyPool, actions: Item[]): { plans: PoolRes
       rejections.push({ id: at, reason: `no changes given; pass at least one of ${RESOURCE_FIELD_KEYS.join(', ')}` });
       return;
     }
-    const stored = pool.resources.find((r) => r.id === id);
-    const fields = parseResourceFields(stored ? withoutRepeated(item, resourceView(stored)) : item);
+    const fields = parseResourceFields(current.shown ? withoutRepeated(item, current.shown) : item);
     if (typeof fields === 'string') { rejections.push({ id: at, reason: fields }); return; }
     const type = (fields.type as ResourceType | undefined) ?? current.type;
     const refBad = referenceReason(fields, id, type);
     if (refBad) { rejections.push({ id: at, reason: refBad }); return; }
     current.type = type;
     if ('parentId' in fields) current.parentId = fields.parentId as string | undefined;
+    if (current.shown) current.shown = { ...current.shown, ...Object.fromEntries(RESOURCE_FIELD_KEYS.filter((k) => item[k] !== undefined).map((k) => [k, item[k]])) };
     plans.push({ mode: 'update', id, fields });
   });
   return { plans, rejections };
@@ -407,11 +408,21 @@ const editResources: Command = {
     if (rejections.length > 0) return okDirect(ctx, {}, rejections);
     const created: Record<string, string> = {};
     const createdIds: string[] = [];
+    const updates = new Map<string, Partial<Resource>>();
+    const applyUpdates = () => {
+      if (updates.size > 0) ctx.app.store.getState().updatePoolResources(companyId, new Map(updates));
+      updates.clear();
+    };
     for (const plan of plans) {
+      const fields = plan.mode === 'delete' ? {} : withRealIds(plan.fields, created);
+      if (plan.mode === 'update') {
+        const id = created[plan.id] ?? plan.id;
+        updates.set(id, { ...updates.get(id), ...(fields as Partial<Resource>) });
+        continue;
+      }
+      applyUpdates();
       const s = ctx.app.store.getState();
       if (plan.mode === 'delete') { s.removePoolResource(companyId, plan.id); continue; }
-      const fields = withRealIds(plan.fields, created);
-      if (plan.mode === 'update') { s.updatePoolResources(companyId, new Map([[created[plan.id] ?? plan.id, fields as Partial<Resource>]])); continue; }
       const id = s.addPoolResource(companyId, buildNewResource(fields));
       if (!id) return commandError(ctx, 'INTERNAL', `library.editResources: '${String(fields.name)}' could not be added`);
       if (fields.calendarId !== undefined || fields.parentId !== undefined) {
@@ -420,13 +431,14 @@ const editResources: Command = {
       if (plan.tempId) created[plan.tempId] = id;
       createdIds.push(id);
     }
+    applyUpdates();
     return done(ctx, { created, createdIds });
   },
 };
 
 const CALENDAR_KEYS: Record<string, readonly string[]> = {
-  create: ['action', 'tempId', ...WHOLE_CALENDAR_KEYS.filter((k) => k !== 'id' && k !== 'libraryOrigin')],
-  update: ['action', ...WHOLE_CALENDAR_KEYS.filter((k) => k !== 'libraryOrigin')],
+  create: ['action', 'tempId', ...WHOLE_CALENDAR_KEYS.filter((k) => k !== 'id' && k !== 'libraryOrigin'), ...LISTED_ONLY],
+  update: ['action', ...WHOLE_CALENDAR_KEYS.filter((k) => k !== 'libraryOrigin'), ...LISTED_ONLY],
   delete: ['action', 'id'],
 };
 
@@ -597,6 +609,29 @@ const linkProject: Command = {
 type Kind = 'resource' | 'calendar';
 interface ConnectLink { kind: Kind; projectId: string; libraryId: string }
 
+function tiedToLibrary(s: AppState, kind: Kind, id: string): boolean {
+  return isResourceFieldLocked(kind === 'resource' ? s.onOpenStatusForResource(id) : s.onOpenStatusForCalendar(id));
+}
+
+function connectReason(s: AppState, pool: CompanyPool, link: ConnectLink): string | null {
+  if (link.kind === 'resource') {
+    const resource = s.resources.find((r) => r.id === link.projectId);
+    if (!resource) return `resource '${link.projectId}' is not in this project`;
+    if (tiedToLibrary(s, 'resource', resource.id)) return `resource '${link.projectId}' is already tied to the library`;
+    const source = pool.resources.find((r) => r.id === link.libraryId);
+    if (!source) return `resource '${link.libraryId}' is not in the library of ${pool.companyName}`;
+    return resourceUpdateBlocked({ ...resource, libraryOrigin: makeOrigin(pool, source.id) }, pool, s.assignments)
+      ? `'${resource.name}' is assigned to tasks and cannot become a ${source.type} resource like '${source.name}'; connect it to one of type ${resource.type}`
+      : null;
+  }
+  const calendar = s.calendars.find((c) => c.id === link.projectId);
+  if (!calendar) return `calendar '${link.projectId}' is not in this project`;
+  if (tiedToLibrary(s, 'calendar', calendar.id)) return `calendar '${link.projectId}' is already tied to the library`;
+  const source = pool.calendars.find((c) => c.id === link.libraryId);
+  if (!source) return `calendar '${link.libraryId}' is not in the library of ${pool.companyName}`;
+  return copyCalendarSyncFields(calendar, source) ? null : `the working times of '${source.name}' cannot be laid over '${calendar.name}'; add the library calendar with library.useInProject instead`;
+}
+
 const connectItems: Command = {
   id: 'library.connect',
   keywords: ['link resource', 'link calendar', 'recognise', 'match library', 'tie to library'],
@@ -635,13 +670,7 @@ const connectItems: Command = {
     const rejections: ItemRejection[] = [];
     const seen = new Set<string>();
     for (const link of links) {
-      const projectItems: readonly { id: string; libraryOrigin?: unknown }[] = link.kind === 'resource' ? s.resources : s.calendars;
-      const libraryItems: readonly { id: string }[] = link.kind === 'resource' ? pool.resources : pool.calendars;
-      const item = projectItems.find((x) => x.id === link.projectId);
-      const reason = !item ? `${link.kind} '${link.projectId}' is not in this project`
-        : item.libraryOrigin ? `${link.kind} '${link.projectId}' is already tied to the library`
-          : !libraryItems.some((x) => x.id === link.libraryId) ? `${link.kind} '${link.libraryId}' is not in the library of ${pool.companyName}`
-            : seen.has(`${link.kind}:${link.projectId}`) ? 'connected twice in this call' : null;
+      const reason = seen.has(`${link.kind}:${link.projectId}`) ? 'connected twice in this call' : connectReason(s, pool, link);
       seen.add(`${link.kind}:${link.projectId}`);
       if (reason) rejections.push({ id: link.projectId, reason });
     }
@@ -705,6 +734,15 @@ const useInProject: Command = {
       ...resourceIds.filter((id) => !pool.resources.some((r) => r.id === id)).map((id) => ({ id, reason: `not a resource in the library of ${pool.companyName}` })),
       ...calendarIds.filter((id) => !pool.calendars.some((c) => c.id === id)).map((id) => ({ id, reason: `not a calendar in the library of ${pool.companyName}` })),
     ];
+    if (rejections.length === 0) {
+      const s = ctx.app.store.getState();
+      const draftId = (prefix: string) => `${prefix}-draft`;
+      const cannotCopy = 'its working times cannot be copied into this project; open it in the library and keep each band within one day';
+      rejections.push(
+        ...calendarIds.filter((id) => !copyCalendarToProject(pool, id, s.calendars, draftId)).map((id) => ({ id, reason: cannotCopy })),
+        ...resourceIds.filter((id) => !copyResourceToProject(pool, id, s.resources, s.calendars, draftId)).map((id) => ({ id, reason: `its calendar: ${cannotCopy}` })),
+      );
+    }
     if (rejections.length > 0) return okDirect(ctx, {}, rejections);
     const added: Record<string, string> = {};
     for (const id of calendarIds) {
@@ -750,14 +788,14 @@ const shareItem: Command = {
       const resource = s.resources.find((r) => r.id === id);
       if (!resource) return commandError(ctx, 'NOT_FOUND', `resource '${id}' is not in this project`);
       if (name !== undefined) return commandError(ctx, 'VALIDATION', '`name` is for a calendar; a resource keeps its own name');
-      if (resource.libraryOrigin) return commandError(ctx, 'VALIDATION', `resource '${id}' is already tied to the library`);
+      if (tiedToLibrary(s, 'resource', id)) return commandError(ctx, 'VALIDATION', `resource '${id}' is already tied to the library`);
       const libraryId = s.promoteResourceToPool(pool.companyId, maxUnits === undefined ? resource : { ...resource, maxUnits }, { dedupByName: true });
       return libraryId ? done(ctx, { libraryId }) : commandError(ctx, 'INTERNAL', `resource '${id}' could not be put into the library`);
     }
     const calendar = s.calendars.find((c) => c.id === id);
     if (!calendar) return commandError(ctx, 'NOT_FOUND', `calendar '${id}' is not in this project's calendar list (calendar.list)`);
     if (maxUnits !== undefined) return commandError(ctx, 'VALIDATION', '`maxUnits` is for a resource');
-    if (calendar.libraryOrigin) return commandError(ctx, 'VALIDATION', `calendar '${id}' is already tied to the library`);
+    if (tiedToLibrary(s, 'calendar', id)) return commandError(ctx, 'VALIDATION', `calendar '${id}' is already tied to the library`);
     const named = name?.trim() || calendar.name;
     const taken = pool.calendars.find((c) => normalizeName(c.name) === normalizeName(named));
     if (taken) return commandError(ctx, 'VALIDATION', `the library already has a calendar named '${taken.name}' (${taken.id}); tie to it with library.connect or pass another \`name\``);
