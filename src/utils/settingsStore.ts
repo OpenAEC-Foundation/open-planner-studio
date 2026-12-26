@@ -446,6 +446,9 @@ export async function saveLayouts(layouts: Layout[], origin: SettingWriteOrigin 
   if (!normalized) return;
   const payload: PersistedTaskGridLayoutsV1 = { version: 1, layouts: normalized };
   await setSetting('taskGridLayouts', payload, origin);
+  if (typeof window !== 'undefined' && readLocal('ops-taskGridLayouts') === JSON.stringify(payload)) {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ops-taskGridLayouts' }));
+  }
 }
 
 export function updateLayouts(change: (current: Layout[]) => Layout[]): Promise<Layout[]> {

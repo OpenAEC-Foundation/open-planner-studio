@@ -9,6 +9,7 @@ import { errorText } from '@/utils/errors';
 import { commandError } from './runtime';
 import { done } from './helpers';
 import { screen } from './screen';
+import { filterFrom, FILTER_SCHEMA, LAYOUT_SETTINGS_SCHEMA, layoutSettingsFrom, type RawLayoutSettings } from './layoutSettings';
 
 const LAYOUT_ID = {
   type: 'object',
@@ -53,25 +54,69 @@ export const layoutCommands: Command[] = [
   },
   {
     id: 'layout.apply',
-    keywords: ['view', 'preset', 'switch view'],
-    description: 'Apply a layout (layout.list). `toggle` switches a layout that is on back off, as its ribbon button does.',
+    keywords: ['view', 'preset', 'switch view', 'apply once'],
+    description:
+      'Apply a layout (layout.list) by `layoutId`; `toggle` switches a layout that is on back off, as its ribbon ' +
+      'button does. Or apply `settings` once without saving them, as Apply in the layout window does.',
     policy: 'look',
     needsApp: true,
     params: {
       type: 'object',
-      properties: { layoutId: { type: 'string', minLength: 1 }, toggle: { type: 'boolean' } },
-      required: ['layoutId'],
+      properties: {
+        layoutId: { type: 'string', minLength: 1 },
+        toggle: { type: 'boolean' },
+        settings: { type: 'object', properties: LAYOUT_SETTINGS_SCHEMA, additionalProperties: false, description: 'Only the parts given change.' },
+      },
       additionalProperties: false,
     },
-    active: (s, params) => activeLayoutIds(s).includes(params.layoutId as string),
+    active: (s, params) => typeof params.layoutId === 'string' && activeLayoutIds(s).includes(params.layoutId),
     run: async (params, ctx) => {
-      const { layoutId, toggle } = params as { layoutId: string; toggle?: boolean };
-      const layout = await findLayout(ctx, layoutId);
+      const { layoutId, toggle, settings } = params as { layoutId?: string; toggle?: boolean; settings?: RawLayoutSettings };
+      if ((layoutId === undefined) === (settings === undefined)) return commandError(ctx, 'VALIDATION', 'Give `layoutId` or `settings`.');
+      if (settings) {
+        if (toggle !== undefined) return commandError(ctx, 'VALIDATION', '`toggle` goes with `layoutId`.');
+        const parsed = layoutSettingsFrom(settings);
+        if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+        if (Object.keys(parsed).length === 0) return commandError(ctx, 'VALIDATION', '`settings` is empty.');
+        ctx.app.store.getState().applyViewSettings({ ...parsed, id: 'adhoc', name: '' }, screen().text('view.layout.applyOnly', 'common'));
+        return done(ctx, { applied: Object.keys(parsed) });
+      }
+      const layout = await findLayout(ctx, layoutId!);
       if ('ok' in layout) return layout;
       const s = ctx.app.store.getState();
       if (toggle) s.toggleLayout(layout);
       else s.applyLayout(layout);
-      return done(ctx, { layoutId, active: activeLayoutIds(ctx.app.store.getState()).includes(layoutId) });
+      return done(ctx, { layoutId, active: activeLayoutIds(ctx.app.store.getState()).includes(layoutId!) });
+    },
+  },
+  {
+    id: 'layout.save',
+    keywords: ['view', 'preset', 'save view', 'saved filter', 'new layout'],
+    description:
+      'Save a layout of the app: a new one, or with `layoutId` replace a saved one (the built-in ones stay). Only ' +
+      'the parts given are part of it; a layout with only `filter` is a saved filter. Applying it is layout.apply.',
+    policy: 'write',
+    needsApp: true,
+    params: {
+      type: 'object',
+      properties: {
+        layoutId: { type: 'string', minLength: 1 },
+        name: { type: 'string', pattern: '\\S' },
+        icon: { type: 'string', minLength: 1 },
+        ...LAYOUT_SETTINGS_SCHEMA,
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    run: async (params, ctx) => {
+      const { layoutId, name, icon, ...raw } = params as RawLayoutSettings & { layoutId?: string; name: string; icon?: string };
+      if (layoutId !== undefined && isBuiltinLayoutId(layoutId)) return commandError(ctx, 'VALIDATION', `'${layoutId}' is built in; save a new layout instead.`);
+      const parsed = layoutSettingsFrom(raw);
+      if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+      if (Object.keys(parsed).length === 0) return commandError(ctx, 'VALIDATION', 'Give at least one part: columns, filter, group, sort, timeScale, showRelations or overlays.');
+      if (layoutId !== undefined && !(await loadLayouts()).some((l) => l.id === layoutId)) return commandError(ctx, 'NOT_FOUND', `Unknown saved layout '${layoutId}'; see layout.list.`);
+      const layout: Layout = { id: layoutId ?? generateId(parsed.filter !== undefined && Object.keys(parsed).length === 1 ? 'filter' : 'layout'), name: name.trim(), ...parsed, ...(icon ? { icon } : {}) };
+      return persist(ctx, (current) => (layoutId ? current.map((l) => (l.id === layoutId ? layout : l)) : [...current, layout]), { layoutId: layout.id, name: layout.name });
     },
   },
   {
@@ -101,6 +146,20 @@ export const layoutCommands: Command[] = [
       const layoutId = (params as { layoutId: string }).layoutId;
       if (isBuiltinLayoutId(layoutId)) return commandError(ctx, 'VALIDATION', `'${layoutId}' is built in and stays.`);
       return persist(ctx, (current) => current.filter((l) => l.id !== layoutId), { deleted: layoutId });
+    },
+  },
+  {
+    id: 'view.filter',
+    keywords: ['filter', 'show only', 'hide tasks', 'condition', 'where'],
+    description: 'Filter the task list, as the filter window does; view.clearFilter or a root without children shows every task again.',
+    policy: 'look',
+    needsApp: true,
+    params: { type: 'object', properties: { filter: FILTER_SCHEMA }, required: ['filter'], additionalProperties: false },
+    run: (params, ctx) => {
+      const filter = filterFrom((params as { filter: Parameters<typeof filterFrom>[0] }).filter);
+      if (typeof filter === 'string') return commandError(ctx, 'VALIDATION', filter);
+      ctx.app.store.getState().setFilter(filter);
+      return done(ctx, { filtered: filter !== null });
     },
   },
 ];
