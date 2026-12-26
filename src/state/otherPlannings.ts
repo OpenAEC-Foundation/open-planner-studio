@@ -73,8 +73,8 @@ export function canAddPlanningTo(payload: Pick<DocumentPayload, 'fileFormat' | '
   return payload.fileFormat === 'ifcx' && payload.ifcxSource !== null && (payload.filePath !== null || payload.fileHandle !== null);
 }
 
-export function sourceOfUnsavedPlanning({ text, utf8Bom }: IfcxSource, planning: DocumentPayload): IfcxSource {
-  return { text, utf8Bom, opened: writeInputOf(planning) };
+export function sourceOfUnsavedPlanning({ text, mergedText, utf8Bom }: IfcxSource, planning: DocumentPayload): IfcxSource {
+  return { text: mergedText ?? text, utf8Bom, opened: writeInputOf(planning) };
 }
 
 export function planningStartedIn(file: DocumentPayload, fresh: DocumentPayload): DocumentPayload {

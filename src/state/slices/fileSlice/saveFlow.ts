@@ -109,8 +109,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const newTargetName = (state: AppState, name: string): string => nameWithFormat(name, attemptFormat(state));
   const siteDefaultName = (state: AppState): string => ensureExtension(newTargetName(state, documentFileName(state)), attemptFormat(state));
 
-  const inCurrentReleaseForCopy = (state: AppState): AppState => (state.ifcxSource && !state.ifcxSource.own
-    ? { ...state, ifcxSource: { ...state.ifcxSource, copyInCurrentRelease: true } } : state);
+  const forCopy = (state: AppState, copy: 'saveAs' | 'backup'): AppState => state.ifcxSource
+    ? { ...state, ifcxSource: { ...state.ifcxSource, copy } } : state;
   const missingSourceSaveAsAllowed = (state: Parameters<typeof planOnlyQuestionApplies>[0]) =>
     planOnlyQuestionApplies(state, 'missingSourceSaveAs');
   const prepareDocumentWrite = async (
@@ -519,7 +519,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, planOnly ? 'planOnly' : 'merge'), planOnly, format);
     const missingSourceSaveAs = own?.missingSourceSaveAs ?? false;
     if (!write || refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return null;
-    return { write, format, missingSourceSaveAs };
+    return { write: ifcxWithBom(write, sourceBom(state)), format, missingSourceSaveAs };
   };
 
   const countShownBeforeWrite = new WeakSet<PreparedIfcWrite>();
@@ -948,7 +948,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     } else if (refuseForeignDocumentWrite()) return false;
     if (!(await settleIfcSchemaQuestion())) return false;
     if (!(await settleDependentAnchors())) return false;
-    const state = inCurrentReleaseForCopy(get());
+    const state = forCopy(get(), 'saveAs');
     const captured = captureRecoveryState();
     const documentId = state.activeDocumentId;
     if (documentId !== startDocumentId || !sameDocumentContent(state, requested)) return false;
@@ -1033,7 +1033,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       return await runProjectFileWrite(async () => {
         if (stale()) return null;
-        const write = await shared.prepareAppIfcWrite(state, buildWriteIFCInput(state, 'merge'), undefined,
+        const write = await shared.prepareAppIfcWrite(forCopy(state, 'backup'), buildWriteIFCInput(state, 'merge'), undefined,
           format === 'ifcx' ? format : undefined, computeForDocument(runtime.ifcSaveCompute, id));
         if (!write || stale()) return null;
         if (writtenForeignChangeCount(write.prepared)) {

@@ -17,7 +17,7 @@ export interface IfcxSource {
   readonly written?: string;
   readonly mergedText?: string;
   readonly own?: true;
-  readonly copyInCurrentRelease?: true;
+  readonly copy?: 'saveAs' | 'backup';
 }
 
 export type IfcxWriteSource = IfcxSource | (Omit<IfcxSource, 'opened'> & { readonly opened?: never });
@@ -243,7 +243,9 @@ export interface IntoIfcxSource {
 export async function writeIntoIfcxSource(
   input: WriteIFCInput & IfcxModelReferences, given: IfcxWriteSource, onto?: string, writtenAt: Date = new Date(),
 ): Promise<IntoIfcxSource> {
-  const source = given.copyInCurrentRelease && !given.own ? { ...given, text: textInCurrentRelease(given.text) } : given;
+  const upgrade = given.copy === 'saveAs' && !given.own;
+  const source = upgrade ? { ...given, text: textInCurrentRelease(given.text) } : given;
+  if (upgrade && onto !== undefined) onto = textInCurrentRelease(onto);
   const changed = onto !== undefined && onto !== source.text;
   if (source.own && !changed) {
     const whole = writeIfcxWithChoices(input, writtenAt);
@@ -259,6 +261,9 @@ export async function writeIntoIfcxSource(
   const fitted = inReleaseOf(file, ours.content);
   const own = stampedSave(ifcxSave, ifcxSave.save(source.text, base, fitted), source.text, writtenAt);
   if (!changed) return { content: withMembershipKept(ifcxSave, source.text, own), ...kept };
-  const merged = stampedSave(ifcxSave, savedOnto(ifcxSave, onto, source.text, base, fitted, input.planning), onto, writtenAt);
+  const applied = source.copy
+    ? ifcxSave.saveCopy(onto, base, fitted)
+    : savedOnto(ifcxSave, onto, source.text, base, fitted, input.planning);
+  const merged = stampedSave(ifcxSave, applied, onto, writtenAt);
   return { content: withMembershipKept(ifcxSave, onto, merged), sourceText: own, ...kept };
 }

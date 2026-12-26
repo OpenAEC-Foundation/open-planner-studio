@@ -36,6 +36,7 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload): Re
     isDirty: payload.isDirty, datesAsRecorded: payload.datesAsRecorded,
     ...(payload.fileFormat === 'ifcx' || references ? { ifcx: {
       known: payload.knownTargetFingerprint,
+      ...(source?.utf8Bom && payload.siteFileId ? { utf8Bom: true as const } : {}),
       ...(source && (!source.own || source.mergedText) ? { lossless: true as const } : {}),
       ...(source?.mergedText && source.written ? { mergeBase: { text: source.text, written: source.written } } : {}),
       ...(references && payload.fileFormat !== 'ifcx' ? { format: payload.fileFormat } : {}),

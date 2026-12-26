@@ -57,7 +57,9 @@ export async function recoveryDocumentWithSource(
 
 async function withRestoredIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<RecoveryDocInput> {
   const opened = await unchangedIfcxFile(snapshot, labels).catch(() => null);
-  if (!opened?.ifcxSource) return { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null };
+  if (!opened?.ifcxSource) return snapshot.ifcx?.lossless
+    ? { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null }
+    : snapshot;
   const base = snapshot.ifcx?.mergeBase;
   const ifcxSource = base ? { ...opened.ifcxSource, ...base, mergedText: opened.ifcxSource.text } : opened.ifcxSource;
   const elements = ifcxModelSession(opened.ifcxReferences)?.elements;
@@ -168,7 +170,9 @@ export async function readRecoveryDocument(
     else await check();
     snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
   }
-  if (snapshot.ifcx?.lossless) snapshot = await withRestoredIfcxSource(snapshot, labels);
+  if (snapshot.ifcx?.lossless || snapshot.ifcx?.utf8Bom || snapshot.ifcx?.known?.utf8Bom) {
+    snapshot = await withRestoredIfcxSource(snapshot, labels);
+  }
   if (!document.ifcSource) {
     // De planningstekst is geen bewezen actuele schijfbron (1555).
     if (!snapshot.recoveryForeignSource) delete snapshot.ifcSource;
