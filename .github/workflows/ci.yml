@@ -193,10 +193,6 @@ jobs:
     env: *tauri-build-env
     steps: *tauri-build-steps
 
-  # planner-cli (crates/planner-cli): de headless kant van de app in V8, zonder Node. Alleen als de crate, headless/,
-  # src/commands of de bouw van de ops-bundel geraakt is (scripts/ci-changes.mjs, uitvoer `cli`). Een debugbuild:
-  # deze job controleert dat de CLI bouwt, zijn lijst van commando's klopt en een echt document opent, wijzigt,
-  # opslaat, exporteert en een rapport schrijft.
   cli:
     name: cli
     needs: changes
@@ -205,7 +201,6 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
-      # De voorgebouwde V8 van de v8-crate in Cargo.lock. Bij een nieuwe v8-versie veranderen de versie en de hash hier mee.
       RUSTY_V8_VERSION: 158.1.0
       RUSTY_V8_ARCHIVE: ${{ github.workspace }}/.rusty_v8/librusty_v8_release_x86_64-unknown-linux-gnu.a.gz
       RUSTY_V8_ARCHIVE_SHA256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894

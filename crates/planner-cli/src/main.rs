@@ -21,7 +21,7 @@ Usage:
                                     {\"command\",\"params\"}. --out saves the document as a new FILE at the end.
   planner-cli --version
 
-planner-cli reads and writes only in the folders of the files named: --in, --out and the path of a step.
+planner-cli reads and writes only in the folders of the files named: --in, --out and the file paths in the steps (such as `path` and `file`).
 It stops at the first step that is refused or fails, with exit code 1; a mistake in the call gives 2.
 ";
 
@@ -146,6 +146,25 @@ fn value_of(rest: &[String], at: usize) -> Result<&str, Stop> {
         .ok_or_else(|| Stop::Usage(format!("{} takes a value", rest[at])))
 }
 
+const FILE_PATH_DESCRIPTION: &str = "Absolute, or starting with ~";
+
+fn path_params<'a>(all: &'a Value, id: &str) -> Vec<&'a str> {
+    all["commands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|command| command["id"] == id)
+        .filter_map(|command| command["params"]["properties"].as_object())
+        .flatten()
+        .filter(|(_, param)| {
+            param["description"]
+                .as_str()
+                .is_some_and(|text| text.starts_with(FILE_PATH_DESCRIPTION))
+        })
+        .map(|(key, _)| key.as_str())
+        .collect()
+}
+
 fn run(rest: &[String]) -> Result<(), Stop> {
     let all = registry();
     let known: Vec<&str> = all["commands"]
@@ -156,7 +175,8 @@ fn run(rest: &[String]) -> Result<(), Stop> {
         .collect();
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let home = std::env::home_dir();
-    let place = |file: &str| files::absolute(file, &cwd, home.as_deref());
+    let place =
+        |file: &str| files::through_real_folder(files::absolute(file, &cwd, home.as_deref()));
     let (mut input, mut output, mut steps) = (None, None, Vec::new());
     let mut at = 0;
     while at < rest.len() {
@@ -186,10 +206,12 @@ fn run(rest: &[String]) -> Result<(), Stop> {
         return Err(Stop::Usage("nothing to run".into()));
     }
     let mut named: Vec<PathBuf> = input.iter().cloned().collect();
-    for (_, params) in &mut steps {
-        if let Some(path) = params["path"].as_str().map(place) {
-            params["path"] = json!(path.display().to_string());
-            named.push(path);
+    for (id, params) in &mut steps {
+        for key in path_params(&all, id) {
+            if let Some(path) = params[key].as_str().map(place) {
+                params[key] = json!(path.display().to_string());
+                named.push(path);
+            }
         }
     }
     let scope = files::Scope::around(&named)?;
@@ -202,8 +224,8 @@ fn run(rest: &[String]) -> Result<(), Stop> {
             "file.open",
             &json!({ "path": input.display().to_string() }),
         )?;
+        say(&opened.to_string())?;
         if opened["ok"] != true {
-            say(&opened.to_string())?;
             return Err(Stop::Refused);
         }
     }

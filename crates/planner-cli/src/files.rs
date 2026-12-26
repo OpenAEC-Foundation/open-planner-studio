@@ -40,6 +40,13 @@ pub fn real(path: &Path) -> std::io::Result<PathBuf> {
     fs::canonicalize(path).map(plain)
 }
 
+pub fn through_real_folder(path: PathBuf) -> PathBuf {
+    match (path.parent().map(real), path.file_name()) {
+        (Some(Ok(folder)), Some(name)) => folder.join(name),
+        _ => path,
+    }
+}
+
 pub struct Scope {
     folders: Vec<PathBuf>,
 }
@@ -85,7 +92,7 @@ impl Scope {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        format!("Path '{path}' leads outside the folders of the files named on the command line ({named}), perhaps through a link. planner-cli reads and writes only there: name a file in that folder with --in, --out or the path of a step.")
+        format!("Path '{path}' leads outside the folders of the files named on the command line ({named}), perhaps through a link. planner-cli reads and writes only there: name a file in that folder with --in, --out or a file path in a step.")
     }
 
     pub fn file(&self, path: &str) -> Result<PathBuf, String> {
