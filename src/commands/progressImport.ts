@@ -108,8 +108,10 @@ const importProgress: Command = {
   run: async (params, ctx) => {
     const p = params as ImportParams;
     if ((p.file === undefined) === (p.rows === undefined)) return commandError(ctx, 'VALIDATION', 'Give `file` or `rows`, one of the two.');
-    const repeated = [...new Set((p.rows ?? []).map((r) => r.row).filter((row, i, all) => all.indexOf(row) !== i))];
-    if (repeated.length > 0) return commandError(ctx, 'VALIDATION', `Row number(s) ${repeated.join(', ')} occur more than once; each row needs its own \`row\`.`);
+    const seen = new Set<number>();
+    const repeated = new Set<number>();
+    for (const r of p.rows ?? []) (seen.has(r.row) ? repeated : seen).add(r.row);
+    if (repeated.size > 0) return commandError(ctx, 'VALIDATION', `Row number(s) ${[...repeated].join(', ')} occur more than once; each row needs its own \`row\`.`);
     const sheet = p.file !== undefined ? await sheetOfFile(ctx, p.file) : sheetOfRows(p.rows!);
     if ('ok' in sheet) return sheet;
     const detected = detectDateOrder(sheet.detectionCells, ctx.app.store.getState().tasks);
