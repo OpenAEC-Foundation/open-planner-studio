@@ -423,7 +423,7 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 
 ## Inventaris van de opdrachten
 
-Twee tools en 124 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
+Twee tools en 126 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
 zonder `search` alleen de namen, met `search` de beste eerst met dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
 hoogstens 12.000 tekens, met `total` als er treffers wegvallen en `groups` als niets past. De rangschikking is die van de launcher
 (`src/commands/rank.ts`, een kopie van `rank.rs` in `openaec-command`; wijzig beide), met de Engelse `keywords` van elke opdracht.
@@ -448,7 +448,7 @@ ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-head
 | resourcebibliotheek | alle `library.*` | alleen in de app (`needsApp: true`): de bibliotheek staat in de app-gegevens, niet in een document |
 | scherm | alle `view.*`, `column.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.exportAs`, `file.openRecent`, `file.openExample`, `file.autoSave`, `file.autoSaveByDefault`, `document.addPlanning`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 44 headless, 7 met adapter, 73 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
+Samen: 44 headless, 7 met adapter, 75 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
 
 Gantt, dialogen en lint hebben een scherm nodig en zitten niet in de server. De opdrachten die
 het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp: true`.

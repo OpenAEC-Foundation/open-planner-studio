@@ -135,9 +135,9 @@ These commands work on the tasks you selected, as the buttons and the right-clic
 - `view.panel` — show or hide a panel, such as *Properties*, the resource histogram, the schedule warnings, the columns, the mini map or the activity panel. `view.histogramResource` chooses whose load the histogram shows.
 - `view.overlay` — show or hide what is drawn over the bars: the baseline, the progress line, the status date line, float, relations and dates. `view.compareBaseline` shows one baseline as a comparison, and `view.barColors` chooses how the bars are colored.
 - `view.mode` — switch presentation mode, the split view, drawing relations or splitting tasks on or off. `view.trace` highlights the predecessors, successors or both of the selected task.
-- `view.sort`, `view.group` and `view.clearFilter` — sort or group the task list by fields, or show every task again. `view.collapse` and `view.expand` collapse or expand summary tasks or groups.
+- `view.sort`, `view.group`, `view.filter` and `view.clearFilter` — sort, group or filter the task list by fields, as the filter window does, or show every task again. `view.collapse` and `view.expand` collapse or expand summary tasks or groups.
 - `column.list` names the columns a task list shows and the columns it can add. `column.add`, `column.remove`, `column.move`, `column.pin` and `column.width` show, hide, move, pin or size a column, and `column.reset` brings back the standard columns. `surface` chooses the list next to the Gantt chart or the table view.
-- `layout.list` (read) and `layout.apply` list the saved layouts and apply one. `layout.duplicate` and `layout.delete` (change) copy or delete one.
+- `layout.list` (read) and `layout.apply` list the saved layouts and apply one; `layout.apply` can also apply settings once without saving them. `layout.save` (change) saves a new layout or saved filter, or replaces a saved one. `layout.duplicate` and `layout.delete` (change) copy or delete one.
 - `view.tab` opens a tab of the ribbon or a page of the *File* menu, and `view.compactRibbon` makes the ribbon compact.
 
 Without `on` or `open`, a switch goes to the other state. The commands without a label only change what you see, not your project: they also work during *Pause* and *Read-only*, but not while a dialog is open. They need the open app.

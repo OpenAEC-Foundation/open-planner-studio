@@ -14,8 +14,9 @@ import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx
 import { snapshotLayout } from '@/components/viewControls/layoutSnapshot';
 import { LAYOUT_ICON_KEYS, layoutIcon } from '@/components/viewControls/layoutIcons';
 import { layoutParts, pickLayoutParts } from '@/engine/view/layoutPresets';
-import { ignoreUnreadable, loadLayouts, updateLayouts } from '@/utils/settingsStore';
-import { layoutsNotSaved } from '@/components/viewControls/layoutsNotSaved';
+import { ignoreUnreadable, loadLayouts } from '@/utils/settingsStore';
+import { runCommand, runShowingRefusal } from '@/state/runCommand';
+import { layoutSettingsParams } from '@/state/layoutParams';
 import { LAYOUT_PARTS, type Layout, type LayoutPart, type TimeScale } from '@/types/view';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { taskGridSurfaceForRibbonTab } from '@/engine/taskGrid/preferences';
@@ -64,7 +65,6 @@ export function LayoutsDialog() {
   const targetId = useAppStore(s => s.ui.layoutDialogTargetId);
   const view = useAppStore(s => s.view);
 
-  const applyViewSettings = useAppStore(s => s.applyViewSettings);
   const activeSurface = useAppStore(s => taskGridSurfaceForRibbonTab(s.ui.activeRibbonTab));
   const columns = useAppStore(s => s.taskGridSurfaces[activeSurface].columns);
 
@@ -131,18 +131,22 @@ export function LayoutsDialog() {
     icon,
   });
 
-  const save = () => {
+  const save = async () => {
     if (!layouts || waiting || parts.length === 0) return;
-    const finalName = name.trim() || t('common:view.layout.name');
-    const layout = build(target?.id ?? fromScreen().id, finalName);
-    void updateLayouts(current => (target ? current.map(l => (l.id === target.id ? layout : l)) : [...current, layout]))
-      .then(close, layoutsNotSaved);
+    const { id: _id, name: _name, icon: _icon, ...settings } = build('', '');
+    const saved = await runCommand('layout.save', {
+      ...(target ? { layoutId: target.id } : {}),
+      name: name.trim() || t('common:view.layout.name'),
+      icon,
+      ...layoutSettingsParams(settings),
+    });
+    if (saved.ok) close();
   };
 
   const applyOnly = () => {
     if (parts.length === 0) return;
-    const { icon: _icon, ...settings } = build('adhoc', name.trim());
-    applyViewSettings(settings, t('common:view.layout.applyOnly'));
+    const { id: _id, name: _name, icon: _icon, ...settings } = build('', '');
+    void runShowingRefusal('layout.apply', { settings: layoutSettingsParams(settings) });
     close();
   };
 
@@ -276,7 +280,7 @@ export function LayoutsDialog() {
         onClose={close}
         help={{
           articleId: LAYOUTS_HELP_ARTICLE_ID,
-          confirmLeave: { onSave: () => { if (!layouts || parts.length === 0) return false; save(); } },
+          confirmLeave: { onSave: () => { if (!layouts || parts.length === 0) return false; void save(); } },
         }}
       />
 
@@ -371,7 +375,7 @@ export function LayoutsDialog() {
           {t('common:view.layout.applyOnly')}
         </button>
         <button
-          onClick={save}
+          onClick={() => { void save(); }}
           disabled={!layouts || waiting || parts.length === 0}
           className="btn btn--sm btn--primary shadow-[var(--shadow-glow)]"
           data-ops-layout-save="true"

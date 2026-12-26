@@ -11,7 +11,7 @@ export const COMMAND_IDS = [
   'externalLink.findDependents', 'externalLink.refresh',
   'file.autoSave', 'file.autoSaveByDefault', 'file.export', 'file.exportAs', 'file.new', 'file.open', 'file.openExample', 'file.openRecent', 'file.save', 'file.saveAs',
   'guide.get',
-  'layout.apply', 'layout.delete', 'layout.duplicate', 'layout.list',
+  'layout.apply', 'layout.delete', 'layout.duplicate', 'layout.list', 'layout.save',
   'library.connect', 'library.editCalendars', 'library.editCompanies', 'library.editResources', 'library.export', 'library.import', 'library.link', 'library.list', 'library.resolve', 'library.share', 'library.unlink', 'library.useInProject',
   'project.get', 'project.move', 'project.new', 'project.renumberWbs', 'project.update', 'project.wbsAutoNumber',
   'report.pdf',
@@ -19,7 +19,7 @@ export const COMMAND_IDS = [
   'schedule.analyzeDelay', 'schedule.calculate', 'schedule.criticalPath',
   'task.add', 'task.delete', 'task.dissolve', 'task.get', 'task.indent', 'task.insert', 'task.list', 'task.move', 'task.outdent', 'task.removeInterruption', 'task.reorder', 'task.setCalendar', 'task.setDurationUnit', 'task.setInterruptions', 'task.setMilestone', 'task.setPriority', 'task.setProgress', 'task.setScheduling', 'task.update',
   'template.delete', 'template.insert', 'template.save',
-  'view.barColors', 'view.clearFilter', 'view.collapse', 'view.compactRibbon', 'view.compareBaseline', 'view.dialog', 'view.expand', 'view.goToToday', 'view.group', 'view.histogramResource', 'view.mode', 'view.overlay', 'view.panel', 'view.sort', 'view.tab', 'view.timeScale', 'view.trace', 'view.zoom',
+  'view.barColors', 'view.clearFilter', 'view.collapse', 'view.compactRibbon', 'view.compareBaseline', 'view.dialog', 'view.expand', 'view.filter', 'view.goToToday', 'view.group', 'view.histogramResource', 'view.mode', 'view.overlay', 'view.panel', 'view.sort', 'view.tab', 'view.timeScale', 'view.trace', 'view.zoom',
   'window.close', 'window.maximize', 'window.minimize',
   'xer.inspect',
 ] as const;

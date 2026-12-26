@@ -13,7 +13,7 @@ import { done, NO_PARAMS, ON_PARAM } from './helpers';
 const ZOOM_TARGETS = ['in', 'out', 'reset', 'fit'] as const;
 type ZoomTarget = typeof ZOOM_TARGETS[number];
 
-const TIME_SCALES: readonly TimeScale[] = ['year', 'quarter', 'month', 'week', 'day', 'hour'];
+export const TIME_SCALES: readonly TimeScale[] = ['year', 'quarter', 'month', 'week', 'day', 'hour'];
 
 const PANELS = ['properties', 'resources', 'resourcesDocked', 'histogram', 'warnings', 'scheduleShift', 'columns', 'miniMap', 'aiActivity', 'debugTerminal'] as const;
 type Panel = typeof PANELS[number];
@@ -30,7 +30,7 @@ type TraceDirection = typeof TRACE_DIRECTIONS[number];
 const RIBBON_TABS: readonly RibbonTab[] = ['file', 'start', 'planning', 'resources', 'beeld', 'instellingen', 'table', 'ifc', 'report', 'ai'];
 const BACKSTAGE_SECTIONS: readonly BackstageSection[] = ['recent', 'examples', 'export', 'import', 'print', 'project-info', 'settings', 'extensions', 'library', 'help'];
 
-interface FieldRefParam { src: FieldRef['src']; key?: string; typeId?: string; defId?: string }
+export interface FieldRefParam { src: FieldRef['src']; key?: string; typeId?: string; defId?: string }
 
 const FIELD_REFS: { readonly [S in FieldRef['src']]: (raw: FieldRefParam) => FieldRef | string } = {
   builtin: (raw) => raw.key ? { src: 'builtin', key: raw.key as BuiltinFieldKey } : 'a builtin field needs `key`',
@@ -40,7 +40,7 @@ const FIELD_REFS: { readonly [S in FieldRef['src']]: (raw: FieldRefParam) => Fie
   resourceType: () => ({ src: 'resourceType' }),
 };
 
-const FIELD_REF = {
+export const FIELD_REF = {
   type: 'object',
   description: 'builtin needs `key` (a column key), activityCode needs `typeId`, customField needs `defId`; resource and resourceType need nothing more.',
   properties: {
@@ -53,7 +53,7 @@ const FIELD_REF = {
   additionalProperties: false,
 } as const;
 
-const LEVELS_PARAMS = {
+export const LEVELS_PARAMS = {
   type: 'object',
   properties: {
     levels: {
@@ -71,7 +71,7 @@ const LEVELS_PARAMS = {
   additionalProperties: false,
 } as const;
 
-function fieldRef(raw: FieldRefParam): FieldRef | string {
+export function fieldRef(raw: FieldRefParam): FieldRef | string {
   return FIELD_REFS[raw.src](raw);
 }
 
