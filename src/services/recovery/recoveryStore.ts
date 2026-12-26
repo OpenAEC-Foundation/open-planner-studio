@@ -1148,7 +1148,7 @@ async function holdWeb(): Promise<void> {
     throw pauseWebRecovery(error);
   }
   try {
-    await readWebManifests([current, ...held], 'hold');
+    await readWebManifests([current, ...held], 'hold', () => undefined);
     const nextHeld = [...held, current];
     persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
     session.held = nextHeld;
@@ -1771,13 +1771,23 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   return { generations: new Set([sid, ...held]), transferredReferences };
 }
 
-async function readWebManifests(generations: readonly string[], mode: 'load' | 'hold') {
+async function readWebManifests<T>(
+  generations: readonly string[], mode: 'load' | 'hold',
+  read: (tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[]) => T,
+) {
   const db = await openRecoveryDb();
   const tx = db.transaction(mode === 'load' ? [WEB_STORE, WEB_ARCHIVE_STORE] : WEB_STORE, 'readonly');
-  const { manifests } = await webRecoveryInventory(db, tx.objectStore(WEB_STORE));
-  webStorageProven = true;
-  checkWebGenerations(manifests, generations);
-  return { tx, manifests };
+  const completed = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB-recoverytransactie afgebroken.'));
+  });
+  const result = webRecoveryInventory(db, tx.objectStore(WEB_STORE)).then(({ manifests }) => {
+    webStorageProven = true;
+    checkWebGenerations(manifests, generations);
+    return read(tx, manifests, generations);
+  });
+  const [value] = await Promise.all([result, completed]);
+  return value;
 }
 
 interface WebSnapshot {
@@ -1794,6 +1804,7 @@ async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecor
   }
   const snapshots: WebSnapshot[] = [];
   const seen = new Set<string>();
+  const failed = new Set<string>();
   const references = new Set<string>();
   let activeDocumentId: string | null = null;
   for (const generation of generations) {
@@ -1806,7 +1817,10 @@ async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecor
       if (seen.has(id)) return;
       const key = docKey(generation, id);
       const record = await webRead<WebRecord | undefined>(() => store.get(key));
-      if (record?.kind !== 'doc' || record.id !== key) return;
+      if (record?.kind !== 'doc' || record.id !== key || record.sessionId !== generation || record.docId !== id) {
+        failed.add(id);
+        return;
+      }
       seen.add(id);
       const document = typeof row === 'string' ? legacyWebDocument(record) : row;
       return { generation, document, record };
@@ -1824,11 +1838,15 @@ async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecor
     const record = await webRead<WebArchiveRecord | undefined>(() => archiveStore.get(sha));
     if (record?.bytes instanceof Uint8Array) archives.set(sha, record.bytes);
   }));
-  return { activeDocumentId, snapshots, archives };
+  const readFailures = Array.from(failed, id => ({
+    id, detail: 'De herstelkopie ontbreekt of hoort bij een ander document of tabblad.',
+  }));
+  return { activeDocumentId, snapshots, archives, readFailures };
 }
 
 function loadedWebDocument({ document, generation, record }: WebSnapshot): LoadedRecoveryDoc {
   const source = ifcSourceMetaFields(document);
+  const mtime = typeof record.addedAt === 'number' ? new Date(record.addedAt) : null;
   return {
     id: record.docId,
     ...(source.ifcSource ? { sourceCopyDocumentKey: webSourceDocumentKey(document, generation) } : {}),
@@ -1842,7 +1860,7 @@ function loadedWebDocument({ document, generation, record }: WebSnapshot): Loade
     ...snapshotIdentityFields(document),
     ...ifcxMetaFields(document),
     ...savedAfterFields(document),
-    mtime: new Date(record.addedAt),
+    mtime: mtime && Number.isFinite(mtime.getTime()) ? mtime : null,
     ...(typeof document.xerArchive === 'string' ? { xerArchive: document.xerArchive } : {}),
   };
 }
@@ -1854,13 +1872,11 @@ const retryableWebRead = (error: unknown) =>
 async function loadWeb(): Promise<LoadedRecovery> {
   const { id, held } = await webSession();
   const generations = [id, ...held.slice().reverse()];
-  const { activeDocumentId, snapshots, archives } = await withRetry(async () => {
-    const { tx, manifests } = await readWebManifests(generations, 'load');
-    return readWebDocuments(tx, manifests, generations);
-  }, { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
+  const { snapshots, ...loaded } = await withRetry(() => readWebManifests(generations, 'load', readWebDocuments),
+    { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
   if (webSessionError) throw webSessionError;
   if (webStorageUnavailable) return emptyRecovery();
-  return afterVerifiedSaves({ activeDocumentId, docs: snapshots.map(loadedWebDocument), archives });
+  return afterVerifiedSaves({ ...loaded, docs: snapshots.map(loadedWebDocument) });
 }
 
 async function clearWeb(): Promise<WebSourceCleanup> {
