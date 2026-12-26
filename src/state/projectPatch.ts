@@ -5,6 +5,7 @@ import { splitIfcSchemaPatch } from './ifcSchemaChoice';
 import type { Project } from '@/types/project';
 import type { Sequence } from '@/types/sequence';
 import { clampProjectStartAnchors } from '@/engine/scheduler/projectStartAnchorClamp';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { settleDefaultWorkRuleSwitch, type DefaultWorkRuleSwitchState } from './defaultWorkRuleSwitch';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
@@ -34,6 +35,7 @@ export function applyProjectPatch(
   const clampedAnchors = typeof updates.startDate !== 'string' ? 0 : clampProjectStartAnchors({
     tasks: s.tasks, sequences: s.sequences, calendar: s.calendar, calendars: s.calendars,
     prevStartDate, nextStartDate: updates.startDate,
+    workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
   });
   return { clampedAnchors, measureChangedTaskIds };
 }

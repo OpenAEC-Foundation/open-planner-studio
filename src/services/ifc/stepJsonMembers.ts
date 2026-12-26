@@ -1,6 +1,6 @@
 import { jsonMembers, jsonValueEnds, parsedJson } from './jsonMembers';
 import { unescapeStepQuotes } from './stepLexical';
-import { decodeStepText } from './stepText';
+import { decodeStepText, readStepEscape } from './stepText';
 
 export interface StepJsonMember {
   readonly key: string;
@@ -12,7 +12,6 @@ export interface StepJsonMember {
 
 export const STRUCTURE_KEYS: ReadonlySet<string> = new Set(['activityCodeTypes', 'customFieldDefs']);
 
-const ESCAPE = /\\(?:\\|X2\\(?:[0-9A-Fa-f]{4})*\\X0\\|X4\\(?:[0-9A-Fa-f]{8})*\\X0\\|X\\[0-9A-Fa-f]{2}|S\\[\s\S]|P[A-I]\\)/y;
 const COLON = /[ \t\r\n]*:[ \t\r\n]*/y;
 const isSpace = (c: string | undefined): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r';
 
@@ -23,7 +22,7 @@ interface StandardText {
   readonly ends: Int32Array;
 }
 
-function standardText(u: string): StandardText | undefined {
+function standardText(u: string): StandardText {
   const parts: string[] = [];
   let length = 0;
   const unitOf = new Int32Array(u.length + 1).fill(-1);
@@ -31,21 +30,16 @@ function standardText(u: string): StandardText | undefined {
   for (let i = 0; i < u.length;) {
     unitOf[length] = i;
     textOf[i] = length;
-    let end = i + 1;
-    let part = u[i];
-    if (u.charCodeAt(i) === 0x5c) {
-      ESCAPE.lastIndex = i;
-      if (ESCAPE.test(u)) end = ESCAPE.lastIndex;
-      part = decodeStepText(u.slice(i, end));
-    }
+    const escape = u.charCodeAt(i) === 0x5c ? readStepEscape(u, i) : undefined;
+    const part = escape?.value ?? u[i];
     parts.push(part);
     length += part.length;
-    i = end;
+    i = escape?.end ?? i + 1;
   }
   unitOf[length] = u.length;
   textOf[u.length] = length;
   const text = parts.join('');
-  return text === decodeStepText(u) ? { text, unitOf, textOf, ends: jsonValueEnds(text) } : undefined;
+  return { text, unitOf, textOf, ends: jsonValueEnds(text) };
 }
 
 interface Bound {
@@ -60,7 +54,7 @@ function trimmed(text: string, from: number, to: number): number {
   return to;
 }
 
-function bounds(u: string, literalEnds: Int32Array, standard: StandardText | undefined, at: number): Bound[] {
+function bounds(u: string, literalEnds: Int32Array, standard: StandardText, at: number): Bound[] {
   const out: Bound[] = [];
   const literalEnd = literalEnds[at];
   if (literalEnd > at) {
@@ -68,8 +62,8 @@ function bounds(u: string, literalEnds: Int32Array, standard: StandardText | und
     const parsed = parsedJson(u.slice(at, stop));
     if (parsed.ok) out.push({ end: literalEnd, stop, readable: false, value: parsed.value });
   }
-  const from = standard ? standard.textOf[at] : -1;
-  if (standard && from >= 0) {
+  const from = standard.textOf[at];
+  if (from >= 0) {
     const textEnd = standard.ends[from];
     const end = textEnd > from ? standard.unitOf[textEnd] : -1;
     const parsed = end < 0 ? undefined : parsedJson(standard.text.slice(from, trimmed(standard.text, from, textEnd)));
@@ -116,7 +110,7 @@ interface KeyReading {
   readonly after: number;
 }
 
-function keyReadings(u: string, standard: StandardText | undefined, at: number): KeyReading[] {
+function keyReadings(u: string, standard: StandardText, at: number): KeyReading[] {
   let start = at;
   while (isSpace(u[start])) start++;
   if (u[start] !== '"') return [];
@@ -125,9 +119,9 @@ function keyReadings(u: string, standard: StandardText | undefined, at: number):
   const literalAfter = literal ? colonEnd(u, literal.close) : -1;
   if (literal && literalAfter >= 0) out.push({ key: literal.value, start, after: literalAfter });
   if (literal?.plain) return out;
-  const from = standard ? standard.textOf[start] : -1;
-  const read = standard && from >= 0 ? stringAt(standard.text, from) : undefined;
-  const standardAfter = read ? colonEnd(u, standard!.unitOf[read.close]) : -1;
+  const from = standard.textOf[start];
+  const read = from >= 0 ? stringAt(standard.text, from) : undefined;
+  const standardAfter = read ? colonEnd(u, standard.unitOf[read.close]) : -1;
   if (!read || standardAfter < 0) return out;
   const same = out.findIndex(other => other.after === standardAfter);
   if (same < 0) out.push({ key: read.value, start, after: standardAfter });
@@ -157,7 +151,7 @@ interface State {
 
 const stateKey = (at: number, seen: readonly string[]): string => `${at}\u0000${seen.join('\u0000')}`;
 
-function spans(u: string, literalEnds: Int32Array, standard: StandardText | undefined, keys: ReadonlySet<string> | undefined, open: number): Span[] | undefined {
+function spans(u: string, literalEnds: Int32Array, standard: StandardText, keys: ReadonlySet<string> | undefined, open: number): Span[] | undefined {
   const states = new Map<string, State>();
   const first = stateKey(open, []);
   states.set(first, { at: open, seen: [], steps: [] });
