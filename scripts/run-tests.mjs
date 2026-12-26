@@ -12,13 +12,16 @@ import {
 } from './planning-pool.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const cancellation = new AbortController();
+const { signal } = cancellation;
 
 function selectTests(dir, available, names, problems) {
   if (!names.length) return null;
   const selected = new Set();
   for (const arg of names) {
     const name = basename(arg);
-    if ((arg === name || resolve(arg) === join(dir, name)) && available.has(name)) {
+    const path = join(dir, name);
+    if (available.has(name) && (resolve(dir, arg) === path || resolve(arg) === path)) {
       selected.add(name);
     } else {
       problems.push(`onbekend argument: ${arg} (geen testbestand in ${dir})`);
@@ -57,11 +60,13 @@ async function bundleItems(outputs, { suite, comparison, dir }) {
   };
   const failed = new Set();
   const bundle = async (sources, compare) => {
+    signal.throwIfAborted();
     const entryPoints = sources.map(src => ({ in: src, out: basename(outputs.get(src), '.mjs') }));
     const define = esbuildNodeDefines('test', { __OPS_IFC_MERGE_COMPARISON__: String(compare) });
     try {
       await build({ ...options, entryPoints, define });
     } catch (error) {
+      signal.throwIfAborted();
       if (sources.length === 1) {
         console.error(`XX  bundelen mislukt: ${basename(sources[0])}\n${error.message}`);
         failed.add(sources[0]);
@@ -84,7 +89,7 @@ async function bundleItems(outputs, { suite, comparison, dir }) {
 function runProcess(args, env, logPath) {
   return new Promise((resolve) => {
     const fd = logPath ? openSync(logPath, 'a') : undefined;
-    const child = spawn(process.execPath, args, { env, stdio: fd === undefined ? 'inherit' : ['ignore', fd, fd] });
+    const child = spawn(process.execPath, args, { env, signal, stdio: fd === undefined ? 'inherit' : ['ignore', fd, fd] });
     let done = false;
     const finish = (code, note) => {
       if (done) return;
@@ -94,21 +99,24 @@ function runProcess(args, env, logPath) {
       else if (note) console.error(note);
       resolve(code);
     };
-    child.on('error', (err) => finish(127, `XX  proces startte niet: ${err.message}`));
-    child.on('close', (code, signal) => finish(code ?? 1, signal ? `XX  proces gestopt door ${signal}` : ''));
+    child.on('error', (err) => {
+      if (err.name !== 'AbortError') finish(127, `XX  proces startte niet: ${err.message}`);
+    });
+    child.on('close', (code, killedBy) => finish(code ?? 1, killedBy ? `XX  proces gestopt door ${killedBy}` : ''));
   });
 }
 
 async function runPool(runs, jobs, start, onDone) {
   let next = 0;
   const worker = async () => {
-    while (next < runs.length) {
+    while (!signal.aborted && next < runs.length) {
       const run = runs[next++];
       await start(run);
       onDone(run);
     }
   };
   await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, worker));
+  signal.throwIfAborted();
 }
 
 const label = (run) => (run.zone === BASE_ZONE ? run.item.id : `${run.item.id} [TZ ${run.zone}]`);
@@ -193,6 +201,14 @@ function jobsFor(plan) {
   return Number.isInteger(requested) && requested > 0 ? requested : Math.min(4, availableParallelism());
 }
 
+function fileSizeHint(path) {
+  try {
+    return statSync(path).size;
+  } catch {
+    return 0;
+  }
+}
+
 async function runPlan(plan, [k, n], manifestPath) {
   const { dir, items, problems, zones, suite } = plan;
   const fullPlanning = suite === 'planning' && !plan.targeted;
@@ -209,7 +225,7 @@ async function runPlan(plan, [k, n], manifestPath) {
     }
     durations = JSON.parse(readFileSync(join(dir, 'check-durations.json'), 'utf8'));
   } else if (suite === 'mcp') {
-    durations = Object.fromEntries(items.map(item => [item.id, statSync(item.src).size]));
+    durations = Object.fromEntries(items.map(item => [item.id, fileSizeHint(item.src)]));
   }
   for (const problem of problems) console.error(`XX  ${problem}`);
   if (!items.length) return 1;
@@ -274,10 +290,12 @@ async function main() {
 }
 
 if (existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.once('SIGINT', () => cancellation.abort('SIGINT'));
+  process.once('SIGTERM', () => cancellation.abort('SIGTERM'));
   try {
     process.exitCode = await main();
   } catch (error) {
-    console.error(`XX  tests: ${error.message}`);
-    process.exitCode = 1;
+    console.error(`XX  tests: ${signal.aborted ? signal.reason : error.message}`);
+    process.exitCode = signal.reason === 'SIGINT' ? 130 : signal.reason === 'SIGTERM' ? 143 : 1;
   }
 }
