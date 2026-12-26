@@ -33,7 +33,7 @@ export interface Command {
   params: object;
   policy: CommandPolicy;
   readsWhen?: (params: unknown) => boolean;
-  readsSchedule?: true;
+  readsSchedule?: (params: unknown) => boolean;
   needsApp?: true;
   onlyPerson?: true;
   enabled?: StateTest;
