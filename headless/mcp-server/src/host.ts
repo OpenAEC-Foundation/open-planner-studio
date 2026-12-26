@@ -181,9 +181,10 @@ export async function createHeadlessHost(platform: HeadlessPlatform, opts: HostO
     await installFiles({ read: [...new Set([...read, ...write])], write: [...new Set(write)] });
     const named = (list: readonly string[]) => list.map((folder) => platform.resolve(folder));
     const wanted = { read: [...new Set([...named(folders.read), ...named(folders.write)])], write: [...new Set(named(folders.write))] };
-    rootFolders = wanted;
+    const either = { read: [...new Set([...wanted.read, ...read, ...write])], write: [...new Set([...wanted.write, ...write])] };
+    rootFolders = either;
     rootScope = wanted;
-    current = wanted;
+    current = either;
     return wanted;
   }
 
