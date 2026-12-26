@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
-import { otherPlanningsOf, relationToTaskOf } from '@/state/otherPlannings';
+import { otherPlanningsOf } from '@/state/otherPlannings';
+import { runShowingRefusal } from '@/state/runCommand';
 import { planningRelationLookup } from '@/services/ifc/ifcx/modelReferences';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
@@ -58,8 +59,6 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const chooseExternalSourceFile = useAppStore((s) => s.chooseExternalSourceFile);
   const listExternalSiteSources = useAppStore((s) => s.listExternalSiteSources);
   const parseExternalSiteSource = useAppStore((s) => s.parseExternalSiteSource);
-  const addExternalLink = useAppStore((s) => s.addExternalLink);
-  const updateExternalLink = useAppStore((s) => s.updateExternalLink);
   const existing = tasks.find(task => task.id === taskId)?.externalLinks?.find(link => link.id === linkId);
   const ownerTask = tasks.find(task => task.id === taskId);
   const ownerHourMode = !!ownerTask
@@ -260,8 +259,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
     : !!srcTask && sourceIsCurrent);
   const hourMode = ownerHourMode;
 
-  /** Bewaart de koppeling en sluit; `false` = niets bewaard (dan blijft de dialoog open). */
-  const submit = (): boolean => {
+  const submit = async (): Promise<boolean> => {
     if (!externalLinkDialogDocumentIsCurrent(
       openedDocumentId,
       useAppStore.getState().activeDocumentId,
@@ -269,9 +267,8 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       onClose();
       return false;
     }
-    if (!canAdd) return false;
-    if (!parsedLag) return false;
-    const link: Omit<ExternalLink, 'id'> = manual
+    if (!canAdd || !parsedLag) return false;
+    const stored: Omit<ExternalLink, 'id'> | null = chosenPlanning && !manual ? null : manual
       ? buildManualExternalLinkSubmission({
           existing, direction, relType, lag: parsedLag,
           projectId: manualProjectId, taskId: manualTaskId, taskName: manualTaskName,
@@ -284,22 +281,33 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
             projectName: source!.projectName,
             taskId: srcTask!.id,
             taskName: srcTask!.name,
-            // Een bron uit de browser heeft geen pad: de koppeling herkent haar op project-id (stap 1.8).
             ...(source!.filePath ? { filePath: source!.filePath } : {}),
-            // Een bron op de site: het vaste id op de site, geen pad (stap 1.9).
             ...(source!.siteFileId ? { siteFileId: source!.siteFileId } : {}),
           },
           sourceMissing: false,
-          // Herkomst (keuze 4): het anker komt uit deze versie van het bronbestand.
           ...(source!.version !== undefined ? { sourceVersion: source!.version } : {}),
           ...(source!.readAt !== undefined ? { anchorReadAt: source!.readAt } : {}),
         };
-    const relation = !manual && chosenPlanning && srcTask
-      ? relationToTaskOf(chosenPlanning.payload, srcTask.id, existingRelation?.sequence ?? crypto.randomUUID()) ?? undefined : undefined;
-    if (linkId) {
-      if (!existing || !updateExternalLink(taskId, linkId, link, relation)) return false;
-    } else addExternalLink(taskId, link, relation);
-    // Chromium: het handvat onder het project-id van de bron, voor later verversen en het vangnet.
+    const anchor = stored
+      ? {
+          anchorDate: stored.anchorDate,
+          sourceMissing: stored.sourceMissing,
+          source: {
+            ...stored.sourceRef,
+            ...(stored.sourceVersion !== undefined ? { version: stored.sourceVersion } : {}),
+            ...(stored.anchorReadAt !== undefined ? { readAt: stored.anchorReadAt } : {}),
+          },
+        }
+      : { source: { taskId: srcTask!.id, planningId: chosenPlanning!.id } };
+    const result = await runShowingRefusal('externalLink.edit', {
+      actions: [{
+        ...(linkId ? { action: 'update', linkId, taskId } : { action: 'add', taskId }),
+        direction, type: relType,
+        ...(existing && sameExternalLagInput(lag, initialLagText) ? {} : { lag }),
+        ...anchor,
+      }],
+    });
+    if (!result.ok) return false;
     if (!manual && picked) void picked.rememberHandle();
     onClose();
     return true;
@@ -308,7 +316,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   return (
     <Dialog
       onCancel={onClose}
-      onConfirm={submit}
+      onConfirm={() => void submit()}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[460px] max-h-[88vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-testid': 'external-link-dialog' }}
     >
@@ -390,7 +398,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
           />
         </div>
 
-        <ExternalLinkDialogFooter onClose={onClose} onSubmit={submit} canAdd={canAdd} isExisting={!!existing} />
+        <ExternalLinkDialogFooter onClose={onClose} onSubmit={() => void submit()} canAdd={canAdd} isExisting={!!existing} />
     </Dialog>
   );
 }

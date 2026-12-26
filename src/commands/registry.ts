@@ -6,6 +6,7 @@ import { xerProvenanceCommands } from './xerProvenance';
 import { taskCommands } from './tasks';
 import { dependencyCommands } from './dependencies';
 import { externalLinkCommands } from './externalLinks';
+import { externalLinkEditCommands } from './externalLinkEdit';
 import { calendarAndProjectCommands } from './calendarsAndProject';
 import { resourceCommands } from './resources';
 import { libraryCommands } from './library';
@@ -54,6 +55,7 @@ const COMMANDS = register([
   taskCommands,
   dependencyCommands,
   externalLinkCommands,
+  externalLinkEditCommands,
   calendarAndProjectCommands,
   resourceCommands,
   libraryCommands,
