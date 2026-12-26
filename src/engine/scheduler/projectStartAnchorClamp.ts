@@ -6,7 +6,7 @@ import type { CalendarEngine } from './CalendarEngine';
 import { resolveCalendar } from './resolveCalendar';
 import { engineForTaskCalendar, snapWorkInstantOnOrAfter } from './CPMSolver';
 import { parseInstant, formatInstant } from '@/utils/dateUtils';
-import { blocksClock, dayStartInstant, type DayClock } from '@/engine/calendar/workdayRules';
+import { blocksClock, dayStartInstant, isDateOnly, type DayClock } from '@/engine/calendar/workdayRules';
 import { calendarForSolver } from '@/utils/effectiveWorkTime';
 import { finishOfTaskDuration, isElapsedTask, isZeroDurationMilestone } from './duration';
 import { taskCountsInWorkdays } from './conventions/durationMeasure';
@@ -23,6 +23,16 @@ interface ClampProjectStartAnchorsInput {
   prevStartDate: string;
   nextStartDate: string;
   workdayDurationMeasure: boolean;
+}
+
+function finishFrom(task: Task, eng: CalendarEngine, start: Date, span: number, workdayDurationMeasure: boolean): Date {
+  let capped = false;
+  const finish = finishOfTaskDuration(task, eng, start, taskCountsInWorkdays(task, { workdayDurationMeasure }), (amount, measure) => {
+    const result = measure === 'workdays' ? eng.addMeasuredWorkdaysChecked(start, amount) : eng.addWorkMinutesChecked(start, amount);
+    capped = result.capped;
+    return result.date;
+  });
+  return capped && span >= 0 ? new Date(start.getTime() + span) : finish;
 }
 
 function projectStartInstant(clock: DayClock, value: string): Date {
@@ -47,14 +57,16 @@ export function clampProjectStartAnchors(input: ClampProjectStartAnchorsInput): 
     if (hasForwardConstraint(t.constraint)) continue;
     if (hasForwardConstraint(t.constraint2)) continue;
 
-    const eng = engineForTaskCalendar(engineCache, resolveCalendar(t.calendarId, input.calendars, input.calendar));
+    const taskCalendar = resolveCalendar(t.calendarId, input.calendars, input.calendar);
+    const eng = engineForTaskCalendar(engineCache, taskCalendar);
+    const floor = isDateOnly(input.nextStartDate) ? projectStartInstant(blocksClock(calendarForSolver(taskCalendar)), input.nextStartDate) : next;
     const own = parseInstant(t.time.scheduleStart);
-    if (isNaN(own.getTime()) || own.getTime() >= next.getTime()) continue;
+    if (isNaN(own.getTime()) || isNaN(floor.getTime()) || own.getTime() >= floor.getTime()) continue;
 
-    const target = isZeroDurationMilestone(t) || isElapsedTask(t) ? next : snapWorkInstantOnOrAfter(eng, next);
-    const workdays = taskCountsInWorkdays(t, { workdayDurationMeasure: input.workdayDurationMeasure });
+    const target = isZeroDurationMilestone(t) || isElapsedTask(t) ? floor : snapWorkInstantOnOrAfter(eng, floor);
+    const span = parseInstant(t.time.scheduleFinish).getTime() - own.getTime();
+    t.time.scheduleFinish = formatInstant(finishFrom(t, eng, target, span, input.workdayDurationMeasure), 'hour');
     t.time.scheduleStart = formatInstant(target, 'hour');
-    t.time.scheduleFinish = formatInstant(finishOfTaskDuration(t, eng, target, workdays), 'hour');
     clamped++;
   }
   return clamped;
