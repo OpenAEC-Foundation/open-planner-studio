@@ -115,7 +115,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const prepareDocumentWrite = async (
     state: AppState, input: IFCWriteInput,
     planOnly?: PlanOnlyConfirmation, format: DocumentFileFormat = attemptFormat(state), waitForOpening = false, cancel?: AbortSignal,
-    notify: AppState['notify'] = notice => get().notify(notice), onto?: string,
+    notify: AppState['notify'] = notice => get().notify(notice), onto?: string, ontoRefused?: () => void,
   ): Promise<IfcOutput | null> => {
     if (state.ifcxReferences && format === 'ifc' && planOnly?.reason !== 'ifcxModelSaveAsIfc') {
       notify(refusalNotice({ messageKey: 'ifcx.model.saveAsIfc', dedupeKey: 'ifcx-model-save-ifc' }));
@@ -124,7 +124,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = onto === undefined && refs && ifcxCopies.get(refs);
     const scoped = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
-    const worker = ontoCurrent(cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped, onto);
+    const worker = ontoCurrent(cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped, onto, ontoRefused);
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
@@ -686,8 +686,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
     try {
       const ref = saveTargetRef(state);
-      const { start, onto } = format === 'ifcx' ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource)
-        : { start: knownTargetOf(documentId, state), onto: undefined };
+      const { start, onto, siteVersion } = format === 'ifcx' ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource, state.siteFileVersion)
+        : { start: knownTargetOf(documentId, state), onto: undefined, siteVersion: undefined };
       const ownVersion = ref && !hasForeignContent(state.ifcSource) ? guardedKnownTarget(start, ref) : null;
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
@@ -715,8 +715,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const speculation = ownBrowserTarget && new AbortController();
       const held: Parameters<AppState['notify']>[0][] = [];
       const hold = speculation ? (notice: Parameters<AppState['notify']>[0]) => { held.push(notice); } : undefined;
+      let siteExpected = siteVersion;
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
-        speculation?.signal, hold, onto).then(write => ({ write }), (error: unknown) => ({ error }));
+        speculation?.signal, hold, onto, ref?.kind === 'site' && siteVersion !== state.siteFileVersion ? () => { siteExpected = undefined; } : undefined)
+        .then(write => ({ write }), (error: unknown) => ({ error }));
       if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
       let placementStarted = false;
       const placing = ownBrowserTarget && ref?.kind === 'handle'
@@ -770,8 +772,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         siteName = documentFileName(state);
         if (refuseChangedDocumentWrite(state, write)) return false;
         const saved = write.prepared
-          ? await saveSiteFileVersionBytes(ref.id, siteName, write.prepared.bytes, state.siteFileVersion)
-          : await saveSiteFileVersion(ref.id, siteName, writerData(write), state.siteFileVersion);
+          ? await saveSiteFileVersionBytes(ref.id, siteName, write.prepared.bytes, siteExpected ?? state.siteFileVersion)
+          : await saveSiteFileVersion(ref.id, siteName, writerData(write), siteExpected ?? state.siteFileVersion);
         if (saved.conflictCopy) {
           const committed = commitSavedDocument(snapshotContent(state), state, {
             filePath: saved.name, fileHandle: null, siteFileId: saved.id, siteFileVersion: saved.version, fileFormat: format,

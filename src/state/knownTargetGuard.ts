@@ -1,5 +1,7 @@
 import { knownTargetContent, readBytesFromRef, type FileRef } from '@/services/fileAccess';
+import { readSiteSourceFile } from '@/services/fileAccess/siteBackend';
 import { decodeIfcx } from '@/services/ifc/ifcx/ifcxInput';
+import { IfcxTargetChangedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { bomMark } from './prepareIfcOutput';
@@ -49,10 +51,30 @@ const textOf = (bytes: Uint8Array): string | null => {
 export interface IfcxOnto {
   readonly start: KnownTargetState;
   readonly onto?: string;
+  readonly siteVersion?: string;
 }
 
-export async function ifcxOntoCurrent(start: KnownTargetState, ref: FileRef | null, source: IfcxSource | null | undefined): Promise<IfcxOnto> {
-  if (!ref || ref.kind === 'site' || !source) return { start };
+async function ontoLatestSiteVersion(start: KnownTargetState, id: string, source: IfcxSource, known: string | null): Promise<IfcxOnto> {
+  const latest = await readSiteSourceFile(id).catch((error: unknown) => {
+    if (source.othersSince) throw error;
+    return null;
+  });
+  const unreadable = () => {
+    if (source.othersSince) throw new IfcxTargetChangedError('De nieuwste versie op de site is niet als IFCX te lezen');
+    return { start };
+  };
+  if (!latest?.version) return unreadable();
+  if (latest.version === known && !source.othersSince) return { start };
+  const current = textOf(await latest.bytes());
+  if (current === null) return unreadable();
+  return { start, siteVersion: latest.version, ...(current === source.text ? {} : { onto: current }) };
+}
+
+export async function ifcxOntoCurrent(
+  start: KnownTargetState, ref: FileRef | null, source: IfcxSource | null | undefined, siteFileVersion: string | null = null,
+): Promise<IfcxOnto> {
+  if (!ref || !source) return { start };
+  if (ref.kind === 'site') return ontoLatestSiteVersion(start, ref.id, source, siteFileVersion);
   const known = guardedKnownTarget(start, ref);
   if (known && !source.othersSince && await knownTargetContent(ref, known) !== 'changed') return { start };
   const bytes = await readBytesFromRef(ref).catch(() => null);

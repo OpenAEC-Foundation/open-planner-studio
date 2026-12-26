@@ -8,6 +8,7 @@ import type { FileData } from '@/services/fileAccess/fileAccessTypes';
 import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
+import { IfcxTargetChangedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { ifcxReferencesOf } from './ifcxReferencesOf';
 import type { IfcxSource, IfcxWriteSource } from '@/services/ifc/ifcx/ifcxSource';
 
@@ -72,9 +73,19 @@ function documentSaveCompute(worker: IfcOutputCompute | undefined, format: Docum
   return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);
 }
 
-export function ontoCurrent(compute: IfcOutputCompute | undefined, onto: string | undefined): IfcOutputCompute | undefined {
-  return compute && onto !== undefined
-    ? (job, stop, document) => compute(job.kind === 'writer' && job.into ? { ...job, onto } : job, stop, document) : compute;
+export function ontoCurrent(compute: IfcOutputCompute | undefined, onto: string | undefined, refused?: () => void): IfcOutputCompute | undefined {
+  if (onto === undefined) return compute;
+  const writer = compute ?? computeIfcOutputHere;
+  return async (job, stop, document) => {
+    if (job.kind !== 'writer' || !job.into) return writer(job, stop, document);
+    try {
+      return await writer({ ...job, onto }, stop, document);
+    } catch (error) {
+      if (!refused || !(error instanceof IfcxTargetChangedError)) throw error;
+      refused();
+      return writer(job, stop, document);
+    }
+  };
 }
 
 export function writtenFingerprint(
