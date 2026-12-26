@@ -17,7 +17,8 @@
 - Report only numbers read after your last change.
 - `datesAsRecorded`: say so with every date; change nothing without the user's explicit consent.
 - What-if: in a document.duplicate copy.
-- `scheduleError`: fix it first; a change that leaves it is rolled back.
+- `scheduleError`: the change is kept but the schedule could not be calculated; fix it first.
+- One run recalculates once: results before its last change carry `scheduleStale: true`; read dates after the run.
 - Guards `PAUSED`, `READ_ONLY`, `DIALOG_OPEN`, `DOC_DRIFT`: no retry loop, tell the user.
 
 ## Tasks and durations
