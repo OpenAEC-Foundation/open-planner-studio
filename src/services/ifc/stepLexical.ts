@@ -57,13 +57,20 @@ export function stepString(state: StepStringState, c: number, literal = false): 
 
 const codeAt = (text: string | Uint8Array, i: number): number => typeof text === 'string' ? text.charCodeAt(i) : text[i];
 
-export function endsWithShift(text: string | Uint8Array, close: number): boolean {
+export function ambiguousShiftEnd<T extends string | Uint8Array>(
+  text: T, open: number, close: number, skipGap: (text: T, at: number) => number,
+): boolean {
+  let start = close;
   for (let i = 0; i < 3; i++) {
-    let c = codeAt(text, --close);
-    while (isStepControl(c)) c = codeAt(text, --close);
+    let c = codeAt(text, --start);
+    while (isStepControl(c)) c = codeAt(text, --start);
     if (c !== (i === 1 ? 0x53 : 0x5c)) return false;
   }
-  return true;
+  const next = codeAt(text, skipGap(text, close + 1));
+  if (next !== 0x2c && next !== 0x29) return true;
+  let before = StepStringState.Text;
+  for (let i = open + 1; i < start; i++) before = stepString(before, codeAt(text, i));
+  return before !== StepStringState.Back && before !== StepStringState.HexBack;
 }
 
 export function stepStringEnd(text: string | Uint8Array, at: number, literal = false): number {
