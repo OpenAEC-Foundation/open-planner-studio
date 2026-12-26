@@ -1869,7 +1869,15 @@ interface WebSnapshot {
   record: WebDocRecord;
 }
 
-async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[], onlyId?: string) {
+interface OlderWebDocument {
+  id: string;
+  archives: ReadonlyMap<string, Uint8Array>;
+}
+
+async function readWebDocuments(
+  tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[], older?: OlderWebDocument,
+) {
+  const onlyId = older?.id;
   const store = tx.objectStore(WEB_STORE);
   const sessions = new Map<string, WebManifestRecord>();
   for (const manifest of manifests) {
@@ -1912,7 +1920,7 @@ async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecor
       if (!snapshot) continue;
       snapshots.push(snapshot);
       const sha = snapshot.document.xerArchive;
-      if (typeof sha === 'string' && sha) references.add(sha);
+      if (typeof sha === 'string' && sha && !older?.archives.has(sha)) references.add(sha);
     }
   }
   const archiveStore = tx.objectStore(WEB_ARCHIVE_STORE);
@@ -1954,8 +1962,8 @@ async function loadWeb(): Promise<LoadedRecovery> {
   const session = await webSession();
   const { id, held } = session;
   const generations = [id, ...held.slice().reverse()];
-  const read = (ordered: readonly string[], onlyId?: string) => withRetry(
-    () => readWebManifests(ordered, 'load', (tx, manifests) => readWebDocuments(tx, manifests, ordered, onlyId)),
+  const read = (ordered: readonly string[], fallback?: OlderWebDocument) => withRetry(
+    () => readWebManifests(ordered, 'load', (tx, manifests) => readWebDocuments(tx, manifests, ordered, fallback)),
     { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
   const { snapshots, damaged, ...loaded } = await read(generations);
   if (webSessionError) throw webSessionError;
@@ -1971,7 +1979,7 @@ async function loadWeb(): Promise<LoadedRecovery> {
     selected.delete(id);
     const older = generations.slice(generations.indexOf(generation) + 1);
     if (!older.length) return;
-    const fallback = await read(older, id);
+    const fallback = await read(older, { id, archives: loaded.archives });
     const [snapshot] = fallback.snapshots;
     if (!snapshot) return;
     const { docs } = await afterVerifiedSaves({ ...fallback, docs: [loadedWebDocument(snapshot)] });
