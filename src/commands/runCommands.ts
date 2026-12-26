@@ -91,8 +91,9 @@ async function runAll(
   for (const [i, call] of calls.entries()) {
     const params = withCreatedIds(call.params, created);
     const started = Date.now();
-    const edits = getCommand(call.command)?.policy === 'edit';
-    if (!edits) ctx.transactions.settleDeferredSchedule();
+    const command = getCommand(call.command);
+    const edits = command?.policy === 'edit';
+    if (!edits || command?.readsSchedule) ctx.transactions.settleDeferredSchedule();
     const result = await (edits && i < calls.length - 1
       ? ctx.transactions.deferSchedule(() => execute(call.command, params, ctx))
       : execute(call.command, params, ctx));

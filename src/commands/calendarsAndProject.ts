@@ -955,6 +955,7 @@ export const CALENDAR_GENERATE_SCHEMA = CALENDAR_FIELD_SCHEMA.generate;
 
 const updateCalendar: Command = {
   id: 'calendar.update',
+  readsSchedule: true,
   keywords: ['holiday', 'day off', 'vacation', 'working hours', 'work week', 'weekend'],
   description:
     'Update calendars by document-local `id`; create an unknown id with `create: true`, then use the returned ' +
@@ -1879,6 +1880,7 @@ function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutco
 
 const updateProject: Command = {
   id: 'project.update',
+  readsSchedule: true,
   keywords: ['rename project', 'title', 'client', 'data date', 'status date', 'settings', 'properties', 'calculation profile', 'contract weeks', 'logo', 'ifc schema'],
   description:
     'Change project details. Set `startDate` before task.add: it anchors new tasks; a later start ' +
@@ -2005,6 +2007,7 @@ function moveProjectCore(ctx: CommandContext, p: { newStartDate: string; shiftBa
 
 const moveProject: Command = {
   id: 'project.move',
+  readsSchedule: true,
   keywords: ['start later', 'push back', 'reschedule'],
   description:
     'Shift every date to start on `newStartDate`: tasks (incl. actuals, constraints, deadlines), `statusDate`, ' +

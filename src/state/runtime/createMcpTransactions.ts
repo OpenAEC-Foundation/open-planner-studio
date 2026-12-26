@@ -819,12 +819,39 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
   };
 
   let deferrals = 0;
-  let deferredDocumentId: string | null = null;
+  const deferredDocumentIds = new Set<string>();
+
+  const settlesNow = (state: AppState): boolean => state.scheduleStale && !state.datesAsRecorded;
+
+  let stopWatchingSwitch: (() => void) | null = null;
+
+  const forgetDeferred = (documentId: string): boolean => {
+    const known = deferredDocumentIds.delete(documentId);
+    if (deferredDocumentIds.size === 0) {
+      stopWatchingSwitch?.();
+      stopWatchingSwitch = null;
+    }
+    return known;
+  };
+
+  const settleOnReturn = (next: AppState, previous: AppState): void => {
+    if (next.activeDocumentId === previous.activeDocumentId || !deferredDocumentIds.has(next.activeDocumentId)) return;
+    queueMicrotask(() => {
+      const state = store.getState();
+      if (deferrals > 0 || currentLease !== null || isAutoCalcHeld() || !forgetDeferred(state.activeDocumentId)) return;
+      if (settlesNow(state)) state.runCPM();
+    });
+  };
+
+  const rememberDeferred = (documentId: string): void => {
+    deferredDocumentIds.add(documentId);
+    stopWatchingSwitch ??= store.subscribe(settleOnReturn);
+  };
 
   const recalculateUnlessDeferred = (): boolean => {
     const state = store.getState();
     if (deferrals > 0) {
-      deferredDocumentId = state.activeDocumentId;
+      rememberDeferred(state.activeDocumentId);
       return false;
     }
     state.runCPM({ withinEvent: true });
@@ -841,10 +868,8 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
   };
 
   const settleDeferredSchedule: McpTransactions['settleDeferredSchedule'] = () => {
-    const documentId = deferredDocumentId;
-    deferredDocumentId = null;
     const state = store.getState();
-    if (documentId !== state.activeDocumentId || !state.scheduleStale || state.datesAsRecorded) return false;
+    if (!forgetDeferred(state.activeDocumentId) || !settlesNow(state)) return false;
     state.runCPM({ withinEvent: true });
     return true;
   };
