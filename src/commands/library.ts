@@ -8,7 +8,7 @@ import type { Company, CompanyPool } from '@/types/library';
 import type { ProjectContact } from '@/types/project';
 import type { HouseStyle } from '@/utils/houseStyle';
 import { logoFromStored } from '@/utils/houseStyle';
-import { calendarClockLayoutAllowsSync, copyCalendarSyncFields, copyCalendarToProject, copyResourceToProject, isResourceFieldLocked, makeOrigin, normalizeName, resourceUpdateBlocked } from '@/services/library/libraryOps';
+import { calendarClockLayoutAllowsSync, copyCalendarSyncFields, copyCalendarToProject, copyResourceToProject, isResourceFieldLocked, makeOrigin, matchByName, normalizeName, resourceUpdateBlocked } from '@/services/library/libraryOps';
 import { isRecord } from '@/utils/guards';
 import { withoutRepeated } from '@/utils/withoutRepeated';
 import { buildNewResource, parseResourceFields, RESOURCE_FIELD_KEYS, RESOURCE_FIELD_SCHEMA, typeFieldReason, type FieldPatch } from './resources';
@@ -765,7 +765,7 @@ const shareItem: Command = {
   keywords: ['add to library', 'promote', 'share with company', 'to company library'],
   description:
     'Put a project resource or calendar into the linked company\'s library and tie the project item to it. A ' +
-    'resource whose name the library already has is tied to that one instead. `maxUnits` sets the company total ' +
+    'resource whose name the library already has is tied to that one instead, taking over its values as library.connect does. `maxUnits` sets the company total ' +
     'of a resource (default: as in the project); `name` names a shared calendar (default: its own name).',
   policy: 'library',
   needsApp: true,
@@ -790,7 +790,14 @@ const shareItem: Command = {
       if (!resource) return commandError(ctx, 'NOT_FOUND', `resource '${id}' is not in this project`);
       if (name !== undefined) return commandError(ctx, 'VALIDATION', '`name` is for a calendar; a resource keeps its own name');
       if (tiedToLibrary(s, 'resource', id)) return commandError(ctx, 'VALIDATION', `resource '${id}' is already tied to the library`);
-      const libraryId = s.promoteResourceToPool(pool.companyId, maxUnits === undefined ? resource : { ...resource, maxUnits }, { dedupByName: true });
+      const sameName = matchByName(resource.name, pool.resources);
+      if (sameName) {
+        const refused = connectReason(s, pool, { kind: 'resource', projectId: id, libraryId: sameName.id });
+        if (refused) return commandError(ctx, 'VALIDATION', refused);
+        s.linkRecognizedItems([{ kind: 'resource', projectId: id, poolId: sameName.id }]);
+        return done(ctx, { libraryId: sameName.id });
+      }
+      const libraryId = s.promoteResourceToPool(pool.companyId, maxUnits === undefined ? resource : { ...resource, maxUnits });
       return libraryId ? done(ctx, { libraryId }) : commandError(ctx, 'INTERNAL', `resource '${id}' could not be put into the library`);
     }
     const calendar = s.calendars.find((c) => c.id === id);

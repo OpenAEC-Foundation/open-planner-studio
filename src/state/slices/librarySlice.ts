@@ -14,7 +14,7 @@ import { generateId } from '@/utils/id';
 import { clearCostResourceFields, isCostResource } from '@/types/resource';
 import { sameValue } from '@/utils/sameValue';
 import { nextFreePaletteColor } from '@/engine/renderer/resourcePalette';
-import { keepUnreadableLibraryCopy, loadLibrary, saveLibrary, stripLibraryOrigins, bumpPool, makeOrigin, copyCalendarToProject, copyResourceToProject, diffCalendarVsPool, diffResourceVsPool, applyCalendarUpdate, applyResourceUpdate, resourceUpdateBlocked, writePoolIFC, writePoolIFCX, isPoolNewer, computeCalendarHash, computeResourceHash, classifyCalendarOnOpen, classifyResourceOnOpen, matchByName, normalizePoolShape, resolveUniqueCompanyName, isReservedCompanyId, isSafeFileCompanyId, buildDemoLibrarySeed, migrateDemoLibrarySeed, DEMO_COMPANY_ID, DEMO_LIBRARY_SEED_VERSION, RESOURCE_DIFF_FIELDS as RESOURCE_DIFF_FIELDS_LOCAL } from '@/services/library';
+import { keepUnreadableLibraryCopy, loadLibrary, saveLibrary, stripLibraryOrigins, bumpPool, makeOrigin, copyCalendarToProject, copyResourceToProject, diffCalendarVsPool, diffResourceVsPool, applyCalendarUpdate, applyResourceUpdate, resourceUpdateBlocked, writePoolIFC, writePoolIFCX, isPoolNewer, computeCalendarHash, computeResourceHash, classifyCalendarOnOpen, classifyResourceOnOpen, normalizePoolShape, resolveUniqueCompanyName, isReservedCompanyId, isSafeFileCompanyId, buildDemoLibrarySeed, migrateDemoLibrarySeed, DEMO_COMPANY_ID, DEMO_LIBRARY_SEED_VERSION, RESOURCE_DIFF_FIELDS as RESOURCE_DIFF_FIELDS_LOCAL } from '@/services/library';
 import { markScheduleStale } from '../transaction';
 import { refreshProjectCalendarCache, resetProjectCalendarCache, syncProjectCalendar } from '../syncProjectCalendar';
 import { appLog } from '@/services/debug/appLog';
@@ -107,7 +107,7 @@ export interface LibrarySlice {
   countDocumentsLinkedTo: (companyId: string) => number;
   setDefaultCompany: (id: string) => void;
   promoteCalendarToPool: (companyId: string, calendar: import('@/types/calendar').WorkCalendar, name?: string) => string | null;
-  promoteResourceToPool: (companyId: string, resource: import('@/types/resource').Resource, opts?: { dedupByName?: boolean }) => string | null;
+  promoteResourceToPool: (companyId: string, resource: import('@/types/resource').Resource) => string | null;
   updatePoolCalendar: (companyId: string, calendarId: string, updates: Partial<import('@/types/calendar').WorkCalendar>) => void;
   updatePoolResources: (companyId: string, changes: ReadonlyMap<string, Partial<Resource>>) => void;
   updatePoolResource: (companyId: string, resourceId: string, updates: Partial<import('@/types/resource').Resource>) => void;
@@ -447,23 +447,8 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     return newId;
   },
 
-  promoteResourceToPool: (companyId, resource, opts) => {
+  promoteResourceToPool: (companyId, resource) => {
     let newId: string | null = null;
-    const existingPool = opts?.dedupByName ? get().pools[companyId] : undefined;
-    const existingMatch = existingPool ? matchByName(resource.name, existingPool.resources) : null;
-    if (existingMatch) {
-      let linked = false;
-      runtime.mutate(set, (s) => {
-        const idx = s.resources.findIndex((r) => r.id === resource.id);
-        const pool = s.pools[companyId];
-        const origin = idx < 0 ? undefined : s.resources[idx].libraryOrigin;
-        if (idx < 0 || (origin && origin.companyId === companyId && pool.resources.some((r) => r.id === origin.libraryItemId))) return false;
-        assignResourceLibraryOriginAt(s, idx, makeOrigin(pool, existingMatch.id, computeResourceHash(existingMatch)));
-        linked = true;
-      });
-      if (linked) get().recomputeViewRows();
-      return linked ? existingMatch.id : null;
-    }
     runtime.mutate(set, (s) => {
       const pool = s.pools[companyId];
       if (!pool) return false;
