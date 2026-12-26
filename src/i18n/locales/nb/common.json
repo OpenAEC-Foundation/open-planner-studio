@@ -2520,5 +2520,20 @@
     "resource": "Ressurs",
     "type": "Type",
     "usePreviousName": "Bruk forrige bedriftsnavn «{{name}}»"
+  },
+  "siteRecords": {
+    "title": "Aktiviteter til siten",
+    "intro": "Lagre aktivitetene i denne tidsplanen hos et prosjekt i ERPNext. Hver aktivitet blir også en aktivitet der; ved å lagre på nytt oppdaterer du dem. Hovedaktiviteter tas ikke med.",
+    "loading": "Laster prosjekter…",
+    "noProjects": "Det finnes ingen åpne prosjekter på denne siten som du kan se.",
+    "projectLabel": "Prosjekt",
+    "taskCount_one": "{{count}} aktivitet i denne tidsplanen.",
+    "taskCount_other": "{{count}} aktiviteter i denne tidsplanen.",
+    "keptCount_one": "Planleggeren har allerede lagret {{count}} aktivitet hos dette prosjektet.",
+    "keptCount_other": "Planleggeren har allerede lagret {{count}} aktiviteter hos dette prosjektet.",
+    "saved_one": "{{count}} aktivitet lagret.",
+    "saved_other": "{{count}} aktiviteter lagret.",
+    "saveFileFirst": "Lagre tidsplanen som tidsplanfil først. Når du lagrer på nytt, oppdateres de samme aktivitetene i stedet for at nye kommer til.",
+    "save": "Lagre hos prosjektet"
   }
 }

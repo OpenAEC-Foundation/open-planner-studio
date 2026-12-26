@@ -2520,5 +2520,20 @@
     "resource": "Resurssi",
     "type": "Tyyppi",
     "usePreviousName": "Käytä edellistä yrityksen nimeä ”{{name}}”"
+  },
+  "siteRecords": {
+    "title": "Tehtävät sivustolle",
+    "intro": "Tallenna tämän aikataulun tehtävät projektiin ERPNextissä. Jokainen tehtävä tulee sinne myös tehtäväksi; uudelleen tallentaminen päivittää ne. Yhteenvetotehtävät jätetään pois.",
+    "loading": "Ladataan projekteja…",
+    "noProjects": "Tällä sivustolla ei ole avoimia projekteja, joita voi nähdä.",
+    "projectLabel": "Projekti",
+    "taskCount_one": "{{count}} tehtävä tässä aikataulussa.",
+    "taskCount_other": "{{count}} tehtävää tässä aikataulussa.",
+    "keptCount_one": "Suunnittelija on jo tallentanut {{count}} tehtävän tähän projektiin.",
+    "keptCount_other": "Suunnittelija on jo tallentanut {{count}} tehtävää tähän projektiin.",
+    "saved_one": "{{count}} tehtävä tallennettu.",
+    "saved_other": "{{count}} tehtävää tallennettu.",
+    "saveFileFirst": "Tallenna aikataulu ensin aikataulutiedostona. Sen jälkeen uudelleen tallentaminen päivittää samat tehtävät eikä lisää uusia.",
+    "save": "Tallenna projektiin"
   }
 }

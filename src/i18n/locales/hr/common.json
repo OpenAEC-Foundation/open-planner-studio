@@ -2674,5 +2674,23 @@
     "resource": "Resurs",
     "type": "Vrsta",
     "usePreviousName": "Upotrijebi prethodni naziv tvrtke „{{name}}“"
+  },
+  "siteRecords": {
+    "title": "Zadaci na web-lokaciji",
+    "intro": "Spremite zadatke ovog rasporeda uz projekt u ERPNext-u. Svaki zadatak tamo također postaje zadatak; ponovno spremanje ih ažurira. Zadaci sažetka se ne uključuju.",
+    "loading": "Učitavanje projekata…",
+    "noProjects": "Na ovoj web-lokaciji nema otvorenih projekata koje možete vidjeti.",
+    "projectLabel": "Projekt",
+    "taskCount_one": "{{count}} zadatak u ovom rasporedu.",
+    "taskCount_few": "{{count}} zadatka u ovom rasporedu.",
+    "taskCount_other": "{{count}} zadataka u ovom rasporedu.",
+    "keptCount_one": "Planer je uz ovaj projekt već spremio {{count}} zadatak.",
+    "keptCount_few": "Planer je uz ovaj projekt već spremio {{count}} zadatka.",
+    "keptCount_other": "Planer je uz ovaj projekt već spremio {{count}} zadataka.",
+    "saved_one": "Spremljeno: {{count}} zadatak.",
+    "saved_few": "Spremljeno: {{count}} zadatka.",
+    "saved_other": "Spremljeno: {{count}} zadataka.",
+    "saveFileFirst": "Najprije spremite raspored kao datoteku rasporeda. Zatim se ponovnim spremanjem ažuriraju isti zadaci i ne stvaraju se duplikati.",
+    "save": "Spremi uz projekt"
   }
 }

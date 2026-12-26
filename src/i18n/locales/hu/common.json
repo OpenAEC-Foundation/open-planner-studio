@@ -2520,5 +2520,20 @@
     "resource": "Erőforrás",
     "type": "Típus",
     "usePreviousName": "Az előző cégnév „{{name}}” használata"
+  },
+  "siteRecords": {
+    "title": "Tevékenységek a webhelyre",
+    "intro": "Mentse ennek az ütemezésnek a tevékenységeit egy projekthez az ERPNext-ben. Minden tevékenység ott is tevékenységgé válik; az újbóli mentés frissíti őket. Az összefoglaló tevékenységek kimaradnak.",
+    "loading": "Projektek betöltése…",
+    "noProjects": "Ezen a webhelyen nincs olyan nyitott projekt, amelyet megtekintheti.",
+    "projectLabel": "Projekt",
+    "taskCount_one": "{{count}} tevékenység ebben az ütemezésben.",
+    "taskCount_other": "{{count}} tevékenység ebben az ütemezésben.",
+    "keptCount_one": "A tervező ehhez a projekthez már {{count}} tevékenységet mentett.",
+    "keptCount_other": "A tervező ehhez a projekthez már {{count}} tevékenységet mentett.",
+    "saved_one": "{{count}} tevékenység mentve.",
+    "saved_other": "{{count}} tevékenység mentve.",
+    "saveFileFirst": "Mentse az ütemezést előbb ütemezési fájlként. Így az újbóli mentés ugyanazokat a tevékenységeket frissíti, és nem jönnek létre duplikátumok.",
+    "save": "Mentés a projekthez"
   }
 }

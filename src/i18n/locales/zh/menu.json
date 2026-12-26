@@ -466,7 +466,8 @@
     "profileHint": "你的项目当前使用 {{name}} 配置。为了与此文件格式获得最佳兼容性，我们建议使用 {{target}} 配置。",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART 标准，采用项目的 IFC 模式（默认为 IFC 4.3 ADD2）。与 BIM 模型的 4D 关联。",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "将任务保存到站点…"
   },
   "extensions": {
     "title": "扩展",

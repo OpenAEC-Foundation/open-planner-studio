@@ -2520,5 +2520,20 @@
     "resource": "Resurs",
     "type": "Typ",
     "usePreviousName": "Använd tidigare företagsnamn ”{{name}}”"
+  },
+  "siteRecords": {
+    "title": "Uppgifter till sajten",
+    "intro": "Spara uppgifterna i den här tidsplanen till ett projekt i ERPNext. Varje uppgift blir också en uppgift där. Spara igen för att uppdatera dem. Sammanfattningsuppgifter tas inte med.",
+    "loading": "Läser in projekt…",
+    "noProjects": "Det finns inga öppna projekt på den här sajten som du får se.",
+    "projectLabel": "Projekt",
+    "taskCount_one": "{{count}} uppgift i den här tidsplanen.",
+    "taskCount_other": "{{count}} uppgifter i den här tidsplanen.",
+    "keptCount_one": "Planeraren har redan sparat {{count}} uppgift med det här projektet.",
+    "keptCount_other": "Planeraren har redan sparat {{count}} uppgifter med det här projektet.",
+    "saved_one": "{{count}} uppgift sparad.",
+    "saved_other": "{{count}} uppgifter sparade.",
+    "saveFileFirst": "Spara tidsplanen först som en tidsplanfil. Sparar du sedan igen uppdateras samma uppgifter, och det blir inga dubbletter.",
+    "save": "Spara i projektet"
   }
 }

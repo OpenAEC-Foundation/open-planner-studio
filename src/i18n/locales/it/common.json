@@ -2674,5 +2674,23 @@
     "resource": "Risorsa",
     "type": "Tipo",
     "usePreviousName": "Usa il nome azienda precedente «{{name}}»"
+  },
+  "siteRecords": {
+    "title": "Attività sul sito",
+    "intro": "Salva le attività di questa pianificazione presso un progetto in ERPNext. Ogni attività diventa anche un'attività lì; se salvi di nuovo, le aggiorni. Le attività di riepilogo non vengono incluse.",
+    "loading": "Caricamento progetti…",
+    "noProjects": "Su questo sito non ci sono progetti aperti che puoi vedere.",
+    "projectLabel": "Progetto",
+    "taskCount_one": "{{count}} attività in questa pianificazione.",
+    "taskCount_many": "{{count}} attività in questa pianificazione.",
+    "taskCount_other": "{{count}} attività in questa pianificazione.",
+    "keptCount_one": "Il planner ha già salvato {{count}} attività presso questo progetto.",
+    "keptCount_many": "Il planner ha già salvato {{count}} attività presso questo progetto.",
+    "keptCount_other": "Il planner ha già salvato {{count}} attività presso questo progetto.",
+    "saved_one": "{{count}} attività salvata.",
+    "saved_many": "{{count}} attività salvate.",
+    "saved_other": "{{count}} attività salvate.",
+    "saveFileFirst": "Salva prima la pianificazione come file di pianificazione. Così, salvando di nuovo, vengono aggiornate le stesse attività invece di crearne di nuove.",
+    "save": "Salva nel progetto"
   }
 }

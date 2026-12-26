@@ -2520,5 +2520,20 @@
     "resource": "Ressource",
     "type": "Typ",
     "usePreviousName": "Bisherigen Unternehmensnamen „{{name}}“ verwenden"
+  },
+  "siteRecords": {
+    "title": "Vorgänge an die Site",
+    "intro": "Speichern Sie die Vorgänge dieses Terminplans bei einem Projekt in ERPNext. Jeder Vorgang wird dort ebenfalls zu einem Vorgang; erneutes Speichern aktualisiert sie. Sammelvorgänge werden nicht übernommen.",
+    "loading": "Projekte werden geladen…",
+    "noProjects": "Auf dieser Site gibt es keine offenen Projekte, die Sie sehen dürfen.",
+    "projectLabel": "Projekt",
+    "taskCount_one": "{{count}} Vorgang in diesem Terminplan.",
+    "taskCount_other": "{{count}} Vorgänge in diesem Terminplan.",
+    "keptCount_one": "Der Planer hat bei diesem Projekt bereits {{count}} Vorgang gespeichert.",
+    "keptCount_other": "Der Planer hat bei diesem Projekt bereits {{count}} Vorgänge gespeichert.",
+    "saved_one": "{{count}} Vorgang gespeichert.",
+    "saved_other": "{{count}} Vorgänge gespeichert.",
+    "saveFileFirst": "Speichern Sie den Terminplan zuerst als Terminplan-Datei. Danach aktualisiert erneutes Speichern dieselben Vorgänge, statt Dubletten anzulegen.",
+    "save": "Beim Projekt speichern"
   }
 }
