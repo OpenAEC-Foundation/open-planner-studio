@@ -62,11 +62,14 @@ function nodeFrom(raw: RawNode, at: string): FilterNode | string {
   const field = fieldRef(raw.field);
   if (typeof field === 'string') return `${at}.field: ${field}`;
   if (Array.isArray(raw.value) !== (raw.operator === 'in') && raw.value !== undefined) return `${at}: \`value\` is a list for \`in\` only`;
-  if (raw.operator === 'between' && raw.value === undefined && raw.value2 === undefined) return `${at}: \`between\` needs \`value\`, \`value2\` or both`;
+  const range = raw.operator === 'between' || (field.src === 'builtin' && field.key === 'activeDuring');
+  const value = range && raw.value === '' ? undefined : raw.value;
+  const value2 = range && raw.value2 === '' ? undefined : raw.value2;
+  if (range && value === undefined && value2 === undefined) return `${at}: a range needs \`value\`, \`value2\` or both`;
   return {
     kind: 'rule', field, operator: raw.operator,
-    ...(raw.value !== undefined ? { value: raw.value } : {}),
-    ...(raw.value2 !== undefined ? { value2: raw.value2 } : {}),
+    ...(value !== undefined ? { value } : {}),
+    ...(value2 !== undefined ? { value2 } : {}),
   };
 }
 

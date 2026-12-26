@@ -133,6 +133,12 @@ function looseEq(v: FieldValue, value: unknown): boolean {
   return strOf(v) === strOf(value as FieldValue);
 }
 
+function rangeBound<T>(bound: T): T | undefined {
+  return bound === '' ? undefined : bound;
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 function cmp(v: FieldValue, value: unknown): number {
   const na = asNum(v), nb = asNum(value);
   if (na !== undefined && nb !== undefined) return na - nb;
@@ -165,8 +171,11 @@ export function applyOperator(
       return strOf(v).toLowerCase().includes(String(value ?? '').toLowerCase());
     case 'startsWith':
       return strOf(v).toLowerCase().startsWith(String(value ?? '').toLowerCase());
-    case 'between':
-      return v !== undefined && (value === undefined || cmp(v, value) >= 0) && (value2 === undefined || cmp(v, value2) <= 0);
+    case 'between': {
+      const from = rangeBound(value), to = rangeBound(value2);
+      if (from === undefined && to === undefined) return false;
+      return v !== undefined && (from === undefined || cmp(v, from) >= 0) && (to === undefined || cmp(v, to) <= 0);
+    }
     case 'in': {
       const set = Array.isArray(value) ? value.map(String) : value === undefined ? [] : [String(value)];
       if (Array.isArray(v)) return v.some(x => set.includes(String(x)));
@@ -176,9 +185,11 @@ export function applyOperator(
 }
 
 function evaluateActiveDuring(task: Task, value?: string | number | boolean | string[], value2?: string | number): boolean {
-  if (typeof value !== 'string' || typeof value2 !== 'string') return false;
+  const from = typeof value === 'string' ? rangeBound(value) : undefined;
+  const to = typeof value2 === 'string' ? rangeBound(value2) : undefined;
+  if (from === undefined && to === undefined) return false;
   if (!shownStart(task) || !shownFinish(task)) return false;
-  return shownSpanOverlapsDays(task, value, value2);
+  return shownSpanOverlapsDays(task, from ?? '0000-01-01', to ?? '9999-12-31');
 }
 
 export function filterLevel(filter: FilterNode | null): number | undefined {
@@ -217,8 +228,8 @@ export function evaluate(node: FilterNode, task: Task, ctx: ViewContext): boolea
   }
   const v = resolveField(node.field, task, ctx);
   if (node.field.src === 'builtin' && (node.field.key === 'start' || node.field.key === 'finish')
-    && typeof v === 'string' && typeof node.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.value)
-    && (node.value2 === undefined || (typeof node.value2 === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.value2)))) {
+    && typeof v === 'string' && [node.value, node.value2].some(bound => rangeBound(bound) !== undefined)
+    && [node.value, node.value2].every(bound => rangeBound(bound) === undefined || (typeof bound === 'string' && DATE_ONLY.test(bound)))) {
     return applyOperator(node.operator, dayOf(v), node.value, node.value2);
   }
   return applyOperator(node.operator, v, node.value, node.value2);
