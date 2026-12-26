@@ -16,6 +16,7 @@ export function externalLinkView(link: ExternalLink) {
       taskId: ref.taskId,
       ...(ref.taskName ? { taskName: ref.taskName } : {}),
       ...(ref.filePath ? { filePath: ref.filePath } : {}),
+      ...(ref.siteFileId ? { siteFileId: ref.siteFileId } : {}),
     },
   };
 }

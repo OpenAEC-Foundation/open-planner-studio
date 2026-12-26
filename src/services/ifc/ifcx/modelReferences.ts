@@ -40,15 +40,30 @@ export interface IfcxPlanningRelation {
   readonly taskId: string;
 }
 
-export function planningRelationOf(
-  relations: IfcxModelReferences['planningRelations'], link: Pick<ExternalLink, 'id' | 'sourceRef'>,
-): { readonly task: string; readonly sequence?: string } | undefined {
-  if (!relations || link.sourceRef.filePath !== undefined || link.sourceRef.siteFileId !== undefined) return undefined;
-  const target = Object.values(relations).find(relation =>
-    relation.projectId === link.sourceRef.projectId && relation.taskId === link.sourceRef.taskId)?.task;
-  if (target === undefined) return undefined;
-  const own = hasOwn(relations, link.id) ? relations[link.id] : undefined;
-  return own?.task === target ? { task: target, sequence: own.sequence } : { task: target };
+function relationTargets(relations: NonNullable<IfcxModelReferences['planningRelations']>) {
+  const projects = new Map<string, Map<string, string>>();
+  for (const { projectId, taskId, task } of Object.values(relations)) {
+    let tasks = projects.get(projectId);
+    if (!tasks) {
+      tasks = new Map();
+      projects.set(projectId, tasks);
+    }
+    if (!tasks.has(taskId)) tasks.set(taskId, task);
+  }
+  return projects;
+}
+
+export function planningRelationLookup(relations: IfcxModelReferences['planningRelations']) {
+  let targets: ReturnType<typeof relationTargets> | undefined;
+  return (link: Pick<ExternalLink, 'id' | 'sourceRef'>): { task: string; sequence?: string } | undefined => {
+    const { projectId, taskId, filePath, siteFileId } = link.sourceRef;
+    if (!relations || filePath !== undefined || siteFileId !== undefined) return undefined;
+    targets ??= relationTargets(relations);
+    const target = targets.get(projectId)?.get(taskId);
+    if (target === undefined) return undefined;
+    const own = hasOwn(relations, link.id) ? relations[link.id] : undefined;
+    return own?.task === target ? { task: target, sequence: own.sequence } : { task: target };
+  };
 }
 
 export type IfcxSchedulesLink = { readonly relation: 'schedules'; readonly target: string };

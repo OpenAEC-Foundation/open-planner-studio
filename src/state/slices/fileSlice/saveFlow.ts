@@ -1,5 +1,6 @@
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import {
-  canPickSaveTarget, canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSaveTarget, sameFileRefSync, saveDataDialog,
+  canPickSaveTarget, canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSaveTarget, sameFileRef, sameFileRefSync, saveDataDialog,
   saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
   type FileRef, type PickedSaveTarget, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
@@ -23,7 +24,7 @@ import { writtenForeignChangeCount, foreignChangesQuestionFor, notifyForeignChan
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import {
-  bomMark, computeForDocument, ontoCurrent, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
+  computeForDocument, ontoCurrent, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
@@ -108,8 +109,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const newTargetName = (state: AppState, name: string): string => nameWithFormat(name, attemptFormat(state));
   const siteDefaultName = (state: AppState): string => ensureExtension(newTargetName(state, documentFileName(state)), attemptFormat(state));
 
-  const inCurrentReleaseForCopy = (state: AppState): AppState => (state.ifcxSource && !state.ifcxSource.own
-    ? { ...state, ifcxSource: { ...state.ifcxSource, copyInCurrentRelease: true } } : state);
+  const forCopy = (state: AppState, copy: 'saveAs' | 'backup'): AppState => state.ifcxSource
+    ? { ...state, ifcxSource: { ...state.ifcxSource, copy } } : state;
   const missingSourceSaveAsAllowed = (state: Parameters<typeof planOnlyQuestionApplies>[0]) =>
     planOnlyQuestionApplies(state, 'missingSourceSaveAs');
   const prepareDocumentWrite = async (
@@ -122,7 +123,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return null;
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
-    const copy = onto === undefined && refs && ifcxCopies.get(refs);
+    const copy = onto === undefined && !state.ifcxSource?.mergedText && refs && ifcxCopies.get(refs);
     const scoped = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
     const worker = ontoCurrent(cancel && scoped ? (job, stop) => scoped(job, stop ?? cancel) : scoped, onto, ontoRefused);
     const reuse: IfcOutputCompute | undefined = copy && worker
@@ -151,6 +152,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   const ifcxSourceOf = (write: IfcOutput): IfcxSource | undefined => write.prepared ? undefined : write.ifcxSource;
+
+  const sourceBom = (state: AppState) => state.fileFormat === 'ifcx'
+    && (state.ifcxSource?.utf8Bom || state.knownTargetFingerprint?.utf8Bom || (!state.ifcxSource && state.recoveredIfcxBom));
+
+  const ifcxWithBom = (write: IfcOutput, utf8Bom?: boolean): IfcOutput => {
+    if (!utf8Bom || write.prepared || !write.ifcxSource) return write;
+    const data = withUtf8Bom(writerData(write));
+    const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+    return { ...write, bytes, sha256: bytes === write.bytes ? write.sha256 : undefined,
+      ifcxSource: { ...write.ifcxSource, utf8Bom: true } };
+  };
 
   const plainPlanWrite = (state: AppState, format: DocumentFileFormat): boolean => format === 'ifc'
     && !hasForeignContent(state.ifcSource);
@@ -211,6 +223,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   ): SaveTargetCheck => async (target, emptiedByPicker = false) => {
     if (emptiedByPicker) await pickerEmptied(target);
     if (write && refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) return true;
+    if (!ownTarget && format === 'ifcx' && snapshot.ifcxSource?.mergedText) {
+      const original = saveTargetRef(snapshot);
+      if (original && await sameFileRef(original, target)) {
+        get().notify(IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE);
+        return true;
+      }
+      openDocumentsExcept = null;
+    }
     const ownLocal = ownTarget && target.kind !== 'site' && hasForeignContent(snapshot.ifcSource);
     if (ownLocal && movedOwnTarget(snapshot, target)) return true;
     const ownVersion = write?.prepared && target.kind === 'site' && snapshot.siteFileId === target.id
@@ -507,7 +527,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, planOnly ? 'planOnly' : 'merge'), planOnly, format);
     const missingSourceSaveAs = own?.missingSourceSaveAs ?? false;
     if (!write || refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return null;
-    return { write, format, missingSourceSaveAs };
+    return { write: ifcxWithBom(write, sourceBom(state)), format, missingSourceSaveAs };
   };
 
   const countShownBeforeWrite = new WeakSet<PreparedIfcWrite>();
@@ -550,10 +570,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     };
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);
     const fingerprint: TargetFingerprint | null = !prepared ? written
-      : { sha256: prepared.sha256, byteLength: prepared.bytes.byteLength, origin: 'written', ...bomMark(prepared.bytes) };
+      : { ...fileFingerprint(prepared.bytes, prepared.sha256), origin: 'written' };
     const applyKnownTarget = (target: SavedWriteTarget & { ifcxSource?: IfcxSource | null }) => {
       setKnownTargetFingerprint(target, onOwnFile(target, fingerprint));
-      if (ifcxSource) setIfcxSource(target, ifcxSource);
+      if (ifcxSource) setIfcxSource(target, fingerprint?.utf8Bom ? { ...ifcxSource, utf8Bom: true } : ifcxSource);
     };
     const before = get();
     const beforeDocument = before.activeDocumentId === documentId ? before : before.documents.find(document => document.id === documentId)?.payload;
@@ -686,8 +706,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
     try {
       const ref = saveTargetRef(state);
-      const { start, onto, siteVersion } = format === 'ifcx' ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource, state.siteFileVersion)
-        : { start: knownTargetOf(documentId, state), onto: undefined, siteVersion: undefined };
+      const { start, onto, siteVersion, siteUtf8Bom } = format === 'ifcx'
+        ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource, state.siteFileVersion)
+        : { start: knownTargetOf(documentId, state) };
       const ownVersion = ref && !hasForeignContent(state.ifcSource) ? guardedKnownTarget(start, ref) : null;
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
@@ -754,7 +775,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       for (const notice of held) get().notify(notice);
       if ('error' in prepared) throw prepared.error;
       if (placed !== undefined) return placed;
-      const write = prepared.write;
+      const marker = siteExpected !== undefined ? siteUtf8Bom : ownVersion ? ownVersion.utf8Bom : sourceBom(state);
+      const write = prepared.write && ifcxWithBom(prepared.write, marker);
       const ownHandle = browserTarget?.ref ?? null;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
@@ -934,7 +956,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     } else if (refuseForeignDocumentWrite()) return false;
     if (!(await settleIfcSchemaQuestion())) return false;
     if (!(await settleDependentAnchors())) return false;
-    const state = inCurrentReleaseForCopy(get());
+    const state = forCopy(get(), 'saveAs');
     const captured = captureRecoveryState();
     const documentId = state.activeDocumentId;
     if (documentId !== startDocumentId || !sameDocumentContent(state, requested)) return false;
@@ -953,8 +975,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         return saved?.committed ?? false;
       };
       if (onDesktop && planOnlyQuestionApplies(state, 'ifcxModelSaveAsIfc')) return await saveDesktop(null);
-      const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, missingSourceSaveAs ? 'planOnly' : 'merge'), planOnly);
-      if (!write || refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return false;
+      const output = await prepareDocumentWrite(state, buildWriteIFCInput(state, missingSourceSaveAs ? 'planOnly' : 'merge'), planOnly);
+      if (!output || refuseChangedDocumentWrite(state, output, missingSourceSaveAs)) return false;
+      const write = ifcxWithBom(output, sourceBom(state));
       if (!(await confirmForeignChanges(state, write, null))) return false;
       if (!onDesktop && !canPickSaveTarget()) return notifyUnperformedSave(state);
       if (chosenPath === undefined && siteStorageAvailable()) {
@@ -1018,7 +1041,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       return await runProjectFileWrite(async () => {
         if (stale()) return null;
-        const write = await shared.prepareAppIfcWrite(state, buildWriteIFCInput(state, 'merge'), undefined,
+        const write = await shared.prepareAppIfcWrite(forCopy(state, 'backup'), buildWriteIFCInput(state, 'merge'), undefined,
           format === 'ifcx' ? format : undefined, computeForDocument(runtime.ifcSaveCompute, id));
         if (!write || stale()) return null;
         if (writtenForeignChangeCount(write.prepared)) {
@@ -1027,7 +1050,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
         const check = documentTargetCheck(state, write, false, { openDocumentsExcept: null });
         const name = boundedCopyName(suggestedFileBase(state) + ' - backup', format);
-        const saved = await saveNewBytesDialog(name, writeBytes(write), documentFileFilters(format), {
+        const saved = await saveNewBytesDialog(name, writeBytes(ifcxWithBom(write, sourceBom(state))), documentFileFilters(format), {
           refuseTarget: async target => stale() || await check(target) || stale(),
           refuseDownload: stale, refuseBeforePlace: stale,
         });
@@ -1084,7 +1107,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const target = documentFields(s);
           const now = target ? saveTargetRef(target) : null;
           if (!target || !now || !sameFileRefSync(now, own) || !sameDocumentContent(s, content)) return;
-          target.knownTargetFingerprint = { sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) };
+          target.knownTargetFingerprint = { ...fileFingerprint(bytes, sha256), origin: 'written' };
           clearChangedOnDisk(s, documentId);
         });
       })();

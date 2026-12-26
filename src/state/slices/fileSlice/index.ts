@@ -1,11 +1,11 @@
-import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
+import { planningRelationLookup } from '@/services/ifc/ifcx/modelReferences';
 import { otherPlanningsOf } from '@/state/otherPlannings';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { refusalNotice } from '@/state/refusalNotice';
 import { normalizeTaskDates } from '../../migrations/minuteModel';
 import { replaceTasks } from '../../collectionFields';
 import { fileFromHandleWeb, pickFilesWeb } from '@/services/fileAccess/webBackend';
-import { beginExternalSourceHandleChoice, loadExternalSourceHandles, rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
+import { beginExternalSourceHandleChoice, loadExternalSourceHandle, loadExternalSourceHandles, rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import {
   externalSourceFromOpenDocument, proposalFingerprint, isOnePlanning, openSourceDocument, openSourceDocuments, openSourceName, unsavedOpenSources, withOpenPlannings,
@@ -82,7 +82,7 @@ export interface FileSlice {
   checkExternalSources: (labels?: ImportLabels) => Promise<void>;
   dismissExternalSourceUpdate: (key: string) => void;
   beginExternalSourceRefresh: () => ExternalSourceRefresh;
-  acceptExternalSourceUpdate: (source: ExternalSourceDoc) => boolean;
+  acceptExternalSourceUpdate: (source: ExternalSourceDoc, opts?: { calculate?: boolean }) => boolean;
   followOtherPlannings: () => void;
   externalProjectSourceVersion: (projectId: string) => Promise<string | undefined>;
   parseExternalProjectSource: (projectId: string, opts: { prompt: boolean }, labels?: ImportLabels) => Promise<ExternalSourceRead | null>;
@@ -167,14 +167,14 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   let sourceCheckRunning = false;
   let sourceCheckAgain = false;
 
-  const applyRefreshedTasks = (targetDocumentId: string, tasks: Task[]): boolean => {
+  const applyRefreshedTasks = (targetDocumentId: string, tasks: Task[], calculate = true): boolean => {
     let applied = false;
     runtime.mutate(set, (s) => {
       if (s.activeDocumentId !== targetDocumentId) return false;
       replaceTasks(s, tasks.map(task => normalizeTaskDates(task, s)));
       applied = true;
     }, { stale: true });
-    if (applied) {
+    if (applied && calculate) {
       get().recomputeViewRows();
       get().runCPM({ withinEvent: true });
     }
@@ -194,7 +194,17 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     get().setUI({ externalSourceUpdates: next, ...(reviewRemoved ? { externalSourceReview: null } : {}) });
   };
 
-  const isPlanningRelation = (link: ExternalLink) => planningRelationOf(get().ifcxReferences?.planningRelations, link) !== undefined;
+  const lookups = new WeakMap<object, ReturnType<typeof planningRelationLookup>>();
+  const isPlanningRelation = (link: ExternalLink) => {
+    const relations = get().ifcxReferences?.planningRelations;
+    if (!relations) return false;
+    let lookup = lookups.get(relations);
+    if (!lookup) {
+      lookup = planningRelationLookup(relations);
+      lookups.set(relations, lookup);
+    }
+    return lookup(link) !== undefined;
+  };
   const refreshFromOutside = (tasks: Task[], source: ExternalSourceDoc, scope: ExternalSourceMatchScope) =>
     refreshExternalAnchors(tasks, source, scope, isPlanningRelation);
 
@@ -312,7 +322,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   };
 
   const sourceHandleFor = async (projectId: string): Promise<FileSystemFileHandle | null> =>
-    (await get().externalSourceHandles()).get(projectId) ?? null;
+    isTauri() || siteStorageAvailable() ? null : loadExternalSourceHandle(projectId);
 
   const notifySourceRepair = async (source: ExternalSourceRead) => {
     const { ifcPlanningRepairNotice } = await import('../../ifcPlanningRepairNotice');
@@ -541,8 +551,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
     followOtherPlannings: () => {
       const state = get();
-      const relations = state.ifcxReferences?.planningRelations;
-      if (!state.tasks.some(task => task.externalLinks?.some(link => planningRelationOf(relations, link)))) return;
+      if (!state.tasks.some(task => task.externalLinks?.some(isPlanningRelation))) return;
       for (const { source } of otherPlanningsOf(state, state.activeDocumentId, state.getOpenDocumentPayloads())) {
         const refresh = beginExternalSourceRefresh();
         const result = refreshExternalAnchors(get().tasks, source, 'project-without-path');
@@ -552,10 +561,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       }
     },
 
-    acceptExternalSourceUpdate: (source: ExternalSourceDoc) => {
+    acceptExternalSourceUpdate: (source: ExternalSourceDoc, { calculate = true } = {}) => {
       const refresh = beginExternalSourceRefresh();
       const result = refreshFromOutside(get().tasks, source, externalSourceScope(source));
-      const applied = result.changed && applyRefreshedTasks(refresh.documentId, result.tasks);
+      const applied = result.changed && applyRefreshedTasks(refresh.documentId, result.tasks, calculate);
       refresh.publish([source], result.matchedLinks);
       return applied;
     },
@@ -809,8 +818,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     readExternalSourceUpdate: async (update, labels) => {
       if (update.openDocumentId === undefined) {
         const src = await get().readExternalSourceAt(update.locator, labels);
-        if (update.locator.kind === 'site' && src?.version !== undefined && src.version !== update.version) return null;
-        return src;
+        return src?.version !== undefined && src.version !== update.version ? null : src;
       }
       const open = openDirtySource(update.locator);
       return open?.id === update.openDocumentId ? readOpenSource(open, update.locator, labels) : null;

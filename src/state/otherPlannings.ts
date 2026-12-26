@@ -73,8 +73,8 @@ export function canAddPlanningTo(payload: Pick<DocumentPayload, 'fileFormat' | '
   return payload.fileFormat === 'ifcx' && payload.ifcxSource !== null && (payload.filePath !== null || payload.fileHandle !== null);
 }
 
-export function sourceOfUnsavedPlanning(text: string, planning: DocumentPayload): IfcxSource {
-  return { text, opened: writeInputOf(planning) };
+export function sourceOfUnsavedPlanning({ text, mergedText, utf8Bom }: IfcxSource, planning: DocumentPayload): IfcxSource {
+  return { text: mergedText ?? text, utf8Bom, opened: writeInputOf(planning) };
 }
 
 export function planningStartedIn(file: DocumentPayload, fresh: DocumentPayload): DocumentPayload {
@@ -104,7 +104,7 @@ export function planningAddedTo(own: DocumentPayload, fresh: DocumentPayload, na
   if (own.ifcxReferences) continueIfcxModel(own.ifcxReferences, ownReferences);
   const ownWithPlanning: DocumentPayload = { ...own, ifcxSource: shared, ifcxReferences: ownReferences };
   const started = planningStartedIn(own, { ...fresh, project: { ...fresh.project, name } });
-  const added = { ...started, ifcxSource: sourceOfUnsavedPlanning(shared.text, started) };
+  const added = { ...started, ifcxSource: sourceOfUnsavedPlanning(shared, started) };
   markDocumentUnsaved(added);
   return { own: ownWithPlanning, added };
 }

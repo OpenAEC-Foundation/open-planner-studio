@@ -375,6 +375,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       xerSourceProjectId: src.xerSourceProjectId,
       ifcSource: src.ifcSource,
       ifcxSource: src.ifcxSource,
+      recoveredIfcxBom: src.recoveredIfcxBom,
       foreignSourceMark: src.foreignSourceMark,
       ifcxReferences: src.ifcxReferences,
       taskTypesVisible: src.taskTypesVisible,

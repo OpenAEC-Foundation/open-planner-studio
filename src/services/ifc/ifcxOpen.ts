@@ -8,6 +8,7 @@ import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultProject } from '@/state/defaults';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { basename } from '@/utils/filePath';
+import { firstById } from '@/utils/firstById';
 import { baselineStart } from '@/types/baseline';
 import { IfcxReadError } from './ifcx/ifcxErrors';
 import { readOwnIfcx, readOwnPartOfIfcx, type IfcxImportResult, type OwnIfcxFile } from './ifcx/ifcxReader';
@@ -27,6 +28,7 @@ import { SEQUENCE_TYPE_ABBREV } from '@/types/sequence';
 import { taskIdsByPath } from './ifcx/projection';
 import type { IfcxPlanningRelation } from './ifcx/modelReferences';
 import { startsWithStepHeader, STEP_HEADER } from './stepDataSection';
+import { fileFingerprint } from './fileFingerprint';
 import { utf8BomLength } from './foreign/stepScanner';
 
 function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string, string> {
@@ -42,12 +44,12 @@ function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string,
 
 function ownPlanning(bytes: Uint8Array): OwnIfcxFile & { readonly tolerantText?: string } {
   try {
-    return readOwnIfcx(bytes);
+    return readOwnIfcx(bytes.subarray(utf8BomLength(bytes)));
   } catch (strict) {
     if (!(strict instanceof IfcxReadError) || !(strict.code === 'foreign' || strict.code === 'invalid')) throw strict;
     const text = decodeIfcx(bytes);
     try {
-      return { ...readOwnPartOfIfcx(text.slice(utf8BomLength(bytes) ? 1 : 0)), tolerantText: text };
+      return { ...readOwnPartOfIfcx(text), tolerantText: text };
     } catch (tolerant) {
       throw tolerant instanceof IfcxReadError && tolerant.code === 'foreign' ? strict : tolerant;
     }
@@ -75,12 +77,19 @@ async function withP6Source({ p6Source, ...read }: IfcxImportResult): Promise<Om
   }
 }
 
-function planningPartsIn(bytes: Uint8Array): { document: Record<string, unknown>; parts: IfcxPlanningPart[] } | null {
+interface PlanningParts {
+  ifcxText: string;
+  document: Record<string, unknown>;
+  parts: IfcxPlanningPart[];
+}
+
+function planningPartsIn(bytes: Uint8Array): PlanningParts | null {
   try {
-    const document: unknown = JSON.parse(decodeIfcx(bytes).slice(utf8BomLength(bytes) ? 1 : 0));
+    const ifcxText = decodeIfcx(bytes);
+    const document: unknown = JSON.parse(ifcxText);
     if (!isRecord(document) || !Array.isArray(document.data)) return null;
     const parts = ifcxPlanningParts(document.data);
-    return parts && { document, parts };
+    return parts && { ifcxText, document, parts };
   } catch {
     return null;
   }
@@ -96,18 +105,27 @@ function lagOf(timeLag: unknown): Pick<ExternalLink, 'lagDays' | 'lagMinutes'> {
   }
 }
 
+function planningTaskIndex(result: ReadImportResult) {
+  const idsByPath = taskIdsByPath({ ...result, ...result.ifcxReferences });
+  const byId = firstById(result.tasks);
+  return (path: string) => {
+    const id = idsByPath.get(path);
+    return id === undefined ? undefined : byId.get(id);
+  };
+}
+
 function withPlanningRelations(results: ReadImportResult[], parts: readonly IfcxPlanningPart[]): ReadImportResult[] {
-  const idsByPath = results.map(result => taskIdsByPath({ ...result, ...result.ifcxReferences }));
+  const indexes: ReturnType<typeof planningTaskIndex>[] = [];
+  const taskAt = (index: number, path: string) => (indexes[index] ??= planningTaskIndex(results[index]))(path);
   const indexOf = new Map(parts.map((part, index) => [part.planning.workplan, index]));
   return results.map((result, index) => {
     const linksOf = new Map<string, ExternalLink[]>();
     const planningRelations: Record<string, IfcxPlanningRelation> = {};
     for (const relation of parts[index].crossRelations) {
-      const ownTask = idsByPath[index].get(relation.ownTask);
+      const ownTask = taskAt(index, relation.ownTask);
       const otherIndex = indexOf.get(relation.otherWorkplan);
-      if (ownTask === undefined || otherIndex === undefined) continue;
-      const otherId = idsByPath[otherIndex].get(relation.otherTask);
-      const other = otherId === undefined ? undefined : results[otherIndex].tasks.find(task => task.id === otherId);
+      if (!ownTask || otherIndex === undefined) continue;
+      const other = taskAt(otherIndex, relation.otherTask);
       const relType = SEQUENCE_TYPE_ABBREV[relation.relation.sequenceType as keyof typeof SEQUENCE_TYPE_ABBREV];
       if (!other || !relType) continue;
       const shape = { direction: relation.otherIs, relType };
@@ -115,7 +133,9 @@ function withPlanningRelations(results: ReadImportResult[], parts: readonly Ifcx
         anchorDate: sourceAnchorDate(shape, other),
         sourceRef: { projectId: results[otherIndex].project.id, projectName: parts[otherIndex].planning.name, taskId: other.id, taskName: other.name },
         sourceMissing: false };
-      linksOf.set(ownTask, [...linksOf.get(ownTask) ?? [], link]);
+      const links = linksOf.get(ownTask.id);
+      if (links) links.push(link);
+      else linksOf.set(ownTask.id, [link]);
       planningRelations[link.id] = { sequence: relation.sequence, task: relation.otherTask, projectId: link.sourceRef.projectId, taskId: other.id };
     }
     const tasks = linksOf.size === 0 ? result.tasks : result.tasks.map(task => {
@@ -128,9 +148,8 @@ function withPlanningRelations(results: ReadImportResult[], parts: readonly Ifcx
 }
 
 async function openPlannings(bytes: Uint8Array, name: string, labels: ImportLabels | undefined,
-  { document, parts }: { document: Record<string, unknown>; parts: IfcxPlanningPart[] }): Promise<MultiDocumentImport> {
-  const ifcxText = decodeIfcx(bytes);
-  const ifcxRead = { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength };
+  { ifcxText, document, parts }: PlanningParts): Promise<MultiDocumentImport> {
+  const ifcxRead = fileFingerprint(bytes, await precomputeSha256(bytes));
   const results: ReadImportResult[] = [];
   for (const part of parts) {
     const partBytes = new TextEncoder().encode(JSON.stringify({ ...document, data: part.data }));
@@ -157,11 +176,11 @@ async function openOnePlanning(bytes: Uint8Array, name: string, labels: ImportLa
     return { ...read, ...(referenced ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }),
       ...(work && { work }), ...(workReferences && { workReferences }), ...(otherImports && { otherImports }) } } : {}),
-      ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && !utf8BomLength(bytes) && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
       ...(tolerantText !== undefined || read.libraryPool ? { ifcxText: tolerantText ?? decodeIfcx(bytes) } : { ifcxText: decodeIfcx(bytes), ifcxOwn: true as const }),
       ...(elements?.size ? { ifcxModel: elements } : {}),
       ...(schemaVersion !== undefined && { ifcxSchema: schemaVersion }),
-      ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
+      ifcxRead: fileFingerprint(bytes, await precomputeSha256(bytes)) };
   } catch (error) {
     if (error instanceof IfcxReadError && error.code === 'not-ifcx') {
       let at = utf8BomLength(bytes);
@@ -177,7 +196,7 @@ async function openOnePlanning(bytes: Uint8Array, name: string, labels: ImportLa
     const inFile = {
       ...(model.schemaVersion !== undefined ? { ifcxSchema: model.schemaVersion } : {}),
       ...(model.elements.size ? { ifcxModel: model.elements } : {}),
-      ifcxFile: fileName, ifcxText: decodeIfcx(bytes), ifcxRead: { sha256: model.sha256, byteLength: bytes.byteLength },
+      ifcxFile: fileName, ifcxText: decodeIfcx(bytes), ifcxRead: fileFingerprint(bytes, model.sha256),
     };
     let ifcxImport: ReadImportResult['ifcxImport'];
     if (model.hasPlanning) {

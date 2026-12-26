@@ -1,10 +1,7 @@
+import type { FileFingerprint } from '@/services/ifc/fileFingerprint';
 
-
-export interface TargetFingerprint {
-  readonly sha256: string;
-  readonly byteLength: number;
+export interface TargetFingerprint extends FileFingerprint {
   readonly origin: 'opened' | 'written';
-  readonly utf8Bom?: true;
   readonly plainStep?: true;
 }
 

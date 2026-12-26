@@ -8,7 +8,7 @@ export const COMMAND_IDS = [
   'dependency.add', 'dependency.chain', 'dependency.delete', 'dependency.pick', 'dependency.update',
   'document.addPlanning', 'document.close', 'document.duplicate', 'document.inspect', 'document.list', 'document.switch', 'document.useVariant',
   'edit.copy', 'edit.deselect', 'edit.paste', 'edit.redo', 'edit.select', 'edit.selectAll', 'edit.undo',
-  'externalLink.findDependents', 'externalLink.refresh',
+  'externalLink.edit', 'externalLink.findDependents', 'externalLink.refresh', 'externalLink.settleUpdate', 'externalLink.updates',
   'file.autoSave', 'file.autoSaveByDefault', 'file.export', 'file.exportAs', 'file.new', 'file.open', 'file.openExample', 'file.openRecent', 'file.save', 'file.saveAs',
   'guide.get',
   'layout.apply', 'layout.delete', 'layout.duplicate', 'layout.list', 'layout.save',
