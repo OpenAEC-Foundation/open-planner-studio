@@ -3,7 +3,7 @@ import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/serv
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import type { DocumentFileFormat } from './documentContractTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import type { FileData } from '@/services/fileAccess/fileAccessTypes';
 import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
@@ -95,15 +95,10 @@ export function writtenFingerprint(
   return () => {
     const data = written ?? output.bytes ?? output.content;
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-    const byteLength = bytes.byteLength, bom = bomMark(bytes);
     const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
-    return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
-      : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
+    const writtenVersion = (sha256: string): TargetFingerprint => ({ ...fileFingerprint(bytes, sha256), origin: 'written' });
+    return known !== undefined ? writtenVersion(known) : precomputeSha256(bytes).then(writtenVersion);
   };
-}
-
-export function bomMark(bytes: Uint8Array): { readonly utf8Bom?: true } {
-  return utf8BomLength(bytes) > 0 ? { utf8Bom: true } : {};
 }
 
 const UTF8_BOM = Uint8Array.of(0xef, 0xbb, 0xbf);

@@ -1,3 +1,4 @@
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import {
   canPickSaveTarget, canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSaveTarget, sameFileRefSync, saveDataDialog,
   saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
@@ -23,7 +24,7 @@ import { writtenForeignChangeCount, foreignChangesQuestionFor, notifyForeignChan
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import {
-  bomMark, computeForDocument, ontoCurrent, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
+  computeForDocument, ontoCurrent, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
@@ -550,7 +551,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     };
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);
     const fingerprint: TargetFingerprint | null = !prepared ? written
-      : { sha256: prepared.sha256, byteLength: prepared.bytes.byteLength, origin: 'written', ...bomMark(prepared.bytes) };
+      : { ...fileFingerprint(prepared.bytes, prepared.sha256), origin: 'written' };
     const applyKnownTarget = (target: SavedWriteTarget & { ifcxSource?: IfcxSource | null }) => {
       setKnownTargetFingerprint(target, onOwnFile(target, fingerprint));
       if (ifcxSource) setIfcxSource(target, ifcxSource);
@@ -1084,7 +1085,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const target = documentFields(s);
           const now = target ? saveTargetRef(target) : null;
           if (!target || !now || !sameFileRefSync(now, own) || !sameDocumentContent(s, content)) return;
-          target.knownTargetFingerprint = { sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) };
+          target.knownTargetFingerprint = { ...fileFingerprint(bytes, sha256), origin: 'written' };
           clearChangedOnDisk(s, documentId);
         });
       })();

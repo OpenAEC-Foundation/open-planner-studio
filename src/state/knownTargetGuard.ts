@@ -4,7 +4,7 @@ import { decodeIfcx } from '@/services/ifc/ifcx/ifcxInput';
 import { IfcxTargetChangedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { bomMark } from './prepareIfcOutput';
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import type { TargetFingerprint } from './documentContractTypes';
 import type { WriteTargetRefusal } from './ifcForeignGuard';
@@ -80,6 +80,6 @@ export async function ifcxOntoCurrent(
   const bytes = await readBytesFromRef(ref).catch(() => null);
   const current = bytes && textOf(bytes);
   if (!bytes || current === null) return { start };
-  const read = { known: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength, origin: 'opened' as const, ...bomMark(bytes) } };
+  const read = { known: { ...fileFingerprint(bytes, await precomputeSha256(bytes)), origin: 'opened' as const } };
   return current === source.text ? { start: read } : { start: read, onto: current };
 }

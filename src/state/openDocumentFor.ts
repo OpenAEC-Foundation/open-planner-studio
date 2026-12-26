@@ -5,7 +5,7 @@ import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes
 import { ifcxPlanningsOf } from './ifcxPlanningQuestion';
 import { workplanOf } from './otherPlannings';
 import { knownSha256, precomputeSha256, sha256Hex } from '@/services/xerSourceArchive';
-import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import type { AppState } from './appStoreFactory';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import { hasChangedOnDisk } from './documentSaveState';
@@ -47,7 +47,7 @@ export function readWithoutSource(
   if (!opened.ref || opened.ref.kind === 'site' || readFormatForFile(opened.name).id !== 'ifc') return;
   if (isMultiDocumentImport(parsed) || parsed.ifcxRead || parsed.ifcSource || parsed.pendingIfcSource) return;
   const bytes = opened.bytes ?? new TextEncoder().encode(opened.content);
-  return { sha256: sha256Hex(bytes), byteLength: bytes.byteLength, origin: 'opened', ...(utf8BomLength(bytes) > 0 ? { utf8Bom: true as const } : {}) };
+  return { ...fileFingerprint(bytes, sha256Hex(bytes)), origin: 'opened' };
 }
 
 export function readVersionOf(

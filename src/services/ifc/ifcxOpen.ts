@@ -28,6 +28,7 @@ import { SEQUENCE_TYPE_ABBREV } from '@/types/sequence';
 import { taskIdsByPath } from './ifcx/projection';
 import type { IfcxPlanningRelation } from './ifcx/modelReferences';
 import { startsWithStepHeader, STEP_HEADER } from './stepDataSection';
+import { fileFingerprint } from './fileFingerprint';
 import { utf8BomLength } from './foreign/stepScanner';
 
 function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string, string> {
@@ -148,7 +149,7 @@ function withPlanningRelations(results: ReadImportResult[], parts: readonly Ifcx
 
 async function openPlannings(bytes: Uint8Array, name: string, labels: ImportLabels | undefined,
   { ifcxText, document, parts }: PlanningParts): Promise<MultiDocumentImport> {
-  const ifcxRead = { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength };
+  const ifcxRead = fileFingerprint(bytes, await precomputeSha256(bytes));
   const results: ReadImportResult[] = [];
   for (const part of parts) {
     const partBytes = new TextEncoder().encode(JSON.stringify({ ...document, data: part.data }));
@@ -179,7 +180,7 @@ async function openOnePlanning(bytes: Uint8Array, name: string, labels: ImportLa
       ...(tolerantText !== undefined || read.libraryPool ? { ifcxText: tolerantText ?? decodeIfcx(bytes) } : { ifcxText: decodeIfcx(bytes), ifcxOwn: true as const }),
       ...(elements?.size ? { ifcxModel: elements } : {}),
       ...(schemaVersion !== undefined && { ifcxSchema: schemaVersion }),
-      ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
+      ifcxRead: fileFingerprint(bytes, await precomputeSha256(bytes)) };
   } catch (error) {
     if (error instanceof IfcxReadError && error.code === 'not-ifcx') {
       let at = utf8BomLength(bytes);
@@ -195,7 +196,7 @@ async function openOnePlanning(bytes: Uint8Array, name: string, labels: ImportLa
     const inFile = {
       ...(model.schemaVersion !== undefined ? { ifcxSchema: model.schemaVersion } : {}),
       ...(model.elements.size ? { ifcxModel: model.elements } : {}),
-      ifcxFile: fileName, ifcxText: decodeIfcx(bytes), ifcxRead: { sha256: model.sha256, byteLength: bytes.byteLength },
+      ifcxFile: fileName, ifcxText: decodeIfcx(bytes), ifcxRead: fileFingerprint(bytes, model.sha256),
     };
     let ifcxImport: ReadImportResult['ifcxImport'];
     if (model.hasPlanning) {
