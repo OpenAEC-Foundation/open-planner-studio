@@ -5,6 +5,7 @@ import { IfcxTargetChangedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { fileFingerprint } from '@/services/ifc/fileFingerprint';
+import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import type { TargetFingerprint } from './documentContractTypes';
 import type { WriteTargetRefusal } from './ifcForeignGuard';
@@ -52,6 +53,7 @@ export interface IfcxOnto {
   readonly start: KnownTargetState;
   readonly onto?: string;
   readonly siteVersion?: string;
+  readonly siteUtf8Bom?: boolean;
 }
 
 async function ontoLatestSiteVersion(start: KnownTargetState, id: string, source: IfcxSource, known: string | null): Promise<IfcxOnto> {
@@ -65,9 +67,11 @@ async function ontoLatestSiteVersion(start: KnownTargetState, id: string, source
   };
   if (!latest?.version) return unreadable();
   if (latest.version === known && !source.othersSince) return { start };
-  const current = textOf(await latest.bytes());
+  const bytes = await latest.bytes();
+  const current = textOf(bytes);
   if (current === null) return unreadable();
-  return { start, siteVersion: latest.version, ...(current === source.text ? {} : { onto: current }) };
+  return { start, siteVersion: latest.version, siteUtf8Bom: utf8BomLength(bytes) > 0,
+    ...(current === source.text ? {} : { onto: current }) };
 }
 
 export async function ifcxOntoCurrent(

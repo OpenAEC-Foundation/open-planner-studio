@@ -83,7 +83,7 @@ async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabe
   const [original] = documents;
   if (!original?.ifcxSource) return null;
   const startedFrom = planningStartedIn(original, { ...freshPayload(), project: payloadFromInput(snapshot).project });
-  return { ifcxSource: sourceOfUnsavedPlanning(original.ifcxSource.text, startedFrom), ifcxReferences: null };
+  return { ifcxSource: sourceOfUnsavedPlanning(original.ifcxSource, startedFrom), ifcxReferences: null };
 }
 
 export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {

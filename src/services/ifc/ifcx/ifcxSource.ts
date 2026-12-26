@@ -12,6 +12,7 @@ import { releaseImportOf, SCHEMA_IMPORT, schemaVersionOf } from './schemaImport'
 
 export interface IfcxSource {
   readonly text: string;
+  readonly utf8Bom?: true;
   readonly opened: WriteIFCInput;
   readonly written?: string;
   readonly othersSince?: true;

@@ -930,7 +930,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         const references = ifcxReferencesOf(openedPayload);
         const opened = buildWriteIFCInput({ ...openedPayload, tasks: withDatesAsRead(openedPayload.tasks, payload.tasks) }, 'merge');
         activation.payload = { ...activation.payload, ifcxSource: parsed.ifcxText === undefined ? null
-          : { text: parsed.ifcxText, opened: references ? { ...opened, ...references } : opened, ...(parsed.ifcxOwn ? { own: true as const } : {}) } };
+          : { text: parsed.ifcxText, utf8Bom: parsed.ifcxRead?.utf8Bom, opened: references ? { ...opened, ...references } : opened,
+            ...(parsed.ifcxOwn ? { own: true as const } : {}) } };
       }
       const sourceScan = pendingSource && new SourceScan(pendingSource, openedPayload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,

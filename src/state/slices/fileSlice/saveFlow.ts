@@ -153,6 +153,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const ifcxSourceOf = (write: IfcOutput): IfcxSource | undefined => write.prepared ? undefined : write.ifcxSource;
 
+  const siteOutput = (write: IfcOutput, utf8Bom?: boolean) => {
+    if (write.prepared) return { data: write.prepared.bytes, source: undefined };
+    const data = writerData(write);
+    if (!utf8Bom || !write.ifcxSource) return { data, source: write.ifcxSource };
+    return { data: withUtf8Bom(data), source: { ...write.ifcxSource, utf8Bom: true as const } };
+  };
+
   const plainPlanWrite = (state: AppState, format: DocumentFileFormat): boolean => format === 'ifc'
     && !hasForeignContent(state.ifcSource);
 
@@ -312,11 +319,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const saveAsNewSiteFile = async (state: AppState, write: IfcOutput, name: string, missingSourceSaveAs = false): Promise<boolean> => {
     if (refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return false;
     const siteName = ensureExtension(newTargetName(state, name), attemptFormat(state));
-    const info = write.prepared ? await saveNewSiteFileBytes(siteName, write.prepared.bytes) : await saveNewSiteFile(siteName, writerData(write));
+    const { data, source } = siteOutput(write, state.ifcxSource?.utf8Bom);
+    const info = write.prepared ? await saveNewSiteFileBytes(siteName, write.prepared.bytes) : await saveNewSiteFile(siteName, data);
     if (!write.prepared && plainPlanWrite(state, attemptFormat(state))) plainTargetAt({ kind: 'site', id: info.id }, siteStamp(info.id, info.version));
     const saved = commitSavedDocument(snapshotContent(state), state, {
       filePath: info.name, fileHandle: null, siteFileId: info.id, siteFileVersion: info.version, fileFormat: attemptFormat(state),
-    }, write.prepared, missingSourceSaveAs, null, undefined, ifcxSourceOf(write));
+    }, write.prepared, missingSourceSaveAs, null, undefined, source);
     await pushRecent({ kind: 'site', id: info.id }, info.name);
     return saved;
   };
@@ -554,7 +562,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       : { ...fileFingerprint(prepared.bytes, prepared.sha256), origin: 'written' };
     const applyKnownTarget = (target: SavedWriteTarget & { ifcxSource?: IfcxSource | null }) => {
       setKnownTargetFingerprint(target, onOwnFile(target, fingerprint));
-      if (ifcxSource) setIfcxSource(target, ifcxSource);
+      if (ifcxSource) setIfcxSource(target, fingerprint?.utf8Bom ? { ...ifcxSource, utf8Bom: true } : ifcxSource);
     };
     const before = get();
     const beforeDocument = before.activeDocumentId === documentId ? before : before.documents.find(document => document.id === documentId)?.payload;
@@ -687,8 +695,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
     try {
       const ref = saveTargetRef(state);
-      const { start, onto, siteVersion } = format === 'ifcx' ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource, state.siteFileVersion)
-        : { start: knownTargetOf(documentId, state), onto: undefined, siteVersion: undefined };
+      const { start, onto, siteVersion, siteUtf8Bom } = format === 'ifcx'
+        ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource, state.siteFileVersion)
+        : { start: knownTargetOf(documentId, state) };
       const ownVersion = ref && !hasForeignContent(state.ifcSource) ? guardedKnownTarget(start, ref) : null;
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
@@ -772,13 +781,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (ref?.kind === 'site' && siteStorageAvailable()) {
         siteName = documentFileName(state);
         if (refuseChangedDocumentWrite(state, write)) return false;
+        const { data, source } = siteOutput(write, siteExpected === undefined ? state.ifcxSource?.utf8Bom : siteUtf8Bom);
         const saved = write.prepared
           ? await saveSiteFileVersionBytes(ref.id, siteName, write.prepared.bytes, siteExpected ?? state.siteFileVersion)
-          : await saveSiteFileVersion(ref.id, siteName, writerData(write), siteExpected ?? state.siteFileVersion);
+          : await saveSiteFileVersion(ref.id, siteName, data, siteExpected ?? state.siteFileVersion);
         if (saved.conflictCopy) {
           const committed = commitSavedDocument(snapshotContent(state), state, {
             filePath: saved.name, fileHandle: null, siteFileId: saved.id, siteFileVersion: saved.version, fileFormat: format,
-          }, write.prepared, false, null, undefined, ifcxSourceOf(write));
+          }, write.prepared, false, null, undefined, source);
           await pushRecent({ kind: 'site', id: saved.id }, saved.name);
           get().notify({
             severity: 'info', sticky: true, messageKey: 'notifications.siteSaveConflictCopy',
@@ -789,7 +799,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         if (!write.prepared && !saved.conflictCopy && plainPlanWrite(state, format)) plainTargetAt(ref, siteStamp(ref.id, saved.version));
         return commitSavedDocument(snapshotContent(state), state, {
           filePath: state.filePath ?? saved.name, fileHandle: null, siteFileId: ref.id, siteFileVersion: saved.version, fileFormat: format,
-        }, write.prepared, false, null, saved.name, ifcxSourceOf(write));
+        }, write.prepared, false, null, saved.name, source);
       }
       if (sleeping) return notifyUnperformedSave(state);
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {

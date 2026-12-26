@@ -4,6 +4,7 @@ import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReas
 import type { DocumentFileFormat } from './documentContractTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { fileFingerprint } from '@/services/ifc/fileFingerprint';
+import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import type { FileData } from '@/services/fileAccess/fileAccessTypes';
 import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
@@ -104,7 +105,8 @@ export function writtenFingerprint(
 const UTF8_BOM = Uint8Array.of(0xef, 0xbb, 0xbf);
 
 export function withUtf8Bom(data: FileData): FileData {
-  if (typeof data === 'string') return `\uFEFF${data}`;
+  if (typeof data === 'string') return data.startsWith('\uFEFF') ? data : `\uFEFF${data}`;
+  if (utf8BomLength(data)) return data;
   const bytes = new Uint8Array(UTF8_BOM.length + data.byteLength);
   bytes.set(UTF8_BOM);
   bytes.set(data, UTF8_BOM.length);
