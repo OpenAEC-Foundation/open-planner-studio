@@ -1,3 +1,4 @@
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import { ifcxPlanningsOf } from '../../ifcxPlanningQuestion';
 import { documentFields } from '../../documentVersion';
 import {
@@ -21,7 +22,7 @@ import { OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
 import { schemaVersionInText } from '@/services/ifc/ifcx/schemaImport';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import {
-  bomMark, prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, IfcWriteBlockedError, type IfcOutput, type IfcOutputCompute,
+  prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, IfcWriteBlockedError, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
 import type { PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import {
@@ -258,7 +259,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         refuseBeforePlace: placement.refuseBeforePlace,
         planningChanged: replacement.planningChanged,
         mayOverwriteWithoutHelpers: async () => true,
-        commit: () => replacement.commit(path, { sha256: prepared.sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) }),
+        commit: () => replacement.commit(path, { ...fileFingerprint(bytes, prepared.sha256), origin: 'written' }),
       });
       for (const notice of replacement.notices(result, path)) get().notify(notice);
       if (result.code === 'unknown' && result.damagedByOwnWrite) replacement.targetDamaged?.(path);

@@ -12,7 +12,9 @@ import { EXTERNAL_LINKS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
 import { formatLocalDateTime } from '@/utils/displayTime';
 import type { ExternalLink } from '@/types/task';
-import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
+import { planningRelationLookup } from '@/services/ifc/ifcx/modelReferences';
+import { runShowingRefusal, runner } from '@/state/runCommand';
+import { sourceProposal } from '@/state/openSourceDocument';
 
 type ReviewState =
   | { kind: 'reading' }
@@ -23,8 +25,6 @@ export function ExternalSourceReviewDialog() {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
-  const accept = useAppStore(s => s.acceptExternalSourceUpdate);
-  const dismiss = useAppStore(s => s.dismissExternalSourceUpdate);
   const update = useAppStore(s => s.ui.externalSourceUpdates.find(
     u => u.documentId === s.activeDocumentId && u.key === s.ui.externalSourceReview,
   ));
@@ -76,7 +76,8 @@ export function ExternalSourceReviewDialog() {
     if (!source) return null;
     // Alleen de koppelingen naar dít bestand, of zonder pad naar dit project, net als de balk
     // (`checkExternalSources`) en *Accepteren*.
-    const refreshed = refreshExternalAnchors(tasks, source, externalSourceScope(source), link => planningRelationOf(planningRelations, link) !== undefined);
+    const relationOf = planningRelationLookup(planningRelations);
+    const refreshed = refreshExternalAnchors(tasks, source, externalSourceScope(source), link => relationOf(link) !== undefined);
     return previewExternalRefresh({ project, tasks, sequences, calendar, calendars, cpmResult }, refreshed.tasks);
   }, [source, project, tasks, sequences, calendar, calendars, cpmResult, planningRelations]);
 
@@ -103,8 +104,7 @@ export function ExternalSourceReviewDialog() {
   const ready = source && preview && preview.changes.length > 0 ? { source, preview } : null;
   const onAccept = () => {
     if (!ready) return;
-    accept(ready.source);
-    close();
+    void runShowingRefusal('externalLink.settleUpdate', { key: update.key, accept: true, proposal: sourceProposal(tasks, planningRelations, ready.source) }).then((result) => { if (result.ok) close(); });
   };
 
   const effects = (preview: ExternalRefreshPreview): string[] => {
@@ -202,7 +202,7 @@ export function ExternalSourceReviewDialog() {
       <div className="flex justify-end gap-2 px-4 py-3 border-t border-border">
         {ready ? (
           <>
-            <button className="btn btn--sm btn--secondary" onClick={() => dismiss(update.key)} data-ops-external-source-review-later>
+            <button className="btn btn--sm btn--secondary" onClick={runner('externalLink.settleUpdate', { key: update.key, accept: false })} data-ops-external-source-review-later>
               {t('externalLinks.later')}
             </button>
             <button className="btn btn--sm btn--primary" onClick={onAccept} data-ops-external-source-review-accept>
@@ -212,7 +212,7 @@ export function ExternalSourceReviewDialog() {
         ) : (
           <button
             className="btn btn--sm btn--secondary"
-            onClick={() => (state.kind === 'read' ? dismiss(update.key) : close())}
+            onClick={state.kind === 'read' ? runner('externalLink.settleUpdate', { key: update.key, accept: false }) : close}
             data-ops-external-source-review-close
           >
             {tCommon('close')}

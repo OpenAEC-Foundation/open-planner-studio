@@ -107,6 +107,7 @@ export interface ProjectSlice {
   xerSourceProjectId: string | null;
   ifcSource: IfcSource | null;
   ifcxSource: import('@/services/ifc/ifcx/ifcxSource').IfcxSource | null;
+  recoveredIfcxBom: boolean;
   foreignSourceMark: ForeignSourceMark | null;
   ifcxReferences: import('../documentContract').DocumentPayload['ifcxReferences'];
   taskTypesVisible: boolean;
@@ -183,6 +184,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   xerSourceProjectId: null,
   ifcSource: null,
   ifcxSource: null,
+  recoveredIfcxBom: false,
   foreignSourceMark: null,
   ifcxReferences: null,
   taskTypesVisible: false,

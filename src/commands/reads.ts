@@ -20,7 +20,9 @@ import type { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
 import { projectView } from './projectView';
-import { computeHistogramReport, histogramWindows } from '@/engine/scheduler/ResourceLoad';
+import { computeHistogramReport } from '@/engine/scheduler/ResourceLoad';
+import { isIsoDay } from '@/engine/reports/reportingPeriod';
+import { dayOf } from '@/utils/dateUtils';
 import { computeVariance, type VarianceRow } from '@/engine/variance';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
@@ -496,11 +498,28 @@ function listResources(s: AppState, args: PageArgs) {
 
 const MAX_HISTOGRAM_BUCKETS = 10_000;
 
+function checkHistogramSize(bucketCount: number): void {
+  if (bucketCount > MAX_HISTOGRAM_BUCKETS) {
+    throw new CommandError('VALIDATION',
+      `this histogram would produce ${bucketCount} buckets (limit ${MAX_HISTOGRAM_BUCKETS}); choose a ` +
+      'smaller window (`van`/`tot`), fewer `resourceIds` or a coarser `bucket` (\'week\'/\'maand\'), or ' +
+      'leave everything out for the aggregate.');
+  }
+}
+
 interface HistogramArgs {
   resourceIds?: unknown;
   van?: unknown;
   tot?: unknown;
   bucket?: unknown;
+}
+
+function histogramBound(key: 'van' | 'tot', value: unknown): string | undefined {
+  if (value === undefined) return;
+  if (typeof value !== 'string' || !isIsoDay(dayOf(value))) {
+    throw new CommandError('VALIDATION', `${key} must start with an existing calendar date (YYYY-MM-DD).`);
+  }
+  return value;
 }
 
 function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen: () => ReadFreshResult) {
@@ -522,12 +541,12 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     resourceIds = args.resourceIds as string[];
   }
 
+  const from = histogramBound('van', args.van);
+  const to = histogramBound('tot', args.tot);
   const fresh = freshen();
   const s = ctx.app.store.getState();
 
   const bucket: 'dag' | 'week' | 'maand' = args.bucket === 'dag' ? 'dag' : args.bucket === 'maand' ? 'maand' : 'week';
-  const from = typeof args.van === 'string' ? args.van : undefined;
-  const to = typeof args.tot === 'string' ? args.tot : undefined;
 
   const resNameById = new Map(s.resources.map((r) => [r.id, r.name]));
   const freshMeta = {
@@ -592,14 +611,6 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     };
   }
 
-  const bucketCount = histogramWindows(s.tasks, from, to, bucket).length
-    * (resourceIds && resourceIds.length > 0 ? resourceIds.length : s.resources.length);
-  if (bucketCount > MAX_HISTOGRAM_BUCKETS) {
-    throw new CommandError('VALIDATION',
-      `this histogram would produce ${bucketCount} buckets (limit ${MAX_HISTOGRAM_BUCKETS}); choose a ` +
-      'smaller window (`van`/`tot`), fewer `resourceIds` or a coarser `bucket` (\'week\'/\'maand\'), or ' +
-      'leave everything out for the aggregate.');
-  }
   const report = computeHistogramReport({
     tasks: s.tasks,
     sequences: s.sequences,
@@ -613,7 +624,7 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     to,
     bucket,
     schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
-  });
+  }, checkHistogramSize);
   const resources = report.resources.map((r) => ({
     resourceId: r.resourceId,
     resourceName: resNameById.get(r.resourceId) ?? null,
