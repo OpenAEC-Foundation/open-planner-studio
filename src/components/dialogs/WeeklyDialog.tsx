@@ -6,8 +6,9 @@ import { PROGRESS_IMPORT_LIMITS, type DateOrder } from '@/services/progressImpor
 import { suggestTarget, textRole, weeklyFields, validMapping, type WeeklyMapping } from '@/services/weekly/mapping';
 import { readWeeklySheet, type WeeklySheet } from '@/services/weekly/sheet';
 import { appStoreContext, useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import { WEEKLY_HELP_ARTICLE_ID } from '@/state/helpArticles';
-import { applyWeekly, previewWeekly, type Change, type WeeklyPlan } from '@/state/weeklyUpdate';
+import { isApplicable, previewWeekly, type Change, type WeeklyPlan } from '@/state/weeklyUpdate';
 import type { CustomFieldDef } from '@/types/structure';
 import { initialWeeklyMapping, rememberWeeklyMapping } from './weeklyPreferences';
 
@@ -141,13 +142,21 @@ export function WeeklyDialog() {
       setBusy(false);
     }
   };
-  const apply = () => {
+  const apply = async () => {
     if (!source || !plan || !backup || (backup.viaDownload && !received)) return;
-    if (applyWeekly(appStoreContext, plan, selected, t('weekly.title'))) {
-      const { project, customFieldDefs } = useAppStore.getState();
-      rememberWeeklyMapping(project.id, source.headers, source.mapping, customFieldDefs);
-      close();
-    }
+    const named = (role: string) => source.added.find(field => textRole(field) === role)?.name ?? role;
+    setBusy(true);
+    const result = await runShowingRefusal('weekly.import', {
+      headers: source.headers, rows: source.rows.map(row => row.cells),
+      key: source.mapping.key, target: named(source.mapping.target), columns: source.mapping.columns.map(named),
+      ...(order ? { dateOrder: order } : {}),
+      take: plan.changes.filter(change => selected.has(change) && isApplicable(change)).map(({ key, kind }) => ({ key, kind })),
+    });
+    setBusy(false);
+    if (!result.ok) return;
+    const { project, customFieldDefs } = useAppStore.getState();
+    rememberWeeklyMapping(project.id, source.headers, source.mapping, customFieldDefs);
+    close();
   };
   const toggle = (changes: Change[], on: boolean) => {
     const next = new Set(selected);
@@ -244,7 +253,7 @@ export function WeeklyDialog() {
         <button className="btn btn--sm btn--secondary" disabled={busy} onClick={close}>{t('cancel')}</button>
         {source && !plan && <button className="btn btn--sm btn--primary" disabled={!valid || busy} onClick={compare}>{t('weekly.compare')}</button>}
         {plan && !backup && <button className="btn btn--sm btn--primary" disabled={busy || stale || !selected.size} onClick={() => void save()}>{t('weekly.backup')}</button>}
-        {backup && <button className="btn btn--sm btn--primary" disabled={stale || !selected.size || (backup.viaDownload && !received)} onClick={apply}>{t('apply')}</button>}
+        {backup && <button className="btn btn--sm btn--primary" disabled={busy || stale || !selected.size || (backup.viaDownload && !received)} onClick={() => void apply()}>{t('apply')}</button>}
       </div>
     </Dialog>
   );
