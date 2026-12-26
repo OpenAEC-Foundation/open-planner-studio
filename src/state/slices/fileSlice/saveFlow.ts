@@ -686,8 +686,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
     try {
       const ref = saveTargetRef(state);
-      const { start, onto } = format === 'ifcx' ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource)
-        : { start: knownTargetOf(documentId, state), onto: undefined };
+      const { start, onto, siteVersion } = format === 'ifcx' ? await ifcxOntoCurrent(knownTargetOf(documentId, state), ref, state.ifcxSource, state.siteFileVersion)
+        : { start: knownTargetOf(documentId, state), onto: undefined, siteVersion: undefined };
       const ownVersion = ref && !hasForeignContent(state.ifcSource) ? guardedKnownTarget(start, ref) : null;
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
@@ -770,8 +770,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         siteName = documentFileName(state);
         if (refuseChangedDocumentWrite(state, write)) return false;
         const saved = write.prepared
-          ? await saveSiteFileVersionBytes(ref.id, siteName, write.prepared.bytes, state.siteFileVersion)
-          : await saveSiteFileVersion(ref.id, siteName, writerData(write), state.siteFileVersion);
+          ? await saveSiteFileVersionBytes(ref.id, siteName, write.prepared.bytes, siteVersion ?? state.siteFileVersion)
+          : await saveSiteFileVersion(ref.id, siteName, writerData(write), siteVersion ?? state.siteFileVersion);
         if (saved.conflictCopy) {
           const committed = commitSavedDocument(snapshotContent(state), state, {
             filePath: saved.name, fileHandle: null, siteFileId: saved.id, siteFileVersion: saved.version, fileFormat: format,
