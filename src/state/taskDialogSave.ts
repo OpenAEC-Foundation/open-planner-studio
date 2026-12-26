@@ -3,7 +3,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { appStoreContext, type AppState, type AppStoreContext } from '@/state/appStore';
 import type { CommandsRan } from '@/commands/runCommands';
 import { runAll } from '@/state/runCommand';
-import { taskDialogCalls, type TaskDialogCallsInput } from '@/state/taskDialogCalls';
+import { taskDialogCalls, type TaskDialogCallsInput, type TaskDialogUnitConversion } from '@/state/taskDialogCalls';
 import { getPersonalTaskTypes } from '@/services/taskTypes/personalTaskTypes';
 import type { HistorySessionMark } from '@/state/slices/historySlice';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
@@ -16,7 +16,6 @@ import { progressPlannedDatesAfterEdit } from '@/state/progressPlannedDates';
 import { applyTimephasedStartEdit } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import { isSummaryTask } from '@/utils/taskHierarchy';
-import type { TaskUnitConversion } from '@/utils/taskDurationInput';
 
 export interface TaskDialogInitialDuration {
   unit: 'days' | 'hours';
@@ -32,7 +31,7 @@ export interface TaskDialogStartEdit {
 export type TaskDialogDraft = Task & {
   inferredActualStart?: true;
   inferredActualFinish?: true;
-  unitConversion?: TaskUnitConversion;
+  unitConversion?: TaskDialogUnitConversion;
 };
 
 type TaskDialogProgressPlan = Extract<ProgressEntryPlan, { ok: false }>
@@ -126,8 +125,11 @@ export function planTaskDialogProgress(
 export type TaskDialogSave = Omit<TaskDialogCallsInput, 'state' | 'personalTaskTypes'> & { session: HistorySessionMark | null };
 
 export async function saveTaskDialog(input: TaskDialogSave, app: AppStoreContext = appStoreContext): Promise<CommandsRan> {
-  const calls = taskDialogCalls({ ...input, state: app.store.getState(), personalTaskTypes: getPersonalTaskTypes() });
+  const state = app.store.getState();
+  const calls = taskDialogCalls({ ...input, state, personalTaskTypes: getPersonalTaskTypes() });
+  const attempt = input.session && { ...input.session, sequence: state.nextHistorySequence };
   const ran: CommandsRan = calls.length > 0 ? await runAll(calls, app) : { ok: true, results: [] };
   if (ran.ok && input.session) app.store.getState().squashHistorySince(input.session, input.opened ? 'Taak bewerken' : 'Taak toevoegen');
+  else if (!ran.ok && attempt && ran.results.some(result => result.ok)) app.store.getState().rollbackHistorySince(attempt);
   return ran;
 }

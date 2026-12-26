@@ -6,6 +6,7 @@ import type { Task } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
 import { createCheckKit } from './checkKit';
 import { saveTaskDialog } from '@/state/taskDialogSave';
+import { dialogUnitConversion } from '@/state/taskDialogCalls';
 import { placementOf } from '@/state/currentPlacement';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -224,7 +225,7 @@ async function saveViaTaskDialog(w: Week, id: string, unit: TaskDurationUnit, ca
     placement: placementOf(state)(id),
   });
   if (change.kind !== 'change') return false;
-  const converted = { ...draft, ...durationUnitPatch(change.conversion), unitConversion: change.conversion };
+  const converted = { ...draft, ...durationUnitPatch(change.conversion), unitConversion: dialogUnitConversion(draft, change.conversion) };
   return (await saveTaskDialog({ opened: live, draft: converted, today: '2027-06-11', session: null }, w.ctx)).ok;
 }
 

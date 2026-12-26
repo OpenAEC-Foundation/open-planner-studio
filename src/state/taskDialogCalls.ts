@@ -5,6 +5,7 @@ import type { TaskDialogDraft, TaskDialogStartEdit } from '@/state/taskDialogSav
 import { completionPercent } from '@/state/mcpValidation';
 import type { Task, TaskTime } from '@/types/task';
 import type { CustomTaskType } from '@/types/taskType';
+import type { TaskUnitConversion } from '@/utils/taskDurationInput';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { sameValue } from '@/utils/sameValue';
 
@@ -27,6 +28,23 @@ const PROGRESS_KEYS = ['completion', 'actualStart', 'actualFinish'] as const;
 
 function nativeDuration(time: TaskTime): number {
   return time.durationUnit === 'hours' ? (time.durationMinutes ?? 0) / 60 : time.scheduleDuration;
+}
+
+export interface TaskDialogDuration {
+  unit: TaskTime['durationUnit'];
+  amount: number;
+}
+
+export type TaskDialogUnitConversion = TaskUnitConversion & { from: TaskDialogDuration };
+
+function dialogDuration(time: TaskTime): TaskDialogDuration {
+  return { unit: time.durationUnit, amount: nativeDuration(time) };
+}
+
+export function dialogUnitConversion(draft: TaskDialogDraft, conversion: TaskUnitConversion): TaskDialogUnitConversion {
+  const previous = draft.unitConversion;
+  const chained = previous && sameValue(dialogDuration(previous.time), dialogDuration(draft.time));
+  return { ...conversion, from: chained ? previous.from : dialogDuration(draft.time) };
 }
 
 function fieldsOf(task: Task): Fields {
@@ -83,8 +101,9 @@ function durationFields(draft: TaskDialogDraft, opened: Task | null): Fields {
   const amount = nativeDuration(draft.time);
   if (!opened) return { duration: amount, durationUnit: unit };
   const unitChanged = unit !== opened.time.durationUnit;
-  const conversion = draft.unitConversion?.time;
-  if (unitChanged && conversion && conversion.durationUnit === unit && nativeDuration(conversion) === amount) {
+  const conversion = draft.unitConversion;
+  if (unitChanged && conversion && sameValue(dialogDuration(conversion.time), dialogDuration(draft.time))
+    && sameValue(conversion.from, dialogDuration(opened.time))) {
     return { durationUnit: unit };
   }
   return unitChanged || amount !== nativeDuration(opened.time) ? { duration: amount, durationUnit: unit } : {};

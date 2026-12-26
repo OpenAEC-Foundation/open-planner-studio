@@ -12,6 +12,7 @@ import { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { localTodayIso } from '@/utils/dateUtils';
 import type { ProgressEdit, ProgressEntryResult } from '@/engine/progressEntry';
+import { dialogUnitConversion } from '@/state/taskDialogCalls';
 import {
   planTaskDialogProgress, saveTaskDialog, type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
 } from '@/state/taskDialogSave';
@@ -173,15 +174,6 @@ export function TaskDialog() {
     id: 'task.update', params: { updates: [{ id, fields: { workRule: workRule ?? null } }] },
   });
 
-  const restartSession = () => {
-    const mark = historyMarkRef.current;
-    if (mark !== null) revertHistorySince(mark);
-    historyMarkRef.current = historyMark();
-    const opened = openedRef.current;
-    const live = opened ? useAppStore.getState().tasks.find(task => task.id === opened.id) : undefined;
-    if (live && live.workRule !== draftRef.current.workRule) writeWorkRule(live.id, draftRef.current.workRule);
-  };
-
   const save = async (phaseAssignments: PhaseAssignmentChoice | undefined, actualStart?: string): Promise<boolean> => {
     const ran = await saveTaskDialog({
       opened: openedRef.current, draft: draftRef.current, startEdit: startDateEdit, phaseAssignments, actualStart,
@@ -191,7 +183,6 @@ export function TaskDialog() {
       setUI({ showTaskDialog: false, editingTaskId: null });
       return true;
     }
-    if (ran.results.some(result => result.ok)) restartSession();
     const data = failedData(ran);
     const refusals = refusalsOf(data);
     const question = refusals.find(refusal => refusal.refusal === 'needsActualStart')?.question as ActualStartQuestion | undefined;
@@ -345,7 +336,9 @@ export function TaskDialog() {
             <Field label={t('duration.label')}>
               <TaskDurationField
                 task={draft} calendar={effCal} onChange={onChange}
-                onConvertUnit={(_, conversion) => onChange({ ...durationUnitPatch(conversion), unitConversion: conversion })}
+                onConvertUnit={(_, conversion) => onChange({
+                  ...durationUnitPatch(conversion), unitConversion: dialogUnitConversion(draft, conversion),
+                })}
               />
             </Field>
           </div>

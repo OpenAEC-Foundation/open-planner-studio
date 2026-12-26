@@ -22,6 +22,7 @@ import {
   type TaskFieldPatch,
 } from './taskFields';
 import type { Task, TaskTime } from '@/types/task';
+import type { CustomTaskType } from '@/types/taskType';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { moveTaskVerdict } from '@/state/hierarchyChange';
 import { indentEdit, outdentEdit } from '@/state/slices/taskSlice';
@@ -40,7 +41,7 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { interruptionsOf, planTaskSplits, SHORTEST_PIECE_MINUTES, type SplitPlan } from './splitFields';
 import { changedTaskFields } from './taskFieldsView';
 import { isRecord } from '@/utils/guards';
-import { hasMilestoneBlockingAssignments } from '@/engine/taskMilestoneTransition';
+import { hasMilestoneBlockingAssignments, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { planStartEntry, rootStartIsCalculated, startConstraintAfterEdit } from '@/engine/startEditConstraint';
 import { startIsActual, timeWithEnteredStart } from '@/utils/taskDates';
 import { hasRecordedProgress, type ActualStartQuestion } from '@/engine/progressEntry';
@@ -73,6 +74,7 @@ function fieldContext(
 ): TaskFieldContext {
   return {
     currentIsMilestone: task?.isMilestone ?? false,
+    currentIsHammock: task?.isHammock === true,
     hasChildren: isSummaryTask(task),
     hasAssignments: task ? hasMilestoneBlockingAssignments(task.id, s.assignments, s.resources) : false,
     wbsAutoNumber: s.project.wbsAutoNumber === true,
@@ -101,14 +103,17 @@ interface ParsedAddItem {
 function parseAddTasks(args: unknown, state: AppState): ParsedAddItem[] | string {
   const seenTemp = new Set<string>();
   const parsed: ParsedAddItem[] = [];
+  const context = fieldContext(state);
+  const customTaskTypes: Pick<CustomTaskType, 'id' | 'name'>[] = [...state.customTaskTypes];
   for (const raw of (args as { tasks: (Record<string, unknown> & { tempId: string })[] }).tasks) {
     const tid = raw.tempId;
     if (seenTemp.has(tid)) return `duplicate tempId '${tid}' within the call`;
     seenTemp.add(tid);
     const { tempId: _t, parentId: _p, position: _pos, ...fields } = raw;
     void _t; void _p; void _pos;
-    const res = parseTaskFields(fields, fieldContext(state));
+    const res = parseTaskFields(fields, { ...context, customTaskTypes });
     if (!res.ok) return `task '${tid}': ${res.reason}`;
+    if (res.patch.customTaskType) customTaskTypes.push(res.patch.customTaskType);
     if (res.patch.convertUnit) return `task '${tid}': \`durationUnit\` must be given together with \`duration\` on a new task`;
     parsed.push({
       tempId: tid,
@@ -346,15 +351,17 @@ function convertDurationUnit(ctx: CommandContext, id: string, unit: 'days' | 'ho
   return null;
 }
 
+function startedRefusal(task: Task | undefined, patch: TaskFieldPatch, actualStartSent: boolean): string | null {
+  if (patch.start === undefined || !task || !startIsActual(task) || actualStartSent) return null;
+  return `the task has started (actual start ${task.time.actualStart}), so its start is the actual start: use \`progress.actualStart\``;
+}
+
 function enterStart(
-  ctx: CommandContext, id: string, start: string, explicitConstraint: boolean, actualStartSent: boolean,
-): { reason: string } | StartEditReport | null {
+  ctx: CommandContext, id: string, start: string, explicitConstraint: boolean,
+): StartEditReport | null {
   const s = ctx.app.store.getState();
   const task = s.tasks.find(t => t.id === id);
   if (!task) return null;
-  if (startIsActual(task) && !actualStartSent) {
-    return { reason: `the task has started (actual start ${task.time.actualStart}), so its start is the actual start: use \`progress.actualStart\`` };
-  }
   const entry = planStartEntry(s, task, start, { explicitConstraint, isHammock: task.isHammock, time: { ...task.time, actualStart: undefined } });
   if (!entry) return null;
   if (entry.kind === 'blocked') return { taskId: id, kind: 'blocked', constraint: entry.constraint };
@@ -371,21 +378,31 @@ function progressRefusal(update: { question?: ActualStartQuestion; actualFinishB
   return undefined;
 }
 
-function withDurationPatch(state: AppState, id: string, patch: NonNullable<TaskFieldPatch['time']>): AppState {
-  const { clearDurationMinutes, ...set } = patch;
-  const tasks = state.tasks.map((task) => {
-    if (task.id !== id) return task;
-    const time: TaskTime = { ...task.time };
-    if (set.scheduleDuration !== undefined) time.scheduleDuration = set.scheduleDuration;
-    if (set.durationUnit !== undefined) time.durationUnit = set.durationUnit;
-    if (set.durationMinutes !== undefined) time.durationMinutes = set.durationMinutes;
-    if (set.durationType !== undefined) time.durationType = set.durationType;
-    if (clearDurationMinutes) delete time.durationMinutes;
-    const patched = { ...task, time };
-    if (taskTriggerChanges(task, patched).levelingGaps) clearLevelingGaps(patched);
-    return patched;
-  });
-  return { ...state, tasks };
+function explicitConstraintIn(top: Partial<Task>): boolean {
+  return 'constraint' in top || 'constraint2' in top;
+}
+
+function prospectiveTask(state: AppState, task: Task, patch: TaskFieldPatch, top: Partial<Task>): Task {
+  const milestone: Partial<Task> = top.isMilestone === undefined ? {} : taskMilestoneTransition(task, top.isMilestone);
+  const { time: transitionTime, ...transition } = milestone;
+  const time: TaskTime = { ...(transitionTime ?? task.time) };
+  const { clearDurationMinutes, ...set } = patch.time ?? {};
+  if (set.scheduleDuration !== undefined) time.scheduleDuration = set.scheduleDuration;
+  if (set.durationUnit !== undefined) time.durationUnit = set.durationUnit;
+  if (set.durationMinutes !== undefined) time.durationMinutes = set.durationMinutes;
+  if (set.durationType !== undefined) time.durationType = set.durationType;
+  if (clearDurationMinutes) delete time.durationMinutes;
+  let patched: Task = { ...task, ...transition, ...top, time };
+  if (patch.start !== undefined) {
+    const entry = planStartEntry({ ...state, tasks: state.tasks.map(item => item.id === task.id ? patched : item) }, patched, patch.start, {
+      explicitConstraint: explicitConstraintIn(top), isHammock: patched.isHammock, time: { ...time, actualStart: undefined },
+    });
+    if (entry?.kind === 'anchor') {
+      patched = { ...patched, ...(entry.snet ? { constraint: entry.snet.constraint } : {}), time: timeWithEnteredStart(time, entry.anchor) };
+    }
+  }
+  if (taskTriggerChanges(task, patched).levelingGaps) clearLevelingGaps(patched);
+  return patched;
 }
 
 function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: any; progress?: any }[]): MutationOutcome {
@@ -432,24 +449,24 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
         const patch = res.patch;
         const before = beforeState.tasks.find(task => task.id === id);
         const completionBefore = before?.time.completion ?? 0;
-        if (patch.customTaskType) ctx.transactions.draft.ensureCustomTaskType(patch.customTaskType);
         let top = patch.top;
-        let unitRefusal: string | null = null;
-        if (patch.convertUnit) {
+        let refusal = startedRefusal(before, patch, actualStartSent);
+        if (!refusal && patch.customTaskType) ctx.transactions.draft.ensureCustomTaskType(patch.customTaskType);
+        if (!refusal && patch.convertUnit) {
           if ('calendarId' in top) {
             const { calendarId, ...rest } = top;
             ctx.transactions.draft.patchTaskFields(id, { calendarId });
             top = rest;
           }
-          unitRefusal = convertDurationUnit(ctx, id, patch.convertUnit);
+          refusal = convertDurationUnit(ctx, id, patch.convertUnit);
         }
         let progressPlan: ProgressPlan | undefined;
-        if (!unitRefusal && patch.time && sentProgress?.ok && changesProgress && !statusDateClash) {
+        if (!refusal && patch.time && sentProgress?.ok && changesProgress && !statusDateClash) {
           progressSettled = true;
           const current = ctx.app.store.getState();
-          const view = withDurationPatch(current, id, patch.time);
-          const viewTask = view.tasks.find(task => task.id === id)!;
           const currentTask = current.tasks.find(task => task.id === id)!;
+          const viewTask = prospectiveTask(current, currentTask, patch, top);
+          const view = { ...current, tasks: current.tasks.map(task => task.id === id ? viewTask : task) };
           const viewPlannedDates = taskPlacementChanged(currentTask, viewTask) ? progressPlannedDates(view, true) : plannedDates;
           progressPlan = progress.planProgressUpdate(view, id,
             sentProgress.value, statusDate ?? enteredStatusDate, viewPlannedDates, before?.time, !!enteredStatusDate);
@@ -460,14 +477,14 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
             statusDateSet = enteredStatusDate;
           }
         }
-        const outcome = unitRefusal || (progressPlan && !progressPlan.applied)
+        const outcome = refusal || (progressPlan && !progressPlan.applied)
           ? null
           : ctx.transactions.draft.patchTaskFields(id, top, patch.time, progressPlan?.applied ? progressPlan.task : undefined);
         if (progressPlan && !progressPlan.applied) {
           rejections.push(rejectionOf(id, { reason: progressPlan.reason, refusal: progressRefusal(progressPlan) }));
           rejectedHere = true;
-        } else if (unitRefusal) {
-          rejections.push({ id, reason: unitRefusal });
+        } else if (refusal) {
+          rejections.push({ id, reason: refusal });
           rejectedHere = true;
         } else if (outcome && 'refused' in outcome) {
           rejections.push({
@@ -491,9 +508,8 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
           }
           if (patch.start !== undefined) {
             const beforeStart = ctx.app.store.getState().tasks.find(task => task.id === id);
-            const entered = enterStart(ctx, id, patch.start, 'constraint' in patch.top || 'constraint2' in patch.top, actualStartSent);
-            if (entered && 'reason' in entered) { rejections.push({ id, reason: entered.reason }); rejectedHere = true; }
-            else if (entered) startEdits.push(entered);
+            const entered = enterStart(ctx, id, patch.start, explicitConstraintIn(patch.top));
+            if (entered) startEdits.push(entered);
             refreshPlannedDates(beforeStart);
           }
           touched = true;

@@ -40,13 +40,14 @@ export interface TaskFieldPatch {
 
 export interface TaskFieldContext {
   currentIsMilestone: boolean;
+  currentIsHammock: boolean;
   hasChildren: boolean;
   hasAssignments: boolean;
   wbsAutoNumber: boolean;
   currentConstraint?: TaskConstraint;
   currentConstraint2?: TaskConstraint;
   calendarExists: (id: string) => boolean;
-  customTaskTypes: readonly CustomTaskType[];
+  customTaskTypes: readonly Pick<CustomTaskType, 'id' | 'name'>[];
   durationCalendar: (calendarId: string | null | undefined) => { hoursPerDay: number; hasWorkBlocks: boolean };
 }
 
@@ -122,9 +123,16 @@ type TaskFieldResult =
   | { ok: true; patch: TaskFieldPatch }
   | { ok: false; reason: string; milestoneRefusal?: MilestoneRefusal };
 
+function isCalendarDay(year: number, month: number, day: number): boolean {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 function isIsoDate(v: unknown): v is string {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}([T ].*)?$/.test(v)) return false;
-  const utc = v.length === 10 ? `${v}T00:00Z` : /(Z|[+-]\d{2}:?\d{2})$/i.test(v) ? v : `${v.replace(' ', 'T')}Z`;
+  const parts = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})([T ].*)?$/.exec(v) : null;
+  if (!parts || !isCalendarDay(Number(parts[1]), Number(parts[2]), Number(parts[3]))) return false;
+  const text = parts[0];
+  const utc = text.length === 10 ? `${text}T00:00Z` : /(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text.replace(' ', 'T')}Z`;
   return !Number.isNaN(Date.parse(utc));
 }
 
@@ -195,13 +203,23 @@ function parseNotes(raw: unknown): { ok: true; value: TaskNote[] | undefined } |
   if (raw === null) return { ok: true, value: undefined };
   const reason = '`notes` must be a list of { id?, text, done } (the whole list; null or [] clears it)';
   if (!Array.isArray(raw)) return { ok: false, reason };
-  const notes: TaskNote[] = [];
+  const ids = new Set<string>();
   for (const note of raw) {
     if (!isRecord(note) || typeof note.text !== 'string' || typeof note.done !== 'boolean'
       || (note.id !== undefined && (typeof note.id !== 'string' || note.id === ''))
       || Object.keys(note).some(key => key !== 'id' && key !== 'text' && key !== 'done')) return { ok: false, reason };
-    notes.push({ id: typeof note.id === 'string' ? note.id : generateId('note'), text: note.text, done: note.done });
+    if (typeof note.id !== 'string') continue;
+    if (ids.has(note.id)) return { ok: false, reason: `\`notes\` has note id '${note.id}' more than once; every note needs its own id` };
+    ids.add(note.id);
   }
+  const freshId = (): string => {
+    let id = generateId('note');
+    while (ids.has(id)) id = generateId('note');
+    ids.add(id);
+    return id;
+  };
+  const notes: TaskNote[] = (raw as { id?: string; text: string; done: boolean }[])
+    .map(({ id, text, done }) => ({ id: id ?? freshId(), text, done }));
   return { ok: true, value: notes.length > 0 ? notes : undefined };
 }
 
@@ -312,6 +330,7 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
       if (refusal === 'assignments') return { ok: false, reason: 'a task with work or material assignments cannot become a milestone; remove those assignments first (assignments to a COST resource may stay on a milestone)', milestoneRefusal: refusal };
       time.scheduleDuration = 0;
       time.clearDurationMinutes = true;
+      if (ctx.currentIsHammock && !('isHammock' in raw)) top.isHammock = undefined;
     }
     top.isMilestone = raw.isMilestone;
   }
@@ -513,7 +532,7 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
   isMilestone: {
     type: 'boolean',
     description:
-      'true sets duration 0 (not on a summary task or a task with work/material assignments; COST may stay); false keeps 0 until you send `duration`.',
+      'true sets duration 0 and ends a hammock (not on a summary task or a task with work/material assignments; COST may stay); false keeps 0 until you send `duration`.',
   },
   milestoneKind: { type: ['string', 'null'], enum: ['START', 'FINISH', null], description: 'null = automatic.' },
   mandatory: { type: 'boolean', description: 'Reporting marker only.' },

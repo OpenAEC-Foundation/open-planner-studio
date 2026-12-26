@@ -20,6 +20,7 @@ export function taskMilestoneTransition(task: Task, isMilestone: boolean): Parti
   if (isMilestone) {
     return {
       isMilestone: true,
+      ...(task.isHammock ? { isHammock: undefined } : {}),
       time: {
         ...task.time,
         scheduleDuration: 0,
