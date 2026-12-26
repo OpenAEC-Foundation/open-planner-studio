@@ -106,6 +106,7 @@
     "recoveryManifestBlocked": "Palautustiedoissa on tuntematon versio tai virheellinen rakenne. Tämä sovellus jättää ne koskematta eikä voi lukea tai päivittää tätä palautusjoukkoa. Kokeile sitä sovellusversiota, joka loi kopiot, tai uudempaa versiota. Tallenna uusi työ itse.",
     "recoveryStorageBlocked": "Palautustallennus on tilapäisesti estetty toisen avoimen yhteyden takia. Olemassa olevat kopiot säilyvät, eikä tämä sivu luo uusia palautuskopioita. Tallenna työ itse, sulje muut välilehdet, joissa tämä sovellus on auki, ja lataa tämä sivu uudelleen yrittääksesi palautusta uudelleen.",
     "recoveryHoldBlocked": "Palautuksen lykkääminen epäonnistui. Olemassa olevat palautuskopiot säilytetään. Tallenna uusi työ itse ja lataa tämä sivu uudelleen, jotta palautuskopiot näkyvät taas.",
+    "recoveryReadPaused": "Palautus on keskeytetty, koska tallennettuja kopioita ei voitu lukea. Kopiot ovat tallessa. Tallenna työsi itse. Jos IFC sisältää rakennusmallin, käytä Tallenna nimellä -toimintoa. Yritä sitten uudelleen lataamalla tämä välilehti uudelleen.",
     "recoverySessionPaused": "Palautus on keskeytetty, koska tämä välilehti ei voi luoda omaa palautusistuntoa. Olemassa olevat palautuskopiot säilytetään. Tallenna työ itse. Tallenna IFC, jossa on rakennusmalli, komennolla Tallenna nimellä.",
     "recoveryReadFailed": "Palautettua tiedostoa ei voitu lukea",
     "recoverySavedAfter": "{{file}} on tallennettu viimeisen palautuspisteen jälkeen. Palautus ei tarjoa tätä vanhempaa tilaa; avaa tiedosto, jotta työskentely jatkuu.",

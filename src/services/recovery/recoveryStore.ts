@@ -970,8 +970,8 @@ const CLAIM_RETRY_MS = 150;
 type ReleaseLock = () => void;
 
 export class RecoverySessionError extends Error {
-  constructor(readonly failure: unknown) {
-    super('Het tabblad kan zijn eigen herstelsessie niet vastleggen.');
+  constructor(readonly failure: unknown, readonly reason: 'session' | 'read' = 'session') {
+    super(reason === 'read' ? 'De herstelkopieën konden niet worden gelezen.' : 'Het tabblad kan zijn eigen herstelsessie niet vastleggen.');
     this.name = 'RecoverySessionError';
   }
 }
@@ -980,8 +980,8 @@ let webSessionError: RecoverySessionError | null = null;
 let webHoldError: RecoveryHoldError | null = null;
 const webRecoveryPauseListeners = new Set<() => void>();
 
-export function recoveryPauseReason(): 'session' | 'hold' | null {
-  return webSessionError ? 'session' : webHoldError ? 'hold' : null;
+export function recoveryPauseReason() {
+  return webSessionError?.reason ?? (webHoldError ? 'hold' as const : null);
 }
 
 export function subscribeToRecoveryPause(listener: () => void): () => void {
@@ -1957,7 +1957,7 @@ export async function loadRecovery(): Promise<LoadedRecovery> {
   else {
     try { loaded = await loadWeb(); } catch (error) {
       if (isStorageRefusal(error)) { markStorageUnavailable(error); return emptyRecovery(); }
-      if (retryableWebRead(error)) pauseWebRecovery(error);
+      if (retryableWebRead(error)) pauseWebRecovery(new RecoverySessionError(error, 'read'));
       throw error;
     }
   }
