@@ -51,16 +51,16 @@ export function CalendarDialog() {
 
   const cancel = () => setUI({ showCalendarDialog: false });
 
-  const commit = useCallback(() => {
-    void runShowingRefusal('calendar.replaceAll', { calendars: localCalendars, projectDefaultId: localProjectId });
-    setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
+  const commit = useCallback(async (): Promise<boolean> => {
+    const saved = await runShowingRefusal('calendar.replaceAll', { calendars: localCalendars, projectDefaultId: localProjectId, calculate: true });
+    if (saved.ok) setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
+    return saved.ok;
   }, [localCalendars, localProjectId]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
 
   const confirm = () => {
     if (invalid) return;
-    commit();
-    setUI({ showCalendarDialog: false });
+    void commit().then((saved) => { if (saved) setUI({ showCalendarDialog: false }); });
   };
 
   const commitOnInputEnter = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -83,7 +83,7 @@ export function CalendarDialog() {
   useLayoutEffect(() => {
     if (!enterCommitRequested) return;
     setEnterCommitRequested(false);
-    if (!invalid) commit();
+    if (!invalid) void commit();
   }, [enterCommitRequested, invalid, commit]);
 
   const handleNew = () => {

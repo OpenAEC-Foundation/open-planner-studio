@@ -62,7 +62,7 @@ export function ResourceCalendarDialog({
   const invalid = duplicate || (companyName !== undefined && !normalizeName(draft.name)) || scalarTimeTextInvalid || calendarScalarBreakIssue(draft) !== undefined
     || calendarHasHolidayIssue(draft);
 
-  const handleApply = () => {
+  const handleApply = async () => {
     if (invalid) return;
     const saved = withCanonicalHolidayEnds(draft);
     const { id: _unused, ...rest } = saved;
@@ -84,7 +84,7 @@ export function ResourceCalendarDialog({
       const link = !existing && linkResourceId
         ? [{ id: 'resource.edit' as const, params: { actions: [resourceUpdate(linkResourceId, { calendarId: saved.id })] } }]
         : [];
-      void runTogether([replaceAll, ...link]);
+      if (!(await runTogether([replaceAll, ...link]))) return;
     }
     onClose();
   };
@@ -102,7 +102,7 @@ export function ResourceCalendarDialog({
             articleId: RESOURCE_CALENDAR_HELP_ARTICLE_ID,
             confirmLeave: {
               dirty: JSON.stringify(draft) !== initialDraft,
-              onSave: () => { if (invalid) return false; handleApply(); },
+              onSave: () => { if (invalid) return false; void handleApply(); },
             },
           }}
         />
@@ -122,7 +122,7 @@ export function ResourceCalendarDialog({
           <button onClick={onClose} className="btn btn--sm btn--secondary">
             {tCommon('cancel')}
           </button>
-          <button onClick={handleApply} disabled={invalid} className="btn btn--sm btn--primary shadow-[var(--shadow-glow)] disabled:opacity-40">
+          <button onClick={() => void handleApply()} disabled={invalid} className="btn btn--sm btn--primary shadow-[var(--shadow-glow)] disabled:opacity-40">
             {tCommon('apply')}
           </button>
         </div>

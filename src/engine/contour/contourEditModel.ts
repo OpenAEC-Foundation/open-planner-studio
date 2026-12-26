@@ -41,5 +41,11 @@ export function contourEditModel(s: ContourEditSource, task: Task, assignment: R
 export type ContourEditModel = ReturnType<typeof contourEditModel>;
 
 export function contourPeriodsOfPhases(model: ContourEditModel, phases: readonly ContourPhase[]): TimephasedContourPeriod[] {
-  return contourPeriodsFromRates(model.contour?.periods, slotsFromPhases(phases, 1), model.placement, model.mpd);
+  let left = model.n;
+  const withinTask = phases.map((phase) => {
+    const days = Math.min(Math.max(0, Math.floor(phase.days)), left);
+    left -= days;
+    return { ...phase, days };
+  });
+  return contourPeriodsFromRates(model.contour?.periods, slotsFromPhases(withinTask, 1), model.placement, model.mpd);
 }

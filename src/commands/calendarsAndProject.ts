@@ -124,12 +124,12 @@ function clockLabel(min: number): string {
   return `${hh}:${mm}${wrapped ? ' (next day)' : ''}`;
 }
 
-function holidayListReason(list: unknown, field: string): string | null {
+function holidayListReason(list: unknown, field: string, unnamedAllowed = false): string | null {
   if (!Array.isArray(list)) return `\`${field}\` must be an array`;
   for (const h of list as unknown[]) {
     if (!h || typeof h !== 'object' || Array.isArray(h)) return `every item in \`${field}\` must be an object`;
     const hh = h as Record<string, unknown>;
-    if (typeof hh.name !== 'string' || hh.name === '') return `every \`${field}\` exception requires a non-empty \`name\``;
+    if (typeof hh.name !== 'string' || (hh.name === '' && !unnamedAllowed)) return `every \`${field}\` exception requires a non-empty \`name\``;
     for (const k of ['startDate', 'endDate'] as const) {
       if (typeof hh[k] !== 'string' || !ISO_DATE_ONLY.test(hh[k] as string)) {
         return `\`${field}.${k}\` must be an ISO date (YYYY-MM-DD), got '${String(hh[k])}'`;
@@ -316,7 +316,7 @@ function generationReason(gen: unknown): string | null {
   return null;
 }
 
-function calendarItemReason(item: CalendarItem): string | null {
+function calendarItemReason(item: CalendarItem, unnamedHolidays = false): string | null {
   if (item.name !== undefined && typeof item.name !== 'string') return '`name` must be a string';
   if (item.description !== undefined && typeof item.description !== 'string') return '`description` must be a string';
   if (item.workDays !== undefined) {
@@ -364,7 +364,7 @@ function calendarItemReason(item: CalendarItem): string | null {
       'metadata for holidays you send along';
   }
   if (item.holidays !== undefined) {
-    const bad = holidayListReason(item.holidays, 'holidays');
+    const bad = holidayListReason(item.holidays, 'holidays', unnamedHolidays);
     if (bad) return bad;
     if (item.rawHolidays !== undefined) {
       return 'give `holidays` OR `rawHolidays`, not both: `holidays` sets the COMPLETE list exactly (the ' +
@@ -1041,6 +1041,22 @@ const KEPT_AS_READ: readonly (keyof WorkCalendar)[] = [
   'ifcTimePeriods', 'libraryOrigin', 'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState',
 ];
 
+const LISTED_ONLY = ['isProjectDefault', 'usedByTasks', 'usedByResources', 'dayMinusBreakHours'] as const;
+
+export function asStoredCalendar(given: unknown): unknown {
+  if (!isRecord(given)) return given;
+  const stored: Record<string, unknown> = Object.fromEntries(Object.entries(given).filter(([key]) => !(LISTED_ONLY as readonly string[]).includes(key)));
+  if (Array.isArray(stored.holidays)) Object.assign(stored, withCanonicalHolidayEnds(stored as unknown as WorkCalendar));
+  const byWeekday = isRecord(stored.workTime) && isRecord(stored.workTime.byWeekday) ? stored.workTime.byWeekday : undefined;
+  if (byWeekday) {
+    const sorted = Object.fromEntries(Object.entries(byWeekday).map(([day, bands]) => [day, Array.isArray(bands)
+      ? [...bands].sort((a, b) => (isRecord(a) && isRecord(b) && isFiniteNumber(a.start) && isFiniteNumber(b.start) ? a.start - b.start : 0))
+      : bands]));
+    stored.workTime = { ...(stored.workTime as object), byWeekday: sorted };
+  }
+  return stored;
+}
+
 function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): string | null {
   if (!isRecord(given)) return 'every calendar must be an object';
   const cleared = Object.keys(given).filter((k) => given[k] === null);
@@ -1052,7 +1068,7 @@ function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): s
     if (!isFiniteNumber(cal[k])) return `\`${k}\` is required, a number in HOURS`;
   }
   if (!Array.isArray(cal.holidays)) return '`holidays` is required: the complete list, `[]` for none';
-  const shape = calendarItemReason(cal as CalendarItem);
+  const shape = calendarItemReason(cal as CalendarItem, true);
   if (shape) return shape;
   const breakIssue = calendarScalarBreakIssue(cal);
   if (breakIssue) return scalarBreakReason(breakIssue, cal);
@@ -1071,7 +1087,7 @@ const replaceAllCalendars: Command = {
   id: 'calendar.replaceAll',
   keywords: ['delete calendar', 'remove calendar', 'project calendar', 'default calendar', 'calendar library'],
   description:
-    'Replace all calendars of the document at once and recalculate, as OK in the calendar dialog does. `calendars` is the ' +
+    'Replace all calendars of the document at once. `calendars` is the ' +
     'complete list, each calendar whole as calendar.list gives it: change it, add one with a new `id`, or leave ' +
     'one out to delete it; tasks and resources on a deleted calendar then follow the project calendar. ' +
     '`projectDefaultId` chooses the project calendar. Fields are taken as sent and nothing is derived; a field ' +
@@ -1091,18 +1107,20 @@ const replaceAllCalendars: Command = {
             id: { type: 'string', minLength: 1 },
             ...Object.fromEntries(Object.entries(CALENDAR_FIELD_SCHEMA).filter(([key]) => (WHOLE_CALENDAR_KEYS as readonly string[]).includes(key))),
             ...Object.fromEntries(KEPT_AS_READ.map((key) => [key, { description: 'Read-only (calendar.list); left out = kept.' }])),
+            ...Object.fromEntries(LISTED_ONLY.map((key) => [key, { description: 'As calendar.list gives it; not stored.' }])),
           },
           additionalProperties: false,
         },
       },
       projectDefaultId: { type: 'string', minLength: 1 },
+      calculate: { type: 'boolean', description: '`true`: recalculate even when automatic calculation is off, as OK in the calendar dialog does.' },
     },
     required: ['calendars', 'projectDefaultId'],
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const { calendars: sent, projectDefaultId } = args as { calendars: unknown[]; projectDefaultId: string };
-    const given = sent.map((cal) => (isRecord(cal) && Array.isArray(cal.holidays) ? withCanonicalHolidayEnds(cal as unknown as WorkCalendar) : cal));
+    const { calendars: sent, projectDefaultId, calculate } = args as { calendars: unknown[]; projectDefaultId: string; calculate?: boolean };
+    const given = sent.map(asStoredCalendar);
     const stored = ctx.app.store.getState().calendars;
     const ids = new Set<string>();
     for (const [index, cal] of given.entries()) {
@@ -1130,7 +1148,7 @@ const replaceAllCalendars: Command = {
           deleted: stored.filter((c) => !ids.has(c.id)).map((c) => c.id),
         },
       };
-    }, { calculate: true });
+    }, { calculate: calculate === true });
   },
 };
 
@@ -1194,6 +1212,10 @@ function classifyAssignments(
     switch (act.action) {
       case 'add': {
         const label = `${act.taskId}->${act.resourceId}`;
+        if ((act as { contour?: unknown }).contour !== undefined) {
+          rejections.push({ id: label, reason: '`contour` goes with `update`: add the assignment first, then send its contour' });
+          return;
+        }
         if (typeof act.taskId !== 'string' || typeof act.resourceId !== 'string') {
           rejections.push({ id: label, reason: '`add` requires string `taskId` and `resourceId`' });
           return;
@@ -1248,6 +1270,8 @@ function classifyAssignments(
         if (act.contour !== undefined) {
           const contourBad = contourReason(act, isCost);
           if (contourBad) { rejections.push({ id: act.assignmentId, reason: contourBad }); return; }
+          const placementBad = act.contour === null ? null : contourPlacementReason(s, act.assignmentId, act.contour);
+          if (placementBad) { rejections.push({ id: act.assignmentId, reason: placementBad }); return; }
           plans.push({ index, action: { action: 'update', assignmentId: act.assignmentId, contour: act.contour } });
           return;
         }
@@ -1349,6 +1373,19 @@ function costAssignmentReason(
   return null;
 }
 
+function contourPlacementReason(s: StoreState, assignmentId: string, contour: ContourPhase[]): string | null {
+  const assignment = s.assignments.find((a) => a.id === assignmentId);
+  const task = assignment && s.tasks.find((t) => t.id === assignment.taskId);
+  if (!assignment || !task) return null;
+  const model = contourEditModel(s, task, assignment);
+  if (model.n === 0) return 'the task has no working day to spread work over, so it takes no contour';
+  const periods = contourPeriodsOfPhases(model, contour);
+  if (!periods.every((p) => Number.isFinite(p.minutes) && Number.isFinite(p.workMinutes))) {
+    return '`contour` gives more work per day than can be stored; lower `unitsPerDay`';
+  }
+  return null;
+}
+
 function contourReason(act: Extract<AssignmentAction, { action: 'update' }>, isCost: boolean): string | null {
   if (isCost) return 'a COST assignment has no contour';
   if ([act.unitsPerDay, act.curve, act.remainingWorkMinutes, act.costAmount].some((value) => value !== undefined)) {
@@ -1438,7 +1475,7 @@ const manageAssignments: Command = {
     '(fixed amount >= 0); `update`: `costAmount` (`null` clears); no units, curve or work, never drives ' +
     'duration. `update` with only `contour`: the work per working day of the task from its start, as phases ' +
     '`{ days, unitsPerDay }` (days past the task are ignored, days not covered get no work); `null` releases ' +
-    'it back to `curve`. Actual work stays. One call = one undo step.',
+    'it back to `curve`, also dropping how actual work was spread over the days (its total stays). One call = one undo step.',
   policy: 'edit',
   params: {
     type: 'object',
