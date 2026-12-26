@@ -55,7 +55,7 @@ export interface IfcxOnto {
 
 async function ontoLatestSiteVersion(start: KnownTargetState, id: string, source: IfcxSource, known: string | null): Promise<IfcxOnto> {
   const latest = await readSiteSourceFile(id).catch(() => null);
-  if (!latest?.version || latest.version === known) return { start };
+  if (!latest?.version || (latest.version === known && !source.othersSince)) return { start };
   const current = textOf(await latest.bytes());
   if (current === null) return { start };
   return { start, siteVersion: latest.version, ...(current === source.text ? {} : { onto: current }) };
