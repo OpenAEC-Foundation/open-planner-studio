@@ -653,7 +653,7 @@ export function histogramWindows(
   }
 
   const windows: Array<{ start: string; end: string }> = [];
-  if (fromIso && toIso && fromIso <= toIso) {
+  if (fromIso && toIso && dayOf(fromIso) <= dayOf(toIso)) {
     const toDate = parseDate(toIso);
     if (bucket === 'maand') {
       let ms = getMonthStart(parseDate(fromIso));
