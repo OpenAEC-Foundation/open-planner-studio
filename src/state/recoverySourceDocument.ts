@@ -16,6 +16,7 @@ import { saveTargetRef } from '@/services/fileAccess';
 /** De momentopname voor de hook: actuele bronmetadata, nooit een hash uit de serialisatiecache. */
 export function recoverySourceDocument(id: string, payload: DocumentPayload): RecoverySourceDocument {
   const references = payload.ifcxReferences;
+  const source = payload.ifcxSource;
   const copyRequired = !isTauri() && (!!payload.siteFileId || !payload.foreignSourceMark?.handle);
   const model = references && ifcxModelSession(references)?.ref;
   const targetRecentId = references && payload.fileHandle && recentIdForHandle(payload.fileHandle);
@@ -35,7 +36,8 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload): Re
     isDirty: payload.isDirty, datesAsRecorded: payload.datesAsRecorded,
     ...(payload.fileFormat === 'ifcx' || references ? { ifcx: {
       known: payload.knownTargetFingerprint,
-      ...(payload.ifcxSource && !payload.ifcxSource.own ? { lossless: true as const } : {}),
+      ...(source && (!source.own || source.mergedText) ? { lossless: true as const } : {}),
+      ...(source?.mergedText && source.written ? { mergeBase: { text: source.text, written: source.written } } : {}),
       ...(references && payload.fileFormat !== 'ifcx' ? { format: payload.fileFormat } : {}),
       ...(references ? { references: storeIfcxReferences(references) } : {}),
       ...(targetRecentId ? { targetRecentId } : {}),

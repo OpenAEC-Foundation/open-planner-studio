@@ -15,7 +15,7 @@ export interface IfcxSource {
   readonly utf8Bom?: true;
   readonly opened: WriteIFCInput;
   readonly written?: string;
-  readonly othersSince?: true;
+  readonly mergedText?: string;
   readonly own?: true;
   readonly copyInCurrentRelease?: true;
 }

@@ -59,16 +59,21 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
 
 type WrittenFingerprint = (() => TargetFingerprint | Promise<TargetFingerprint>) | null;
 
+function ifcxSourceForSave({ mergedText, ...into }: IfcxSource) {
+  return { into, onto: mergedText };
+}
+
 function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat, into: IfcxSource | null): IfcOutputCompute {
   const compute = worker ?? computeIfcOutputHere;
   if (format === 'ifcx') {
     return async (job, stop) => {
       if (job.kind !== 'writer') return compute(job, stop);
-      const output = await compute(into ? { ...job, format, into } : { ...job, format }, stop);
+      const output = await compute({ ...job, format, ...(into && ifcxSourceForSave(into)) }, stop);
       if (output.prepared) return output;
       const { written, sourceText, ...rest } = output;
       return { ...rest, ifcxSource: { text: sourceText ?? output.content, opened: job.input, ...(written === undefined ? {} : { written }),
-        ...(sourceText === undefined ? {} : { othersSince: true as const }), ...(!into || into.own ? { own: true as const } : {}) } };
+        ...(sourceText === undefined || sourceText === output.content ? {} : { mergedText: output.content }),
+        ...(!into || into.own ? { own: true as const } : {}) } };
     };
   }
   return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);

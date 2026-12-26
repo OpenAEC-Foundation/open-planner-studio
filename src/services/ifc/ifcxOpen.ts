@@ -44,7 +44,7 @@ function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string,
 
 function ownPlanning(bytes: Uint8Array): OwnIfcxFile & { readonly tolerantText?: string } {
   try {
-    return readOwnIfcx(bytes);
+    return readOwnIfcx(bytes.subarray(utf8BomLength(bytes)));
   } catch (strict) {
     if (!(strict instanceof IfcxReadError) || !(strict.code === 'foreign' || strict.code === 'invalid')) throw strict;
     const text = decodeIfcx(bytes);
@@ -176,7 +176,7 @@ async function openOnePlanning(bytes: Uint8Array, name: string, labels: ImportLa
     return { ...read, ...(referenced ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }),
       ...(work && { work }), ...(workReferences && { workReferences }), ...(otherImports && { otherImports }) } } : {}),
-      ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(modelSource && !read.ifcPlanningRepairs && tolerantText === undefined && !utf8BomLength(bytes) && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
       ...(tolerantText !== undefined || read.libraryPool ? { ifcxText: tolerantText ?? decodeIfcx(bytes) } : { ifcxText: decodeIfcx(bytes), ifcxOwn: true as const }),
       ...(elements?.size ? { ifcxModel: elements } : {}),
       ...(schemaVersion !== undefined && { ifcxSchema: schemaVersion }),

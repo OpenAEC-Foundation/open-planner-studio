@@ -89,6 +89,7 @@ export interface RecoveryIfcxMark {
   readonly targetHandle?: FileSystemFileHandle;
   readonly modelHandle?: FileSystemFileHandle;
   readonly lossless?: true;
+  readonly mergeBase?: { readonly text: string; readonly written: string };
 }
 
 export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxReferences'> & {
