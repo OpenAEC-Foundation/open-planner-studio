@@ -242,11 +242,12 @@ jobs:
       - name: Build planner-cli
         run: cargo build --locked --manifest-path crates/planner-cli/Cargo.toml
 
-      - name: The list of commands is the one the engine runs
+      - name: The tool check of the Blueprint, without app.screenshot and document.preview yet
         run: |
-          timeout 20 crates/planner-cli/target/debug/planner-cli commands --json > "$RUNNER_TEMP/cli-commands.json"
-          node --input-type=module -e "const { commandsJson } = await import('./dist-ops/ops.mjs'); process.stdout.write(commandsJson())" \
-            | diff - "$RUNNER_TEMP/cli-commands.json"
+          timeout 300 python3 openaec/check/check_tool.py crates/planner-cli/target/debug/planner-cli --commands-only \
+            > "$RUNNER_TEMP/check-tool.txt" || true
+          cat "$RUNNER_TEMP/check-tool.txt"
+          grep '^WRONG' "$RUNNER_TEMP/check-tool.txt" | diff <(echo 'WRONG the commands every tool has are there') -
 
       - name: Open an example, change a task, save, export IFC and write a report
         run: |

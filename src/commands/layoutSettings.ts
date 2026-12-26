@@ -21,7 +21,7 @@ function filterSchema(depth: number): Record<string, unknown> {
     properties: {
       kind: { type: 'string', enum: depth > 1 ? ['group', 'rule'] : ['rule'] },
       op: { type: 'string', enum: ['AND', 'OR'] },
-      children: depth > 1 ? { type: 'array', items: filterSchema(depth - 1) } : { type: 'array', maxItems: 0 },
+      children: depth > 1 ? { type: 'array', items: filterSchema(depth - 1) } : { type: 'array', maxItems: 0, examples: [[]] },
       ...RULE_PROPERTIES,
     },
     required: ['kind'],

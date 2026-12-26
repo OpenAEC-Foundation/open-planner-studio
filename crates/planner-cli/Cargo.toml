@@ -12,6 +12,10 @@ deno_error = "=0.7.1"
 deno_web = "0.293.0"
 deno_webidl = "0.262.0"
 getrandom = "0.3"
+openaec-command = { path = "../../openaec/crates/openaec-command" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
