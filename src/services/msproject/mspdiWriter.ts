@@ -42,7 +42,6 @@ import {
 import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
 import { groupBy, invertRecord, ownValue } from '@/utils/collections';
-import { firstById } from '@/utils/firstById';
 import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
 import { MSPDI_TASK_TYPE_CODE, mspFromWorkRule } from '@/engine/work/workRuleMapping';
 
@@ -676,14 +675,14 @@ export function writeMSPDIWithReport(
   if (assignments.length > 0) {
     lines.push(`${indent(1)}<Assignments>`);
     let asgnUid = 1;
-    const tasksById = firstById(tasks);
-    const assignmentsByTask = groupBy(assignments, assignment => assignment.taskId);
+    let assignmentsByTask: Map<string, ResourceAssignment[]> | undefined;
     const contourMatchCache = new Map<string, Map<string, import('@/types/task').TaskTimephasedContour>>();
     const contourOf = (task: Task, a: ResourceAssignment) => {
       if (!task.timephasedContours || task.timephasedContours.length === 0) return undefined;
       let m = contourMatchCache.get(task.id);
       if (!m) {
-        m = matchContoursToAssignments(task.timephasedContours, assignmentsByTask.get(task.id) ?? [a]);
+        assignmentsByTask ??= groupBy(assignments, assignment => assignment.taskId);
+        m = matchContoursToAssignments(task.timephasedContours, assignmentsByTask.get(task.id)!);
         contourMatchCache.set(task.id, m);
       }
       return m.get(a.id);
@@ -697,13 +696,13 @@ export function writeMSPDIWithReport(
       const taskUid = taskUidMap.get(a.taskId);
       const resUid = resUidMap.get(a.resourceId);
       if (taskUid === undefined || resUid === undefined) continue;
-      const task = tasksById.get(a.taskId);
-      const workHpd = effHoursPerDay(task ? effCalByTask.get(task.id) ?? calendar : calendar);
-      const fallbackWorkMinutes = !task ? 0
-        : taskDurationUnit(task) === 'hours' ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
-          : task.time.scheduleDuration * a.unitsPerDay * workHpd * 60;
-      const taskContour = task ? contourOf(task, a) : undefined;
-      const contourExport = task && taskContour && computedStart(task)
+      const task = tasks[taskUid - 1];
+      const workHpd = effHoursPerDay(effCalByTask.get(task.id) ?? calendar);
+      const fallbackWorkMinutes = taskDurationUnit(task) === 'hours'
+        ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
+        : task.time.scheduleDuration * a.unitsPerDay * workHpd * 60;
+      const taskContour = contourOf(task, a);
+      const contourExport = taskContour && computedStart(task)
         ? contourPeriodsToDayItems(
           { engine: engineForTask(task), task, taskStart: parseInstant(computedStart(task)), options: placementOptions },
           resolveCalendar(task.calendarId, resourceCalendars, calendar), taskContour.periods,
