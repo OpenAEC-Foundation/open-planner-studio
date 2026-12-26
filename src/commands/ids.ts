@@ -19,6 +19,7 @@ export const COMMAND_IDS = [
   'schedule.analyzeDelay', 'schedule.calculate', 'schedule.criticalPath',
   'site.projects', 'site.saveTasks', 'structure.edit', 'structure.list',
   'task.add', 'task.delete', 'task.dissolve', 'task.get', 'task.indent', 'task.insert', 'task.list', 'task.move', 'task.outdent', 'task.removeInterruption', 'task.reorder', 'task.setCalendar', 'task.setDurationUnit', 'task.setInterruptions', 'task.setMilestone', 'task.setPriority', 'task.setProgress', 'task.setCodes', 'task.setScheduling', 'task.update',
+  'taskType.add', 'taskType.list', 'taskType.remove', 'taskType.rename',
   'template.delete', 'template.insert', 'template.save',
   'view.barColors', 'view.clearFilter', 'view.collapse', 'view.compactRibbon', 'view.compareBaseline', 'view.dialog', 'view.expand', 'view.filter', 'view.goToToday', 'view.group', 'view.histogramResource', 'view.mode', 'view.overlay', 'view.panel', 'view.sort', 'view.tab', 'view.timeScale', 'view.trace', 'view.zoom',
   'weekly.import',

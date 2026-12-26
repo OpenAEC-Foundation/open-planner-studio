@@ -333,6 +333,7 @@
     "notifications.foreignChangesWritten": "6513ffa7062b75b5",
     "notifications.foreignChangesDownloaded": "17cfbc82838a91d5",
     "notifications.taskTypeRenameNameTaken": "415138a9da576ef1",
+    "notifications.taskTypeNameTaken": "ce423c0ae7f73ee5",
     "notifications.otherWork.durationDays": "b3898b0add607756",
     "notifications.otherWork.durationHours": "d5d6ff630a058748",
     "notifications.otherWork.durationSame": "da2413e6153ceeb8",

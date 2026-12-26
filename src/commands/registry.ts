@@ -23,6 +23,7 @@ import { layoutCommands } from './layouts';
 import { reportCommands } from './report';
 import { columnCommands } from './columns';
 import { structureCommands } from './structure';
+import { taskTypeCommands } from './taskTypes';
 import { progressImportCommands } from './progressImport';
 import { weeklyImportCommands } from './weeklyImport';
 import { siteCommands } from './site';
@@ -72,6 +73,7 @@ const COMMANDS = register([
   reportCommands,
   columnCommands,
   structureCommands,
+  taskTypeCommands,
   progressImportCommands,
   weeklyImportCommands,
   siteCommands,
