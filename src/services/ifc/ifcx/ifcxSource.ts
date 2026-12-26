@@ -97,7 +97,7 @@ const fieldsOf = (definition: unknown): Record<string, unknown> | undefined => {
   return isRecord(values) ? values : undefined;
 };
 
-function textInCurrentRelease(text: string): string {
+function textInCurrentRelease(ifcxSave: IfcxSave, text: string): string {
   const file: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (!isRecord(file) || !isRecord(file.header)) return text;
   const release = schemaVersionOf({ header: file.header, imports: file.imports });
@@ -123,7 +123,8 @@ function textInCurrentRelease(text: string): string {
   const releaseImport = releaseImportOf(file.imports);
   const imports = listOf(file.imports).map(entry => (entry === releaseImport ? SCHEMA_IMPORT : entry));
   const header = hasOwn(file.header, 'openaecSchema') ? { ...file.header, openaecSchema: OPENAEC_SCHEMA_VERSION } : file.header;
-  return JSON.stringify({ ...file, header, ...(Array.isArray(file.imports) ? { imports } : {}), data });
+  const converted = { ...file, header, ...(Array.isArray(file.imports) ? { imports } : {}), data };
+  return ifcxSave.save(text, JSON.stringify(file), JSON.stringify(converted));
 }
 
 function fieldsTheFileHas(written: unknown, there: unknown): unknown {
@@ -252,16 +253,16 @@ export interface IntoIfcxSource {
 export async function writeIntoIfcxSource(
   input: WriteIFCInput & IfcxModelReferences, given: IfcxWriteSource, current?: string, writtenAt: Date = new Date(),
 ): Promise<IntoIfcxSource> {
-  const upgrade = given.copy === 'saveAs' && !given.own;
-  const source = upgrade ? { ...given, text: textInCurrentRelease(given.text) } : given;
-  const onto = upgrade && current !== undefined ? textInCurrentRelease(current) : current;
-  const changed = onto !== undefined && onto !== source.text;
-  if (changed) checkDocument(onto, source.text);
-  if (source.own && !changed) {
+  if (given.own && (current === undefined || current === given.text)) {
     const whole = writeIfcxWithChoices(input, writtenAt);
-    return sameApartFromTime(whole.content, source.text, writtenAt) ? { ...whole, content: source.text } : whole;
+    return sameApartFromTime(whole.content, given.text, writtenAt) ? { ...whole, content: given.text } : whole;
   }
   const ifcxSave = await loadIfcxSave();
+  const upgrade = given.copy === 'saveAs' && !given.own;
+  const source = upgrade ? { ...given, text: textInCurrentRelease(ifcxSave, given.text) } : given;
+  const onto = upgrade && current !== undefined ? textInCurrentRelease(ifcxSave, current) : current;
+  const changed = onto !== undefined && onto !== source.text;
+  if (changed) checkDocument(onto, source.text);
   const entry = basesOf(source);
   const ours = writeIfcxWithChoices(input, PINNED);
   const kept = { literalCalendarIds: ours.literalCalendarIds, written: ours.content };
