@@ -473,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (download): {{count}} IFC-gegeven buiten de planning verwees naar iets wat uit de planning is verwijderd. Het is in de download aangepast of verwijderd.",
     "foreignChangesDownloaded_other": "{{file}} (download): {{count}} IFC-gegevens buiten de planning verwezen naar iets wat uit de planning is verwijderd. Ze zijn in de download aangepast of verwijderd.",
     "taskTypeRenameNameTaken": "In dit project blijft de naam „{{oldName}}”: een andere werksoort in dit project heet al „{{takenName}}”.",
+    "taskTypeNameTaken": "Je hebt al een eigen werksoort „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Taak duurt nu {{days}} dag.",
       "durationDays_other": "Taak duurt nu {{days}} dagen.",

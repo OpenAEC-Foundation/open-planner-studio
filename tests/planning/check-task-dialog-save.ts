@@ -338,8 +338,9 @@ for (const explicit of [true, false]) {
 {
   const f = fixture(['Taak']);
   const [id] = f.ids;
-  const type = addPersonalTaskType('Keuring');
-  if (!type) throw new Error('persoonlijk taaktype niet aangemaakt');
+  const added = addPersonalTaskType('Keuring');
+  if (added.status !== 'added') throw new Error('persoonlijk taaktype niet aangemaakt');
+  const type = added.type;
   const depth0 = f.undoDepth();
   const input = f.open(id);
   await f.save({ ...input, draft: { ...input.draft, name: 'Keuren', taskType: 'USERDEFINED', customTaskTypeId: type.id } });
