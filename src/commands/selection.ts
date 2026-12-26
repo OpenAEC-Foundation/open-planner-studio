@@ -106,15 +106,16 @@ function setMilestones(ctx: CommandContext, ids: string[], isMilestone: boolean)
 
 async function setProgress(ctx: CommandContext, ids: string[], completion: number): Promise<boolean> {
   const today = localTodayIso();
-  const state = ctx.app.store.getState();
-  const byId = new Map(state.tasks.map((t) => [t.id, t]));
-  const leafIds = leafTaskIdsOf(ids, byId);
-  const leaves = [...leafIds];
   const edit = { field: 'completion', value: completion } as const;
   const dates = new Map<string, PlannedProgressDates | undefined>();
-  const baseDates = progressPlannedDates(state);
   let answers: Record<string, string> = {};
+  let leaves: string[] = [];
   while (true) {
+    const state = ctx.app.store.getState();
+    const byId = new Map(state.tasks.map((t) => [t.id, t]));
+    const leafIds = leafTaskIdsOf(ids, byId);
+    leaves = [...leafIds];
+    const baseDates = progressPlannedDates(state);
     const batch = completion > 0
       ? progressPlacementForBatch(state, leafIds, state.project.statusDate || today)
       : undefined;

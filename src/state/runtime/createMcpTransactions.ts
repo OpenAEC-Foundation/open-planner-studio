@@ -12,7 +12,7 @@ import {
   type PhaseTransitionReport,
 } from '../structuralTransition';
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
-import { mergeDocumentDataEvents, replaceSessionHistoryState } from '../sessionHistory';
+import { mergeDocumentDataEvents, outsidePersonSessions, replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
 import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
@@ -822,6 +822,9 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     const recalculate = before.scheduleStale && !before.datesAsRecorded;
     if (recalculate) before.runCPM({ withinEvent: true });
     const documentId = before.activeDocumentId;
+    if (store.getState().historyEvents.some((event) => event.sequence >= fromSequence && event.sessionKey !== undefined)) {
+      store.setState((state) => replaceSessionHistoryState(state, outsidePersonSessions(state.historyEvents, fromSequence), state.nextHistorySequence));
+    }
     const events = store.getState().historyEvents;
     const merged = undoGroupEvents && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, undoGroupEvents.get(documentId));
     if (!merged) return recalculate;

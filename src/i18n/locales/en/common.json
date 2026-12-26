@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Close notification",
     "taskEditRevertBlocked": "A change by the MCP client or an extension came in between. The task edits made before it were not reverted and remain as ordinary steps under Undo.",
+    "calendarDeletedMeanwhile": "The MCP client or an extension deleted the calendar {{names}} in the meantime. Your changes to it were not saved; your other changes were.",
     "openFailed": "Failed to open file",
     "fileDropBlocked": "Not opened: {{names}}. Close the open dialog first.",
     "csvInvalidDate": "CSV not opened: unrecognised date \"{{value}}\" in CSV row {{row}}, column \"{{column}}\". Use yyyy-mm-dd, dd-mm-yyyy or dd/mm/yyyy.",

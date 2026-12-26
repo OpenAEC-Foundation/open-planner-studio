@@ -27,6 +27,7 @@ import type { LayoutOverlays } from '@/types/view';
 import type { BarColorSelection } from '@/types/barColor';
 import { LAYOUTS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
+import { sameValue } from '@/utils/sameValue';
 
 type LayoutKey = ParseKeys<['common', 'menu']>;
 
@@ -57,6 +58,16 @@ function encodeBarColors(selection: BarColorSelection): string {
 function decodeBarColors(value: string): BarColorSelection {
   if (value === 'critical' || value === 'auto' || value === 'wbsLevel') return { mode: value };
   return { mode: 'category', field: decodeFieldRef(value.slice('category:'.length)) };
+}
+
+function withPersonsLayoutChanges(opened: Layout, edited: Layout, stored: Layout): Layout {
+  const merged: Record<string, unknown> = { ...stored };
+  for (const key of ['name', 'icon', ...LAYOUT_PARTS] as const) {
+    if (sameValue(opened[key], edited[key])) continue;
+    if (edited[key] === undefined) delete merged[key];
+    else merged[key] = edited[key];
+  }
+  return merged as unknown as Layout;
 }
 
 export function LayoutsDialog() {
@@ -130,14 +141,23 @@ export function LayoutsDialog() {
     ...pickLayoutParts({ ...draft, id, name: layoutName }, overlaysStored ? parts : parts.filter(p => p !== 'overlays')),
     icon,
   });
+  const savedLayoutName = () => name.trim() || t('common:view.layout.name');
+
+  const openedRef = useRef<Layout | null>(null);
+  useEffect(() => {
+    if (filled && target && openedRef.current?.id !== target.id) openedRef.current = build(target.id, savedLayoutName());
+  });
 
   const save = async () => {
     if (!layouts || waiting || parts.length === 0) return;
-    const { id: _id, name: _name, icon: _icon, ...settings } = build('', '');
+    const edited = build(target?.id ?? '', savedLayoutName());
+    const stored = target ? (await loadLayouts()).find(l => l.id === target.id) : undefined;
+    const opened = openedRef.current;
+    const { id: _id, name: savedName, icon: savedIcon, ...settings } = stored && opened ? withPersonsLayoutChanges(opened, edited, stored) : edited;
     const saved = await runCommand('layout.save', {
       ...(target ? { layoutId: target.id } : {}),
-      name: name.trim() || t('common:view.layout.name'),
-      icon,
+      name: savedName,
+      ...(savedIcon ? { icon: savedIcon } : {}),
       ...layoutSettingsParams(settings),
     });
     if (saved.ok) close();

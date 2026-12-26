@@ -18,8 +18,8 @@ export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext
 function guard(policy: Command['policy'], ctx: CommandContext): CommandErr | null {
   switch (policy) {
     case 'none': return null;
-    case 'look': return dialogGuard(ctx, 'changes the view', { ...ctx.app.store.getState().ui, presentationMode: false });
-    case 'read': return dialogGuard(ctx, 'reads the schedule');
+    case 'look':
+    case 'read': return dialogGuard(ctx);
     default: return changeGuards(ctx);
   }
 }
@@ -47,6 +47,7 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   const command = refuseBeforeRun(id, params, ctx);
   if ('ok' in command) return command;
   const policy = command.readsWhen?.(params ?? {}) ? 'read' : command.policy;
+  ctx.command = { id: command.id, policy };
   const refused = guard(policy, ctx);
   if (refused) return refused;
 

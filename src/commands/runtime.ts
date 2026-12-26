@@ -1,12 +1,16 @@
 import { errorText } from '@/utils/errors';
 import type { AppState } from '@/state/appStore';
-import { isBlockingDialogOpen } from '@/state/blockingDialogs';
+import { isBlockingDialogOpen, saveQuestionOpen } from '@/state/blockingDialogs';
+import { shutdownUnderway } from '@/services/appQuit/shutdownPhase';
 import type { DocumentInfo } from '@/state/slices/documentSlice';
 import type { UIState } from '@/state/slices/types';
 import { displayDocumentTitle } from '@/utils/documents';
 import { ensureFreshScheduleForRead, type ReadFreshResult } from './freshness';
 import type {
   CommandContext,
+  CommandId,
+  CommandPolicy,
+  RunningCommand,
   CommandEnvelope,
   CommandErrorCode,
   CommandResult,
@@ -59,30 +63,65 @@ export function buildEnvelope(ctx: CommandContext): CommandEnvelope {
   return envelope;
 }
 
-const BLOCKING_UI_FLAGS = [
-  'pendingCloseDocId',
-  'showTaskDialog', 'showProjectSettings', 'showProjectInfoDialog', 'showSettingsDialog',
-  'showCalendarDialog', 'showUpdateDialog', 'showNewProjectDialog', 'showFeedbackDialog',
-  'showStructureDialog', 'showLevelingDialog', 'showBaselineDialog', 'showColumnsDialog',
-  'showFilterDialog', 'showLayoutsDialog', 'showProjectOverview', 'presentationMode',
-  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showWeeklyDialog', 'showProgressImportDialog', 'showSiteRecordsDialog', 'pendingActualStartQuestion',
-  'pendingPhaseAssignmentQuestion', 'pendingCsvColumns', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion',
-  'pendingVariantDownload', 'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning', 'savingBeforeClose', 'appClosing',
-] as const;
+const DIALOG_FLAGS = [
+  'pendingCloseDocId', 'savingBeforeClose', 'appClosing',
+  'showTaskDialog', 'showProjectInfoDialog', 'showSettingsDialog', 'showCalendarDialog', 'showUpdateDialog',
+  'showNewProjectDialog', 'showNewOrOpenProjectDialog', 'showFeedbackDialog', 'showStructureDialog',
+  'showLevelingDialog', 'showBaselineDialog', 'showColumnsDialog', 'showFilterDialog', 'showLayoutsDialog',
+  'showProjectOverview', 'presentationMode', 'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer',
+  'showStatsDialog', 'showWeeklyDialog', 'showProgressImportDialog', 'showSiteRecordsDialog',
+  'pendingExtensionConsent', 'pendingActualStartQuestion', 'pendingPhaseAssignmentQuestion', 'pendingCsvColumns',
+  'pendingIfcxPlannings', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion', 'pendingVariantDownload',
+  'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning',
+] as const satisfies readonly (keyof UIState)[];
 
-function blockingDialogName(ui: UIState): string | null {
-  const flags = ui as unknown as Record<string, unknown>;
-  for (const flag of BLOCKING_UI_FLAGS) {
-    if (flags[flag]) return flag;
-  }
-  return null;
+type DialogFlag = typeof DIALOG_FLAGS[number];
+
+const CLOSING_FLAGS: readonly DialogFlag[] = ['pendingCloseDocId', 'savingBeforeClose', 'appClosing'];
+const SAVE_QUESTION_FLAGS: readonly DialogFlag[] = [
+  'pendingSiteSave', 'pendingCsvColumns', 'pendingIfcxPlannings', 'pendingSiteOpen', 'pendingIfcSchemaQuestion',
+  'pendingDependentAnchorWarning', 'pendingPlanOnlyQuestion', 'pendingVariantDownload', 'pendingForeignChangesQuestion',
+];
+const TASK_QUESTION_FLAGS: readonly DialogFlag[] = ['pendingPhaseAssignmentQuestion', 'pendingActualStartQuestion'];
+const ASKS_TASK_QUESTION: ReadonlySet<CommandId> = new Set<CommandId>(['task.insert', 'template.insert', 'task.setProgress']);
+const SHARES_UNDO_WITH_DIALOG: ReadonlySet<CommandId> = new Set<CommandId>(['edit.undo', 'edit.redo']);
+const ONLY_LOOKS: ReadonlySet<CommandPolicy> = new Set<CommandPolicy>(['none', 'read', 'look']);
+
+function openFlag(ui: UIState, flags: readonly DialogFlag[]): DialogFlag | null {
+  return flags.find((flag) => ui[flag] !== null && ui[flag] !== undefined && ui[flag] !== false) ?? null;
 }
 
-export function dialogGuard(ctx: CommandContext, action: string, ui: UIState = ctx.app.store.getState().ui): CommandErr | null {
+function shutdownName(): string | null {
+  const owner = shutdownUnderway();
+  return owner === null ? null : `${owner} in progress`;
+}
+
+function openDialogName(ui: UIState): string {
+  return openFlag(ui, DIALOG_FLAGS) ?? 'a dialog';
+}
+
+export function dialogGuard(ctx: CommandContext, command: RunningCommand | undefined = ctx.command): CommandErr | null {
   if (ctx.by === 'person') return null;
-  if (!isBlockingDialogOpen(ui)) return null;
-  const name = blockingDialogName(ui) ?? 'a dialog';
-  return commandError(ctx, 'DIALOG_OPEN', `A dialog is open (${name}); close it first before the AI ${action}.`);
+  const ui = ctx.app.store.getState().ui;
+  const id = command?.id;
+  const policy = command?.policy ?? 'edit';
+  const refuse = (flag: string, why: string) => commandError(ctx, 'DIALOG_OPEN', `${why} Open in the app: ${flag}.`);
+
+  const closing = ONLY_LOOKS.has(policy) ? null : openFlag(ui, CLOSING_FLAGS) ?? shutdownName();
+  if (closing) return refuse(closing, 'The app is closing a document, quitting or installing an update; a change now would be lost. Try again when that is done.');
+  if (policy === 'tab' && isBlockingDialogOpen(ui)) {
+    return refuse(openDialogName(ui), 'The user has a dialog open that belongs to this document; the AI cannot open, switch or close a document until the user closes it.');
+  }
+  if (id === 'view.dialog' && isBlockingDialogOpen({ ...ui, presentationMode: false })) {
+    return refuse(openDialogName(ui), 'The user has a dialog open; the AI cannot open or close a dialog over it, that would lose what the user is filling in.');
+  }
+  if (id !== undefined && SHARES_UNDO_WITH_DIALOG.has(id) && isBlockingDialogOpen(ui)) {
+    return refuse(openDialogName(ui), 'The user has a dialog open and shares the undo history with the AI; undo and redo wait until the user closes it.');
+  }
+  if (policy === 'write' && saveQuestionOpen(ui)) return refuse(openFlag(ui, SAVE_QUESTION_FLAGS) ?? 'a save question', 'The app is saving and waits for the user to answer a question; writing a file now would wait for that answer.');
+  const taskQuestion = id !== undefined && ASKS_TASK_QUESTION.has(id) ? openFlag(ui, TASK_QUESTION_FLAGS) : null;
+  if (taskQuestion) return refuse(taskQuestion, 'The app asks the user a question about a task; this command could ask another one, so it waits until the user answers.');
+  return null;
 }
 
 export class CommandError extends Error {
@@ -123,7 +162,7 @@ export function changeGuards(ctx: CommandContext): CommandErr | null {
   if (ctx.readOnly) {
     return commandError(ctx, 'READ_ONLY', 'The AI bridge is in read-only mode; commands that change something are refused while it is active.');
   }
-  return dialogGuard(ctx, 'makes changes');
+  return dialogGuard(ctx);
 }
 
 export function postAwaitGuards(ctx: CommandContext): CommandErr | null {

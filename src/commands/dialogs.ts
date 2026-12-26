@@ -88,8 +88,8 @@ export const dialogCommands: Command[] = [
       'Open or close a dialog of the app for the user: task (the task dialog of `taskId`, or of the one selected ' +
       'task), newProject, newOrOpen, projectInfo, settings, calendar, structure (codes and fields), leveling, ' +
       'baselines, moveProject, progressImport, weeklyUpdate, layouts (`layoutId` to edit one), filter, shortcuts, ' +
-      'feedback, newResource, projectOverview, siteTasks (only on a site that keeps tasks) or tour. While a dialog is open, commands that change the schedule ' +
-      'are refused.',
+      'feedback, newResource, projectOverview, siteTasks (only on a site that keeps tasks) or tour. While the user has a dialog open, the AI keeps ' +
+      'working on the schedule but cannot open or close a dialog.',
     policy: 'look',
     needsApp: true,
     params: {

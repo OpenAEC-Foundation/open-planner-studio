@@ -13,6 +13,7 @@ import { calendarScalarBreakIssue } from '@/utils/effectiveWorkTime';
 import { calendarHasHolidayIssue } from '@/utils/holidayRange';
 import { runShowingRefusal } from '@/state/runCommand';
 import { libraryWithProjectCalendar } from '@/state/syncProjectCalendar';
+import { mergeCalendarDialogEdits, type CalendarLibrary } from '@/state/calendarDialogMerge';
 import { CALENDARS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 const calendarInvalid = (calendar: WorkCalendar): boolean =>
@@ -33,16 +34,21 @@ export function CalendarDialog() {
   const [enterCommitRequested, setEnterCommitRequested] = useState(false);
   const [committedSnapshot, setCommittedSnapshot] = useState('');
   const [sessionStarts, setSessionStarts] = useState<Record<string, WorkTimeSessionStart>>({});
+  const [opened, setOpened] = useState<CalendarLibrary>({ calendars: [], projectDefaultId: project.calendarId });
 
-  useLayoutEffect(() => {
+  const startFromStore = useCallback((keepSelectedId: string | null) => {
     const st = useAppStore.getState();
     const cals = structuredClone(libraryWithProjectCalendar(st)) as WorkCalendar[];
     setLocalCalendars(cals);
     setLocalProjectId(st.project.calendarId);
-    setSelectedId(cals.find(c => c.id === st.project.calendarId)?.id ?? cals[0]?.id ?? null);
+    setOpened({ calendars: cals, projectDefaultId: st.project.calendarId });
+    const keep = cals.find(c => c.id === keepSelectedId) ?? cals.find(c => c.id === st.project.calendarId) ?? cals[0];
+    setSelectedId(keep?.id ?? null);
     setCommittedSnapshot(JSON.stringify([cals, st.project.calendarId]));
     setReady(true);
   }, []);
+
+  useLayoutEffect(() => startFromStore(null), [startFromStore]);
 
   const selected = localCalendars.find(c => c.id === selectedId) ?? null;
   const invalid = scalarTimeTextInvalid || localCalendars.some(calendarInvalid);
@@ -51,10 +57,24 @@ export function CalendarDialog() {
   const cancel = () => setUI({ showCalendarDialog: false });
 
   const commit = useCallback(async (): Promise<boolean> => {
-    const saved = await runShowingRefusal('calendar.replaceAll', { calendars: localCalendars, projectDefaultId: localProjectId, calculate: true });
-    if (saved.ok) setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
-    return saved.ok;
-  }, [localCalendars, localProjectId]);
+    const st = useAppStore.getState();
+    const merged = mergeCalendarDialogEdits(
+      opened,
+      { calendars: localCalendars, projectDefaultId: localProjectId },
+      { calendars: libraryWithProjectCalendar(st), projectDefaultId: st.project.calendarId },
+    );
+    const saved = await runShowingRefusal('calendar.replaceAll', { calendars: merged.calendars, projectDefaultId: merged.projectDefaultId, calculate: true });
+    if (!saved.ok) return false;
+    if (merged.editedButDeletedMeanwhile.length > 0) {
+      useAppStore.getState().notify({
+        severity: 'error',
+        messageKey: 'notifications.calendarDeletedMeanwhile',
+        params: { names: merged.editedButDeletedMeanwhile.join(', ') },
+      });
+    }
+    startFromStore(selectedId);
+    return true;
+  }, [opened, localCalendars, localProjectId, selectedId, startFromStore]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
 
   const confirm = async (): Promise<boolean> => {

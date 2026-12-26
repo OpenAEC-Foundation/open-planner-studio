@@ -609,6 +609,14 @@ export function rewriteDocumentHistorySnapshots(
   });
 }
 
+export function outsidePersonSessions(events: readonly SessionHistoryEvent[], fromSequence: number): SessionHistoryEvent[] {
+  return events.map((event) => {
+    if (event.sequence < fromSequence || event.sessionKey === undefined) return event;
+    const { sessionKey: _sessionKey, ...rest } = event;
+    return rest;
+  });
+}
+
 export function replaceSessionHistoryState(
   state: AppState,
   events: SessionHistoryEvent[],
