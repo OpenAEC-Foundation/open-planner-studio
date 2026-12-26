@@ -23,7 +23,7 @@ import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import { ensureCustomBarVisible, ensureHighContrastBarVisible, ensureThemeVisible } from '@/engine/renderer/resourcePalette';
 import { TimelineTier, TierConfig, TIER_CONFIG, pickTiers, nextTickBoundary, snapToTickStart } from './timelineTiers';
 import { readGanttPalette, barLabelColor, doneBarTones, type GanttPalette } from './themePalette';
-import { paintManualBrackets, paintProgressBarPiece } from './barPaint';
+import { MANUAL_BRACKET, paintManualBrackets, paintProgressBarPiece } from './barPaint';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { xToDayOffset, type GanttAxis } from './timeAxis';
 import { resolveGanttAxis, isCompressedEffective } from './workdayAxis';
@@ -52,6 +52,15 @@ function cachedRowIndexByTask(rows: ViewRow[]): Map<string, number> {
   let map = rowIndexCache.get(rows);
   if (!map) { map = firstRowIndexByTask(rows); rowIndexCache.set(rows, map); }
   return map;
+}
+
+const selectionCache = new WeakMap<string[], ReadonlySet<string>>();
+function selectedTaskSet(ids: string[]): ReadonlySet<string> {
+  const cached = selectionCache.get(ids);
+  if (cached) return cached;
+  const selected = new Set(ids);
+  if (Object.isFrozen(ids)) selectionCache.set(ids, selected);
+  return selected;
 }
 
 interface ArrowEntry {
@@ -921,7 +930,7 @@ export class GanttRenderer {
     this.baselineHits.clear();
     this.outsideNameSpans.clear();
     const { barHeight, barOffset } = this.bar;
-    const selected = new Set(this.opts.selectedTaskIds);
+    const selected = selectedTaskSet(this.opts.selectedTaskIds);
     const trace = this.opts.trace;
 
     const { first, last } = this.visibleRowRange();
@@ -1465,10 +1474,12 @@ export class GanttRenderer {
       .filter((p): p is { task: Task; x: number } => p.x !== null)
       .sort((a, b) => a.x - b.x);
     const size = height * 0.4;
+    const edge = size + MANUAL_BRACKET.reach;
     placed.forEach(({ task, x }, k) => {
       const next = placed[k + 1];
-      const room = next ? next.x - size - 4 - (x + size + 6) : Infinity;
       const group = this.milestoneGroups.get(task.id);
+      if (!group && (x - edge > this.opts.canvasWidth || (next && next.x + edge < 0))) return;
+      const room = next ? next.x - size - 4 - (x + size + 6) : Infinity;
       const members = group ?? [task];
       const roles = members.map(member => classifyTraceTask(this.opts.trace, member.id));
       const shown = roles.findIndex(role => role !== 'dimmed');
