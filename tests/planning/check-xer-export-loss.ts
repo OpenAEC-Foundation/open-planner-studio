@@ -726,7 +726,7 @@ const backstageSource = readFileSync('src/components/backstage/Backstage.tsx', '
 const ribbonSource = readFileSync('src/components/layout/Ribbon/ribbonWidgets.tsx', 'utf8');
 const exportCommandSource = readFileSync('src/commands/app.ts', 'utf8');
 expect('Backstage en ribbon roepen beide uitsluitend de centrale exportAs-funnel aan',
-  backstageSource.includes('await exportAs(format, ')
+  backstageSource.includes("runCommand('file.exportAs', {")
   && ribbonSource.includes("run({ id: 'file.exportAs', params: { format: f.format } })")
   && exportCommandSource.includes('await s.exportAs(')
   && !backstageSource.includes('notifications.xerExportLoss')
