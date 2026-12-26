@@ -263,7 +263,6 @@ function verifiedHandleStamp(out: StampOut, handle: FileSystemFileHandle, data: 
   placedOn(out, {
     stamp: async () => handleStamp(file = await handle.getFile()),
     holds: async expected => await sourceTargetContentOfFile(file ?? await handle.getFile(), expected) === 'same',
-    ...(out.from === undefined ? {} : { writtenBetween: { from: out.from, to: Date.now() } }),
   }, data);
 }
 
