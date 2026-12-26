@@ -1,6 +1,8 @@
 import { isRecord } from '@/utils/guards';
 import type { CommandContext, CommandEnvelope, CommandErr, CommandErrorCode, CommandOk, CommandResult } from './command';
 import { execute, refuseBeforeRun } from './execute';
+import { getCommand } from './registry';
+import { buildEnvelope } from './runtime';
 import { TEMP_ID_PATTERN } from './helpers';
 
 export const MAX_COMMANDS_PER_RUN = 500;
@@ -61,7 +63,21 @@ export async function runCommands(
 ): Promise<CommandsRan> {
   const refused = refuseCalls(calls, ctx);
   if (refused) return { ok: false, results: [], code: refused.code, error: refused.error };
-  return ctx.transactions.undoGroup(() => runAll(calls, ctx, onRan));
+  return ctx.transactions.undoGroup(async () => {
+    const ran = await runAll(calls, ctx, onRan);
+    if (ctx.transactions.settleDeferredSchedule()) showSettledSchedule(ran.results, ctx);
+    return ran;
+  });
+}
+
+function showSettledSchedule(results: RanCommand[], ctx: CommandContext): void {
+  const shown = [...results].reverse().find((result) => result.envelope)?.envelope;
+  if (!shown) return;
+  const { scheduleStale, scheduleError } = buildEnvelope(ctx);
+  const settled = { ...shown, scheduleStale };
+  delete settled.scheduleError;
+  if (scheduleError) settled.scheduleError = scheduleError;
+  results[results.length - 1].envelope = settled;
 }
 
 async function runAll(
@@ -75,7 +91,11 @@ async function runAll(
   for (const [i, call] of calls.entries()) {
     const params = withCreatedIds(call.params, created);
     const started = Date.now();
-    const result = await execute(call.command, params, ctx);
+    const edits = getCommand(call.command)?.policy === 'edit';
+    if (!edits) ctx.transactions.settleDeferredSchedule();
+    const result = await (edits && i < calls.length - 1
+      ? ctx.transactions.deferSchedule(() => execute(call.command, params, ctx))
+      : execute(call.command, params, ctx));
     onRan?.({ command: call.command, params }, result, Date.now() - started);
     const { envelope, ...rest } = result;
     const shown = JSON.stringify(envelope ?? null);

@@ -87,6 +87,8 @@ export interface TransactionRunOptions {
 export interface McpTransactions {
   run<T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T>;
   undoGroup<T>(fn: () => Promise<T>): Promise<T>;
+  deferSchedule<T>(fn: () => Promise<T>): Promise<T>;
+  settleDeferredSchedule(): boolean;
   settleStoreEdits(fromSequence: number): boolean;
   draft: McpDraft;
   isActive(): boolean;
@@ -816,11 +818,41 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
+  let deferrals = 0;
+  let deferredDocumentId: string | null = null;
+
+  const recalculateUnlessDeferred = (): boolean => {
+    const state = store.getState();
+    if (deferrals > 0) {
+      deferredDocumentId = state.activeDocumentId;
+      return false;
+    }
+    state.runCPM({ withinEvent: true });
+    return true;
+  };
+
+  const deferSchedule: McpTransactions['deferSchedule'] = async (fn) => {
+    deferrals++;
+    try {
+      return await fn();
+    } finally {
+      deferrals--;
+    }
+  };
+
+  const settleDeferredSchedule: McpTransactions['settleDeferredSchedule'] = () => {
+    const documentId = deferredDocumentId;
+    deferredDocumentId = null;
+    const state = store.getState();
+    if (documentId !== state.activeDocumentId || !state.scheduleStale || state.datesAsRecorded) return false;
+    state.runCPM({ withinEvent: true });
+    return true;
+  };
+
   const settleStoreEdits: McpTransactions['settleStoreEdits'] = (fromSequence) => {
     const before = store.getState();
     if (before.nextHistorySequence === fromSequence) return false;
-    const recalculate = before.scheduleStale && !before.datesAsRecorded;
-    if (recalculate) before.runCPM({ withinEvent: true });
+    const recalculate = before.scheduleStale && !before.datesAsRecorded && recalculateUnlessDeferred();
     const documentId = before.activeDocumentId;
     const events = store.getState().historyEvents;
     const merged = undoGroupEvents && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, undoGroupEvents.get(documentId));
@@ -883,15 +915,15 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         if (import.meta.env?.DEV) assertMinuteModelTaskDates(store.getState().tasks);
         dataChanged = documentDataChanged(snapshot, createSnapshot(store.getState()));
 
-        if (dataChanged && opts?.by === 'person') {
-          if (assignmentDates.durationChanged || changesPlanningDates(initial, store.getState(), assignmentDates.taskIds)) {
+        if (dataChanged) {
+          const person = opts?.by === 'person';
+          const datesMoved = person
+            ? assignmentDates.durationChanged || changesPlanningDates(initial, store.getState(), assignmentDates.taskIds)
+            : !keepsRecordedDates(context);
+          if (datesMoved) {
             store.setState(markDateMutation);
-            if (opts.calculate || (store.getState().ui.autoCalcCPM && !isAutoCalcHeld())) store.getState().runCPM({ withinEvent: true });
+            if (!person || opts.calculate || (store.getState().ui.autoCalcCPM && !isAutoCalcHeld())) recalculateUnlessDeferred();
           }
-          store.getState().recomputeViewRows();
-          store.getState().recomputeResourceLoad();
-        } else if (dataChanged && !keepsRecordedDates(context)) {
-          store.getState().runCPM({ withinEvent: true });
           store.getState().recomputeViewRows();
           store.getState().recomputeResourceLoad();
         }
@@ -904,9 +936,6 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         runtime.resetUndoCoalescing();
         return { ok: true, value, timephasedGuidanceLost: 0, remainingWorkRecomputed: [] };
       }
-
-      const cpm = store.getState().cpmResult;
-      if (opts?.by !== 'person' && cpm?.error) return rollback(cpm.error);
 
       runtime.resetUndoCoalescing();
       let recordedSequence: number | undefined;
@@ -936,5 +965,5 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
-  return { run, undoGroup, settleStoreEdits, draft, isActive: () => currentLease !== null };
+  return { run, undoGroup, deferSchedule, settleDeferredSchedule, settleStoreEdits, draft, isActive: () => currentLease !== null };
 }
