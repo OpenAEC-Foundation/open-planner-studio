@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import { Icon } from '@/components/icons';
 import type { CompanyPool } from '@/types/library';
 import { isCostResource } from '@/types/resource';
@@ -120,12 +121,9 @@ function CompanyPicker({ pool, close, added }: { pool: CompanyPool; close: () =>
     .filter((r) => !term || normalizeName(r.name).includes(term) || normalizeName(t(typeKeys[r.type])).includes(term))
     .sort((a, b) => Number(linked.has(a.id)) - Number(linked.has(b.id)));
   const ids = picked.filter((id) => !linked.has(id) && pool.resources.some((r) => r.id === id));
-  function submit() {
-    const state = useAppStore.getState();
-    if (pool.companyId !== state.project.companyId) return;
-    for (const id of ids) {
-      if (!state.addLibraryResourceToProject(pool.companyId, id).resourceId) return setError(true);
-    }
+  async function submit() {
+    if (pool.companyId !== useAppStore.getState().project.companyId) return;
+    if (!(await runShowingRefusal('library.useInProject', { resourceIds: ids })).ok) return setError(true);
     added();
     close();
   }
@@ -134,7 +132,7 @@ function CompanyPicker({ pool, close, added }: { pool: CompanyPool; close: () =>
       title={l('resourcesFrom') + pool.companyName}
       close={close}
       accept={l('addToProjectLabel') + (ids.length ? ' (' + ids.length + ')' : '')}
-      submit={submit}
+      submit={() => void submit()}
       disabled={!ids.length}
     >
       <Search label={l('searchByNameOrType')} value={name} onChange={rename} />

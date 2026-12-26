@@ -63,10 +63,25 @@ Each command is carried out completely or not at all. The run stops at the first
 
 ## Resources and units
 
-- `resource.edit` (change, bulk) — create, change or delete resources: name, type (labor, equipment, material, subcontractor, crew or cost), description, maximum units, cost per hour, unit, calendar, crew, colour and availability over time. It refuses to delete a resource that has assignments until the MCP client confirms explicitly. For a resource from a library, name, type, description, hourly rate and unit are fixed.
+- `resource.edit` (change, bulk) — create, change or delete resources: name, type (labor, equipment, material, subcontractor, crew or cost), description, maximum units, cost per hour, unit, calendar, crew, colour and availability over time. It refuses to delete a resource that has assignments until the MCP client confirms explicitly. For a resource from a library, name, type, description, hourly rate and unit are fixed; change them in the library with `library.editResources`, or untie the resource first with `library.unlink`.
 - `assignment.edit` (change, bulk) — add, change, move or remove assignments: units per working day, curve, remaining work and the work per day (`contour`, in phases, as in the window *Hour distribution in phases*), or for a cost resource only a fixed amount (`costAmount`). Only on a leaf task (a milestone only takes a cost resource), and the same resource only once per task. What a change in units does to the duration depends on the task type of the task, as in [Choosing a task type](docs://howto-werkregel-kiezen).
 - `resource.level` (change) — level overallocation. Within the float by default, so the end date stays; with `constrainToFloat: false` the end may move. With a dry run the MCP client first gets a preview without changing anything. It skips material. See [Resolving overallocation](docs://howto-overbezetting-oplossen).
 - `resource.clearLeveling` (change) — clear all leveling delays.
+
+## Resource library
+
+The resource library applies to all your projects. These commands need the open app. A change to the library itself falls outside *Undo*: before the first library change per session the app writes a backup of the whole library, if *Auto-backup* is on.
+
+- `library.list` (read) — the companies of the library; with a company, its house style, resources and calendars.
+- `library.editCompanies` (change) — create, copy, rename or delete companies, choose the default company and set the contact details and logo. The library keeps at least one company.
+- `library.editResources` (change, bulk) — create, change or delete resources of a company, with the same fields as `resource.edit`. A change reaches every open project linked to that company.
+- `library.editCalendars` (change, bulk) — create, change or delete calendars of a company, each calendar whole.
+- `library.link` (change) — link the project to a company, or unlink it. The answer lists the resources and calendars that are not yet tied to the library, with a suggested match by name.
+- `library.connect` (change) — tie project resources or calendars to items of the library; they take over the library's values.
+- `library.unlink` (change) — untie resources from the library; they stay in the project as its own.
+- `library.useInProject` (change) — add resources and calendars from the library to the project.
+- `library.share` (change) — put a project resource or calendar into the library of the linked company.
+- `library.resolve` (change) — settle a resource or calendar that differs from the library: take the library's values, or write the project's values into the library.
 
 ## Managing baselines
 
@@ -157,14 +172,14 @@ The bridge handles requests strictly one at a time. A request that sat in the qu
 
 ## What the MCP client cannot set
 
-Per task the MCP client cannot set: hammock, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon, and so is the resource library. The report settings and the contents of a filter are out of reach. The resource library applies to all your projects and falls outside *Undo*; that is why the MCP client cannot change it.
+Per task the MCP client cannot set: hammock, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon. The report settings and the contents of a filter are out of reach.
 
 ## What the app stores
 
 - **The token** is on this computer, in the stored settings of the app. It is 64 characters long and random. *New token* replaces it.
 - **The port** is 3877 by default and can only be changed while the bridge is stopped.
 - **The activity panel** keeps the last 500 calls, only while the app is open. Arguments and responses are cut off after 20 kB per field. *Clear* empties the list.
-- **Backups** are in the app’s `ai-backups` folder. Choose *Open backup folder* to find them. New backup names start with the project name and a timestamp. They end in `.ops-<hash>.ifc` or `.ops-<hash>.ifcx`. During cleanup the app uses the hash to check that each backup is complete and unchanged. An IFCX backup keeps the model reference and links to the building elements. Keep the model itself as well. Place the backup alongside the model to check the links when opening the schedule. A saved project file has one folder across all sessions. A document you never saved gets its own folder per session. Each time you start the bridge, the app makes a backup before the first change to each document. You can make extra backups with *Back up now*.
+- **Backups** are in the app’s `ai-backups` folder. Choose *Open backup folder* to find them. New backup names start with the project name and a timestamp. They end in `.ops-<hash>.ifc` or `.ops-<hash>.ifcx`. The backups of the resource library are in the folder `library` and end in `.ops-<hash>.json`. During cleanup the app uses the hash to check that each backup is complete and unchanged. An IFCX backup keeps the model reference and links to the building elements. Keep the model itself as well. Place the backup alongside the model to check the links when opening the schedule. A saved project file has one folder across all sessions. A document you never saved gets its own folder per session. Each time you start the bridge, the app makes a backup before the first change to each document. You can make extra backups with *Back up now*.
 - **Thinning out** happens by itself, per folder. Of the last 7 days they all stay, up to 20; whatever the running session made always stays. After that one per week remains up to 30 days old, one per month up to a year, and then one per year. The backups of a document you never saved disappear completely after a year. Files in the folder that do not belong to the app are left alone.
 
 ## See also

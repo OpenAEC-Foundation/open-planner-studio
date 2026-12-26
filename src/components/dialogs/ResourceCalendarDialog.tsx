@@ -20,14 +20,12 @@ export function ResourceCalendarDialog({
   companyName,
   calendarId,
   poolCompanyId,
-  onCreated,
   linkResourceId,
   onClose,
 }: {
   companyName?: string;
   calendarId?: string;
   poolCompanyId?: string;
-  onCreated?: (calendarId: string) => void;
   linkResourceId?: string;
   onClose: () => void;
 }) {
@@ -35,8 +33,6 @@ export function ResourceCalendarDialog({
   const { t: tCommon } = useTranslation('common');
   const resourceCalendars = useAppStore(s => s.calendars);
   const pools = useAppStore(s => s.pools);
-  const addPoolCalendar = useAppStore(s => s.addPoolCalendar);
-  const updatePoolCalendar = useAppStore(s => s.updatePoolCalendar);
   const project = useAppStore(s => s.project);
   const calculatedEnd = useAppStore(s => s.cpmResult?.projectEnd);
   const projectYearSpan = computeGenerateSpan(project.startDate, project.endDate || undefined, calculatedEnd);
@@ -65,14 +61,16 @@ export function ResourceCalendarDialog({
   const handleApply = async (): Promise<boolean> => {
     if (invalid) return false;
     const saved = withCanonicalHolidayEnds(draft);
-    const { id: _unused, ...rest } = saved;
-    void _unused;
     if (poolCompanyId) {
-      if (existing) updatePoolCalendar(poolCompanyId, existing.id, saved);
-      else {
-        const newId = addPoolCalendar(poolCompanyId, rest);
-        if (newId) onCreated?.(newId);
-      }
+      const { id: _id, libraryOrigin: _origin, ...calendar } = saved;
+      const edit = {
+        id: 'library.editCalendars' as const,
+        params: { companyId: poolCompanyId, actions: [existing ? { action: 'update', id: existing.id, ...calendar } : { action: 'create', tempId: 'tmp-calendar', ...calendar }] },
+      };
+      const link = !existing && linkResourceId
+        ? [{ id: 'library.editResources' as const, params: { companyId: poolCompanyId, actions: [resourceUpdate(linkResourceId, { calendarId: 'tmp-calendar' })] } }]
+        : [];
+      if (!(await runTogether([edit, ...link]))) return false;
     } else {
       const state = useAppStore.getState();
       const calendars = libraryWithProjectCalendar(state);

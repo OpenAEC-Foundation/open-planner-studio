@@ -6,7 +6,7 @@ import { loadMcpPort, saveAiMode } from '@/utils/settingsStore';
 import { ensureMcpToken, regenerateMcpToken } from './mcpToken';
 import { isTauri } from '@/utils/platform';
 import { handleMcpMessage } from './dispatcher';
-import { createAppBackupService, ensureBackup, resetBackupSession, markDuplicateBorn } from './backup';
+import { createAppBackupService, ensureBackup, ensureLibraryBackup, resetBackupSession, markDuplicateBorn } from './backup';
 import { getMcpDiscoveryWriter } from './discoveryFiles';
 import { createMcpContext } from './context';
 import type { CommandContext } from '@/commands/command';
@@ -68,11 +68,12 @@ export function buildMcpContext(
   const contextBackupService = app === appStoreContext ? null : createAppBackupService(app);
   const backup: McpBackupBinding = backupOverride ?? (
     app === appStoreContext
-      ? { ensureBackup, markDuplicateBorn }
+      ? { ensureBackup, ensureLibraryBackup, markDuplicateBorn }
       : {
           ensureBackup: (docId) => isTauri()
             ? contextBackupService!.ensureBackup(docId)
             : Promise.resolve(null),
+          ensureLibraryBackup: () => isTauri() ? contextBackupService!.ensureLibraryBackup() : Promise.resolve(null),
           markDuplicateBorn: contextBackupService!.markDuplicateBorn,
         }
   );

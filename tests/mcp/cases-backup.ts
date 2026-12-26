@@ -70,6 +70,7 @@ function makeDeps(fs: BackupFs, over?: Partial<{
   const deps: BackupDeps = {
     getFs: async () => fs,
     getDoc: (docId) => (missing.has(docId) ? null : { ifc: `IFC-CONTENT:${docId}`, projectName: state.projectName }),
+    getLibrary: () => null,
     autoBackupEnabled: async () => state.autoBackup,
     now: () => state.clock++,
     activeDocId: () => state.activeDoc,
@@ -206,6 +207,7 @@ test('een opgeslagen document deelt zijn backupmap over sessies heen; eerdere se
       getFs: async () => fs,
       getDoc: () => session % 2 === 0 ? { ifcx: `IFCX:${session}`, projectName: 'Kantoor', filePath }
         : { ifc: `IFC:${session}`, projectName: 'Kantoor', filePath },
+      getLibrary: () => null,
       autoBackupEnabled: async () => true,
       now: (() => { let t = NOW - (25 - session) * 3600_000; return () => t++; })(),
       activeDocId: () => docId,
@@ -250,6 +252,7 @@ test('opruimen loopt ook de andere mappen na: een oude map van een nooit opgesla
     getDoc: () => ({ ifc: 'IFC:nu', projectName: 'Nieuw' }),
     autoBackupEnabled: async () => true,
     now: () => NOW,
+    getLibrary: () => null,
     activeDocId: () => 'doc-nu',
   };
   await createBackupService(deps).ensureBackup('doc-nu');
@@ -281,6 +284,7 @@ test('één onleesbare map breekt de sweep niet af: de andere mappen worden toch
     getDoc: () => ({ ifc: 'IFC:nu', projectName: 'Nieuw' }),
     autoBackupEnabled: async () => true,
     now: () => NOW,
+    getLibrary: () => null,
     activeDocId: () => 'doc-nu',
   };
   const warn = console.warn;

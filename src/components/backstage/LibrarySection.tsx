@@ -12,9 +12,20 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import './LibrarySection.css';
+
+async function createCompany(name: string, copyOf: string | undefined): Promise<void> {
+  const result = await runShowingRefusal('library.editCompanies', { actions: [{ action: 'create', name, ...(copyOf ? { copyOf } : {}) }] });
+  const id = result.ok ? (result.data as { createdIds: string[] }).createdIds[0] : undefined;
+  if (id) useCompanyWorkspace.setState({ company: id, page: 'Bedrijfsgegevens' });
+}
+
+function editCompany(action: Record<string, unknown>): void {
+  void runShowingRefusal('library.editCompanies', { actions: [action] });
+}
 
 const loadCalendarEditor = () => import('@/components/dialogs/ResourceCalendarDialog').then(m => m.ResourceCalendarDialog);
 
@@ -23,12 +34,7 @@ export function LibrarySection() {
   const companies = useAppStore(s => s.companies);
   const pools = useAppStore(s => s.pools);
   const defaultCompanyId = useAppStore(s => s.defaultCompanyId);
-  const addCompany = useAppStore(s => s.addCompany);
-  const renameCompany = useAppStore(s => s.renameCompany);
-  const removeCompany = useAppStore(s => s.removeCompany);
   const countDocumentsLinkedTo = useAppStore(s => s.countDocumentsLinkedTo);
-  const setDefaultCompany = useAppStore(s => s.setDefaultCompany);
-  const removePoolCalendar = useAppStore(s => s.removePoolCalendar);
   const setUI = useAppStore(s => s.setUI);
   const projectCalendars = useAppStore(s => s.calendars);
 
@@ -51,7 +57,7 @@ export function LibrarySection() {
   const nameIssue = nameDraft !== selected.name ? companyNameIssue(nameDraft, companies, l, selected.id) : undefined;
   const commitName = () => {
     if (nameIssue) return;
-    if (nameDraft.trim() !== '' && nameDraft !== selected.name) renameCompany(selected.id, nameDraft);
+    if (nameDraft.trim() !== '' && nameDraft !== selected.name) editCompany({ action: 'update', id: selected.id, name: nameDraft });
     else setNameDraft(selected.name);
   };
 
@@ -86,7 +92,7 @@ export function LibrarySection() {
           <Popover open={more} onClose={()=>setMore(false)} align="right" fitViewport panelClassName="rp-company-menu"
             trigger={<button className="btn btn--secondary btn--sm" aria-expanded={more} aria-label={l('companyActions')} onClick={()=>setMore(!more)}>•••</button>}>
             <div onClick={()=>setMore(false)}>
-              <button disabled={selected.id === defaultCompanyId} onClick={()=>setDefaultCompany(selected.id)}>{l('setAsDefaultCompany')}</button>
+              <button disabled={selected.id === defaultCompanyId} onClick={()=>editCompany({ action: 'update', id: selected.id, default: true })}>{l('setAsDefaultCompany')}</button>
               <button onClick={()=>setUI({showPoolImportDialog:true, poolImportCompanyId:selected.id})}>{l('importCompany')}</button>
               <button onClick={()=>void onExport()}>{l('exportCompany')}</button>
               <button onClick={()=>setCopy(resolveUniqueCompanyName(selected.name + l('copy'), companies.map(c=>c.name)))}>{l('duplicateCompany')}</button>
@@ -95,11 +101,9 @@ export function LibrarySection() {
             </div>
           </Popover>
           {(creating || copy) && <NewCompany copy={copy} close={() => {setCreating(false); setCopy(undefined);}} create={name => {
-            const id = copy ? useAppStore.getState().importPoolAsNewCompany({...structuredClone(pool), companyName:name, seedVersion:undefined}) : addCompany(name);
-            if (copy && selected.style) useAppStore.getState().updateCompanyStyle(id,structuredClone(selected.style));
             setCreating(false);
             setCopy(undefined);
-            useCompanyWorkspace.setState({company:id, page:'Bedrijfsgegevens'});
+            void createCompany(name, copy ? selected.id : undefined);
           }}/>}
         </div>
         <div className="rp-tabs">{tabs.map(tab => <button key={tab} aria-pressed={page === tab} onClick={() => useCompanyWorkspace.setState({page: tab})}>
@@ -177,7 +181,7 @@ export function LibrarySection() {
           message={l('removeCalendarFromCompanyExistingProject', {calendar:pendingRemoveCalendar.name, company:selected.name})}
           danger
           onConfirm={() => {
-            removePoolCalendar(pendingRemoveCalendar.companyId, pendingRemoveCalendar.calendarId);
+            void runShowingRefusal('library.editCalendars', { companyId: pendingRemoveCalendar.companyId, actions: [{ action: 'delete', id: pendingRemoveCalendar.calendarId }] });
             setPendingRemoveCalendar(null);
           }}
           onCancel={() => setPendingRemoveCalendar(null)}
@@ -191,7 +195,7 @@ export function LibrarySection() {
               + (linkedCount ? l('openProjectsThatWillBeUnlinked', {linkedCount:linkedCount}) : '')
           }
           danger
-          onConfirm={() => { removeCompany(selected.id); setPendingRemoveCompany(false); }}
+          onConfirm={() => { editCompany({ action: 'delete', id: selected.id }); setPendingRemoveCompany(false); }}
           onCancel={() => setPendingRemoveCompany(false)}
         />
       )}

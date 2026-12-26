@@ -1,4 +1,4 @@
-import type { EnsureBackupFn } from '@/commands/command';
+import type { EnsureBackupFn, EnsureLibraryBackupFn } from '@/commands/command';
 import { isTauri } from '@/utils/platform';
 import { appStoreContext } from '@/state/appStore';
 import { BACKUP_ROOT, createAppBackupService, type BackupService } from './backupService';
@@ -20,6 +20,9 @@ function warnWebOnce(): null {
 
 export const ensureBackup: EnsureBackupFn = (docId) =>
   isTauri() ? service().ensureBackup(docId) : Promise.resolve(warnWebOnce());
+
+export const ensureLibraryBackup: EnsureLibraryBackupFn = () =>
+  isTauri() ? service().ensureLibraryBackup() : Promise.resolve(warnWebOnce());
 
 export function makeManualBackup(): Promise<string> {
   if (!isTauri()) return Promise.reject(new Error('MCP-backup: alleen in de desktop-app beschikbaar'));
