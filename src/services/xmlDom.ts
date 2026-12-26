@@ -1,12 +1,16 @@
+export function descendantElements(parent: Element, localName: string): HTMLCollectionOf<Element> {
+  return parent.getElementsByTagNameNS(parent.namespaceURI, localName);
+}
+
 export function descendantText(parent: Element, tagName: string): string {
-  const el = parent.getElementsByTagName(tagName)[0];
+  const el = descendantElements(parent, tagName)[0];
   return el?.textContent?.trim() || '';
 }
 
 export function directChildText(parent: Element, tagName: string): string {
   for (let i = 0; i < parent.children.length; i++) {
     const child = parent.children[i];
-    if (child.localName === tagName || child.tagName === tagName) {
+    if (child.localName === tagName && child.namespaceURI === parent.namespaceURI) {
       return child.textContent?.trim() || '';
     }
   }
@@ -15,14 +19,16 @@ export function directChildText(parent: Element, tagName: string): string {
 
 export function childElementNames(parent: Element): string[] {
   const names: string[] = [];
-  for (let i = 0; i < parent.children.length; i++) names.push(parent.children[i].localName);
+  for (const child of parent.children) {
+    if (child.namespaceURI === parent.namespaceURI) names.push(child.localName);
+  }
   return names;
 }
 
 export function childElements(parent: Element, localName: string): Element[] {
   const found: Element[] = [];
-  for (let i = 0; i < parent.children.length; i++) {
-    if (parent.children[i].localName === localName) found.push(parent.children[i]);
+  for (const child of parent.children) {
+    if (child.localName === localName && child.namespaceURI === parent.namespaceURI) found.push(child);
   }
   return found;
 }

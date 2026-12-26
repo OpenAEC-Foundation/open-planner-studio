@@ -13,13 +13,10 @@ export class XmlText extends XmlNode {
 }
 
 export class XmlElement extends XmlNode {
-  readonly tagName: string;
   readonly localName: string;
   readonly childNodes: XmlNode[] = [];
-  private readonly attrs = new Map<string, string>();
-  constructor(tagName: string) {
+  constructor(readonly tagName: string, readonly namespaceURI: string | null = null, private readonly attrs = new Map<string, string>()) {
     super(1);
-    this.tagName = tagName;
     const colon = tagName.indexOf(':');
     this.localName = colon >= 0 ? tagName.slice(colon + 1) : tagName;
   }
@@ -42,19 +39,19 @@ export class XmlElement extends XmlNode {
   hasAttribute(name: string): boolean { return this.attrs.has(name); }
   setAttribute(name: string, value: string): void { this.attrs.set(name, value); }
   getElementsByTagName(name: string): XmlElement[] {
+    return this.descendants(el => name === '*' || el.tagName === name);
+  }
+  getElementsByTagNameNS(namespace: string | null, localName: string): XmlElement[] {
+    return this.descendants(el => (namespace === '*' || el.namespaceURI === (namespace || null))
+      && (localName === '*' || el.localName === localName));
+  }
+  private descendants(matches: (el: XmlElement) => boolean): XmlElement[] {
     const out: XmlElement[] = [];
-    const stack: XmlElement[] = [];
-    for (let i = this.childNodes.length - 1; i >= 0; i--) {
-      const c = this.childNodes[i];
-      if (c instanceof XmlElement) stack.push(c);
-    }
+    const stack = this.children.slice().reverse();
     while (stack.length > 0) {
       const el = stack.pop()!;
-      if (name === '*' || el.tagName === name) out.push(el);
-      for (let i = el.childNodes.length - 1; i >= 0; i--) {
-        const c = el.childNodes[i];
-        if (c instanceof XmlElement) stack.push(c);
-      }
+      if (matches(el)) out.push(el);
+      for (let i = el.children.length - 1; i >= 0; i--) stack.push(el.children[i]);
     }
     return out;
   }
@@ -100,8 +97,8 @@ function namespaceFor(prefix: string, scope: NamespaceScope): string {
   throw new XmlSyntaxError(`unbound namespace prefix ${prefix}`);
 }
 
-function validateNamespaces(name: string, attrs: Map<string, string>, parent: NamespaceScope | null): NamespaceScope {
-  const scope: NamespaceScope = { parent, bindings: new Map() };
+function validateNamespaces(name: string, attrs: Map<string, string>, parent: NamespaceScope) {
+  let scope = parent;
   for (const [attr, uri] of attrs) {
     const [prefix, local] = qualifiedName(attr);
     if (attr !== 'xmlns' && prefix !== 'xmlns') continue;
@@ -111,11 +108,12 @@ function validateNamespaces(name: string, attrs: Map<string, string>, parent: Na
       || (declared !== '' && uri === '')) {
       throw new XmlSyntaxError(`invalid namespace declaration ${attr}`);
     }
+    if (scope === parent) scope = { parent, bindings: new Map() };
     scope.bindings.set(declared, uri);
   }
   const [prefix] = qualifiedName(name);
   if (prefix === 'xmlns') throw new XmlSyntaxError('xmlns cannot be an element prefix');
-  if (prefix) namespaceFor(prefix, scope);
+  const namespaceURI = namespaceFor(prefix, scope) || null;
   const expanded = new Set<string>();
   for (const attr of attrs.keys()) {
     const [attrPrefix, local] = qualifiedName(attr);
@@ -125,7 +123,7 @@ function validateNamespaces(name: string, attrs: Map<string, string>, parent: Na
     if (expanded.has(key)) throw new XmlSyntaxError(`duplicate expanded attribute ${attr}`);
     expanded.add(key);
   }
-  return scope;
+  return { scope, namespaceURI };
 }
 
 const PREDEFINED = new Map([['lt', '<'], ['gt', '>'], ['amp', '&'], ['quot', '"'], ['apos', "'"]]);
@@ -164,8 +162,8 @@ export function parseXml(input: string): XmlDocument {
   const n = src.length;
   let i = 0;
   let root: XmlElement | null = null;
-  const stack: XmlElement[] = [];
-  const scopes = new WeakMap<XmlElement, NamespaceScope>();
+  const stack: { el: XmlElement; scope: NamespaceScope }[] = [];
+  const emptyScope: NamespaceScope = { parent: null, bindings: new Map() };
 
   const expectEnd = (marker: string, what: string): number => {
     const end = src.indexOf(marker, i);
@@ -190,7 +188,7 @@ export function parseXml(input: string): XmlDocument {
       if (stack.length === 0) {
         if (raw.trim() !== '') throw new XmlSyntaxError(`text outside the root element at offset ${i}`);
       } else {
-        stack[stack.length - 1].append(new XmlText(decodeEntities(raw, i)));
+        stack[stack.length - 1].el.append(new XmlText(decodeEntities(raw, i)));
       }
       i = stop;
       continue;
@@ -200,7 +198,10 @@ export function parseXml(input: string): XmlDocument {
       continue;
     }
     if (src.startsWith('<!--', i)) {
-      i = expectEnd('-->', 'comment') + 3;
+      i += 4;
+      const end = expectEnd('--', 'comment');
+      if (src[end + 2] !== '>') throw new XmlSyntaxError(`invalid '--' in comment at offset ${end}`);
+      i = end + 3;
       continue;
     }
     if (src.startsWith('<![CDATA[', i)) {
@@ -208,7 +209,7 @@ export function parseXml(input: string): XmlDocument {
       const start = i + 9;
       i = start;
       const end = expectEnd(']]>', 'CDATA section');
-      stack[stack.length - 1].append(new XmlText(src.slice(start, end)));
+      stack[stack.length - 1].el.append(new XmlText(src.slice(start, end)));
       i = end + 3;
       continue;
     }
@@ -227,27 +228,23 @@ export function parseXml(input: string): XmlDocument {
       skipSpace();
       if (src[i] !== '>') throw new XmlSyntaxError(`expected '>' at offset ${i}`);
       i++;
-      const open = stack.pop();
+      const open = stack.pop()?.el;
       if (!open || open.tagName !== name) {
         throw new XmlSyntaxError(`closing tag </${name}> does not match <${open?.tagName ?? '(none)'}>`);
       }
       continue;
     }
     i++;
-    const el = new XmlElement(readName());
+    const name = readName();
     const attrs = new Map<string, string>();
-    const parent = stack.length > 0 ? stack[stack.length - 1] : null;
-    if (parent) {
-      parent.append(el);
-    } else {
-      if (root) throw new XmlSyntaxError('more than one root element');
-      root = el;
-    }
+    const parent = stack[stack.length - 1];
+    if (!parent && root) throw new XmlSyntaxError('more than one root element');
+    let selfClosing = false;
     for (;;) {
       const before = i;
       skipSpace();
-      if (src.startsWith('/>', i)) { i += 2; break; }
-      if (src[i] === '>') { i++; stack.push(el); break; }
+      if (src.startsWith('/>', i)) { i += 2; selfClosing = true; break; }
+      if (src[i] === '>') { i++; break; }
       if (i === before) throw new XmlSyntaxError(`expected whitespace or '>' at offset ${i}`);
       const attr = readName();
       skipSpace();
@@ -260,15 +257,17 @@ export function parseXml(input: string): XmlDocument {
       if (end < 0) throw new XmlSyntaxError(`unterminated attribute value at offset ${i}`);
       const raw = src.slice(i + 1, end);
       if (raw.includes('<')) throw new XmlSyntaxError(`'<' in attribute value at offset ${i}`);
-      if (el.hasAttribute(attr)) throw new XmlSyntaxError(`duplicate attribute ${attr}`);
-      const value = decodeEntities(raw.replace(/[\t\n]/g, ' '), i);
-      el.setAttribute(attr, value);
-      attrs.set(attr, value);
+      if (attrs.has(attr)) throw new XmlSyntaxError(`duplicate attribute ${attr}`);
+      attrs.set(attr, decodeEntities(raw.replace(/[\t\n]/g, ' '), i));
       i = end + 1;
     }
-    scopes.set(el, validateNamespaces(el.tagName, attrs, parent ? scopes.get(parent)! : null));
+    const { scope, namespaceURI } = validateNamespaces(name, attrs, parent?.scope ?? emptyScope);
+    const el = new XmlElement(name, namespaceURI, attrs);
+    if (parent) parent.el.append(el);
+    else root = el;
+    if (!selfClosing) stack.push({ el, scope });
   }
-  if (stack.length > 0) throw new XmlSyntaxError(`element <${stack[stack.length - 1].tagName}> is not closed`);
+  if (stack.length > 0) throw new XmlSyntaxError(`element <${stack[stack.length - 1].el.tagName}> is not closed`);
   if (!root) throw new XmlSyntaxError('no root element');
   return new XmlDocument(root);
 }
