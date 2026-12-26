@@ -6,6 +6,7 @@ import { xerProvenanceCommands } from './xerProvenance';
 import { taskCommands } from './tasks';
 import { dependencyCommands } from './dependencies';
 import { externalLinkCommands } from './externalLinks';
+import { externalLinkEditCommands } from './externalLinkEdit';
 import { calendarAndProjectCommands } from './calendarsAndProject';
 import { resourceCommands } from './resources';
 import { libraryCommands } from './library';
@@ -23,6 +24,7 @@ import { reportCommands } from './report';
 import { columnCommands } from './columns';
 import { structureCommands } from './structure';
 import { progressImportCommands } from './progressImport';
+import { weeklyImportCommands } from './weeklyImport';
 import { siteCommands } from './site';
 import { COMMAND_IDS } from './ids';
 
@@ -54,6 +56,7 @@ const COMMANDS = register([
   taskCommands,
   dependencyCommands,
   externalLinkCommands,
+  externalLinkEditCommands,
   calendarAndProjectCommands,
   resourceCommands,
   libraryCommands,
@@ -70,6 +73,7 @@ const COMMANDS = register([
   columnCommands,
   structureCommands,
   progressImportCommands,
+  weeklyImportCommands,
   siteCommands,
 ]);
 

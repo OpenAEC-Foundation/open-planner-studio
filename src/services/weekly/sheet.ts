@@ -28,14 +28,19 @@ export async function readWeeklySheet(file: { name: string; content: string; byt
   } else {
     throw new Error('Unsupported weekly list');
   }
-  rows = rows.filter(row => row.cells.some(value => value.trim()));
+  return weeklySheet(file.name, rows, extension === 'csv');
+}
+
+export function weeklySheet(name: string, sheetRows: WeeklySheet['rows'], everyRowFull = false): WeeklySheet {
+  const { maxRows, maxCellChars } = PROGRESS_IMPORT_LIMITS;
+  const rows = sheetRows.filter(row => row.cells.some(value => value.trim()));
   const headers = rows.shift()?.cells.map(value => value.trim()) ?? [];
   if (!rows.length || rows.length > maxRows || headers.length > XLSX_LIMITS.maxCols
     || headers.some(header => !header || header.length > maxCellChars)
     || new Set(headers).size !== headers.length
-    || rows.some(row => row.cells.length > headers.length || (extension === 'csv' && row.cells.length !== headers.length)
+    || rows.some(row => row.cells.length > headers.length || (everyRowFull && row.cells.length !== headers.length)
       || row.cells.some(cell => cell.length > maxCellChars))) {
     throw new Error('Invalid weekly list');
   }
-  return { name: file.name, headers, rows };
+  return { name, headers, rows };
 }
