@@ -117,7 +117,8 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
             format!(
                 "await ops.allow({reading});
                  const opened = await ops.execute('file.open', {{ path: {path} }});
-                 if (!opened.ok) throw new Error(`Could not open ${{{path}}}: ${{opened.error}}`);"
+                 if (!opened.ok) throw new Error(`Could not open ${{{path}}}: ${{opened.error}}`);
+                 console.error(JSON.stringify(opened));"
             )
         }
     };
