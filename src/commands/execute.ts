@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { Command, CommandContext, CommandErr, CommandResult, LibraryBackup } from './command';
 import { checkParams } from './check';
 import { getCommand, unknownCommandMessage } from './registry';
-import { buildEnvelope, changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards } from './runtime';
+import { buildEnvelope, changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards, recordingFor } from './runtime';
 
 export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext): CommandErr | Command {
   const command = getCommand(id);
@@ -69,7 +69,7 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   const libraryBefore = librarySnapshot(ctx);
   let result: CommandResult;
   try {
-    result = await command.run(params ?? {}, ctx);
+    result = await recordingFor(ctx, () => command.run(params ?? {}, ctx));
   } catch (e) {
     result = commandError(ctx, e instanceof CommandError ? e.code : 'INTERNAL', errorText(e));
   }

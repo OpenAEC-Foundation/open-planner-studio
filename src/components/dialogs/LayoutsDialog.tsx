@@ -126,7 +126,8 @@ export function LayoutsDialog() {
   }, [receive]);
 
   const target = useMemo(() => layouts?.find(l => l.id === targetId), [layouts, targetId]);
-  const editing = target !== undefined;
+  const editing = targetId !== null;
+  const deletedMeanwhile = editing && filled && layouts !== null && target === undefined;
 
   const togglePart = (row: LayoutPart) => {
     const rowParts = partsOfRow(row);
@@ -150,17 +151,26 @@ export function LayoutsDialog() {
 
   const save = async () => {
     if (!layouts || waiting || parts.length === 0) return;
-    const edited = build(target?.id ?? '', savedLayoutName());
-    const stored = target ? (await loadLayouts()).find(l => l.id === target.id) : undefined;
-    const opened = openedRef.current;
-    const { id: _id, name: savedName, icon: savedIcon, ...settings } = stored && opened ? withPersonsLayoutChanges(opened, edited, stored) : edited;
+    const editId = deletedMeanwhile ? null : targetId;
+    let layout = build(editId ?? '', savedLayoutName());
+    if (editId !== null) {
+      const all = await loadLayouts();
+      const stored = all.find(l => l.id === editId);
+      if (!stored) {
+        setLayouts(all);
+        return;
+      }
+      if (openedRef.current) layout = withPersonsLayoutChanges(openedRef.current, layout, stored);
+    }
+    const { id: _id, name: savedName, icon: savedIcon, ...settings } = layout;
     const saved = await runCommand('layout.save', {
-      ...(target ? { layoutId: target.id } : {}),
+      ...(editId !== null ? { layoutId: editId } : {}),
       name: savedName,
       ...(savedIcon ? { icon: savedIcon } : {}),
       ...layoutSettingsParams(settings),
     });
     if (saved.ok) close();
+    else if (editId !== null) setLayouts(await loadLayouts());
   };
 
   const applyOnly = () => {
@@ -300,11 +310,16 @@ export function LayoutsDialog() {
         onClose={close}
         help={{
           articleId: LAYOUTS_HELP_ARTICLE_ID,
-          confirmLeave: { onSave: () => { if (!layouts || parts.length === 0) return false; void save(); } },
+          confirmLeave: { onSave: () => { if (!layouts || parts.length === 0 || deletedMeanwhile) return false; void save(); } },
         }}
       />
 
       <div className="flex-1 overflow-y-auto p-4 text-small leading-4 flex flex-col gap-4" data-ops-layout-dialog="true" inert={waiting} aria-busy={waiting}>
+        {deletedMeanwhile && (
+          <div role="alert" className="rounded-[8px] px-3 py-2" style={{ background: 'color-mix(in srgb, var(--error) 14%, transparent)', border: '1px solid var(--error)' }} data-ops-layout-deleted="true">
+            {t('common:view.layout.deletedMeanwhile')}
+          </div>
+        )}
         <label className="flex flex-col gap-1">
           <span className="ui-card-header !text-small">{t('common:view.layout.name')}</span>
           <input
@@ -400,7 +415,7 @@ export function LayoutsDialog() {
           className="btn btn--sm btn--primary shadow-[var(--shadow-glow)]"
           data-ops-layout-save="true"
         >
-          {t('common:save')}
+          {t(deletedMeanwhile ? 'common:view.layout.saveAsNew' : 'common:save')}
         </button>
       </div>
     </Dialog>

@@ -1507,6 +1507,8 @@
       "edit": "Bewerken…",
       "duplicate": "Dupliceren",
       "copyName": "{{name}} (kopie)",
+      "deletedMeanwhile": "Deze layout is intussen verwijderd. Sla hem op als nieuwe layout om je wijzigingen te bewaren, of annuleer.",
+      "saveAsNew": "Opslaan als nieuwe layout",
       "needOnePart": "Vink minstens één onderdeel aan.",
       "builtinReadonly": "Meegeleverde layout: niet te wijzigen. Dupliceer hem om een eigen versie te maken.",
       "applyOnly": "Toepassen zonder opslaan",

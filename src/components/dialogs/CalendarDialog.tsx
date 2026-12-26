@@ -19,6 +19,11 @@ import { CALENDARS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 const calendarInvalid = (calendar: WorkCalendar): boolean =>
   calendarScalarBreakIssue(calendar) !== undefined || calendarHasHolidayIssue(calendar);
 
+function shownDefaultId(calendars: readonly WorkCalendar[], chosenId: string | null, openedDefaultId: string): string {
+  if (chosenId !== null) return chosenId;
+  return calendars.some(c => c.id === openedDefaultId) ? openedDefaultId : calendars[0]?.id ?? openedDefaultId;
+}
+
 export function CalendarDialog() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
@@ -28,7 +33,7 @@ export function CalendarDialog() {
 
   const [ready, setReady] = useState(false);
   const [localCalendars, setLocalCalendars] = useState<WorkCalendar[]>([]);
-  const [localProjectId, setLocalProjectId] = useState<string>(project.calendarId);
+  const [chosenDefaultId, setChosenDefaultId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scalarTimeTextInvalid, setScalarTimeTextInvalid] = useState(false);
   const [enterCommitRequested, setEnterCommitRequested] = useState(false);
@@ -40,7 +45,7 @@ export function CalendarDialog() {
     const st = useAppStore.getState();
     const cals = structuredClone(libraryWithProjectCalendar(st)) as WorkCalendar[];
     setLocalCalendars(cals);
-    setLocalProjectId(st.project.calendarId);
+    setChosenDefaultId(null);
     setOpened({ calendars: cals, projectDefaultId: st.project.calendarId });
     const keep = cals.find(c => c.id === keepSelectedId) ?? cals.find(c => c.id === st.project.calendarId) ?? cals[0];
     setSelectedId(keep?.id ?? null);
@@ -49,6 +54,8 @@ export function CalendarDialog() {
   }, []);
 
   useLayoutEffect(() => startFromStore(null), [startFromStore]);
+
+  const localProjectId = shownDefaultId(localCalendars, chosenDefaultId, opened.projectDefaultId);
 
   const selected = localCalendars.find(c => c.id === selectedId) ?? null;
   const invalid = scalarTimeTextInvalid || localCalendars.some(calendarInvalid);
@@ -60,7 +67,7 @@ export function CalendarDialog() {
     const st = useAppStore.getState();
     const merged = mergeCalendarDialogEdits(
       opened,
-      { calendars: localCalendars, projectDefaultId: localProjectId },
+      { calendars: localCalendars, chosenDefaultId },
       { calendars: libraryWithProjectCalendar(st), projectDefaultId: st.project.calendarId },
     );
     const saved = await runShowingRefusal('calendar.replaceAll', { calendars: merged.calendars, projectDefaultId: merged.projectDefaultId, calculate: true });
@@ -74,7 +81,7 @@ export function CalendarDialog() {
     }
     startFromStore(selectedId);
     return true;
-  }, [opened, localCalendars, localProjectId, selectedId, startFromStore]);
+  }, [opened, localCalendars, chosenDefaultId, selectedId, startFromStore]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
 
   const confirm = async (): Promise<boolean> => {
@@ -128,9 +135,10 @@ export function CalendarDialog() {
     if (!selected || localCalendars.length <= 1) return;
     const removedId = selected.id;
     const remaining = localCalendars.filter(c => c.id !== removedId);
-    const nextProjectId = localProjectId === removedId ? (remaining[0]?.id ?? localProjectId) : localProjectId;
+    const nextChosenId = chosenDefaultId === removedId ? null : chosenDefaultId;
+    const nextProjectId = shownDefaultId(remaining, nextChosenId, opened.projectDefaultId);
     setLocalCalendars(remaining);
-    setLocalProjectId(nextProjectId);
+    setChosenDefaultId(nextChosenId);
     if (selectedId === removedId) {
       setSelectedId(remaining.find(c => c.id === nextProjectId)?.id ?? remaining[0]?.id ?? null);
     }
@@ -138,7 +146,7 @@ export function CalendarDialog() {
 
   const handleSetDefault = () => {
     if (!selected) return;
-    setLocalProjectId(selected.id);
+    setChosenDefaultId(selected.id);
   };
 
   const patchSelected = (patch: Partial<WorkCalendar>) => {

@@ -6,6 +6,11 @@ export interface CalendarLibrary {
   projectDefaultId: string;
 }
 
+export interface CalendarDialogEdits {
+  calendars: readonly WorkCalendar[];
+  chosenDefaultId: string | null;
+}
+
 export interface MergedCalendarLibrary {
   calendars: WorkCalendar[];
   projectDefaultId: string;
@@ -48,7 +53,7 @@ function withPersonsChanges(current: WorkCalendar, edited: WorkCalendar, changed
 
 export function mergeCalendarDialogEdits(
   opened: CalendarLibrary,
-  edited: CalendarLibrary,
+  edited: CalendarDialogEdits,
   current: CalendarLibrary,
 ): MergedCalendarLibrary {
   const openedById = new Map(opened.calendars.map(calendar => [calendar.id, calendar]));
@@ -76,7 +81,7 @@ export function mergeCalendarDialogEdits(
   }
 
   const kept = (id: string) => calendars.some(calendar => calendar.id === id);
-  const chosen = edited.projectDefaultId !== opened.projectDefaultId ? edited.projectDefaultId : current.projectDefaultId;
-  const projectDefaultId = [chosen, current.projectDefaultId].find(kept) ?? calendars[0]?.id ?? chosen;
+  const projectDefaultId = [edited.chosenDefaultId, current.projectDefaultId].find(id => id !== null && kept(id))
+    ?? calendars[0]?.id ?? current.projectDefaultId;
   return { calendars, projectDefaultId, editedButDeletedMeanwhile };
 }

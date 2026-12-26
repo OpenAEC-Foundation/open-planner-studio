@@ -1,6 +1,7 @@
 import { errorText } from '@/utils/errors';
 import type { AppState } from '@/state/appStore';
 import { isBlockingDialogOpen, saveQuestionOpen } from '@/state/blockingDialogs';
+import { recordingForAssistant } from '@/state/sessionHistory';
 import { shutdownUnderway } from '@/services/appQuit/shutdownPhase';
 import type { DocumentInfo } from '@/state/slices/documentSlice';
 import type { UIState } from '@/state/slices/types';
@@ -77,6 +78,8 @@ const DIALOG_FLAGS = [
 
 type DialogFlag = typeof DIALOG_FLAGS[number];
 
+const DIALOG_TARGETS = ['editingTaskId', 'layoutDialogTargetId'] as const satisfies readonly (keyof UIState)[];
+
 const CLOSING_FLAGS: readonly DialogFlag[] = ['pendingCloseDocId', 'savingBeforeClose', 'appClosing'];
 const SAVE_QUESTION_FLAGS: readonly DialogFlag[] = [
   'pendingSiteSave', 'pendingCsvColumns', 'pendingIfcxPlannings', 'pendingSiteOpen', 'pendingIfcSchemaQuestion',
@@ -112,9 +115,6 @@ export function dialogGuard(ctx: CommandContext, command: RunningCommand | undef
   if (policy === 'tab' && isBlockingDialogOpen(ui)) {
     return refuse(openDialogName(ui), 'The user has a dialog open that belongs to this document; the AI cannot open, switch or close a document until the user closes it.');
   }
-  if (id === 'view.dialog' && isBlockingDialogOpen({ ...ui, presentationMode: false })) {
-    return refuse(openDialogName(ui), 'The user has a dialog open; the AI cannot open or close a dialog over it, that would lose what the user is filling in.');
-  }
   if (id !== undefined && SHARES_UNDO_WITH_DIALOG.has(id) && isBlockingDialogOpen(ui)) {
     return refuse(openDialogName(ui), 'The user has a dialog open and shares the undo history with the AI; undo and redo wait until the user closes it.');
   }
@@ -122,6 +122,17 @@ export function dialogGuard(ctx: CommandContext, command: RunningCommand | undef
   const taskQuestion = id !== undefined && ASKS_TASK_QUESTION.has(id) ? openFlag(ui, TASK_QUESTION_FLAGS) : null;
   if (taskQuestion) return refuse(taskQuestion, 'The app asks the user a question about a task; this command could ask another one, so it waits until the user answers.');
   return null;
+}
+
+function changesDialogs(ui: UIState, patch: Partial<UIState>): boolean {
+  return [...DIALOG_FLAGS, ...DIALOG_TARGETS].some((key) => key in patch && patch[key] !== ui[key]);
+}
+
+export function dialogPatchGuard(ctx: CommandContext, patch: Partial<UIState>): CommandErr | null {
+  if (ctx.by === 'person') return null;
+  const ui = ctx.app.store.getState().ui;
+  if (!changesDialogs(ui, patch) || !isBlockingDialogOpen({ ...ui, presentationMode: false })) return null;
+  return commandError(ctx, 'DIALOG_OPEN', `The user has a dialog open; the AI cannot open or close a dialog over it, that would lose what the user is filling in. Open in the app: ${openDialogName(ui)}.`);
 }
 
 export class CommandError extends Error {
@@ -163,6 +174,10 @@ export function changeGuards(ctx: CommandContext): CommandErr | null {
     return commandError(ctx, 'READ_ONLY', 'The AI bridge is in read-only mode; commands that change something are refused while it is active.');
   }
   return dialogGuard(ctx);
+}
+
+export function recordingFor<T>(ctx: CommandContext, fn: () => T): T {
+  return ctx.by === 'assistant' ? recordingForAssistant(fn) : fn();
 }
 
 export function postAwaitGuards(ctx: CommandContext): CommandErr | null {

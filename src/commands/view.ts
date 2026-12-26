@@ -2,12 +2,12 @@ import type { AppState } from '@/state/appStore';
 import type { BackstageSection, RibbonTab, TimeScale, TraceMode, UIState } from '@/state/slices/types';
 import { BUILTIN_FIELD_KEYS, type BuiltinFieldKey, type FieldRef } from '@/types/fieldRef';
 import type { BarColorSelection, CriticalBarColors } from '@/types/barColor';
-import type { Command, CommandContext, CommandParams, CommandResult } from './command';
+import type { Command, CommandContext, CommandErr, CommandParams, CommandResult } from './command';
 import { computeScrollToDate, DEFAULT_ZOOM, resetZoom, ZOOM_STEP } from '@/utils/ganttViewport';
 import { saveRibbonCompact, saveShowBarDates, saveShowHistogram, saveShowMiniMap } from '@/utils/settingsStore';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
-import { commandError } from './runtime';
+import { commandError, dialogPatchGuard } from './runtime';
 import { done, NO_PARAMS, ON_PARAM } from './helpers';
 
 const ZOOM_TARGETS = ['in', 'out', 'reset', 'fit'] as const;
@@ -109,31 +109,27 @@ function panelVisible(ui: UIState, panel: Panel): boolean {
   }
 }
 
-function showPanel(s: AppState, panel: Panel, open: boolean): void {
+function panelPatch(ui: UIState, panel: Panel, open: boolean): Partial<UIState> {
   switch (panel) {
-    case 'properties': s.setUI({ showPropertiesPanel: open }); return;
+    case 'properties': return { showPropertiesPanel: open };
     case 'warnings':
-      s.setUI(open && (s.ui.activeRibbonTab === 'ifc' || s.ui.activeRibbonTab === 'report')
+      return open && (ui.activeRibbonTab === 'ifc' || ui.activeRibbonTab === 'report')
         ? { showWarningsPanel: true, activeRibbonTab: 'start' }
-        : { showWarningsPanel: open });
-      return;
-    case 'scheduleShift': s.setUI({ showScheduleShiftPanel: open }); return;
-    case 'histogram':
-      s.setUI({ showHistogram: open });
-      void saveShowHistogram(open);
-      return;
-    case 'resources': s.setUI(open ? { showResourcePanel: true, resourcePanelDocked: false } : { showResourcePanel: false }); return;
-    case 'resourcesDocked':
-      s.setUI(open ? { showResourcePanel: true, resourcePanelDocked: true } : { showResourcePanel: false, resourcePanelDocked: false });
-      return;
-    case 'columns': s.setUI(open ? { activeRibbonTab: 'table', showColumnsDialog: true } : { showColumnsDialog: false }); return;
-    case 'miniMap':
-      s.setUI({ showMiniMap: open });
-      void saveShowMiniMap(open);
-      return;
-    case 'aiActivity': s.setUI({ aiActivityOpen: open }); return;
-    case 'debugTerminal': s.setUI({ debugTerminalOpen: open }); return;
+        : { showWarningsPanel: open };
+    case 'scheduleShift': return { showScheduleShiftPanel: open };
+    case 'histogram': return { showHistogram: open };
+    case 'resources': return open ? { showResourcePanel: true, resourcePanelDocked: false } : { showResourcePanel: false };
+    case 'resourcesDocked': return open ? { showResourcePanel: true, resourcePanelDocked: true } : { showResourcePanel: false, resourcePanelDocked: false };
+    case 'columns': return open ? { activeRibbonTab: 'table', showColumnsDialog: true } : { showColumnsDialog: false };
+    case 'miniMap': return { showMiniMap: open };
+    case 'aiActivity': return { aiActivityOpen: open };
+    case 'debugTerminal': return { debugTerminalOpen: open };
   }
+}
+
+function rememberPanel(panel: Panel, open: boolean): void {
+  if (panel === 'histogram') void saveShowHistogram(open);
+  if (panel === 'miniMap') void saveShowMiniMap(open);
 }
 
 function overlayOn(s: AppState, overlay: Overlay): boolean {
@@ -168,15 +164,24 @@ function modeOn(s: AppState, mode: Mode): boolean {
   }
 }
 
-function setMode(s: AppState, mode: Mode, on: boolean): void {
+function modePatch(mode: Exclude<Mode, 'splitView'>, on: boolean): Partial<UIState> {
   switch (mode) {
-    case 'presentation': s.setPresentationMode(on); return;
-    case 'splitView':
-      s.setSplitView(on ? { ratio: 0.5, secondaryZoom: s.view.zoom, secondaryScrollX: s.view.scrollX } : undefined);
-      return;
-    case 'drawRelations': s.setUI({ showDependencyMode: on }); return;
-    case 'splitTasks': s.setUI({ showSplitMode: on }); return;
+    case 'presentation': return { presentationMode: on };
+    case 'drawRelations': return { showDependencyMode: on };
+    case 'splitTasks': return { showSplitMode: on };
   }
+}
+
+function setMode(ctx: CommandContext, mode: Mode, on: boolean): CommandErr | null {
+  const s = ctx.app.store.getState();
+  if (mode === 'splitView') {
+    s.setSplitView(on ? { ratio: 0.5, secondaryZoom: s.view.zoom, secondaryScrollX: s.view.scrollX } : undefined);
+    return null;
+  }
+  const patch = modePatch(mode, on);
+  const refused = dialogPatchGuard(ctx, patch);
+  if (!refused) s.setUI(patch);
+  return refused;
 }
 
 function traceHas(mode: TraceMode, direction: TraceDirection): boolean {
@@ -299,7 +304,11 @@ export const viewCommands: Command[] = [
       const s = ctx.app.store.getState();
       const { panel, open } = params as { panel: Panel; open?: boolean };
       const next = open ?? !panelVisible(s.ui, panel);
-      showPanel(s, panel, next);
+      const patch = panelPatch(s.ui, panel, next);
+      const refused = dialogPatchGuard(ctx, patch);
+      if (refused) return refused;
+      s.setUI(patch);
+      rememberPanel(panel, next);
       return done(ctx, { panel, open: next });
     },
   },
@@ -346,8 +355,7 @@ export const viewCommands: Command[] = [
       const s = ctx.app.store.getState();
       const { mode, on } = params as { mode: Mode; on?: boolean };
       const next = on ?? !modeOn(s, mode);
-      setMode(s, mode, next);
-      return done(ctx, { mode, on: next });
+      return setMode(ctx, mode, next) ?? done(ctx, { mode, on: next });
     },
   },
   {

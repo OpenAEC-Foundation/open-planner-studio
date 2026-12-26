@@ -3,7 +3,7 @@ import type { UIState } from '@/state/slices/types';
 import { milestoneGroups } from '@/engine/renderer/milestoneGroups';
 import { siteRecordsAvailable } from '@/services/fileAccess/siteHostRecords';
 import type { Command, CommandParams } from './command';
-import { commandError } from './runtime';
+import { commandError, dialogPatchGuard } from './runtime';
 import { done, ON_PARAM } from './helpers';
 
 const DIALOGS = [
@@ -111,6 +111,8 @@ export const dialogCommands: Command[] = [
       const next = open ?? !isOpen(s.ui, dialog);
       const patch = next ? openPatch(s, dialog, rest) : closePatch(dialog);
       if (typeof patch === 'string') return commandError(ctx, 'VALIDATION', patch);
+      const refused = dialogPatchGuard(ctx, patch);
+      if (refused) return refused;
       s.setUI(patch);
       return done(ctx, { dialog, open: next });
     },

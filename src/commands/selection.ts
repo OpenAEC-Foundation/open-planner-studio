@@ -1,4 +1,5 @@
 import type { AppState } from '@/state/appStore';
+import type { UIState } from '@/state/slices/types';
 import type { Task, TaskDurationUnit } from '@/types/task';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Command, CommandContext, CommandResult } from './command';
@@ -19,7 +20,7 @@ import { editableSplitPieces, removeGap } from '@/engine/scheduler/splitEdit';
 import { effectiveCalendarByTask } from '@/services/subdayIo';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { isCostResource, RESOURCE_CURVES, type ResourceCurve } from '@/types/resource';
-import { commandError } from './runtime';
+import { commandError, dialogPatchGuard, recordingFor } from './runtime';
 import { done, NO_PARAMS } from './helpers';
 import { singleSelectedTask } from './dialogs';
 import { screen } from './screen';
@@ -140,9 +141,9 @@ async function setProgress(ctx: CommandContext, ids: string[], completion: numbe
     if (!given) return false;
     answers = { ...answers, ...given };
   }
-  createTaskBulkActions(ctx.app).applyToTaskIds(leaves, (current, id) => {
+  recordingFor(ctx, () => createTaskBulkActions(ctx.app).applyToTaskIds(leaves, (current, id) => {
     current.enterTaskProgress(id, edit, { today, actualStart: answers[id], plannedDates: () => dates.get(id) });
-  });
+  }));
   return true;
 }
 
@@ -448,12 +449,15 @@ export const selectionCommands: Command[] = [
     params: NO_PARAMS,
     enabled: (s) => !s.ui.closeQuestionSaving,
     run: (_params, ctx) => {
-      const s = ctx.app.store.getState();
-      s.deselectAll();
-      s.setUI({
+      const leave: Partial<UIState> = {
         showTaskDialog: false, editingTaskId: null, showDependencyMode: false, showSplitMode: false,
         showProjectOverview: false, pendingCloseDocId: null, traceMode: 'off',
-      });
+      };
+      const refused = dialogPatchGuard(ctx, leave);
+      if (refused) return refused;
+      const s = ctx.app.store.getState();
+      s.deselectAll();
+      s.setUI(leave);
       return done(ctx);
     },
   },

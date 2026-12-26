@@ -12,7 +12,7 @@ import {
   type PhaseTransitionReport,
 } from '../structuralTransition';
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
-import { mergeDocumentDataEvents, outsidePersonSessions, replaceSessionHistoryState } from '../sessionHistory';
+import { mergeDocumentDataEvents, recordingForAssistant, replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
 import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
@@ -879,9 +879,6 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     if (before.nextHistorySequence === fromSequence) return false;
     const recalculate = before.scheduleStale && !before.datesAsRecorded && recalculateUnlessDeferred();
     const documentId = before.activeDocumentId;
-    if (store.getState().historyEvents.some((event) => event.sequence >= fromSequence && event.sessionKey !== undefined)) {
-      store.setState((state) => replaceSessionHistoryState(state, outsidePersonSessions(state.historyEvents, fromSequence), state.nextHistorySequence));
-    }
     const events = store.getState().historyEvents;
     const merged = undoGroupEvents && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, undoGroupEvents.get(documentId));
     if (!merged) return recalculate;
@@ -893,7 +890,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     return recalculate;
   };
 
-  const run: McpTransactions['run'] = <T>(
+  const runTransaction = <T>(
     fn: () => Synchronous<T>,
     opts?: TransactionRunOptions,
   ): McpTransactionResult<T> => {
@@ -992,6 +989,9 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
       runtime.exitMcpTransaction(lease);
     }
   };
+
+  const run: McpTransactions['run'] = <T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T> =>
+    (opts?.by === 'assistant' ? recordingForAssistant(() => runTransaction(fn, opts)) : runTransaction(fn, opts));
 
   return { run, undoGroup, deferSchedule, settleDeferredSchedule, settleStoreEdits, draft, isActive: () => currentLease !== null };
 }
