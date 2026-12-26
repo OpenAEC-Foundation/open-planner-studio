@@ -163,7 +163,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     forbidden: null as ((path: string) => boolean) | null,
     forbiddenMeta: false,
     noIdentity: false,
-    mtimeGranuleMs: 1000 as number | null,
+    mtimeMs: (ms: number) => Math.floor(ms / 1000) * 1000,
     mapPath: null as ((path: string) => string) | null,
     onCall: null as ((command: string, path: string | undefined) => void) | null,
     writeErrorAfter: null as number | null,
@@ -210,7 +210,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         }
         return {
           isFile: st.isFile(), isDirectory: st.isDirectory(), isSymlink: st.isSymbolicLink(),
-          size: st.size, mtime: faults.mtimeGranuleMs ? Math.floor(st.mtimeMs / faults.mtimeGranuleMs) * faults.mtimeGranuleMs : st.mtimeMs, atime: st.atimeMs, birthtime: st.birthtimeMs,
+          size: st.size, mtime: faults.mtimeMs(st.mtimeMs), atime: st.atimeMs, birthtime: st.birthtimeMs,
           readonly: (st.mode & 0o222) === 0, fileAttributes: null,
           dev: faults.noIdentity ? null : st.dev, ino: faults.noIdentity ? null : st.ino, mode: st.mode, nlink: st.nlink,
           uid: st.uid, gid: st.gid, rdev: st.rdev, blksize: st.blksize, blocks: st.blocks,

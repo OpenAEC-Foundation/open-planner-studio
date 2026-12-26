@@ -150,11 +150,7 @@ export type MergeOutcome = { ok: true; bytes: Uint8Array; shown: Domain; saved: 
 export async function tryMerge(d: Domain, source: IfcSource): Promise<MergeOutcome> {
   try {
     let shown: Domain | undefined;
-    const prepared = await prepareIfcWrite(d, source, async (parsed, side) => {
-      const result = structuredClone(parsed);
-      if (side === 'uitvoer') shown = result;
-      return result;
-    });
+    const prepared = await prepareIfcWrite(d, source, { onShown: planning => { shown = planning; } });
     if (!shown) throw new Error('merge gaf geen planning aan de naad');
     const adopted = prepared.adoptedTaskGlobalIds;
     const saved = adopted ? { ...d, ifcGlobalIds: { ...d.ifcGlobalIds, ...adopted } } : d;
@@ -299,8 +295,9 @@ const isDescendant = (tasks: ReadonlyMap<string, Task>, id: string, ancestor: st
  *  - taak wissen: per taak, met haar nakomelingen, relaties en toewijzingen.
  * `max` begrenst het aantal per soort met een vaste stap over de taken (een vaste steekproef bij grote bestanden).
  */
-export function plannerEdits(d: Domain, max = Infinity): Edit[] {
+export function plannerEdits(d: Domain, max = Infinity, ...kinds: EditKind[]): Edit[] {
   const tasks = d.tasks;
+  const wants = (kind: EditKind) => !kinds.length || kinds.includes(kind);
   const pick = <T>(list: readonly T[]): T[] => {
     if (list.length <= max) return [...list];
     const step = list.length / max;
@@ -308,8 +305,8 @@ export function plannerEdits(d: Domain, max = Infinity): Edit[] {
   };
   const summaries = tasks.filter(t => t.childIds.length > 0);
   const out: Edit[] = [{ kind: 'niets', label: 'niets', apply: () => {} }];
+  const map = byId(d);
   for (const t of pick(tasks)) {
-    const map = byId(d);
     const target = summaries.find(s => s.id !== t.id && s.id !== t.parentId && !isDescendant(map, s.id, t.id));
     if (!target) continue;
     out.push(appEdit('andere-ouder', `${t.id} → onder ${target.id}`, x => storeEdit(x, s => s.moveTask(t.id, target.id, undefined, { phaseAssignments: 'move', answered: true })),
@@ -338,10 +335,10 @@ export function plannerEdits(d: Domain, max = Infinity): Edit[] {
   }
   // Eerst in het hele bestand geldige paren zoeken, daarna de vaste steekproef nemen.
   // Zo verbergt een samenvatting zonder legale opvolger niet de geldige relaties tussen haar bladeren.
-  const relations = tasks.flatMap(a => {
+  const relations = wants('relatie-erbij') ? tasks.flatMap(a => {
     const b = tasks.find(b => relationAddVerdict(tasks, d.sequences, { predecessorId: a.id, successorId: b.id, type: 'FINISH_START' }).ok);
     return b ? [{ a, b }] : [];
-  });
+  }) : [];
   if (!relations.length) out.push(unavailable('relatie-erbij', 'geen geldig FS-paar dat de app toelaat'));
   for (const { a, b } of pick(relations)) {
     out.push(appEdit('relatie-erbij', `FS ${a.id} → ${b.id}`, x => storeEdit(x, s => {
@@ -354,7 +351,7 @@ export function plannerEdits(d: Domain, max = Infinity): Edit[] {
     out.push(appEdit('taak-wissen', `${t.id} wissen`, x => storeEdit(x, s => s.deleteTask(t.id)),
       (before, after) => before.tasks.some(a => a.id === t.id) && !after.tasks.some(a => a.id === t.id)));
   }
-  return out;
+  return kinds.length ? out.filter(edit => wants(edit.kind)) : out;
 }
 
 /** Taak erbij, hernoemen en duur op de vaste taak; toewijzing op het eerste vrije, geldige taak/resource-paar. */
