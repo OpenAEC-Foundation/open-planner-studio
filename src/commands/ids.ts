@@ -13,7 +13,7 @@ export const COMMAND_IDS = [
   'guide.get',
   'layout.apply', 'layout.delete', 'layout.duplicate', 'layout.list', 'layout.save',
   'library.connect', 'library.editCalendars', 'library.editCompanies', 'library.editResources', 'library.export', 'library.import', 'library.link', 'library.list', 'library.resolve', 'library.share', 'library.unlink', 'library.useInProject',
-  'progress.import', 'project.get', 'project.move', 'project.new', 'project.renumberWbs', 'project.update', 'project.wbsAutoNumber',
+  'progress.import', 'project.get', 'project.move', 'project.new', 'project.renameTaskType', 'project.renumberWbs', 'project.update', 'project.wbsAutoNumber',
   'report.pdf',
   'resource.assign', 'resource.clearLeveling', 'resource.edit', 'resource.histogram', 'resource.level', 'resource.list',
   'schedule.analyzeDelay', 'schedule.calculate', 'schedule.criticalPath',

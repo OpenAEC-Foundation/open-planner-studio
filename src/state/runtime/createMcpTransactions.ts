@@ -8,9 +8,10 @@ import { assertMinuteModelTaskDates, normalizeTaskDates, normalizeTaskPatch } fr
 import type { AppState, AppStoreContext } from '../appStore';
 import { attachToParent, isSelfOrDescendant, removeTaskSubtrees, reparentTask } from '@/state/taskTree';
 import {
-  applyPhaseTransitions, describePhaseRefusal, describePhaseTransitions, firstChildGains, planPhaseTransitions,
-  type PhaseTransitionReport,
+  applyPhaseTransitions, describePhaseRefusal, describePhaseTransitions, firstChildGains, phaseTransitionNotices,
+  planPhaseTransitions, type PhaseAssignmentChoice, type PhaseTransitionReport,
 } from '../structuralTransition';
+import type { NotifyInput } from '../slices/types';
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
 import { mergeDocumentDataEvents, replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
@@ -94,6 +95,11 @@ export interface McpTransactions {
   isActive(): boolean;
 }
 
+export interface PhaseAssignmentRun {
+  choice?: PhaseAssignmentChoice;
+  notices?: NotifyInput[];
+}
+
 export type BulkTaskItem = Partial<Omit<Task, 'time'>> & {
   time?: Partial<TaskTime>;
   name: string;
@@ -105,6 +111,10 @@ type McpDurationProgressOutcome =
   | { refused: Extract<DurationEditProgress, { refused: true }> }
   | { progress: Extract<DurationEditProgress, { refused: false }> }
   | null;
+
+const progressFieldsOf = (
+  { completion, actualStart, actualFinish, remainingTime, remainingMinutes, progressBeforeRecalculation }: TaskTime,
+): Partial<TaskTime> => ({ completion, actualStart, actualFinish, remainingTime, remainingMinutes, progressBeforeRecalculation });
 
 function createMcpDraft(
   context: AppStoreContext,
@@ -162,7 +172,7 @@ function createMcpDraft(
     return id;
   },
 
-  addTasks(items: BulkTaskItem[], phaseReport?: PhaseTransitionReport[]): Map<string, string> {
+  addTasks(items: BulkTaskItem[], phaseReport?: PhaseTransitionReport[], phase: PhaseAssignmentRun = {}): Map<string, string> {
     const leafIdsBefore = new Set(store.getState().tasks.filter((t) => t.childIds.length === 0).map((t) => t.id));
 
     const tempIds = new Set<string>();
@@ -267,16 +277,17 @@ function createMcpDraft(
         .filter((t) => leafIdsBefore.has(t.id) && t.childIds.length > 0)
         .map((t) => ({ phaseId: t.id, childIds: [...t.childIds] }));
       if (gains.length === 0) return;
-      const plan = planPhaseTransitions(s, gains);
+      const plan = planPhaseTransitions(s, gains, undefined, phase.choice);
       if (!plan.ok) throw new Error(describePhaseRefusal(s, plan.refusal));
       for (const lostId of applyPhaseTransitions(s, plan.transitions)) recordTimephasedLoss(lostId);
       phaseReport?.push(...describePhaseTransitions(s, plan.transitions));
+      phase.notices?.push(...phaseTransitionNotices(s, plan.transitions, { announceMoves: !phase.choice }));
     });
 
     return idMap;
   },
 
-  moveTask(id: string, newParentId: string | null, position?: number): PhaseTransitionReport[] {
+  moveTask(id: string, newParentId: string | null, position?: number, phase: PhaseAssignmentRun = {}): PhaseTransitionReport[] {
     let reports: PhaseTransitionReport[] = [];
     store.setState((s) => {
       if (!s.tasks.some((t) => t.id === id)) throw new Error(`draft.moveTask: unknown task '${id}'`);
@@ -286,12 +297,13 @@ function createMcpDraft(
           throw new Error(`draft.moveTask: '${id}' cannot go under itself or one of its own descendants`);
         }
       }
-      const plan = planPhaseTransitions(s, firstChildGains(s.tasks, [{ childId: id, parentId: newParentId }]));
+      const plan = planPhaseTransitions(s, firstChildGains(s.tasks, [{ childId: id, parentId: newParentId }]), undefined, phase.choice);
       if (!plan.ok) throw new Error(describePhaseRefusal(s, plan.refusal));
       reparentTask(s.tasks, id, newParentId, position);
       if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
       for (const lostId of applyPhaseTransitions(s, plan.transitions)) recordTimephasedLoss(lostId);
       reports = describePhaseTransitions(s, plan.transitions);
+      phase.notices?.push(...phaseTransitionNotices(s, plan.transitions, { announceMoves: !phase.choice }));
       markDocumentEdited(s);
     });
     return reports;
@@ -388,7 +400,7 @@ function createMcpDraft(
     id: string,
     top: Partial<Task>,
     timePatch?: { scheduleDuration?: number; durationUnit?: 'days' | 'hours'; durationMinutes?: number; durationType?: DurationType; clearDurationMinutes?: boolean },
-    deferCompletion?: boolean,
+    progress?: Pick<Task, 'time' | 'status'>,
   ): McpDurationProgressOutcome {
     let outcome: McpDurationProgressOutcome = null;
     store.setState((s) => {
@@ -405,7 +417,7 @@ function createMcpDraft(
         if (tp.durationType !== undefined) time.durationType = tp.durationType;
         if (tp.clearDurationMinutes) delete time.durationMinutes;
         if (top.isMilestone && !task.isMilestone && time.actualFinish) time.actualStart = time.actualFinish;
-        return time;
+        return progress ? { ...time, ...progressFieldsOf(progress.time) } : time;
       };
       const next = normalizeTaskDates({ ...task, ...top, time: patchTime(top.time ?? task.time) }, s);
       if (routeFixedWorkDurationToHours(next, task.time, next.time, s.project.defaultWorkRule,
@@ -427,22 +439,24 @@ function createMcpDraft(
       const changes = taskTriggerChanges(task, { ...task, ...topRest, time: patchedTime });
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
       const triangle = changes.timeBase ? captureTriangle(task, s.assignments, s) : null;
+      const progressWork = progress ? captureProgressWork(task, s) : null;
       const timeBefore = { ...task.time };
       Object.assign(task, topRest);
       task.time = patchedTime;
+      if (progress) task.status = progress.status;
       if (changes.timeBase) {
-        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, null, contourHpd, {
-          explicitRemaining: topRest.time,
+        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+          explicitRemaining: progress?.time ?? topRest.time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
           keepWork: contourKeepsWork(task, s.project.defaultWorkRule),
-          deferCompletion,
         });
-        if (duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
+        if (!progress && duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
         recordRecomputedWork(duration.recomputedWork);
-      }
+      } else settleProgressWork(task, s.assignments, progressWork);
+      if (progress) clearLevelingGaps(task);
       if ('workRule' in top && task.workRule !== workRule) {
         recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));
         if (workRule !== undefined) s.taskTypesVisible = true;
@@ -476,13 +490,10 @@ function createMcpDraft(
 
   ensureCustomTaskType(type: CustomTaskTypeDraft): void {
     store.setState((s) => {
-      const normalized = { id: type.id.trim(), name: type.name.trim() };
+      const normalized = { id: type.id.trim(), name: type.name.trim(), color: type.color };
       if (!normalized.id || !normalized.name) throw new Error('draft.ensureCustomTaskType: id and name must not be empty');
       const { sameId, sameNameOtherId } = customTaskTypeClashes(s.customTaskTypes, normalized);
-      if (sameId) {
-        if (sameId.name !== normalized.name) throw new Error(`draft.ensureCustomTaskType: id '${normalized.id}' already has name '${sameId.name}'`);
-        return;
-      }
+      if (sameId) return;
       if (sameNameOtherId) throw new Error(`draft.ensureCustomTaskType: name '${normalized.name}' already has id '${sameNameOtherId.id}'`);
       s.customTaskTypes.push(enteringDocument(normalized, s.customTaskTypes));
       markDocumentEdited(s);

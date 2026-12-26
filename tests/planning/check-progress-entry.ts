@@ -1,7 +1,7 @@
 import './domShim';
 import { createAppStoreContext, useAppStore, type AppState, type AppStoreContext } from '@/state/appStore';
 import { runCommand } from '@/state/runCommand';
-import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
+import { planTaskDialogProgress, saveTaskDialog } from '@/state/taskDialogSave';
 import { answerActualStartQuestion } from '@/state/pendingQuestion';
 import { askActualStart } from '@/state/pendingQuestion';
 import { planProgressEntry } from '@/engine/progressEntry';
@@ -156,7 +156,7 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
   const t = taskOf(S, B);
   const plan = planTaskDialogProgress(S(), t, undefined, { field: 'completion', value: 0.5 }, { today: TODAY });
   if (!plan.ok || !plan.change) throw new Error('De dialoog legde geen voortgang vast');
-  createTaskDialogSave(ctx)({ editingTaskId: B, draft: plan.change.task, today: TODAY });
+  await saveTaskDialog({ opened: t, draft: plan.change.task, today: TODAY, session: null }, ctx);
   expectRule1('1e Taak bewerken', S, B, d0);
 }
 
@@ -196,7 +196,7 @@ for (const route of ['paneel', 'raster', 'dialoog', 'voortgangsblad', 'andere ta
   if (route === 'raster') S().runGridMutation([cell(B, 'task.time.completion', 1)], { progressEntry: { today } });
   else if (route === 'dialoog') {
     const plan = planTaskDialogProgress(S(), taskOf(S, B), undefined, edit, { today });
-    if (plan.ok && plan.change) createTaskDialogSave(ctx)({ editingTaskId: B, draft: plan.change.task, today });
+    if (plan.ok && plan.change) await saveTaskDialog({ opened: taskOf(S, B), draft: plan.change.task, today, session: null }, ctx);
   } else if (route === 'voortgangsblad') S().applyProgressImport([
     { rowNumber: 2, taskId: B, completion: { kind: 'value', value: 1 } },
   ], undefined, { today });

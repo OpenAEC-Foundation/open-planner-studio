@@ -136,7 +136,7 @@ function setup(): { a: string; b: string } {
   eq('P6: een zelf gekozen start zonder voorganger blijft staan', shownStart(task(a)), '2026-06-17T07:00');
   eq('P6: die handmatige datum is een expliciete afspraak', task(a).constraint?.type, 'SNET');
   S().applySchedulingSettings({ profile: builtInProfile('p6'), options: { keepPlannedStartForAsap: true } });
-  saveTaskDialog({ editingTaskId: a, draft: task(a), startDate: { date: '2026-06-10T07:00', completion: 0 } });
+  await saveTaskDialog({ opened: task(a), draft: task(a), startEdit: { date: '2026-06-10T07:00', completion: 0 }, today: '2026-06-01', session: null });
   S().recalculate();
   eq('P6: startafspraak aanpassen bij behouden start', shownStart(task(a)), '2026-06-10T07:00');
   S().applySchedulingSettings({ profile: builtInProfile('p6'), options: undefined });
@@ -151,8 +151,8 @@ function setup(): { a: string; b: string } {
   const { a } = setup();
   S().applySchedulingSettings({ profile: builtInProfile('p6'), options: undefined });
   const draft = { ...task(a), id: '', name: 'Inmeten' };
-  saveTaskDialog({ editingTaskId: null, draft, startDate: { date: '2026-06-17T07:00', completion: 0 } });
-  saveTaskDialog({ editingTaskId: null, draft: { ...draft, name: 'Ongewijzigd' } });
+  await saveTaskDialog({ opened: null, draft, startEdit: { date: '2026-06-17T07:00', completion: 0 }, today: '2026-06-01', session: null });
+  await saveTaskDialog({ opened: null, draft: { ...draft, name: 'Ongewijzigd' }, today: '2026-06-01', session: null });
   S().recalculate();
   const added = S().tasks.find(t => t.name === 'Inmeten')!;
   eq('P6: nieuwe taak met ingevulde start na F5', shownStart(added), '2026-06-17T07:00');

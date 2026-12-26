@@ -28,10 +28,14 @@ export function taskFieldsView(task: Task, s: Pick<AppState, 'customTaskTypes'>)
     ...(task.mandatory ? { mandatory: true } : {}),
     priority: task.priority ?? 500,
     ...(task.constraint ? { constraint: task.constraint } : {}),
+    ...(task.constraint2 ? { constraint2: task.constraint2 } : {}),
+    ...(task.isHammock ? { isHammock: true } : {}),
     ...(task.deadline ? { deadline: task.deadline } : {}),
     ...(task.p6ExpectedFinish ? { expectedFinish: task.p6ExpectedFinish } : {}),
     calendarId: task.calendarId ?? null,
     ...(task.workRule ? { workRule: task.workRule } : {}),
+    wbs: task.wbsCode,
+    ...(task.notes && task.notes.length > 0 ? { notes: task.notes } : {}),
   };
 }
 
