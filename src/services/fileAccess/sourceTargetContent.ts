@@ -1,3 +1,5 @@
+import { sameBytes } from './fileStamps';
+
 export type SourceTargetContent = 'same' | 'changed' | 'missing' | 'unreadable';
 
 export const TARGET_CHUNK_BYTES = 1 << 20;
@@ -7,8 +9,7 @@ export async function compareTargetChunks(
 ): Promise<'same' | 'changed'> {
   let offset = 0;
   for (let chunk = await next(); chunk !== null; chunk = await next()) {
-    if (offset + chunk.length > expected.length) return 'changed';
-    for (let i = 0; i < chunk.length; i++) if (chunk[i] !== expected[offset + i]) return 'changed';
+    if (!sameBytes(chunk, expected.subarray(offset, offset + chunk.length))) return 'changed';
     offset += chunk.length;
   }
   return offset === expected.length ? 'same' : 'changed';

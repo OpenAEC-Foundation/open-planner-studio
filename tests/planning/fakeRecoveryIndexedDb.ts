@@ -103,7 +103,7 @@ export function installFakeRecoveryIndexedDb(hooks: FakeRecoveryIdbHooks = {}): 
             },
           }),
         };
-        if (mode === 'readonly') queueMicrotask(() => queueMicrotask(() => tx.oncomplete?.()));
+        if (mode === 'readonly') setImmediate(() => tx.oncomplete?.());
         return tx;
       },
     };

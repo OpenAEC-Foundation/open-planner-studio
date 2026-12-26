@@ -11,9 +11,9 @@ import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx
 import { decodeFieldRef, encodeFieldRef } from '@/components/viewControls/fieldRefCodec';
 import { WbsLevelFilter } from '@/components/viewControls/WbsLevels';
 import { DateTextInput } from '@/components/common/DateTextInput';
-import { generateId } from '@/utils/id';
-import { ignoreUnreadable, loadLayouts, updateLayouts } from '@/utils/settingsStore';
-import { layoutsNotSaved } from '@/components/viewControls/layoutsNotSaved';
+import { ignoreUnreadable, loadLayouts } from '@/utils/settingsStore';
+import { runCommand, runShowingRefusal } from '@/state/runCommand';
+import { filterParams } from '@/state/layoutParams';
 import { isFilterOnlyLayout } from '@/engine/view/layoutPresets';
 import type { FieldRef, FilterNode, FilterOperator, Layout } from '@/state/slices/types';
 import { LAYOUTS_HELP_ARTICLE_ID } from '@/state/helpArticles';
@@ -285,7 +285,6 @@ export function FilterDialog() {
   const { t } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
   const viewFilter = useAppStore(s => s.view.filter);
-  const setFilter = useAppStore(s => s.setFilter);
 
   const close = () => setUI({ showFilterDialog: false });
 
@@ -308,47 +307,41 @@ export function FilterDialog() {
   const ctx: FieldCatalogCtx = useFieldCatalogCtx();
   const fields = useMemo(() => filterFieldList(ctx), [ctx]);
 
-  const apply = () => {
-    setFilter(activeFilter(root));
-    close();
+  const showFilter = async (filter: GroupNode | null) => (await runShowingRefusal('view.filter', { filter: filterParams(filter) })).ok;
+
+  const apply = async () => {
+    if (await showFilter(activeFilter(root))) close();
   };
 
   const clear = () => {
     setRoot(defaultGroup());
-    setFilter(null);
+    void showFilter(null);
     setSelectedSavedFilterId('');
-  };
-
-  const persistLayouts = (change: (current: Layout[]) => Layout[], onSaved: () => void) => {
-    void updateLayouts(change).then(next => { setLayouts(next); onSaved(); }, layoutsNotSaved);
   };
 
   const selectSavedFilter = (id: string) => {
     setSelectedSavedFilterId(id);
     const saved = savedFilters.find(filter => filter.id === id);
-    if (!saved?.filter) return;
-    const filter = structuredClone(saved.filter) as GroupNode;
-    setRoot(filter);
-    setFilter(filter);
+    if (!saved) return;
+    const filter = saved.filter ? structuredClone(saved.filter) as GroupNode : null;
+    setRoot(filter ?? defaultGroup());
+    void showFilter(filter);
   };
 
-  const saveCurrentFilter = () => {
+  const saveCurrentFilter = async () => {
     if (!activeFilter(root)) return;
-    const saved: Layout = {
-      id: generateId('filter'),
-      name: savedFilterName.trim() || t('view.layout.name'),
-      filter: structuredClone(root),
-    };
-    persistLayouts(current => [...current, saved], () => {
-      setSelectedSavedFilterId(saved.id);
-      setSavedFilterName('');
-    });
+    const result = await runCommand('layout.save', { name: savedFilterName.trim() || t('view.layout.name'), filter: filterParams(root) });
+    if (!result.ok) return;
+    setLayouts(await loadLayouts());
+    setSelectedSavedFilterId((result.data as { layoutId: string }).layoutId);
+    setSavedFilterName('');
   };
 
-  const removeSelectedSavedFilter = () => {
+  const removeSelectedSavedFilter = async () => {
     if (!selectedSavedFilterId) return;
-    const id = selectedSavedFilterId;
-    persistLayouts(current => current.filter(layout => layout.id !== id), () => setSelectedSavedFilterId(''));
+    if (!(await runCommand('layout.delete', { layoutId: selectedSavedFilterId })).ok) return;
+    setLayouts(await loadLayouts());
+    setSelectedSavedFilterId('');
   };
 
   return (
@@ -358,7 +351,7 @@ export function FilterDialog() {
         <DialogHeader
           title={t('view.filter.title')}
           onClose={close}
-          help={{ articleId: LAYOUTS_HELP_ARTICLE_ID, confirmLeave: { dirty: JSON.stringify(root) !== initialRoot, onSave: apply } }}
+          help={{ articleId: LAYOUTS_HELP_ARTICLE_ID, confirmLeave: { dirty: JSON.stringify(root) !== initialRoot, onSave: (openHelp) => { void showFilter(activeFilter(root)).then((shown) => { if (shown) { close(); openHelp(); } }); return 'later'; } } }}
         />
 
         <div className="flex-1 overflow-y-auto p-4 text-small leading-4 flex flex-col gap-4">
@@ -373,7 +366,7 @@ export function FilterDialog() {
               {savedFilters.map(filter => <option key={filter.id} value={filter.id}>{filter.name}</option>)}
             </select>
             <button
-              onClick={removeSelectedSavedFilter}
+              onClick={() => { void removeSelectedSavedFilter(); }}
               disabled={!selectedSavedFilterId}
               title={t('delete')}
               aria-label={t('delete')}
@@ -389,7 +382,7 @@ export function FilterDialog() {
               aria-label={t('view.layout.name')}
               className="input !text-small !leading-4 !px-2 !py-1 flex-1 min-w-[120px]"
             />
-            <button onClick={saveCurrentFilter} disabled={!activeFilter(root)} className="btn btn--sm btn--secondary">
+            <button onClick={() => { void saveCurrentFilter(); }} disabled={!activeFilter(root)} className="btn btn--sm btn--secondary">
               {t('save')}
             </button>
           </div>
@@ -402,7 +395,7 @@ export function FilterDialog() {
           </button>
           <div className="flex items-center gap-2">
             <button onClick={close} className="btn btn--sm btn--secondary">{t('cancel')}</button>
-            <button onClick={apply} className="btn btn--sm btn--primary">{t('apply')}</button>
+            <button onClick={() => void apply()} className="btn btn--sm btn--primary">{t('apply')}</button>
           </div>
         </div>
     </Dialog>

@@ -106,6 +106,7 @@
     "recoveryManifestBlocked": "The recovery data has an unknown version or an invalid structure. This app leaves it untouched and cannot read or update this recovery set. Try the app version that created the copies or a newer version. Save new work yourself.",
     "recoveryStorageBlocked": "Recovery storage is temporarily blocked by another open connection. Existing copies are kept; this page will not create new recovery copies. Save your work yourself, close other tabs running this app and reload this page to try recovery again.",
     "recoveryHoldBlocked": "Recovery could not be deferred. Existing recovery copies are kept. Save new work manually and reload this page to see the recovery copies again.",
+    "recoveryReadPaused": "Recovery is paused because the saved copies could not be read. The copies are still there. Save your work manually. For an IFC with a building model, use Save As. Then reload this tab to try again.",
     "recoverySessionPaused": "Crash recovery is paused because this tab could not establish its own recovery session. Existing recovery copies are kept. Save your work manually. Use Save As for an IFC with a building model.",
     "recoveryReadFailed": "Recovered file could not be read",
     "recoverySavedAfter": "{{file}} was saved after the last recovery point. Recovery does not offer that older state; open the file to continue.",
