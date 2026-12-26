@@ -23,6 +23,8 @@ import { layoutCommands } from './layouts';
 import { reportCommands } from './report';
 import { columnCommands } from './columns';
 import { structureCommands } from './structure';
+import { progressImportCommands } from './progressImport';
+import { siteCommands } from './site';
 import { COMMAND_IDS } from './ids';
 
 const COMMAND_ID = /^[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/;
@@ -69,6 +71,8 @@ const COMMANDS = register([
   reportCommands,
   columnCommands,
   structureCommands,
+  progressImportCommands,
+  siteCommands,
 ]);
 
 const unregistered = COMMAND_IDS.filter((id) => !COMMANDS.has(id));

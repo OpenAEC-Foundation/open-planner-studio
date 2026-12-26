@@ -8,7 +8,7 @@ import type { AppState } from '@/state/appStore';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import { validate } from '@/state/mcpValidation';
 import { resolveCalendarHolidays } from './calendarGenerate';
-import { ensureFreshSchedule } from './freshness';
+import { ensureFreshSchedule, ensureFreshScheduleForRead } from './freshness';
 import { createNewCalendar } from '@/engine/calendar/defaultCalendar';
 import { HOLIDAY_COUNTRIES, HOLIDAY_SETS } from '@/engine/calendar/holidays';
 import { computeMoveDelta } from '@/engine/moveProject';
@@ -1658,6 +1658,7 @@ const levelResources: Command = {
     '(end fixed; remaining peaks in `unresolved`); `false` may move the end (`projectEndDelta`). Material is ' +
     'never leveled. Preview with `dryRun: true` first. Resets earlier leveling itself, so reruns do not stack.',
   policy: 'edit',
+  readsWhen: (params) => (params as { dryRun?: boolean }).dryRun === true,
   params: {
     type: 'object',
     properties: {
@@ -1672,9 +1673,12 @@ const levelResources: Command = {
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const { options, constrainToFloat, dryRun } = parsed;
 
-    const fresh = ensureFreshSchedule(ctx.app);
+    const fresh = dryRun ? ensureFreshScheduleForRead(ctx.app) : ensureFreshSchedule(ctx.app);
     if (fresh.error) {
       return commandError(ctx, 'VALIDATION', `the schedule could not be recalculated before leveling: ${fresh.error}`);
+    }
+    if ('heldByEdit' in fresh || 'datesAsRecorded' in fresh) {
+      return commandError(ctx, 'VALIDATION', 'A preview needs a calculated schedule, and the app cannot calculate now (the user is editing, or the dates are as recorded in the imported file). Try again after the edit, or level without `dryRun`.');
     }
 
     if (dryRun) {
@@ -1683,7 +1687,7 @@ const levelResources: Command = {
     }
 
     const res = await runEdit(ctx, (): MutationOutcome =>
-      levelResourcesCore(ctx, { options, dryRun: false }));
+      levelResourcesCore(ctx, { options, dryRun: false }), { calculate: true });
     return enrichOk(res, () =>
       levelingData(
         ctx.app.store.getState(),

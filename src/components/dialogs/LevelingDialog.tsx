@@ -11,6 +11,8 @@ import { LEVELING_REASON_KEY } from '@/utils/levelingReasonKey';
 import { levelInBackground, LevelingCancelledError, type BackgroundLeveling } from '@/services/leveling/backgroundLeveling';
 import { LEVELING_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { LevelingPreviewTable } from './LevelingPreviewTable';
+import { keepLevelingResult } from '@/state/levelingResultMemo';
+import { runShowingRefusal } from '@/state/runCommand';
 
 export function LevelingDialog() {
   const { t, i18n } = useTranslation('common');
@@ -23,7 +25,6 @@ export function LevelingDialog() {
   const fmtStart = (taskId: string, iso: string) => (iso ? taskDate(taskId, iso, 'start') : '—');
   const cpmResult = useAppStore(s => s.cpmResult);
   const levelingInput = useAppStore(s => s.levelingInput);
-  const applyLeveling = useAppStore(s => s.applyLeveling);
   const setUI = useAppStore(s => s.setUI);
 
   const renewables = useMemo(() => resources.filter(resourceIsLevelable), [resources]);
@@ -58,7 +59,8 @@ export function LevelingDialog() {
 
   const calculate = () => {
     if (needsCPM || running) return;
-    const input = levelingInput({ constrainToFloat, resourceIds: [...selectedIds] });
+    const options = { constrainToFloat, resourceIds: [...selectedIds] };
+    const input = levelingInput(options);
     if (!input) return;
     const seen = useAppStore.getState();
     const unchanged = () => {
@@ -76,8 +78,10 @@ export function LevelingDialog() {
     run.result
       .then((levelled) => {
         if (runRef.current !== run) return;
-        if (unchanged()) setResult(levelled);
-        else setProblem(t('resource.leveling.staleResult'));
+        if (unchanged()) {
+          keepLevelingResult(seen, options, levelled);
+          setResult(levelled);
+        } else setProblem(t('resource.leveling.staleResult'));
       })
       .catch((error: unknown) => {
         if (runRef.current !== run || error instanceof LevelingCancelledError) return;
@@ -95,11 +99,11 @@ export function LevelingDialog() {
     setRunning(false);
   };
 
-  const apply = (): boolean => {
+  const apply = async (): Promise<boolean> => {
     if (!result || running) return false;
-    applyLeveling(result);
-    close();
-    return true;
+    const applied = await runShowingRefusal('resource.level', { constrainToFloat, resourceIds: [...selectedIds] });
+    if (applied.ok) close();
+    return applied.ok;
   };
 
   const rows = useMemo(() => {
@@ -128,7 +132,7 @@ export function LevelingDialog() {
         <DialogHeader
           title={t('resource.leveling.dialogTitle')}
           onClose={close}
-          help={{ articleId: LEVELING_HELP_ARTICLE_ID, confirmLeave: { onSave: apply } }}
+          help={{ articleId: LEVELING_HELP_ARTICLE_ID, confirmLeave: { onSave: (openHelp) => { void apply().then((applied) => { if (applied) openHelp(); }); return 'later'; } } }}
         />
 
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 text-small leading-4">
@@ -250,7 +254,7 @@ export function LevelingDialog() {
             {t('resource.leveling.cancel')}
           </button>
           <button
-            onClick={apply}
+            onClick={() => void apply()}
             disabled={!result || running}
             className="btn btn--sm btn--primary shadow-[var(--shadow-glow)] disabled:opacity-40"
           >
