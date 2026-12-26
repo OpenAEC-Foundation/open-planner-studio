@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
 import { useDocumentCards } from '@/components/layout/DocumentChrome/useDocumentCards';
@@ -6,6 +6,7 @@ import { useAppStore } from '@/state/appStore';
 import { hasChangedOnDisk } from '@/state/documentSaveState';
 import { activeVariant, type VariantPromotion } from '@/state/planVariant';
 import { runCommand } from '@/state/runCommand';
+import { forgetVariantBackup } from '@/commands/documents';
 
 export function VariantPromotionDialog({ promotion, close }: { promotion: VariantPromotion | null; close: () => void }) {
   const { t } = useTranslation('common');
@@ -18,6 +19,7 @@ export function VariantPromotionDialog({ promotion, close }: { promotion: Varian
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => forgetVariantBackup, []);
   const cancel = () => { if (!busy) close(); };
   const makeBackup = async () => {
     if (!promotion || busy) return;

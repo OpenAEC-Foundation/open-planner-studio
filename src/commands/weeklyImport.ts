@@ -14,7 +14,7 @@ import { extensionOf } from '@/utils/filePath';
 type ApplicableKind = Applicable['kind'];
 
 interface WeeklyParams {
-  file?: string; headers?: string[]; rows?: string[][];
+  file?: string; headers?: string[]; cells?: string[][];
   key?: number | string; target?: string; columns?: string[]; dateOrder?: DateOrder;
   take?: { key: string; kind: ApplicableKind }[]; dryRun?: boolean;
 }
@@ -41,6 +41,7 @@ async function sheetOfFile(ctx: CommandContext, file: string): Promise<WeeklyShe
 }
 
 function sheetOfCells(ctx: CommandContext, headers: string[], rows: string[][]): WeeklySheet | CommandResult {
+  if (headers.some(header => !header.trim())) return commandError(ctx, 'VALIDATION', 'Every header needs a name.');
   try {
     return weeklySheet('', [headers, ...rows].map((cells, i) => ({ number: i + 1, cells })));
   } catch {
@@ -48,8 +49,9 @@ function sheetOfCells(ctx: CommandContext, headers: string[], rows: string[][]):
   }
 }
 
-function fieldRole(name: string, fields: CustomFieldDef[], added: CustomFieldDef[]): string | undefined {
-  if (name.startsWith('text:')) return fields.some(field => textRole(field) === name) ? name : undefined;
+function fieldRole(role: string, fields: CustomFieldDef[], added: CustomFieldDef[]): string | undefined {
+  if (role.startsWith('text:')) return fields.some(field => textRole(field) === role) ? role : undefined;
+  const name = role.startsWith('field:') ? role.slice('field:'.length) : role;
   const existing = fields.filter(field => field.name === name);
   if (existing.length) return existing.length === 1 ? textRole(existing[0]) : undefined;
   const fresh = added.find(field => field.name === name);
@@ -70,9 +72,10 @@ const importWeekly: Command = {
   keywords: ['weekly list', 'weekly update', 'site list', 'xlsx', 'csv', 'update dates from list', 'new tasks from list', 'weeklijst'],
   description:
     'Update the planning from a weekly list: an .xlsx or .csv `file` (only in the folders you may open from) or ' +
-    '`headers` with `rows` of cell texts. `key` is the column (index or header) that matches a task by `target`: ' +
+    '`headers` with `cells` (one list of cell texts per row). `key` is the column (index or header) that matches a task by `target`: ' +
     '"wbs" or a text field. `columns` gives per header what it fills: "", "name", "start", "finish" or a text field ' +
-    '(by name, or "text:<id>"); a header without a field of that name can fill a new text field of that name. ' +
+    '("field:<name>", or "text:<id>"; a plain name works when it is not one of the roles); a header without a field ' +
+    'of that name can fill a new text field of that name. ' +
     'Omitted, `key`, `target` and `columns` are guessed from the headers. Ambiguous dates need `dateOrder`. ' +
     'New rows become tasks, changed dates and texts update tasks. `dryRun` shows the changes without changing ' +
     'anything; `take` picks which changes to apply by key and kind (omitted: all that can be applied).',
@@ -83,9 +86,9 @@ const importWeekly: Command = {
     properties: {
       file: { type: 'string', minLength: 1 },
       headers: { type: 'array', minItems: 1, items: { type: 'string' } },
-      rows: { type: 'array', minItems: 1, items: { type: 'array', items: { type: 'string' } } },
+      cells: { type: 'array', minItems: 1, items: { type: 'array', items: { type: 'string' } } },
       key: { type: ['integer', 'string'], description: 'Column index (from 0) or header.' },
-      target: { type: 'string', minLength: 1, description: '"wbs", a text field name or "text:<id>".' },
+      target: { type: 'string', minLength: 1, description: '"wbs", or a text field: "field:<name>", "text:<id>" or its name.' },
       columns: { type: 'array', items: { type: 'string' }, description: 'One role per header, in header order.' },
       dateOrder: { type: 'string', enum: ['dmy', 'mdy'] },
       take: {
@@ -103,10 +106,10 @@ const importWeekly: Command = {
   },
   run: async (params, ctx) => {
     const p = params as WeeklyParams;
-    if ((p.file === undefined) === (p.headers === undefined) || (p.headers === undefined) !== (p.rows === undefined)) {
-      return commandError(ctx, 'VALIDATION', 'Give `file`, or `headers` with `rows`.');
+    if ((p.file === undefined) === (p.headers === undefined) || (p.headers === undefined) !== (p.cells === undefined)) {
+      return commandError(ctx, 'VALIDATION', 'Give `file`, or `headers` with `cells`.');
     }
-    const sheet = p.file !== undefined ? await sheetOfFile(ctx, p.file) : sheetOfCells(ctx, p.headers!, p.rows!);
+    const sheet = p.file !== undefined ? await sheetOfFile(ctx, p.file) : sheetOfCells(ctx, p.headers!, p.cells!);
     if ('ok' in sheet) return sheet;
     const { headers } = sheet;
     const state = ctx.app.store.getState();

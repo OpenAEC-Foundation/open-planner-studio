@@ -144,10 +144,13 @@ export function WeeklyDialog() {
   };
   const apply = async () => {
     if (!source || !plan || !backup || (backup.viaDownload && !received)) return;
-    const named = (role: string) => source.added.find(field => textRole(field) === role)?.name ?? role;
+    const named = (role: string) => {
+      const fresh = source.added.find(field => textRole(field) === role);
+      return fresh ? `field:${fresh.name}` : role;
+    };
     setBusy(true);
     const result = await runShowingRefusal('weekly.import', {
-      headers: source.headers, rows: source.rows.map(row => row.cells),
+      headers: source.headers, cells: source.rows.map(row => row.cells),
       key: source.mapping.key, target: named(source.mapping.target), columns: source.mapping.columns.map(named),
       ...(order ? { dateOrder: order } : {}),
       take: plan.changes.filter(change => selected.has(change) && isApplicable(change)).map(({ key, kind }) => ({ key, kind })),

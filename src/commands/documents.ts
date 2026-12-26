@@ -3,7 +3,7 @@ import { canAddPlanningTo } from '@/state/otherPlannings';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, mcpDocumentTitle, postAwaitGuards, runRead } from './runtime';
 import { done } from './helpers';
 import { newProjectCommand } from './newProject';
-import type { Command, CommandResult } from './command';
+import type { Command, CommandContext, CommandResult } from './command';
 
 interface DocumentRow {
   id: string;
@@ -50,7 +50,11 @@ function listDocuments(s: AppState): { activeDocumentId: string; documents: Docu
   return { activeDocumentId: s.activeDocumentId, documents };
 }
 
-let backedUpVariant: { variantId: string; apply: () => boolean } | null = null;
+let backedUpVariant: { variantId: string; by: CommandContext['by']; apply: () => boolean } | null = null;
+
+export function forgetVariantBackup(): void {
+  backedUpVariant = null;
+}
 
 const useVariant: Command = {
   id: 'document.useVariant',
@@ -74,8 +78,9 @@ const useVariant: Command = {
     if (step === 'apply') {
       const pending = backedUpVariant;
       backedUpVariant = null;
-      if (!pending || pending.variantId !== s.activeDocumentId) return commandError(ctx, 'VALIDATION', 'Make the backup first: step `backup` on the active variant.');
+      if (!pending || pending.variantId !== s.activeDocumentId || pending.by !== ctx.by) return commandError(ctx, 'VALIDATION', 'Make the backup first: step `backup` on the active variant.');
       if (!pending.apply()) return commandError(ctx, 'VALIDATION', 'The plan or the variant changed after the backup; nothing was replaced. Make a new backup.');
+      bindExpectedDoc(ctx);
       return done(ctx, { applied: true });
     }
     backedUpVariant = null;
@@ -85,7 +90,7 @@ const useVariant: Command = {
     const late = postAwaitGuards(ctx);
     if (late) return late;
     if (!saved) return commandError(ctx, 'VALIDATION', 'The backup of the plan stopped, or a document changed meanwhile; nothing was replaced.');
-    backedUpVariant = { variantId: promotion.variantId, apply: saved.apply };
+    backedUpVariant = { variantId: promotion.variantId, by: ctx.by, apply: saved.apply };
     return done(ctx, { backup: saved.name, ...(saved.viaDownload ? { viaDownload: true } : {}), ...(promotion.changed ? { planChangedSinceVariant: true } : {}) });
   },
 };

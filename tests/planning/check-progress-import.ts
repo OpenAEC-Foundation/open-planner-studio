@@ -506,7 +506,7 @@ async function weeklyLists() {
     const source = await readWeeklySheet({ name: 'week.csv', content });
     const { fields, added } = weeklyFields(source.headers, S().customFieldDefs);
     const plan = previewWeekly(S(), source, suggestMapping(source.headers, fields, added), added, order);
-    lists.set(plan, { headers: source.headers, rows: source.rows.map(row => row.cells), ...(order ? { dateOrder: order } : {}) });
+    lists.set(plan, { headers: source.headers, cells: source.rows.map(row => row.cells), ...(order ? { dateOrder: order } : {}) });
     return plan;
   };
   const apply = async (plan: WeeklyPlan, changes = plan.changes) => (await execute('weekly.import', {
