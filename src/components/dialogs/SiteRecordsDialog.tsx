@@ -1,20 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
-import {
-  saveRecords, siteHostRecords, TASK_RECORD_KIND, tasksToRecords, type SiteRecordProject,
-} from '@/services/fileAccess/siteHostRecords';
+import { siteHostRecords, TASK_RECORD_KIND, type SiteRecordProject } from '@/services/fileAccess/siteHostRecords';
 import { siteErrorMessage } from '@/services/fileAccess/siteHost';
-import { ifcGuid128, ifcObjectSeed } from '@/services/ifc/ifcWriter';
-import { useAppStore, type AppState } from '@/state/appStore';
+import { useAppStore } from '@/state/appStore';
+import { runCommand } from '@/state/runCommand';
 import { isSummaryTask } from '@/utils/taskHierarchy';
-
-function scheduleRecords(s: AppState) {
-  return tasksToRecords(s.tasks, s, (id) => {
-    const seed = ifcObjectSeed('task', id);
-    return s.ifcGlobalIds?.[seed] ?? ifcGuid128(seed);
-  });
-}
 
 export function SiteRecordsDialog() {
   const { t } = useTranslation('common');
@@ -75,27 +66,15 @@ export function SiteRecordsDialog() {
   const canSave = !!project && taskCount > 0 && hasOwnFile && !busy;
 
   const save = async () => {
-    const host = siteHostRecords();
-    if (!host || !canSave) return;
+    if (!canSave) return;
     setError(null);
     setDone(null);
-    if (useAppStore.getState().scheduleStale) useAppStore.getState().runCPM();
-    const fresh = useAppStore.getState();
-    if (fresh.activeDocumentId !== documentId) return;
-    if (fresh.cpmResult?.error) {
-      setError(t('notifications.scheduleFailed'));
-      return;
-    }
     setBusy(true);
-    try {
-      const count = await saveRecords(host, scheduleRecords(fresh), project);
-      setDone(t('siteRecords.saved', { count }));
-    } catch (e) {
-      setError(siteErrorMessage(e));
-    } finally {
-      setBusy(false);
-      setSaves((n) => n + 1);
-    }
+    const saved = await runCommand('site.saveTasks', { project });
+    setBusy(false);
+    setSaves((n) => n + 1);
+    if (saved.ok) setDone(t('siteRecords.saved', { count: (saved.data as { saved: number }).saved }));
+    else setError(saved.error);
   };
 
   return (
