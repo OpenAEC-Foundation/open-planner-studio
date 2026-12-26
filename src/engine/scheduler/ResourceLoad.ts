@@ -544,12 +544,7 @@ export function computeHistogramReport(input: HistogramInput, checkBucketCount?:
   const taskById = new Map(tasks.map(t => [t.id, t]));
   const { forTask: engineFor } = createTaskEngineCache(calendars, calendar);
 
-  interface AssignDaily {
-    assignmentId: string;
-    taskId: string;
-    daily: Map<string, number>;
-  }
-  const byResource = new Map<string, { load: Map<string, number>; assignments: AssignDaily[] }>();
+  const byResource = new Map<string, { load: Map<string, number>; assignments: AssignmentDays[] }>();
   const costIds = costResourceIds(resources);
   const contourOf = contourLookup(contourSiblings(assignments, costIds));
   const placedOf = taskPlacementCache(input.schedulingOptions);
@@ -619,6 +614,7 @@ export function computeHistogramReport(input: HistogramInput, checkBucketCount?:
     });
     report.resources.push({ resourceId: resource.id, buckets });
     if (!group || !range) continue;
+    const overloaded: HistogramBucket[] = [];
     for (const [iso, load] of group.load) {
       const day = new Date(iso);
       const b = buckets[windowIndexOf(range.start, day, bucket)];
@@ -626,22 +622,43 @@ export function computeHistogramReport(input: HistogramInput, checkBucketCount?:
       b.load += load;
       if (load > b.peakDayLoad) b.peakDayLoad = load;
       const cap = engine.isWorkDay(day) ? maxUnitsOn(resource, iso) : 0;
-      if (exceedsCapacity(load, cap)) b.overallocatedDays.push(iso);
+      if (!exceedsCapacity(load, cap)) continue;
+      if (!b.overallocatedDays.length) overloaded.push(b);
+      b.overallocatedDays.push(iso);
     }
-    for (const b of buckets) {
-      if (!b.overallocatedDays.length) continue;
-      const overInWin = b.overallocatedDays.sort(compareLoadDays);
-      const causes: HistogramCause[] = [];
-      for (const pa of group.assignments) {
-        let contribution = 0;
-        for (const iso of overInWin) contribution += pa.daily.get(iso) ?? 0;
-        if (contribution > 0) causes.push({ assignmentId: pa.assignmentId, taskId: pa.taskId, contribution });
-      }
-      if (causes.length > 0) b.causes = causes;
-    }
+    if (overloaded.length) explainOverloads(overloaded, group.assignments);
   }
 
   return report;
+}
+
+interface AssignmentDays {
+  assignmentId: string;
+  taskId: string;
+  daily: Map<string, number>;
+}
+
+function explainOverloads(buckets: HistogramBucket[], assignments: AssignmentDays[]): void {
+  const byDay = new Map<string, HistogramBucket>();
+  for (const bucket of buckets) {
+    for (const iso of bucket.overallocatedDays.sort(compareLoadDays)) byDay.set(iso, bucket);
+  }
+  const touched = new Set<HistogramBucket>();
+  for (const { assignmentId, taskId, daily } of assignments) {
+    const sparse = 2 * daily.size < byDay.size;
+    if (sparse) {
+      touched.clear();
+      for (const iso of daily.keys()) {
+        const bucket = byDay.get(iso);
+        if (bucket) touched.add(bucket);
+      }
+    }
+    for (const bucket of sparse ? touched : buckets) {
+      let contribution = 0;
+      for (const iso of bucket.overallocatedDays) contribution += daily.get(iso) ?? 0;
+      if (contribution > 0) (bucket.causes ??= []).push({ assignmentId, taskId, contribution });
+    }
+  }
 }
 
 interface HistogramRange {
