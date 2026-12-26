@@ -101,7 +101,7 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
     setName(''); setEditingId(null);
     const { type, projectKeptName, projectNameTakenBy } = result.data as { type: CustomTaskType; projectKeptName?: string; projectNameTakenBy?: string };
     if (projectKeptName !== undefined) {
-      useAppStore.getState().notify({ severity: 'info', messageKey: 'notifications.taskTypeRenameNameTaken', params: { oldName: projectKeptName, takenName: projectNameTakenBy } });
+      useAppStore.getState().notify({ severity: 'info', messageKey: 'notifications.taskTypeRenameNameTaken', params: { oldName: projectKeptName, takenName: projectNameTakenBy ?? type.name } });
       return;
     }
     const state = useAppStore.getState();
