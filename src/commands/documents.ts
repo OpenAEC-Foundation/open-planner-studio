@@ -1,9 +1,10 @@
+import { generateId } from '@/utils/id';
 import type { AppState } from '@/state/appStore';
 import { canAddPlanningTo } from '@/state/otherPlannings';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, mcpDocumentTitle, postAwaitGuards, runRead } from './runtime';
 import { done } from './helpers';
 import { newProjectCommand } from './newProject';
-import type { Command, CommandContext, CommandResult } from './command';
+import type { Command, CommandResult } from './command';
 
 interface DocumentRow {
   id: string;
@@ -50,10 +51,10 @@ function listDocuments(s: AppState): { activeDocumentId: string; documents: Docu
   return { activeDocumentId: s.activeDocumentId, documents };
 }
 
-let backedUpVariant: { variantId: string; by: CommandContext['by']; apply: () => boolean } | null = null;
+const variantBackups = new Map<string, { variantId: string; apply: () => boolean }>();
 
-export function forgetVariantBackup(): void {
-  backedUpVariant = null;
+export function forgetVariantBackup(backupId: string): void {
+  variantBackups.delete(backupId);
 }
 
 const useVariant: Command = {
@@ -62,36 +63,41 @@ const useVariant: Command = {
   description:
     'Make the ACTIVE variant (document.duplicate with `variant: true`) the plan, as Use as main schedule does in the app. ' +
     'Step `backup` saves a backup of the plan and names its file; when it went to the browser\'s downloads (`viaDownload`), ' +
-    'let the user confirm the file arrived. Step `apply` then replaces the plan with the variant. Refused when the plan or ' +
+    'let the user confirm the file arrived. Step `apply` with the `backupId` that step returned then replaces the plan ' +
+    'with the variant. Refused when the plan or ' +
     'the variant changed after the backup: make a new backup.',
   policy: 'write',
   needsApp: true,
   params: {
     type: 'object',
-    properties: { step: { type: 'string', enum: ['backup', 'apply'] } },
+    properties: {
+      step: { type: 'string', enum: ['backup', 'apply'] },
+      backupId: { type: 'string', minLength: 1, description: 'With `apply`: the id step `backup` returned.' },
+    },
     required: ['step'],
     additionalProperties: false,
   },
   run: async (args, ctx): Promise<CommandResult> => {
-    const { step } = args as { step: 'backup' | 'apply' };
+    const { step, backupId } = args as { step: 'backup' | 'apply'; backupId?: string };
     const s = ctx.app.store.getState();
     if (step === 'apply') {
-      const pending = backedUpVariant;
-      backedUpVariant = null;
-      if (!pending || pending.variantId !== s.activeDocumentId || pending.by !== ctx.by) return commandError(ctx, 'VALIDATION', 'Make the backup first: step `backup` on the active variant.');
+      const pending = backupId === undefined ? undefined : variantBackups.get(backupId);
+      if (backupId !== undefined) variantBackups.delete(backupId);
+      if (!pending || pending.variantId !== s.activeDocumentId) return commandError(ctx, 'VALIDATION', 'Make the backup first: step `backup` on the active variant, then `apply` with the `backupId` it returned.');
       if (!pending.apply()) return commandError(ctx, 'VALIDATION', 'The plan or the variant changed after the backup; nothing was replaced. Make a new backup.');
+      variantBackups.clear();
       bindExpectedDoc(ctx);
       return done(ctx, { applied: true });
     }
-    backedUpVariant = null;
     const promotion = s.prepareVariantPromotion();
     if (!promotion) return commandError(ctx, 'VALIDATION', 'The active document is not a variant that can replace its plan now (the plan is not open, changed on disk, or is a different file).');
     const saved = await promotion.backup();
     const late = postAwaitGuards(ctx);
     if (late) return late;
     if (!saved) return commandError(ctx, 'VALIDATION', 'The backup of the plan stopped, or a document changed meanwhile; nothing was replaced.');
-    backedUpVariant = { variantId: promotion.variantId, by: ctx.by, apply: saved.apply };
-    return done(ctx, { backup: saved.name, ...(saved.viaDownload ? { viaDownload: true } : {}), ...(promotion.changed ? { planChangedSinceVariant: true } : {}) });
+    const id = generateId('backup');
+    variantBackups.set(id, { variantId: promotion.variantId, apply: saved.apply });
+    return done(ctx, { backupId: id, backup: saved.name, ...(saved.viaDownload ? { viaDownload: true } : {}), ...(promotion.changed ? { planChangedSinceVariant: true } : {}) });
   },
 };
 

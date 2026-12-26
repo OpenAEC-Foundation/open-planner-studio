@@ -21,7 +21,7 @@ export interface CommandsRan {
 
 const FREE_TEXT_KEYS = new Set<string>([
   'name', 'names', 'description', 'descriptions', 'notes', 'note', 'title', 'label',
-  'code', 'wbsCode', 'summary', 'text', 'author', 'company', 'reason', 'comment', 'headers', 'cells',
+  'code', 'wbsCode', 'summary', 'text', 'author', 'company', 'reason', 'comment', 'headers', 'cells', 'key', 'take', 'target', 'columns',
 ]);
 
 function withCreatedIds(value: unknown, created: ReadonlyMap<string, string>, freeText = false): unknown {

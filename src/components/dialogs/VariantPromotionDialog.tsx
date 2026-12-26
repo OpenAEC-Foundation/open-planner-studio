@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
 import { useDocumentCards } from '@/components/layout/DocumentChrome/useDocumentCards';
@@ -15,11 +15,12 @@ export function VariantPromotionDialog({ promotion, close }: { promotion: Varian
   const externalChange = useAppStore(s => sourceId && hasChangedOnDisk(s, sourceId));
   const main = cards.find(card => card.id === sourceId);
   const variant = cards.find(card => card.isActive && card.id === promotion?.variantId);
-  const [backup, setBackup] = useState<{ backup: string; viaDownload?: boolean } | null>(null);
+  const [backup, setBackup] = useState<{ backupId: string; backup: string; viaDownload?: boolean } | null>(null);
+  const backupIdRef = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => forgetVariantBackup, []);
+  useEffect(() => () => { if (backupIdRef.current) forgetVariantBackup(backupIdRef.current); }, []);
   const cancel = () => { if (!busy) close(); };
   const makeBackup = async () => {
     if (!promotion || busy) return;
@@ -27,12 +28,17 @@ export function VariantPromotionDialog({ promotion, close }: { promotion: Varian
     const result = await runCommand('document.useVariant', { step: 'backup' });
     setBusy(false);
     if (!result.ok) setError(t('documents.backupStopped'));
-    else setBackup(result.data as { backup: string; viaDownload?: boolean });
+    else {
+      const made = result.data as { backupId: string; backup: string; viaDownload?: boolean };
+      backupIdRef.current = made.backupId;
+      setBackup(made);
+    }
   };
   const apply = async () => {
     if (!backup || (backup.viaDownload && !checked) || busy) return;
     setBusy(true);
-    const result = await runCommand('document.useVariant', { step: 'apply' });
+    const result = await runCommand('document.useVariant', { step: 'apply', backupId: backup.backupId });
+    backupIdRef.current = null;
     setBusy(false);
     if (result.ok) close();
     else setError(t('documents.variantStale'));
