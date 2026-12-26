@@ -7,7 +7,7 @@ import { renderMiniMarkdown, extractHeadings } from '@/utils/miniMarkdown';
 import {
   HELP_DOC_LANGS, HELP_KINDS, articleLang, helpArticleMatches, isHelpDocLang, isHelpSourceLang, resolveHelpArticle,
   resolveHelpDocLang, resolveHelpImagePath, splitHelpTarget, tutorialNeighbours, tutorialsInOrder,
-  usableRegisteredArticles, visibleHelpArticles, type HelpArticleMeta, type HelpDocIndex, type HelpDocLang,
+  usableRegisteredArticles, visibleHelpArticles, type HelpArticleMeta, type HelpDocLang,
   type HelpManifest, type HelpSourceLang,
 } from '@/utils/helpManifest';
 import {
@@ -19,7 +19,8 @@ import './HelpPanel.css';
 import { readLocal, removeLocal, writeLocal } from '@/utils/settingsStore';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { EXTENSIONS_ENABLED } from '@/utils/buildFlags';
-import { fetchHelpArticle, HELP_DOCS_LANG_KEY } from '@/utils/helpArticlePrompt';
+import { HELP_DOCS_LANG_KEY } from '@/utils/helpArticlePrompt';
+import { useHelpArticles } from './useHelpArticles';
 import { isSettingId } from '@/utils/settingIds';
 import { openSettingsAt } from '@/components/settings/openSettingsAt';
 
@@ -36,16 +37,6 @@ interface HelpSelection {
 
 function isRegistered(a: HelpArticleMeta): a is RegisteredHelpArticle {
   return 'source' in a && 'body' in a;
-}
-
-interface LoadedArticle {
-  text: string;
-  lang: HelpDocLang;
-}
-
-interface IndexState {
-  lang: HelpDocLang;
-  index: HelpDocIndex | null;
 }
 
 export function HelpPanel() {
@@ -83,9 +74,6 @@ export function HelpPanel() {
 
   const [manifest, setManifest] = useState<HelpManifest | null>(null);
   const [manifestError, setManifestError] = useState(false);
-  const [articles, setArticles] = useState<Record<string, LoadedArticle>>({});
-  const [indexState, setIndexState] = useState<IndexState | null>(null);
-  const [failedIds, setFailedIds] = useState<Set<string>>(new Set());
   const [selection, setSelection] = useState<HelpSelection>({ id: null, anchor: null, nonce: 0 });
   const [search, setSearch] = useState('');
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -132,62 +120,26 @@ export function HelpPanel() {
     [manifestArticles, registeredArticles],
   );
 
-  useEffect(() => {
-    if (isHelpSourceLang(lang)) { setIndexState({ lang, index: null }); return; }
-    let cancelled = false;
-    fetch(`${import.meta.env.BASE_URL}docs/${lang}/index.json`)
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<HelpDocIndex>; })
-      .then(data => {
-        if (cancelled) return;
-        const valid = !!data && typeof data === 'object' && !Array.isArray(data);
-        setIndexState({ lang, index: valid ? data : null });
-      })
-      .catch(() => { if (!cancelled) setIndexState({ lang, index: null }); });
-    return () => { cancelled = true; };
-  }, [lang]);
-  const docIndex = indexState && indexState.lang === lang ? indexState.index : undefined;
-
-  useEffect(() => {
-    if (manifestArticles.length === 0 || docIndex === undefined) return;
-    let cancelled = false;
-    setArticles({});
-    setFailedIds(new Set());
-    void Promise.all(
-      manifestArticles.map(a => {
-        const fetchLang = (l: HelpDocLang) =>
-          fetchHelpArticle(import.meta.env.BASE_URL, a.id, l);
-        const want = articleLang(a.id, lang, docIndex).lang;
-        return fetchLang(want)
-          .catch(() => (want === 'en' ? Promise.reject(new Error('geen EN-fallback')) : fetchLang('en')))
-          .then(loaded => ({ id: a.id, loaded, ok: true as const }))
-          .catch(err => {
-            console.error(`[Help] Artikel "${a.id}" (taal ${want}, incl. EN-fallback) laden mislukt:`, err);
-            return { id: a.id, loaded: null, ok: false as const };
-          });
-      })
-    ).then(results => {
-      if (cancelled) return;
-      const map: Record<string, LoadedArticle> = {};
-      const failed = new Set<string>();
-      for (const r of results) {
-        if (r.ok) map[r.id] = r.loaded;
-        else failed.add(r.id);
-      }
-      setArticles(map);
-      setFailedIds(failed);
-    });
-    return () => { cancelled = true; };
-  }, [manifestArticles, lang, docIndex]);
+  const selectedMeta = manifest && selection.id
+    ? resolveHelpArticle(manifest, selection.id, INCLUDE_DRAFTS, registeredArticles)
+    : null;
+  const selectedId = selectedMeta?.id ?? null;
+  const query = search.trim().toLowerCase();
+  const searching = query.length > 0;
+  const { articles, docIndex, indexing } = useHelpArticles(
+    lang, manifestArticles, selectedMeta && !isRegistered(selectedMeta) ? selectedMeta.id : null, searching,
+  );
+  const searchFailed = searching && !indexing && manifestArticles.some(a => articles.get(a.id) === null);
 
   const registeredLang: HelpSourceLang = lang === 'nl' ? 'nl' : 'en';
 
   const shownLangOf = useCallback((a: HelpArticleMeta): HelpDocLang => {
     if (isRegistered(a)) return registeredLang;
-    return articles[a.id]?.lang ?? articleLang(a.id, lang, docIndex).lang;
+    return articles.get(a.id)?.lang ?? articleLang(a.id, lang, docIndex).lang;
   }, [articles, docIndex, lang, registeredLang]);
 
   const bodyOf = useCallback((a: HelpArticleMeta): string | undefined => (
-    isRegistered(a) ? a.body[registeredLang] : articles[a.id]?.text
+    isRegistered(a) ? a.body[registeredLang] : articles.get(a.id)?.text
   ), [articles, registeredLang]);
 
   const titleOf = useCallback((a: HelpArticleMeta) => {
@@ -196,12 +148,11 @@ export function HelpPanel() {
     return a.title[shown] ?? a.title.en;
   }, [docIndex, shownLangOf]);
 
-  const searchIndex = useMemo(() => allArticles.map(a => {
+  const searchIndex = useMemo(() => !searching ? [] : allArticles.map(a => {
     const body = bodyOf(a) ?? '';
     return { id: a.id, title: titleOf(a), headings: body ? extractHeadings(body) : [], body };
-  }), [allArticles, bodyOf, titleOf]);
+  }), [searching, allArticles, bodyOf, titleOf]);
 
-  const query = search.trim().toLowerCase();
   const matchedIds = useMemo(() => {
     if (!query) return null;
     return new Set(searchIndex.filter(entry => helpArticleMatches(entry, query)).map(entry => entry.id));
@@ -220,12 +171,8 @@ export function HelpPanel() {
     }
   }, [openExampleFromString, setUI, tCommon]);
 
-  const selectedMeta = manifest && selection.id
-    ? resolveHelpArticle(manifest, selection.id, INCLUDE_DRAFTS, registeredArticles)
-    : null;
-  const selectedId = selectedMeta?.id ?? null;
   const selectedContent = selectedMeta ? bodyOf(selectedMeta) : undefined;
-  const selectedFailed = selectedId ? failedIds.has(selectedId) : false;
+  const selectedFailed = selectedId !== null && articles.get(selectedId) === null;
   const selectedLang: HelpDocLang = selectedMeta ? shownLangOf(selectedMeta) : lang;
   const showLangFallback = uiLangFallback || (!!selectedMeta && selectedContent !== undefined && selectedLang !== lang);
   const showTranslatedNote = !showLangFallback && !!selectedMeta && selectedContent !== undefined
@@ -350,6 +297,8 @@ export function HelpPanel() {
           <div className="backstage-empty">{tMenu('backstage.helpLoading')}</div>
         ) : (
           <>
+            {indexing && <div role="status" className="backstage-empty">{tMenu('backstage.helpLoading')}</div>}
+            {searchFailed && <div role="status" className="backstage-empty">{tMenu('backstage.helpLoadError')}</div>}
             {HELP_KINDS.map(kind => {
               if (kind === 'tutorial') {
                 const list = tutorialRoute.filter(inSearch);
