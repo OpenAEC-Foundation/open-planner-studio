@@ -29,13 +29,11 @@ export function CommitColorInput({ value, onCommit, label, className }: {
   );
 }
 
-export function CommitTextInput({ value, onCommit, className, placeholder, type, step }: {
+export function CommitTextInput({ value, onCommit, className, placeholder }: {
   value: string;
   onCommit: (text: string) => void;
   className?: string;
   placeholder?: string;
-  type?: 'text' | 'number';
-  step?: number | 'any';
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => { setDraft(value); }, [value]);
@@ -49,8 +47,6 @@ export function CommitTextInput({ value, onCommit, className, placeholder, type,
   return (
     <input
       className={className}
-      type={type}
-      step={step}
       value={draft}
       placeholder={placeholder}
       onChange={e => setDraft(e.target.value)}

@@ -2,7 +2,6 @@ import { forwardRef, useState } from 'react';
 import type { ResourceCurve } from '@/types/resource';
 import type { CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import { DateTextInput } from '@/components/common/DateTextInput';
-import { CommitTextInput } from '@/components/common/CommitInput';
 
 export { RESOURCE_CURVES } from '@/types/resource';
 
@@ -43,19 +42,50 @@ export function CustomFieldInput({ def, value, onCommit }: {
     );
   }
   if (def.type === 'text') {
-    return <CommitTextInput value={typeof value === 'string' ? value : ''} onCommit={v => onCommit(v || null)} className={cls} />;
+    return <LiveInput value={typeof value === 'string' ? value : ''} parse={text => text || null} onCommit={onCommit} className={cls} />;
   }
+  const parseNumber = (text: string): number | null => {
+    if (text === '') return null;
+    const n = def.type === 'integer' ? parseInt(text, 10) : parseFloat(text);
+    return Number.isFinite(n) ? n : null;
+  };
   return (
-    <CommitTextInput
+    <LiveInput
       type="number"
       step={def.type === 'integer' ? 1 : 'any'}
       value={typeof value === 'number' ? String(value) : ''}
-      onCommit={raw => {
-        if (raw === '') { onCommit(null); return; }
-        const n = def.type === 'integer' ? parseInt(raw, 10) : parseFloat(raw);
-        if (Number.isFinite(n)) onCommit(n);
-      }}
+      parse={parseNumber}
+      onCommit={onCommit}
       className={cls}
+    />
+  );
+}
+
+function LiveInput<V extends CustomFieldValue>({ value, parse, onCommit, className, type, step }: {
+  value: string;
+  parse: (text: string) => V | null;
+  onCommit: (value: V | null) => void;
+  className: string;
+  type?: 'number';
+  step?: number | 'any';
+}) {
+  const [text, setText] = useState(value);
+  const [shown, setShown] = useState(value);
+  if (shown !== value) {
+    setShown(value);
+    if (String(parse(text) ?? '') !== value) setText(value);
+  }
+  return (
+    <input
+      type={type}
+      step={step}
+      value={text}
+      onChange={e => {
+        setText(e.target.value);
+        const next = parse(e.target.value);
+        if (String(next ?? '') !== value) onCommit(next);
+      }}
+      className={className}
     />
   );
 }

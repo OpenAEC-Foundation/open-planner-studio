@@ -4,7 +4,6 @@ import { keyReason, labelOf, tempIdReason, type Item } from './helpers';
 import type { AppState } from '@/state/appStore';
 import type { CustomFieldDef, CustomFieldType, CustomFieldValue } from '@/types/structure';
 import type { Task } from '@/types/task';
-import { ownValue } from '@/utils/collections';
 
 const FIELD_TYPES: readonly CustomFieldType[] = ['text', 'number', 'integer', 'cost', 'date', 'boolean'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -40,6 +39,12 @@ const ACTION_KEYS: Record<string, readonly string[]> = {
   deleteField: ['action', 'id'],
 };
 
+const REQUIRED: Record<string, readonly string[]> = {
+  createCodeType: ['name'], renameCodeType: ['id', 'name'], deleteCodeType: ['id'],
+  createCodeValue: ['typeId', 'code'], updateCodeValue: ['id'], moveCodeValue: ['id', 'direction'], deleteCodeValue: ['id'],
+  createField: ['name', 'type'], renameField: ['id', 'name'], deleteField: ['id'],
+};
+
 const nameReason = (name: unknown, what: string): string | null =>
   typeof name === 'string' && name.trim() ? null : `\`${what}\` must not be empty`;
 
@@ -60,7 +65,9 @@ function editStructureCore(ctx: CommandContext, actions: Item[]): MutationOutcom
     const allowed = ACTION_KEYS[String(item.action)];
     const reject = (reason: string) => { rejections.push({ id: at, reason }); };
     if (!allowed) { reject(`unknown \`action\` (${Object.keys(ACTION_KEYS).join(' | ')})`); return; }
-    const keys = keyReason(item, allowed) ?? tempIdReason(item, new Set(temps.keys()));
+    const missing = (REQUIRED[String(item.action)] ?? []).filter((key) => item[key] === undefined);
+    const keys = keyReason(item, allowed) ?? tempIdReason(item, new Set(temps.keys()))
+      ?? (missing.length > 0 ? `action '${String(item.action)}' needs ${missing.map((k) => `\`${k}\``).join(', ')}` : null);
     if (keys) { reject(keys); return; }
     const s = ctx.app.store.getState();
     const id = resolve(item.id);
@@ -198,19 +205,34 @@ const editStructure: Command = {
     required: ['actions'],
     additionalProperties: false,
   },
-  run: (params, ctx) => runEdit(ctx, () => editStructureCore(ctx, (params as { actions: Item[] }).actions)),
+  run: (params, ctx) => {
+    const { group, sort } = ctx.app.store.getState().view;
+    const result = runEdit(ctx, () => editStructureCore(ctx, (params as { actions: Item[] }).actions));
+    if (!result.ok) ctx.app.store.setState((s) => { s.view.group = group; s.view.sort = sort; });
+    return result;
+  },
 };
+
+function isDateValue(value: unknown): boolean {
+  if (typeof value !== 'string' || !DATE_VALUE.test(value)) return false;
+  const full = value.length === 10 ? `${value}T00:00:00` : value.length === 16 ? `${value}:00` : value;
+  const date = new Date(`${full}Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 19) === full;
+}
 
 function fieldValueReason(def: CustomFieldDef, value: unknown): string | null {
   if (value === null) return null;
   switch (def.type) {
-    case 'boolean': return value === true ? null : `field '${def.name}' takes true, or null to clear it`;
+    case 'boolean': return typeof value === 'boolean' ? null : `field '${def.name}' takes true or false, or null to clear it`;
     case 'text': return typeof value === 'string' && value !== '' ? null : `field '${def.name}' takes text, or null to clear it`;
-    case 'date': return typeof value === 'string' && DATE_VALUE.test(value) && !Number.isNaN(Date.parse(value.length === 10 ? `${value}T00:00:00Z` : `${value}Z`))
-      ? null : `field '${def.name}' takes a date (YYYY-MM-DD), or null to clear it`;
+    case 'date': return isDateValue(value) ? null : `field '${def.name}' takes a date (YYYY-MM-DD), or null to clear it`;
     case 'integer': return Number.isInteger(value) ? null : `field '${def.name}' takes a whole number, or null to clear it`;
     default: return typeof value === 'number' && Number.isFinite(value) ? null : `field '${def.name}' takes a number, or null to clear it`;
   }
+}
+
+function repeatedId(ids: string[]): string | undefined {
+  return ids.find((id, index) => ids.indexOf(id) !== index);
 }
 
 interface CodesItem { id: string; codes?: { typeId: string; valueId: string | null }[]; fields?: { defId: string; value: CustomFieldValue | null }[] }
@@ -223,7 +245,8 @@ function setCodesCore(ctx: CommandContext, items: CodesItem[]): MutationOutcome 
     const task = s.tasks.find((t) => t.id === item.id);
     if (!task) { rejections.push({ id: item.id, reason: `unknown task '${item.id}'` }); continue; }
     if (!item.codes?.length && !item.fields?.length) { rejections.push({ id: item.id, reason: 'no `codes` or `fields` given' }); continue; }
-    const reason = (item.codes ?? []).map(({ typeId, valueId }) => {
+    const repeated = repeatedId((item.codes ?? []).map((c) => c.typeId)) ?? repeatedId((item.fields ?? []).map((f) => f.defId));
+    const reason = (repeated ? `'${repeated}' is given twice; give each code or field once` : null) ?? (item.codes ?? []).map(({ typeId, valueId }) => {
       const type = s.activityCodeTypes.find((t) => t.id === typeId);
       if (!type) return `unknown activity code '${typeId}'`;
       return valueId === null || type.values.some((v) => v.id === valueId) ? null : `activity code '${type.name}' has no value '${valueId}'`;
@@ -232,9 +255,7 @@ function setCodesCore(ctx: CommandContext, items: CodesItem[]): MutationOutcome 
       return def ? fieldValueReason(def, value) : `unknown custom field '${defId}'`;
     }).find(Boolean);
     if (reason) { rejections.push({ id: item.id, reason }); continue; }
-    for (const { typeId, valueId } of item.codes ?? []) {
-      if (ownValue(task.activityCodes, typeId) !== (valueId ?? undefined)) ctx.app.store.getState().setTaskActivityCode(task.id, typeId, valueId);
-    }
+    for (const { typeId, valueId } of item.codes ?? []) ctx.app.store.getState().setTaskActivityCode(task.id, typeId, valueId);
     for (const { defId, value } of item.fields ?? []) ctx.app.store.getState().setTaskCustomField(task.id, defId, value);
     updated.push(task.id);
   }
@@ -248,7 +269,7 @@ const setCodes: Command = {
     'Give tasks an activity code value (`codes`, valueId null clears it) or a custom field value (`fields`, ' +
     'value null clears it), as the task dialog does. Codes, values and fields come from structure.list; ' +
     'task.get shows what a task has. A value must fit the field type: text, a number, a whole number, ' +
-    'a date (YYYY-MM-DD) or true. One refused item changes nothing.',
+    'a date (YYYY-MM-DD) or true/false. One refused item changes nothing.',
   policy: 'edit',
   params: {
     type: 'object',
