@@ -96,7 +96,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       if (retryIfcxRound) return true;
       const { state, docs } = useAppStore.getState().settledOpenDocuments();
       if (!recoveryDelta.hasPersistedSnapshot && !docs.some(d => d.payload.isDirty)) return false;
-      return recoveryDelta.needsPersist(state.activeDocumentId, docs.map(({ id, payload }) =>
+      return recoveryDelta.hasPendingSnapshot(state.activeDocumentId, docs.map(({ id, payload }) =>
         recoverySourceDocument(id, payload)));
     };
 

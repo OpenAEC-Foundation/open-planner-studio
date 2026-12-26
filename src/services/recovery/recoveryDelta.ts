@@ -237,8 +237,9 @@ export class RecoveryDeltaTracker {
     return [...this.skipped.values()];
   }
 
-  needsPersist(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): boolean {
-    return this.delta(activeDocumentId, documents).needsPersist;
+  hasPendingSnapshot(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): boolean {
+    const required = documents.map(d => d.sourceCopy?.optional ? { ...d, sourceCopy: undefined } : d);
+    return this.delta(activeDocumentId, required).needsPersist;
   }
 
   get hasPersistedSnapshot(): boolean {
