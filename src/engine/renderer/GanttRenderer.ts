@@ -56,8 +56,13 @@ function cachedRowIndexByTask(rows: ViewRow[]): Map<string, number> {
 
 type IsSelected = (taskId: string) => boolean;
 const selectionCache = new WeakMap<readonly string[], IsSelected>();
+const DIRECT_SELECTION_LIMIT = 8;
 
-function selectionLookup(ids: readonly string[]): IsSelected {
+function selectionLookup(ids: readonly string[], rows: readonly ViewRow[]): IsSelected {
+  if (ids.length <= DIRECT_SELECTION_LIMIT
+    || (rows.length <= DIRECT_SELECTION_LIMIT && !rows.some(row => row.kind === 'milestones'))) {
+    return id => ids.includes(id);
+  }
   const cached = selectionCache.get(ids);
   if (cached) return cached;
   const seen = new Set<string>();
@@ -942,7 +947,7 @@ export class GanttRenderer {
     this.baselineHits.clear();
     this.outsideNameSpans.clear();
     const { barHeight, barOffset } = this.bar;
-    const selected = selectionLookup(this.opts.selectedTaskIds);
+    const selected = selectionLookup(this.opts.selectedTaskIds, this.rows);
     const trace = this.opts.trace;
 
     const { first, last } = this.visibleRowRange();
