@@ -1,4 +1,4 @@
-import { isStepControl, skipStepComment, stepBody, stepStringEnd, stepText } from '../stepLexical';
+import { ambiguousShiftEnd, isStepControl, skipStepComment, stepBody, stepStringEnd, stepText } from '../stepLexical';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
 export const MAX_STEP_ID = 0x7fffffff;
@@ -698,6 +698,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
       if (c === CH_QUOTE || c === CH_SLASH) {
         const skip = skipQuotedOrComment(b, i);
         if (skip >= 0) {
+          if (c === CH_QUOTE && ambiguousShiftEnd(b, i, skip - 1, skipBlank)) return -1;
           i = skip;
           continue;
         }

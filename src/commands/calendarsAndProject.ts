@@ -492,6 +492,14 @@ function classifyCalendars(s: StoreState, items: CalendarItem[]): { plans: Calen
   return { plans, rejections };
 }
 
+function wantsHolidays(item: CalendarItem): boolean {
+  return item.generate !== undefined || item.rawHolidays !== undefined || item.holidays !== undefined;
+}
+
+function calendarItemsOf(params: unknown): CalendarItem[] {
+  return isRecord(params) && Array.isArray(params.calendars) ? params.calendars.filter(isRecord) as unknown as CalendarItem[] : [];
+}
+
 function calendarSpan(s: StoreState, forCreate: boolean): { projectStart: string; projectEnd: string } {
   const endDate = s.project.endDate || '';
   const calculatedEnd = s.cpmResult?.projectEnd || '';
@@ -653,8 +661,6 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
     const rows: Record<string, unknown>[] = [];
     for (const plan of plans) {
       const item = plan.item;
-      const wantsHolidays =
-        item.generate !== undefined || item.rawHolidays !== undefined || item.holidays !== undefined;
       const ignoredFields = CAL_READONLY_KEYS.filter((k) => k in (item as unknown as Record<string, unknown>));
 
       if (plan.mode === 'unchanged') {
@@ -679,7 +685,7 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
         if (item.workTime === null) delete cal.workTime;
         if (item.shift === null) delete cal.shift;
         let becameLiteral = false;
-        if (wantsHolidays) {
+        if (wantsHolidays(item)) {
           const r = resolveHolidaysForItem(
             item,
             calendarSpan(ctx.app.store.getState(), true),
@@ -734,7 +740,7 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
       let becameLiteral = false;
       const dropKeys: ('generation' | 'workTime' | 'shift' | 'workingExceptions' | 'boundedWorkingTimes')[] = [];
       let dropGeneration = false;
-      if (wantsHolidays) {
+      if (wantsHolidays(item)) {
         const r = resolveHolidaysForItem(
           item,
           calendarSpan(ctx.app.store.getState(), false),
@@ -955,6 +961,7 @@ export const CALENDAR_GENERATE_SCHEMA = CALENDAR_FIELD_SCHEMA.generate;
 
 const updateCalendar: Command = {
   id: 'calendar.update',
+  readsSchedule: (params) => calendarItemsOf(params).some(wantsHolidays),
   keywords: ['holiday', 'day off', 'vacation', 'working hours', 'work week', 'weekend'],
   description:
     'Update calendars by document-local `id`; create an unknown id with `create: true`, then use the returned ' +
@@ -1879,6 +1886,7 @@ function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutco
 
 const updateProject: Command = {
   id: 'project.update',
+  readsSchedule: (params) => isRecord(params) && params.statusDate !== undefined,
   keywords: ['rename project', 'title', 'client', 'data date', 'status date', 'settings', 'properties', 'calculation profile', 'contract weeks', 'logo', 'ifc schema'],
   description:
     'Change project details. Set `startDate` before task.add: it anchors new tasks; a later start ' +
@@ -2005,6 +2013,7 @@ function moveProjectCore(ctx: CommandContext, p: { newStartDate: string; shiftBa
 
 const moveProject: Command = {
   id: 'project.move',
+  readsSchedule: () => true,
   keywords: ['start later', 'push back', 'reschedule'],
   description:
     'Shift every date to start on `newStartDate`: tasks (incl. actuals, constraints, deadlines), `statusDate`, ' +

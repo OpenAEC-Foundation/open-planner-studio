@@ -1,8 +1,9 @@
 import { recognizeOldOwnHeader } from './oldOwnHeader';
-import { StepStringState, isStepControl, stepString } from './stepLexical';
+import { StepStringState, isStepControl, skipStepComment, stepString } from './stepLexical';
 import { toUpperAscii } from './stepCharClasses';
 
 export const STEP_HEADER = 'ISO-10303-21;';
+export const CLASSIC_DATA_END = 'ENDSEC;';
 
 export function startsWithStepHeader(text: string, at: number): boolean {
   return text.slice(at, at + STEP_HEADER.length).toUpperCase() === STEP_HEADER;
@@ -12,6 +13,19 @@ const QUOTE = 0x27;
 const SLASH = 0x2f;
 const STAR = 0x2a;
 const DATA = [0x44, 0x41, 0x54, 0x41, 0x3b];
+
+export function classicDataEnd(content: string, at: number): number {
+  if (content.startsWith(CLASSIC_DATA_END, at)) return at + CLASSIC_DATA_END.length;
+  for (const character of CLASSIC_DATA_END) {
+    while (content.charCodeAt(at) === SLASH) {
+      const end = skipStepComment(content, at);
+      if (end < 0) break;
+      at = end;
+    }
+    if (content[at++] !== character) return -1;
+  }
+  return at;
+}
 
 const enum Mode { Code, Str, Slash, Comment, CommentStar }
 const LINE_DEAD = 6;

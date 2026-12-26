@@ -88,6 +88,8 @@ export interface TransactionRunOptions {
 export interface McpTransactions {
   run<T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T>;
   undoGroup<T>(fn: () => Promise<T>): Promise<T>;
+  deferSchedule<T>(fn: () => Promise<T>): Promise<T>;
+  settleDeferredSchedule(): boolean;
   settleStoreEdits(fromSequence: number): boolean;
   draft: McpDraft;
   isActive(): boolean;
@@ -827,11 +829,66 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
+  let deferrals = 0;
+  const deferredDocumentIds = new Set<string>();
+
+  const settlesNow = (state: AppState): boolean => state.scheduleStale && !state.datesAsRecorded;
+
+  let stopWatchingSwitch: (() => void) | null = null;
+
+  const forgetDeferred = (documentId: string): boolean => {
+    const known = deferredDocumentIds.delete(documentId);
+    if (deferredDocumentIds.size === 0) {
+      stopWatchingSwitch?.();
+      stopWatchingSwitch = null;
+    }
+    return known;
+  };
+
+  const settleOnReturn = (next: AppState, previous: AppState): void => {
+    if (next.activeDocumentId === previous.activeDocumentId || !deferredDocumentIds.has(next.activeDocumentId)) return;
+    queueMicrotask(() => {
+      const state = store.getState();
+      if (deferrals > 0 || currentLease !== null || isAutoCalcHeld() || !forgetDeferred(state.activeDocumentId)) return;
+      if (settlesNow(state)) state.runCPM();
+    });
+  };
+
+  const rememberDeferred = (documentId: string): void => {
+    deferredDocumentIds.add(documentId);
+    stopWatchingSwitch ??= store.subscribe(settleOnReturn);
+  };
+
+  const recalculateUnlessDeferred = (): boolean => {
+    const state = store.getState();
+    if (deferrals > 0) {
+      rememberDeferred(state.activeDocumentId);
+      return false;
+    }
+    state.runCPM({ withinEvent: true });
+    return true;
+  };
+
+  const deferSchedule: McpTransactions['deferSchedule'] = async (fn) => {
+    deferrals++;
+    try {
+      return await fn();
+    } finally {
+      deferrals--;
+    }
+  };
+
+  const settleDeferredSchedule: McpTransactions['settleDeferredSchedule'] = () => {
+    const state = store.getState();
+    if (!forgetDeferred(state.activeDocumentId) || !settlesNow(state)) return false;
+    state.runCPM({ withinEvent: true });
+    return true;
+  };
+
   const settleStoreEdits: McpTransactions['settleStoreEdits'] = (fromSequence) => {
     const before = store.getState();
     if (before.nextHistorySequence === fromSequence) return false;
-    const recalculate = before.scheduleStale && !before.datesAsRecorded;
-    if (recalculate) before.runCPM({ withinEvent: true });
+    const recalculate = before.scheduleStale && !before.datesAsRecorded && recalculateUnlessDeferred();
     const documentId = before.activeDocumentId;
     const events = store.getState().historyEvents;
     const merged = undoGroupEvents && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, undoGroupEvents.get(documentId));
@@ -894,15 +951,15 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         if (import.meta.env?.DEV) assertMinuteModelTaskDates(store.getState().tasks);
         dataChanged = documentDataChanged(snapshot, createSnapshot(store.getState()));
 
-        if (dataChanged && opts?.by === 'person') {
-          if (assignmentDates.durationChanged || changesPlanningDates(initial, store.getState(), assignmentDates.taskIds)) {
+        if (dataChanged) {
+          const person = opts?.by === 'person';
+          const datesMoved = person
+            ? assignmentDates.durationChanged || changesPlanningDates(initial, store.getState(), assignmentDates.taskIds)
+            : !keepsRecordedDates(context);
+          if (datesMoved) {
             store.setState(markDateMutation);
-            if (opts.calculate || (store.getState().ui.autoCalcCPM && !isAutoCalcHeld())) store.getState().runCPM({ withinEvent: true });
+            if (!person || opts.calculate || (store.getState().ui.autoCalcCPM && !isAutoCalcHeld())) recalculateUnlessDeferred();
           }
-          store.getState().recomputeViewRows();
-          store.getState().recomputeResourceLoad();
-        } else if (dataChanged && !keepsRecordedDates(context)) {
-          store.getState().runCPM({ withinEvent: true });
           store.getState().recomputeViewRows();
           store.getState().recomputeResourceLoad();
         }
@@ -915,9 +972,6 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         runtime.resetUndoCoalescing();
         return { ok: true, value, timephasedGuidanceLost: 0, remainingWorkRecomputed: [] };
       }
-
-      const cpm = store.getState().cpmResult;
-      if (opts?.by !== 'person' && cpm?.error) return rollback(cpm.error);
 
       runtime.resetUndoCoalescing();
       let recordedSequence: number | undefined;
@@ -947,5 +1001,5 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
-  return { run, undoGroup, settleStoreEdits, draft, isActive: () => currentLease !== null };
+  return { run, undoGroup, deferSchedule, settleDeferredSchedule, settleStoreEdits, draft, isActive: () => currentLease !== null };
 }
