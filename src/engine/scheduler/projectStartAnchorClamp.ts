@@ -22,10 +22,11 @@ interface ClampProjectStartAnchorsInput {
 }
 
 export function clampProjectStartAnchors(input: ClampProjectStartAnchorsInput): number {
-  const nextRaw = parseDate(input.nextStartDate);
-  const prevRaw = parseDate(input.prevStartDate);
-  if (isNaN(nextRaw.getTime()) || isNaN(prevRaw.getTime())) return 0;
-  if (nextRaw.getTime() <= prevRaw.getTime()) return 0;
+  const nextInstant = parseInstant(input.nextStartDate);
+  const prevInstant = parseInstant(input.prevStartDate);
+  if (isNaN(nextInstant.getTime()) || isNaN(prevInstant.getTime())) return 0;
+  if (nextInstant.getTime() <= prevInstant.getTime()) return 0;
+  const nextDay = parseDate(input.nextStartDate);
 
   const hasPredecessor = new Set(input.sequences.map((seq) => seq.successorId));
   const engineCache = new Map<string, CalendarEngine>();
@@ -42,14 +43,21 @@ export function clampProjectStartAnchors(input: ClampProjectStartAnchorsInput): 
     const mode: DateMode = eng.isHourMode ? 'hour' : 'day';
     const own = eng.isHourMode ? parseInstant(t.time.scheduleStart) : parseDate(t.time.scheduleStart);
     if (isNaN(own.getTime())) continue;
-    const floor = snapWorkInstantOnOrAfter(eng, nextRaw);
+    const floor = snapWorkInstantOnOrAfter(eng, eng.isHourMode ? nextInstant : nextDay);
     if (own.getTime() >= floor.getTime()) continue;
 
     const newAnchorIso = formatInstant(floor, mode);
-    const deltaDays = diffDays(t.time.scheduleStart, newAnchorIso);
+    t.time.scheduleFinish = eng.isHourMode
+      ? shiftInstantIso(t.time.scheduleFinish, floor.getTime() - own.getTime())
+      : shiftIso(t.time.scheduleFinish, diffDays(t.time.scheduleStart, newAnchorIso));
     t.time.scheduleStart = newAnchorIso;
-    t.time.scheduleFinish = shiftIso(t.time.scheduleFinish, deltaDays);
     clamped++;
   }
   return clamped;
+}
+
+function shiftInstantIso(iso: string, deltaMs: number): string {
+  const instant = parseInstant(iso);
+  if (isNaN(instant.getTime())) return iso;
+  return formatInstant(new Date(instant.getTime() + deltaMs), iso.includes('T') ? 'hour' : 'day');
 }
