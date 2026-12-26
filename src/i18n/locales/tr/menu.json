@@ -468,7 +468,8 @@
     "profileHint": "Projeniz şu anda {{name}} profilini kullanıyor. Bu dosya biçimiyle en iyi uyumluluk için {{target}} profilini kullanmanızı öneririz.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART standardı, projenin IFC şemasında (varsayılan IFC 4.3 ADD2). BIM modelleriyle 4D bağlantısı.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Görevleri siteye…"
   },
   "extensions": {
     "title": "Uzantılar",

@@ -2674,5 +2674,23 @@
     "resource": "Resursă",
     "type": "Tip",
     "usePreviousName": "Folosire nume anterior al companiei „{{name}}”"
+  },
+  "siteRecords": {
+    "title": "Activități către site",
+    "intro": "Salvați activitățile acestei planificări la un proiect din ERPNext. Fiecare activitate devine și acolo o activitate; salvarea din nou le actualizează. Activitățile rezumat nu sunt incluse.",
+    "loading": "Se încarcă proiectele…",
+    "noProjects": "Pe acest site nu există proiecte deschise pe care să le puteți vedea.",
+    "projectLabel": "Proiect",
+    "taskCount_one": "{{count}} activitate în această planificare.",
+    "taskCount_few": "{{count}} activități în această planificare.",
+    "taskCount_other": "{{count}} de activități în această planificare.",
+    "keptCount_one": "Planificatorul a salvat deja {{count}} activitate la acest proiect.",
+    "keptCount_few": "Planificatorul a salvat deja {{count}} activități la acest proiect.",
+    "keptCount_other": "Planificatorul a salvat deja {{count}} de activități la acest proiect.",
+    "saved_one": "{{count}} activitate salvată.",
+    "saved_few": "{{count}} activități salvate.",
+    "saved_other": "{{count}} de activități salvate.",
+    "saveFileFirst": "Salvați mai întâi planificarea ca fișier de planificare. Apoi, salvarea din nou actualizează aceleași activități și nu creează duplicate.",
+    "save": "Salvare la proiect"
   }
 }

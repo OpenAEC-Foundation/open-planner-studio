@@ -2674,5 +2674,23 @@
     "resource": "Recurso",
     "type": "Tipo",
     "usePreviousName": "Usar el nombre anterior de la empresa «{{name}}»"
+  },
+  "siteRecords": {
+    "title": "Tareas al sitio",
+    "intro": "Guarde las tareas de esta planificación en un proyecto de ERPNext. Cada tarea se convierte también en una tarea allí; si vuelve a guardar, se actualizan. Las tareas de resumen no se incluyen.",
+    "loading": "Cargando proyectos…",
+    "noProjects": "Este sitio no tiene proyectos abiertos que pueda ver.",
+    "projectLabel": "Proyecto",
+    "taskCount_one": "{{count}} tarea en esta planificación.",
+    "taskCount_many": "{{count}} tareas en esta planificación.",
+    "taskCount_other": "{{count}} tareas en esta planificación.",
+    "keptCount_one": "El planificador ya ha guardado {{count}} tarea con este proyecto.",
+    "keptCount_many": "El planificador ya ha guardado {{count}} tareas con este proyecto.",
+    "keptCount_other": "El planificador ya ha guardado {{count}} tareas con este proyecto.",
+    "saved_one": "{{count}} tarea guardada.",
+    "saved_many": "{{count}} tareas guardadas.",
+    "saved_other": "{{count}} tareas guardadas.",
+    "saveFileFirst": "Guarde primero la planificación como archivo de planificación. Así, si vuelve a guardar, se actualizan las mismas tareas y no se crean duplicadas.",
+    "save": "Guardar en el proyecto"
   }
 }

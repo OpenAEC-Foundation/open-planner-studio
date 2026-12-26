@@ -468,7 +468,8 @@
     "profileHint": "Ditt projekt använder profilen ”{{name}}”. Vi rekommenderar profilen ”{{target}}” för bästa kompatibilitet med det här filformatet.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standard, i projektets IFC-schema (standard IFC 4.3 ADD2). 4D-koppling med BIM-modeller.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Uppgifter till sajten…"
   },
   "extensions": {
     "title": "Tillägg",

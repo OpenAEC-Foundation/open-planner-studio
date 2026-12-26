@@ -2674,5 +2674,23 @@
     "resource": "Ressource",
     "type": "Type",
     "usePreviousName": "Reprendre l’ancien nom d’entreprise « {{name}} »"
+  },
+  "siteRecords": {
+    "title": "Tâches vers le site",
+    "intro": "Enregistrez les tâches de ce planning avec un projet dans ERPNext. Chaque tâche y devient aussi une tâche ; enregistrer à nouveau les met à jour. Les tâches récapitulatives ne sont pas incluses.",
+    "loading": "Chargement des projets…",
+    "noProjects": "Il n'existe sur ce site aucun projet ouvert que vous puissiez consulter.",
+    "projectLabel": "Projet",
+    "taskCount_one": "{{count}} tâche dans ce planning.",
+    "taskCount_many": "{{count}} tâches dans ce planning.",
+    "taskCount_other": "{{count}} tâches dans ce planning.",
+    "keptCount_one": "Le planificateur a déjà enregistré {{count}} tâche avec ce projet.",
+    "keptCount_many": "Le planificateur a déjà enregistré {{count}} tâches avec ce projet.",
+    "keptCount_other": "Le planificateur a déjà enregistré {{count}} tâches avec ce projet.",
+    "saved_one": "{{count}} tâche enregistrée.",
+    "saved_many": "{{count}} tâches enregistrées.",
+    "saved_other": "{{count}} tâches enregistrées.",
+    "saveFileFirst": "Enregistrez d'abord ce planning comme fichier de planning. Enregistrer à nouveau met alors à jour les mêmes tâches, sans créer de doublons.",
+    "save": "Enregistrer avec le projet"
   }
 }

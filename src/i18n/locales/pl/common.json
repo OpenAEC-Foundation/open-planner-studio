@@ -2828,5 +2828,26 @@
     "resource": "Zasób",
     "type": "Typ",
     "usePreviousName": "Użyj poprzedniej nazwy firmy „{{name}}”"
+  },
+  "siteRecords": {
+    "title": "Zadania do witryny",
+    "intro": "Zachowaj zadania tego harmonogramu w projekcie w ERPNext. Każde zadanie staje się tam także zadaniem; ponowne zapisanie je aktualizuje. Zadania sumaryczne nie są uwzględniane.",
+    "loading": "Ładowanie projektów…",
+    "noProjects": "Na tej witrynie nie ma otwartych projektów, które możesz zobaczyć.",
+    "projectLabel": "Projekt",
+    "taskCount_one": "{{count}} zadanie w tym harmonogramie.",
+    "taskCount_few": "{{count}} zadania w tym harmonogramie.",
+    "taskCount_many": "{{count}} zadań w tym harmonogramie.",
+    "taskCount_other": "{{count}} zadania w tym harmonogramie.",
+    "keptCount_one": "Planer zapisał już przy tym projekcie {{count}} zadanie.",
+    "keptCount_few": "Planer zapisał już przy tym projekcie {{count}} zadania.",
+    "keptCount_many": "Planer zapisał już przy tym projekcie {{count}} zadań.",
+    "keptCount_other": "Planer zapisał już przy tym projekcie {{count}} zadania.",
+    "saved_one": "Zapisano {{count}} zadanie.",
+    "saved_few": "Zapisano {{count}} zadania.",
+    "saved_many": "Zapisano {{count}} zadań.",
+    "saved_other": "Zapisano {{count}} zadania.",
+    "saveFileFirst": "Najpierw zapisz harmonogram jako plik harmonogramu. Wtedy ponowne zapisanie aktualizuje te same zadania i nie powstają duplikaty.",
+    "save": "Zapisz w projekcie"
   }
 }

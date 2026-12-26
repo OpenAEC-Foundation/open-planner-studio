@@ -468,7 +468,8 @@
     "profileHint": "Projektissa käytetään tällä hetkellä profiilia {{name}}. Tämän tiedostomuodon kanssa parhaaseen yhteensopivuuteen suositellaan profiilia {{target}}.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standardi, projektin IFC-skeemassa (oletuksena IFC 4.3 ADD2). 4D-yhteys BIM-malleihin.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Tehtävät sivustolle…"
   },
   "extensions": {
     "title": "Laajennukset",

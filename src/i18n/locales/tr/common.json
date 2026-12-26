@@ -2520,5 +2520,20 @@
     "resource": "Kaynak",
     "type": "Tür",
     "usePreviousName": "Önceki şirket adı “{{name}}” kullanılsın"
+  },
+  "siteRecords": {
+    "title": "Görevler siteye",
+    "intro": "Bu planlamanın görevlerini ERPNext'te bir projeyle birlikte kaydedin. Her görev orada da bir görev olur; yeniden kaydetmek bunları günceller. Özet görevler dahil edilmez.",
+    "loading": "Projeler yükleniyor…",
+    "noProjects": "Bu sitede görmenize izin verilen açık proje yok.",
+    "projectLabel": "Proje",
+    "taskCount_one": "Bu planlamada {{count}} görev.",
+    "taskCount_other": "Bu planlamada {{count}} görev.",
+    "keptCount_one": "Planlayıcı bu projede şimdiden {{count}} görev kaydetti.",
+    "keptCount_other": "Planlayıcı bu projede şimdiden {{count}} görev kaydetti.",
+    "saved_one": "{{count}} görev kaydedildi.",
+    "saved_other": "{{count}} görev kaydedildi.",
+    "saveFileFirst": "Önce planlamayı bir planlama dosyası olarak kaydedin. Böylece yeniden kaydetmek aynı görevleri günceller ve yenileri eklenmez.",
+    "save": "Projeyle kaydet"
   }
 }

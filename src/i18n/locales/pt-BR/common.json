@@ -2714,6 +2714,24 @@
     "type": "Tipo",
     "usePreviousName": "Usar nome anterior da empresa ‘{{name}}’"
   },
+  "siteRecords": {
+    "title": "Tarefas para o site",
+    "intro": "Salve as tarefas deste planejamento em um projeto no ERPNext. Cada tarefa também vira uma tarefa lá; salvar de novo atualiza essas tarefas. Tarefas de resumo ficam de fora.",
+    "loading": "Carregando projetos…",
+    "noProjects": "Não há projetos abertos neste site que você possa ver.",
+    "projectLabel": "Projeto",
+    "taskCount_one": "Tarefas neste planejamento: {{count}}",
+    "taskCount_many": "{{count}} tarefas neste planejamento.",
+    "taskCount_other": "{{count}} tarefas neste planejamento.",
+    "keptCount_one": "Tarefas já salvas pelo planejador neste projeto: {{count}}",
+    "keptCount_many": "O planejador já salvou {{count}} tarefas com este projeto.",
+    "keptCount_other": "O planejador já salvou {{count}} tarefas com este projeto.",
+    "saved_one": "{{count}} tarefa salva.",
+    "saved_many": "{{count}} tarefas salvas.",
+    "saved_other": "{{count}} tarefas salvas.",
+    "saveFileFirst": "Salve primeiro o planejamento como arquivo de planejamento. Depois, salvar de novo atualiza as mesmas tarefas e não cria duplicatas.",
+    "save": "Salvar com o projeto"
+  },
   "days": "d",
   "daysLong": "dias",
   "confirm": {

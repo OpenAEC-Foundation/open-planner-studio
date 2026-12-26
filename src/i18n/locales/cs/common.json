@@ -2828,5 +2828,26 @@
     "resource": "Zdroj",
     "type": "Typ",
     "usePreviousName": "Použít předchozí název společnosti „{{name}}“"
+  },
+  "siteRecords": {
+    "title": "Úkoly na server",
+    "intro": "Uložte úkoly tohoto plánu u projektu v ERPNext. Každý úkol se tam uloží také jako úkol; opakované uložení je aktualizuje. Souhrnné úkoly se nepřenesou.",
+    "loading": "Načítání projektů…",
+    "noProjects": "Na tomto serveru nejsou žádné otevřené projekty, které můžete zobrazit.",
+    "projectLabel": "Projekt",
+    "taskCount_one": "{{count}} úkol v tomto plánu.",
+    "taskCount_few": "{{count}} úkoly v tomto plánu.",
+    "taskCount_many": "{{count}} úkolu v tomto plánu.",
+    "taskCount_other": "{{count}} úkolů v tomto plánu.",
+    "keptCount_one": "Plánovač už u tohoto projektu uložil {{count}} úkol.",
+    "keptCount_few": "Plánovač už u tohoto projektu uložil {{count}} úkoly.",
+    "keptCount_many": "Plánovač už u tohoto projektu uložil {{count}} úkolu.",
+    "keptCount_other": "Plánovač už u tohoto projektu uložil {{count}} úkolů.",
+    "saved_one": "Uložen {{count}} úkol.",
+    "saved_few": "Uloženy {{count}} úkoly.",
+    "saved_many": "Uloženo {{count}} úkolu.",
+    "saved_other": "Uloženo {{count}} úkolů.",
+    "saveFileFirst": "Nejprve uložte plán jako soubor plánu. Pak opětovné uložení aktualizuje stejné úkoly a nevzniknou duplicity.",
+    "save": "Uložit k projektu"
   }
 }

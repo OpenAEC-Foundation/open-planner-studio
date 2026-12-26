@@ -2366,5 +2366,17 @@
     "resource": "리소스",
     "type": "유형",
     "usePreviousName": "이전 회사 이름 “{{name}}” 사용"
+  },
+  "siteRecords": {
+    "title": "사이트로 작업 보내기",
+    "intro": "이 일정의 작업을 ERPNext 프로젝트에 저장하세요. 각 작업은 그곳에서도 작업이 됩니다. 다시 저장하면 해당 작업이 업데이트됩니다. 요약 작업은 제외됩니다.",
+    "loading": "프로젝트를 불러오는 중…",
+    "noProjects": "이 사이트에는 볼 수 있는 열린 프로젝트가 없습니다.",
+    "projectLabel": "프로젝트",
+    "taskCount_other": "이 일정에 작업 {{count}}개가 있습니다.",
+    "keptCount_other": "플래너가 이 프로젝트에 이미 작업 {{count}}개를 저장했습니다.",
+    "saved_other": "작업 {{count}}개를 저장했습니다.",
+    "saveFileFirst": "먼저 일정을 일정 파일로 저장하세요. 그러면 다시 저장할 때 같은 작업이 업데이트되고 중복되지 않습니다.",
+    "save": "프로젝트에 저장"
   }
 }

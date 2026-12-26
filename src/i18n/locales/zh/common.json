@@ -2366,5 +2366,17 @@
     "resource": "资源",
     "type": "类型",
     "usePreviousName": "使用之前的公司名称“{{name}}”"
+  },
+  "siteRecords": {
+    "title": "将任务保存到站点",
+    "intro": "在 ERPNext 中，将此计划的任务保存到某个项目下。每个任务在那里也会成为一个任务；再次保存会更新它们。摘要任务不会一起保存。",
+    "loading": "正在加载项目…",
+    "noProjects": "此站点上没有你可以查看的开放项目。",
+    "projectLabel": "项目",
+    "taskCount_other": "此计划中有 {{count}} 个任务。",
+    "keptCount_other": "计划器已在此项目下保存了 {{count}} 个任务。",
+    "saved_other": "已保存 {{count}} 个任务。",
+    "saveFileFirst": "请先将计划保存为计划文件。之后再次保存会更新相同的任务，而不会产生重复任务。",
+    "save": "保存到项目"
   }
 }

@@ -2674,5 +2674,23 @@
     "resource": "Recurso",
     "type": "Tipo",
     "usePreviousName": "Usar o nome anterior da empresa «{{name}}»"
+  },
+  "siteRecords": {
+    "title": "Tarefas para o site",
+    "intro": "Guarde as tarefas deste planeamento num projeto no ERPNext. Cada tarefa torna-se também uma tarefa aí; guardar de novo atualiza-as. As tarefas de resumo não são incluídas.",
+    "loading": "A carregar projetos…",
+    "noProjects": "Não há projetos abertos neste site que tenha permissão para ver.",
+    "projectLabel": "Projeto",
+    "taskCount_one": "{{count}} tarefa neste planeamento.",
+    "taskCount_many": "{{count}} tarefas neste planeamento.",
+    "taskCount_other": "{{count}} tarefas neste planeamento.",
+    "keptCount_one": "O planeador já guardou {{count}} tarefa neste projeto.",
+    "keptCount_many": "O planeador já guardou {{count}} tarefas neste projeto.",
+    "keptCount_other": "O planeador já guardou {{count}} tarefas neste projeto.",
+    "saved_one": "{{count}} tarefa guardada.",
+    "saved_many": "{{count}} tarefas guardadas.",
+    "saved_other": "{{count}} tarefas guardadas.",
+    "saveFileFirst": "Guarde primeiro o planeamento como ficheiro de planeamento. Depois, guardar de novo atualiza as mesmas tarefas e não cria duplicados.",
+    "save": "Guardar no projeto"
   }
 }

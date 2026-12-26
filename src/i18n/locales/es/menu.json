@@ -470,7 +470,8 @@
     "profileHint": "Su proyecto usa actualmente el perfil {{name}}. Recomendamos el perfil {{target}} para la mayor compatibilidad con este formato de archivo.",
     "ifcLabel": "IFC",
     "ifcDesc": "Estándar de BuildingSMART, en el esquema IFC del proyecto (predeterminado IFC 4.3 ADD2). Enlace 4D con modelos BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Tareas al sitio…"
   },
   "extensions": {
     "title": "Extensiones",

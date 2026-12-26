@@ -2520,5 +2520,20 @@
     "resource": "Ressource",
     "type": "Type",
     "usePreviousName": "Brug tidligere virksomhedsnavn „{{name}}“"
+  },
+  "siteRecords": {
+    "title": "Opgaver til siten",
+    "intro": "Gem opgaverne fra denne tidsplan hos et projekt i ERPNext. Hver opgave bliver også en opgave dér; gem igen for at opdatere dem. Hovedopgaver tages ikke med.",
+    "loading": "Indlæser projekter…",
+    "noProjects": "Der er på denne site ingen åbne projekter, som du må se.",
+    "projectLabel": "Projekt",
+    "taskCount_one": "{{count}} opgave i denne tidsplan.",
+    "taskCount_other": "{{count}} opgaver i denne tidsplan.",
+    "keptCount_one": "Planneren har allerede gemt {{count}} opgave hos dette projekt.",
+    "keptCount_other": "Planneren har allerede gemt {{count}} opgaver hos dette projekt.",
+    "saved_one": "{{count}} opgave gemt.",
+    "saved_other": "{{count}} opgaver gemt.",
+    "saveFileFirst": "Gem tidsplanen først som fil. Når du gemmer igen, opdateres de samme opgaver, og der oprettes ingen dubletter.",
+    "save": "Gem hos projektet"
   }
 }
