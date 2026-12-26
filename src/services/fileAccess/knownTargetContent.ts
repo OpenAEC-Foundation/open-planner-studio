@@ -27,9 +27,21 @@ export async function compareKnownTarget(reader: KnownTargetReader, known: Targe
   return 'same';
 }
 
+async function compareFiles(before: File, current: File): Promise<SourceTargetContent> {
+  if (current.size !== before.size) return 'changed';
+  for (let from = 0; from < before.size; from += TARGET_CHUNK_BYTES) {
+    const end = Math.min(before.size, from + TARGET_CHUNK_BYTES);
+    const [old, latest] = await Promise.all([before.slice(from, end).arrayBuffer(), current.slice(from, end).arrayBuffer()]);
+    if (old.byteLength !== end - from || latest.byteLength !== end - from) return 'unreadable';
+    if (!sameBytes(new Uint8Array(old), new Uint8Array(latest))) return 'changed';
+  }
+  return 'same';
+}
+
 async function stillCurrent(handle: FileSystemFileHandle, read: File): Promise<SourceTargetContent> {
   const latest = await handle.getFile();
-  return read.size === latest.size && read.lastModified === latest.lastModified ? 'same' : 'changed';
+  if (read.size !== latest.size) return 'changed';
+  return read.lastModified === latest.lastModified ? 'same' : compareFiles(read, latest);
 }
 
 export async function knownTargetContentOfHandle(
@@ -46,7 +58,10 @@ export async function knownTargetContentOfHandle(
     confirmed: async () => { compared = await opened(); },
   }, known);
   if (!compared) return result;
-  if (startedAt !== undefined && await stillCurrent(handle, compared) !== 'same') return 'changed';
+  if (startedAt !== undefined) {
+    const current = await stillCurrent(handle, compared);
+    if (current !== 'same') return current;
+  }
   fingerprintSeenOn(known, handleStamp(compared, handle));
   return 'same';
 }
@@ -66,14 +81,8 @@ export function browserWriteGuard(known: TargetFingerprint | null, startedAt: nu
     const before = await captured.file;
     if (!before) return 'unreadable';
     const current = await handle.getFile();
-    if (current.size !== before.size) return 'changed';
-    for (let from = 0; from < before.size; from += TARGET_CHUNK_BYTES) {
-      const end = Math.min(before.size, from + TARGET_CHUNK_BYTES);
-      const [old, latest] = await Promise.all([before.slice(from, end).arrayBuffer(), current.slice(from, end).arrayBuffer()]);
-      if (old.byteLength !== end - from || latest.byteLength !== end - from) return 'unreadable';
-      if (!sameBytes(new Uint8Array(old), new Uint8Array(latest))) return 'changed';
-    }
-    return before.size === 0 ? 'same' : stillCurrent(handle, current);
+    const result = await compareFiles(before, current);
+    return result === 'same' && before.size ? stillCurrent(handle, current) : result;
   };
 
   return {
