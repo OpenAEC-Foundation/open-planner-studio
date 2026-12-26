@@ -455,8 +455,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       let linked = false;
       runtime.mutate(set, (s) => {
         const idx = s.resources.findIndex((r) => r.id === resource.id);
-        if (idx < 0 || s.resources[idx].libraryOrigin) return false;
         const pool = s.pools[companyId];
+        const origin = idx < 0 ? undefined : s.resources[idx].libraryOrigin;
+        if (idx < 0 || (origin && origin.companyId === companyId && pool.resources.some((r) => r.id === origin.libraryItemId))) return false;
         assignResourceLibraryOriginAt(s, idx, makeOrigin(pool, existingMatch.id, computeResourceHash(existingMatch)));
         linked = true;
       });

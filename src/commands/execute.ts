@@ -30,8 +30,9 @@ async function backUp(ctx: CommandContext, policy: Command['policy']): Promise<B
   const withheld = ctx.backupWithheld?.() ?? null;
   if (withheld) return { created: null, library: null, withheld };
   try {
+    const created = await ctx.ensureBackup(ctx.app.store.getState().activeDocumentId);
     const library = policy === 'library' ? await (ctx.ensureLibraryBackup?.() ?? null) : null;
-    return { created: await ctx.ensureBackup(ctx.app.store.getState().activeDocumentId), library, withheld: null };
+    return { created, library, withheld: null };
   } catch (e) {
     return commandError(ctx, 'BACKUP_FAILED', `AI backup before the change failed: ${errorText(e)}`);
   }
@@ -50,16 +51,16 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
 
   const edits = command.policy === 'edit' || command.policy === 'library';
   let backup: Backups = { created: null, library: null, withheld: null };
-  if (edits && ctx.by === 'assistant') {
+  const backsUp = edits && ctx.by === 'assistant';
+  if (backsUp) {
     const made = await backUp(ctx, command.policy);
     if ('ok' in made) return made;
     backup = made;
-    const late = postAwaitGuards(ctx);
-    if (late) return late;
   }
-  if (edits || command.policy === 'write') {
-    const drift = driftGuard(ctx);
-    if (drift) return drift;
+  const late = (backsUp ? postAwaitGuards(ctx) : null) ?? (edits || command.policy === 'write' ? driftGuard(ctx) : null);
+  if (late) {
+    backup.library?.unused();
+    return late;
   }
 
   const historyFrom = ctx.app.store.getState().nextHistorySequence;

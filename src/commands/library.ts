@@ -417,7 +417,8 @@ const editResources: Command = {
       const fields = plan.mode === 'delete' ? {} : withRealIds(plan.fields, created);
       if (plan.mode === 'update') {
         const id = created[plan.id] ?? plan.id;
-        updates.set(id, { ...updates.get(id), ...(fields as Partial<Resource>) });
+        if (updates.has(id)) applyUpdates();
+        updates.set(id, fields as Partial<Resource>);
         continue;
       }
       applyUpdates();

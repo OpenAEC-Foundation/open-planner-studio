@@ -224,14 +224,19 @@ export function createBackupService(deps: BackupDeps): BackupService {
   };
 
   let libraryBackedUp = false;
+  let unusedLibraryBackup: { content: string; path: string } | null = null;
   const ensureLibraryBackup: EnsureLibraryBackupFn = async () => {
     if (libraryBackedUp) return null;
     if (!(await deps.autoBackupEnabled())) return null;
     const library = deps.getLibrary();
     if (!library) return null;
-    const path = await writeBackup(LIBRARY_BACKUP_BUCKET, LIBRARY_BACKUP_TITLE, JSON.stringify(library), 'json');
+    const content = JSON.stringify(library);
+    const path = unusedLibraryBackup?.content === content
+      ? unusedLibraryBackup.path
+      : await writeBackup(LIBRARY_BACKUP_BUCKET, LIBRARY_BACKUP_TITLE, content, 'json');
     libraryBackedUp = true;
-    return { path, unused: () => { libraryBackedUp = false; } };
+    unusedLibraryBackup = null;
+    return { path, unused: () => { libraryBackedUp = false; unusedLibraryBackup = { content, path }; } };
   };
 
   async function makeManualBackup(): Promise<string> {
@@ -247,7 +252,7 @@ export function createBackupService(deps: BackupDeps): BackupService {
     ensureLibraryBackup,
     makeManualBackup,
     markDuplicateBorn: (docId: string) => { duplicateBorn.add(docId); },
-    resetSession: () => { autoBackedUp.clear(); duplicateBorn.clear(); libraryBackedUp = false; },
+    resetSession: () => { autoBackedUp.clear(); duplicateBorn.clear(); libraryBackedUp = false; unusedLibraryBackup = null; },
   };
 }
 
