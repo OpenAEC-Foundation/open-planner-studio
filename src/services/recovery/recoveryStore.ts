@@ -147,7 +147,7 @@ export interface LoadedRecoveryDoc extends RecoveryDocContent {
 
 export interface LoadedRecovery {
   readFailures?: readonly { id: string; detail?: string }[];
-  readOlder?: (id: string) => Promise<LoadedRecoveryDoc | undefined>;
+  readOlder?: (id: string) => Promise<LoadedRecoveryDoc | { savedPath: string } | undefined>;
   superseded?: readonly { doc: LoadedRecoveryDoc; path: string }[];
   activeDocumentId: string | null;
   docs: LoadedRecoveryDoc[];
@@ -1958,6 +1958,16 @@ const retryableWebRead = (error: unknown) =>
   !(error instanceof RecoveryManifestError || error instanceof IndexedDbUpgradeBlockedError
     || error instanceof RecoverySessionError || isStorageRefusal(error));
 
+async function guardWebRead<T>(read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (error) {
+    if (isStorageRefusal(error)) { markStorageUnavailable(error); return; }
+    if (retryableWebRead(error)) pauseWebRecovery(new RecoverySessionError(error, 'read'));
+    throw error;
+  }
+}
+
 async function loadWeb(): Promise<LoadedRecovery> {
   const session = await webSession();
   const { id, held } = session;
@@ -1982,8 +1992,8 @@ async function loadWeb(): Promise<LoadedRecovery> {
     const fallback = await read(older, { id, archives: loaded.archives });
     const [snapshot] = fallback.snapshots;
     if (!snapshot) return;
-    const { docs } = await afterVerifiedSaves({ ...fallback, docs: [loadedWebDocument(snapshot)] });
-    if (!docs.length) return;
+    const { docs, superseded } = await afterVerifiedSaves({ ...fallback, docs: [loadedWebDocument(snapshot)] });
+    if (superseded?.length) return { savedPath: superseded[0].path };
     for (const [sha, bytes] of fallback.archives) {
       await precomputeSha256(bytes);
       loaded.archives.set(sha, bytes);
@@ -1991,7 +2001,7 @@ async function loadWeb(): Promise<LoadedRecovery> {
     selected.set(id, snapshot.generation);
     return docs[0];
   };
-  return { ...result, readOlder };
+  return { ...result, readOlder: id => guardWebRead(() => readOlder(id)) };
 }
 
 async function clearWeb(): Promise<WebSourceCleanup> {
@@ -2085,13 +2095,7 @@ export async function loadRecovery(): Promise<LoadedRecovery> {
     loaded = await loadTauri();
     if (loaded.superseded) await retainRestoredRecovery(loaded.superseded.map(({ doc }) => doc));
   } else if (webStorageUnavailable) return emptyRecovery();
-  else {
-    try { loaded = await loadWeb(); } catch (error) {
-      if (isStorageRefusal(error)) { markStorageUnavailable(error); return emptyRecovery(); }
-      if (retryableWebRead(error)) pauseWebRecovery(new RecoverySessionError(error, 'read'));
-      throw error;
-    }
-  }
+  else loaded = await guardWebRead(loadWeb) ?? emptyRecovery();
   for (const bytes of loaded.archives.values()) await precomputeSha256(bytes);
   return loaded;
 }
