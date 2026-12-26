@@ -22,6 +22,7 @@ import { screen } from './screen';
 import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, postAwaitGuards } from './runtime';
 import type { Command, CommandContext, CommandResult } from './command';
+import { filePathParam } from './helpers';
 import { writeUserTextFileTauri, writeNewUserBytesTauri } from '@/services/fileAccess/atomicWrite';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { compareFilePaths, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
@@ -425,7 +426,7 @@ export const fileCommands: Command[] = [
     params: {
       type: 'object',
       properties: {
-        path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~; ending in .ifcx or .ifc.' },
+        path: filePathParam('; ending in .ifcx or .ifc.'),
       },
       additionalProperties: false,
     },
@@ -464,7 +465,7 @@ export const fileCommands: Command[] = [
     params: {
       type: 'object',
       properties: {
-        path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~.' },
+        path: filePathParam(),
         overwrite: { type: 'boolean' },
       },
       required: ['path'],
@@ -665,7 +666,7 @@ export const fileCommands: Command[] = [
     params: {
       type: 'object',
       properties: {
-        path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~.' },
+        path: filePathParam(),
       },
       additionalProperties: false,
     },

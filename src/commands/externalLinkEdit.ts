@@ -27,7 +27,7 @@ const SOURCE_SCHEMA = {
     projectId: { type: 'string', minLength: 1 },
     projectName: { type: 'string' },
     taskName: { type: 'string' },
-    filePath: { type: 'string', minLength: 1 },
+    filePath: { type: 'string', minLength: 1, description: 'Without `anchorDate`: an absolute path, read now. With it: stored as given.' },
     siteFileId: { type: 'string', minLength: 1 },
     planningId: { type: 'string', minLength: 1 },
     version: { type: 'string', minLength: 1, description: 'The version of the source the anchor was read from.' },

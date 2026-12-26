@@ -1,6 +1,6 @@
 import type { Command, CommandContext, CommandResult } from './command';
 import { commandError, postAwaitGuards, recordingFor, type ItemRejection } from './runtime';
-import { done, keyReason, labelOf, okDirect, tempIdReason, type Item } from './helpers';
+import { done, filePathParam, keyReason, labelOf, okDirect, tempIdReason, type Item } from './helpers';
 import type { AppState } from '@/state/appStore';
 import type { Resource, ResourceType } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
@@ -860,7 +860,7 @@ const exportLibrary: Command = {
     type: 'object',
     properties: {
       companyId: { type: 'string', minLength: 1 },
-      path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~; ending in .ifcx; not an existing file.' },
+      path: filePathParam('; ending in .ifcx; not an existing file.'),
     },
     required: ['companyId'],
     additionalProperties: false,
@@ -918,7 +918,7 @@ const importLibrary: Command = {
   params: {
     type: 'object',
     properties: {
-      path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~.' },
+      path: filePathParam(),
       content: { type: 'string', minLength: 1, description: 'The file\'s text, instead of `path`.' },
       companyId: { type: 'string', minLength: 1, description: 'The company whose library this replaces; left out = a new company.' },
       takeStyle: { type: 'boolean' },
