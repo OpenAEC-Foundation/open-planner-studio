@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { LANGUAGE_LABELS, localeDirection } from '@/i18n/config';
-import { renderMiniMarkdown, extractHeadings } from '@/utils/miniMarkdown';
+import { renderMiniMarkdown } from '@/utils/miniMarkdown';
 import {
-  HELP_DOC_LANGS, HELP_KINDS, articleLang, helpArticleMatches, isHelpDocLang, isHelpSourceLang, resolveHelpArticle,
+  HELP_DOC_LANGS, HELP_KINDS, articleLang, isHelpDocLang, isHelpSourceLang, resolveHelpArticle,
   resolveHelpDocLang, resolveHelpImagePath, splitHelpTarget, tutorialNeighbours, tutorialsInOrder,
   usableRegisteredArticles, visibleHelpArticles, type HelpArticleMeta, type HelpDocLang,
   type HelpManifest, type HelpSourceLang,
@@ -127,9 +127,9 @@ export function HelpPanel() {
   const query = search.trim().toLowerCase();
   const searching = query.length > 0;
   const { articles, docIndex, indexing } = useHelpArticles(
-    lang, manifestArticles, selectedMeta && !isRegistered(selectedMeta) ? selectedMeta.id : null, searching,
+    lang, manifestArticles, selectedMeta && !isRegistered(selectedMeta) ? selectedMeta.id : null, selection.nonce, searching,
   );
-  const searchFailed = searching && !indexing && manifestArticles.some(a => articles.get(a.id) === null);
+  const searchFailed = searching && manifestArticles.some(a => articles.get(a.id) === null);
 
   const registeredLang: HelpSourceLang = lang === 'nl' ? 'nl' : 'en';
 
@@ -148,15 +148,12 @@ export function HelpPanel() {
     return a.title[shown] ?? a.title.en;
   }, [docIndex, shownLangOf]);
 
-  const searchIndex = useMemo(() => !searching ? [] : allArticles.map(a => {
-    const body = bodyOf(a) ?? '';
-    return { id: a.id, title: titleOf(a), headings: body ? extractHeadings(body) : [], body };
-  }), [searching, allArticles, bodyOf, titleOf]);
-
   const matchedIds = useMemo(() => {
     if (!query) return null;
-    return new Set(searchIndex.filter(entry => helpArticleMatches(entry, query)).map(entry => entry.id));
-  }, [query, searchIndex]);
+    return new Set(allArticles
+      .filter(a => titleOf(a).toLowerCase().includes(query) || bodyOf(a)?.toLowerCase().includes(query))
+      .map(a => a.id));
+  }, [query, allArticles, titleOf, bodyOf]);
 
   const handleOpenExample = useCallback(async (file: string) => {
     try {
@@ -346,7 +343,7 @@ export function HelpPanel() {
           </div>
         )}
         {!manifest ? null : !selectedMeta || selectedFailed ? (
-          <div className="backstage-empty">{tMenu('backstage.helpArticleNotFound')}</div>
+          <div className="backstage-empty">{tMenu(selectedFailed ? 'backstage.helpLoadError' : 'backstage.helpArticleNotFound')}</div>
         ) : selectedContent === undefined ? (
           <div className="backstage-empty">{tMenu('backstage.helpLoading')}</div>
         ) : (
