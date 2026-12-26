@@ -49,7 +49,11 @@ function save(next: CustomTaskTypeDraft[]): void {
   for (const listener of listeners) listener();
 }
 
-if (typeof window !== 'undefined') {
+let watchingStorage = false;
+
+function watchOtherWindows(): void {
+  if (watchingStorage || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  watchingStorage = true;
   window.addEventListener('storage', (event) => {
     if (event.key !== KEY) return;
     try { cached = normalize(JSON.parse(event.newValue ?? '[]')); }
@@ -60,6 +64,7 @@ if (typeof window !== 'undefined') {
 
 export function getPersonalTaskTypes(): CustomTaskType[] { return load(); }
 export function subscribePersonalTaskTypes(listener: () => void): () => void {
+  watchOtherWindows();
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
