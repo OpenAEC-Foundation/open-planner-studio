@@ -1,6 +1,6 @@
 import type { Command, CommandContext, CommandResult } from './command';
 import { commandError, runEdit, type ItemRejection } from './runtime';
-import { done, filePathParam, okDirect } from './helpers';
+import { done, okDirect } from './helpers';
 import { appForeignContentRoute, fileToolDeps, scopeFor } from './files';
 import { ScopeEscapeError } from './fileScopeError';
 import { screen } from './screen';
@@ -27,7 +27,7 @@ const SOURCE_SCHEMA = {
     projectId: { type: 'string', minLength: 1 },
     projectName: { type: 'string' },
     taskName: { type: 'string' },
-    filePath: filePathParam(),
+    filePath: { type: 'string', minLength: 1, description: 'Without `anchorDate`: an absolute path, read now. With it: stored as given.' },
     siteFileId: { type: 'string', minLength: 1 },
     planningId: { type: 'string', minLength: 1 },
     version: { type: 'string', minLength: 1, description: 'The version of the source the anchor was read from.' },
