@@ -14,31 +14,44 @@ pub struct Session {
     scope: SharedScope,
     person: bool,
     named: Option<PathBuf>,
-    paths: HashMap<String, Vec<String>>,
+    schemas: HashMap<String, Value>,
     cwd: PathBuf,
     home: Option<PathBuf>,
 }
 
-fn path_params() -> HashMap<String, Vec<String>> {
+fn params_schemas() -> HashMap<String, Value> {
     let all: Value = serde_json::from_str(embedded::COMMANDS).unwrap_or_default();
-    let mut found = HashMap::new();
-    for command in all["commands"].as_array().into_iter().flatten() {
-        let keys: Vec<String> = command["params"]["properties"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter(|(_, param)| {
-                param["description"]
-                    .as_str()
-                    .is_some_and(|text| text.starts_with(FILE_PATH_DESCRIPTION))
-            })
-            .map(|(key, _)| key.clone())
-            .collect();
-        if let (Some(id), false) = (command["id"].as_str(), keys.is_empty()) {
-            found.insert(id.to_string(), keys);
+    all["commands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|command| {
+            Some((
+                command["id"].as_str()?.to_string(),
+                command["params"].clone(),
+            ))
+        })
+        .collect()
+}
+
+fn place_paths(schema: &Value, value: &mut Value, place: &dyn Fn(&str) -> PathBuf) {
+    let is_path = schema["description"]
+        .as_str()
+        .is_some_and(|text| text.starts_with(FILE_PATH_DESCRIPTION));
+    match value {
+        Value::String(text) if is_path => *text = place(text).display().to_string(),
+        Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                place_paths(&schema["properties"][key], field, place);
+            }
         }
+        Value::Array(items) => {
+            for item in items {
+                place_paths(&schema["items"], item, place);
+            }
+        }
+        _ => {}
     }
-    found
 }
 
 fn data_dir(home: &Path) -> PathBuf {
@@ -130,7 +143,7 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
         scope,
         person,
         named,
-        paths: path_params(),
+        schemas: params_schemas(),
         cwd,
         home,
     }))
@@ -150,12 +163,14 @@ impl Session {
         if !self.person {
             return params;
         }
-        for key in self.paths.get(id).into_iter().flatten() {
-            if let Some(path) = params[key].as_str() {
-                let found = files::absolute(path, &self.cwd, self.home.as_deref());
-                params[key] = json!(files::through_real_folder(found).display().to_string());
-            }
-        }
+        let place = |path: &str| {
+            files::through_real_folder(files::absolute(path, &self.cwd, self.home.as_deref()))
+        };
+        place_paths(
+            self.schemas.get(id).unwrap_or(&Value::Null),
+            &mut params,
+            &place,
+        );
         params
     }
 }
