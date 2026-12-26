@@ -1,4 +1,5 @@
 import { errorText } from '@/utils/errors';
+import { hasShiftedQuote } from './stepText';
 import { decodeQuotedSegments, isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unquoteStepToken } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar, parseStepRef as parseRef, parseStepRefs as parseRefs, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
@@ -227,8 +228,11 @@ export function readIFC(
       boundaryRepaired = bounded !== content;
     } else {
       checkedGrammar?.releaseInstances();
-      if (bounded !== content) throw new IfcParseError('onduidelijke-tekstgrenzen', labels.ifcAmbiguousTextBoundaries ??
-        'The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing.');
+      const dataAt = indexOfDataSection(content, literal);
+      if (bounded !== content || (dataAt >= 0 && hasShiftedQuote(content, dataAt))) {
+        throw new IfcParseError('onduidelijke-tekstgrenzen', labels.ifcAmbiguousTextBoundaries ??
+          'The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing.');
+      }
     }
   }
   if (literal && !recordsReadLiterally) {
