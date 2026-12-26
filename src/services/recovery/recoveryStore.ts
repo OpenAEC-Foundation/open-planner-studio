@@ -147,6 +147,7 @@ export interface LoadedRecoveryDoc extends RecoveryDocContent {
 
 export interface LoadedRecovery {
   readFailures?: readonly { id: string; detail?: string }[];
+  readOlder?: (id: string) => Promise<LoadedRecoveryDoc | undefined>;
   superseded?: readonly { doc: LoadedRecoveryDoc; path: string }[];
   activeDocumentId: string | null;
   docs: LoadedRecoveryDoc[];
@@ -1198,7 +1199,7 @@ interface WebManifestRecord {
   activeDocumentId: string | null;
   documents?: WebManifestDoc[];
   docIds?: string[];
-  heldCopies?: { generation: string; restored: string[] }[];
+  heldCopies?: { generation: string; restored: string[]; pending?: true }[];
   version?: number;
   addedAt: number;
 }
@@ -1220,8 +1221,11 @@ function checkWebManifest(value: unknown): WebManifestRecord {
   }
   if (m.heldCopies !== undefined) {
     if (!Array.isArray(m.heldCopies)) throw new RecoveryManifestError('invalid-shape');
+    const seen = new Set<string>();
     for (const copy of m.heldCopies) {
-      if (!copy || typeof copy.generation !== 'string' || !copy.generation) throw new RecoveryManifestError('invalid-shape');
+      if (!copy || typeof copy.generation !== 'string' || !copy.generation || copy.generation === m.sessionId
+        || seen.has(copy.generation) || (copy.pending !== undefined && copy.pending !== true)) throw new RecoveryManifestError('invalid-shape');
+      seen.add(copy.generation);
       checkRecoveryDocumentIds(copy.restored);
     }
   }
@@ -1405,6 +1409,7 @@ let restoredWeb: {
   sources: ReadonlyMap<string, RestoredWebSource>;
   accepted: ReadonlySet<string>;
   partial: boolean;
+  skipped?: ReadonlySet<string>;
 } | undefined;
 
 interface ReusedWebSource {
@@ -1548,16 +1553,16 @@ function keepHeldWebSessions(session: WebRecoverySession, held: string[]): void 
 }
 
 function webDocumentIds(manifest: WebManifestRecord): string[] {
-  return manifest.documents ? Array.from(manifest.documents, document => document.id) : manifest.docIds ?? [];
+  return manifest.documents ? Array.from(manifest.documents, document => document.id) : Array.from(manifest.docIds ?? []);
 }
 
 function webFallbacks(manifests: ReadonlyMap<string, WebManifestRecord>, generations: readonly string[]) {
   const older = new Set(generations);
-  const fallbacks = new Map<string, Set<string>>();
+  const fallbacks = new Map<string, { restored: Set<string>; pending?: true }>();
   for (const id of generations) {
     older.delete(id);
-    for (const { generation, restored } of manifests.get(id)?.heldCopies ?? []) {
-      if (older.has(generation) && !fallbacks.has(generation)) fallbacks.set(generation, new Set(restored));
+    for (const { generation, restored, pending } of manifests.get(id)?.heldCopies ?? []) {
+      if (older.has(generation) && !fallbacks.has(generation)) fallbacks.set(generation, { restored: new Set(restored), pending });
     }
   }
   return fallbacks;
@@ -1571,7 +1576,7 @@ function webIfcSourceFields(
   const priorSource = ifcSourceMetaFields(previous).ifcSource;
   if (!source) {
     if (document.foreignSource?.sourceMissing === false) return fields;
-    if (previous?.ifcSourceGeneration !== undefined && priorSource) {
+    if (!restoredWeb?.accepted.has(document.id) && previous?.ifcSourceGeneration !== undefined && priorSource) {
       return { ifcSource: priorSource, ...webSourceAlias(webSourceDocumentKey(previous, previous.ifcSourceGeneration), document.id),
         ...foreignSourceMetaFields(previous) };
     }
@@ -1697,7 +1702,10 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           const unknownManifest = candidates.some(value => !readableWebManifest(value));
           const manifests = new Map(candidates.filter(readableWebManifest).map(manifest => [manifest.sessionId, manifest]));
           const heldCopies = webFallbacks(manifests, [sid, ...held.slice().reverse()]);
-          for (const generation of heldCopies.keys()) consumed.delete(generation);
+          for (const [generation, copy] of heldCopies) {
+            if (!copy.pending) consumed.delete(generation);
+            else if (consumed.has(generation)) heldCopies.delete(generation);
+          }
           const upserts = checkedUpserts(input);
           const referenced = referencedArchives(input);
           const ownDocPrefix = `${sid}::doc::`;
@@ -1766,17 +1774,22 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           if (handoff) {
             for (const generation of held) {
               const prior = manifests.get(generation);
-              if (!prior || (!handoff.partial && !heldCopies.has(generation))) continue;
-              const restored = heldCopies.get(generation) ?? new Set<string>();
+              if (!prior || consumed.has(generation)) continue;
+              const previous = heldCopies.get(generation);
+              const restored = previous?.restored ?? new Set<string>();
               for (const id of webDocumentIds(prior)) {
-                if (handoff.accepted.has(id) && !unserializedIds.has(id)) restored.add(id);
+                if (!handoff.accepted.has(id)) continue;
+                if (unserializedIds.has(id)) restored.delete(id);
+                else restored.add(id);
               }
-              heldCopies.set(generation, restored);
+              const pending = !handoff.partial && (!previous || previous.pending);
+              heldCopies.set(generation, { restored, ...(pending && { pending: true as const }) });
             }
           }
           const manifest: WebManifestRecord = {
             id: manifestKey(sid), kind: 'manifest', sessionId: sid,
-            ...(heldCopies.size ? { heldCopies: Array.from(heldCopies, ([generation, ids]) => ({ generation, restored: [...ids] })) } : {}),
+            ...(heldCopies.size ? { heldCopies: Array.from(heldCopies, ([generation, { restored, pending }]) =>
+              ({ generation, restored: [...restored], ...(pending && { pending }) })) } : {}),
             version: recoveryManifestVersion(documents),
             activeDocumentId: input.activeDocumentId,
             documents: documents.map(d => d.ifcx ? markedRow(d, captures.get(d.id)) : d),
@@ -1813,13 +1826,16 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           }
         } catch (err) {
           fail(err);
-          (tx as unknown as { abort?: () => void }).abort?.();
+          try { tx.abort?.(); } catch (error) {
+            if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error;
+          }
         }
       }
   }).finally(() => {
     for (const release of cleanupClaims.values()) release();
   });
   publishCaptures(captures, publishedIds, input.captured);
+  if (handoff) handoff.skipped = unserializedIds;
   if (handoffComplete) {
     restoredWeb = undefined;
     if (consumed.size) keepHeldWebSessions(session, held.filter(id => !consumed.has(id)));
@@ -1853,7 +1869,7 @@ interface WebSnapshot {
   record: WebDocRecord;
 }
 
-async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[]) {
+async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[], onlyId?: string) {
   const store = tx.objectStore(WEB_STORE);
   const sessions = new Map<string, WebManifestRecord>();
   for (const manifest of manifests) {
@@ -1862,20 +1878,22 @@ async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecor
   const snapshots: WebSnapshot[] = [];
   const fallbacks = webFallbacks(sessions, generations);
   const seen = new Set<string>();
-  const failed = new Set<string>();
+  const failed = new Set<string>(onlyId ? [onlyId] : []);
   const damaged = new Set<string>();
   const references = new Set<string>();
   let activeDocumentId: string | null = null;
   for (const generation of generations) {
+    if (onlyId && seen.has(onlyId)) break;
     const manifest = sessions.get(generation);
     if (!manifest) continue;
-    const restored = fallbacks.get(generation);
+    const restored = fallbacks.get(generation)?.restored;
     if (activeDocumentId === null && (!manifest.activeDocumentId || !restored?.has(manifest.activeDocumentId))) {
       activeDocumentId = manifest.activeDocumentId;
     }
     const rows: readonly (WebManifestDoc | string)[] = manifest.documents ?? manifest.docIds ?? [];
     const selected = await Promise.all(Array.from(rows, async row => {
       const id = typeof row === 'string' ? row : row.id;
+      if (onlyId && id !== onlyId) return;
       if (seen.has(id) || (restored?.has(id) && !failed.has(id))) return;
       const key = docKey(generation, id);
       const record = await webRead<WebRecord | undefined>(() => store.get(key));
@@ -1914,7 +1932,7 @@ function loadedWebDocument({ document, generation, record }: WebSnapshot): Loade
     id: record.docId,
     ...(source.ifcSource ? { sourceCopyDocumentKey: webSourceDocumentKey(document, generation) } : {}),
     ifc: record.ifc,
-    filePath: document.filePath ?? record.filePath ?? null,
+    filePath: typeof document.filePath === 'string' ? document.filePath : null,
     isDirty: document.isDirty ?? record.isDirty ?? true,
     datesAsRecorded: document.datesAsRecorded ?? false,
     ...siteMetaFields(document),
@@ -1936,12 +1954,36 @@ async function loadWeb(): Promise<LoadedRecovery> {
   const session = await webSession();
   const { id, held } = session;
   const generations = [id, ...held.slice().reverse()];
-  const { snapshots, damaged, ...loaded } = await withRetry(() => readWebManifests(generations, 'load', readWebDocuments),
+  const read = (ordered: readonly string[], onlyId?: string) => withRetry(
+    () => readWebManifests(ordered, 'load', (tx, manifests) => readWebDocuments(tx, manifests, ordered, onlyId)),
     { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
+  const { snapshots, damaged, ...loaded } = await read(generations);
   if (webSessionError) throw webSessionError;
   if (webStorageUnavailable) return emptyRecovery();
   session.damaged = damaged;
-  return afterVerifiedSaves({ ...loaded, docs: snapshots.map(loadedWebDocument) });
+  const result = await afterVerifiedSaves({ ...loaded, docs: snapshots.map(loadedWebDocument) });
+  if (!held.length) return result;
+  const selected = new Map(snapshots.map(snapshot => [snapshot.document.id, snapshot.generation]));
+  const readOlder = async (id: string) => {
+    const generation = selected.get(id);
+    if (!generation) return;
+    damaged.add(generation);
+    selected.delete(id);
+    const older = generations.slice(generations.indexOf(generation) + 1);
+    if (!older.length) return;
+    const fallback = await read(older, id);
+    const [snapshot] = fallback.snapshots;
+    if (!snapshot) return;
+    const { docs } = await afterVerifiedSaves({ ...fallback, docs: [loadedWebDocument(snapshot)] });
+    if (!docs.length) return;
+    for (const [sha, bytes] of fallback.archives) {
+      await precomputeSha256(bytes);
+      loaded.archives.set(sha, bytes);
+    }
+    selected.set(id, snapshot.generation);
+    return docs[0];
+  };
+  return { ...result, readOlder };
 }
 
 async function clearWeb(): Promise<WebSourceCleanup> {
@@ -2099,4 +2141,12 @@ export function retainRestoredRecovery(
 
 export function recoveryHandoffPending(): boolean {
   return restoredIfc.size > 0 || restoredWeb !== undefined;
+}
+
+export function closedDuringRecoveryHandoff(open: readonly { id: string }[]): boolean {
+  const skipped = restoredWeb?.skipped;
+  if (!skipped?.size) return false;
+  const remaining = new Set(open.map(document => document.id));
+  for (const id of skipped) if (!remaining.has(id)) return true;
+  return false;
 }

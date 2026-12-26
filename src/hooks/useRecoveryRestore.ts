@@ -95,10 +95,24 @@ export function useRecoveryRestore(): RecoveryRestore {
           return;
         }
         const { readRecoveryDocument } = reader;
-        for (const d of loaded.docs) {
+        const readable: typeof loaded.docs = [];
+        const labels = buildImportLabels(startupTRef.current);
+        const parse = async (doc: (typeof loaded.docs)[number]) => {
+          for (;;) {
+            const checks: typeof modelChecks = [];
+            try {
+              const input = await readRecoveryDocument(doc, loaded.archives, labels, checks);
+              return { doc, input, checks };
+            } catch (error) {
+              const older = await loaded.readOlder?.(doc.id);
+              if (!older) throw error;
+              doc = older;
+            }
+          }
+        };
+        for (const original of loaded.docs) {
           try {
-            const input = await readRecoveryDocument(d, loaded.archives, buildImportLabels(startupTRef.current), modelChecks);
-            restored.push(input);
+            const { doc: d, input, checks } = await parse(original);
             entries.push({
               id: d.id,
               name: documentTitle(d.filePath, input.project.name, documentProjectCode(input.project, input.xer)),
@@ -106,9 +120,12 @@ export function useRecoveryRestore(): RecoveryRestore {
               taskCount: input.tasks.length,
               mtime: d.mtime,
             });
+            modelChecks.push(...checks);
+            restored.push(input);
+            readable.push(d);
           } catch (err) {
             failed++;
-            console.error('Failed to read recovery document:', d.id, err);
+            console.error('Failed to read recovery document:', original.id, err);
             useAppStore.getState().notify({
               severity: 'error',
               messageKey: 'notifications.recoveryReadFailed',
@@ -141,7 +158,7 @@ export function useRecoveryRestore(): RecoveryRestore {
                 const accepted = restored.filter(doc => !skipped.includes(doc.id));
                 const acceptedIds = new Set(accepted.map(doc => doc.id));
                 const loadedSourceIds = new Set(accepted.filter(doc => doc.sourceRestored).map(doc => doc.id));
-                await retainRestoredRecovery(loaded.docs.filter(doc => acceptedIds.has(doc.id)),
+                await retainRestoredRecovery(readable.filter(doc => acceptedIds.has(doc.id)),
                   failed === 0 && skipped.length === 0 ? 'complete' : 'partial', loadedSourceIds);
               } catch (err) {
                 console.error('Recovery: herstellen mislukt — snapshots blijven staan:', err);
