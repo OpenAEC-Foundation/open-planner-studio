@@ -280,7 +280,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
         && replaceCoalescedAfter(state, { key: extended.id, eventId: extended.id, documentId, sequence: extended.sequence }, before, after)) {
         return state.historyEvents.find(event => event.id === extended.id) ?? null;
       }
-      return recordDocumentDataHistoryDelta(state, label, documentId, before, after);
+      return recordDocumentDataHistoryDelta(state, label, documentId, before, after, activeHistorySession ?? undefined);
     },
 
     finishPendingTextEdits() {

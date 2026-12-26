@@ -2,6 +2,7 @@ import { forwardRef, useState } from 'react';
 import type { ResourceCurve } from '@/types/resource';
 import type { CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import { DateTextInput } from '@/components/common/DateTextInput';
+import { CommitTextInput } from '@/components/common/CommitInput';
 
 export { RESOURCE_CURVES } from '@/types/resource';
 
@@ -42,21 +43,14 @@ export function CustomFieldInput({ def, value, onCommit }: {
     );
   }
   if (def.type === 'text') {
-    return (
-      <input
-        value={typeof value === 'string' ? value : ''}
-        onChange={e => onCommit(e.target.value || null)}
-        className={cls}
-      />
-    );
+    return <CommitTextInput value={typeof value === 'string' ? value : ''} onCommit={v => onCommit(v || null)} className={cls} />;
   }
   return (
-    <input
+    <CommitTextInput
       type="number"
       step={def.type === 'integer' ? 1 : 'any'}
-      value={typeof value === 'number' ? value : ''}
-      onChange={e => {
-        const raw = e.target.value;
+      value={typeof value === 'number' ? String(value) : ''}
+      onCommit={raw => {
         if (raw === '') { onCommit(null); return; }
         const n = def.type === 'integer' ? parseInt(raw, 10) : parseFloat(raw);
         if (Number.isFinite(n)) onCommit(n);

@@ -423,7 +423,7 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 
 ## Inventaris van de opdrachten
 
-Twee tools en 124 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
+Twee tools en 127 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
 zonder `search` alleen de namen, met `search` de beste eerst met dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
 hoogstens 12.000 tekens, met `total` als er treffers wegvallen en `groups` als niets past. De rangschikking is die van de launcher
 (`src/commands/rank.ts`, een kopie van `rank.rs` in `openaec-command`; wijzig beide), met de Engelse `keywords` van elke opdracht.
@@ -432,9 +432,10 @@ ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-head
 
 | groep | opdrachten | stand |
 |---|---|---|
-| lezen | `project.get`, `document.inspect`, `task.list`, `task.get`, `schedule.criticalPath`, `calendar.list`, `resource.list`, `resource.histogram`, `baseline.list`, `baseline.compare`, `schedule.analyzeDelay`, `document.list` | headless |
+| lezen | `project.get`, `document.inspect`, `task.list`, `task.get`, `structure.list`, `schedule.criticalPath`, `calendar.list`, `resource.list`, `resource.histogram`, `baseline.list`, `baseline.compare`, `schedule.analyzeDelay`, `document.list` | headless |
 | XER-herkomst | `xer.inspect` | headless |
-| taken | `task.add`, `task.update`, `task.delete`, `task.move`, `task.setInterruptions`, `task.indent`, `task.outdent` | headless |
+| taken | `task.add`, `task.update`, `task.delete`, `task.move`, `task.setInterruptions`, `task.setCodes`, `task.indent`, `task.outdent` | headless |
+| codes en velden | `structure.edit` | headless |
 | relaties | `dependency.add`, `dependency.update`, `dependency.delete` | headless |
 | kalender, project | `calendar.update`, `calendar.replaceAll`, `project.new`, `project.update`, `project.move`, `project.renumberWbs`, `project.wbsAutoNumber`, `schedule.calculate` | headless |
 | resources | `resource.edit`, `assignment.edit`, `resource.level`, `resource.clearLeveling` | headless |
@@ -446,9 +447,9 @@ ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-head
 | gids | `guide.get` | met adapter: teksten ingebed in de bundel |
 | rapport | `report.pdf` | met adapter: letters, HarfBuzz en vertalingen ingebed in de bundel; schrijft alleen een nieuw bestand in de werkmap of de schrijfmap |
 | resourcebibliotheek | alle `library.*` | alleen in de app (`needsApp: true`): de bibliotheek staat in de app-gegevens, niet in een document |
-| scherm | alle `view.*`, `column.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.exportAs`, `file.openRecent`, `file.openExample`, `file.autoSave`, `file.autoSaveByDefault`, `document.addPlanning`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
+| scherm | alle `view.*`, `column.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions` en `task.setCodes`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.exportAs`, `file.openRecent`, `file.openExample`, `file.autoSave`, `file.autoSaveByDefault`, `document.addPlanning`, `document.close`, `externalLink.findDependents` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 44 headless, 7 met adapter, 73 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
+Samen: 47 headless, 7 met adapter, 73 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
 
 Gantt, dialogen en lint hebben een scherm nodig en zitten niet in de server. De opdrachten die
 het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp: true`.
