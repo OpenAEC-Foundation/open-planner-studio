@@ -48,8 +48,14 @@ export type EnsureBackupFn = (docId: string) => Promise<string | null>;
 export interface LibraryBackup { path: string; unused: () => void }
 export type EnsureLibraryBackupFn = () => Promise<LibraryBackup | null>;
 
+export interface RunningCommand {
+  id: CommandId;
+  policy: CommandPolicy;
+}
+
 export interface CommandContext {
   by: Caller;
+  command?: RunningCommand;
   connectionMode: 'app' | 'headless';
   app: AppStoreContext;
   transactions: McpTransactions;

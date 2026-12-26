@@ -1,5 +1,5 @@
 import type { Command, CommandContext, CommandResult } from './command';
-import { commandError, postAwaitGuards, type ItemRejection } from './runtime';
+import { commandError, postAwaitGuards, recordingFor, type ItemRejection } from './runtime';
 import { done, keyReason, labelOf, okDirect, tempIdReason, type Item } from './helpers';
 import type { AppState } from '@/state/appStore';
 import type { Resource, ResourceType } from '@/types/resource';
@@ -958,9 +958,12 @@ const importLibrary: Command = {
       return commandError(ctx, 'NOT_FOUND', `The company '${companyId}' was removed while the file was read. Nothing was imported.`);
     }
     const localWasNewer = companyId !== undefined && s.isLocalPoolNewer(companyId, pool);
-    const id = companyId ?? s.importPoolAsNewCompany(pool);
-    if (companyId !== undefined) ctx.app.store.getState().replacePool(companyId, pool);
-    if (style && (takeStyle ?? companyId === undefined)) ctx.app.store.getState().updateCompanyStyle(id, style);
+    const id = recordingFor(ctx, () => {
+      const imported = companyId ?? s.importPoolAsNewCompany(pool);
+      if (companyId !== undefined) ctx.app.store.getState().replacePool(companyId, pool);
+      if (style && (takeStyle ?? companyId === undefined)) ctx.app.store.getState().updateCompanyStyle(imported, style);
+      return imported;
+    });
     const after = ctx.app.store.getState();
     return done(ctx, {
       companyId: id,

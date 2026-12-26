@@ -27,6 +27,7 @@ import type { LayoutOverlays } from '@/types/view';
 import type { BarColorSelection } from '@/types/barColor';
 import { LAYOUTS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
+import { sameValue } from '@/utils/sameValue';
 
 type LayoutKey = ParseKeys<['common', 'menu']>;
 
@@ -57,6 +58,16 @@ function encodeBarColors(selection: BarColorSelection): string {
 function decodeBarColors(value: string): BarColorSelection {
   if (value === 'critical' || value === 'auto' || value === 'wbsLevel') return { mode: value };
   return { mode: 'category', field: decodeFieldRef(value.slice('category:'.length)) };
+}
+
+function withPersonsLayoutChanges(opened: Layout, edited: Layout, stored: Layout): Layout {
+  const merged: Record<string, unknown> = { ...stored };
+  for (const key of ['name', 'icon', ...LAYOUT_PARTS] as const) {
+    if (sameValue(opened[key], edited[key])) continue;
+    if (edited[key] === undefined) delete merged[key];
+    else merged[key] = edited[key];
+  }
+  return merged as unknown as Layout;
 }
 
 export function LayoutsDialog() {
@@ -115,7 +126,8 @@ export function LayoutsDialog() {
   }, [receive]);
 
   const target = useMemo(() => layouts?.find(l => l.id === targetId), [layouts, targetId]);
-  const editing = target !== undefined;
+  const editing = targetId !== null;
+  const deletedMeanwhile = editing && filled && layouts !== null && target === undefined;
 
   const togglePart = (row: LayoutPart) => {
     const rowParts = partsOfRow(row);
@@ -130,17 +142,35 @@ export function LayoutsDialog() {
     ...pickLayoutParts({ ...draft, id, name: layoutName }, overlaysStored ? parts : parts.filter(p => p !== 'overlays')),
     icon,
   });
+  const savedLayoutName = () => name.trim() || t('common:view.layout.name');
+
+  const openedRef = useRef<Layout | null>(null);
+  useEffect(() => {
+    if (filled && target && openedRef.current?.id !== target.id) openedRef.current = build(target.id, savedLayoutName());
+  });
 
   const save = async () => {
     if (!layouts || waiting || parts.length === 0) return;
-    const { id: _id, name: _name, icon: _icon, ...settings } = build('', '');
+    const editId = deletedMeanwhile ? null : targetId;
+    let layout = build(editId ?? '', savedLayoutName());
+    if (editId !== null) {
+      const all = await loadLayouts();
+      const stored = all.find(l => l.id === editId);
+      if (!stored) {
+        setLayouts(all);
+        return;
+      }
+      if (openedRef.current) layout = withPersonsLayoutChanges(openedRef.current, layout, stored);
+    }
+    const { id: _id, name: savedName, icon: savedIcon, ...settings } = layout;
     const saved = await runCommand('layout.save', {
-      ...(target ? { layoutId: target.id } : {}),
-      name: name.trim() || t('common:view.layout.name'),
-      icon,
+      ...(editId !== null ? { layoutId: editId } : {}),
+      name: savedName,
+      ...(savedIcon ? { icon: savedIcon } : {}),
       ...layoutSettingsParams(settings),
     });
     if (saved.ok) close();
+    else if (editId !== null) setLayouts(await loadLayouts());
   };
 
   const applyOnly = () => {
@@ -280,11 +310,16 @@ export function LayoutsDialog() {
         onClose={close}
         help={{
           articleId: LAYOUTS_HELP_ARTICLE_ID,
-          confirmLeave: { onSave: () => { if (!layouts || parts.length === 0) return false; void save(); } },
+          confirmLeave: { onSave: () => { if (!layouts || parts.length === 0 || deletedMeanwhile) return false; void save(); } },
         }}
       />
 
       <div className="flex-1 overflow-y-auto p-4 text-small leading-4 flex flex-col gap-4" data-ops-layout-dialog="true" inert={waiting} aria-busy={waiting}>
+        {deletedMeanwhile && (
+          <div role="alert" className="rounded-[8px] px-3 py-2" style={{ background: 'color-mix(in srgb, var(--error) 14%, transparent)', border: '1px solid var(--error)' }} data-ops-layout-deleted="true">
+            {t('common:view.layout.deletedMeanwhile')}
+          </div>
+        )}
         <label className="flex flex-col gap-1">
           <span className="ui-card-header !text-small">{t('common:view.layout.name')}</span>
           <input
@@ -380,7 +415,7 @@ export function LayoutsDialog() {
           className="btn btn--sm btn--primary shadow-[var(--shadow-glow)]"
           data-ops-layout-save="true"
         >
-          {t('common:save')}
+          {t(deletedMeanwhile ? 'common:view.layout.saveAsNew' : 'common:save')}
         </button>
       </div>
     </Dialog>

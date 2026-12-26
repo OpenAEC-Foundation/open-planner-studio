@@ -3,7 +3,7 @@ import type { UIState } from '@/state/slices/types';
 import { milestoneGroups } from '@/engine/renderer/milestoneGroups';
 import { siteRecordsAvailable } from '@/services/fileAccess/siteHostRecords';
 import type { Command, CommandParams } from './command';
-import { commandError } from './runtime';
+import { commandError, dialogPatchGuard } from './runtime';
 import { done, ON_PARAM } from './helpers';
 
 const DIALOGS = [
@@ -88,8 +88,8 @@ export const dialogCommands: Command[] = [
       'Open or close a dialog of the app for the user: task (the task dialog of `taskId`, or of the one selected ' +
       'task), newProject, newOrOpen, projectInfo, settings, calendar, structure (codes and fields), leveling, ' +
       'baselines, moveProject, progressImport, weeklyUpdate, layouts (`layoutId` to edit one), filter, shortcuts, ' +
-      'feedback, newResource, projectOverview, siteTasks (only on a site that keeps tasks) or tour. While a dialog is open, commands that change the schedule ' +
-      'are refused.',
+      'feedback, newResource, projectOverview, siteTasks (only on a site that keeps tasks) or tour. While the user has a dialog open, the AI keeps ' +
+      'working on the schedule but cannot open or close a dialog.',
     policy: 'look',
     needsApp: true,
     params: {
@@ -111,6 +111,8 @@ export const dialogCommands: Command[] = [
       const next = open ?? !isOpen(s.ui, dialog);
       const patch = next ? openPatch(s, dialog, rest) : closePatch(dialog);
       if (typeof patch === 'string') return commandError(ctx, 'VALIDATION', patch);
+      const refused = dialogPatchGuard(ctx, patch);
+      if (refused) return refused;
       s.setUI(patch);
       return done(ctx, { dialog, open: next });
     },
