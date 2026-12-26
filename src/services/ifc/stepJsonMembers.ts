@@ -1,5 +1,5 @@
 import { jsonMembers, jsonValueEnds, parsedJson } from './jsonMembers';
-import { StepStringState, stepString, unescapeStepQuotes } from './stepLexical';
+import { unescapeStepQuotes } from './stepLexical';
 import { decodeStepText } from './stepText';
 
 export interface StepJsonMember {
@@ -15,22 +15,6 @@ export const STRUCTURE_KEYS: ReadonlySet<string> = new Set(['activityCodeTypes',
 const ESCAPE = /\\(?:\\|X2\\(?:[0-9A-Fa-f]{4})*\\X0\\|X4\\(?:[0-9A-Fa-f]{8})*\\X0\\|X\\[0-9A-Fa-f]{2}|S\\[\s\S]|P[A-I]\\)/y;
 const COLON = /[ \t\r\n]*:[ \t\r\n]*/y;
 const isSpace = (c: string | undefined): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r';
-
-function unquoted(body: string): { text: string; bodyAt: number[] } | undefined {
-  let text = '';
-  const bodyAt: number[] = [];
-  let state = StepStringState.Text;
-  for (let i = 0; i < body.length; i++) {
-    const c = body.charCodeAt(i);
-    if (!(state === StepStringState.Quote && c === 0x27)) {
-      bodyAt.push(i);
-      text += body[i];
-    }
-    state = stepString(state, c);
-  }
-  bodyAt.push(body.length);
-  return text === unescapeStepQuotes(body) ? { text, bodyAt } : undefined;
-}
 
 interface StandardText {
   readonly text: string;
@@ -218,9 +202,8 @@ function spans(u: string, literalEnds: Int32Array, standard: StandardText | unde
 }
 
 export function stepJsonMembers(body: string, keys?: ReadonlySet<string>): StepJsonMember[] | undefined {
-  const quotes = unquoted(body);
-  if (!quotes) return undefined;
-  const u = quotes.text;
+  const bodyAt: number[] = [];
+  const u = unescapeStepQuotes(body, { offsets: bodyAt });
   let open = 0;
   while (isSpace(u[open])) open++;
   if (u[open] !== '{') return undefined;
@@ -228,7 +211,7 @@ export function stepJsonMembers(body: string, keys?: ReadonlySet<string>): StepJ
   if (!found) return undefined;
   return found.map(({ key, start, bound }) => ({
     key,
-    raw: body.slice(quotes.bodyAt[start], quotes.bodyAt[bound.stop]),
+    raw: body.slice(bodyAt[start], bodyAt[bound.stop]),
     readable: bound.readable,
     ...(bound.readable ? { value: bound.value } : { literal: bound.value }),
   }));
