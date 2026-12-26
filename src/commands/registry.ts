@@ -24,6 +24,7 @@ import { reportCommands } from './report';
 import { columnCommands } from './columns';
 import { structureCommands } from './structure';
 import { progressImportCommands } from './progressImport';
+import { weeklyImportCommands } from './weeklyImport';
 import { siteCommands } from './site';
 import { COMMAND_IDS } from './ids';
 
@@ -72,6 +73,7 @@ const COMMANDS = register([
   columnCommands,
   structureCommands,
   progressImportCommands,
+  weeklyImportCommands,
   siteCommands,
 ]);
 
