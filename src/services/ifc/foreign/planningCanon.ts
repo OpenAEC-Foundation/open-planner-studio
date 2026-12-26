@@ -30,6 +30,7 @@ export function planningCanon(input: WriteIFCInput): string {
 }
 
 export function sameWrittenPlanning(a: WriteIFCInput, b: WriteIFCInput): boolean {
+  if (a.project.description !== b.project.description && ifcStr(a.project.description) !== ifcStr(b.project.description)) return false;
   if (a.tasks.length === b.tasks.length) {
     for (let i = 0; i < a.tasks.length; i++) {
       const before = a.tasks[i].name, after = b.tasks[i].name;
