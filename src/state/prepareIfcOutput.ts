@@ -3,6 +3,7 @@ import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/serv
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import type { DocumentFileFormat } from './documentContractTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import type { FileData } from '@/services/fileAccess/fileAccessTypes';
 import type { TargetFingerprint } from './documentContractTypes';
@@ -58,16 +59,21 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
 
 type WrittenFingerprint = (() => TargetFingerprint | Promise<TargetFingerprint>) | null;
 
+function ifcxSourceForSave({ mergedText, ...into }: IfcxSource) {
+  return { into, onto: mergedText };
+}
+
 function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat, into: IfcxSource | null): IfcOutputCompute {
   const compute = worker ?? computeIfcOutputHere;
   if (format === 'ifcx') {
     return async (job, stop) => {
       if (job.kind !== 'writer') return compute(job, stop);
-      const output = await compute(into ? { ...job, format, into } : { ...job, format }, stop);
+      const output = await compute({ ...job, format, ...(into && ifcxSourceForSave(into)) }, stop);
       if (output.prepared) return output;
       const { written, sourceText, ...rest } = output;
       return { ...rest, ifcxSource: { text: sourceText ?? output.content, opened: job.input, ...(written === undefined ? {} : { written }),
-        ...(sourceText === undefined ? {} : { othersSince: true as const }), ...(!into || into.own ? { own: true as const } : {}) } };
+        ...(sourceText === undefined || sourceText === output.content ? {} : { mergedText: output.content }),
+        ...(!into || into.own ? { own: true as const } : {}) } };
     };
   }
   return (job, stop) => compute(job.kind === 'writer' ? job : { ...job, keepRenameCandidate: true }, stop).then(encodedOnce);
@@ -95,21 +101,17 @@ export function writtenFingerprint(
   return () => {
     const data = written ?? output.bytes ?? output.content;
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-    const byteLength = bytes.byteLength, bom = bomMark(bytes);
     const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
-    return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
-      : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
+    const writtenVersion = (sha256: string): TargetFingerprint => ({ ...fileFingerprint(bytes, sha256), origin: 'written' });
+    return known !== undefined ? writtenVersion(known) : precomputeSha256(bytes).then(writtenVersion);
   };
-}
-
-export function bomMark(bytes: Uint8Array): { readonly utf8Bom?: true } {
-  return utf8BomLength(bytes) > 0 ? { utf8Bom: true } : {};
 }
 
 const UTF8_BOM = Uint8Array.of(0xef, 0xbb, 0xbf);
 
 export function withUtf8Bom(data: FileData): FileData {
-  if (typeof data === 'string') return `\uFEFF${data}`;
+  if (typeof data === 'string') return data.startsWith('\uFEFF') ? data : `\uFEFF${data}`;
+  if (utf8BomLength(data)) return data;
   const bytes = new Uint8Array(UTF8_BOM.length + data.byteLength);
   bytes.set(UTF8_BOM);
   bytes.set(data, UTF8_BOM.length);

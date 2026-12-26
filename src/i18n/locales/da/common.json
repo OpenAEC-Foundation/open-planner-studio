@@ -106,6 +106,7 @@
     "recoveryManifestBlocked": "Gendannelsesdata har en ukendt version eller en ugyldig struktur. Denne app lader dem være urørt og kan ikke læse eller opdatere dette gendannelsessæt. Prøv den appversion, der lavede kopierne, eller en nyere version. Gem nyt arbejde selv.",
     "recoveryStorageBlocked": "Gendannelseslageret er midlertidigt blokeret af en anden åben forbindelse. Eksisterende kopier bliver liggende; denne side laver ingen nye gendannelseskopier. Gem dit arbejde selv, luk andre faner med denne app, og genindlæs denne side for at prøve gendannelse igen.",
     "recoveryHoldBlocked": "Udskydelse af genoprettelsen mislykkedes. De eksisterende genoprettelseskopier bliver liggende. Gem nyt arbejde selv, og indlæs siden igen for at se genoprettelseskopierne igen.",
+    "recoveryReadPaused": "Genoprettelsen er sat på pause, fordi kopierne ikke kunne læses. Kopierne er bevaret. Gem dit arbejde manuelt. Brug Gem som til en IFC med en bygningsmodel. Genindlæs derefter denne fane for at prøve igen.",
     "recoverySessionPaused": "Genoprettelse efter nedbrud er sat på pause, fordi denne fane ikke kan oprette sin egen genoprettelsessession. Eksisterende genoprettelseskopier bliver gemt. Gem dit arbejde selv. Brug Gem som for en IFC med en bygningsmodel.",
     "recoveryReadFailed": "Den genoprettede fil kunne ikke læses",
     "recoverySavedAfter": "{{file}} er gemt efter det seneste gendannelsespunkt. Gendannelse tilbyder ikke den ældre tilstand; åbn filen for at fortsætte.",

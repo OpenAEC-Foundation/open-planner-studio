@@ -19,7 +19,7 @@ import {
   CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
 } from '@/engine/contour/contourEngine';
-import {  parseDate, parseInstant, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart , dayOf } from '@/utils/dateUtils';
+import { parseDate, parseInstant, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart, dayOf, diffCalendarDays } from '@/utils/dateUtils';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 
 const CURVE_POINTS: Partial<Record<ResourceCurve, [number, number][]>> = {
@@ -510,8 +510,23 @@ export interface HistogramInput {
   statusDate?: string;
 }
 
-export function computeHistogramReport(input: HistogramInput): HistogramReport {
+export function computeHistogramReport(input: HistogramInput, checkBucketCount?: (count: number) => void): HistogramReport {
   const { tasks, assignments, resources, calendar, calendars, resourceIds, from, to, bucket } = input;
+  const idSet = resourceIds?.length ? new Set(resourceIds) : null;
+  const reported = resources.filter(r => resourceHasLoad(r) && (!idSet || idSet.has(r.id)));
+  if (!reported.length) return { resources: [] };
+
+  const needsLoadSpan = !from || !to;
+  let first = from;
+  let last = to;
+  if (needsLoadSpan) {
+    for (const { time } of tasks) {
+      if (!from && time.earlyStart && (!first || time.earlyStart < first)) first = time.earlyStart;
+      if (!to && time.earlyFinish && (!last || time.earlyFinish > last)) last = time.earlyFinish;
+    }
+  }
+  const requestedRange = histogramRange(first, last, bucket);
+  checkBucketCount?.((requestedRange?.count ?? 0) * reported.length);
 
   const taskById = new Map(tasks.map(t => [t.id, t]));
   const { forTask: engineForTask } = createTaskEngineCache(calendars, calendar);
@@ -522,8 +537,6 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
     daily: Map<string, number>;
   }
   const byResource = new Map<string, { load: Map<string, number>; assignments: AssignDaily[] }>();
-  const idSet = resourceIds?.length ? new Set(resourceIds) : null;
-  const needsLoadSpan = !from || !to;
   const costIds = costResourceIds(resources);
   const contourOf = contourLookup(contourSiblings(assignments, costIds));
   const placedOf = taskPlacementCache(input.schedulingOptions);
@@ -560,10 +573,13 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
     for (const [iso, units] of daily) group.load.set(iso, (group.load.get(iso) ?? 0) + units);
   }
 
-  const windows = histogramWindows(tasks, from, to, bucket,
-    firstLoadDay && lastLoadDay ? { first: firstLoadDay, last: lastLoadDay } : undefined);
-
-  const reported = (idSet ? resources.filter(r => idSet.has(r.id)) : resources).filter(resourceHasLoad);
+  const extendStart = !from && firstLoadDay && (!first || firstLoadDay < dayOf(first));
+  const extendEnd = !to && lastLoadDay && (!last || lastLoadDay > dayOf(last));
+  const range = extendStart || extendEnd
+    ? histogramRange(extendStart ? firstLoadDay : first, extendEnd ? lastLoadDay : last, bucket)
+    : requestedRange;
+  if (range !== requestedRange) checkBucketCount?.((range?.count ?? 0) * reported.length);
+  const windows = histogramWindows(range, bucket);
 
   const report: HistogramReport = { resources: [] };
   for (const resource of reported) {
@@ -628,60 +644,37 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
   return report;
 }
 
-export function histogramWindows(
-  tasks: readonly Task[],
-  from: string | undefined,
-  to: string | undefined,
-  bucket: HistogramInput['bucket'],
-  loadSpan?: { first: string; last: string },
-): Array<{ start: string; end: string }> {
-  let fromIso = from;
-  let toIso = to;
-  if (!fromIso || !toIso) {
-    let minS: string | undefined;
-    let maxF: string | undefined;
-    for (const t of tasks) {
-      const es = t.time.earlyStart;
-      const ef = t.time.earlyFinish;
-      if (es && (!minS || es < minS)) minS = es;
-      if (ef && (!maxF || ef > maxF)) maxF = ef;
-    }
-    fromIso = fromIso ?? minS;
-    toIso = toIso ?? maxF;
-    if (loadSpan && !from && (!fromIso || loadSpan.first < dayOf(fromIso))) fromIso = loadSpan.first;
-    if (loadSpan && !to && (!toIso || loadSpan.last > dayOf(toIso))) toIso = loadSpan.last;
-  }
+interface HistogramRange {
+  start: Date;
+  count: number;
+}
 
+function histogramRange(from: string | undefined, to: string | undefined, bucket: HistogramInput['bucket']): HistogramRange | null {
+  if (!from || !to || dayOf(from) > dayOf(to)) return null;
+  const start = parseDate(from);
+  const end = parseDate(to);
+  if (!(start <= end)) return null;
+  if (bucket === 'maand') {
+    const months = 12 * (end.getUTCFullYear() - start.getUTCFullYear()) + end.getUTCMonth() - start.getUTCMonth() + 1;
+    return { start: getMonthStart(start), count: Math.min(100_000, months) };
+  }
+  if (bucket === 'week') {
+    const monday = getWeekStart(start);
+    return { start: monday, count: Math.min(100_000, Math.floor(diffCalendarDays(monday, end) / 7) + 1) };
+  }
+  return { start, count: Math.min(1_000_000, diffCalendarDays(start, end) + 1) };
+}
+
+function histogramWindows(range: HistogramRange | null, bucket: HistogramInput['bucket']): Array<{ start: string; end: string }> {
+  if (!range) return [];
   const windows: Array<{ start: string; end: string }> = [];
-  if (fromIso && toIso && fromIso <= toIso) {
-    const toDate = parseDate(toIso);
-    if (bucket === 'maand') {
-      let ms = getMonthStart(parseDate(fromIso));
-      let guard = 0;
-      while (ms <= toDate && guard++ < 100_000) {
-        const next = addCalendarMonths(ms, 1);
-        windows.push({ start: formatDate(ms), end: formatDate(addCalendarDays(next, -1)) });
-        ms = next;
-      }
-    } else if (bucket === 'week') {
-      let ws = getWeekStart(parseDate(fromIso));
-      let guard = 0;
-      while (ws <= toDate && guard++ < 100_000) {
-        const we = addCalendarDays(ws, 6);
-        windows.push({ start: formatDate(ws), end: formatDate(we) });
-        ws = addCalendarDays(ws, 7);
-      }
-    } else {
-      let d = parseDate(fromIso);
-      let guard = 0;
-      while (d <= toDate && guard++ < 1_000_000) {
-        const iso = formatDate(d);
-        windows.push({ start: iso, end: iso });
-        d = addCalendarDays(d, 1);
-      }
-    }
+  let date = range.start;
+  for (let i = 0; i < range.count; i++) {
+    const start = formatDate(date);
+    const next = bucket === 'maand' ? addCalendarMonths(date, 1) : addCalendarDays(date, bucket === 'week' ? 7 : 1);
+    windows.push({ start, end: bucket === 'dag' ? start : formatDate(addCalendarDays(next, -1)) });
+    date = next;
   }
-
   return windows;
 }
 

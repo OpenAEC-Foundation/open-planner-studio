@@ -35,7 +35,7 @@ let failManifestWrite = false;
 let failSourceReference = false;
 const idb = installFakeRecoveryIndexedDb({
   onRead: (store, method) => {
-    if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
+    if (failRecordRead && store === 'records' && method === 'index:kind.getAll') throw new Error('Gesimuleerde IDB-leesfout');
   },
   onPut: (store, value) => {
     if (failSourceReference && store === 'references') throw new DOMException('Gesimuleerde bronverwijzingsfout', 'QuotaExceededError');
@@ -767,7 +767,7 @@ for (const version of [1, RECOVERY_MANIFEST_VERSION]) {
     eq(label + ': leesbare documenten', loaded.docs.map(d => d.id), allUnreadable ? [] : ['io-a']);
     eq(label + ': I/O-uitval wordt expliciet doorgegeven', loaded.readFailures?.map(f => f.id),
       allUnreadable ? ['io-a', 'io-b'] : ['io-b']);
-    eq(label + ': reden blijft beschikbaar', loaded.readFailures?.every(f => f.detail.includes('tijdelijk onleesbaar')), true);
+    eq(label + ': reden blijft beschikbaar', loaded.readFailures?.every(f => f.detail?.includes('tijdelijk onleesbaar')), true);
     // Dezelfde keuze als de hook: een onvolledige set wordt vastgehouden, niet gewist.
     if (loaded.readFailures?.length) await holdRecoveryForLater(loaded.docs.map(d => d.id));
     else await clearRecovery();

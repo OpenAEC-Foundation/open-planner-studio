@@ -106,6 +106,7 @@
     "recoveryManifestBlocked": "Kurtarma verileri bilinmeyen bir sürüme ait veya geçersiz bir yapıya sahip. Bu uygulama verilere dokunmaz ve bu kurtarma kümesini okuyamaz veya güncelleyemez. Kopyaları oluşturan uygulama sürümünü veya daha yeni bir sürümü deneyin. Yeni çalışmanızı kendiniz kaydedin.",
     "recoveryStorageBlocked": "Kurtarma depolaması, başka bir açık bağlantı tarafından geçici olarak engellendi. Mevcut kopyalar korunur; bu sayfa yeni kurtarma kopyaları oluşturmaz. Çalışmanızı kendiniz kaydedin, bu uygulamayı çalıştıran diğer sekmeleri kapatın ve kurtarmayı yeniden denemek için bu sayfayı yeniden yükleyin.",
     "recoveryHoldBlocked": "Çökme kurtarma ertelenemedi. Mevcut kurtarma kopyaları korunuyor. Yeni çalışmanızı kendiniz kaydedin ve kurtarma kopyalarını yeniden görmek için bu sayfayı yeniden yükleyin.",
+    "recoveryReadPaused": "Kayıtlı kopyalar okunamadığı için kurtarma duraklatıldı. Kopyalar korunuyor. Çalışmanızı elle kaydedin. Bina modeli içeren bir IFC için Farklı Kaydet seçeneğini kullanın. Ardından yeniden denemek için bu sekmeyi tekrar yükleyin.",
     "recoverySessionPaused": "Bu sekme kendi kurtarma oturumunu başlatamadığı için çökme kurtarma duraklatıldı. Mevcut kurtarma kopyaları korunuyor. Çalışmanızı kendiniz kaydedin. Yapı modeli içeren bir IFC için “Farklı kaydet” kullanın.",
     "recoveryReadFailed": "Kurtarılan dosya okunamadı",
     "recoverySavedAfter": "{{file}} son kurtarma noktasından sonra kaydedildi. Kurtarma bu eski durumu sunmaz; çalışmaya devam etmek için dosyayı açın.",

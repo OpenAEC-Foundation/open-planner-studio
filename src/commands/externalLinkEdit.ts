@@ -9,7 +9,7 @@ import { otherPlanningsOf, relationToTaskOf } from '@/state/otherPlannings';
 import { sourceAnchorDate, type ExternalSourceDoc } from '@/engine/externalLinks';
 import { externalLagOf, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
 import type { ExternalLink, Task } from '@/types/task';
-import { planningRelationOf, type IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
+import { planningRelationLookup, type IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
 import type { AppState } from '@/state/appStore';
 import { errorText } from '@/utils/errors';
 import { sourceProposal } from '@/state/openSourceDocument';
@@ -237,7 +237,7 @@ const editLinks: Command = {
         const owner = found;
         const task = a.action === 'add' ? s.tasks.find((t) => t.id === a.taskId) : owner?.task;
         if (!task) { failed.push({ id: at, reason: `unknown task '${a.taskId}'` }); return; }
-        const resolved = resolve(s, a, owner?.link, owner ? planningRelationOf(s.ifcxReferences?.planningRelations, owner.link) : undefined, sources);
+        const resolved = resolve(s, a, owner?.link, owner ? planningRelationLookup(s.ifcxReferences?.planningRelations)(owner.link) : undefined, sources);
         if (typeof resolved === 'string') { failed.push({ id: at, reason: resolved }); return; }
         if (owner) s.updateExternalLink(task.id, owner.link.id, resolved.link, resolved.relation);
         else added.push(s.addExternalLink(task.id, resolved.link, resolved.relation));

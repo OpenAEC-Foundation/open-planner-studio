@@ -1,6 +1,6 @@
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import { recoverySnapshotInput, serializeRecoverySnapshot, writeRecoverySnapshot, type RecoverySnapshot } from './recoverySnapshotInput';
-import { saveRecovery } from './recoveryStore';
+import { closedDuringRecoveryHandoff, saveRecovery } from './recoveryStore';
 import type { RecoveryDeltaTracker, RecoverySourceDocument } from './recoveryDelta';
 import { confirmRecordedPending } from './recoveryPendingSource';
 import { inRecoveryRound, savesBeforeCapture } from './recoverySaveMarks';
@@ -23,7 +23,7 @@ export async function runRecoveryTick(
     try {
       if (!enabled()) return false;
       const save = await tracker.prepareAsync(active, retained, serialize,
-        () => savesBeforeCapture(captured, retained.map(document => document.id)));
+        () => closedDuringRecoveryHandoff(documents) || savesBeforeCapture(captured, retained.map(document => document.id)));
       if (!save || !enabled()) return false;
       const written = await saveRecovery({ ...save, captured, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
       tracker.commit(active, retained, written);

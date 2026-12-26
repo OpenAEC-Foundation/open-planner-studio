@@ -20,7 +20,7 @@ import type { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
 import { projectView } from './projectView';
-import { computeHistogramReport, histogramWindows } from '@/engine/scheduler/ResourceLoad';
+import { computeHistogramReport } from '@/engine/scheduler/ResourceLoad';
 import { computeVariance, type VarianceRow } from '@/engine/variance';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
@@ -499,6 +499,15 @@ function listResources(s: AppState, args: PageArgs) {
 
 const MAX_HISTOGRAM_BUCKETS = 10_000;
 
+function checkHistogramSize(bucketCount: number): void {
+  if (bucketCount > MAX_HISTOGRAM_BUCKETS) {
+    throw new CommandError('VALIDATION',
+      `this histogram would produce ${bucketCount} buckets (limit ${MAX_HISTOGRAM_BUCKETS}); choose a ` +
+      'smaller window (`van`/`tot`), fewer `resourceIds` or a coarser `bucket` (\'week\'/\'maand\'), or ' +
+      'leave everything out for the aggregate.');
+  }
+}
+
 interface HistogramArgs {
   resourceIds?: unknown;
   van?: unknown;
@@ -595,14 +604,6 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     };
   }
 
-  const bucketCount = histogramWindows(s.tasks, from, to, bucket).length
-    * (resourceIds && resourceIds.length > 0 ? resourceIds.length : s.resources.length);
-  if (bucketCount > MAX_HISTOGRAM_BUCKETS) {
-    throw new CommandError('VALIDATION',
-      `this histogram would produce ${bucketCount} buckets (limit ${MAX_HISTOGRAM_BUCKETS}); choose a ` +
-      'smaller window (`van`/`tot`), fewer `resourceIds` or a coarser `bucket` (\'week\'/\'maand\'), or ' +
-      'leave everything out for the aggregate.');
-  }
   const report = computeHistogramReport({
     tasks: s.tasks,
     sequences: s.sequences,
@@ -616,7 +617,7 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     to,
     bucket,
     schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
-  });
+  }, checkHistogramSize);
   const resources = report.resources.map((r) => ({
     resourceId: r.resourceId,
     resourceName: resNameById.get(r.resourceId) ?? null,

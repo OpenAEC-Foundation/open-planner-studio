@@ -93,31 +93,39 @@ function quotedBody(token: string | undefined): string | undefined {
 }
 
 export function unquoteStepToken(token: string | undefined): string {
-  const t = (token ?? '').trim();
-  if (t.length < 2 || t.charCodeAt(0) !== 0x27 || t.charCodeAt(t.length - 1) !== 0x27) return '';
-  const body = t.slice(1, -1);
-  return body.includes("''") ? body.replace(/''/g, "'") : body;
+  const body = quotedBody(token) ?? '';
+  return body.includes("'") ? unescapeStepQuotes(body, { decoded: true }) : body;
 }
 
 export function stepBody(token: string | undefined): string {
   const body = quotedBody(token);
   if (body === undefined) return '';
-  return body.includes("''") ? unescapeStepQuotes(body) : body;
+  return body.includes("'") ? unescapeStepQuotes(body) : body;
 }
 
 export function stepText(token: string | undefined): string {
   return decodeStepText(stepBody(token));
 }
 
-export function unescapeStepQuotes(body: string): string {
+export function unescapeStepQuotes(body: string, { offsets, decoded }: { offsets?: number[]; decoded?: boolean } = {}): string {
   let out = '';
   let state = StepStringState.Text;
-  for (const ch of body) {
-    const c = ch.charCodeAt(0);
-    if (!(state === StepStringState.Quote && c === 0x27)) out += ch;
-    state = stepString(state, c);
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    offsets?.push(i);
+    const c = body.charCodeAt(i);
+    state = stepString(state, c, decoded);
+    if (c !== 0x27 || state !== StepStringState.Quote) continue;
+    let second = i + 1;
+    while (isStepControl(body.charCodeAt(second))) second++;
+    if (body.charCodeAt(second) !== 0x27) continue;
+    out += body.slice(start, i + 1);
+    start = second + 1;
+    i = second;
+    state = StepStringState.Text;
   }
-  return out;
+  offsets?.push(body.length);
+  return out + body.slice(start);
 }
 
 export function decodeQuotedSegments(arg: string): string {

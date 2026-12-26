@@ -70,6 +70,7 @@ export interface DocumentPayload {
   xerSourceProjectId: string | null;
   ifcSource: IfcSource | null;
   ifcxSource: import('@/services/ifc/ifcx/ifcxSource').IfcxSource | null;
+  recoveredIfcxBom: boolean;
   ifcxReferences: import('@/services/ifc/ifcx/modelReferences').IfcxModelReferences | null;
   foreignSourceMark: ForeignSourceMark | null;
   taskTypesVisible: boolean;
@@ -89,6 +90,9 @@ export interface RecoveryIfcxMark {
   readonly targetHandle?: FileSystemFileHandle;
   readonly modelHandle?: FileSystemFileHandle;
   readonly lossless?: true;
+  readonly utf8Bom?: true;
+  readonly retainedText?: string;
+  readonly mergeBase?: { readonly text: string; readonly written: string };
 }
 
 export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxReferences'> & {
@@ -205,6 +209,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'xerSourceProjectId', get: (s) => s.xerSourceProjectId, set: (s, v) => { s.xerSourceProjectId = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerSourceProjectId ?? null }),
   field({ key: 'ifcSource', get: (s) => s.ifcSource, set: (s, v) => { s.ifcSource = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcSource ?? null }),
   field({ key: 'ifcxSource', get: (s) => s.ifcxSource, set: (s, v) => { s.ifcxSource = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcxSource ?? null }),
+  field({ key: 'recoveredIfcxBom', get: s => s.recoveredIfcxBom, set: (s, v) => { s.recoveredIfcxBom = v; }, fresh: () => false, snapshot: 'none', fromPayload: p => p.recoveredIfcxBom ?? false }),
   field({ key: 'ifcxReferences', get: (s) => s.ifcxReferences, set: (s, v) => { s.ifcxReferences = v; }, fresh: () => null, snapshot: 'data', fromPayload: p => p.ifcxReferences ?? null }),
   field({ key: 'foreignSourceMark', get: (s) => s.foreignSourceMark, set: (s, v) => { s.foreignSourceMark = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.foreignSourceMark ?? null }),
   field({ key: 'taskTypesVisible', get: (s) => s.taskTypesVisible, set: (s, v) => { s.taskTypesVisible = v; }, fresh: () => false, snapshot: 'none', fromPayload: (p) => p.taskTypesVisible ?? false }),
@@ -363,6 +368,7 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
     siteFileVersion: siteFileId ? d.siteFileVersion ?? null : null,
     ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known } : { fileFormat: 'ifc' }),
     ifcxSource: d.ifcxSource ?? null,
+    recoveredIfcxBom: !d.ifcxSource && d.ifcx?.utf8Bom === true,
     isDirty: d.isDirty,
     scheduleStale: true,
   };

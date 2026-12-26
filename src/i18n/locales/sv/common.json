@@ -106,6 +106,7 @@
     "recoveryManifestBlocked": "Återställningsdata har en okänd version eller ogiltig struktur. Den här appen lämnar den orörd och kan inte läsa eller uppdatera den här återställningsuppsättningen. Försök med appversionen som skapade kopiorna eller en nyare version. Spara nytt arbete själv.",
     "recoveryStorageBlocked": "Återställningslagringen är tillfälligt blockerad av en annan öppen anslutning. Befintliga kopior finns kvar; den här sidan skapar inga nya återställningskopior. Spara ditt arbete själv, stäng andra flikar med den här appen och ladda sidan om för att försöka återställa igen.",
     "recoveryHoldBlocked": "Det gick inte att skjuta upp återställningen. Befintliga återställningskopior finns kvar. Spara nytt arbete själv och ladda sidan igen för att se återställningskopiorna igen.",
+    "recoveryReadPaused": "Återställningen är pausad eftersom de sparade kopiorna inte kunde läsas. Kopiorna finns kvar. Spara arbetet manuellt. Använd Spara som för en IFC med en byggnadsmodell. Läs sedan in den här fliken igen för att försöka på nytt.",
     "recoverySessionPaused": "Kraschskyddet är pausat eftersom den här fliken inte kan skapa en egen återställningssession. Befintliga återställningskopior finns kvar. Spara ditt arbete själv. Använd Spara som för en IFC med byggnadsmodell.",
     "recoveryReadFailed": "Den återställda filen kunde inte läsas",
     "recoverySavedAfter": "{{file}} sparades efter den senaste återställningspunkten. Återställningen erbjuder inte det äldre läget; öppna filen för att fortsätta arbeta.",

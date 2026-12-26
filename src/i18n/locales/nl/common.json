@@ -106,6 +106,7 @@
     "recoveryManifestBlocked": "De herstelgegevens hebben een onbekende versie of een ongeldige indeling. Deze app laat ze ongemoeid en kan deze herstelset niet lezen of bijwerken. Probeer de appversie die de kopieën maakte of een nieuwere versie. Sla nieuw werk zelf op.",
     "recoveryStorageBlocked": "De herstelopslag is tijdelijk geblokkeerd door een andere open verbinding. Bestaande kopieën blijven staan; deze pagina maakt geen nieuwe herstelkopieën. Sla je werk zelf op, sluit andere tabbladen met deze app en laad deze pagina opnieuw om herstel opnieuw te proberen.",
     "recoveryHoldBlocked": "Uitstellen van herstel is mislukt. De bestaande herstelkopieën blijven staan. Sla nieuw werk zelf op en laad deze pagina opnieuw om de kopieën terug te zien.",
+    "recoveryReadPaused": "Het lezen van de herstelkopieën is mislukt. De kopieën blijven bewaard en crashherstel is gepauzeerd. Sla je werk zelf op. Gebruik Opslaan als voor een IFC met gebouwmodel. Laad daarna dit tabblad opnieuw om het nog eens te proberen.",
     "recoverySessionPaused": "Crashherstel is gepauzeerd omdat dit tabblad geen eigen herstelsessie kan vastleggen. Bestaande herstelkopieën blijven bewaard. Sla je werk zelf op. Gebruik Opslaan als voor een IFC met gebouwmodel.",
     "recoveryReadFailed": "Hersteld bestand kon niet worden gelezen",
     "recoverySavedAfter": "{{file}} is opgeslagen na het laatste herstelpunt. Herstel biedt die oudere stand niet aan; open het bestand om verder te werken.",

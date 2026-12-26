@@ -237,6 +237,11 @@ export class RecoveryDeltaTracker {
     return [...this.skipped.values()];
   }
 
+  hasPendingSnapshot(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): boolean {
+    const required = documents.map(d => d.sourceCopy?.optional ? { ...d, sourceCopy: undefined } : d);
+    return this.delta(activeDocumentId, required).needsPersist;
+  }
+
   get hasPersistedSnapshot(): boolean {
     return this.persisted !== null;
   }
