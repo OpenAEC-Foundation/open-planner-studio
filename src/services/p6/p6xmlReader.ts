@@ -24,7 +24,7 @@ import {
 import { normalizeImportedProgress, deriveImportedWorkRules, reconstructResourceIds } from '@/services/importNormalize';
 import { flattenOrder } from '@/utils/wbs';
 import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
-import { childElementNames, childElements, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
+import { childElementNames, childElements, descendantElements, directChildText, inXmlNamespace, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
 import type { ImportResult, OpenedImport, P6XmlEmptyReason, P6XmlImportReport } from '@/services/importTypes';
 import type { Baseline } from '@/types/baseline';
 import { baselineTasksFromSource } from '@/services/importBaselines';
@@ -186,7 +186,7 @@ export function parseP6StandardWorkWeek(calEl: Element, alwaysLastMinute = false
   workDays: number[]; workStartHour?: number; workEndHour?: number;
   rawByWeekday: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, { start: number; end: number }[]>>;
 } {
-  const wwEl = calEl.getElementsByTagName('StandardWorkWeek')[0];
+  const wwEl = descendantElements(calEl, 'StandardWorkWeek')[0];
   const workDays: number[] = [];
   let workStartHour: number | undefined;
   let workEndHour: number | undefined;
@@ -195,10 +195,11 @@ export function parseP6StandardWorkWeek(calEl: Element, alwaysLastMinute = false
 
   for (let i = 0; i < wwEl.children.length; i++) {
     const dayEl = wwEl.children[i];
+    if (!inXmlNamespace(wwEl, dayEl)) continue;
     if (dayEl.localName !== 'StandardWorkHours' && dayEl.localName !== 'StandardWorkHour') continue;
     const dayName = getElementText(dayEl, 'DayOfWeek');
     const isoDay = P6_DAY_NAMES.indexOf(dayName);
-    const wts = dayEl.getElementsByTagName('WorkTime');
+    const wts = descendantElements(dayEl, 'WorkTime');
     const dayBands: { start: number; end: number }[] = [];
     for (let k = 0; k < wts.length; k++) {
       const wt = wts[k];
@@ -253,11 +254,9 @@ function registerP6Bands(
 function parseP6HolidayOrExceptions(calEl: Element, alwaysLastMinute = false): { holidays: Holiday[]; workingExceptions: WorkingException[] } {
   const holidays: Holiday[] = [];
   const workingExceptions: WorkingException[] = [];
-  const hoEl = calEl.getElementsByTagName('HolidayOrExceptions')[0];
+  const hoEl = descendantElements(calEl, 'HolidayOrExceptions')[0];
   if (!hoEl) return { holidays, workingExceptions };
-  for (let i = 0; i < hoEl.children.length; i++) {
-    const hEl = hoEl.children[i];
-    if (hEl.localName !== 'HolidayOrException' && hEl.tagName !== 'HolidayOrException') continue;
+  for (const hEl of childElements(hoEl, 'HolidayOrException')) {
     const date = getElementText(hEl, 'Date');
     if (!date) continue;
     const finishDate = getElementText(hEl, 'FinishDate') || date;
@@ -294,8 +293,8 @@ function p6FinishClockToMinutes(clock: string, lastMinute = false): number | nul
 }
 
 export function p6FinishUsesLastMinute(root: Element, writtenByOps: boolean): boolean {
-  if (writtenByOps && root.getElementsByTagName('StandardWorkHours').length > 0) return true;
-  const finishes = root.getElementsByTagName('Finish');
+  if (writtenByOps && descendantElements(root, 'StandardWorkHours').length > 0) return true;
+  const finishes = descendantElements(root, 'Finish');
   for (let i = 0; i < finishes.length; i++) {
     const el = finishes[i];
     if (el.parentElement?.localName !== 'WorkTime') continue;
@@ -1084,7 +1083,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   for (const curveEl of scopedElements(scope, 'ResourceCurve')) {
     const objId = getElementInt(curveEl, 'ObjectId', -1);
     if (objId < 0) continue;
-    const valuesEl = curveEl.getElementsByTagName('Values')[0];
+    const valuesEl = descendantElements(curveEl, 'Values')[0];
     if (!valuesEl) continue;
     const raw: number[] = [];
     for (let pct = 0; pct <= 100; pct += 5) raw.push(getElementFloat(valuesEl, `Value${pct}`, NaN));
