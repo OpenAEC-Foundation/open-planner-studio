@@ -1420,7 +1420,7 @@ export function TaskGridSurface({
             className="task-grid-relation-context-danger"
             onClick={() => {
               if (useAppStore.getState().activeDocumentId === activeDocumentId) {
-                run({ id: 'externalLink.edit', params: { actions: [{ action: 'remove', linkId: externalRelationMenu.relationId }] } });
+                run({ id: 'externalLink.edit', params: { actions: [{ action: 'remove', linkId: externalRelationMenu.relationId, taskId: externalRelationMenu.taskId }] } });
               }
               closeExternalRelationMenu(false);
             }}

@@ -82,7 +82,7 @@ export interface FileSlice {
   checkExternalSources: (labels?: ImportLabels) => Promise<void>;
   dismissExternalSourceUpdate: (key: string) => void;
   beginExternalSourceRefresh: () => ExternalSourceRefresh;
-  acceptExternalSourceUpdate: (source: ExternalSourceDoc) => boolean;
+  acceptExternalSourceUpdate: (source: ExternalSourceDoc, opts?: { calculate?: boolean }) => boolean;
   followOtherPlannings: () => void;
   externalProjectSourceVersion: (projectId: string) => Promise<string | undefined>;
   parseExternalProjectSource: (projectId: string, opts: { prompt: boolean }, labels?: ImportLabels) => Promise<ExternalSourceRead | null>;
@@ -167,14 +167,14 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   let sourceCheckRunning = false;
   let sourceCheckAgain = false;
 
-  const applyRefreshedTasks = (targetDocumentId: string, tasks: Task[]): boolean => {
+  const applyRefreshedTasks = (targetDocumentId: string, tasks: Task[], calculate = true): boolean => {
     let applied = false;
     runtime.mutate(set, (s) => {
       if (s.activeDocumentId !== targetDocumentId) return false;
       replaceTasks(s, tasks.map(task => normalizeTaskDates(task, s)));
       applied = true;
     }, { stale: true });
-    if (applied) {
+    if (applied && calculate) {
       get().recomputeViewRows();
       get().runCPM({ withinEvent: true });
     }
@@ -552,10 +552,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       }
     },
 
-    acceptExternalSourceUpdate: (source: ExternalSourceDoc) => {
+    acceptExternalSourceUpdate: (source: ExternalSourceDoc, { calculate = true } = {}) => {
       const refresh = beginExternalSourceRefresh();
       const result = refreshFromOutside(get().tasks, source, externalSourceScope(source));
-      const applied = result.changed && applyRefreshedTasks(refresh.documentId, result.tasks);
+      const applied = result.changed && applyRefreshedTasks(refresh.documentId, result.tasks, calculate);
       refresh.publish([source], result.matchedLinks);
       return applied;
     },
@@ -809,11 +809,14 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     readExternalSourceUpdate: async (update, labels) => {
       if (update.openDocumentId === undefined) {
         const src = await get().readExternalSourceAt(update.locator, labels);
-        if (update.locator.kind === 'site' && src?.version !== undefined && src.version !== update.version) return null;
-        return src;
+        return src?.version !== undefined && src.version !== update.version ? null : src;
       }
       const open = openDirtySource(update.locator);
-      return open?.id === update.openDocumentId ? readOpenSource(open, update.locator, labels) : null;
+      const src = open?.id === update.openDocumentId ? await readOpenSource(open, update.locator, labels) : null;
+      if (!src) return null;
+      const tasks = get().tasks;
+      const changes = externalAnchorChanges(tasks, refreshFromOutside(tasks, src, externalSourceScopeOf(update.locator)).tasks);
+      return proposalFingerprint(changes) === update.version ? src : null;
     },
 
     markChangedOnDisk: (documentId) => {

@@ -38,8 +38,8 @@ const SOURCE_SCHEMA = {
 
 const ACTION_KEYS: Record<string, readonly string[]> = {
   add: ['action', 'taskId', 'direction', 'type', 'lag', 'anchorDate', 'sourceMissing', 'source'],
-  update: ['action', 'linkId', 'direction', 'type', 'lag', 'anchorDate', 'sourceMissing', 'source'],
-  remove: ['action', 'linkId'],
+  update: ['action', 'linkId', 'taskId', 'direction', 'type', 'lag', 'anchorDate', 'sourceMissing', 'source'],
+  remove: ['action', 'linkId', 'taskId'],
 };
 
 interface SourceParam {
@@ -66,12 +66,14 @@ function labelOf(item: Item, index: number): string {
   return typeof item.linkId === 'string' ? item.linkId : typeof item.taskId === 'string' ? item.taskId : `#${index}`;
 }
 
-function ownerOf(s: AppState, linkId: string): { task: Task; link: ExternalLink } | undefined {
-  for (const task of s.tasks) {
-    const link = task.externalLinks?.find((l) => l.id === linkId);
-    if (link) return { task, link };
-  }
-  return undefined;
+type Owner = { task: Task; link: ExternalLink };
+
+function ownerOf(s: AppState, a: LinkAction): Owner | string {
+  const owners = s.tasks.flatMap((task) => (a.taskId === undefined || task.id === a.taskId ? task.externalLinks ?? [] : [])
+    .filter((link) => link.id === a.linkId).map((link) => ({ task, link })));
+  if (owners.length === 1) return owners[0];
+  if (owners.length === 0) return a.taskId === undefined ? `unknown external relationship '${a.linkId}'` : `task '${a.taskId}' has no external relationship '${a.linkId}'`;
+  return `external relationship '${a.linkId}' belongs to ${owners.length} tasks; give \`taskId\``;
 }
 
 function shapeReason(a: LinkAction): string | null {
@@ -80,9 +82,9 @@ function shapeReason(a: LinkAction): string | null {
   if (missing.length > 0) return `\`${a.action}\` needs ${missing.map((k) => `\`${k}\``).join(', ')}`;
   if (a.lag !== undefined && parseExternalLagInput(a.lag) === null) return `\`lag\` '${a.lag}' is not a lag like +2d, -1d or +4h`;
   if (a.anchorDate !== undefined && a.anchorDate !== '') {
-    const m = ANCHOR.exec(a.anchorDate);
     const full = a.anchorDate.length === 10 ? `${a.anchorDate}T00:00` : a.anchorDate;
-    if (!m || new Date(`${full}:00Z`).toISOString().slice(0, 16) !== full) return '`anchorDate` must be an existing date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm)';
+    const parsed = new Date(`${full}:00Z`);
+    if (!ANCHOR.test(a.anchorDate) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 16) !== full) return '`anchorDate` must be an existing date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm)';
   }
   const src = a.source!;
   if (a.anchorDate !== undefined) return src.projectId ? null : 'a link with `anchorDate` needs `source.projectId`';
@@ -106,7 +108,7 @@ async function readSources(ctx: CommandContext, actions: LinkAction[]): Promise<
         readTextFile: () => fs.readTextFile(scope.path),
         readFile: () => fs.readFile(scope.path),
       }, undefined, { ifcBytes: appForeignContentRoute() });
-      out.set(filePath, { ...read, filePath, ...(version ? { version } : {}), readAt: new Date().toISOString() });
+      out.set(filePath, { ...read, filePath: scope.path, ...(version ? { version } : {}), readAt: new Date().toISOString() });
     } catch (e) {
       out.set(filePath, e instanceof ScopeEscapeError ? e.message : `could not read '${filePath}': ${errorText(e)}`);
     }
@@ -177,7 +179,7 @@ const editLinks: Command = {
   keywords: ['cross project', 'inter project', 'external relationship', 'link to other project', 'programme', 'anchor'],
   description:
     'Add, change or remove external relationships: a link from a task to a task in another project, with a ' +
-    'frozen `anchorDate`. add (`taskId`), update (`linkId`) and remove (`linkId`); `direction` predecessor ' +
+    'frozen `anchorDate`. add (`taskId`), update and remove (`linkId`; `taskId` too when that id is on more than one task); `direction` predecessor ' +
     '(the other task comes first) or successor, `type` FS/SS/FF/SF and `lag` (+2d, -4h; left out on update: unchanged) as ' +
     'task.get shows them. The anchor comes from the source (see `source`) or from `anchorDate`. One refused action changes nothing.',
   policy: 'edit',
@@ -228,14 +230,12 @@ const editLinks: Command = {
       actions.forEach((a, index) => {
         const s = ctx.app.store.getState();
         const at = labelOf(a as unknown as Item, index);
-        if (a.action === 'remove') {
-          if (!ownerOf(s, a.linkId!)) { failed.push({ id: at, reason: `unknown external relationship '${a.linkId}'` }); return; }
-          s.removeExternalLink(ownerOf(s, a.linkId!)!.task.id, a.linkId!);
-          return;
-        }
-        const owner = a.action === 'update' ? ownerOf(s, a.linkId!) : undefined;
+        const found = a.action === 'add' ? undefined : ownerOf(s, a);
+        if (typeof found === 'string') { failed.push({ id: at, reason: found }); return; }
+        if (a.action === 'remove') { s.removeExternalLink(found!.task.id, found!.link.id); return; }
+        const owner = found;
         const task = a.action === 'add' ? s.tasks.find((t) => t.id === a.taskId) : owner?.task;
-        if (!task) { failed.push({ id: at, reason: a.action === 'add' ? `unknown task '${a.taskId}'` : `unknown external relationship '${a.linkId}'` }); return; }
+        if (!task) { failed.push({ id: at, reason: `unknown task '${a.taskId}'` }); return; }
         const resolved = resolve(s, a, owner?.link, owner ? planningRelationOf(s.ifcxReferences?.planningRelations, owner.link) : undefined, sources);
         if (typeof resolved === 'string') { failed.push({ id: at, reason: resolved }); return; }
         if (owner) s.updateExternalLink(task.id, owner.link.id, resolved.link, resolved.relation);
@@ -287,7 +287,8 @@ const settleUpdate: Command = {
     }
     const source = await s.readExternalSourceUpdate(update, screen().importLabels());
     if (!source) return commandError(ctx, 'VALIDATION', `The source '${update.fileName}' could not be read again, or changed once more; nothing was changed.`);
-    return runEdit(ctx, () => ({ data: { key, accepted: true, changed: ctx.app.store.getState().acceptExternalSourceUpdate(source) } }));
+    if (ctx.app.store.getState().activeDocumentId !== update.documentId) return commandError(ctx, 'DOC_DRIFT', 'Another document became active while the source was read; nothing was changed.');
+    return runEdit(ctx, () => ({ data: { key, accepted: true, changed: ctx.app.store.getState().acceptExternalSourceUpdate(source, { calculate: false }) } }), { calculate: true });
   },
 };
 

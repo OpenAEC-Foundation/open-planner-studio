@@ -268,7 +268,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       return false;
     }
     if (!canAdd || !parsedLag) return false;
-    const stored: Omit<ExternalLink, 'id'> | null = chosenPlanning ? null : manual
+    const stored: Omit<ExternalLink, 'id'> | null = chosenPlanning && !manual ? null : manual
       ? buildManualExternalLinkSubmission({
           existing, direction, relType, lag: parsedLag,
           projectId: manualProjectId, taskId: manualTaskId, taskName: manualTaskName,
@@ -301,7 +301,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       : { source: { taskId: srcTask!.id, planningId: chosenPlanning!.id } };
     const result = await runShowingRefusal('externalLink.edit', {
       actions: [{
-        ...(linkId ? { action: 'update', linkId } : { action: 'add', taskId }),
+        ...(linkId ? { action: 'update', linkId, taskId } : { action: 'add', taskId }),
         direction, type: relType,
         ...(existing && sameExternalLagInput(lag, initialLagText) ? {} : { lag }),
         ...anchor,
