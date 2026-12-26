@@ -18,7 +18,8 @@ export function RecoverySessionStatus() {
   return (
     <NoticeStrip
       icon="status.error"
-      text={reason === 'session' ? t('notifications.recoverySessionPaused') : t('notifications.recoveryHoldBlocked')}
+      text={reason === 'session' ? t('notifications.recoverySessionPaused')
+        : reason === 'read' ? t('notifications.recoveryReadPaused') : t('notifications.recoveryHoldBlocked')}
       actionLabel={t('notifications.readMore')}
       onAction={openHelp}
       role="alert"

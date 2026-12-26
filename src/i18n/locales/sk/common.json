@@ -136,6 +136,7 @@
     "recoveryManifestBlocked": "Údaje obnovy majú neznámu verziu alebo neplatnú štruktúru. Táto aplikácia ich nechá nedotknuté a nemôže túto sadu obnovy čítať ani aktualizovať. Skúste verziu aplikácie, ktorá kópie vytvorila, alebo novšiu verziu. Novú prácu uložte sami.",
     "recoveryStorageBlocked": "Úložisko obnovy je dočasne zablokované iným otvoreným pripojením. Existujúce kópie zostanú zachované; táto stránka nevytvorí nové kópie obnovy. Prácu uložte sami, zatvorte ostatné karty s touto aplikáciou a znovu načítajte túto stránku, aby sa obnova skúsila znova.",
     "recoveryHoldBlocked": "Odloženie obnovy zlyhalo. Existujúce zálohy obnovenia zostanú zachované. Novú prácu uložte ručne a túto stránku znova načítajte, aby sa zálohy obnovenia znova zobrazili.",
+    "recoveryReadPaused": "Obnovenie je pozastavené, pretože uložené kópie sa nepodarilo prečítať. Kópie zostali zachované. Uložte svoju prácu ručne. Pre IFC s modelom budovy použite Uložiť ako. Potom znova načítajte túto kartu a skúste to znova.",
     "recoverySessionPaused": "Zotavenie zo zlyhania je pozastavené, pretože táto karta nemohla vytvoriť vlastnú reláciu obnovy. Existujúce zálohy obnovenia zostanú zachované. Uložte svoju prácu ručne. Pri IFC s modelom budovy použite „Uložiť ako“.",
     "recoveryReadFailed": "Obnovený súbor sa nepodarilo prečítať",
     "recoverySavedAfter": "{{file}} bolo uložené po poslednom bode obnovenia. Obnovenie túto staršiu verziu neponúka; ak chcete pokračovať, otvorte súbor.",

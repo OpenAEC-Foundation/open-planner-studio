@@ -106,6 +106,7 @@
     "recoveryManifestBlocked": "Gjenopprettingsdataene har en ukjent versjon eller et ugyldig format. Denne appen lar dem være urørt og kan ikke lese eller oppdatere dette gjenopprettingssettet. Prøv appversjonen som laget kopiene, eller en nyere versjon. Lagre nytt innhold selv.",
     "recoveryStorageBlocked": "Gjenopprettingslagringen er midlertidig blokkert av en annen åpen forbindelse. Eksisterende kopier blir stående; denne siden lager ikke nye gjenopprettingskopier. Lagre innholdet ditt selv, lukk andre faner med denne appen og last siden på nytt for å prøve gjenoppretting igjen.",
     "recoveryHoldBlocked": "Å utsette gjenoppretting mislyktes. De eksisterende gjenopprettingskopiene blir liggende. Lagre nye endringer selv og last inn denne siden på nytt for å se gjenopprettingskopiene igjen.",
+    "recoveryReadPaused": "Gjenopprettingen er satt på pause fordi kopiene ikke kunne leses. Kopiene er bevart. Lagre arbeidet manuelt. Bruk Lagre som for en IFC med en bygningsmodell. Last deretter inn denne fanen på nytt for å prøve igjen.",
     "recoverySessionPaused": "Gjenoppretting ved brudd er satt på pause fordi denne fanen ikke kan opprette en egen gjenopprettingsøkt. De eksisterende gjenopprettingskopiene blir bevart. Lagre endringene dine selv. Bruk Lagre som for en IFC med en bygningsmodell.",
     "recoveryReadFailed": "Den gjenopprettede filen kunne ikke leses",
     "recoverySavedAfter": "{{file}} ble lagret etter det siste gjenopprettingspunktet. Gjenoppretting tilbyr ikke den eldre tilstanden. Åpne filen for å fortsette å arbeide.",

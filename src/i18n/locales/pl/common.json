@@ -136,6 +136,7 @@
     "recoveryManifestBlocked": "Dane odzyskiwania mają nieznaną wersję albo nieprawidłową strukturę. Ta aplikacja ich nie rusza i nie może odczytać ani zaktualizować tego zestawu odzyskiwania. Spróbuj wersji aplikacji, która utworzyła kopie, albo nowszej wersji. Zapisz nową pracę samodzielnie.",
     "recoveryStorageBlocked": "Zapis odzyskiwania jest tymczasowo zablokowany przez inne otwarte połączenie. Istniejące kopie zostają; ta strona nie tworzy nowych kopii odzyskiwania. Zapisz swoją pracę samodzielnie, zamknij inne karty z tą aplikacją i załaduj tę stronę ponownie, aby spróbować odzyskiwania jeszcze raz.",
     "recoveryHoldBlocked": "Nie udało się odroczyć odzyskiwania. Istniejące kopie odzyskiwania pozostają. Zapisz nową pracę ręcznie i przeładuj tę stronę, aby znów zobaczyć kopie odzyskiwania.",
+    "recoveryReadPaused": "Odzyskiwanie wstrzymano, ponieważ nie udało się odczytać zapisanych kopii. Kopie są zachowane. Zapisz pracę ręcznie. W przypadku pliku IFC z modelem budynku użyj opcji Zapisz jako. Następnie odśwież tę kartę, aby spróbować ponownie.",
     "recoverySessionPaused": "Odzyskiwanie po awarii jest wstrzymane, ponieważ ta karta nie może utworzyć własnej sesji odzyskiwania. Istniejące kopie odzyskiwania pozostają. Zapisz swoją pracę ręcznie. Dla IFC z modelem budynku użyj opcji „Zapisz jako”.",
     "recoveryReadFailed": "Nie udało się odczytać odzyskanego pliku",
     "recoverySavedAfter": "{{file}} został zapisany po ostatnim punkcie odzyskiwania. Odzyskiwanie nie oferuje tej starszej wersji; otwórz plik, aby kontynuować pracę.",
