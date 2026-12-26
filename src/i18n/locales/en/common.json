@@ -473,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (download): {{count}} IFC item outside the schedule referred to something that was deleted from the schedule. It was adjusted or removed in the download.",
     "foreignChangesDownloaded_other": "{{file}} (download): {{count}} IFC items outside the schedule referred to something that was deleted from the schedule. They were adjusted or removed in the download.",
     "taskTypeRenameNameTaken": "In this project the name stays “{{oldName}}”: another work category in this project is already called “{{takenName}}”.",
+    "taskTypeNameTaken": "You already have a work category called “{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "The task now takes {{days}} day.",
       "durationDays_other": "The task now takes {{days}} days.",
