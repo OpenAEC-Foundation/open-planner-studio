@@ -14,18 +14,23 @@ function refused(ctx: CommandContext, outcome: PersonalTaskTypeRefusal, id?: str
   switch (outcome.status) {
     case 'empty': return commandError(ctx, 'VALIDATION', 'give a name that is not empty');
     case 'missing': return commandError(ctx, 'NOT_FOUND', `the user's own work categories have no '${id}' (see taskType.list)`);
-    case 'nameTaken': return commandError(ctx, 'VALIDATION', `the user's own work category '${outcome.taken.id}' is already called '${outcome.taken.name}'`);
+    case 'nameTaken': return {
+      ...commandError(ctx, 'VALIDATION', `the user's own work category '${outcome.taken.id}' is already called '${outcome.taken.name}'`),
+      data: { refusals: [{ refusal: 'nameTaken', notices: [{ severity: 'info', messageKey: 'notifications.taskTypeNameTaken', params: { takenName: outcome.taken.name } }] }] },
+    };
     case 'idTaken': return commandError(ctx, 'VALIDATION', `the user's own work category '${outcome.taken.id}' is called '${outcome.taken.name}'`);
   }
 }
 
-function usedInProjectAs(ctx: CommandContext, type: CustomTaskType): string | undefined {
+type ProjectFollow = { usedInProjectAs?: string; projectKeptName?: string; projectNameTakenBy?: string };
+
+function followInProject(ctx: CommandContext, type: CustomTaskType): ProjectFollow {
   const s = ctx.app.store.getState();
   const inProject = s.customTaskTypes.find(candidate => candidate.id === type.id);
-  if (!inProject || inProject.name === type.name) return undefined;
-  if (customTaskTypeInUse(s.tasks, type.id)) return inProject.name;
-  s.renameUnusedProjectTaskType(s.activeDocumentId, type.id, type.name);
-  return undefined;
+  if (!inProject || inProject.name === type.name) return {};
+  if (customTaskTypeInUse(s.tasks, type.id)) return { usedInProjectAs: inProject.name };
+  const outcome = s.renameUnusedProjectTaskType(s.activeDocumentId, type.id, type.name);
+  return outcome.status === 'nameTaken' ? { projectKeptName: inProject.name, projectNameTakenBy: outcome.takenName } : {};
 }
 
 export const taskTypeCommands: Command[] = [
@@ -68,8 +73,9 @@ export const taskTypeCommands: Command[] = [
     id: 'taskType.rename',
     keywords: ['work category', 'category', 'my categories', 'rename'],
     description:
-      'Rename one of the user\'s own work categories. The open project follows when no task there has it. When tasks ' +
-      'have it, `usedInProjectAs` gives its name there: ask the user, then rename it with project.renameTaskType.',
+      'Rename one of the user\'s own work categories. The open project follows when no task there has it, unless another ' +
+      'category there has the name (`projectKeptName`, `projectNameTakenBy`). When tasks have it, `usedInProjectAs` ' +
+      'gives its name there: ask the user, then rename it with project.renameTaskType.',
     policy: 'write',
     needsApp: true,
     params: { type: 'object', properties: { id: TYPE_ID, name: TYPE_NAME }, required: ['id', 'name'], additionalProperties: false },
@@ -77,8 +83,7 @@ export const taskTypeCommands: Command[] = [
       const { id, name } = params as { id: string; name: string };
       const outcome = renamePersonalTaskType(id, name);
       if (!('type' in outcome)) return refused(ctx, outcome, id);
-      const asInProject = usedInProjectAs(ctx, outcome.type);
-      return done(ctx, { type: outcome.type, ...(asInProject ? { usedInProjectAs: asInProject } : {}) });
+      return done(ctx, { type: outcome.type, ...followInProject(ctx, outcome.type) });
     },
   },
   {
