@@ -1,61 +1,18 @@
 import { levelResources, type LevelingOptions } from '@/engine/scheduler/ResourceLeveler';
 import { solveProject } from '@/engine/scheduler/solveProject';
-import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
-import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions, opsSolveInput } from './legacySolveOptions';
-import { checkVoltooid } from './checkKit';
+import { task, res, assign, stubCpmResult } from './resourceLevelingFixture';
+import { createCheckKit } from './checkKit';
 
-let checks = 0;
-const diffs: string[] = [];
-function eq(label: string, actual: unknown, expected: unknown): void {
-  checks++;
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    diffs.push(`${label}: kreeg ${JSON.stringify(actual)}, verwacht ${JSON.stringify(expected)}`);
-  }
-}
-function ok(label: string, cond: boolean): void {
-  checks++;
-  if (!cond) diffs.push(label);
-}
+const { eq, ok, finish } = createCheckKit();
 
 const PROJECT_CAL: WorkCalendar = {
   id: 'cal-project-leveler-scope', name: 'project', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [],
 };
-
-function task(id: string, earlyStart: string, earlyFinish: string, durationDays: number, extra?: Partial<Task>): Task {
-  return {
-    id, name: id, description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
-    isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
-    time: {
-      durationType: 'WORKTIME', durationUnit: 'days', scheduleDuration: durationDays,
-      scheduleStart: earlyStart, scheduleFinish: earlyFinish,
-      earlyStart, earlyFinish, lateStart: earlyStart, lateFinish: earlyFinish,
-      freeFloat: 0, totalFloat: 0, isCritical: false, completion: 0,
-    },
-    ...extra,
-  };
-}
-
-function res(id: string, maxUnits = 1, extra?: Partial<Resource>): Resource {
-  return { id, name: id, type: 'LABOR', description: '', maxUnits, ...extra };
-}
-
-function assign(id: string, taskId: string, resourceId: string, unitsPerDay: number): ResourceAssignment {
-  return { id, taskId, resourceId, unitsPerDay, curve: 'UNIFORM' };
-}
-
-function stubCpmResult(projectEnd: string): CPMResult {
-  return {
-    tasks: new Map(), criticalPath: [], drivingSequenceIds: [], sequenceFreeFloat: {},
-    truncatedLeadSequenceIds: [], violatedConstraintTaskIds: [], missedDeadlineTaskIds: [],
-    outOfSequenceSequenceIds: [], nearCriticalTaskIds: [], criticalPaths: [], floatPathByTask: {},
-    hammockNoFinishDriverTaskIds: [], projectEnd, projectDuration: 0,
-  };
-}
 
 console.log('-- leveler-scope: scope-behoud, delay buiten scope blijft vaste last (geval 1) --');
 {
@@ -115,12 +72,4 @@ console.log('-- leveler-scope: computePF respecteert een behouden out-of-scope-d
     r2.shifts['d']?.newStart, expectedDStart);
 }
 
-if (diffs.length === 0) {
-  console.log(`OK  leveler-scope: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  leveler-scope: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('leveler-scope');

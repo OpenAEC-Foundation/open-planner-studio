@@ -36,6 +36,10 @@ export function createCheckKit() {
     checks++;
     if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
   };
+  const ok = (label: string, condition: boolean): void => {
+    checks++;
+    if (!condition) diffs.push(label);
+  };
   const addCheck = (): void => {
     checks++;
   };
@@ -51,5 +55,5 @@ export function createCheckKit() {
       process.exit(1);
     }
   };
-  return { diffs, eq, addCheck, checkCount, finish };
+  return { diffs, eq, ok, addCheck, checkCount, finish };
 }

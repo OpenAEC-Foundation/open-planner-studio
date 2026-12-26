@@ -1,22 +1,15 @@
 import { computeResourceLoad, computeHistogramReport } from '@/engine/scheduler/ResourceLoad';
 import { CAPACITY_EPS, exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
 import { levelResources } from '@/engine/scheduler/ResourceLeveler';
-import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkKit';
+import { stubCpmResult } from './resourceLevelingFixture';
+import { createCheckKit } from './checkKit';
 
-let checks = 0;
-const diffs: string[] = [];
-function eq(label: string, actual: unknown, expected: unknown): void {
-  checks++;
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    diffs.push(`${label}: kreeg ${JSON.stringify(actual)}, verwacht ${JSON.stringify(expected)}`);
-  }
-}
+const { eq, finish } = createCheckKit();
 
 const CAL: WorkCalendar = {
   id: 'cal-tol', name: 'project', description: '', workDays: [1, 2, 3, 4, 5],
@@ -44,15 +37,6 @@ function dayTask(id: string, extra?: Partial<Task>): Task {
 const res = (id: string, maxUnits = 1): Resource => ({ id, name: id, type: 'LABOR', description: '', maxUnits });
 const assign = (id: string, taskId: string, resourceId: string, unitsPerDay: number, remainingWorkMinutes?: number): ResourceAssignment =>
   ({ id, taskId, resourceId, unitsPerDay, curve: 'UNIFORM', ...(remainingWorkMinutes !== undefined ? { remainingWorkMinutes } : {}) });
-
-function stubCpmResult(projectEnd: string): CPMResult {
-  return {
-    tasks: new Map(), criticalPath: [], drivingSequenceIds: [], sequenceFreeFloat: {},
-    truncatedLeadSequenceIds: [], violatedConstraintTaskIds: [], missedDeadlineTaskIds: [],
-    outOfSequenceSequenceIds: [], nearCriticalTaskIds: [], criticalPaths: [], floatPathByTask: {},
-    hammockNoFinishDriverTaskIds: [], projectEnd, projectDuration: 0,
-  };
-}
 
 console.log('-- capacity-tolerance: helper --');
 eq('marge is 1e-9', CAPACITY_EPS, 1e-9);
@@ -110,12 +94,4 @@ console.log('-- capacity-tolerance: echte overbezetting van 1 minuut per dag --'
     rep.resources.flatMap(x => x.buckets.flatMap(b => b.overallocatedDays)).sort(), DAYS);
 }
 
-if (diffs.length === 0) {
-  console.log(`OK  capacity-tolerance: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  capacity-tolerance: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('capacity-tolerance');

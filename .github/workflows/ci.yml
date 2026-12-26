@@ -75,11 +75,22 @@ jobs:
     steps: &tauri-build-steps
       - uses: actions/checkout@v5
 
-      - name: Setup Node.js
+      - &restore-node-modules
+        name: Restore node_modules
+        if: runner.os == 'Linux'
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
+
+      - &setup-node
+        name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: 'npm'
+          package-manager-cache: false
+          cache: ${{ steps.node-modules.outputs.cache-hit != 'true' && 'npm' || '' }}
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -147,21 +158,9 @@ jobs:
           path: ~/apt-cache
           key: ${{ steps.apt-key.outputs.key }}
 
-      # Bevinding O2: `npm install` mag de lockfile bijwerken, dus CI valideerde
-      # hem nooit — een out-of-sync lock glipte groen door en klapte pas op de
-      # productie-deploy (live.yml gebruikt al `npm ci`). Nu faalt CI hier.
-      # Op Ubuntu dezelfde node_modules-cache als de verify-jobs (sleutel op package.json én de lockfile, zie
-      # daar): `npm ci` draait zodra een van beide wijzigt. Windows en macOS installeren altijd.
-      - name: Restore node_modules (Ubuntu only)
-        if: runner.os == 'Linux'
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
-
-      - name: Install frontend dependencies (npm ci)
-        if: runner.os != 'Linux' || steps.node-modules.outputs.cache-hit != 'true'
+      - &install-node-modules
+        name: Install frontend dependencies (npm ci)
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       # Het debugprofiel: het releaseprofiel bouwt met LTO, dat kostte 4,5 min op Ubuntu en vangt niets wat deze controle
@@ -212,13 +211,6 @@ jobs:
             name: static
           - part: types
             name: types
-          # De planningssuite in veertien jobs, elk met twee processen tegelijk. Elke check draait één keer in UTC, alleen de
-          # checks in tests/planning/zone-checks.txt ook in de andere zones. scripts/planning-pool.mjs verdeelt de runs op
-          # gemeten duur (tests/planning/check-durations.json), ook de zones van één check over verschillende jobs; een check
-          # die langer duurt dan een job mag duren, draait in delen (CHECK_SLICES in tests/planning/run.sh). Samen dekken de
-          # shards alles, en de job `test` telt dat na. Twee processen, niet vier: een runner heeft twee kernen met elk twee
-          # threads. Gemeten op 2026-12-22 duurt een run met twee processen 0,58 keer zo lang als met vier, bij 86% van de
-          # doorvoer, en de langste runs bepalen hoe lang een job duurt. Meer of minder shards: alleen deze regels aanpassen.
           - part: planning
             name: planning 1-14
             shard: '1/14'
@@ -271,25 +263,9 @@ jobs:
         with:
           fetch-depth: ${{ matrix.part == 'static' && 2 || 1 }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      # node_modules uit de cache: `npm ci` kostte 25 tot 52 s per job. De sleutel hangt aan package.json én
-      # package-lock.json. Of `npm ci` slaagt, hangt alleen van die twee af; wijzigt er één, dan draait `npm ci`
-      # gewoon (en bewaart de cache pas na een geslaagde job). Zo blijft de lockfile-controle van bevinding O2.
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
-
-      - name: Install frontend dependencies (npm ci)
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci
+      - *restore-node-modules
+      - *setup-node
+      - *install-node-modules
 
       - name: Check that this matrix runs every verify part
         if: matrix.part == 'static'
@@ -345,22 +321,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
-
-      - name: Install frontend dependencies (npm ci)
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci
+      - *restore-node-modules
+      - *setup-node
+      - *install-node-modules
 
       - name: Every corpus file with every edit
         run: OPS_TELLING_VOLLEDIG=1 bash tests/planning/run.sh check-ifc-foreign-merge-telling.ts

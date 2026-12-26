@@ -10,7 +10,6 @@ import {
 } from '@/services/contourIo';
 import { computeResourceLoad, computeHistogramReport, assignmentDayUnits, distributeUnits } from '@/engine/scheduler/ResourceLoad';
 import { levelResources, type LevelingOptions } from '@/engine/scheduler/ResourceLeveler';
-import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { rescaleTaskContours } from '@/utils/taskDefaults';
 import {
@@ -29,30 +28,18 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/slices/projectSlice';
 import { useAppStore } from '@/state/appStore';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import type { Task, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
-import type { Resource, ResourceAssignment } from '@/types/resource';
+import type { TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
+import type { ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { installDOMParser } from './xmldom-shim';
 import { legacyCpmOptions } from './legacySolveOptions';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkKit';
+import { task, res, stubCpmResult } from './resourceLevelingFixture';
+import { createCheckKit } from './checkKit';
 
 installDOMParser();
 
-declare const process: { exit(code: number): never };
-
-let checks = 0;
-const diffs: string[] = [];
-function eq(label: string, actual: unknown, expected: unknown): void {
-  checks++;
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    diffs.push(`${label}: kreeg ${JSON.stringify(actual)}, verwacht ${JSON.stringify(expected)}`);
-  }
-}
-function ok(label: string, cond: boolean): void {
-  checks++;
-  if (!cond) diffs.push(label);
-}
+const { eq, ok, finish } = createCheckKit();
 const r3 = (xs: readonly number[]): number[] => xs.map((x) => Math.round(x * 1000) / 1000);
 
 const CAL: WorkCalendar = {
@@ -61,22 +48,6 @@ const CAL: WorkCalendar = {
 };
 const MPD = 480;
 
-function task(id: string, earlyStart: string, earlyFinish: string, durationDays: number, extra?: Partial<Task>): Task {
-  return {
-    id, name: id, description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
-    isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
-    time: {
-      durationType: 'WORKTIME', durationUnit: 'days', scheduleDuration: durationDays,
-      scheduleStart: earlyStart, scheduleFinish: earlyFinish,
-      earlyStart, earlyFinish, lateStart: earlyStart, lateFinish: earlyFinish,
-      freeFloat: 0, totalFloat: 0, isCritical: false, completion: 0,
-    },
-    ...extra,
-  };
-}
-function res(id: string, maxUnits = 1, extra?: Partial<Resource>): Resource {
-  return { id, name: id, type: 'LABOR', description: '', maxUnits, ...extra };
-}
 function assign(id: string, taskId: string, resourceId: string, unitsPerDay: number, extra?: Partial<ResourceAssignment>): ResourceAssignment {
   return { id, taskId, resourceId, unitsPerDay, ...extra };
 }
@@ -223,14 +194,6 @@ console.log('-- (b) lastlezers: contour als data --');
 
 console.log('-- (c) nivelleerder boekt de contour --');
 {
-  function stubCpmResult(projectEnd: string): CPMResult {
-    return {
-      tasks: new Map(), criticalPath: [], drivingSequenceIds: [], sequenceFreeFloat: {},
-      truncatedLeadSequenceIds: [], violatedConstraintTaskIds: [], missedDeadlineTaskIds: [],
-      outOfSequenceSequenceIds: [], nearCriticalTaskIds: [], criticalPaths: [], floatPathByTask: {},
-      hammockNoFinishDriverTaskIds: [], projectEnd, projectDuration: 0,
-    };
-  }
   const OPTS: LevelingOptions = { constrainToFloat: false };
   const mk = (withContour: boolean) => {
     const a = task('a', '2026-06-01', '2026-06-02', 2, {
@@ -525,10 +488,4 @@ console.log('-- (i) fasenmodel: run-length ↔ slots, splitsen/samenvoegen/grens
   eq('i20 FRONT_LOADED over 4 dagen ⇒ twee fasen', phasesFromSlots(shapeSlotWork('FRONT_LOADED', 1920, 4), MPD).map((p) => [p.days, r3([p.unitsPerDay])[0]]), [[2, 1.3], [2, 0.7]]);
 }
 
-if (diffs.length > 0) {
-  console.log(`XX contour-engine — ${diffs.length} van ${checks} checks rood:`);
-  for (const d of diffs) console.log(`   XX ${d}`);
-  process.exit(1);
-}
-console.log(`OK contour-engine: ${checks}/${checks} groen`);
-checkVoltooid();
+finish('contour-engine');
