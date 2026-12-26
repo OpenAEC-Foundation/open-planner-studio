@@ -8,12 +8,7 @@ import { DEMO_START_EXAMPLE } from '@/utils/buildFlags';
 import { runsEmbedded } from '@/services/fileAccess/siteHost';
 import { loadIfcReader } from '@/services/formatRegistry';
 import type { RecoveryState } from './useRecoveryRestore';
-
-interface ExampleEntry {
-  file: string;
-  name: string;
-  category?: string;
-}
+import { exampleList, exampleText } from '@/services/examples';
 
 export function useDemoStartExample(recoveryResolved: boolean, recovery: RecoveryState | null): boolean {
   const { t } = useTranslation('common');
@@ -32,15 +27,9 @@ export function useDemoStartExample(recoveryResolved: boolean, recovery: Recover
     void (async () => {
       try {
         void loadIfcReader().catch(() => {});
-        const manifestRes = await fetch(`${import.meta.env.BASE_URL}examples/manifest.json`);
-        if (!manifestRes.ok) throw new Error(`HTTP ${manifestRes.status}`);
-        const { examples = [] } = (await manifestRes.json()) as { examples?: ExampleEntry[] };
-        const example = examples.find(entry => entry.category === 'showcase');
+        const example = (await exampleList()).find(entry => entry.category === 'showcase');
         if (!example) return;
-
-        const res = await fetch(`${import.meta.env.BASE_URL}examples/${example.file}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const content = await res.text();
+        const content = await exampleText(example.file);
         await useAppStore.getState().openExampleFromString(content, example.name, buildImportLabels(t));
       } catch (err) {
         console.error('[Demo-start] Voorbeeldplanning laden mislukt:', err);

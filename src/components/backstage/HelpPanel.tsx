@@ -13,8 +13,7 @@ import {
 import {
   getRegisteredHelpArticles, subscribeRegisteredHelpArticles, type RegisteredHelpArticle,
 } from '@/utils/helpArticleRegistry';
-import { applyDemoLibraryToShowcaseProject } from '@/state/demoLibraryShowcase';
-import { buildImportLabels } from '@/i18n/importLabels';
+import { runCommand } from '@/state/runCommand';
 import './HelpPanel.css';
 import { readLocal, removeLocal, writeLocal } from '@/utils/settingsStore';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
@@ -41,8 +40,7 @@ function isRegistered(a: HelpArticleMeta): a is RegisteredHelpArticle {
 
 export function HelpPanel() {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tCommon, i18n } = useTranslation('common');
-  const openExampleFromString = useAppStore(s => s.openExampleFromString);
+  const { i18n } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
   const startQuestionOpen = useAppStore(s => s.ui.pendingActualStartQuestion !== null);
   const pendingHelpArticleId = useAppStore(s => s.ui.pendingHelpArticleId);
@@ -156,17 +154,8 @@ export function HelpPanel() {
   }, [query, allArticles, titleOf, bodyOf]);
 
   const handleOpenExample = useCallback(async (file: string) => {
-    try {
-      const res = await fetch(`${import.meta.env.BASE_URL}examples/${file}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const content = await res.text();
-      await openExampleFromString(content, file, buildImportLabels(tCommon));
-      if (file.startsWith('showcase-')) applyDemoLibraryToShowcaseProject();
-      setUI({ activeRibbonTab: 'start' });
-    } catch (err) {
-      console.error(`[Help] Voorbeeld "${file}" openen mislukt:`, err);
-    }
-  }, [openExampleFromString, setUI, tCommon]);
+    if ((await runCommand('file.openExample', { file })).ok) setUI({ activeRibbonTab: 'start' });
+  }, [setUI]);
 
   const selectedContent = selectedMeta ? bodyOf(selectedMeta) : undefined;
   const selectedFailed = selectedId !== null && articles.get(selectedId) === null;

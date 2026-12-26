@@ -1,5 +1,5 @@
 import type { Command, CommandContext, CommandResult } from './command';
-import { commandError, type ItemRejection } from './runtime';
+import { commandError, postAwaitGuards, type ItemRejection } from './runtime';
 import { done, okDirect, TEMP_ID_PATTERN } from './helpers';
 import type { AppState } from '@/state/appStore';
 import type { Resource, ResourceType } from '@/types/resource';
@@ -8,6 +8,13 @@ import type { Company, CompanyPool } from '@/types/library';
 import type { ProjectContact } from '@/types/project';
 import type { HouseStyle } from '@/utils/houseStyle';
 import { logoFromStored } from '@/utils/houseStyle';
+import { errorText } from '@/utils/errors';
+import { extensionOf } from '@/utils/filePath';
+import { readPoolIFC } from '@/services/library/libraryIfc';
+import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { ByteWriteError } from '@/services/fileAccess/byteWrite';
+import { fileToolDeps, scopeFor } from './files';
+import { ScopeEscapeError } from './fileScopeError';
 import { calendarClockLayoutAllowsSync, copyCalendarSyncFields, copyCalendarToProject, copyResourceToProject, isResourceFieldLocked, makeOrigin, matchByName, normalizeName, resourceUpdateBlocked } from '@/services/library/libraryOps';
 import { isRecord } from '@/utils/guards';
 import { withoutRepeated } from '@/utils/withoutRepeated';
@@ -849,4 +856,138 @@ const resolveDifference: Command = {
   },
 };
 
-export const libraryCommands: Command[] = [listLibrary, editCompanies, editResources, editCalendars, linkProject, connectItems, unlinkItems, useInProject, shareItem, resolveDifference];
+async function scopedPath(ctx: CommandContext, input: string, kind: 'read' | 'write') {
+  const fs = await fileToolDeps.getFs();
+  const scope = await scopeFor(ctx, fs, input, kind);
+  if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
+  const escaped = await fs.confine?.(scope.path);
+  return escaped ? commandError(ctx, 'SCOPE', escaped) : { fs, path: scope.path };
+}
+
+const exportLibrary: Command = {
+  id: 'library.export',
+  keywords: ['export library', 'save library', 'share library file', 'company file', 'ifcx'],
+  description:
+    'Write a company of the resource library (its resources, calendars and house style) to an IFCX file that ' +
+    'library.import reads. Without `path` the app asks the user where; an assistant passes `path`: a file that ' +
+    'does not exist yet, inside the folders it may save to (app.folders).',
+  policy: 'write',
+  needsApp: true,
+  params: {
+    type: 'object',
+    properties: {
+      companyId: { type: 'string', minLength: 1 },
+      path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~; ending in .ifcx; not an existing file.' },
+    },
+    required: ['companyId'],
+    additionalProperties: false,
+  },
+  run: async (params, ctx) => {
+    const unavailable = libraryUnavailable(ctx);
+    if (unavailable) return unavailable;
+    const { companyId, path } = params as { companyId: string; path?: string };
+    const s = ctx.app.store.getState();
+    const company = s.companies.find((c) => c.id === companyId);
+    if (!company) return commandError(ctx, 'NOT_FOUND', `Unknown company '${companyId}'; library.list shows the companies.`);
+    if (path === undefined) {
+      if (ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'library.export: `path` is required.');
+      return done(ctx, { cancelled: !(await s.exportLibrary(companyId)) });
+    }
+    if (extensionOf(path) !== 'ifcx') return commandError(ctx, 'VALIDATION', 'library.export writes IFCX: choose a path ending in .ifcx.');
+    const content = s.exportPoolIFCX(companyId);
+    if (!content) return commandError(ctx, 'INTERNAL', `The library of '${company.name}' could not be written.`);
+    const exists = (at: string) => commandError(ctx, 'VALIDATION', `A file already exists at '${at}'. library.export only writes a new file: choose a name that does not exist yet.`);
+    try {
+      const target = await scopedPath(ctx, path, 'write');
+      if ('ok' in target) return target;
+      if (!target.fs.writeNewUserBytes) return commandError(ctx, 'VALIDATION', 'This file host cannot create a new file safely. Nothing was written.');
+      if (await target.fs.exists(target.path)) return exists(target.path);
+      const failed = await runProjectFileWrite(async () => {
+        const late = postAwaitGuards(ctx);
+        if (late) return late;
+        try {
+          await target.fs.writeNewUserBytes!(target.path, new TextEncoder().encode(content));
+          return null;
+        } catch (e) {
+          if (e instanceof ByteWriteError && e.reason === 'create-new' && await target.fs.exists(target.path)) return exists(target.path);
+          throw e;
+        }
+      }, () => commandError(ctx, 'VALIDATION', 'The app is closing or installing an update. Nothing was written.'));
+      if (failed) return failed;
+      return done(ctx, { path: target.path, resources: s.pools[companyId]?.resources.length ?? 0, calendars: s.pools[companyId]?.calendars.length ?? 0 });
+    } catch (e) {
+      const cause = e instanceof ByteWriteError && e.cause !== undefined ? e.cause : e;
+      return commandError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Writing '${path}' failed: ${errorText(cause)}`);
+    }
+  },
+};
+
+const importLibrary: Command = {
+  id: 'library.import',
+  keywords: ['import library', 'load library', 'company file', 'replace library', 'ifcx'],
+  description:
+    'Read a resource library file (as library.export writes it, or an IFC/IFCX export with the library) from a ' +
+    'folder you may open from (app.folders `read`), or its text as `content`. With `companyId` it replaces that ' +
+    'company\'s resources and calendars; without, it becomes a new company. `takeStyle` also takes the file\'s ' +
+    'house style (default: only for a new company). Returns `leftOut`: items the file has that could not be read.',
+  policy: 'library',
+  needsApp: true,
+  params: {
+    type: 'object',
+    properties: {
+      path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~.' },
+      content: { type: 'string', minLength: 1, description: 'The file\'s text, instead of `path`.' },
+      companyId: { type: 'string', minLength: 1, description: 'The company whose library this replaces; left out = a new company.' },
+      takeStyle: { type: 'boolean' },
+    },
+    additionalProperties: false,
+  },
+  run: async (params, ctx) => {
+    const unavailable = libraryUnavailable(ctx);
+    if (unavailable) return unavailable;
+    const { path, content, companyId, takeStyle } = params as { path?: string; content?: string; companyId?: string; takeStyle?: boolean };
+    if ((path === undefined) === (content === undefined)) return commandError(ctx, 'VALIDATION', 'Pass either `path` or `content`.');
+    if (companyId !== undefined && !ctx.app.store.getState().companies.some((c) => c.id === companyId)) {
+      return commandError(ctx, 'NOT_FOUND', `Unknown company '${companyId}'; library.list shows the companies.`);
+    }
+    let text = content ?? '';
+    if (path !== undefined) {
+      try {
+        const source = await scopedPath(ctx, path, 'read');
+        if ('ok' in source) return source;
+        text = await source.fs.readTextFile(source.path);
+      } catch (e) {
+        return commandError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'NOT_FOUND', `Could not read '${path}': ${errorText(e)}`);
+      }
+    }
+    let style: HouseStyle | undefined;
+    const unreadable: string[] = [];
+    let pool: CompanyPool;
+    try {
+      pool = await readPoolIFC(text, (read) => { style = read; }, unreadable);
+    } catch (e) {
+      return commandError(ctx, 'VALIDATION', `This is not a resource library file: ${errorText(e)}`);
+    }
+    const late = postAwaitGuards(ctx);
+    if (late) return late;
+    const s = ctx.app.store.getState();
+    if (companyId !== undefined && !s.companies.some((c) => c.id === companyId)) {
+      return commandError(ctx, 'NOT_FOUND', `The company '${companyId}' was removed while the file was read. Nothing was imported.`);
+    }
+    const localWasNewer = companyId !== undefined && s.isLocalPoolNewer(companyId, pool);
+    const id = companyId ?? s.importPoolAsNewCompany(pool);
+    if (companyId !== undefined) ctx.app.store.getState().replacePool(companyId, pool);
+    if (style && (takeStyle ?? companyId === undefined)) ctx.app.store.getState().updateCompanyStyle(id, style);
+    const after = ctx.app.store.getState();
+    return done(ctx, {
+      companyId: id,
+      name: after.companies.find((c) => c.id === id)?.name,
+      resources: after.pools[id]?.resources.length ?? 0,
+      calendars: after.pools[id]?.calendars.length ?? 0,
+      leftOut: [...new Set(unreadable)],
+      ...(localWasNewer ? { notice: 'The library in the app was newer than this file; it has been replaced.' } : {}),
+    });
+  },
+};
+
+export const libraryCommands: Command[] = [listLibrary, editCompanies, editResources, editCalendars, linkProject, connectItems, unlinkItems, useInProject, shareItem, resolveDifference, exportLibrary, importLibrary];

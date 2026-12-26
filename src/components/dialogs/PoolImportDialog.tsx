@@ -5,6 +5,7 @@ import { useLabel } from '../companyWorkspace/controls';
 import type { HouseStyle } from '@/utils/houseStyle';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import { readPoolIFC, resolveUniqueCompanyName, resolvePoolImportPreselection, classifyPoolImportIdentityHint } from '@/services/library';
 import { documentFileFilters } from '@/state/ifcxGuard';
 import { openFileDialog } from '@/services/fileAccess';
@@ -25,12 +26,10 @@ export function PoolImportDialog() {
   const defaultCompanyId = useAppStore(s => s.defaultCompanyId);
   const poolImportCompanyId = useAppStore(s => s.ui.poolImportCompanyId);
   const isLocalPoolNewer = useAppStore(s => s.isLocalPoolNewer);
-  const replacePool = useAppStore(s => s.replacePool);
-  const importPoolAsNewCompany = useAppStore(s => s.importPoolAsNewCompany);
 
   const [companyId, setCompanyId] = useState(defaultCompanyId);
   const [action, setAction] = useState<'add' | 'replace'>('replace');
-  const [imported, setImported] = useState<CompanyPool | null>(null);
+  const [imported, setImported] = useState<{ pool: CompanyPool; content: string } | null>(null);
   const [leftOut, setLeftOut] = useState<readonly string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const openDefaultsRef = useRef({ companies, defaultCompanyId, poolImportCompanyId });
@@ -65,7 +64,7 @@ export function PoolImportDialog() {
     try {
       const unreadable: string[] = [];
       const pool = await readPoolIFC(res.content, setStyle, unreadable);
-      setImported(pool);
+      setImported({ pool, content: res.content });
       setLeftOut([...new Set(unreadable)]);
       const preselection = resolvePoolImportPreselection(pool.companyId, companies);
       setTakeStyle(preselection.action === 'add');
@@ -81,19 +80,22 @@ export function PoolImportDialog() {
     }
   };
 
-  const newer = imported && action === 'replace' ? isLocalPoolNewer(companyId, imported) : false;
-  const newCompanyName = imported ? resolveUniqueCompanyName(imported.companyName, companies.map(c => c.name)) : '';
-  const identityHint = imported ? classifyPoolImportIdentityHint(imported.companyId, companies) : 'none';
+  const newer = imported && action === 'replace' ? isLocalPoolNewer(companyId, imported.pool) : false;
+  const newCompanyName = imported ? resolveUniqueCompanyName(imported.pool.companyName, companies.map(c => c.name)) : '';
+  const identityHint = imported ? classifyPoolImportIdentityHint(imported.pool.companyId, companies) : 'none';
 
-  const confirm = () => {
+  const confirm = async () => {
     if (imported) {
-      const id = action === 'add' ? importPoolAsNewCompany(imported) : companyId;
-      if (action === 'replace') replacePool(id, imported);
-
-      if (style && takeStyle) useAppStore.getState().updateCompanyStyle(id, style);
-      useCompanyWorkspace.setState({company:id, page:'Bedrijfsgegevens'});
+      const result = await runShowingRefusal('library.import', {
+        content: imported.content,
+        ...(action === 'replace' ? { companyId } : {}),
+        takeStyle: !!style && takeStyle,
+      });
+      if (!result.ok) return false;
+      useCompanyWorkspace.setState({ company: (result.data as { companyId: string }).companyId, page: 'Bedrijfsgegevens' });
     }
     close();
+    return true;
   };
 
   return (
@@ -105,7 +107,7 @@ export function PoolImportDialog() {
       <DialogHeader
         title={l('importCompanyLabel')}
         onClose={close}
-        help={{ articleId: LIBRARY_IMPORT_HELP_ARTICLE_ID, confirmLeave: { dirty: imported !== null, onSave: confirm } }}
+        help={{ articleId: LIBRARY_IMPORT_HELP_ARTICLE_ID, confirmLeave: { dirty: imported !== null, onSave: (openHelp) => { void confirm().then((saved) => { if (saved) openHelp(); }); return 'later'; } } }}
       />
 
       <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 text-small leading-4">
@@ -122,7 +124,7 @@ export function PoolImportDialog() {
               {action === 'add' ? l('includeBrandingAndContactDetails')
                 : l('replaceExistingBrandingAndContactDetails')}
             </label>}
-            <p>{t('companyLibrary.importPreview', { calendars: imported.calendars.length, resources: imported.resources.length, version: imported.poolVersion })}</p>
+            <p>{t('companyLibrary.importPreview', { calendars: imported.pool.calendars.length, resources: imported.pool.resources.length, version: imported.pool.poolVersion })}</p>
             {leftOut.length > 0 && (
               <p style={{ color: 'var(--error)' }}>{t('companyLibrary.importUnreadable', { items: leftOut.join('; ') })}</p>
             )}
@@ -185,7 +187,7 @@ export function PoolImportDialog() {
 
       <div className="flex justify-end gap-3 px-4 py-3 border-t border-border">
         <button onClick={close} className="btn btn--sm btn--secondary">{t('cancel')}</button>
-        <button onClick={confirm} disabled={!imported} className="btn btn--sm btn--primary">
+        <button onClick={() => void confirm()} disabled={!imported} className="btn btn--sm btn--primary">
           {action === 'add' ? t('companyLibrary.importConfirmAdd') : t('companyLibrary.importConfirm')}
         </button>
       </div>

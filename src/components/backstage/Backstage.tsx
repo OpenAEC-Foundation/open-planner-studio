@@ -4,6 +4,8 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore, ExportFormat } from '@/state/appStore';
+import { run, runCommand } from '@/state/runCommand';
+import { exampleList, type ExampleEntry } from '@/services/examples';
 import { EXPORT_FORMATS } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
 import { BackstageSection } from '@/state/slices/types';
@@ -14,9 +16,6 @@ import type { ExtensionImporter } from '@/state/slices/extensionSlice';
 import { supportsRecentFiles } from '@/services/fileAccess';
 import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { importWithExtension } from '@/extensions/retainActiveDocument';
-import { applyDemoLibraryToShowcaseProject } from '@/state/demoLibraryShowcase';
-import { buildImportLabels } from '@/i18n/importLabels';
-import type { ImportLabels } from '@/services/importTypes';
 import { isAnyDialogOpen } from '@/hooks/useDialogKeys';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { EXTENSIONS_ENABLED } from '@/utils/buildFlags';
@@ -64,7 +63,6 @@ export function Backstage() {
   const section = useAppStore(s => s.ui.backstageSection);
   const startQuestionOpen = useAppStore(s => s.ui.pendingActualStartQuestion !== null);
   const planningCanBeAdded = useAppStore(canAddPlanningTo);
-  const addPlanningToFile = useAppStore(s => s.addPlanningToFile);
 
   const { closeWithGuard } = useDocumentActions();
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
@@ -127,12 +125,12 @@ export function Backstage() {
         </button>
 
         <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.new" size={14} />} label={tMenu('ribbon.new')} onClick={() => leave(() => { handleNewProject(); closeBackstage(); })} />
-        {planningCanBeAdded && <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.new" size={14} />} label={tMenu('backstage.newPlanningInFile')} onClick={() => leave(() => { addPlanningToFile(tCommon('ifcxPlannings.newName')); closeBackstage(); })} />}
-        <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.open" size={14} />} label={tMenu('ribbon.open')} onClick={() => leave(() => { handleOpen(buildImportLabels(tCommon)); closeBackstage(); })} />
+        {planningCanBeAdded && <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.new" size={14} />} label={tMenu('backstage.newPlanningInFile')} onClick={() => leave(() => { run({ id: 'document.addPlanning', params: { name: tCommon('ifcxPlannings.newName') } }); closeBackstage(); })} />}
+        <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.open" size={14} />} label={tMenu('ribbon.open')} onClick={() => leave(() => { run({ id: 'file.open' }); closeBackstage(); })} />
         <NavItem icon={<Icon id="project.recent" size={14} />} label={tMenu('backstage.recent')} active={section === 'recent'} onClick={() => goTo('recent')} />
         <NavItem icon={<Icon id="file.examples" size={14} />} label={tMenu('backstage.examples')} active={section === 'examples'} onClick={() => goTo('examples')} tourAnchor="backstage-examples" />
-        <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.save" size={14} />} label={tMenu('ribbon.save')} onClick={() => leave(() => { handleSave(); closeBackstage(); })} />
-        <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.save-as" size={14} />} label={tMenu('backstage.saveAs')} onClick={() => leave(() => { handleSaveAs(); closeBackstage(); })} />
+        <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.save" size={14} />} label={tMenu('ribbon.save')} onClick={() => leave(() => { run({ id: 'file.save' }); closeBackstage(); })} />
+        <ActionItem disabled={startQuestionOpen} icon={<Icon id="file.save-as" size={14} />} label={tMenu('backstage.saveAs')} onClick={() => leave(() => { run({ id: 'file.saveAs' }); closeBackstage(); })} />
 
         <div className="backstage-nav-divider" />
 
@@ -234,24 +232,10 @@ function handleNewProject() {
   useAppStore.getState().setUI({ showNewProjectDialog: true });
 }
 
-function handleOpen(labels: ImportLabels) {
-  void useAppStore.getState().openFile(labels);
-}
-
-function handleSave() {
-  void useAppStore.getState().saveFile();
-}
-
-function handleSaveAs() {
-  void useAppStore.getState().saveFileAs();
-}
-
 function RecentSection() {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tCommon } = useTranslation('common');
   const allRecentFiles = useAppStore(s => s.recentFiles);
   const recentFilesLoaded = useAppStore(s => s.recentFilesLoaded);
-  const openRecentFile = useAppStore(s => s.openRecentFile);
   const setUI = useAppStore(s => s.setUI);
 
   const supported = supportsRecentFiles();
@@ -275,7 +259,7 @@ function RecentSection() {
               key={e.id}
               className="backstage-recent-item"
               onClick={() => {
-                void openRecentFile(e.id, buildImportLabels(tCommon));
+                run({ id: 'file.openRecent', params: { recentId: e.id } });
                 setUI({ activeRibbonTab: 'start' });
               }}
             >
@@ -299,18 +283,8 @@ function RecentSection() {
   );
 }
 
-interface ExampleEntry {
-  file: string;
-  name: string;
-  description: string;
-  category?: 'showcase' | 'basic';
-  tags?: string[];
-}
-
 function ExamplesSection() {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tCommon } = useTranslation('common');
-  const openExampleFromString = useAppStore(s => s.openExampleFromString);
   const setUI = useAppStore(s => s.setUI);
 
   const [examples, setExamples] = useState<ExampleEntry[] | null>(null);
@@ -319,11 +293,8 @@ function ExamplesSection() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${import.meta.env.BASE_URL}examples/manifest.json`)
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((data: { examples?: ExampleEntry[] }) => {
-        if (!cancelled) setExamples(Array.isArray(data.examples) ? data.examples : []);
-      })
+    exampleList()
+      .then(list => { if (!cancelled) setExamples(list); })
       .catch(err => {
         console.error('[Voorbeelden] Manifest laden mislukt:', err);
         if (!cancelled) setError(true);
@@ -334,14 +305,7 @@ function ExamplesSection() {
   const handleOpen = async (ex: ExampleEntry) => {
     setLoading(ex.file);
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}examples/${ex.file}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const content = await res.text();
-      await openExampleFromString(content, ex.name, buildImportLabels(tCommon));
-      if (ex.category === 'showcase') applyDemoLibraryToShowcaseProject();
-      setUI({ activeRibbonTab: 'start' });
-    } catch (err) {
-      console.error(`[Voorbeelden] Openen van "${ex.file}" mislukt:`, err);
+      if ((await runCommand('file.openExample', { file: ex.file })).ok) setUI({ activeRibbonTab: 'start' });
     } finally {
       setLoading(null);
     }
@@ -416,8 +380,6 @@ function ExamplesSection() {
 function ExportSection() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const exportAs = useAppStore(s => s.exportAs);
-  const exportProjectWithPool = useAppStore(s => s.exportProjectWithPool);
   const setUI = useAppStore(s => s.setUI);
   const companyId = useAppStore(s => s.project.companyId);
   const [alsoPool, setAlsoPool] = useState(false);
@@ -438,15 +400,19 @@ function ExportSection() {
   const [exportError, setExportError] = useState<Pick<CPMResult, 'error' | 'errorInfo'> | null>(null);
 
   const handleExport = async (format: ExportFormat) => {
-    const result = format === 'ifc' && alsoPool
-      ? await exportProjectWithPool()
-      : await exportAs(format, format === 'ifc' && modelPresent && withoutModel ? { withoutBuildingModel: true } : undefined);
+    const withLibrary = format === 'ifc' && alsoPool;
+    const result = await runCommand('file.exportAs', {
+      format,
+      ...(withLibrary ? { withLibrary } : {}),
+      ...(format === 'ifc' && !withLibrary && modelPresent && withoutModel ? { withoutBuildingModel: true } : {}),
+    });
     if (!result.ok) {
-      setExportError({ error: result.error, errorInfo: result.errorInfo });
+      const failed = result.data as (Pick<CPMResult, 'error' | 'errorInfo'> & { stage: string }) | undefined;
+      setExportError(failed?.stage === 'schedule' ? failed : null);
       return;
     }
     setExportError(null);
-    if (result.cancelled) return;
+    if ((result.data as { cancelled?: boolean }).cancelled) return;
     setUI({ activeRibbonTab: 'start' });
   };
 

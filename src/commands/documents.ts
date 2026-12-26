@@ -1,5 +1,6 @@
 import type { AppState } from '@/state/appStore';
-import { bindExpectedDoc, buildEnvelope, commandError, mcpDocumentTitle, runRead } from './runtime';
+import { canAddPlanningTo } from '@/state/otherPlannings';
+import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, mcpDocumentTitle, runRead } from './runtime';
 import type { Command, CommandResult } from './command';
 
 interface DocumentRow {
@@ -77,6 +78,32 @@ export const documentCommands: Command[] = [
         envelope: buildEnvelope(ctx),
         data: { documentId, title: mcpDocumentTitle(info) },
       };
+    },
+  },
+  {
+    id: 'document.addPlanning',
+    keywords: ['planning in file', 'second planning', 'ifcx', 'another schedule in the same file'],
+    description:
+      'Add a new empty planning to the IFCX file of the active document. It opens in a new active tab and is saved ' +
+      'into that same file, next to the plannings already in it. Only for a saved IFCX file.',
+    policy: 'tab',
+    needsApp: true,
+    params: {
+      type: 'object',
+      properties: { name: { type: 'string', pattern: '\\S' } },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    enabled: canAddPlanningTo,
+    run: (args, ctx): CommandResult => {
+      const drifted = driftGuard(ctx);
+      if (drifted) return drifted;
+      const s = ctx.app.store.getState();
+      if (!canAddPlanningTo(s)) return commandError(ctx, 'VALIDATION', 'The active document is not a saved IFCX file; save it as .ifcx first (file.saveAs).');
+      const documentId = s.addPlanningToFile((args as { name: string }).name.trim());
+      if (!documentId) return commandError(ctx, 'VALIDATION', 'No planning could be added to this file.');
+      bindExpectedDoc(ctx);
+      return { ok: true, envelope: buildEnvelope(ctx), data: { documentId } };
     },
   },
   {

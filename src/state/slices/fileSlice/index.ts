@@ -69,7 +69,7 @@ export interface FileSlice {
   forgetKnownTargetFingerprint: (documentId: string) => void;
   settleFingerprintAfterExport: (documentId: string, written: FileData) => Promise<void> | undefined;
   foreignTargetCheck: (exceptDocumentId: string | null) => SaveTargetCheck;
-  exportLibrary: (companyId: string) => Promise<void>;
+  exportLibrary: (companyId: string) => Promise<boolean>;
   recentFiles: RecentEntry[];
   recentFilesLoaded: boolean;
   hydrateRecentFiles: () => Promise<void>;
@@ -101,7 +101,7 @@ export interface FileSlice {
   readExternalSourceUpdate: (
     update: Pick<ExternalSourceUpdate, 'locator' | 'openDocumentId' | 'version'>, labels?: ImportLabels,
   ) => Promise<ExternalSourceRead | null>;
-  openExampleFromString: (content: string, name: string, labels?: ImportLabels) => Promise<boolean>;
+  openExampleFromString: (content: string, name: string, labels?: ImportLabels, stillWanted?: () => boolean) => Promise<boolean>;
   applyLoadedProject: (parsed: ReadImportResult, opts: ApplyLoadedProjectOpts) => MinuteModelTransition | null;
   applyProjectEdit: (parsed: ImportResult, opts?: { viewStartDate?: string }) => void;
   applyOpenedImport: (parsed: OpenedImport, opts: ApplyLoadedProjectOpts) => AppliedOpenedImport;
