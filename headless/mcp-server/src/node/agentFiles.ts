@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   agentChoiceOf, agentSettingsPaths, LAUNCHER_GONE_AFTER_MS, type AgentChoice, type ReadText, type SettingsLocation,
-} from '../../../src/services/agents/agentChoice';
+} from '../../../../src/services/agents/agentChoice';
 
 export function nodeSettingsLocation(env: Record<string, string | undefined> = process.env): SettingsLocation {
   return { platform: process.platform, home: homedir(), env };

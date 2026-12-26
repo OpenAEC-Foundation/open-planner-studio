@@ -18,10 +18,11 @@ import { COMMAND_TOOLS, SEARCH_TOOL, RUN_TOOL } from '@/services/mcp/commandTool
 import { MCP_INSTRUCTIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION, DEFAULT_PROTOCOL_VERSION } from '@/services/mcp/dispatcher';
 import { AGENT_GUIDE_PATH, AGENT_SKILLS, readingText, skillAssetPath } from '@/commands/guide';
 import { createHeadlessHost, headlessInstructions } from '../../headless/mcp-server/src/host';
-import { startHttpTransport } from '../../headless/mcp-server/src/http';
-import { createAppLock } from '../../headless/mcp-server/src/appLock';
-import { checkoutReportFiles } from '../../headless/mcp-server/src/reportFiles';
-import { createNodeFileFs, isInside, ScopeEscapeError, type NodeFsPhase } from '../../headless/mcp-server/src/nodeFs';
+import { startHttpTransport } from '../../headless/mcp-server/src/node/http';
+import { createAppLock } from '../../headless/mcp-server/src/node/appLock';
+import { nodePlatform } from '../../headless/mcp-server/src/node/platform';
+import { checkoutAssets } from '../../headless/mcp-server/src/node/checkoutAssets';
+import { createNodeFileFs, isInside, ScopeEscapeError, type NodeFsPhase } from '../../headless/mcp-server/src/node/nodeFs';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { parseOpenedFile } from '@/services/formatRegistry';
@@ -53,13 +54,6 @@ const withExternPset = (own: string) => own.replace('ENDSEC;\nEND-ISO-10303-21;'
   "#99001=IFCPROPERTYSINGLEVALUE('ExternVeld',$,IFCTEXT('behouden'),$);\n" +
   "#99002=IFCPROPERTYSET('0abcdefghijkmnopqrstuv',$,'ExternPset',$,(#99001));\nENDSEC;\nEND-ISO-10303-21;");
 
-function publicAssets(): Record<string, string> {
-  const assets: Record<string, string> = {};
-  for (const rel of [AGENT_GUIDE_PATH, ...AGENT_SKILLS.map((s) => skillAssetPath(s.name))]) {
-    assets[rel] = readFileSync(join(PUBLIC, rel), 'utf8');
-  }
-  return assets;
-}
 
 
 /** JSON met gesorteerde sleutels: de SDK-client valideert `tools/list` met zod en zet de sleutels van een
@@ -102,10 +96,10 @@ const rootA = join(tmp, 'root-a');
 mkdirSync(rootA);
 const dataA = join(tmp, 'data-a');
 // Een lege registermap: de echte map van de app op deze machine telt in de test niet mee.
-const host = await createHeadlessHost({
-  root: rootA, dataDir: dataA, backup: true, readOnly: false, assets: publicAssets(), reportFiles: checkoutReportFiles(ROOT),
-  discoveryDirs: [join(tmp, 'geen-register')],
-});
+const host = await createHeadlessHost(
+  nodePlatform({ asset: checkoutAssets(ROOT), dataDir: dataA, discoveryDirs: [join(tmp, 'geen-register')] }),
+  { root: rootA, backup: true, readOnly: false },
+);
 const httpA = await startHttpTransport({
   token: TOKEN, port: 0, buildContext: host.buildContext, handleMessage: host.handleMessage,
 });
@@ -235,8 +229,6 @@ test('A1 slot: zolang de app draait geen bestaand bestand vervangen, lezen mag; 
 });
 
 // --- A2. Bestandstoegang met haken (review PR #572, bevindingen 1, 2 en 4) ---------------------------
-// Fouten en mapwissels op een exact moment zijn alleen met een haak in hetzelfde proces te maken. Het
-// is dezelfde module die in `server.mjs` gebundeld zit (`headless/mcp-server/src/nodeFs.ts`).
 
 const fsRoot = join(tmp, 'fs-root');
 const fsOutside = join(tmp, 'fs-buiten');

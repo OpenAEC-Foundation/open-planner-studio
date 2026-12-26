@@ -11,6 +11,7 @@
     "build:core": "node scripts/build-core.mjs",
     "build:mcp-server": "node scripts/build-mcp-server.mjs",
     "build:mcpb": "node scripts/build-mcpb.mjs",
+    "build:ops": "node scripts/build-ops.mjs",
     "typecheck": "npm run typecheck:app && npm run typecheck:tests",
     "typecheck:app": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/ops-tsc/app.tsbuildinfo",
     "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/ops-tsc/tests.tsbuildinfo",

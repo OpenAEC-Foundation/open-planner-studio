@@ -1,17 +1,14 @@
 import { promises as fsp } from 'node:fs';
 import { MCP_SERVER_VERSION } from '@/services/mcp/dispatcher';
-import { EMBEDDED_ASSETS } from 'ops:embedded-assets';
-import { REPORT_FILES, REPORT_LOCALES } from 'ops:report-files';
-import { IFCX_SAVE_WASM } from 'ops:ifcx-save';
-import { provideIfcxSaveModule } from '@/services/ifc/ifcx/ifcxSave';
-import { embeddedReportFiles } from './reportFiles';
+import { BINARY_ASSETS, TEXT_ASSETS } from 'ops:embedded-assets';
 import { parseOptions, validateToken, OPTION_HELP, type ServerOptions } from './options';
-import { createHeadlessHost } from './host';
+import { createHeadlessHost } from '../host';
+import { embeddedAssets, nodePlatform } from './platform';
 import { platformDiscoveryDirs } from './appLock';
 import { defaultDataDir } from './backupFs';
 import { runStdio } from './stdio';
 import { startHttpTransport } from './http';
-import { commandsOutput } from './commandsCli';
+import { commandsOutput } from '../commandsCli';
 import { documentsFolder, readAgentChoice } from './agentFiles';
 
 const log = (line: string) => process.stderr.write(`[ops-mcp] ${line}\n`);
@@ -65,14 +62,12 @@ async function main(): Promise<number> {
     return 2;
   }
 
-  provideIfcxSaveModule(async () => Buffer.from(IFCX_SAVE_WASM, 'base64'));
   const dataDir = opts.dataDir ?? defaultDataDir();
   const discoveryDirs = opts.discoveryDir !== null ? [opts.discoveryDir] : platformDiscoveryDirs();
-  const host = await createHeadlessHost({
-    root: opts.root, agent: () => readAgentChoice(), documents: documentsFolder(), dataDir, backup: opts.backup, readOnly: opts.readOnly, assets: EMBEDDED_ASSETS, open: opts.open,
-    reportFiles: embeddedReportFiles(REPORT_FILES, REPORT_LOCALES),
-    discoveryDirs,
+  const platform = nodePlatform({
+    asset: embeddedAssets(TEXT_ASSETS, BINARY_ASSETS), agent: () => readAgentChoice(), documents: documentsFolder(), dataDir, discoveryDirs,
   });
+  const host = await createHeadlessHost(platform, { root: opts.root, backup: opts.backup, readOnly: opts.readOnly, open: opts.open });
   log(`version ${MCP_SERVER_VERSION}; ${opts.root === null ? 'folders chosen in the app, now ' : 'working folder '}${host.root}; ` +
     `MCP backups ${opts.backup ? `in ${dataDir}` : 'off'}${opts.readOnly ? '; read-only' : ''}; ` +
     `files open in the desktop app from ${discoveryDirs.join(', ')}`);
