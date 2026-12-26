@@ -1,6 +1,6 @@
 import type { AppState } from '@/state/appStore';
 import type { BackstageSection, RibbonTab, TimeScale, TraceMode, UIState } from '@/state/slices/types';
-import type { BuiltinFieldKey, FieldRef } from '@/types/fieldRef';
+import { BUILTIN_FIELD_KEYS, type BuiltinFieldKey, type FieldRef } from '@/types/fieldRef';
 import type { BarColorSelection, CriticalBarColors } from '@/types/barColor';
 import type { Command, CommandContext, CommandParams, CommandResult } from './command';
 import { computeScrollToDate, DEFAULT_ZOOM, resetZoom, ZOOM_STEP } from '@/utils/ganttViewport';
@@ -42,10 +42,10 @@ const FIELD_REFS: { readonly [S in FieldRef['src']]: (raw: FieldRefParam) => Fie
 
 export const FIELD_REF = {
   type: 'object',
-  description: 'builtin needs `key` (a column key), activityCode needs `typeId`, customField needs `defId`; resource and resourceType need nothing more.',
+  description: 'builtin needs `key`, activityCode needs `typeId`, customField needs `defId`; resource and resourceType need nothing more.',
   properties: {
     src: { type: 'string', enum: Object.keys(FIELD_REFS) },
-    key: { type: 'string', minLength: 1 },
+    key: { type: 'string', enum: [...BUILTIN_FIELD_KEYS] },
     typeId: { type: 'string', minLength: 1 },
     defId: { type: 'string', minLength: 1 },
   },

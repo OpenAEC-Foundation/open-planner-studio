@@ -166,7 +166,7 @@ export function applyOperator(
     case 'startsWith':
       return strOf(v).toLowerCase().startsWith(String(value ?? '').toLowerCase());
     case 'between':
-      return v !== undefined && cmp(v, value) >= 0 && cmp(v, value2) <= 0;
+      return v !== undefined && (value === undefined || cmp(v, value) >= 0) && (value2 === undefined || cmp(v, value2) <= 0);
     case 'in': {
       const set = Array.isArray(value) ? value.map(String) : value === undefined ? [] : [String(value)];
       if (Array.isArray(v)) return v.some(x => set.includes(String(x)));

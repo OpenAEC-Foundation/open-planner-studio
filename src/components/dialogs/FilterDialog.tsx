@@ -307,26 +307,25 @@ export function FilterDialog() {
   const ctx: FieldCatalogCtx = useFieldCatalogCtx();
   const fields = useMemo(() => filterFieldList(ctx), [ctx]);
 
-  const showFilter = (filter: GroupNode | null) => { void runShowingRefusal('view.filter', { filter: filterParams(filter) }); };
+  const showFilter = async (filter: GroupNode | null) => (await runShowingRefusal('view.filter', { filter: filterParams(filter) })).ok;
 
-  const apply = () => {
-    showFilter(activeFilter(root));
-    close();
+  const apply = async () => {
+    if (await showFilter(activeFilter(root))) close();
   };
 
   const clear = () => {
     setRoot(defaultGroup());
-    showFilter(null);
+    void showFilter(null);
     setSelectedSavedFilterId('');
   };
 
   const selectSavedFilter = (id: string) => {
     setSelectedSavedFilterId(id);
     const saved = savedFilters.find(filter => filter.id === id);
-    if (!saved?.filter) return;
-    const filter = structuredClone(saved.filter) as GroupNode;
-    setRoot(filter);
-    showFilter(filter);
+    if (!saved) return;
+    const filter = saved.filter ? structuredClone(saved.filter) as GroupNode : null;
+    setRoot(filter ?? defaultGroup());
+    void showFilter(filter);
   };
 
   const saveCurrentFilter = async () => {
@@ -352,7 +351,7 @@ export function FilterDialog() {
         <DialogHeader
           title={t('view.filter.title')}
           onClose={close}
-          help={{ articleId: LAYOUTS_HELP_ARTICLE_ID, confirmLeave: { dirty: JSON.stringify(root) !== initialRoot, onSave: apply } }}
+          help={{ articleId: LAYOUTS_HELP_ARTICLE_ID, confirmLeave: { dirty: JSON.stringify(root) !== initialRoot, onSave: (openHelp) => { void showFilter(activeFilter(root)).then((shown) => { if (shown) { close(); openHelp(); } }); return 'later'; } } }}
         />
 
         <div className="flex-1 overflow-y-auto p-4 text-small leading-4 flex flex-col gap-4">
@@ -396,7 +395,7 @@ export function FilterDialog() {
           </button>
           <div className="flex items-center gap-2">
             <button onClick={close} className="btn btn--sm btn--secondary">{t('cancel')}</button>
-            <button onClick={apply} className="btn btn--sm btn--primary">{t('apply')}</button>
+            <button onClick={() => void apply()} className="btn btn--sm btn--primary">{t('apply')}</button>
           </div>
         </div>
     </Dialog>

@@ -5,14 +5,14 @@ import { normalizeTaskGridColumnPreferences } from '@/engine/taskGrid/preference
 import { FIELD_REF, fieldRef, LEVELS_PARAMS, TIME_SCALES, type FieldRefParam } from './view';
 
 const FILTER_OPERATORS: readonly FilterOperator[] = ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'contains', 'startsWith', 'between', 'isEmpty', 'in'];
-const FILTER_DEPTH = 4;
+const NESTED_GROUPS = 3;
 const COLOR = '^#[0-9a-fA-F]{6}$';
 
 const RULE_PROPERTIES = {
   field: FIELD_REF,
   operator: { type: 'string', enum: [...FILTER_OPERATORS] },
   value: { type: ['string', 'number', 'boolean', 'array'], items: { type: 'string' }, description: 'A list only for `in`.' },
-  value2: { type: ['string', 'number'], description: 'The upper bound for `between`.' },
+  value2: { type: ['string', 'number'], description: 'The upper bound for `between`; leave out a bound for an open range.' },
 };
 
 function filterSchema(depth: number): Record<string, unknown> {
@@ -33,11 +33,11 @@ export const FILTER_SCHEMA = {
   type: ['object', 'null'],
   description:
     'The root group: `op` AND or OR over `children`, each a rule (`kind: "rule"`, `field`, `operator`, `value`, ' +
-    `\`value2\`) or a nested group (\`kind: "group"\`, up to ${FILTER_DEPTH} levels deep); \`maxWbsLevel\` hides deeper WBS levels. ` +
+    `\`value2\`) or a nested group (\`kind: "group"\`, up to ${NESTED_GROUPS} inside each other); \`maxWbsLevel\` hides deeper WBS levels. ` +
     'null or a root without children and maxWbsLevel shows every task.',
   properties: {
     op: { type: 'string', enum: ['AND', 'OR'] },
-    children: { type: 'array', items: filterSchema(FILTER_DEPTH) },
+    children: { type: 'array', items: filterSchema(NESTED_GROUPS + 1) },
     maxWbsLevel: { type: 'integer', minimum: 1 },
   },
   required: ['op', 'children'],
@@ -62,7 +62,7 @@ function nodeFrom(raw: RawNode, at: string): FilterNode | string {
   const field = fieldRef(raw.field);
   if (typeof field === 'string') return `${at}.field: ${field}`;
   if (Array.isArray(raw.value) !== (raw.operator === 'in') && raw.value !== undefined) return `${at}: \`value\` is a list for \`in\` only`;
-  if (raw.operator === 'between' && (raw.value === undefined || raw.value2 === undefined)) return `${at}: \`between\` needs \`value\` and \`value2\``;
+  if (raw.operator === 'between' && raw.value === undefined && raw.value2 === undefined) return `${at}: \`between\` needs \`value\`, \`value2\` or both`;
   return {
     kind: 'rule', field, operator: raw.operator,
     ...(raw.value !== undefined ? { value: raw.value } : {}),
