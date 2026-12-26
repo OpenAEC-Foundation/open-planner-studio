@@ -1075,27 +1075,20 @@ await check('2212 pad: Opslaan als en Exporteren → IFC over een bestaand BOM-b
   } finally { ipc.dispose(); }
 });
 
-await check('na het schrijven: een fijne stempel binnen het eigen schrijven bindt zonder teruglezen; daarbuiten en bij hele seconden vergelijkt de app het doel met de geschreven bytes', async () => {
-  const written = plainBytes(), now = Date.now();
-  const fine = (at: number) => (at % 1000 === 0 ? at - 1 : at);
-  const whole = Math.floor((now - 10_000) / 1000) * 1000;
-  const confirm = async (disk: Uint8Array, at: number, between?: { from: number; to: number }) => {
+await check('na het schrijven bindt de app een stempel pas nadat de inhoud is bevestigd', async () => {
+  const written = plainBytes(), whole = Math.floor(Date.now() / 1000) * 1000 - 10_000;
+  const confirm = async (disk: Uint8Array, at: number) => {
     let reads = 0;
-    const stamp: FileStamp = { size: disk.byteLength, key: `proef:${disk.byteLength}:${at}`, at, settled: at % 1000 !== 0 || at <= Date.now() - 2000 };
+    const stamp: FileStamp = { size: disk.byteLength, key: `proef:${disk.byteLength}:${at}`, at, settled: true };
     const out: StampOut = {};
-    placedOn(out, { stamp: async () => stamp, holds: async expected => { reads++; return sameBytes(disk, expected); }, ...(between ? { writtenBetween: between } : {}) }, written);
+    placedOn(out, { stamp: async () => stamp, holds: async expected => { reads++; return sameBytes(disk, expected); } }, written);
     return { bound: (await out.later) !== null, reads };
   };
-  const window = { from: now - 20, to: now + 20 };
-  assert.deepEqual(await confirm(written, fine(now - 3), window), { bound: true, reads: 0 }, 'fijn, binnen het eigen schrijven');
-  assert.deepEqual(await confirm(sameSizeChange(written), fine(now - 3), window), { bound: true, reads: 0 }, 'fijn en binnen het venster: de stempelregel beslist zonder inhoud');
-  assert.deepEqual(await confirm(written, fine(now - 40), window), { bound: true, reads: 1 }, 'fijn, maar vóór het eigen schrijven');
-  assert.deepEqual(await confirm(sameSizeChange(written), fine(now - 40), window), { bound: false, reads: 1 }, 'vóór het eigen schrijven en een andere inhoud');
-  assert.deepEqual(await confirm(written, whole, window), { bound: true, reads: 1 }, 'hele seconde, dezelfde bytes');
-  assert.deepEqual(await confirm(sameSizeChange(written), whole, window), { bound: false, reads: 1 }, 'hele seconde, andere bytes van dezelfde grootte');
-  assert.deepEqual(await confirm(sameSizeChange(written), whole, { from: whole - 20, to: whole + 20 }), { bound: false, reads: 1 }, 'hele seconde binnen het eigen schrijven: de bytecontrole blijft');
-  assert.deepEqual(await confirm(written.subarray(1), fine(now - 3), window), { bound: false, reads: 0 }, 'fijn, maar een andere grootte');
-  assert.deepEqual(await confirm(written, fine(now - 3)), { bound: true, reads: 1 }, 'zonder venster (pad): de bytecontrole blijft');
+  for (const at of [whole, whole + 109]) {
+    assert.deepEqual(await confirm(written, at), { bound: true, reads: 1 }, 'dezelfde bytes');
+    assert.deepEqual(await confirm(sameSizeChange(written), at), { bound: false, reads: 1 }, 'andere bytes van dezelfde grootte');
+    assert.deepEqual(await confirm(written.subarray(1), at), { bound: false, reads: 0 }, 'andere grootte');
+  }
 });
 
 await check('Ctrl+S met tekstuitvoer: de app zet de tekst één keer om en schrijft, hasht en bewaart precies die bytes', async () => {
@@ -1123,8 +1116,8 @@ await check('Ctrl+S met tekstuitvoer: de app zet de tekst één keer om en schri
   assert.deepEqual(known(store), print(encoded[0]), 'de bekende versie is die van die bytes');
 });
 
-await check('Ctrl+S via de eigen handle: een fijne stempel van het eigen schrijven leest het doel niet terug, een hele seconde leest het één keer', async () => {
-  const readsAfterSave = async (clock: () => number, expected: number) => {
+await check('Ctrl+S via de eigen handle leest het doel één keer terug bij fijne en afgeronde stempels', async () => {
+  const readsAfterSave = async (clock: () => number) => {
     const handle = newHandle(plainBytes());
     const { store } = await openAt(handleRef(handle), plainBytes());
     edit(store);
@@ -1141,12 +1134,12 @@ await check('Ctrl+S via de eigen handle: een fijne stempel van het eigen schrijv
     }
     assert.deepEqual(known(store), onHandle(handle), 'de bekende versie is wat er staat');
     const after = () => (handleReads.get(handle.name) ?? 0) - readsUpToWrite(handle.name);
-    for (let i = 0; i < 60 && after() < expected; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    for (let i = 0; i < 60 && after() === 0; i++) await new Promise(resolve => setTimeout(resolve, 50));
     await settled();
     return after();
   };
-  assert.equal(await readsAfterSave(() => Date.now(), 0), 0, 'fijne stempel binnen het eigen schrijven');
-  assert.equal(await readsAfterSave(() => Math.floor(Date.now() / 1000) * 1000 - 3000, 1), 1, 'hele seconde: de bytecontrole blijft');
+  assert.equal(await readsAfterSave(() => Date.now()), 1, 'fijne stempel binnen het eigen schrijven');
+  assert.equal(await readsAfterSave(() => Math.floor(Date.now() / 1000) * 1000 - 3000), 1, 'hele seconde');
 });
 
 await check('hash na het schrijven: de app hasht precies de buffer die hij schreef, pas als het schrijven geslaagd is, en kent de nieuwe versie pas daarna; mislukt het schrijven, dan hasht hij niet en blijft de oude versie', async () => {
