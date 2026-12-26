@@ -48,24 +48,28 @@ const attribute = (node: Record<string, unknown> | undefined, name: string): Rec
 };
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 
-export function ifcxPlannings(data: readonly unknown[]): IfcxPlanningChoice[] {
-  const nodes = merged(data);
-  const schedules = [...nodes].flatMap(([path, node]) => {
-    const schedule = attribute(node, ATTRIBUTE.schedule);
-    return schedule ? [{ path, workplan: text(schedule.workplan) }] : [];
-  });
+function planningsOf(nodes: ReadonlyMap<string, Record<string, unknown>>): IfcxPlanningChoice[] {
+  const scheduleByWorkplan = new Map<string, string>();
+  for (const [path, node] of nodes) {
+    const workplan = text(attribute(node, ATTRIBUTE.schedule)?.workplan);
+    if (workplan !== undefined && !scheduleByWorkplan.has(workplan)) scheduleByWorkplan.set(workplan, path);
+  }
   return [...nodes].flatMap(([path, node]) => {
     const workplan = attribute(node, ATTRIBUTE.workplan);
     if (!workplan) return [];
-    const schedule = schedules.find(candidate => candidate.workplan === path)?.path;
+    const schedule = scheduleByWorkplan.get(path);
     return [{ workplan: path, ...(schedule !== undefined ? { schedule } : {}), name: text(workplan.name) ?? path }];
   });
 }
 
+export function ifcxPlannings(data: readonly unknown[]): IfcxPlanningChoice[] {
+  return planningsOf(merged(data));
+}
+
 export function ifcxPlanningParts(data: readonly unknown[]): IfcxPlanningPart[] | null {
-  const plannings = ifcxPlannings(data).filter(planning => planning.schedule !== undefined);
-  if (plannings.length < 2) return null;
   const nodes = merged(data);
+  const plannings = planningsOf(nodes).filter(planning => planning.schedule !== undefined);
+  if (plannings.length < 2) return null;
   const opened = new Set(plannings.map(planning => planning.workplan));
   const planningOfSchedule = new Map([...nodes].flatMap(([path, node]) => {
     const workplan = text(attribute(node, ATTRIBUTE.schedule)?.workplan);

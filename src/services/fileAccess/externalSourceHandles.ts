@@ -1,4 +1,4 @@
-import { idbGetAll, idbPut } from '@/utils/idb';
+import { idbGetAll, idbGetOrThrow, idbPut } from '@/utils/idb';
 
 const DB = 'ops-external-sources';
 const STORE = 'handles';
@@ -25,6 +25,13 @@ export async function rememberExternalSourceHandle(projectId: string, handle: Fi
   pendingWrites.set(id, write);
   await write;
   if (pendingWrites.get(id) === write) pendingWrites.delete(id);
+}
+
+export async function loadExternalSourceHandle(projectId: string): Promise<FileSystemFileHandle | null> {
+  const write = pendingWrites.get(projectId);
+  if (write) await write;
+  const entry = await idbGetOrThrow<StoredSourceHandle>(DB, STORE, projectId).catch(() => null);
+  return entry?.id === projectId && entry.handle ? entry.handle : null;
 }
 
 export async function loadExternalSourceHandles(): Promise<Map<string, FileSystemFileHandle>> {

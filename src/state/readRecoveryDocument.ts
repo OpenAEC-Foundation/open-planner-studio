@@ -1,6 +1,7 @@
 import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
 import { fileIdentityFs, readBytesFromRef, saveTargetRef } from '@/services/fileAccess';
 import { loadRecents } from '@/services/fileAccess/recentFiles';
+import { readSiteSourceFile } from '@/services/fileAccess/siteBackend';
 import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { checkValue } from '@/services/ifc/ifcx/fieldTable';
 import { MODEL_SOURCE_VALUE } from '@/services/ifc/ifcx/modelReferences';
@@ -55,21 +56,45 @@ export async function recoveryDocumentWithSource(
 }
 
 async function withRestoredIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<RecoveryDocInput> {
-  const opened = await unchangedIfcxFile(snapshot, labels).catch(() => null);
-  if (!opened?.ifcxSource) return { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null };
+  const verified = await unchangedIfcxBytes(snapshot).catch(() => null);
+  const retained = snapshot.ifcx?.retainedText;
+  const bytes = verified ?? (retained ? new TextEncoder().encode(retained) : null);
+  const opened = bytes && await openRecoveryIfcx(snapshot, bytes, labels).catch(() => null);
+  const restored = snapshot.ifcx?.lossless && (!verified || !opened?.ifcxSource)
+    ? { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null,
+      ifcx: { ...snapshot.ifcx, known: null, targetHandle: undefined, targetRecentId: undefined } }
+    : snapshot;
+  if (!opened?.ifcxSource) return restored;
+  const base = snapshot.ifcx?.mergeBase;
+  const ifcxSource = {
+    ...opened.ifcxSource,
+    ...(!verified && snapshot.ifcx?.utf8Bom && { utf8Bom: true as const }),
+    ...(base && { ...base, mergedText: opened.ifcxSource.text }),
+  };
   const elements = ifcxModelSession(opened.ifcxReferences)?.elements;
-  if (!elements?.size) return { ...snapshot, ifcxSource: opened.ifcxSource };
-  const ifcxReferences = snapshot.ifcxReferences ?? {};
+  if (!elements?.size) return { ...restored, ifcxSource };
+  const ifcxReferences = restored.ifcxReferences ?? {};
   bindIfcxModel(ifcxReferences, null, elements);
-  return { ...snapshot, ifcxSource: opened.ifcxSource, ifcxReferences };
+  return { ...restored, ifcxSource, ifcxReferences };
 }
 
-async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<Pick<DocumentPayload, 'ifcxSource' | 'ifcxReferences'> | null> {
+async function unchangedIfcxBytes(snapshot: RecoveryDocInput): Promise<Uint8Array | null> {
+  if (snapshot.siteFileId) {
+    if (!snapshot.siteFileVersion) return null;
+    const site = await readSiteSourceFile(snapshot.siteFileId);
+    return site.version === snapshot.siteFileVersion ? site.bytes() : null;
+  }
   const known = snapshot.ifcx?.known;
-  const ref = snapshot.siteFileId ? null : snapshot.fileHandle ? { kind: 'handle' as const, handle: snapshot.fileHandle }
+  const ref = snapshot.fileHandle ? { kind: 'handle' as const, handle: snapshot.fileHandle }
     : isTauri() && snapshot.filePath ? { kind: 'path' as const, path: snapshot.filePath } : null;
   const bytes = known && ref ? await readBytesFromRef(ref) : null;
   if (!known || !bytes || bytes.length !== known.byteLength || await precomputeSha256(bytes) !== known.sha256) return null;
+  return bytes;
+}
+
+async function openRecoveryIfcx(
+  snapshot: RecoveryDocInput, bytes: Uint8Array, labels?: ImportLabels,
+): Promise<Pick<DocumentPayload, 'ifcxSource' | 'ifcxReferences'> | null> {
   const { store } = createAppStoreContext();
   await store.getState().openOpenedFile({ name: 'herstelbron.ifcx', content: '', bytes, ref: null }, labels, { ifcxPlannings: 'all' });
   const planning = snapshot.ifcxReferences?.planning;
@@ -83,7 +108,7 @@ async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabe
   const [original] = documents;
   if (!original?.ifcxSource) return null;
   const startedFrom = planningStartedIn(original, { ...freshPayload(), project: payloadFromInput(snapshot).project });
-  return { ifcxSource: sourceOfUnsavedPlanning(original.ifcxSource.text, startedFrom), ifcxReferences: null };
+  return { ifcxSource: sourceOfUnsavedPlanning(original.ifcxSource, startedFrom), ifcxReferences: null };
 }
 
 export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {
@@ -154,7 +179,9 @@ export async function readRecoveryDocument(
     else await check();
     snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
   }
-  if (snapshot.ifcx?.lossless) snapshot = await withRestoredIfcxSource(snapshot, labels);
+  if (snapshot.ifcx?.lossless || snapshot.ifcx?.utf8Bom || snapshot.ifcx?.known?.utf8Bom) {
+    snapshot = await withRestoredIfcxSource(snapshot, labels);
+  }
   if (!document.ifcSource) {
     // De planningstekst is geen bewezen actuele schijfbron (1555).
     if (!snapshot.recoveryForeignSource) delete snapshot.ifcSource;

@@ -23,7 +23,7 @@ import { BASELINE_FIELDS, BASELINE_LAYOUT, BASELINE_SHARED_FIELDS } from './fiel
 import { oneFactSchemas, ownSchemas, type NodeKind } from './nodes';
 import { normalizeContact } from '@/utils/houseStyle';
 import { hasOwn } from '@/utils/guards';
-import { planningRelationOf, type IfcxModelReferences, type IfcxModelSource, type IfcxSchedulesLink, type IfcxWork, type IfcxWorkReference } from './modelReferences';
+import { planningRelationLookup, type IfcxModelReferences, type IfcxModelSource, type IfcxSchedulesLink, type IfcxWork, type IfcxWorkReference } from './modelReferences';
 import { SCHEMA_IMPORT } from './schemaImport';
 import { taskWindow } from './dateProjection';
 import type { LibraryHead } from './fields/documentTargets';
@@ -161,29 +161,33 @@ function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalI
   return { pathOf, sourceIds };
 }
 
-function planningRelationsOf(input: PlanningModel & IfcxModelReferences, taskPathById: ReadonlyMap<string, string>): IfcxEntry[] {
-  return input.tasks.flatMap(task => (task.externalLinks ?? []).flatMap(link => {
-    const found = planningRelationOf(input.planningRelations, link);
-    const own = taskPathById.get(task.id);
-    if (!found || own === undefined) return [];
-    const relation = { task: found.task, sequence: found.sequence ?? uuidOfSourcePath(`relation:${link.id}`) };
+function collectPlanningRelations(
+  task: Task, own: string, relationOf: ReturnType<typeof planningRelationLookup>, entries: IfcxEntry[],
+): Task {
+  if (!task.externalLinks?.length) return task;
+  const externalLinks = [];
+  for (const link of task.externalLinks) {
+    const found = relationOf(link);
+    if (!found) {
+      externalLinks.push(link);
+      continue;
+    }
+    const path = found.sequence ?? uuidOfSourcePath(`relation:${link.id}`);
     const sequence: Sequence = { id: link.id, predecessorId: '', successorId: '', type: seqTypeFromAbbrev(link.relType)!, lagDays: link.lagDays ?? 0,
       ...(link.lagMinutes !== undefined ? { lagMinutes: link.lagMinutes } : {}) };
-    const [predecessorPath, successorPath] = link.direction === 'predecessor' ? [relation.task, own] : [own, relation.task];
-    const source = { sequence, path: relation.sequence, predecessorPath, successorPath, shared: sharedLagOf(sequence) };
-    return [{ path: relation.sequence, attributes: attributesOf([[ATTRIBUTE.sequence, writeFields(SEQUENCE_LAYOUT.shared, source)]]) }];
-  }));
-}
-
-function withoutPlanningRelations(task: Task, relations: IfcxModelReferences['planningRelations']): Task {
-  if (!task.externalLinks?.some(link => planningRelationOf(relations, link))) return task;
-  const externalLinks = task.externalLinks.filter(link => !planningRelationOf(relations, link));
-  return externalLinks.length ? { ...task, externalLinks } : { ...task, externalLinks: undefined };
+    const [predecessorPath, successorPath] = link.direction === 'predecessor' ? [found.task, own] : [own, found.task];
+    const source = { sequence, path, predecessorPath, successorPath, shared: sharedLagOf(sequence) };
+    entries.push({ path, attributes: attributesOf([[ATTRIBUTE.sequence, writeFields(SEQUENCE_LAYOUT.shared, source)]]) });
+  }
+  if (externalLinks.length === task.externalLinks.length) return task;
+  return { ...task, externalLinks: externalLinks.length ? externalLinks : undefined };
 }
 
 export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject,
   form: IfcxFileForm = { imports: [SCHEMA_IMPORT, ...input.otherImports ?? []], beforeSchemaImport: false, beforePlanningMembership: false, layout: 'one-fact' }): IfcxDocument {
   const oneFact = form.layout === 'one-fact';
+  const relationOf = oneFact && input.planningRelations ? planningRelationLookup(input.planningRelations) : undefined;
+  const planningRelations: IfcxEntry[] = [];
   const ownName = OWN_ATTRIBUTE[form.layout];
   const { pathOf, sourceIds } = pathsOf(input, globalIdOf);
   const { project, modelSource, elementLinks } = input;
@@ -291,7 +295,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     const calendarPath = task.calendarId === undefined ? undefined : calendarPathById.get(task.calendarId);
     const place = places.get(task.id);
     const source: TaskWriteSource = {
-      task: oneFact ? withoutPlanningRelations(task, input.planningRelations) : task, path: taskPaths[index], span: taskWindow(task),
+      task: relationOf ? collectPlanningRelations(task, taskPathById.get(task.id)!, relationOf, planningRelations) : task,
+      path: taskPaths[index], span: taskWindow(task),
       derivesDays: hourTimes[index].derivesDays,
       derivesRemaining: hourTimes[index].derivesRemaining,
       unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
@@ -321,7 +326,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       [ownName.sequence, writeFields(oneFact ? SEQUENCE_LAYOUT.own : SEQUENCE_FIELDS, source)],
     ]));
   }
-  if (oneFact) data.push(...planningRelationsOf(input, taskPathById));
+  for (const entry of planningRelations) data.push(entry);
 
   for (const resource of resources) {
     const parentPath = resource.parentId === undefined ? undefined : resourcePathById.get(resource.parentId);

@@ -1,3 +1,4 @@
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import { bindIfcxModel, findIfcxModel, finishModelRead, ifcxModelSession, modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { selectCsvColumns } from '../../csvColumnQuestion';
@@ -61,7 +62,7 @@ import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCa
 import { setPendingFormatNotice } from '../../uiFields';
 import { applyActivationResults } from '../../documentActivation';
 import { primeSupersededJson } from '../../supersededJson';
-import { bomMark, computeForDocument, encodedOnce, planOnlyQuestionApplies } from '../../prepareIfcOutput';
+import { computeForDocument, encodedOnce, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
@@ -617,7 +618,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   const openedFingerprint = (scan: SourceScan, sha256: string, plain: boolean): TargetFingerprint | null => {
     if (!scan.fingerprinted) return null;
     const bytes = scan.pending.bytes;
-    return { sha256, byteLength: bytes.byteLength, ...bomMark(bytes), ...(plain ? { plainStep: true as const } : {}), origin: 'opened' };
+    return { ...fileFingerprint(bytes, sha256), ...(plain ? { plainStep: true as const } : {}), origin: 'opened' };
   };
 
   const publishedHostData = (event: HostEventName, data: unknown, payload: DocumentPayload): unknown => {
@@ -839,6 +840,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (!payload.ifcSource && inheritsTarget) payload.ifcSource = current.ifcSource;
       else if (!hasForeignContent(ownSource)) payload.ifcSource = null;
       if (editing) {
+        payload.ifcxSource = current.ifcxSource;
+        payload.recoveredIfcxBom = current.recoveredIfcxBom;
         payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(current.ifcLiteralCalendarIds, payload.ifcLiteralCalendarIds);
         if (payload.ifcGlobalIds && payload.project.id !== current.project.id) {
           const globalIds = { ...payload.ifcGlobalIds };
@@ -891,7 +894,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const fingerprinted = !editing && !inheritsTarget && !parsed.ifcxRead
         && !!pendingTarget && pendingTarget.kind !== 'site';
       const read = parsed.ifcxRead ?? (ownSource
-        ? { sha256: ownSource.sha256, byteLength: ownSource.bytes.byteLength, ...bomMark(ownSource.bytes),
+        ? { ...fileFingerprint(ownSource.bytes, ownSource.sha256),
           ...(plainStepRead(ownSource) ? { plainStep: true as const } : {}) }
         : pendingSource ? null : opts.readWithoutSource ?? null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
@@ -929,7 +932,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         const references = ifcxReferencesOf(openedPayload);
         const opened = buildWriteIFCInput({ ...openedPayload, tasks: withDatesAsRead(openedPayload.tasks, payload.tasks) }, 'merge');
         activation.payload = { ...activation.payload, ifcxSource: parsed.ifcxText === undefined ? null
-          : { text: parsed.ifcxText, opened: references ? { ...opened, ...references } : opened, ...(parsed.ifcxOwn ? { own: true as const } : {}) } };
+          : { text: parsed.ifcxText, utf8Bom: parsed.ifcxRead?.utf8Bom, opened: references ? { ...opened, ...references } : opened,
+            ...(parsed.ifcxOwn ? { own: true as const } : {}) } };
       }
       const sourceScan = pendingSource && new SourceScan(pendingSource, openedPayload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,
