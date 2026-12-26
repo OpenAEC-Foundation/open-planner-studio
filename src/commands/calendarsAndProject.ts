@@ -1730,11 +1730,14 @@ const clearLeveling: Command = {
   },
 };
 
-function isProjectDateValue(v: unknown, allowTime: boolean): v is string {
+type DatePrecision = 'day' | 'minute' | 'second';
+
+function isProjectDateValue(v: unknown, precision: DatePrecision): v is string {
   if (typeof v !== 'string') return false;
-  const m = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2})?$/.exec(v);
-  if (!m || (m[2] && !allowTime)) return false;
-  const d = new Date(`${m[1]}${m[2] ?? 'T00:00'}:00Z`);
+  const m = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2})?(:\d{2})?$/.exec(v);
+  if (!m || (m[3] && !m[2])) return false;
+  if ((m[2] && precision === 'day') || (m[3] && precision !== 'second')) return false;
+  const d = new Date(`${m[1]}${m[2] ?? 'T00:00'}${m[3] ?? ':00'}Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, v.length) === v;
 }
 
@@ -1774,14 +1777,14 @@ function parseUpdateProject(
     }
   }
   if (a.startDate !== undefined) {
-    if (!isProjectDateValue(a.startDate, true)) {
-      return '`startDate` must be an existing ISO date (YYYY-MM-DD) or date-time to the minute (YYYY-MM-DDTHH:mm)';
+    if (!isProjectDateValue(a.startDate, 'second')) {
+      return '`startDate` must be an existing ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm, seconds optional)';
     }
     updates.startDate = a.startDate;
   }
   if (a.endDate !== undefined) {
-    if (a.endDate !== '' && !isProjectDateValue(a.endDate, true)) {
-      return '`endDate` must be an existing ISO date (YYYY-MM-DD) or date-time to the minute (YYYY-MM-DDTHH:mm), or an empty string to clear it';
+    if (a.endDate !== '' && !isProjectDateValue(a.endDate, 'second')) {
+      return '`endDate` must be an existing ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm, seconds optional), or an empty string to clear it';
     }
     updates.endDate = a.endDate;
   }
@@ -1810,7 +1813,7 @@ function parseUpdateProject(
   if (a.statusDate !== undefined) {
     if (a.statusDate === null || a.statusDate === '') {
       clearStatusDate = true;
-    } else if (!isProjectDateValue(a.statusDate, true)) {
+    } else if (!isProjectDateValue(a.statusDate, 'minute')) {
       return '`statusDate` must be an existing ISO date (YYYY-MM-DD) or, with hour planning, a date-time to ' +
         'the minute (YYYY-MM-DDTHH:mm); null or an empty string clears it';
     } else {
@@ -1891,8 +1894,8 @@ const updateProject: Command = {
       description: { type: 'string' },
       author: { type: 'string' },
       company: { type: 'string' },
-      startDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm.' },
-      endDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm; "" clears.' },
+      startDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm[:ss].' },
+      endDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm[:ss]; "" clears.' },
       statusDate: {
         type: ['string', 'null'],
         description: 'DATA DATE: YYYY-MM-DD, or YYYY-MM-DDTHH:mm in an hour schedule; null or "" clears.',
@@ -1976,7 +1979,7 @@ const updateProject: Command = {
 
 function parseMoveProject(args: unknown): { newStartDate: string; shiftBaselines: boolean } | string {
   const a = args as { newStartDate: string; shiftBaselines?: boolean };
-  if (!isProjectDateValue(a.newStartDate, false)) {
+  if (!isProjectDateValue(a.newStartDate, 'day')) {
     return '`newStartDate` must be an existing ISO date (YYYY-MM-DD)';
   }
   return { newStartDate: a.newStartDate, shiftBaselines: a.shiftBaselines === true };
