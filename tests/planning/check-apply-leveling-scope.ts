@@ -1,19 +1,14 @@
 import { useAppStore } from '@/state/appStore';
 import { levelResources, type LevelingOptions } from '@/engine/scheduler/ResourceLeveler';
-import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { Task, TaskSplitGap } from '@/types/task';
-import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { task, res, assign, stubCpmResult } from './resourceLevelingFixture';
+import { createCheckKit } from './checkKit';
 
 const S = () => useAppStore.getState();
-import { createCheckKit } from './checkKit';
-const { diffs, eq, addCheck, finish } = createCheckKit();
-function ok(label: string, cond: boolean): void {
-  addCheck();
-  if (!cond) diffs.push(label);
-}
+const { eq, ok, finish } = createCheckKit();
 
 console.log('-- apply-leveling-scope: deel 1, scope-behoud --');
 {
@@ -79,33 +74,6 @@ console.log('-- apply-leveling-scope: deel 4 (motor), idempotente onderbreek-mod
     id: 'cal-apply-leveling-scope', name: 'project', description: '', workDays: [1, 2, 3, 4, 5],
     workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [],
   };
-  function task(id: string, earlyStart: string, earlyFinish: string, durationDays: number, extra?: Partial<Task>): Task {
-    return {
-      id, name: id, description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
-      isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
-      time: {
-        durationType: 'WORKTIME', durationUnit: 'days', scheduleDuration: durationDays,
-        scheduleStart: earlyStart, scheduleFinish: earlyFinish,
-        earlyStart, earlyFinish, lateStart: earlyStart, lateFinish: earlyFinish,
-        freeFloat: 0, totalFloat: 0, isCritical: false, completion: 0,
-      },
-      ...extra,
-    };
-  }
-  function res(id: string, maxUnits = 1, extra?: Partial<Resource>): Resource {
-    return { id, name: id, type: 'LABOR', description: '', maxUnits, ...extra };
-  }
-  function assign(id: string, taskId: string, resourceId: string, unitsPerDay: number): ResourceAssignment {
-    return { id, taskId, resourceId, unitsPerDay, curve: 'UNIFORM' };
-  }
-  function stubCpmResult(projectEnd: string): CPMResult {
-    return {
-      tasks: new Map(), criticalPath: [], drivingSequenceIds: [], sequenceFreeFloat: {},
-      truncatedLeadSequenceIds: [], violatedConstraintTaskIds: [], missedDeadlineTaskIds: [],
-      outOfSequenceSequenceIds: [], nearCriticalTaskIds: [], criticalPaths: [], floatPathByTask: {},
-      hammockNoFinishDriverTaskIds: [], projectEnd, projectDuration: 0,
-    };
-  }
   const blockerTask = task('blk', '2026-06-01', '2026-06-04', 3, {
     priority: 900,
     splitGaps: [{ afterMinutes: 480, gapMinutes: 480 }],

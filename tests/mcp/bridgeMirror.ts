@@ -1,11 +1,6 @@
-import { startHttpTransport, HTTP_INTERNAL_BODY, HTTP_MAX_BODY_BYTES, HTTP_RESPONSE_TIMEOUT_SECS, HTTP_TIMEOUT_BODY } from '../../headless/mcp-server/src/http';
+import { startHttpTransport } from '../../headless/mcp-server/src/http';
 import type { CommandContext } from '@/commands/command';
 import type { McpSessionTable } from '@/services/mcp/requestHandler';
-
-export const MIRROR_RESPONSE_TIMEOUT_SECS = HTTP_RESPONSE_TIMEOUT_SECS;
-export const MIRROR_MAX_BODY_BYTES = HTTP_MAX_BODY_BYTES;
-export const MIRROR_TIMEOUT_BODY = HTTP_TIMEOUT_BODY;
-export const MIRROR_INTERNAL_BODY = HTTP_INTERNAL_BODY;
 
 export interface BridgeMirrorOptions {
   token: string;

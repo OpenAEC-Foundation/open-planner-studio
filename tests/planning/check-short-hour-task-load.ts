@@ -1,21 +1,14 @@
 import { distributeUnits, computeResourceLoad } from '@/engine/scheduler/ResourceLoad';
 import { levelResources } from '@/engine/scheduler/ResourceLeveler';
-import type { CPMResult } from '@/engine/scheduler/CPMSolver';
-import type { Resource, ResourceAssignment } from '@/types/resource';
+import type { Resource } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkKit';
+import { assign, stubCpmResult } from './resourceLevelingFixture';
+import { createCheckKit } from './checkKit';
 
-let checks = 0;
-const diffs: string[] = [];
-function eq(label: string, actual: unknown, expected: unknown): void {
-  checks++;
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    diffs.push(`${label}: kreeg ${JSON.stringify(actual)}, verwacht ${JSON.stringify(expected)}`);
-  }
-}
+const { eq, finish } = createCheckKit();
 
 const PROJECT_CAL: WorkCalendar = {
   id: 'cal-short-hours', name: 'project', description: '', workDays: [1, 2, 3, 4, 5],
@@ -39,19 +32,6 @@ function hourTask(id: string, day: string, minutes: number, extra?: Partial<Task
 
 function res(id: string, maxUnits = 1): Resource {
   return { id, name: id, type: 'EQUIPMENT', description: '', maxUnits };
-}
-
-function assign(id: string, taskId: string, resourceId: string, unitsPerDay: number): ResourceAssignment {
-  return { id, taskId, resourceId, unitsPerDay, curve: 'UNIFORM' };
-}
-
-function stubCpmResult(projectEnd: string): CPMResult {
-  return {
-    tasks: new Map(), criticalPath: [], drivingSequenceIds: [], sequenceFreeFloat: {},
-    truncatedLeadSequenceIds: [], violatedConstraintTaskIds: [], missedDeadlineTaskIds: [],
-    outOfSequenceSequenceIds: [], nearCriticalTaskIds: [], criticalPaths: [], floatPathByTask: {},
-    hammockNoFinishDriverTaskIds: [], projectEnd, projectDuration: 0,
-  };
 }
 
 console.log('-- short-hour-task-load: distributeUnits --');
@@ -99,12 +79,4 @@ console.log('-- short-hour-task-load: nivelleren --');
   eq('er blijft geen onopgelost conflict over', Object.keys(result.unresolved), []);
 }
 
-if (diffs.length === 0) {
-  console.log(`OK  short-hour-task-load: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  short-hour-task-load: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('short-hour-task-load');

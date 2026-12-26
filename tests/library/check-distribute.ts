@@ -1,3 +1,4 @@
+import { task } from '../planning/resourceLevelingFixture';
 import { computeDistribution, type DistributionDocInput, type DistributionLevelRun, type DistributionShortfall } from '@/services/library/distribute';
 import { computeLibraryOccupancy } from '@/services/library/occupancy';
 import type { LevelingPoolLedger } from '@/engine/scheduler/ResourceLeveler';
@@ -36,19 +37,6 @@ function stamped(id: string, libraryItemId: string, companyId = 'c1', extra?: Pa
   return {
     id, name: `kopie ${libraryItemId}`, type: 'LABOR', description: '', maxUnits: 99,
     libraryOrigin: { companyId, libraryItemId, poolVersion: 1 },
-    ...extra,
-  };
-}
-function task(id: string, earlyStart: string, earlyFinish: string, durationDays: number, extra?: Partial<Task>): Task {
-  return {
-    id, name: id, description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
-    isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
-    time: {
-      durationType: 'WORKTIME', durationUnit: 'days', scheduleDuration: durationDays,
-      scheduleStart: earlyStart, scheduleFinish: earlyFinish,
-      earlyStart, earlyFinish, lateStart: earlyStart, lateFinish: earlyFinish,
-      freeFloat: 0, totalFloat: 0, isCritical: false, completion: 0,
-    },
     ...extra,
   };
 }
