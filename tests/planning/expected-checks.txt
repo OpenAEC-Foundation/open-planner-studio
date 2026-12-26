@@ -48,6 +48,7 @@ check-f3b-production-compat.ts los
 check-f4b-review-r1.ts matrix
 check-f4b-review-r3.ts los
 check-f4b-voortgangsduur.ts los
+check-feedback-anonymous-project.ts los
 check-file-drop.ts los
 check-file-ifc-bytes.ts los
 check-handmatig-plannen.ts los

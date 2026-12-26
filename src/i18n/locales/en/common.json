@@ -597,6 +597,8 @@
     "experimentalHide": "Hide",
     "demoTopbarAnimation": "Demo: top bar animation",
     "demoTopbarAnimationHint": "A gentle orange shimmer across the top bar. Demonstrates how an experimental toggle works.",
+    "feedbackProjectFile": "Project file with feedback",
+    "feedbackProjectFileHint": "Sends an anonymized copy of the schedule with a bug report. Not ready yet: Feedback Studio still refuses such a report for now.",
     "foreignChangesQuestion": "Ask before saving when IFC items outside the schedule are removed",
     "foreignChangesQuestionHint": "For a file with a building model. When off, the app saves right away and reports the number afterwards.",
     "tourHint": "Take the app's introductory tour again.",
@@ -1030,7 +1032,12 @@
       "view": "view",
       "columns": "columns"
     },
-    "whatIsSent": "What is sent?"
+    "whatIsSent": "What is sent?",
+    "project": {
+      "attach": "Send an anonymized copy of the project",
+      "help": "Names and texts are replaced. Only the OpenAEC team can open the file.",
+      "dropped": "The project file was not sent, for example because it is larger than 2 MB."
+    }
   },
   "updates": {
     "checkButton": "Check for updates",

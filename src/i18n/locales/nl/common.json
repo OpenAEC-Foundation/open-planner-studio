@@ -597,6 +597,8 @@
     "experimentalHide": "Verbergen",
     "demoTopbarAnimation": "Demo: animatie in de bovenbalk",
     "demoTopbarAnimationHint": "Een rustige oranje glansgolf in de bovenbalk. Laat zien hoe een experimentele schakelaar werkt.",
+    "feedbackProjectFile": "Projectbestand bij feedback",
+    "feedbackProjectFileHint": "Stuurt bij een foutmelding een geanonimiseerde kopie van de planning mee. Nog niet klaar: Feedback Studio weigert zo’n melding nu nog.",
     "foreignChangesQuestion": "Vragen vóór opslaan als IFC-gegevens buiten de planning vervallen",
     "foreignChangesQuestionHint": "Bij een bestand met een gebouwmodel. Staat dit uit, dan slaat de app meteen op en meldt het aantal daarna.",
     "tourHint": "Loop de introductie-rondleiding van de app nog eens door.",
@@ -1030,7 +1032,12 @@
       "view": "weergave",
       "columns": "kolommen"
     },
-    "whatIsSent": "Wat wordt er verstuurd?"
+    "whatIsSent": "Wat wordt er verstuurd?",
+    "project": {
+      "attach": "Geanonimiseerd projectbestand meesturen",
+      "help": "Namen en teksten worden vervangen. Alleen het OpenAEC-team kan het bestand openen.",
+      "dropped": "Het projectbestand is niet meegestuurd, bijvoorbeeld omdat het groter is dan 2 MB."
+    }
   },
   "updates": {
     "checkButton": "Controleren op updates",

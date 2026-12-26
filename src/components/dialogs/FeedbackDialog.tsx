@@ -28,6 +28,8 @@ import { saveFeedbackEmail } from '@/utils/settingsStore';
 import { useDialogKeys } from '@/hooks/useDialogKeys';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { collectFeedbackContext, contextReport, suspectIn, type FeedbackContext } from '@/services/feedback/feedbackContext';
+import { projectSnapshot, type ProjectSnapshot } from '@/services/feedback/anonymousProject';
+import { isFeatureEnabled } from '@/utils/featureFlags';
 import {
   NO_ACTIONS, UNKNOWN_ACTION, type AnnotationShape, type FeedbackAnswers, type FeedbackDraft,
 } from '@/services/feedback/feedbackDraft';
@@ -62,6 +64,11 @@ function languageName(locale: string): string {
 const HELP_ARTICLE_ID = 'howto-feedback-geven';
 const firstQuestion = () => document.querySelector<HTMLElement>('.feedback-dialog textarea');
 
+function projectToAttach(): ProjectSnapshot | null {
+  const state = useAppStore.getState();
+  return isFeatureEnabled(state.ui.featureFlags, 'feedback-project-file') ? projectSnapshot(state) : null;
+}
+
 function DoneMark({ done }: { done: boolean }) {
   return (
     <span className="feedback-done-mark" data-step-done={done} aria-hidden>
@@ -81,6 +88,8 @@ export function FeedbackDialog() {
   const [answers, setAnswers] = useState<FeedbackAnswers>(initialDraft?.answers ?? {});
   const [context, setContext] = useState<FeedbackContext>(
     () => collectFeedbackContext(useAppStore.getState()));
+  const [project, setProject] = useState(projectToAttach);
+  const [attachProject, setAttachProject] = useState(initialDraft?.attachProject ?? true);
   const [suspect, setSuspect] = useState(() => suspectIn(context, initialDraft?.suspect));
   const [email, setEmail] = useState(initialDraft?.email ?? storedEmail);
   const [attachScreenshot, setAttachScreenshot] = useState(
@@ -103,9 +112,9 @@ export function FeedbackDialog() {
   const close = useCallback(() => setUI({ showFeedbackDialog: false }), [setUI]);
 
   const draftIsEmpty = Object.values(answers).every(answer => answer.trim() === '')
-    && email.trim() === storedEmail.trim() && !attachScreenshot && suspect === UNKNOWN_ACTION;
+    && email.trim() === storedEmail.trim() && !attachScreenshot && attachProject && suspect === UNKNOWN_ACTION;
   const draft: FeedbackDraft | null = draftIsEmpty ? null : {
-    type: feedbackType, answers, suspect, email, attachScreenshot, hadUncertain,
+    type: feedbackType, answers, attachProject, suspect, email, attachScreenshot, hadUncertain,
     screenshotDataUrl: attachScreenshot ? screenshotDataUrl : null,
     annotatedDataUrl: attachScreenshot ? annotatedDataUrl : null,
     shapes: attachScreenshot ? shapes : [],
@@ -121,7 +130,7 @@ export function FeedbackDialog() {
   alreadyInRef.current = alreadyIn;
   useEffect(() => {
     if (alreadyInRef.current) setAlreadyIn(false);
-  }, [feedbackType, answers, suspect, email, attachScreenshot, screenshotDataUrl, annotatedDataUrl, shapes]);
+  }, [feedbackType, answers, suspect, email, attachScreenshot, attachProject, screenshotDataUrl, annotatedDataUrl, shapes]);
 
   const closeAlreadyIn = () => {
     discardDraftRef.current = true;
@@ -145,6 +154,7 @@ export function FeedbackDialog() {
     t('feedback.privacy'),
     meta && t('feedback.sentWith', { version: meta.version, os: meta.os, language: languageName(meta.locale) }),
     feedbackType === 'bug' && t('feedback.context.alsoSent', { file: context.file }),
+    feedbackType === 'bug' && project && attachProject && t('feedback.project.help'),
   ].filter(Boolean).join('\n');
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -242,6 +252,8 @@ export function FeedbackDialog() {
     setFeedbackType('bug');
     setAnswers({});
     setContext(collectFeedbackContext(useAppStore.getState()));
+    setProject(projectToAttach());
+    setAttachProject(true);
     setSuspect(UNKNOWN_ACTION);
     setAttempted(false);
     setEmail(storedEmail);
@@ -287,6 +299,7 @@ export function FeedbackDialog() {
         description: reportDescription(),
         screenshotDataUrl: flatScreenshot(),
         email: trimmedEmail,
+        project: feedbackType === 'bug' && attachProject ? project : null,
       });
       settle();
       discardDraftRef.current = true;
@@ -402,6 +415,9 @@ export function FeedbackDialog() {
               )}
               {sent.screenshotDropped && (
                 <p className="feedback-confirm-fallback">{t('feedback.sentScreenshotDropped')}</p>
+              )}
+              {sent.projectDropped && (
+                <p className="feedback-confirm-fallback" data-feedback-project-dropped>{t('feedback.project.dropped')}</p>
               )}
             </div>
           ) : fallback ? (
@@ -527,6 +543,23 @@ export function FeedbackDialog() {
                   />
                 )}
               </div>
+
+              {feedbackType === 'bug' && project && (
+                <div className="feedback-field">
+                  <label className="feedback-label" htmlFor="feedback-project">{t('feedback.project.attach')}</label>
+                  <div className="feedback-attach">
+                    <input
+                      id="feedback-project"
+                      type="checkbox"
+                      checked={attachProject}
+                      onChange={e => setAttachProject(e.target.checked)}
+                      disabled={sending}
+                      aria-describedby="feedback-project-help"
+                    />
+                    <span id="feedback-project-help" className="feedback-side-note">{t('feedback.project.help')}</span>
+                  </div>
+                </div>
+              )}
 
               <div className="feedback-extras">
                 {feedbackType === 'bug' && context.actions.length > 0 && (
