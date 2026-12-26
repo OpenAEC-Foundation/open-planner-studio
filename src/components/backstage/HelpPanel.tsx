@@ -127,7 +127,7 @@ export function HelpPanel() {
   const query = search.trim().toLowerCase();
   const searching = query.length > 0;
   const { articles, docIndex, indexing } = useHelpArticles(
-    lang, manifestArticles, selectedMeta && !isRegistered(selectedMeta) ? selectedMeta.id : null, selection.nonce, searching,
+    lang, manifestArticles, selectedMeta && !isRegistered(selectedMeta) ? selectedMeta.id : null, selection.nonce, query,
   );
   const searchFailed = searching && manifestArticles.some(a => articles.get(a.id) === null);
 

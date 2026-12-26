@@ -1,63 +1,84 @@
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchHelpArticle, fetchHelpDocIndex } from '@/utils/helpArticlePrompt';
 import { articleLang, isHelpSourceLang, type HelpArticleMeta, type HelpDocIndex, type HelpDocLang } from '@/utils/helpManifest';
 
 type Article = Awaited<ReturnType<typeof fetchHelpArticle>> | null;
-type Articles = ReadonlyMap<string, Article>;
-const EMPTY_ARTICLES: Articles = new Map();
 const base = import.meta.env.BASE_URL;
 
-async function readArticle(id: string, want: HelpDocLang): Promise<Article> {
+async function readArticle(id: string, want: HelpDocLang) {
   try {
-    return await fetchHelpArticle(base, id, want).catch(error => {
-      if (want === 'en') throw error;
-      return fetchHelpArticle(base, id, 'en');
-    });
+    return { article: await fetchHelpArticle(base, id, want), retry: false };
   } catch (error) {
-    console.error(`[Help] Artikel "${id}" (taal ${want}, incl. EN-fallback) laden mislukt:`, error);
-    return null;
+    if (want !== 'en') {
+      try {
+        return { article: await fetchHelpArticle(base, id, 'en'), retry: true };
+      } catch (fallbackError) {
+        console.error(`[Help] Engelse versie van "${id}" laden mislukt:`, fallbackError);
+      }
+    }
+    console.error(`[Help] Artikel "${id}" (taal ${want}) laden mislukt:`, error);
+    return { article: null, retry: true };
   }
 }
 
 export function useHelpArticles(
-  lang: HelpDocLang, manifest: readonly HelpArticleMeta[], selectedId: string | null, selectionNonce: number, searching: boolean,
+  lang: HelpDocLang, manifest: readonly HelpArticleMeta[], selectedId: string | null, selectionNonce: number, query: string,
 ) {
   const requested = useRef(new Set<string>());
   const [indexes, setIndexes] = useState<Partial<Record<HelpDocLang, HelpDocIndex | null>>>({});
-  const [library, setLibrary] = useState<Partial<Record<HelpDocLang, Articles>>>({});
+  const [library, setLibrary] = useState<ReadonlyMap<string, Article>>(() => new Map());
   const docIndex = isHelpSourceLang(lang) ? null : indexes[lang];
-  const articles = library[lang] ?? EMPTY_ARTICLES;
 
   useEffect(() => {
-    if (docIndex !== undefined || requested.current.has(lang)) return;
+    if (isHelpSourceLang(lang) || requested.current.has(lang)) return;
     requested.current.add(lang);
     void fetchHelpDocIndex(base, lang).then(index => {
+      if (!index) requested.current.delete(lang);
       setIndexes(previous => ({ ...previous, [lang]: index }));
     });
-  }, [lang, docIndex]);
+  }, [lang]);
+
+  const languageOf = useCallback((id: string) => articleLang(id, lang, docIndex).lang, [lang, docIndex]);
+  const articles = useMemo(() => {
+    const visible = new Map<string, Article>();
+    if (docIndex === undefined) return visible;
+    for (const { id } of manifest) {
+      const article = library.get(`${languageOf(id)}/${id}`);
+      if (article !== undefined) visible.set(id, article);
+    }
+    return visible;
+  }, [docIndex, manifest, library, languageOf]);
 
   const load = useCallback((id: string) => {
-    const key = `${lang}/${id}`;
-    if (docIndex === undefined || requested.current.has(key)) return;
+    if (docIndex === undefined) return;
+    const want = languageOf(id);
+    const key = `${want}/${id}`;
+    if (requested.current.has(key)) return;
     requested.current.add(key);
-    void readArticle(id, articleLang(id, lang, docIndex).lang).then(article => {
-      if (!article) requested.current.delete(key);
-      startTransition(() => {
-        setLibrary(previous => ({
-          ...previous, [lang]: new Map(previous[lang]).set(id, article),
-        }));
-      });
+    setLibrary(previous => {
+      if (previous.get(key) !== null) return previous;
+      const pending = new Map(previous);
+      pending.delete(key);
+      return pending;
     });
-  }, [lang, docIndex]);
+    void readArticle(id, want).then(({ article, retry }) => {
+      if (retry) requested.current.delete(key);
+      startTransition(() => setLibrary(previous => new Map(previous).set(key, article)));
+    });
+  }, [docIndex, languageOf]);
 
   useEffect(() => {
     if (selectedId) load(selectedId);
   }, [load, selectedId, selectionNonce]);
 
   useEffect(() => {
-    if (searching) for (const { id } of manifest) load(id);
-  }, [load, manifest, searching]);
+    if (!query) return;
+    const timer = setTimeout(() => {
+      for (const { id } of manifest) load(id);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [load, manifest, query]);
 
-  const indexing = searching && manifest.some(a => !articles.has(a.id));
+  const indexing = !!query && manifest.some(a => !articles.has(a.id));
   return { articles, docIndex, indexing };
 }
