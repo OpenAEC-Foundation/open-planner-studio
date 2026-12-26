@@ -1,0 +1,24 @@
+{
+  "source": "https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint",
+  "commit": "bef0ad7ba306976fb61beffc4ddbc4f94eae697f",
+  "app": "planner",
+  "name": "Open Planner Studio",
+  "screen": "web",
+  "web": ".",
+  "files": {
+    "openaec/check/check_ifcx_lossless.py": "a73e2303500531173399eaf7bfa64b1d6aafe0c468473724e3717749b1f4e5ef",
+    "openaec/check/check_tool.py": "3bb223d813fb05252440a32a84372204a4501cf09846f32aee9b7470713dc0e0",
+    "openaec/check/shared.ifcx": "99cfe61fb6c3d8af36fc3a8f9362cd448f71954ac5895aa358a4feeb6f21d942",
+    "openaec/crates/openaec-command/Cargo.toml": "23907d6cf4e8645034df891ca5de3944c13bd31b44889300c9b89899a2b549cc",
+    "openaec/crates/openaec-command/src/api.rs": "03f310dd1953f1f314fc18e2bd4d49d1e7388958af444cb0a6883f507ebcc50d",
+    "openaec/crates/openaec-command/src/cli.rs": "470d6adbedabe45fca0ded788f8fb3a95167cd73b03feb54b48c7b6931131c71",
+    "openaec/crates/openaec-command/src/connect.rs": "ba03c063e443b7d6fd5af378377839fe992fbdde0be2f9a170c1179212e7cb3a",
+    "openaec/crates/openaec-command/src/folders.rs": "a619fe490f85004f1201ac58f3687294030fd852f2901ee0c8ca1beae9492243",
+    "openaec/crates/openaec-command/src/headless.rs": "a8f11bcee280e0c7b3629132111e6e1b4050919c3dab364d68c13b88b13eff2e",
+    "openaec/crates/openaec-command/src/lib.rs": "1db5021084c6f4f3a9f94607b862db29b4e814c69fc21f0b4e33462699dfeaba",
+    "openaec/crates/openaec-command/src/link.rs": "90a2a2046b8efebeaaac4d4100d674d7f57bcb11c360fce5d31e84064c87262a",
+    "openaec/crates/openaec-command/src/mcp.rs": "0eaa25b25d7fc51daa353d25e3d0909251daefc1370963ae7edcea94c0ce196d",
+    "openaec/crates/openaec-command/src/rank.rs": "8ac40218fcd849c9cadf7c6888c065463edd6db41b8c3301b392eddd4a3641bd",
+    "openaec/crates/openaec-command/src/route.rs": "23212e8d850130237292c2e260c36b0db67ae5c07e2edc4e50be5dbda865d027"
+  }
+}
