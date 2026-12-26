@@ -40,59 +40,90 @@ pub fn real(path: &Path) -> std::io::Result<PathBuf> {
     fs::canonicalize(path).map(plain)
 }
 
+const SETTINGS: &str = "agents.json";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Read,
+    Write,
+}
+
 pub struct Scope {
-    folders: Vec<PathBuf>,
+    read: Vec<PathBuf>,
+    write: Vec<PathBuf>,
+    named: Vec<PathBuf>,
+    assistant: bool,
+}
+
+fn existing(chosen: &[PathBuf]) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    for found in chosen.iter().filter_map(|folder| real(folder).ok()) {
+        if found.is_dir() && !folders.contains(&found) {
+            folders.push(found);
+        }
+    }
+    folders
 }
 
 impl Scope {
-    pub fn around(files: &[PathBuf]) -> Result<Self, String> {
-        let mut folders = Vec::new();
-        for file in files {
-            let folder = file
-                .parent()
-                .ok_or_else(|| format!("'{}' is not a file in a folder.", file.display()))?;
-            let found = real(folder).map_err(|e| match e.kind() {
-                ErrorKind::NotFound => format!(
-                    "The folder of '{}' does not exist: make it first.",
-                    file.display()
-                ),
-                _ => format!("The folder of '{}' cannot be used: {e}", file.display()),
-            })?;
-            if !found.is_dir() {
-                return Err(format!("'{}' is not a folder.", found.display()));
-            }
-            if !folders.contains(&found) {
-                folders.push(found);
-            }
+    pub fn chosen(read: &[PathBuf], write: &[PathBuf]) -> Self {
+        let write = existing(write);
+        let mut read = existing(read);
+        read.extend(
+            write
+                .iter()
+                .filter(|folder| !read.contains(folder))
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        Self {
+            read,
+            write,
+            named: Vec::new(),
+            assistant: true,
         }
-        Ok(Self { folders })
     }
 
-    pub fn folders(&self) -> Vec<String> {
-        self.folders
-            .iter()
-            .map(|folder| folder.display().to_string())
-            .collect()
+    pub fn everywhere() -> Self {
+        Self {
+            read: roots(),
+            write: roots(),
+            named: Vec::new(),
+            assistant: false,
+        }
     }
 
-    fn outside(&self, path: &str) -> String {
-        let named = if self.folders.is_empty() {
-            "no files were named".to_string()
+    pub fn naming(mut self, file: &Path) -> Self {
+        self.named.extend(real(file));
+        self
+    }
+
+    pub fn read(&self) -> Vec<String> {
+        shown(&self.read)
+    }
+
+    pub fn write(&self) -> Vec<String> {
+        shown(&self.write)
+    }
+
+    fn outside(&self, path: &str, purpose: Purpose) -> String {
+        let (folders, what) = match purpose {
+            Purpose::Read => (&self.read, "use"),
+            Purpose::Write => (&self.write, "save to"),
+        };
+        let named = if folders.is_empty() {
+            "none of the chosen folders exists".to_string()
         } else {
-            self.folders()
+            shown(folders)
                 .iter()
                 .map(|f| format!("'{f}'"))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        format!("Path '{path}' leads outside the folders of the files named on the command line ({named}), perhaps through a link. planner-cli reads and writes only there: name a file in that folder with --in, --out or the path of a step.")
+        format!("Path '{path}' leads outside the folders planner-cli may {what} ({named}), perhaps through a link.")
     }
 
-    pub fn file(&self, path: &str) -> Result<PathBuf, String> {
-        self.place(path, &self.folders())
-    }
-
-    pub fn place(&self, path: &str, within: &[String]) -> Result<PathBuf, String> {
+    pub fn place(&self, path: &str, purpose: Purpose) -> Result<PathBuf, String> {
         let asked = normalized(Path::new(path));
         if !asked.is_absolute() {
             return Err(format!("Path '{path}' is not absolute."));
@@ -108,7 +139,7 @@ impl Scope {
                     }
                     let (Some(name), Some(parent)) = (existing.file_name(), existing.parent())
                     else {
-                        return Err(self.outside(path));
+                        return Err(self.outside(path, purpose));
                     };
                     missing.push(name);
                     existing = parent;
@@ -116,21 +147,119 @@ impl Scope {
                 Err(e) => return Err(format!("{path}: {e}")),
             }
         };
+        let there = missing.is_empty();
         let found = missing
             .iter()
             .rev()
             .fold(found, |found, name| found.join(name));
-        let holds = |folder: &Path| found.starts_with(folder) && found != folder;
-        if self.folders.contains(&found) {
+        let folders = if purpose == Purpose::Write {
+            &self.write
+        } else {
+            &self.read
+        };
+        if folders.contains(&found) {
             return Err(format!("Path '{path}' is a folder, not a file in it."));
         }
-        if self.folders.iter().any(|folder| holds(folder))
-            && within.iter().any(|folder| holds(Path::new(folder)))
-        {
-            Ok(found)
-        } else {
-            Err(self.outside(path))
+        let named = purpose == Purpose::Read && self.named.contains(&found);
+        if !named && !folders.iter().any(|folder| found.starts_with(folder)) {
+            return Err(self.outside(path, purpose));
         }
+        if self.assistant
+            && (found.ends_with(SETTINGS)
+                || found
+                    .ancestors()
+                    .skip(1)
+                    .any(|folder| folder.join(SETTINGS).exists()))
+        {
+            return Err(format!("Path '{path}' is in the settings of an app, where an assistant may not read or write."));
+        }
+        if there {
+            let links = links(&found).map_err(|e| format!("{path}: {e}"))?;
+            if links > 1 {
+                return Err(format!("Path '{path}' is a file with {links} hard links. planner-cli cannot prove that every name of that file is inside the folders it may use, so it does not read or write it. Copy the file first."));
+            }
+        }
+        Ok(found)
+    }
+}
+
+fn shown(folders: &[PathBuf]) -> Vec<String> {
+    folders
+        .iter()
+        .map(|folder| folder.display().to_string())
+        .collect()
+}
+
+#[cfg(unix)]
+fn roots() -> Vec<PathBuf> {
+    vec![PathBuf::from("/")]
+}
+
+#[cfg(windows)]
+fn roots() -> Vec<PathBuf> {
+    (b'A'..=b'Z')
+        .map(|drive| PathBuf::from(format!("{}:\\", drive as char)))
+        .filter(|root| root.is_dir())
+        .collect()
+}
+
+#[cfg(unix)]
+fn links(found: &Path) -> std::io::Result<u64> {
+    use std::os::unix::fs::MetadataExt;
+    let info = fs::metadata(found)?;
+    Ok(if info.is_file() { info.nlink() } else { 1 })
+}
+
+#[cfg(not(unix))]
+fn links(_found: &Path) -> std::io::Result<u64> {
+    Ok(1)
+}
+
+pub struct Backups {
+    data: PathBuf,
+    root: PathBuf,
+}
+
+impl Backups {
+    pub fn new(data: PathBuf) -> Self {
+        let root = data.join("ai-backups");
+        Self { data, root }
+    }
+
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
+    pub fn inside(&self, path: &str) -> Result<PathBuf, String> {
+        let asked = normalized(Path::new(path));
+        if asked.starts_with(&self.root) {
+            Ok(asked)
+        } else {
+            Err(format!(
+                "'{path}' is not in the folder for AI backups '{}'.",
+                self.root.display()
+            ))
+        }
+    }
+}
+
+pub fn entries(folder: &Path) -> std::io::Result<Value> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        found.push(json!({
+            "name": entry.file_name().to_string_lossy(),
+            "isDirectory": entry.file_type()?.is_dir(),
+        }));
+    }
+    Ok(Value::Array(found))
+}
+
+pub fn remove(target: &Path) -> std::io::Result<()> {
+    if fs::symlink_metadata(target)?.is_dir() {
+        fs::remove_dir(target)
+    } else {
+        fs::remove_file(target)
     }
 }
 

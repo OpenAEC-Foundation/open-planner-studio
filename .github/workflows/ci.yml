@@ -194,9 +194,9 @@ jobs:
     steps: *tauri-build-steps
 
   # planner-cli (crates/planner-cli): de headless kant van de app in V8, zonder Node. Alleen als de crate, headless/,
-  # src/commands of de bouw van de ops-bundel geraakt is (scripts/ci-changes.mjs, uitvoer `cli`). Een debugbuild:
-  # deze job controleert dat de CLI bouwt, zijn lijst van commando's klopt en een echt document opent, wijzigt,
-  # opslaat, exporteert en een rapport schrijft.
+  # openaec/, src/commands of de bouw van de ops-bundel geraakt is (scripts/ci-changes.mjs, uitvoer `cli`). Een
+  # debugbuild: deze job controleert dat de CLI bouwt, de controle van de Blueprint doorstaat (lijst, run, mcp, serve)
+  # en een echt document opent, wijzigt, opslaat, exporteert en een rapport schrijft.
   cli:
     name: cli
     needs: changes
@@ -247,11 +247,14 @@ jobs:
       - name: Build planner-cli
         run: cargo build --locked --manifest-path crates/planner-cli/Cargo.toml
 
-      - name: The list of commands is the one the engine runs
+      # De controle die elke OpenAEC-tool doorstaat (openaec/check, uit de Blueprint): de lijst, run, mcp en serve.
+      # app.screenshot en document.preview, die elke tool heeft, zijn er nog niet; elke andere WRONG laat de job falen.
+      - name: The tool check of the Blueprint
         run: |
-          timeout 20 crates/planner-cli/target/debug/planner-cli commands --json > "$RUNNER_TEMP/cli-commands.json"
-          node --input-type=module -e "const { commandsJson } = await import('./dist-ops/ops.mjs'); process.stdout.write(commandsJson())" \
-            | diff - "$RUNNER_TEMP/cli-commands.json"
+          timeout 300 python3 openaec/check/check_tool.py crates/planner-cli/target/debug/planner-cli --commands-only \
+            > "$RUNNER_TEMP/check-tool.txt" || true
+          cat "$RUNNER_TEMP/check-tool.txt"
+          grep '^WRONG' "$RUNNER_TEMP/check-tool.txt" | diff <(echo 'WRONG the commands every tool has are there') -
 
       - name: Open an example, change a task, save, export IFC and write a report
         run: |

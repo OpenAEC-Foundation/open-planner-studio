@@ -398,15 +398,49 @@ async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Pr
   return { ...commandError(ctx, 'VALIDATION', reason), data: { notices } };
 }
 
+async function saveTo(path: string, overwrite: boolean, ctx: CommandContext): Promise<CommandResult> {
+  const refused = withoutAppRefusal(ctx);
+  if (refused) return refused;
+  const ext = extensionOf(path);
+  if (ext !== 'ifcx' && ext !== 'ifc') return commandError(ctx, 'VALIDATION', 'Saving writes a plan: choose a path ending in .ifcx or .ifc.');
+  const fs = await fileToolDeps.getFs();
+  const scope = await scopeFor(ctx, fs, path, 'write');
+  if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
+  const escaped = await fs.confine?.(scope.path);
+  if (escaped) return commandError(ctx, 'SCOPE', escaped);
+  const there = await fs.exists(scope.path);
+  if (there && !overwrite) {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Pass overwrite: true to replace it, or choose a name that does not exist yet.`);
+  }
+  if (there && ctx.by === 'assistant') {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. An assistant only saves to a new file: choose a name that does not exist yet, or save the open file with file.save.`);
+  }
+  if (there && !pathFiles()?.replacesWithRecords) {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Without the app, saving only writes a new file: choose a name that does not exist yet.`);
+  }
+  const late = assistantStillOnCheckedDocument(ctx);
+  if (late) return late;
+  return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path));
+}
+
 export const fileCommands: Command[] = [
   {
     id: 'file.save',
     keywords: ['ctrl s', 'ifcx', 'keep'],
-    description: 'Save the active document to its own file, as Save does in the app. An assistant saves only into ' +
+    description: 'Save the active document to its own file, or to `path`, as Save does in the app. An assistant saves only into ' +
       'the folders the person lets it save to (app.folders).',
     policy: 'write',
-    params: { type: 'object', properties: {}, additionalProperties: false },
-    run: async (_args, ctx) => {
+    params: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', pattern: '\\S', description: 'Another file to save to and keep working in: absolute, or starting with ~; ending in .ifcx or .ifc.' },
+        overwrite: { type: 'boolean', description: 'With `path`: replace a file that is there. An assistant, and the planner without the app, only write a new file.' },
+      },
+      additionalProperties: false,
+    },
+    run: async (args, ctx) => {
+      const { path, overwrite = false } = args as { path?: string; overwrite?: boolean };
+      if (path !== undefined) return saveTo(path, overwrite, ctx);
       const refused = await assistantOwnFileRefusal(ctx, 'file.save') ?? assistantStillOnCheckedDocument(ctx) ?? withoutAppRefusal(ctx);
       if (refused) return refused;
       const state = ctx.app.store.getState();
@@ -430,30 +464,13 @@ export const fileCommands: Command[] = [
       additionalProperties: false,
     },
     run: async (args, ctx) => {
+      const raw = args as { path?: string };
+      if (raw.path !== undefined) return saveTo(raw.path, true, ctx);
       const refused = withoutAppRefusal(ctx);
       if (refused) return refused;
-      const raw = args as { path?: string };
-      if (raw.path === undefined && ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'file.saveAs: path is required.');
-      if (raw.path === undefined) {
-        if (!canPickSaveTarget()) return commandError(ctx, 'VALIDATION', 'file.saveAs needs `path` without the app.');
-        return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs());
-      }
-      const ext = extensionOf(raw.path);
-      if (ext !== 'ifcx' && ext !== 'ifc') return commandError(ctx, 'VALIDATION', 'file.saveAs writes a plan: choose a path ending in .ifcx or .ifc.');
-      const fs = await fileToolDeps.getFs();
-      const scope = await scopeFor(ctx, fs, raw.path, 'write');
-      if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
-      const escaped = await fs.confine?.(scope.path);
-      if (escaped) return commandError(ctx, 'SCOPE', escaped);
-      if (ctx.by === 'assistant' && await fs.exists(scope.path)) {
-        return commandError(ctx, 'VALIDATION', `'${raw.path}' already exists. An assistant's file.saveAs only writes a new file: choose a name that does not exist yet, or save the open file with file.save.`);
-      }
-      if (!pathFiles()?.replacesWithRecords && await fs.exists(scope.path)) {
-        return commandError(ctx, 'VALIDATION', `'${raw.path}' already exists. Without the app, file.saveAs only writes a new file: choose a name that does not exist yet.`);
-      }
-      const late = assistantStillOnCheckedDocument(ctx);
-      if (late) return late;
-      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path));
+      if (ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'file.saveAs: path is required.');
+      if (!canPickSaveTarget()) return commandError(ctx, 'VALIDATION', 'file.saveAs needs `path` without the app.');
+      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs());
     },
   },
   {
