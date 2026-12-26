@@ -123,7 +123,9 @@ type TaskFieldResult =
   | { ok: false; reason: string; milestoneRefusal?: MilestoneRefusal };
 
 function isIsoDate(v: unknown): v is string {
-  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([T ].*)?$/.test(v) && !Number.isNaN(new Date(v).getTime());
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}([T ].*)?$/.test(v)) return false;
+  const utc = v.length === 10 ? `${v}T00:00Z` : /(Z|[+-]\d{2}:?\d{2})$/i.test(v) ? v : `${v.replace(' ', 'T')}Z`;
+  return !Number.isNaN(Date.parse(utc));
 }
 
 function parseConstraint(raw: unknown): { ok: true; value: TaskConstraint } | { ok: false; reason: string } {

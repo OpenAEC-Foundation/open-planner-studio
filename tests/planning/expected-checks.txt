@@ -257,7 +257,7 @@ check-summary-relation-prune.ts los
 check-svg-sanitizer.ts los
 check-tabblad-schijfversie.ts los
 check-table-shown-dates.ts los
-check-task-dialog-save.ts matrix
+check-task-dialog-save.ts los
 check-task-duration-unit.ts los
 check-uren-bij-voorlopen.ts los
 check-uren-f5a-adapters.ts los
