@@ -21,7 +21,6 @@ import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { makeBands } from '@/utils/effectiveWorkTime';
 import { planTaskDialogProgress, saveTaskDialog } from '@/state/taskDialogSave';
 import { createExtensionApi } from '@/extensions/extensionApi';
-import { shownStart } from '@/utils/taskDates';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
@@ -636,16 +635,13 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
     }
   }
 
-  const saveDialog = (name: string, days: number, completion = 1): boolean => {
+  const saveDialog = async (name: string, days: number, completion = 1): Promise<boolean> => {
     const t = taskNamed(name);
     const duration = t.time.durationUnit === 'hours' ? { scheduleDuration: days, durationMinutes: days * 480 } : { scheduleDuration: days };
-    const startDate = shownStart(t);
     const initialDuration = { unit: t.time.durationUnit, scheduleDuration: t.time.scheduleDuration, durationMinutes: t.time.durationMinutes };
-    const plan = planTaskDialogProgress(S(), { ...t, time: { ...t.time, ...duration } }, startDate,
+    const plan = planTaskDialogProgress(S(), { ...t, time: { ...t.time, ...duration } }, undefined,
       { field: 'completion', value: completion }, { initialDuration });
-    return plan.ok && !!plan.change && saveTaskDialog({
-      editingTaskId: t.id, draft: plan.change.task, startDate, initialDuration,
-    });
+    return plan.ok && !!plan.change && (await saveTaskDialog({ opened: t, draft: plan.change.task, today: '2026-06-03', session: null })).ok;
   };
   const pair = (name: string) => ({ work: work(name), units: own(name).unitsPerDay, load: r4(load(name)) });
   for (const rule of ['FIXED_DURATION_RATE', 'FIXED_RATE', 'FIXED_DURATION_WORK', 'FIXED_WORK'] as const) {
@@ -655,7 +651,7 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
       setDays(name, 6, 'store');
       const before = pair(name);
       const extended = snapshot(name);
-      eq(`r12 ${name}: dialoog slaat op`, saveDialog(name, days), true);
+      eq(`r12 ${name}: dialoog slaat op`, await saveDialog(name, days), true);
       eq(`r13 ${name}: taak op 100 %`, taskNamed(name).time.completion, 1);
       if (days === 2) {
         completed(name, `r14 ${name}`);
@@ -688,9 +684,8 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
         setDays(name, 8, 'store');
         S().setTaskProgress(t.id, completion);
       } else {
-        const startDate = shownStart(t);
         const initialDuration = { unit: t.time.durationUnit, scheduleDuration: t.time.scheduleDuration, durationMinutes: t.time.durationMinutes };
-        const plan = planTaskDialogProgress(S(), { ...t, time: { ...t.time, ...duration } }, startDate,
+        const plan = planTaskDialogProgress(S(), { ...t, time: { ...t.time, ...duration } }, undefined,
           { field: 'completion', value: completion }, { initialDuration });
         if (!plan.ok || !plan.change) {
           ok(`${name}: voortgang voorbereid`, false);
@@ -698,7 +693,7 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
         }
         const edited = plan.change.task;
         if (route === 'dialog') {
-          ok(`${name}: opgeslagen`, saveTaskDialog({ editingTaskId: t.id, draft: edited, startDate, initialDuration }));
+          ok(`${name}: opgeslagen`, (await saveTaskDialog({ opened: t, draft: edited, today: '2026-06-03', session: null })).ok);
         } else {
           const changed = runInMcpTransaction(() => {
             if (route === 'mcp-update') draft.updateTaskFields(t.id, { time: edited.time });
@@ -727,7 +722,7 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
   const contourLeft = (name: string) => Math.round(taskNamed(name).timephasedContours?.[0]?.periods
     .filter(period => period.kind !== 'actual').reduce((total, period) => total + period.workMinutes, 0) ?? -1);
   eq('367 aangepaste urenverdeling begint met 40 uur restwerk', work('367 urenverdeling'), [960, 2400]);
-  ok('367 met urenverdeling: dialoog slaat op', saveDialog('367 urenverdeling', 8, 0.75));
+  ok('367 met urenverdeling: dialoog slaat op', await saveDialog('367 urenverdeling', 8, 0.75));
   S().runCPM();
   eq('367 met urenverdeling: opgeslagen restwerk en urenverdeling blijven gelijk', contourLeft('367 urenverdeling'), work('367 urenverdeling')[1]);
   S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
@@ -739,7 +734,7 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
     S().setAssignmentContour(own(name).id, null);
     S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
     eq(`${name}: IFC-heropening bewaart het afwijkende werkpaar`, work(name), [960, beforeHours * H]);
-    ok(`${name}: dialoog slaat op`, saveDialog(name, 8, 0.75));
+    ok(`${name}: dialoog slaat op`, await saveDialog(name, 8, 0.75));
     eq(`${name}: melding gebruikt voor- en eindwaarde`, workNotices().map(n => n.numberParams), [{ before: beforeHours, after: 16 }]);
     eq(`${name}: melding en opslag komen overeen`, work(name), [2880, 960]);
     S().undo();

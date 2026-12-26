@@ -7,7 +7,7 @@ import { readBundleConfig } from './config';
 import { createAppFinder, createAppRunningCheck } from './discovery';
 import { createHeadlessStarter } from './headlessChild';
 import { createAppLauncher } from './launchApp';
-import { nodeSettingsLocation, readAgentChoice } from '../../../headless/mcp-server/src/agentFiles';
+import { nodeSettingsLocation, readAgentChoice } from '../../../headless/mcp-server/src/node/agentFiles';
 import { AGENT_SETTINGS_PLACE, agentSettingsPaths } from '../../../src/services/agents/agentChoice';
 
 declare const __OPS_MCPB_VERSION__: string;

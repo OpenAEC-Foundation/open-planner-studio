@@ -162,7 +162,7 @@ logging gaat naar stderr.
 
 1. Lexicaal (`checkScope` in `src/commands/files.ts`, dezelfde code als de app): het pad wordt
    genormaliseerd (`..`, `.`, `~`) en moet in de werkmap liggen.
-2. Fysiek (`check` in `headless/mcp-server/src/nodeFs.ts`, vóór elke operatie): de `realpath` van het
+2. Fysiek (`check` in `headless/mcp-server/src/node/nodeFs.ts`, vóór elke operatie): de `realpath` van het
    pad, of van de dichtstbijzijnde bestaande bovenmap, moet in de `realpath` van de werkmap liggen. De
    vergelijking is exact, teken voor teken. Er is geen aanname over hoofdletters per besturingssysteem:
    een hoofdlettergevoelig volume op macOS bestaat, en een link naar `plans` naast `Plans` ligt buiten.
@@ -183,7 +183,7 @@ programma* hieronder.
 Lokaal kan `OPS_HEADLESS_SOURCE_ONLY=1 bash tests/mcp/run.sh cases-headless-server.ts` de bron-/HTTP-proeven uitvoeren
 zonder de zelfstandige bundel te bouwen. Zonder die variabele blijft deel B volledig onderdeel van CI.
 
-3. Slot, alleen bij schrijven (`headless/mcp-server/src/appLock.ts`, aangeroepen in `writeChecked`):
+3. Slot, alleen bij schrijven (`headless/mcp-server/src/node/appLock.ts`, aangeroepen in `writeChecked`):
    zolang de desktop-app draait, vervangt de server geen bestaand bestand. Lezen blijft mogen, en een nieuw
    bestand schrijven ook. Bij elke
    schrijfactie leest hij opnieuw elk `open-files*.json` in de registermappen (ook `open-files.<slug>.json`
@@ -423,7 +423,7 @@ Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet.
 
 ## Inventaris van de opdrachten
 
-Twee tools en 137 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
+Twee tools en 138 opdrachten. `tools/list` geeft dezelfde twee tools en `planner_command_search` dezelfde opdrachten als in de app:
 zonder `search` alleen de namen, met `search` de beste eerst met dezelfde beschrijvingen en schema's, hoogstens `max` (standaard 20) en samen
 hoogstens 12.000 tekens, met `total` als er treffers wegvallen en `groups` als niets past. De rangschikking is die van de launcher
 (`src/commands/rank.ts`, een kopie van `rank.rs` in `openaec-command`; wijzig beide), met de Engelse `keywords` van elke opdracht.
@@ -437,7 +437,7 @@ ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-head
 | taken | `task.add`, `task.update`, `task.delete`, `task.move`, `task.setInterruptions`, `task.setCodes`, `task.indent`, `task.outdent` | headless |
 | codes en velden | `structure.edit` | headless |
 | relaties | `dependency.add`, `dependency.update`, `dependency.delete` | headless |
-| kalender, project | `calendar.update`, `calendar.replaceAll`, `project.new`, `project.update`, `project.move`, `project.renumberWbs`, `project.wbsAutoNumber`, `schedule.calculate` | headless |
+| kalender, project | `calendar.update`, `calendar.replaceAll`, `project.new`, `project.update`, `project.move`, `project.renameTaskType`, `project.renumberWbs`, `project.wbsAutoNumber`, `schedule.calculate` | headless |
 | resources | `resource.edit`, `assignment.edit`, `resource.level`, `resource.clearLeveling` | headless |
 | baselines | `baseline.save`, `baseline.activate`, `baseline.rename`, `baseline.delete` | headless |
 | documenten | `file.new`, `document.switch`, `document.duplicate`, `edit.undo`, `edit.redo` | headless |
@@ -450,7 +450,7 @@ ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-head
 | resourcebibliotheek | alle `library.*` | alleen in de app (`needsApp: true`): de bibliotheek staat in de app-gegevens, niet in een document |
 | scherm | alle `view.*`, `column.*`, `window.*`, `layout.*` en `template.*`; de selectie (`edit.select`, `edit.selectAll`, `edit.deselect`, `edit.copy`, `edit.paste`, `task.insert`, `task.set*` behalve `task.setInterruptions` en `task.setCodes`, `task.dissolve`, `task.reorder`, `task.removeInterruption`, `resource.assign`, `dependency.chain`, `dependency.pick`); `file.exportAs`, `file.openRecent`, `file.openExample`, `file.autoSave`, `file.autoSaveByDefault`, `document.addPlanning`, `document.close`, `document.useVariant`, `externalLink.findDependents`, `externalLink.updates`, `externalLink.settleUpdate`, `site.projects`, `site.saveTasks` | alleen in de app (`needsApp: true`): de server weigert ze met `NEEDS_APP` voordat ze draaien |
 
-Samen: 47 headless, 10 met adapter, 80 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
+Samen: 48 headless, 10 met adapter, 80 alleen in de app. De opdrachten van het tabblad *AI* zijn alleen voor de gebruiker en staan niet in de lijst.
 
 Gantt, dialogen en lint hebben een scherm nodig en zitten niet in de server. De opdrachten die
 het scherm bedienen of automatisch opslaan staan wel in de lijst, met `needsApp: true`.
@@ -464,15 +464,18 @@ Japans of Koreaans) zet de app als afbeelding in de PDF; zonder venster kan dat 
 
 | deel | waar |
 |---|---|
-| ingang, opties | `headless/mcp-server/src/main.ts`, `options.ts` |
-| host: storecontext en host-functies | `headless/mcp-server/src/host.ts` |
-| keuze van de gebruiker (*Toegang voor AI*) | `src/services/agents/agentChoice.ts`, `headless/mcp-server/src/agentFiles.ts` |
-| bestandstoegang, slot voor schrijfacties | `headless/mcp-server/src/nodeFs.ts`, `appLock.ts` |
+| ingang, opties | `headless/mcp-server/src/node/main.ts`, `options.ts` |
+| host: storecontext en host-functies, zonder Node | `headless/mcp-server/src/host.ts` |
+| wat de host van buiten nodig heeft (`HeadlessPlatform`) | `headless/mcp-server/src/platform.ts`; voor Node `node/platform.ts` |
+| keuze van de gebruiker (*Toegang voor AI*) | `src/services/agents/agentChoice.ts`, `headless/mcp-server/src/node/agentFiles.ts` |
+| bestandstoegang, slot voor schrijfacties | `headless/mcp-server/src/node/nodeFs.ts`, `appLock.ts` |
 | XML-parser voor MSPDI en P6 XML | `headless/mcp-server/src/xmlDom.ts` |
-| letters en vertalingen van het rapport | `headless/mcp-server/src/reportFiles.ts` |
-| MCP-backups | `headless/mcp-server/src/backupFs.ts` |
-| transports | `headless/mcp-server/src/stdio.ts`, `http.ts` |
+| letters en vertalingen van het rapport | `headless/mcp-server/src/reportFiles.ts`, uit de ingebedde bestanden |
+| ingebedde bestanden (handleiding, skills, letters, vertalingen, IFCX-schrijver) | `scripts/lib/headless-assets.mjs` |
+| MCP-backups | `headless/mcp-server/src/node/backupFs.ts` |
+| transports | `headless/mcp-server/src/node/stdio.ts`, `http.ts` |
 | bouw en grenscontrole | `scripts/build-mcp-server.mjs`, `scripts/lib/headless-bundle.mjs` |
+| dezelfde host zonder Node, voor een eigen JavaScript-motor (`globalThis.ops`) | `headless/ops/entry.ts`, gebouwd met `scripts/build-ops.mjs` |
 
 Geen tweede kopie van opdrachtlogica. De server gebruikt de dispatcher, de registry, `src/commands/runtime.ts`, alle
 opdrachten en de requestlaag van de app ongewijzigd. Wat in de app uit Tauri komt, vult de host in via

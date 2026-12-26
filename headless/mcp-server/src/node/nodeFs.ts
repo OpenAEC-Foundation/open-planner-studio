@@ -7,7 +7,7 @@ import {
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { decodeXmlBytes } from './xmlEncoding';
+import { decodeXmlBytes } from '../xmlEncoding';
 import type { McpFileFs } from '@/commands/files';
 import type { FileIdentityInfo } from '@/services/fileAccess/fileIdentity';
 import { noAppLock, type AppLock } from './appLock';

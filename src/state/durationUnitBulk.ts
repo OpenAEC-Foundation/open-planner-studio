@@ -1,7 +1,7 @@
 import { leafTaskIdsOf } from '@/engine/scheduler/summaryProgress';
 import type { WorkCalendar } from '@/types/calendar';
-import type { TaskDurationUnit } from '@/types/task';
-import { durationUnitChange } from '@/utils/durationUnitChange';
+import type { Task, TaskDurationUnit } from '@/types/task';
+import { durationUnitChange, type DurationUnitChange } from '@/utils/durationUnitChange';
 import type { TaskUnitConversion } from '@/utils/taskDurationInput';
 import { effectiveCalendarOf, profileCountsWorkdays } from '@/utils/taskDuration';
 import { placementOf } from './currentPlacement';
@@ -30,6 +30,20 @@ export interface DurationUnitPlan {
 
 type DurationUnitSource = Parameters<typeof placementOf>[0];
 
+export function taskDurationUnitChange(
+  source: DurationUnitSource,
+  task: Task,
+  unit: TaskDurationUnit,
+  placement = placementOf(source),
+  countsWorkdays = profileCountsWorkdays(source.project),
+): { calendar: WorkCalendar; change: DurationUnitChange } {
+  const calendar = effectiveCalendarOf(task, source.calendar, source.calendars);
+  const change = durationUnitChange(task, unit, {
+    calendar, countsWorkdays, defaultWorkRule: source.project.defaultWorkRule, placement: placement(task.id),
+  });
+  return { calendar, change };
+}
+
 export function planDurationUnitChange(
   source: DurationUnitSource,
   ids: readonly string[],
@@ -45,10 +59,7 @@ export function planDurationUnitChange(
   for (const id of leafTaskIdsOf(ids, byId)) {
     const task = byId.get(id);
     if (!task) continue;
-    const calendar = effectiveCalendarOf(task, source.calendar, source.calendars);
-    const change = durationUnitChange(task, unit, {
-      calendar, countsWorkdays, defaultWorkRule: source.project.defaultWorkRule, placement: placement(id),
-    });
+    const { calendar, change } = taskDurationUnitChange(source, task, unit, placement, countsWorkdays);
     const named = { id: task.id, name: task.name };
     if (change.kind === 'derived') plan.outcome.derived.push(named);
     else if (change.kind === 'fixedWork') plan.outcome.fixedWork.push(named);

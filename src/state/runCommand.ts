@@ -7,7 +7,9 @@ import i18n from '@/i18n/config';
 import { isTauri } from '@/utils/platform';
 import type { CommandCall, CommandContext, CommandId, CommandParams, CommandResult } from '@/commands/command';
 import { execute } from '@/commands/execute';
-import { runCommands } from '@/commands/runCommands';
+import { runCommands, type CommandsRan } from '@/commands/runCommands';
+import { isRecord } from '@/utils/guards';
+import type { NotifyInput } from '@/state/slices/types';
 import { getCommand } from '@/commands/registry';
 import { installScreen, type WindowAction } from '@/commands/screen';
 import { askActualStart } from '@/state/pendingQuestion';
@@ -90,9 +92,24 @@ export async function runCommand(id: CommandId, params?: CommandParams): Promise
   return result;
 }
 
+export function refusalsOf(data: unknown): Record<string, unknown>[] {
+  return isRecord(data) && Array.isArray(data.refusals) ? data.refusals.filter(isRecord) : [];
+}
+
+function refusalNotices(data: unknown): NotifyInput[] {
+  return refusalsOf(data).flatMap((refusal) => (Array.isArray(refusal.notices) ? refusal.notices as NotifyInput[] : []));
+}
+
+export function showRefusal(error: string, data: unknown, app: AppStoreContext = appStoreContext): void {
+  const s = app.store.getState();
+  const notices = refusalNotices(data);
+  if (notices.length === 0) s.notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: error });
+  for (const notice of notices) s.notify(notice);
+}
+
 export async function runShowingRefusal(id: CommandId, params?: CommandParams): Promise<CommandResult> {
   const result = await execute(id, params, personContext());
-  if (!result.ok) appStoreContext.store.getState().notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: result.error });
+  if (!result.ok) showRefusal(result.error, result.data);
   return result;
 }
 
@@ -100,9 +117,17 @@ export function run(call: CommandCall): void {
   void runCommand(call.id, call.params);
 }
 
+export async function runAll(calls: readonly CommandCall[], app: AppStoreContext = appStoreContext): Promise<CommandsRan> {
+  return runCommands(calls.map(call => ({ command: call.id, params: call.params })), personContext(app));
+}
+
+export function failedData(ran: CommandsRan): unknown {
+  return ran.ok ? undefined : ran.results[ran.results.length - 1]?.data;
+}
+
 export async function runTogether(calls: readonly CommandCall[]): Promise<boolean> {
-  const ran = await runCommands(calls.map(call => ({ command: call.id, params: call.params })), personContext());
-  if (!ran.ok) appStoreContext.store.getState().notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: ran.error });
+  const ran = await runAll(calls);
+  if (!ran.ok) showRefusal(ran.error ?? '', failedData(ran));
   return ran.ok;
 }
 
