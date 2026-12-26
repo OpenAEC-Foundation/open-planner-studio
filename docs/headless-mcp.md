@@ -162,7 +162,7 @@ logging gaat naar stderr.
 
 1. Lexicaal (`checkScope` in `src/commands/files.ts`, dezelfde code als de app): het pad wordt
    genormaliseerd (`..`, `.`, `~`) en moet in de werkmap liggen.
-2. Fysiek (`check` in `headless/mcp-server/src/nodeFs.ts`, vóór elke operatie): de `realpath` van het
+2. Fysiek (`check` in `headless/mcp-server/src/node/nodeFs.ts`, vóór elke operatie): de `realpath` van het
    pad, of van de dichtstbijzijnde bestaande bovenmap, moet in de `realpath` van de werkmap liggen. De
    vergelijking is exact, teken voor teken. Er is geen aanname over hoofdletters per besturingssysteem:
    een hoofdlettergevoelig volume op macOS bestaat, en een link naar `plans` naast `Plans` ligt buiten.
@@ -183,7 +183,7 @@ programma* hieronder.
 Lokaal kan `OPS_HEADLESS_SOURCE_ONLY=1 bash tests/mcp/run.sh cases-headless-server.ts` de bron-/HTTP-proeven uitvoeren
 zonder de zelfstandige bundel te bouwen. Zonder die variabele blijft deel B volledig onderdeel van CI.
 
-3. Slot, alleen bij schrijven (`headless/mcp-server/src/appLock.ts`, aangeroepen in `writeChecked`):
+3. Slot, alleen bij schrijven (`headless/mcp-server/src/node/appLock.ts`, aangeroepen in `writeChecked`):
    zolang de desktop-app draait, vervangt de server geen bestaand bestand. Lezen blijft mogen, en een nieuw
    bestand schrijven ook. Bij elke
    schrijfactie leest hij opnieuw elk `open-files*.json` in de registermappen (ook `open-files.<slug>.json`
@@ -465,15 +465,18 @@ Japans of Koreaans) zet de app als afbeelding in de PDF; zonder venster kan dat 
 
 | deel | waar |
 |---|---|
-| ingang, opties | `headless/mcp-server/src/main.ts`, `options.ts` |
-| host: storecontext en host-functies | `headless/mcp-server/src/host.ts` |
-| keuze van de gebruiker (*Toegang voor AI*) | `src/services/agents/agentChoice.ts`, `headless/mcp-server/src/agentFiles.ts` |
-| bestandstoegang, slot voor schrijfacties | `headless/mcp-server/src/nodeFs.ts`, `appLock.ts` |
+| ingang, opties | `headless/mcp-server/src/node/main.ts`, `options.ts` |
+| host: storecontext en host-functies, zonder Node | `headless/mcp-server/src/host.ts` |
+| wat de host van buiten nodig heeft (`HeadlessPlatform`) | `headless/mcp-server/src/platform.ts`; voor Node `node/platform.ts` |
+| keuze van de gebruiker (*Toegang voor AI*) | `src/services/agents/agentChoice.ts`, `headless/mcp-server/src/node/agentFiles.ts` |
+| bestandstoegang, slot voor schrijfacties | `headless/mcp-server/src/node/nodeFs.ts`, `appLock.ts` |
 | XML-parser voor MSPDI en P6 XML | `headless/mcp-server/src/xmlDom.ts` |
-| letters en vertalingen van het rapport | `headless/mcp-server/src/reportFiles.ts` |
-| MCP-backups | `headless/mcp-server/src/backupFs.ts` |
-| transports | `headless/mcp-server/src/stdio.ts`, `http.ts` |
+| letters en vertalingen van het rapport | `headless/mcp-server/src/reportFiles.ts`, uit de ingebedde bestanden |
+| ingebedde bestanden (handleiding, skills, letters, vertalingen, IFCX-schrijver) | `scripts/lib/headless-assets.mjs` |
+| MCP-backups | `headless/mcp-server/src/node/backupFs.ts` |
+| transports | `headless/mcp-server/src/node/stdio.ts`, `http.ts` |
 | bouw en grenscontrole | `scripts/build-mcp-server.mjs`, `scripts/lib/headless-bundle.mjs` |
+| dezelfde host zonder Node, voor een eigen JavaScript-motor (`globalThis.ops`) | `headless/ops/entry.ts`, gebouwd met `scripts/build-ops.mjs` |
 
 Geen tweede kopie van opdrachtlogica. De server gebruikt de dispatcher, de registry, `src/commands/runtime.ts`, alle
 opdrachten en de requestlaag van de app ongewijzigd. Wat in de app uit Tauri komt, vult de host in via

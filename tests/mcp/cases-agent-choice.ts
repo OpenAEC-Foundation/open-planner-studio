@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, assert, assertEq, run } from './harness';
-import { readAgentChoice } from '../../headless/mcp-server/src/agentFiles';
+import { readAgentChoice } from '../../headless/mcp-server/src/node/agentFiles';
 import { createHeadlessHost } from '../../headless/mcp-server/src/host';
-import { checkoutReportFiles } from '../../headless/mcp-server/src/reportFiles';
+import { nodePlatform } from '../../headless/mcp-server/src/node/platform';
+import { checkoutAssets } from '../../headless/mcp-server/src/node/checkoutAssets';
 import { DEFAULT_AGENT_SETTINGS, type AgentChoice } from '@/services/agents/agentChoice';
 import { RUN_TOOL } from '@/services/mcp/commandTools';
 
@@ -59,10 +60,9 @@ test('zonder venster: een AI blijft in de gekozen mappen, en AI uit weigert elke
   cpSync(join(ROOT, 'public', 'examples', '10-villa-wassenaar.ifc'), join(reading, 'villa.ifc'));
   cpSync(join(ROOT, 'public', 'examples', '10-villa-wassenaar.ifc'), join(home, 'elders', 'villa.ifc'));
   let choice: AgentChoice = { settings: { ...DEFAULT_AGENT_SETTINGS, readFolder: reading }, launcher: false };
-  const host = await createHeadlessHost({
-    root: null, agent: () => choice, home, documents, dataDir: join(tmp, 'data'), backup: false, readOnly: false,
-    assets: {}, reportFiles: checkoutReportFiles(ROOT), discoveryDirs: [join(tmp, 'geen-register')],
-  });
+  const host = await createHeadlessHost(nodePlatform({
+    asset: checkoutAssets(ROOT), agent: () => choice, home, documents, dataDir: join(tmp, 'data'), discoveryDirs: [join(tmp, 'geen-register')],
+  }), { root: null, backup: false, readOnly: false });
   const ran = async (command: string, params: object) => {
     const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: RUN_TOOL, arguments: { commands: [{ command, params }] } } });
     const content = JSON.parse(await host.handleMessage(body, host.buildContext())).result.structuredContent as {

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createHeadlessHost, type HeadlessHost } from '../../headless/mcp-server/src/host';
-import { checkoutReportFiles } from '../../headless/mcp-server/src/reportFiles';
+import { nodePlatform } from '../../headless/mcp-server/src/node/platform';
+import { checkoutAssets } from '../../headless/mcp-server/src/node/checkoutAssets';
 import type { AppState } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { computeIfcOutputHere, type IfcSaveJob } from '@/state/prepareIfcOutput';
@@ -369,15 +370,10 @@ export async function callCommand(host: HeadlessHost, command: string, params: R
 
 export async function maakHost(root: string): Promise<HeadlessHost> {
   mkdirSync(join(root, '.data'), { recursive: true });
-  return createHeadlessHost({
-    root,
-    dataDir: join(root, '.data'),
-    backup: false,
-    readOnly: false,
-    assets: {},
-    reportFiles: checkoutReportFiles(join(import.meta.dirname, '../..')),
-    discoveryDirs: [],
-  });
+  return createHeadlessHost(
+    nodePlatform({ asset: checkoutAssets(join(import.meta.dirname, '../..')), dataDir: join(root, '.data'), discoveryDirs: [] }),
+    { root, backup: false, readOnly: false },
+  );
 }
 
 const VASTE_KLOK = new Date('1970-01-01T00:00:00.000Z');
