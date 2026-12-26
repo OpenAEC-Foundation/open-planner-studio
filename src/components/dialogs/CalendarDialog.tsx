@@ -12,6 +12,7 @@ import type { WorkTimeSessionStart } from '@/services/subdayIo';
 import { calendarScalarBreakIssue } from '@/utils/effectiveWorkTime';
 import { calendarHasHolidayIssue } from '@/utils/holidayRange';
 import { runShowingRefusal } from '@/state/runCommand';
+import { libraryWithProjectCalendar } from '@/state/syncProjectCalendar';
 import { CALENDARS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 const calendarInvalid = (calendar: WorkCalendar): boolean =>
@@ -22,7 +23,6 @@ export function CalendarDialog() {
   const { t: tCommon } = useTranslation('common');
   const project = useAppStore(s => s.project);
   const calculatedEnd = useAppStore(s => s.cpmResult?.projectEnd);
-  const ensureProjectCalendarInLibrary = useAppStore(s => s.ensureProjectCalendarInLibrary);
   const setUI = useAppStore(s => s.setUI);
 
   const [ready, setReady] = useState(false);
@@ -35,15 +35,14 @@ export function CalendarDialog() {
   const [sessionStarts, setSessionStarts] = useState<Record<string, WorkTimeSessionStart>>({});
 
   useLayoutEffect(() => {
-    ensureProjectCalendarInLibrary();
     const st = useAppStore.getState();
-    const cals = structuredClone(st.calendars) as WorkCalendar[];
+    const cals = structuredClone(libraryWithProjectCalendar(st)) as WorkCalendar[];
     setLocalCalendars(cals);
     setLocalProjectId(st.project.calendarId);
     setSelectedId(cals.find(c => c.id === st.project.calendarId)?.id ?? cals[0]?.id ?? null);
     setCommittedSnapshot(JSON.stringify([cals, st.project.calendarId]));
     setReady(true);
-  }, [ensureProjectCalendarInLibrary]);
+  }, []);
 
   const selected = localCalendars.find(c => c.id === selectedId) ?? null;
   const invalid = scalarTimeTextInvalid || localCalendars.some(calendarInvalid);
