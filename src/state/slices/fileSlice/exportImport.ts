@@ -1565,8 +1565,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     exportLibrary: async (companyId) => {
       const company = get().companies.find(c => c.id === companyId);
       const content = get().exportPoolIFCX(companyId);
-      if (!company || !content) return;
-      noticeIfDownloaded(await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifcx`, content, 'ifcx'));
+      if (!company || !content) return false;
+      const outcome = await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifcx`, content, 'ifcx');
+      noticeIfDownloaded(outcome);
+      return outcome !== null;
     },
 
     hydrateRecentFiles: async () => {

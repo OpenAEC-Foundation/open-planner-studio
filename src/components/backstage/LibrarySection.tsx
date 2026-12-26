@@ -68,7 +68,7 @@ export function LibrarySection() {
   const editingCompanyCalendar = page === 'Kalenders' && pool.calendars.find(cal => cal.id === editingCalendarId);
   const newCalendar = page === 'Kalenders' && editingCalendarId === '';
   const CalendarEditor = useLoadedComponent(newCalendar || !!editingCompanyCalendar, loadCalendarEditor, () => setEditingCalendarId(null));
-  const onExport = () => useAppStore.getState().exportLibrary(selected.id);
+  const onExport = () => runShowingRefusal('library.export', { companyId: selected.id });
 
   const [pendingRemoveCompany, setPendingRemoveCompany] = useState(false);
   const linkedCount = pendingRemoveCompany ? countDocumentsLinkedTo(selected.id) : 0;

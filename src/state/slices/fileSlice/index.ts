@@ -69,7 +69,7 @@ export interface FileSlice {
   forgetKnownTargetFingerprint: (documentId: string) => void;
   settleFingerprintAfterExport: (documentId: string, written: FileData) => Promise<void> | undefined;
   foreignTargetCheck: (exceptDocumentId: string | null) => SaveTargetCheck;
-  exportLibrary: (companyId: string) => Promise<void>;
+  exportLibrary: (companyId: string) => Promise<boolean>;
   recentFiles: RecentEntry[];
   recentFilesLoaded: boolean;
   hydrateRecentFiles: () => Promise<void>;
