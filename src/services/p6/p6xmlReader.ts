@@ -631,19 +631,15 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   const projectStartRaw = projEl ? getElementText(projEl, 'PlannedStartDate') : '';
   const missingDates = emptyMissingScheduleDates();
 
-  const wbsElements = scopedElements(scope, 'WBS');
-  const wbsByObjectId = new Map<number, Task>();
-  const seqNrByObjId = new Map<number, number>();
-  const wbsTasks: Task[] = [];
+  type WbsRow = { task: Task; parentObjectId: number; sequence: number; visitedFrom?: string };
+  const wbsByObjectId = new Map<number, WbsRow>();
+  const wbsRows: WbsRow[] = [];
 
-  for (const wbsEl of wbsElements) {
+  for (const wbsEl of scopedElements(scope, 'WBS')) {
     const objId = getElementInt(wbsEl, 'ObjectId', -1);
     if (objId < 0) continue;
 
     const id = generateId('task');
-    const seq = toInt(getElementText(wbsEl, 'SequenceNumber'), NaN);
-    if (Number.isFinite(seq)) seqNrByObjId.set(objId, seq);
-
     const code = getElementText(wbsEl, 'Code');
     const name = getElementText(wbsEl, 'Name') || 'WBS';
 
@@ -662,34 +658,32 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       time: createDefaultTaskTime(project.startDate, 0),
       resourceIds: [],
     };
-    wbsTasks.push(task);
-    wbsByObjectId.set(objId, task);
+    const row: WbsRow = {
+      task,
+      parentObjectId: getElementInt(wbsEl, 'ParentObjectId', -1),
+      sequence: getElementInt(wbsEl, 'SequenceNumber'),
+    };
+    wbsRows.push(row);
+    wbsByObjectId.set(objId, row);
     if (!projectStartRaw) { missingDates.start.add(id); missingDates.finish.add(id); }
   }
 
-  if (seqNrByObjId.size > 0) {
-    const sequenceByTask = new Map<Task, number>();
-    for (const [objId, seq] of seqNrByObjId) sequenceByTask.set(wbsByObjectId.get(objId)!, seq);
-    const indexOf = new Map(wbsTasks.map((t, i) => [t.id, i]));
-    wbsTasks.sort((a, b) => {
-      const sa = sequenceByTask.get(a);
-      const sb = sequenceByTask.get(b);
-      if (sa !== undefined && sb !== undefined && sa !== sb) return sa - sb;
-      return indexOf.get(a.id)! - indexOf.get(b.id)!;
-    });
+  for (const start of wbsRows) {
+    let row: WbsRow | undefined = start;
+    while (row && !row.visitedFrom) {
+      row.visitedFrom = start.task.id;
+      const parent = wbsByObjectId.get(row.parentObjectId);
+      row.task.parentId = parent?.task.id ?? null;
+      row = parent;
+    }
+    if (row?.visitedFrom === start.task.id) row.task.parentId = null;
   }
 
-  for (const wbsEl of wbsElements) {
-    const objId = getElementInt(wbsEl, 'ObjectId', -1);
-    const parentObjId = getElementInt(wbsEl, 'ParentObjectId', -1);
-    if (parentObjId < 0 || objId < 0) continue;
-
-    const child = wbsByObjectId.get(objId);
-    const parent = wbsByObjectId.get(parentObjId);
-    if (!child || !parent) continue;
-    if (child.parentId === null || !parent.childIds.includes(child.id)) parent.childIds.push(child.id);
-    child.parentId = parent.id;
-  }
+  wbsRows.sort((a, b) => a.sequence - b.sequence);
+  const wbsTasks = wbsRows.map(({ task, parentObjectId }) => {
+    if (task.parentId) wbsByObjectId.get(parentObjectId)!.task.childIds.push(task.id);
+    return task;
+  });
 
   const actObjIdToId = new Map<number, string>();
   const leafTasks: Task[] = [];
@@ -884,7 +878,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       : p6Type.includes('Finish') ? 'FINISH' as const
       : 'START' as const;
 
-    const parent = wbsByObjectId.get(wbsObjId);
+    const parent = wbsByObjectId.get(wbsObjId)?.task;
 
     let constraint: TaskConstraint | undefined;
     const primCode = getElementText(actEl, 'PrimaryConstraintType');
