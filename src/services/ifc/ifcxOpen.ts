@@ -48,7 +48,7 @@ function ownPlanning(bytes: Uint8Array): OwnIfcxFile & { readonly tolerantText?:
     if (!(strict instanceof IfcxReadError) || !(strict.code === 'foreign' || strict.code === 'invalid')) throw strict;
     const text = decodeIfcx(bytes);
     try {
-      return { ...readOwnPartOfIfcx(text.slice(utf8BomLength(bytes) ? 1 : 0)), tolerantText: text };
+      return { ...readOwnPartOfIfcx(text), tolerantText: text };
     } catch (tolerant) {
       throw tolerant instanceof IfcxReadError && tolerant.code === 'foreign' ? strict : tolerant;
     }
@@ -85,7 +85,7 @@ interface PlanningParts {
 function planningPartsIn(bytes: Uint8Array): PlanningParts | null {
   try {
     const ifcxText = decodeIfcx(bytes);
-    const document: unknown = JSON.parse(ifcxText.slice(utf8BomLength(bytes) ? 1 : 0));
+    const document: unknown = JSON.parse(ifcxText);
     if (!isRecord(document) || !Array.isArray(document.data)) return null;
     const parts = ifcxPlanningParts(document.data);
     return parts && { ifcxText, document, parts };
