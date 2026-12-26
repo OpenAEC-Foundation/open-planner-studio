@@ -21,6 +21,8 @@ import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
 import { projectView } from './projectView';
 import { computeHistogramReport } from '@/engine/scheduler/ResourceLoad';
+import { isIsoDay } from '@/engine/reports/reportingPeriod';
+import { dayOf } from '@/utils/dateUtils';
 import { computeVariance, type VarianceRow } from '@/engine/variance';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
@@ -515,6 +517,14 @@ interface HistogramArgs {
   bucket?: unknown;
 }
 
+function histogramBound(key: 'van' | 'tot', value: unknown): string | undefined {
+  if (value === undefined) return;
+  if (typeof value !== 'string' || !isIsoDay(dayOf(value))) {
+    throw new CommandError('VALIDATION', `${key} must start with an existing calendar date (YYYY-MM-DD).`);
+  }
+  return value;
+}
+
 function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen: () => ReadFreshResult) {
   let resourceIds: string[] | undefined;
   if (args.resourceIds !== undefined) {
@@ -534,12 +544,12 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     resourceIds = args.resourceIds as string[];
   }
 
+  const from = histogramBound('van', args.van);
+  const to = histogramBound('tot', args.tot);
   const fresh = freshen();
   const s = ctx.app.store.getState();
 
   const bucket: 'dag' | 'week' | 'maand' = args.bucket === 'dag' ? 'dag' : args.bucket === 'maand' ? 'maand' : 'week';
-  const from = typeof args.van === 'string' ? args.van : undefined;
-  const to = typeof args.tot === 'string' ? args.tot : undefined;
 
   const resNameById = new Map(s.resources.map((r) => [r.id, r.name]));
   const freshMeta = {
