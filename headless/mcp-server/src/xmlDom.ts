@@ -177,7 +177,7 @@ export function parseXml(input: string): XmlDocument {
     while (i < n && NAME_CHAR.test(src[i])) i++;
     return src.slice(start, i);
   };
-  const skipSpace = () => { while (i < n && /\s/.test(src[i])) i++; };
+  const skipSpace = () => { while (i < n && /[ \t\n]/.test(src[i])) i++; };
 
   while (i < n) {
     if (src[i] !== '<') {
@@ -186,7 +186,7 @@ export function parseXml(input: string): XmlDocument {
       const raw = src.slice(i, stop);
       if (raw.includes(']]>')) throw new XmlSyntaxError(`CDATA terminator outside CDATA at offset ${i}`);
       if (stack.length === 0) {
-        if (raw.trim() !== '') throw new XmlSyntaxError(`text outside the root element at offset ${i}`);
+        if (/[^ \t\n]/.test(raw)) throw new XmlSyntaxError(`text outside the root element at offset ${i}`);
       } else {
         stack[stack.length - 1].el.append(new XmlText(decodeEntities(raw, i)));
       }

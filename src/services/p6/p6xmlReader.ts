@@ -24,7 +24,7 @@ import {
 import { normalizeImportedProgress, deriveImportedWorkRules, reconstructResourceIds } from '@/services/importNormalize';
 import { flattenOrder } from '@/utils/wbs';
 import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
-import { childElementNames, childElements, descendantElements, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
+import { childElementNames, childElements, descendantElements, directChildText, inXmlNamespace, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
 import type { ImportResult, OpenedImport, P6XmlEmptyReason, P6XmlImportReport } from '@/services/importTypes';
 import type { Baseline } from '@/types/baseline';
 import { baselineTasksFromSource } from '@/services/importBaselines';
@@ -195,7 +195,7 @@ export function parseP6StandardWorkWeek(calEl: Element, alwaysLastMinute = false
 
   for (let i = 0; i < wwEl.children.length; i++) {
     const dayEl = wwEl.children[i];
-    if (dayEl.namespaceURI !== wwEl.namespaceURI) continue;
+    if (!inXmlNamespace(wwEl, dayEl)) continue;
     if (dayEl.localName !== 'StandardWorkHours' && dayEl.localName !== 'StandardWorkHour') continue;
     const dayName = getElementText(dayEl, 'DayOfWeek');
     const isoDay = P6_DAY_NAMES.indexOf(dayName);
@@ -297,7 +297,7 @@ export function p6FinishUsesLastMinute(root: Element, writtenByOps: boolean): bo
   const finishes = descendantElements(root, 'Finish');
   for (let i = 0; i < finishes.length; i++) {
     const el = finishes[i];
-    if (el.parentElement?.localName !== 'WorkTime' || el.parentElement.namespaceURI !== root.namespaceURI) continue;
+    if (el.parentElement?.localName !== 'WorkTime') continue;
     const minutes = clockToMinutes(el.textContent?.trim() ?? '');
     if (minutes == null || minutes === 1439) continue;
     if (minutes % 5 !== 0) return true;

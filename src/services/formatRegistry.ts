@@ -51,18 +51,12 @@ function xmlRootElement(content: string): { localName: string; namespace: string
       break;
     }
   }
-  const startTag = /<([A-Za-z_][\w.-]*)(?::([A-Za-z_][\w.-]*))?((?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>/y;
+  const startTag = /<[^\s<>/]+(?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/y;
   startTag.lastIndex = i;
-  const tag = startTag.exec(content);
+  const tag = startTag.exec(content)?.[0];
   if (!tag) return null;
-  const prefix = tag[2] ? tag[1] : '';
-  const localName = tag[2] ?? tag[1];
-  const nsAttr = prefix ? `xmlns:${prefix}` : 'xmlns';
-  let namespace = '';
-  for (const m of tag[3].matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    if (m[1] === nsAttr) namespace = m[2] ?? m[3] ?? '';
-  }
-  return { localName, namespace };
+  const root = new DOMParser().parseFromString(tag.replace(/\/?>$/, '/>'), 'application/xml').documentElement;
+  return { localName: root.localName, namespace: root.namespaceURI ?? '' };
 }
 
 export function detectXmlFlavor(content: string): 'p6' | 'mspdi' | null {

@@ -1,16 +1,29 @@
-export function descendantElements(parent: Element, localName: string): HTMLCollectionOf<Element> {
-  return parent.getElementsByTagNameNS(parent.namespaceURI, localName);
+export function inXmlNamespace(parent: Element, element: Element): boolean {
+  return element.namespaceURI === null || element.namespaceURI === parent.namespaceURI;
 }
 
-export function descendantText(parent: Element, tagName: string): string {
-  const el = descendantElements(parent, tagName)[0];
-  return el?.textContent?.trim() || '';
+function isProjectDescendant(parent: Element, element: Element): boolean {
+  for (let node: Element | null = element; node && node !== parent; node = node.parentElement) {
+    if (!inXmlNamespace(parent, node)) return false;
+  }
+  return true;
+}
+
+export function descendantElements(parent: Element, localName: string): Element[] {
+  return Array.from(parent.getElementsByTagNameNS('*', localName)).filter(el => isProjectDescendant(parent, el));
+}
+
+export function descendantText(parent: Element, localName: string): string {
+  for (const el of parent.getElementsByTagNameNS('*', localName)) {
+    if (isProjectDescendant(parent, el)) return el.textContent?.trim() || '';
+  }
+  return '';
 }
 
 export function directChildText(parent: Element, tagName: string): string {
   for (let i = 0; i < parent.children.length; i++) {
     const child = parent.children[i];
-    if (child.localName === tagName && child.namespaceURI === parent.namespaceURI) {
+    if (child.localName === tagName && inXmlNamespace(parent, child)) {
       return child.textContent?.trim() || '';
     }
   }
@@ -20,7 +33,7 @@ export function directChildText(parent: Element, tagName: string): string {
 export function childElementNames(parent: Element): string[] {
   const names: string[] = [];
   for (const child of parent.children) {
-    if (child.namespaceURI === parent.namespaceURI) names.push(child.localName);
+    if (inXmlNamespace(parent, child)) names.push(child.localName);
   }
   return names;
 }
@@ -28,7 +41,7 @@ export function childElementNames(parent: Element): string[] {
 export function childElements(parent: Element, localName: string): Element[] {
   const found: Element[] = [];
   for (const child of parent.children) {
-    if (child.localName === localName && child.namespaceURI === parent.namespaceURI) found.push(child);
+    if (child.localName === localName && inXmlNamespace(parent, child)) found.push(child);
   }
   return found;
 }
