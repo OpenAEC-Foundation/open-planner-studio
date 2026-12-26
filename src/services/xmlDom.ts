@@ -1,5 +1,14 @@
+export const MSPDI_NAMESPACE = 'http://schemas.microsoft.com/project';
+export const P6_NAMESPACE = 'http://xmlns.oracle.com/Primavera';
+
 export function inXmlNamespace(parent: Element, element: Element): boolean {
-  return element.namespaceURI === null || element.namespaceURI === parent.namespaceURI;
+  const namespace = element.namespaceURI;
+  if (namespace === null) return true;
+  let scope = parent;
+  while (scope.namespaceURI === null && scope.parentElement) scope = scope.parentElement;
+  if (scope.namespaceURI !== null) return namespace === scope.namespaceURI;
+  if (scope.localName === 'Project') return namespace === MSPDI_NAMESPACE;
+  return scope.localName === 'APIBusinessObjects' && namespace.startsWith(P6_NAMESPACE + '/P6') && namespace.endsWith('/API/BusinessObjects');
 }
 
 function isProjectDescendant(parent: Element, element: Element): boolean {

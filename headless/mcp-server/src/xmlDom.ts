@@ -154,6 +154,15 @@ function decodeEntities(raw: string, at: number): string {
   });
 }
 
+function validXmlDeclaration(text: string): boolean {
+  const version = /^[ \t\n]+version[ \t\n]*=[ \t\n]*(['"])1\.[0-9]+\1/.exec(text);
+  if (!version) return false;
+  const remaining = text.slice(version[0].length)
+    .replace(/^[ \t\n]+encoding[ \t\n]*=[ \t\n]*(['"])[A-Za-z][A-Za-z0-9._-]*\1/, '')
+    .replace(/^[ \t\n]+standalone[ \t\n]*=[ \t\n]*(['"])(?:yes|no)\1/, '');
+  return !/[^ \t\n]/.test(remaining);
+}
+
 export function parseXml(input: string): XmlDocument {
   const src = (input.charCodeAt(0) === 0xfeff ? input.slice(1) : input).replace(/\r\n?/g, '\n');
   for (const char of src) {
@@ -194,7 +203,17 @@ export function parseXml(input: string): XmlDocument {
       continue;
     }
     if (src.startsWith('<?', i)) {
-      i = expectEnd('?>', 'processing instruction') + 2;
+      const start = i;
+      i += 2;
+      const target = readName();
+      const end = expectEnd('?>', 'processing instruction');
+      if (!NC_NAME.test(target) || (i !== end && !/[ \t\n]/.test(src[i]))) {
+        throw new XmlSyntaxError('invalid processing instruction');
+      }
+      if (target.toLowerCase() === 'xml' && (start !== 0 || target !== 'xml' || !validXmlDeclaration(src.slice(i, end)))) {
+        throw new XmlSyntaxError('invalid or misplaced XML declaration');
+      }
+      i = end + 2;
       continue;
     }
     if (src.startsWith('<!--', i)) {
