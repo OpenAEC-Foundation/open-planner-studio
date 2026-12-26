@@ -33,7 +33,9 @@ function featurePolicyBlocksFSA(): boolean {
   const fp = typeof document !== 'undefined' ? document.featurePolicy : undefined;
   if (!fp || typeof fp.allowsFeature !== 'function') return false;
   try {
-    return fp.allowsFeature('file-system-access') === false;
+    const feature = 'file-system-access';
+    if (fp.features && !fp.features().includes(feature)) return false;
+    return fp.allowsFeature(feature) === false;
   } catch {
     return false;
   }
@@ -242,14 +244,20 @@ async function writeThroughHandle(
   handle: FileSystemFileHandle, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
-  await writable.write(data as FileSystemWriteChunkType);
-  if (refuseBeforePlace?.ready) await refuseBeforePlace.ready;
-  if (refuseBeforePlace?.()) {
-    await writable.abort().catch(() => { });
-    return false;
+  let closed = false;
+  try {
+    await writable.write(data as FileSystemWriteChunkType);
+    if (refuseBeforePlace?.ready) await refuseBeforePlace.ready;
+    if (refuseBeforePlace?.refuseStagedHandle && await refuseBeforePlace.refuseStagedHandle(handle)) return false;
+    if (refuseBeforePlace?.()) return false;
+    await writable.close();
+    closed = true;
+    return true;
+  } finally {
+    if (!closed) {
+      try { await writable.abort(); } catch { }
+    }
   }
-  await writable.close();
-  return true;
 }
 
 async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> {
@@ -261,7 +269,7 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
 function verifiedHandleStamp(out: StampOut, handle: FileSystemFileHandle, data: FileData): void {
   let file: File | undefined;
   placedOn(out, {
-    stamp: async () => handleStamp(file = await handle.getFile()),
+    stamp: async () => handleStamp(file = await handle.getFile(), handle),
     holds: async expected => await sourceTargetContentOfFile(file ?? await handle.getFile(), expected) === 'same',
   }, data);
 }

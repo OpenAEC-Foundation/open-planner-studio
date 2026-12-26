@@ -28,6 +28,7 @@ import {
 } from '../../prepareIfcOutput';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import { browserWriteGuard } from '@/services/fileAccess/knownTargetContent';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { changeSaving, clearChangedOnDisk, documentContentOf, ifcxSaveRevisionOf, sameDocumentContent, stampSaved, type DocumentContentRef } from '../../documentSaveState';
 import { otherDocumentAutoSaveQuestion, saveQuestionOpen } from '@/state/blockingDialogs';
@@ -277,10 +278,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   const browserSaveDialog = async (snapshot: AppState, write: IfcOutput, name: string, missingSourceSaveAs = false) => {
+    const guard = browserWriteGuard(null, Date.now(), writeTargetReaders);
+    const check = documentTargetCheck(snapshot, write, false, {
+      openDocumentsExcept: snapshot.activeDocumentId, missingSourceSaveAs, readers: guard.readers,
+    });
     const options = {
-      refuseTarget: documentTargetCheck(snapshot, write, false, { openDocumentsExcept: snapshot.activeDocumentId, missingSourceSaveAs }),
+      refuseTarget: (target: FileRef, emptiedByPicker?: boolean) => {
+        if (target.kind === 'handle') void guard.readHandle(target.handle);
+        return check(target, emptiedByPicker);
+      },
       refuseDownload: () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs),
-      refuseBeforePlace: null,
+      refuseBeforePlace: Object.assign(() => false, { refuseStagedHandle: guard.refuseStagedHandle }),
     };
     const filters = documentFileFilters(attemptFormat(snapshot));
     if (activeVariant(snapshot)) {
@@ -304,6 +312,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
+    if (guard.refusal) get().notify(ownTargetContentNotice(guard.refusal));
     afterPickerWrite(outcome, attemptFormat(snapshot));
     return outcome;
   };
@@ -661,6 +670,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   let saveAttemptSequence = 0;
   const writeActiveDocument = (requested: DocumentContentRef, onTurn: () => void, waitForOpening: boolean): Promise<boolean> => runProjectFileWrite(async () => {
+    const startedAt = Date.now();
     onTurn();
     const documentId = requested.id;
     const app = get();
@@ -785,7 +795,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const ownVerified = ref && !handleRefused && !write.prepared ? verifiedKnownTarget(start, ref, state.ifcSource) : null;
       const bomData = ownBomVersion && !handleRefused && !write.prepared ? withUtf8Bom(writerData(write)) : null;
       const bomHashing = bomData && write.bytes !== undefined ? writtenFingerprint(write, bomData)?.() ?? null : null;
+      const browser = ref?.kind === 'handle' && !handleRefused && !write.prepared
+        ? browserWriteGuard(ownVersion, startedAt, writeTargetReaders) : null;
       if (ref && await documentTargetCheck(state, write, true, {
+        readers: browser?.readers,
         leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion, securesSources: !!write.prepared,
       })(ref)) return false;
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
@@ -816,17 +829,20 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
           let stable = false;
-          const guardedKnown = !ownVerified && !write.prepared && ref.kind !== 'site' ? guardedKnownTarget(start, ref) : null;
-          const settling = ownVerified && ref.kind !== 'site'
+          const guardedKnown = !ownVerified && !write.prepared && ref.kind === 'path' ? guardedKnownTarget(start, ref) : null;
+          const settling = ownVerified && ref.kind === 'path'
             ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined)
             : guardedKnown ? changedKnownTarget(() => start, guardedKnown, ref).then(change => { stable = change === null; }, () => undefined)
               : null;
           const refusedTarget = async (): Promise<boolean> => {
             if (ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return true;
+            if (browser?.refusal) {
+              get().notify(ownTargetContentNotice(browser.refusal));
+              return true;
+            }
             const known = write.prepared ? null : guardedKnownTarget(start, ref);
             return !!known && await refuseChangedKnownTarget(ref, known, start);
           };
-          if (!settling && (ownVerified || (!write.prepared && guardedKnownTarget(start, ref))) && await refusedTarget()) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
           const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(write, bomData))
             : writtenFingerprint(write);
@@ -837,7 +853,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
             const refuse = Object.assign(() => {
               reached = true;
               return (unsettled = pending !== null && !stable) || last.refuse();
-            }, pending ? { ready: pending } : {});
+            }, { ready: pending ?? undefined, refuseStagedHandle: browser?.refuseStagedHandle });
             const placed: StampOut | null = fingerprintLater ? {} : null;
             try {
               const saved = write.prepared
@@ -855,7 +871,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           await markSaveBeforePlacement(documentId, captured, ref, write.prepared ? write.prepared.bytes : bomData ?? writerData(write));
           let round = await place(settling);
           if (round === null) return false;
-          if (round.unsettled) {
+          if (round.unsettled || browser?.refusal) {
             if (await refusedTarget()) return false;
             if (refuseChangedDocumentWrite(state, write)) return false;
             round = await place(null);
