@@ -17,8 +17,7 @@ import { saveTargetRef } from '@/services/fileAccess';
 export function recoverySourceDocument(id: string, payload: DocumentPayload): RecoverySourceDocument {
   const references = payload.ifcxReferences;
   const source = payload.ifcxSource;
-  const retainSource = source && !payload.knownTargetFingerprint && (source.utf8Bom || (!payload.siteFileId && !source.own));
-  const retainedText = source?.mergedText ?? (retainSource ? source.text : undefined);
+  const retainedText = source?.mergedText ?? (source?.own ? undefined : source?.text);
   const copyRequired = !isTauri() && (!!payload.siteFileId || !payload.foreignSourceMark?.handle);
   const model = references && ifcxModelSession(references)?.ref;
   const targetRecentId = references && payload.fileHandle && recentIdForHandle(payload.fileHandle);
@@ -38,7 +37,7 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload): Re
     isDirty: payload.isDirty, datesAsRecorded: payload.datesAsRecorded,
     ...(payload.fileFormat === 'ifcx' || references ? { ifcx: {
       known: payload.knownTargetFingerprint,
-      ...(source?.utf8Bom ? { utf8Bom: true as const } : {}),
+      ...(source?.utf8Bom || (!source && payload.recoveredIfcxBom) ? { utf8Bom: true as const } : {}),
       ...(retainedText && { retainedText }),
       ...(source && (!source.own || source.mergedText) ? { lossless: true as const } : {}),
       ...(source?.mergedText && source.written ? { mergeBase: { text: source.text, written: source.written } } : {}),
@@ -56,16 +55,18 @@ export function unchangedIfcxSaveTargets(
   documents: readonly RecoverySourceDocument[], before: Pick<AppState, 'documents'>,
   current: Pick<AppState, 'documents' | 'getOpenDocumentPayloads'>,
 ): boolean {
-  const linked = documents.filter(doc => doc.ifcx?.references || doc.ifcx?.targetHandle || doc.ifcx?.retainedText);
+  const linked = documents.filter(doc => doc.ifcx && (doc.filePath || doc.siteFileId || doc.ifcx.references || doc.ifcx.targetHandle || doc.ifcx.retainedText));
   if (!linked.length) return true;
   const open = new Map(current.getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
   return linked.every(doc => {
     const payload = open.get(doc.id);
-    return payload && !!payload.ifcxReferences === !!doc.ifcx?.references && payload.filePath === doc.filePath
+    if (!payload || !doc.ifcx) return false;
+    const target = recoverySaveTarget(payload);
+    return !!payload.ifcxReferences === !!doc.ifcx.references && target.filePath === doc.filePath
       && ifcxSaveRevisionOf(before, doc.id) === ifcxSaveRevisionOf(current, doc.id)
-      && (doc.ifcx?.targetHandle ? payload.fileHandle === doc.ifcx.targetHandle
-        : !payload.fileHandle || recentIdForHandle(payload.fileHandle) === doc.ifcx?.targetRecentId)
-      && payload.knownTargetFingerprint === doc.ifcx?.known && payload.siteFileId === (doc.siteFileId ?? null)
-      && payload.siteFileVersion === (doc.siteFileVersion ?? null);
+      && (doc.ifcx.targetHandle ? payload.fileHandle === doc.ifcx.targetHandle
+        : !doc.ifcx.references || !payload.fileHandle || recentIdForHandle(payload.fileHandle) === doc.ifcx.targetRecentId)
+      && payload.knownTargetFingerprint === doc.ifcx.known && target.siteFileId === (doc.siteFileId ?? null)
+      && target.siteFileVersion === (doc.siteFileVersion ?? null);
   });
 }

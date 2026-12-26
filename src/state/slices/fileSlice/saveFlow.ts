@@ -154,7 +154,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const ifcxSourceOf = (write: IfcOutput): IfcxSource | undefined => write.prepared ? undefined : write.ifcxSource;
 
   const sourceBom = (state: AppState) => state.fileFormat === 'ifcx'
-    && (state.ifcxSource?.utf8Bom || state.knownTargetFingerprint?.utf8Bom);
+    && (state.ifcxSource?.utf8Bom || state.knownTargetFingerprint?.utf8Bom || (!state.ifcxSource && state.recoveredIfcxBom));
 
   const ifcxWithBom = (write: IfcOutput, utf8Bom?: boolean): IfcOutput => {
     if (!utf8Bom || write.prepared || !write.ifcxSource) return write;

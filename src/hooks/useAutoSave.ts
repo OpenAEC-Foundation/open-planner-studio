@@ -87,7 +87,10 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       }
     };
 
-    const runAutoSave = createTickQueue(saveRound, enabled);
+    const runAutoSave = createTickQueue(async () => {
+      await saveRound();
+      if (retryIfcxRound) await saveRound();
+    }, enabled);
 
     // Throttle: plan hoogstens één save per interval. `lastSaveAt = 0` laat de eerste wijziging
     // na het laden meteen een snapshot krijgen; daarna wacht een save tot het interval sinds de
