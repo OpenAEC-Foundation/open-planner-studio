@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
 import {
@@ -49,7 +51,7 @@ export function createPlan(suite, names) {
 }
 
 async function bundleItems(outputs, { suite, comparison, dir }) {
-  const { build, stop } = await import('esbuild');
+  const { context, stop } = await import('esbuild');
   const fontkit = createRequire(import.meta.url).resolve('fontkit');
   const unicode = dirname(createRequire(fontkit).resolve('unicode-properties'));
   const options = {
@@ -64,7 +66,16 @@ async function bundleItems(outputs, { suite, comparison, dir }) {
     const entryPoints = sources.map(src => ({ in: src, out: basename(outputs.get(src), '.mjs') }));
     const define = esbuildNodeDefines('test', { __OPS_IFC_MERGE_COMPARISON__: String(compare) });
     try {
-      await build({ ...options, entryPoints, define });
+      const build = await context({ ...options, entryPoints, define });
+      const cancel = () => { void build.cancel(); };
+      signal.addEventListener('abort', cancel);
+      try {
+        signal.throwIfAborted();
+        await build.rebuild();
+      } finally {
+        signal.removeEventListener('abort', cancel);
+        await build.dispose();
+      }
     } catch (error) {
       signal.throwIfAborted();
       if (sources.length === 1) {
@@ -86,24 +97,52 @@ async function bundleItems(outputs, { suite, comparison, dir }) {
   return failed;
 }
 
-function runProcess(args, env, logPath) {
-  return new Promise((resolve) => {
-    const fd = logPath ? openSync(logPath, 'a') : undefined;
-    const child = spawn(process.execPath, args, { env, signal, stdio: fd === undefined ? 'inherit' : ['ignore', fd, fd] });
-    let done = false;
-    const finish = (code, note) => {
-      if (done) return;
-      done = true;
-      if (fd !== undefined) closeSync(fd);
-      if (note && logPath) appendFileSync(logPath, `${note}\n`);
-      else if (note) console.error(note);
-      resolve(code);
-    };
-    child.on('error', (err) => {
-      if (err.name !== 'AbortError') finish(127, `XX  proces startte niet: ${err.message}`);
-    });
-    child.on('close', (code, killedBy) => finish(code ?? 1, killedBy ? `XX  proces gestopt door ${killedBy}` : ''));
-  });
+const processGroups = process.platform !== 'win32';
+
+async function stopCheck(child) {
+  if (!child.pid) return;
+  if (!processGroups) {
+    const result = spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true });
+    if (result.status !== 0) child.kill();
+    return;
+  }
+  try {
+    for (const phase of ['SIGTERM', 'SIGKILL']) {
+      process.kill(-child.pid, phase);
+      const deadline = Date.now() + 2000;
+      do {
+        await delay(25);
+        process.kill(-child.pid, 0);
+      } while (Date.now() < deadline);
+    }
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
+
+async function runProcess(args, env, logPath) {
+  const fd = logPath ? openSync(logPath, 'a') : undefined;
+  const report = note => logPath ? appendFileSync(logPath, `${note}\n`) : console.error(note);
+  try {
+    const stdio = fd === undefined ? 'inherit' : ['ignore', fd, fd];
+    const child = spawn(process.execPath, args, { env, stdio, detached: processGroups });
+    let stopping;
+    const cancel = () => { stopping = stopCheck(child); };
+    signal.addEventListener('abort', cancel);
+    try {
+      const [code, killedBy] = await once(child, 'close');
+      if (killedBy) report(`XX  proces gestopt door ${killedBy}`);
+      return code ?? 1;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      await stopping;
+    }
+  } catch (error) {
+    report(`XX  testproces: ${error.message}`);
+    return 127;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 async function runPool(runs, jobs, start, onDone) {
@@ -290,8 +329,8 @@ async function main() {
 }
 
 if (existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.once('SIGINT', () => cancellation.abort('SIGINT'));
-  process.once('SIGTERM', () => cancellation.abort('SIGTERM'));
+  process.on('SIGINT', () => cancellation.abort('SIGINT'));
+  process.on('SIGTERM', () => cancellation.abort('SIGTERM'));
   try {
     process.exitCode = await main();
   } catch (error) {
