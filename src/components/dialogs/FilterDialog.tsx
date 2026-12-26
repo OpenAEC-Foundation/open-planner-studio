@@ -291,7 +291,7 @@ export function FilterDialog() {
   const [root, setRoot] = useState<GroupNode>(
     () => (viewFilter && viewFilter.kind === 'group' ? viewFilter : defaultGroup()),
   );
-  const [initialRoot] = useState(() => JSON.stringify(root));
+  const [shownRoot, setShownRoot] = useState(() => JSON.stringify(root));
   const [layouts, setLayouts] = useState<Layout[]>([]);
   const savedFilters = useMemo(() => layouts.filter(isFilterOnlyLayout), [layouts]);
   const [savedFilterName, setSavedFilterName] = useState('');
@@ -307,15 +307,20 @@ export function FilterDialog() {
   const ctx: FieldCatalogCtx = useFieldCatalogCtx();
   const fields = useMemo(() => filterFieldList(ctx), [ctx]);
 
-  const showFilter = async (filter: GroupNode | null) => (await runShowingRefusal('view.filter', { filter: filterParams(filter) })).ok;
+  const showFilter = async (tree: GroupNode, filter = activeFilter(tree)) => {
+    const shown = (await runShowingRefusal('view.filter', { filter: filterParams(filter) })).ok;
+    if (shown) setShownRoot(JSON.stringify(tree));
+    return shown;
+  };
 
   const apply = async () => {
-    if (await showFilter(activeFilter(root))) close();
+    if (JSON.stringify(root) === shownRoot || await showFilter(root)) close();
   };
 
   const clear = () => {
-    setRoot(defaultGroup());
-    void showFilter(null);
+    const empty = defaultGroup();
+    setRoot(empty);
+    void showFilter(empty, null);
     setSelectedSavedFilterId('');
   };
 
@@ -324,8 +329,9 @@ export function FilterDialog() {
     const saved = savedFilters.find(filter => filter.id === id);
     if (!saved) return;
     const filter = saved.filter ? structuredClone(saved.filter) as GroupNode : null;
-    setRoot(filter ?? defaultGroup());
-    void showFilter(filter);
+    const tree = filter ?? defaultGroup();
+    setRoot(tree);
+    void showFilter(tree, filter);
   };
 
   const saveCurrentFilter = async () => {
@@ -351,7 +357,7 @@ export function FilterDialog() {
         <DialogHeader
           title={t('view.filter.title')}
           onClose={close}
-          help={{ articleId: LAYOUTS_HELP_ARTICLE_ID, confirmLeave: { dirty: JSON.stringify(root) !== initialRoot, onSave: (openHelp) => { void showFilter(activeFilter(root)).then((shown) => { if (shown) { close(); openHelp(); } }); return 'later'; } } }}
+          help={{ articleId: LAYOUTS_HELP_ARTICLE_ID, confirmLeave: { dirty: JSON.stringify(root) !== shownRoot, onSave: (openHelp) => { void showFilter(root).then((shown) => { if (shown) { close(); openHelp(); } }); return 'later'; } } }}
         />
 
         <div className="flex-1 overflow-y-auto p-4 text-small leading-4 flex flex-col gap-4">

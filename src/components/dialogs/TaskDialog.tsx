@@ -152,6 +152,12 @@ export function TaskDialog() {
     return el;
   }, []);
 
+  const targetGone = editingTaskId !== null && !editingTask;
+  const parentGone = targetGone && !!draft.parentId && !tasks.some(task => task.id === draft.parentId);
+  useEffect(() => {
+    if (parentGone) setDraft(current => ({ ...current, parentId: null }));
+  }, [parentGone]);
+
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const enterDraftProgress = (edit: ProgressEdit, opts?: { actualStart?: string }): ProgressEntryResult => {
@@ -176,7 +182,7 @@ export function TaskDialog() {
 
   const save = async (phaseAssignments: PhaseAssignmentChoice | undefined, actualStart?: string): Promise<boolean> => {
     const ran = await saveTaskDialog({
-      opened: openedRef.current, draft: draftRef.current, startEdit: startDateEdit, phaseAssignments, actualStart,
+      opened: editingTask ? openedRef.current : null, draft: draftRef.current, startEdit: startDateEdit, phaseAssignments, actualStart,
       today: localTodayIso(), session: historyMarkRef.current,
     });
     if (ran.ok) {
@@ -252,11 +258,11 @@ export function TaskDialog() {
     >
         <div className="flex items-center justify-between p-4 border-b border-border">
           <h2 className="text-body leading-5 font-bold" style={{ fontFamily: 'var(--font-heading)' }}>
-            {editingTask ? t('dialog.editTitle') : t('dialog.newTitle')}
+            {editingTask || targetGone ? t('dialog.editTitle') : t('dialog.newTitle')}
           </h2>
           <span className="flex items-center gap-1">
             <DialogHelpButton
-              help={{ articleId: TASK_PROPERTIES_HELP_ARTICLE_ID, confirmLeave: { onSave: openHelpLater => saveWith(undefined, openHelpLater) } }}
+              help={{ articleId: TASK_PROPERTIES_HELP_ARTICLE_ID, confirmLeave: { onSave: openHelpLater => (targetGone ? false : saveWith(undefined, openHelpLater)) } }}
               onClose={handleClose}
             />
             <button
@@ -271,6 +277,7 @@ export function TaskDialog() {
         </div>
 
         <div className="p-4 flex flex-col gap-3 text-small leading-4 overflow-y-auto">
+          {targetGone && <p role="status" data-ops-task-gone className="text-text-secondary">{t('dialog.taskGone')}</p>}
           <div className="flex flex-col gap-1">
             <label className="text-text-secondary">{t('dialog.nameRequired')}</label>
             <input
@@ -391,7 +398,7 @@ export function TaskDialog() {
             className="btn btn--sm btn--primary shadow-[var(--shadow-glow)]"
             data-ops-task-save
           >
-            {editingTask ? tCommon('save') : tCommon('add')}
+            {targetGone ? t('dialog.addAsNew') : editingTask ? tCommon('save') : tCommon('add')}
           </button>
         </div>
     </Dialog>
