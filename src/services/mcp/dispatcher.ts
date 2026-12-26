@@ -10,7 +10,7 @@ export const MCP_INSTRUCTIONS = [
   `Everything goes through two tools: ${SEARCH_TOOL} finds the commands (search it to see their parameters), ${RUN_TOOL} runs them.`,
   '- Start with milestones and delivery. Tasks: about a day to two weeks.',
   '- Use relationships (Finish-to-start default): each task needs a predecessor and successor except the first task and final milestone. Constraints only for user-given hard external dates; never negative lag.',
-  '- Changes/reads recalculate; check the result with the commands project.get and schedule.criticalPath. With `datesAsRecorded: true` in the envelope, say the dates are as recorded. `scheduleError`: fix it first; a change that leaves it is rolled back.',
+  '- Changes/reads recalculate; several changes in one run recalculate once, after the last, so results before it say `scheduleStale: true`. Check the result with the commands project.get and schedule.criticalPath. With `datesAsRecorded: true` in the envelope, say the dates are as recorded. `scheduleError`: the change is kept but the schedule could not be calculated; fix it first.',
   '- Progress needs the user\'s status date: never invent it; pass their actual dates.',
   '- Files: open and save only in the folders the user chose for you; the command app.folders lists them.',
   '- Report what you assumed (durations, relationships, capacities, calendars, constraints and why) and omitted.',

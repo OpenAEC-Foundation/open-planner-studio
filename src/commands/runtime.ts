@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { AppState } from '@/state/appStore';
 import { isBlockingDialogOpen } from '@/state/blockingDialogs';
 import type { DocumentInfo } from '@/state/slices/documentSlice';
-import type { UIState } from '@/state/slices/types';
+import type { NotifyInput, UIState } from '@/state/slices/types';
 import { displayDocumentTitle } from '@/utils/documents';
 import { ensureFreshScheduleForRead, type ReadFreshResult } from './freshness';
 import type {
@@ -13,9 +13,16 @@ import type {
   CommandErr,
 } from './command';
 
+export interface Refusal {
+  refusal: string;
+  notices?: NotifyInput[];
+  [detail: string]: unknown;
+}
+
 export interface ItemRejection {
   id: string;
   reason: string;
+  refusal?: Refusal;
 }
 
 export interface MutationOutcome {
@@ -87,10 +94,12 @@ export function dialogGuard(ctx: CommandContext, action: string, ui: UIState = c
 
 export class CommandError extends Error {
   readonly code: CommandErrorCode;
-  constructor(code: CommandErrorCode, message: string) {
+  readonly data?: { refusals: (Refusal & { id?: string })[] };
+  constructor(code: CommandErrorCode, message: string, refusals?: (Refusal & { id?: string })[]) {
     super(message);
     this.name = 'CommandError';
     this.code = code;
+    if (refusals && refusals.length > 0) this.data = { refusals };
   }
 }
 
@@ -112,7 +121,8 @@ export function mapTransactionError(message: string): CommandErrorCode {
 export function refusedItems(refused: readonly ItemRejection[]): CommandError {
   const code = refused.every((item) => mapTransactionError(item.reason) === 'CYCLE') ? 'CYCLE' : 'VALIDATION';
   const count = refused.length === 1 ? 'an item was' : `${refused.length} items were`;
-  return new CommandError(code, `Nothing was changed: ${count} refused. ${refused.map((item) => `${item.id}: ${item.reason}`).join('; ')}`);
+  return new CommandError(code, `Nothing was changed: ${count} refused. ${refused.map((item) => `${item.id}: ${item.reason}`).join('; ')}`,
+    refused.flatMap((item) => (item.refusal ? [{ id: item.id, ...item.refusal }] : [])));
 }
 
 export function changeGuards(ctx: CommandContext): CommandErr | null {
@@ -199,7 +209,7 @@ export function runEdit(
     }
   }, { by: ctx.by, calculate: opts?.calculate });
   if (!res.ok) {
-    if (stepError) return commandError(ctx, stepError.code, stepError.message);
+    if (stepError) return { ...commandError(ctx, stepError.code, stepError.message), ...(stepError.data ? { data: stepError.data } : {}) };
     return commandError(ctx, mapTransactionError(res.error), res.error);
   }
 

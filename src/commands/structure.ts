@@ -1,6 +1,6 @@
-import type { Command, CommandContext } from './command';
-import { runEdit, runRead, type ItemRejection, type MutationOutcome } from './runtime';
-import { keyReason, labelOf, tempIdReason, type Item } from './helpers';
+import type { Command, CommandContext, CommandResult } from './command';
+import { commandError, runEdit, runRead, type ItemRejection, type MutationOutcome } from './runtime';
+import { done, keyReason, labelOf, tempIdReason, type Item } from './helpers';
 import type { AppState } from '@/state/appStore';
 import type { CustomFieldDef, CustomFieldType, CustomFieldValue } from '@/types/structure';
 import type { Task } from '@/types/task';
@@ -311,4 +311,43 @@ const setCodes: Command = {
   run: (params, ctx) => runEdit(ctx, () => setCodesCore(ctx, (params as { items: CodesItem[] }).items)),
 };
 
-export const structureCommands: Command[] = [listStructure, editStructure, setCodes];
+function renameTaskTypeIn(ctx: CommandContext, id: string, name: string): CommandResult {
+  const s = ctx.app.store.getState();
+  const documentId = s.activeDocumentId;
+  const oldName = s.customTaskTypes.find((type) => type.id === id)?.name;
+  let outcome = s.renameProjectTaskType(documentId, id, name);
+  if (outcome.status === 'unused') outcome = ctx.app.store.getState().renameUnusedProjectTaskType(documentId, id, name);
+  if (outcome.status === 'renamed' || outcome.status === 'unchanged') return done(ctx, { renamed: id, name: name.trim() });
+  if (outcome.status === 'missing') return commandError(ctx, 'NOT_FOUND', `the project has no work category '${id}' (see task.get \`customTaskType\`)`);
+  if (outcome.status !== 'nameTaken') return commandError(ctx, 'VALIDATION', 'give a name that is not empty');
+  const notice = {
+    severity: 'info' as const,
+    messageKey: 'notifications.taskTypeRenameNameTaken',
+    params: { oldName: oldName ?? id, takenName: outcome.takenName },
+  };
+  return {
+    ...commandError(ctx, 'VALIDATION', `another work category in this project is already called '${outcome.takenName}'`),
+    data: { refusals: [{ refusal: 'nameTaken', notices: [notice] }] },
+  };
+}
+
+const renameTaskType: Command = {
+  id: 'project.renameTaskType',
+  keywords: ['work category', 'category', 'type name', 'rename'],
+  description:
+    'Rename one of the project\'s own work categories (`customTaskType` in task.get and task.update); every task ' +
+    'with it shows the new name. Refused when another category in the project already has that name.',
+  policy: 'edit',
+  params: {
+    type: 'object',
+    properties: { id: { type: 'string', minLength: 1 }, name: { type: 'string', minLength: 1 } },
+    required: ['id', 'name'],
+    additionalProperties: false,
+  },
+  run: (params, ctx) => {
+    const { id, name } = params as { id: string; name: string };
+    return renameTaskTypeIn(ctx, id, name);
+  },
+};
+
+export const structureCommands: Command[] = [listStructure, editStructure, setCodes, renameTaskType];

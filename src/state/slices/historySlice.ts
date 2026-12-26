@@ -38,6 +38,7 @@ export interface HistorySlice {
   redo: () => void;
   historyMark: () => HistorySessionMark;
   revertHistorySince: (mark: HistorySessionMark) => void;
+  rollbackHistorySince: (mark: HistorySessionMark) => void;
   squashHistorySince: (mark: HistorySessionMark, label: string) => void;
   endHistorySession: (mark: HistorySessionMark) => void;
 }
@@ -125,7 +126,25 @@ function applyHistoryEvent(
   return applied ? event : null;
 }
 
-export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (set, get, store) => ({
+export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (set, get, store) => {
+  const undoSessionSince = (mark: HistorySessionMark): void => {
+    const documentId = get().activeDocumentId;
+    for (;;) {
+      const current = get();
+      const event = selectUndoHistoryEvent(current.historyEvents, current.activeDocumentId);
+      if (!event || !isSessionEvent(event, mark, documentId)) break;
+      applyHistoryEvent(runtime, set, get, 'undo');
+      if (get().historyEvents.find(item => item.id === event.id)?.state !== 'undone') break;
+    }
+    set({ historyEvents: get().historyEvents.filter(event => !(event.state === 'undone' && isSessionEvent(event, mark, documentId))) });
+  };
+  const notifyRevertBlocked = (): void => {
+    get().notify(refusalNotice({
+      messageKey: 'notifications.taskEditRevertBlocked',
+      dedupeKey: 'task-edit-revert-blocked',
+    }));
+  };
+  return {
   historyEvents: [],
   nextHistorySequence: 1,
 
@@ -160,30 +179,23 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
 
   revertHistorySince: (mark) => {
     runtime.endHistorySession(mark.sessionKey);
-    const documentId = get().activeDocumentId;
-    for (;;) {
-      const current = get();
-      const event = selectUndoHistoryEvent(current.historyEvents, current.activeDocumentId);
-      if (!event || !isSessionEvent(event, mark, documentId)) break;
-      applyHistoryEvent(runtime, set, get, 'undo');
-      if (get().historyEvents.find(item => item.id === event.id)?.state !== 'undone') break;
-    }
+    undoSessionSince(mark);
     let stranded = 0;
-    const events = get().historyEvents
-      .filter(event => !(event.state === 'undone' && isSessionEvent(event, mark, documentId)))
-      .map(event => {
-        if (event.sessionKey !== mark.sessionKey) return event;
-        if (event.state === 'applied') stranded++;
-        return withoutSessionKey(event);
-      });
+    const events = get().historyEvents.map(event => {
+      if (event.sessionKey !== mark.sessionKey) return event;
+      if (event.state === 'applied') stranded++;
+      return withoutSessionKey(event);
+    });
     set({ historyEvents: events });
     runtime.resetUndoCoalescing();
-    if (stranded > 0) {
-      get().notify(refusalNotice({
-        messageKey: 'notifications.taskEditRevertBlocked',
-        dedupeKey: 'task-edit-revert-blocked',
-      }));
-    }
+    if (stranded > 0) notifyRevertBlocked();
+  },
+
+  rollbackHistorySince: (mark) => {
+    undoSessionSince(mark);
+    runtime.resetUndoCoalescing();
+    const documentId = get().activeDocumentId;
+    if (get().historyEvents.some(event => event.state === 'applied' && isSessionEvent(event, mark, documentId))) notifyRevertBlocked();
   },
 
   squashHistorySince: (mark, label) => {
@@ -215,7 +227,7 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
       const finishSeed = session.map(event => (event.deltas[0] as DocumentDataHistoryDelta).finishSeed).find(Boolean);
       replaced.set(session[0].id, withoutSessionKey({
         ...session[0],
-        label: session.length > 1 ? label : session[0].label,
+        label,
         deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, brandingChanged, ...(finishSeed ? { finishSeed } : {}) }],
       }));
       for (const event of session.slice(1)) dropped.add(event.id);
@@ -228,4 +240,5 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
     });
     runtime.resetUndoCoalescing();
   },
-});
+};
+};

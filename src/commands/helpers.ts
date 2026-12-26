@@ -28,7 +28,7 @@ export function enrichOk(res: CommandResult, build: () => unknown): CommandResul
 export function okDirect(ctx: CommandContext, data: unknown, rejections: readonly ItemRejection[]): CommandResult {
   if (rejections.length === 0) return { ok: true, envelope: okEnvelope(ctx), data };
   const refused = refusedItems(rejections);
-  return commandError(ctx, refused.code, refused.message);
+  return { ...commandError(ctx, refused.code, refused.message), ...(refused.data ? { data: refused.data } : {}) };
 }
 
 export const NO_PARAMS = { type: 'object', properties: {}, additionalProperties: false } as const;

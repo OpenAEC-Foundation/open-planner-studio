@@ -1,12 +1,12 @@
 import type { Command, CommandContext, CommandOk, CommandResult } from './command';
-import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { CommandError, commandError, runEdit, type ItemRejection, type MutationOutcome, type Refusal } from './runtime';
 import { enrichOk, freshDates, okDirect, okEnvelope, projectEndInfo } from './helpers';
 import { isTreeMode } from '@/engine/view/visibleRows';
 import type { AppState } from '@/state/appStore';
 import { hasEditableSelection } from '@/state/editableSelection';
 import { hintsUnder } from './check';
-import type { BulkTaskItem } from '@/state/runtime/createMcpTransactions';
-import { completionPercent, validate, progress, progressView } from '@/state/mcpValidation';
+import type { BulkTaskItem, PhaseAssignmentRun } from '@/state/runtime/createMcpTransactions';
+import { completionPercent, validate, progress, progressView, type ProgressPlan } from '@/state/mcpValidation';
 import { withoutRepeated } from '@/utils/withoutRepeated';
 import { progressCanShiftOtherTasks, progressPlannedDates, taskPlacementChanged } from '@/state/progressPlannedDates';
 import {
@@ -22,12 +22,13 @@ import {
   type TaskFieldPatch,
 } from './taskFields';
 import type { Task, TaskTime } from '@/types/task';
+import type { CustomTaskType } from '@/types/taskType';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { moveTaskVerdict } from '@/state/hierarchyChange';
 import { indentEdit, outdentEdit } from '@/state/slices/taskSlice';
-import type { PhaseTransitionReport } from '@/state/structuralTransition';
-import { watchAncestorRelations } from '@/state/hierarchyRelationNotice';
-import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { milestoneRefusalNotices, type PhaseAssignmentChoice, type PhaseTransitionReport } from '@/state/structuralTransition';
+import { hierarchyCycleNotice, watchAncestorRelations } from '@/state/hierarchyRelationNotice';
+import { applyTimephasedStartEdit, clearLevelingGaps, createDefaultTaskTime, taskTriggerChanges } from '@/utils/taskDefaults';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { finishDurationProgress } from '@/engine/work/workRuleApply';
@@ -40,9 +41,32 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { interruptionsOf, planTaskSplits, SHORTEST_PIECE_MINUTES, type SplitPlan } from './splitFields';
 import { changedTaskFields } from './taskFieldsView';
 import { isRecord } from '@/utils/guards';
-import { hasMilestoneBlockingAssignments } from '@/engine/taskMilestoneTransition';
+import { hasMilestoneBlockingAssignments, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
+import { planStartEntry, rootStartIsCalculated, startConstraintAfterEdit, type StartEntry } from '@/engine/startEditConstraint';
+import { startIsActual, timeWithEnteredStart } from '@/utils/taskDates';
+import { hasRecordedProgress, type ActualStartQuestion } from '@/engine/progressEntry';
+import { durationBelowDoneWorkNotice, statusDateSetTodayNotice } from '@/state/progressEntryNotice';
+import { notifyStartEdit, type StartEditNotice } from '@/state/startConstraintNotice';
+import { taskDurationUnitChange } from '@/state/durationUnitBulk';
+import type { NotifyInput } from '@/state/slices/types';
+import type { DurationUnitChange } from '@/utils/durationUnitChange';
 
-const PHASE_TRANSITION_DOC = 'A task that gets its first subtask passes its assignments to the first eligible new leaf (`phaseTransitions`).';
+const PHASE_TRANSITION_DOC = 'A task that gets its first subtask passes its assignments to the first eligible new leaf ' +
+  '(`phaseTransitions`); `phaseAssignments: "remove"` removes them instead.';
+
+const PHASE_ASSIGNMENTS_PARAM = {
+  type: 'string',
+  enum: ['move', 'remove'],
+  description: 'What happens to the assignments of a task that gets its first subtask; default move. Ask the user.',
+} as const;
+
+const ENTRY_DATE_PARAM = { type: 'string', description: 'The user\'s status date (YYYY-MM-DD)' } as const;
+
+function notifyAll(ctx: CommandContext, notices: readonly NotifyInput[]): void {
+  if (ctx.by !== 'person') return;
+  const s = ctx.app.store.getState();
+  for (const notice of notices) s.notify(notice);
+}
 
 function fieldContext(
   s: AppState,
@@ -50,8 +74,11 @@ function fieldContext(
 ): TaskFieldContext {
   return {
     currentIsMilestone: task?.isMilestone ?? false,
+    currentIsHammock: task?.isHammock === true,
     hasChildren: isSummaryTask(task),
     hasAssignments: task ? hasMilestoneBlockingAssignments(task.id, s.assignments, s.resources) : false,
+    wbsAutoNumber: s.project.wbsAutoNumber === true,
+    currentConstraint: task?.constraint,
     currentConstraint2: task?.constraint2,
     calendarExists: (id: string) => s.calendars.some((c) => c.id === id) || id === s.calendar.id,
     customTaskTypes: s.customTaskTypes,
@@ -76,14 +103,18 @@ interface ParsedAddItem {
 function parseAddTasks(args: unknown, state: AppState): ParsedAddItem[] | string {
   const seenTemp = new Set<string>();
   const parsed: ParsedAddItem[] = [];
+  const context = fieldContext(state);
+  const customTaskTypes: Pick<CustomTaskType, 'id' | 'name'>[] = [...state.customTaskTypes];
   for (const raw of (args as { tasks: (Record<string, unknown> & { tempId: string })[] }).tasks) {
     const tid = raw.tempId;
     if (seenTemp.has(tid)) return `duplicate tempId '${tid}' within the call`;
     seenTemp.add(tid);
     const { tempId: _t, parentId: _p, position: _pos, ...fields } = raw;
     void _t; void _p; void _pos;
-    const res = parseTaskFields(fields, fieldContext(state));
+    const res = parseTaskFields(fields, { ...context, customTaskTypes });
     if (!res.ok) return `task '${tid}': ${res.reason}`;
+    if (res.patch.customTaskType) customTaskTypes.push(res.patch.customTaskType);
+    if (res.patch.convertUnit) return `task '${tid}': \`durationUnit\` must be given together with \`duration\` on a new task`;
     parsed.push({
       tempId: tid,
       ...(typeof raw.parentId === 'string' ? { parentId: raw.parentId } : {}),
@@ -100,16 +131,21 @@ function parseAddTasks(args: unknown, state: AppState): ParsedAddItem[] | string
   return parsed;
 }
 
-function addTasksCore(ctx: CommandContext, items: ParsedAddItem[]): MutationOutcome {
+function enteredStartTime(start: string): Partial<TaskTime> {
+  return { scheduleStart: start, scheduleFinish: start, earlyStart: start, earlyFinish: start, lateStart: start, lateFinish: start };
+}
+
+function addTasksCore(ctx: CommandContext, items: ParsedAddItem[], phase: PhaseAssignmentRun): MutationOutcome {
   const st = ctx.app.store.getState();
   for (const item of items) {
     if (item.patch.customTaskType) ctx.transactions.draft.ensureCustomTaskType(item.patch.customTaskType);
   }
-  const anchor = newTaskStart(st) || localTodayIso();
+  const defaultAnchor = newTaskStart(st) || localTodayIso();
   const bulk: BulkTaskItem[] = items.map((it) => {
     const top = it.patch.top;
     const tp = it.patch.time;
-    let time: Partial<TaskTime> | undefined;
+    const anchor = it.patch.start ?? defaultAnchor;
+    let time: Partial<TaskTime> | undefined = it.patch.start ? enteredStartTime(it.patch.start) : undefined;
     if (tp?.scheduleDuration !== undefined) {
       const { scheduleDuration, durationMinutes, durationUnit = 'days', durationType = 'WORKTIME' } = tp;
       const nativeAmount = durationUnit === 'hours' ? (durationMinutes ?? 0) / 60 : scheduleDuration;
@@ -121,7 +157,7 @@ function addTasksCore(ctx: CommandContext, items: ParsedAddItem[]): MutationOutc
         ...(durationMinutes !== undefined ? { durationMinutes } : {}),
       };
     } else if (tp?.durationType !== undefined) {
-      time = { durationType: tp.durationType };
+      time = { ...time, durationType: tp.durationType };
     }
     return {
       ...top,
@@ -134,7 +170,14 @@ function addTasksCore(ctx: CommandContext, items: ParsedAddItem[]): MutationOutc
     };
   });
   const phaseTransitions: PhaseTransitionReport[] = [];
-  const map = ctx.transactions.draft.addTasks(bulk, phaseTransitions);
+  const map = ctx.transactions.draft.addTasks(bulk, phaseTransitions, phase);
+  const options = effectiveSchedulingOptions(ctx.app.store.getState().project);
+  for (const item of items) {
+    const created = item.patch.start ? ctx.app.store.getState().tasks.find(task => task.id === map.get(item.tempId)) : undefined;
+    if (!created || (created.constraint && created.constraint.type !== 'ASAP')) continue;
+    const snet = startConstraintAfterEdit(created, item.patch.start!, rootStartIsCalculated(created, options));
+    if (snet) ctx.transactions.draft.patchTaskFields(created.id, { constraint: snet.constraint });
+  }
   return {
     data: {
       created: Object.fromEntries(map),
@@ -174,6 +217,7 @@ const addTasks: Command = {
           additionalProperties: false,
         },
       },
+      phaseAssignments: PHASE_ASSIGNMENTS_PARAM,
     },
     required: ['tasks'],
     additionalProperties: false,
@@ -181,7 +225,9 @@ const addTasks: Command = {
   async run(args, ctx) {
     const parsed = parseAddTasks(args, ctx.app.store.getState());
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
-    const res = await runEdit(ctx, (): MutationOutcome => addTasksCore(ctx, parsed));
+    const phase: PhaseAssignmentRun = { choice: (args as { phaseAssignments?: PhaseAssignmentChoice }).phaseAssignments, notices: [] };
+    const res = await runEdit(ctx, (): MutationOutcome => addTasksCore(ctx, parsed, phase));
+    if (res.ok) notifyAll(ctx, phase.notices ?? []);
     return enrichOk(res, () => {
       const core = (res as CommandOk).data as { created: Record<string, string>; phaseTransitions?: PhaseTransitionReport[] };
       const state = ctx.app.store.getState();
@@ -211,7 +257,7 @@ function resolveFieldsPatch(
   id: string,
   fields: unknown,
   shown: AppState = state,
-): { ok: true; patch: TaskFieldPatch | null } | { ok: false; reason: string } {
+): { ok: true; patch: TaskFieldPatch | null } | { ok: false; reason: string; refusal?: Refusal } {
   const forbidden = FORBIDDEN_PROGRESS_IN_FIELDS(fields);
   if (forbidden) return { ok: false, reason: forbidden };
   const task = state.tasks.find((t) => t.id === id);
@@ -219,32 +265,40 @@ function resolveFieldsPatch(
   const changed = given ? changedTaskFields(fields, shown.tasks.find((t) => t.id === id) ?? task, shown) : fields;
   if (given && Object.keys(changed as object).length === 0) return { ok: true, patch: null };
   const res = parseTaskFields(changed, fieldContext(state, task));
-  return res.ok ? { ok: true, patch: res.patch } : { ok: false, reason: res.reason };
+  if (res.ok) return { ok: true, patch: res.patch };
+  if (!res.milestoneRefusal || !task) return { ok: false, reason: res.reason };
+  return {
+    ok: false,
+    reason: res.reason,
+    refusal: {
+      refusal: 'milestone',
+      notices: milestoneRefusalNotices([{ id: task.id, name: task.name, refusal: res.milestoneRefusal }]),
+    },
+  };
+}
+
+function rejectionOf(id: string, refused: { reason: string; refusal?: Refusal }): ItemRejection {
+  return { id, reason: refused.reason, ...(refused.refusal ? { refusal: refused.refusal } : {}) };
 }
 
 function resolveProgress(shown: AppState, id: string, raw: unknown): ReturnType<typeof parseProgress> {
   const parsed = parseProgress(raw);
   const task = shown.tasks.find((t) => t.id === id);
-  return parsed.ok && task ? { ok: true, value: withoutRepeated(parsed.value, progressView(task.time)) } : parsed;
+  return parsed.ok && task ? { ...parsed, value: withoutRepeated(parsed.value, progressView(task.time)) } : parsed;
 }
 
 function classifyUpdate(
   state: AppState,
   u: { id: string; fields?: any; progress?: any },
-): { executable: true } | { executable: false; rejection: { id: string; reason: string } } {
+): { executable: true } | { executable: false; rejection: ItemRejection } {
   const missing = validate.taskExists(state, u.id);
   if (missing) return { executable: false, rejection: missing };
   const hasFields = u.fields !== undefined;
   const fieldsRes = hasFields ? resolveFieldsPatch(state, u.id, u.fields) : null;
   const progRes = u.progress !== undefined ? parseProgress(u.progress) : null;
   if ((fieldsRes && fieldsRes.ok) || (progRes && progRes.ok)) return { executable: true };
-  const reason =
-    fieldsRes && !fieldsRes.ok
-      ? fieldsRes.reason
-      : progRes && !progRes.ok
-        ? progRes.reason
-        : 'no `fields` or `progress` given';
-  return { executable: false, rejection: { id: u.id, reason } };
+  if (fieldsRes && !fieldsRes.ok) return { executable: false, rejection: rejectionOf(u.id, fieldsRes) };
+  return { executable: false, rejection: { id: u.id, reason: progRes && !progRes.ok ? progRes.reason : 'no `fields` or `progress` given' } };
 }
 
 interface ProgressAdjusted {
@@ -264,9 +318,100 @@ function durationBelowDoneWorkReason(refused: { done: number; unit: 'days' | 'ho
     'first (`progress`)';
 }
 
+interface StartEditReport {
+  taskId: string;
+  kind: 'snet' | 'blocked';
+  date?: string;
+  change?: 'created' | 'updated';
+  constraint?: Task['constraint'];
+}
+
+interface UpdateReport {
+  updated: string[];
+  progressAdjusted?: ProgressAdjusted[];
+  startEdits?: StartEditReport[];
+  statusDateSet?: string;
+}
+
+const UNIT_REFUSALS: Record<Exclude<DurationUnitChange['kind'], 'same' | 'change'>, string> = {
+  derived: 'a milestone, summary or hammock task has a derived duration; there is no measure to convert',
+  fixedWork: 'a FIXED_WORK task keeps its work in hours; it cannot be converted to days',
+  stale: 'the schedule cannot be calculated right now, so the duration cannot be converted; fix the schedule first',
+  notExact: 'the duration does not convert exactly to the other measure; send `duration` with `durationUnit` instead',
+};
+
+function convertDurationUnit(ctx: CommandContext, id: string, unit: 'days' | 'hours'): string | null {
+  const s = ctx.app.store.getState();
+  const task = s.tasks.find(t => t.id === id);
+  if (!task) return null;
+  const { calendar, change } = taskDurationUnitChange(s, task, unit);
+  if (change.kind === 'same') return null;
+  if (change.kind !== 'change') return UNIT_REFUSALS[change.kind];
+  s.applyDurationUnitConversion(id, change.conversion, calendar);
+  return null;
+}
+
+function startedRefusal(task: Task | undefined, patch: TaskFieldPatch, actualStartSent: boolean): string | null {
+  if (patch.start === undefined || !task || !startIsActual(task) || actualStartSent) return null;
+  return `the task has started (actual start ${task.time.actualStart}), so its start is the actual start: use \`progress.actualStart\``;
+}
+
+function plannedStartEntry(
+  state: Pick<AppState, 'tasks' | 'sequences' | 'project'>, task: Task, start: string, explicitConstraint: boolean,
+): StartEntry | null {
+  return planStartEntry(state, task, start, { explicitConstraint, isHammock: task.isHammock, time: { ...task.time, actualStart: undefined } });
+}
+
+function enterStart(ctx: CommandContext, id: string, entry: StartEntry | null): StartEditReport | null {
+  if (!entry) return null;
+  if (entry.kind === 'blocked') return { taskId: id, kind: 'blocked', constraint: entry.constraint };
+  const s = ctx.app.store.getState();
+  const task = s.tasks.find(t => t.id === id);
+  if (!task) return null;
+  s.updateTask(id, {
+    ...(entry.snet ? { constraint: entry.snet.constraint } : {}),
+    time: timeWithEnteredStart(task.time, entry.anchor),
+  }, { startEdited: true });
+  return entry.snet ? { taskId: id, kind: 'snet', date: entry.anchor, change: entry.snet.change } : null;
+}
+
+function progressRefusal(update: { question?: ActualStartQuestion; actualFinishBeforeStart?: true }): Refusal | undefined {
+  if (update.question) return { refusal: 'needsActualStart', question: update.question };
+  if (update.actualFinishBeforeStart) return { refusal: 'actualFinishBeforeStart' };
+  return undefined;
+}
+
+function explicitConstraintIn(top: Partial<Task>): boolean {
+  return 'constraint' in top || 'constraint2' in top;
+}
+
+function prospectiveTask(
+  state: AppState, task: Task, patch: TaskFieldPatch, top: Partial<Task>,
+): { task: Task; start: StartEntry | null } {
+  const milestone: Partial<Task> = top.isMilestone === undefined ? {} : taskMilestoneTransition(task, top.isMilestone);
+  const { time: transitionTime, ...transition } = milestone;
+  const time: TaskTime = { ...(transitionTime ?? task.time) };
+  const { clearDurationMinutes, ...set } = patch.time ?? {};
+  if (set.scheduleDuration !== undefined) time.scheduleDuration = set.scheduleDuration;
+  if (set.durationUnit !== undefined) time.durationUnit = set.durationUnit;
+  if (set.durationMinutes !== undefined) time.durationMinutes = set.durationMinutes;
+  if (set.durationType !== undefined) time.durationType = set.durationType;
+  if (clearDurationMinutes) delete time.durationMinutes;
+  let patched: Task = { ...task, ...transition, ...top, time };
+  const start = patch.start === undefined ? null : plannedStartEntry(
+    { ...state, tasks: state.tasks.map(item => item.id === task.id ? patched : item) }, patched, patch.start, explicitConstraintIn(top),
+  );
+  if (start?.kind === 'anchor') {
+    patched = { ...patched, ...(start.snet ? { constraint: start.snet.constraint } : {}), time: timeWithEnteredStart(time, start.anchor) };
+    applyTimephasedStartEdit(patched);
+  }
+  if (taskTriggerChanges(task, patched).levelingGaps) clearLevelingGaps(patched);
+  return { task: patched, start };
+}
+
 function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: any; progress?: any }[]): MutationOutcome {
   const initial = ctx.app.store.getState();
-  const statusDate = initial.project.statusDate;
+  let statusDate = initial.project.statusDate;
   let plannedDates = progressPlannedDates(initial);
   let canShiftOtherTasks: ((id: string) => boolean) | undefined;
   const refreshPlannedDates = (before: Task | undefined, progressOnly = false): void => {
@@ -280,9 +425,11 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
     } else if (!progressOnly) canShiftOtherTasks = undefined;
     plannedDates = progressPlannedDates(updated, true);
   };
-  const rejections: { id: string; reason: string }[] = [];
+  const rejections: ItemRejection[] = [];
   const applied: string[] = [];
   const progressAdjusted: ProgressAdjusted[] = [];
+  const startEdits: StartEditReport[] = [];
+  let statusDateSet: string | undefined;
   for (const u of updates) {
     const id = u.id;
     const beforeState = ctx.app.store.getState();
@@ -293,21 +440,68 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
     let beforeDuration: TaskTime | undefined;
     const sentProgress = u.progress === undefined ? null : resolveProgress(initial, id, u.progress);
     const changesProgress = sentProgress?.ok === true && Object.keys(sentProgress.value).length > 0;
+    const actualStartSent = sentProgress?.ok === true && 'actualStart' in sentProgress.value;
+    const statusDateClash = sentProgress?.ok === true && !!sentProgress.statusDate && !!statusDate && sentProgress.statusDate !== statusDate;
+    const enteredStatusDate = statusDate || !sentProgress?.ok ? undefined : sentProgress.statusDate;
+    let progressSettled = false;
     if (sentProgress?.ok) touched = true;
     if (u.fields !== undefined) {
       const res = resolveFieldsPatch(beforeState, id, u.fields, initial);
-      if (!res.ok) { rejections.push({ id, reason: res.reason }); rejectedHere = true; }
+      if (!res.ok) { rejections.push(rejectionOf(id, res)); rejectedHere = true; }
       else if (res.patch === null) touched = true;
       else {
+        const patch = res.patch;
         const before = beforeState.tasks.find(task => task.id === id);
         const completionBefore = before?.time.completion ?? 0;
-        const outcome = ctx.transactions.draft.patchTaskFields(id, res.patch.top, res.patch.time, changesProgress);
-        if (outcome && 'refused' in outcome) {
-          rejections.push({ id, reason: durationBelowDoneWorkReason(outcome.refused, completionBefore) });
+        let top = patch.top;
+        let refusal = startedRefusal(before, patch, actualStartSent);
+        if (!refusal && patch.customTaskType) ctx.transactions.draft.ensureCustomTaskType(patch.customTaskType);
+        if (!refusal && patch.convertUnit) {
+          if ('calendarId' in top) {
+            const { calendarId, ...rest } = top;
+            ctx.transactions.draft.patchTaskFields(id, { calendarId });
+            top = rest;
+          }
+          refusal = convertDurationUnit(ctx, id, patch.convertUnit);
+        }
+        let progressPlan: ProgressPlan | undefined;
+        let preProgressStart: StartEntry | null | undefined;
+        if (!refusal && patch.time && sentProgress?.ok && changesProgress && !statusDateClash) {
+          progressSettled = true;
+          const current = ctx.app.store.getState();
+          const currentTask = current.tasks.find(task => task.id === id)!;
+          const prospect = prospectiveTask(current, currentTask, patch, top);
+          const viewTask = prospect.task;
+          preProgressStart = prospect.start;
+          const view = { ...current, tasks: current.tasks.map(task => task.id === id ? viewTask : task) };
+          const viewPlannedDates = taskPlacementChanged(currentTask, viewTask) ? progressPlannedDates(view, true) : plannedDates;
+          progressPlan = progress.planProgressUpdate(view, id,
+            sentProgress.value, statusDate ?? enteredStatusDate, viewPlannedDates, before?.time, !!enteredStatusDate);
+          if (progressPlan.applied) progressPlan = { applied: true, task: progressPlan.task ?? viewTask };
+          if (progressPlan.applied && progressPlan.task && enteredStatusDate && hasRecordedProgress(progressPlan.task.time)) {
+            ctx.app.store.getState().setStatusDate(enteredStatusDate);
+            statusDate = enteredStatusDate;
+            statusDateSet = enteredStatusDate;
+          }
+        }
+        const outcome = refusal || (progressPlan && !progressPlan.applied)
+          ? null
+          : ctx.transactions.draft.patchTaskFields(id, top, patch.time, progressPlan?.applied ? progressPlan.task : undefined);
+        if (progressPlan && !progressPlan.applied) {
+          rejections.push(rejectionOf(id, { reason: progressPlan.reason, refusal: progressRefusal(progressPlan) }));
+          rejectedHere = true;
+        } else if (refusal) {
+          rejections.push({ id, reason: refusal });
+          rejectedHere = true;
+        } else if (outcome && 'refused' in outcome) {
+          rejections.push({
+            id,
+            reason: durationBelowDoneWorkReason(outcome.refused, completionBefore),
+            ...(before ? { refusal: { refusal: 'durationBelowDoneWork', notices: [durationBelowDoneWorkNotice(before)] } } : {}),
+          });
           rejectedHere = true;
         } else {
-          if (res.patch.customTaskType) ctx.transactions.draft.ensureCustomTaskType(res.patch.customTaskType);
-          if (res.patch.workRule !== undefined) ctx.transactions.draft.setTaskWorkRule(id, res.patch.workRule ?? undefined);
+          if (patch.workRule !== undefined) ctx.transactions.draft.setTaskWorkRule(id, patch.workRule ?? undefined);
           refreshPlannedDates(before);
           if (outcome && 'progress' in outcome) {
             beforeDuration = before?.time;
@@ -319,6 +513,15 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
               durationUnit: hours ? 'hours' : 'days',
             });
           }
+          if (patch.start !== undefined) {
+            const beforeStart = ctx.app.store.getState().tasks.find(task => task.id === id);
+            const entry = preProgressStart === undefined && beforeStart
+              ? plannedStartEntry(ctx.app.store.getState(), beforeStart, patch.start, explicitConstraintIn(patch.top))
+              : preProgressStart ?? null;
+            const entered = enterStart(ctx, id, entry);
+            if (entered) startEdits.push(entered);
+            refreshPlannedDates(beforeStart);
+          }
           touched = true;
         }
       }
@@ -326,37 +529,61 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
     if (sentProgress && !sentProgress.ok) {
       rejections.push({ id, reason: sentProgress.reason });
       rejectedHere = true;
-    } else if (sentProgress && changesProgress) {
+    } else if (statusDateClash) {
+      rejections.push({ id, reason: `the project already has status date ${statusDate}; leave \`progress.statusDate\` out` });
+      rejectedHere = true;
+    } else if (sentProgress && changesProgress && !progressSettled) {
       const before = ctx.app.store.getState().tasks.find(task => task.id === id);
-      let refusal: string | undefined;
+      const itemStatusDate = statusDate ?? enteredStatusDate;
+      let refused: { reason: string; refusal?: Refusal } | undefined;
       ctx.app.store.setState((s) => {
-        const update = progress.applyProgressUpdate(s, id, sentProgress.value, statusDate, plannedDates, beforeDuration);
-        if (!update.applied) refusal = update.reason;
-        if (refusal && beforeDuration && before && before.time.completion >= 1 && !before.time.actualFinish) {
+        const update = progress.applyProgressUpdate(s, id, sentProgress.value, itemStatusDate, plannedDates, beforeDuration, !!enteredStatusDate);
+        if (!update.applied) refused = { reason: update.reason, refusal: progressRefusal(update) };
+        if (refused && beforeDuration && before && before.time.completion >= 1 && !before.time.actualFinish) {
           const task = s.tasks.find(task => task.id === id)!;
-          finishDurationProgress(task, beforeDuration, statusDate, resolveCalendar(task.calendarId, s.calendars, s.calendar),
+          finishDurationProgress(task, beforeDuration, itemStatusDate, resolveCalendar(task.calendarId, s.calendars, s.calendar),
             effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
         }
       });
-      if (refusal) { rejections.push({ id, reason: refusal }); rejectedHere = true; }
+      if (refused) { rejections.push(rejectionOf(id, refused)); rejectedHere = true; }
+      else if (enteredStatusDate && hasRecordedProgress(ctx.app.store.getState().tasks.find(task => task.id === id)!.time)) {
+        ctx.app.store.getState().setStatusDate(enteredStatusDate);
+        statusDate = enteredStatusDate;
+        statusDateSet = enteredStatusDate;
+      }
       refreshPlannedDates(before, true);
     }
     if (touched) applied.push(id);
     else if (!rejectedHere) rejections.push({ id, reason: 'no `fields` or `progress` given' });
   }
-  return {
-    data: { updated: applied, ...(progressAdjusted.length > 0 ? { progressAdjusted } : {}) },
-    itemRejections: rejections,
+  const report: UpdateReport = {
+    updated: applied,
+    ...(progressAdjusted.length > 0 ? { progressAdjusted } : {}),
+    ...(startEdits.length > 0 ? { startEdits } : {}),
+    ...(statusDateSet ? { statusDateSet } : {}),
   };
+  return { data: report, itemRejections: rejections };
+}
+
+function notifyUpdateReport(ctx: CommandContext, report: UpdateReport): void {
+  if (ctx.by !== 'person') return;
+  const s = ctx.app.store.getState();
+  if (report.statusDateSet) s.notify(statusDateSetTodayNotice(report.statusDateSet, s.ui.dateNotation));
+  const nameOf = (id: string) => s.tasks.find(task => task.id === id)?.name ?? id;
+  const notices: StartEditNotice[] = (report.startEdits ?? []).map(edit => (edit.kind === 'snet'
+    ? { kind: 'snet', name: nameOf(edit.taskId), date: edit.date!, change: edit.change! }
+    : { kind: 'blocked', name: nameOf(edit.taskId), constraint: edit.constraint!, taskId: edit.taskId }));
+  notifyStartEdit(s.notify, notices, s.ui.dateNotation, s.ui.timeNotation);
 }
 
 const updateTasks: Command = {
   id: 'task.update',
   keywords: ['rename', 'start date', 'finish date', 'constraint', 'deadline', 'percent complete', 'activity'],
   description:
-    'Always pair `duration` with `durationUnit` (omitted = days). One refused item changes nothing at all. ' +
-    `${TASK_FIELDS_DOC} \`progress\` needs the user's \`statusDate\` (project.update; ask, never ` +
-    'invent it); pass the user\'s actual dates. Otherwise completion > 0 derives actualStart from the planned ' +
+    'Always pair `duration` with `durationUnit` (omitted = days); `durationUnit` alone converts the measure. One ' +
+    `refused item changes nothing at all. ${TASK_FIELDS_DOC} \`progress\` needs the user's status date ` +
+    '(project.update, or `progress.statusDate` when the project has none; ask, never invent it); pass the user\'s ' +
+    'actual dates. Otherwise completion > 0 derives actualStart from the planned ' +
     'start; planned start after the status date: refused, pass `actualStart`. No `duration` or `progress` on ' +
     'summary tasks. On a ' +
     'started, unfinished task a new duration keeps the work done (10 d at 40% → 12 d: 8 d left, 33%; ' +
@@ -388,6 +615,7 @@ const updateTasks: Command = {
                 completion: { type: 'number', minimum: 0, maximum: 100, description: 'Percent.' },
                 actualStart: { type: ['string', 'null'], description: 'ISO date; may lie after the status date; null clears.' },
                 actualFinish: { type: ['string', 'null'], description: 'ISO date ≥ actualStart; may lie after the status date; null clears.' },
+                statusDate: { ...ENTRY_DATE_PARAM, description: `${ENTRY_DATE_PARAM.description}; set as the project status date when the project has none.` },
               },
               additionalProperties: false,
             },
@@ -415,13 +643,11 @@ const updateTasks: Command = {
       }
     }
     const res = await runEdit(ctx, (): MutationOutcome => updateTasksCore(ctx, updates));
+    if (res.ok) notifyUpdateReport(ctx, res.data as UpdateReport);
     return enrichOk(res, () => {
-      const { updated, progressAdjusted } = (res as CommandOk).data as { updated: string[]; progressAdjusted?: ProgressAdjusted[] };
+      const { updated, ...reported } = (res as CommandOk).data as UpdateReport;
       const state = ctx.app.store.getState();
-      return {
-        updated, tasks: freshDates(state, updated), projectEnd: projectEndInfo(state).projectEnd,
-        ...(progressAdjusted ? { progressAdjusted } : {}),
-      };
+      return { updated, tasks: freshDates(state, updated), projectEnd: projectEndInfo(state).projectEnd, ...reported };
     });
   },
 };
@@ -509,7 +735,9 @@ const deleteTasks: Command = {
 };
 
 
-function moveTaskCore(ctx: CommandContext, p: { id: string; newParentId: string | null; position?: number }): MutationOutcome {
+interface MoveParams { id: string; newParentId: string | null; position?: number; phaseAssignments?: PhaseAssignmentChoice }
+
+function moveTaskCore(ctx: CommandContext, p: MoveParams, phase: PhaseAssignmentRun): MutationOutcome {
   const { id, newParentId, position } = p;
   const st = ctx.app.store.getState();
   if (!st.tasks.some((t) => t.id === id)) throw new CommandError('NOT_FOUND', `task '${id}' does not exist`);
@@ -528,10 +756,11 @@ function moveTaskCore(ctx: CommandContext, p: { id: string; newParentId: string 
       'CYCLE',
       `circular dependency detected: ${verdict.cycle.join(' → ')} — the relationships of a summary task ` +
       'apply to all its subtasks, so this move would deadlock the schedule; the task has not been moved',
+      [{ refusal: 'cycle', cycle: verdict.cycle, notices: [hierarchyCycleNotice(st.tasks, verdict.cycle)] }],
     );
   }
   const reportAncestorRelations = watchAncestorRelations(ctx.app.store.getState());
-  const phaseTransitions = ctx.transactions.draft.moveTask(id, newParentId, position);
+  const phaseTransitions = ctx.transactions.draft.moveTask(id, newParentId, position, phase);
   reportAncestorRelations(ctx.app.store.getState());
   return { data: { moved: id, ...(phaseTransitions.length > 0 ? { phaseTransitions } : {}) } };
 }
@@ -549,14 +778,17 @@ const moveTask: Command = {
       id: { type: 'string' },
       newParentId: { type: ['string', 'null'] },
       position: { type: 'integer' },
+      phaseAssignments: PHASE_ASSIGNMENTS_PARAM,
     },
     required: ['id', 'newParentId'],
     additionalProperties: false,
   },
   async run(args, ctx) {
-    const parsed = args as { id: string; newParentId: string | null; position?: number };
+    const parsed = args as MoveParams;
     const id = parsed.id;
-    const res = await runEdit(ctx, (): MutationOutcome => moveTaskCore(ctx, parsed));
+    const phase: PhaseAssignmentRun = { choice: parsed.phaseAssignments, notices: [] };
+    const res = await runEdit(ctx, (): MutationOutcome => moveTaskCore(ctx, parsed, phase));
+    if (res.ok) notifyAll(ctx, phase.notices ?? []);
     return enrichOk(res, () => ({
       ...((res as CommandOk).data as { moved: string; phaseTransitions?: PhaseTransitionReport[] }),
       moved: id,

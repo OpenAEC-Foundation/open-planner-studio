@@ -1,6 +1,6 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
-import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
+import { planTaskDialogProgress, saveTaskDialog } from '@/state/taskDialogSave';
 import { planProgressEntry } from '@/engine/progressEntry';
 import { isActualPastStatusDate, isTaskActualPastStatusDate, normalizeActualDate } from '@/engine/taskMutationRules';
 import { cpmResultFromRecorded } from '@/engine/scheduler/recordedDates';
@@ -52,9 +52,9 @@ for (const c of cases) for (const route of ['dialoog', 'paneel', 'raster', 'plak
   if (route === 'dialoog') {
     const today = c.status.slice(0, 10);
     const plan = planTaskDialogProgress(f.S(), f.task(), undefined, { field: 'actualFinish', value: c.value }, { today });
-    accepted = plan.ok && (!plan.change || createTaskDialogSave(f.context)({
-      editingTaskId: f.id, draft: plan.change.task, today,
-    }));
+    accepted = plan.ok && (!plan.change || (await saveTaskDialog({
+      opened: f.task(), draft: plan.change.task, today, session: null,
+    }, f.context)).ok);
   } else if (route === 'paneel') {
     accepted = f.S().setActualFinish(f.id, c.value);
   } else if (route === 'MCP') {
