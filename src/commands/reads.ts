@@ -18,6 +18,7 @@ import { shownSpanOverlapsDays } from '@/utils/taskDates';
 import type { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
+import { projectView } from './projectView';
 import { computeHistogramReport, histogramWindows } from '@/engine/scheduler/ResourceLoad';
 import { computeVariance, type VarianceRow } from '@/engine/variance';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -27,7 +28,7 @@ import { RESOURCE_DIFF_FIELDS, isResourceFieldLocked } from '@/services/library/
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { unrecordedExportGate } from '@/state/recordedDatesSelectors';
-import { effectiveSchedulingOptions, resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
 
 function splitReadFields(task: Task, s: AppState): { interruptions?: Interruption[]; splitsEditable?: false } {
@@ -131,29 +132,7 @@ function getProjectInfo(s: AppState) {
   const criticalCount = countCriticalActivities(tasks.filter((t) => !unrecordedOf?.(t).includes('isCritical')));
   const p = s.project;
   return {
-    project: {
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      startDate: p.startDate,
-      endDate: p.endDate,
-      author: p.author,
-      company: p.company,
-      ...(p.statusDate ? { statusDate: p.statusDate } : {}),
-      ...(p.progressMode ? { progressMode: p.progressMode } : {}),
-      ...(p.defaultWorkRule ? { defaultWorkRule: p.defaultWorkRule } : {}),
-      schedulingProfile: {
-        id: p.schedulingProfile?.id ?? 'ops',
-        baseId: p.schedulingProfile?.baseId ?? 'ops',
-        name: p.schedulingProfile?.name ?? '',
-        overrides: { ...(p.schedulingProfile?.overrides ?? {}) },
-        conventions: resolveConventions(p.schedulingProfile),
-      },
-      schedulingOptions: {
-        ...(p.schedulingOptions ?? {}),
-        startToStartLagFrom: p.schedulingOptions?.startToStartLagFrom ?? 'earlyStart',
-      },
-    },
+    project: projectView(p),
     statistics: {
       totalTasks: tasks.length,
       leafTasks: leaves.length,

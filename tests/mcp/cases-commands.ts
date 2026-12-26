@@ -84,7 +84,7 @@ test('wat zonder venster werkt, blijft zonder venster werken', () => {
       'baseline.save', 'calendar.list', 'calendar.replaceAll', 'calendar.update', 'dependency.add', 'dependency.delete', 'dependency.update',
       'document.duplicate', 'document.inspect', 'document.list', 'document.switch', 'edit.redo', 'edit.undo',
       'externalLink.refresh', 'file.export', 'file.new', 'file.open', 'file.save', 'file.saveAs', 'guide.get', 'project.get', 'project.move',
-      'project.renumberWbs', 'project.update', 'project.wbsAutoNumber', 'report.pdf', 'resource.clearLeveling', 'resource.edit',
+      'project.new', 'project.renumberWbs', 'project.update', 'project.wbsAutoNumber', 'report.pdf', 'resource.clearLeveling', 'resource.edit',
       'resource.histogram', 'resource.level', 'resource.list', 'schedule.analyzeDelay', 'schedule.calculate',
       'schedule.criticalPath', 'task.add', 'task.delete', 'task.get', 'task.indent', 'task.list', 'task.move',
       'task.outdent', 'task.setInterruptions', 'task.update', 'xer.inspect',

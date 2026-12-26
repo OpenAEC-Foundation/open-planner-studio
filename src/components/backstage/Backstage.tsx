@@ -96,9 +96,11 @@ export function Backstage() {
     },
     apply: () => {
       const proceed = pendingLeave;
-      if (!projectInfoRef.current?.submit({ skipDone: true })) return;
-      setPendingLeave(null);
-      proceed?.();
+      void projectInfoRef.current?.submit({ skipDone: true }).then((saved) => {
+        if (!saved) return;
+        setPendingLeave(null);
+        proceed?.();
+      });
     },
   };
 
@@ -515,7 +517,7 @@ function ProjectInfoSection({ panelRef, onApply, dirty, onDirtyChange, canSubmit
                 {tMenu('backstage.unapplied.discard')}
               </button>
             )}
-            <button className="btn btn--primary" disabled={!canSubmit} onClick={() => panelRef.current?.submit()}>{tCommon('apply')}</button>
+            <button className="btn btn--primary" disabled={!canSubmit} onClick={() => void panelRef.current?.submit()}>{tCommon('apply')}</button>
           </div>
         </div>
       </div>
