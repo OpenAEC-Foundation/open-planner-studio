@@ -459,10 +459,11 @@ export function recordDocumentDataHistoryDelta(
   documentId: string,
   before: Snapshot,
   after: Snapshot,
+  sessionKey?: string,
 ): SessionHistoryEvent {
   return recordSessionHistoryDeltas(state, label, [{
     kind: 'document-data', documentId, before, after,
-  }])!;
+  }], sessionKey)!;
 }
 
 function touchesDocument(event: SessionHistoryEvent, documentId: string): boolean {

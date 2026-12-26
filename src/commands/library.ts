@@ -1,6 +1,6 @@
 import type { Command, CommandContext, CommandResult } from './command';
 import { commandError, postAwaitGuards, type ItemRejection } from './runtime';
-import { done, okDirect, TEMP_ID_PATTERN } from './helpers';
+import { done, keyReason, labelOf, okDirect, tempIdReason, type Item } from './helpers';
 import type { AppState } from '@/state/appStore';
 import type { Resource, ResourceType } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
@@ -23,8 +23,6 @@ import { asStoredCalendar, keptAsRead, LISTED_ONLY, WHOLE_CALENDAR_KEYS, WHOLE_C
 import { resourceView } from './resourceView';
 import { calendarView } from './calendarView';
 
-type Item = Record<string, unknown>;
-
 const CONTACT_KEYS = ['addressLines', 'postalCode', 'town', 'country', 'phone', 'email', 'website'] as const;
 
 function libraryUnavailable(ctx: CommandContext): CommandResult | null {
@@ -40,21 +38,6 @@ function poolOf(ctx: CommandContext, companyId: string): CompanyPool | CommandRe
   const pool = s.pools[companyId];
   if (pool) return pool;
   return commandError(ctx, 'NOT_FOUND', `Unknown company '${companyId}'; there are: ${s.companies.map((c) => `${c.id} (${c.name})`).join(', ')}.`);
-}
-
-function keyReason(item: Item, allowed: readonly string[]): string | null {
-  const bad = Object.keys(item).filter((k) => !allowed.includes(k));
-  return bad.length === 0 ? null : `unknown key(s) ${bad.map((k) => `\`${k}\``).join(', ')} for action '${String(item.action)}'; allowed are: ${allowed.join(', ')}`;
-}
-
-function tempIdReason(item: Item, used: ReadonlySet<string>): string | null {
-  if (item.tempId === undefined) return null;
-  if (typeof item.tempId !== 'string' || !TEMP_ID_PATTERN.test(item.tempId)) return '`tempId` must start with `tmp-` or `tmp_`';
-  return used.has(item.tempId) ? `\`tempId\` '${item.tempId}' was already used earlier in this call` : null;
-}
-
-function labelOf(item: Item, index: number): string {
-  return typeof item.id === 'string' ? item.id : typeof item.tempId === 'string' ? item.tempId : `#${index}`;
 }
 
 function companyRow(s: AppState, company: Company) {

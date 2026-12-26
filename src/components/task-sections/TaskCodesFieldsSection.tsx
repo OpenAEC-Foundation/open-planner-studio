@@ -3,14 +3,13 @@ import { useAppStore } from '@/state/appStore';
 import { Field, CustomFieldInput } from './shared';
 import { Select } from '@/components/common/Select';
 import { ownValue } from '@/utils/collections';
+import { runShowingRefusal } from '@/state/runCommand';
 
 export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
   const { t } = useTranslation('task');
   const tasks = useAppStore(s => s.tasks);
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
-  const setTaskActivityCode = useAppStore(s => s.setTaskActivityCode);
-  const setTaskCustomField = useAppStore(s => s.setTaskCustomField);
 
   const task = tasks.find(t => t.id === taskId);
   if (!task) return null;
@@ -26,7 +25,7 @@ export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
             aria-label={type.name}
             value={ownValue(task.activityCodes, type.id) ?? ''}
             valueLabel={t('structure.none')}
-            onChange={v => setTaskActivityCode(taskId, type.id, v || null)}
+            onChange={v => { void runShowingRefusal('task.setCodes', { items: [{ id: taskId, codes: [{ typeId: type.id, valueId: v || null }] }] }); }}
             className="!text-small !leading-4 !px-2.5 !py-1.5"
             options={[
               { value: '', label: t('structure.none') },
@@ -43,7 +42,7 @@ export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
           <CustomFieldInput
             def={def}
             value={ownValue(task.customFields, def.id)}
-            onCommit={value => setTaskCustomField(taskId, def.id, value)}
+            onCommit={value => { void runShowingRefusal('task.setCodes', { items: [{ id: taskId, fields: [{ defId: def.id, value }] }] }); }}
           />
         </Field>
       ))}
