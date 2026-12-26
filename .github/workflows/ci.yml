@@ -48,6 +48,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.diff.outputs.build }}
+      cli: ${{ steps.diff.outputs.cli }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -191,6 +192,78 @@ jobs:
     runs-on: macos-latest
     env: *tauri-build-env
     steps: *tauri-build-steps
+
+  # planner-cli (crates/planner-cli): de headless kant van de app in V8, zonder Node. Alleen als de crate, headless/,
+  # src/commands of de bouw van de ops-bundel geraakt is (scripts/ci-changes.mjs, uitvoer `cli`). Een debugbuild:
+  # deze job controleert dat de CLI bouwt, zijn lijst van commando's klopt en een echt document opent, wijzigt,
+  # opslaat, exporteert en een rapport schrijft.
+  cli:
+    name: cli
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    timeout-minutes: 30
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      # De voorgebouwde V8 van de v8-crate in Cargo.lock. Bij een nieuwe v8-versie veranderen de versie en de hash hier mee.
+      RUSTY_V8_VERSION: 158.1.0
+      RUSTY_V8_ARCHIVE: ${{ github.workspace }}/.rusty_v8/librusty_v8_release_x86_64-unknown-linux-gnu.a.gz
+      RUSTY_V8_ARCHIVE_SHA256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894
+    steps:
+      - uses: actions/checkout@v5
+
+      - *restore-node-modules
+      - *setup-node
+      - *install-node-modules
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore the V8 archive
+        id: rusty-v8
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.RUSTY_V8_ARCHIVE }}
+          key: rusty-v8-${{ env.RUSTY_V8_VERSION }}-x86_64-unknown-linux-gnu
+
+      - name: Download the V8 archive
+        if: steps.rusty-v8.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$(dirname "$RUSTY_V8_ARCHIVE")"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUSTY_V8_ARCHIVE" \
+            "https://github.com/denoland/rusty_v8/releases/download/v$RUSTY_V8_VERSION/$(basename "$RUSTY_V8_ARCHIVE")"
+          echo "$RUSTY_V8_ARCHIVE_SHA256  $RUSTY_V8_ARCHIVE" | sha256sum --check
+
+      - name: Cache Rust build (planner-cli)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-rust
+          workspaces: 'crates/planner-cli -> target'
+          shared-key: cli-debug
+
+      - name: Build the ops bundle
+        run: npm run build:ops
+
+      - name: Build planner-cli
+        run: cargo build --locked --manifest-path crates/planner-cli/Cargo.toml
+
+      - name: The list of commands is the one the engine runs
+        run: |
+          timeout 20 crates/planner-cli/target/debug/planner-cli commands --json > "$RUNNER_TEMP/cli-commands.json"
+          node --input-type=module -e "const { commandsJson } = await import('./dist-ops/ops.mjs'); process.stdout.write(commandsJson())" \
+            | diff - "$RUNNER_TEMP/cli-commands.json"
+
+      - name: Open an example, change a task, save, export IFC and write a report
+        run: |
+          cli="$PWD/crates/planner-cli/target/debug/planner-cli"
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/examples/03-kantoorgebouw-zuidas.ifc" plan.ifc
+          timeout 120 "$cli" run --in plan.ifc \
+            --cmd 'task.update={"updates":[{"id":"task-mvp6ekzn9tj51307","fields":{"name":"Set up the site"}}]}' \
+            --cmd file.save --cmd 'file.export={"path":"copy.ifc"}' --cmd 'report.pdf={"path":"report.pdf"}'
+          grep -q 'Set up the site' plan.ifc
+          grep -q 'Set up the site' copy.ifc
+          test "$(head -c 5 report.pdf)" = '%PDF-'
 
   # De `verify`-poort in parallelle delen. `scripts/verify-parts.mjs` leest de stappen RECHTSTREEKS
   # uit `npm run verify` in package.json en deelt ze alleen in; een stap die daar niet is ingedeeld
@@ -336,7 +409,7 @@ jobs:
   test:
     name: test
     if: always()
-    needs: [verify, merge-telling, changes, build-ubuntu, build-windows, build-macos]
+    needs: [verify, merge-telling, changes, build-ubuntu, build-windows, build-macos, cli]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -351,14 +424,18 @@ jobs:
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
           MACOS_RESULT: ${{ needs.build-macos.result }}
           BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.build == 'true' && 'success' || 'skipped' }}
+          CLI_RESULT: ${{ needs.cli.result }}
+          CLI_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.cli == 'true' && 'success' || 'skipped' }}
         run: |
           echo "verify: $VERIFY_RESULT (verwacht: success)"
           echo "merge-telling: $MERGE_TELLING_RESULT (verwacht: $MERGE_TELLING_EXPECTED)"
           echo "changes: $CHANGES_RESULT (verwacht: $CHANGES_EXPECTED)"
           echo "build ubuntu: $UBUNTU_RESULT, build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $BUILD_EXPECTED)"
+          echo "cli: $CLI_RESULT (verwacht: $CLI_EXPECTED)"
           test "$VERIFY_RESULT" = success \
             && test "$MERGE_TELLING_RESULT" = "$MERGE_TELLING_EXPECTED" && test "$CHANGES_RESULT" = "$CHANGES_EXPECTED" \
-            && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" && test "$WINDOWS_RESULT" = "$BUILD_EXPECTED" && test "$MACOS_RESULT" = "$BUILD_EXPECTED"
+            && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" && test "$WINDOWS_RESULT" = "$BUILD_EXPECTED" && test "$MACOS_RESULT" = "$BUILD_EXPECTED" \
+            && test "$CLI_RESULT" = "$CLI_EXPECTED"
 
       # Elke planningscheck moet precies één keer gedraaid hebben, over alle shards samen. Een check die
       # wegvalt is hier rood, ook als elke shard groen is. Geen setup-node: de runner heeft Node, en dit

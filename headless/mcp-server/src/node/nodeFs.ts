@@ -7,37 +7,17 @@ import {
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { decodeXmlBytes } from '../xmlEncoding';
 import type { McpFileFs } from '@/commands/files';
-import type { FileIdentityInfo } from '@/services/fileAccess/fileIdentity';
 import { noAppLock, type AppLock } from './appLock';
-import { scanForeignTargetBytesAsync } from '@/services/ifc/foreign/targetForeignScan';
-import { IFC_FOREIGN_SCAN_MAX_BYTES } from '@/services/ifc/foreign/foreignScan';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
-import { UntouchedTargetError, type PathFiles } from '@/services/fileAccess/pathFiles';
+import type { PathFiles } from '@/services/fileAccess/pathFiles';
 import type { RefuseBeforePlace } from '@/services/fileAccess/fileAccessTypes';
-import { fingerprintSeenOn, fingerprintStillOn, pathStamp, placedOn, type FileStamp } from '@/services/fileAccess/fileStamps';
-import { compareTargetChunks, type SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
-import { compareKnownTarget } from '@/services/fileAccess/knownTargetContent';
-import { missingTarget } from '@/services/fileAccess/fileIdentity';
+import { errCode, scopedFiles } from '../scopedFiles';
 
 export function isInside(parent: string, child: string, sep: string = path.sep): boolean {
   if (child === parent) return true;
   const prefix = parent.endsWith(sep) ? parent : `${parent}${sep}`;
   return child.startsWith(prefix);
-}
-
-function oneChunk(bytes: Uint8Array): () => Promise<Uint8Array | null> {
-  let given = false;
-  return async () => {
-    if (given) return null;
-    given = true;
-    return bytes;
-  };
-}
-
-function errCode(e: unknown): string | undefined {
-  return e && typeof e === 'object' && 'code' in e ? String((e as { code: unknown }).code) : undefined;
 }
 
 export class WorkingDirectoryRestoreError extends Error {
@@ -444,105 +424,17 @@ export async function createNodeFileFs(
   }
 
   const safeNumber = (n: bigint): number | null => (n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : null);
-  const stampOf = async (p: string): Promise<FileStamp | null> => {
-    const info = await statChecked(p);
-    return info ? pathStamp({ size: info.size, mtime: info.mtime, dev: safeNumber(info.id.dev), ino: safeNumber(info.id.ino) }) : null;
-  };
-  const readOrNull = async (p: string, maxBytes?: number): Promise<Uint8Array | null> => {
-    try { return new Uint8Array(await readChecked(p, maxBytes)); } catch (e) {
-      if (errCode(e) === 'ENOENT') return null;
-      throw e;
-    }
-  };
-  const holds = async (p: string, expected: Uint8Array): Promise<boolean> => {
-    const bytes = await readOrNull(p);
-    return bytes !== null && await compareTargetChunks(oneChunk(bytes), expected) === 'same';
-  };
-  const writePath = async (p: string, data: string | Uint8Array, exclusive: boolean, refuse?: RefuseBeforePlace | null) => {
-    const progress = { placing: false };
-    try {
-      return await writeChecked(p, data, exclusive, refuse, progress);
-    } catch (e) {
-      if (e instanceof ByteWriteError) throw e;
-      if (!progress.placing) throw new UntouchedTargetError(e instanceof Error ? e : new Error(String(e)));
-      if (exclusive) throw new ByteWriteError('write', e);
-      throw e;
-    }
-  };
-  const paths: PathFiles = {
-    replacesWithRecords: false,
-    identity: async () => ({ stat: fileStat }),
-    scanTarget: async (p, ownBomVersion = null) => {
-      let bytes: Buffer;
-      try { bytes = await readChecked(p, IFC_FOREIGN_SCAN_MAX_BYTES); } catch (e) {
-        if (e instanceof ScopeEscapeError) throw e;
-        return errCode(e) === 'ENOENT' ? null : 'unreadable';
-      }
-      return scanForeignTargetBytesAsync(bytes, { ownBomVersion });
-    },
-    readTarget: p => readOrNull(p, IFC_FOREIGN_SCAN_MAX_BYTES),
-    stamp: p => stampOf(p).catch(() => null),
-    sourceTargetContent: async (p, expected): Promise<SourceTargetContent> => {
-      let bytes: Uint8Array | null;
-      try { bytes = await readOrNull(p); } catch { return 'unreadable'; }
-      if (bytes === null) return 'missing';
-      return compareTargetChunks(oneChunk(bytes), expected);
-    },
-    knownTargetContent: (p, known) => {
-      let before: FileStamp | null = null;
-      return compareKnownTarget({
-        size: async () => {
-          const info = await statChecked(p);
-          if (!info) throw Object.assign(new Error(`ENOENT: no such file or directory, stat '${p}'`), { code: 'ENOENT' });
-          before = pathStamp({ size: info.size, mtime: info.mtime, dev: safeNumber(info.id.dev), ino: safeNumber(info.id.ino) });
-          return info.size;
-        },
-        bytes: async () => new Uint8Array(await readChecked(p)),
-        missing: e => errCode(e) === 'ENOENT' || missingTarget(e),
-        unchanged: async () => fingerprintStillOn(known, before),
-        confirmed: async () => fingerprintSeenOn(known, before),
-      }, known);
-    },
-    observe: async p => {
-      let info: Awaited<ReturnType<typeof statChecked>>;
-      try { info = await statChecked(p); } catch (e) {
-        if (e instanceof ScopeEscapeError) throw e;
-        return null;
-      }
-      if (!info) return 'missing';
-      if (!info.isFile) return null;
-      try { return new Uint8Array(await readChecked(p)); } catch { return 'unreadable'; }
-    },
-    write: async (p, data, refuseBeforePlace, stampOut) => {
-      const placed = await writePath(p, data, false, refuseBeforePlace);
-      if (placed && stampOut) placedOn(stampOut, { stamp: () => stampOf(p), holds: expected => holds(p, expected) }, data);
-      return placed;
-    },
-    writeNew: (p, bytes, refuseBeforePlace) => writePath(p, bytes, true, refuseBeforePlace),
-    readText: async p => (await readChecked(p)).toString('utf8'),
-    readBytes: async p => new Uint8Array(await readChecked(p)),
-  };
-
-  async function fileStat(p: string): Promise<FileIdentityInfo> {
-    const info = await statChecked(p);
-    if (!info) throw new Error(`failed to get metadata of path: ${p} with error: No such file or directory (os error 2)`);
-    return { isFile: info.isFile, dev: safeNumber(info.id.dev), ino: safeNumber(info.id.ino), mtime: info.mtime, size: info.size };
-  }
-
   return {
     root: realRoot,
-    paths,
-    homeDir: async () => folders.home,
-    confine,
-    exists: async (p) => (await statChecked(p)) !== null,
-    stat: fileStat,
-    readTextFile: async (p) => {
-      const bytes = await readChecked(p);
-      return path.extname(p).toLowerCase() === '.xml' ? decodeXmlBytes(bytes) : bytes.toString('utf8');
-    },
-    readFile: async (p) => new Uint8Array(await readChecked(p)),
-    scanTarget: p => paths.scanTarget(p),
-    writeTextFile: async (p, content, refuseBeforePlace) => { await writeChecked(p, content, false, refuseBeforePlace); },
-    writeNewUserBytes: async (p, bytes) => { await writeChecked(p, bytes, true); },
+    ...scopedFiles({
+      home: folders.home,
+      confine,
+      info: async (p) => {
+        const info = await statChecked(p);
+        return info ? { isFile: info.isFile, size: info.size, mtime: info.mtime, dev: safeNumber(info.id.dev), ino: safeNumber(info.id.ino) } : null;
+      },
+      read: async (p, maxBytes) => new Uint8Array(await readChecked(p, maxBytes)),
+      write: writeChecked,
+    }),
   };
 }

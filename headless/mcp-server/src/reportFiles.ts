@@ -42,6 +42,7 @@ export function reportTranslationsFrom(files: ReportFiles): (language: Locale | 
       ns: [...REPORT_NAMESPACES],
       defaultNS: 'common',
       interpolation: { escapeValue: false },
+      showSupportNotice: false,
     });
     const { pluralResolver } = i18n.services;
     const ruleFor = pluralResolver.getRule.bind(pluralResolver);
