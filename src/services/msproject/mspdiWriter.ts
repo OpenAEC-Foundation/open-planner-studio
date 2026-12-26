@@ -41,7 +41,8 @@ import {
 } from '@/utils/dateUtils';
 import { MAX_CALENDAR_EXCEPTIONS, MAX_HOLIDAY_RANGE_DAYS } from '@/services/calendarRecurrence';
 import { flattenOrder, taskDepths } from '@/utils/wbs';
-import { invertRecord, ownValue } from '@/utils/collections';
+import { groupBy, invertRecord, ownValue } from '@/utils/collections';
+import { firstById } from '@/utils/firstById';
 import { computedStart, shownStart, shownFinish } from '@/utils/taskDates';
 import { MSPDI_TASK_TYPE_CODE, mspFromWorkRule } from '@/engine/work/workRuleMapping';
 
@@ -480,6 +481,7 @@ export function writeMSPDIWithReport(
   }
 
   const lagCalendar = project.schedulingOptions?.lagCalendar;
+  const predecessorsByTask = groupBy(sequences, seq => seq.successorId);
   const linkFields = new Map<string, ReturnType<typeof lagFields>>();
   const lagRecords = new LagRecordCollector();
   for (const seq of sequences) {
@@ -615,20 +617,17 @@ export function writeMSPDIWithReport(
       lines.push(`${indent(3)}</Baseline>`);
     }
 
-    const taskSeqs = sequences.filter(s => s.successorId === task.id);
-    if (taskSeqs.length > 0) {
-      for (const seq of taskSeqs) {
-        const predUid = taskUidMap.get(seq.predecessorId);
-        const fields = linkFields.get(seq.id);
-        if (predUid === undefined || !fields) continue;
-        const { linkLag, lagFormat } = fields;
-        lines.push(`${indent(3)}<PredecessorLink>`);
-        lines.push(`${indent(4)}<PredecessorUID>${predUid}</PredecessorUID>`);
-        lines.push(`${indent(4)}<Type>${MSP_LINK_TYPE_CODE[seq.type]}</Type>`);
-        lines.push(`${indent(4)}<LinkLag>${linkLag}</LinkLag>`);
-        lines.push(`${indent(4)}<LagFormat>${lagFormat}</LagFormat>`);
-        lines.push(`${indent(3)}</PredecessorLink>`);
-      }
+    for (const seq of predecessorsByTask.get(task.id) ?? []) {
+      const predUid = taskUidMap.get(seq.predecessorId);
+      const fields = linkFields.get(seq.id);
+      if (predUid === undefined || !fields) continue;
+      const { linkLag, lagFormat } = fields;
+      lines.push(`${indent(3)}<PredecessorLink>`);
+      lines.push(`${indent(4)}<PredecessorUID>${predUid}</PredecessorUID>`);
+      lines.push(`${indent(4)}<Type>${MSP_LINK_TYPE_CODE[seq.type]}</Type>`);
+      lines.push(`${indent(4)}<LinkLag>${linkLag}</LinkLag>`);
+      lines.push(`${indent(4)}<LagFormat>${lagFormat}</LagFormat>`);
+      lines.push(`${indent(3)}</PredecessorLink>`);
     }
 
     lines.push(`${indent(2)}</Task>`);
@@ -677,12 +676,8 @@ export function writeMSPDIWithReport(
   if (assignments.length > 0) {
     lines.push(`${indent(1)}<Assignments>`);
     let asgnUid = 1;
-    const assignmentsByTask = new Map<string, ResourceAssignment[]>();
-    for (const a of assignments) {
-      const list = assignmentsByTask.get(a.taskId) ?? [];
-      list.push(a);
-      assignmentsByTask.set(a.taskId, list);
-    }
+    const tasksById = firstById(tasks);
+    const assignmentsByTask = groupBy(assignments, assignment => assignment.taskId);
     const contourMatchCache = new Map<string, Map<string, import('@/types/task').TaskTimephasedContour>>();
     const contourOf = (task: Task, a: ResourceAssignment) => {
       if (!task.timephasedContours || task.timephasedContours.length === 0) return undefined;
@@ -702,7 +697,7 @@ export function writeMSPDIWithReport(
       const taskUid = taskUidMap.get(a.taskId);
       const resUid = resUidMap.get(a.resourceId);
       if (taskUid === undefined || resUid === undefined) continue;
-      const task = tasks.find(t => t.id === a.taskId);
+      const task = tasksById.get(a.taskId);
       const workHpd = effHoursPerDay(task ? effCalByTask.get(task.id) ?? calendar : calendar);
       const fallbackWorkMinutes = !task ? 0
         : taskDurationUnit(task) === 'hours' ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
