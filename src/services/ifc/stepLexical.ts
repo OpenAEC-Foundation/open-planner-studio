@@ -26,11 +26,19 @@ export function stepString(state: StepStringState, c: number, literal = false): 
   }
 }
 
+const codeAt = (text: string | Uint8Array, i: number): number => typeof text === 'string' ? text.charCodeAt(i) : text[i];
+
 export function stepStringEnd(text: string | Uint8Array, at: number, literal = false): number {
+  const first = typeof text === 'string' ? text.indexOf("'", at + 1) : text.indexOf(0x27, at + 1);
+  if (first < 0) return -1;
+  const before = codeAt(text, first - 1);
+  const after = codeAt(text, first + 1);
+  if (after !== 0x27 && (literal || (before !== 0x5c && !isStepControl(before) && !isStepControl(after)))) return first;
+
   let state = StepStringState.Text;
   let quote = -1;
   for (let i = at + 1; i < text.length; i++) {
-    const next = stepString(state, typeof text === 'string' ? text.charCodeAt(i) : text[i], literal);
+    const next = stepString(state, codeAt(text, i), literal);
     if (next === StepStringState.End) return quote;
     if (state !== StepStringState.Quote && next === StepStringState.Quote) quote = i;
     state = next;

@@ -622,17 +622,29 @@ export function scanStep(bytes: Uint8Array): StepIndex {
   const typeCode = new IntBuf(estimate);
   const idNum = new IntBuf(estimate);
   const outOff = new IntBuf(estimate + 1);
+  outOff.push(0);
   const refRaw = new IntBuf(estimate * 3);
   const outArg = new IntBuf(estimate * 3);
   const typeNames: string[] = [''];
   const typeIndex = new Map<string, number>([['', 0]]);
+  const typeCache = new Int32Array(256);
 
   const pushChunk = (k: number, s: number, e: number, es: number, tc: number, idn: number): number => {
     kind.push(k); start.push(s); end.push(e); entStart.push(es); typeCode.push(tc); idNum.push(idn);
     outOff.push(refRaw.length);
     return kind.length - 1;
   };
+  const keywordIs = (from: number, to: number, word: string): boolean => {
+    if (to - from !== word.length) return false;
+    for (let k = 0; k < word.length; k++) if (b[from + k] !== word.charCodeAt(k)) return false;
+    return true;
+  };
   const internType = (from: number, to: number): number => {
+    const length = to - from;
+    const slot = (length * 31 + b[length > 3 ? from + 3 : from] + b[to - 1]) & 0xff;
+    const cached = typeCache[slot];
+    if (keywordIs(from, to, typeNames[cached])) return cached;
+
     let s = '';
     for (let k = from; k < to; k++) s += String.fromCharCode(b[k]);
     let code = typeIndex.get(s);
@@ -641,6 +653,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
       typeNames.push(s);
       typeIndex.set(s, code);
     }
+    typeCache[slot] = code;
     return code;
   };
   const complexCode = (() => {
@@ -650,23 +663,17 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     return code;
   })();
 
-  const pendingRefs: number[] = [];
-  const pendingArgs: number[] = [];
   let lastId = -1;
   let lastType = 0;
-  let lastIdTooLarge = false;
   const readEntity = (at: number): number => {
-    pendingRefs.length = 0; pendingArgs.length = 0;
     let i = at + 1;
     let idValue = 0;
-    lastIdTooLarge = false;
     while (i < n && isStepDigit(b[i])) {
       if (idValue <= MAX_STEP_ID) idValue = idValue * 10 + (b[i] - 48);
       i++;
     }
-    if (idValue > MAX_STEP_ID) { lastIdTooLarge = true; idValue = -1; }
     if (i === at + 1 || isStepNameChar(b[i])) return -1;
-    lastId = idValue;
+    lastId = idValue > MAX_STEP_ID ? -1 : idValue;
     i = skipBlank(b, i);
     if (b[i] !== CH_EQ) return -1;
     i = skipBlank(b, i + 1);
@@ -709,9 +716,9 @@ export function scanStep(bytes: Uint8Array): StepIndex {
           if (refValue <= MAX_STEP_ID) refValue = refValue * 10 + (b[j] - 48);
           j++;
         }
-        if (j > i + 1) {
-          pendingRefs.push(refValue > MAX_STEP_ID ? -1 : refValue);
-          pendingArgs.push(arg);
+        if (j > i + 1 && lastId >= 0) {
+          refRaw.push(refValue > MAX_STEP_ID ? -1 : refValue);
+          outArg.push(arg);
         }
         i = j;
         continue;
@@ -744,11 +751,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     while (k < n && (isUpperWord(b[k]) || b[k] === 0x2d)) k++;
     return k;
   };
-  const keywordIs = (from: number, to: number, word: string): boolean => {
-    if (to - from !== word.length) return false;
-    for (let k = 0; k < word.length; k++) if (b[from + k] !== word.charCodeAt(k)) return false;
-    return true;
-  };
 
   let headIssue: StepScanError | undefined;
   let headerIssue: StepScanError | undefined;
@@ -767,21 +769,21 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     statements++;
     const skimming = headIssue !== undefined || headerIssue !== undefined || sectionIssue !== undefined;
     if (!skimming && state === S_DATA && b[i] === CH_HASH) {
+      const refStart = refRaw.length;
       const next = readEntity(i);
-      if (next > 0 && lastIdTooLarge) {
-        sectionIssue = new StepScanError('id-te-groot', 'Een #id is groter dan 2147483647.', st);
-        i = next;
-        lastIsEnd = false;
-        continue;
-      }
       if (next > 0) {
-        pushChunk(KIND_ENTITEIT, pending, next, i, lastType, lastId);
-        for (let k = 0; k < pendingRefs.length; k++) { refRaw.push(pendingRefs[k]); outArg.push(pendingArgs[k]); }
-        pending = next;
+        if (lastId < 0) {
+          sectionIssue = new StepScanError('id-te-groot', 'Een #id is groter dan 2147483647.', st);
+        } else {
+          pushChunk(KIND_ENTITEIT, pending, next, i, lastType, lastId);
+          pending = next;
+        }
         i = next;
         lastIsEnd = false;
         continue;
       }
+      refRaw.length = refStart;
+      outArg.length = refStart;
     }
     const semi = statementEnd(st);
     if (semi < 0) {
@@ -850,7 +852,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
   if (!lastIsEnd) throw new StepScanError('geen-einde', 'Geen END-ISO-10303-21;.');
   if (headerIssue) throw headerIssue;
   pushChunk(KIND_STAART, pending, n, -1, 0, -1);
-  outOff.push(refRaw.length);
 
   const total = kind.length;
   const idNumArr = idNum.done();

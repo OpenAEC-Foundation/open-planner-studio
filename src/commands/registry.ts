@@ -22,6 +22,7 @@ import { appCommands } from './app';
 import { layoutCommands } from './layouts';
 import { reportCommands } from './report';
 import { columnCommands } from './columns';
+import { structureCommands } from './structure';
 import { COMMAND_IDS } from './ids';
 
 const COMMAND_ID = /^[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/;
@@ -67,6 +68,7 @@ const COMMANDS = register([
   layoutCommands,
   reportCommands,
   columnCommands,
+  structureCommands,
 ]);
 
 const unregistered = COMMAND_IDS.filter((id) => !COMMANDS.has(id));

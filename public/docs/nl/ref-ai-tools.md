@@ -24,6 +24,7 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 - `document.inspect` (lezen) — de hele WBS-boom in één antwoord: per taak id, WBS, naam, duur, vroege datums, voortgang, kritiek, en de uitgaande relaties met hun relatie-id.
 - `task.list` (lezen) — taken met filters (kritiek, status, datumvenster, taken zonder relaties, taken met of zonder externe relaties) en paginering. Een externe relatie telt als relatie, ook als ze op de fase erboven ligt.
 - `task.get` (lezen) — één taak in detail: datums, speling, voortgang, constraints, deadline, kalender, toewijzingen, voorgangers en opvolgers, onderbrekingen, en de externe relaties: de eigen koppelingen en die van de fase erboven, met het anker en de bron. Bij een IFC-bestand met een gebouwmodel ook de gekoppelde bouwdelen, zoals in het paneel *Eigenschappen*: hoeveel, hoeveel daarvan niet in het bestand staan, en per koppeling invoer of uitvoer met de GlobalId.
+- `structure.list` (lezen) — de activiteitscodes met hun waarden, en de eigen velden van het project.
 - `schedule.criticalPath` (lezen) — de kritieke taken met hun totale speling, en de relaties die het pad bepalen. Desgewenst per pagina (`limit`, `offset`).
 - `resource.list` (lezen) — resources met capaciteit, tarief, kalender, ploeg, beschikbaarheid en een samenvatting van hun toewijzingen. Komt een resource uit een bibliotheek, dan staat erbij welke velden vastliggen.
 - `resource.histogram` (lezen) — belasting tegenover capaciteit per resource, per dag, week of maand (standaard week). Zonder venster en zonder resources geeft hij een samenvatting per resource; met een venster of resources de volledige reeksen en de taken die een overbezetting veroorzaken.
@@ -43,6 +44,8 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 - `task.move` (wijzigen) — een taak onder een andere ouder zetten, met een positie. Een kringverwijzing of een taak onder zichzelf zetten wordt geweigerd.
 - `task.indent` en `task.outdent` (wijzigen) — taken laten inspringen onder de taak erboven, of een niveau omhoog zetten. Geweigerd zolang de takenlijst gefilterd, gegroepeerd of gesorteerd is.
 - `task.setInterruptions` (wijzigen) — de onderbrekingen van één taak zetten: na hoeveel werkdagen (of werkuren) werk, en hoeveel werkdagen (of werkuren) pauze. Een deel van een dag of uur mag, zolang het op een hele minuut uitkomt. Een lege lijst heft alle onderbrekingen op. Zie [Een taak splitsen](docs://howto-taak-splitsen).
+- `task.setCodes` (wijzigen, bulk) — taken een waarde van een activiteitscode of een eigen veld geven, of die wissen, zoals het taakvenster dat doet. De waarde moet bij het soort veld passen.
+- `structure.edit` (wijzigen) — activiteitscodes, hun waarden en eigen velden maken, hernoemen en verwijderen, en de volgorde van de waarden wijzigen, zoals het venster *Codes & velden* dat doet. Een code of veld verwijderen wist die ook bij elke taak en uit groeperen en sorteren. Eén geweigerde actie verandert niets.
 
 ## Relaties
 

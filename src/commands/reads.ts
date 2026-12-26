@@ -2,6 +2,7 @@ import type { AppState } from '@/state/appStore';
 import { ancestorIds, flattenOrder } from '@/utils/wbs';
 import type { ReadFreshResult } from './freshness';
 import { CommandError, runRead } from './runtime';
+import { taskStructureView } from './structure';
 import { lagLabel, relationView, seqAbbrev } from './sequenceFields';
 import { assignmentView } from './assignmentView';
 import { resourceView } from './resourceView';
@@ -331,6 +332,7 @@ function getTask(s: AppState, args: GetTaskArgs) {
     ...(task.p6ExplicitTargetWindow !== undefined ? { p6ExplicitTargetWindow: task.p6ExplicitTargetWindow } : {}),
     ...(task.p6CompletePctType !== undefined ? { p6CompletePctType: task.p6CompletePctType } : {}),
     ...(task.p6SuspendResume !== undefined ? { p6SuspendResume: task.p6SuspendResume } : {}),
+    ...taskStructureView(task),
     parentId: task.parentId,
     childIds: task.childIds,
     schedule: {
@@ -819,7 +821,7 @@ export const readCommands: Command[] = [
       '`sourceMissing: true` = source task not found, the link keeps its anchor. Refresh with ' +
       'externalLink.refresh. A link on a summary task (phase) applies to every task in it ' +
       '(`inheritedExternalLinks`, with `fromTaskId`). `calendarId: null` = the project calendar; `calendar` ' +
-      'names the one that applies. Fields named as in task.update can be passed back as read. `elementLinks` (only for a schedule linked to a building model, read-only): ' +
+      'names the one that applies. Fields named as in task.update can be passed back as read; `codes` and `fields` as in task.setCodes. `elementLinks` (only for a schedule linked to a building model, read-only): ' +
       '`elements` = building elements linked to the task, `notFound` = how many of them are not in the file, `links` = ' +
       'each link with `target` (GlobalId, `#<id>` when not found, or the path in an IFCX schedule), `found` and, only for IFC, ' +
       '`direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct). Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +

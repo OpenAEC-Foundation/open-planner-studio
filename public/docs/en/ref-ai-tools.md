@@ -24,6 +24,7 @@ Each command is carried out completely or not at all. The run stops at the first
 - `document.inspect` (read) — the whole WBS tree in one answer: per task id, WBS, name, duration, early dates, progress, critical, and the outgoing relations with their relation id.
 - `task.list` (read) — tasks with filters (critical, status, date window, tasks without relations, tasks with or without external relations) and paging. An external relation counts as a relation, also when it is on the phase above.
 - `task.get` (read) — one task in detail: dates, float, progress, constraints, deadline, calendar, assignments, predecessors and successors, interruptions, and the external relations: the task's own links and those of the phase above, with the anchor and the source. For an IFC file with a building model also the linked building elements, as in the *Properties* panel: how many, how many of them are not in the file, and per link input or output with the GlobalId.
+- `structure.list` (read) — the activity codes with their values, and the custom fields of the project.
 - `schedule.criticalPath` (read) — the critical tasks with their total float, and the relations that drive the path. Optionally per page (`limit`, `offset`).
 - `resource.list` (read) — resources with capacity, rate, calendar, crew, availability and a summary of their assignments. If a resource comes from a library, it shows which fields are fixed.
 - `resource.histogram` (read) — load against capacity per resource, per day, week or month (week by default). With no window and no resources it gives a summary per resource; with a window or resources it gives the full series and the tasks that cause an overallocation.
@@ -43,6 +44,8 @@ Each command is carried out completely or not at all. The run stops at the first
 - `task.move` (change) — put a task under another parent, with a position. A circular reference or putting a task under itself is refused.
 - `task.indent` and `task.outdent` (change) — indent tasks under the task above them, or move them one level up. Refused while the task list is filtered, grouped or sorted.
 - `task.setInterruptions` (change) — set the interruptions of one task: after how many working days (or working hours) of work, and how many working days (or working hours) of pause. Part of a day or hour is allowed, as long as it comes to a whole minute. An empty list lifts all interruptions. See [Splitting a task](docs://howto-taak-splitsen).
+- `task.setCodes` (change, bulk) — give tasks an activity code value or a custom field value, or clear it, as the task window does. The value must fit the field type.
+- `structure.edit` (change) — create, rename and delete activity codes, their values and custom fields, and change the order of the values, as the *Codes & fields* window does. Deleting a code or field also clears it on every task and from grouping and sorting. One refused action changes nothing.
 
 ## Relations
 
