@@ -21,7 +21,7 @@ Usage:
                                     {\"command\",\"params\"}. --out saves the document as a new FILE at the end.
   planner-cli --version
 
-planner-cli reads and writes only in the folders of the files named: --in, --out and the file paths in the steps (such as `path` and `file`).
+planner-cli reads and writes only in the folders of the files named: --in, --out and every file path in the steps.
 It stops at the first step that is refused or fails, with exit code 1; a mistake in the call gives 2.
 ";
 
@@ -148,21 +148,42 @@ fn value_of(rest: &[String], at: usize) -> Result<&str, Stop> {
 
 const FILE_PATH_DESCRIPTION: &str = "Absolute, or starting with ~";
 
-fn path_params<'a>(all: &'a Value, id: &str) -> Vec<&'a str> {
+fn params_schema<'a>(all: &'a Value, id: &str) -> &'a Value {
     all["commands"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|command| command["id"] == id)
-        .filter_map(|command| command["params"]["properties"].as_object())
-        .flatten()
-        .filter(|(_, param)| {
-            param["description"]
-                .as_str()
-                .is_some_and(|text| text.starts_with(FILE_PATH_DESCRIPTION))
-        })
-        .map(|(key, _)| key.as_str())
-        .collect()
+        .find(|command| command["id"] == id)
+        .map_or(&Value::Null, |command| &command["params"])
+}
+
+fn place_paths(
+    schema: &Value,
+    value: &mut Value,
+    place: &dyn Fn(&str) -> PathBuf,
+    named: &mut Vec<PathBuf>,
+) {
+    let is_path = schema["description"]
+        .as_str()
+        .is_some_and(|text| text.starts_with(FILE_PATH_DESCRIPTION));
+    match value {
+        Value::String(text) if is_path => {
+            let path = place(text);
+            *text = path.display().to_string();
+            named.push(path);
+        }
+        Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                place_paths(&schema["properties"][key], field, place, named);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                place_paths(&schema["items"], item, place, named);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn run(rest: &[String]) -> Result<(), Stop> {
@@ -207,12 +228,7 @@ fn run(rest: &[String]) -> Result<(), Stop> {
     }
     let mut named: Vec<PathBuf> = input.iter().cloned().collect();
     for (id, params) in &mut steps {
-        for key in path_params(&all, id) {
-            if let Some(path) = params[key].as_str().map(place) {
-                params[key] = json!(path.display().to_string());
-                named.push(path);
-            }
-        }
+        place_paths(params_schema(&all, id), params, &place, &mut named);
     }
     let scope = files::Scope::around(&named)?;
     let folders = json!(scope.folders());
