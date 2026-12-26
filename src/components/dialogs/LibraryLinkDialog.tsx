@@ -1,9 +1,18 @@
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import { Select } from '@/components/common/Select';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { LIBRARY_LINK_HELP_ARTICLE_ID } from '@/state/helpArticles';
+
+function connect(links: { kind: 'resource' | 'calendar'; projectId: string; libraryId: string }[]): void {
+  void runShowingRefusal('library.connect', { links });
+}
+
+function resolve(kind: 'resource' | 'calendar', id: string, keep: 'library' | 'project'): void {
+  void runShowingRefusal('library.resolve', { kind, id, keep });
+}
 
 export function LibraryLinkDialog() {
   const { t } = useTranslation('common');
@@ -14,8 +23,6 @@ export function LibraryLinkDialog() {
   const pools = useAppStore((s) => s.pools);
   const companyId = useAppStore((s) => s.project.companyId);
   const computeRecognition = useAppStore((s) => s.computeRecognition);
-  const linkRecognizedItems = useAppStore((s) => s.linkRecognizedItems);
-  const resolveDeviation = useAppStore((s) => s.resolveDeviation);
   const onOpenStatusForResource = useAppStore((s) => s.onOpenStatusForResource);
   const onOpenStatusForCalendar = useAppStore((s) => s.onOpenStatusForCalendar);
 
@@ -37,9 +44,7 @@ export function LibraryLinkDialog() {
     const st = onOpenStatusForCalendar(c.id); return st === 'deviated' || st === 'removed';
   }).map((c) => ({ id: c.id, name: c.name, status: onOpenStatusForCalendar(c.id)! }));
 
-  const linkAll = () => linkRecognizedItems(
-    withMatch.map((c) => ({ kind: c.kind, projectId: c.projectId, poolId: c.suggestedPoolId! })),
-  );
+  const linkAll = () => connect(withMatch.map((c) => ({ kind: c.kind, projectId: c.projectId, libraryId: c.suggestedPoolId! })));
 
   return (
     <Dialog
@@ -78,12 +83,12 @@ export function LibraryLinkDialog() {
                       placeholder={t(manualOptions[c.kind].length > 0 ? 'companyLibrary.chooseAndLink' : 'companyLibrary.noLinkItems')}
                       aria-label={t('companyLibrary.chooseLinkFor', { name: c.projectName })}
                       className="w-48 shrink-0"
-                      onChange={poolId => linkRecognizedItems([{ kind: c.kind, projectId: c.projectId, poolId }])}
+                      onChange={libraryId => connect([{ kind: c.kind, projectId: c.projectId, libraryId }])}
                     />
                   )}
                   {c.suggestedPoolId && (
                     <button
-                      onClick={() => linkRecognizedItems([{ kind: c.kind, projectId: c.projectId, poolId: c.suggestedPoolId! }])}
+                      onClick={() => connect([{ kind: c.kind, projectId: c.projectId, libraryId: c.suggestedPoolId! }])}
                       className="btn btn--sm btn--secondary flex items-center gap-1"
                     >
                       <Icon id="library.link-recognized" size={12} /> {t('companyLibrary.linkThis')}
@@ -112,8 +117,8 @@ export function LibraryLinkDialog() {
                   {d.status === 'deviated' && (
                     <div className="flex flex-col gap-1">
                       <div className="flex gap-2">
-                        <button onClick={() => resolveDeviation({ kind: d.kind, projectId: d.id }, 'company')} className="btn btn--sm btn--secondary">{t('companyLibrary.useCompanyValues')}</button>
-                        <button onClick={() => resolveDeviation({ kind: d.kind, projectId: d.id }, 'file')} className="btn btn--sm btn--secondary">{t('companyLibrary.adoptFileValues')}</button>
+                        <button onClick={() => resolve(d.kind, d.id, 'library')} className="btn btn--sm btn--secondary">{t('companyLibrary.useCompanyValues')}</button>
+                        <button onClick={() => resolve(d.kind, d.id, 'project')} className="btn btn--sm btn--secondary">{t('companyLibrary.adoptFileValues')}</button>
                       </div>
                       <span className="text-text-secondary italic">{t('companyLibrary.adoptWarning')}</span>
                     </div>

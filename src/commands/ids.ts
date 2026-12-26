@@ -12,6 +12,7 @@ export const COMMAND_IDS = [
   'file.autoSave', 'file.autoSaveByDefault', 'file.export', 'file.exportAs', 'file.new', 'file.open', 'file.openRecent', 'file.save', 'file.saveAs',
   'guide.get',
   'layout.apply', 'layout.delete', 'layout.duplicate', 'layout.list',
+  'library.connect', 'library.editCalendars', 'library.editCompanies', 'library.editResources', 'library.link', 'library.list', 'library.resolve', 'library.share', 'library.unlink', 'library.useInProject',
   'project.get', 'project.move', 'project.renumberWbs', 'project.update', 'project.wbsAutoNumber',
   'report.pdf',
   'resource.assign', 'resource.clearLeveling', 'resource.edit', 'resource.histogram', 'resource.level', 'resource.list',

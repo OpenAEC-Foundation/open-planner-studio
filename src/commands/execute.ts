@@ -24,11 +24,14 @@ function guard(command: Command, ctx: CommandContext): CommandErr | null {
   }
 }
 
-async function backUp(ctx: CommandContext): Promise<{ created: string | null; withheld: string | null } | CommandErr> {
+interface Backups { created: string | null; library: string | null; withheld: string | null }
+
+async function backUp(ctx: CommandContext, policy: Command['policy']): Promise<Backups | CommandErr> {
   const withheld = ctx.backupWithheld?.() ?? null;
-  if (withheld) return { created: null, withheld };
+  if (withheld) return { created: null, library: null, withheld };
   try {
-    return { created: await ctx.ensureBackup(ctx.app.store.getState().activeDocumentId), withheld: null };
+    const library = policy === 'library' ? await (ctx.ensureLibraryBackup?.() ?? null) : null;
+    return { created: await ctx.ensureBackup(ctx.app.store.getState().activeDocumentId), library, withheld: null };
   } catch (e) {
     return commandError(ctx, 'BACKUP_FAILED', `AI backup before the change failed: ${errorText(e)}`);
   }
@@ -40,15 +43,16 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   const refused = guard(command, ctx);
   if (refused) return refused;
 
-  let backup: { created: string | null; withheld: string | null } = { created: null, withheld: null };
-  if (command.policy === 'edit' && ctx.by === 'assistant') {
-    const made = await backUp(ctx);
+  const edits = command.policy === 'edit' || command.policy === 'library';
+  let backup: Backups = { created: null, library: null, withheld: null };
+  if (edits && ctx.by === 'assistant') {
+    const made = await backUp(ctx, command.policy);
     if ('ok' in made) return made;
     backup = made;
     const late = postAwaitGuards(ctx);
     if (late) return late;
   }
-  if (command.policy === 'edit' || command.policy === 'write') {
+  if (edits || command.policy === 'write') {
     const drift = driftGuard(ctx);
     if (drift) return drift;
   }
@@ -60,7 +64,7 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   } catch (e) {
     result = commandError(ctx, e instanceof CommandError ? e.code : 'INTERNAL', errorText(e));
   }
-  if (command.policy === 'edit' && ctx.by === 'assistant' && ctx.transactions.settleStoreEdits(historyFrom) && result.envelope) {
+  if (edits && ctx.by === 'assistant' && ctx.transactions.settleStoreEdits(historyFrom) && result.envelope) {
     const { scheduleStale, scheduleError } = buildEnvelope(ctx);
     result.envelope.scheduleStale = scheduleStale;
     if (scheduleError) result.envelope.scheduleError = scheduleError;
@@ -68,6 +72,7 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   }
   if (result.ok) {
     if (backup.created) result.envelope.backupCreated = backup.created;
+    if (backup.library) result.envelope.libraryBackupCreated = backup.library;
     if (backup.withheld) result.envelope.backupWithheld = backup.withheld;
   }
   return result;

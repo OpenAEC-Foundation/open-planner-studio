@@ -4,10 +4,13 @@ import { HouseStyleEditor } from '@/components/settings/HouseStyleEditor';
 import type { Company } from '@/types/library';
 import { useLabel } from './controls';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 
 export function CompanyStyle({ company, children }: { company: Company; children: ReactNode }) {
   const l = useLabel();
-  const update = useAppStore((s) => s.updateCompanyStyle);
+  const update = (id: string, style: HouseStyle) => void runShowingRefusal('library.editCompanies', {
+    actions: [{ action: 'update', id, style: { contact: style.contact ?? null, logo: style.logo ? { mime: style.logo.mime, data: style.logo.data } : null } }],
+  });
   const previous = useAppStore((s) => s.ui.houseStyle);
   const project = useAppStore((s) => s.project);
   const [draft, setDraft] = useState<HouseStyle>({});

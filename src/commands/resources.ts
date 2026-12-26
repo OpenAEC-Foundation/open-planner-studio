@@ -14,7 +14,7 @@ type StoreState = AppState;
 
 const RESOURCE_TYPES: readonly ResourceType[] = ALL_RESOURCE_TYPES;
 
-const RESOURCE_FIELD_KEYS = [
+export const RESOURCE_FIELD_KEYS = [
   'name', 'type', 'description', 'maxUnits', 'costPerHour', 'unitOfMeasure',
   'calendarId', 'parentId', 'availabilitySteps', 'color',
 ] as const;
@@ -29,7 +29,7 @@ const ALLOWED_KEYS: Record<string, string[]> = {
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-type FieldPatch = Partial<Record<ResourceFieldKey, unknown>>;
+export type FieldPatch = Partial<Record<ResourceFieldKey, unknown>>;
 
 interface CreateAction { action: 'create'; tempId?: string; [k: string]: unknown }
 interface UpdateAction { action: 'update'; id: string; [k: string]: unknown }
@@ -64,7 +64,7 @@ function parseAvailabilitySteps(raw: unknown): AvailabilityStep[] | string {
   return out.sort((a, b) => a.from.localeCompare(b.from));
 }
 
-function parseFields(item: Record<string, unknown>): FieldPatch | string {
+export function parseResourceFields(item: Record<string, unknown>): FieldPatch | string {
   const patch: FieldPatch = {};
 
   if (item.name !== undefined) {
@@ -128,6 +128,23 @@ function parseFields(item: Record<string, unknown>): FieldPatch | string {
   return patch;
 }
 
+export function typeFieldReason(patch: FieldPatch, effectiveType: ResourceType): string | null {
+  if (effectiveType === 'COST') {
+    const bad = (['costPerHour', 'unitOfMeasure', 'calendarId', 'availabilitySteps', 'parentId'] as const)
+      .filter((k) => patch[k] !== undefined);
+    if (patch.maxUnits !== undefined && patch.maxUnits !== 1) bad.push('maxUnits' as never);
+    if (bad.length > 0) {
+      return `a COST resource has no ${bad.join(', ')}: it carries a fixed amount per assignment ` +
+        '(assignment.edit `costAmount`), no rate, capacity, calendar, unit or crew';
+    }
+  }
+  if (patch.unitOfMeasure !== undefined && effectiveType !== 'MATERIAL') {
+    return `\`unitOfMeasure\` only applies to type MATERIAL (this resource is ${effectiveType}) — just ` +
+      'like in the resource panel, where the field is disabled then';
+  }
+  return null;
+}
+
 interface SimResource { id: string; type: ResourceType; parentId?: string }
 
 type ResourcePlan =
@@ -148,10 +165,10 @@ function libraryLockReason(s: StoreState, resourceId: string, fields: FieldPatch
     `resource '${resourceId}'${res ? ` ('${res.name}')` : ''} comes from the resource library ${bedrijf}; ` +
     `${geraakt.join(', ')} ${geraakt.length === 1 ? 'is' : 'are'} fixed there and cannot be changed in the ` +
     'resource panel either (the library determines WHAT a resource is). Two routes: change it in the library ' +
-    'itself (Backstage → Library) — that then applies to EVERY project that uses this resource, and the ' +
-    'bridge deliberately does not offer that route, because it also affects projects that are not open now; ' +
-    'or first unlink this resource from the library ("Unlink from library" in the Resources tab), after ' +
-    'which it is project-owned and fully editable. Can still be changed via this tool: ' +
+    `itself with library.editResources (resource '${res?.libraryOrigin?.libraryItemId ?? '?'}' of company ` +
+    `'${companyId ?? '?'}') — that then applies to EVERY project that uses this resource, also ones that ` +
+    'are not open now; or first unlink this resource from the library ("Unlink from library" in the ' +
+    'Resources tab), after which it is project-owned and fully editable. Can still be changed via this tool: ' +
     `${projectVelden.join(', ')} (project deployment).`
   );
 }
@@ -185,15 +202,8 @@ function classifyResources(
         'COST is refused while it has assignments (units and work cannot be turned into an amount and back). ' +
         'Remove the assignments first with assignment.edit (`remove`).';
     }
-    if (effectiveType === 'COST') {
-      const bad = (['costPerHour', 'unitOfMeasure', 'calendarId', 'availabilitySteps', 'parentId'] as const)
-        .filter((k) => patch[k] !== undefined);
-      if (patch.maxUnits !== undefined && patch.maxUnits !== 1) bad.push('maxUnits' as never);
-      if (bad.length > 0) {
-        return `a COST resource has no ${bad.join(', ')}: it carries a fixed amount per assignment ` +
-          '(assignment.edit `costAmount`), no rate, capacity, calendar, unit or crew';
-      }
-    }
+    const typeBad = typeFieldReason(patch, effectiveType);
+    if (typeBad) return typeBad;
     if (patch.calendarId !== undefined) {
       const calId = patch.calendarId as string;
       if (!calendarIds.has(calId)) {
@@ -213,10 +223,6 @@ function classifyResources(
       }
       if (pid === selfId) return 'a resource cannot be its own crew';
       if (wouldCycle(selfId, pid)) return `crew '${pid}' is already under this resource; that would create a cycle in the crew membership`;
-    }
-    if (patch.unitOfMeasure !== undefined && effectiveType !== 'MATERIAL') {
-      return `\`unitOfMeasure\` only applies to type MATERIAL (this resource is ${effectiveType}) — just ` +
-        'like in the resource panel, where the field is disabled then';
     }
     return null;
   };
@@ -260,7 +266,7 @@ function classifyResources(
         rejections.push({ id: label, reason: '`create` requires a non-empty `name`' });
         return;
       }
-      const fields = parseFields(item);
+      const fields = parseResourceFields(item);
       if (typeof fields === 'string') { rejections.push({ id: label, reason: fields }); return; }
       const simId = typeof item.tempId === 'string' ? item.tempId : `\u0000new-${index}`;
       const effectiveType = (fields.type as ResourceType) ?? 'LABOR';
@@ -282,7 +288,7 @@ function classifyResources(
         return;
       }
       const shown = s.resources.find((r) => r.id === item.id);
-      const fields = parseFields(shown ? withoutRepeated(item, resourceView(shown)) : item);
+      const fields = parseResourceFields(shown ? withoutRepeated(item, resourceView(shown)) : item);
       if (typeof fields === 'string') { rejections.push({ id: item.id, reason: fields }); return; }
       if (!RESOURCE_FIELD_KEYS.some((key) => item[key] !== undefined)) {
         rejections.push({
@@ -334,7 +340,7 @@ function classifyResources(
   return { plans, rejections };
 }
 
-function buildNewResource(fields: FieldPatch): Omit<Resource, 'id'> {
+export function buildNewResource(fields: FieldPatch): Omit<Resource, 'id'> {
   const res: Omit<Resource, 'id'> = {
     name: fields.name as string,
     type: (fields.type as ResourceType) ?? 'LABOR',
@@ -415,6 +421,40 @@ function manageResourcesCore(ctx: CommandContext, actions: ResourceAction[]): Mu
 
 const EMPTY_DATA = { created: {}, resources: [], updated: [], deleted: [], removedAssignmentCount: 0 };
 
+export const RESOURCE_FIELD_SCHEMA = {
+  name: { type: 'string' },
+  type: {
+    type: 'string',
+    enum: ['LABOR', 'EQUIPMENT', 'MATERIAL', 'SUBCONTRACTOR', 'CREW', 'COST'],
+    description: 'Default LABOR. COST = a fixed amount per assignment.',
+  },
+  description: { type: 'string', description: '"" empties it (not null).' },
+  maxUnits: {
+    type: 'number',
+    exclusiveMinimum: 0,
+    description: 'Per WORKING DAY; 1 = one person/piece. Default 1.',
+  },
+  costPerHour: { type: ['number', 'null'], minimum: 0 },
+  unitOfMeasure: { type: ['string', 'null'], description: 'MATERIAL only (e.g. "m3").' },
+  calendarId: { type: ['string', 'null'], description: 'null = project calendar.' },
+  parentId: { type: ['string', 'null'], description: 'A CREW resource (grouping only).' },
+  color: { type: ['string', 'null'], description: '#RRGGBB; null = the colour of its type.' },
+  availabilitySteps: {
+    type: ['array', 'null'],
+    description:
+      '`maxUnits` from ISO date `from` onwards (0 = unavailable).',
+    items: {
+      type: 'object',
+      required: ['from', 'maxUnits'],
+      properties: {
+        from: { type: 'string' },
+        maxUnits: { type: 'number', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+  },
+} as const;
+
 const manageResources: Command = {
   id: 'resource.edit',
   keywords: ['person', 'worker', 'crew', 'equipment', 'material', 'rate', 'capacity', 'team member'],
@@ -441,37 +481,7 @@ const manageResources: Command = {
             id: { type: 'string' },
             tempId: { type: 'string', description: '`create` only; must start with `tmp-` or `tmp_`.' },
             cascade: { type: 'boolean' },
-            name: { type: 'string' },
-            type: {
-              type: 'string',
-              enum: ['LABOR', 'EQUIPMENT', 'MATERIAL', 'SUBCONTRACTOR', 'CREW', 'COST'],
-              description: 'Default LABOR. COST = a fixed amount per assignment.',
-            },
-            description: { type: 'string', description: '"" empties it (not null).' },
-            maxUnits: {
-              type: 'number',
-              exclusiveMinimum: 0,
-              description: 'Per WORKING DAY; 1 = one person/piece. Default 1.',
-            },
-            costPerHour: { type: ['number', 'null'], minimum: 0 },
-            unitOfMeasure: { type: ['string', 'null'], description: 'MATERIAL only (e.g. "m3").' },
-            calendarId: { type: ['string', 'null'], description: 'null = project calendar.' },
-            parentId: { type: ['string', 'null'], description: 'A CREW resource (grouping only).' },
-            color: { type: ['string', 'null'], description: '#RRGGBB; null = the colour of its type.' },
-            availabilitySteps: {
-              type: ['array', 'null'],
-              description:
-                '`maxUnits` from ISO date `from` onwards (0 = unavailable).',
-              items: {
-                type: 'object',
-                required: ['from', 'maxUnits'],
-                properties: {
-                  from: { type: 'string' },
-                  maxUnits: { type: 'number', minimum: 0 },
-                },
-                additionalProperties: false,
-              },
-            },
+            ...RESOURCE_FIELD_SCHEMA,
           },
           additionalProperties: false,
         },

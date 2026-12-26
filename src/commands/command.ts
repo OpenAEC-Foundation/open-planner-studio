@@ -13,7 +13,7 @@ export interface CommandInfo {
   changes: boolean;
 }
 
-export type CommandPolicy = 'none' | 'look' | 'read' | 'edit' | 'write' | 'tab';
+export type CommandPolicy = 'none' | 'look' | 'read' | 'edit' | 'write' | 'tab' | 'library';
 
 export type CommandRun = (params: unknown, ctx: CommandContext) => CommandResult | Promise<CommandResult>;
 
@@ -53,6 +53,7 @@ export interface CommandContext {
   paused: boolean;
   readOnly: boolean;
   ensureBackup: EnsureBackupFn;
+  ensureLibraryBackup?: () => Promise<string | null>;
   backupWithheld?: () => string | null;
   markDuplicateBorn: (docId: string) => void;
   unavailable?: ReadonlySet<string>;
@@ -76,6 +77,7 @@ export interface CommandEnvelope {
   paused: boolean;
   readOnly: boolean;
   backupCreated?: string;
+  libraryBackupCreated?: string;
   backupWithheld?: string;
   timephasedGuidanceLost?: number;
   remainingWorkRecomputed?: RecomputedRemainingWork[];

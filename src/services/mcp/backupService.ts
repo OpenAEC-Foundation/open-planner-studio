@@ -6,8 +6,11 @@ import { foreignSourceBackupRecord } from '@/services/ifc/foreign/foreignSourceM
 import { DEFAULT_PROJECT_FILE_BASE } from '@/utils/documents';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { untilSourceSettled } from '@/state/documentSource';
+import type { CompanyLibrary } from '@/types/library';
 
 export const BACKUP_ROOT = 'ai-backups';
+const LIBRARY_BACKUP_BUCKET = 'library';
+const LIBRARY_BACKUP_TITLE = 'ops-library';
 
 export const BACKUP_RETENTION = {
   recentDays: 7,
@@ -35,6 +38,7 @@ export type BackupDoc = ({ ifc: string } | { ifcx: string }) & {
 export interface BackupDeps {
   getFs: () => Promise<BackupFs>;
   getDoc: (docId: string) => Promise<BackupDoc | null> | BackupDoc | null;
+  getLibrary: () => CompanyLibrary | null;
   autoBackupEnabled: () => Promise<boolean>;
   now: () => number;
   activeDocId: () => string | null;
@@ -42,6 +46,7 @@ export interface BackupDeps {
 
 export interface BackupService {
   ensureBackup: EnsureBackupFn;
+  ensureLibraryBackup: () => Promise<string | null>;
   makeManualBackup: () => Promise<string>;
   markDuplicateBorn: (docId: string) => void;
   resetSession: () => void;
@@ -64,7 +69,7 @@ function stamp(ts: number): string {
 const encoder = new TextEncoder();
 const contentTag = async (bytes: Uint8Array) => (await precomputeSha256(bytes)).slice(0, 32);
 
-export function backupFileName(projectName: string, ts: number, snapshot?: { tag: string; format: 'ifc' | 'ifcx' }): string {
+export function backupFileName(projectName: string, ts: number, snapshot?: { tag: string; format: 'ifc' | 'ifcx' | 'json' }): string {
   const name = sanitizeProjectName(projectName);
   const suffix = `-${stamp(ts)}${snapshot ? `.ops-${snapshot.tag}.${snapshot.format}` : '.ifc'}`;
   const { read } = encoder.encodeInto(name, new Uint8Array(255 - suffix.length));
@@ -82,7 +87,7 @@ export function backupBucket(docId: string, filePath: string | null | undefined)
   return `file-${sanitizeProjectName(base).slice(0, 40)}-${hash.toString(16).padStart(8, '0')}`;
 }
 
-const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(?:\.ifc|\.ops-([0-9a-f]{32})\.ifcx?)$/;
+const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(?:\.ifc|\.ops-([0-9a-f]{32})\.(?:ifcx?|json))$/;
 export function backupTimeOf(fileName: string): number | null {
   const m = fileName.match(TS_SUFFIX);
   if (!m) return null;
@@ -137,16 +142,19 @@ export function createBackupService(deps: BackupDeps): BackupService {
   async function writeSnapshot(docId: string): Promise<string> {
     const doc = await deps.getDoc(docId);
     if (!doc) throw new Error(`MCP backup: document '${docId}' not found`);
+    const content = 'ifcx' in doc ? doc.ifcx : doc.ifc;
+    return writeBackup(backupBucket(docId, doc.filePath), doc.projectName, content, 'ifcx' in doc ? 'ifcx' : 'ifc');
+  }
+
+  async function writeBackup(bucket: string, title: string, content: string, format: 'ifc' | 'ifcx' | 'json'): Promise<string> {
     const fs = await deps.getFs();
     const base = await fs.appDataDir();
-    const bucket = backupBucket(docId, doc.filePath);
     const docDir = await fs.join(base, BACKUP_ROOT, bucket);
     await fs.mkdir(docDir);
-    const content = 'ifcx' in doc ? doc.ifcx : doc.ifc;
     const tag = await contentTag(encoder.encode(content));
     const now = deps.now();
     lastStamp = Math.max(lastStamp + 1, now);
-    const name = backupFileName(doc.projectName, lastStamp, { tag, format: 'ifcx' in doc ? 'ifcx' : 'ifc' });
+    const name = backupFileName(title, lastStamp, { tag, format });
     const path = await fs.join(docDir, name);
     await fs.writeTextFile(path, content);
     writtenThisSession.add(name);
@@ -215,6 +223,17 @@ export function createBackupService(deps: BackupDeps): BackupService {
     return path;
   };
 
+  let libraryBackedUp = false;
+  const ensureLibraryBackup = async (): Promise<string | null> => {
+    if (libraryBackedUp) return null;
+    if (!(await deps.autoBackupEnabled())) return null;
+    const library = deps.getLibrary();
+    if (!library) return null;
+    const path = await writeBackup(LIBRARY_BACKUP_BUCKET, LIBRARY_BACKUP_TITLE, JSON.stringify(library), 'json');
+    libraryBackedUp = true;
+    return path;
+  };
+
   async function makeManualBackup(): Promise<string> {
     const docId = deps.activeDocId();
     if (!docId) throw new Error('MCP-backup: geen actief document om te back-uppen');
@@ -225,9 +244,10 @@ export function createBackupService(deps: BackupDeps): BackupService {
 
   return {
     ensureBackup,
+    ensureLibraryBackup,
     makeManualBackup,
     markDuplicateBorn: (docId: string) => { duplicateBorn.add(docId); },
-    resetSession: () => { autoBackedUp.clear(); duplicateBorn.clear(); },
+    resetSession: () => { autoBackedUp.clear(); duplicateBorn.clear(); libraryBackedUp = false; },
   };
 }
 
@@ -265,6 +285,10 @@ function realDeps(app: AppStoreContext): BackupDeps {
     },
     autoBackupEnabled: () => import('@/utils/settingsStore').then((m) => m.loadAiAutoBackup()),
     now: () => Date.now(),
+    getLibrary: () => {
+      const { libraryLoaded, companies, defaultCompanyId, pools } = app.store.getState();
+      return libraryLoaded ? { companies, defaultCompanyId, pools } : null;
+    },
     activeDocId: () => app.store.getState().activeDocumentId,
   };
 }

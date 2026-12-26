@@ -63,10 +63,25 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 
 ## Resources en inzet
 
-- `resource.edit` (wijzigen, bulk) — resources aanmaken, wijzigen of verwijderen: naam, type (arbeid, materieel, materiaal, onderaannemer, ploeg of kosten), omschrijving, maximale inzet, kosten per uur, eenheid, kalender, ploeg, kleur en beschikbaarheid in de tijd. Verwijderen met toewijzingen weigert hij totdat de MCP-client het uitdrukkelijk bevestigt. Bij een resource uit een bibliotheek zijn naam, type, omschrijving, uurtarief en eenheid vast.
+- `resource.edit` (wijzigen, bulk) — resources aanmaken, wijzigen of verwijderen: naam, type (arbeid, materieel, materiaal, onderaannemer, ploeg of kosten), omschrijving, maximale inzet, kosten per uur, eenheid, kalender, ploeg, kleur en beschikbaarheid in de tijd. Verwijderen met toewijzingen weigert hij totdat de MCP-client het uitdrukkelijk bevestigt. Bij een resource uit een bibliotheek zijn naam, type, omschrijving, uurtarief en eenheid vast; wijzig ze in de bibliotheek met `library.editResources`, of koppel de resource eerst los met `library.unlink`.
 - `assignment.edit` (wijzigen, bulk) — toewijzingen toevoegen, wijzigen, verplaatsen of verwijderen: inzet per werkdag, curve, resterend werk en het werk per dag (`contour`, in fasen, zoals in het venster *Urenverdeling in fasen*), of bij een kostenresource alleen een vast bedrag (`costAmount`). Alleen op een bladtaak (op een mijlpaal alleen een kostenresource), en dezelfde resource maar één keer per taak. Wat een inzetwijziging met de duur doet, hangt af van het taaktype van de taak, zoals in [Taaktype kiezen](docs://howto-werkregel-kiezen).
 - `resource.level` (wijzigen) — overbezetting nivelleren. Standaard binnen de speling, zodat de einddatum blijft staan; met `constrainToFloat: false` mag het einde opschuiven. Met een proefrun krijgt de MCP-client eerst een voorbeeld zonder iets te wijzigen. Materiaal slaat hij over. Zie [Overbezetting oplossen](docs://howto-overbezetting-oplossen).
 - `resource.clearLeveling` (wijzigen) — alle nivelleervertragingen wissen.
+
+## Resourcebibliotheek
+
+De resourcebibliotheek geldt voor al je projecten. Deze opdrachten hebben de open app nodig. Een wijziging van de bibliotheek zelf valt buiten *Ongedaan*: vóór de eerste bibliotheekwijziging per sessie schrijft de app een backup van de hele bibliotheek, als *Auto-backup* aan staat.
+
+- `library.list` (lezen) — de bedrijven van de bibliotheek; met een bedrijf zijn huisstijl, resources en kalenders.
+- `library.editCompanies` (wijzigen) — bedrijven aanmaken, kopiëren, hernoemen of verwijderen, het standaardbedrijf kiezen en de contactgegevens en het logo zetten. De bibliotheek houdt minstens één bedrijf.
+- `library.editResources` (wijzigen, bulk) — resources van een bedrijf aanmaken, wijzigen of verwijderen, met dezelfde velden als `resource.edit`. Een wijziging komt in elk open project dat aan dat bedrijf gekoppeld is.
+- `library.editCalendars` (wijzigen, bulk) — kalenders van een bedrijf aanmaken, wijzigen of verwijderen, elke kalender heel.
+- `library.link` (wijzigen) — het project aan een bedrijf koppelen of ontkoppelen. Het antwoord noemt de resources en kalenders die nog niet aan de bibliotheek vastzitten, met een voorstel op naam.
+- `library.connect` (wijzigen) — projectresources of -kalenders aan items van de bibliotheek koppelen; ze nemen de waarden van de bibliotheek over.
+- `library.unlink` (wijzigen) — resources van de bibliotheek loskoppelen; ze blijven als eigen resources in het project.
+- `library.useInProject` (wijzigen) — resources en kalenders uit de bibliotheek aan het project toevoegen.
+- `library.share` (wijzigen) — een projectresource of -kalender in de bibliotheek van het gekoppelde bedrijf zetten.
+- `library.resolve` (wijzigen) — een resource of kalender die van de bibliotheek afwijkt rechtzetten: de waarden van de bibliotheek nemen, of de waarden van het project in de bibliotheek zetten.
 
 ## Baselines beheren
 
@@ -157,14 +172,14 @@ De bridge verwerkt aanvragen strikt één voor één. Een aanvraag die langer da
 
 ## Wat de MCP-client niet kan instellen
 
-Per taak kan de MCP-client niet zetten: hammock, een tweede constraint, aantekeningen, kleur, activiteitcodes, eigen velden, externe koppelingen en nivelleervertraging met de hand. De WBS-code berekent de app zelf. Op projectniveau kan hij het rekenprofiel en de reken-opties niet wijzigen. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint, en ook de resourcebibliotheek niet. De rapportinstellingen en de inhoud van een filter zijn niet bereikbaar. De resourcebibliotheek geldt voor al je projecten en valt buiten *Ongedaan*; daarom kan de MCP-client hem niet wijzigen.
+Per taak kan de MCP-client niet zetten: hammock, een tweede constraint, aantekeningen, kleur, activiteitcodes, eigen velden, externe koppelingen en nivelleervertraging met de hand. De WBS-code berekent de app zelf. Op projectniveau kan hij het rekenprofiel en de reken-opties niet wijzigen. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint. De rapportinstellingen en de inhoud van een filter zijn niet bereikbaar.
 
 ## Wat de app bewaart
 
 - **Het token** staat op deze computer, in de opgeslagen instellingen van de app. Het is 64 tekens lang en willekeurig. *Nieuw token* vervangt het.
 - **De poort** staat standaard op 3877 en is alleen te wijzigen als de bridge gestopt is.
 - **Het activiteitenpaneel** bewaart de laatste 500 aanroepen, alleen zolang de app open is. Argumenten en antwoorden worden na 20 kB per veld afgekapt. *Wissen* leegt de lijst.
-- **De backups** vind je via *Backup-map openen* in de map `ai-backups` van de app. De naam van een nieuwe backup begint met de projectnaam en het tijdstip. De naam eindigt op `.ops-<hash>.ifc` of `.ops-<hash>.ifcx`. De hash laat de app bij het opruimen controleren of het bestand compleet en ongewijzigd is. Een IFCX-backup bewaart de verwijzing naar het model en de koppelingen naar bouwdelen. Bewaar het model zelf ook. Zet de backup ernaast om de koppelingen bij het openen te controleren. Een opgeslagen projectbestand heeft over alle sessies heen één map. Een document dat je nooit hebt opgeslagen krijgt per sessie een eigen map. Elke keer dat je de bridge start maakt de app een backup vóór de eerste wijziging per document. Je kunt extra backups maken met *Nu backup maken*.
+- **De backups** vind je via *Backup-map openen* in de map `ai-backups` van de app. De naam van een nieuwe backup begint met de projectnaam en het tijdstip. De naam eindigt op `.ops-<hash>.ifc` of `.ops-<hash>.ifcx`. De backups van de resourcebibliotheek staan in de map `library` en eindigen op `.ops-<hash>.json`. De hash laat de app bij het opruimen controleren of het bestand compleet en ongewijzigd is. Een IFCX-backup bewaart de verwijzing naar het model en de koppelingen naar bouwdelen. Bewaar het model zelf ook. Zet de backup ernaast om de koppelingen bij het openen te controleren. Een opgeslagen projectbestand heeft over alle sessies heen één map. Een document dat je nooit hebt opgeslagen krijgt per sessie een eigen map. Elke keer dat je de bridge start maakt de app een backup vóór de eerste wijziging per document. Je kunt extra backups maken met *Nu backup maken*.
 - **Het uitdunnen** gebeurt vanzelf, per map. Van de laatste 7 dagen blijven ze allemaal staan, tot 20 stuks; wat de lopende sessie maakte, blijft altijd staan. Daarna blijft er één per week over tot 30 dagen oud, één per maand tot een jaar, en daarna één per jaar. De backups van een document dat je nooit hebt opgeslagen verdwijnen na een jaar helemaal. Bestanden in de map die niet van de app zijn, raakt de app niet aan.
 
 ## Zie ook

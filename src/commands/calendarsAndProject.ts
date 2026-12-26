@@ -1031,13 +1031,13 @@ const updateCalendar: Command = {
   },
 };
 
-const WHOLE_CALENDAR_KEYS: readonly (keyof WorkCalendar)[] = [
+export const WHOLE_CALENDAR_KEYS: readonly (keyof WorkCalendar)[] = [
   'id', 'name', 'description', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay',
   'simpleBreakStartMinute', 'simpleBreakDurationMinutes', 'holidays', 'generation', 'workTime',
   'boundedWorkingTimes', 'ifcTimePeriods', 'shift', 'libraryOrigin', 'workingExceptions',
   'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState',
 ];
-const KEPT_AS_READ: readonly (keyof WorkCalendar)[] = [
+export const KEPT_AS_READ: readonly (keyof WorkCalendar)[] = [
   'ifcTimePeriods', 'libraryOrigin', 'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState',
 ];
 
@@ -1059,7 +1059,17 @@ function withBandsInStartOrder(cal: WorkCalendar): WorkCalendar {
   return { ...cal, workTime: { ...cal.workTime, byWeekday: sorted } as WorkTimeBands };
 }
 
-function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): string | null {
+export const WHOLE_CALENDAR_PROPERTIES = {
+  ...Object.fromEntries(Object.entries(CALENDAR_FIELD_SCHEMA).filter(([key]) => (WHOLE_CALENDAR_KEYS as readonly string[]).includes(key))),
+  ...Object.fromEntries(KEPT_AS_READ.map((key) => [key, { description: 'Read-only, as read; left out = kept.' }])),
+  ...Object.fromEntries(LISTED_ONLY.map((key) => [key, { description: 'As read; not stored.' }])),
+};
+
+export function keptAsRead(stored: WorkCalendar | undefined): Partial<WorkCalendar> {
+  return stored ? Object.fromEntries(KEPT_AS_READ.filter((k) => stored[k] !== undefined).map((k) => [k, stored[k]])) : {};
+}
+
+export function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): string | null {
   if (!isRecord(given)) return 'every calendar must be an object';
   const cleared = Object.keys(given).filter((k) => given[k] === null);
   if (cleared.length > 0) return `${cleared.map((k) => `\`${k}\``).join(', ')}: leave a field out instead of sending \`null\``;
@@ -1079,7 +1089,7 @@ function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): s
     if (cal[key] === undefined) continue;
     const known = same ? [same] : stored;
     if (!known.some((c) => sameValue(c[key], cal[key]))) {
-      return `\`${key}\` is read-only: keep it as calendar.list gives it, or leave it out to keep it`;
+      return `\`${key}\` is read-only: send it back as read, or leave it out to keep it`;
     }
   }
   return null;
@@ -1107,9 +1117,7 @@ const replaceAllCalendars: Command = {
           required: ['id', 'name', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay', 'holidays'],
           properties: {
             id: { type: 'string', minLength: 1 },
-            ...Object.fromEntries(Object.entries(CALENDAR_FIELD_SCHEMA).filter(([key]) => (WHOLE_CALENDAR_KEYS as readonly string[]).includes(key))),
-            ...Object.fromEntries(KEPT_AS_READ.map((key) => [key, { description: 'Read-only (calendar.list); left out = kept.' }])),
-            ...Object.fromEntries(LISTED_ONLY.map((key) => [key, { description: 'As calendar.list gives it; not stored.' }])),
+            ...WHOLE_CALENDAR_PROPERTIES,
           },
           additionalProperties: false,
         },
@@ -1135,12 +1143,8 @@ const replaceAllCalendars: Command = {
     if (!ids.has(projectDefaultId)) {
       return commandError(ctx, 'VALIDATION', `calendar.replaceAll: \`projectDefaultId\` '${projectDefaultId}' is not one of the calendars sent`);
     }
-    const keptAsRead = (cal: WorkCalendar): Partial<WorkCalendar> => {
-      const same = stored.find((c) => c.id === cal.id);
-      return same ? Object.fromEntries(KEPT_AS_READ.filter((k) => same[k] !== undefined).map((k) => [k, same[k]])) : {};
-    };
     const calendars = (given as WorkCalendar[]).map((cal) =>
-      ({ ...keptAsRead(cal), ...structuredClone(cal), description: typeof cal.description === 'string' ? cal.description : '' }));
+      ({ ...keptAsRead(stored.find((c) => c.id === cal.id)), ...structuredClone(cal), description: typeof cal.description === 'string' ? cal.description : '' }));
     return runEdit(ctx, (): MutationOutcome => {
       ctx.transactions.draft.commitCalendarLibrary(calendars, projectDefaultId);
       return {

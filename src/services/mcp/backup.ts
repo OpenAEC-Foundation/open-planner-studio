@@ -21,6 +21,10 @@ function warnWebOnce(): null {
 export const ensureBackup: EnsureBackupFn = (docId) =>
   isTauri() ? service().ensureBackup(docId) : Promise.resolve(warnWebOnce());
 
+export function ensureLibraryBackup(): Promise<string | null> {
+  return isTauri() ? service().ensureLibraryBackup() : Promise.resolve(warnWebOnce());
+}
+
 export function makeManualBackup(): Promise<string> {
   if (!isTauri()) return Promise.reject(new Error('MCP-backup: alleen in de desktop-app beschikbaar'));
   return service().makeManualBackup();

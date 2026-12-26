@@ -8,6 +8,7 @@ import { dependencyCommands } from './dependencies';
 import { externalLinkCommands } from './externalLinks';
 import { calendarAndProjectCommands } from './calendarsAndProject';
 import { resourceCommands } from './resources';
+import { libraryCommands } from './library';
 import { baselineCommands } from './baselines';
 import { documentCommands } from './documents';
 import { fileCommands } from './files';
@@ -52,6 +53,7 @@ const COMMANDS = register([
   externalLinkCommands,
   calendarAndProjectCommands,
   resourceCommands,
+  libraryCommands,
   baselineCommands,
   xerProvenanceCommands,
   guideCommands,
