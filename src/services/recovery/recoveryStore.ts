@@ -1671,8 +1671,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           checkWebGenerations(candidates, [sid, ...held]);
           const unknownManifest = candidates.some(value => !readableWebManifest(value));
           const manifests = new Map(candidates.filter(readableWebManifest).map(manifest => [manifest.sessionId, manifest]));
-          const fallbacks = webFallbacks(manifests, [sid, ...held.slice().reverse()]);
-          for (const generation of fallbacks) consumed.delete(generation);
+          const fallbackGenerations = webFallbacks(manifests, [sid, ...held.slice().reverse()]);
+          for (const generation of fallbackGenerations) consumed.delete(generation);
           const upserts = checkedUpserts(input);
           const referenced = referencedArchives(input);
           const ownDocPrefix = `${sid}::doc::`;
@@ -1739,11 +1739,11 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           }
           publishedIds = documents.map(d => d.id);
           if (handoffComplete && !consumeHeldAfterWebRestore && session.readableBeforeFailure?.every(id => documented.has(id))) {
-            for (const generation of held) fallbacks.add(generation);
+            for (const generation of held) fallbackGenerations.add(generation);
           }
           const manifest: WebManifestRecord = {
             id: manifestKey(sid), kind: 'manifest', sessionId: sid,
-            ...(fallbacks.size ? { fallbackGenerations: [...fallbacks] } : {}),
+            ...(fallbackGenerations.size ? { fallbackGenerations: [...fallbackGenerations] } : {}),
             version: recoveryManifestVersion(documents),
             activeDocumentId: input.activeDocumentId,
             documents: documents.map(d => d.ifcx ? markedRow(d, captures.get(d.id)) : d),
