@@ -14,6 +14,7 @@ type Shape = AnnotationShape;
 type ShapeText = AnnotationText;
 
 const MASK_COLOR = '#000000';
+const MIN_DRAG_CANVAS_PX = 4;
 
 const PALETTE: Color[] = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ffffff', '#000000'];
 
@@ -81,6 +82,20 @@ function redrawAll(ctx: CanvasRenderingContext2D, shapes: Shape[], active?: Shap
     else if (s.kind === 'pen') drawPen(ctx, s.points, s.color);
     else if (s.kind === 'text') drawText(ctx, s.pos, s.text, s.color);
   }
+}
+
+function isDragged(from: Point, to: Point): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) >= MIN_DRAG_CANVAS_PX;
+}
+
+function isVisibleShape(shape: Shape): boolean {
+  if (shape.kind === 'text') return shape.text.trim() !== '';
+  if (shape.kind === 'pen') return shape.points.some(point => isDragged(shape.points[0], point));
+  if (shape.kind === 'mask') {
+    return Math.abs(shape.to.x - shape.from.x) >= MIN_DRAG_CANVAS_PX
+      && Math.abs(shape.to.y - shape.from.y) >= MIN_DRAG_CANVAS_PX;
+  }
+  return isDragged(shape.from, shape.to);
 }
 
 function canvasPos(canvas: HTMLCanvasElement, e: React.MouseEvent): Point {
@@ -266,6 +281,7 @@ export function ScreenshotAnnotator({
 
     if (activeTool === 'text') {
       e.preventDefault();
+      commitTextInput();
       const canvasRect = canvasRef.current.getBoundingClientRect();
       const scale = canvasRect.width / canvasRef.current.width;
       const fontSize = 16 * scale;
@@ -276,7 +292,6 @@ export function ScreenshotAnnotator({
         fontSize,
         color: activeColor,
       });
-      setTextValue('');
       return;
     }
 
@@ -309,7 +324,12 @@ export function ScreenshotAnnotator({
     drawing.current = false;
     const shape = currentShape.current;
     currentShape.current = null;
-    setShapes(prev => [...prev, shape]);
+    if (isVisibleShape(shape)) {
+      setShapes(prev => [...prev, shape]);
+      return;
+    }
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) redrawAll(ctx, shapes);
   };
 
   const commitTextInput = useCallback(() => {

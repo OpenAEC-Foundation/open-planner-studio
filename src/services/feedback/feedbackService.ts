@@ -12,7 +12,6 @@ export function setFeedbackTimeoutForTests(ms: number | null): void {
   if (!import.meta.env.DEV) return;
   timeoutMs = ms ?? FEEDBACK_TIMEOUT_MS;
 }
-export const FEEDBACK_MESSAGE_MIN = 10;
 export const FEEDBACK_IMAGE_MAX_BYTES = 900 * 1024;
 const SCREENSHOT_QUALITIES = [0.9, 0.85, 0.8, 0.75];
 const SCREENSHOT_SHRINK_STEP = 0.8;
@@ -49,21 +48,30 @@ export interface SubmitFeedbackResult {
   screenshotBytes: number | null;
 }
 
-export interface SendResult {
+interface SavedScreenshot {
   savedPath: string | null;
+  downloadName: string | null;
+}
+
+export interface SendResult extends SavedScreenshot {
+  copied: boolean;
   githubUrl: string;
 }
 
-function buildGitHubUrl(payload: FeedbackPayload, os: string): string {
+function buildGitHubUrl(payload: FeedbackPayload, os: string, screenshotCopied: boolean): string {
   const label = payload.type === 'bug' ? 'bug' : payload.type === 'feature' ? 'enhancement' : null;
   const typeLabel = payload.type === 'bug' ? 'Bug' : payload.type === 'feature' ? 'Feature request' : 'Question or comment';
   const locale = i18n.language;
+
+  const screenshotHint = screenshotCopied
+    ? 'Plak hier je screenshot met **Ctrl + V** (Cmd + V op Mac).'
+    : 'Sleep hier het bestand met je screenshot naartoe.';
 
   let body: string;
   if (payload.screenshotDataUrl) {
     body =
       `### Omschrijving\n${payload.description}\n\n` +
-      `### Screenshot\n> Plak hier je screenshot met **Ctrl + V** (Cmd + V op Mac).\n\n` +
+      `### Screenshot\n> ${screenshotHint}\n\n` +
       `---\nType: ${typeLabel} · Open Planner Studio v${__APP_VERSION__} · ${os} · ${locale}`;
   } else {
     body =
@@ -108,7 +116,7 @@ export function isValidFeedbackEmail(email: string): boolean {
   return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 }
 
-export function feedbackUserText(title: string, description: string): string {
+function feedbackUserText(title: string, description: string): string {
   const t = title.trim();
   const d = description.trim();
   return d ? `${t}\n\n${d}` : t;
@@ -305,7 +313,8 @@ export async function copyScreenshotToClipboard(dataUrl: string): Promise<void> 
   }
 }
 
-async function saveScreenshot(dataUrl: string): Promise<string | null> {
+async function saveScreenshot(dataUrl: string): Promise<SavedScreenshot> {
+  const filename = `feedback-${Date.now()}.png`;
   if (isTauri()) {
     try {
       const { writeFile, mkdir } = await import('@tauri-apps/plugin-fs');
@@ -318,32 +327,27 @@ async function saveScreenshot(dataUrl: string): Promise<string | null> {
       } catch {
       }
 
-      const filename = `feedback-${Date.now()}.png`;
       const filepath = await join(feedbackDir, filename);
 
       await writeFile(filepath, dataUrlToBytes(dataUrl));
-      return filepath;
+      return { savedPath: filepath, downloadName: null };
     } catch (err) {
       console.warn('Screenshot opslaan mislukt:', err);
-      return null;
+      return { savedPath: null, downloadName: null };
     }
   } else {
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `feedback-${Date.now()}.png`;
+    a.download = filename;
     a.click();
-    return null;
+    return { savedPath: null, downloadName: filename };
   }
 }
 
 export async function openFeedbackUrl(url: string): Promise<void> {
   if (isTauri()) {
-    try {
-      const { open } = await import('@tauri-apps/plugin-shell');
-      await open(url);
-    } catch {
-      window.open(url, '_blank', 'noopener');
-    }
+    const { open } = await import('@tauri-apps/plugin-shell');
+    await open(url);
   } else {
     window.open(url, '_blank', 'noopener');
   }
@@ -351,18 +355,18 @@ export async function openFeedbackUrl(url: string): Promise<void> {
 
 export async function prepareGitHubFallback(payload: FeedbackPayload): Promise<SendResult> {
   const { os } = await getFeedbackMeta();
-  const url = buildGitHubUrl(payload, os);
-
   if (!payload.screenshotDataUrl) {
-    return { savedPath: null, githubUrl: url };
+    return { copied: false, savedPath: null, downloadName: null, githubUrl: buildGitHubUrl(payload, os, false) };
   }
 
+  let copied = true;
   try {
     await copyScreenshotToClipboard(payload.screenshotDataUrl);
-  } catch {
+  } catch (err) {
+    console.warn('Screenshot kopiëren mislukt:', err);
+    copied = false;
   }
 
-  const savedPath = await saveScreenshot(payload.screenshotDataUrl);
-
-  return { savedPath, githubUrl: url };
+  const githubUrl = buildGitHubUrl(payload, os, copied);
+  return { copied, ...await saveScreenshot(payload.screenshotDataUrl), githubUrl };
 }
