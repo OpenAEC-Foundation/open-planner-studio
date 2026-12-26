@@ -440,6 +440,7 @@ export function protectIfcxModels(
 ): RefuseBeforePlace {
   return Object.assign(() => refuse?.() ?? false, {
     ready: refuse?.ready,
+    refuseStagedHandle: refuse?.refuseStagedHandle,
     onProtectedTarget,
     protectedPaths: () => modelRefs(get()).filter(ref => ref.kind === 'path'),
   });

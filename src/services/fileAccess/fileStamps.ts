@@ -5,6 +5,7 @@ export interface FileStamp {
   readonly key: string;
   readonly at: number | null;
   readonly settled: boolean;
+  readonly handle?: FileSystemFileHandle;
 }
 
 export interface PathInfo {
@@ -61,8 +62,8 @@ const plainTargets: { readonly target: StampedTarget; readonly stamp: FileStamp 
 export const fineStamp = (at: number): boolean => at % 1000 !== 0;
 const settledAt = (at: number): boolean => fineStamp(at) || at <= Date.now() - STAMP_TICK_MS;
 
-export const handleStamp = (file: File): FileStamp => ({
-  size: file.size, key: `handle:${file.size}:${file.lastModified}`, at: file.lastModified, settled: settledAt(file.lastModified),
+export const handleStamp = (file: File, handle?: FileSystemFileHandle): FileStamp => ({
+  handle, size: file.size, key: `handle:${file.size}:${file.lastModified}`, at: file.lastModified, settled: settledAt(file.lastModified),
 });
 
 export function pathStamp(info: PathInfo): FileStamp | null {
@@ -81,7 +82,7 @@ export function stampedRead(bytes: Uint8Array, stamp: FileStamp | null, target: 
 }
 
 export function bytesReadFrom(file: File, bytes: Uint8Array, handle: FileSystemFileHandle | null = null): Uint8Array {
-  return stampedRead(bytes, handleStamp(file), handle && { kind: 'handle', handle });
+  return stampedRead(bytes, handleStamp(file, handle ?? undefined), handle && { kind: 'handle', handle });
 }
 
 export function pathReadStarted(bytes: Uint8Array, path: string): Uint8Array {
@@ -199,8 +200,14 @@ function stampOfWritten(target: WrittenTarget, written: Uint8Array | string): Pr
   return confirmWritten(target, written).catch(() => null);
 }
 
-export function fingerprintStillOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): boolean {
-  return sameStamp(fingerprintStamps.get(fingerprint), stamp);
+export function fingerprintStillOn(fingerprint: TargetFingerprint, stamp: FileStamp | null, startedAt = Date.now()): boolean {
+  const prior = fingerprintStamps.get(fingerprint);
+  if (stamp?.handle) {
+    const { at } = stamp;
+    if (stamp.handle !== prior?.handle || at === null || !Number.isSafeInteger(at) || at <= 0
+      || !fineStamp(at) || at > startedAt - STAMP_TICK_MS) return false;
+  }
+  return sameStamp(prior, stamp);
 }
 
 export function plainTargetAt(target: StampedTarget, stamp: FileStamp | null): void {
