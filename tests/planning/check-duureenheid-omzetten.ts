@@ -5,7 +5,7 @@ import type { BuiltInProfileId } from '@/types/project';
 import type { Task } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
 import { createCheckKit } from './checkKit';
-import { createTaskDialogSave, dialogUnitConversion } from '@/state/taskDialogSave';
+import { saveTaskDialog } from '@/state/taskDialogSave';
 import { placementOf } from '@/state/currentPlacement';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -213,7 +213,7 @@ const SHORT: [number, number] = [420, 600];
 
 type Week = ReturnType<typeof weekContext>;
 
-function saveViaTaskDialog(w: Week, id: string, unit: TaskDurationUnit, calendarId?: string): boolean {
+async function saveViaTaskDialog(w: Week, id: string, unit: TaskDurationUnit, calendarId?: string): Promise<boolean> {
   const state = w.S();
   const live = w.taskOf(id);
   const draft = calendarId ? { ...live, calendarId } : live;
@@ -224,9 +224,8 @@ function saveViaTaskDialog(w: Week, id: string, unit: TaskDurationUnit, calendar
     placement: placementOf(state)(id),
   });
   if (change.kind !== 'change') return false;
-  const converted = { ...draft, ...durationUnitPatch(change.conversion), unitConversion: dialogUnitConversion(draft, change.conversion) };
-  const initialDuration = { unit: live.time.durationUnit, scheduleDuration: live.time.scheduleDuration, durationMinutes: live.time.durationMinutes };
-  return createTaskDialogSave(w.ctx)({ editingTaskId: id, draft: converted, initialDuration, today: '2027-06-11' });
+  const converted = { ...draft, ...durationUnitPatch(change.conversion), unitConversion: change.conversion };
+  return (await saveTaskDialog({ opened: live, draft: converted, today: '2027-06-11', session: null }, w.ctx)).ok;
 }
 
 const reopened = (w: Week, name: string): Task => readIFC(writeIFC(buildWriteIFCInput(w.S(), 'planOnly'))).tasks.find(t => t.name === name)!;
@@ -327,7 +326,7 @@ const hoursOf = (task: Task) => [task.time.durationUnit, task.time.durationMinut
   w.S().setTaskProgress(id, 0.75);
   w.S().runCPM();
   const steps = w.S().historyEvents.length;
-  eq('Taak bewerken lopend: opslaan lukt', saveViaTaskDialog(w, id, 'hours'), true);
+  eq('Taak bewerken lopend: opslaan lukt', await saveViaTaskDialog(w, id, 'hours'), true);
   eq('Taak bewerken lopend: 6 uur, 75 % en 1,5 uur rest, geen werkelijk einde', hoursOf(w.taskOf(id)), ['hours', 360, 0.75, 90, null]);
   eq('Taak bewerken lopend: één ongedaan-stap', w.S().historyEvents.length - steps, 1);
   w.S().runCPM();
@@ -342,7 +341,7 @@ const hoursOf = (task: Task) => [task.time.durationUnit, task.time.durationMinut
   w.S().setTaskSplits(id, [{ kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 }]);
   w.S().runCPM();
   const finishBefore = w.taskOf(id).time.earlyFinish;
-  eq('Taak bewerken onderbreking: opslaan lukt', saveViaTaskDialog(w, id, 'hours'), true);
+  eq('Taak bewerken onderbreking: opslaan lukt', await saveViaTaskDialog(w, id, 'hours'), true);
   const gaps = (task: Task) => task.splitGaps?.map(g => [g.afterMinutes, g.gapMinutes]);
   eq('Taak bewerken onderbreking: 11 uur met de pauze op vrijdag', [w.taskOf(id).time.durationMinutes, gaps(w.taskOf(id))], [660, [[180, 180]]]);
   w.S().runCPM();
@@ -410,7 +409,7 @@ const hoursOf = (task: Task) => [task.time.durationUnit, task.time.durationMinut
     ...w.S().calendar, name: 'Ochtend', hoursPerDay: 5, workDays: [1, 2, 3, 4, 5],
     workTime: { byWeekday: { 1: [{ start: 420, end: 720 }], 2: [{ start: 420, end: 720 }], 3: [{ start: 420, end: 720 }], 4: [{ start: 420, end: 720 }], 5: [{ start: 420, end: 720 }], 6: [], 7: [] } },
   });
-  eq('Taak bewerken kalender en eenheid: opslaan lukt', saveViaTaskDialog(w, id, 'hours', morning), true);
+  eq('Taak bewerken kalender en eenheid: opslaan lukt', await saveViaTaskDialog(w, id, 'hours', morning), true);
   const task = w.taskOf(id);
   eq('Taak bewerken kalender en eenheid: beide opgeslagen, 5 uur en 75 % zoals getoond',
     [task.calendarId === morning, task.time.durationUnit, task.time.durationMinutes, task.time.completion], [true, 'hours', 300, 0.75]);

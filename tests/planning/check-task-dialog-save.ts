@@ -1,8 +1,7 @@
 import './domStub';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStore';
 import {
-  createTaskDialogSave, planTaskDialogProgress,
-  type TaskDialogSaveInput,
+  planTaskDialogProgress, saveTaskDialog, type TaskDialogDraft, type TaskDialogStartEdit,
 } from '@/state/taskDialogSave';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -21,12 +20,19 @@ function eq(label: string, got: unknown, want: unknown): void {
   if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
 }
 
+interface DialogInput {
+  opened: Task;
+  draft: TaskDialogDraft;
+  startDate?: string | TaskDialogStartEdit;
+  today?: string;
+}
+
 interface Fixture {
   ctx: AppStoreContext;
   S: () => ReturnType<AppStoreContext['store']['getState']>;
   task: (id: string) => Task;
-  save: (input: TaskDialogSaveInput) => void;
-  open: (id: string) => TaskDialogSaveInput;
+  save: (input: DialogInput) => Promise<void>;
+  open: (id: string) => DialogInput;
   undoDepth: () => number;
 }
 
@@ -44,10 +50,14 @@ function fixture(names: string[]): Fixture & { ids: string[] } {
   const task = (id: string) => S().tasks.find(t => t.id === id)!;
   return {
     ctx, S, ids, task,
-    save: createTaskDialogSave(ctx),
+    save: async ({ opened, draft, startDate, today }) => {
+      const startEdit = typeof startDate === 'string' ? { date: startDate, completion: opened.time.completion } : startDate;
+      const ran = await saveTaskDialog({ opened, draft, startEdit, today: today ?? '2026-03-06', session: null }, ctx);
+      if (!ran.ok) diffs.push(`Opslaan geweigerd: ${ran.error}`);
+    },
     open: (id) => {
       const t = task(id);
-      return { editingTaskId: id, draft: { ...t, time: { ...t.time } } };
+      return { opened: { ...t, time: { ...t.time } }, draft: { ...t, time: { ...t.time } } };
     },
     undoDepth: () => historyDepthsForActiveScope(S()).undoDepth,
   };
@@ -86,8 +96,8 @@ for (const [rule, days] of [['FIXED_RATE', 10], ['FIXED_RATE', 12], [undefined, 
   });
   const input = f.open(viaDialog);
   const undoBefore = f.undoDepth();
-  f.save({
-    ...input, initialDuration: { unit: 'days', scheduleDuration: 10 },
+  await f.save({
+    ...input,
     draft: { ...input.draft, calendarId, time: { ...input.draft.time, scheduleDuration: days } },
   });
   eq(`#1280 kalender in de dialoog (${rule ?? 'standaard'}, ${days} dagen): een undo-stap`, f.undoDepth() - undoBefore, 1);
@@ -116,8 +126,8 @@ for (const durationFirst of [true, false]) {
   const draft = durationFirst ? shorten(input.draft) : input.draft;
   const plan = planTaskDialogProgress(f.S(), draft, undefined, { field: 'completion', value: 1 },
     { today: '2026-11-18', initialDuration });
-  if (plan.ok && plan.change) f.save({
-    ...input, draft: durationFirst ? plan.change.task : shorten(plan.change.task), initialDuration,
+  if (plan.ok && plan.change) await f.save({
+    ...input, draft: durationFirst ? plan.change.task : shorten(plan.change.task),
   });
   eq(`#998 inkorten en afmelden (duur eerst: ${durationFirst}): het gewiste nivelleergat telt niet mee`,
     [f.task(id).time.actualFinish, f.task(id).splitGaps], ['2026-10-30T16:00', undefined]);
@@ -140,7 +150,7 @@ for (const durationFirst of [true, false]) {
   const shorten = (task: Task) => ({ ...task, time: { ...task.time, scheduleDuration: 3 } });
   const draft = durationFirst ? shorten(input.draft) : input.draft;
   const plan = planTaskDialogProgress(f.S(), draft, undefined, { field: 'completion', value: 1 }, { today, initialDuration });
-  if (plan.ok && plan.change) f.save({ ...input, today, initialDuration,
+  if (plan.ok && plan.change) await f.save({ ...input, today,
     draft: durationFirst ? plan.change.task : shorten(plan.change.task) });
   const facts = () => {
     const { actualStart, actualFinish, completion, scheduleDuration } = f.S().tasks[0].time;
@@ -169,7 +179,7 @@ for (const completionFirst of [true, false]) {
     eq(`#998 ${edit.field} aanvaard (100% eerst: ${completionFirst})`, plan.ok, true);
     if (plan.ok && plan.change) draft = plan.change.task;
   }
-  f.save({ ...input, draft, today });
+  await f.save({ ...input, draft, today });
   eq(`#998 de opgegeven start begrenst het afgeleide einde (100% eerst: ${completionFirst})`,
     [f.task(id).time.actualStart, f.task(id).time.actualFinish], ['2026-11-04T07:00', '2026-11-04T07:00']);
   const reopened = readIFC(writeIFC(buildWriteIFCInput(f.S(), 'planOnly'))).tasks[0];
@@ -187,7 +197,7 @@ for (const explicit of [true, false]) {
   const input = f.open(b);
   const startDate = '2026-03-23';
   const draft = explicit ? { ...input.draft, constraint: { type: 'SNET' as const, date: '2026-03-05' } } : input.draft;
-  f.save({ ...input, startDate, draft: draftWithPercentage(f, draft, 0.01, startDate) });
+  await f.save({ ...input, startDate, draft: draftWithPercentage(f, draft, 0.01, startDate) });
   const task = f.task(b);
   eq(`#998 start en voortgang met ${explicit ? 'expliciete' : 'bestaande'} beperking`,
     [task.time.actualStart, task.time.scheduleStart, task.constraint?.type, task.constraint?.date?.slice(0, 10)],
@@ -215,7 +225,7 @@ for (const explicit of [true, false]) {
     plan.ok ? 'ok' : plan.reason, 'needsActualStart');
   const answered = planTaskDialogProgress(f.S(), cleared, startDate, edit, { today: '2026-03-06', actualStart: '2026-03-04' });
   if (!answered.ok || !answered.change) throw new Error('de expliciete werkelijke start is niet toegepast');
-  f.save({ ...input, startDate, draft: answered.change.task });
+  await f.save({ ...input, startDate, draft: answered.change.task });
   const task = f.task(b);
   eq('#998 ook op een heropende taak houdt Opslaan beide ingevoerde datums',
     [task.time.actualStart, task.time.scheduleStart, task.constraint?.date],
@@ -234,7 +244,7 @@ for (const explicit of [true, false]) {
   for (const target of [0.6, 1]) {
     f.S().setTaskProgress(panel, target);
     const input = f.open(dialog);
-    f.save({ ...input, draft: draftWithPercentage(f, input.draft, target) });
+    await f.save({ ...input, draft: draftWithPercentage(f, input.draft, target) });
     f.S().runCPM();
     eq(`1.${target * 100} dialoog = paneel (voortgang, status, resterend, einde)`, progressOf(f.task(dialog)), progressOf(f.task(panel)));
   }
@@ -251,7 +261,7 @@ for (const explicit of [true, false]) {
     const entered = f.S().enterTaskProgress(panel, { field: 'completion', value: target }, { today: '2026-03-06' });
     eq(`2.${target * 100} paneel: percentage aanvaard`, entered.ok, true);
     const input = f.open(dialog);
-    f.save({ ...input, draft: draftWithPercentage(f, input.draft, target) });
+    await f.save({ ...input, draft: draftWithPercentage(f, input.draft, target) });
     f.S().runCPM();
     eq(`2.${target * 100} dialoog = paneel`, progressOf(f.task(dialog)), progressOf(f.task(panel)));
     eq(`2.${target * 100} dialoog: start = oorspronkelijk gepland begin`, f.task(dialog).time.actualStart, '2026-03-02T07:00');
@@ -263,28 +273,28 @@ for (const explicit of [true, false]) {
   const f = fixture(['Paneel', 'Dialoog']);
   const [panel, dialog] = f.ids;
   const today = '2026-03-06';
-  const viaDialog = (field: 'actualStart' | 'actualFinish', value?: string) => {
+  const viaDialog = async (field: 'actualStart' | 'actualFinish', value?: string) => {
     const input = f.open(dialog);
     const plan = planTaskDialogProgress(f.S(), input.draft, undefined, { field, value }, { today });
     if (!plan.ok || !plan.change) throw new Error('dialoog paste een geldige datum niet toe');
-    f.save({ ...input, draft: plan.change.task, today });
+    await f.save({ ...input, draft: plan.change.task, today });
     f.S().runCPM();
   };
 
   f.S().setActualStart(panel, '2026-03-04');
-  viaDialog('actualStart', '2026-03-04');
+  await viaDialog('actualStart', '2026-03-04');
   f.S().runCPM();
   eq('3a werkelijke start: dialoog = paneel', progressOf(f.task(dialog)), progressOf(f.task(panel)));
   eq('3a werkelijke start ⇒ gestart', f.task(dialog).status, 'STARTED');
 
   f.S().setActualFinish(panel, '2026-03-05');
-  viaDialog('actualFinish', '2026-03-05');
+  await viaDialog('actualFinish', '2026-03-05');
   f.S().runCPM();
   eq('3b werkelijk einde: dialoog = paneel', progressOf(f.task(dialog)), progressOf(f.task(panel)));
   eq('3b werkelijk einde ⇒ voltooid', { completion: f.task(dialog).time.completion, status: f.task(dialog).status }, { completion: 1, status: 'COMPLETED' });
 
   f.S().setActualFinish(panel, undefined);
-  viaDialog('actualFinish');
+  await viaDialog('actualFinish');
   f.S().runCPM();
   eq('3c einde wissen: dialoog = paneel', progressOf(f.task(dialog)), progressOf(f.task(panel)));
   eq('3c einde wissen ⇒ gestart', f.task(dialog).status, 'STARTED');
@@ -302,7 +312,7 @@ for (const explicit of [true, false]) {
   const current = f.task(id);
   f.S().updateTask(id, { status: 'STARTED', time: { ...current.time, completion: 0.5, actualStart: '2026-03-02', remainingTime: 3 } });
   const input = f.open(id);
-  f.save({ ...input, draft: { ...input.draft, name: 'Geïmporteerd (hernoemd)' } });
+  await f.save({ ...input, draft: { ...input.draft, name: 'Geïmporteerd (hernoemd)' } });
   eq('4 alleen naam: resterende duur en status ongemoeid', {
     name: f.task(id).name, remainingTime: f.task(id).time.remainingTime, completion: f.task(id).time.completion, status: f.task(id).status,
   }, { name: 'Geïmporteerd (hernoemd)', remainingTime: 3, completion: 0.5, status: 'STARTED' });
@@ -315,7 +325,7 @@ for (const explicit of [true, false]) {
   const depth0 = f.undoDepth();
   const input = f.open(id);
   const draft = draftWithPercentage(f, { ...input.draft, name: 'Taak (hernoemd)', parentId: phase }, 0.5);
-  f.save({ ...input, draft });
+  await f.save({ ...input, draft });
   eq('5a opgeslagen: naam, ouder, voortgang', {
     name: f.task(id).name, parentId: f.task(id).parentId, completion: f.task(id).time.completion, status: f.task(id).status,
   }, { name: 'Taak (hernoemd)', parentId: phase, completion: 0.5, status: 'STARTED' });
@@ -331,7 +341,7 @@ for (const explicit of [true, false]) {
   if (!type) throw new Error('persoonlijk taaktype niet aangemaakt');
   const depth0 = f.undoDepth();
   const input = f.open(id);
-  f.save({ ...input, draft: { ...input.draft, name: 'Keuren', taskType: 'USERDEFINED', customTaskTypeId: type.id } });
+  await f.save({ ...input, draft: { ...input.draft, name: 'Keuren', taskType: 'USERDEFINED', customTaskTypeId: type.id } });
   eq('5b opgeslagen: type in het project en op de taak', {
     types: f.S().customTaskTypes.map(t => t.name), typeId: f.task(id).customTaskTypeId, name: f.task(id).name,
   }, { types: ['Keuring'], typeId: type.id, name: 'Keuren' });
@@ -354,7 +364,7 @@ for (const explicit of [true, false]) {
     const plan = planTaskDialogProgress(f.S(), milestoneOn(input.draft), undefined,
       { field: 'actualFinish', value: '2026-03-04' }, { today: '2026-03-06' });
     if (!plan.ok || !plan.change) throw new Error('dialoog paste een geldige datum niet toe');
-    f.save({ ...input, draft: plan.change.task, today: '2026-03-06' });
+    await f.save({ ...input, draft: plan.change.task, today: '2026-03-06' });
   }
   f.S().runCPM();
   eq('6a mijlpaal + werkelijke datum: opgeslagen', {
@@ -365,7 +375,7 @@ for (const explicit of [true, false]) {
 
   {
     const input = f.open(progressFirst);
-    f.save({ ...input, draft: milestoneOn(draftWithPercentage(f, input.draft, 1)) });
+    await f.save({ ...input, draft: milestoneOn(draftWithPercentage(f, input.draft, 1)) });
   }
   eq('6b voortgang, dan mijlpaal: voortgang blijft', {
     isMilestone: f.task(progressFirst).isMilestone, completion: f.task(progressFirst).time.completion, status: f.task(progressFirst).status,
@@ -373,7 +383,7 @@ for (const explicit of [true, false]) {
 
   {
     const input = f.open(newStart);
-    f.save({ ...input, draft: milestoneOn(input.draft), startDate: '2026-03-09' });
+    await f.save({ ...input, draft: milestoneOn(input.draft), startDate: '2026-03-09' });
   }
   eq('6c mijlpaal + nieuwe start: anker = nieuwe start', {
     isMilestone: f.task(newStart).isMilestone, scheduleStart: f.task(newStart).time.scheduleStart,
@@ -392,7 +402,7 @@ for (const explicit of [true, false]) {
   f.S().setTaskProgress(leaf, 1);
   f.S().runCPM();
   eq('7.1 rollup: fase op 100% na het blad', f.task(phase).time.completion, 1);
-  f.save({ ...input, draft: { ...input.draft, name: 'Fase (hernoemd)' } });
+  await f.save({ ...input, draft: { ...input.draft, name: 'Fase (hernoemd)' } });
   eq('7.2 Opslaan met verouderde draft: naam gewijzigd, fasevoortgang blijft de afgeleide', {
     name: f.task(phase).name, completion: f.task(phase).time.completion,
   }, { name: 'Fase (hernoemd)', completion: 1 });
@@ -406,12 +416,12 @@ for (const explicit of [true, false]) {
   const start = () => editableStart(f.task(driven));
   const calculated = start();
   const enter = () => f.save({ ...f.open(driven), startDate: '2026-03-05T07:00' });
-  enter();
+  await enter();
   eq('8.1 een ingevoerde start geldt tot de volgende berekening', start(), '2026-03-05T07:00');
   f.S().runCPM();
   f.S().updateTask(driven, { name: 'Gedreven (2)' });
   eq('8.2 na de berekening haalt een latere bewerking hem niet terug', start(), calculated);
-  enter();
+  await enter();
   eq('8.3 dezelfde start opnieuw invoeren telt opnieuw', start(), '2026-03-05T07:00');
 }
 

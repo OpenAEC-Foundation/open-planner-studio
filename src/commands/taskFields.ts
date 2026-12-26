@@ -4,14 +4,17 @@ import type {
   MilestoneKind,
   Task,
   TaskConstraint,
+  TaskDurationUnit,
+  TaskNote,
   TaskType,
 } from '@/types/task';
 import { TASK_TYPES } from '@/types/task';
 import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
 import { isRecord } from '@/utils/guards';
-import { customTaskTypeClashes } from '@/services/taskTypes/customTaskTypeRules';
+import { customTaskTypeClashes, sameTaskTypeName } from '@/services/taskTypes/customTaskTypeRules';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
-import { milestoneRefusal } from '@/engine/taskMilestoneTransition';
+import { milestoneRefusal, type MilestoneRefusal } from '@/engine/taskMilestoneTransition';
+import { generateId } from '@/utils/id';
 import {
   validateConstraintPair,
   withPrimaryConstraint,
@@ -31,12 +34,16 @@ export interface TaskFieldPatch {
   time?: TaskTimePatch;
   customTaskType?: CustomTaskTypeDraft;
   workRule?: WorkRule | null;
+  start?: string;
+  convertUnit?: TaskDurationUnit;
 }
 
 export interface TaskFieldContext {
   currentIsMilestone: boolean;
   hasChildren: boolean;
   hasAssignments: boolean;
+  wbsAutoNumber: boolean;
+  currentConstraint?: TaskConstraint;
   currentConstraint2?: TaskConstraint;
   calendarExists: (id: string) => boolean;
   customTaskTypes: readonly CustomTaskType[];
@@ -49,6 +56,7 @@ export const SUMMARY_DURATION_READ_ONLY =
 const DURATION_TYPES: DurationType[] = ['WORKTIME', 'ELAPSEDTIME'];
 const CONSTRAINT_TYPES: ConstraintType[] = ['ASAP', 'ALAP', 'SNET', 'SNLT', 'FNET', 'FNLT', 'MSO', 'MFO'];
 const MILESTONE_KINDS: MilestoneKind[] = ['START', 'FINISH'];
+const SECONDARY_CONSTRAINT_TYPES: ConstraintType[] = ['SNET', 'FNET', 'SNLT', 'FNLT'];
 const DATELESS_CONSTRAINTS: ConstraintType[] = ['ASAP', 'ALAP'];
 const HARD_CONSTRAINTS: ConstraintType[] = ['MSO', 'MFO'];
 
@@ -69,6 +77,11 @@ export const TASK_FIELD_NAMES = [
   'expectedFinish',
   'calendarId',
   'workRule',
+  'start',
+  'wbs',
+  'isHammock',
+  'constraint2',
+  'notes',
 ] as const;
 
 export const TASK_FIELD_HINTS: Readonly<Record<string, string>> = {
@@ -82,11 +95,9 @@ export const TASK_FIELD_HINTS: Readonly<Record<string, string>> = {
   parentId: 'use task.move to re-parent a task',
   childIds: 'the WBS tree changes via task.move / task.add',
   resourceIds: 'use assignment.edit',
-  wbsCode: 'the WBS code is derived',
+  wbsCode: 'use `wbs` (only while WBS auto-numbering is off; otherwise the code is derived)',
   id: 'the task id is fixed',
-  constraint2: 'a secondary constraint is not settable via the bridge (P6 combination rules are not validated here)',
-  isHammock: 'hammock/LOE is not settable via the bridge (the duration is then derived and ignores `duration`)',
-  notes: 'task notes are not settable via the bridge',
+  scheduleStart: 'use `start`',
   splitGaps: 'work interruptions (splits) are set with task.setInterruptions (`interruptions` on the work axis: afterWorkDays/pauseDays or afterWorkHours/pauseHours), not via `fields`',
   manuallyScheduled: 'manual scheduling is not settable via the bridge (the dates then stay RAW, regardless of calendar/relationships/`duration`)',
   levelingDelayMinutes: 'sub-day leveling delay is not settable via the bridge (no read-tool counterpart, see `levelingDelay`)',
@@ -109,7 +120,7 @@ export const TASK_FIELD_HINTS: Readonly<Record<string, string>> = {
 
 type TaskFieldResult =
   | { ok: true; patch: TaskFieldPatch }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; milestoneRefusal?: MilestoneRefusal };
 
 function isIsoDate(v: unknown): v is string {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([T ].*)?$/.test(v) && !Number.isNaN(new Date(v).getTime());
@@ -165,9 +176,31 @@ function constraintPairReason(
   const primary = pair.constraint?.type ?? 'ASAP';
   const secondary = pair.constraint2 ? `${pair.constraint2.type} ${pair.constraint2.date ?? ''}`.trim() : '?';
   return `\`constraint\` ${primary} does not form a valid pair with the existing secondary constraint (` +
-    `${secondary}): ${issues.map(issue => CONSTRAINT_PAIR_REASONS[issue]).join('; ')}. The secondary ` +
-    'constraint is not settable via the bridge; `constraint: null` clears both, or choose a primary type on ' +
-    'the other side of the bound';
+    `${secondary}): ${issues.map(issue => CONSTRAINT_PAIR_REASONS[issue]).join('; ')}. Send \`constraint2\` ` +
+    'with it (null clears it), `constraint: null` clears both, or choose a primary type on the other side of the bound';
+}
+
+function parseSecondaryConstraint(raw: unknown): { ok: true; value: TaskConstraint | undefined } | { ok: false; reason: string } {
+  if (raw === null) return { ok: true, value: undefined };
+  if (!isRecord(raw) || typeof raw.type !== 'string' || !(SECONDARY_CONSTRAINT_TYPES as string[]).includes(raw.type)
+    || !isIsoDate(raw.date) || Object.keys(raw).some(key => key !== 'type' && key !== 'date')) {
+    return { ok: false, reason: `\`constraint2\` must be { type: ${SECONDARY_CONSTRAINT_TYPES.join(' | ')}, date } or null to clear it` };
+  }
+  return { ok: true, value: { type: raw.type as ConstraintType, date: raw.date } };
+}
+
+function parseNotes(raw: unknown): { ok: true; value: TaskNote[] | undefined } | { ok: false; reason: string } {
+  if (raw === null) return { ok: true, value: undefined };
+  const reason = '`notes` must be a list of { id?, text, done } (the whole list; null or [] clears it)';
+  if (!Array.isArray(raw)) return { ok: false, reason };
+  const notes: TaskNote[] = [];
+  for (const note of raw) {
+    if (!isRecord(note) || typeof note.text !== 'string' || typeof note.done !== 'boolean'
+      || (note.id !== undefined && (typeof note.id !== 'string' || note.id === ''))
+      || Object.keys(note).some(key => key !== 'id' && key !== 'text' && key !== 'done')) return { ok: false, reason };
+    notes.push({ id: typeof note.id === 'string' ? note.id : generateId('note'), text: note.text, done: note.done });
+  }
+  return { ok: true, value: notes.length > 0 ? notes : undefined };
 }
 
 export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldResult {
@@ -218,8 +251,13 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
       time.durationUnit = 'days';
       time.clearDurationMinutes = true;
     }
-  } else if ('durationUnit' in raw) {
-    return { ok: false, reason: '`durationUnit` must be given together with `duration`; the bridge does not reinterpret an existing number' };
+  }
+  let convertUnit: TaskDurationUnit | undefined;
+  if ('durationUnit' in raw && !('duration' in raw)) {
+    if (raw.durationUnit !== 'days' && raw.durationUnit !== 'hours') {
+      return { ok: false, reason: '`durationUnit` must be `days` or `hours`' };
+    }
+    convertUnit = raw.durationUnit;
   }
   if ('durationType' in raw) {
     if (typeof raw.durationType !== 'string' || !(DURATION_TYPES as string[]).includes(raw.durationType)) {
@@ -234,35 +272,43 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
     top.taskType = raw.taskType as TaskType;
     if (raw.taskType !== 'USERDEFINED') top.customTaskTypeId = undefined;
   }
-  if ('customTaskType' in raw) {
+  if ('customTaskType' in raw && raw.customTaskType === null) {
+    top.customTaskTypeId = undefined;
+  } else if ('customTaskType' in raw) {
     const value = raw.customTaskType;
-    if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string'
-      || value.id.trim() === '' || value.name.trim() === '') {
-      return { ok: false, reason: '`customTaskType` must be { id, name } with non-empty strings' };
+    const shape = '`customTaskType` must be { id, name?, color? } with a non-empty id (a name for a new type), or null to clear it';
+    if (!isRecord(value) || typeof value.id !== 'string' || value.id.trim() === ''
+      || (value.name !== undefined && value.name !== null && typeof value.name !== 'string')
+      || (value.color !== undefined && typeof value.color !== 'string')) {
+      return { ok: false, reason: shape };
     }
     if ('taskType' in raw && raw.taskType !== 'USERDEFINED') {
       return { ok: false, reason: '`customTaskType` requires taskType USERDEFINED (or leave taskType out)' };
     }
-    const candidate = { id: value.id.trim(), name: value.name.trim() };
-    const { sameId, sameNameOtherId } = customTaskTypeClashes(ctx.customTaskTypes, candidate);
-    if (sameId && sameId.name !== candidate.name) {
-      return { ok: false, reason: `customTaskType id '${candidate.id}' already exists with project snapshot '${sameId.name}'` };
+    const id = value.id.trim();
+    const name = typeof value.name === 'string' ? value.name.trim() : '';
+    const existing = ctx.customTaskTypes.find(type => type.id === id);
+    if (existing && name && !sameTaskTypeName(existing.name, name)) {
+      return { ok: false, reason: `customTaskType '${id}' is called '${existing.name}' in this project; send only its \`id\`, or rename it with project.renameTaskType` };
     }
-    if (sameNameOtherId) {
-      return { ok: false, reason: `customTaskType name '${candidate.name}' already exists with id '${sameNameOtherId.id}'` };
+    if (!existing) {
+      if (!name) return { ok: false, reason: `customTaskType '${id}' is new in this project: give its \`name\`` };
+      const { sameNameOtherId } = customTaskTypeClashes(ctx.customTaskTypes, { id, name });
+      if (sameNameOtherId) {
+        return { ok: false, reason: `customTaskType name '${name}' already exists with id '${sameNameOtherId.id}'` };
+      }
+      customTaskType = { id, name, ...(typeof value.color === 'string' ? { color: value.color } : {}) };
     }
-    customTaskType = candidate;
     top.taskType = 'USERDEFINED';
-    top.customTaskTypeId = candidate.id;
+    top.customTaskTypeId = id;
   }
   if ('isMilestone' in raw) {
     if (typeof raw.isMilestone !== 'boolean') return { ok: false, reason: '`isMilestone` must be a boolean' };
     if (raw.isMilestone) {
-      const refusal = milestoneRefusal(ctx);
-      if (refusal === 'summary') return { ok: false, reason: 'a summary task (with children) cannot become a milestone' };
-      if (refusal === 'assignments') return { ok: false, reason: 'a task with work or material assignments cannot become a milestone; remove those assignments first (assignments to a COST resource may stay on a milestone)' };
+      const refusal = ctx.currentIsMilestone ? null : milestoneRefusal(ctx);
+      if (refusal === 'summary') return { ok: false, reason: 'a summary task (with children) cannot become a milestone', milestoneRefusal: refusal };
+      if (refusal === 'assignments') return { ok: false, reason: 'a task with work or material assignments cannot become a milestone; remove those assignments first (assignments to a COST resource may stay on a milestone)', milestoneRefusal: refusal };
       time.scheduleDuration = 0;
-      time.durationUnit = 'days';
       time.clearDurationMinutes = true;
     }
     top.isMilestone = raw.isMilestone;
@@ -284,18 +330,30 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
     }
     top.priority = p;
   }
-  if ('constraint' in raw) {
-    let next: TaskConstraint | undefined;
-    if (raw.constraint !== null) {
-      const c = parseConstraint(raw.constraint);
-      if (!c.ok) return { ok: false, reason: c.reason };
-      next = c.value;
+  if ('constraint' in raw || 'constraint2' in raw) {
+    let next = ctx.currentConstraint;
+    if ('constraint' in raw) {
+      next = undefined;
+      if (raw.constraint !== null) {
+        const c = parseConstraint(raw.constraint);
+        if (!c.ok) return { ok: false, reason: c.reason };
+        next = c.value;
+      }
     }
-    const pair = withPrimaryConstraint(next, ctx.currentConstraint2);
+    let secondary = ctx.currentConstraint2;
+    if ('constraint2' in raw) {
+      const c2 = parseSecondaryConstraint(raw.constraint2);
+      if (!c2.ok) return { ok: false, reason: c2.reason };
+      secondary = c2.value;
+    }
+    const pair = 'constraint' in raw ? withPrimaryConstraint(next, secondary) : { constraint: next, constraint2: secondary };
+    if ('constraint2' in raw && secondary && !pair.constraint2) {
+      return { ok: false, reason: '`constraint2` needs a primary `constraint` with a date bound (not ASAP/ALAP or none)' };
+    }
     const validation = validateConstraintPair(pair.constraint, pair.constraint2);
     if (!validation.ok) return { ok: false, reason: constraintPairReason(pair, validation.issues) };
-    top.constraint = pair.constraint;
-    if (ctx.currentConstraint2 && !pair.constraint2) top.constraint2 = undefined;
+    if ('constraint' in raw) top.constraint = pair.constraint;
+    if ('constraint2' in raw || (ctx.currentConstraint2 && !pair.constraint2)) top.constraint2 = pair.constraint2;
   }
   if ('deadline' in raw) {
     if (raw.deadline === null) top.deadline = undefined;
@@ -313,6 +371,27 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
     else if (typeof raw.workRule === 'string' && (WORK_RULES as readonly string[]).includes(raw.workRule)) workRule = raw.workRule as WorkRule;
     else return { ok: false, reason: `\`workRule\` must be one of ${WORK_RULES.join(' | ')} (or null for the project default)` };
   }
+  if ('wbs' in raw) {
+    if (typeof raw.wbs !== 'string') return { ok: false, reason: '`wbs` must be a string' };
+    if (ctx.wbsAutoNumber) return { ok: false, reason: 'WBS auto-numbering is on, so the WBS code is derived; turn it off first (project.wbsAutoNumber)' };
+    top.wbsCode = raw.wbs;
+  }
+  if ('isHammock' in raw) {
+    if (typeof raw.isHammock !== 'boolean') return { ok: false, reason: '`isHammock` must be a boolean' };
+    if (raw.isHammock && effMilestone) return { ok: false, reason: 'a milestone cannot be a hammock (level of effort) task' };
+    if (raw.isHammock && ctx.hasChildren) return { ok: false, reason: 'a summary task cannot be a hammock (level of effort) task' };
+    top.isHammock = raw.isHammock || undefined;
+  }
+  if ('notes' in raw) {
+    const notes = parseNotes(raw.notes);
+    if (!notes.ok) return { ok: false, reason: notes.reason };
+    top.notes = notes.value;
+  }
+  let start: string | undefined;
+  if ('start' in raw) {
+    if (!isIsoDate(raw.start)) return { ok: false, reason: '`start` must be an ISO date or date-time (YYYY-MM-DD or YYYY-MM-DDTHH:mm)' };
+    start = raw.start;
+  }
   if ('calendarId' in raw) {
     if (raw.calendarId === null) top.calendarId = undefined;
     else if (typeof raw.calendarId !== 'string') return { ok: false, reason: '`calendarId` must be a string (or null for the project calendar)' };
@@ -329,6 +408,8 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
       ...(hasTime ? { time } : {}),
       ...(customTaskType ? { customTaskType } : {}),
       ...(workRule !== undefined ? { workRule } : {}),
+      ...(start !== undefined ? { start } : {}),
+      ...(convertUnit ? { convertUnit } : {}),
     },
   };
 }
@@ -360,15 +441,18 @@ interface ProgressPatch {
 }
 
 type ProgressParseResult =
-  | { ok: true; value: ProgressPatch }
+  | { ok: true; value: ProgressPatch; statusDate?: string }
   | { ok: false; reason: string };
 
 export function parseProgress(raw: unknown): ProgressParseResult {
-  if (!isRecord(raw)) return { ok: false, reason: '`progress` must be an object ({ completion?, actualStart?, actualFinish? })' };
-  const keys = Object.keys(raw);
+  if (!isRecord(raw)) return { ok: false, reason: '`progress` must be an object ({ completion?, actualStart?, actualFinish?, statusDate? })' };
+  const keys = Object.keys(raw).filter(key => key !== 'statusDate');
   const allowed = PROGRESS_FIELD_NAMES.join(', ');
   if (keys.length === 0) {
     return { ok: false, reason: `\`progress\` is empty; give at least one of: ${allowed}` };
+  }
+  if ('statusDate' in raw && (typeof raw.statusDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.statusDate) || !isIsoDate(raw.statusDate))) {
+    return { ok: false, reason: '`progress.statusDate` must be an ISO date (YYYY-MM-DD)' };
   }
 
   const value: ProgressPatch = {};
@@ -391,7 +475,7 @@ export function parseProgress(raw: unknown): ProgressParseResult {
     }
     value[k] = v;
   }
-  return { ok: true, value };
+  return { ok: true, value, ...(typeof raw.statusDate === 'string' ? { statusDate: raw.statusDate } : {}) };
 }
 
 export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
@@ -408,7 +492,8 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
   },
   durationUnit: {
     type: 'string', enum: ['days', 'hours'],
-    description: 'Always send it with `duration` (omitted = days). `hours` needs a task calendar with working hours.',
+    description: 'Send it with `duration` (omitted = days). `hours` needs a task calendar with working hours. On task.update ' +
+      'without `duration` it converts the task to that measure and keeps its work, progress and interruptions.',
   },
   durationType: { type: 'string', enum: ['WORKTIME', 'ELAPSEDTIME'], description: 'Default WORKTIME; ELAPSEDTIME = calendar time (1 d = 24 h). Does not change the default `duration`.' },
   taskType: {
@@ -417,10 +502,11 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
     description: 'Work category (IFC PredefinedType), not the scheduling task type (`workRule`).',
   },
   customTaskType: {
-    type: 'object',
-    description: 'Own work category; sets taskType USERDEFINED. An existing id keeps its name.',
-    properties: { id: { type: 'string' }, name: { type: ['string', 'null'] } },
-    required: ['id', 'name'], additionalProperties: false,
+    type: ['object', 'null'],
+    description: 'Own work category; sets taskType USERDEFINED. An existing id keeps its name; a new id needs `name` ' +
+      '(`color` optional, #RRGGBB). null clears it.',
+    properties: { id: { type: 'string' }, name: { type: ['string', 'null'] }, color: { type: 'string' } },
+    required: ['id'], additionalProperties: false,
   },
   isMilestone: {
     type: 'boolean',
@@ -445,6 +531,31 @@ export const TASK_FIELD_SCHEMA_PROPERTIES: Record<string, unknown> = {
   deadline: { type: ['string', 'null'], description: 'Soft (ISO date); only bounds the late finish. null clears.' },
   expectedFinish: { type: ['string', 'null'], description: 'ISO date; while the task is started and unfinished, the task finishes then, whatever its remaining duration. null clears.' },
   calendarId: { type: ['string', 'null'], description: 'Library calendar (calendar.list); null = project calendar.' },
+  start: {
+    type: 'string',
+    description: 'Planned start the user typed (ISO date or date-time), as in the task dialog. A task driven by a ' +
+      'predecessor gets a SNET constraint on it (`startEdits`); a binding constraint other than SNET keeps the start. ' +
+      'Refused on a started task: use `progress.actualStart`.',
+  },
+  wbs: { type: 'string', description: 'WBS code; only while WBS auto-numbering is off.' },
+  isHammock: { type: 'boolean', description: 'Hammock (level of effort): spans its relationships, duration derived. Not on milestones or summary tasks.' },
+  constraint2: {
+    type: ['object', 'null'],
+    description: 'Secondary constraint (P6): SNET/FNET/SNLT/FNLT with a date, on the other side of the bound from `constraint`. null clears.',
+    properties: { type: { type: 'string', enum: ['SNET', 'FNET', 'SNLT', 'FNLT'] }, date: { type: 'string' } },
+    required: ['type', 'date'],
+    additionalProperties: false,
+  },
+  notes: {
+    type: ['array', 'null'],
+    description: 'Checklist notes; replaces the whole list (null or [] clears).',
+    items: {
+      type: 'object',
+      properties: { id: { type: 'string' }, text: { type: 'string' }, done: { type: 'boolean' } },
+      required: ['text', 'done'],
+      additionalProperties: false,
+    },
+  },
   workRule: {
     type: ['string', 'null'],
     enum: [...WORK_RULES, null],

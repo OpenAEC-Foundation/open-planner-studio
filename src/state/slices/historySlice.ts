@@ -215,7 +215,7 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
       const finishSeed = session.map(event => (event.deltas[0] as DocumentDataHistoryDelta).finishSeed).find(Boolean);
       replaced.set(session[0].id, withoutSessionKey({
         ...session[0],
-        label: session.length > 1 ? label : session[0].label,
+        label,
         deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, brandingChanged, ...(finishSeed ? { finishSeed } : {}) }],
       }));
       for (const event of session.slice(1)) dropped.add(event.id);

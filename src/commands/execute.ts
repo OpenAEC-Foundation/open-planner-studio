@@ -69,7 +69,9 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   try {
     result = await command.run(params ?? {}, ctx);
   } catch (e) {
-    result = commandError(ctx, e instanceof CommandError ? e.code : 'INTERNAL', errorText(e));
+    result = e instanceof CommandError && e.data
+      ? { ...commandError(ctx, e.code, errorText(e)), data: e.data }
+      : commandError(ctx, e instanceof CommandError ? e.code : 'INTERNAL', errorText(e));
   }
   if (edits && ctx.by === 'assistant' && ctx.transactions.settleStoreEdits(historyFrom) && result.envelope) {
     const { scheduleStale, scheduleError } = buildEnvelope(ctx);

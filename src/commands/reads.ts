@@ -314,10 +314,8 @@ function getTask(s: AppState, args: GetTaskArgs) {
   const unrecorded = unrecordedExportGate(s.recordedDates, s.datesAsRecorded)?.(task);
   return {
     id: task.id,
-    wbs: task.wbsCode,
     ...taskFieldsView(task, s),
     status: task.status,
-    ...(task.isHammock ? { isHammock: true } : {}),
     ...(task.manuallyScheduled ? { manuallyScheduled: true } : {}),
     ...(task.splitGaps && task.splitGaps.length > 0 ? { splitGaps: task.splitGaps } : {}),
     ...splitReadFields(task, s),
@@ -362,7 +360,6 @@ function getTask(s: AppState, args: GetTaskArgs) {
           },
         }
       : {}),
-    ...(task.constraint2 ? { constraint2: task.constraint2 } : {}),
     calendar: {
       effectiveId: effCal.id,
       effectiveName: effCal.name,

@@ -9,7 +9,7 @@ import {
 } from '@/engine/taskMutationRules';
 import { captureProgressWork, durationCompletionDates, settleProgressWork } from '@/engine/work/workRuleApply';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { actualStartQuestionFor } from '@/engine/progressEntry';
+import { actualStartQuestionFor, type ActualStartQuestion } from '@/engine/progressEntry';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { clearLevelingGaps } from '@/utils/taskDefaults';
 import { sameValue } from '@/utils/sameValue';
@@ -25,7 +25,9 @@ interface ItemError {
 
 type GuardResult = { ok: true } | { ok: false; reason: string };
 
-type ProgressResult = { applied: true } | { applied: false; reason: string };
+type ProgressRefused = { applied: false; reason: string; question?: ActualStartQuestion; actualFinishBeforeStart?: true };
+type ProgressResult = { applied: true } | ProgressRefused;
+export type ProgressPlan = { applied: true; task?: Task } | ProgressRefused;
 
 type ReadableState = Pick<AppState, 'tasks' | 'sequences' | 'assignments'>;
 type ProgressState = ReadableState & Pick<AppState, 'calendars' | 'calendar' | 'project' | 'resources'>;
@@ -98,15 +100,18 @@ export function progressView(time: TaskTime): ProgressFields {
   };
 }
 
+type ProgressUpdateArgs = [
+  draftState: ProgressState,
+  taskId: string,
+  update: ProgressFields,
+  statusDate: string | undefined,
+  getPlannedDates?: (task: Task) => PlannedProgressDates | undefined,
+  beforeDuration?: TaskTime,
+  statusDateIsNew?: boolean,
+];
+
 export const progress = {
-  applyProgressUpdate(
-    draftState: ProgressState,
-    taskId: string,
-    update: ProgressFields,
-    statusDate: string | undefined,
-    getPlannedDates?: (task: Task) => PlannedProgressDates | undefined,
-    beforeDuration?: TaskTime,
-  ): ProgressResult {
+  planProgressUpdate(...[draftState, taskId, update, statusDate, getPlannedDates, beforeDuration, statusDateIsNew = false]: ProgressUpdateArgs): ProgressPlan {
     const task = draftState.tasks.find((t) => t.id === taskId) as Task | undefined;
     if (!task) return { applied: false, reason: `task '${taskId}' does not exist` };
 
@@ -139,7 +144,7 @@ export const progress = {
     });
 
     if (isActualFinishBeforeStart(time)) {
-      return { applied: false, reason: `actualFinish ${time.actualFinish} lies before actualStart ${time.actualStart}` };
+      return { applied: false, reason: `actualFinish ${time.actualFinish} lies before actualStart ${time.actualStart}`, actualFinishBeforeStart: true };
     }
 
     const touchesProgress =
@@ -168,7 +173,7 @@ export const progress = {
     const question = actualStartQuestionFor(task, scratch, statusDate, {
       actualStart: !!update.actualStart,
       actualFinish: !!update.actualFinish,
-    }, isElapsedTask(task) ? undefined : calendar, () => planned?.earlyStart);
+    }, isElapsedTask(task) ? undefined : calendar, () => planned?.earlyStart, statusDateIsNew);
     if (question) {
       const plannedStart = planned?.earlyStart ?? (scratch.time.earlyStart || scratch.time.scheduleStart);
       return {
@@ -177,13 +182,22 @@ export const progress = {
           `date (${question.statusDate}) (planned start ${plannedStart}): progress means it has already started, ` +
           'but only the user knows when. Pass the actual start in `progress.actualStart`' +
           `${question.latest ? ` (at the latest ${question.latest})` : ''}; the AI connection does not derive it`,
+        question,
       };
     }
     if (sameValue(task, scratch)) return { applied: true };
     rememberProgressBeforeRecalculation(task, scratch);
+    return { applied: true, task: scratch };
+  },
+
+  applyProgressUpdate(...args: ProgressUpdateArgs): ProgressResult {
+    const plan = progress.planProgressUpdate(...args);
+    if (!plan.applied || !plan.task) return plan;
+    const [draftState, taskId] = args;
+    const task = draftState.tasks.find((t) => t.id === taskId)!;
     const progressWork = captureProgressWork(task, draftState);
-    Object.assign(task.time, scratch.time);
-    task.status = scratch.status;
+    Object.assign(task.time, plan.task.time);
+    task.status = plan.task.status;
     settleProgressWork(task, draftState.assignments, progressWork);
     clearLevelingGaps(task);
     return { applied: true };

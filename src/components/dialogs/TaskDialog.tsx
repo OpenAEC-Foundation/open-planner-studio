@@ -3,22 +3,19 @@ import { newTaskStart } from '@/state/finishAdvice';
 import { useAppStore } from '@/state/appStore';
 import type { HistorySessionMark } from '@/state/slices/historySlice';
 import { phaseAssignmentQuestionForTaskDialog } from '@/state/slices/taskSlice';
-import { moveTaskVerdict } from '@/state/hierarchyChange';
 import type { PhaseAssignmentChoice } from '@/state/structuralTransition';
-import { notifyHierarchyCycle } from '@/state/hierarchyRelationNotice';
 import { askActualStart } from '@/state/pendingQuestion';
+import { failedData, refusalsOf, run, showRefusal } from '@/state/runCommand';
+import type { ActualStartQuestion } from '@/engine/progressEntry';
 import { useTranslation } from 'react-i18next';
 import { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { localTodayIso } from '@/utils/dateUtils';
 import type { ProgressEdit, ProgressEntryResult } from '@/engine/progressEntry';
 import {
-  planTaskDialogProgress, prepareTaskDialogSaveProgress, saveTaskDialog,
-  dialogUnitConversion, type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
+  planTaskDialogProgress, saveTaskDialog, type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
 } from '@/state/taskDialogSave';
 import { editableStart, shownStart, startIsActual } from '@/utils/taskDates';
-import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
-import { milestoneRefusalNotices } from '@/state/structuralTransition';
 import { Select } from '@/components/common/Select';
 import { TaskDateTimeInput } from '@/components/common/TaskDateTimeInput';
 import { Icon } from '@/components/icons';
@@ -61,7 +58,6 @@ export function TaskDialog() {
   const editingTaskId = useAppStore(s => s.ui.editingTaskId);
   const tasks = useAppStore(s => s.tasks);
   const setUI = useAppStore(s => s.setUI);
-  const setTaskWorkRule = useAppStore(s => s.setTaskWorkRule);
   const project = useAppStore(s => s.project);
   const taskStart = useAppStore(newTaskStart);
   const constructionMode = useAppStore(s => s.ui.constructionMode);
@@ -96,6 +92,8 @@ export function TaskDialog() {
   const initializedSessionRef = useRef<string | null>(null);
   const [readySession, setReadySession] = useState<string | null>(null);
   const historyMarkRef = useRef<HistorySessionMark | null>(null);
+  const openedRef = useRef<Task | null>(null);
+  const savingRef = useRef(false);
   const historyMark = useAppStore(s => s.historyMark);
   const endHistorySession = useAppStore(s => s.endHistorySession);
   const revertHistorySince = useAppStore(s => s.revertHistorySince);
@@ -130,7 +128,9 @@ export function TaskDialog() {
     initializedSessionRef.current = sessionKey;
     setReadySession(sessionKey);
     finishSession();
-    historyMarkRef.current = editingTaskId ? historyMark() : null;
+    historyMarkRef.current = historyMark();
+    openedRef.current = editingTask ? { ...editingTask, time: { ...editingTask.time } } : null;
+    savingRef.current = false;
     setStartDateEdit(undefined);
     setSaveProgressError(undefined);
 
@@ -167,33 +167,52 @@ export function TaskDialog() {
     return { ok: true };
   };
 
-  const handleSave = (): boolean => saveWith(undefined) === true;
+  const handleSave = () => { saveWith(undefined); };
+
+  const writeWorkRule = (id: string, workRule: Task['workRule']) => run({
+    id: 'task.update', params: { updates: [{ id, fields: { workRule: workRule ?? null } }] },
+  });
+
+  const restartSession = () => {
+    const mark = historyMarkRef.current;
+    if (mark !== null) revertHistorySince(mark);
+    historyMarkRef.current = historyMark();
+    const opened = openedRef.current;
+    const live = opened ? useAppStore.getState().tasks.find(task => task.id === opened.id) : undefined;
+    if (live && live.workRule !== draftRef.current.workRule) writeWorkRule(live.id, draftRef.current.workRule);
+  };
+
+  const save = async (phaseAssignments: PhaseAssignmentChoice | undefined, actualStart?: string): Promise<boolean> => {
+    const ran = await saveTaskDialog({
+      opened: openedRef.current, draft: draftRef.current, startEdit: startDateEdit, phaseAssignments, actualStart,
+      today: localTodayIso(), session: historyMarkRef.current,
+    });
+    if (ran.ok) {
+      setUI({ showTaskDialog: false, editingTaskId: null });
+      return true;
+    }
+    if (ran.results.some(result => result.ok)) restartSession();
+    const data = failedData(ran);
+    const refusals = refusalsOf(data);
+    const question = refusals.find(refusal => refusal.refusal === 'needsActualStart')?.question as ActualStartQuestion | undefined;
+    if (question) {
+      const answers = await askActualStart([{ ...question, taskName: draftRef.current.name }]);
+      const answer = answers?.[question.taskId];
+      return answer ? save(phaseAssignments, answer) : false;
+    }
+    if (refusals.some(refusal => refusal.refusal === 'actualFinishBeforeStart')) {
+      setSaveProgressError('actualFinishBeforeStart');
+      return false;
+    }
+    showRefusal(ran.error ?? '', data);
+    return false;
+  };
 
   const saveWith = (
     phaseAssignments: PhaseAssignmentChoice | undefined,
     afterLaterSave?: () => void,
-    actualStart?: string,
-  ): boolean | 'later' => {
-    if (!draft.name.trim()) return false;
-    if (editingTask && draft.parentId !== editingTask.parentId) {
-      const current = useAppStore.getState();
-      const verdict = moveTaskVerdict(current, editingTask.id, draft.parentId);
-      if (!verdict.ok) {
-        notifyHierarchyCycle(current, verdict.cycle);
-        return false;
-      }
-    }
-    if (editingTask && draft.isMilestone && !editingTask.isMilestone) {
-      const store = useAppStore.getState();
-      const refusal = milestoneRefusal({
-        hasChildren: editingTask.childIds.length > 0,
-        hasAssignments: hasMilestoneBlockingAssignments(editingTask.id, store.assignments, store.resources),
-      });
-      if (refusal) {
-        for (const notice of milestoneRefusalNotices([{ id: editingTask.id, name: editingTask.name, refusal }])) store.notify(notice);
-        return false;
-      }
-    }
+  ): false | 'later' => {
+    if (!draft.name.trim() || savingRef.current) return false;
     if (!phaseAssignments) {
       const store = useAppStore.getState();
       const ask = () => (!editingTask || draft.parentId !== editingTask.parentId
@@ -205,38 +224,16 @@ export function TaskDialog() {
         : null);
       const question = ask();
       if (question) {
-        store.askPhaseAssignmentQuestion(question, (choice) => {
-          if (saveWith(choice) === true) afterLaterSave?.();
-        }, ask);
+        store.askPhaseAssignmentQuestion(question, (choice) => { saveWith(choice, afterLaterSave); }, ask);
         return 'later';
       }
     }
-    const input = {
-      editingTaskId: editingTask ? editingTask.id : null,
-      draft: draftRef.current,
-      startDate: startDateEdit,
-      initialDuration: initialDurationRef.current,
-      session: historyMarkRef.current,
-      today: localTodayIso(),
-      phaseAssignments,
-    };
-    const progress = prepareTaskDialogSaveProgress(useAppStore.getState(), input, actualStart);
-    if (!progress.ok) {
-      if (progress.reason === 'needsActualStart') {
-        const question = progress.question;
-        void askActualStart([{ ...question, taskName: input.draft.name }]).then(answers => {
-          const answer = answers?.[question.taskId];
-          if (answer && saveWith(phaseAssignments, afterLaterSave, answer) === true) afterLaterSave?.();
-        });
-        return 'later';
-      }
-      setSaveProgressError(progress.reason);
-      return false;
-    }
-    const saved = saveTaskDialog({ ...input, draft: progress.change?.task ?? input.draft });
-    if (!saved) return false;
-    setUI({ showTaskDialog: false, editingTaskId: null });
-    return true;
+    savingRef.current = true;
+    void save(phaseAssignments).then((saved) => {
+      savingRef.current = false;
+      if (saved) afterLaterSave?.();
+    });
+    return 'later';
   };
 
   const handleClose = () => {
@@ -348,9 +345,7 @@ export function TaskDialog() {
             <Field label={t('duration.label')}>
               <TaskDurationField
                 task={draft} calendar={effCal} onChange={onChange}
-                onConvertUnit={(_, conversion) => onChange({
-                  ...durationUnitPatch(conversion), unitConversion: dialogUnitConversion(draft, conversion),
-                })}
+                onConvertUnit={(_, conversion) => onChange({ ...durationUnitPatch(conversion), unitConversion: conversion })}
               />
             </Field>
           </div>
@@ -358,7 +353,7 @@ export function TaskDialog() {
             task={draft}
             onChange={patch => {
               onChange(patch);
-              if (editingTask) setTaskWorkRule(editingTask.id, patch.workRule);
+              if (editingTask) writeWorkRule(editingTask.id, patch.workRule);
             }}
           />
 

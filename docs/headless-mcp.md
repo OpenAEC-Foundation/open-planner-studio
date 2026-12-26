@@ -437,7 +437,7 @@ ook als AI uit staat; `--json` heeft de zoekwoorden erbij (`tests/mcp/cases-head
 | taken | `task.add`, `task.update`, `task.delete`, `task.move`, `task.setInterruptions`, `task.setCodes`, `task.indent`, `task.outdent` | headless |
 | codes en velden | `structure.edit` | headless |
 | relaties | `dependency.add`, `dependency.update`, `dependency.delete` | headless |
-| kalender, project | `calendar.update`, `calendar.replaceAll`, `project.new`, `project.update`, `project.move`, `project.renumberWbs`, `project.wbsAutoNumber`, `schedule.calculate` | headless |
+| kalender, project | `calendar.update`, `calendar.replaceAll`, `project.new`, `project.update`, `project.move`, `project.renameTaskType`, `project.renumberWbs`, `project.wbsAutoNumber`, `schedule.calculate` | headless |
 | resources | `resource.edit`, `assignment.edit`, `resource.level`, `resource.clearLeveling` | headless |
 | baselines | `baseline.save`, `baseline.activate`, `baseline.rename`, `baseline.delete` | headless |
 | documenten | `file.new`, `document.switch`, `document.duplicate`, `edit.undo`, `edit.redo` | headless |
