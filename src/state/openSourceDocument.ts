@@ -107,8 +107,8 @@ export async function externalSourceFromOpenDocument(
 }
 
 export function proposalFingerprint(changes: readonly ExternalAnchorChange[]): string {
-  const parts = changes.map(c => `${c.taskId}/${c.linkId}=${c.link.sourceMissing ? 'missing' : c.link.anchorDate}`);
-  return `open:${parts.sort().join(';')}`;
+  const parts = changes.map(c => JSON.stringify([c.taskId, c.linkId, c.link.sourceMissing ? null : c.link.anchorDate]));
+  return `open:[${parts.sort().join(',')}]`;
 }
 
 export function sourceProposal(tasks: Task[], planningRelations: Parameters<typeof planningRelationLookup>[0], source: ExternalSourceDoc): string {
