@@ -1,6 +1,6 @@
 import { fileFingerprint } from '@/services/ifc/fileFingerprint';
 import {
-  canPickSaveTarget, canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSaveTarget, sameFileRefSync, saveDataDialog,
+  canPickSaveTarget, canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSaveTarget, sameFileRef, sameFileRefSync, saveDataDialog,
   saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
   type FileRef, type PickedSaveTarget, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
@@ -223,6 +223,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   ): SaveTargetCheck => async (target, emptiedByPicker = false) => {
     if (emptiedByPicker) await pickerEmptied(target);
     if (write && refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) return true;
+    if (!ownTarget && format === 'ifcx' && snapshot.ifcxSource?.mergedText) {
+      const original = saveTargetRef(snapshot);
+      if (original && await sameFileRef(original, target)) {
+        get().notify(IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE);
+        return true;
+      }
+      openDocumentsExcept = null;
+    }
     const ownLocal = ownTarget && target.kind !== 'site' && hasForeignContent(snapshot.ifcSource);
     if (ownLocal && movedOwnTarget(snapshot, target)) return true;
     const ownVersion = write?.prepared && target.kind === 'site' && snapshot.siteFileId === target.id

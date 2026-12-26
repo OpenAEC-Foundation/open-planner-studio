@@ -204,24 +204,33 @@ function planningText(text: string, planning: string | undefined): string {
   return part ? JSON.stringify({ ...document, data: part.data }) : text;
 }
 
-function savedOnto(ifcxSave: IfcxSave, current: string, opened: string, base: string, ours: string, planning: string | undefined): string {
+function checkDocument(current: string, opened: string): void {
   const there = documentOf(current), known = documentOf(opened);
   if (there.id !== known.id) throw new IfcxTargetChangedError('Op de plek van het bestand staat nu een ander document');
   if (there.release !== known.release) throw new IfcxTargetChangedError(`Het bestand gebruikt nu schemarelease ${there.release ?? 'onbekend'}`);
-  let merged: string;
+}
+
+function savedOnto(ifcxSave: IfcxSave, current: string, opened: string, base: string, ours: string): string {
   try {
-    merged = ifcxSave.saveOnto(current, opened, base, ours, SEPARATE_FIELDS);
+    return ifcxSave.saveOnto(current, opened, base, ours, SEPARATE_FIELDS);
   } catch (error) {
     if (error instanceof IfcxSaveRefusedError) throw new IfcxTargetChangedError(error.message, true);
     throw error;
   }
+}
+
+async function checkMergedPlanning(merged: string, planning: string | undefined): Promise<void> {
   try {
     readOwnPartOfIfcx(planningText(merged.replace(/^\uFEFF/, ''), planning));
   } catch (error) {
-    if (error instanceof IfcxReadError) throw new IfcxTargetChangedError(`Samen met de versie op schijf is het bestand niet te openen: ${error.message}`);
-    throw error;
+    if (!(error instanceof IfcxReadError)) throw error;
+    const { openIfcx } = await import('../ifcxOpen');
+    const opened = await openIfcx(new TextEncoder().encode(merged), 'planning.ifcx').catch(() => null);
+    const results = opened && ('results' in opened ? opened.results : [opened]);
+    if (results?.some(result => (!planning || result.ifcxReferences?.planning === planning)
+      && (!result.ifcxFile || result.ifcxImport?.planningContent === 'known'))) return;
+    throw new IfcxTargetChangedError(`Samen met de versie op schijf is het bestand niet te openen: ${error.message}`);
   }
-  return merged;
 }
 
 function withMembershipKept(ifcxSave: IfcxSave, before: string, after: string): string {
@@ -241,12 +250,13 @@ export interface IntoIfcxSource {
 }
 
 export async function writeIntoIfcxSource(
-  input: WriteIFCInput & IfcxModelReferences, given: IfcxWriteSource, onto?: string, writtenAt: Date = new Date(),
+  input: WriteIFCInput & IfcxModelReferences, given: IfcxWriteSource, current?: string, writtenAt: Date = new Date(),
 ): Promise<IntoIfcxSource> {
   const upgrade = given.copy === 'saveAs' && !given.own;
   const source = upgrade ? { ...given, text: textInCurrentRelease(given.text) } : given;
-  if (upgrade && onto !== undefined) onto = textInCurrentRelease(onto);
+  const onto = upgrade && current !== undefined ? textInCurrentRelease(current) : current;
   const changed = onto !== undefined && onto !== source.text;
+  if (changed) checkDocument(onto, source.text);
   if (source.own && !changed) {
     const whole = writeIfcxWithChoices(input, writtenAt);
     return sameApartFromTime(whole.content, source.text, writtenAt) ? { ...whole, content: source.text } : whole;
@@ -256,14 +266,19 @@ export async function writeIntoIfcxSource(
   const ours = writeIfcxWithChoices(input, PINNED);
   const kept = { literalCalendarIds: ours.literalCalendarIds, written: ours.content };
   const inTheFile = input.planning === undefined || source.text.includes(JSON.stringify(input.planning));
-  if (ours.content === entry.written && inTheFile) return changed ? { content: onto, sourceText: source.text, ...kept } : { content: source.text, ...kept };
+  if (ours.content === entry.written && inTheFile) {
+    if (!changed) return { content: source.text, ...kept };
+    await checkMergedPlanning(onto, input.planning);
+    return { content: onto, sourceText: source.text, ...kept };
+  }
   const { file, base } = fittedOf(entry);
   const fitted = inReleaseOf(file, ours.content);
   const own = stampedSave(ifcxSave, ifcxSave.save(source.text, base, fitted), source.text, writtenAt);
   if (!changed) return { content: withMembershipKept(ifcxSave, source.text, own), ...kept };
   const applied = source.copy
     ? ifcxSave.saveCopy(onto, base, fitted)
-    : savedOnto(ifcxSave, onto, source.text, base, fitted, input.planning);
-  const merged = stampedSave(ifcxSave, applied, onto, writtenAt);
-  return { content: withMembershipKept(ifcxSave, onto, merged), sourceText: own, ...kept };
+    : savedOnto(ifcxSave, onto, source.text, base, fitted);
+  const content = withMembershipKept(ifcxSave, onto, stampedSave(ifcxSave, applied, onto, writtenAt));
+  await checkMergedPlanning(content, input.planning);
+  return { content, sourceText: own, ...kept };
 }
