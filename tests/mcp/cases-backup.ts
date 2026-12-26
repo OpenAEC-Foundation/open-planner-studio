@@ -252,6 +252,7 @@ test('opruimen loopt ook de andere mappen na: een oude map van een nooit opgesla
     getDoc: () => ({ ifc: 'IFC:nu', projectName: 'Nieuw' }),
     autoBackupEnabled: async () => true,
     now: () => NOW,
+    getLibrary: () => null,
     activeDocId: () => 'doc-nu',
   };
   await createBackupService(deps).ensureBackup('doc-nu');
@@ -283,6 +284,7 @@ test('één onleesbare map breekt de sweep niet af: de andere mappen worden toch
     getDoc: () => ({ ifc: 'IFC:nu', projectName: 'Nieuw' }),
     autoBackupEnabled: async () => true,
     now: () => NOW,
+    getLibrary: () => null,
     activeDocId: () => 'doc-nu',
   };
   const warn = console.warn;
