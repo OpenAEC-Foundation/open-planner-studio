@@ -911,7 +911,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
       runtime.resetUndoCoalescing();
       let recordedSequence: number | undefined;
       store.setState((state) => {
-        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, undoGroupEvents?.get(documentId));
+        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, undoGroupEvents?.get(documentId), opts?.by === 'person');
         if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
         recordedSequence = event?.sequence;
         markDocumentEdited(state);
