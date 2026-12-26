@@ -19,6 +19,7 @@ export function createMcpContext(
     paused: ui.aiPaused,
     readOnly: ui.aiReadOnly,
     ensureBackup: backup.ensureBackup,
+    ...(backup.ensureLibraryBackup ? { ensureLibraryBackup: backup.ensureLibraryBackup } : {}),
     markDuplicateBorn: backup.markDuplicateBorn,
     ...(backup.withheld ? { backupWithheld: backup.withheld } : {}),
   };

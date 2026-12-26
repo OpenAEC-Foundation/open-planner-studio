@@ -3,6 +3,7 @@ import { Icon } from '@/components/icons';
 import { Select } from '@/components/common/Select';
 import { calendarClockLayoutAllowsSync, computeCalendarHash, normalizeName } from '@/services/library/libraryOps';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CompanyPool } from '@/types/library';
 import { Picker, useLabel } from './controls';
@@ -79,7 +80,7 @@ function CalendarTransfer({
   const holidayDiff = matching.length === 1 && source.holidays.length !== matching[0].holidays.length;
   const label = l('projectCalendar');
 
-  function submit() {
+  async function submit() {
     const s = useAppStore.getState();
     if (
       invalid ||
@@ -91,12 +92,16 @@ function CalendarTransfer({
       return setError(true);
     }
     if (!linked) {
-      if (!s.addPoolCalendar(pool.companyId, { ...source, name: name.trim() })) return setError(true);
+      const { id: _id, libraryOrigin: _origin, ...calendar } = source;
+      const added = await runShowingRefusal('library.editCalendars', { companyId: pool.companyId, actions: [{ action: 'create', ...calendar, name: name.trim() }] });
+      if (!added.ok) return setError(true);
       close();
       return;
     }
-    if (link) s.linkRecognizedItems([{ kind: 'calendar', projectId: source.id, poolId: link.id }]);
-    const id = link?.id ?? s.promoteCalendarToPool(pool.companyId, source, name.trim());
+    const done = link
+      ? await runShowingRefusal('library.connect', { links: [{ kind: 'calendar', projectId: source.id, libraryId: link.id }] })
+      : await runShowingRefusal('library.share', { kind: 'calendar', id: source.id, name: name.trim() });
+    const id = link?.id ?? (done.ok ? (done.data as { libraryId: string }).libraryId : undefined);
     const current = useAppStore.getState().calendars.find((c) => c.id === source.id);
     if (!id || current?.libraryOrigin?.libraryItemId !== id) return setError(true);
     close();
@@ -108,7 +113,7 @@ function CalendarTransfer({
       close={close}
       accept={!linked ? l('addToCompany') : link ? l('linkCalendar') : l('addAndLink')}
       disabled={invalid}
-      submit={submit}
+      submit={() => void submit()}
     >
       <dl className="rp-transfer">
         <dt>{l('project')}</dt>

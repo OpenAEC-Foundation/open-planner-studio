@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import type { Command, CommandContext, CommandErr, CommandResult } from './command';
+import type { Command, CommandContext, CommandErr, CommandResult, LibraryBackup } from './command';
 import { checkParams } from './check';
 import { getCommand, unknownCommandMessage } from './registry';
 import { buildEnvelope, changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards } from './runtime';
@@ -24,14 +24,23 @@ function guard(command: Command, ctx: CommandContext): CommandErr | null {
   }
 }
 
-async function backUp(ctx: CommandContext): Promise<{ created: string | null; withheld: string | null } | CommandErr> {
+interface Backups { created: string | null; library: LibraryBackup | null; withheld: string | null }
+
+async function backUp(ctx: CommandContext, policy: Command['policy']): Promise<Backups | CommandErr> {
   const withheld = ctx.backupWithheld?.() ?? null;
-  if (withheld) return { created: null, withheld };
+  if (withheld) return { created: null, library: null, withheld };
   try {
-    return { created: await ctx.ensureBackup(ctx.app.store.getState().activeDocumentId), withheld: null };
+    const created = await ctx.ensureBackup(ctx.app.store.getState().activeDocumentId);
+    const library = policy === 'library' ? await (ctx.ensureLibraryBackup?.() ?? null) : null;
+    return { created, library, withheld: null };
   } catch (e) {
     return commandError(ctx, 'BACKUP_FAILED', `AI backup before the change failed: ${errorText(e)}`);
   }
+}
+
+function librarySnapshot(ctx: CommandContext): readonly unknown[] {
+  const { companies, pools, defaultCompanyId } = ctx.app.store.getState();
+  return [companies, pools, defaultCompanyId];
 }
 
 export async function execute(id: string, params: unknown, ctx: CommandContext): Promise<CommandResult> {
@@ -40,34 +49,41 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   const refused = guard(command, ctx);
   if (refused) return refused;
 
-  let backup: { created: string | null; withheld: string | null } = { created: null, withheld: null };
-  if (command.policy === 'edit' && ctx.by === 'assistant') {
-    const made = await backUp(ctx);
+  const edits = command.policy === 'edit' || command.policy === 'library';
+  let backup: Backups = { created: null, library: null, withheld: null };
+  const backsUp = edits && ctx.by === 'assistant';
+  if (backsUp) {
+    const made = await backUp(ctx, command.policy);
     if ('ok' in made) return made;
     backup = made;
-    const late = postAwaitGuards(ctx);
-    if (late) return late;
   }
-  if (command.policy === 'edit' || command.policy === 'write') {
-    const drift = driftGuard(ctx);
-    if (drift) return drift;
+  const late = (backsUp ? postAwaitGuards(ctx) : null) ?? (edits || command.policy === 'write' ? driftGuard(ctx) : null);
+  if (late) {
+    backup.library?.unused();
+    return late;
   }
 
   const historyFrom = ctx.app.store.getState().nextHistorySequence;
+  const libraryBefore = librarySnapshot(ctx);
   let result: CommandResult;
   try {
     result = await command.run(params ?? {}, ctx);
   } catch (e) {
     result = commandError(ctx, e instanceof CommandError ? e.code : 'INTERNAL', errorText(e));
   }
-  if (command.policy === 'edit' && ctx.by === 'assistant' && ctx.transactions.settleStoreEdits(historyFrom) && result.envelope) {
+  if (edits && ctx.by === 'assistant' && ctx.transactions.settleStoreEdits(historyFrom) && result.envelope) {
     const { scheduleStale, scheduleError } = buildEnvelope(ctx);
     result.envelope.scheduleStale = scheduleStale;
     if (scheduleError) result.envelope.scheduleError = scheduleError;
     else delete result.envelope.scheduleError;
   }
+  if (backup.library && librarySnapshot(ctx).every((part, i) => part === libraryBefore[i])) {
+    backup.library.unused();
+    backup.library = null;
+  }
   if (result.ok) {
     if (backup.created) result.envelope.backupCreated = backup.created;
+    if (backup.library) result.envelope.libraryBackupCreated = backup.library.path;
     if (backup.withheld) result.envelope.backupWithheld = backup.withheld;
   }
   return result;

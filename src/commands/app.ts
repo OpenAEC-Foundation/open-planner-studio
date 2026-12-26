@@ -5,7 +5,9 @@ import { canWriteToRefWithoutPrompt, sameFileRefSync, saveTargetRef, supportsHan
 import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/settingsStore';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { errorText } from '@/utils/errors';
-import { commandError } from './runtime';
+import { bindExpectedDoc, commandError, postAwaitGuards } from './runtime';
+import { exampleList, exampleText } from '@/services/examples';
+import { applyDemoLibraryToShowcaseProject } from '@/state/demoLibraryShowcase';
 import { done, NO_PARAMS, ON_PARAM } from './helpers';
 import { screen, type WindowAction } from './screen';
 import { assistantOwnFileRefusal, assistantStillOnCheckedDocument, fileToolDeps } from './files';
@@ -312,29 +314,83 @@ export const appCommands: Command[] = [
     },
   },
   {
+    id: 'file.openExample',
+    keywords: ['example', 'sample', 'demo', 'showcase', 'template'],
+    description:
+      'Open one of the example schedules that come with the app in a new tab, as the Examples page does. An unknown ' +
+      '`file` gets the list. A showcase example is linked to the demo resource library.',
+    policy: 'tab',
+    needsApp: true,
+    params: {
+      type: 'object',
+      properties: { file: { type: 'string', minLength: 1 } },
+      required: ['file'],
+      additionalProperties: false,
+    },
+    run: async (params, ctx) => {
+      const { file } = params as { file: string };
+      let examples;
+      try {
+        examples = await exampleList();
+      } catch (e) {
+        return commandError(ctx, 'INTERNAL', `The list of examples could not be read: ${errorText(e)}`);
+      }
+      const example = examples.find((e) => e.file === file);
+      if (!example) return commandError(ctx, 'NOT_FOUND', `Unknown example '${file}'; there are: ${examples.map((e) => `${e.file} (${e.name})`).join(', ')}.`);
+      let content: string;
+      try {
+        content = await exampleText(example.file);
+      } catch (e) {
+        return commandError(ctx, 'INTERNAL', `The example '${example.name}' could not be read: ${errorText(e)}`);
+      }
+      let late = postAwaitGuards(ctx);
+      if (late) return late;
+      const opened = await ctx.app.store.getState().openExampleFromString(content, example.name, screen().importLabels(), () => {
+        late = postAwaitGuards(ctx);
+        return late === null;
+      });
+      if (late) return late;
+      if (!opened) return commandError(ctx, 'VALIDATION', `The example '${example.name}' could not be opened.`);
+      if (example.category === 'showcase') applyDemoLibraryToShowcaseProject(ctx.app.store);
+      bindExpectedDoc(ctx);
+      return done(ctx, { documentId: ctx.app.store.getState().activeDocumentId, name: example.name });
+    },
+  },
+  {
     id: 'file.exportAs',
     keywords: ['xml', 'csv', 'excel', 'microsoft project', 'primavera', 'convert'],
-    description: 'Ask the user where to export the active document in a format, as Export does in the app. An assistant writes to a path with file.export.',
+    description:
+      'Ask the user where to export the active document in a format, as Export does in the app. For `ifc`: ' +
+      '`withLibrary` also writes the linked company\'s resource library to a second file; `withoutBuildingModel` ' +
+      'leaves the building model out. An assistant writes to a path with file.export.',
     policy: 'write',
     needsApp: true,
     params: {
       type: 'object',
-      properties: { format: { type: 'string', enum: EXPORT_FORMATS.map((f) => f.format) } },
+      properties: {
+        format: { type: 'string', enum: EXPORT_FORMATS.map((f) => f.format) },
+        withLibrary: { type: 'boolean', description: '`ifc` only, for a project linked to a company.' },
+        withoutBuildingModel: { type: 'boolean', description: '`ifc` only, for a document with a building model.' },
+      },
       required: ['format'],
       additionalProperties: false,
     },
     enabled: (s, params) => params.format !== 'progress-xlsx' || s.tasks.length > 0,
     run: async (params, ctx) => {
       const s = ctx.app.store.getState();
-      const result = await s.exportAs((params as { format: ExportFormat }).format);
+      const { format, withLibrary, withoutBuildingModel } = params as { format: ExportFormat; withLibrary?: boolean; withoutBuildingModel?: boolean };
+      if ((withLibrary || withoutBuildingModel) && format !== 'ifc') return commandError(ctx, 'VALIDATION', '`withLibrary` and `withoutBuildingModel` are for `ifc`.');
+      if (withLibrary && withoutBuildingModel) return commandError(ctx, 'VALIDATION', 'Pass `withLibrary` or `withoutBuildingModel`, not both: the export with the library asks about the building model itself.');
+      if (withLibrary && !s.project.companyId) return commandError(ctx, 'VALIDATION', 'This project is not linked to a company of the resource library (library.link).');
+      const result = withLibrary
+        ? await s.exportProjectWithPool()
+        : await s.exportAs(format, withoutBuildingModel ? { withoutBuildingModel: true } : undefined);
       if (result.ok) return done(ctx, { cancelled: result.cancelled === true });
+      const reason = scheduleErrorText(result, (key: string, options?: Record<string, unknown>) => screen().text(key, 'common', options));
       if (result.stage !== 'schedule') {
-        s.notify({
-          severity: 'error', messageKey: 'notifications.exportFailed', dedupeKey: 'export-failed',
-          detail: scheduleErrorText(result, (key: string, options?: Record<string, unknown>) => screen().text(key, 'common', options)),
-        });
+        s.notify({ severity: 'error', messageKey: 'notifications.exportFailed', dedupeKey: 'export-failed', detail: reason });
       }
-      return commandError(ctx, 'VALIDATION', 'The export failed.');
+      return { ...commandError(ctx, 'VALIDATION', `The export failed: ${reason}`), data: { stage: result.stage, error: result.error, errorInfo: result.errorInfo } };
     },
   },
   {

@@ -1316,11 +1316,13 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
       switch (format) {
         case 'progress-xlsx': {
-          const [{ default: i18n }, { buildProgressHeaderNotes, buildProgressSummaryNote, buildProgressXlsxValidationText }, { writeProgressSheetXLSX }] = await Promise.all([
+          const writer = await loadExportWriter(() => Promise.all([
             import('@/i18n/config'),
             import('@/i18n/progressHeaderNotes'),
             import('@/services/xlsx/writeProgressXlsx'),
-          ]);
+          ]));
+          if (!writer) return exportWriterUnavailable();
+          const [{ default: i18n }, { buildProgressHeaderNotes, buildProgressSummaryNote, buildProgressXlsxValidationText }, { writeProgressSheetXLSX }] = writer;
           const menuT: ImportLabelT = (key) => i18n.t(key, { ns: 'menu' });
           payload = await writeProgressSheetXLSX([...flattenOrder(state.tasks)], {
             headerNotes: buildProgressHeaderNotes(menuT),
@@ -1566,8 +1568,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     exportLibrary: async (companyId) => {
       const company = get().companies.find(c => c.id === companyId);
       const content = get().exportPoolIFCX(companyId);
-      if (!company || !content) return;
-      noticeIfDownloaded(await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifcx`, content, 'ifcx'));
+      if (!company || !content) return false;
+      const outcome = await saveLibraryFile(get().activeDocumentId, `bibliotheek-${company.name}.ifcx`, content, 'ifcx');
+      noticeIfDownloaded(outcome);
+      return outcome !== null;
     },
 
     hydrateRecentFiles: async () => {
@@ -1607,9 +1611,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       }
     },
 
-    openExampleFromString: async (content: string, name: string, labels) => {
+    openExampleFromString: async (content: string, name: string, labels, stillWanted) => {
       try {
         const parsed = await readIfcFromText(content, labels, formatReadOptions());
+        if (stillWanted && !stillWanted()) return false;
 
         if (!isActivePristine(get())) get().newDocument();
 

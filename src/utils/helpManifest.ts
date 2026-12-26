@@ -158,15 +158,3 @@ export function helpImageLang(docLang: string): HelpImageLang {
 export function resolveHelpImagePath(src: string, docLang: string): string {
   return src.split(HELP_IMAGE_LANG_PLACEHOLDER).join(helpImageLang(docLang));
 }
-
-export function helpArticleMatches(
-  entry: { title: string; headings: readonly string[]; body: string },
-  query: string,
-): boolean {
-  if (!query) return true;
-  return (
-    entry.title.toLowerCase().includes(query) ||
-    entry.headings.some(h => h.toLowerCase().includes(query)) ||
-    entry.body.toLowerCase().includes(query)
-  );
-}

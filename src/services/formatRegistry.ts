@@ -1,3 +1,4 @@
+import { MSPDI_NAMESPACE, P6_NAMESPACE } from '@/services/xmlDom';
 import type { XerWriteInput, XerWriteResult } from '@/services/xerWriteTypes';
 import type { BuiltInProfileId } from '@/types/project';
 import type { IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
@@ -51,25 +52,30 @@ function xmlRootElement(content: string): { localName: string; namespace: string
       break;
     }
   }
-  const startTag = /<([A-Za-z_][\w.-]*)(?::([A-Za-z_][\w.-]*))?((?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>/y;
+  const startTag = /<([^\s<>/]+)((?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>/y;
   startTag.lastIndex = i;
   const tag = startTag.exec(content);
   if (!tag) return null;
-  const prefix = tag[2] ? tag[1] : '';
-  const localName = tag[2] ?? tag[1];
-  const nsAttr = prefix ? `xmlns:${prefix}` : 'xmlns';
-  let namespace = '';
-  for (const m of tag[3].matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    if (m[1] === nsAttr) namespace = m[2] ?? m[3] ?? '';
+  const name = tag[1];
+  const colon = name.indexOf(':');
+  const localName = name.slice(colon + 1);
+  const declaration = colon < 0 ? 'xmlns' : 'xmlns:' + name.slice(0, colon);
+  for (const attr of tag[2].matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    if (attr[1] !== declaration) continue;
+    const raw = attr[2] ?? attr[3];
+    if (!raw.includes('&')) return { localName, namespace: raw };
+    const opening = content.slice(0, i) + '<' + name + ' ' + attr[0] + '/>';
+    const root = new DOMParser().parseFromString(opening, 'application/xml').documentElement;
+    return { localName, namespace: root.namespaceURI ?? '' };
   }
-  return { localName, namespace };
+  return colon < 0 ? { localName, namespace: '' } : null;
 }
 
 export function detectXmlFlavor(content: string): 'p6' | 'mspdi' | null {
   const root = xmlRootElement(content);
   if (!root) return null;
-  if (root.localName === 'APIBusinessObjects' || root.namespace.startsWith('http://xmlns.oracle.com/Primavera')) return 'p6';
-  if (root.localName === 'Project' && (root.namespace === '' || root.namespace.startsWith('http://schemas.microsoft.com/project'))) return 'mspdi';
+  if ((root.localName === 'APIBusinessObjects' && root.namespace === '') || P6_NAMESPACE.test(root.namespace)) return 'p6';
+  if (root.localName === 'Project' && (root.namespace === '' || root.namespace === MSPDI_NAMESPACE)) return 'mspdi';
   return null;
 }
 
