@@ -1,6 +1,7 @@
 import type { AppState } from '@/state/appStore';
 import { canAddPlanningTo } from '@/state/otherPlannings';
-import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, mcpDocumentTitle, runRead } from './runtime';
+import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, mcpDocumentTitle, postAwaitGuards, runRead } from './runtime';
+import { done } from './helpers';
 import { newProjectCommand } from './newProject';
 import type { Command, CommandResult } from './command';
 
@@ -48,6 +49,46 @@ function listDocuments(s: AppState): { activeDocumentId: string; documents: Docu
   });
   return { activeDocumentId: s.activeDocumentId, documents };
 }
+
+let backedUpVariant: { variantId: string; apply: () => boolean } | null = null;
+
+const useVariant: Command = {
+  id: 'document.useVariant',
+  keywords: ['promote variant', 'take over variant', 'replace plan', 'scenario', 'what-if'],
+  description:
+    'Make the ACTIVE variant (document.duplicate with `variant: true`) the plan, as Use as main schedule does in the app. ' +
+    'Step `backup` saves a backup of the plan and names its file; when it went to the browser\'s downloads (`viaDownload`), ' +
+    'let the user confirm the file arrived. Step `apply` then replaces the plan with the variant. Refused when the plan or ' +
+    'the variant changed after the backup: make a new backup.',
+  policy: 'write',
+  needsApp: true,
+  params: {
+    type: 'object',
+    properties: { step: { type: 'string', enum: ['backup', 'apply'] } },
+    required: ['step'],
+    additionalProperties: false,
+  },
+  run: async (args, ctx): Promise<CommandResult> => {
+    const { step } = args as { step: 'backup' | 'apply' };
+    const s = ctx.app.store.getState();
+    if (step === 'apply') {
+      const pending = backedUpVariant;
+      backedUpVariant = null;
+      if (!pending || pending.variantId !== s.activeDocumentId) return commandError(ctx, 'VALIDATION', 'Make the backup first: step `backup` on the active variant.');
+      if (!pending.apply()) return commandError(ctx, 'VALIDATION', 'The plan or the variant changed after the backup; nothing was replaced. Make a new backup.');
+      return done(ctx, { applied: true });
+    }
+    backedUpVariant = null;
+    const promotion = s.prepareVariantPromotion();
+    if (!promotion) return commandError(ctx, 'VALIDATION', 'The active document is not a variant that can replace its plan now (the plan is not open, changed on disk, or is a different file).');
+    const saved = await promotion.backup();
+    const late = postAwaitGuards(ctx);
+    if (late) return late;
+    if (!saved) return commandError(ctx, 'VALIDATION', 'The backup of the plan stopped, or a document changed meanwhile; nothing was replaced.');
+    backedUpVariant = { variantId: promotion.variantId, apply: saved.apply };
+    return done(ctx, { backup: saved.name, ...(saved.viaDownload ? { viaDownload: true } : {}), ...(promotion.changed ? { planChangedSinceVariant: true } : {}) });
+  },
+};
 
 export const documentCommands: Command[] = [
   newProjectCommand,
@@ -187,4 +228,5 @@ export const documentCommands: Command[] = [
       };
     },
   },
+  useVariant,
 ];
