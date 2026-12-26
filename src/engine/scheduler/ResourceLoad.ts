@@ -519,53 +519,57 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
   interface AssignDaily {
     assignmentId: string;
     taskId: string;
-    resourceId: string;
     daily: Map<string, number>;
   }
-  const perAssignment: AssignDaily[] = [];
+  const byResource = new Map<string, { load: Map<string, number>; assignments: AssignDaily[] }>();
+  const idSet = resourceIds?.length ? new Set(resourceIds) : null;
+  const needsLoadSpan = !from || !to;
   const costIds = costResourceIds(resources);
   const contourOf = contourLookup(contourSiblings(assignments, costIds));
   const placedOf = taskPlacementCache(input.schedulingOptions);
+  const progress = loadProgressOf(input, input.cpmResult);
   let firstLoadDay: string | undefined;
   let lastLoadDay: string | undefined;
   for (const a of assignments) {
     if (costIds.has(a.resourceId)) continue;
+    const requested = !idSet || idSet.has(a.resourceId);
+    if (!requested && !needsLoadSpan) continue;
     const task = taskById.get(a.taskId);
     if (!task || task.isMilestone || isSummaryTask(task)) continue;
     const taskEngine = engineForTask(task);
     const { isos: workDayIsos, units: dist } = assignmentDaily(
-      task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine),
-      loadProgressOf(input, input.cpmResult),
+      task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine), progress,
     );
     if (dist.length === 0) continue;
-    const daily = new Map<string, number>();
+    const daily = requested ? new Map<string, number>() : null;
     for (let i = 0; i < dist.length && i < workDayIsos.length; i++) {
       const iso = workDayIsos[i];
-      daily.set(iso, (daily.get(iso) ?? 0) + dist[i]);
-      if (dist[i] > 0) {
+      if (daily) daily.set(iso, (daily.get(iso) ?? 0) + dist[i]);
+      if (needsLoadSpan && dist[i] > 0) {
         if (!firstLoadDay || iso < firstLoadDay) firstLoadDay = iso;
         if (!lastLoadDay || iso > lastLoadDay) lastLoadDay = iso;
       }
     }
-    perAssignment.push({ assignmentId: a.id, taskId: a.taskId, resourceId: a.resourceId, daily });
-  }
-
-  const loadByResource = new Map<string, Map<string, number>>();
-  for (const pa of perAssignment) {
-    let m = loadByResource.get(pa.resourceId);
-    if (!m) { m = new Map(); loadByResource.set(pa.resourceId, m); }
-    for (const [iso, u] of pa.daily) m.set(iso, (m.get(iso) ?? 0) + u);
+    if (!daily) continue;
+    let group = byResource.get(a.resourceId);
+    if (!group) {
+      group = { load: new Map(), assignments: [] };
+      byResource.set(a.resourceId, group);
+    }
+    group.assignments.push({ assignmentId: a.id, taskId: a.taskId, daily });
+    for (const [iso, units] of daily) group.load.set(iso, (group.load.get(iso) ?? 0) + units);
   }
 
   const windows = histogramWindows(tasks, from, to, bucket,
     firstLoadDay && lastLoadDay ? { first: firstLoadDay, last: lastLoadDay } : undefined);
 
-  const idSet = resourceIds && resourceIds.length > 0 ? new Set(resourceIds) : null;
   const reported = (idSet ? resources.filter(r => idSet.has(r.id)) : resources).filter(resourceHasLoad);
 
   const report: HistogramReport = { resources: [] };
   for (const resource of reported) {
-    const dailyLoad = loadByResource.get(resource.id) ?? new Map<string, number>();
+    const group = byResource.get(resource.id);
+    const dailyLoad = group?.load ?? new Map<string, number>();
+    const resAssignments = group?.assignments ?? [];
     const engine = new CalendarEngine(calendarForEngine(
       resolveCalendar(resource.calendarId, calendars, calendar),
     ));
@@ -575,7 +579,6 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
       const cap = engine.isWorkDay(parseDate(iso)) ? maxUnitsOn(resource, iso) : 0;
       if (exceedsCapacity(l, cap)) overDays.add(iso);
     }
-    const resAssignments = perAssignment.filter(pa => pa.resourceId === resource.id);
 
     const winLoad = new Array<number>(windows.length).fill(0);
     const winPeak = new Array<number>(windows.length).fill(0);
