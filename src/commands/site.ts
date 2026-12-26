@@ -48,7 +48,8 @@ const saveTasks: Command = {
     const s = ctx.app.store.getState();
     if (!(s.siteFileId || s.fileHandle || s.filePath)) return commandError(ctx, 'VALIDATION', 'Save the planning first: tasks are kept for a planning with its own file.');
     const fresh = ensureFreshSchedule(ctx.app);
-    if (fresh.error) return commandError(ctx, 'VALIDATION', `The schedule could not be calculated: ${fresh.error}`);
+    const failed = fresh.error ?? ctx.app.store.getState().cpmResult?.error;
+    if (failed) return { ...commandError(ctx, 'VALIDATION', `The schedule could not be calculated: ${failed}`), data: { refusal: 'scheduleFailed' } };
     try {
       return done(ctx, { project, saved: await saveRecords(host, scheduleRecords(ctx.app.store.getState()), project) });
     } catch (e) {

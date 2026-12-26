@@ -15,8 +15,8 @@ export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext
   return command;
 }
 
-function guard(command: Command, ctx: CommandContext): CommandErr | null {
-  switch (command.policy) {
+function guard(policy: Command['policy'], ctx: CommandContext): CommandErr | null {
+  switch (policy) {
     case 'none': return null;
     case 'look': return dialogGuard(ctx, 'changes the view', { ...ctx.app.store.getState().ui, presentationMode: false });
     case 'read': return dialogGuard(ctx, 'reads the schedule');
@@ -46,18 +46,19 @@ function librarySnapshot(ctx: CommandContext): readonly unknown[] {
 export async function execute(id: string, params: unknown, ctx: CommandContext): Promise<CommandResult> {
   const command = refuseBeforeRun(id, params, ctx);
   if ('ok' in command) return command;
-  const refused = guard(command, ctx);
+  const policy = command.readsWhen?.(params ?? {}) ? 'read' : command.policy;
+  const refused = guard(policy, ctx);
   if (refused) return refused;
 
-  const edits = command.policy === 'edit' || command.policy === 'library';
+  const edits = policy === 'edit' || policy === 'library';
   let backup: Backups = { created: null, library: null, withheld: null };
   const backsUp = edits && ctx.by === 'assistant';
   if (backsUp) {
-    const made = await backUp(ctx, command.policy);
+    const made = await backUp(ctx, policy);
     if ('ok' in made) return made;
     backup = made;
   }
-  const late = (backsUp ? postAwaitGuards(ctx) : null) ?? (edits || command.policy === 'write' ? driftGuard(ctx) : null);
+  const late = (backsUp ? postAwaitGuards(ctx) : null) ?? (edits || policy === 'write' ? driftGuard(ctx) : null);
   if (late) {
     backup.library?.unused();
     return late;

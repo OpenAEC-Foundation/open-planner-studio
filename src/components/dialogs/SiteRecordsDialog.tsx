@@ -74,7 +74,7 @@ export function SiteRecordsDialog() {
     setBusy(false);
     setSaves((n) => n + 1);
     if (saved.ok) setDone(t('siteRecords.saved', { count: (saved.data as { saved: number }).saved }));
-    else setError(saved.error);
+    else setError((saved.data as { refusal?: string } | undefined)?.refusal === 'scheduleFailed' ? t('notifications.scheduleFailed') : saved.error);
   };
 
   return (

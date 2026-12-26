@@ -4,7 +4,7 @@ import { done } from './helpers';
 import { fileToolDeps, scopeFor } from './files';
 import { ScopeEscapeError } from './fileScopeError';
 import { detectDateOrder, finalizeProgressRows } from '@/services/progressImport/sheetValues';
-import type { DateOrder, ProgressConflictChoice, ProgressImportPlan, ProgressSheet, RawProgressRow } from '@/services/progressImport/types';
+import { PROGRESS_IMPORT_LIMITS, type DateOrder, type ProgressConflictChoice, type ProgressImportPlan, type ProgressSheet, type RawProgressRow } from '@/services/progressImport/types';
 import { localTodayIso } from '@/utils/dateUtils';
 import { errorText } from '@/utils/errors';
 
@@ -27,8 +27,8 @@ function planView(plan: ProgressImportPlan): ProgressImportView {
 function sheetOfRows(rows: RowParam[]): ProgressSheet {
   const rawRows = rows.map((r): RawProgressRow => ({
     rowNumber: r.row,
-    ...(r.taskId !== undefined ? { taskId: r.taskId } : {}),
-    ...(r.wbsCode !== undefined ? { wbsCode: r.wbsCode } : {}),
+    ...(r.taskId?.trim() ? { taskId: r.taskId.trim() } : {}),
+    ...(r.wbsCode?.trim() ? { wbsCode: r.wbsCode.trim() } : {}),
     ...(r.name !== undefined ? { name: r.name } : {}),
     ...(r.completion !== undefined ? { rawCompletion: r.completion } : {}),
     ...(r.actualStart !== undefined ? { rawActualStart: r.actualStart } : {}),
@@ -38,7 +38,7 @@ function sheetOfRows(rows: RowParam[]): ProgressSheet {
   return {
     rawRows,
     detectionCells: rows.flatMap((r) => (['actualStart', 'actualFinish'] as const).flatMap((field) => (r[field] === undefined ? [] : [{
-      rowNumber: r.row, field, raw: r[field]!, ...(r.taskId !== undefined ? { taskId: r.taskId } : {}),
+      rowNumber: r.row, field, raw: r[field]!, ...(r.taskId?.trim() ? { taskId: r.taskId.trim() } : {}),
     }]))),
   };
 }
@@ -51,6 +51,8 @@ async function sheetOfFile(ctx: CommandContext, file: string): Promise<ProgressS
   try {
     const escaped = await fs.confine?.(scope.path);
     if (escaped) return commandError(ctx, 'SCOPE', escaped);
+    const size = (await fs.stat(scope.path)).size;
+    if (size !== undefined && size > PROGRESS_IMPORT_LIMITS.maxBytes) return commandError(ctx, 'VALIDATION', `'${file}' cannot be imported: tooLarge.`);
     const { parseProgressXlsx } = await import('@/services/progressImport/parseProgressXlsx');
     const sheet = await parseProgressXlsx(await fs.readFile(scope.path));
     return sheet.fileIssue ? commandError(ctx, 'VALIDATION', `'${file}' cannot be imported: ${sheet.fileIssue}.`) : sheet;
@@ -69,6 +71,7 @@ const importProgress: Command = {
     'since the export, `keep` says which wins. `dateOrder` is needed when the dates are ambiguous. `dryRun` ' +
     'shows the plan per row without changing anything.',
   policy: 'edit',
+  readsWhen: (params) => (params as ImportParams).dryRun === true,
   params: {
     type: 'object',
     properties: {
@@ -105,6 +108,8 @@ const importProgress: Command = {
   run: async (params, ctx) => {
     const p = params as ImportParams;
     if ((p.file === undefined) === (p.rows === undefined)) return commandError(ctx, 'VALIDATION', 'Give `file` or `rows`, one of the two.');
+    const repeated = [...new Set((p.rows ?? []).map((r) => r.row).filter((row, i, all) => all.indexOf(row) !== i))];
+    if (repeated.length > 0) return commandError(ctx, 'VALIDATION', `Row number(s) ${repeated.join(', ')} occur more than once; each row needs its own \`row\`.`);
     const sheet = p.file !== undefined ? await sheetOfFile(ctx, p.file) : sheetOfRows(p.rows!);
     if ('ok' in sheet) return sheet;
     const detected = detectDateOrder(sheet.detectionCells, ctx.app.store.getState().tasks);

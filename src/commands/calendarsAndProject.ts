@@ -1658,6 +1658,7 @@ const levelResources: Command = {
     '(end fixed; remaining peaks in `unresolved`); `false` may move the end (`projectEndDelta`). Material is ' +
     'never leveled. Preview with `dryRun: true` first. Resets earlier leveling itself, so reruns do not stack.',
   policy: 'edit',
+  readsWhen: (params) => (params as { dryRun?: boolean }).dryRun === true,
   params: {
     type: 'object',
     properties: {
@@ -1683,7 +1684,7 @@ const levelResources: Command = {
     }
 
     const res = await runEdit(ctx, (): MutationOutcome =>
-      levelResourcesCore(ctx, { options, dryRun: false }));
+      levelResourcesCore(ctx, { options, dryRun: false }), { calculate: true });
     return enrichOk(res, () =>
       levelingData(
         ctx.app.store.getState(),
