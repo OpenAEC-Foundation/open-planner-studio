@@ -54,13 +54,25 @@ function cachedRowIndexByTask(rows: ViewRow[]): Map<string, number> {
   return map;
 }
 
-const selectionCache = new WeakMap<string[], ReadonlySet<string>>();
-function selectedTaskSet(ids: string[]): ReadonlySet<string> {
+type IsSelected = (taskId: string) => boolean;
+const selectionCache = new WeakMap<readonly string[], IsSelected>();
+
+function selectionLookup(ids: readonly string[]): IsSelected {
   const cached = selectionCache.get(ids);
   if (cached) return cached;
-  const selected = new Set(ids);
-  if (Object.isFrozen(ids)) selectionCache.set(ids, selected);
-  return selected;
+  const seen = new Set<string>();
+  let cursor = 0;
+  const has = (id: string) => {
+    if (seen.has(id)) return true;
+    while (cursor < ids.length) {
+      const next = ids[cursor++];
+      seen.add(next);
+      if (next === id) return true;
+    }
+    return false;
+  };
+  if (Object.isFrozen(ids)) selectionCache.set(ids, has);
+  return has;
 }
 
 interface ArrowEntry {
@@ -930,7 +942,7 @@ export class GanttRenderer {
     this.baselineHits.clear();
     this.outsideNameSpans.clear();
     const { barHeight, barOffset } = this.bar;
-    const selected = selectedTaskSet(this.opts.selectedTaskIds);
+    const selected = selectionLookup(this.opts.selectedTaskIds);
     const trace = this.opts.trace;
 
     const { first, last } = this.visibleRowRange();
@@ -951,7 +963,7 @@ export class GanttRenderer {
         continue;
       }
       const task = row.task;
-      const isSelected = selected.has(task.id);
+      const isSelected = selected(task.id);
       this.drawingRowIndex = i;
 
       const traceRole = classifyTraceTask(trace, task.id);
@@ -1467,7 +1479,7 @@ export class GanttRenderer {
     return { x, half: Math.max(6, this.bar.barHeight * 0.4) };
   }
 
-  private drawMilestoneRun(tasks: readonly Task[], y: number, height: number, selected: ReadonlySet<string>): void {
+  private drawMilestoneRun(tasks: readonly Task[], y: number, height: number, selected: IsSelected): void {
     const placed = tasks
       .filter(task => this.groupLead(task) === task)
       .map(task => ({ task, x: this.milestoneAnchorX(task) }))
@@ -1485,7 +1497,7 @@ export class GanttRenderer {
       const shown = roles.findIndex(role => role !== 'dimmed');
       if (shown < 0) this.ctx.globalAlpha = 0.25;
       const look = members.find(member => member.time.isCritical) ?? task;
-      this.drawMilestone(look, y, height, members.some(member => selected.has(member.id)),
+      this.drawMilestone(look, y, height, members.some(member => selected(member.id)),
         this.traceOverrideColor(roles[Math.max(0, shown)]), room, group);
       this.ctx.globalAlpha = 1;
     });
