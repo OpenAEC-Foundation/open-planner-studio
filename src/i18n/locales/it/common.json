@@ -2676,7 +2676,7 @@
     "usePreviousName": "Usa il nome azienda precedente «{{name}}»"
   },
   "siteRecords": {
-    "title": "Attività sul sito",
+    "title": "Invia attività al sito",
     "intro": "Salva le attività di questa pianificazione presso un progetto in ERPNext. Ogni attività diventa anche un'attività lì; se salvi di nuovo, le aggiorni. Le attività di riepilogo non vengono incluse.",
     "loading": "Caricamento progetti…",
     "noProjects": "Su questo sito non ci sono progetti aperti che puoi vedere.",

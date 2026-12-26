@@ -471,7 +471,7 @@
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, nello schema IFC del progetto (predefinito IFC 4.3 ADD2). Collegamento 4D con modelli BIM.",
     "csvShort": "CSV",
-    "tasksToSite": "Attività sul sito…"
+    "tasksToSite": "Invia attività al sito…"
   },
   "extensions": {
     "title": "Estensioni",

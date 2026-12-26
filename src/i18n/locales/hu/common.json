@@ -2525,7 +2525,7 @@
     "title": "Tevékenységek a webhelyre",
     "intro": "Mentse ennek az ütemezésnek a tevékenységeit egy projekthez az ERPNext-ben. Minden tevékenység ott is tevékenységgé válik; az újbóli mentés frissíti őket. Az összefoglaló tevékenységek kimaradnak.",
     "loading": "Projektek betöltése…",
-    "noProjects": "Ezen a webhelyen nincs olyan nyitott projekt, amelyet megtekintheti.",
+    "noProjects": "Ezen a webhelyen nincs olyan nyitott projekt, amelyet megtekinthet.",
     "projectLabel": "Projekt",
     "taskCount_one": "{{count}} tevékenység ebben az ütemezésben.",
     "taskCount_other": "{{count}} tevékenység ebben az ütemezésben.",

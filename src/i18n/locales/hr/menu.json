@@ -471,7 +471,7 @@
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, u IFC shemi projekta (zadano IFC 4.3 ADD2). 4D povezivanje s BIM modelima.",
     "csvShort": "CSV",
-    "tasksToSite": "Zadaci na web-lokaciji…"
+    "tasksToSite": "Pošalji zadatke na web-lokaciju…"
   },
   "extensions": {
     "title": "Proširenja",

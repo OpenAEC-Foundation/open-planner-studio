@@ -2676,7 +2676,7 @@
     "usePreviousName": "Upotrijebi prethodni naziv tvrtke „{{name}}“"
   },
   "siteRecords": {
-    "title": "Zadaci na web-lokaciji",
+    "title": "Pošalji zadatke na web-lokaciju",
     "intro": "Spremite zadatke ovog rasporeda uz projekt u ERPNext-u. Svaki zadatak tamo također postaje zadatak; ponovno spremanje ih ažurira. Zadaci sažetka se ne uključuju.",
     "loading": "Učitavanje projekata…",
     "noProjects": "Na ovoj web-lokaciji nema otvorenih projekata koje možete vidjeti.",
