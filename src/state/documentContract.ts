@@ -90,6 +90,7 @@ export interface RecoveryIfcxMark {
   readonly modelHandle?: FileSystemFileHandle;
   readonly lossless?: true;
   readonly utf8Bom?: true;
+  readonly retainedText?: string;
   readonly mergeBase?: { readonly text: string; readonly written: string };
 }
 

@@ -56,17 +56,26 @@ export async function recoveryDocumentWithSource(
 }
 
 async function withRestoredIfcxSource(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<RecoveryDocInput> {
-  const opened = await unchangedIfcxFile(snapshot, labels).catch(() => null);
-  if (!opened?.ifcxSource) return snapshot.ifcx?.lossless
-    ? { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null }
+  const verified = await unchangedIfcxBytes(snapshot).catch(() => null);
+  const retained = snapshot.ifcx?.retainedText;
+  const bytes = verified ?? (retained ? new TextEncoder().encode(retained) : null);
+  const opened = bytes && await openRecoveryIfcx(snapshot, bytes, labels).catch(() => null);
+  const restored = snapshot.ifcx?.lossless && (!verified || !opened?.ifcxSource)
+    ? { ...snapshot, filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null,
+      ifcx: { ...snapshot.ifcx, known: null, targetHandle: undefined, targetRecentId: undefined } }
     : snapshot;
+  if (!opened?.ifcxSource) return restored;
   const base = snapshot.ifcx?.mergeBase;
-  const ifcxSource = base ? { ...opened.ifcxSource, ...base, mergedText: opened.ifcxSource.text } : opened.ifcxSource;
+  const ifcxSource = {
+    ...opened.ifcxSource,
+    ...(!verified && snapshot.ifcx?.utf8Bom && { utf8Bom: true as const }),
+    ...(base && { ...base, mergedText: opened.ifcxSource.text }),
+  };
   const elements = ifcxModelSession(opened.ifcxReferences)?.elements;
-  if (!elements?.size) return { ...snapshot, ifcxSource };
-  const ifcxReferences = snapshot.ifcxReferences ?? {};
+  if (!elements?.size) return { ...restored, ifcxSource };
+  const ifcxReferences = restored.ifcxReferences ?? {};
   bindIfcxModel(ifcxReferences, null, elements);
-  return { ...snapshot, ifcxSource, ifcxReferences };
+  return { ...restored, ifcxSource, ifcxReferences };
 }
 
 async function unchangedIfcxBytes(snapshot: RecoveryDocInput): Promise<Uint8Array | null> {
@@ -83,9 +92,9 @@ async function unchangedIfcxBytes(snapshot: RecoveryDocInput): Promise<Uint8Arra
   return bytes;
 }
 
-async function unchangedIfcxFile(snapshot: RecoveryDocInput, labels?: ImportLabels): Promise<Pick<DocumentPayload, 'ifcxSource' | 'ifcxReferences'> | null> {
-  const bytes = await unchangedIfcxBytes(snapshot);
-  if (!bytes) return null;
+async function openRecoveryIfcx(
+  snapshot: RecoveryDocInput, bytes: Uint8Array, labels?: ImportLabels,
+): Promise<Pick<DocumentPayload, 'ifcxSource' | 'ifcxReferences'> | null> {
   const { store } = createAppStoreContext();
   await store.getState().openOpenedFile({ name: 'herstelbron.ifcx', content: '', bytes, ref: null }, labels, { ifcxPlannings: 'all' });
   const planning = snapshot.ifcxReferences?.planning;

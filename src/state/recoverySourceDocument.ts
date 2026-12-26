@@ -17,6 +17,8 @@ import { saveTargetRef } from '@/services/fileAccess';
 export function recoverySourceDocument(id: string, payload: DocumentPayload): RecoverySourceDocument {
   const references = payload.ifcxReferences;
   const source = payload.ifcxSource;
+  const retainSource = source && !payload.knownTargetFingerprint && (source.utf8Bom || (!payload.siteFileId && !source.own));
+  const retainedText = source?.mergedText ?? (retainSource ? source.text : undefined);
   const copyRequired = !isTauri() && (!!payload.siteFileId || !payload.foreignSourceMark?.handle);
   const model = references && ifcxModelSession(references)?.ref;
   const targetRecentId = references && payload.fileHandle && recentIdForHandle(payload.fileHandle);
@@ -36,7 +38,8 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload): Re
     isDirty: payload.isDirty, datesAsRecorded: payload.datesAsRecorded,
     ...(payload.fileFormat === 'ifcx' || references ? { ifcx: {
       known: payload.knownTargetFingerprint,
-      ...(source?.utf8Bom && payload.siteFileId ? { utf8Bom: true as const } : {}),
+      ...(source?.utf8Bom ? { utf8Bom: true as const } : {}),
+      ...(retainedText && { retainedText }),
       ...(source && (!source.own || source.mergedText) ? { lossless: true as const } : {}),
       ...(source?.mergedText && source.written ? { mergeBase: { text: source.text, written: source.written } } : {}),
       ...(references && payload.fileFormat !== 'ifcx' ? { format: payload.fileFormat } : {}),
@@ -53,7 +56,7 @@ export function unchangedIfcxSaveTargets(
   documents: readonly RecoverySourceDocument[], before: Pick<AppState, 'documents'>,
   current: Pick<AppState, 'documents' | 'getOpenDocumentPayloads'>,
 ): boolean {
-  const linked = documents.filter(doc => doc.ifcx?.references || doc.ifcx?.targetHandle);
+  const linked = documents.filter(doc => doc.ifcx?.references || doc.ifcx?.targetHandle || doc.ifcx?.retainedText);
   if (!linked.length) return true;
   const open = new Map(current.getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
   return linked.every(doc => {
