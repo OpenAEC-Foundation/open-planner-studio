@@ -39,9 +39,16 @@ async function compareFiles(before: File, current: File): Promise<SourceTargetCo
 }
 
 async function stillCurrent(handle: FileSystemFileHandle, read: File): Promise<SourceTargetContent> {
-  const latest = await handle.getFile();
-  if (read.size !== latest.size) return 'changed';
-  return read.lastModified === latest.lastModified ? 'same' : compareFiles(read, latest);
+  let previous = read;
+  for (let pass = 0; pass < 2; pass++) {
+    const current = await handle.getFile();
+    const result = await compareFiles(previous, current);
+    if (result !== 'same' || !current.size) return result;
+    previous = current;
+  }
+  const after = await handle.getFile();
+  if (after.size !== previous.size) return 'changed';
+  return after.lastModified === previous.lastModified ? 'same' : compareFiles(previous, after);
 }
 
 export async function knownTargetContentOfHandle(

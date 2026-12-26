@@ -282,13 +282,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const check = documentTargetCheck(snapshot, write, false, {
       openDocumentsExcept: snapshot.activeDocumentId, missingSourceSaveAs, readers: guard.readers,
     });
+    const changed = () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs);
     const options = {
       refuseTarget: (target: FileRef, emptiedByPicker?: boolean) => {
         if (target.kind === 'handle') void guard.readHandle(target.handle);
         return check(target, emptiedByPicker);
       },
-      refuseDownload: () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs),
-      refuseBeforePlace: Object.assign(() => false, { refuseStagedHandle: guard.refuseStagedHandle }),
+      refuseDownload: changed,
+      refuseBeforePlace: Object.assign(changed, { refuseStagedHandle: guard.refuseStagedHandle }),
     };
     const filters = documentFileFilters(attemptFormat(snapshot));
     if (activeVariant(snapshot)) {
