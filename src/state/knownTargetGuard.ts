@@ -1,6 +1,7 @@
 import { knownTargetContent, readBytesFromRef, type FileRef } from '@/services/fileAccess';
 import { readSiteSourceFile } from '@/services/fileAccess/siteBackend';
 import { decodeIfcx } from '@/services/ifc/ifcx/ifcxInput';
+import { IfcxTargetChangedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { bomMark } from './prepareIfcOutput';
@@ -54,10 +55,18 @@ export interface IfcxOnto {
 }
 
 async function ontoLatestSiteVersion(start: KnownTargetState, id: string, source: IfcxSource, known: string | null): Promise<IfcxOnto> {
-  const latest = await readSiteSourceFile(id).catch(() => null);
-  if (!latest?.version || (latest.version === known && !source.othersSince)) return { start };
+  const latest = await readSiteSourceFile(id).catch((error: unknown) => {
+    if (source.othersSince) throw error;
+    return null;
+  });
+  const unreadable = () => {
+    if (source.othersSince) throw new IfcxTargetChangedError('De nieuwste versie op de site is niet als IFCX te lezen');
+    return { start };
+  };
+  if (!latest?.version) return unreadable();
+  if (latest.version === known && !source.othersSince) return { start };
   const current = textOf(await latest.bytes());
-  if (current === null) return { start };
+  if (current === null) return unreadable();
   return { start, siteVersion: latest.version, ...(current === source.text ? {} : { onto: current }) };
 }
 

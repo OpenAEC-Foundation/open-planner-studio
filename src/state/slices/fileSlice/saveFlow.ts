@@ -717,7 +717,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const hold = speculation ? (notice: Parameters<AppState['notify']>[0]) => { held.push(notice); } : undefined;
       let siteExpected = siteVersion;
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
-        speculation?.signal, hold, onto, ref?.kind === 'site' ? () => { siteExpected = undefined; } : undefined)
+        speculation?.signal, hold, onto, ref?.kind === 'site' && siteVersion !== state.siteFileVersion ? () => { siteExpected = undefined; } : undefined)
         .then(write => ({ write }), (error: unknown) => ({ error }));
       if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
       let placementStarted = false;
