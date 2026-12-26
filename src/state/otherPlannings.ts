@@ -7,6 +7,7 @@ import type { ExternalSourceRead } from './externalSource';
 import { ifcxReferencesOf } from './ifcxReferencesOf';
 import { continueIfcxModel } from '@/services/ifc/ifcxModelSession';
 import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
+import { markDocumentUnsaved } from './documentEdited';
 
 type FileOf = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId' | 'ifcxReferences'>;
 
@@ -102,6 +103,8 @@ export function planningAddedTo(own: DocumentPayload, fresh: DocumentPayload, na
   const ownReferences = { ...own.ifcxReferences, planning: own.ifcxReferences?.planning ?? workplanPathOf(writeInputOf(own)) };
   if (own.ifcxReferences) continueIfcxModel(own.ifcxReferences, ownReferences);
   const ownWithPlanning: DocumentPayload = { ...own, ifcxSource: shared, ifcxReferences: ownReferences };
-  const added = planningStartedIn(own, { ...fresh, project: { ...fresh.project, name } });
-  return { own: ownWithPlanning, added: { ...added, isDirty: true, ifcxSource: sourceOfUnsavedPlanning(shared.text, added) } };
+  const started = planningStartedIn(own, { ...fresh, project: { ...fresh.project, name } });
+  const added = { ...started, ifcxSource: sourceOfUnsavedPlanning(shared.text, started) };
+  markDocumentUnsaved(added);
+  return { own: ownWithPlanning, added };
 }
