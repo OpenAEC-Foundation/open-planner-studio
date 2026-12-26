@@ -1,6 +1,7 @@
 import type { AppState } from '@/state/appStore';
 import { canAddPlanningTo } from '@/state/otherPlannings';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, mcpDocumentTitle, runRead } from './runtime';
+import { newProjectCommand } from './newProject';
 import type { Command, CommandResult } from './command';
 
 interface DocumentRow {
@@ -49,6 +50,7 @@ function listDocuments(s: AppState): { activeDocumentId: string; documents: Docu
 }
 
 export const documentCommands: Command[] = [
+  newProjectCommand,
   {
     id: 'document.list',
     keywords: ['open files', 'windows'],
@@ -110,19 +112,21 @@ export const documentCommands: Command[] = [
     id: 'document.duplicate',
     keywords: ['scenario', 'alternative', 'fork'],
     description:
-      'Copy the ACTIVE document into a new active tab, for what-if variants. Later calls go to the copy: switch back before making another variant. Leave closing to the user.',
+      'Copy the ACTIVE document into a new active tab, for what-if variants. Later calls go to the copy: switch back before making another variant. Leave closing to the user. ' +
+      '`variant: true` makes it a variant of the plan, as Create variant does in the app: the user can later take it over as the plan.',
     policy: 'write',
     params: {
       type: 'object',
       properties: {
         name: { type: 'string' },
+        variant: { type: 'boolean' },
       },
       additionalProperties: false,
     },
     run: (args, ctx): CommandResult => {
-      const { name: given } = args as { name?: string };
+      const { name: given, variant } = args as { name?: string; variant?: boolean };
       const name = given?.trim() || undefined;
-      const documentId = ctx.app.store.getState().duplicateDocument(name);
+      const documentId = ctx.app.store.getState().duplicateDocument(name, variant === true);
       ctx.markDuplicateBorn(documentId);
       bindExpectedDoc(ctx);
       const s = ctx.app.store.getState();

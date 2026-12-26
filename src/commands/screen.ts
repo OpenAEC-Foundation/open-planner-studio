@@ -34,3 +34,7 @@ export function screen(): Screen {
   if (!installed) throw new CommandError('NEEDS_APP', 'This command works in the open app window.');
   return installed;
 }
+
+export function screenText(key: string, ns: TextNamespace): string | undefined {
+  return installed?.text(key, ns);
+}

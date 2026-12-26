@@ -25,6 +25,10 @@ import { isFiniteNumber, isRecord } from '@/utils/guards';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { withoutRepeated } from '@/utils/withoutRepeated';
+import { parseProjectSettings, PROJECT_SETTINGS_KEYS, PROJECT_SETTINGS_SCHEMA } from './projectSettings';
+import { projectView } from './projectView';
+import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { sourceScanPending } from '@/state/documentSource';
 import { assignmentView } from './assignmentView';
 import { contourEditModel, contourPeriodsOfPhases } from '@/engine/contour/contourEditModel';
 import type { ContourPhase } from '@/engine/contour/contourPhases';
@@ -947,6 +951,8 @@ const CALENDAR_FIELD_SCHEMA = {
   },
 };
 
+export const CALENDAR_GENERATE_SCHEMA = CALENDAR_FIELD_SCHEMA.generate;
+
 const updateCalendar: Command = {
   id: 'calendar.update',
   keywords: ['holiday', 'day off', 'vacation', 'working hours', 'work week', 'weekend'],
@@ -1724,43 +1730,32 @@ const clearLeveling: Command = {
   },
 };
 
-function isProjectDateValue(v: unknown, allowTime: boolean): v is string {
+type DatePrecision = 'day' | 'minute' | 'second';
+
+function isProjectDateValue(v: unknown, precision: DatePrecision): v is string {
   if (typeof v !== 'string') return false;
-  const m = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2})?$/.exec(v);
-  if (!m || (m[2] && !allowTime)) return false;
-  const d = new Date(`${m[1]}${m[2] ?? 'T00:00'}:00Z`);
+  const m = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2})?(:\d{2})?$/.exec(v);
+  if (!m || (m[3] && !m[2])) return false;
+  if ((m[2] && precision === 'day') || (m[3] && precision !== 'second')) return false;
+  const d = new Date(`${m[1]}${m[2] ?? 'T00:00'}${m[3] ?? ':00'}Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, v.length) === v;
 }
 
 const PROJECT_KEYS = [
   'name', 'description', 'author', 'company', 'startDate', 'endDate', 'statusDate', 'progressMode',
-  'defaultWorkRule',
+  'defaultWorkRule', ...PROJECT_SETTINGS_KEYS,
 ] as const;
 
 const PROJECT_REFUSED: Readonly<Record<string, string>> = {
-  schedulingOptions:
-    'the calculation options (`schedulingOptions`, including `floatPaths`, `criticalDefinition`, ' +
-    '`lagCalendar`, `startToStartLagFrom`) are NOT settable via the bridge: together with the calculation ' +
-    'profile they determine the solver semantics of the whole document. Set them in the app under File → ' +
-    'Project settings → Calculation profile and options; `project.get` shows the active profile and ' +
-    'the project options, `schedule.criticalPath` reports with `pathsMode` which setting applies.',
-  schedulingProfile:
-    'the calculation profile (P6 / MS Project / OPS / custom) is NOT settable via the bridge: a switch ' +
-    'shifts dates of the whole document. Choose it in the app under File → Project settings → Calculation ' +
-    'profile; `project.get` shows the active profile with its twenty-nine resolved conventions.',
-  leveling:
-    '`leveling` belongs in `project.schedulingOptions`: the leveling settings from the source file (P6 ' +
-    'SCHEDOPTIONS/RSRCLEVELLIST) are read and kept, but NOT applied yet and not settable via the bridge. ' +
-    '`project.get` shows them read-only; manual leveling is done with `resource.level`.',
-  floatPaths:
-    '`floatPaths` belongs in `project.schedulingOptions` and is NOT settable via the bridge (see the app ' +
-    'under File → Project settings → Calculation profile and options). `schedule.criticalPath` reports with ' +
-    '`pathsMode` which setting applies.',
+  leveling: '`leveling` belongs in `schedulingOptions`; manual leveling is done with `resource.level`.',
+  floatPaths: '`floatPaths` belongs in `schedulingOptions`.',
+  criticalDefinition: '`criticalDefinition` belongs in `schedulingOptions`.',
+  lagCalendar: '`lagCalendar` belongs in `schedulingOptions`.',
   calendarId:
     'choose the project calendar with `projectDefaultId` in calendar.replaceAll. To change the CONTENT of the ' +
     'project calendar, write with `calendar.update` to the id from `calendar.list.projectDefaultId`; attaching ' +
     'a task to another calendar is done with `calendarId` in task.update. Calendar ids are per document.',
-  wbsAutoNumber: 'automatic WBS numbering is a document setting in the app, not via the bridge.',
+  wbsAutoNumber: 'automatic WBS numbering is switched with project.wbsAutoNumber.',
   id: '`id` is the stable project identity and is never overwritten.',
   createdAt: 'timestamps are managed by the app.',
   modifiedAt: 'timestamps are managed by the app.',
@@ -1773,7 +1768,7 @@ function parseUpdateProject(
   current: Project,
 ): ProjectUpdate | string {
   const given = (args ?? {}) as Record<string, unknown>;
-  const a = withoutRepeated(given, current);
+  const a = withoutRepeated(given, projectView(current));
   const updates: Partial<Project> = {};
   for (const key of ['name', 'description', 'author', 'company'] as const) {
     if (a[key] !== undefined) {
@@ -1782,14 +1777,14 @@ function parseUpdateProject(
     }
   }
   if (a.startDate !== undefined) {
-    if (!isProjectDateValue(a.startDate, false)) {
-      return '`startDate` must be an existing ISO date (YYYY-MM-DD, without time)';
+    if (!isProjectDateValue(a.startDate, 'second')) {
+      return '`startDate` must be an existing ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm, seconds optional)';
     }
     updates.startDate = a.startDate;
   }
   if (a.endDate !== undefined) {
-    if (a.endDate !== '' && !isProjectDateValue(a.endDate, false)) {
-      return '`endDate` must be an existing ISO date (YYYY-MM-DD, without time) or an empty string to clear it';
+    if (a.endDate !== '' && !isProjectDateValue(a.endDate, 'second')) {
+      return '`endDate` must be an existing ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm, seconds optional), or an empty string to clear it';
     }
     updates.endDate = a.endDate;
   }
@@ -1818,13 +1813,16 @@ function parseUpdateProject(
   if (a.statusDate !== undefined) {
     if (a.statusDate === null || a.statusDate === '') {
       clearStatusDate = true;
-    } else if (!isProjectDateValue(a.statusDate, true)) {
+    } else if (!isProjectDateValue(a.statusDate, 'minute')) {
       return '`statusDate` must be an existing ISO date (YYYY-MM-DD) or, with hour planning, a date-time to ' +
         'the minute (YYYY-MM-DDTHH:mm); null or an empty string clears it';
     } else {
       updates.statusDate = a.statusDate;
     }
   }
+  const settings = parseProjectSettings(a);
+  if (typeof settings === 'string') return settings;
+  Object.assign(updates, settings);
   const touched = [
     ...Object.keys(updates),
     ...(clearStatusDate ? ['statusDate'] : []),
@@ -1845,15 +1843,20 @@ const STATUS_DATE_NOTE =
 
 function updateProjectAsPerson(ctx: CommandContext, p: ProjectUpdate): CommandResult {
   const s = ctx.app.store.getState();
-  const { statusDate, progressMode, ...rest } = p.updates;
+  const { statusDate, progressMode, schedulingProfile, schedulingOptions, ...rest } = p.updates;
   if (p.touched.includes('statusDate')) s.setStatusDate(statusDate);
   if (p.touched.includes('progressMode')) s.setProgressMode(progressMode);
-  if (Object.keys(rest).length > 0 || p.clearDefaultWorkRule) s.setProject(rest, p.clearDefaultWorkRule ? ['defaultWorkRule'] : []);
+  const scheduling = 'schedulingProfile' in p.updates || 'schedulingOptions' in p.updates ? {
+    profile: 'schedulingProfile' in p.updates ? schedulingProfile : s.project.schedulingProfile,
+    options: 'schedulingOptions' in p.updates ? schedulingOptions : s.project.schedulingOptions,
+  } : undefined;
+  if (Object.keys(rest).length > 0 || scheduling) ctx.app.store.getState().applyProjectInfo(rest, scheduling);
+  if (p.clearDefaultWorkRule) ctx.app.store.getState().setProject({}, ['defaultWorkRule']);
   return done(ctx, { updated: p.touched });
 }
 
 function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutcome {
-  if (p.touched.length === 0) return { data: { updated: [] } };
+  if (Object.keys(p.updates).length === 0 && !p.clearStatusDate && !p.clearProgressMode && !p.clearDefaultWorkRule) return { data: { updated: p.touched } };
   const clear: ClearableProjectKey[] = [
     ...(p.clearStatusDate ? ['statusDate' as const] : []),
     ...(p.clearProgressMode ? ['progressMode' as const] : []),
@@ -1872,14 +1875,16 @@ function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutco
 
 const updateProject: Command = {
   id: 'project.update',
-  keywords: ['rename project', 'title', 'client', 'data date', 'status date', 'settings', 'properties'],
+  keywords: ['rename project', 'title', 'client', 'data date', 'status date', 'settings', 'properties', 'calculation profile', 'contract weeks', 'logo', 'ifc schema'],
   description:
     'Change project details. Set `startDate` before task.add: it anchors new tasks; a later start ' +
     'clamps roots without predecessor/constraint forward (`anchorsClamped`), leaving the rest. Shift all ' +
     'with project.move. `statusDate` (DATA DATE) can push unstarted work (completion 0) forward, ' +
     'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
     'without progress; set it only for progress (`statusDateEffect`). Clearing it ' +
-    'makes actuals inert. `endDate` enforces nothing; it can extend generated-holiday coverage.',
+    'makes actuals inert. `endDate` enforces nothing; it can extend generated-holiday coverage. Also the ' +
+    'project settings: contact and logo, contract weeks, the unit of new tasks, the IFC schema, and the ' +
+    'calculation profile and options (as project.get shows them).',
   hints: PROJECT_REFUSED,
   policy: 'edit',
   params: {
@@ -1889,8 +1894,8 @@ const updateProject: Command = {
       description: { type: 'string' },
       author: { type: 'string' },
       company: { type: 'string' },
-      startDate: { type: 'string', description: 'YYYY-MM-DD.' },
-      endDate: { type: 'string', description: 'YYYY-MM-DD; "" clears.' },
+      startDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm[:ss].' },
+      endDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm[:ss]; "" clears.' },
       statusDate: {
         type: ['string', 'null'],
         description: 'DATA DATE: YYYY-MM-DD, or YYYY-MM-DDTHH:mm in an hour schedule; null or "" clears.',
@@ -1907,21 +1912,28 @@ const updateProject: Command = {
           'For tasks without own `workRule`; null = FIXED_DURATION_RATE. FIXED_WORK converts those tasks to ' +
           'hours (also after switching back).',
       },
+      ...PROJECT_SETTINGS_SCHEMA,
     },
     additionalProperties: false,
   },
   async run(args, ctx) {
     const parsed = parseUpdateProject(args, ctx.app.store.getState().project);
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    const state = ctx.app.store.getState();
+    if ('ifcSchema' in parsed.updates && (hasForeignContent(state.ifcSource) || sourceScanPending(state))) {
+      return commandError(ctx, 'VALIDATION', 'This file carries a building model or data from another program: its IFC schema stays as it was read. Nothing was changed.');
+    }
     if (ctx.by === 'person') return updateProjectAsPerson(ctx, parsed);
     const touched = parsed.touched;
+    const { ifcSchema, ...updates } = parsed.updates;
 
     const statusDateTouched = touched.includes('statusDate');
     const before = ctx.app.store.getState();
     const projectEndBefore = statusDateTouched ? (before.cpmResult?.projectEnd ?? null) : null;
     const staleBefore = before.scheduleStale;
 
-    const res = await runEdit(ctx, (): MutationOutcome => updateProjectCore(ctx, parsed));
+    const res = await runEdit(ctx, (): MutationOutcome => updateProjectCore(ctx, { ...parsed, updates }));
+    if (res.ok && ifcSchema) ctx.app.store.getState().setIfcSchema(ifcSchema);
     const anchorsClamped =
       res.ok && res.data && typeof res.data === 'object' && 'anchorsClamped' in res.data
         ? (res.data as { anchorsClamped: number }).anchorsClamped
@@ -1967,7 +1979,7 @@ const updateProject: Command = {
 
 function parseMoveProject(args: unknown): { newStartDate: string; shiftBaselines: boolean } | string {
   const a = args as { newStartDate: string; shiftBaselines?: boolean };
-  if (!isProjectDateValue(a.newStartDate, false)) {
+  if (!isProjectDateValue(a.newStartDate, 'day')) {
     return '`newStartDate` must be an existing ISO date (YYYY-MM-DD)';
   }
   return { newStartDate: a.newStartDate, shiftBaselines: a.shiftBaselines === true };
@@ -2059,8 +2071,8 @@ const saveBaseline: Command = {
   async run(args, ctx) {
     const a = args as { name?: string };
 
-    const fresh = ensureFreshSchedule(ctx.app);
-    if (fresh.error) {
+    const fresh = ctx.by === 'person' ? { recomputed: false } : ensureFreshSchedule(ctx.app);
+    if ('error' in fresh && fresh.error) {
       return commandError(ctx, 'VALIDATION', `the schedule could not be recalculated before the baseline: ${fresh.error}`);
     }
 

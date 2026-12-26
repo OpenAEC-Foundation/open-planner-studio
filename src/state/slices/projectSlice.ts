@@ -155,6 +155,17 @@ function enteredProjectData(project: Project): boolean {
     || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, {});
 }
 
+function chosenProjectSettings(project: Project, calendar: WorkCalendar): boolean {
+  const standard = createDefaultCalendar();
+  const holidayRules = (c: WorkCalendar) => [c.generation?.ruleSetId ?? 'none', c.generation?.region, c.generation?.breakChoice];
+  return project.startDate !== createDefaultProject().startDate
+    || project.defaultTaskDurationUnit === 'hours'
+    || !!project.schedulingProfile || !!project.schedulingOptions
+    || !!calendar.workTime || calendar.hoursPerDay !== standard.hoursPerDay
+    || !sameValue(calendar.workDays, standard.workDays)
+    || !sameValue(holidayRules(calendar), holidayRules(standard));
+}
+
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
   project: createDefaultProject(),
   calendar: createDefaultCalendar(),
@@ -429,7 +440,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj);
+      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj) || chosenProjectSettings(proj, opts.calendar);
       payload.view.viewStartDate = initialDate;
       hydratePayload(s, payload);
       if (finishSeed) for (const task of s.tasks) rememberProvisionalStart(s, task);

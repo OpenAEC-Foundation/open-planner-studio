@@ -15,7 +15,7 @@ export function ProjectInfoDialog() {
   const [dirty, setDirty] = useState(false);
 
   const close = () => setUI({ showProjectInfoDialog: false, showNewProjectDialog: false });
-  const submit = () => panelRef.current?.submit();
+  const submit = () => { void panelRef.current?.submit(); };
 
   return (
     <Dialog
@@ -29,7 +29,7 @@ export function ProjectInfoDialog() {
           onClose={close}
           help={isNew ? undefined : {
             articleId: PROJECT_INFO_HELP_ARTICLE_ID,
-            confirmLeave: { dirty, onSave: () => panelRef.current?.submit() ?? false },
+            confirmLeave: { dirty, onSave: (openHelp) => { void panelRef.current?.submit().then((saved) => { if (saved) openHelp(); }); return 'later'; } },
           }}
         />
 
