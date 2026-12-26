@@ -348,7 +348,6 @@ export function TaskGridSurface({
   const selectTask = useAppStore(state => state.selectTask);
   const selectTasks = useAppStore(state => state.selectTasks);
   const focusOnTask = useAppStore(state => state.focusOnTask);
-  const removeExternalLink = useAppStore(state => state.removeExternalLink);
   const refreshExternalAnchorsFrom = useAppStore(state => state.refreshExternalAnchorsFrom);
   const refreshExternalProjectAnchors = useAppStore(state => state.refreshExternalProjectAnchors);
   const addTask = useAppStore(state => state.addTask);
@@ -1427,7 +1426,7 @@ export function TaskGridSurface({
             className="task-grid-relation-context-danger"
             onClick={() => {
               if (useAppStore.getState().activeDocumentId === activeDocumentId) {
-                removeExternalLink(externalRelationMenu.taskId, externalRelationMenu.relationId);
+                run({ id: 'externalLink.edit', params: { actions: [{ action: 'remove', linkId: externalRelationMenu.relationId }] } });
               }
               closeExternalRelationMenu(false);
             }}

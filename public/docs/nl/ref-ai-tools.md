@@ -51,6 +51,8 @@ Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de 
 - `dependency.delete` (wijzigen, bulk) — relaties verwijderen op relatie-id.
 - `externalLink.findDependents` — in je mappen zoeken naar projecten met externe relaties naar dit project, zoals *Afhankelijke projecten zoeken* in de app. Heeft de open app nodig.
 - `externalLink.refresh` (wijzigen) — de ankers van de externe relaties verversen uit hun bronbestanden, zoals *Alle externe relaties vernieuwen* in de app. De opdracht leest elk bronbestand één keer, zonder het als document te openen, en zet alle nieuwe ankers in één stap. Alleen bronnen in de mappen waaruit een MCP-client mag openen (zie `app.folders`). Een koppeling zonder pad wordt alleen ververst als hetzelfde bronproject via een andere koppeling gelezen wordt. Het antwoord noemt per bronbestand of het gelezen is, en welke ankers veranderd zijn. Zie [Externe relaties naar een ander project](docs://howto-externe-relaties).
+- `externalLink.edit` (wijzigen) — externe relaties toevoegen, wijzigen of verwijderen, zoals het venster *Externe (cross-project) koppeling* doet. Het anker komt uit een bronbestand in de mappen waaruit je mag openen, uit een andere planning van hetzelfde IFCX-bestand die in een tabblad open staat, of je geeft het zelf (`anchorDate`). Eén geweigerde actie wijzigt niets.
+- `externalLink.updates` en `externalLink.settleUpdate` (wijzigen) — de gewijzigde bronnen die de app opmerkte, en *Accepteren* of *Later* op één ervan, zoals de meldingsbalk doet. Hebben de open app nodig.
 
 ## Project en kalenders
 
