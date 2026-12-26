@@ -63,30 +63,44 @@ export function subscribePersonalTaskTypes(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+export type PersonalTaskTypeRefusal =
+  | { status: 'empty' }
+  | { status: 'missing' }
+  | { status: 'nameTaken'; taken: CustomTaskType }
+  | { status: 'idTaken'; taken: CustomTaskType };
+
+type AddedPersonalTaskType = { status: 'added' | 'kept'; type: CustomTaskType } | PersonalTaskTypeRefusal;
+type RenamedPersonalTaskType = { status: 'renamed'; type: CustomTaskType } | PersonalTaskTypeRefusal;
+
 export function addPersonalTaskType(
   name: string, preferredId?: string, color?: string, inUse: readonly CustomTaskType[] = [],
-): CustomTaskType | null {
+): AddedPersonalTaskType {
   const clean = name.trim();
-  if (!clean) return null;
+  if (!clean) return { status: 'empty' };
   const all = load();
   const existingById = preferredId ? all.find(t => t.id === preferredId) : undefined;
-  if (existingById) return sameTaskTypeName(existingById.name, clean) ? existingById : null;
+  if (existingById) return sameTaskTypeName(existingById.name, clean) ? { status: 'kept', type: existingById } : { status: 'idTaken', taken: existingById };
   const existing = all.find(t => sameTaskTypeName(t.name, clean));
-  if (existing) return preferredId && existing.id !== preferredId ? null : existing;
+  if (existing) return preferredId ? { status: 'nameTaken', taken: existing } : { status: 'kept', type: existing };
   const [type] = withTaskTypeColors([{ id: preferredId ?? generateId('tasktype'), name: clean, color }], [...all, ...inUse]);
   save([...all, type]);
-  return type;
+  return { status: 'added', type };
 }
-export function renamePersonalTaskType(id: string, name: string): CustomTaskType | null {
+export function renamePersonalTaskType(id: string, name: string): RenamedPersonalTaskType {
   const clean = name.trim();
-  if (!clean) return null;
+  if (!clean) return { status: 'empty' };
   const all = load();
-  const duplicate = all.find(t => t.id !== id && sameTaskTypeName(t.name, clean));
-  if (duplicate) return null;
   const old = all.find(t => t.id === id);
-  if (!old) return null;
-  const next = { ...old, name: clean };
-  save(all.map(t => t.id === id ? next : t));
-  return next;
+  if (!old) return { status: 'missing' };
+  const duplicate = all.find(t => t.id !== id && sameTaskTypeName(t.name, clean));
+  if (duplicate) return { status: 'nameTaken', taken: duplicate };
+  const type = { ...old, name: clean };
+  save(all.map(t => t.id === id ? type : t));
+  return { status: 'renamed', type };
 }
-export function removePersonalTaskType(id: string): void { save(load().filter(t => t.id !== id)); }
+export function removePersonalTaskType(id: string): boolean {
+  const all = load();
+  if (!all.some(t => t.id === id)) return false;
+  save(all.filter(t => t.id !== id));
+  return true;
+}

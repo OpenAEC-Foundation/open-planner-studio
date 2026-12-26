@@ -5,10 +5,8 @@ import type { Task, TaskType } from '@/types/task';
 import { customTaskTypeValue, type CustomTaskType } from '@/types/taskType';
 import { TASK_TYPES } from '@/types/task';
 import { useAppStore } from '@/state/appStore';
-import {
-  addPersonalTaskType, getPersonalTaskTypes, removePersonalTaskType, renamePersonalTaskType, subscribePersonalTaskTypes,
-} from '@/services/taskTypes/personalTaskTypes';
-import { customTaskTypeInUse } from '@/services/taskTypes/customTaskTypeRules';
+import { getPersonalTaskTypes, subscribePersonalTaskTypes } from '@/services/taskTypes/personalTaskTypes';
+import { runShowingRefusal } from '@/state/runCommand';
 import { Dialog } from '@/components/common/Dialog';
 import { Select, type SelectOption } from '@/components/common/Select';
 import { Field } from './shared';
@@ -39,7 +37,6 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
   const project = projectRenames
     ? projectTypesWithDeferredRenames(storedProject, projectRenames.pending, activeDocumentId)
     : storedProject;
-  const ensureProjectTaskType = useAppStore(s => s.ensureProjectTaskType);
   const [dialog, setDialog] = useState<'new' | 'manage' | null>(null);
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -84,28 +81,28 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
     { value: ACTION_MANAGE, label: t('taskType.manage') },
   ];
   const chooseCustom = (type: CustomTaskType) => {
-    if (materializeProjectType) ensureProjectTaskType(type);
-    onChange({ taskType: 'USERDEFINED', customTaskTypeId: type.id });
+    if (!materializeProjectType) {
+      onChange({ taskType: 'USERDEFINED', customTaskTypeId: type.id });
+      return;
+    }
+    const customTaskType = storedProject.some(stored => stored.id === type.id) ? { id: type.id } : { id: type.id, name: type.name, color: type.color };
+    void runShowingRefusal('task.update', { updates: [{ id: task.id, fields: { customTaskType } }] });
   };
-  const create = () => {
-    const type = addPersonalTaskType(name, undefined, undefined, storedProject);
-    if (!type) return;
-    chooseCustom(type);
+  const create = async () => {
+    const result = await runShowingRefusal('taskType.add', { name });
+    if (!result.ok) return;
+    chooseCustom((result.data as { type: CustomTaskType }).type);
     setName('');
     setDialog(null);
   };
-  const rename = (id: string) => {
-    const result = renamePersonalTaskType(id, name);
-    if (!result) return;
+  const rename = async (id: string) => {
+    const result = await runShowingRefusal('taskType.rename', { id, name });
+    if (!result.ok) return;
     setName(''); setEditingId(null);
-    const inProject = project.find(type => type.id === id);
-    if (!inProject || inProject.name === result.name) return;
-    const store = useAppStore.getState();
-    if (customTaskTypeInUse(store.tasks, id)) {
-      setProjectRename({ documentId: activeDocumentId, id, oldName: inProject.name, newName: result.name });
-    } else {
-      store.renameUnusedProjectTaskType(activeDocumentId, id, result.name);
-    }
+    const { type, usedInProjectAs } = result.data as { type: CustomTaskType; usedInProjectAs?: string };
+    if (usedInProjectAs === undefined) return;
+    const oldName = project.find(inProject => inProject.id === id)?.name ?? usedInProjectAs;
+    if (oldName !== type.name) setProjectRename({ documentId: activeDocumentId, id, oldName, newName: type.name });
   };
   const answerProjectRename = (alsoInProject: boolean) => {
     const pending = openRename;
@@ -115,9 +112,8 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
     else applyProjectTaskTypeRename(pending);
   };
   const deleteType = (id: string) => {
-    const inOpenProject = project.some(type => type.id === id);
-    if (inOpenProject && !window.confirm(t('taskType.confirmRemove'))) return;
-    removePersonalTaskType(id);
+    if (project.some(type => type.id === id) && !window.confirm(t('taskType.confirmRemove'))) return;
+    void runShowingRefusal('taskType.remove', { id });
   };
 
   return <>
@@ -143,14 +139,14 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
     </Field>
 
     {dialog === 'new' && <Dialog
-      onCancel={() => setDialog(null)} onConfirm={create}
+      onCancel={() => setDialog(null)} onConfirm={() => { if (name.trim()) void create(); }}
       overlayClassName="bg-black/60 z-[60]" stopBackdropPropagation
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[360px] p-4 flex flex-col gap-3"
       panelProps={{ 'data-ops-new-task-type-dialog': true }}
     >
       <h2 className="text-body leading-5 font-bold">{t('taskType.newTitle')}</h2>
       <Field label={t('taskType.name')}><input autoFocus value={name} onChange={e => setName(e.target.value)} className="input !text-small !leading-4 !px-2.5 !py-1.5" /></Field>
-      <div className="flex justify-end gap-2"><button className="btn btn--sm btn--secondary" onClick={() => setDialog(null)}>{tCommon('cancel')}</button><button className="btn btn--sm btn--primary" onClick={create} disabled={!name.trim()}>{tCommon('create')}</button></div>
+      <div className="flex justify-end gap-2"><button className="btn btn--sm btn--secondary" onClick={() => setDialog(null)}>{tCommon('cancel')}</button><button className="btn btn--sm btn--primary" onClick={() => { void create(); }} disabled={!name.trim()}>{tCommon('create')}</button></div>
     </Dialog>}
 
     {dialog === 'manage' && <Dialog
@@ -163,9 +159,9 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
       <div className="flex flex-col gap-1"><span className="!text-small uppercase text-text-secondary">{t('taskType.builtinGroup')}</span>{TASK_TYPES.filter(x => x !== 'USERDEFINED').map(type => <div key={type} className="text-small leading-4 opacity-60">{t(`taskType.${type}`)} · {t('taskType.fixed')}</div>)}</div>
       <div className="flex flex-col gap-2"><span className="!text-small uppercase text-text-secondary">{t('taskType.personalGroup')}</span>
         {personal.length === 0 && <span className="text-small leading-4 text-text-secondary">{t('taskType.empty')}</span>}
-        {personal.map(type => editingId === type.id ? <div className="flex gap-2" key={type.id}><input autoFocus value={name} onChange={e => setName(e.target.value)} className="input !text-small !leading-4 flex-1" /><button className="btn btn--sm btn--primary" onClick={() => rename(type.id)}>{tCommon('save')}</button></div> : <div className="flex items-center gap-2 text-small leading-4" key={type.id}><span className="flex-1">{type.name}</span><button className="p-1 rounded-[6px] hover:bg-surface-hover text-text-secondary" onClick={() => { setEditingId(type.id); setName(type.name); }} aria-label={t('taskType.rename')} title={t('taskType.rename')}><Icon id="object.rename" size={12} /></button><button className="p-1 rounded-[6px] hover:bg-surface-hover text-text-secondary hover:text-red-500" onClick={() => deleteType(type.id)} aria-label={t('taskType.remove')} title={t('taskType.remove')}><Icon id="edit.delete" size={12} /></button></div>)}
+        {personal.map(type => editingId === type.id ? <div className="flex gap-2" key={type.id}><input autoFocus value={name} onChange={e => setName(e.target.value)} className="input !text-small !leading-4 flex-1" /><button className="btn btn--sm btn--primary" onClick={() => { void rename(type.id); }}>{tCommon('save')}</button></div> : <div className="flex items-center gap-2 text-small leading-4" key={type.id}><span className="flex-1">{type.name}</span><button className="p-1 rounded-[6px] hover:bg-surface-hover text-text-secondary" onClick={() => { setEditingId(type.id); setName(type.name); }} aria-label={t('taskType.rename')} title={t('taskType.rename')}><Icon id="object.rename" size={12} /></button><button className="p-1 rounded-[6px] hover:bg-surface-hover text-text-secondary hover:text-red-500" onClick={() => deleteType(type.id)} aria-label={t('taskType.remove')} title={t('taskType.remove')}><Icon id="edit.delete" size={12} /></button></div>)}
       </div>
-      {projectOnly.length > 0 && <div className="flex flex-col gap-2"><span className="!text-small uppercase text-text-secondary">{t('taskType.projectGroup')}</span>{projectOnly.map(type => <div className="flex items-center gap-2 text-small leading-4" key={type.id}><span className="flex-1">{type.name}</span><button className="btn btn--sm btn--secondary" onClick={() => addPersonalTaskType(type.name, type.id, type.color)}>{t('taskType.addToMine')}</button></div>)}</div>}
+      {projectOnly.length > 0 && <div className="flex flex-col gap-2"><span className="!text-small uppercase text-text-secondary">{t('taskType.projectGroup')}</span>{projectOnly.map(type => <div className="flex items-center gap-2 text-small leading-4" key={type.id}><span className="flex-1">{type.name}</span><button className="btn btn--sm btn--secondary" onClick={() => { void runShowingRefusal('taskType.add', { name: type.name, id: type.id, color: type.color }); }}>{t('taskType.addToMine')}</button></div>)}</div>}
       <div className="flex justify-end"><button className="btn btn--sm btn--primary" onClick={() => setDialog(null)}>{tCommon('close')}</button></div>
     </Dialog>}
 
