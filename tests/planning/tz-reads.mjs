@@ -64,7 +64,8 @@ Object.defineProperty(Date.prototype, Symbol.toPrimitive, {
 const TracedDate = new Proxy(OriginalDate, {
   construct(target, args, newTarget) {
     if (args.length >= 2 || parsesAsLocal(args[0])) noteRead(`new Date(${args.length >= 2 ? 'jaar, maand, …' : JSON.stringify(args[0])})`);
-    const date = Reflect.construct(target, args, newTarget === TracedDate ? target : newTarget);
+    if (newTarget === TracedDate) newTarget = target;
+    const date = Reflect.construct(target, args, newTarget);
     if (args.length === 0) currentMoments.add(date);
     return date;
   },
