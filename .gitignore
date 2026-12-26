@@ -4,6 +4,7 @@ dist/
 # Headless kern (`npm run build:core`) en het lokaal geïnstalleerde consumeervoorbeeld
 dist-core/
 dist-mcp-server/
+dist-ops/
 # Claude Desktop-bundel (`npm run build:mcpb`)
 dist-mcpb/
 headless/**/node_modules/

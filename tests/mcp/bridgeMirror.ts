@@ -1,4 +1,4 @@
-import { startHttpTransport } from '../../headless/mcp-server/src/http';
+import { startHttpTransport } from '../../headless/mcp-server/src/node/http';
 import type { CommandContext } from '@/commands/command';
 import type { McpSessionTable } from '@/services/mcp/requestHandler';
 

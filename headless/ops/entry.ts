@@ -1,0 +1,80 @@
+import { runCommands, type CommandsRan, type RanCommand } from '@/commands/runCommands';
+import { mcpDocumentTitle } from '@/commands/runtime';
+import type { AgentFolders } from '@/services/agents/agentChoice';
+import { createHeadlessHost, type HeadlessHost, type HostOptions } from '../mcp-server/src/host';
+import type { HeadlessPlatform } from '../mcp-server/src/platform';
+
+const SESSION_NOT_YET = 'Keeping a session between runs is not available yet: this version cannot write the open documents '
+  + 'and their undo history down, nor take them back. Save the documents with file.save instead.';
+
+export interface FrontDocument { documentId: string; title: string; path: string | null; isDirty: boolean }
+
+export interface SavedDocument { documentId: string; title: string; ok: boolean; error?: string; notices?: unknown }
+
+export interface Refused { ok: false; error: string }
+
+export interface Ops {
+  init(platform: HeadlessPlatform, options?: Partial<HostOptions>): Promise<void>;
+  execute(id: string, params?: unknown): Promise<RanCommand>;
+  front(): FrontDocument;
+  kept(): Refused;
+  continue(doc: unknown): Refused;
+  gave(taken: unknown): Refused;
+  saveAll(): Promise<SavedDocument[]>;
+  allow(folders: AgentFolders): Promise<AgentFolders>;
+}
+
+function firstResult(id: string, ran: CommandsRan): RanCommand {
+  return ran.results[0] ?? { ok: false, command: id, code: ran.code ?? 'VALIDATION', error: ran.error ?? `${id} did not run.` };
+}
+
+let host: HeadlessHost | null = null;
+
+function started(): HeadlessHost {
+  if (host === null) throw new Error('ops.init(platform) has not run yet.');
+  return host;
+}
+
+const notYet = (): Refused => ({ ok: false, error: SESSION_NOT_YET });
+
+const ops: Ops = {
+  async init(platform, options = {}) {
+    host = await createHeadlessHost(platform, { root: null, backup: false, readOnly: false, ...options });
+  },
+  async execute(id, params = {}) {
+    const ctx = await started().chosenContext();
+    return firstResult(id, await runCommands([{ command: id, params }], ctx));
+  },
+  front() {
+    const s = started().app.store.getState();
+    const info = s.getOpenDocuments().find((doc) => doc.id === s.activeDocumentId);
+    return { documentId: s.activeDocumentId, title: mcpDocumentTitle(info), path: s.filePath, isDirty: info?.isDirty ?? false };
+  },
+  kept: notYet,
+  continue: notYet,
+  gave: notYet,
+  async saveAll() {
+    const running = started();
+    const state = () => running.app.store.getState();
+    const back = state().activeDocumentId;
+    const saved: SavedDocument[] = [];
+    for (const doc of state().getOpenDocuments().filter((open) => open.isDirty)) {
+      const ran = await runCommands([
+        { command: 'document.switch', params: { documentId: doc.id } },
+        { command: 'file.save', params: {} },
+      ], await running.chosenContext());
+      const notices = (ran.results[1]?.data as { notices?: unknown } | undefined)?.notices;
+      saved.push({
+        documentId: doc.id, title: mcpDocumentTitle(doc), ok: ran.ok,
+        ...(ran.error === undefined ? {} : { error: ran.error }), ...(notices === undefined ? {} : { notices }),
+      });
+    }
+    if (state().activeDocumentId !== back && state().documents.some((doc) => doc.id === back)) {
+      await runCommands([{ command: 'document.switch', params: { documentId: back } }], await running.chosenContext());
+    }
+    return saved;
+  },
+  allow: (folders) => started().allow(folders),
+};
+
+(globalThis as { ops?: Ops }).ops = ops;

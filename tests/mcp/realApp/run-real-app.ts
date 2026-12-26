@@ -10,7 +10,7 @@ import { readOpenFilesFile, readRuntimeFile, MCP_DISCOVERY_DIR } from '@/service
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { switchToHeadlessNote } from '../../../integrations/claude-desktop/src/proxy';
-import { nodeSettingsLocation } from '../../../headless/mcp-server/src/agentFiles';
+import { nodeSettingsLocation } from '../../../headless/mcp-server/src/node/agentFiles';
 import { agentSettingsPaths, type AgentSettings } from '@/services/agents/agentChoice';
 
 const OPS_DIR = process.env.OPS_TEST_DIR ?? join(homedir(), '.local/share/org.openaec.planner/ops-test');
