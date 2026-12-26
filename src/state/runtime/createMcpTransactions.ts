@@ -13,7 +13,7 @@ import {
 } from '../structuralTransition';
 import type { NotifyInput } from '../slices/types';
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
-import { mergeDocumentDataEvents, replaceSessionHistoryState } from '../sessionHistory';
+import { mergeDocumentDataEvents, recordingForAssistant, replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
 import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
@@ -901,7 +901,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     return recalculate;
   };
 
-  const run: McpTransactions['run'] = <T>(
+  const runTransaction = <T>(
     fn: () => Synchronous<T>,
     opts?: TransactionRunOptions,
   ): McpTransactionResult<T> => {
@@ -1000,6 +1000,9 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
       runtime.exitMcpTransaction(lease);
     }
   };
+
+  const run: McpTransactions['run'] = <T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T> =>
+    (opts?.by === 'assistant' ? recordingForAssistant(() => runTransaction(fn, opts)) : runTransaction(fn, opts));
 
   return { run, undoGroup, deferSchedule, settleDeferredSchedule, settleStoreEdits, draft, isActive: () => currentLease !== null };
 }

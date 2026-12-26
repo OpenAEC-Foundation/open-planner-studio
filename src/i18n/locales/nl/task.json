@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Taak bewerken",
     "newTitle": "Nieuwe taak",
+    "taskGone": "Deze taak is intussen verwijderd. Je wijzigingen zijn niet opgeslagen; je kunt ze als nieuwe taak toevoegen.",
+    "addAsNew": "Toevoegen als nieuwe taak",
     "name": "Naam",
     "nameRequired": "Naam *",
     "description": "Beschrijving",

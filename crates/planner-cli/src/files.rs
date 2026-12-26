@@ -40,6 +40,13 @@ pub fn real(path: &Path) -> std::io::Result<PathBuf> {
     fs::canonicalize(path).map(plain)
 }
 
+pub fn through_real_folder(path: PathBuf) -> PathBuf {
+    match (path.parent().map(real), path.file_name()) {
+        (Some(Ok(folder)), Some(name)) => folder.join(name),
+        _ => path,
+    }
+}
+
 const SETTINGS: &str = "agents.json";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -96,6 +103,10 @@ impl Scope {
     pub fn naming(mut self, file: &Path) -> Self {
         self.named.extend(real(file));
         self
+    }
+
+    pub fn assistant(&self) -> bool {
+        self.assistant
     }
 
     pub fn read(&self) -> Vec<String> {

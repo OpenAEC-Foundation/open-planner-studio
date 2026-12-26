@@ -24,3 +24,7 @@ export async function claimShutdownWhenFree(who: ShutdownOwner): Promise<() => v
     await new Promise<void>((resolve) => { waiting.push(resolve); });
   }
 }
+
+export function shutdownUnderway(): ShutdownOwner | null {
+  return owner;
+}

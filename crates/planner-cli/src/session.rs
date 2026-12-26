@@ -1,17 +1,44 @@
+use crate::embedded;
 use crate::engine::{Engine, Setup, SharedScope};
 use crate::files::{self, Backups, Scope};
 use openaec_command::{Folders, Front, Host};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+const FILE_PATH_DESCRIPTION: &str = "Absolute, or starting with ~";
 
 pub struct Session {
     engine: Engine,
     scope: SharedScope,
     person: bool,
     named: Option<PathBuf>,
+    paths: HashMap<String, Vec<String>>,
     cwd: PathBuf,
     home: Option<PathBuf>,
+}
+
+fn path_params() -> HashMap<String, Vec<String>> {
+    let all: Value = serde_json::from_str(embedded::COMMANDS).unwrap_or_default();
+    let mut found = HashMap::new();
+    for command in all["commands"].as_array().into_iter().flatten() {
+        let keys: Vec<String> = command["params"]["properties"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, param)| {
+                param["description"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with(FILE_PATH_DESCRIPTION))
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        if let (Some(id), false) = (command["id"].as_str(), keys.is_empty()) {
+            found.insert(id.to_string(), keys);
+        }
+    }
+    found
 }
 
 fn data_dir(home: &Path) -> PathBuf {
@@ -32,8 +59,17 @@ fn data_dir(home: &Path) -> PathBuf {
     base.join("open-planner-studio-mcp")
 }
 
-fn allowed(scope: &Scope) -> Value {
-    json!({ "read": scope.read(), "write": scope.write() })
+fn allowed(folders: &Folders, scope: &Scope) -> Value {
+    if !scope.assistant() {
+        return json!({ "read": scope.read(), "write": scope.write() });
+    }
+    let there = |list: &[PathBuf]| {
+        list.iter()
+            .filter(|folder| folder.is_dir())
+            .map(|folder| folder.display().to_string())
+            .collect::<Vec<_>>()
+    };
+    json!({ "read": there(&folders.read), "write": there(&folders.write) })
 }
 
 fn scope_of(folders: &Folders, person: bool) -> Scope {
@@ -48,19 +84,21 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let home = std::env::home_dir();
     let person = folders == Folders::everywhere();
-    let named = file.map(|file| files::absolute(file, &cwd, home.as_deref()));
+    let named =
+        file.map(|file| files::through_real_folder(files::absolute(file, &cwd, home.as_deref())));
     let mut scope = scope_of(&folders, person);
-    let chosen = allowed(&scope);
+    let chosen = allowed(&folders, &scope);
     let opening = match &named {
         None => String::new(),
         Some(file) => {
-            let mut read = scope.read();
+            let mut read: Vec<String> =
+                serde_json::from_value(chosen["read"].clone()).unwrap_or_default();
             read.extend(
                 file.parent()
                     .filter(|_| !person)
                     .map(|folder| folder.display().to_string()),
             );
-            let reading = json!({ "read": read, "write": scope.write() });
+            let reading = json!({ "read": read, "write": chosen["write"] });
             scope = scope.naming(file);
             let path = json!(file.display().to_string());
             format!(
@@ -92,6 +130,7 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
         scope,
         person,
         named,
+        paths: path_params(),
         cwd,
         home,
     }))
@@ -106,13 +145,15 @@ impl Session {
             .map_err(|e| format!("planner-cli answered something else than JSON: {e}"))
     }
 
-    fn placed(&self, params: &Value) -> Value {
+    fn placed(&self, id: &str, params: &Value) -> Value {
         let mut params = params.clone();
-        if self.person {
-            if let Some(path) = params["path"].as_str() {
-                params["path"] = json!(files::absolute(path, &self.cwd, self.home.as_deref())
-                    .display()
-                    .to_string());
+        if !self.person {
+            return params;
+        }
+        for key in self.paths.get(id).into_iter().flatten() {
+            if let Some(path) = params[key].as_str() {
+                let found = files::absolute(path, &self.cwd, self.home.as_deref());
+                params[key] = json!(files::through_real_folder(found).display().to_string());
             }
         }
         params
@@ -124,7 +165,7 @@ impl Host for Session {
         let params = if params.is_null() {
             json!({})
         } else {
-            self.placed(params)
+            self.placed(id, params)
         };
         let ran = self.ask(&format!("ops.execute({}, {params})", json!(id)))?;
         if ran["ok"] == true {
@@ -176,7 +217,7 @@ impl Host for Session {
 
     fn allow(&mut self, folders: Folders) {
         let mut scope = scope_of(&folders, self.person);
-        let chosen = allowed(&scope);
+        let chosen = allowed(&folders, &scope);
         if let Some(file) = &self.named {
             scope = scope.naming(file);
         }

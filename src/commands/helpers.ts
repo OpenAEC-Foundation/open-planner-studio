@@ -31,6 +31,12 @@ export function okDirect(ctx: CommandContext, data: unknown, rejections: readonl
   return { ...commandError(ctx, refused.code, refused.message), ...(refused.data ? { data: refused.data } : {}) };
 }
 
+export const FILE_PATH_DESCRIPTION = 'Absolute, or starting with ~';
+
+export function filePathParam(more = '.') {
+  return { type: 'string', pattern: '\\S', description: `${FILE_PATH_DESCRIPTION}${more}` } as const;
+}
+
 export const NO_PARAMS = { type: 'object', properties: {}, additionalProperties: false } as const;
 
 export function done(ctx: CommandContext, data: unknown = {}): CommandResult {
