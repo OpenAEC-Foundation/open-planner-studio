@@ -180,8 +180,10 @@ function setMode(ctx: CommandContext, mode: Mode, on: boolean): CommandErr | nul
   }
   const patch = modePatch(mode, on);
   const refused = dialogPatchGuard(ctx, patch);
-  if (!refused) s.setUI(patch);
-  return refused;
+  if (refused) return refused;
+  if (mode === 'presentation') s.setPresentationMode(on);
+  else s.setUI(patch);
+  return null;
 }
 
 function traceHas(mode: TraceMode, direction: TraceDirection): boolean {

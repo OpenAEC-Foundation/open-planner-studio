@@ -152,6 +152,12 @@ export function TaskDialog() {
     return el;
   }, []);
 
+  const targetGone = editingTaskId !== null && !editingTask;
+  const parentGone = targetGone && !!draft.parentId && !tasks.some(task => task.id === draft.parentId);
+  useEffect(() => {
+    if (parentGone) setDraft(current => ({ ...current, parentId: null }));
+  }, [parentGone]);
+
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const enterDraftProgress = (edit: ProgressEdit, opts?: { actualStart?: string }): ProgressEntryResult => {
@@ -234,8 +240,6 @@ export function TaskDialog() {
 
   if (!showTaskDialog || readySession !== sessionKey) return null;
 
-  const targetGone = editingTaskId !== null && !editingTask;
-
   const startLocked = startIsActual(draft);
 
   const inputCls =
@@ -258,7 +262,7 @@ export function TaskDialog() {
           </h2>
           <span className="flex items-center gap-1">
             <DialogHelpButton
-              help={{ articleId: TASK_PROPERTIES_HELP_ARTICLE_ID, confirmLeave: { onSave: openHelpLater => saveWith(undefined, openHelpLater) } }}
+              help={{ articleId: TASK_PROPERTIES_HELP_ARTICLE_ID, confirmLeave: { onSave: openHelpLater => (targetGone ? false : saveWith(undefined, openHelpLater)) } }}
               onClose={handleClose}
             />
             <button
