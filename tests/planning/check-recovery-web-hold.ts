@@ -35,7 +35,7 @@ let failManifestWrite = false;
 let failSourceReference = false;
 const idb = installFakeRecoveryIndexedDb({
   onRead: (store, method) => {
-    if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
+    if (failRecordRead && store === 'records' && method === 'index:kind.getAll') throw new Error('Gesimuleerde IDB-leesfout');
   },
   onPut: (store, value) => {
     if (failSourceReference && store === 'references') throw new DOMException('Gesimuleerde bronverwijzingsfout', 'QuotaExceededError');

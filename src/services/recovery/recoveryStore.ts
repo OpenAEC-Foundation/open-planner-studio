@@ -1148,7 +1148,7 @@ async function holdWeb(): Promise<void> {
     throw pauseWebRecovery(error);
   }
   try {
-    checkWebGenerations((await readWebRecovery(true)).records, [current, ...held]);
+    await readWebRecovery([current, ...held], 'hold');
     const nextHeld = [...held, current];
     persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
     session.held = nextHeld;
@@ -1775,89 +1775,105 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   return { generations: new Set([sid, ...held]), transferredReferences };
 }
 
-async function readWebRecovery(strict = false): Promise<{ records: WebRecord[]; archives: Map<string, Uint8Array> }> {
+function webValue<T>(store: IDBObjectStore, key: string): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const request = store.get(key);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result as T | undefined);
+  });
+}
+
+async function readWebRecovery(generations: readonly string[], mode: 'load' | 'hold') {
   try {
     const db = await openRecoveryDb();
-    const read = await new Promise<{ records: WebRecord[]; archives: Map<string, Uint8Array> }>((resolve, reject) => {
-      const tx = db.transaction([WEB_STORE, WEB_ARCHIVE_STORE], 'readonly');
-      const allRequest = tx.objectStore(WEB_STORE).getAll();
-      allRequest.onerror = () => reject(allRequest.error);
-      allRequest.onsuccess = () => {
-        const records = allRequest.result as WebRecord[];
-        const wanted = [...webArchiveReferences(records)];
-        const archives = new Map<string, Uint8Array>();
-        if (wanted.length === 0) { resolve({ records, archives }); return; }
-        let pending = wanted.length;
-        for (const sha of wanted) {
-          const request = tx.objectStore(WEB_ARCHIVE_STORE).get(sha);
-          request.onerror = () => reject(request.error);
-          request.onsuccess = () => {
-            const value = request.result as WebArchiveRecord | undefined;
-            if (value && value.bytes instanceof Uint8Array) archives.set(sha, value.bytes);
-            pending -= 1;
-            if (pending === 0) resolve({ records, archives });
-          };
-        }
-      };
-    });
+    const tx = db.transaction(mode === 'load' ? [WEB_STORE, WEB_ARCHIVE_STORE] : WEB_STORE, 'readonly');
+    const { manifests } = await webRecoveryInventory(db, tx.objectStore(WEB_STORE));
+    checkWebGenerations(manifests, generations);
+    const loaded = mode === 'load' ? await readWebDocuments(tx, manifests, generations) : null;
     webStorageProven = true;
-    return read;
+    return loaded;
   } catch (error) {
+    if (error instanceof RecoveryManifestError) throw error;
     const refusal = asStorageRefusal(error);
-    if (strict || error instanceof IndexedDbUpgradeBlockedError) throw refusal;
-    return { records: [], archives: new Map() };
+    if (mode === 'hold' || error instanceof IndexedDbUpgradeBlockedError) throw refusal;
+    return null;
   }
 }
 
-async function loadWeb(): Promise<LoadedRecovery> {
-  const { id: sid, held } = await webSession();
-  const { records: all, archives: allArchives } = await readWebRecovery();
-  if (webSessionError) throw webSessionError;
-  if (webStorageUnavailable) return emptyRecovery();
-  const candidates = webManifestCandidates(all);
-  checkWebGenerations(candidates, [sid, ...held]);
-  const docs: LoadedRecoveryDoc[] = [];
+interface WebSnapshot {
+  generation: string;
+  document: WebManifestDoc;
+  record: WebDocRecord;
+}
+
+async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[]) {
+  const store = tx.objectStore(WEB_STORE);
+  const sessions = new Map<string, WebManifestRecord>();
+  for (const manifest of manifests) {
+    if (manifest.kind === 'manifest') sessions.set(manifest.sessionId, manifest);
+  }
+  const snapshots: WebSnapshot[] = [];
   const seen = new Set<string>();
+  const references = new Set<string>();
   let activeDocumentId: string | null = null;
-  for (const generation of [sid, ...held.filter((id) => id !== sid).reverse()]) {
-    const manifest = candidates.find((r) => r.kind === 'manifest' && r.sessionId === generation) as WebManifestRecord | undefined;
+  for (const generation of generations) {
+    const manifest = sessions.get(generation);
     if (!manifest) continue;
     if (activeDocumentId === null) activeDocumentId = manifest.activeDocumentId;
-    const metadata = Array.isArray(manifest.documents)
-      ? manifest.documents
-      : (manifest.docIds ?? []).map((id): RecoveryManifestDoc => ({
-        id, ifc: docKey(generation, id), filePath: null, isDirty: true, datesAsRecorded: false,
-      }));
-    for (const document of metadata) {
-      const docId = document.id;
-      if (seen.has(docId)) continue;
-      const rec = all.find((r) => r.kind === 'doc' && r.id === docKey(generation, docId)) as WebDocRecord | undefined;
-      if (!rec) continue;
-      seen.add(docId);
-      docs.push({
-        id: rec.docId,
-        ...(ifcSourceMetaFields(document).ifcSource ? { sourceCopyDocumentKey: webSourceDocumentKey(document, generation) } : {}),
-        ifc: rec.ifc,
-        filePath: document.filePath ?? rec.filePath ?? null,
-        isDirty: (Array.isArray(manifest.documents) ? document.isDirty : undefined) ?? rec.isDirty ?? true,
-        datesAsRecorded: document.datesAsRecorded ?? false,
-        ...siteMetaFields(document),
-        ...foreignSourceMetaFields(document),
-        ...ifcSourceMetaFields(document),
-        ...snapshotIdentityFields(document),
-        ...ifcxMetaFields(document),
-        ...savedAfterFields(document),
-        mtime: new Date(rec.addedAt),
-        ...(typeof document.xerArchive === 'string' ? { xerArchive: document.xerArchive } : {}),
-      });
+    const rows = manifest.documents ?? manifest.docIds ?? [];
+    const selected = await Promise.all(rows.map(async row => {
+      const id = typeof row === 'string' ? row : row.id;
+      if (seen.has(id)) return;
+      const key = docKey(generation, id);
+      const record = await webValue<WebRecord>(store, key);
+      if (record?.kind !== 'doc' || record.id !== key) return;
+      seen.add(id);
+      const document = typeof row === 'string' ? legacyWebDocument(record) : row;
+      return { generation, document, record };
+    }));
+    for (const snapshot of selected) {
+      if (!snapshot) continue;
+      snapshots.push(snapshot);
+      const sha = snapshot.document.xerArchive;
+      if (typeof sha === 'string' && sha) references.add(sha);
     }
   }
+  const archiveStore = tx.objectStore(WEB_ARCHIVE_STORE);
   const archives = new Map<string, Uint8Array>();
-  for (const doc of docs) {
-    const bytes = doc.xerArchive ? allArchives.get(doc.xerArchive) : undefined;
-    if (doc.xerArchive && bytes) archives.set(doc.xerArchive, bytes);
-  }
-  return afterVerifiedSaves({ activeDocumentId, docs, archives });
+  await Promise.all(Array.from(references, async sha => {
+    const record = await webValue<WebArchiveRecord>(archiveStore, sha);
+    if (record?.bytes instanceof Uint8Array) archives.set(sha, record.bytes);
+  }));
+  return { activeDocumentId, snapshots, archives };
+}
+
+function loadedWebDocument({ document, generation, record }: WebSnapshot): LoadedRecoveryDoc {
+  const source = ifcSourceMetaFields(document);
+  return {
+    id: record.docId,
+    ...(source.ifcSource ? { sourceCopyDocumentKey: webSourceDocumentKey(document, generation) } : {}),
+    ifc: record.ifc,
+    filePath: document.filePath ?? record.filePath ?? null,
+    isDirty: document.isDirty ?? record.isDirty ?? true,
+    datesAsRecorded: document.datesAsRecorded ?? false,
+    ...siteMetaFields(document),
+    ...foreignSourceMetaFields(document),
+    ...source,
+    ...snapshotIdentityFields(document),
+    ...ifcxMetaFields(document),
+    ...savedAfterFields(document),
+    mtime: new Date(record.addedAt),
+    ...(typeof document.xerArchive === 'string' ? { xerArchive: document.xerArchive } : {}),
+  };
+}
+
+async function loadWeb(): Promise<LoadedRecovery> {
+  const { id, held } = await webSession();
+  const loaded = await readWebRecovery([id, ...held.slice().reverse()], 'load');
+  if (webSessionError) throw webSessionError;
+  if (webStorageUnavailable || !loaded) return emptyRecovery();
+  const { activeDocumentId, snapshots, archives } = loaded;
+  return afterVerifiedSaves({ activeDocumentId, docs: snapshots.map(loadedWebDocument), archives });
 }
 
 async function clearWeb(): Promise<WebSourceCleanup> {
