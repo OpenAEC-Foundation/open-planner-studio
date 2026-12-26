@@ -44,14 +44,6 @@ function shiftOperand(s: string, afterS: number): number {
   return s[slash] === '\\' ? afterStepControls(s, slash + 1) : -1;
 }
 
-export function hasShiftedQuote(s: string, from: number): boolean {
-  for (let i = s.indexOf('\\', from); i >= 0; i = s.indexOf('\\', i + 1)) {
-    const letter = afterStepControls(s, i + 1);
-    if (s[letter] === 'S' && s[shiftOperand(s, letter + 1)] === "'") return true;
-  }
-  return false;
-}
-
 export function readStepEscape(s: string, slash: number): StepEscape | undefined {
   const letter = afterStepControls(s, slash + 1);
   switch (s[letter]) {

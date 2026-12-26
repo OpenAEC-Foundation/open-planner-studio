@@ -1,6 +1,6 @@
-import { isStepControl, stepStringEnd } from './stepLexical';
+import { endsWithShift, isStepControl, skipStepComment, stepStringEnd } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar } from './stepCharClasses';
-import { indexOfStepDataSection } from './stepDataSection';
+import { classicDataEnd, indexOfStepDataSection } from './stepDataSection';
 import { encodeStepText } from './ifcPsets';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
@@ -346,30 +346,35 @@ export function standardStepBytesMapped(raw: Uint8Array): StandardStepBytes {
   };
 }
 
-export function literalBoundaryText(text: string): string {
+export function literalBoundaries(text: string): { text: string; shifted: boolean } {
   const dataAt = indexOfStepDataSection(text, true);
-  if (dataAt < 0) return text;
+  let shifted = false;
+  if (dataAt < 0) return { text, shifted };
   const parts: string[] = [];
   let from = 0;
-  for (let i = dataAt; i < text.length;) {
+  for (let i = dataAt + 'DATA;'.length; i < text.length;) {
     const c = text.charCodeAt(i);
-    if (c === SLASH && text.charCodeAt(i + 1) === STAR) {
-      i = commentEnd(text, i);
+    if (c === 0x45 && classicDataEnd(text, i) >= 0) break;
+    if (c === SLASH) {
+      const end = skipStepComment(text, i);
+      i = end < 0 ? i + 1 : end;
     } else if (c === QUOTE) {
       const close = stepStringEnd(text, i, true);
       if (close < 0) break;
       if (stepStringEnd(text, i) !== close) {
         parts.push(text.slice(from, i), `'${encodeStepText(decodeStepText(text.slice(i + 1, close).replace(/''/g, "'")))}'`);
         from = close + 1;
+      } else if (endsWithShift(text, close)) {
+        shifted = true;
       }
       i = close + 1;
     } else {
       i++;
     }
   }
-  if (from === 0) return text;
+  if (from === 0) return { text, shifted };
   parts.push(text.slice(from));
-  return parts.join('');
+  return { text: parts.join(''), shifted };
 }
 
 export function literalBoundaryScanBytes(bytes: Uint8Array): Uint8Array | undefined {

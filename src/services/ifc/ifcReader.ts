@@ -1,5 +1,4 @@
 import { errorText } from '@/utils/errors';
-import { hasShiftedQuote } from './stepText';
 import { decodeQuotedSegments, isStepControl, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unquoteStepToken } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar, parseStepRef as parseRef, parseStepRefs as parseRefs, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
@@ -33,10 +32,10 @@ import { resolveAcyclicParents } from './acyclicParents';
 import { baselineTaskIdForRepair, readTaskGuidMetadata, taskGuidMetadataProperties } from './taskGuidMetadata';
 import { IfcAssignmentWindowsError, IfcParseError, isBuildingModelRefusal } from './ifcErrors';
 import {
-  listsTextReadings, literalBoundaryText, readsLiteralText, readsLiterallyAsStandard, stepTextCoding, type StepTextCoding,
+  listsTextReadings, literalBoundaries, readsLiteralText, readsLiterallyAsStandard, stepTextCoding, type StepTextCoding,
 } from './stepTextCoding';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
-import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
+import { CLASSIC_DATA_END, classicDataEnd, indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { recognizeOldOwnHeader, withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from './stepJsonMembers';
@@ -163,7 +162,6 @@ export interface TaskTimeReading {
 }
 
 const STEP_TERMINATOR = 'END-ISO-10303-21;';
-const CLASSIC_DATA_END = 'ENDSEC;';
 const TERMINATOR_PROBE = 4096;
 
 export function assertIfcIntegrity(content: string): void {
@@ -217,7 +215,7 @@ export function readIFC(
   if ((grammar ?? read ?? stepFileGrammar(content)).model) throw buildingModel();
   let boundaryRepaired = false;
   if (grammar?.failed) {
-    const bounded = literalBoundaryText(content);
+    const { text: bounded, shifted } = literalBoundaries(content);
     const checked = withoutOldOwnHeaderFields(bounded);
     const checkedGrammar = checked === content ? undefined : readStepGrammar(checked);
     if (checkedGrammar && !checkedGrammar.failed) {
@@ -228,8 +226,7 @@ export function readIFC(
       boundaryRepaired = bounded !== content;
     } else {
       checkedGrammar?.releaseInstances();
-      const dataAt = indexOfDataSection(content, literal);
-      if (bounded !== content || (dataAt >= 0 && hasShiftedQuote(content, dataAt))) {
+      if (bounded !== content || shifted) {
         throw new IfcParseError('onduidelijke-tekstgrenzen', labels.ifcAmbiguousTextBoundaries ??
           'The text boundaries in this IFC file cannot be determined. Opening is blocked because part of the schedule would be missing.');
       }
@@ -1152,19 +1149,6 @@ export function readIndexedIfcEntity(span: string): StepEntity | undefined {
   const clean = stripStepComments(span);
   const out: StepEntity[] = [];
   return readEntity(clean, 0, out, false) === clean.length ? out[0] : undefined;
-}
-
-function classicDataEnd(content: string, at: number): number {
-  if (content.startsWith(CLASSIC_DATA_END, at)) return at + CLASSIC_DATA_END.length;
-  for (const character of CLASSIC_DATA_END) {
-    while (content.charCodeAt(at) === CH_SLASH) {
-      const end = skipStepComment(content, at);
-      if (end < 0) break;
-      at = end;
-    }
-    if (content[at++] !== character) return -1;
-  }
-  return at;
 }
 
 export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar, includeRaw = true): StepEntity[] | undefined {

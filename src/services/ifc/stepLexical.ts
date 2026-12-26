@@ -57,6 +57,15 @@ export function stepString(state: StepStringState, c: number, literal = false): 
 
 const codeAt = (text: string | Uint8Array, i: number): number => typeof text === 'string' ? text.charCodeAt(i) : text[i];
 
+export function endsWithShift(text: string | Uint8Array, close: number): boolean {
+  for (let i = 0; i < 3; i++) {
+    let c = codeAt(text, --close);
+    while (isStepControl(c)) c = codeAt(text, --close);
+    if (c !== (i === 1 ? 0x53 : 0x5c)) return false;
+  }
+  return true;
+}
+
 export function stepStringEnd(text: string | Uint8Array, at: number, literal = false): number {
   let from = at + 1;
   for (;;) {
