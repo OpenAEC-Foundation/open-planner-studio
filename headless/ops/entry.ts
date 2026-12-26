@@ -9,7 +9,7 @@ const SESSION_NOT_YET = 'Keeping a session between runs is not available yet: th
 
 export interface FrontDocument { documentId: string; title: string; path: string | null; isDirty: boolean }
 
-export interface SavedDocument { documentId: string; title: string; ok: boolean; error?: string }
+export interface SavedDocument { documentId: string; title: string; ok: boolean; error?: string; notices?: unknown }
 
 export interface Refused { ok: false; error: string }
 
@@ -63,7 +63,11 @@ const ops: Ops = {
         { command: 'document.switch', params: { documentId: doc.id } },
         { command: 'file.save', params: {} },
       ], await running.chosenContext());
-      saved.push({ documentId: doc.id, title: mcpDocumentTitle(doc), ok: ran.ok, ...(ran.error === undefined ? {} : { error: ran.error }) });
+      const notices = (ran.results[1]?.data as { notices?: unknown } | undefined)?.notices;
+      saved.push({
+        documentId: doc.id, title: mcpDocumentTitle(doc), ok: ran.ok,
+        ...(ran.error === undefined ? {} : { error: ran.error }), ...(notices === undefined ? {} : { notices }),
+      });
     }
     if (state().activeDocumentId !== back && state().documents.some((doc) => doc.id === back)) {
       await runCommands([{ command: 'document.switch', params: { documentId: back } }], await running.chosenContext());

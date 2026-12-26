@@ -178,12 +178,13 @@ export async function createHeadlessHost(platform: HeadlessPlatform, opts: HostO
 
   async function allow(folders: AgentFolders): Promise<AgentFolders> {
     const [read, write] = await Promise.all([Promise.all(folders.read.map(realFolder)), Promise.all(folders.write.map(realFolder))]);
-    const real = { read: [...new Set([...read, ...write])], write: [...new Set(write)] };
-    await installFiles(real);
-    rootFolders = real;
-    rootScope = real;
-    current = real;
-    return real;
+    await installFiles({ read: [...new Set([...read, ...write])], write: [...new Set(write)] });
+    const named = (list: readonly string[]) => list.map((folder) => platform.resolve(folder));
+    const wanted = { read: [...new Set([...named(folders.read), ...named(folders.write)])], write: [...new Set(named(folders.write))] };
+    rootFolders = wanted;
+    rootScope = wanted;
+    current = wanted;
+    return wanted;
   }
 
   async function openAtStart(file: string): Promise<void> {
