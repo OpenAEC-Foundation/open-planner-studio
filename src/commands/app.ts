@@ -343,11 +343,14 @@ export const appCommands: Command[] = [
       } catch (e) {
         return commandError(ctx, 'INTERNAL', `The example '${example.name}' could not be read: ${errorText(e)}`);
       }
-      const late = postAwaitGuards(ctx);
+      let late = postAwaitGuards(ctx);
       if (late) return late;
-      if (!(await ctx.app.store.getState().openExampleFromString(content, example.name, screen().importLabels()))) {
-        return commandError(ctx, 'VALIDATION', `The example '${example.name}' could not be opened.`);
-      }
+      const opened = await ctx.app.store.getState().openExampleFromString(content, example.name, screen().importLabels(), () => {
+        late = postAwaitGuards(ctx);
+        return late === null;
+      });
+      if (late) return late;
+      if (!opened) return commandError(ctx, 'VALIDATION', `The example '${example.name}' could not be opened.`);
       if (example.category === 'showcase') applyDemoLibraryToShowcaseProject(ctx.app.store);
       bindExpectedDoc(ctx);
       return done(ctx, { documentId: ctx.app.store.getState().activeDocumentId, name: example.name });

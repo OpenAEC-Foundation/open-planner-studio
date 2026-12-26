@@ -1610,9 +1610,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       }
     },
 
-    openExampleFromString: async (content: string, name: string, labels) => {
+    openExampleFromString: async (content: string, name: string, labels, stillWanted) => {
       try {
         const parsed = await readIfcFromText(content, labels, formatReadOptions());
+        if (stillWanted && !stillWanted()) return false;
 
         if (!isActivePristine(get())) get().newDocument();
 

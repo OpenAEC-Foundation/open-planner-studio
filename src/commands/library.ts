@@ -903,11 +903,13 @@ const exportLibrary: Command = {
       if (!target.fs.writeNewUserBytes) return commandError(ctx, 'VALIDATION', 'This file host cannot create a new file safely. Nothing was written.');
       if (await target.fs.exists(target.path)) return exists(target.path);
       const failed = await runProjectFileWrite(async () => {
+        const late = postAwaitGuards(ctx);
+        if (late) return late;
         try {
           await target.fs.writeNewUserBytes!(target.path, new TextEncoder().encode(content));
           return null;
         } catch (e) {
-          if (e instanceof ByteWriteError && e.reason === 'create-new') return exists(target.path);
+          if (e instanceof ByteWriteError && e.reason === 'create-new' && await target.fs.exists(target.path)) return exists(target.path);
           throw e;
         }
       }, () => commandError(ctx, 'VALIDATION', 'The app is closing or installing an update. Nothing was written.'));
