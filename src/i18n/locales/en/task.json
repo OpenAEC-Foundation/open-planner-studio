@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Edit task",
     "newTitle": "New task",
+    "taskGone": "This task was deleted meanwhile. Your changes were not saved; you can add them as a new task.",
+    "addAsNew": "Add as new task",
     "name": "Name",
     "nameRequired": "Name *",
     "description": "Description",

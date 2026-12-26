@@ -101,6 +101,23 @@ export interface SessionHistoryEvent {
   state: 'applied' | 'undone';
   deltas: readonly [SessionHistoryDelta, ...SessionHistoryDelta[]];
   sessionKey?: string;
+  by?: 'assistant';
+}
+
+let assistantRecording = 0;
+
+export function recordingForAssistant<T>(fn: () => T): T {
+  assistantRecording++;
+  try {
+    return fn();
+  } finally {
+    assistantRecording--;
+  }
+}
+
+function recordedOwner(sessionKey: string | undefined): Pick<SessionHistoryEvent, 'sessionKey' | 'by'> {
+  if (assistantRecording > 0) return { by: 'assistant' };
+  return sessionKey ? { sessionKey } : {};
 }
 
 type HistoryTargetSide = 'before' | 'after';
@@ -414,7 +431,7 @@ export function recordSessionHistoryDeltas(
       delete entry.finishSeed;
       return { ...recorded, finishSeed };
     }) as [SessionHistoryDelta, ...SessionHistoryDelta[]],
-    ...(sessionKey ? { sessionKey } : {}),
+    ...recordedOwner(sessionKey),
   };
   state.historyEvents = appendSessionHistoryEvent(state.historyEvents, event);
   state.nextHistorySequence = sequence + 1;
@@ -485,8 +502,13 @@ export function mergeDocumentDataEvents(
   const into = events.find(event => event.id === intoEventId);
   const extendsInto = into !== undefined && documentDataOnly(into, documentId) && !events.some(event =>
     event.sequence > into.sequence && event.sequence < fromSequence && touchesDocument(event, documentId));
+  const othersFrom = events
+    .filter(event => event.sequence >= fromSequence && event.by !== 'assistant' && touchesDocument(event, documentId))
+    .reduce((first, event) => Math.min(first, event.sequence), Infinity);
+  const assistantsOwn = (event: SessionHistoryEvent) =>
+    event.by === 'assistant' && event.sequence >= fromSequence && event.sequence < othersFrom;
   const run = events
-    .filter(event => (event.sequence >= fromSequence || (extendsInto && event.id === into.id)) && documentDataOnly(event, documentId))
+    .filter(event => (assistantsOwn(event) || (extendsInto && event.id === into.id)) && documentDataOnly(event, documentId))
     .sort((left, right) => left.sequence - right.sequence) as (SessionHistoryEvent & { deltas: readonly [DocumentDataHistoryDelta] })[];
   if (run.length === 0) return null;
   if (run.length === 1) return { events, id: run[0].id };

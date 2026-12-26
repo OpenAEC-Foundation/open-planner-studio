@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { Command, CommandContext, CommandErr, CommandResult, LibraryBackup } from './command';
 import { checkParams } from './check';
 import { getCommand, unknownCommandMessage } from './registry';
-import { buildEnvelope, changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards } from './runtime';
+import { buildEnvelope, changeGuards, CommandError, commandError, dialogGuard, driftGuard, postAwaitGuards, recordingFor } from './runtime';
 
 export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext): CommandErr | Command {
   const command = getCommand(id);
@@ -18,8 +18,8 @@ export function refuseBeforeRun(id: string, params: unknown, ctx: CommandContext
 function guard(policy: Command['policy'], ctx: CommandContext): CommandErr | null {
   switch (policy) {
     case 'none': return null;
-    case 'look': return dialogGuard(ctx, 'changes the view', { ...ctx.app.store.getState().ui, presentationMode: false });
-    case 'read': return dialogGuard(ctx, 'reads the schedule');
+    case 'look':
+    case 'read': return dialogGuard(ctx);
     default: return changeGuards(ctx);
   }
 }
@@ -47,6 +47,7 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   const command = refuseBeforeRun(id, params, ctx);
   if ('ok' in command) return command;
   const policy = command.readsWhen?.(params ?? {}) ? 'read' : command.policy;
+  ctx.command = { id: command.id, policy };
   const refused = guard(policy, ctx);
   if (refused) return refused;
 
@@ -68,7 +69,7 @@ export async function execute(id: string, params: unknown, ctx: CommandContext):
   const libraryBefore = librarySnapshot(ctx);
   let result: CommandResult;
   try {
-    result = await command.run(params ?? {}, ctx);
+    result = await recordingFor(ctx, () => command.run(params ?? {}, ctx));
   } catch (e) {
     result = e instanceof CommandError && e.data
       ? { ...commandError(ctx, e.code, errorText(e)), data: e.data }

@@ -35,6 +35,7 @@ export function LevelingDialog() {
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const runRef = useRef<BackgroundLeveling | null>(null);
+  const previewStillValidRef = useRef<() => boolean>(() => false);
   useEffect(() => () => { runRef.current?.cancel(); }, []);
   const resetResult = () => {
     runRef.current?.cancel();
@@ -45,6 +46,7 @@ export function LevelingDialog() {
   };
 
   const close = () => setUI({ showLevelingDialog: false });
+  const selectedRenewableIds = () => renewables.filter(r => selectedIds.has(r.id)).map(r => r.id);
 
   const needsCPM = !cpmResult || !!cpmResult.error;
 
@@ -59,7 +61,7 @@ export function LevelingDialog() {
 
   const calculate = () => {
     if (needsCPM || running) return;
-    const options = { constrainToFloat, resourceIds: [...selectedIds] };
+    const options = { constrainToFloat, resourceIds: selectedRenewableIds() };
     const input = levelingInput(options);
     if (!input) return;
     const seen = useAppStore.getState();
@@ -80,6 +82,7 @@ export function LevelingDialog() {
         if (runRef.current !== run) return;
         if (unchanged()) {
           keepLevelingResult(seen, options, levelled);
+          previewStillValidRef.current = unchanged;
           setResult(levelled);
         } else setProblem(t('resource.leveling.staleResult'));
       })
@@ -101,7 +104,12 @@ export function LevelingDialog() {
 
   const apply = async (): Promise<boolean> => {
     if (!result || running) return false;
-    const applied = await runShowingRefusal('resource.level', { constrainToFloat, resourceIds: [...selectedIds] });
+    if (!previewStillValidRef.current()) {
+      setResult(null);
+      setProblem(t('resource.leveling.staleResult'));
+      return false;
+    }
+    const applied = await runShowingRefusal('resource.level', { constrainToFloat, resourceIds: selectedRenewableIds() });
     if (applied.ok) close();
     return applied.ok;
   };
