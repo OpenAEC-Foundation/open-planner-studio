@@ -6,7 +6,7 @@ export const COMMAND_IDS = [
   'calendar.list', 'calendar.replaceAll', 'calendar.update',
   'column.add', 'column.list', 'column.move', 'column.pin', 'column.remove', 'column.reset', 'column.width',
   'dependency.add', 'dependency.chain', 'dependency.delete', 'dependency.pick', 'dependency.update',
-  'document.addPlanning', 'document.close', 'document.duplicate', 'document.inspect', 'document.list', 'document.switch',
+  'document.addPlanning', 'document.close', 'document.duplicate', 'document.inspect', 'document.list', 'document.switch', 'document.useVariant',
   'edit.copy', 'edit.deselect', 'edit.paste', 'edit.redo', 'edit.select', 'edit.selectAll', 'edit.undo',
   'externalLink.edit', 'externalLink.findDependents', 'externalLink.refresh', 'externalLink.settleUpdate', 'externalLink.updates',
   'file.autoSave', 'file.autoSaveByDefault', 'file.export', 'file.exportAs', 'file.new', 'file.open', 'file.openExample', 'file.openRecent', 'file.save', 'file.saveAs',
@@ -21,6 +21,7 @@ export const COMMAND_IDS = [
   'task.add', 'task.delete', 'task.dissolve', 'task.get', 'task.indent', 'task.insert', 'task.list', 'task.move', 'task.outdent', 'task.removeInterruption', 'task.reorder', 'task.setCalendar', 'task.setDurationUnit', 'task.setInterruptions', 'task.setMilestone', 'task.setPriority', 'task.setProgress', 'task.setCodes', 'task.setScheduling', 'task.update',
   'template.delete', 'template.insert', 'template.save',
   'view.barColors', 'view.clearFilter', 'view.collapse', 'view.compactRibbon', 'view.compareBaseline', 'view.dialog', 'view.expand', 'view.filter', 'view.goToToday', 'view.group', 'view.histogramResource', 'view.mode', 'view.overlay', 'view.panel', 'view.sort', 'view.tab', 'view.timeScale', 'view.trace', 'view.zoom',
+  'weekly.import',
   'window.close', 'window.maximize', 'window.minimize',
   'xer.inspect',
 ] as const;
