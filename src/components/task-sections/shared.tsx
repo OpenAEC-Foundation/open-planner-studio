@@ -85,6 +85,7 @@ function LiveInput<V extends CustomFieldValue>({ value, parse, onCommit, classNa
         const next = parse(e.target.value);
         if (String(next ?? '') !== value) onCommit(next);
       }}
+      onBlur={() => setText(value)}
       className={className}
     />
   );
