@@ -28,26 +28,37 @@ export const externalLinkCommands: Command[] = [
       type: 'object',
       properties: {
         chooseFiles: { type: 'boolean', description: 'The app only: let the user pick the source files.' },
+        linkId: { type: 'string', minLength: 1, description: 'Re-read only the source of this external relationship; every link to that source gets its anchor.' },
       },
       additionalProperties: false,
     },
     enabled: (s) => s.tasks.some((task) => (task.externalLinks?.length ?? 0) > 0),
     run: async (args, ctx): Promise<CommandResult> => {
       const start = ctx.app.store.getState();
+      const { linkId } = args as { linkId?: string };
+      const only = linkId === undefined ? undefined : start.tasks.flatMap((task) => (task.externalLinks ?? []).filter((link) => link.id === linkId).map((link) => ({ task, link })))[0];
+      if (linkId !== undefined && !only) return commandError(ctx, 'NOT_FOUND', `No external relationship '${linkId}'; task.get lists them.`);
       if (ctx.by === 'person') {
         const labels = screen().importLabels();
+        if (only) {
+          const read = only.link.sourceRef.filePath
+            ? await start.refreshExternalAnchorsFrom(only.link.sourceRef.filePath, labels)
+            : await start.refreshExternalProjectAnchors(only.task.id, only.link.id, labels);
+          return read ? done(ctx, read) : commandError(ctx, 'NOT_FOUND', `The source of '${linkId}' could not be read.`);
+        }
         const chooseFiles = (args as { chooseFiles?: boolean }).chooseFiles === true;
         return done(ctx, chooseFiles ? await start.refreshExternalAnchorsFromChosenFiles(labels) : await start.refreshAllExternalAnchors(labels));
       }
       if ((args as { chooseFiles?: boolean }).chooseFiles) return commandError(ctx, 'VALIDATION', 'Only the user picks files; leave out `chooseFiles`.');
+      if (only && !only.link.sourceRef.filePath) return commandError(ctx, 'VALIDATION', `'${linkId}' has no source file path to read.`);
       const refresh = start.beginExternalSourceRefresh();
 
       const paths = new Map<string, string>();
       let manualLinks = 0;
       let siteLinks = 0;
       let unusablePaths = 0;
-      for (const task of start.tasks) {
-        for (const link of task.externalLinks ?? []) {
+      for (const task of only ? [only.task] : start.tasks) {
+        for (const link of only ? [only.link] : task.externalLinks ?? []) {
           if (link.sourceRef.siteFileId?.trim()) { siteLinks++; continue; }
           const filePath = link.sourceRef.filePath;
           if (!filePath) { manualLinks++; continue; }

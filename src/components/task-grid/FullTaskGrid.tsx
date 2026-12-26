@@ -79,13 +79,12 @@ import {
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
 import { useEffectiveDurationDisplay, useLagHoursPerDay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
-import { run } from '@/state/runCommand';
+import { run, runCommand } from '@/state/runCommand';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 import { DATE_MARKER_GLYPHS } from '@/utils/dateMarkers';
 import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
-import { buildImportLabels } from '@/i18n/importLabels';
 import { externalSourceLocatorOf } from '@/engine/externalLinks';
 import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { isTauri } from '@/utils/platform';
@@ -348,8 +347,6 @@ export function TaskGridSurface({
   const selectTask = useAppStore(state => state.selectTask);
   const selectTasks = useAppStore(state => state.selectTasks);
   const focusOnTask = useAppStore(state => state.focusOnTask);
-  const refreshExternalAnchorsFrom = useAppStore(state => state.refreshExternalAnchorsFrom);
-  const refreshExternalProjectAnchors = useAppStore(state => state.refreshExternalProjectAnchors);
   const addTask = useAppStore(state => state.addTask);
   const pasteTasks = useAppStore(state => state.pasteTasks);
   const copyTasks = useAppStore(state => state.copyTasks);
@@ -1401,15 +1398,12 @@ export function TaskGridSurface({
               type="button"
               role="menuitem"
               onClick={() => {
-                const { taskId, relationId, filePath } = externalRelationMenu;
+                const { relationId, filePath } = externalRelationMenu;
                 setSurfaceError(null);
                 closeExternalRelationMenu(false);
                 void (async () => {
-                  const labels = buildImportLabels(tCommon);
-                  const result = filePath
-                    ? await refreshExternalAnchorsFrom(filePath, labels)
-                    : await refreshExternalProjectAnchors(taskId, relationId, labels);
-                  if (!result && useAppStore.getState().activeDocumentId === activeDocumentId) {
+                  const result = await runCommand('externalLink.refresh', { linkId: relationId });
+                  if (!result.ok && useAppStore.getState().activeDocumentId === activeDocumentId) {
                     setSurfaceError(filePath
                       ? tTask('externalLinks.notAvailableWeb')
                       : tTask('externalLinks.reviewReadFailed'));
