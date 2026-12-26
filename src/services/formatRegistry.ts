@@ -68,14 +68,14 @@ function xmlRootElement(content: string): { localName: string; namespace: string
     const root = new DOMParser().parseFromString(opening, 'application/xml').documentElement;
     return { localName, namespace: root.namespaceURI ?? '' };
   }
-  return { localName, namespace: '' };
+  return colon < 0 ? { localName, namespace: '' } : null;
 }
 
 export function detectXmlFlavor(content: string): 'p6' | 'mspdi' | null {
   const root = xmlRootElement(content);
   if (!root) return null;
-  if (root.localName === 'APIBusinessObjects' || root.namespace.startsWith(P6_NAMESPACE)) return 'p6';
-  if (root.localName === 'Project' && (root.namespace === '' || root.namespace.startsWith(MSPDI_NAMESPACE))) return 'mspdi';
+  if ((root.localName === 'APIBusinessObjects' && root.namespace === '') || P6_NAMESPACE.test(root.namespace)) return 'p6';
+  if (root.localName === 'Project' && (root.namespace === '' || root.namespace === MSPDI_NAMESPACE)) return 'mspdi';
   return null;
 }
 

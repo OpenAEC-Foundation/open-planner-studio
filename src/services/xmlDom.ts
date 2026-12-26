@@ -1,5 +1,5 @@
 export const MSPDI_NAMESPACE = 'http://schemas.microsoft.com/project';
-export const P6_NAMESPACE = 'http://xmlns.oracle.com/Primavera';
+export const P6_NAMESPACE = /^http:\/\/xmlns\.oracle\.com\/Primavera\/P6(?:Professional)?\/V\d+(?:\.\d+)*\/API\/BusinessObjects$/;
 
 export function inXmlNamespace(parent: Element, element: Element): boolean {
   const namespace = element.namespaceURI;
@@ -8,7 +8,7 @@ export function inXmlNamespace(parent: Element, element: Element): boolean {
   while (scope.namespaceURI === null && scope.parentElement) scope = scope.parentElement;
   if (scope.namespaceURI !== null) return namespace === scope.namespaceURI;
   if (scope.localName === 'Project') return namespace === MSPDI_NAMESPACE;
-  return scope.localName === 'APIBusinessObjects' && namespace.startsWith(P6_NAMESPACE + '/P6') && namespace.endsWith('/API/BusinessObjects');
+  return scope.localName === 'APIBusinessObjects' && P6_NAMESPACE.test(namespace);
 }
 
 function isProjectDescendant(parent: Element, element: Element): boolean {
