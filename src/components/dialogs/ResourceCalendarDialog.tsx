@@ -62,8 +62,8 @@ export function ResourceCalendarDialog({
   const invalid = duplicate || (companyName !== undefined && !normalizeName(draft.name)) || scalarTimeTextInvalid || calendarScalarBreakIssue(draft) !== undefined
     || calendarHasHolidayIssue(draft);
 
-  const handleApply = async () => {
-    if (invalid) return;
+  const handleApply = async (): Promise<boolean> => {
+    if (invalid) return false;
     const saved = withCanonicalHolidayEnds(draft);
     const { id: _unused, ...rest } = saved;
     void _unused;
@@ -84,9 +84,10 @@ export function ResourceCalendarDialog({
       const link = !existing && linkResourceId
         ? [{ id: 'resource.edit' as const, params: { actions: [resourceUpdate(linkResourceId, { calendarId: saved.id })] } }]
         : [];
-      if (!(await runTogether([replaceAll, ...link]))) return;
+      if (!(await runTogether([replaceAll, ...link]))) return false;
     }
     onClose();
+    return true;
   };
 
   return (
@@ -102,7 +103,7 @@ export function ResourceCalendarDialog({
             articleId: RESOURCE_CALENDAR_HELP_ARTICLE_ID,
             confirmLeave: {
               dirty: JSON.stringify(draft) !== initialDraft,
-              onSave: () => { if (invalid) return false; void handleApply(); },
+              onSave: (openHelp) => { if (invalid) return false; void handleApply().then((saved) => { if (saved) openHelp(); }); return 'later'; },
             },
           }}
         />

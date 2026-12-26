@@ -58,9 +58,11 @@ export function CalendarDialog() {
   }, [localCalendars, localProjectId]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
 
-  const confirm = () => {
-    if (invalid) return;
-    void commit().then((saved) => { if (saved) setUI({ showCalendarDialog: false }); });
+  const confirm = async (): Promise<boolean> => {
+    if (invalid) return false;
+    const saved = await commit();
+    if (saved) setUI({ showCalendarDialog: false });
+    return saved;
   };
 
   const commitOnInputEnter = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -132,7 +134,7 @@ export function CalendarDialog() {
   return (
     <Dialog
       onCancel={cancel}
-      onConfirm={confirm}
+      onConfirm={() => void confirm()}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[860px] max-h-[90vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-ops-calendar-dialog': true, onKeyDown: commitOnInputEnter }}
     >
@@ -141,7 +143,7 @@ export function CalendarDialog() {
           onClose={cancel}
           help={{
             articleId: CALENDARS_HELP_ARTICLE_ID,
-            confirmLeave: { dirty, onSave: () => { if (invalid) return false; confirm(); } },
+            confirmLeave: { dirty, onSave: (openHelp) => { if (invalid) return false; void confirm().then((saved) => { if (saved) openHelp(); }); return 'later'; } },
           }}
         />
 
@@ -228,7 +230,7 @@ export function CalendarDialog() {
           <button onClick={cancel} className="btn btn--sm btn--secondary" data-ops-cal-cancel>
             {tCommon('cancel')}
           </button>
-          <button onClick={confirm} disabled={invalid}
+          <button onClick={() => void confirm()} disabled={invalid}
             className="btn btn--sm btn--primary shadow-[var(--shadow-glow)] disabled:opacity-40" data-ops-cal-apply>
             {tCommon('apply')}
           </button>

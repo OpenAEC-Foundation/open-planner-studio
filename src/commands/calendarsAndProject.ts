@@ -1047,14 +1047,16 @@ export function asStoredCalendar(given: unknown): unknown {
   if (!isRecord(given)) return given;
   const stored: Record<string, unknown> = Object.fromEntries(Object.entries(given).filter(([key]) => !(LISTED_ONLY as readonly string[]).includes(key)));
   if (Array.isArray(stored.holidays)) Object.assign(stored, withCanonicalHolidayEnds(stored as unknown as WorkCalendar));
-  const byWeekday = isRecord(stored.workTime) && isRecord(stored.workTime.byWeekday) ? stored.workTime.byWeekday : undefined;
-  if (byWeekday) {
-    const sorted = Object.fromEntries(Object.entries(byWeekday).map(([day, bands]) => [day, Array.isArray(bands)
-      ? [...bands].sort((a, b) => (isRecord(a) && isRecord(b) && isFiniteNumber(a.start) && isFiniteNumber(b.start) ? a.start - b.start : 0))
-      : bands]));
-    stored.workTime = { ...(stored.workTime as object), byWeekday: sorted };
-  }
   return stored;
+}
+
+function withBandsInStartOrder(cal: WorkCalendar): WorkCalendar {
+  const byWeekday: unknown = isRecord(cal.workTime) ? cal.workTime.byWeekday : undefined;
+  if (!isRecord(byWeekday)) return cal;
+  const sorted = Object.fromEntries(Object.entries(byWeekday).map(([day, bands]) => [day, Array.isArray(bands)
+    ? [...bands].sort((a, b) => (isRecord(a) && isRecord(b) && isFiniteNumber(a.start) && isFiniteNumber(b.start) ? a.start - b.start : 0))
+    : bands]));
+  return { ...cal, workTime: { ...cal.workTime, byWeekday: sorted } as WorkTimeBands };
 }
 
 function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): string | null {
@@ -1068,7 +1070,7 @@ function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): s
     if (!isFiniteNumber(cal[k])) return `\`${k}\` is required, a number in HOURS`;
   }
   if (!Array.isArray(cal.holidays)) return '`holidays` is required: the complete list, `[]` for none';
-  const shape = calendarItemReason(cal as CalendarItem, true);
+  const shape = calendarItemReason(withBandsInStartOrder(cal) as CalendarItem, true);
   if (shape) return shape;
   const breakIssue = calendarScalarBreakIssue(cal);
   if (breakIssue) return scalarBreakReason(breakIssue, cal);
@@ -1270,7 +1272,7 @@ function classifyAssignments(
         if (act.contour !== undefined) {
           const contourBad = contourReason(act, isCost);
           if (contourBad) { rejections.push({ id: act.assignmentId, reason: contourBad }); return; }
-          const placementBad = act.contour === null ? null : contourPlacementReason(s, act.assignmentId, act.contour);
+          const placementBad = act.contour === null ? null : contourPlacementReason(s, act.assignmentId, cur.taskId, act.contour);
           if (placementBad) { rejections.push({ id: act.assignmentId, reason: placementBad }); return; }
           plans.push({ index, action: { action: 'update', assignmentId: act.assignmentId, contour: act.contour } });
           return;
@@ -1373,14 +1375,16 @@ function costAssignmentReason(
   return null;
 }
 
-function contourPlacementReason(s: StoreState, assignmentId: string, contour: ContourPhase[]): string | null {
-  const assignment = s.assignments.find((a) => a.id === assignmentId);
-  const task = assignment && s.tasks.find((t) => t.id === assignment.taskId);
-  if (!assignment || !task) return null;
-  const model = contourEditModel(s, task, assignment);
+function contourPlacementReason(s: StoreState, assignmentId: string, taskId: string, contour: ContourPhase[]): string | null {
+  const stored = s.assignments.find((a) => a.id === assignmentId);
+  const task = s.tasks.find((t) => t.id === taskId);
+  if (!stored || !task) return null;
+  const assignment = { ...stored, taskId };
+  const model = contourEditModel({ ...s, assignments: s.assignments.map((a) => (a.id === assignmentId ? assignment : a)) }, task, assignment);
   if (model.n === 0) return 'the task has no working day to spread work over, so it takes no contour';
   const periods = contourPeriodsOfPhases(model, contour);
-  if (!periods.every((p) => Number.isFinite(p.minutes) && Number.isFinite(p.workMinutes))) {
+  const total = periods.reduce((sum, p) => sum + p.workMinutes, 0);
+  if (!periods.every((p) => Number.isFinite(p.minutes) && Number.isFinite(p.workMinutes)) || !Number.isFinite(total)) {
     return '`contour` gives more work per day than can be stored; lower `unitsPerDay`';
   }
   return null;
