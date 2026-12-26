@@ -10,7 +10,8 @@ import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { CalendarForm } from './CalendarForm';
 import type { WorkTimeSessionStart } from '@/services/subdayIo';
 import { calendarScalarBreakIssue } from '@/utils/effectiveWorkTime';
-import { calendarHasHolidayIssue, withCanonicalHolidayEnds } from '@/utils/holidayRange';
+import { calendarHasHolidayIssue } from '@/utils/holidayRange';
+import { runShowingRefusal } from '@/state/runCommand';
 import { CALENDARS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 const calendarInvalid = (calendar: WorkCalendar): boolean =>
@@ -21,9 +22,7 @@ export function CalendarDialog() {
   const { t: tCommon } = useTranslation('common');
   const project = useAppStore(s => s.project);
   const calculatedEnd = useAppStore(s => s.cpmResult?.projectEnd);
-  const commitCalendarLibrary = useAppStore(s => s.commitCalendarLibrary);
   const ensureProjectCalendarInLibrary = useAppStore(s => s.ensureProjectCalendarInLibrary);
-  const runCPM = useAppStore(s => s.runCPM);
   const setUI = useAppStore(s => s.setUI);
 
   const [ready, setReady] = useState(false);
@@ -52,16 +51,18 @@ export function CalendarDialog() {
 
   const cancel = () => setUI({ showCalendarDialog: false });
 
-  const commit = useCallback(() => {
-    if (commitCalendarLibrary(localCalendars.map(withCanonicalHolidayEnds), localProjectId)) runCPM({ withinEvent: true });
-    setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
-  }, [commitCalendarLibrary, localCalendars, localProjectId, runCPM]);
+  const commit = useCallback(async (): Promise<boolean> => {
+    const saved = await runShowingRefusal('calendar.replaceAll', { calendars: localCalendars, projectDefaultId: localProjectId, calculate: true });
+    if (saved.ok) setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
+    return saved.ok;
+  }, [localCalendars, localProjectId]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
 
-  const confirm = () => {
-    if (invalid) return;
-    commit();
-    setUI({ showCalendarDialog: false });
+  const confirm = async (): Promise<boolean> => {
+    if (invalid) return false;
+    const saved = await commit();
+    if (saved) setUI({ showCalendarDialog: false });
+    return saved;
   };
 
   const commitOnInputEnter = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -84,7 +85,7 @@ export function CalendarDialog() {
   useLayoutEffect(() => {
     if (!enterCommitRequested) return;
     setEnterCommitRequested(false);
-    if (!invalid) commit();
+    if (!invalid) void commit();
   }, [enterCommitRequested, invalid, commit]);
 
   const handleNew = () => {
@@ -133,7 +134,7 @@ export function CalendarDialog() {
   return (
     <Dialog
       onCancel={cancel}
-      onConfirm={confirm}
+      onConfirm={() => void confirm()}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[860px] max-h-[90vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-ops-calendar-dialog': true, onKeyDown: commitOnInputEnter }}
     >
@@ -142,7 +143,7 @@ export function CalendarDialog() {
           onClose={cancel}
           help={{
             articleId: CALENDARS_HELP_ARTICLE_ID,
-            confirmLeave: { dirty, onSave: () => { if (invalid) return false; confirm(); } },
+            confirmLeave: { dirty, onSave: (openHelp) => { if (invalid) return false; void confirm().then((saved) => { if (saved) openHelp(); }); return 'later'; } },
           }}
         />
 
@@ -229,7 +230,7 @@ export function CalendarDialog() {
           <button onClick={cancel} className="btn btn--sm btn--secondary" data-ops-cal-cancel>
             {tCommon('cancel')}
           </button>
-          <button onClick={confirm} disabled={invalid}
+          <button onClick={() => void confirm()} disabled={invalid}
             className="btn btn--sm btn--primary shadow-[var(--shadow-glow)] disabled:opacity-40" data-ops-cal-apply>
             {tCommon('apply')}
           </button>

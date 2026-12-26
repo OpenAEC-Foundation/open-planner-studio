@@ -349,10 +349,8 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     if (companyId) updatePoolResource(companyId, id, updates);
   };
 
-  const linkNewCalendar = (dialog: { poolCompanyId?: string; linkResourceId?: string }, calendarId: string) => {
-    if (!dialog.linkResourceId) return;
-    if (dialog.poolCompanyId) updatePoolResource(dialog.poolCompanyId, dialog.linkResourceId, { calendarId });
-    else useAppStore.getState().updateResource(dialog.linkResourceId, { calendarId });
+  const linkNewPoolCalendar = (poolCompanyId: string, linkResourceId: string, calendarId: string) => {
+    updatePoolResource(poolCompanyId, linkResourceId, { calendarId });
   };
 
   const onCalendarChange = (resource: Resource, value: string) => {
@@ -571,7 +569,10 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
           calendarId={calDialog.id}
           companyName={calDialog.poolCompanyId ? pools[calDialog.poolCompanyId]?.companyName : undefined}
           poolCompanyId={calDialog.poolCompanyId}
-          onCreated={calDialog.linkResourceId ? (calendarId) => linkNewCalendar(calDialog, calendarId) : undefined}
+          onCreated={(calendarId) => {
+            if (calDialog.poolCompanyId && calDialog.linkResourceId) linkNewPoolCalendar(calDialog.poolCompanyId, calDialog.linkResourceId, calendarId);
+          }}
+          linkResourceId={calDialog.poolCompanyId ? undefined : calDialog.linkResourceId}
           onClose={() => setCalDialog(null)}
         />
       )}

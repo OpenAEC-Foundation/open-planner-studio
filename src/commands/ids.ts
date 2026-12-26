@@ -3,7 +3,7 @@ export const COMMAND_IDS = [
   'app.folders',
   'assignment.edit',
   'baseline.activate', 'baseline.compare', 'baseline.delete', 'baseline.list', 'baseline.rename', 'baseline.save',
-  'calendar.list', 'calendar.update',
+  'calendar.list', 'calendar.replaceAll', 'calendar.update',
   'column.add', 'column.list', 'column.move', 'column.pin', 'column.remove', 'column.reset', 'column.width',
   'dependency.add', 'dependency.chain', 'dependency.delete', 'dependency.pick', 'dependency.update',
   'document.close', 'document.duplicate', 'document.inspect', 'document.list', 'document.switch',

@@ -93,7 +93,7 @@ export const TASK_FIELD_HINTS: Readonly<Record<string, string>> = {
   levelingDelayElapsed: 'sub-day leveling delay is not settable via the bridge (no read-tool counterpart, see `levelingDelay`)',
   mspTaskType: 'MSP\'s own Task Type is not settable via the bridge (pure .mpp import data, no calculation behaviour — see task.get)',
   effortDriven: 'MSP\'s "Effort Driven" flag is not settable via the bridge (pure .mpp import data, no calculation behaviour — see task.get)',
-  timephasedContours: 'the raw contour periods are not settable via the bridge (derived from an .mpp import, no agent input form — see task.get)',
+  timephasedContours: 'set the work per day of one assignment with `contour` in assignment.edit (`update`); the raw periods are read-only (task.get).',
   remainingWorkMinutes: 'remaining work belongs to an ASSIGNMENT: assignment.edit `update` with `remainingWorkMinutes`',
   plannedWorkMinutes: 'budgeted work is not settable via the bridge (reference value from an import — see task.get)',
   actualWorkMinutes: 'actual work is not settable via the bridge (a fact from an import; progress goes through `progress`)',

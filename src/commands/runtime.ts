@@ -180,6 +180,7 @@ export function runEdit(
   opts?: {
     beforeTransaction?: () => void;
     afterTransaction?: () => void;
+    calculate?: boolean;
   },
 ): CommandResult {
   const late = postAwaitGuards(ctx) ?? driftGuard(ctx);
@@ -196,7 +197,7 @@ export function runEdit(
       if (e instanceof CommandError) stepError = e;
       throw e;
     }
-  }, { by: ctx.by });
+  }, { by: ctx.by, calculate: opts?.calculate });
   if (!res.ok) {
     if (stepError) return commandError(ctx, stepError.code, stepError.message);
     return commandError(ctx, mapTransactionError(res.error), res.error);

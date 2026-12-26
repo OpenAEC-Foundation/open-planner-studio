@@ -31,6 +31,7 @@ import { assignInsertedWbsCodes } from '../insertedBranch';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { syncProjectCalendar } from '../syncProjectCalendar';
+import { commitCalendarLibraryOn, type CalendarLibraryCommit } from '../calendarLibraryCommit';
 import { notifyTimephasedLoss, notifyLevelingDelayRounded } from '../timephasedLossNotice';
 import { notifyWorkRuleDurationsChanged } from '../taskTypesNotice';
 import { assignmentsByTask, tasksOnCalendar } from '../calendarTasks';
@@ -78,8 +79,13 @@ export type McpTransactionResult<T> =
 
 type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 
+export interface TransactionRunOptions {
+  by: 'person' | 'assistant';
+  calculate?: boolean;
+}
+
 export interface McpTransactions {
-  run<T>(fn: () => Synchronous<T>, opts?: { by: 'person' | 'assistant' }): McpTransactionResult<T>;
+  run<T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T>;
   undoGroup<T>(fn: () => Promise<T>): Promise<T>;
   settleStoreEdits(fromSequence: number): boolean;
   draft: McpDraft;
@@ -519,6 +525,19 @@ function createMcpDraft(
     if (changed > 0) notifyWorkRuleDurationsChanged(context.store.getState().notify, changed);
   },
 
+  commitCalendarLibrary(calendars: WorkCalendar[], projectCalendarId: string): boolean {
+    let commit: CalendarLibraryCommit | null = null;
+    store.setState((s) => {
+      commit = commitCalendarLibraryOn(s, calendars, projectCalendarId);
+      if (commit) markDocumentEdited(s);
+    });
+    const committed = commit as CalendarLibraryCommit | null;
+    if (!committed) return false;
+    for (const taskId of committed.lostTaskIds) recordTimephasedLoss(taskId);
+    if (committed.changed > 0) notifyWorkRuleDurationsChanged(context.store.getState().notify, committed.changed);
+    return true;
+  },
+
   addResource(res: Omit<Resource, 'id'>): string {
     const id = generateId('res');
     store.setState((s) => {
@@ -816,7 +835,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
 
   const run: McpTransactions['run'] = <T>(
     fn: () => Synchronous<T>,
-    opts?: { by: 'person' | 'assistant' },
+    opts?: TransactionRunOptions,
   ): McpTransactionResult<T> => {
     const lease = runtime.enterMcpTransaction();
     currentLease = lease;
@@ -867,7 +886,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         if (dataChanged && opts?.by === 'person') {
           if (assignmentDates.durationChanged || changesPlanningDates(initial, store.getState(), assignmentDates.taskIds)) {
             store.setState(markDateMutation);
-            if (store.getState().ui.autoCalcCPM && !isAutoCalcHeld()) store.getState().runCPM({ withinEvent: true });
+            if (opts.calculate || (store.getState().ui.autoCalcCPM && !isAutoCalcHeld())) store.getState().runCPM({ withinEvent: true });
           }
           store.getState().recomputeViewRows();
           store.getState().recomputeResourceLoad();
