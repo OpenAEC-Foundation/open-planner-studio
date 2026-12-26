@@ -5,3 +5,4 @@ check-f4b-review-r1.ts
 check-ifc-own-file-replace.ts
 check-ifcx-kern.ts
 check-reports.ts
+check-task-dialog-save.ts

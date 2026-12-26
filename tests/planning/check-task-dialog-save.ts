@@ -75,7 +75,8 @@ function progressOf(t: Task) {
 }
 
 function draftWithPercentage(f: Fixture, draft: Task, value: number, startDate?: string): Task {
-  const plan = planTaskDialogProgress(f.S(), draft, startDate, { field: 'completion', value }, { today: '2026-03-06' });
+  const startEdit = startDate ? { date: startDate, completion: draft.time.completion } : undefined;
+  const plan = planTaskDialogProgress(f.S(), draft, startEdit, { field: 'completion', value }, { today: '2026-03-06' });
   if (!plan.ok) throw new Error(`Dialoog weigerde ${value * 100}%: ${plan.reason}`);
   return plan.change?.task ?? draft;
 }
