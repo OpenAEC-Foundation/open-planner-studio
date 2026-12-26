@@ -812,11 +812,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         return src?.version !== undefined && src.version !== update.version ? null : src;
       }
       const open = openDirtySource(update.locator);
-      const src = open?.id === update.openDocumentId ? await readOpenSource(open, update.locator, labels) : null;
-      if (!src) return null;
-      const tasks = get().tasks;
-      const changes = externalAnchorChanges(tasks, refreshFromOutside(tasks, src, externalSourceScopeOf(update.locator)).tasks);
-      return proposalFingerprint(changes) === update.version ? src : null;
+      return open?.id === update.openDocumentId ? readOpenSource(open, update.locator, labels) : null;
     },
 
     markChangedOnDisk: (documentId) => {

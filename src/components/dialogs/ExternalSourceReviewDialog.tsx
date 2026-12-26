@@ -14,6 +14,7 @@ import { formatLocalDateTime } from '@/utils/displayTime';
 import type { ExternalLink } from '@/types/task';
 import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
 import { runShowingRefusal, runner } from '@/state/runCommand';
+import { sourceProposal } from '@/state/openSourceDocument';
 
 type ReviewState =
   | { kind: 'reading' }
@@ -102,7 +103,7 @@ export function ExternalSourceReviewDialog() {
   const ready = source && preview && preview.changes.length > 0 ? { source, preview } : null;
   const onAccept = () => {
     if (!ready) return;
-    void runShowingRefusal('externalLink.settleUpdate', { key: update.key, accept: true }).then((result) => { if (result.ok) close(); });
+    void runShowingRefusal('externalLink.settleUpdate', { key: update.key, accept: true, proposal: sourceProposal(tasks, planningRelations, ready.source) }).then((result) => { if (result.ok) close(); });
   };
 
   const effects = (preview: ExternalRefreshPreview): string[] => {

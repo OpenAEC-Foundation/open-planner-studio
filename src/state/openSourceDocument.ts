@@ -1,5 +1,7 @@
-import { externalSourceKey, type ExternalSourceLocator } from '@/engine/externalLinks';
-import type { ExternalAnchorChange } from '@/engine/externalRefreshPreview';
+import { externalSourceKey, externalSourceScope, refreshExternalAnchors, type ExternalSourceDoc, type ExternalSourceLocator } from '@/engine/externalLinks';
+import { externalAnchorChanges, type ExternalAnchorChange } from '@/engine/externalRefreshPreview';
+import { planningRelationOf } from '@/services/ifc/ifcx/modelReferences';
+import type { Task } from '@/types/task';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { parseOpenedFile } from '@/services/formatRegistry';
@@ -107,4 +109,9 @@ export async function externalSourceFromOpenDocument(
 export function proposalFingerprint(changes: readonly ExternalAnchorChange[]): string {
   const parts = changes.map(c => `${c.taskId}/${c.linkId}=${c.link.sourceMissing ? 'missing' : c.link.anchorDate}`);
   return `open:${parts.sort().join(';')}`;
+}
+
+export function sourceProposal(tasks: Task[], planningRelations: Parameters<typeof planningRelationOf>[0], source: ExternalSourceDoc): string {
+  const refreshed = refreshExternalAnchors(tasks, source, externalSourceScope(source), link => planningRelationOf(planningRelations, link) !== undefined);
+  return proposalFingerprint(externalAnchorChanges(tasks, refreshed.tasks));
 }

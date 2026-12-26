@@ -12,6 +12,7 @@ import type { ExternalLink, Task } from '@/types/task';
 import { planningRelationOf, type IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
 import type { AppState } from '@/state/appStore';
 import { errorText } from '@/utils/errors';
+import { sourceProposal } from '@/state/openSourceDocument';
 
 const ANCHOR = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 
@@ -267,17 +268,18 @@ const listUpdates: Command = {
 const settleUpdate: Command = {
   id: 'externalLink.settleUpdate',
   keywords: ['source changed', 'accept anchors', 'later', 'notice'],
-  description: 'Take the new anchors of a changed source (`accept: true`), or leave them until the source changes again (`accept: false`), as the notice bar does.',
+  description: 'Take the new anchors of a changed source (`accept: true`), or leave them until the source changes again (`accept: false`), as the notice bar does. ' +
+    'With `proposal` (the key of the changes a review showed): refused when the source now gives other anchors.',
   policy: 'edit',
   needsApp: true,
   params: {
     type: 'object',
-    properties: { key: { type: 'string', minLength: 1 }, accept: { type: 'boolean' } },
+    properties: { key: { type: 'string', minLength: 1 }, accept: { type: 'boolean' }, proposal: { type: 'string', minLength: 1 } },
     required: ['key', 'accept'],
     additionalProperties: false,
   },
   run: async (params, ctx) => {
-    const { key, accept } = params as { key: string; accept: boolean };
+    const { key, accept, proposal } = params as { key: string; accept: boolean; proposal?: string };
     const s = ctx.app.store.getState();
     const update = s.ui.externalSourceUpdates.find((u) => u.documentId === s.activeDocumentId && u.key === key);
     if (!update) return commandError(ctx, 'NOT_FOUND', `No changed source '${key}' for this document; externalLink.updates lists them.`);
@@ -287,7 +289,11 @@ const settleUpdate: Command = {
     }
     const source = await s.readExternalSourceUpdate(update, screen().importLabels());
     if (!source) return commandError(ctx, 'VALIDATION', `The source '${update.fileName}' could not be read again, or changed once more; nothing was changed.`);
-    if (ctx.app.store.getState().activeDocumentId !== update.documentId) return commandError(ctx, 'DOC_DRIFT', 'Another document became active while the source was read; nothing was changed.');
+    const now = ctx.app.store.getState();
+    if (now.activeDocumentId !== update.documentId) return commandError(ctx, 'DOC_DRIFT', 'Another document became active while the source was read; nothing was changed.');
+    if (proposal !== undefined && sourceProposal(now.tasks, now.ifcxReferences?.planningRelations, source) !== proposal) {
+      return commandError(ctx, 'VALIDATION', `The source '${update.fileName}' now gives other anchors than the review showed; nothing was changed.`);
+    }
     return runEdit(ctx, () => ({ data: { key, accepted: true, changed: ctx.app.store.getState().acceptExternalSourceUpdate(source, { calculate: false }) } }), { calculate: true });
   },
 };

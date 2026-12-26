@@ -1398,11 +1398,11 @@ export function TaskGridSurface({
               type="button"
               role="menuitem"
               onClick={() => {
-                const { relationId, filePath } = externalRelationMenu;
+                const { taskId, relationId, filePath } = externalRelationMenu;
                 setSurfaceError(null);
                 closeExternalRelationMenu(false);
                 void (async () => {
-                  const result = await runCommand('externalLink.refresh', { linkId: relationId });
+                  const result = await runCommand('externalLink.refresh', { linkId: relationId, taskId });
                   if (!result.ok && useAppStore.getState().activeDocumentId === activeDocumentId) {
                     setSurfaceError(filePath
                       ? tTask('externalLinks.notAvailableWeb')

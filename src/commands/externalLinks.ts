@@ -29,15 +29,19 @@ export const externalLinkCommands: Command[] = [
       properties: {
         chooseFiles: { type: 'boolean', description: 'The app only: let the user pick the source files.' },
         linkId: { type: 'string', minLength: 1, description: 'Re-read only the source of this external relationship; every link to that source gets its anchor.' },
+        taskId: { type: 'string', minLength: 1, description: 'With `linkId`: the task the relationship belongs to, needed when that id is on more than one task.' },
       },
       additionalProperties: false,
     },
     enabled: (s) => s.tasks.some((task) => (task.externalLinks?.length ?? 0) > 0),
     run: async (args, ctx): Promise<CommandResult> => {
       const start = ctx.app.store.getState();
-      const { linkId } = args as { linkId?: string };
-      const only = linkId === undefined ? undefined : start.tasks.flatMap((task) => (task.externalLinks ?? []).filter((link) => link.id === linkId).map((link) => ({ task, link })))[0];
-      if (linkId !== undefined && !only) return commandError(ctx, 'NOT_FOUND', `No external relationship '${linkId}'; task.get lists them.`);
+      const { linkId, taskId } = args as { linkId?: string; taskId?: string };
+      const matches = linkId === undefined ? [] : start.tasks.flatMap((task) => (taskId === undefined || task.id === taskId ? task.externalLinks ?? [] : [])
+        .filter((link) => link.id === linkId).map((link) => ({ task, link })));
+      if (linkId !== undefined && matches.length === 0) return commandError(ctx, 'NOT_FOUND', `No external relationship '${linkId}'${taskId === undefined ? '' : ` on task '${taskId}'`}; task.get lists them.`);
+      if (matches.length > 1) return commandError(ctx, 'VALIDATION', `External relationship '${linkId}' belongs to ${matches.length} tasks; give \`taskId\`.`);
+      const only = matches[0];
       if (ctx.by === 'person') {
         const labels = screen().importLabels();
         if (only) {
