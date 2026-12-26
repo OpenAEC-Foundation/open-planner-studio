@@ -841,6 +841,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       else if (!hasForeignContent(ownSource)) payload.ifcSource = null;
       if (editing) {
         payload.ifcxSource = current.ifcxSource;
+        payload.recoveredIfcxBom = current.recoveredIfcxBom;
         payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(current.ifcLiteralCalendarIds, payload.ifcLiteralCalendarIds);
         if (payload.ifcGlobalIds && payload.project.id !== current.project.id) {
           const globalIds = { ...payload.ifcGlobalIds };

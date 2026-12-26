@@ -92,6 +92,14 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       if (retryIfcxRound) await saveRound();
     }, enabled);
 
+    const snapshotPending = () => {
+      if (retryIfcxRound) return true;
+      const { state, docs } = useAppStore.getState().settledOpenDocuments();
+      if (!recoveryDelta.hasPersistedSnapshot && !docs.some(d => d.payload.isDirty)) return false;
+      return recoveryDelta.needsPersist(state.activeDocumentId, docs.map(({ id, payload }) =>
+        recoverySourceDocument(id, payload)));
+    };
+
     // Throttle: plan hoogstens één save per interval. `lastSaveAt = 0` laat de eerste wijziging
     // na het laden meteen een snapshot krijgen; daarna wacht een save tot het interval sinds de
     // vorige verlopen is. Meerdere wijzigingen binnen één venster vallen samen in de reeds
@@ -104,8 +112,9 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       await untilAllSourcesSettled(useAppStore.getState);
       await runAutoSave();
       if (requireComplete) {
+        if (!recoveryDelta.skippedDocuments.length && snapshotPending()) await runAutoSave();
         const skipped = recoveryDelta.skippedDocuments;
-        if (skipped.length) throw new IncompleteRecoveryFlushError(skipped);
+        if (skipped.length || snapshotPending()) throw new IncompleteRecoveryFlushError(skipped);
       }
     }, documentId => {
       if (!enabled() || recoveryStorageUnavailable()) return;

@@ -237,6 +237,10 @@ export class RecoveryDeltaTracker {
     return [...this.skipped.values()];
   }
 
+  needsPersist(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): boolean {
+    return this.delta(activeDocumentId, documents).needsPersist;
+  }
+
   get hasPersistedSnapshot(): boolean {
     return this.persisted !== null;
   }
