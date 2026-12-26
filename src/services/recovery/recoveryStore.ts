@@ -1148,7 +1148,7 @@ async function holdWeb(): Promise<void> {
     throw pauseWebRecovery(error);
   }
   try {
-    await readWebRecovery([current, ...held], 'hold');
+    await readWebManifests([current, ...held], 'hold');
     const nextHeld = [...held, current];
     persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
     session.held = nextHeld;
@@ -1281,31 +1281,27 @@ function legacyWebDocument(record: WebDocRecord): RecoveryManifestDoc {
     isDirty: record.isDirty ?? true, datesAsRecorded: false };
 }
 
-async function webRecoveryInventory(db: IDBDatabase, store = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE)): Promise<{ keys: string[]; manifests: WebRecord[] }> {
+function webRead<T>(start: () => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const keys = store.getAllKeys(), indexed = store.index(WEB_KIND_INDEX).getAll('manifest');
-    keys.onerror = indexed.onerror = () => reject(keys.error ?? indexed.error);
-    let pending = 2;
-    const done = () => {
-      if (--pending) return;
-      const records = indexed.result as WebRecord[];
-      const recordKeys = keys.result.filter((key): key is string => typeof key === 'string');
-      const inventory = { keys: recordKeys, manifests: records };
-      const ids = new Set(records.map(r => r.id));
-      const extra = recordKeys.filter(key => key.endsWith('::manifest') && !ids.has(key));
-      if (!extra.length) { resolve(inventory); return; }
-      let remaining = extra.length;
-      for (const key of extra) {
-        const request = store.get(key);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          if (request.result !== undefined) records.push(request.result as WebRecord);
-          if (--remaining === 0) resolve(inventory);
-        };
-      }
-    };
-    keys.onsuccess = indexed.onsuccess = done;
+    const request = start();
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
   });
+}
+
+async function webRecoveryInventory(db: IDBDatabase, store = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE)) {
+  const [allKeys, manifests] = await Promise.all([
+    webRead(() => store.getAllKeys()),
+    webRead<WebRecord[]>(() => store.index(WEB_KIND_INDEX).getAll('manifest')),
+  ]);
+  const keys = allKeys.filter((key): key is string => typeof key === 'string');
+  const indexed = new Set(manifests.map(record => record.id));
+  const extra = keys.filter(key => key.endsWith('::manifest') && !indexed.has(key));
+  if (extra.length) {
+    const rows = await Promise.all(extra.map(key => webRead<WebRecord | undefined>(() => store.get(key))));
+    for (const row of rows) if (row !== undefined) manifests.push(row);
+  }
+  return { keys, manifests };
 }
 
 async function recordWebSave(documentId: string): Promise<void> {
@@ -1775,29 +1771,13 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   return { generations: new Set([sid, ...held]), transferredReferences };
 }
 
-function webValue<T>(store: IDBObjectStore, key: string): Promise<T | undefined> {
-  return new Promise((resolve, reject) => {
-    const request = store.get(key);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result as T | undefined);
-  });
-}
-
-async function readWebRecovery(generations: readonly string[], mode: 'load' | 'hold') {
-  try {
-    const db = await openRecoveryDb();
-    const tx = db.transaction(mode === 'load' ? [WEB_STORE, WEB_ARCHIVE_STORE] : WEB_STORE, 'readonly');
-    const { manifests } = await webRecoveryInventory(db, tx.objectStore(WEB_STORE));
-    checkWebGenerations(manifests, generations);
-    const loaded = mode === 'load' ? await readWebDocuments(tx, manifests, generations) : null;
-    webStorageProven = true;
-    return loaded;
-  } catch (error) {
-    if (error instanceof RecoveryManifestError) throw error;
-    const refusal = asStorageRefusal(error);
-    if (mode === 'hold' || error instanceof IndexedDbUpgradeBlockedError) throw refusal;
-    return null;
-  }
+async function readWebManifests(generations: readonly string[], mode: 'load' | 'hold') {
+  const db = await openRecoveryDb();
+  const tx = db.transaction(mode === 'load' ? [WEB_STORE, WEB_ARCHIVE_STORE] : WEB_STORE, 'readonly');
+  const { manifests } = await webRecoveryInventory(db, tx.objectStore(WEB_STORE));
+  webStorageProven = true;
+  checkWebGenerations(manifests, generations);
+  return { tx, manifests };
 }
 
 interface WebSnapshot {
@@ -1820,12 +1800,12 @@ async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecor
     const manifest = sessions.get(generation);
     if (!manifest) continue;
     if (activeDocumentId === null) activeDocumentId = manifest.activeDocumentId;
-    const rows = manifest.documents ?? manifest.docIds ?? [];
-    const selected = await Promise.all(rows.map(async row => {
+    const rows: readonly (WebManifestDoc | string)[] = manifest.documents ?? manifest.docIds ?? [];
+    const selected = await Promise.all(Array.from(rows, async row => {
       const id = typeof row === 'string' ? row : row.id;
       if (seen.has(id)) return;
       const key = docKey(generation, id);
-      const record = await webValue<WebRecord>(store, key);
+      const record = await webRead<WebRecord | undefined>(() => store.get(key));
       if (record?.kind !== 'doc' || record.id !== key) return;
       seen.add(id);
       const document = typeof row === 'string' ? legacyWebDocument(record) : row;
@@ -1841,7 +1821,7 @@ async function readWebDocuments(tx: IDBTransaction, manifests: readonly WebRecor
   const archiveStore = tx.objectStore(WEB_ARCHIVE_STORE);
   const archives = new Map<string, Uint8Array>();
   await Promise.all(Array.from(references, async sha => {
-    const record = await webValue<WebArchiveRecord>(archiveStore, sha);
+    const record = await webRead<WebArchiveRecord | undefined>(() => archiveStore.get(sha));
     if (record?.bytes instanceof Uint8Array) archives.set(sha, record.bytes);
   }));
   return { activeDocumentId, snapshots, archives };
@@ -1867,12 +1847,19 @@ function loadedWebDocument({ document, generation, record }: WebSnapshot): Loade
   };
 }
 
+const retryableWebRead = (error: unknown) =>
+  !(error instanceof RecoveryManifestError || error instanceof IndexedDbUpgradeBlockedError
+    || error instanceof RecoverySessionError || isStorageRefusal(error));
+
 async function loadWeb(): Promise<LoadedRecovery> {
   const { id, held } = await webSession();
-  const loaded = await readWebRecovery([id, ...held.slice().reverse()], 'load');
+  const generations = [id, ...held.slice().reverse()];
+  const { activeDocumentId, snapshots, archives } = await withRetry(async () => {
+    const { tx, manifests } = await readWebManifests(generations, 'load');
+    return readWebDocuments(tx, manifests, generations);
+  }, { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
   if (webSessionError) throw webSessionError;
-  if (webStorageUnavailable || !loaded) return emptyRecovery();
-  const { activeDocumentId, snapshots, archives } = loaded;
+  if (webStorageUnavailable) return emptyRecovery();
   return afterVerifiedSaves({ activeDocumentId, docs: snapshots.map(loadedWebDocument), archives });
 }
 
@@ -1970,6 +1957,7 @@ export async function loadRecovery(): Promise<LoadedRecovery> {
   else {
     try { loaded = await loadWeb(); } catch (error) {
       if (isStorageRefusal(error)) { markStorageUnavailable(error); return emptyRecovery(); }
+      if (retryableWebRead(error)) pauseWebRecovery(error);
       throw error;
     }
   }
