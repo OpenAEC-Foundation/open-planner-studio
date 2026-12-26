@@ -1,12 +1,13 @@
 import type { Command, CommandResult } from './command';
 import { bindExpectedDoc, buildEnvelope, commandError } from './runtime';
 import { screenText } from './screen';
-import { CONTACT_SCHEMA, LOGO_SCHEMA, parseProjectSettings, PROJECT_SETTINGS_SCHEMA } from './projectSettings';
+import { CONTACT_SCHEMA, isIsoDate, LOGO_SCHEMA, parseProjectSettings, PROJECT_SETTINGS_SCHEMA } from './projectSettings';
 import { CALENDAR_GENERATE_SCHEMA } from './calendarsAndProject';
 import { computeGenerateSpan, type HolidayGenParams } from '@/engine/calendar/generateCalendarHolidays';
 import { buildGeneratedCalendar } from '@/utils/projectTemplates';
 import { shiftPresetPatch, type ShiftPresetKey } from '@/utils/shiftPresets';
-import type { ProjectContact, ProjectLogo } from '@/types/project';
+import { withDefaultOptions } from '@/state/schedulingProfileDraft';
+import type { ProjectContact } from '@/types/project';
 import type { WorkCalendar } from '@/types/calendar';
 
 const SHIFTS: readonly ShiftPresetKey[] = ['day', 'two-shift', 'three-shift', 'night', 'continuous'];
@@ -24,15 +25,13 @@ export function newProjectCalendar(holidays: HolidayGenParams, shift: ShiftPrese
 
 interface NewProjectParams {
   name?: string; description?: string; author?: string; company?: string;
-  contact?: ProjectContact; logo?: ProjectLogo;
+  contact?: ProjectContact; logo?: unknown;
   startDate?: string; endDate?: string; showContractWeeks?: boolean; contractStartDate?: string;
   defaultTaskDurationUnit?: 'days' | 'hours';
   holidays?: { country: HolidayGenParams['country']; region?: string; bouwvak?: HolidayGenParams['bouwvak'] };
   shift?: ShiftPresetKey; phases?: string[];
   schedulingProfile?: unknown; schedulingOptions?: unknown; companyId?: string;
 }
-
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
 export const newProjectCommand: Command = {
   id: 'project.new',
@@ -73,10 +72,11 @@ export const newProjectCommand: Command = {
     const endDate = p.endDate ?? '';
     if (!startDate && !endDate) return commandError(ctx, 'VALIDATION', 'project.new needs `startDate` or `endDate`.');
     for (const [key, value] of [['startDate', startDate], ['endDate', endDate]] as const) {
-      if (value && !isDate(value)) return commandError(ctx, 'VALIDATION', `\`${key}\` must be an existing ISO date (YYYY-MM-DD).`);
+      if (value && !isIsoDate(value)) return commandError(ctx, 'VALIDATION', `\`${key}\` must be an existing ISO date (YYYY-MM-DD).`);
     }
     if (startDate && endDate && endDate < startDate) return commandError(ctx, 'VALIDATION', '`endDate` lies before `startDate`.');
     const settings = parseProjectSettings({
+      ...(p.logo !== undefined ? { logo: p.logo } : {}),
       ...(p.contractStartDate !== undefined ? { contractStartDate: p.contractStartDate } : {}),
       ...(p.schedulingProfile !== undefined ? { schedulingProfile: p.schedulingProfile } : {}),
       ...(p.schedulingOptions !== undefined ? { schedulingOptions: p.schedulingOptions } : {}),
@@ -96,7 +96,7 @@ export const newProjectCommand: Command = {
       author: p.author,
       company: style ? company.name : p.company,
       contact: style ? style.contact : p.contact,
-      logo: style ? style.logo : p.logo,
+      logo: style ? style.logo : settings.logo,
       startDate, endDate,
       showContractWeeks: p.showContractWeeks,
       contractStartDate: settings.contractStartDate,
@@ -104,7 +104,7 @@ export const newProjectCommand: Command = {
       phaseNames: (p.phases ?? []).map((name) => name.trim()),
       defaultTaskDurationUnit: p.defaultTaskDurationUnit,
       schedulingProfile: settings.schedulingProfile,
-      schedulingOptions: settings.schedulingOptions,
+      schedulingOptions: p.schedulingOptions !== undefined ? settings.schedulingOptions : withDefaultOptions(settings.schedulingProfile),
     });
     if (company) ctx.app.store.getState().bindProjectToCompany(company.id);
     bindExpectedDoc(ctx);

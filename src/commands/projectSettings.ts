@@ -1,8 +1,8 @@
 import { CONVENTIONS, isBuiltInProfileId } from '@/engine/scheduler/conventions/registry';
 import { literalOverrides, MAX_PROFILE_ID_LENGTH, MAX_PROFILE_NAME_LENGTH, sanitizeProjectOptions } from '@/services/ifc/schedulingOptionsRead';
 import { hasValidProfileName, normalizeOptions, normalizeProfile } from '@/state/schedulingProfileDraft';
-import { IFC_SCHEMAS, type BuiltInProfileId, type Project, type ProjectLogo, type SchedulingProfile } from '@/types/project';
-import { normalizeContact } from '@/utils/houseStyle';
+import { IFC_SCHEMAS, type BuiltInProfileId, type Project, type SchedulingProfile } from '@/types/project';
+import { logoFromStored, normalizeContact, PROJECT_LOGO_MAX_BYTES, PROJECT_LOGO_MAX_SIDE_PX } from '@/utils/houseStyle';
 
 const nullable = (schema: Record<string, unknown>, description: string) => ({ ...schema, type: [schema.type as string, 'null'], description });
 
@@ -20,11 +20,11 @@ export const LOGO_SCHEMA = {
   type: 'object',
   properties: {
     mime: { type: 'string', enum: ['image/png', 'image/jpeg'] },
-    data: { type: 'string', minLength: 1, description: 'The image as base64.' },
-    width: { type: 'integer', minimum: 1 },
-    height: { type: 'integer', minimum: 1 },
+    data: { type: 'string', minLength: 1, description: `The image as base64, at most ${PROJECT_LOGO_MAX_BYTES} bytes and ${PROJECT_LOGO_MAX_SIDE_PX} px per side.` },
+    width: { type: 'integer', description: 'Read-only (project.get); taken from the image.' },
+    height: { type: 'integer', description: 'Read-only (project.get); taken from the image.' },
   },
-  required: ['mime', 'data', 'width', 'height'],
+  required: ['mime'],
   additionalProperties: false,
 };
 
@@ -136,17 +136,30 @@ export function profileFrom(input: ProfileInput | null): SchedulingProfile | und
   return normalizeProfile(profile);
 }
 
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+export const isIsoDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
   && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+
+interface LogoInput { mime: string; data?: string }
+
+function logoFrom(input: LogoInput | null) {
+  if (input === null) return undefined;
+  if (input.data === undefined) return '`logo.data` (the image as base64) is needed to set a logo; project.get leaves it out';
+  return logoFromStored(input.mime, input.data)
+    ?? `\`logo.data\` must be a ${input.mime === 'image/png' ? 'PNG' : 'JPEG'} image (as \`logo.mime\` says) of at most ${PROJECT_LOGO_MAX_BYTES} bytes and ${PROJECT_LOGO_MAX_SIDE_PX} px per side`;
+}
 
 export function parseProjectSettings(a: Record<string, unknown>): Partial<Project> | string {
   const out: Partial<Project> = {};
   if ('contact' in a) out.contact = normalizeContact(a.contact);
-  if ('logo' in a) out.logo = (a.logo ?? undefined) as ProjectLogo | undefined;
+  if ('logo' in a) {
+    const logo = logoFrom(a.logo as LogoInput | null);
+    if (typeof logo === 'string') return logo;
+    out.logo = logo;
+  }
   if (a.showContractWeeks !== undefined) out.showContractWeeks = a.showContractWeeks === true || undefined;
   if (a.contractStartDate !== undefined) {
     const value = a.contractStartDate as string;
-    if (value !== '' && !isDate(value)) return '`contractStartDate` must be an existing ISO date (YYYY-MM-DD) or "" to count from the project start';
+    if (value !== '' && !isIsoDate(value)) return '`contractStartDate` must be an existing ISO date (YYYY-MM-DD) or "" to count from the project start';
     out.contractStartDate = value || undefined;
   }
   if (a.defaultTaskDurationUnit !== undefined) out.defaultTaskDurationUnit = a.defaultTaskDurationUnit as Project['defaultTaskDurationUnit'];

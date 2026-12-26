@@ -1774,14 +1774,14 @@ function parseUpdateProject(
     }
   }
   if (a.startDate !== undefined) {
-    if (!isProjectDateValue(a.startDate, false)) {
-      return '`startDate` must be an existing ISO date (YYYY-MM-DD, without time)';
+    if (!isProjectDateValue(a.startDate, true)) {
+      return '`startDate` must be an existing ISO date (YYYY-MM-DD) or date-time to the minute (YYYY-MM-DDTHH:mm)';
     }
     updates.startDate = a.startDate;
   }
   if (a.endDate !== undefined) {
-    if (a.endDate !== '' && !isProjectDateValue(a.endDate, false)) {
-      return '`endDate` must be an existing ISO date (YYYY-MM-DD, without time) or an empty string to clear it';
+    if (a.endDate !== '' && !isProjectDateValue(a.endDate, true)) {
+      return '`endDate` must be an existing ISO date (YYYY-MM-DD) or date-time to the minute (YYYY-MM-DDTHH:mm), or an empty string to clear it';
     }
     updates.endDate = a.endDate;
   }
@@ -1891,8 +1891,8 @@ const updateProject: Command = {
       description: { type: 'string' },
       author: { type: 'string' },
       company: { type: 'string' },
-      startDate: { type: 'string', description: 'YYYY-MM-DD.' },
-      endDate: { type: 'string', description: 'YYYY-MM-DD; "" clears.' },
+      startDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm.' },
+      endDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm; "" clears.' },
       statusDate: {
         type: ['string', 'null'],
         description: 'DATA DATE: YYYY-MM-DD, or YYYY-MM-DDTHH:mm in an hour schedule; null or "" clears.',
@@ -1923,7 +1923,6 @@ const updateProject: Command = {
     if (ctx.by === 'person') return updateProjectAsPerson(ctx, parsed);
     const touched = parsed.touched;
     const { ifcSchema, ...updates } = parsed.updates;
-    if (ifcSchema) ctx.app.store.getState().setIfcSchema(ifcSchema);
 
     const statusDateTouched = touched.includes('statusDate');
     const before = ctx.app.store.getState();
@@ -1931,6 +1930,7 @@ const updateProject: Command = {
     const staleBefore = before.scheduleStale;
 
     const res = await runEdit(ctx, (): MutationOutcome => updateProjectCore(ctx, { ...parsed, updates }));
+    if (res.ok && ifcSchema) ctx.app.store.getState().setIfcSchema(ifcSchema);
     const anchorsClamped =
       res.ok && res.data && typeof res.data === 'object' && 'anchorsClamped' in res.data
         ? (res.data as { anchorsClamped: number }).anchorsClamped
