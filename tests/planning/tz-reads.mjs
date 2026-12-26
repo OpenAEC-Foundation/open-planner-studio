@@ -61,10 +61,10 @@ Object.defineProperty(Date.prototype, Symbol.toPrimitive, {
   },
 });
 
-globalThis.Date = new Proxy(OriginalDate, {
+const TracedDate = new Proxy(OriginalDate, {
   construct(target, args, newTarget) {
     if (args.length >= 2 || parsesAsLocal(args[0])) noteRead(`new Date(${args.length >= 2 ? 'jaar, maand, …' : JSON.stringify(args[0])})`);
-    const date = Reflect.construct(target, args, newTarget);
+    const date = Reflect.construct(target, args, newTarget === TracedDate ? target : newTarget);
     if (args.length === 0) currentMoments.add(date);
     return date;
   },
@@ -82,6 +82,7 @@ globalThis.Date = new Proxy(OriginalDate, {
     return Reflect.get(target, key, receiver);
   },
 });
+globalThis.Date = TracedDate;
 
 const OriginalDateTimeFormat = Intl.DateTimeFormat;
 Intl.DateTimeFormat = new Proxy(OriginalDateTimeFormat, {

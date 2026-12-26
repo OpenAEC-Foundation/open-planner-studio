@@ -1484,7 +1484,7 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
     const contentReadsIn = (calls: typeof ipc.calls) => opensIn(calls) + calls.filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length;
     return {
       store, dispose: () => ipc.dispose(),
-      granule: (ms: number | null) => { ipc.faults.mtimeGranuleMs = ms; },
+      mtime: (map: (ms: number) => number) => { ipc.faults.mtimeMs = map; },
       put: (data: Uint8Array) => {
         const before = statSync(path).mtimeMs;
         writeFileSync(path, data);
@@ -1528,7 +1528,7 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
     raw: () => handleFiles.get(handle.name)!,
     remove: () => { handleFiles.delete(handle.name); },
     aged: () => {},
-    granule: (_ms: number | null) => {},
+    mtime: (_map: (ms: number) => number) => {},
     now: () => onHandle(handle),
     fullScans: () => streams,
     contentReads: () => streams + buffers,
@@ -1604,7 +1604,7 @@ for (const route of ['pad', 'handle'] as const) {
         const own = await plainOwnTarget(route, `binnen-een-tik-${granule}`);
         const subtle = globalThis.crypto.subtle, digest = subtle.digest;
         try {
-          own.granule(granule);
+          own.mtime(ms => Math.floor(ms / granule) * granule);
           edit(own.store);
           assert.equal(await ctrlS(own.store), true);
           const first = known(own.store)!;
@@ -1634,7 +1634,7 @@ for (const route of ['pad', 'handle'] as const) {
     await check('vlaggen aan, gewone planning via het eigen pad, stempels met milliseconden: binnen één tik na Ctrl+S leest de volgende Ctrl+S het doel niet; een vreemde versie met een andere stempel weigert', async () => {
       const own = await plainOwnTarget(route, 'binnen-een-tik-fijn');
       try {
-        own.granule(null);
+        own.mtime(ms => Math.trunc(ms) % 1000 === 0 ? ms + 1 : ms);
         edit(own.store);
         assert.equal(await ctrlS(own.store), true);
         await writtenStampConfirmed(own.store);
