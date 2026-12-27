@@ -187,7 +187,7 @@ De bridge verwerkt aanvragen strikt één voor één. Een aanvraag die langer da
 
 ## Wat de MCP-client niet kan instellen
 
-Per taak kan de MCP-client niet zetten: hammock, een tweede constraint, aantekeningen, kleur, activiteitcodes, eigen velden, externe koppelingen en nivelleervertraging met de hand. De WBS-code berekent de app zelf. Op projectniveau kan hij het rekenprofiel en de reken-opties niet wijzigen. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint. De rapportinstellingen en de inhoud van een filter zijn niet bereikbaar.
+Per taak kan de MCP-client de kleur en een nivelleervertraging met de hand niet zetten. Zolang de automatische WBS-nummering aan staat, berekent de app de WBS-code zelf. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint. Ook de rapportinstellingen zijn niet bereikbaar: `report.pdf` gebruikt de instellingen die je het laatst koos.
 
 ## Wat de app bewaart
 

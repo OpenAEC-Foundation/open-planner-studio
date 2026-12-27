@@ -6,6 +6,70 @@ version has its own section (no gaps); the newest is at the top. It is deliberat
 running archive of every individual commit: within a version there is a curated description,
 grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentation`).
 
+## v2026.53.0 — 2026-12-28
+
+### Added
+
+- Companies. *File › Companies* replaces *File › Library* and the *House style* group in the app settings. Each company keeps its resources, calendars, company details, logo and contact details; *New company…* adds one, and the *•••* menu sets the default company for new projects, exports or imports a company as a file, or removes it (at least one company stays). In *New project* and *Project settings* you link a project to a company or work without a link. The resource panel has the tabs *Project resources* and *Utilisation*: *From {company}…* adds company resources to the project, and right-clicking a project resource offers *Add to company…* and *Unlink from company*. A company's logo and contact details go to its linked projects; *Apply branding* sets them up the first time, and *Use previous app branding* takes over a logo or contact details from the old app settings.
+- Utilisation across projects. *Utilisation* replaces the *Occupancy* view: in the resource panel or under *File › Companies* it shows per company resource the load of all open projects linked to that company, by day, week or month, with the days on which they ask more than its capacity. Filter on *Shortages only*, add *Include unbooked*, jump between shortage days, open a task in its own project from the assignments of a day, or compare the projects in a histogram. Without a linked company the tab offers *Link company…*.
+- Several schedules in one IFCX file. When an `.ifcx` file holds more than one schedule, the *Open schedules* window asks which ones to open and each opens in its own tab, named after the file and the schedule. *Save* in a tab writes only that schedule and leaves the other schedules, the budget and the model as they are. *File › New schedule in this file* adds a schedule, and the *External (cross-project) link* window can link a task to a task in another schedule of the same file. Tasks and baselines that belong to no schedule stay in the file, with a notice.
+- *Expected finish* for a running task, in the *Properties* panel, the task window and as a table column (not for milestones, summary tasks, hammocks or manually scheduled tasks). The task runs up to and including that day and its successors calculate from it, whatever the percentage. If the remaining work falls after that date, a warning asks for a new date and the task calculates with its remaining work. When the source file of a schedule, such as a P6 file, has expected finish dates switched off, the field says it is not used. An MCP client sets it with `task.update`.
+- *Access for AI* under *Settings › Advanced*, in the desktop app: whether an AI may use the app at all, what happens when it asks while the app is closed (*Start the app*, *Work without a window* or *Do nothing*), and the folders *Open from* and *Save to* in which it may open and save files (by default your Documents folder). The choice holds for every AI on this computer, also through the Claude Desktop extension and the standalone MCP server; the extension no longer has its own *Working folder*. When the OpenAEC launcher decides this for all OpenAEC apps, the controls are grey.
+- The status bar shows the name of the file you are working on, with the full path in the tooltip in the desktop app.
+- *File › Export › Tasks to the site…* in the OpenAEC SuperCloud, when the site offers it: keeps the tasks of the schedule with a project in ERPNext, each with its calculated start, finish and whole-percentage progress. Saving again updates the same tasks; summary tasks are left out.
+- *Recent* shows under each `.ifcx` file the version of the shared IFCX schema it is written in, for example *IFCX, schema 2026.52.2*.
+- An assignment on a summary task, for example from an opened file, is listed in *Properties* under the phase, where you can move it to an ordinary task with *Move to…* or remove it. Such assignments no longer count in load, costs and reports, and a notice after opening says how many there are.
+
+### Changed
+
+- IFCX is the default file format. A new schedule and every import (CSV, MS Project XML, P6 XML, `.mpp`, `.xer`) save as `.ifcx`; an opened `.ifc` stays IFC. In Chrome and Edge, saving an IFCX schedule without a writable file now asks for a location instead of downloading a copy, and in the desktop app Ctrl+S on a new schedule offers the file type. IFCX now also carries the original `.xer` of a XER import and the company library a schedule was planned with, so *Save As* to IFCX no longer asks to drop the P6 source archive; a company export is now an `.ifcx` file, and older `.ifc` exports still import.
+- IFCX files from other programs open and save into the same file. *Save* and AutoSave write only what you changed and keep the building model and everything else the other program wrote. If someone changed the file in the meantime, your changes go into the new version, unless the other program changed the same data. A file in schema release 2026.52.0 opens, but *Save* into it is refused with a notice that names the release; *Save As* writes a copy in the current release. When another program moved the start of a task in an IFCX file of your own, the app takes that start over on opening, with a notice.
+- IFCX files are written once per fact in the shared `openaec::planning` schema (schema release 2026.52.2, profile 2.1.0). Older files open and are written in the new form at the next save. Older versions of the app ask to open such a file with a newer version.
+- IFC files with a building model or data from other programs open for everyone: the experimental setting *Open IFC with a building model* is gone. Every local IFC file now has the version check: opening the same file again takes you to its tab, and *Save* and AutoSave stop when another program changed the file.
+- Actual start and actual finish may lie after the status date, so you can fill in all tasks and set the status date last. Until the status date catches up, the date shows a warning sign and the *Warnings* panel lists the task. Without a status date, the app still sets it to today and refuses dates after today.
+- *Link selected tasks* (Ctrl+F2) links the tasks in the order you selected them, as MS Project does. A range selected with Shift, a frame in the Gantt or Ctrl+A adds its tasks from top to bottom. The refusal for an order that was not fixed, in grouped lists and collapsed milestone series, is gone.
+- MCP clients now see two tools: `planner_command_search` finds the app's commands by keyword, best first, and `planner_command_run` runs from 1 to 500 of them in one call. Every button, shortcut and menu item of the app runs such a command, and an MCP client can use most of them, also for the company library, external relationships, codes and fields, progress and weekly list imports, layouts, columns and reports as PDF. Each command changes everything or nothing; everything one call changes in a document is one *Undo* step, and a run of edits is calculated once instead of after each command. An edit the schedule cannot calculate now stays, as yours does, and the answer reports the scheduling error.
+- An MCP client keeps working while you have a dialog open. Only opening, switching or closing a document, opening or closing a dialog, and undo or redo wait until you close it. *OK* in the calendar, filter or layout window saves only what you changed there, and cancelling the task window or a bar drag no longer reverts the assistant's edits. If the task you are editing was deleted meanwhile, the task window offers *Add as new task* instead of saving.
+- An MCP client can save the schedule to its own file and use *Save as*, only in the folder *Save to*; *Save as* never replaces an existing file.
+- The Gantt report header and footer list the three boxes in the sidebar, each with a *Width* in percent and an *Alignment* (left, centre or right) that is remembered per box.
+- A percentage lag on a relation from a phase counts over the duration the phase row shows: from the finish of the phase for FS and FF, from its start for SS and SF.
+- A finish-to-start successor in *Elapsed time* starts at the moment its relation gives, also in the evening or at the weekend, and its late finish can fall at any moment.
+- The status date no longer moves an unstarted task that stays pinned by *Must start on* or *Must finish on* with *Mandatory (pin logic)*.
+- For a P6 activity with a valid suspend and resume date, remaining work never resumes before the resume date. P6 XML files now supply these dates too.
+- A schedule with only *Elapsed time* tasks and milestones calculates on a calendar without working days.
+- A later project start moves the loose tasks (without a predecessor or a constraint that sets a lower bound) to that start on their own calendar, also when only the time of day changes on an hourly calendar, and they keep their working time.
+- Help opens the selected article before it builds the full search index, and retries a failed download of a translated article.
+- Large linked IFCX plans, Primavera imports and MS Project exports are faster, and the Gantt stays fast with thousands of selected milestones.
+- The texts of *Companies* and *Tasks to the site* are translated into every interface language.
+
+### Fixed
+
+- In the desktop app, *Save As* and export over an existing file you confirmed on a network or external drive now write that file directly instead of refusing. Ctrl+S saves a file with a building model there after keeping a local copy first; AutoSave does not write such a file outside your home folder and says so.
+- A time typed right after a new start date in the task panel now lands on that new date. A pasted date is read in your date notation, takes a time along where the field has one, and is no longer recorded a second time without its time.
+- The actual start and finish of a milestone stay on one moment.
+- A bar drag that ends where it began no longer changes anything.
+- A task without dates gets a start and finish in the same form, and a date stays where it is when the calendar has no working day to move it to.
+- The project end and duration in *Dates as recorded* match the bars.
+- Calendars from `.mpp` and P6 XML keep a shorter weekday, and their resource calendars keep a working day that starts or ends on the half hour. A finish missing from an imported task is derived from its start and duration.
+- P6 XML export makes empty or duplicate activity IDs and WBS codes unique and reports how many, keeps unused calendars and reports a calendar on a summary task that is lost. Project XML with a namespace prefix or a versioned P6 namespace opens without dropping tasks.
+- IFC files read AM and PM in working times, and keep any other clock text they cannot read protected.
+- More IFC files from other programs save: with several week rows in a calendar, with a task without dates, and in cases that were refused for no reason. A crew relation keeps its GlobalId when a crew moves away and back.
+- The Gantt PDF at *Fixed scale* prints the whole time axis beside a wide table, and the PDF draws every character. In the *Units* column of the Gantt report per resource and of the *Resource assignments* report, a cost resource shows its fixed amount after *Amount*.
+- Copy buttons also work on plain HTTP and say so when copying fails, context menus stay inside the window, and every failed export attempt updates its notice.
+- The browser checks a written file against its contents before trusting its timestamp, and crash recovery in the browser reads only the snapshots it needs and keeps them when a read is interrupted.
+- Packages with known vulnerabilities are updated.
+
+### Documentation
+
+- *Opening and saving a file*, *Files and formats* and *Import and export formats* describe IFCX as the default, saving into other programs' IFCX files and several schedules in one file; *External relations to another project* covers links between schedules of one file.
+- *Working with an IFC file that has a building model*, *App settings*, *Turning on AutoSave* and *Notifications and warnings* no longer mention the experimental setting and describe saving outside the home folder.
+- *Managing and sharing resource libraries*, *Using the resource library*, *Using the occupancy overview*, *Resource panel*, *Setting up a house style*, *New project and Project settings*, *Calendar windows*, *Working with several projects at once* and *The ribbon, tab by tab* follow *File › Companies* and *Utilisation*; *The ribbon, tab by tab* also lists *New schedule in this file*.
+- *Commands for an MCP client* no longer lists hammocks, second constraints, notes, codes, custom fields, external links, the calculation profile and filter contents as out of reach.
+- The *Features* wiki page describes Companies, Utilisation, IFCX as the default, building models for everyone, the two MCP tools and *Access for AI*.
+- *Updating progress*, *Task dialog and properties panel* and *Table columns* explain *Expected finish* and actual dates after the status date.
+- *Connecting an MCP client* explains *Access for AI* and the two tools; *MCP tools* is now *Commands for an MCP client* and lists every command.
+- *Adding relations*, *Keyboard shortcuts* and *The ribbon, tab by tab* describe linking in selection order; *Making and printing a report* and *Report types* describe *Width* and *Alignment*; *Opening and saving through the site* covers *Tasks to the site*.
+
 ## v2026.52.0 — 2026-12-21
 
 ### Added

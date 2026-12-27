@@ -12,7 +12,7 @@ What the library decides and what the project decides is listed per field in [Re
 
 ### 1. Link the project to a library
 
-You only work with the library if the project is linked to it. Without a link, the *Resources* panel does not show the *Library*, *Project* and *Occupancy* switch.
+The library of a company is under *File › Companies*. You only work with it if the project is linked to that company. Without a link, the *Resources* panel shows the button *Link company…* instead of *From* with the company name, and *Utilisation* asks you to link a company.
 
 For a new project:
 
@@ -45,20 +45,20 @@ Every change in the library immediately works through into the unedited copies i
 3. Set *Max units* for this project. The field starts with the value from the library and stays editable in the project.
 4. Now assign the resource to tasks like any other resource, see [Assigning resources with a curve](docs://howto-resource-toewijzen). *Resources › Assignment › Assign* only shows resources that are already in the project, so first assign a library resource to the project in this way.
 
-*Assign to project* only exists in the *Library* view of a project that is linked to that library.
+Under *File › Companies*, *Add to project* on a company resource does the same, as long as the project you have open is linked to that company.
 
 ### 4. Bring a resource from your project to the library
 
 You do this for a resource that you made in the project and use more often, such as a hired crane.
 
 1. Right-click the project resource and choose *Add to company…*.
-2. Read the message above the table.
+2. Read what the app answers.
 
-The message can say three things:
+That depends on the names in the company:
 
-- *Added.* The library had no item with that name. A new item was made and your resource is linked to it.
-- *Already existed in the library — now linked.* There was an item with the same name and the same data. Your resource is linked to it.
-- *Linked to the existing library item — the values differ, see the marker.* There was an item with the same name but different data. Your resource is linked and is immediately marked *differs — decide*. Continue at step 6.
+- The company has no resource with that name. A new company resource is made and your resource is linked to it. Above the table it says, for example, *Crane added to* and the name of the company.
+- The company has one resource with the same name and type. The app asks *Link “Crane” to the matching resource at …? Company values will be applied and task assignments kept.* After you confirm, your resource takes over the data of the company.
+- The company has resources with that name, but not exactly one of the same type. The app says *No unique company resource with the same name and type.* and changes nothing. Rename your resource, or the one in the company, first.
 
 ### 5. Unlink a copy
 
@@ -86,9 +86,9 @@ For a deviation you have two choices:
 
 **The example projects have a library of their own.** If you open one of the three showcase examples (*File › Examples*, or through a link in Help), the app once creates the library *Demo resource library* and links the project to it. Resources of the project with the same name as a library item are linked straight away; calendars are not. Your own libraries are left alone. If you open two showcases side by side, together they show conflicts in [Using the occupancy overview](docs://howto-bezettingsoverzicht-gebruiken), for example on the masonry crew (*Masonry crew*) between *Refurbishment & Extension of a Family Home* and *6 New Terraced Houses, De Akkers*.
 
-**You do not see the switch.** The project is not linked to a library. Do step 1.
+**You see *Link company…* instead of the company name.** The project is not linked to a company. Do step 1.
 
-**You edit the library by accident.** The panel always opens on *Project* to prevent that. Changes in the *Library* view apply to all projects and fall outside *Undo*.
+**You edit the company by accident.** The resource panel of your project only changes the project. Company resources change only under *File › Companies*; such a change applies to all projects linked to the company and falls outside *Undo*.
 
 **Briefly you see *1 item updated from the library*.** When you open a project and when you switch tabs, the app compares the copies with the library. It silently updates an unedited copy that is behind. With more copies it says *N items updated from the library*. If a copy differs, it gets the marker *differs — decide*. On a tab switch the *Link resource library* window never opens by itself.
 
@@ -96,7 +96,7 @@ For a deviation you have two choices:
 
 **You delete a resource from the library.** The app first asks *Remove 'Bricklayer' from the library? This applies to all projects and cannot be undone.* The copies in your projects stay and keep working. They get the marker *no longer in the library* and are fully editable. With *Remove from project* you take a copy out of the project.
 
-**Under Resource library you choose another library or *none (standalone project)*.** The origin stamps of the previous library disappear. The resources stay in the project as ordinary project resources. With another library, the app looks again for resources with the same name.
+**Under *Linked company* you choose another company or *No company linked*.** The origin stamps of the previous company disappear. The resources stay in the project as ordinary project resources. With another library, the app looks again for resources with the same name.
 
 **A resource or calendar has no suggestion in *Recognized*.** Select the library item with *Choose and link…*. Choosing links immediately and adopts the library values, just like *Link* for a suggestion. Resources list only library resources; calendars list only library calendars. If no items of that kind exist, the picker is disabled. First add an item of that kind to the library. You can undo a link.
 
