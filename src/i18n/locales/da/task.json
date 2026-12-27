@@ -55,6 +55,7 @@
       "activityCodeData": "Opgavekodedata",
       "actualDuration": "Faktisk varighed",
       "actualFinish": "Faktisk slutdato",
+      "expectedFinish": "Forventet slutdato",
       "actualStart": "Faktisk startdato",
       "assignedResources": "Tildelte ressourcer",
       "assignmentCurve": "Tildelingskurve",
@@ -355,6 +356,8 @@
   "dialog": {
     "editTitle": "Rediger opgave",
     "newTitle": "Ny opgave",
+    "taskGone": "Denne opgave er i mellemtiden slettet. Dine ændringer er ikke gemt; du kan tilføje dem som en ny opgave.",
+    "addAsNew": "Tilføj som ny opgave",
     "name": "Navn",
     "nameRequired": "Navn *",
     "description": "Beskrivelse",
@@ -463,8 +466,12 @@
     "progress": {
       "actualStart": "Faktisk startdato",
       "actualFinish": "Faktisk slutdato",
+      "expectedFinish": "Forventet slutdato",
       "actualDate": "Faktisk dato",
       "remaining": "Resterende",
+      "afterStatusDate": "Ligger efter statusdatoen",
+      "expectedFinishNotPossible": "Denne slutdato er ikke mulig: det resterende arbejde ligger efter denne dato. Indtast en ny dato.",
+      "expectedFinishOff": "Tæller ikke med: kildefilen til denne tidsplan har forventede slutdatoer slået fra.",
       "summaryDerived": "Afledt af underopgaverne: ændr fremdriften dér. Hovedopgaven følger efter beregning (F5)."
     },
     "cpmResult": "CPM-resultat",
@@ -659,6 +666,7 @@
     "action": "Tilføj ekstern afhængighed…",
     "dialogTitle": "Ekstern afhængighed (på tværs af projekter)",
     "sourceFile": "Kildefil",
+    "pickPlanning": "Vælg en anden tidsplan i denne fil",
     "pickRecent": "Vælg en nylig fil",
     "noRecent": "Ingen nylige filer",
     "readOnlyNote": "Kildefilen indlæses som skrivebeskyttet — den åbnes ikke som dokument.",

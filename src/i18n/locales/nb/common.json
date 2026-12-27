@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Lukk melding",
     "taskEditRevertBlocked": "En endring fra MCP-klienten eller en utvidelse kom imellom. Aktivitetsendringene fra før er ikke tilbakeført og står som vanlige steg under «Angre».",
+    "calendarDeletedMeanwhile": "MCP-klient eller en utvidelse har i mellomtiden slettet kalenderen {{names}}. Endringene dine i den er ikke lagret; de andre endringene dine er lagret.",
     "openFailed": "Kunne ikke åpne fil",
     "fileDropBlocked": "Ikke åpnet: {{names}}. Lukk det åpne vinduet først.",
     "csvInvalidDate": "CSV ikke åpnet: ugjenkjennelig dato «{{value}}» på CSV-rad {{row}}, kolonne «{{column}}». Bruk åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
@@ -106,7 +107,7 @@
     "recoveryManifestBlocked": "Gjenopprettingsdataene har en ukjent versjon eller et ugyldig format. Denne appen lar dem være urørt og kan ikke lese eller oppdatere dette gjenopprettingssettet. Prøv appversjonen som laget kopiene, eller en nyere versjon. Lagre nytt innhold selv.",
     "recoveryStorageBlocked": "Gjenopprettingslagringen er midlertidig blokkert av en annen åpen forbindelse. Eksisterende kopier blir stående; denne siden lager ikke nye gjenopprettingskopier. Lagre innholdet ditt selv, lukk andre faner med denne appen og last siden på nytt for å prøve gjenoppretting igjen.",
     "recoveryHoldBlocked": "Å utsette gjenoppretting mislyktes. De eksisterende gjenopprettingskopiene blir liggende. Lagre nye endringer selv og last inn denne siden på nytt for å se gjenopprettingskopiene igjen.",
-    "recoveryReadPaused": "Gjenopprettingen er satt på pause fordi kopiene ikke kunne leses. Kopiene er bevart. Lagre arbeidet manuelt. Bruk Lagre som for en IFC med en bygningsmodell. Last deretter inn denne fanen på nytt for å prøve igjen.",
+    "recoveryReadPaused": "Lesingen av gjenopprettingskopiene mislyktes. Kopiene er bevart, og krasjgjenopprettingen er satt på pause. Lagre arbeidet manuelt. Bruk Lagre som for en IFC med en bygningsmodell. Last deretter inn denne fanen på nytt for å prøve igjen.",
     "recoverySessionPaused": "Gjenoppretting ved brudd er satt på pause fordi denne fanen ikke kan opprette en egen gjenopprettingsøkt. De eksisterende gjenopprettingskopiene blir bevart. Lagre endringene dine selv. Bruk Lagre som for en IFC med en bygningsmodell.",
     "recoveryReadFailed": "Den gjenopprettede filen kunne ikke leses",
     "recoverySavedAfter": "{{file}} ble lagret etter det siste gjenopprettingspunktet. Gjenoppretting tilbyr ikke den eldre tilstanden. Åpne filen for å fortsette å arbeide.",
@@ -178,6 +179,9 @@
     "startSnetUpdated": "'{{name}}' starter nå tidligst {{date}} (SNET).",
     "startSnetMany_one": "{{count}} aktivitet starter tidligst på sin nye dato (SNET).",
     "startSnetMany_other": "{{count}} aktiviteter starter tidligst på sin nye dato (SNET).",
+    "startMovedByOther": "Et annet program har flyttet starten på «{{name}}» i denne filen. Tidsplanen tar over den starten. Lagre for å beholde den.",
+    "startsMovedByOthers_one": "Et annet program har flyttet starten på {{count}} aktivitet i denne filen. Tidsplanen tar over den starten. Lagre for å beholde den.",
+    "startsMovedByOthers_other": "Et annet program har flyttet starten på {{count}} aktiviteter i denne filen. Tidsplanen tar over disse startene. Lagre for å beholde dem.",
     "startBlockedByConstraint": "Den nye starten for '{{name}}' er ikke brukt: aktiviteten har en forgjenger, og begrensningen $t(task:constraintType.{{type}}) {{date}} bestemmer starten. Endre den begrensningen for å flytte starten.",
     "startBlockedByConstraintNoDate": "Den nye starten for '{{name}}' ble ikke tatt i bruk: aktiviteten har en forgjenger og begrensningen $t(task:constraintType.{{type}}), og de bestemmer starten. Endre den begrensningen for å flytte starten.",
     "startBlockedByConstraintMany_one": "Den nye starten for {{count}} aktivitet er ikke brukt: aktiviteten har en forgjenger og en annen begrensning enn Start ikke tidligere enn (SNET). Endre den begrensningen for å flytte starten.",
@@ -404,6 +408,7 @@
     "durationUnitSkippedStale_other": "{{count}} aktiviteter hoppet over: beregn tidsplanen først (F5), for omregningen avhenger av hvor aktivitetene står.",
     "durationUnitSkippedNotExact_one": "{{count}} aktivitet ikke omregnet: varigheten, avbruddene eller fremdriften passer ikke helt nøyaktig i den andre enheten i kalenderen.",
     "durationUnitSkippedNotExact_other": "{{count}} aktiviteter ikke omregnet: varighetene, avbruddene eller fremdriften passer ikke helt nøyaktig i den andre enheten i kalenderne.",
+    "editRefused": "Denne endringen ble ikke gjennomført.",
     "costTypeChangeRefused": "Ressursbiblioteket vil bytte type mellom kostnad og en annen type. Ressursen har tilordninger i dette prosjektet, så typen blir som den er. Ressursen vises nå som avvikende fra biblioteket.",
     "reportLayoutGone": "Oppsettet for rapporten finnes ikke lenger. Rapporten viser igjen alle aktiviteter.",
     "reportFontNoBold": "{{name}} har ingen fet variant. Fet tekst i rapporten bruker vanlig skrift.",
@@ -427,6 +432,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "I {{count}} kalendere i denne IFC-filen leser ingen unntak lenger som arbeidsdag: {{calendars}}. Et annet program, som IfcOpenShell, har nummerert filen på nytt, og etterpå pekte ikke referansene lenger til unntak med arbeidstimer. Disse referansene gjelder derfor ikke. Lagrer du etter en endring i tidsplanen, forsvinner de.",
     "ifcForeignReplaceBlocked": "Ikke lagret. Dette er filen du har åpen. Bruk «Lagre» for å oppdatere den, eller «Lagre som» med et nytt navn for en kopi.",
     "ifcForeignTargetChanged": "Ikke lagret. Filen er endret av et annet program i mellomtiden. Endringene dine står fortsatt i appen. Velg Lagre som for å beholde dem i en ny fil.",
+    "ifcxSaveClash": "Ikke lagret. Et annet program har i mellomtiden endret de samme dataene i denne filen som du. Endringene dine ligger fortsatt i appen. Velg Lagre som for å beholde dem i en ny fil.",
     "ifcForeignTargetGone": "Ikke lagret. Filen er flyttet, slettet eller kan ikke leses lenger. Endringene dine står fortsatt i appen. Velg Lagre som for å beholde dem i en ny fil.",
     "ifcForeignReplaceNotRecorded": "Ikke lagret. Filen kan nå ikke trygt erstattes, fordi gjenoppretting ved brudd ikke kan oppdateres. Endringene dine står fortsatt i appen. Velg Lagre som for å beholde dem i en ny fil.",
     "ifcForeignDownloadCopy": "Kopi lastet ned som {{file}}. Den åpnede filen er ikke oppdatert; endringene står fortsatt som ikke lagret.",
@@ -467,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (nedlasting): {{count}} IFC-data utenfor tidsplanen pekte til noe som er slettet fra tidsplanen. Det ble tilpasset eller fjernet i nedlastingen.",
     "foreignChangesDownloaded_other": "{{file}} (nedlasting): {{count}} IFC-data utenfor tidsplanen pekte til noe som er slettet fra tidsplanen. De ble tilpasset eller fjernet i nedlastingen.",
     "taskTypeRenameNameTaken": "I dette prosjektet forblir navnet «{{oldName}}»: en annen arbeidskategori i dette prosjektet heter allerede «{{takenName}}».",
+    "taskTypeNameTaken": "Du har allerede en egen arbeidskategori «{{takenName}}».",
     "otherWork": {
       "durationDays_one": "Aktiviteten har nå en varighet på {{days}} dag.",
       "durationDays_other": "Aktiviteten har nå en varighet på {{days}} dager.",
@@ -586,6 +593,7 @@
     "languageHint": "Visningsspråket i appen, tatt i bruk med en gang.",
     "version": "Versjon",
     "versionHint": "Gjeldende versjonsnummer for appen.",
+    "ifcxVersion": "IFCX: delt skjema {{schema}}, profil {{profile}}",
     "experimentalSection": "Eksperimentelt",
     "experimentalEmpty": "Det finnes for øyeblikket ingen eksperimentelle funksjoner.",
     "experimentalHide": "Skjul",
@@ -764,7 +772,8 @@
       "tour": "omvisning, forklaring, introduksjon, tur",
       "stats": "statistikk, nedlastinger",
       "benchmark": "benchmark, ytelse, hastighet",
-      "houseStyle": "husstil logo bedrift adresse telefon e-post nettsted kontakt rapport"
+      "houseStyle": "husstil logo bedrift adresse telefon e-post nettsted kontakt rapport",
+      "aiAccess": "AI, assistent, MCP, tillate, mappe, Dokumenter, launcher, lukket, tillatelse"
     },
     "houseStyle": "Standard husstil",
     "houseStyleHint": "Bedrift, kontaktopplysninger og logo som hvert nytt prosjekt på denne enheten får fra start. Deretter hører husstilen til prosjektet og følger med i filen."
@@ -805,7 +814,25 @@
     "connectPrompt": "Koblingsprompt",
     "connectPromptHint": "Denne prompten inneholder tokenet ditt. Bruk den bare i en lokal klient du stoler på.",
     "connectPromptText": "Koble til en MCP-server som kjører på datamaskinen min: navn {{name}}, transport streamable HTTP, URL {{url}}, med headeren Authorization: Bearer {{token}}. Legg den til i MCP-konfigurasjonen din (for eksempel som en mcpServers-blokk) og koble til. Hent deretter verktøylisten for kontroll: du bør se {{count}} verktøy med prefikset {{prefix}}: det ene viser kommandoene, det andre kjører dem. Oppsummer kort hva du kan gjøre med denne serveren. Les tidsplanguiden med kommandoen guide.get før du endrer noe.",
-    "statusDot": "MCP-bro: {{status}}"
+    "statusDot": "MCP-bro: {{status}}",
+    "access": "Tilgang for AI",
+    "allow": "La AI bruke denne appen",
+    "allowHint": "Også når appen er lukket. Er dette av, får hver AI en feil.",
+    "whenClosed": "Når appen er lukket",
+    "whenClosedLaunch": "Start appen",
+    "whenClosedHeadless": "Fungere uten vindu",
+    "whenClosedError": "Gjør ingenting",
+    "readFolder": "Åpne fra",
+    "writeFolder": "Lagre i",
+    "documents": "Dokumenter",
+    "chooseFolder": "Velg mappe",
+    "useDocuments": "Bruk Dokumenter",
+    "launcherDecides": "OpenAEC-launcheren avgjør dette for alle OpenAEC-apper.",
+    "mcpRootOptional": "Arbeidsmappe (valgfri)",
+    "mcpRootPlaceholder": "Tom: mappene under Tilgang for AI",
+    "mcpExtensionFolders": "Vil du sette det opp selv? Åpne .mcpb-filen fra utgivelsen i Claude Desktop. Den bruker mappene du velger under Tilgang for AI.",
+    "accessHint": "Gjelder for hver AI på denne datamaskinen, også når appen er lukket.",
+    "localFolderOnly": "Velg en mappe på denne datamaskinen; en nettverksmappe fungerer ikke."
   },
   "aiSafety": {
     "pause": "Avbrudd",
@@ -1034,6 +1061,8 @@
       "externalSuccessorViolatedFF": "For knapt for ekstern etterfølger {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne oppgaven slutter først {{own}}",
       "externalSuccessorViolatedSS": "For knapt for ekstern etterfølger {{task}} ({{project}}, {{relation}}): den starter senest {{anchor}}, denne oppgaven starter først {{own}}",
       "externalSuccessorViolatedFS": "For knapt for ekstern etterfølger {{task}} ({{project}}, {{relation}}): den starter senest {{anchor}}, denne oppgaven slutter først {{own}}",
+      "actualAfterStatusDate": "Faktisk dato {{date}} er etter statusdatoen {{statusDate}}",
+      "expectedFinishNotPossible": "Forventet slutt {{date}} er ikke mulig: det gjenstående arbeidet ligger etter denne datoen. Fyll inn en ny dato",
       "outOfSequence": "Utenfor rekkefølge: fremdriften til etterfølgeren strider mot avhengigheten",
       "truncatedLead": "Ledetid kappet av prosjektstarten — avhengigheten er ikke fullt utnyttet",
       "droppedSequence": "Avhengighet ignorert: forgjenger eller etterfølger mangler, eller er ikke en bladaktivitet",
@@ -1107,7 +1136,7 @@
     "importTitle": "Importer bibliotek",
     "importInto": "Importer til ressursbibliotek",
     "chooseFile": "Velg fil…",
-    "importNotAPool": "Denne IFC-filen inneholder ikke et ressursbibliotek.",
+    "importNotAPool": "Denne filen inneholder ikke et ressursbibliotek.",
     "entryDetails": "detaljer for {{name}}",
     "importUnreadable": "Kunne ikke leses og er derfor utelatt: {{items}}.",
     "importPreview": "{{calendars}} kalendere, {{resources}} ressurser (versjon {{version}}).",
@@ -1479,6 +1508,8 @@
       "edit": "Rediger…",
       "duplicate": "Dupliser",
       "copyName": "{{name}} (kopi)",
+      "deletedMeanwhile": "Dette oppsettet er slettet i mellomtiden. Lagre det som et nytt oppsett for å beholde endringene dine, eller avbryt.",
+      "saveAsNew": "Lagre som nytt oppsett",
       "needOnePart": "Kryss av minst én del.",
       "builtinReadonly": "Innebygd oppsett: kan ikke endres. Dupliser det for å lage en egen versjon.",
       "applyOnly": "Bruk uten å lagre",
@@ -2052,31 +2083,31 @@
         "name": "Primavera-fil (.xer)",
         "kept": "Appen tok over WBS og aktivitetene, med avhengigheter, kalendere, ressurser, fremdrift, aktivitetskoder og egendefinerte felt. Et grunnlinjeprosjekt blir grunnlinjen til prosjektet som viser til det.",
         "limited": "En avhengighet mellom to prosjekter blir ikke en avhengighet i tidsplanen din. Hvis beregningen avviker, ser du først datoene slik Primavera lagret dem.",
-        "save": "Lagre skriver en ny IFC-fil med den opprinnelige .xer-filen inni. Tilbakeskriving til .xer er ikke mulig: .xer-filen din endres aldri."
+        "save": "Lagre skriver en ny IFCX-fil med den opprinnelige .xer-filen inni. Tilbakeskriving til .xer er ikke mulig: .xer-filen din endres aldri."
       },
       "mpp": {
         "name": "MS Project-fil (.mpp)",
         "kept": "Appen tok over aktiviteter med struktur, varighet og begrensninger, samt avhengigheter, kalendere, ressurser, tilordninger og fremdrift.",
         "limited": "Grunnlinjer, kostnader og standardsatser, notater og MS Projects egendefinerte felt følger ikke med. Hvis beregningen avviker, ser du først datoene slik MS Project lagret dem.",
-        "save": "Lagre skriver en ny IFC-fil: .mpp-filen din endres aldri. Tilbakeskriving til .mpp er ikke mulig. Du kan eksportere til MS Project XML."
+        "save": "Lagre skriver en ny IFCX-fil: .mpp-filen din endres aldri. Tilbakeskriving til .mpp er ikke mulig. Du kan eksportere til MS Project XML."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Appen tok over aktiviteter med struktur, samt avhengigheter, begrensninger, kalendere, ressurser, tilordninger, fremdrift, statusdato og grunnlinje 0.",
         "limited": "Appen leser egendefinerte tekstfelt og tar med notatet til en aktivitet som beskrivelse. Andre egendefinerte felt, aktivitetskoder og notater på ressurser og tilordninger blir ikke med. Prosjektet beregner med beregningsprofilen Open Planner Studio.",
-        "save": "Lagre skriver en ny IFC-fil: XML-filen din endres aldri. Du kan skrive tilbake med Eksporter › MS Project XML."
+        "save": "Lagre skriver en ny IFCX-fil: XML-filen din endres aldri. Du kan skrive tilbake med Eksporter › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Appen tok over WBS og aktivitetene, med avhengigheter, begrensninger, kalendere, ressurser, tilordninger, fremdrift og statusdato. Et grunnlinjeprosjekt blir en grunnlinje for prosjektet det tilhører.",
         "limited": "Tidsfrister, aktivitetskoder, egendefinerte felt og notater følger ikke med. Prosjektet regner som Primavera P6, med beregningsalternativene fra filen.",
-        "save": "Lagre skriver en ny IFC-fil: XML-filen din endres aldri. Du kan skrive tilbake med Eksporter › Primavera P6 XML."
+        "save": "Lagre skriver en ny IFCX-fil: XML-filen din endres aldri. Du kan skrive tilbake med Eksporter › Primavera P6 XML."
       },
       "csv": {
         "name": "CSV-fil",
         "kept": "Appen leste én aktivitet per rad: navn, WBS-kode, varighet, datoer, forgjengere, fremdrift og de valgte tekstfeltene.",
         "limited": "En CSV-fil inneholder ingen ressurser, kalendere, begrensninger, tidsfrister eller grunnlinjer. Prosjektet heter CSV Import.",
-        "save": "Lagre skriver en ny IFC-fil: CSV-filen din endres aldri. Du kan skrive tilbake med Eksporter › CSV (semikolonseparert)."
+        "save": "Lagre skriver en ny IFCX-fil: CSV-filen din endres aldri. Du kan skrive tilbake med Eksporter › CSV (semikolonseparert)."
       }
     }
   },
@@ -2197,6 +2228,9 @@
       "step": "Dette er en IFC-fil med filendelsen .ifcx. Endre filendelsen til .ifc, og åpne filen igjen."
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplanen inneholder data som appen ennå ikke lagrer i IFCX, eller kontrollen etter skrivingen fant en forskjell. Lagre tidsplanen med Eksporter → IFC.",
+    "releaseUnfit": "Ikke lagret. Denne filen bruker IFCX-skjemautgave {{release}}. Tidsplanen i Open Planner Studio passer ikke i den utgaven uten konvertering. Endringene dine ligger fortsatt i appen. Velg Lagre som for å beholde dem i en ny fil i skjemautgave {{current}}.",
+    "releaseUnknown": "Ikke lagret. Denne filen bruker IFCX-skjemautgave {{release}}, som denne versjonen av Open Planner Studio ennå ikke kjenner. Endringene dine ligger fortsatt i appen. Oppdater appen, eller behold tidsplanen med Eksporter → IFC.",
+    "releaseNotConvertible": "Ikke lagret. Denne filen bruker IFCX-skjemautgave {{release}}. Noen av de andre dataene i den er definert annerledes i skjemautgave {{current}}, og Open Planner Studio kan ikke konvertere dem. Endringene dine ligger fortsatt i appen. Behold tidsplanen med Eksporter → IFC.",
     "nameMismatch": "Dette navnet passer ikke til formatet for tidsplanen. Velg et navn som slutter på .ifc for IFC eller på .ifcx for IFCX. Det er ikke skrevet noe til denne filen.",
     "nameMismatchWritten": "{{file}} inneholder nå tidsplanen som IFC. Et navn som ender på .ifcx åpnes som IFCX: gi filen et navn som ender på .ifc for å åpne den igjen.",
     "saveAs": {
@@ -2209,19 +2243,20 @@
     "fileDropRefused": "Ikke åpnet: {{names}}. Appen åpner bare IFC, IFCX, XML, MPP, XER og CSV.",
     "planSuffix": "tidsplan",
     "model": {
-      "opened": "Ny tidsplan for {{file}}. Modellen forblir uendret.",
+      "opened": "Ny tidsplan i {{file}}. Når du lagrer, kommer tidsplanen i denne filen. Alt som allerede står i den, blir stående.",
       "unchecked": "Modellen {{file}} mangler eller er endret. Koblingene til bygningsdelene er ikke kontrollert.",
       "checked": "Modellen {{file}} er tilgjengelig igjen. Koblingene til bygningsdelene er kontrollert på nytt.",
       "saveAsIfc": "Lagre denne tidsplanen som IFCX for å beholde referansene til modellen.",
       "ifcExportLoss": "Referansen til modellen og koblingene til bygningsdelene står bare i IFCX-tidsplanen. IFC-eksporten tar dem ikke med."
     },
     "import": {
-      "opened": "Tidsplanen fra {{file}} er åpnet. Når du lagrer, lager du en egen tidsplanfil.",
+      "opened": "Tidsplanen fra {{file}} er åpnet. Når du lagrer, havner endringene dine i denne filen. Dataene fra andre programmer blir stående.",
       "origin": "Opprinnelse ifølge filhodet: {{origin}}.",
       "schemaVersions": "Filhodet oppgir IFCX-skjema {{inHeader}}, men filen bruker {{imported}}. {{imported}} gjelder.",
       "leftBehind": "Bare i {{file}}: {{items}}.",
       "workplans": "Andre arbeidsplaner i kildefilen ({{total}}): {{paths}}.",
       "schedules": "Andre tidsplaner i kildefilen ({{total}}) på stiene {{paths}}.",
+      "withoutPlanning": "Aktiviteter og grunnlinjer som ikke hører til noen tidsplan, blir i filen og åpnes ikke ({{total}}): {{names}}.",
       "manual": "Aktiviteter som nå er planlagt manuelt fordi en dato er endret: {{total}}.",
       "noTasks": "Fant ingen støttede tidsplandata."
     }
@@ -2277,6 +2312,14 @@
     "all": "Velg alle tekstkolonner",
     "open": "Åpne",
     "selection": "{{selected}} av {{total}} valgt"
+  },
+  "ifcxPlannings": {
+    "title": "Åpne tidsplaner",
+    "hint": "Denne filen inneholder mer enn én tidsplan. Hver tidsplan du velger, åpnes i sin egen fane.",
+    "tasks_one": "{{count}} aktivitet",
+    "tasks_other": "{{count}} aktiviteter",
+    "open": "Åpne",
+    "newName": "Ny tidsplan"
   },
   "weekly": {
     "title": "Oppdater tidsplan fra en ukeliste",

@@ -55,6 +55,7 @@
       "activityCodeData": "Dati dei codici attività",
       "actualDuration": "Durata effettiva",
       "actualFinish": "Fine effettiva",
+      "expectedFinish": "Fine prevista",
       "actualStart": "Inizio effettivo",
       "assignedResources": "Risorse assegnate",
       "assignmentCurve": "Curva di assegnazione",
@@ -359,6 +360,8 @@
   "dialog": {
     "editTitle": "Modifica attività",
     "newTitle": "Nuova attività",
+    "taskGone": "Questa attività è stata nel frattempo eliminata. Le tue modifiche non sono state salvate; puoi aggiungerle come nuova attività.",
+    "addAsNew": "Aggiungi come nuova attività",
     "name": "Nome",
     "nameRequired": "Nome *",
     "description": "Descrizione",
@@ -467,8 +470,12 @@
     "progress": {
       "actualStart": "Inizio effettivo",
       "actualFinish": "Fine effettiva",
+      "expectedFinish": "Fine prevista",
       "actualDate": "Data effettiva",
       "remaining": "Rimanente",
+      "afterStatusDate": "Successiva alla data di stato",
+      "expectedFinishNotPossible": "Questa fine non è possibile: il lavoro rimanente cade dopo questa data. Inserisci una nuova data.",
+      "expectedFinishOff": "Non viene considerata: il file di origine di questa pianificazione ha disattivato le date di fine previste.",
       "summaryDerived": "Derivato dalle sottoattività: modifica l'avanzamento lì. L'attività di riepilogo si aggiorna dopo il calcolo (F5)."
     },
     "cpmResult": "Risultato CPM",
@@ -671,6 +678,7 @@
     "action": "Relazione esterna…",
     "dialogTitle": "Relazione esterna (tra progetti)",
     "sourceFile": "File di origine",
+    "pickPlanning": "Scegli un’altra pianificazione in questo file",
     "pickRecent": "Scegli un file recente",
     "noRecent": "Nessun file recente",
     "readOnlyNote": "Il file di origine viene letto in sola lettura — non viene aperto come documento.",

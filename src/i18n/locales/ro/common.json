@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Închidere notificare",
     "taskEditRevertBlocked": "O modificare făcută de clientul MCP sau de o extensie a intervenit între timp. Modificările activităților făcute înainte nu au fost anulate și rămân ca pași obișnuiți sub Anulare.",
+    "calendarDeletedMeanwhile": "Client MCP sau o extensie a șters între timp calendarul {{names}}. Modificările dvs. la acesta nu au fost salvate; celelalte da.",
     "openFailed": "Deschiderea fișierului a eșuat",
     "fileDropBlocked": "Nu s-a deschis: {{names}}. Închideți mai întâi fereastra deschisă.",
     "csvInvalidDate": "CSV nu a fost deschis: dată nerecunoscută „{{value}}” în rândul CSV {{row}}, coloana „{{column}}”. Utilizați aaaa-ll-zz, zz-ll-aaaa sau zz/ll/aaaa.",
@@ -121,7 +122,7 @@
     "recoveryManifestBlocked": "Datele de recuperare au o versiune necunoscută sau o structură nevalidă. Această aplicație le lasă neatinse și nu poate citi sau actualiza acest set de recuperare. Încercați versiunea aplicației care a creat copiile sau o versiune mai nouă. Salvați singur noua lucrare.",
     "recoveryStorageBlocked": "Stocarea recuperării este blocată temporar de o altă conexiune deschisă. Copiile existente rămân; această pagină nu creează copii noi de recuperare. Salvați singur lucrarea, închideți celelalte file care rulează această aplicație și reîncărcați această pagină pentru a încerca din nou recuperarea.",
     "recoveryHoldBlocked": "Amânarea refacerii a eșuat. Copiile de refacere existente rămân. Salvați singur munca nouă și reîncărcați această pagină ca să vedeți din nou copiile de refacere.",
-    "recoveryReadPaused": "Recuperarea este întreruptă deoarece copiile salvate nu au putut fi citite. Copiile se păstrează. Salvați manual lucrarea. Pentru un IFC cu un model de clădire folosiți Salvare ca. Apoi reîncărcați această filă pentru a încerca din nou.",
+    "recoveryReadPaused": "Recuperarea este întreruptă, deoarece copiile salvate nu au putut fi citite. Copiile se păstrează. Salvați lucrarea manual. Pentru un IFC cu un model de clădire folosiți „Salvare ca”. Apoi reîncărcați această filă pentru a încerca din nou.",
     "recoverySessionPaused": "Refacerea în urma unei căderi este suspendată, pentru că această filă nu poate stabili propria sesiune de refacere. Copiile de refacere existente rămân păstrate. Salvați manual munca dumneavoastră. Folosiți „Salvare ca” pentru un IFC cu model de clădire.",
     "recoveryReadFailed": "Fișierul restaurat nu a putut fi citit",
     "recoverySavedAfter": "{{file}} a fost salvat după ultimul punct de recuperare. Recuperarea nu oferă această stare mai veche; deschideți fișierul pentru a continua lucrul.",
@@ -211,6 +212,10 @@
     "startSnetMany_one": "{{count}} activitate nu începe înainte de noua sa dată (SNET).",
     "startSnetMany_few": "{{count}} activități nu încep înainte de noua lor dată (SNET).",
     "startSnetMany_other": "{{count}} de activități nu încep înainte de noua lor dată (SNET).",
+    "startMovedByOther": "Un alt program a mutat începutul efectiv al activității „{{name}}” în acest fișier. Planificarea preia acel început. Salvați pentru a-l păstra.",
+    "startsMovedByOthers_one": "Un alt program a mutat începutul unei activități în acest fișier. Planificarea preia acel început. Salvați pentru a-l păstra.",
+    "startsMovedByOthers_few": "Un alt program a mutat începuturile pentru {{count}} activități în acest fișier. Planificarea preia aceste începuturi. Salvați pentru a le păstra.",
+    "startsMovedByOthers_other": "Un alt program a mutat începuturile pentru {{count}} de activități în acest fișier. Planificarea preia aceste începuturi. Salvați pentru a le păstra.",
     "startBlockedByConstraint": "Noul început al „{{name}}” nu a fost aplicat: activitatea are un predecesor, iar restricția $t(task:constraintType.{{type}}) {{date}} determină începutul. Modificați restricția pentru a muta începutul.",
     "startBlockedByConstraintNoDate": "Noul început al activității „{{name}}” nu a fost aplicat: activitatea are un predecesor și restricția $t(task:constraintType.{{type}}), iar acestea determină începutul. Modificați restricția pentru a muta începutul.",
     "startBlockedByConstraintMany_one": "Noul început pentru {{count}} activitate nu a fost aplicat: activitatea are un predecesor și o restricție diferită de Nu începe înainte de (SNET). Modificați restricția pentru a muta începutul.",
@@ -518,6 +523,7 @@
     "durationUnitSkippedNotExact_one": "{{count}} activitate neconvertită: durata, întreruperile sau progresul nu se potrivesc exact în cealaltă unitate din calendarul său.",
     "durationUnitSkippedNotExact_few": "{{count}} activități neconvertite: durata, întreruperile sau progresul lor nu se potrivesc exact în cealaltă unitate din calendarul lor.",
     "durationUnitSkippedNotExact_other": "{{count}} de activități neconvertite: durata, întreruperile sau progresul lor nu se potrivesc exact în cealaltă unitate din calendarul lor.",
+    "editRefused": "Această modificare nu a fost aplicată.",
     "costTypeChangeRefused": "Biblioteca de resurse vrea să schimbe tipul între cost și alt tip. Resursa are atribuiri în acest proiect, deci tipul rămâne cum este. Resursa apare acum ca diferită de bibliotecă.",
     "reportLayoutGone": "Aspectul raportului nu mai există. Raportul afișează din nou toate activitățile.",
     "reportFontNoBold": "{{name}} nu are o variantă îngroșată. Textul îngroșat din raport apare în stilul normal.",
@@ -545,6 +551,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "În {{count}} de calendare din acest fișier IFC, nicio excepție nu mai este citită ca zi lucrătoare: {{calendars}}. Un alt program, cum ar fi IfcOpenShell, a renumerotat fișierul, după care referințele către excepțiile lucrătoare nu mai indicau spre excepții cu ore de lucru. Aceste referințe nu au efect. Dacă salvați după o modificare a planificării, ele vor fi eliminate.",
     "ifcForeignReplaceBlocked": "Nu s-a salvat. Acesta este fișierul pe care îl aveți deschis. Folosiți „Salvare” pentru a-l actualiza sau „Salvare ca” cu un nume nou pentru o copie.",
     "ifcForeignTargetChanged": "Nesalvat. Fișierul a fost între timp modificat de un alt program. Modificările dumneavoastră rămân în aplicație. Alegeți „Salvare ca” pentru a le păstra într-un fișier nou.",
+    "ifcxSaveClash": "Nu a fost salvat. Între timp, un alt program a modificat în acest fișier aceleași date ca dvs. Modificările dvs. sunt încă în aplicație. Alegeți „Salvare ca” pentru a le păstra într-un fișier nou.",
     "ifcForeignTargetGone": "Nesalvat. Fișierul a fost mutat, șters sau nu mai poate fi citit. Modificările dumneavoastră rămân în aplicație. Alegeți „Salvare ca” pentru a le păstra într-un fișier nou.",
     "ifcForeignReplaceNotRecorded": "Nesalvat. Fișierul nu poate fi înlocuit în siguranță acum, deoarece refacerea în urma unei căderi nu poate fi actualizată. Modificările dumneavoastră rămân în aplicație. Alegeți „Salvare ca” pentru a le păstra într-un fișier nou.",
     "ifcForeignDownloadCopy": "Copie descărcată ca {{file}}. Fișierul deschis nu a fost actualizat; modificările rămân marcate ca nesalvate.",
@@ -588,6 +595,7 @@
     "foreignChangesDownloaded_few": "{{file}} (descărcare): {{count}} elemente IFC din afara planificării se refereau la ceva șters din planificare. Au fost modificate sau șterse în descărcare.",
     "foreignChangesDownloaded_other": "{{file}} (descărcare): {{count}} de elemente IFC din afara planificării se refereau la ceva șters din planificare. Au fost modificate sau șterse în descărcare.",
     "taskTypeRenameNameTaken": "În acest proiect numele rămâne „{{oldName}}”: o altă categorie de lucrări din acest proiect se numește deja „{{takenName}}”.",
+    "taskTypeNameTaken": "Aveți deja o categorie de lucrări proprie „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Activitatea durează acum {{days}} zi.",
       "durationDays_few": "Activitatea durează acum {{days}} zile.",
@@ -710,6 +718,7 @@
     "languageHint": "Limba de afișare a aplicației, aplicată imediat.",
     "version": "Versiune",
     "versionHint": "Numărul curent al versiunii aplicației.",
+    "ifcxVersion": "IFCX: schemă comună {{schema}}, profil {{profile}}",
     "experimentalSection": "Experimental",
     "experimentalEmpty": "Momentan nu există funcții experimentale.",
     "experimentalHide": "Ascundere",
@@ -888,7 +897,8 @@
       "tour": "tur ghidat, explicație, introducere, tur",
       "stats": "statistici, descărcări",
       "benchmark": "benchmark, performanță, viteză",
-      "houseStyle": "identitate vizuală logo companie adresă telefon e-mail site web contact raport branding"
+      "houseStyle": "identitate vizuală logo companie adresă telefon e-mail site web contact raport branding",
+      "aiAccess": "AI, asistent, MCP, permite, dosar, Documente, lansator, închis, permisiune"
     },
     "houseStyle": "Identitate vizuală implicită",
     "houseStyleHint": "Compania, datele de contact și logoul cu care pornește fiecare proiect nou de pe acest dispozitiv. După aceea, identitatea vizuală aparține proiectului și se transmite odată cu fișierul."
@@ -929,7 +939,25 @@
     "connectPrompt": "Prompt de conectare",
     "connectPromptHint": "Acest prompt conține tokenul dumneavoastră. Folosiți-l doar într-un client local de încredere.",
     "connectPromptText": "Conectați-vă la un server MCP care rulează pe calculatorul meu: nume {{name}}, transport streamable HTTP, URL {{url}}, cu antetul Authorization: Bearer {{token}}. Adăugați-l în configurația MCP (de exemplu ca bloc mcpServers) și conectați-vă. Apoi solicitați lista instrumentelor pentru verificare: ar trebui să vedeți {{count}} instrumente cu prefixul {{prefix}}: unul afișează comenzile, celălalt le execută. Rezumați pe scurt ce puteți face cu acest server. Înainte de a modifica ceva, citiți mai întâi ghidul de planificare cu comanda guide.get.",
-    "statusDot": "Punte MCP: {{status}}"
+    "statusDot": "Punte MCP: {{status}}",
+    "access": "Acces pentru AI",
+    "allow": "AI poate folosi aplicația",
+    "allowHint": "Și când aplicația este închisă. Dacă este dezactivat, fiecare AI primește o eroare.",
+    "whenClosed": "Când aplicația este închisă",
+    "whenClosedLaunch": "Pornirea aplicației",
+    "whenClosedHeadless": "Funcționare fără fereastră",
+    "whenClosedError": "Nu face nimic",
+    "readFolder": "Deschidere din",
+    "writeFolder": "Salvare în",
+    "documents": "Documente",
+    "chooseFolder": "Alegere dosar",
+    "useDocuments": "Folosire Documente",
+    "launcherDecides": "Lansatorul OpenAEC decide acest lucru pentru toate aplicațiile OpenAEC.",
+    "mcpRootOptional": "Dosar de lucru (opțional)",
+    "mcpRootPlaceholder": "Gol: dosarele de sub „Acces pentru AI”",
+    "mcpExtensionFolders": "Configurați singur? Deschideți fișierul .mcpb al versiunii în Claude Desktop. Acesta folosește dosarele pe care le alegeți la „Acces pentru AI”.",
+    "accessHint": "Valabil pentru fiecare AI de pe acest calculator, chiar și când aplicația este închisă.",
+    "localFolderOnly": "Alegeți un dosar de pe acest calculator; un dosar de rețea nu funcționează."
   },
   "aiSafety": {
     "pause": "Pauzare",
@@ -1161,6 +1189,8 @@
       "externalSuccessorViolatedFF": "Marjă insuficientă pentru succesorul extern {{task}} ({{project}}, {{relation}}): se termină cel târziu pe {{anchor}}, această activitate se termină abia pe {{own}}",
       "externalSuccessorViolatedSS": "Marjă insuficientă pentru succesorul extern {{task}} ({{project}}, {{relation}}): începe cel târziu pe {{anchor}}, această activitate începe abia pe {{own}}",
       "externalSuccessorViolatedFS": "Marjă insuficientă pentru succesorul extern {{task}} ({{project}}, {{relation}}): începe cel târziu pe {{anchor}}, această activitate se termină abia pe {{own}}",
+      "actualAfterStatusDate": "Data reală {{date}} este după data raportului de stare {{statusDate}}",
+      "expectedFinishNotPossible": "Sfârșitul preconizat {{date}} nu este posibil: lucrul rămas cade după această dată. Introduceți o dată nouă",
       "outOfSequence": "În afara secvenței: progresul succesorului contrazice dependența",
       "truncatedLead": "Devans tăiat de începutul proiectului — dependența nu este folosită complet",
       "droppedSequence": "Dependență ignorată: predecesorul sau succesorul lipsește sau nu este o activitate frunză",
@@ -1235,7 +1265,7 @@
     "importTitle": "Importare bibliotecă",
     "importInto": "Importare în bibliotecă de resurse",
     "chooseFile": "Alegere fișier…",
-    "importNotAPool": "Acest fișier IFC nu conține o bibliotecă de resurse.",
+    "importNotAPool": "Acest fișier nu conține o bibliotecă de resurse.",
     "entryDetails": "Detalii despre {{name}}",
     "importUnreadable": "Nu au putut fi citite și de aceea au fost omise: {{items}}.",
     "importPreview": "{{calendars}} calendare, {{resources}} resurse (versiunea {{version}}).",
@@ -1612,6 +1642,8 @@
       "edit": "Editare…",
       "duplicate": "Duplicare",
       "copyName": "{{name}} (copie)",
+      "deletedMeanwhile": "Acest aspect a fost șters între timp. Salvați-l ca aspect nou pentru a păstra modificările dvs., sau anulați.",
+      "saveAsNew": "Salvare ca aspect nou",
       "needOnePart": "Bifați cel puțin o parte.",
       "builtinReadonly": "Aspect livrat cu aplicația: nu poate fi modificat. Duplicați-l pentru a crea o versiune proprie.",
       "applyOnly": "Aplicare fără salvare",
@@ -2194,31 +2226,31 @@
         "name": "Fișier Primavera (.xer)",
         "kept": "Aplicația a preluat WBS-ul și activitățile, cu dependențe, calendare, resurse, progres, coduri de activitate și câmpuri particularizate. Un proiect de referință devine referința proiectului care trimite la el.",
         "limited": "O dependență între două proiecte nu devine dependență în planificarea dumneavoastră. Dacă rezultatul calculului se abate, întâi vedeți datele așa cum le-a salvat Primavera.",
-        "save": "Salvarea scrie un fișier IFC nou, cu fișierul .xer original în interior. Scrierea înapoi în .xer nu este posibilă: fișierul .xer nu se modifică niciodată."
+        "save": "Salvarea scrie un fișier IFCX nou, cu fișierul .xer original în interior. Scrierea înapoi în .xer nu este posibilă: fișierul .xer nu se modifică niciodată."
       },
       "mpp": {
         "name": "Fișier MS Project (.mpp)",
         "kept": "Aplicația a preluat activitățile cu structură, durată și restricții, plus dependențe, calendare, resurse, atribuiri și progres.",
         "limited": "Referințele, costurile și tarifele standard, notele și câmpuri particularizate din MS Project nu sunt incluse. Dacă calculul diferă, vedeți întâi datele așa cum le-a salvat MS Project.",
-        "save": "Salvarea scrie un fișier IFC nou: fișierul .mpp nu se modifică niciodată. Scrierea înapoi în .mpp nu este posibilă. Exportul în MS Project XML este posibil."
+        "save": "Salvarea scrie un fișier IFCX nou: fișierul .mpp nu se modifică niciodată. Scrierea înapoi în .mpp nu este posibilă. Se poate exporta cu „Export › MS Project XML”."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplicația a preluat activitățile cu structură, plus dependențe, restricții, calendare, resurse, atribuiri, progres, data raportului de stare și referința 0.",
         "limited": "Aplicația citește câmpurile de text particularizate și preia nota unei activități ca descriere. Celelalte câmpuri particularizate, codurile de activitate și notele de la resurse și atribuiri nu sunt incluse. Proiectul calculează cu profilul de calcul Open Planner Studio.",
-        "save": "Salvarea scrie un fișier IFC nou: fișierul XML nu se modifică. Scrierea înapoi este posibilă cu „Export › MS Project XML”."
+        "save": "Salvarea scrie un fișier IFCX nou: fișierul XML nu se modifică. Scrierea înapoi se poate face cu „Export › MS Project XML”."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Aplicația a preluat WBS și activitățile, cu dependențe, restricții, calendare, resurse, atribuiri, progres și data raportului de stare. Un proiect de referință devine o referință a proiectului căruia îi aparține.",
         "limited": "Termenele limită, coduri de activitate, câmpuri particularizate și notele nu sunt incluse. Proiectul calculează ca Primavera P6, cu opțiunile de calcul din fișier.",
-        "save": "Salvarea scrie un fișier IFC nou: fișierul XML nu se modifică. Scrierea înapoi este posibilă cu „Export › Primavera P6 XML”."
+        "save": "Salvarea scrie un fișier IFCX nou: fișierul XML nu se modifică. Scrierea înapoi se poate face cu „Export › Primavera P6 XML”."
       },
       "csv": {
         "name": "Fișier CSV",
         "kept": "Aplicația citește câte o activitate pe rând, cu numele, codul WBS, durata, datele, predecesorii, progresul și câmpurile de text alese.",
         "limited": "Un fișier CSV nu conține resurse, calendare, restricții, termene limită sau referințe. Proiectul se numește CSV Import.",
-        "save": "Salvarea scrie un fișier IFC nou: fișierul CSV nu se modifică. Scrierea înapoi este posibilă cu „Export › CSV (separat prin punct și virgulă)”."
+        "save": "Salvarea scrie un fișier IFCX nou: fișierul CSV nu se modifică. Scrierea înapoi se poate face cu „Export › CSV (separat prin punct și virgulă)”."
       }
     }
   },
@@ -2349,6 +2381,9 @@
       "step": "Acesta este un fișier IFC cu extensia .ifcx. Modificați extensia în .ifc și deschideți din nou fișierul."
     },
     "writeRefused": "Fișierul IFCX nu a fost scris. Această planificare conține date pe care aplicația nu le salvează încă în IFCX, sau verificarea de după scriere a găsit o diferență. Salvați planificarea cu Exportare → IFC.",
+    "releaseUnfit": "Nu a fost salvat. Acest fișier folosește versiunea {{release}} a schemei IFCX. Planificarea din Open Planner Studio nu se potrivește acelei versiuni fără conversie. Modificările dvs. sunt încă în aplicație. Alegeți „Salvare ca” pentru a le păstra într-un fișier nou, în versiunea {{current}}.",
+    "releaseUnknown": "Nu a fost salvat. Acest fișier folosește versiunea {{release}} a schemei IFCX, pe care această versiune a Open Planner Studio nu o cunoaște încă. Modificările dvs. sunt încă în aplicație. Actualizați aplicația sau păstrați planificarea cu Export → IFC.",
+    "releaseNotConvertible": "Nu a fost salvat. Acest fișier folosește versiunea {{release}} a schemei IFCX. O parte din celelalte date din el sunt definite altfel în versiunea {{current}}, iar Open Planner Studio nu poate face conversia. Modificările dvs. sunt încă în aplicație. Păstrați planificarea cu Export → IFC.",
     "nameMismatch": "Acest nume nu corespunde formatului planificării. Alegeți un nume cu extensia .ifc pentru IFC sau cu extensia .ifcx pentru IFCX. În acest fișier nu s-a scris nimic.",
     "nameMismatchWritten": "{{file}} conține acum planificarea ca IFC. Un nume terminat în .ifcx se deschide ca IFCX: redenumiți fișierul astfel încât să se termine în .ifc pentru a-l deschide din nou.",
     "saveAs": {
@@ -2361,19 +2396,20 @@
     "fileDropRefused": "Nu s-a deschis: {{names}}. Aplicația deschide doar fișiere IFC, IFCX, XML, MPP, XER și CSV.",
     "planSuffix": "planificare",
     "model": {
-      "opened": "Planificare nouă pentru {{file}}. Modelul rămâne neschimbat.",
+      "opened": "Planificare nouă în {{file}}. La salvare, planificarea ajunge în acest fișier. Ce există deja în el rămâne.",
       "unchecked": "Modelul {{file}} lipsește sau a fost modificat. Legăturile cu elementele de construcție nu au fost verificate.",
       "checked": "Modelul {{file}} este din nou disponibil. Legăturile cu elementele de construcție au fost verificate din nou.",
       "saveAsIfc": "Salvați această planificare ca IFCX pentru a păstra referințele către model.",
       "ifcExportLoss": "Referința către model și legăturile cu elementele de construcție există doar în planificarea IFCX. Exportul IFC nu le conține."
     },
     "import": {
-      "opened": "Planificare deschisă din {{file}}. La salvare se creează un fișier de planificare separat.",
+      "opened": "Planificare deschisă din {{file}}. La salvare, modificările dvs. ajung în acest fișier. Datele altor programe rămân.",
       "origin": "Proveniență conform antetului fișierului: {{origin}}.",
       "schemaVersions": "Antetul fișierului indică schema IFCX {{inHeader}}, dar fișierul folosește {{imported}}. Se aplică {{imported}}.",
       "leftBehind": "Doar în {{file}}: {{items}}.",
       "workplans": "Alte planuri de lucru în fișierul sursă ({{total}}): {{paths}}.",
       "schedules": "Alte planificări de lucru în fișierul sursă ({{total}}), la căile {{paths}}.",
+      "withoutPlanning": "Activitățile și referințele care nu aparțin niciunei planificări rămân în fișier și nu se deschid ({{total}}): {{names}}.",
       "manual": "Activități care, după modificarea unei date, sunt acum planificate manual: {{total}}.",
       "noTasks": "Nu s-au găsit date de planificare suportate."
     }
@@ -2431,6 +2467,15 @@
     "all": "Selectare toate coloanele de text",
     "open": "Deschidere",
     "selection": "{{selected}} din {{total}} selectate"
+  },
+  "ifcxPlannings": {
+    "title": "Deschidere planificări",
+    "hint": "Acest fișier conține mai multe planificări. Fiecare planificare pe care o alegeți se deschide într-o filă proprie.",
+    "tasks_one": "{{count}} activitate",
+    "tasks_few": "{{count}} activități",
+    "tasks_other": "{{count}} de activități",
+    "open": "Deschidere",
+    "newName": "Planificare nouă"
   },
   "weekly": {
     "title": "Actualizare planificare dintr-o listă săptămânală",

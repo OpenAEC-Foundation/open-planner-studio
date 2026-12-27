@@ -55,6 +55,7 @@
       "activityCodeData": "Dane kodów czynności",
       "actualDuration": "Rzeczywisty czas trwania",
       "actualFinish": "Rzeczywiste zakończenie",
+      "expectedFinish": "Przewidywane zakończenie",
       "actualStart": "Rzeczywiste rozpoczęcie",
       "assignedResources": "Przydzielone zasoby",
       "assignmentCurve": "Krzywa przydziału",
@@ -363,6 +364,8 @@
   "dialog": {
     "editTitle": "Edytuj zadanie",
     "newTitle": "Nowe zadanie",
+    "taskGone": "To zadanie zostało w międzyczasie usunięte. Twoje zmiany nie zostały zapisane; możesz je dodać jako nowe zadanie.",
+    "addAsNew": "Dodaj jako nowe zadanie",
     "name": "Nazwa",
     "nameRequired": "Nazwa *",
     "description": "Opis",
@@ -471,8 +474,12 @@
     "progress": {
       "actualStart": "Rzeczywisty początek",
       "actualFinish": "Rzeczywiste zakończenie",
+      "expectedFinish": "Przewidywane zakończenie",
       "actualDate": "Rzeczywista data",
       "remaining": "Pozostało",
+      "afterStatusDate": "Przypada po dacie statusu",
+      "expectedFinishNotPossible": "To zakończenie nie jest możliwe: pozostała praca wypada po tej dacie. Wpisz nową datę.",
+      "expectedFinishOff": "Nie jest brane pod uwagę: plik źródłowy tego harmonogramu ma wyłączone przewidywane daty zakończenia.",
       "summaryDerived": "Wyliczane z podzadań: zmień postęp tam. Zadanie sumaryczne zaktualizuje się po przeliczeniu (F5)."
     },
     "cpmResult": "Wynik CPM",
@@ -683,6 +690,7 @@
     "action": "Łącze zewnętrzne…",
     "dialogTitle": "Łącze zewnętrzne (między projektami)",
     "sourceFile": "Plik źródłowy",
+    "pickPlanning": "Wybierz inny harmonogram w tym pliku",
     "pickRecent": "Wybierz ostatni plik",
     "noRecent": "Brak ostatnich plików",
     "readOnlyNote": "Plik źródłowy jest wczytywany tylko do odczytu — nie jest otwierany jako dokument.",

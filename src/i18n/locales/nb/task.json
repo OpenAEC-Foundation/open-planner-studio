@@ -55,6 +55,7 @@
       "activityCodeData": "Aktivitetskodedata",
       "actualDuration": "Faktisk varighet",
       "actualFinish": "Faktisk slutt",
+      "expectedFinish": "Forventet slutt",
       "actualStart": "Faktisk start",
       "assignedResources": "Tilordnede ressurser",
       "assignmentCurve": "Tilordningskurve",
@@ -355,6 +356,8 @@
   "dialog": {
     "editTitle": "Rediger aktivitet",
     "newTitle": "Ny aktivitet",
+    "taskGone": "Denne aktiviteten er slettet i mellomtiden. Endringene dine er ikke lagret; du kan legge dem til som en ny aktivitet.",
+    "addAsNew": "Legg til som ny aktivitet",
     "name": "Navn",
     "nameRequired": "Navn *",
     "description": "Beskrivelse",
@@ -463,8 +466,12 @@
     "progress": {
       "actualStart": "Faktisk start",
       "actualFinish": "Faktisk slutt",
+      "expectedFinish": "Forventet slutt",
       "actualDate": "Faktisk dato",
       "remaining": "Gjenstående",
+      "afterStatusDate": "Ligger etter statusdatoen",
+      "expectedFinishNotPossible": "Denne slutten er ikke mulig: det gjenstående arbeidet ligger etter denne datoen. Fyll inn en ny dato.",
+      "expectedFinishOff": "Teller ikke med: kildefilen for denne tidsplanen har forventede sluttdatoer slått av.",
       "summaryDerived": "Avledet fra delaktivitetene. Endre fremdriften der. Hovedaktiviteten oppdateres etter at du har beregnet (F5)."
     },
     "cpmResult": "CPM-resultat",
@@ -659,6 +666,7 @@
     "action": "Legg til kobling mellom prosjekter…",
     "dialogTitle": "Kobling mellom prosjekter",
     "sourceFile": "Kildefil",
+    "pickPlanning": "Velg en annen tidsplan i denne filen",
     "pickRecent": "Velg en nylig fil",
     "noRecent": "Ingen nylige filer",
     "readOnlyNote": "Kildefilen leses inn som skrivebeskyttet. Den åpnes ikke som dokument.",

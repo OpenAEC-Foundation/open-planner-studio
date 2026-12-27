@@ -55,6 +55,7 @@
       "activityCodeData": "Datos de códigos de actividad",
       "actualDuration": "Duración real",
       "actualFinish": "Fin real",
+      "expectedFinish": "Fin previsto",
       "actualStart": "Inicio real",
       "assignedResources": "Recursos asignados",
       "assignmentCurve": "Curva de asignación",
@@ -359,6 +360,8 @@
   "dialog": {
     "editTitle": "Editar tarea",
     "newTitle": "Nueva tarea",
+    "taskGone": "Esta tarea se ha eliminado mientras tanto. Sus cambios no se han guardado; puede añadirlos como nueva tarea.",
+    "addAsNew": "Añadir como nueva tarea",
     "name": "Nombre",
     "nameRequired": "Nombre *",
     "description": "Descripción",
@@ -467,8 +470,12 @@
     "progress": {
       "actualStart": "Inicio real",
       "actualFinish": "Fin real",
+      "expectedFinish": "Fin previsto",
       "actualDate": "Fecha real",
       "remaining": "Restante",
+      "afterStatusDate": "Es posterior a la fecha de estado",
+      "expectedFinishNotPossible": "Este fin no es posible: el trabajo restante cae después de esta fecha. Introduzca una nueva fecha.",
+      "expectedFinishOff": "No se tiene en cuenta: el archivo de origen de esta planificación tiene desactivadas las fechas de fin previsto.",
       "summaryDerived": "Derivado de las subtareas: cambie el progreso allí. La tarea de resumen se actualiza tras calcular (F5)."
     },
     "cpmResult": "Resultado CPM",
@@ -671,6 +678,7 @@
     "action": "Enlace externo…",
     "dialogTitle": "Enlace externo (entre proyectos)",
     "sourceFile": "Archivo de origen",
+    "pickPlanning": "Elija otra planificación en este archivo",
     "pickRecent": "Elegir un archivo reciente",
     "noRecent": "Sin archivos recientes",
     "readOnlyNote": "El archivo de origen se lee solo en modo lectura — no se abre como documento.",

@@ -56,6 +56,7 @@
       "activityCodeData": "Dados dos códigos de atividade",
       "actualDuration": "Duração real",
       "actualFinish": "Término real",
+      "expectedFinish": "Término previsto",
       "actualStart": "Início real",
       "assignedResources": "Recursos atribuídos",
       "assignmentCurve": "Curva de atribuição",
@@ -361,6 +362,8 @@
   "dialog": {
     "editTitle": "Editar tarefa",
     "newTitle": "Nova tarefa",
+    "taskGone": "Esta tarefa foi excluída nesse meio tempo. Suas alterações não foram salvas; você pode adicioná-las como uma nova tarefa.",
+    "addAsNew": "Criar nova tarefa",
     "name": "Nome",
     "nameRequired": "Nome *",
     "description": "Descrição",
@@ -469,8 +472,12 @@
     "progress": {
       "actualStart": "Início real",
       "actualFinish": "Término real",
+      "expectedFinish": "Término previsto",
       "actualDate": "Data real",
       "remaining": "Restante",
+      "afterStatusDate": "Fica após a data de status",
+      "expectedFinishNotPossible": "Este término não é possível: o trabalho restante cai após esta data. Informe uma nova data.",
+      "expectedFinishOff": "Não é considerado: o arquivo de origem deste planejamento tem as datas de término previstas desativadas.",
       "summaryDerived": "Derivado das subtarefas: altere o progresso nelas. A tarefa de resumo é atualizada após o cálculo (F5)."
     },
     "cpmResult": "Resultado CPM",
@@ -674,6 +681,7 @@
     "action": "Relação externa…",
     "dialogTitle": "Relação externa (entre projetos)",
     "sourceFile": "Arquivo de origem",
+    "pickPlanning": "Escolha outro planejamento neste arquivo",
     "pickRecent": "Escolher um arquivo recente",
     "noRecent": "Nenhum arquivo recente",
     "readOnlyNote": "O arquivo de origem é lido somente em modo de leitura — ele não é aberto como documento.",
