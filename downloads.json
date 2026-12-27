@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-27T16:01:16.259Z",
-  "downloads": 8201,
+  "generatedAt": "2026-12-27T18:01:08.492Z",
+  "downloads": 8205,
   "releases": [
     {
       "tag": "v2026.52.0",
@@ -11,11 +11,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 298,
+          "install": 300,
           "update": 219,
           "both": 0,
           "byKind": {
-            "exe": 298,
+            "exe": 300,
             "nsis.zip": 219
           }
         },
@@ -31,16 +31,16 @@
         "linux": {
           "install": 5,
           "update": 0,
-          "both": 191,
+          "both": 192,
           "byKind": {
             "snap": 5,
             "rpm": 8,
-            "AppImage": 99,
+            "AppImage": 100,
             "deb": 84
           }
         }
       },
-      "polls": 2685
+      "polls": 2717
     },
     {
       "tag": "v2026.50.1",
@@ -196,11 +196,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 582,
+          "install": 583,
           "update": 265,
           "both": 0,
           "byKind": {
-            "exe": 582,
+            "exe": 583,
             "nsis.zip": 265
           }
         },
@@ -1113,11 +1113,11 @@
   ],
   "totals": {
     "windows": {
-      "install": 4557,
+      "install": 4560,
       "update": 2679,
       "both": 0,
       "byKind": {
-        "exe": 4557,
+        "exe": 4560,
         "nsis.zip": 2679
       }
     },
@@ -1133,16 +1133,16 @@
     "linux": {
       "install": 182,
       "update": 0,
-      "both": 2589,
+      "both": 2590,
       "byKind": {
         "snap": 182,
         "rpm": 333,
-        "AppImage": 1342,
+        "AppImage": 1343,
         "deb": 914
       }
     }
   },
-  "polls": 30562,
+  "polls": 30594,
   "unknown": [
     "v2026.52.0: open-planner-studio-2026.52.0.mcpb",
     "v2026.52.0: open-planner-studio-mcp-2026.52.0.zip",
