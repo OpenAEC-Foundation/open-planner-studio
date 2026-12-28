@@ -59,7 +59,6 @@ function classifyDepUpdates(
 ): {
   candidates: DepCandidate[];
   rejections: { id: string; reason: string }[];
-  projected: Map<string, SeqFields>;
 } {
   const rejections: { id: string; reason: string }[] = [];
   const candidates: DepCandidate[] = [];
