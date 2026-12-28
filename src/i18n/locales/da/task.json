@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Rediger opgave",
     "newTitle": "Ny opgave",
+    "taskGone": "Denne opgave er i mellemtiden slettet. Dine ændringer er ikke gemt; du kan tilføje dem som en ny opgave.",
+    "addAsNew": "Tilføj som ny opgave",
     "name": "Navn",
     "nameRequired": "Navn *",
     "description": "Beskrivelse",

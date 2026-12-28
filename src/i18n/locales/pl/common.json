@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Zamknij powiadomienie",
     "taskEditRevertBlocked": "W międzyczasie przyszła zmiana od klienta MCP lub rozszerzenia. Zmiany zadania wykonane wcześniej nie zostały cofnięte. Pozostają jako zwykłe kroki pod Cofnij.",
+    "calendarDeletedMeanwhile": "Klient MCP lub rozszerzenie usunęło w międzyczasie kalendarz {{names}}. Twoje zmiany w nim nie zostały zapisane; Twoje inne zmiany zostały.",
     "openFailed": "Nie udało się otworzyć pliku",
     "fileDropBlocked": "Nie otwarto: {{names}}. Najpierw zamknij otwarte okno.",
     "csvInvalidDate": "Nie otwarto pliku CSV: nierozpoznana data \"{{value}}\" w wierszu CSV {{row}}, kolumna \"{{column}}\". Użyj formatu rrrr-mm-dd, dd-mm-rrrr lub dd/mm/rrrr.",
@@ -716,6 +717,7 @@
     "foreignChangesDownloaded_many": "{{file}} (pobranie): {{count}} elementów IFC spoza harmonogramu odwoływało się do czegoś, co usunięto z harmonogramu. Zostały one dostosowane albo usunięte w pobraniu.",
     "foreignChangesDownloaded_other": "{{file}} (pobranie): {{count}} elementu IFC spoza harmonogramu odwoływało się do czegoś, co usunięto z harmonogramu. Został on dostosowany albo usunięty w pobraniu.",
     "taskTypeRenameNameTaken": "W tym projekcie nazwa pozostaje „{{oldName}}”: inny rodzaj robót w tym projekcie nazywa się już „{{takenName}}”.",
+    "taskTypeNameTaken": "Masz już własny rodzaj robót „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Zadanie trwa teraz {{days}} dzień.",
       "durationDays_few": "Zadanie trwa teraz {{days}} dni.",
@@ -1774,6 +1776,8 @@
       "edit": "Edytuj…",
       "duplicate": "Duplikuj",
       "copyName": "{{name}} (kopia)",
+      "deletedMeanwhile": "Ten układ został w międzyczasie usunięty. Zapisz go jako nowy układ, aby zachować Twoje zmiany, lub anuluj.",
+      "saveAsNew": "Zapisz jako nowy układ",
       "needOnePart": "Zaznacz co najmniej jeden element.",
       "builtinReadonly": "Układ wbudowany: nie można go zmienić. Zduplikuj go, aby utworzyć własną wersję.",
       "applyOnly": "Zastosuj bez zapisywania",

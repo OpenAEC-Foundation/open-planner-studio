@@ -364,6 +364,8 @@
   "dialog": {
     "editTitle": "Upraviť úlohu",
     "newTitle": "Nová úloha",
+    "taskGone": "Táto úloha bola medzitým odstránená. Vaše zmeny sa neuložili; môžete ich pridať ako novú úlohu.",
+    "addAsNew": "Pridať ako novú úlohu",
     "name": "Názov",
     "nameRequired": "Názov *",
     "description": "Popis",

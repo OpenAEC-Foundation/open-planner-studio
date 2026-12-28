@@ -187,7 +187,7 @@ The bridge handles requests strictly one at a time. A request that sat in the qu
 
 ## What the MCP client cannot set
 
-Per task the MCP client cannot set: hammock, a second constraint, notes, color, activity codes, custom fields, external links and a leveling delay by hand. The app calculates the WBS code itself. At project level it cannot change the calculation profile and the calculation options. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon. The report settings and the contents of a filter are out of reach.
+Per task the MCP client cannot set the color or a leveling delay by hand. While automatic WBS numbering is on, the app calculates the WBS code itself. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon. The report settings are out of reach too: with the app, `report.pdf` uses the ones you last chose; the standalone server uses the standard settings.
 
 ## What the app stores
 

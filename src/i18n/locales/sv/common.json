@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Stänga meddelandet",
     "taskEditRevertBlocked": "En ändring från MCP-klienten eller ett tillägg kom emellan. Uppgiftsändringarna som gjordes före den har inte ångrats och finns kvar som vanliga steg under Ångra.",
+    "calendarDeletedMeanwhile": "En MCP-klient eller ett tillägg har under tiden tagit bort kalendern {{names}}. Dina ändringar där är inte sparade; dina övriga ändringar är sparade.",
     "openFailed": "Det gick inte att öppna filen",
     "fileDropBlocked": "Öppnades inte: {{names}}. Stäng det öppna fönstret först.",
     "csvInvalidDate": "CSV:n öppnades inte: oläsbart datum ”{{value}}” på CSV-rad {{row}}, kolumn ”{{column}}”. Använd åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
@@ -472,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (nedladdning): {{count}} IFC-post utanför tidsplanen pekade på något som har tagits bort från tidsplanen. Den anpassades eller togs bort i nedladdningen.",
     "foreignChangesDownloaded_other": "{{file}} (nedladdning): {{count}} IFC-poster utanför tidsplanen pekade på något som har tagits bort från tidsplanen. De anpassades eller togs bort i nedladdningen.",
     "taskTypeRenameNameTaken": "I det här projektet behåller namnet ”{{oldName}}”: en annan arbetskategori i projektet heter redan ”{{takenName}}”.",
+    "taskTypeNameTaken": "Du har redan en egen arbetskategori ”{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Uppgiften varar nu {{days}} dag.",
       "durationDays_other": "Uppgiften varar nu {{days}} dagar.",
@@ -1506,6 +1508,8 @@
       "edit": "Redigera…",
       "duplicate": "Duplicera",
       "copyName": "{{name}} (kopia)",
+      "deletedMeanwhile": "Den här layouten har tagits bort under tiden. Spara den som ny layout för att behålla dina ändringar, eller avbryt.",
+      "saveAsNew": "Spara som ny layout",
       "needOnePart": "Bocka för minst en del.",
       "builtinReadonly": "Inbyggd layout: kan inte ändras. Duplicera den för att göra en egen version.",
       "applyOnly": "Tillämpa utan att spara",

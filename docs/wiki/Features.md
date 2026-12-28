@@ -16,11 +16,11 @@ bridge and automatic updates.
   or to its own summary (ancestor); a relation on a summary without any leaf tasks is flagged as
   *no effect*.
 - **External project links** — use anchor dates from another project file, an optionally enabled open document, or a project on the hosting site. Review changed anchors before accepting a new source version, inspect their origin and find projects that depend on your schedule. See [External relations to another project](docs://howto-externe-relaties).
-- **Dependency editing** — link selected tasks in the order of the list with Ctrl+F2, assign predecessors or successors from the right-click menu, add several together, and see predecessors and successors as separate lists. Step through the dependency chain and return to previously visited tasks. Dissolve reconnects neighbouring tasks when removing an activity; summary handling is configurable. See [Adding relations](docs://howto-relaties-leggen).
+- **Dependency editing** — link selected tasks in the order you selected them with Ctrl+F2, assign predecessors or successors from the right-click menu, add several together, and see predecessors and successors as separate lists. Step through the dependency chain and return to previously visited tasks. Dissolve reconnects neighbouring tasks when removing an activity; summary handling is configurable. See [Adding relations](docs://howto-relaties-leggen).
 - **Manual scheduling** — mark a task or a selection as manually scheduled from Planning › Scheduling mode, the right-click menu, the Properties panel or a table column. The task keeps its dates while successors still calculate from them; brackets mark it in the Gantt, and MS Project XML reads and writes the setting. See [Manually scheduling a task](docs://howto-handmatig-plannen).
 - **Constraints** — start/finish constraints (such as Start No Earlier Than) for permits, deliveries and fixed dates.
 - **Milestones** — start, finish and mandatory inspection milestones. A series of milestones directly below each other collapses into one row; milestones on the same day share one diamond.
-- **Baselines & progress** — capture baselines and track progress against them. Compare the active baseline and two earlier baselines together in the Gantt and in print.
+- **Baselines & progress** — capture baselines and track progress against them. Compare the active baseline and two earlier baselines together in the Gantt and in print. Actual dates may lie after the status date, with a warning until the status date catches up, and an *Expected finish* lets a running task finish on a set day.
 - **Calculation profiles** — one scheduling engine, three schools: Primavera P6, Microsoft Project and
   Open Planner Studio. A profile is a named set of conventions (per project, switchable, with custom
   profiles as templates); the file's own calculation options stay per project. Under Primavera P6,
@@ -40,9 +40,9 @@ bridge and automatic updates.
 
 ## Resources
 
-- **Resource libraries** — resources and calendars live in a shared, organization-wide library that
-  multiple projects draw from; a project shows what it actually uses, with per-item provenance
-  (from the library, project-only, or orphaned) and a library/project view toggle. See
+- **Companies** — under *File › Companies* each company keeps its resources, calendars, company
+  details, logo and contact details, shared by the projects linked to it; a project shows what it
+  actually uses, with per-item provenance (from the company, project-only, or orphaned). See
   [Using the resource library](docs://howto-resourcebibliotheek-gebruiken) in the manual.
 - **Assignments** — assign resources to tasks, with time-phased max-units availability.
 - **Cost resources** — assign fixed amounts to tasks or milestones without work hours or capacity. The resource panel totals the amounts; IFC preserves them, while MS Project and P6 exports explicitly report their omission. See [Assigning a fixed amount](docs://howto-vast-bedrag-toekennen).
@@ -54,9 +54,9 @@ bridge and automatic updates.
   task change, a notice lists them, with Undo. See [Choosing a task type](docs://howto-werkregel-kiezen) in the manual.
 - **Histogram & leveling** — a resource histogram plus automatic leveling options, including
   leveling priority per task and leveling within slack only.
-- **Occupancy overview** — for multiple open projects drawing from the same library, a
-  cross-document view of where each resource is booked and where the combined booking exceeds
-  company capacity. Pick a double-booked day to see the tasks involved and open one in its own project. See [Using the occupancy overview](docs://howto-bezettingsoverzicht-gebruiken) in the manual.
+- **Utilisation** — for the open projects linked to the same company, a cross-document view by
+  day, week or month of where each company resource is booked and where the combined booking
+  exceeds its capacity. Pick a shortage day to see the tasks involved and open one in its own project. See [Using the occupancy overview](docs://howto-bezettingsoverzicht-gebruiken) in the manual.
 
 ## Views & editing
 
@@ -84,20 +84,19 @@ bridge and automatic updates.
 
 ## IFC & interoperability
 
-- **IFC 4.3 native** — projects are saved and opened as IFC (buildingSMART); there is no separate project format.
-- **Planning IFC and building models** — edit the planning file separately, then combine it with a
-  building model in another IFC tool. Opening an IFC that contains building-model objects is
-  refused by default. Experimental building-model support can retain foreign content through guarded
-  Save As and export to new destinations, with source-aware recovery. The feature is disabled by
-  default. With it on, Save writes over the document's own file, Save As on the desktop can replace a
-  confirmed existing file, AutoSave runs on its own rhythm, and files with a building model open up
-  to 300 MB, with a warning above 150 MB that saving may run out of memory.
-- **IFCX** — open and save the schedule as an `.ifcx` file, choose IFC or IFCX in desktop Save As,
-  and open a schedule or a new plan next to a building model from another program's IFCX file.
+- **IFCX and IFC 4.3** — a new schedule and every import save as IFCX; an opened IFC (buildingSMART)
+  stays IFC. There is no separate project format.
+- **Planning IFC and building models** — open an IFC that also holds a building model or data from
+  other programs, and keep that content through Save, Save As and export, with source-aware
+  recovery. Files with a building model open up to 300 MB, with a warning above 150 MB that saving
+  may run out of memory.
+- **IFCX** — open and save schedules as `.ifcx` files, choose IFC or IFCX in desktop Save As, and
+  save into another program's IFCX file while keeping its building model and everything else it
+  wrote. One file can hold several schedules, each opened in its own tab.
 - **Import/export** — CSV, Microsoft Project XML and Primavera P6 XML adapters, experimental
   Primavera P6 XER export, and read-only opening of native Microsoft Project `.mpp` files. P6 XML
-  and XER export show explicit loss notices; save the editable project as IFC. An imported original
-  `.xer` travels inside the IFC as a source archive. CSV and MS Project XML keep custom text columns.
+  and XER export show explicit loss notices; save the editable project as IFCX or IFC. An imported
+  original `.xer` travels inside the IFCX or IFC file as a source archive. CSV and MS Project XML keep custom text columns.
 - **Weekly lists** — compare a client's CSV or Excel list with the open schedule by a key such as a
   project number, choose which changes to apply and undo the update in one step. See
   [Updating the schedule from a weekly list](docs://howto-weeklijst).
@@ -107,20 +106,26 @@ bridge and automatic updates.
 - **Model Context Protocol server** — enable the MCP connection and start the bridge: an MCP
   assistant connects to the project you have open, reads it and edits it live, with every change
   visible immediately and undoable with Ctrl+Z.
-- **Broad tool coverage** — reading, scheduling, resource/calendar/baseline setup and document
-  management, 42 tools in total, all prefixed `planner_`.
-- **Batch scripting** — an assistant can submit a whole sequence of steps as one script, which lands
-  in your undo history as a single step.
+- **Two tools, the app's own commands** — `planner_command_search` finds commands by keyword and
+  `planner_command_run` runs them. Every button, shortcut and menu item runs such a command, and an
+  assistant can use most of them: reading, scheduling, resources, the company library, calendars,
+  baselines, documents and reports. See [Commands for an MCP client](docs://ref-ai-tools).
+- **Batches** — one call runs from 1 to 500 commands; everything it changes in a document lands in
+  your undo history as a single step.
 - **Safety controls** — pause, read-only mode, automatic per-document backup before the first
-  change, and an activity log of every call. The resource library and a few app-wide settings stay
-  out of reach entirely.
+  change, and an activity log of every call. The commands of the AI tab and most app-wide settings
+  stay out of reach.
+- **Access for AI** — under *Settings › Advanced* in the desktop app: whether an AI may use the app,
+  what happens when it asks while the app is closed, and the folders it may open from and save to.
 - **Desktop only, off by default** — the bridge runs in the desktop shell; it can optionally start
   automatically with the app.
 - **Local MCP clients** — choose MCP → Connect for a standard stdio setup, a client-specific
   configuration or direct Streamable HTTP. The MCP ZIP and the Claude Desktop extension share
-  the same server. It finds the running bridge automatically and otherwise uses a working folder.
+  the same server. It finds the running bridge automatically; when the app is closed, *Access for
+  AI* decides what happens.
 - **Headless MCP server** — developers can build the same tools as a standalone Node program,
-  with stdio or authenticated loopback HTTP transport and file access limited to a working folder.
+  with stdio or authenticated loopback HTTP transport and file access limited to a working folder
+  (`--root`) or otherwise to the folders of *Access for AI*.
   See [the headless MCP documentation](https://github.com/OpenAEC-Foundation/open-planner-studio/blob/main/docs/headless-mcp.md).
 
 ## Reporting
@@ -128,7 +133,7 @@ bridge and automatic updates.
 - **Progress curve** — planned, early, late and approximate actual S-curves with progress indicators and risk tasks, weighted by work days or by cost. The actual curve is reconstructed from current progress, not a stored daily history.
 - **Report workspace** — five steps follow the Gantt paper: tasks and grouping, columns, bars and timeline, page, and header and footer. Use all tasks, the selected tasks, the current view or a layout, apply layout columns and bar options explicitly, and open the right step from the paper. Fill each header and footer box with a project field, short text or an image, and choose what the legend explains. A custom period limits the Gantt print to a date range. A Resource diagram layout shows resource bands.
 - **Table reports** — Look-ahead, Critical, Progress report, Resource assignments and WBS summary can show all tasks, the tasks of the current view or those of a layout. The WBS summary shows planned cost per work package; baseline variances are in work days with one decimal, counted in working time.
-- **House style** — a logo and contact details set once as the app default, copied into each new project and its IFC file, and shown in the Gantt report header and footer. Copy the house style of another IFC or IFCX project. See [Setting up a house style](docs://howto-huisstijl-instellen).
+- **House style** — a logo and contact details set once per company under *File › Companies*, used by the projects linked to that company and their files, and shown in the Gantt report header and footer. Copy the house style of another IFC or IFCX project. See [Setting up a house style](docs://howto-huisstijl-instellen).
 - **Paper sizes** — ISO A and B, US (ANSI, such as Letter and Tabloid) and US architectural formats.
 - **Live print preview** — choose columns, dates beside bars, repeating headers and page scale. Settings are remembered between sessions and shared across open windows. The preview draws the sheets in view; PDF export recalculates stale schedules first.
 - **Report fonts** — five bundled families include monospace Liberation Mono. Supported TrueType fonts from this device or a file can be embedded in the PDF, subject to embedding permissions. See [Making and printing a report](docs://howto-rapport-maken-en-afdrukken).
@@ -139,13 +144,13 @@ bridge and automatic updates.
 ## Platform & experience
 
 - **Desktop & browser** — Windows, macOS and Linux desktop builds (Tauri 2) plus a full-featured browser version, which you can also host yourself from a Docker image. See [Installation](Installation).
-- **Site hosting** — integrated file versions and preferences, live host language and theme changes, and planning tools for the hosting site’s assistant.
+- **Site hosting** — integrated file versions and preferences, live host language and theme changes, and planning tools for the hosting site’s assistant. In the OpenAEC SuperCloud, *Tasks to the site* keeps the schedule's tasks with a project in ERPNext.
 - **macOS integration** — native window controls and translated menus share the app's document and pending-input guards. See [macOS window and menu bar](docs://ref-macos).
-- **Searchable settings** — one settings panel with search, nine groups, preview pictures and a reset button for every changed setting. See [Settings](docs://ref-instellingen).
-- **Background saving** — the IFC file is computed in the background and the status bar shows *Saving…*, *Saved* with the time, or *Unsaved*; closing waits for a running save.
+- **Searchable settings** — one settings panel with search, eight groups, preview pictures and a reset button for every changed setting. See [Settings](docs://ref-instellingen).
+- **Background saving** — the IFCX or IFC file is computed in the background and the status bar shows *Saving…*, *Saved* with the time, or *Unsaved*; closing waits for a running save.
 - **System-aware appearance** — optionally follow the operating system or browser light/dark colour scheme, including live changes while the app remains open; High Contrast stays an explicit choice.
 - **Auto-save & crash recovery** — recovery snapshots are written about every ten seconds and can
-  restore open work after an unexpected close. For an existing saved IFC file, you can separately
+  restore open work after an unexpected close. For an existing saved IFCX or IFC file, you can separately
   opt in to writing changed work back to that same file on the same interval, per project or by
   default for every project you create or open.
 - **Automatic updates** — the desktop app updates itself where the install type supports it, and

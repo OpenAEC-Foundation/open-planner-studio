@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Fermer la notification",
     "taskEditRevertBlocked": "Une modification du client MCP ou d'une extension est intervenue entre-temps. Les modifications de tâche effectuées avant n'ont pas été annulées ; elles restent des étapes ordinaires sous « Annuler ».",
+    "calendarDeletedMeanwhile": "Le Client MCP ou une extension a entre-temps supprimé le calendrier {{names}}. Vos modifications à ce calendrier n'ont pas été enregistrées ; vos autres modifications l'ont été.",
     "openFailed": "Échec de l'ouverture du fichier",
     "fileDropBlocked": "Non ouvert : {{names}}. Fermez d’abord la fenêtre ouverte.",
     "csvInvalidDate": "CSV non ouvert : date illisible « {{value}} » à la ligne CSV {{row}}, colonne « {{column}} ». Utilisez aaaa-mm-jj, jj-mm-aaaa ou jj/mm/aaaa.",
@@ -594,6 +595,7 @@
     "foreignChangesDownloaded_many": "{{file}} (téléchargement) : {{count}} éléments IFC hors du planning renvoyaient à quelque chose qui a été supprimé du planning. Ils ont été adaptés ou supprimés dans le téléchargement.",
     "foreignChangesDownloaded_other": "{{file}} (téléchargement) : {{count}} éléments IFC hors du planning renvoyaient à quelque chose qui a été supprimé du planning. Ils ont été adaptés ou supprimés dans le téléchargement.",
     "taskTypeRenameNameTaken": "Dans ce projet, le nom reste « {{oldName}} » : une autre catégorie de travaux de ce projet s'appelle déjà « {{takenName}} ».",
+    "taskTypeNameTaken": "Vous avez déjà une catégorie de travaux personnalisée « {{takenName}} ».",
     "otherWork": {
       "durationDays_one": "La tâche dure maintenant {{days}} jour.",
       "durationDays_many": "La tâche dure maintenant {{days}} jours.",
@@ -1640,6 +1642,8 @@
       "edit": "Modifier…",
       "duplicate": "Dupliquer",
       "copyName": "{{name}} (copie)",
+      "deletedMeanwhile": "Cette disposition a entre-temps été supprimée. Enregistrez-la comme nouvelle disposition pour conserver vos modifications, ou annulez.",
+      "saveAsNew": "Enregistrer comme nouvelle disposition",
       "needOnePart": "Cochez au moins un élément.",
       "builtinReadonly": "Disposition fournie : non modifiable. Dupliquez-la pour créer votre propre version.",
       "applyOnly": "Appliquer sans enregistrer",

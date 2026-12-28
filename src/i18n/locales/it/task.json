@@ -360,6 +360,8 @@
   "dialog": {
     "editTitle": "Modifica attività",
     "newTitle": "Nuova attività",
+    "taskGone": "Questa attività è stata nel frattempo eliminata. Le tue modifiche non sono state salvate; puoi aggiungerle come nuova attività.",
+    "addAsNew": "Aggiungi come nuova attività",
     "name": "Nome",
     "nameRequired": "Nome *",
     "description": "Descrizione",

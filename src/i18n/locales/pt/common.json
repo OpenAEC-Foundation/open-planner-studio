@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Fechar notificação",
     "taskEditRevertBlocked": "Uma alteração do cliente MCP ou de uma extensão ocorreu entretanto. As alterações da tarefa feitas antes não foram revertidas e continuam como passos normais em Desfazer.",
+    "calendarDeletedMeanwhile": "O Cliente MCP ou uma extensão eliminou entretanto o calendário {{names}}. As suas alterações a ele não foram guardadas; as suas outras alterações foram.",
     "openFailed": "Falha ao abrir o ficheiro",
     "fileDropBlocked": "Não aberto: {{names}}. Feche primeiro a janela aberta.",
     "csvInvalidDate": "CSV não aberto: data não reconhecida \"{{value}}\" na linha CSV {{row}}, coluna \"{{column}}\". Use aaaa-mm-dd, dd-mm-aaaa ou dd/mm/aaaa.",
@@ -594,6 +595,7 @@
     "foreignChangesDownloaded_many": "{{file}} (transferência): {{count}} itens IFC fora do planeamento referiam-se a algo que foi eliminado do planeamento. Foram ajustados ou removidos na transferência.",
     "foreignChangesDownloaded_other": "{{file}} (transferência): {{count}} itens IFC fora do planeamento referiam-se a algo que foi eliminado do planeamento. Foram ajustados ou removidos na transferência.",
     "taskTypeRenameNameTaken": "Neste projeto o nome mantém-se «{{oldName}}»: outra categoria de trabalho deste projeto já se chama «{{takenName}}».",
+    "taskTypeNameTaken": "Já tem uma categoria de trabalho própria «{{takenName}}».",
     "otherWork": {
       "durationDays_one": "A tarefa dura agora {{days}} dia.",
       "durationDays_many": "A tarefa dura agora {{days}} dias.",
@@ -1640,6 +1642,8 @@
       "edit": "Editar…",
       "duplicate": "Duplicar",
       "copyName": "{{name}} (cópia)",
+      "deletedMeanwhile": "Este layout foi entretanto eliminado. Guarde-o como novo layout para manter as suas alterações, ou cancele.",
+      "saveAsNew": "Guardar como novo layout",
       "needOnePart": "Marque pelo menos uma parte.",
       "builtinReadonly": "Layout incluído: não pode ser alterado. Duplique-o para criar a sua versão.",
       "applyOnly": "Aplicar sem guardar",

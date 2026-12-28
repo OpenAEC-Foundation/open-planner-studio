@@ -352,6 +352,8 @@
   "dialog": {
     "editTitle": "编辑任务",
     "newTitle": "新建任务",
+    "taskGone": "此任务已被删除。你的更改未保存；你可以将其添加为新任务。",
+    "addAsNew": "添加为新任务",
     "name": "名称",
     "nameRequired": "名称 *",
     "description": "描述",

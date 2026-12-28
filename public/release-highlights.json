@@ -1,8 +1,1034 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-21T06:21:14.646Z",
+  "generated": "2026-12-28T00:49:59.807Z",
   "releases": [
+    {
+      "version": "2026.53.0",
+      "tag": "v2026.53.0",
+      "stats": {
+        "daysSincePrevious": 7,
+        "commitsSincePrevious": 541,
+        "addedCodeLines": 42461
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "BEDRIJVEN",
+            "title": "Bedrijven voor resources en huisstijl",
+            "description": "Bestand › Bedrijven bewaart resources, kalenders en huisstijl per bedrijf en toont de bezetting over je open projecten.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Opslaan in bestanden van anderen",
+              "description": "Nieuwe planningen worden .ifcx. IFC-bestanden met een gebouwmodel en IFCX-bestanden van andere programma's houden al hun gegevens.",
+              "icon": "import"
+            },
+            {
+              "category": "VOORTGANG",
+              "title": "Verwacht einde voor lopende taken",
+              "description": "Vul in wanneer een lopende taak klaar is, en voer werkelijke datums in voordat je de statusdatum verzet.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELATIES",
+              "title": "Koppelen in de volgorde van klikken",
+              "description": "Ctrl+F2 koppelt de geselecteerde taken in de volgorde waarin je ze koos, en de statusbalk noemt het open bestand.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Jij bepaalt wat een AI mag",
+              "description": "Kies in de desktop-app of een AI de app mag gebruiken en in welke mappen hij bestanden opent en opslaat.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "COMPANIES",
+            "title": "Companies for resources and house style",
+            "description": "File › Companies keeps resources, calendars and branding per company and shows utilisation across your open projects.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Save into other programs' files",
+              "description": "New schedules save as .ifcx. IFC files with a building model and IFCX files from other programs keep all their data.",
+              "icon": "import"
+            },
+            {
+              "category": "PROGRESS",
+              "title": "Expected finish for running tasks",
+              "description": "Enter when a running task will be done, and fill in actual dates before you move the status date.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELATIONS",
+              "title": "Link in the order you click",
+              "description": "Ctrl+F2 links the selected tasks in the order you selected them, and the status bar names the open file.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "You decide what an AI may do",
+              "description": "In the desktop app, choose whether an AI may use the app and in which folders it opens and saves files.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "ENTREPRISES",
+            "title": "Des entreprises pour ressources et charte",
+            "description": "Fichier › Entreprises regroupe ressources, calendriers et charte graphique par entreprise et montre l’occupation de vos projets ouverts.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Enregistrer dans les fichiers des autres",
+              "description": "Les nouveaux plannings s’enregistrent en .ifcx. Les fichiers IFC avec maquette et les fichiers IFCX d’autres logiciels gardent toutes leurs données.",
+              "icon": "import"
+            },
+            {
+              "category": "AVANCEMENT",
+              "title": "Fin prévue des tâches en cours",
+              "description": "Indiquez quand une tâche en cours sera terminée et saisissez les dates réelles avant de déplacer la date d’état.",
+              "icon": "tasks"
+            },
+            {
+              "category": "LIENS",
+              "title": "Lier dans l’ordre des clics",
+              "description": "Ctrl+F2 lie les tâches sélectionnées dans l’ordre de sélection, et la barre d’état affiche le fichier ouvert.",
+              "icon": "relations"
+            },
+            {
+              "category": "IA",
+              "title": "Vous décidez de ce que l’IA peut faire",
+              "description": "Dans l’application de bureau, choisissez si une IA peut utiliser l’application et dans quels dossiers elle ouvre et enregistre.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "UNTERNEHMEN",
+            "title": "Unternehmen für Ressourcen und Hausstil",
+            "description": "Datei › Unternehmen verwaltet Ressourcen, Kalender und Hausstil je Unternehmen und zeigt die Belegung Ihrer offenen Projekte.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "In Dateien anderer Programme speichern",
+              "description": "Neue Terminpläne werden als .ifcx gespeichert. IFC-Dateien mit Gebäudemodell und IFCX-Dateien anderer Programme behalten alle Daten.",
+              "icon": "import"
+            },
+            {
+              "category": "FORTSCHRITT",
+              "title": "Erwartetes Ende laufender Vorgänge",
+              "description": "Geben Sie an, wann ein laufender Vorgang fertig ist, und tragen Sie Ist-Termine ein, bevor Sie das Statusdatum verschieben.",
+              "icon": "tasks"
+            },
+            {
+              "category": "BEZIEHUNGEN",
+              "title": "In Klickreihenfolge verknüpfen",
+              "description": "Strg+F2 verknüpft die markierten Vorgänge in der Reihenfolge der Auswahl, und die Statusleiste nennt die offene Datei.",
+              "icon": "relations"
+            },
+            {
+              "category": "KI",
+              "title": "Sie bestimmen, was eine KI darf",
+              "description": "Wählen Sie in der Desktop-App, ob eine KI die App nutzen darf und in welchen Ordnern sie Dateien öffnet und speichert.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "EMPRESAS",
+            "title": "Empresas para recursos e imagen corporativa",
+            "description": "Archivo › Empresas guarda recursos, calendarios e imagen por empresa y muestra la ocupación de sus proyectos abiertos.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Guardar en archivos de otros programas",
+              "description": "Los planes nuevos se guardan como .ifcx. Los archivos IFC con modelo y los IFCX de otros programas conservan todos sus datos.",
+              "icon": "import"
+            },
+            {
+              "category": "AVANCE",
+              "title": "Fin previsto de tareas en curso",
+              "description": "Indique cuándo terminará una tarea en curso e introduzca fechas reales antes de mover la fecha de estado.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELACIONES",
+              "title": "Vincular en el orden de los clics",
+              "description": "Ctrl+F2 vincula las tareas seleccionadas en el orden en que las eligió, y la barra de estado muestra el archivo abierto.",
+              "icon": "relations"
+            },
+            {
+              "category": "IA",
+              "title": "Usted decide qué puede hacer una IA",
+              "description": "En la aplicación de escritorio, elija si una IA puede usar la aplicación y en qué carpetas abre y guarda archivos.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "公司",
+            "title": "按公司管理资源和企业形象",
+            "description": "文件 › 公司 按公司保存资源、日历和企业形象，并显示所有打开项目的占用情况。",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "直接保存到其他程序的文件",
+              "description": "新计划保存为 .ifcx。带建筑模型的 IFC 文件和其他程序的 IFCX 文件会保留全部数据。",
+              "icon": "import"
+            },
+            {
+              "category": "进度",
+              "title": "进行中任务的预计完成",
+              "description": "填写进行中任务的预计完成日期，并可在移动状态日期之前先录入实际日期。",
+              "icon": "tasks"
+            },
+            {
+              "category": "关系",
+              "title": "按点击顺序链接",
+              "description": "Ctrl+F2 按选择顺序链接所选任务，状态栏显示当前打开的文件名。",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "由你决定 AI 能做什么",
+              "description": "在桌面应用中，选择 AI 是否可以使用本应用，以及它在哪些文件夹中打开和保存文件。",
+              "icon": "examples"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "AZIENDE",
+            "title": "Aziende per risorse e immagine",
+            "description": "File › Aziende raccoglie risorse, calendari e immagine aziendale per azienda e mostra l’occupazione dei progetti aperti.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Salvare nei file di altri programmi",
+              "description": "I nuovi programmi si salvano in .ifcx. I file IFC con modello e i file IFCX di altri programmi mantengono tutti i dati.",
+              "icon": "import"
+            },
+            {
+              "category": "AVANZAMENTO",
+              "title": "Fine prevista delle attività in corso",
+              "description": "Indicare quando un’attività in corso sarà finita e inserire le date effettive prima di spostare la data di stato.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELAZIONI",
+              "title": "Collegare nell’ordine dei clic",
+              "description": "Ctrl+F2 collega le attività selezionate nell’ordine di selezione e la barra di stato mostra il file aperto.",
+              "icon": "relations"
+            },
+            {
+              "category": "IA",
+              "title": "Decidete voi cosa può fare un’IA",
+              "description": "Nell’app desktop scegliete se un’IA può usare l’app e in quali cartelle apre e salva i file.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "EMPRESAS",
+            "title": "Empresas para recursos e imagem",
+            "description": "Ficheiro › Empresas guarda recursos, calendários e imagem por empresa e mostra a ocupação dos projetos abertos.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Guardar nos ficheiros de outros programas",
+              "description": "Os planos novos são guardados como .ifcx. Ficheiros IFC com modelo e ficheiros IFCX de outros programas mantêm todos os dados.",
+              "icon": "import"
+            },
+            {
+              "category": "PROGRESSO",
+              "title": "Fim previsto de tarefas em curso",
+              "description": "Indique quando uma tarefa em curso termina e introduza datas reais antes de mudar a data de estado.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELAÇÕES",
+              "title": "Ligar pela ordem dos cliques",
+              "description": "Ctrl+F2 liga as tarefas selecionadas pela ordem em que as escolheu, e a barra de estado mostra o ficheiro aberto.",
+              "icon": "relations"
+            },
+            {
+              "category": "IA",
+              "title": "Decida o que uma IA pode fazer",
+              "description": "Na aplicação de ambiente de trabalho, escolha se uma IA pode usar a aplicação e em que pastas abre e guarda ficheiros.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "FIRMY",
+            "title": "Firmy dla zasobów i identyfikacji",
+            "description": "Plik › Firmy przechowuje zasoby, kalendarze i identyfikację wizualną każdej firmy oraz pokazuje obłożenie otwartych projektów.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Zapis w plikach innych programów",
+              "description": "Nowe harmonogramy zapisują się jako .ifcx. Pliki IFC z modelem i pliki IFCX innych programów zachowują wszystkie dane.",
+              "icon": "import"
+            },
+            {
+              "category": "POSTĘP",
+              "title": "Oczekiwane zakończenie trwających zadań",
+              "description": "Podaj, kiedy trwające zadanie się skończy, i wpisz daty rzeczywiste, zanim przesuniesz datę stanu.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELACJE",
+              "title": "Łączenie w kolejności kliknięć",
+              "description": "Ctrl+F2 łączy zaznaczone zadania w kolejności wyboru, a pasek stanu pokazuje otwarty plik.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Ty decydujesz, co może AI",
+              "description": "W aplikacji desktopowej wybierz, czy AI może używać aplikacji i w których folderach otwiera i zapisuje pliki.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "ŞİRKETLER",
+            "title": "Kaynaklar ve kurumsal kimlik için şirketler",
+            "description": "Dosya › Şirketler kaynakları, takvimleri ve kurumsal kimliği şirket bazında tutar ve açık projelerin doluluğunu gösterir.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Diğer programların dosyalarına kaydedin",
+              "description": "Yeni planlar .ifcx olarak kaydedilir. Bina modelli IFC dosyaları ve diğer programların IFCX dosyaları tüm verilerini korur.",
+              "icon": "import"
+            },
+            {
+              "category": "İLERLEME",
+              "title": "Süren görevler için beklenen bitiş",
+              "description": "Süren bir görevin ne zaman biteceğini girin ve durum tarihini kaydırmadan önce gerçekleşen tarihleri yazın.",
+              "icon": "tasks"
+            },
+            {
+              "category": "İLİŞKİLER",
+              "title": "Tıklama sırasıyla bağlayın",
+              "description": "Ctrl+F2 seçili görevleri seçtiğiniz sırayla bağlar; durum çubuğu açık dosyanın adını gösterir.",
+              "icon": "relations"
+            },
+            {
+              "category": "YAPAY ZEKÂ",
+              "title": "Yapay zekânın neler yapabileceğine siz karar verin",
+              "description": "Masaüstü uygulamasında yapay zekânın uygulamayı kullanıp kullanamayacağını ve hangi klasörlerde dosya açıp kaydedeceğini seçin.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "الشركات",
+            "title": "الشركات للموارد والهوية",
+            "description": "ملف › الشركات يحفظ الموارد والتقويمات والهوية لكل شركة، ويعرض الإشغال عبر مشاريعك المفتوحة.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "الحفظ في ملفات البرامج الأخرى",
+              "description": "تُحفظ الجداول الجديدة بصيغة ‎.ifcx‎. ملفات IFC ذات النموذج وملفات IFCX من برامج أخرى تحتفظ بكل بياناتها.",
+              "icon": "import"
+            },
+            {
+              "category": "التقدّم",
+              "title": "الانتهاء المتوقع للمهام الجارية",
+              "description": "أدخل متى ستنتهي مهمة جارية، وأدخل التواريخ الفعلية قبل أن تنقل تاريخ الحالة.",
+              "icon": "tasks"
+            },
+            {
+              "category": "العلاقات",
+              "title": "الربط بترتيب النقر",
+              "description": "يربط Ctrl+F2 المهام المحددة بالترتيب الذي اخترتها به، ويعرض شريط الحالة اسم الملف المفتوح.",
+              "icon": "relations"
+            },
+            {
+              "category": "الذكاء الاصطناعي",
+              "title": "أنت تقرّر ما يُسمح للذكاء الاصطناعي",
+              "description": "في تطبيق سطح المكتب، اختر هل يمكن للذكاء الاصطناعي استخدام التطبيق، وفي أي مجلدات يفتح الملفات ويحفظها.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "会社",
+            "title": "会社ごとのリソースとブランディング",
+            "description": "ファイル › 会社 で会社ごとにリソース、カレンダー、ブランディングを管理し、開いているプロジェクト全体の稼働状況を表示します。",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "他のプログラムのファイルに保存",
+              "description": "新しいスケジュールは .ifcx で保存されます。建物モデル付きの IFC ファイルや他のプログラムの IFCX ファイルはすべてのデータを保持します。",
+              "icon": "import"
+            },
+            {
+              "category": "進捗",
+              "title": "進行中タスクの予定終了日",
+              "description": "進行中のタスクがいつ終わるかを入力し、ステータス日を動かす前に実績日を入力できます。",
+              "icon": "tasks"
+            },
+            {
+              "category": "リレーション",
+              "title": "クリックした順にリンク",
+              "description": "Ctrl+F2 は選択したタスクを選んだ順にリンクし、ステータスバーには開いているファイル名が表示されます。",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "AI にできることはあなたが決める",
+              "description": "デスクトップアプリで、AI がアプリを使えるかどうかと、ファイルを開いて保存できるフォルダーを選べます。",
+              "icon": "examples"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "회사",
+            "title": "회사별 리소스와 브랜딩",
+            "description": "파일 › 회사에서 회사별로 리소스, 달력, 브랜딩을 관리하고 열린 프로젝트 전체의 점유 현황을 봅니다.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "다른 프로그램의 파일에 저장",
+              "description": "새 일정은 .ifcx로 저장됩니다. 건물 모델이 있는 IFC 파일과 다른 프로그램의 IFCX 파일은 모든 데이터를 유지합니다.",
+              "icon": "import"
+            },
+            {
+              "category": "진행",
+              "title": "진행 중인 작업의 예상 완료",
+              "description": "진행 중인 작업이 언제 끝날지 입력하고, 상태 날짜를 옮기기 전에 실제 날짜를 입력하세요.",
+              "icon": "tasks"
+            },
+            {
+              "category": "관계",
+              "title": "클릭한 순서대로 연결",
+              "description": "Ctrl+F2는 선택한 작업을 선택한 순서대로 연결하고, 상태 표시줄에 열린 파일 이름이 표시됩니다.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "AI가 할 일은 사용자가 결정",
+              "description": "데스크톱 앱에서 AI가 앱을 사용할 수 있는지와 어떤 폴더에서 파일을 열고 저장할지 선택합니다.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "شرکت‌ها",
+            "title": "شرکت‌ها برای منابع و هویت سازمانی",
+            "description": "فایل › شرکت‌ها منابع، تقویم‌ها و هویت سازمانی هر شرکت را نگه می‌دارد و اشغال پروژه‌های باز را نشان می‌دهد.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "ذخیره در پرونده‌های برنامه‌های دیگر",
+              "description": "برنامه‌های زمانی جدید با ‎.ifcx‎ ذخیره می‌شوند. پرونده‌های IFC دارای مدل و پرونده‌های IFCX برنامه‌های دیگر همهٔ داده‌هایشان را نگه می‌دارند.",
+              "icon": "import"
+            },
+            {
+              "category": "پیشرفت",
+              "title": "پایان مورد انتظار وظایف در جریان",
+              "description": "زمان پایان یک وظیفهٔ در جریان را وارد کنید و پیش از جابه‌جایی تاریخ وضعیت، تاریخ‌های واقعی را ثبت کنید.",
+              "icon": "tasks"
+            },
+            {
+              "category": "روابط",
+              "title": "پیوند به ترتیب کلیک",
+              "description": "Ctrl+F2 وظایف انتخاب‌شده را به ترتیب انتخاب پیوند می‌دهد و نوار وضعیت نام پروندهٔ باز را نشان می‌دهد.",
+              "icon": "relations"
+            },
+            {
+              "category": "هوش مصنوعی",
+              "title": "شما تعیین می‌کنید هوش مصنوعی چه کند",
+              "description": "در برنامهٔ رومیزی انتخاب کنید که آیا هوش مصنوعی اجازهٔ استفاده از برنامه را دارد و در کدام پوشه‌ها پرونده باز و ذخیره کند.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "КОМПАНИИ",
+            "title": "Компании для ресурсов и фирменного стиля",
+            "description": "Файл › Компании хранит ресурсы, календари и фирменный стиль каждой компании и показывает загрузку по открытым проектам.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Сохранение в файлы других программ",
+              "description": "Новые графики сохраняются в .ifcx. Файлы IFC с моделью здания и файлы IFCX других программ сохраняют все свои данные.",
+              "icon": "import"
+            },
+            {
+              "category": "ПРОГРЕСС",
+              "title": "Ожидаемое окончание текущих задач",
+              "description": "Укажите, когда закончится текущая задача, и вносите фактические даты до переноса даты состояния.",
+              "icon": "tasks"
+            },
+            {
+              "category": "СВЯЗИ",
+              "title": "Связывание в порядке щелчков",
+              "description": "Ctrl+F2 связывает выбранные задачи в порядке их выбора, а строка состояния показывает открытый файл.",
+              "icon": "relations"
+            },
+            {
+              "category": "ИИ",
+              "title": "Вы решаете, что можно ИИ",
+              "description": "В настольном приложении выберите, может ли ИИ пользоваться приложением и в каких папках открывать и сохранять файлы.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "КОМПАНІЇ",
+            "title": "Компанії для ресурсів і фірмового стилю",
+            "description": "Файл › Компанії зберігає ресурси, календарі та фірмовий стиль кожної компанії й показує зайнятість у відкритих проєктах.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Збереження у файли інших програм",
+              "description": "Нові графіки зберігаються у .ifcx. Файли IFC з моделлю будівлі та файли IFCX інших програм зберігають усі свої дані.",
+              "icon": "import"
+            },
+            {
+              "category": "ПРОГРЕС",
+              "title": "Очікуване завершення поточних задач",
+              "description": "Вкажіть, коли завершиться поточна задача, і вносьте фактичні дати до перенесення дати стану.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ЗВ’ЯЗКИ",
+              "title": "Зв’язування в порядку клацань",
+              "description": "Ctrl+F2 зв’язує вибрані задачі в порядку їх вибору, а рядок стану показує відкритий файл.",
+              "icon": "relations"
+            },
+            {
+              "category": "ШІ",
+              "title": "Ви вирішуєте, що можна ШІ",
+              "description": "У настільному застосунку виберіть, чи може ШІ користуватися застосунком і в яких теках відкривати та зберігати файли.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "SPOLEČNOSTI",
+            "title": "Společnosti pro zdroje a firemní styl",
+            "description": "Soubor › Společnosti uchovává zdroje, kalendáře a firemní styl každé společnosti a ukazuje obsazenost otevřených projektů.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Ukládání do souborů jiných programů",
+              "description": "Nové harmonogramy se ukládají jako .ifcx. Soubory IFC s modelem budovy a soubory IFCX jiných programů si zachovají všechna data.",
+              "icon": "import"
+            },
+            {
+              "category": "POSTUP",
+              "title": "Očekávané dokončení probíhajících úkolů",
+              "description": "Zadejte, kdy bude probíhající úkol hotový, a vyplňte skutečná data dřív, než posunete stavové datum.",
+              "icon": "tasks"
+            },
+            {
+              "category": "VAZBY",
+              "title": "Propojení v pořadí kliknutí",
+              "description": "Ctrl+F2 propojí vybrané úkoly v pořadí, v jakém jste je vybrali, a stavový řádek ukazuje otevřený soubor.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Vy rozhodujete, co smí AI",
+              "description": "V desktopové aplikaci zvolte, zda AI smí aplikaci používat a ve kterých složkách otevírá a ukládá soubory.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "SPOLOČNOSTI",
+            "title": "Spoločnosti pre zdroje a firemný štýl",
+            "description": "Súbor › Spoločnosti uchováva zdroje, kalendáre a firemný štýl každej spoločnosti a ukazuje obsadenosť otvorených projektov.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Ukladanie do súborov iných programov",
+              "description": "Nové harmonogramy sa ukladajú ako .ifcx. Súbory IFC s modelom budovy a súbory IFCX iných programov si zachovajú všetky údaje.",
+              "icon": "import"
+            },
+            {
+              "category": "POSTUP",
+              "title": "Očakávané dokončenie prebiehajúcich úloh",
+              "description": "Zadajte, kedy bude prebiehajúca úloha hotová, a vyplňte skutočné dátumy skôr, než posuniete stavový dátum.",
+              "icon": "tasks"
+            },
+            {
+              "category": "VÄZBY",
+              "title": "Prepojenie v poradí kliknutí",
+              "description": "Ctrl+F2 prepojí vybrané úlohy v poradí, v akom ste ich vybrali, a stavový riadok ukazuje otvorený súbor.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Vy rozhodujete, čo smie AI",
+              "description": "V desktopovej aplikácii zvoľte, či AI smie aplikáciu používať a v ktorých priečinkoch otvára a ukladá súbory.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "КОМПАНИЈЕ",
+            "title": "Компаније за ресурсе и визуелни идентитет",
+            "description": "Датотека › Компаније чува ресурсе, календаре и визуелни идентитет сваке компаније и приказује заузетост отворених пројеката.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Чување у датотеке других програма",
+              "description": "Нови планови се чувају као .ifcx. IFC датотеке са моделом зграде и IFCX датотеке других програма задржавају све податке.",
+              "icon": "import"
+            },
+            {
+              "category": "НАПРЕДАК",
+              "title": "Очекивани завршетак текућих задатака",
+              "description": "Унесите када ће текући задатак бити готов и упишите стварне датуме пре него што померите датум стања.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ВЕЗЕ",
+              "title": "Повезивање редом кликова",
+              "description": "Ctrl+F2 повезује изабране задатке редом којим сте их изабрали, а статусна трака приказује отворену датотеку.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Ви одлучујете шта AI сме",
+              "description": "У апликацији за рачунар изаберите да ли AI сме да користи апликацију и у којим фасциклама отвара и чува датотеке.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "TVRTKE",
+            "title": "Tvrtke za resurse i vizualni identitet",
+            "description": "Datoteka › Tvrtke čuva resurse, kalendare i vizualni identitet svake tvrtke i prikazuje zauzetost otvorenih projekata.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Spremanje u datoteke drugih programa",
+              "description": "Novi planovi spremaju se kao .ifcx. IFC datoteke s modelom zgrade i IFCX datoteke drugih programa zadržavaju sve podatke.",
+              "icon": "import"
+            },
+            {
+              "category": "NAPREDAK",
+              "title": "Očekivani završetak tekućih zadataka",
+              "description": "Unesite kada će tekući zadatak biti gotov i upišite stvarne datume prije nego što pomaknete datum stanja.",
+              "icon": "tasks"
+            },
+            {
+              "category": "VEZE",
+              "title": "Povezivanje redoslijedom klikova",
+              "description": "Ctrl+F2 povezuje odabrane zadatke redoslijedom kojim ste ih odabrali, a traka stanja prikazuje otvorenu datoteku.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Vi odlučujete što AI smije",
+              "description": "U desktop aplikaciji odaberite smije li AI koristiti aplikaciju i u kojim mapama otvara i sprema datoteke.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "ФИРМИ",
+            "title": "Фирми за ресурси и фирмен стил",
+            "description": "Файл › Фирми пази ресурсите, календарите и фирмения стил на всяка фирма и показва заетостта в отворените проекти.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Запис във файлове на други програми",
+              "description": "Новите графици се записват като .ifcx. IFC файловете с модел на сграда и IFCX файловете на други програми запазват всичките си данни.",
+              "icon": "import"
+            },
+            {
+              "category": "НАПРЕДЪК",
+              "title": "Очакван край на текущите задачи",
+              "description": "Въведете кога текуща задача ще приключи и попълнете фактическите дати, преди да преместите датата на състояние.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ВРЪЗКИ",
+              "title": "Свързване по реда на щракване",
+              "description": "Ctrl+F2 свързва избраните задачи по реда, в който сте ги избрали, а лентата на състоянието показва отворения файл.",
+              "icon": "relations"
+            },
+            {
+              "category": "ИИ",
+              "title": "Вие решавате какво може ИИ",
+              "description": "В настолното приложение изберете дали ИИ може да ползва приложението и в кои папки да отваря и записва файлове.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "CÉGEK",
+            "title": "Cégek az erőforrásokhoz és az arculathoz",
+            "description": "A Fájl › Cégek cégenként tárolja az erőforrásokat, naptárakat és az arculatot, és mutatja a nyitott projektek foglaltságát.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Mentés más programok fájljaiba",
+              "description": "Az új ütemtervek .ifcx formátumban mentődnek. Az épületmodellt tartalmazó IFC-fájlok és más programok IFCX-fájljai minden adatukat megtartják.",
+              "icon": "import"
+            },
+            {
+              "category": "ELŐREHALADÁS",
+              "title": "Várható befejezés a folyamatban lévő feladatoknál",
+              "description": "Adja meg, mikor készül el egy folyamatban lévő feladat, és rögzítse a tényleges dátumokat, mielőtt áthelyezi az állapotdátumot.",
+              "icon": "tasks"
+            },
+            {
+              "category": "KAPCSOLATOK",
+              "title": "Összekapcsolás a kattintás sorrendjében",
+              "description": "A Ctrl+F2 a kijelölt feladatokat a kiválasztás sorrendjében kapcsolja össze, az állapotsor pedig a nyitott fájlt mutatja.",
+              "icon": "relations"
+            },
+            {
+              "category": "MI",
+              "title": "Ön dönti el, mit tehet egy MI",
+              "description": "Az asztali alkalmazásban válassza ki, használhatja-e MI az alkalmazást, és mely mappákban nyithat meg és menthet fájlokat.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "COMPANII",
+            "title": "Companii pentru resurse și identitate vizuală",
+            "description": "Fișier › Companii păstrează resursele, calendarele și identitatea vizuală pe companie și arată ocuparea proiectelor deschise.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Salvare în fișierele altor programe",
+              "description": "Planificările noi se salvează ca .ifcx. Fișierele IFC cu model de clădire și fișierele IFCX ale altor programe își păstrează toate datele.",
+              "icon": "import"
+            },
+            {
+              "category": "PROGRES",
+              "title": "Final estimat pentru sarcinile în curs",
+              "description": "Indicați când se termină o sarcină în curs și introduceți datele reale înainte de a muta data de stare.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELAȚII",
+              "title": "Legare în ordinea clicurilor",
+              "description": "Ctrl+F2 leagă sarcinile selectate în ordinea în care le-ați ales, iar bara de stare arată fișierul deschis.",
+              "icon": "relations"
+            },
+            {
+              "category": "IA",
+              "title": "Dumneavoastră decideți ce poate face o IA",
+              "description": "În aplicația desktop alegeți dacă o IA poate folosi aplicația și în ce foldere deschide și salvează fișiere.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "FÖRETAG",
+            "title": "Företag för resurser och grafisk profil",
+            "description": "Fil › Företag sparar resurser, kalendrar och grafisk profil per företag och visar beläggningen i dina öppna projekt.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Spara i andra programs filer",
+              "description": "Nya tidplaner sparas som .ifcx. IFC-filer med byggnadsmodell och IFCX-filer från andra program behåller alla sina data.",
+              "icon": "import"
+            },
+            {
+              "category": "FRAMSTEG",
+              "title": "Förväntat slut för pågående aktiviteter",
+              "description": "Ange när en pågående aktivitet blir klar och fyll i faktiska datum innan du flyttar statusdatumet.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELATIONER",
+              "title": "Länka i klickordning",
+              "description": "Ctrl+F2 länkar de markerade aktiviteterna i den ordning du valde dem, och statusfältet visar den öppna filen.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Du bestämmer vad en AI får göra",
+              "description": "Välj i skrivbordsappen om en AI får använda appen och i vilka mappar den öppnar och sparar filer.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "BEDRIFTER",
+            "title": "Bedrifter for ressurser og profil",
+            "description": "Fil › Bedrifter lagrer ressurser, kalendere og grafisk profil per bedrift og viser belegget i de åpne prosjektene.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Lagre i andre programmers filer",
+              "description": "Nye planer lagres som .ifcx. IFC-filer med bygningsmodell og IFCX-filer fra andre programmer beholder alle dataene sine.",
+              "icon": "import"
+            },
+            {
+              "category": "FREMDRIFT",
+              "title": "Forventet slutt for pågående oppgaver",
+              "description": "Angi når en pågående oppgave blir ferdig, og før inn faktiske datoer før du flytter statusdatoen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELASJONER",
+              "title": "Koble i klikkrekkefølge",
+              "description": "Ctrl+F2 kobler de valgte oppgavene i den rekkefølgen du valgte dem, og statuslinjen viser den åpne filen.",
+              "icon": "relations"
+            },
+            {
+              "category": "KI",
+              "title": "Du bestemmer hva en KI kan gjøre",
+              "description": "Velg i skrivebordsappen om en KI kan bruke appen, og i hvilke mapper den åpner og lagrer filer.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "VIRKSOMHEDER",
+            "title": "Virksomheder til ressourcer og designprofil",
+            "description": "Fil › Virksomheder gemmer ressourcer, kalendere og designprofil pr. virksomhed og viser belægningen i dine åbne projekter.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Gem i andre programmers filer",
+              "description": "Nye tidsplaner gemmes som .ifcx. IFC-filer med bygningsmodel og IFCX-filer fra andre programmer beholder alle deres data.",
+              "icon": "import"
+            },
+            {
+              "category": "FREMDRIFT",
+              "title": "Forventet slut for igangværende opgaver",
+              "description": "Angiv, hvornår en igangværende opgave bliver færdig, og indtast faktiske datoer, før du flytter statusdatoen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELATIONER",
+              "title": "Sammenkæd i klikrækkefølge",
+              "description": "Ctrl+F2 sammenkæder de valgte opgaver i den rækkefølge, du valgte dem, og statuslinjen viser den åbne fil.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "Du bestemmer, hvad en AI må",
+              "description": "Vælg i skrivebordsappen, om en AI må bruge appen, og i hvilke mapper den åbner og gemmer filer.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "YRITYKSET",
+            "title": "Yritykset resursseille ja ilmeelle",
+            "description": "Tiedosto › Yritykset säilyttää resurssit, kalenterit ja yritysilmeen yrityskohtaisesti ja näyttää avoimien projektien käyttöasteen.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Tallenna muiden ohjelmien tiedostoihin",
+              "description": "Uudet aikataulut tallentuvat .ifcx-muodossa. Rakennusmallin sisältävät IFC-tiedostot ja muiden ohjelmien IFCX-tiedostot säilyttävät kaikki tietonsa.",
+              "icon": "import"
+            },
+            {
+              "category": "EDISTYMINEN",
+              "title": "Odotettu valmistuminen käynnissä oleville tehtäville",
+              "description": "Kerro, milloin käynnissä oleva tehtävä valmistuu, ja kirjaa toteutuneet päivät ennen kuin siirrät tilannepäivää.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RIIPPUVUUDET",
+              "title": "Linkitä napsautusjärjestyksessä",
+              "description": "Ctrl+F2 linkittää valitut tehtävät valintajärjestyksessä, ja tilarivi näyttää avoimen tiedoston.",
+              "icon": "relations"
+            },
+            {
+              "category": "TEKOÄLY",
+              "title": "Sinä päätät, mitä tekoäly saa tehdä",
+              "description": "Valitse työpöytäsovelluksessa, saako tekoäly käyttää sovellusta ja missä kansioissa se avaa ja tallentaa tiedostoja.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ບໍລິສັດ",
+            "title": "ບໍລິສັດສຳລັບຊັບພະຍາກອນ ແລະ ເອກະລັກ",
+            "description": "ໄຟລ໌ › ບໍລິສັດ ເກັບຊັບພະຍາກອນ, ປະຕິທິນ ແລະ ເອກະລັກຂອງແຕ່ລະບໍລິສັດ ແລະ ສະແດງການຄອງໃຊ້ໃນໂຄງການທີ່ເປີດຢູ່.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "ບັນທຶກລົງໄຟລ໌ຂອງໂປຣແກຣມອື່ນ",
+              "description": "ແຜນໃໝ່ຖືກບັນທຶກເປັນ .ifcx. ໄຟລ໌ IFC ທີ່ມີແບບຈຳລອງອາຄານ ແລະ ໄຟລ໌ IFCX ຂອງໂປຣແກຣມອື່ນ ຮັກສາຂໍ້ມູນທັງໝົດໄວ້.",
+              "icon": "import"
+            },
+            {
+              "category": "ຄວາມຄືບໜ້າ",
+              "title": "ວັນສິ້ນສຸດທີ່ຄາດໄວ້ຂອງວຽກທີ່ກຳລັງເຮັດ",
+              "description": "ໃສ່ວ່າວຽກທີ່ກຳລັງເຮັດຈະແລ້ວເມື່ອໃດ ແລະ ໃສ່ວັນທີຕົວຈິງກ່ອນເລື່ອນວັນທີສະຖານະ.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ຄວາມສຳພັນ",
+              "title": "ເຊື່ອມຕາມລຳດັບການຄລິກ",
+              "description": "Ctrl+F2 ເຊື່ອມວຽກທີ່ເລືອກຕາມລຳດັບທີ່ທ່ານເລືອກ ແລະ ແຖບສະຖານະສະແດງຊື່ໄຟລ໌ທີ່ເປີດຢູ່.",
+              "icon": "relations"
+            },
+            {
+              "category": "AI",
+              "title": "ທ່ານເປັນຜູ້ກຳນົດສິ່ງທີ່ AI ເຮັດໄດ້",
+              "description": "ໃນແອັບເດັສທັອບ, ເລືອກວ່າ AI ໃຊ້ແອັບໄດ້ບໍ່ ແລະ ເປີດ ແລະ ບັນທຶກໄຟລ໌ໃນໂຟນເດີໃດ.",
+              "icon": "examples"
+            }
+          ]
+        },
+        "pt-BR": {
+          "primary": {
+            "category": "EMPRESAS",
+            "title": "Empresas para recursos e identidade visual",
+            "description": "Arquivo › Empresas guarda recursos, calendários e identidade visual por empresa e mostra a ocupação dos projetos abertos.",
+            "icon": "library",
+            "docsId": "howto-bibliotheken-beheren"
+          },
+          "secondary": [
+            {
+              "category": "IFCX",
+              "title": "Salve nos arquivos de outros programas",
+              "description": "Os novos planejamentos são salvos como .ifcx. Arquivos IFC com modelo e arquivos IFCX de outros programas mantêm todos os dados.",
+              "icon": "import"
+            },
+            {
+              "category": "PROGRESSO",
+              "title": "Término previsto de tarefas em andamento",
+              "description": "Informe quando uma tarefa em andamento vai terminar e registre datas reais antes de mudar a data de status.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELAÇÕES",
+              "title": "Vincule na ordem dos cliques",
+              "description": "Ctrl+F2 vincula as tarefas selecionadas na ordem em que você as escolheu, e a barra de status mostra o arquivo aberto.",
+              "icon": "relations"
+            },
+            {
+              "category": "IA",
+              "title": "Você decide o que uma IA pode fazer",
+              "description": "No aplicativo para desktop, escolha se uma IA pode usar o aplicativo e em quais pastas ela abre e salva arquivos.",
+              "icon": "examples"
+            }
+          ]
+        }
+      }
+    },
     {
       "version": "2026.52.0",
       "tag": "v2026.52.0",

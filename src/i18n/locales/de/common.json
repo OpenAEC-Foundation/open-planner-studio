@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Benachrichtigung schließen",
     "taskEditRevertBlocked": "Eine Änderung durch den MCP-Client oder eine Erweiterung kam dazwischen. Die davor vorgenommenen Vorgangsänderungen wurden nicht zurückgesetzt und bleiben als normale Schritte unter „Rückgängig“ erhalten.",
+    "calendarDeletedMeanwhile": "Der MCP-Client oder eine Erweiterung hat inzwischen den Kalender {{names}} gelöscht. Ihre Änderungen daran wurden nicht gespeichert; Ihre übrigen Änderungen schon.",
     "openFailed": "Datei konnte nicht geöffnet werden",
     "fileDropBlocked": "Nicht geöffnet: {{names}}. Schließen Sie zuerst das geöffnete Fenster.",
     "csvInvalidDate": "CSV nicht geöffnet: nicht erkennbares Datum „{{value}}“ in CSV-Zeile {{row}}, Spalte „{{column}}“. Verwenden Sie JJJJ-MM-TT, TT-MM-JJJJ oder TT/MM/JJJJ.",
@@ -472,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (Download): {{count}} IFC-Element außerhalb des Terminplans verwies auf etwas, das aus dem Terminplan gelöscht wurde. Es wurde im Download angepasst oder entfernt.",
     "foreignChangesDownloaded_other": "{{file}} (Download): {{count}} IFC-Elemente außerhalb des Terminplans verwiesen auf etwas, das aus dem Terminplan gelöscht wurde. Sie wurden im Download angepasst oder entfernt.",
     "taskTypeRenameNameTaken": "In diesem Projekt bleibt der Name „{{oldName}}“: Eine andere Arbeitskategorie in diesem Projekt heißt bereits „{{takenName}}“.",
+    "taskTypeNameTaken": "Sie haben bereits eine eigene Arbeitskategorie „{{takenName}}“.",
     "otherWork": {
       "durationDays_one": "Vorgang dauert jetzt {{days}} Tag.",
       "durationDays_other": "Vorgang dauert jetzt {{days}} Tage.",
@@ -1506,6 +1508,8 @@
       "edit": "Bearbeiten…",
       "duplicate": "Duplizieren",
       "copyName": "{{name}} (Kopie)",
+      "deletedMeanwhile": "Dieses Layout wurde inzwischen gelöscht. Speichern Sie es als neues Layout, um Ihre Änderungen zu behalten, oder brechen Sie ab.",
+      "saveAsNew": "Als neues Layout speichern",
       "needOnePart": "Haken Sie mindestens einen Teil an.",
       "builtinReadonly": "Mitgeliefertes Layout: nicht änderbar. Duplizieren Sie es für eine eigene Version.",
       "applyOnly": "Anwenden ohne Speichern",

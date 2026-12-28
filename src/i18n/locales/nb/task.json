@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Rediger aktivitet",
     "newTitle": "Ny aktivitet",
+    "taskGone": "Denne aktiviteten er slettet i mellomtiden. Endringene dine er ikke lagret; du kan legge dem til som en ny aktivitet.",
+    "addAsNew": "Legg til som ny aktivitet",
     "name": "Navn",
     "nameRequired": "Navn *",
     "description": "Beskrivelse",

@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Bildirimi kapat",
     "taskEditRevertBlocked": "Bu sırada bir MCP-istemcisinden veya bir uzantıdan değişiklik geldi. Bundan önceki görev düzenlemeleri geri alınmadı ve Geri al altında normal adımlar olarak duruyor.",
+    "calendarDeletedMeanwhile": "MCP istemcisi veya bir uzantı {{names}} takvimini bu arada sildi. Bu takvimdeki değişiklikleriniz kaydedilmedi; diğer değişiklikleriniz kaydedildi.",
     "openFailed": "Dosya açılamadı",
     "fileDropBlocked": "Açılmadı: {{names}}. Önce açık pencereyi kapatın.",
     "csvInvalidDate": "CSV açılmadı: okunamayan tarih \"{{value}}\" CSV satır {{row}}, sütun \"{{column}}\" içinde. yyyy-aa-gg, gg-aa-yyyy veya gg/aa/yyyy biçimini kullanın.",
@@ -472,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (indirme): planlamanın dışındaki {{count}} IFC-verisi, planlamadan silinmiş bir şeye işaret ediyordu. İndirilen dosyada uyarlandı veya kaldırıldı.",
     "foreignChangesDownloaded_other": "{{file}} (indirme): planlamanın dışındaki {{count}} IFC-verisi, planlamadan silinmiş şeylere işaret ediyordu. İndirilen dosyada bunlar uyarlandı veya kaldırıldı.",
     "taskTypeRenameNameTaken": "Bu projede “{{oldName}}” adı korunur: bu projedeki başka bir iş kategorisi zaten “{{takenName}}” adını kullanıyor.",
+    "taskTypeNameTaken": "Zaten “{{takenName}}” adlı bir iş kategorisine sahipsiniz.",
     "otherWork": {
       "durationDays_one": "Görev artık {{days}} gün sürüyor.",
       "durationDays_other": "Görev artık {{days}} gün sürüyor.",
@@ -1506,6 +1508,8 @@
       "edit": "Düzenle…",
       "duplicate": "Çoğalt",
       "copyName": "{{name}} (kopya)",
+      "deletedMeanwhile": "Bu düzen bu arada silindi. Değişikliklerinizi saklamak için onu “Yeni düzen olarak kaydet” seçeneğiyle yeni bir düzen olarak kaydedin ya da iptal edin.",
+      "saveAsNew": "Yeni düzen olarak kaydet",
       "needOnePart": "En az bir bölüm işaretleyin.",
       "builtinReadonly": "Hazır düzen: değiştirilemez. Kendi sürümünüzü oluşturmak için çoğaltın.",
       "applyOnly": "Kaydetmeden uygula",

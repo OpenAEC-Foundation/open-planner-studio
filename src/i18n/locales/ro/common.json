@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Închidere notificare",
     "taskEditRevertBlocked": "O modificare făcută de clientul MCP sau de o extensie a intervenit între timp. Modificările activităților făcute înainte nu au fost anulate și rămân ca pași obișnuiți sub Anulare.",
+    "calendarDeletedMeanwhile": "Client MCP sau o extensie a șters între timp calendarul {{names}}. Modificările dvs. la acesta nu au fost salvate; celelalte da.",
     "openFailed": "Deschiderea fișierului a eșuat",
     "fileDropBlocked": "Nu s-a deschis: {{names}}. Închideți mai întâi fereastra deschisă.",
     "csvInvalidDate": "CSV nu a fost deschis: dată nerecunoscută „{{value}}” în rândul CSV {{row}}, coloana „{{column}}”. Utilizați aaaa-ll-zz, zz-ll-aaaa sau zz/ll/aaaa.",
@@ -594,6 +595,7 @@
     "foreignChangesDownloaded_few": "{{file}} (descărcare): {{count}} elemente IFC din afara planificării se refereau la ceva șters din planificare. Au fost modificate sau șterse în descărcare.",
     "foreignChangesDownloaded_other": "{{file}} (descărcare): {{count}} de elemente IFC din afara planificării se refereau la ceva șters din planificare. Au fost modificate sau șterse în descărcare.",
     "taskTypeRenameNameTaken": "În acest proiect numele rămâne „{{oldName}}”: o altă categorie de lucrări din acest proiect se numește deja „{{takenName}}”.",
+    "taskTypeNameTaken": "Aveți deja o categorie de lucrări proprie „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Activitatea durează acum {{days}} zi.",
       "durationDays_few": "Activitatea durează acum {{days}} zile.",
@@ -1640,6 +1642,8 @@
       "edit": "Editare…",
       "duplicate": "Duplicare",
       "copyName": "{{name}} (copie)",
+      "deletedMeanwhile": "Acest aspect a fost șters între timp. Salvați-l ca aspect nou pentru a păstra modificările dvs., sau anulați.",
+      "saveAsNew": "Salvare ca aspect nou",
       "needOnePart": "Bifați cel puțin o parte.",
       "builtinReadonly": "Aspect livrat cu aplicația: nu poate fi modificat. Duplicați-l pentru a crea o versiune proprie.",
       "applyOnly": "Aplicare fără salvare",

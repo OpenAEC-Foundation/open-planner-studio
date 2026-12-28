@@ -360,6 +360,8 @@
   "dialog": {
     "editTitle": "Uredi zadatak",
     "newTitle": "Novi zadatak",
+    "taskGone": "Ovaj zadatak je u međuvremenu izbrisan. Vaše promjene nisu spremljene; možete ih dodati kao novi zadatak.",
+    "addAsNew": "Dodaj kao novi zadatak",
     "name": "Naziv",
     "nameRequired": "Naziv *",
     "description": "Opis",

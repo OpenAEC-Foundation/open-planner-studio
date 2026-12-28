@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Chiudi notifica",
     "taskEditRevertBlocked": "Una modifica del client MCP o di un'estensione è intervenuta nel frattempo. Le modifiche all'attività fatte prima non sono state annullate e restano come normali passaggi sotto Annulla.",
+    "calendarDeletedMeanwhile": "Il Client MCP o un’estensione ha nel frattempo eliminato il calendario {{names}}. Le tue modifiche a quel calendario non sono state salvate; le altre sì.",
     "openFailed": "Apertura del file non riuscita",
     "fileDropBlocked": "Non aperto: {{names}}. Chiudi prima la finestra aperta.",
     "csvInvalidDate": "CSV non aperto: data non riconosciuta \"{{value}}\" nella riga CSV {{row}}, colonna \"{{column}}\". Usa aaaa-mm-gg, gg-mm-aaaa o gg/mm/aaaa.",
@@ -594,6 +595,7 @@
     "foreignChangesDownloaded_many": "{{file}} (download): {{count}} dati IFC fuori dalla pianificazione facevano riferimento a qualcosa che è stato eliminato dalla pianificazione. Sono stati adattati o rimossi nel download.",
     "foreignChangesDownloaded_other": "{{file}} (download): {{count}} dati IFC fuori dalla pianificazione facevano riferimento a qualcosa che è stato eliminato dalla pianificazione. Sono stati adattati o rimossi nel download.",
     "taskTypeRenameNameTaken": "In questo progetto il nome resta «{{oldName}}»: un'altra categoria di lavoro in questo progetto si chiama già «{{takenName}}».",
+    "taskTypeNameTaken": "Hai già una tua categoria di lavoro “{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Ora l'attività dura {{days}} giorno.",
       "durationDays_many": "Ora l'attività dura {{days}} giorni.",
@@ -1640,6 +1642,8 @@
       "edit": "Modifica…",
       "duplicate": "Duplica",
       "copyName": "{{name}} (copia)",
+      "deletedMeanwhile": "Questo layout è stato nel frattempo eliminato. Salvalo come nuovo layout per conservare le tue modifiche, oppure annulla.",
+      "saveAsNew": "Salva come nuovo layout",
       "needOnePart": "Seleziona almeno una parte.",
       "builtinReadonly": "Layout incluso: non modificabile. Duplicalo per crearne una tua versione.",
       "applyOnly": "Applica senza salvare",

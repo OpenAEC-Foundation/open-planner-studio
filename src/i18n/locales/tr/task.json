@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Görevi düzenle",
     "newTitle": "Yeni görev",
+    "taskGone": "Bu görev bu arada silindi. Değişiklikleriniz kaydedilmedi; bunları yeni bir görev olarak ekleyebilirsiniz.",
+    "addAsNew": "Yeni görev olarak ekle",
     "name": "Ad",
     "nameRequired": "Ad *",
     "description": "Açıklama",

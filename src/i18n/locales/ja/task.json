@@ -352,6 +352,8 @@
   "dialog": {
     "editTitle": "タスクの編集",
     "newTitle": "新しいタスク",
+    "taskGone": "このタスクは、その間に削除されました。変更は保存されていません。新しいタスクとして追加できます。",
+    "addAsNew": "新しいタスクとして追加",
     "name": "名前",
     "nameRequired": "名前 *",
     "description": "説明",

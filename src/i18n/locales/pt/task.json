@@ -360,6 +360,8 @@
   "dialog": {
     "editTitle": "Editar tarefa",
     "newTitle": "Nova tarefa",
+    "taskGone": "Esta tarefa foi entretanto eliminada. As suas alterações não foram guardadas; pode adicioná-las como nova tarefa.",
+    "addAsNew": "Adicionar como nova tarefa",
     "name": "Nome",
     "nameRequired": "Nome *",
     "description": "Descrição",

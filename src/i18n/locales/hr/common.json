@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Zatvori obavijest",
     "taskEditRevertBlocked": "Promjena od MCP-klijenta ili proširenja stigla je u međuvremenu. Izmjene zadataka prije nje nisu poništene i ostaju kao obični koraci pod Poništi.",
+    "calendarDeletedMeanwhile": "MCP-klijent ili proširenje u međuvremenu je izbrisao kalendar {{names}}. Vaše promjene na njemu nisu spremljene; ostale promjene jesu.",
     "openFailed": "Otvaranje datoteke nije uspjelo",
     "fileDropBlocked": "Nije otvoreno: {{names}}. Najprije zatvorite otvoreni prozor.",
     "csvInvalidDate": "CSV nije otvoren: nepoznat datum \"{{value}}\" u CSV retku {{row}}, stupcu \"{{column}}\". Upotrijebite gggg-mm-dd, dd-mm-gggg ili dd/mm/gggg.",
@@ -594,6 +595,7 @@
     "foreignChangesDownloaded_few": "{{file}} (preuzimanje): {{count}} IFC-podatka izvan rasporeda upućivala su na nešto što je obrisano iz rasporeda. U preuzimanju su prilagođeni ili uklonjeni.",
     "foreignChangesDownloaded_other": "{{file}} (preuzimanje): {{count}} IFC-podataka izvan rasporeda upućivalo je na nešto što je obrisano iz rasporeda. U preuzimanju su prilagođeni ili uklonjeni.",
     "taskTypeRenameNameTaken": "U ovom projektu naziv ostaje „{{oldName}}”: druga kategorija radova u ovom projektu već se zove „{{takenName}}”.",
+    "taskTypeNameTaken": "Već imate vlastitu kategoriju radova „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Zadatak sada traje {{days}} dan.",
       "durationDays_few": "Zadatak sada traje {{days}} dana.",
@@ -1640,6 +1642,8 @@
       "edit": "Uredi…",
       "duplicate": "Dupliciraj",
       "copyName": "{{name}} (kopija)",
+      "deletedMeanwhile": "Ovaj izgled je u međuvremenu izbrisan. Spremite ga kao novi izgled da biste zadržali svoje promjene, ili otkažite.",
+      "saveAsNew": "Spremi kao novi izgled",
       "needOnePart": "Označite barem jedan dio.",
       "builtinReadonly": "Ugrađeni izgled: ne može se mijenjati. Duplicirajte ga da biste napravili vlastitu verziju.",
       "applyOnly": "Primijeni bez spremanja",

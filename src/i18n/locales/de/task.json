@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Vorgang bearbeiten",
     "newTitle": "Neuer Vorgang",
+    "taskGone": "Dieser Vorgang wurde inzwischen gelöscht. Ihre Änderungen wurden nicht gespeichert; Sie können sie als neuen Vorgang hinzufügen.",
+    "addAsNew": "Als Vorgang hinzufügen",
     "name": "Name",
     "nameRequired": "Name *",
     "description": "Beschreibung",

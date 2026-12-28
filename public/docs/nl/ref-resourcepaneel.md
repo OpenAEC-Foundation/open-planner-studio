@@ -34,7 +34,7 @@ De tabel met wat dit project gebruikt. Elke rij is een resource. Wijzigingen aan
 
 ### Resources uit de bibliotheek
 
-Een resource die uit de bibliotheek komt, heeft een bibliotheek-icoontje (*Uit de bibliotheek*). Haar *Naam*, *Type*, *Tarief/uur* en *Eenheid* zijn dan platte tekst (*Bibliotheekwaarde — bewerk in de Bibliotheekweergave, of maak deze resource los van de bibliotheek.*), want de bibliotheek bepaalt wat de resource is. *Kleur*, *Max. eenheden*, de capaciteitsstappen, *Kalender* en *Ploeg* blijven te bewerken, want het project bepaalt hoeveel en wanneer. Wijzig je die velden in het project, dan telt dat niet als afwijking van de bibliotheek. De inhoud van een kalender die met de resource is meegekomen, volgt wel de bibliotheek. Twee badges kunnen erbij staan: *wijkt af — beslis* (een klik opent het venster *Resourcebibliotheek koppelen*) en *niet meer in de bibliotheek*, met de knop *Verwijder uit project*.
+Een resource die van een bedrijf komt, heeft een bedrijfs-icoontje. Haar *Naam*, *Type*, *Tarief/uur* en *Eenheid* zijn dan platte tekst met de tooltip *Bewerken bij* en de naam van het bedrijf, want het bedrijf bepaalt wat de resource is. Een klik op het icoontje opent die resource bij *Bestand › Bedrijven*. *Kleur*, *Max. eenheden*, de capaciteitsstappen, *Kalender* en *Ploeg* blijven te bewerken, want het project bepaalt hoeveel en wanneer. Wijzig je die velden in het project, dan telt dat niet als afwijking van de bibliotheek. De inhoud van een kalender die met de resource is meegekomen, volgt wel de bibliotheek. Twee badges kunnen erbij staan: *wijkt af — beslis* (een klik opent het venster *Resourcebibliotheek koppelen*) en *niet meer in de bibliotheek*, met de knop *Verwijder uit project*.
 
 ## Bedrijfsresources
 
@@ -43,7 +43,7 @@ Kies *Bestand › Bedrijven* en selecteer het bedrijf. Open *Resources*.
 - Er is geen kolom *Totaal*: dat is een berekening van één project.
 - De kolom *Ploeg* staat er zodra de bibliotheek resources heeft.
 - De kolom *Kalender* biedt de kalenders van de bibliotheek, met *Geen kalender* als standaard.
-- **Toewijzen aan project** — zet de resource in het project, met een kopie van haar kalender. Meldt *Toegevoegd.* of *Zit al in het project.*
+- **Aan project toevoegen** — zet de resource in het project dat je open hebt, als dat aan dit bedrijf gekoppeld is, met een kopie van haar kalender. Bij een resource die al in het project zit, ontbreekt de knop.
 - **Verwijderen** — vraagt *'…' verwijderen uit de bibliotheek? Dit geldt voor alle projecten en is niet ongedaan te maken.*
 
 ## Bezetting
@@ -51,8 +51,9 @@ Kies *Bestand › Bedrijven* en selecteer het bedrijf. Open *Resources*.
 Open *Bezetting* in het resourcepaneel of bij *Bestand › Bedrijven*. Boven de tabel zie je welke geopende projecten meetellen.
 
 - Klap een resource uit voor de bezetting per project. Selecteer een dag voor de bijbehorende taken.
-- **Wat meetelt** — alleen documenten die in deze app geopend zijn (*Dit overzicht ziet alleen de documenten die in dit programma geopend zijn.*). Een document dat niet is doorgerekend, krijgt een melding bij zijn regel. Het actieve document telt mee met zijn laatst berekende cijfers (*Verouderd: dit zijn de laatst berekende cijfers — druk F5 in dit document.*). Een ander document rekent het overzicht alvast door (*Alvast doorgerekend voor dit overzicht — het document zelf toont oudere datums tot je daar F5 drukt of 'Automatisch berekenen' aanzet.*); staat *Automatisch berekenen* aan, dan rekent het overzicht die documenten echt door. Lukt het doorrekenen niet, dan telt het document niet mee (*Telt niet mee: planning niet doorgerekend — activeer dit document en druk F5.*). Zonder geboekte resources staat er *Geen bibliotheekresources geboekt in de geopende documenten.*
-- **Volgorde** — resources met dubbele boekingen staan bovenaan, de meeste conflictdagen eerst, daarna alfabetisch.
+- **Bediening** — *Dag*, *Week* of *Maand*, *Vandaag*, een zoekveld, *Alleen met tekorten* en *Ook zonder boekingen*. De pijlen naast de gekozen dag gaan naar de vorige of volgende dag met een tekort. Onder de tabel toont *Toewijzingen* de taken per project op die dag en zet *Histogram* de projecten gestapeld tegen de capaciteit.
+- **Wat meetelt** — alleen documenten die in deze app geopend zijn en aan dit bedrijf hangen. *Meegetelde open projecten* noemt ze; de andere staan bij *Niet meegeteld*, met *geen bedrijf gekoppeld*, *ander bedrijf*, *geen gekoppelde boekingen* of *berekening mislukt*. Het actieve document telt mee met zijn laatst berekende cijfers (*Laatste berekening*). Een ander document rekent het overzicht alvast door (*Tijdelijk berekend*); staat *Automatisch berekenen* aan, dan rekent het overzicht die documenten echt door. Zolang een meegeteld document verouderd is, staat er *Verouderde planning. Controleer de berekening per project.* Zonder geboekte resources staat er *Geen gekoppelde boekingen in open projecten. Kies ‘Ook zonder boekingen’ om bedrijfsresources te zien.*
+- **Volgorde** — resources met tekorten staan bovenaan, de meeste tekortdagen eerst, daarna alfabetisch.
 
 ## De resourcedock
 
