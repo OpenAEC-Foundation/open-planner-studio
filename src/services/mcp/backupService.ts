@@ -51,13 +51,13 @@ export interface BackupService {
   markDuplicateBorn: (docId: string) => void;
 }
 
-export function sanitizeProjectName(name: string, limit = 80): string {
+export function sanitizeProjectName(name: string): string {
   const cleaned = (name ?? '')
     .replace(/[\/\\:*?"<>|]/g, '_')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/g, '')
-    .slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
+    .slice(0, 80).replace(/[\uD800-\uDBFF]$/, '');
   return cleaned.length > 0 ? cleaned : DEFAULT_PROJECT_FILE_BASE;
 }
 
@@ -83,7 +83,8 @@ export function backupBucket(docId: string, filePath: string | null | undefined)
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   const base = filePath.split(/[\\/]/).pop()?.replace(/\.[^.]*$/, '') ?? '';
-  return `file-${sanitizeProjectName(base, 40)}-${hash.toString(16).padStart(8, '0')}`;
+  const prefix = sanitizeProjectName(base).slice(0, 40).replace(/[\uD800-\uDBFF]$/, '\uFFFD');
+  return `file-${prefix}-${hash.toString(16).padStart(8, '0')}`;
 }
 
 const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(?:\.ifc|\.ops-([0-9a-f]{32})\.(?:ifcx?|json))$/;

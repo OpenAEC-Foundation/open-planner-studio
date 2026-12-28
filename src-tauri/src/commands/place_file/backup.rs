@@ -62,7 +62,7 @@ fn create_named(dir: &OpenDir, name: &str) -> io::Result<File> {
         &dir.file,
         name,
         OFlags::CREATE | OFlags::EXCL | OFlags::RDWR | OFlags::CLOEXEC,
-        Mode::RUSR,
+        Mode::RUSR | Mode::WUSR,
     )?
     .into())
 }
@@ -167,6 +167,14 @@ pub(super) fn write_backup(
     }
 
     let mut source = create_named(&dir, helper).map_err(io_error)?;
+    #[cfg(unix)]
+    let published_mode = {
+        use rustix::fs::{fchmod, fstat, Mode};
+        let stat = fstat(&source).map_err(|error| io_error(error.into()))?;
+        let mode = Mode::from_raw_mode(stat.st_mode) & (Mode::RUSR | Mode::WUSR);
+        fchmod(&source, mode & Mode::RUSR).map_err(|error| io_error(error.into()))?;
+        mode
+    };
     let result = source.write_all(bytes).map_err(io_error).and_then(|()| {
         place_open(&dir, &source, helper, target, path, &SystemOps, || {
             #[cfg(unix)]
@@ -176,8 +184,7 @@ pub(super) fn write_backup(
     });
     #[cfg(unix)]
     if result.is_ok() {
-        use rustix::fs::{fchmod, Mode};
-        let _ = fchmod(&source, Mode::RUSR | Mode::WUSR);
+        let _ = rustix::fs::fchmod(&source, published_mode);
     }
     if result.is_err()
         && sys::source_info(&source)

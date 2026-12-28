@@ -334,8 +334,13 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
           if (data === null) throw new Error('unexpected invoke body');
           const size = fs.fstatSync(fd).size;
           const room = faults.writeErrorAfter === null ? data.length : Math.max(0, faults.writeErrorAfter - size);
-          const n = Math.min(data.length, room);
-          const written = n > 0 ? fs.writeSync(fd, data, 0, n) : 0;
+          const limit = Math.min(data.length, room);
+          let written = 0;
+          while (written < limit) {
+            const count = fs.writeSync(fd, data, written, limit - written);
+            if (count === 0) throw new Error('Failed to write the entire buffer');
+            written += count;
+          }
           if (written < data.length) throw `failed to write bytes to file at path: ${p} with error: No space left on device (os error 28)`;
           if (!backup) return null;
           const answer = placeOnDisk(p, target, faults.forbidden);
