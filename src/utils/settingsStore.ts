@@ -33,7 +33,6 @@ import {
 export type { SettingWriteOrigin };
 import {
   legacyLayoutColumnsToTaskGridPreferences,
-  normalizePersistedTaskGridPreferences,
   normalizeTaskGridColumnPreferences,
 } from '@/engine/taskGrid/preferences';
 
@@ -59,16 +58,18 @@ export function tryReadLocal(key: string): string | null | false {
 }
 
 let warnedSettingsWrite = false;
-export function writeLocal(key: string, value: string, origin: SettingWriteOrigin = 'user'): void {
-  if (origin === 'user' && siteHostSettingWriteHeld(key)) return;
+export function writeLocal(key: string, value: string, origin: SettingWriteOrigin = 'user'): boolean {
+  if (origin === 'user' && siteHostSettingWriteHeld(key)) return false;
   try {
     localStorage.setItem(key, value);
     noteSiteHostSettingChanged(key, origin);
+    return true;
   } catch (error) {
     if (!warnedSettingsWrite) {
       warnedSettingsWrite = true;
       console.warn('Instelling kon niet worden bewaard (opslag geblokkeerd of vol):', key, error);
     }
+    return false;
   }
 }
 
@@ -302,31 +303,29 @@ export async function saveDocumentChromeStyle(value: DocumentChromeStyle): Promi
   await setSetting('documentChromeStyle', value);
 }
 
-export type TaskGridPreferencesLoadResult =
+type TaskGridPreferencesLoadResult =
   | { status: 'missing' }
   | { status: 'invalid' }
   | { status: 'valid'; value: PersistedTaskGridPreferencesV1 };
 
-export async function loadTaskGridPreferences(
-  defaults: PersistedTaskGridPreferencesV1,
-): Promise<TaskGridPreferencesLoadResult> {
-  const raw = readLocal('ops-taskGridPreferences');
+export function readTaskGridPreferences(): TaskGridPreferencesLoadResult {
+  const raw = tryReadLocal('ops-taskGridPreferences');
   if (raw === null) return { status: 'missing' };
-  let parsed: unknown;
+  if (raw === false) return { status: 'invalid' };
   try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { status: 'invalid' };
-  }
-  const value = normalizePersistedTaskGridPreferences(parsed, defaults);
-  return value ? { status: 'valid', value } : { status: 'invalid' };
+    const value = JSON.parse(raw);
+    if (value?.version === 1 && value.surfaces && typeof value.surfaces === 'object') {
+      return { status: 'valid', value };
+    }
+  } catch { }
+  return { status: 'invalid' };
 }
 
-export async function saveTaskGridPreferences(
+export function saveTaskGridPreferences(
   preferences: PersistedTaskGridPreferencesV1,
   origin: SettingWriteOrigin = 'user',
-): Promise<void> {
-  await setSetting('taskGridPreferences', preferences, origin);
+): boolean {
+  return writeLocal('ops-taskGridPreferences', JSON.stringify(preferences), origin);
 }
 
 const TASK_GRID_LAYOUTS_VERSION = 1;

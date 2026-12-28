@@ -5,7 +5,6 @@ import { parseFormatNoticeHidden } from '@/services/formatNoticeKinds';
 import { parseFeatureFlagValues } from '@/utils/featureFlags';
 import { parseHouseStyle } from '@/utils/houseStyle';
 import type { UIState } from '@/state/slices/types';
-import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
 import {
   DATE_NOTATIONS,
   TIME_NOTATIONS,
@@ -37,9 +36,7 @@ import {
   RAIL_SECTION_MAX_HEIGHT,
   HISTOGRAM_MIN_HEIGHT,
   HISTOGRAM_MAX_HEIGHT,
-  loadTaskGridPreferences,
 } from '@/utils/settingsStore';
-import type { TaskGridPreferencesLoadResult } from '@/utils/settingsStore';
 
 function parseNumberChoice(allowed: readonly number[]) {
   return (raw: unknown): number | undefined => snapToChoice(allowed, raw);
@@ -175,10 +172,4 @@ export function settingFieldsByStorageKey(): ReadonlyMap<string, keyof UIState> 
   ]);
   for (const d of SETTINGS) map.set(`ops-${d.key}`, d.field);
   return map;
-}
-
-export async function loadTaskGridSettings(
-  defaults: PersistedTaskGridPreferencesV1,
-): Promise<TaskGridPreferencesLoadResult> {
-  return loadTaskGridPreferences(defaults);
 }
