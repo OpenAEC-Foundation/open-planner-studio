@@ -5,6 +5,7 @@ import { run, runCommand, runner } from '@/state/runCommand';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import { useTranslation } from 'react-i18next';
+import { appLog } from '@/services/debug/appLog';
 import { isTauri } from '@/utils/platform';
 import { Icon } from '@/components/icons';
 import { AppLogo } from '@/components/common/AppLogo';
@@ -19,14 +20,6 @@ import { FEEDBACK_AVAILABLE } from '@/utils/buildFlags';
 
 const FEEDBACK_LABEL_KEYS = ['feedback.rotateFeedback', 'feedback.rotateBug', 'feedback.rotateFeature'] as const;
 const FEEDBACK_ROTATE_MS = 10 * 60 * 1000;
-
-type AppWindow = import('@tauri-apps/api/window').Window;
-
-async function withAppWindow(fn: (appWindow: AppWindow) => unknown): Promise<void> {
-  if (!isTauri()) return;
-  const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  await fn(getCurrentWindow());
-}
 
 export function TitleBar() {
   const { t: tMenu } = useTranslation('menu');
@@ -46,6 +39,7 @@ export function TitleBar() {
   const documentChromeStyle = useAppData(s => s.ui.documentChromeStyle);
   const demoAnimation = useAppData(s => isFeatureEnabled(s.ui.featureFlags, 'demo-topbar-animation'));
 
+  const showWindowControls = isTauri() && !isMacPlatform();
   const [maximized, setMaximized] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -78,23 +72,45 @@ export function TitleBar() {
   }, []);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!showWindowControls) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void withAppWindow(async appWindow => {
+    void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
       if (disposed) return;
-      void appWindow.isMaximized().then(setMaximized);
-      const stop = await appWindow.onResized(() => {
-        void appWindow.isMaximized().then(setMaximized);
-      });
-      if (disposed) stop();
-      else unlisten = stop;
+      const appWindow = getCurrentWindow();
+      const logFailure = (error: unknown) => appLog.emit('warn', 'window', error);
+      let checking = false;
+      let resized = false;
+      const updateMaximized = async () => {
+        if (disposed) return;
+        resized = true;
+        if (checking) return;
+        checking = true;
+        let retried = false;
+        while (resized && !disposed) {
+          resized = false;
+          const value = await appWindow.isMaximized().catch(logFailure);
+          if (disposed || resized) continue;
+          if (value !== undefined) setMaximized(value);
+          else if (!retried) {
+            retried = true;
+            resized = true;
+          }
+        }
+        checking = false;
+      };
+      const stop = await appWindow.onResized(() => { void updateMaximized(); }).catch(logFailure);
+      if (disposed) stop?.();
+      else {
+        unlisten = stop ?? undefined;
+        void updateMaximized();
+      }
     });
     return () => {
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [showWindowControls]);
 
   const autoSaveTarget = useMemo(
     () => saveTargetRef({ filePath, fileHandle, siteFileId }),
@@ -214,7 +230,7 @@ export function TitleBar() {
         )}
       </div>
 
-      {isTauri() && !isMacPlatform() && (
+      {showWindowControls && (
         <div ref={rightRef} className="window-controls">
           <button className="window-btn" title={tCommon('window.minimize')} onClick={runner('window.minimize')}>
             <Icon id="window.minimize" size={14} />
