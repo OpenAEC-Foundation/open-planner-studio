@@ -72,10 +72,20 @@ export function keepUnreadableLibraryCopy(): Promise<string | null> {
 
 const saveQueue = createSerialQueue();
 let pending: { source?: object; latest: CompanyLibrary; saved: boolean } | undefined;
+let unsaved: CompanyLibrary | undefined;
 
 export function whenLibraryWritesIdle(): Promise<void> | null {
   const last = saveQueue.idle();
   return last && last.then(() => whenLibraryWritesIdle() ?? undefined);
+}
+
+export async function flushLibraryWrites(): Promise<void> {
+  for (;;) {
+    const writing = saveQueue.idle();
+    if (writing) await writing;
+    else if (unsaved) await saveLibrary(unsaved);
+    else return;
+  }
 }
 
 export function saveLibrary(lib: CompanyLibrary, source?: object): Promise<void> {
@@ -83,7 +93,7 @@ export function saveLibrary(lib: CompanyLibrary, source?: object): Promise<void>
   const first = pending !== batch;
   pending = batch;
   batch.latest = lib;
-  return saveQueue.run(async () => {
+  const result = saveQueue.run(async () => {
     if (pending === batch) pending = undefined;
     if (batch.saved) return;
     const save = isTauri() ? saveTauri : saveWeb;
@@ -97,4 +107,6 @@ export function saveLibrary(lib: CompanyLibrary, source?: object): Promise<void>
       await save(lib);
     }
   });
+  void result.then(() => { unsaved = undefined; }, () => { unsaved = lib; });
+  return result;
 }
