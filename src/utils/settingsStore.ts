@@ -16,7 +16,7 @@ import type {
   SavedFilter,
   UIFontFamily,
 } from '@/state/slices/types';
-import type { PersistedTaskGridPreferencesV1, TaskGridColumnPreference, TaskGridSurfaceId } from '@/types/taskGrid';
+import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
 import type { FormatNoticeKind } from '@/services/formatNoticeKinds';
 import type { LayoutOverlays } from '@/types/view';
 import type { DateMarkerMode } from '@/types/display';
@@ -33,7 +33,6 @@ import {
 export type { SettingWriteOrigin };
 import {
   legacyLayoutColumnsToTaskGridPreferences,
-  normalizePersistedTaskGridPreferences,
   normalizeTaskGridColumnPreferences,
 } from '@/engine/taskGrid/preferences';
 
@@ -59,16 +58,18 @@ export function tryReadLocal(key: string): string | null | false {
 }
 
 let warnedSettingsWrite = false;
-export function writeLocal(key: string, value: string, origin: SettingWriteOrigin = 'user'): void {
-  if (origin === 'user' && siteHostSettingWriteHeld(key)) return;
+export function writeLocal(key: string, value: string, origin: SettingWriteOrigin = 'user'): boolean {
+  if (origin === 'user' && siteHostSettingWriteHeld(key)) return false;
   try {
     localStorage.setItem(key, value);
     noteSiteHostSettingChanged(key, origin);
+    return true;
   } catch (error) {
     if (!warnedSettingsWrite) {
       warnedSettingsWrite = true;
       console.warn('Instelling kon niet worden bewaard (opslag geblokkeerd of vol):', key, error);
     }
+    return false;
   }
 }
 
@@ -302,70 +303,29 @@ export async function saveDocumentChromeStyle(value: DocumentChromeStyle): Promi
   await setSetting('documentChromeStyle', value);
 }
 
-export type TaskGridPreferencesLoadResult =
+type TaskGridPreferencesLoadResult =
   | { status: 'missing' }
   | { status: 'invalid' }
   | { status: 'valid'; value: PersistedTaskGridPreferencesV1 };
 
-export async function loadTaskGridPreferences(
-  defaults: PersistedTaskGridPreferencesV1,
-): Promise<TaskGridPreferencesLoadResult> {
-  const raw = readLocal('ops-taskGridPreferences');
+export function readTaskGridPreferences(): TaskGridPreferencesLoadResult {
+  const raw = tryReadLocal('ops-taskGridPreferences');
   if (raw === null) return { status: 'missing' };
-  let parsed: unknown;
+  if (raw === false) return { status: 'invalid' };
   try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { status: 'invalid' };
-  }
-  const value = normalizePersistedTaskGridPreferences(parsed, defaults);
-  return value ? { status: 'valid', value } : { status: 'invalid' };
+    const value = JSON.parse(raw);
+    if (value?.version === 1 && value.surfaces && typeof value.surfaces === 'object') {
+      return { status: 'valid', value };
+    }
+  } catch { }
+  return { status: 'invalid' };
 }
 
-export async function saveTaskGridPreferences(
+export function saveTaskGridPreferences(
   preferences: PersistedTaskGridPreferencesV1,
   origin: SettingWriteOrigin = 'user',
-): Promise<void> {
-  await setSetting('taskGridPreferences', preferences, origin);
-}
-
-export interface TaskGridAutoFit {
-  surface: TaskGridSurfaceId;
-  before: readonly TaskGridColumnPreference[];
-}
-
-export function saveTaskGridViewport(
-  surfaces: PersistedTaskGridPreferencesV1['surfaces'],
-  scrolled: readonly TaskGridSurfaceId[],
-  fit?: TaskGridAutoFit,
-): void {
-  const key = 'ops-taskGridPreferences';
-  if (siteHostSettingWriteHeld(key)) return;
-  const raw = readLocal(key);
-  if (!raw) return;
-  let latest: PersistedTaskGridPreferencesV1;
-  try {
-    latest = JSON.parse(raw);
-  } catch {
-    return;
-  }
-  if (latest?.version !== 1 || !latest.surfaces) return;
-  let changed = false;
-  for (const id of scrolled) {
-    const target = latest.surfaces[id];
-    const x = surfaces[id].scrollX;
-    if (!Number.isFinite(target?.scrollX) || target.scrollX === x) continue;
-    target.scrollX = x;
-    changed = true;
-  }
-  if (fit) {
-    const target = latest.surfaces[fit.surface];
-    if (sameValue(target?.columns, fit.before)) {
-      target.columns = surfaces[fit.surface].columns;
-      changed = true;
-    }
-  }
-  if (changed) writeLocal(key, JSON.stringify(latest), fit ? 'start' : 'user');
+): boolean {
+  return writeLocal('ops-taskGridPreferences', JSON.stringify(preferences), origin);
 }
 
 const TASK_GRID_LAYOUTS_VERSION = 1;

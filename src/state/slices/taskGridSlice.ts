@@ -14,7 +14,8 @@ import {
   recordRecentTaskColumnId,
   resolveLayoutColumnsForProject,
 } from '@/engine/taskGrid/preferences';
-import { saveTaskGridPreferences, saveTaskGridViewport, type TaskGridAutoFit } from '@/utils/settingsStore';
+import { readTaskGridPreferences, saveTaskGridPreferences, type SettingWriteOrigin } from '@/utils/settingsStore';
+import { sameValue } from '@/utils/sameValue';
 import { siteHostSettingWriteHeld } from '@/services/fileAccess/siteHostSettings';
 import type { ColumnConfig } from '@/types/view';
 import { recordGridPreferenceHistoryDelta } from '../sessionHistory';
@@ -32,7 +33,7 @@ export interface TaskGridSlice {
   persistTaskGridPreferences: () => void;
   hydrateTaskGridPreferences: (
     preferences: PersistedTaskGridPreferencesV1,
-    options?: { autoWrite?: boolean },
+    options?: { autoWrite?: boolean; retryInitialSave?: boolean },
   ) => void;
   applyAutoFitTaskGridColumns: (surface: TaskGridSurfaceId, columns: readonly TaskGridColumnPreference[]) => void;
   setTaskGridColumns: (surface: TaskGridSurfaceId, columns: readonly TaskGridColumnPreference[]) => void;
@@ -76,6 +77,8 @@ const TASK_GRID_SCROLL_PERSIST_DELAY_MS = 120;
 export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
   let preferencesReady = false;
   let pendingLegacyColumns: PendingLegacyTaskGridColumns | null = null;
+  let retryInitialSave = false;
+  const beforeFit = new Map<TaskGridSurfaceId, readonly TaskGridColumnPreference[]>();
   const pendingScroll = new Map<TaskGridSurfaceId, number>();
   let scrollPersistenceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -86,17 +89,40 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     scrollPersistenceTimer = null;
   };
 
-  const persistTaskGridPreferences = () => {
+  const persistAll = (origin: SettingWriteOrigin) => {
     cancelScheduledScrollPersistence();
-    void saveTaskGridPreferences(persistedTaskGridPreferences(get()));
+    beforeFit.clear();
+    if (!saveTaskGridPreferences(persistedTaskGridPreferences(get()), origin)) return;
+    retryInitialSave = false;
+    if (!get().taskGridAutoWriteAllowed) set((state) => { state.taskGridAutoWriteAllowed = true; });
   };
 
-  const persistViewport = (fit?: TaskGridAutoFit) => {
+  const persistTaskGridPreferences = () => persistAll('user');
+
+  const persistViewport = (fit?: TaskGridSurfaceId) => {
     const { taskGridSurfaces, taskGridAutoWriteAllowed } = get();
     const scrolled = [...pendingScroll.keys()].filter(id => pendingScroll.get(id) !== taskGridSurfaces[id].scrollX);
     cancelScheduledScrollPersistence();
-    if (taskGridAutoWriteAllowed && (scrolled.length || fit)) {
-      saveTaskGridViewport(taskGridSurfaces, scrolled, fit);
+    if (!taskGridAutoWriteAllowed || (!scrolled.length && !fit) || siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
+    const latest = readTaskGridPreferences();
+    const origin = fit ? 'start' : 'user';
+    if (latest.status === 'missing' && retryInitialSave) return persistAll(origin);
+    if (latest.status !== 'valid') return;
+    retryInitialSave = false;
+    const { surfaces } = latest.value;
+    let changed = false;
+    for (const id of scrolled) {
+      const target = surfaces[id];
+      const x = taskGridSurfaces[id].scrollX;
+      if (!Number.isFinite(target?.scrollX) || target.scrollX === x) continue;
+      target.scrollX = x;
+      changed = true;
+    }
+    if (fit && beforeFit.has(fit) && sameValue(surfaces[fit]?.columns, beforeFit.get(fit))) {
+      surfaces[fit].columns = taskGridSurfaces[fit].columns;
+      if (saveTaskGridPreferences(latest.value, origin)) beforeFit.delete(fit);
+    } else if (changed) {
+      saveTaskGridPreferences(latest.value, 'user');
     }
   };
 
@@ -120,6 +146,8 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     hydrateTaskGridPreferences: (preferences, options) => {
       const normalized = cloneTaskGridPreferences(preferences);
       cancelScheduledScrollPersistence();
+      beforeFit.clear();
+      retryInitialSave = options?.retryInitialSave === true;
       markPreferencesReady();
       set((state) => {
         state.taskGridAutoWriteAllowed = options?.autoWrite !== false;
@@ -144,11 +172,11 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
       if (siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
       const normalized = normalizeTaskGridColumnPreferences(columns);
       if (normalized === null) return;
-      const before = get().taskGridSurfaces[surface].columns;
+      if (!beforeFit.has(surface)) beforeFit.set(surface, get().taskGridSurfaces[surface].columns);
       set((state) => {
         state.taskGridSurfaces[surface].columns = normalized;
       });
-      if (get().taskGridSurfaces[surface].columns === normalized) persistViewport({ surface, before });
+      if (get().taskGridSurfaces[surface].columns === normalized) persistViewport(surface);
     },
 
     commitTaskGridColumns: (surface, label, columns, addedColumnId) => {

@@ -1,24 +1,16 @@
 import type { AppState } from './appStore';
 import type { ColumnConfig } from '@/types/view';
 import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
-import type { TaskGridPreferencesLoadResult } from '@/utils/settingsStore';
-import { saveTaskGridPreferences } from '@/utils/settingsStore';
-import { loadTaskGridSettings } from '@/utils/settingsRegistry';
+import { readTaskGridPreferences, saveTaskGridPreferences } from '@/utils/settingsStore';
 import {
   cloneTaskGridPreferences,
   createDefaultTaskGridPreferences,
   legacyDocumentColumnsToTaskGridPreferences,
+  normalizePersistedTaskGridPreferences,
 } from '@/engine/taskGrid/preferences';
 
 interface TaskGridBootstrapStore {
   getState: () => AppState;
-}
-
-interface TaskGridBootstrapDependencies {
-  load?: (
-    defaults: PersistedTaskGridPreferencesV1,
-  ) => Promise<TaskGridPreferencesLoadResult>;
-  save?: (preferences: PersistedTaskGridPreferencesV1) => Promise<void>;
 }
 
 type TaskGridBootstrapOutcome = 'valid' | 'migrated' | 'invalid-fallback';
@@ -45,17 +37,17 @@ function sourceSnapshot(state: AppState): {
 
 export async function bootstrapTaskGridPreferences(
   store: TaskGridBootstrapStore,
-  dependencies: TaskGridBootstrapDependencies = {},
 ): Promise<TaskGridBootstrapOutcome> {
-  const load = dependencies.load ?? loadTaskGridSettings;
-  const save = dependencies.save ?? ((preferences: PersistedTaskGridPreferencesV1) => saveTaskGridPreferences(preferences, 'start'));
-  const result = await load(sourceSnapshot(store.getState()).defaults);
+  const currentSource = sourceSnapshot(store.getState());
+  const result = readTaskGridPreferences();
   if (result.status === 'valid') {
-    store.getState().hydrateTaskGridPreferences(result.value);
-    return 'valid';
+    const preferences = normalizePersistedTaskGridPreferences(result.value, currentSource.defaults);
+    if (preferences) {
+      store.getState().hydrateTaskGridPreferences(preferences);
+      return 'valid';
+    }
   }
 
-  const currentSource = sourceSnapshot(store.getState());
   const fallback = cloneTaskGridPreferences(currentSource.defaults);
   if (result.status === 'missing') {
     if (currentSource.legacy) {
@@ -64,8 +56,8 @@ export async function bootstrapTaskGridPreferences(
           currentSource.legacy.columns, currentSource.legacy.projectId,
         );
     }
-    await save(fallback);
-    store.getState().hydrateTaskGridPreferences(fallback);
+    const saved = saveTaskGridPreferences(fallback, 'start');
+    store.getState().hydrateTaskGridPreferences(fallback, { retryInitialSave: !saved });
     return 'migrated';
   }
 
