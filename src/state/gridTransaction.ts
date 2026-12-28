@@ -10,7 +10,7 @@ import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/s
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
-import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
+import { buildTaskRelationIndex, taskRelations, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import {
   buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, parseAssignmentWork, readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
@@ -59,6 +59,7 @@ import {
   isParsedRelationTokenArray,
   planRelationSet,
   planRelationSetInBatch,
+  tryClearInternalRelations,
   validateFinalRelationGraph,
   type RelationTokenError,
 } from '@/engine/taskGrid/relationPlan';
@@ -148,8 +149,9 @@ function validationError(
 function flattenIntents(intents: readonly GridIntent[]): GridWriteIntent[] {
   const writes: GridWriteIntent[] = [];
   for (const intent of intents) {
-    if (intent.kind === 'paste') writes.push(...intent.writes);
-    else writes.push(intent);
+    if (intent.kind === 'paste') {
+      for (const write of intent.writes) writes.push(write);
+    } else writes.push(intent);
   }
   return writes;
 }
@@ -1043,6 +1045,9 @@ function planGridWrites(
       return predecessorDriven.has(taskId);
     };
     const draftTasksById = new Map(draft.tasks.map(task => [task.id, task] as const));
+    const clearedRelations = relationWriteCount > 1 && relationWriteCount === orderedWrites.length
+      && tryClearInternalRelations(state, draft, orderedWrites, draftTasksById, runtime.context.relationIndex);
+    if (clearedRelations && draft.sequences.length !== state.sequences.length) markDateMutation(draft);
     const draftTaskIndexById = new Map(draft.tasks.map((task, index) => [task.id, index] as const));
     const draftAssignmentsByTaskId = new Map<string, AppState['assignments']>();
     for (const assignment of draft.assignments) {
@@ -1153,6 +1158,10 @@ function planGridWrites(
         }
       } else {
         wroteTaskIds.add(write.taskId);
+        if (clearedRelations) {
+          appliedRelationWrites.push(write);
+          continue;
+        }
         const applied = applyRelationSet(
           draft as AppState,
           write,
@@ -1182,6 +1191,7 @@ function planGridWrites(
     if (errors.length === 0 && appliedRelationWrites.length > 1) {
       const finalRelationIndex = buildTaskRelationIndex(draft.tasks, draft.sequences, draft.cpmResult);
       for (const write of appliedRelationWrites) {
+        if (clearedRelations && taskRelations(finalRelationIndex, write.taskId, write.direction).length === 0) continue;
         if (!isParsedRelationTokenArray(write.value)) continue;
         const replay = planRelationSetInBatch({
           tasks: draft.tasks,
