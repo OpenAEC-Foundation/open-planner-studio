@@ -24,7 +24,7 @@ export interface BackupFs {
   appDataDir(): Promise<string>;
   join(...parts: string[]): Promise<string>;
   mkdir(dir: string): Promise<void>;
-  writeTextFile(path: string, content: string): Promise<void>;
+  writeTextFile(path: string, content: string, encoded: Uint8Array): Promise<void>;
   readFile?(path: string): Promise<Uint8Array>;
   readDir(dir: string): Promise<{ name: string; isDirectory?: boolean }[]>;
   remove(path: string): Promise<void>;
@@ -83,7 +83,8 @@ export function backupBucket(docId: string, filePath: string | null | undefined)
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   const base = filePath.split(/[\\/]/).pop()?.replace(/\.[^.]*$/, '') ?? '';
-  return `file-${sanitizeProjectName(base).slice(0, 40)}-${hash.toString(16).padStart(8, '0')}`;
+  const prefix = sanitizeProjectName(base).slice(0, 40).replace(/[\uD800-\uDBFF]$/, '\uFFFD');
+  return `file-${prefix}-${hash.toString(16).padStart(8, '0')}`;
 }
 
 const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(?:\.ifc|\.ops-([0-9a-f]{32})\.(?:ifcx?|json))$/;
@@ -150,12 +151,13 @@ export function createBackupService(deps: BackupDeps): BackupService {
     const base = await fs.appDataDir();
     const docDir = await fs.join(base, BACKUP_ROOT, bucket);
     await fs.mkdir(docDir);
-    const tag = await contentTag(encoder.encode(content));
+    const encoded = encoder.encode(content);
+    const tag = await contentTag(encoded);
     const now = deps.now();
     lastStamp = Math.max(lastStamp + 1, now);
     const name = backupFileName(title, lastStamp, { tag, format });
     const path = await fs.join(docDir, name);
-    await fs.writeTextFile(path, content);
+    await fs.writeTextFile(path, content, encoded);
     writtenThisSession.add(name);
     try {
       await prune(fs, docDir, bucketKeepsYearly(bucket), now);
@@ -255,13 +257,14 @@ export function createBackupService(deps: BackupDeps): BackupService {
 }
 
 async function realFs(): Promise<BackupFs> {
-  const { writeTextFile, readFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { readFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { writeBackupExclusive } = await import('@/services/fileAccess/placeFileExclusive');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
   return {
     appDataDir: () => appDataDir(),
     join: (...parts: string[]) => join(...parts),
     mkdir: async (dir: string) => { await mkdir(dir, { recursive: true }); },
-    writeTextFile: (p, c) => writeTextFile(p, c, { createNew: true }),
+    writeTextFile: (path, _text, encoded) => writeBackupExclusive(path, encoded),
     readFile: p => readFile(p),
     readDir: async (dir: string) => (await readDir(dir)).map((e) => ({ name: e.name, isDirectory: e.isDirectory })),
     remove: (p: string) => remove(p),
