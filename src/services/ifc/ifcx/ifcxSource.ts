@@ -258,9 +258,19 @@ export async function writeIntoIfcxSource(
     return sameApartFromTime(whole.content, given.text, writtenAt) ? { ...whole, content: given.text } : whole;
   }
   const ifcxSave = await loadIfcxSave();
-  const upgrade = given.copy === 'saveAs' && !given.own;
-  const source = upgrade ? { ...given, text: textInCurrentRelease(ifcxSave, given.text) } : given;
-  const onto = upgrade && current !== undefined ? textInCurrentRelease(ifcxSave, current) : current;
+  try {
+    return await mergedIntoSource(ifcxSave, input, given, current, writtenAt);
+  } catch (error) {
+    const convertible = given.copy === 'saveAs' && !given.own && error instanceof IfcxReleaseRefusedError && error.refusal === 'unfit';
+    if (!convertible) throw error;
+    const inOurs = (text: string) => textInCurrentRelease(ifcxSave, text);
+    return mergedIntoSource(ifcxSave, input, { ...given, text: inOurs(given.text) }, current === undefined ? undefined : inOurs(current), writtenAt);
+  }
+}
+
+async function mergedIntoSource(
+  ifcxSave: IfcxSave, input: WriteIFCInput & IfcxModelReferences, source: IfcxWriteSource, onto: string | undefined, writtenAt: Date,
+): Promise<IntoIfcxSource> {
   const changed = onto !== undefined && onto !== source.text;
   if (changed) checkDocument(onto, source.text);
   const entry = basesOf(source);
