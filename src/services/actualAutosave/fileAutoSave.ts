@@ -5,12 +5,12 @@ import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
 import { buildWriteIFCInput, sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { documentContentOf, sameDocumentContent, type DocumentContentRef } from '@/state/documentSaveState';
 import {
-  computeForDocument, computeIfcOutputHere, prepareDocumentWrite, prepareIfcOutput, withUtf8Bom, writtenFingerprint, type IfcOutput,
+  computeForDocument, computeIfcOutputHere, ontoCurrent, prepareDocumentWrite, prepareIfcOutput, withUtf8Bom, writtenFingerprint, type IfcOutput,
   type IfcOutputCompute,
 } from '@/state/prepareIfcOutput';
 import { isIfcxName } from '@/utils/filePath';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxTargetChangedError, IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { ifcxWriteRefusedNotice } from '@/state/ifcxGuard';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
 import {
@@ -22,8 +22,9 @@ import {
 } from '@/services/fileAccess/writeCoordinator';
 import { pendingReplaceFor, tauriReplaceRecords } from '@/services/fileAccess/replaceRecords';
 import { fingerprintPlaced, type StampOut } from '@/services/fileAccess/fileStamps';
+import { browserWriteGuard } from '@/services/fileAccess/knownTargetContent';
 import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
-import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
+import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, ifcxOntoCurrent, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
 import {
   ifcFullWriteBlocked, ifcWriteBlockedNotice, ifcWriteErrorDetail, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
   IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured,
@@ -454,16 +455,21 @@ export function createFileAutoSaveController(deps: {
     write: (candidate: ActualAutoSaveCandidate) => runAutoSaveTickWrite<ActualAutoSaveWrite>(async () => {
       // Wachten op een handmatige write mag nooit alsnog een inmiddels oude autosave-inhoud laten overschrijven. Kijk
       // dus OPNIEUW onder de exclusieve lock, vóór het voorbereiden.
+      const startedAt = Date.now();
+      const opened = payloadOf(candidate.id);
+      const known = candidate.start ?? knownTargetOf(candidate.id);
+      const { start, onto } = opened?.fileFormat === 'ifcx'
+        ? await ifcxOntoCurrent(known, candidate.ref, opened.ifcxSource) : { start: known, onto: undefined };
       const current = getState().getOpenDocumentPayloads().find((d) => d.id === candidate.id)?.payload;
       const captured = captureRecoveryState();
       if (!current) return false;
+      if (current.ifcxSource !== opened?.ifcxSource) return 'stale';
       if (sourceScanPending(getState(), candidate.id)) return 'stale';
       // Fixronde 4 van de review van #1033: een tik die achter een modelronde wachtte, toetst bij zijn beurt of zijn document
       // nog meedoet (dezelfde toets als bij de keuze), nog gewijzigd is en nog hetzelfde doel heeft. Zette de planner
       // Automatisch opslaan intussen uit, dan schrijft hij niets en meldt hij niets. Fixronde 5: synchroon, zonder wachten
       // tussen deze toets en het voorbereiden; de schrijftoestemming vraagt de controller zoals vóór stap 8 (`canWrite`).
       const target = autoSaveRef(current);
-      const start = candidate.start ?? knownTargetOf(candidate.id);
       if (!deps.enabled() || !current.isDirty || !plainTakesPart(candidate.id, current)
         || !target || !sameFileRefSync(target, candidate.ref!)) return 'refused';
       const document = { id: candidate.id, content: candidate.content };
@@ -478,11 +484,18 @@ export function createFileAutoSaveController(deps: {
       const ownVersion = guardedKnownTarget(start, candidate.ref!);
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       const source = { ...current, ui };
-      const output = await prepareDocumentWrite(source, buildWriteIFCInput(current, 'merge'), format,
-        computeForDocument(deps.compute, candidate.id)).catch((error: unknown) => {
+      let output: IfcOutput;
+      try {
+        output = await prepareDocumentWrite(source, buildWriteIFCInput(current, 'merge'), format,
+          ontoCurrent(computeForDocument(deps.compute, candidate.id), onto));
+      } catch (error) {
+        if (error instanceof IfcxTargetChangedError) {
+          stopFor(candidate.id, candidate.ref!, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE, known.known);
+          return 'refused';
+        }
         if (error instanceof IfcxWriteRefusedError) ifcxRefusedSource.set(candidate.id, current);
         throw error;
-      });
+      }
       if (output.prepared) return 'refused';
       // #804 fixronde 2: dezelfde doelcontrole als Opslaan, onder dezelfde lock. Fixronde 1 van #1027 (review Sol): ná het
       // rekenen, vlak vóór het schrijven, zoals Ctrl+S: een gebouwmodel dat tijdens het rekenen op het doel verscheen,
@@ -490,14 +503,16 @@ export function createFileAutoSaveController(deps: {
       const ownVerified = verifiedKnownTarget(start, candidate.ref!, current.ifcSource);
       const bomData = ownBomVersion ? withUtf8Bom(output.bytes ?? output.content) : null;
       const bomHashing = bomData && output.bytes !== undefined ? writtenFingerprint(output, bomData)?.() ?? null : null;
+      const browser = candidate.ref!.kind === 'handle' ? browserWriteGuard(ownVersion, startedAt, targetDeps.readers) : null;
       const writeDeps: WriteTargetDeps = {
-        ...targetDeps, ...(format === 'ifcx' ? { writesIfcx: true, classifyIfcx: deps.classifyIfcx, knownVersion: !!ownVersion } : {}),
+        ...targetDeps, readers: browser?.readers ?? targetDeps.readers,
+        ...(format === 'ifcx' ? { writesIfcx: true, classifyIfcx: deps.classifyIfcx, knownVersion: !!ownVersion } : {}),
         ...(ownBomVersion ? { ownBomVersion } : {}),
       };
       let reason = ownVerified ? contentLeftToKnownTarget(await refusedTargetIdentity(at, candidate.ref!, writeDeps))
         : await refusedWriteTarget(at, candidate.ref!, writeDeps);
       let stable = false;
-      const settling = !reason && ownVerified && candidate.ref!.kind !== 'site'
+      const settling = !reason && ownVerified && candidate.ref!.kind === 'path'
         ? stillWrittenKnownTarget(ownVerified, candidate.ref!).then(same => { stable = same; }, () => undefined) : null;
       const refusedTarget = async (): Promise<boolean> => {
         if (!reason && ownVerified) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
@@ -510,14 +525,14 @@ export function createFileAutoSaveController(deps: {
           }
           return true;
         }
-        const known = guardedKnownTarget(start, candidate.ref!);
-        if (known && await changedKnownTarget(() => start, known, candidate.ref!)) {
-          stopFor(candidate.id, candidate.ref!, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE, known);
+        const expected = guardedKnownTarget(start, candidate.ref!);
+        if (browser?.refusal || (expected && await changedKnownTarget(() => start, expected, candidate.ref!))) {
+          stopFor(candidate.id, candidate.ref!, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE, current.knownTargetFingerprint);
           return true;
         }
         return false;
       };
-      if (!settling && (reason || guardedKnownTarget(start, candidate.ref!)) && await refusedTarget()) return 'refused';
+      if (!settling && (reason || (!browser && ownVersion)) && await refusedTarget()) return 'refused';
       rememberLiteralCalendarsWritten(current, output.literalCalendarIds);
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
@@ -525,9 +540,11 @@ export function createFileAutoSaveController(deps: {
       const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(output, bomData))
         : writtenFingerprint(output);
       const place = async (pending: Promise<void> | null) => {
-        const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
+        const placed: StampOut | null = fingerprintLater ? {} : null;
         let unsettled = false;
-        const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), pending ? { ready: pending } : {});
+        const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), {
+          ready: pending ?? undefined, refuseStagedHandle: browser?.refuseStagedHandle,
+        });
         try {
           const written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, protectIfcxModels(getState, refuse), placed);
           return { written, placed, unsettled };
@@ -540,7 +557,7 @@ export function createFileAutoSaveController(deps: {
       };
       await markSaveBeforePlacement(candidate.id, captured, candidate.ref!, bomData ?? output.bytes ?? output.content);
       let round = await place(settling);
-      if (round.unsettled) {
+      if (round.unsettled || browser?.refusal) {
         if (await refusedTarget()) return 'refused';
         if (contentReplaced()) return 'stale';
         round = await place(null);
@@ -552,7 +569,7 @@ export function createFileAutoSaveController(deps: {
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
       fingerprintPlaced(fingerprint, placed);
       // Binnen dezelfde schrijfbeurt vastleggen, zoals Ctrl+S: dirty alleen weg als precies deze versie nog actueel is.
-      getState().markAutoSaveVersionSaved(document, current, undefined, fingerprint);
+      getState().markAutoSaveVersionSaved(document, current, undefined, fingerprint, undefined, output.ifcxSource);
       return true;
     }, () => 'refused'),
     onFailure: (_candidate, error) => {

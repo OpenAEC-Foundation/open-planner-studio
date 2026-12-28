@@ -6,15 +6,12 @@ import { displayDate } from '@/utils/displayDate';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { BASELINES_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { run } from '@/state/runCommand';
 
 export function BaselineDialog() {
   const { t } = useTranslation('common');
   const baselines = useAppStore(s => s.baselines);
   const activeBaselineId = useAppStore(s => s.activeBaselineId);
-  const saveBaseline = useAppStore(s => s.saveBaseline);
-  const deleteBaseline = useAppStore(s => s.deleteBaseline);
-  const renameBaseline = useAppStore(s => s.renameBaseline);
-  const setActiveBaseline = useAppStore(s => s.setActiveBaseline);
   const scheduleStale = useAppStore(s => s.scheduleStale);
   const setUI = useAppStore(s => s.setUI);
   const notation = useAppStore(s => s.ui.dateNotation);
@@ -33,9 +30,11 @@ export function BaselineDialog() {
   useEffect(() => { if (!nameTouched) setNewName(defaultName); }, [defaultName, nameTouched]);
 
   const save = () => {
-    saveBaseline(newName.trim() || defaultName);
+    run({ id: 'baseline.save', params: { name: newName.trim() || defaultName } });
     setNameTouched(false);
   };
+
+  const deleteBaseline = (baselineId: string) => run({ id: 'baseline.delete', params: { baselineId } });
 
   const remove = (id: string) => {
     if (id === activeBaselineId) {
@@ -76,18 +75,13 @@ export function BaselineDialog() {
                         type="radio"
                         name="activeBaseline"
                         checked={b.id === activeBaselineId}
-                        onChange={() => setActiveBaseline(b.id)}
+                        onChange={() => run({ id: 'baseline.activate', params: { baselineId: b.id } })}
                         className="accent-accent"
                         aria-label={t('baseline.dialog.active')}
                       />
                     </td>
                     <td className="px-2 py-1">
-                      <input
-                        value={b.name}
-                        onChange={e => renameBaseline(b.id, e.target.value)}
-                        className="input !text-small !leading-4 !px-2 !py-1 w-full"
-                        aria-label={t('baseline.dialog.name')}
-                      />
+                      <BaselineNameInput baselineId={b.id} name={b.name} label={t('baseline.dialog.name')} />
                     </td>
                     <td className="px-2 py-1">{displayDate(b.createdAt, notation) || '—'}</td>
                     <td className="px-2 py-1 text-center">
@@ -137,5 +131,25 @@ export function BaselineDialog() {
         />
       )}
     </Dialog>
+  );
+}
+
+function BaselineNameInput({ baselineId, name, label }: { baselineId: string; name: string; label: string }) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const commit = () => {
+    const next = draft.trim();
+    if (next && next !== name) run({ id: 'baseline.rename', params: { baselineId, name: next } });
+    else setDraft(name);
+  };
+  return (
+    <input
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      className="input !text-small !leading-4 !px-2 !py-1 w-full"
+      aria-label={label}
+    />
   );
 }

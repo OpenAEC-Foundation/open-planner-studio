@@ -227,7 +227,7 @@ jobs:
 
   build-linux-mac:
     needs: create-release
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: write
     strategy:
@@ -235,9 +235,11 @@ jobs:
       matrix:
         include:
           - platform: 'ubuntu-22.04'
-            args: ''
+            args: '--config src-tauri/tauri.cli.conf.json'
+            cli-target: ''
           - platform: 'macos-latest'
-            args: '--target universal-apple-darwin'
+            args: '--target universal-apple-darwin --config src-tauri/tauri.cli.conf.json'
+            cli-target: 'universal-apple-darwin'
 
     runs-on: ${{ matrix.platform }}
     env:
@@ -292,6 +294,9 @@ jobs:
           printf '%s' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/apple-api-key.p8"
           chmod 600 "$RUNNER_TEMP/apple-api-key.p8"
 
+      - name: Build planner-cli for the installers
+        run: node scripts/planner-cli-sidecar.mjs ${{ matrix.cli-target }}
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@action-v0.6.1
         env:
@@ -317,6 +322,10 @@ jobs:
           APPIMAGE="$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)"
           test -n "$APPIMAGE" || { echo "::error::geen AppImage gebouwd" >&2; exit 1; }
           bash scripts/check-appimage-im-modules.sh "$APPIMAGE"
+
+      - name: Verify planner-cli in the AppImage and the deb (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: bash scripts/check-linux-planner-cli.sh src-tauri/target/release/bundle
 
       # tauri-action notariseert en stapelt alleen de app; de dmg eromheen wordt
       # alleen gesigneerd (en is hierboven al zo naar de draft geüpload). Daarom
@@ -365,7 +374,7 @@ jobs:
 
   build-windows:
     needs: [create-release, build-linux-mac]
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
     runs-on: windows-latest
@@ -409,6 +418,9 @@ jobs:
           AZURE_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_CERTIFICATE_PROFILE_NAME }}
         run: pwsh -NoProfile -File scripts/windows-sign.ps1 -Setup
 
+      - name: Build planner-cli for the installer
+        run: node scripts/planner-cli-sidecar.mjs
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@action-v0.6.1
         env:
@@ -418,7 +430,7 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         with:
-          args: --config ${{ env.OPS_SIGN_CONFIG }}
+          args: --config ${{ env.OPS_SIGN_CONFIG }} --config src-tauri/tauri.cli.conf.json
           releaseId: ${{ needs.create-release.outputs.release_id }}
           # latest.json wordt uitsluitend door de re-sign-stap hieronder beheerd
           # (na Authenticode); voorkomt dat deze run de linux/macos-entries raakt.
@@ -432,38 +444,9 @@ jobs:
       # ongetekende kopie (gemeten bij de eerste tag van v2026.10.0, run
       # 39657625310: setup.exe Valid, die kopie NotSigned). Zelfde route als
       # windows-sign-check.yml: stil installeren, controleren, verwijderen.
-      - name: Verify Authenticode (installer, program and uninstaller)
+      - name: Verify Authenticode, planner-cli and the PATH (install and uninstall)
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          function Check-File($label, $path) {
-            if (-not (Test-Path $path)) { throw "${label}: bestand ontbreekt ($path)" }
-            $sig = Get-AuthenticodeSignature -FilePath $path
-            Write-Host "${label}: $($sig.Status); $($sig.SignerCertificate.Subject); tijdstempel: $($sig.TimeStamperCertificate.Subject)"
-            if ($sig.Status -ne 'Valid' -or $null -eq $sig.TimeStamperCertificate) { throw "${label}: geen geldige Authenticode-handtekening met tijdstempel" }
-            & $env:OPS_SIGNTOOL verify /pa /v $path
-            if ($LASTEXITCODE -ne 0) { throw "signtool verify faalde voor $label" }
-          }
-
-          $setup = Get-ChildItem "$env:GITHUB_WORKSPACE/src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-          if ($null -eq $setup) { throw "geen *-setup.exe gebouwd" }
-          Check-File 'setup.exe (installer)' $setup.FullName
-
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "stil installeren faalde (exit $($p.ExitCode))" }
-          $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
-          $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -like 'Open Planner Studio*' } | Select-Object -First 1
-          if ($null -eq $entry) { throw "geen Uninstall-sleutel na installeren" }
-          $uninst = $entry.UninstallString.Trim('"')
-          $dir = Split-Path $uninst
-          Check-File 'open-planner-studio.exe (geïnstalleerd)' (Join-Path $dir 'open-planner-studio.exe')
-          Check-File "$(Split-Path $uninst -Leaf) (uninstaller)" $uninst
-
-          # Verwijderen ruimt alleen de runner op; dat houdt de release niet tegen.
-          $u = Start-Process -FilePath $uninst -ArgumentList '/S' -Wait -PassThru
-          if ($u.ExitCode -ne 0) { Write-Host "::warning::stil verwijderen gaf exit $($u.ExitCode)" }
+        run: pwsh -NoProfile -File scripts/windows-verify-install.ps1 -Title 'Windows release'
 
       - name: Re-sign updater artifacts after Authenticode signing
         shell: pwsh
@@ -599,48 +582,12 @@ jobs:
 
           Write-Host "Windows updater entries set to the .nsis.zip with matching signature"
 
-  build-mcpb:
-    needs: create-release
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies (npm ci)
-        run: npm ci
-
-      - name: Build and upload the MCP server and Claude Desktop extension
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.create-release.outputs.version }}
-          REPO: ${{ github.repository }}
-          MCPB_CLI: '@anthropic-ai/mcpb@2.1.2'
-          npm_config_ignore_scripts: 'true'
-        run: |
-          set -euo pipefail
-          node scripts/build-mcpb.mjs --out "$RUNNER_TEMP/mcpb"
-          npx --yes "$MCPB_CLI" validate "$RUNNER_TEMP/mcpb/bundle/manifest.json"
-          ASSET="$RUNNER_TEMP/mcpb/open-planner-studio-${VERSION#v}.mcpb"
-          SERVER="$RUNNER_TEMP/mcpb/open-planner-studio-mcp-${VERSION#v}.zip"
-          test -f "$ASSET"
-          test -f "$SERVER"
-          gh release upload "$VERSION" "$ASSET" "$SERVER" --clobber --repo "$REPO"
-
   publish-release:
     timeout-minutes: 20
     permissions:
       contents: write
     runs-on: ubuntu-latest
-    needs: [create-release, build-linux-mac, build-windows, build-mcpb]
+    needs: [create-release, build-linux-mac, build-windows]
 
     steps:
       - uses: actions/checkout@v5

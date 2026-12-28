@@ -1,4 +1,4 @@
-import type { DateMarkerLabel } from '@/hooks/useDateMarkers';
+import type { DateMarkerLabel } from '@/utils/dateMarkers';
 
 export function DateMarkerTag({ label }: { label: DateMarkerLabel }) {
   return (

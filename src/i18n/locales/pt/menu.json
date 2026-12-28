@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Relatório",
     "ai": "MCP",
-    "aiServer": "Servidor",
     "aiConnection": "Ligação",
     "aiSafety": "Segurança",
     "aiActivity": "Atividade",
@@ -214,6 +213,7 @@
     "ganttOnlyHint": "Disponível apenas quando o gráfico de Gantt está visível",
     "taskListOnlyHint": "Disponível apenas quando a tabela de tarefas estiver visível",
     "relationLinkSelected": "Ligar tarefas selecionadas",
+    "relationLinkSelectedOrderHint": "Vincula as tarefas pela ordem em que as seleciona: cada tarefa torna-se predecessora da seguinte (FS, desfasamento 0)",
     "relationSelectAtLeastTwo": "Selecione pelo menos duas tarefas",
     "relationSelectionHidden": "Nem todas as tarefas selecionadas estão visíveis (filtro ou fase recolhida)",
     "relationAssignPredecessorsHint": "Escolha as predecessoras desta tarefa numa lista pesquisável, com tipo e desfasamento",
@@ -371,6 +371,7 @@
     "back": "Voltar",
     "recent": "Recentes",
     "saveAs": "Guardar como",
+    "newPlanningInFile": "Novo planeamento neste ficheiro",
     "export": "Exportar",
     "settings": "Definições da aplicação",
     "closeProject": "Fechar projeto",
@@ -382,6 +383,7 @@
     "recentLoading": "A carregar ficheiros recentes…",
     "recentUnavailable": "Este navegador não consegue reabrir ficheiros locais abertos recentemente a partir de «Recentes». Use «Abrir» para escolher de novo o seu ficheiro de projeto.",
     "recentOnSite": "No estaleiro",
+    "recentIfcxSchema": "IFCX, esquema {{version}}",
     "examples": "Exemplos",
     "examplesTitle": "Projetos de exemplo",
     "examplesSubtitle": "Planificações de obra incluídas. Clique para abrir num novo separador.",
@@ -469,7 +471,8 @@
     "profileHint": "O seu projeto usa atualmente o perfil {{name}}. Recomendamos que utilize o perfil {{target}} para obter a melhor compatibilidade com este formato de ficheiro.",
     "ifcLabel": "IFC",
     "ifcDesc": "Norma BuildingSMART, no esquema IFC do projeto (padrão: IFC 4.3 ADD2). Ligação 4D com modelos BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Tarefas para o site…"
   },
   "extensions": {
     "title": "Extensões",

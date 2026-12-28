@@ -169,26 +169,26 @@ export function previewWeekly(s: AppState, sheet: WeeklySheet, mapping: WeeklyMa
 
 export type WeeklyPlan = ReturnType<typeof previewWeekly>;
 
-export function applyWeekly({ runtime, store }: AppStoreContext, plan: WeeklyPlan, selected: ReadonlySet<Change>, label: string) {
+export type Applicable = Extract<Change, { task: Task }>;
+
+export function isApplicable(change: Change): change is Applicable {
+  return 'task' in change;
+}
+
+export function applyWeekly({ runtime, store }: AppStoreContext, plan: WeeklyPlan, rows: readonly Applicable[]) {
   const before = store.getState();
-  if (!plan.current(before)) return false;
-  const rows = plan.changes.filter(change => selected.has(change) && 'task' in change);
-  if (!rows.length) return false;
   const index = new Map(before.tasks.map((task, i) => [task.id, i]));
-  const stale = rows.some(row => row.kind !== 'text');
   runtime.mutate(store.setState, s => {
     const ids: string[] = [];
     const used = new Set<string>();
-    for (const row of rows) {
-      if (!('task' in row)) continue;
-      const task = row.task;
-      if (row.kind === 'added') {
+    for (const { kind, task } of rows) {
+      if (kind === 'added') {
         ids.push(task.id);
         s.tasks.push({ ...task });
       } else {
         const i = index.get(task.id)!;
         const old = s.tasks[i];
-        if (row.kind === 'dates') {
+        if (kind === 'dates') {
           const triangle = captureTriangle(old, s.assignments, s);
           const next = { ...task, name: old.name, customFields: old.customFields, time: { ...task.time } };
           settleDurationEdit(next, triangle);
@@ -206,9 +206,5 @@ export function applyWeekly({ runtime, store }: AppStoreContext, plan: WeeklyPla
       else assignInsertedWbsCodes(s, ids);
       if (!before.tasks.length) s.project.startDate = s.tasks.map(task => dayOf(task.time.scheduleStart)).sort()[0];
     }
-  }, { stale, label });
-  if (stale) store.getState().runCPM({ withinEvent: true });
-  else store.getState().recomputeViewRows();
-  if (!before.tasks.length) store.getState().requestFitToProject('automatic');
-  return true;
+  }, { stale: rows.some(row => row.kind !== 'text') });
 }

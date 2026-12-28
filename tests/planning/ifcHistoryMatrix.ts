@@ -110,13 +110,15 @@ function reading(opened: Opened, taskId: string, addedId: string | undefined): M
   };
 }
 
-async function round(sourceHistories: readonly number[], taskId: string, addedId: string | undefined, saved: Saved): Promise<MatrixRound> {
-  if (!saved.ok) return saved;
+async function round(sourceHistories: readonly number[], taskId: string, addedId: string | undefined, saved: Saved) {
+  if (!saved.ok) return { result: saved };
   const present = new Set(ownerHistoryIds(new TextDecoder().decode(saved.bytes)));
-  return {
+  const reopened = await openInStore(saved.bytes);
+  const result: MatrixRound = {
     ok: true, bytes: saved.bytes, histories: sourceHistories.filter(id => present.has(id)),
-    reading: reading(await openInStore(saved.bytes, 'bron.ifc'), taskId, addedId),
+    reading: reading(reopened, taskId, addedId),
   };
+  return { result, reopened };
 }
 
 export async function runMatrixCase(root: string, c: MatrixCase): Promise<MatrixOutcome> {
@@ -133,11 +135,10 @@ export async function runMatrixCase(root: string, c: MatrixCase): Promise<Matrix
   else if (c.state === 'bewerkt') s.updateTask(task.id, { description: c.text.after });
   else if (c.state === 'hernoemd') s.updateTask(task.id, { name: c.text.after });
   else addedId = s.addTask({ name: c.text.after });
-  const first = await round(sourceHistories, task.id, addedId, await attempt(opened));
-  if (!first.ok) return { id: c.id, opened: before, first };
-  const reopened = await openInStore(first.bytes);
+  const { result: first, reopened } = await round(sourceHistories, task.id, addedId, await attempt(opened));
+  if (!reopened) return { id: c.id, opened: before, first };
   reopened.store.getState().setProject({ description: MATRIX_SECOND_EDIT });
-  const second = await round(sourceHistories, task.id, addedId, await attempt(reopened));
+  const { result: second } = await round(sourceHistories, task.id, addedId, await attempt(reopened));
   return { id: c.id, opened: before, first, second };
 }
 

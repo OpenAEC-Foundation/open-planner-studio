@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
+import { otherPlanningsOf } from '@/state/otherPlannings';
+import { runShowingRefusal } from '@/state/runCommand';
+import { planningRelationLookup } from '@/services/ifc/ifcx/modelReferences';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
 import type { ExternalLink } from '@/types/task';
@@ -56,8 +59,6 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const chooseExternalSourceFile = useAppStore((s) => s.chooseExternalSourceFile);
   const listExternalSiteSources = useAppStore((s) => s.listExternalSiteSources);
   const parseExternalSiteSource = useAppStore((s) => s.parseExternalSiteSource);
-  const addExternalLink = useAppStore((s) => s.addExternalLink);
-  const updateExternalLink = useAppStore((s) => s.updateExternalLink);
   const existing = tasks.find(task => task.id === taskId)?.externalLinks?.find(link => link.id === linkId);
   const ownerTask = tasks.find(task => task.id === taskId);
   const ownerHourMode = !!ownerTask
@@ -100,14 +101,22 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const [lag, setLag] = useState<string>(initialLagText);
   const existingRecentPath = existing?.sourceRef.filePath
     && recent.some(file => file.path === existing.sourceRef.filePath);
-  const [manual, setManual] = useState<boolean>(() => !existingRecentPath && !(siteMode && existing?.sourceRef.siteFileId));
+  const [plannings] = useState(() => {
+    const state = useAppStore.getState();
+    return otherPlanningsOf(state, state.activeDocumentId, state.getOpenDocumentPayloads());
+  });
+  const [existingRelation] = useState(() => (existing ? planningRelationLookup(useAppStore.getState().ifcxReferences?.planningRelations)(existing) : undefined));
+  const [planningId, setPlanningId] = useState<string>(() => (existingRelation
+    ? plannings.find(planning => planning.source.projectId === existing?.sourceRef.projectId)?.id ?? '' : ''));
+  const chosenPlanning = plannings.find(planning => planning.id === planningId);
+  const [manual, setManual] = useState<boolean>(() => !planningId && !existingRecentPath && !(siteMode && existing?.sourceRef.siteFileId));
   const modeInited = useRef(false);
   useEffect(() => {
     if (modeInited.current) return;
     if (existing) { modeInited.current = true; return; }
-    if (recent.length > 0 || siteMode) { setManual(false); modeInited.current = true; }
-  }, [existing, recent.length, siteMode]);
-  const sourceTabEnabled = recent.length > 0 || canChooseFile || siteMode;
+    if (recent.length > 0 || siteMode || plannings.length > 0) { setManual(false); modeInited.current = true; }
+  }, [existing, recent.length, siteMode, plannings.length]);
+  const sourceTabEnabled = recent.length > 0 || canChooseFile || siteMode || plannings.length > 0;
 
   // Bron-route
   const [sourceFile, setSourceFile] = useState<string>(existing?.sourceRef.filePath ?? '');
@@ -123,7 +132,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const [siteSource, setSiteSource] = useState<ExternalSourceRead | null>(null);
   const [siteLoading, setSiteLoading] = useState(false);
   const [siteReadFailed, setSiteReadFailed] = useState(false);
-  const source = picked?.source ?? (siteMode ? siteSource : readSource);
+  const source = chosenPlanning?.source ?? picked?.source ?? (siteMode ? siteSource : readSource);
 
   const chooseFile = () => {
     setChooseFailed(false);
@@ -230,7 +239,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const srcTask = source?.tasks.find((x) => x.id === sourceTaskId) ?? null;
   // De gelezen bron hoort bij de keuze van nu, en er wordt niets meer gelezen of gekozen (review #859 ronde 1):
   // een gekozen bestand (browser), het gekozen project op de site, of het gekozen pad.
-  const sourceIsCurrent = !loading && !choosing && !siteLoading && (picked
+  const sourceIsCurrent = chosenPlanning ? true : !loading && !choosing && !siteLoading && (picked
     ? source === picked.source
     : siteMode ? source?.siteFileId === siteFileId : source?.filePath === sourceFile);
   // Hetzelfde anker als "Bron vernieuwen" (`sourceAnchorDate`): een rekendatum, niet de getoonde
@@ -250,8 +259,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
     : !!srcTask && sourceIsCurrent);
   const hourMode = ownerHourMode;
 
-  /** Bewaart de koppeling en sluit; `false` = niets bewaard (dan blijft de dialoog open). */
-  const submit = (): boolean => {
+  const submit = async (): Promise<boolean> => {
     if (!externalLinkDialogDocumentIsCurrent(
       openedDocumentId,
       useAppStore.getState().activeDocumentId,
@@ -259,9 +267,8 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       onClose();
       return false;
     }
-    if (!canAdd) return false;
-    if (!parsedLag) return false;
-    const link: Omit<ExternalLink, 'id'> = manual
+    if (!canAdd || !parsedLag) return false;
+    const stored: Omit<ExternalLink, 'id'> | null = chosenPlanning && !manual ? null : manual
       ? buildManualExternalLinkSubmission({
           existing, direction, relType, lag: parsedLag,
           projectId: manualProjectId, taskId: manualTaskId, taskName: manualTaskName,
@@ -274,20 +281,33 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
             projectName: source!.projectName,
             taskId: srcTask!.id,
             taskName: srcTask!.name,
-            // Een bron uit de browser heeft geen pad: de koppeling herkent haar op project-id (stap 1.8).
             ...(source!.filePath ? { filePath: source!.filePath } : {}),
-            // Een bron op de site: het vaste id op de site, geen pad (stap 1.9).
             ...(source!.siteFileId ? { siteFileId: source!.siteFileId } : {}),
           },
           sourceMissing: false,
-          // Herkomst (keuze 4): het anker komt uit deze versie van het bronbestand.
           ...(source!.version !== undefined ? { sourceVersion: source!.version } : {}),
           ...(source!.readAt !== undefined ? { anchorReadAt: source!.readAt } : {}),
         };
-    if (linkId) {
-      if (!existing || !updateExternalLink(taskId, linkId, link)) return false;
-    } else addExternalLink(taskId, link);
-    // Chromium: het handvat onder het project-id van de bron, voor later verversen en het vangnet.
+    const anchor = stored
+      ? {
+          anchorDate: stored.anchorDate,
+          sourceMissing: stored.sourceMissing,
+          source: {
+            ...stored.sourceRef,
+            ...(stored.sourceVersion !== undefined ? { version: stored.sourceVersion } : {}),
+            ...(stored.anchorReadAt !== undefined ? { readAt: stored.anchorReadAt } : {}),
+          },
+        }
+      : { source: { taskId: srcTask!.id, planningId: chosenPlanning!.id } };
+    const result = await runShowingRefusal('externalLink.edit', {
+      actions: [{
+        ...(linkId ? { action: 'update', linkId, taskId } : { action: 'add', taskId }),
+        direction, type: relType,
+        ...(existing && sameExternalLagInput(lag, initialLagText) ? {} : { lag }),
+        ...anchor,
+      }],
+    });
+    if (!result.ok) return false;
     if (!manual && picked) void picked.rememberHandle();
     onClose();
     return true;
@@ -296,7 +316,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   return (
     <Dialog
       onCancel={onClose}
-      onConfirm={submit}
+      onConfirm={() => void submit()}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[460px] max-h-[88vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-testid': 'external-link-dialog' }}
     >
@@ -324,16 +344,23 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
               recent={recent}
               picked={picked}
               sourceFile={sourceFile}
-              onSelectRecent={(path) => { setPicked(null); setChooseFailed(false); setSourceFile(path); }}
+              plannings={plannings.map(planning => ({ id: planning.id, name: planning.source.projectName }))}
+              planningId={planningId}
+              onSelectPlanning={(id) => {
+                setPlanningId(id);
+                const tasksOfPlanning = plannings.find(planning => planning.id === id)?.source.tasks ?? [];
+                setSourceTaskId(tasksOfPlanning.some(task => task.id === existing?.sourceRef.taskId) ? existing!.sourceRef.taskId : tasksOfPlanning[0]?.id ?? '');
+              }}
+              onSelectRecent={(path) => { setPlanningId(''); setPicked(null); setChooseFailed(false); setSourceFile(path); }}
               siteMode={siteMode}
               siteFileId={siteFileId}
-              onSiteFileIdChange={setSiteFileId}
+              onSiteFileIdChange={(id) => { setPlanningId(''); setSiteFileId(id); }}
               siteFiles={siteFiles}
               siteOptions={siteOptions}
               siteReadFailed={siteReadFailed}
               canChooseFile={canChooseFile}
               choosing={choosing}
-              onChooseFile={chooseFile}
+              onChooseFile={() => { setPlanningId(''); chooseFile(); }}
               chooseFailed={chooseFailed}
               loading={loading}
               siteLoading={siteLoading}
@@ -371,7 +398,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
           />
         </div>
 
-        <ExternalLinkDialogFooter onClose={onClose} onSubmit={submit} canAdd={canAdd} isExisting={!!existing} />
+        <ExternalLinkDialogFooter onClose={onClose} onSubmit={() => void submit()} canAdd={canAdd} isExisting={!!existing} />
     </Dialog>
   );
 }

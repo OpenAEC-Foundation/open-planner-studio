@@ -1,4 +1,5 @@
-import { reportCompany, useReportProject } from '@/components/companyWorkspace/useReportProject';
+import { useReportProject } from '@/components/companyWorkspace/useReportProject';
+import { reportCompany } from '@/services/print/ganttReportOptions';
 import { useLabel } from '@/components/companyWorkspace/controls';
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';

@@ -3,10 +3,10 @@ import type { WorkCalendar } from '@/types/calendar';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import type { CPMResult } from './CPMSolver';
 import { parseInstant, formatInstant } from '@/utils/dateUtils';
-import { taskDurationUnit, writeDerivedSpan, isZeroDurationMilestone } from './duration';
-import { CalendarEngine } from './CalendarEngine';
+import { taskDurationUnit } from './duration';
+import { phaseDurationWriter } from './phaseDuration';
 import { descendantLeaves, summaryProgressOf, taskWeightDays, writeSummaryProgress } from './summaryProgress';
-import { finishInstant, latestFinish, rememberCalculatedStarts } from '@/utils/taskDates';
+import { latestFinish, rememberCalculatedStarts } from '@/utils/taskDates';
 import { minOf } from '@/utils/collections';
 
 function minOfDefined(values: (number | undefined)[]): number | undefined {
@@ -17,15 +17,6 @@ function minOfDefined(values: (number | undefined)[]): number | undefined {
 interface ApplyCpmCalendars {
   projectCalendar: WorkCalendar;
   calendars: WorkCalendar[];
-}
-
-function applyDerivedSummaryDuration(task: Task, engine: CalendarEngine): void {
-  if (isZeroDurationMilestone(task)) return;
-  if (!task.time.earlyStart || !task.time.earlyFinish) return;
-  const es = parseInstant(task.time.earlyStart);
-  const ef = engine.isHourMode ? finishInstant(task.time.earlyFinish) : parseInstant(task.time.earlyFinish);
-  if (Number.isNaN(es.getTime()) || Number.isNaN(ef.getTime())) return;
-  writeDerivedSpan(task, es, ef, engine, true);
 }
 
 export function applyCpmResult(tasks: Task[], result: CPMResult, cals: ApplyCpmCalendars): void {
@@ -50,7 +41,7 @@ export function applyCpmResult(tasks: Task[], result: CPMResult, cals: ApplyCpmC
     }
   }
 
-  rollupSummaryTasks(tasks, { projectCalendar: cals.projectCalendar, progressCalendars: cals.calendars });
+  rollupSummaryTasks(tasks, { projectCalendar: cals.projectCalendar, calendars: cals.calendars, deriveProgress: true });
   rememberCalculatedStarts(tasks);
 }
 
@@ -59,14 +50,16 @@ export function rollupSummaryTasks(
   options?: {
     skip?: (task: Task) => boolean;
     projectCalendar?: WorkCalendar;
-    progressCalendars?: WorkCalendar[];
+    calendars?: WorkCalendar[];
+    deriveProgress?: boolean;
   },
 ): void {
   const byId = new Map<string, Task>(tasks.map(t => [t.id, t]));
-  const summaryEngine = options?.projectCalendar ? new CalendarEngine(options.projectCalendar) : null;
+  const writeDuration = options?.projectCalendar
+    ? phaseDurationWriter(options.projectCalendar, options.calendars ?? []) : null;
   const visited = new Set<string>();
-  const progressCals = options?.projectCalendar && options.progressCalendars
-    ? { projectCalendar: options.projectCalendar, calendars: options.progressCalendars }
+  const progressCals = options?.projectCalendar && options.calendars && options.deriveProgress
+    ? { projectCalendar: options.projectCalendar, calendars: options.calendars }
     : null;
   const leafCache = new Map<string, Task[]>();
   const workDaysCache = new Map<string, number>();
@@ -117,7 +110,7 @@ export function rollupSummaryTasks(
       task.time.freeFloatMinutes = minOfDefined(children.map(c => c.time.freeFloatMinutes));
       task.time.interferingFloat = task.time.totalFloat - task.time.freeFloat;
 
-      if (summaryEngine) applyDerivedSummaryDuration(task, summaryEngine);
+      writeDuration?.(task, task.time.earlyStart, task.time.earlyFinish, () => descendantLeaves(task, byId, leafCache));
 
       if (progressCals) {
         writeSummaryProgress(task, summaryProgressOf(descendantLeaves(task, byId, leafCache), workDaysOf));

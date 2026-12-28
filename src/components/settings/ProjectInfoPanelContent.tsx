@@ -10,7 +10,7 @@ import { Icon } from '@/components/icons';
 import { Select } from '@/components/common/Select';
 import { DateTextInput } from '@/components/common/DateTextInput';
 import { localTodayIso } from '@/utils/dateUtils';
-import { PROJECT_TEMPLATES, templatePhases, buildGeneratedCalendar, type TemplateKey } from '@/utils/projectTemplates';
+import { PROJECT_TEMPLATES, templatePhases, type TemplateKey } from '@/utils/projectTemplates';
 import { CalendarGeneratorFields } from '@/components/dialogs/CalendarGeneratorFields';
 import { ProjectFinishAdvice } from './ProjectFinishAdvice';
 import { SchedulingProfileSection } from '@/components/settings/SchedulingProfileSection';
@@ -25,7 +25,9 @@ import { HouseStyleImport } from './HouseStyleImport';
 import { DEFAULT_WORK_RULE, WORK_RULES, type WorkRule } from '@/types/workRule';
 import { computeGenerateSpan, type HolidayGenParams } from '@/engine/calendar/generateCalendarHolidays';
 import type { HolidayCountry } from '@/engine/calendar/holidays';
-import { WIZARD_PRESETS, SHIFT_PRESET_LABEL, shiftPresetPatch, type ShiftPresetKey } from '@/utils/shiftPresets';
+import { WIZARD_PRESETS, SHIFT_PRESET_LABEL, type ShiftPresetKey } from '@/utils/shiftPresets';
+import { runShowingRefusal } from '@/state/runCommand';
+import { profileParams, projectUpdateParams } from '@/state/projectUpdateParams';
 
 type WizardCalendarState = Omit<HolidayGenParams, 'country'> & { country: HolidayCountry | 'none' | 'custom' };
 
@@ -49,7 +51,7 @@ interface MetaDraft {
 const META_KEYS = ['name', 'description', 'author', 'company', 'startDate', 'endDate', 'showContractWeeks', 'contractStartDate', 'defaultTaskDurationUnit', 'defaultWorkRule', 'ifcSchema', 'anchorsFromOpenDocuments', 'contact', 'logo'] as const satisfies readonly (keyof MetaDraft)[];
 
 export interface ProjectInfoPanelContentHandle {
-  submit: (options?: ProjectInfoSubmitOptions) => boolean;
+  submit: (options?: ProjectInfoSubmitOptions) => Promise<boolean>;
   discard: () => void;
 }
 
@@ -78,9 +80,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const fileFormat = useAppStore(s => s.fileFormat);
     const activeDocumentId = useAppStore(s => s.activeDocumentId);
     const activeRibbonTab = useAppStore(s => s.ui.activeRibbonTab);
-    const createNewProject = useAppStore(s => s.createNewProject);
     const setUI = useAppStore(s => s.setUI);
-    const applyProjectInfo = useAppStore(s => s.applyProjectInfo);
 
     const fieldId = useId();
     const [name, setName] = useState(isNew ? '' : project.name);
@@ -118,9 +118,6 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const [template, setTemplate] = useState<TemplateKey>('empty');
     const companies = useAppStore(s => s.companies);
     const defaultCompanyId = useAppStore(s => s.defaultCompanyId);
-    const bindProjectToCompany = useAppStore(s => s.bindProjectToCompany);
-    const unbindProject = useAppStore(s => s.unbindProject);
-    const addCompany = useAppStore(s => s.addCompany);
     const l = useLabel();
     const [linkedCompanyId, setLinkedCompanyId] = useState<string>(isNew ? defaultCompanyId : (project.companyId ?? ''));
     const [companyTouched, setCompanyTouched] = useState(false);
@@ -253,12 +250,30 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
     useEffect(() => () => { onDirtyChange?.(false); }, [onDirtyChange]);
 
-    const handleSubmit = (options?: ProjectInfoSubmitOptions): boolean => {
-      if (!draftValid) return false;
+    const offerLibraryLink = () => {
+      if (useAppStore.getState().computeRecognition().some(c => c.suggestedPoolId)) setUI({ showLibraryLinkDialog: true });
+    };
+
+    const submitting = useRef(false);
+    const handleSubmit = async (options?: ProjectInfoSubmitOptions): Promise<boolean> => {
+      if (!draftValid || submitting.current) return false;
+      submitting.current = true;
+      try {
+        return await submitDraft(options);
+      } finally {
+        submitting.current = false;
+      }
+    };
+
+    const submitDraft = async (options?: ProjectInfoSubmitOptions): Promise<boolean> => {
       let effectiveLinkedCompanyId = linkedCompanyId;
       let effectiveCompanyTouched = companyTouched;
       if (pendingNewCompany) {
-        const createdId = addCompany(newCompanyName.trim() || tCommon('companyLibrary.newCompany'));
+        const created = await runShowingRefusal('library.editCompanies', {
+          actions: [{ action: 'create', name: newCompanyName.trim() || tCommon('companyLibrary.newCompany') }],
+        });
+        if (!created.ok) return false;
+        const createdId = (created.data as { createdIds: string[] }).createdIds[0];
         effectiveLinkedCompanyId = createdId;
         effectiveCompanyTouched = true;
         setPendingNewCompany(false);
@@ -268,64 +283,35 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
 
       if (isNew) {
         const isCustom = calState.country === 'custom';
-        const calendarName = tCommon(constructionMode
-          ? 'calendar.defaultConstructionName'
-          : 'calendar.defaultStandardName');
-        const calendar = isCustom
-          ? buildGeneratedCalendar({ country: 'none', bouwvak: 'geen' }, calSpan, calendarName)
-          : buildGeneratedCalendar(calState as HolidayGenParams, calSpan, calendarName);
-        if (shiftPreset !== 'day') {
-          const patch = shiftPresetPatch(shiftPreset);
-          calendar.workTime = patch.workTime;
-          calendar.shift = patch.shift;
-          calendar.workDays = patch.workDays;
-          calendar.workStartHour = patch.workStartHour;
-          calendar.workEndHour = patch.workEndHour;
-          calendar.hoursPerDay = patch.hoursPerDay;
-        }
-        const linkedCompany = effectiveLinkedCompanyId
-          ? useAppStore.getState().companies.find(c => c.id === effectiveLinkedCompanyId)
-          : undefined;
-        createNewProject({
-          name, description, author,
-          company: linkedCompany?.style ? linkedCompany.name : company,
-          contact: linkedCompany?.style ? linkedCompany.style.contact : contact,
-          logo: linkedCompany?.style ? linkedCompany.style.logo : logo,
-          startDate, endDate, showContractWeeks, contractStartDate,
-          calendar,
-          phaseNames: templatePhases(template, tMenu),
-          defaultTaskDurationUnit: defaultTaskDurationUnit,
-          schedulingProfile: scheduling.profile,
-          schedulingOptions: scheduling.options,
+        const created = await runShowingRefusal('project.new', {
+          name, description, author, company,
+          ...(contact ? { contact } : {}),
+          ...(logo ? { logo } : {}),
+          ...(startDate ? { startDate } : {}),
+          ...(endDate ? { endDate } : {}),
+          showContractWeeks,
+          ...(contractStartDate ? { contractStartDate } : {}),
+          defaultTaskDurationUnit,
+          holidays: isCustom ? { country: 'none' } : { country: calState.country, ...(calState.region ? { region: calState.region } : {}), bouwvak: calState.bouwvak },
+          shift: shiftPreset,
+          phases: templatePhases(template, tMenu),
+          ...(scheduling.profile ? { schedulingProfile: profileParams(scheduling.profile) } : {}),
+          ...(scheduling.options ? { schedulingOptions: scheduling.options } : {}),
+          ...(effectiveLinkedCompanyId ? { companyId: effectiveLinkedCompanyId } : {}),
         });
-        if (effectiveLinkedCompanyId) {
-          bindProjectToCompany(effectiveLinkedCompanyId);
-          if (useAppStore.getState().computeRecognition().some(c => c.suggestedPoolId)) {
-            useAppStore.getState().setUI({ showLibraryLinkDialog: true });
-          }
-        }
+        if (!created.ok) return false;
+        if (effectiveLinkedCompanyId) offerLibraryLink();
         setUI({
           showNewProjectDialog: false,
           ...(isCustom ? { showCalendarDialog: true } : {}),
           ...(activeRibbonTab === 'file' ? { activeRibbonTab: 'start' as const } : {}),
         });
       } else {
-        applyProjectInfo(
-          metadataPatch,
-          calcTouched ? scheduling : undefined,
-        );
-        if (effectiveCompanyTouched) {
-          const prevCompany = project.companyId ?? '';
-          if (effectiveLinkedCompanyId !== prevCompany) {
-            if (effectiveLinkedCompanyId) {
-              bindProjectToCompany(effectiveLinkedCompanyId);
-              if (useAppStore.getState().computeRecognition().some(c => c.suggestedPoolId)) {
-                useAppStore.getState().setUI({ showLibraryLinkDialog: true });
-              }
-            } else {
-              unbindProject();
-            }
-          }
+        const params = projectUpdateParams(metadataPatch, calcTouched ? scheduling : undefined);
+        if (Object.keys(params).length > 0 && !(await runShowingRefusal('project.update', params)).ok) return false;
+        if (effectiveCompanyTouched && effectiveLinkedCompanyId !== (project.companyId ?? '')) {
+          if (!(await runShowingRefusal('library.link', { companyId: effectiveLinkedCompanyId || null })).ok) return false;
+          if (effectiveLinkedCompanyId) offerLibraryLink();
         }
       }
       if (!options?.skipDone) onDone();

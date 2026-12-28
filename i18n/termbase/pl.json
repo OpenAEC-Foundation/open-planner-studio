@@ -1892,6 +1892,16 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "oś czasu",
+    "forms": [
+      "oś czasu",
+      "osi czasu",
+      "osią czasu"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "zapas całkowity",
     "forms": [

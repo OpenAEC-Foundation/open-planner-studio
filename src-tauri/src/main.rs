@@ -1,10 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_link;
+mod agent_settings;
+mod command_line;
 mod commands;
 #[cfg(target_os = "linux")]
 mod desktop_integration;
 mod launch_files;
-mod mcp_bridge;
 
 use std::sync::Mutex;
 use tauri::{Emitter, Listener, Manager};
@@ -64,7 +66,7 @@ fn reveal_window_fallback(app: tauri::AppHandle) {
 
 /// Proces-id van de app voor de webview, als initialisatiescript (issue #570).
 ///
-/// De MCP-plugin leest `runtime.json` en `open-files.json` in `<appDataDir>/mcp/` en herkent een
+/// planner-cli leest `open-files.json` in `<appDataDir>/mcp/` en herkent een
 /// achtergebleven bestand aan een proces-id dat niet meer leeft. Geen
 /// JS-API van Tauri of een plugin geeft dat id, en een command hiervoor zou nieuw publiek oppervlak
 /// zijn. Daarom zet deze plugin zonder commands het id vóór de
@@ -107,6 +109,9 @@ fn linux_window_shadow(app: &tauri::App) {
 }
 
 fn main() {
+    if let Some(code) = openaec_command::cli::hand_over("planner") {
+        std::process::exit(code);
+    }
     // Installatietype één keer per proces bepalen, vroeg en buiten de UI-thread (zie
     // `commands::install_kind`): later kan het programmapad al vervangen zijn door een pakketupdate.
     std::thread::spawn(commands::warm_install_kind);
@@ -155,8 +160,7 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(process_info_plugin())
-        // MCP-bridge-state (fase 1, Tauri-only): één actieve bridge of geen.
-        .manage(mcp_bridge::BridgeState::default())
+        .manage(agent_link::AgentLink::default())
         // Bestanden uit de opdrachtregel van deze start (issue #1091). Ze wachten tot de webview luistert.
         .manage(LaunchState(Mutex::new(launch_files::LaunchQueue::new(launch_files::launch_file_paths(
             std::env::args_os(),
@@ -179,16 +183,28 @@ fn main() {
         // op het hele bestandssysteem, buiten de `plugin-fs`-scope om, zonder één gebruiker
         // in de frontend — daarom weg (bevinding K6a). Houd dit oppervlak klein.
         // `install_kind` is wél in gebruik: platform-introspectie voor de in-app updater
-        // (env-read, geen domeinlogica). De twee mcp_bridge-commands sturen de MCP-bridge.
+        // (env-read, geen domeinlogica).
         // `place_file_exclusive` plaatst één bestand exclusief onder een nieuwe naam in dezelfde
         // map, alleen met een eigen hulpnaam en binnen de fs-scope (#804).
         .invoke_handler(tauri::generate_handler![
             commands::install_kind,
             commands::place_file::place_file_exclusive,
             commands::open_backup_folder::open_backup_folder,
-            mcp_bridge::mcp_bridge_start,
-            mcp_bridge::mcp_bridge_stop,
+            commands::real_path::real_path,
+            agent_settings::agent_settings_files,
+            agent_settings::agent_settings_save,
+            agent_link::agent_link_start,
+            agent_link::agent_link_reply,
+            agent_link::agent_link_front,
+            command_line::command_line_offer,
+            command_line::command_line_install,
+            command_line::command_line_missing,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Open Planner Studio");
+        .build(tauri::generate_context!())
+        .expect("error while running Open Planner Studio")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<agent_link::AgentLink>().stop();
+            }
+        });
 }

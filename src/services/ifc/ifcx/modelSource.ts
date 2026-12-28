@@ -5,6 +5,7 @@ import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import type { TaskElementLinks } from '../foreign/elementLinkTypes';
 import { IfcxReadError } from './ifcxErrors';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
+import { schemaVersionOf } from './schemaImport';
 
 interface ModelElement {
   readonly ifcClass: string;
@@ -15,7 +16,9 @@ export interface ModelSource {
   readonly sha256: string;
   readonly header: { readonly id?: string; readonly author?: string };
   readonly elements: ReadonlyMap<string, ModelElement>;
+  readonly modelPaths: ReadonlySet<string>;
   readonly hasPlanning: boolean;
+  readonly schemaVersion?: string;
 }
 
 const CLASS = 'bsi::ifc::class';
@@ -144,10 +147,15 @@ function childLookup(local: ReadonlyMap<string, Contribution>, targets: Readonly
   };
 }
 
-function modelElements(data: readonly unknown[], links?: TaskElementLinks): ReadonlyMap<string, ModelElement> {
+function modelElements(data: readonly unknown[], links?: TaskElementLinks) {
   const paths = new Set<string>();
   const local = localContributions(data, paths);
-  for (const targets of links?.values() ?? []) for (const { target } of targets) paths.add(target);
+  const implicitTargets: string[] = [];
+  for (const targets of links?.values() ?? []) for (const { target } of targets) {
+    if (paths.has(target)) continue;
+    paths.add(target);
+    implicitTargets.push(target);
+  }
 
   const childOf = childLookup(local, paths);
   type Values = Contribution['values'];
@@ -172,19 +180,23 @@ function modelElements(data: readonly unknown[], links?: TaskElementLinks): Read
     );
     elements.set(path, name === undefined ? { ifcClass: code } : { ifcClass: code, name });
   }
-  return elements;
+  for (const target of implicitTargets) paths.delete(target);
+  return { elements, modelPaths: paths };
 }
 
 export async function readIfcxModelSource(bytes: Uint8Array, links?: TaskElementLinks): Promise<ModelSource> {
   const digest = precomputeSha256(bytes.subarray());
   const text = decodeIfcx(bytes);
   const sha256 = await digest;
-  const { header: { id, author }, data } = parseIfcx(text);
+  const document = parseIfcx(text);
+  const { header: { id, author }, data } = document;
+  const schemaVersion = schemaVersionOf(document);
   return {
     sha256,
     header: { ...(typeof id === 'string' && { id }), ...(typeof author === 'string' && { author }) },
-    elements: modelElements(data, links),
+    ...modelElements(data, links),
     hasPlanning: data.some(entry => isRecord(entry) && isRecord(entry.attributes)
       && Object.keys(entry.attributes).some(key => key.startsWith('openaec::planning::'))),
+    ...(schemaVersion !== undefined && { schemaVersion }),
   };
 }

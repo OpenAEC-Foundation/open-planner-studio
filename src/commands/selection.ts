@@ -1,4 +1,5 @@
 import type { AppState } from '@/state/appStore';
+import type { UIState } from '@/state/slices/types';
 import type { Task, TaskDurationUnit } from '@/types/task';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Command, CommandContext, CommandResult } from './command';
@@ -19,7 +20,7 @@ import { editableSplitPieces, removeGap } from '@/engine/scheduler/splitEdit';
 import { effectiveCalendarByTask } from '@/services/subdayIo';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { isCostResource, RESOURCE_CURVES, type ResourceCurve } from '@/types/resource';
-import { commandError } from './runtime';
+import { commandError, dialogPatchGuard, recordingFor } from './runtime';
 import { done, NO_PARAMS } from './helpers';
 import { singleSelectedTask } from './dialogs';
 import { screen } from './screen';
@@ -106,15 +107,16 @@ function setMilestones(ctx: CommandContext, ids: string[], isMilestone: boolean)
 
 async function setProgress(ctx: CommandContext, ids: string[], completion: number): Promise<boolean> {
   const today = localTodayIso();
-  const state = ctx.app.store.getState();
-  const byId = new Map(state.tasks.map((t) => [t.id, t]));
-  const leafIds = leafTaskIdsOf(ids, byId);
-  const leaves = [...leafIds];
   const edit = { field: 'completion', value: completion } as const;
   const dates = new Map<string, PlannedProgressDates | undefined>();
-  const baseDates = progressPlannedDates(state);
   let answers: Record<string, string> = {};
+  let leaves: string[] = [];
   while (true) {
+    const state = ctx.app.store.getState();
+    const byId = new Map(state.tasks.map((t) => [t.id, t]));
+    const leafIds = leafTaskIdsOf(ids, byId);
+    leaves = [...leafIds];
+    const baseDates = progressPlannedDates(state);
     const batch = completion > 0
       ? progressPlacementForBatch(state, leafIds, state.project.statusDate || today)
       : undefined;
@@ -139,9 +141,9 @@ async function setProgress(ctx: CommandContext, ids: string[], completion: numbe
     if (!given) return false;
     answers = { ...answers, ...given };
   }
-  createTaskBulkActions(ctx.app).applyToTaskIds(leaves, (current, id) => {
+  recordingFor(ctx, () => createTaskBulkActions(ctx.app).applyToTaskIds(leaves, (current, id) => {
     current.enterTaskProgress(id, edit, { today, actualStart: answers[id], plannedDates: () => dates.get(id) });
-  });
+  }));
   return true;
 }
 
@@ -170,6 +172,7 @@ function notAdded(ctx: CommandContext, orderLocked: boolean): CommandResult {
 export const selectionCommands: Command[] = [
   {
     id: 'task.insert',
+    keywords: ['row', 'cursor'],
     description:
       'Add a task or milestone where the user works: near the selection (below it, or at the end), above or below ' +
       `the selection, as a subtask of the first selected task, at the end of the list, or at \`date\` at the end. ` +
@@ -198,6 +201,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.dissolve',
+    keywords: ['ungroup', 'flatten', 'unpack', 'remove phase'],
     description: `Dissolve ${SELECTED}: summary tasks hand their subtasks to their parent and disappear.`,
     policy: 'edit',
     needsApp: true,
@@ -213,6 +217,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.setScheduling',
+    keywords: ['manual', 'automatic', 'auto schedule', 'pin', 'lock dates'],
     description: `Schedule ${SELECTED} manually (dates stay where they are) or automatically (from relationships and constraints).`,
     policy: 'edit',
     needsApp: true,
@@ -231,6 +236,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.setDurationUnit',
+    keywords: ['hourly', 'daily', 'time unit'],
     description: `Plan ${SELECTED} in days or in hours; the duration is converted.`,
     policy: 'edit',
     needsApp: true,
@@ -245,6 +251,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.setMilestone',
+    keywords: ['zero duration', 'key date', 'event', 'convert'],
     description: `Turn ${SELECTED} into milestones, or back into tasks. Summary tasks and tasks with work assignments stay tasks.`,
     policy: 'edit',
     needsApp: true,
@@ -259,6 +266,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.setProgress',
+    keywords: ['percent complete', 'done', 'status', 'actual'],
     description: `Set the percent complete of ${SELECTED} (summary tasks: their subtasks); the app asks the user for missing actual starts.`,
     policy: 'edit',
     needsApp: true,
@@ -277,6 +285,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.setPriority',
+    keywords: ['importance', 'urgent', 'rank', 'leveling order'],
     description: `Set the leveling priority of ${SELECTED} (default 500, 1000 = never shift).`,
     policy: 'edit',
     needsApp: true,
@@ -295,6 +304,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.setCalendar',
+    keywords: ['working days', 'work hours', 'holiday', 'weekend'],
     description: `Plan ${SELECTED} on a library calendar (calendar.list), or on the project calendar (null).`,
     policy: 'edit',
     needsApp: true,
@@ -316,6 +326,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.reorder',
+    keywords: ['move up', 'move down', 'position', 'rearrange'],
     description: 'Move the one selected task one place up or down among its siblings.',
     policy: 'edit',
     needsApp: true,
@@ -336,6 +347,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'task.removeInterruption',
+    keywords: ['unsplit', 'merge split', 'gap', 'pause', 'break'],
     description: 'Remove one work interruption (`index`, 0 = the first) of the one selected task, or all of them.',
     policy: 'edit',
     needsApp: true,
@@ -364,6 +376,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'resource.assign',
+    keywords: ['staff', 'person', 'worker', 'crew', 'allocate'],
     description: 'Assign a resource to the one selected task, as the Assign button does. For tasks of your own use assignment.edit.',
     policy: 'edit',
     needsApp: true,
@@ -395,6 +408,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'edit.select',
+    keywords: ['pick', 'highlight', 'choose', 'mark', 'focus'],
     description: 'Select tasks in the app, to show them to the user or to work on them with the commands for the selection.',
     policy: 'look',
     needsApp: true,
@@ -416,6 +430,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'edit.selectAll',
+    keywords: ['everything', 'ctrl a', 'mark all'],
     description: 'Select every task in the task list.',
     policy: 'look',
     needsApp: true,
@@ -427,23 +442,28 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'edit.deselect',
+    keywords: ['unselect', 'clear selection', 'escape', 'nothing'],
     description: 'Select nothing, and leave the task dialog, the drawing and splitting modes, tracing and the project overview.',
     policy: 'look',
     needsApp: true,
     params: NO_PARAMS,
     enabled: (s) => !s.ui.closeQuestionSaving,
     run: (_params, ctx) => {
-      const s = ctx.app.store.getState();
-      s.deselectAll();
-      s.setUI({
+      const leave: Partial<UIState> = {
         showTaskDialog: false, editingTaskId: null, showDependencyMode: false, showSplitMode: false,
         showProjectOverview: false, pendingCloseDocId: null, traceMode: 'off',
-      });
+      };
+      const refused = dialogPatchGuard(ctx, leave);
+      if (refused) return refused;
+      const s = ctx.app.store.getState();
+      s.deselectAll();
+      s.setUI(leave);
       return done(ctx);
     },
   },
   {
     id: 'edit.copy',
+    keywords: ['ctrl c', 'copy rows'],
     description: `Copy ${SELECTED} to the clipboard of the app, with their relationships among each other.`,
     policy: 'look',
     needsApp: true,
@@ -456,6 +476,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'edit.paste',
+    keywords: ['clipboard', 'ctrl v', 'insert'],
     description: 'Paste the copied tasks below the selection.',
     policy: 'edit',
     needsApp: true,
@@ -469,6 +490,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'dependency.chain',
+    keywords: ['sequence', 'series', 'daisy chain', 'link all', 'relationship'],
     description: `Link ${SELECTED} one after the other, in the order they were selected, with finish-to-start relationships.`,
     policy: 'edit',
     needsApp: true,
@@ -482,6 +504,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'dependency.pick',
+    keywords: ['link', 'relationship', 'choose', 'logic'],
     description: 'Open the properties panel of the one selected task at its predecessors or successors, for the user to choose them.',
     policy: 'look',
     needsApp: true,
@@ -501,6 +524,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'schedule.calculate',
+    keywords: ['refresh', 'update dates', 'cpm', 'run'],
     description: 'Recalculate the schedule now, as F5 does.',
     policy: 'write',
     params: NO_PARAMS,
@@ -511,6 +535,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'project.renumberWbs',
+    keywords: ['outline number', 'numbering', 'code', 'reset numbers'],
     description: 'Give every task a fresh WBS code in outline order. Not while WBS codes are numbered automatically.',
     policy: 'edit',
     params: NO_PARAMS,
@@ -524,6 +549,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'project.wbsAutoNumber',
+    keywords: ['outline number', 'numbering', 'codes', 'manual'],
     description: 'Number the WBS codes automatically from the outline, or let the user type them.',
     policy: 'edit',
     params: { type: 'object', properties: { on: { type: 'boolean', description: 'Omitted: switch it to the other state.' } }, additionalProperties: false },
@@ -537,6 +563,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'template.insert',
+    keywords: ['reuse', 'preset', 'standard phases', 'library', 'pattern', 'boilerplate'],
     description: 'Insert a saved WBS template under the first selected task, or at the top level.',
     policy: 'edit',
     needsApp: true,
@@ -558,6 +585,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'template.save',
+    keywords: ['reuse', 'preset', 'library', 'pattern'],
     description: 'Save the first selected task with its subtasks and their relationships as a WBS template.',
     policy: 'write',
     needsApp: true,
@@ -574,6 +602,7 @@ export const selectionCommands: Command[] = [
   },
   {
     id: 'template.delete',
+    keywords: ['preset', 'library', 'pattern'],
     description: 'Delete a saved WBS template.',
     policy: 'write',
     needsApp: true,

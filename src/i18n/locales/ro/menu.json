@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Raport",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Conexiune",
     "aiSafety": "Siguranță",
     "aiActivity": "Activitate",
@@ -214,6 +213,7 @@
     "ganttOnlyHint": "Disponibil doar când diagrama Gantt este vizibilă",
     "taskListOnlyHint": "Disponibil doar când tabelul de activități este vizibil",
     "relationLinkSelected": "Legare activități selectate",
+    "relationLinkSelectedOrderHint": "Legați activitățile în ordinea în care le selectați: fiecare activitate devine predecesorul următoarei (FS, decalaj 0)",
     "relationSelectAtLeastTwo": "Selectați cel puțin două activități",
     "relationSelectionHidden": "Nu toate activitățile selectate sunt vizibile (filtru sau fază restrânsă)",
     "relationAssignPredecessorsHint": "Alegeți predecesorii pentru această activitate dintr-o listă căutabilă, cu tip și decalaj",
@@ -371,6 +371,7 @@
     "back": "Înapoi",
     "recent": "Recente",
     "saveAs": "Salvare ca",
+    "newPlanningInFile": "Creare planificare nouă în acest fișier",
     "export": "Exportare",
     "settings": "Setări aplicație",
     "closeProject": "Închidere proiect",
@@ -382,6 +383,7 @@
     "recentLoading": "Se încarcă fișierele recente…",
     "recentUnavailable": "Acest browser nu poate redeschide fișiere locale din „Recente”. Folosiți „Deschidere” pentru a alege din nou fișierul de proiect.",
     "recentOnSite": "Pe șantier",
+    "recentIfcxSchema": "IFCX, schemă {{version}}",
     "examples": "Exemple",
     "examplesTitle": "Proiecte exemplu",
     "examplesSubtitle": "Planificări de construcții incluse. Faceți clic pentru a deschide într-o filă nouă.",
@@ -469,7 +471,8 @@
     "profileHint": "Proiectul dumneavoastră utilizează în prezent profilul {{name}}. Vă recomandăm profilul {{target}} pentru cea mai bună compatibilitate cu acest format de fișier.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, în schema IFC a proiectului (implicit IFC 4.3 ADD2). Legătură 4D cu modele BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Trimitere activități către site…"
   },
   "extensions": {
     "title": "Extensii",

@@ -350,7 +350,7 @@ test('new_document: leeg + actief nieuw document en het drift-anker verzet mee',
 test('duplicate_document: kopie actief, markDuplicateBorn aangeroepen, anker verzet, filePath genuld', async () => {
   resetToSingleEmptyDocument();
   const taskCount = loadSmallProject('Basis');
-  useAppStore.setState({ filePath: '/home/tester/basis.ifc' });
+  useAppStore.setState({ filePath: '/home/tester/basis.ifc', fileFormat: 'ifc' });
   const sourceId = S().activeDocumentId;
 
   const born: string[] = [];
@@ -455,12 +455,12 @@ test('export_ifc met overwrite: true over het bestand van een ander open documen
   const other = `${HOME}/tabblad-b.ifc`;
   const otherText = 'ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n';
   files.set(other, otherText);
-  useAppStore.setState({ filePath: other });
+  useAppStore.setState({ filePath: other, fileFormat: 'ifc' });
   S().newDocument();
   loadSmallProject('Tabblad A');
   const own = `${HOME}/tabblad-a.ifc`;
   files.set(own, writeIFC(buildWriteIFCInput(S(), 'merge')));
-  useAppStore.setState({ filePath: own });
+  useAppStore.setState({ filePath: own, fileFormat: 'ifc' });
   aliases.set(`${HOME}/Tabblad-B.ifc`, other);
   for (const path of [other, `${HOME}/Tabblad-B.ifc`]) {
     const error = await callErr('file.export', { path, overwrite: true });
@@ -482,7 +482,7 @@ test('export_ifc over het eigen bestand legt de letterlijke kalenders vast (revi
   loadSmallProject('Export');
   const own = `${HOME}/eigen.ifc`;
   files.set(own, writeIFC(buildWriteIFCInput(S(), 'merge')));
-  useAppStore.setState({ filePath: own, ifcLiteralCalendarIds: null });
+  useAppStore.setState({ filePath: own, fileFormat: 'ifc', ifcLiteralCalendarIds: null });
   // Een urentaak van vier uur maakt de projectkalender letterlijk (T17).
   S().addTask({ name: 'Uurtaak', time: { ...S().tasks[0].time, durationUnit: 'hours', durationMinutes: 240 } });
   S().runCPM();
@@ -530,7 +530,7 @@ test('export_ifc over het eigen bestand legt de letterlijke kalenders vast (revi
   const ownDoc = S().activeDocumentId;
   for (const [code, during, undo] of [
     ['READ_ONLY', () => useAppStore.setState((s) => { s.ui.aiReadOnly = true; }), () => useAppStore.setState((s) => { s.ui.aiReadOnly = false; })],
-    ['DIALOG_OPEN', () => useAppStore.setState((s) => { s.ui.showProjectSettings = true; }), () => useAppStore.setState((s) => { s.ui.showProjectSettings = false; })],
+    ['DIALOG_OPEN', () => useAppStore.setState((s) => { s.ui.pendingPlanOnlyQuestion = 'export'; }), () => useAppStore.setState((s) => { s.ui.pendingPlanOnlyQuestion = null; })],
     ['DIALOG_OPEN', () => useAppStore.setState((s) => { s.ui.pendingCloseDocId = ownDoc; }), () => useAppStore.setState((s) => { s.ui.pendingCloseDocId = null; })],
   ] as const) {
     let err: CommandErr;
@@ -673,6 +673,7 @@ test('export_ifc: bestaand bestand zonder overwrite ⇒ nette fout; mét overwri
 const zetSchemaVraag = (path: string | null, schema: 'IFC4' | undefined, open: string) => {
   useAppStore.setState((s) => {
     s.filePath = path;
+    s.fileFormat = 'ifc';
     if (schema) s.project.ifcSchema = schema; else delete s.project.ifcSchema;
     s.project.ifcSchemaUnconfirmed = open;
   });
@@ -1149,7 +1150,7 @@ test('import_schedule: onbekend pad ⇒ NOT_FOUND, buiten de scope ⇒ SCOPE', a
 // =================================================================================================
 // 10. Dialoog-guard — en de fout BENOEMT welke dialoog blokkeert (spec §Dialoog-guard)
 // =================================================================================================
-test('dialoog-guard: een open modaal blokkeert de document-/bestands-tools en de fout NOEMT de dialoog', async () => {
+test('dialoog-guard: een open dialoog blokkeert alleen documentwissel, dialogen en ongedaan maken, en de fout NOEMT de dialoog', async () => {
   installFakeFs();
   resetToSingleEmptyDocument();
   loadSmallProject('Dialoog');
@@ -1162,16 +1163,18 @@ test('dialoog-guard: een open modaal blokkeert de document-/bestands-tools en de
     assertEq(doc.code, 'DIALOG_OPEN', 'new_document weigert terwijl er een dialoog openstaat');
     assert(doc.error.includes('showTaskDialog'), 'de fout benoemt WELKE dialoog blokkeert (spec-eis)');
 
-    const file = await callErr('file.export', { path: `${HOME}/x.ifc` });
-    assertEq(file.code, 'DIALOG_OPEN', 'export_ifc weigert eveneens');
-    assert(file.error.includes('showTaskDialog'), 'ook hier wordt de dialoog benoemd');
+    const dialog = await callErr('view.dialog', { dialog: 'settings' });
+    assertEq(dialog.code, 'DIALOG_OPEN', 'de AI opent of sluit geen dialoog over die van de persoon heen');
 
-    const read = await callErr('document.list');
-    assertEq(read.code, 'DIALOG_OPEN', 'zelfs de leestool wacht op een open modaal (halve staat)');
+    const undo = await callErr('edit.undo');
+    assertEq(undo.code, 'DIALOG_OPEN', 'ongedaan maken wacht: de geschiedenis is gedeeld met de dialoog');
+
+    await callOk('document.list');
+    await callOk('task.add', { tasks: [{ tempId: 'tmp-1', name: 'Terwijl de dialoog openstaat' }] });
+    assert(S().tasks.some((t) => t.name === 'Terwijl de dialoog openstaat'), 'een wijziging gaat gewoon door');
 
     assertEq(S().documents.length, docsBefore, 'er is geen document bijgekomen');
     assertEq(S().activeDocumentId, activeId, 'en er is niet gewisseld');
-    assertEq(files.size, 0, 'en er is niets geschreven');
   } finally {
     useAppStore.setState({ ui: { ...S().ui, showTaskDialog: false } });
   }
@@ -1186,9 +1189,10 @@ test('dialoog-guard: een open modaal blokkeert de document-/bestands-tools en de
   }
   useAppStore.setState({ ui: { ...S().ui, pendingForeignChangesQuestion: { count: 3, file: 'model.ifc' } } });
   try {
-    const tool = await callErr('document.list');
-    assertEq(tool.code, 'DIALOG_OPEN', 'een tool wacht op de vraag vóór opslaan');
-    assert(tool.error.includes('pendingForeignChangesQuestion'), 'de fout noemt de vraag bij naam');
+    await callOk('document.list');
+    const file = await callErr('file.export', { path: `${HOME}/x.ifc` });
+    assertEq(file.code, 'DIALOG_OPEN', 'schrijven wacht op de vraag vóór opslaan');
+    assert(file.error.includes('pendingForeignChangesQuestion'), 'de fout noemt de vraag bij naam');
   } finally {
     useAppStore.setState({ ui: { ...S().ui, pendingForeignChangesQuestion: null } });
   }

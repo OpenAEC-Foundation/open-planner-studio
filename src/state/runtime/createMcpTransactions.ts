@@ -1,23 +1,26 @@
 import { newTaskStart, rememberProvisionalStart } from '../finishAdvice';
 import { errorText } from '@/utils/errors';
-import { changesOnlyDateNeutralFields } from '../taskDateChanges';
+import { changesOnlyDateNeutralFields, changesPlanningDates } from '../taskDateChanges';
+import { markDateMutation } from '../scheduleStale';
+import { isAutoCalcHeld } from '../editHold';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
 import { assertMinuteModelTaskDates, normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
 import type { AppState, AppStoreContext } from '../appStore';
 import { attachToParent, isSelfOrDescendant, removeTaskSubtrees, reparentTask } from '@/state/taskTree';
 import {
-  applyPhaseTransitions, describePhaseRefusal, describePhaseTransitions, firstChildGains, planPhaseTransitions,
-  type PhaseTransitionReport,
+  applyPhaseTransitions, describePhaseRefusal, describePhaseTransitions, firstChildGains, phaseTransitionNotices,
+  planPhaseTransitions, type PhaseAssignmentChoice, type PhaseTransitionReport,
 } from '../structuralTransition';
+import type { NotifyInput } from '../slices/types';
 import { createSnapshot, documentDataChanged, restoreSnapshot, type Snapshot } from '../snapshot';
-import { mergeDocumentDataEvents, replaceSessionHistoryState } from '../sessionHistory';
+import { mergeDocumentDataEvents, recordingForAssistant, replaceSessionHistoryState } from '../sessionHistory';
 import { relationVerdict } from '../relationRules';
 import { hierarchyChangeVerdict, hierarchyPhaseGains, type HierarchyEdit } from '../hierarchyChange';
 import { generateId } from '@/utils/id';
 import { localTodayIso } from '@/utils/dateUtils';
 import {
   buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime, mergeTaskUpdate, taskTriggerChanges,
-  taskCalendarHoursPerDay, taskWorkMinutesOf, clearLevelingGaps,
+  calendarChangePatch, taskCalendarHoursPerDay, taskWorkMinutesOf, clearLevelingGaps,
   writeLevelingResult, clearLevelingOutput,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish, type HourInputFinishBasis,
 } from '@/utils/taskDefaults';
@@ -29,6 +32,7 @@ import { assignInsertedWbsCodes } from '../insertedBranch';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { syncProjectCalendar } from '../syncProjectCalendar';
+import { commitCalendarLibraryOn, type CalendarLibraryCommit } from '../calendarLibraryCommit';
 import { notifyTimephasedLoss, notifyLevelingDelayRounded } from '../timephasedLossNotice';
 import { notifyWorkRuleDurationsChanged } from '../taskTypesNotice';
 import { assignmentsByTask, tasksOnCalendar } from '../calendarTasks';
@@ -40,7 +44,7 @@ import {
   applyAssignmentPatch, contoursAfterEdit, insertAssignment, insertResource,
   purgeResource, relocateAssignment, removeAssignment,
 } from '../assignmentMutations';
-import { applyTaskSplits, taskSplitRefusal } from '../splitMutations';
+import { applyTaskSplits } from '../splitMutations';
 import type { SplitPiece, SplitRefusal } from '@/engine/scheduler/splitEdit';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
@@ -62,6 +66,8 @@ import {
   type DurationEditProgress, type RecomputedRemainingWork,
 } from '@/engine/work/workRuleApply';
 import { remainingWorkRecomputedNotice } from '../remainingWorkNotice';
+import { notifyOtherWorkChanged, type AssignmentEdit } from '../otherWorkNotice';
+import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 import type { WorkRule } from '@/types/workRule';
 import { markDocumentEdited } from '@/state/documentEdited';
 
@@ -74,12 +80,25 @@ export type McpTransactionResult<T> =
 
 type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 
+export interface TransactionRunOptions {
+  by: 'person' | 'assistant';
+  calculate?: boolean;
+  coalesceKey?: string;
+}
+
 export interface McpTransactions {
-  run<T>(fn: () => Synchronous<T>): McpTransactionResult<T>;
-  undoGroup<T>(fn: () => Promise<T>): Promise<T>;
+  run<T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T>;
+  undoGroup<T>(by: TransactionRunOptions['by'], fn: () => Promise<T>): Promise<T>;
+  deferSchedule<T>(fn: () => Promise<T>): Promise<T>;
+  settleDeferredSchedule(): boolean;
   settleStoreEdits(fromSequence: number): boolean;
   draft: McpDraft;
   isActive(): boolean;
+}
+
+export interface PhaseAssignmentRun {
+  choice?: PhaseAssignmentChoice;
+  notices?: NotifyInput[];
 }
 
 export type BulkTaskItem = Partial<Omit<Task, 'time'>> & {
@@ -94,9 +113,15 @@ type McpDurationProgressOutcome =
   | { progress: Extract<DurationEditProgress, { refused: false }> }
   | null;
 
+const progressFieldsOf = (
+  { completion, actualStart, actualFinish, remainingTime, remainingMinutes, progressBeforeRecalculation }: TaskTime,
+): Partial<TaskTime> => ({ completion, actualStart, actualFinish, remainingTime, remainingMinutes, progressBeforeRecalculation });
+
 function createMcpDraft(
   context: AppStoreContext,
   activeLease: () => McpTransactionLease,
+  recordAssignmentEdit: (edit: Omit<AssignmentEdit, 'sequence'>) => void,
+  recordAssignmentDates: (taskIds: readonly string[], durationChanged: boolean) => void,
 ) {
   const { store, runtime } = context;
   const recordTimephasedLoss = (taskId: string): void => {
@@ -148,7 +173,7 @@ function createMcpDraft(
     return id;
   },
 
-  addTasks(items: BulkTaskItem[], phaseReport?: PhaseTransitionReport[]): Map<string, string> {
+  addTasks(items: BulkTaskItem[], phaseReport?: PhaseTransitionReport[], phase: PhaseAssignmentRun = {}): Map<string, string> {
     const leafIdsBefore = new Set(store.getState().tasks.filter((t) => t.childIds.length === 0).map((t) => t.id));
 
     const tempIds = new Set<string>();
@@ -253,16 +278,17 @@ function createMcpDraft(
         .filter((t) => leafIdsBefore.has(t.id) && t.childIds.length > 0)
         .map((t) => ({ phaseId: t.id, childIds: [...t.childIds] }));
       if (gains.length === 0) return;
-      const plan = planPhaseTransitions(s, gains);
+      const plan = planPhaseTransitions(s, gains, undefined, phase.choice);
       if (!plan.ok) throw new Error(describePhaseRefusal(s, plan.refusal));
       for (const lostId of applyPhaseTransitions(s, plan.transitions)) recordTimephasedLoss(lostId);
       phaseReport?.push(...describePhaseTransitions(s, plan.transitions));
+      phase.notices?.push(...phaseTransitionNotices(s, plan.transitions, { announceMoves: !phase.choice }));
     });
 
     return idMap;
   },
 
-  moveTask(id: string, newParentId: string | null, position?: number): PhaseTransitionReport[] {
+  moveTask(id: string, newParentId: string | null, position?: number, phase: PhaseAssignmentRun = {}): PhaseTransitionReport[] {
     let reports: PhaseTransitionReport[] = [];
     store.setState((s) => {
       if (!s.tasks.some((t) => t.id === id)) throw new Error(`draft.moveTask: unknown task '${id}'`);
@@ -272,12 +298,13 @@ function createMcpDraft(
           throw new Error(`draft.moveTask: '${id}' cannot go under itself or one of its own descendants`);
         }
       }
-      const plan = planPhaseTransitions(s, firstChildGains(s.tasks, [{ childId: id, parentId: newParentId }]));
+      const plan = planPhaseTransitions(s, firstChildGains(s.tasks, [{ childId: id, parentId: newParentId }]), undefined, phase.choice);
       if (!plan.ok) throw new Error(describePhaseRefusal(s, plan.refusal));
       reparentTask(s.tasks, id, newParentId, position);
       if (s.project.wbsAutoNumber) applyWbsNumbering(s.tasks);
       for (const lostId of applyPhaseTransitions(s, plan.transitions)) recordTimephasedLoss(lostId);
       reports = describePhaseTransitions(s, plan.transitions);
+      phase.notices?.push(...phaseTransitionNotices(s, plan.transitions, { announceMoves: !phase.choice }));
       markDocumentEdited(s);
     });
     return reports;
@@ -319,6 +346,7 @@ function createMcpDraft(
       const idx = s.tasks.findIndex((t) => t.id === id);
       if (idx < 0) return;
       const task = s.tasks[idx];
+      updates = calendarChangePatch(task, updates);
       const next = normalizeTaskDates(mergeTaskUpdate(task, updates), s);
       if (updates.time && routeFixedWorkDurationToHours(next, task.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
@@ -374,16 +402,17 @@ function createMcpDraft(
     id: string,
     top: Partial<Task>,
     timePatch?: { scheduleDuration?: number; durationUnit?: 'days' | 'hours'; durationMinutes?: number; durationType?: DurationType; clearDurationMinutes?: boolean },
-    deferCompletion?: boolean,
+    progress?: Pick<Task, 'time' | 'status'>,
   ): McpDurationProgressOutcome {
     let outcome: McpDurationProgressOutcome = null;
     store.setState((s) => {
       const idx = s.tasks.findIndex((t) => t.id === id);
       if (idx < 0) return;
       const task = s.tasks[idx];
+      top = calendarChangePatch(task, top);
       let tp = timePatch;
-      const patchTime = (base: Task['time']): Task['time'] => {
-        const time = { ...base };
+      const patchTime = (): Task['time'] => {
+        const time = top.time ? mergeTaskTime(task.time, top.time) : { ...task.time };
         if (!tp) return time;
         if (tp.scheduleDuration !== undefined) time.scheduleDuration = tp.scheduleDuration;
         if (tp.durationUnit !== undefined) time.durationUnit = tp.durationUnit;
@@ -391,9 +420,9 @@ function createMcpDraft(
         if (tp.durationType !== undefined) time.durationType = tp.durationType;
         if (tp.clearDurationMinutes) delete time.durationMinutes;
         if (top.isMilestone && !task.isMilestone && time.actualFinish) time.actualStart = time.actualFinish;
-        return time;
+        return progress ? { ...time, ...progressFieldsOf(progress.time) } : time;
       };
-      const next = normalizeTaskDates({ ...task, ...top, time: patchTime(top.time ?? task.time) }, s);
+      const next = normalizeTaskDates({ ...task, ...top, time: patchTime() }, s);
       if (routeFixedWorkDurationToHours(next, task.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
         tp = { ...tp, ...hourSourceOf(next.time), clearDurationMinutes: false };
@@ -409,26 +438,28 @@ function createMcpDraft(
       const finishBasis = hourInputFinishBasis(task);
       let lost = 'calendarId' in top && task.calendarId !== calendarId
         && changeTaskCalendar(task, calendarId, s.assignments, s);
-      const patchedTime = patchTime(topRest.time ?? task.time);
+      const patchedTime = patchTime();
       const changes = taskTriggerChanges(task, { ...task, ...topRest, time: patchedTime });
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
       const triangle = changes.timeBase ? captureTriangle(task, s.assignments, s) : null;
+      const progressWork = progress ? captureProgressWork(task, s) : null;
       const timeBefore = { ...task.time };
       Object.assign(task, topRest);
       task.time = patchedTime;
+      if (progress) task.status = progress.status;
       if (changes.timeBase) {
-        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, null, contourHpd, {
-          explicitRemaining: topRest.time,
+        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+          explicitRemaining: progress?.time ?? topRest.time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
           keepWork: contourKeepsWork(task, s.project.defaultWorkRule),
-          deferCompletion,
         });
-        if (duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
+        if (!progress && duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
         recordRecomputedWork(duration.recomputedWork);
-      }
+      } else settleProgressWork(task, s.assignments, progressWork);
+      if (progress) clearLevelingGaps(task);
       if ('workRule' in top && task.workRule !== workRule) {
         recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));
         if (workRule !== undefined) s.taskTypesVisible = true;
@@ -449,10 +480,8 @@ function createMcpDraft(
     store.setState((s) => {
       const task = s.tasks.find((t) => t.id === taskId);
       if (!task) throw new Error(`draft.setTaskSplits: unknown taskId '${taskId}'`);
-      const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      refusal = taskSplitRefusal(task, pieces, hoursPerDay, shortestPieceMinutes);
-      if (refusal) return;
-      const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
+      const outcome = applyTaskSplits(s, task, pieces, shortestPieceMinutes);
+      if (typeof outcome === 'string') { refusal = outcome; return; }
       if (outcome.timephasedLost) recordTimephasedLoss(taskId);
       recordRecomputedWork(outcome.recomputedWork);
       markDocumentEdited(s);
@@ -462,13 +491,10 @@ function createMcpDraft(
 
   ensureCustomTaskType(type: CustomTaskTypeDraft): void {
     store.setState((s) => {
-      const normalized = { id: type.id.trim(), name: type.name.trim() };
+      const normalized = { id: type.id.trim(), name: type.name.trim(), color: type.color };
       if (!normalized.id || !normalized.name) throw new Error('draft.ensureCustomTaskType: id and name must not be empty');
       const { sameId, sameNameOtherId } = customTaskTypeClashes(s.customTaskTypes, normalized);
-      if (sameId) {
-        if (sameId.name !== normalized.name) throw new Error(`draft.ensureCustomTaskType: id '${normalized.id}' already has name '${sameId.name}'`);
-        return;
-      }
+      if (sameId) return;
       if (sameNameOtherId) throw new Error(`draft.ensureCustomTaskType: name '${normalized.name}' already has id '${sameNameOtherId.id}'`);
       s.customTaskTypes.push(enteringDocument(normalized, s.customTaskTypes));
       markDocumentEdited(s);
@@ -511,6 +537,19 @@ function createMcpDraft(
       markDocumentEdited(s);
     });
     if (changed > 0) notifyWorkRuleDurationsChanged(context.store.getState().notify, changed);
+  },
+
+  commitCalendarLibrary(calendars: WorkCalendar[], projectCalendarId: string): boolean {
+    let commit: CalendarLibraryCommit | null = null;
+    store.setState((s) => {
+      commit = commitCalendarLibraryOn(s, calendars, projectCalendarId);
+      if (commit) markDocumentEdited(s);
+    });
+    const committed = commit as CalendarLibraryCommit | null;
+    if (!committed) return false;
+    for (const taskId of committed.lostTaskIds) recordTimephasedLoss(taskId);
+    if (committed.changed > 0) notifyWorkRuleDurationsChanged(context.store.getState().notify, committed.changed);
+    return true;
   },
 
   addResource(res: Omit<Resource, 'id'>): string {
@@ -559,7 +598,9 @@ function createMcpDraft(
       report.affectedTaskIds = [...new Set(doomed.map((a) => String(a.taskId)))];
       report.orphanedCrewMemberIds = s.resources.filter((r) => r.parentId === id).map((r) => String(r.id));
 
-      for (const lostTaskId of purgeResource(s, id, 'delete').lostTaskIds) recordTimephasedLoss(lostTaskId);
+      const outcome = purgeResource(s, id, 'delete');
+      for (const lostTaskId of outcome.lostTaskIds) recordTimephasedLoss(lostTaskId);
+      recordAssignmentDates(report.affectedTaskIds, outcome.durationChanged);
       markDocumentEdited(s);
     });
     return report;
@@ -584,11 +625,12 @@ function createMcpDraft(
       const assignment: ResourceAssignment = cost
         ? { id, taskId, resourceId, unitsPerDay: 1, ...(amount !== undefined ? { costAmount: amount } : {}) }
         : { id, taskId, resourceId, unitsPerDay, curve };
-      for (const lostTaskId of insertAssignment(s, task, assignment).lostTaskIds) {
-        recordTimephasedLoss(lostTaskId);
-      }
+      const outcome = insertAssignment(s, task, assignment);
+      for (const lostTaskId of outcome.lostTaskIds) recordTimephasedLoss(lostTaskId);
+      recordAssignmentDates([taskId], outcome.durationChanged);
       markDocumentEdited(s);
     });
+    recordAssignmentEdit({ taskId, assignmentId: id });
     return id;
   },
 
@@ -601,7 +643,10 @@ function createMcpDraft(
       }
       const patch = acceptedAssignmentPatch(updates);
       if (!patch) return;
-      for (const lostTaskId of applyAssignmentPatch(s, s.assignments[idx], patch).lostTaskIds) recordTimephasedLoss(lostTaskId);
+      const outcome = applyAssignmentPatch(s, s.assignments[idx], patch);
+      for (const lostTaskId of outcome.lostTaskIds) recordTimephasedLoss(lostTaskId);
+      recordAssignmentDates([s.assignments[idx].taskId], outcome.durationChanged);
+      recordAssignmentEdit({ taskId: s.assignments[idx].taskId, assignmentId });
       markDocumentEdited(s);
     });
   },
@@ -619,7 +664,10 @@ function createMcpDraft(
       if (!plan) {
         throw new Error(`draft.setAssignmentWork: work ${String(remainingWorkMinutes)} refused (strictly positive required; the work rule does not apply to milestones, hammocks, summary tasks or ELAPSEDTIME tasks)`);
       }
-      if (commitTrianglePlan(task, s.assignments, plan).durationChanged) afterTriangleDurationChange(s, task, oldWorkMinutes, finishBasis);
+      const { durationChanged } = commitTrianglePlan(task, s.assignments, plan);
+      if (durationChanged) afterTriangleDurationChange(s, task, oldWorkMinutes, finishBasis);
+      recordAssignmentDates([task.id], durationChanged);
+      recordAssignmentEdit({ taskId: task.id, assignmentId });
       s.taskTypesVisible = true;
       markDocumentEdited(s);
     });
@@ -646,6 +694,7 @@ function createMcpDraft(
       if (!edit) return;
       task.timephasedContours = edit.contours;
       syncAssignmentWorkToContour(a, periods);
+      recordAssignmentDates([task.id], false);
       markDocumentEdited(s);
     });
   },
@@ -666,7 +715,10 @@ function createMcpDraft(
         throw new Error(`draft.moveAssignment: resource '${assignment.resourceId}' is already assigned to task '${newTaskId}'`);
       }
 
-      for (const lostTaskId of relocateAssignment(s, assignment, newTask).lostTaskIds) recordTimephasedLoss(lostTaskId);
+      const oldTaskId = assignment.taskId;
+      const outcome = relocateAssignment(s, assignment, newTask);
+      for (const lostTaskId of outcome.lostTaskIds) recordTimephasedLoss(lostTaskId);
+      recordAssignmentDates([oldTaskId, newTaskId], outcome.durationChanged);
       markDocumentEdited(s);
     });
   },
@@ -679,6 +731,7 @@ function createMcpDraft(
       const accepted = acceptedCostAmount(amount);
       if (accepted === false) throw new Error(`draft.setAssignmentCost: invalid amount ${String(amount)} (finite and >= 0 required)`);
       if (applyAssignmentCost(a, accepted)) markDocumentEdited(s);
+      recordAssignmentDates([a.taskId], false);
     });
   },
 
@@ -686,7 +739,10 @@ function createMcpDraft(
     store.setState((s) => {
       const removed = s.assignments.find((a) => a.id === assignmentId);
       if (!removed) throw new Error(`draft.unassignResource: unknown assignmentId '${assignmentId}'`);
-      for (const lostTaskId of removeAssignment(s, removed).lostTaskIds) recordTimephasedLoss(lostTaskId);
+      const outcome = removeAssignment(s, removed);
+      for (const lostTaskId of outcome.lostTaskIds) recordTimephasedLoss(lostTaskId);
+      recordAssignmentDates([removed.taskId], outcome.durationChanged);
+      recordAssignmentEdit({ taskId: removed.taskId, assignmentId });
       markDocumentEdited(s);
     });
   },
@@ -756,29 +812,90 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     return currentLease;
   };
 
-  const draft = createMcpDraft(context, requireCurrentLease);
-  let undoGroupEvents: Map<string, string> | null = null;
+  let assignmentEdits: Omit<AssignmentEdit, 'sequence'>[] = [];
+  let assignmentDates = { taskIds: new Set<string>(), durationChanged: false };
+  const draft = createMcpDraft(context, requireCurrentLease, (edit) => { assignmentEdits.push(edit); }, (taskIds, durationChanged) => {
+    for (const id of taskIds) assignmentDates.taskIds.add(id);
+    if (durationChanged) assignmentDates.durationChanged = true;
+  });
+  const undoGroups: Record<TransactionRunOptions['by'], Map<string, string> | null> = { person: null, assistant: null };
 
-  const undoGroup: McpTransactions['undoGroup'] = async (fn) => {
-    if (undoGroupEvents !== null) return fn();
-    undoGroupEvents = new Map();
+  const undoGroup: McpTransactions['undoGroup'] = async (by, fn) => {
+    if (undoGroups[by] !== null) return fn();
+    undoGroups[by] = new Map();
     try {
       return await fn();
     } finally {
-      undoGroupEvents = null;
+      undoGroups[by] = null;
     }
+  };
+
+  let deferrals = 0;
+  const deferredDocumentIds = new Set<string>();
+
+  const settlesNow = (state: AppState): boolean => state.scheduleStale && !state.datesAsRecorded;
+
+  let stopWatchingSwitch: (() => void) | null = null;
+
+  const forgetDeferred = (documentId: string): boolean => {
+    const known = deferredDocumentIds.delete(documentId);
+    if (deferredDocumentIds.size === 0) {
+      stopWatchingSwitch?.();
+      stopWatchingSwitch = null;
+    }
+    return known;
+  };
+
+  const settleOnReturn = (next: AppState, previous: AppState): void => {
+    if (next.activeDocumentId === previous.activeDocumentId || !deferredDocumentIds.has(next.activeDocumentId)) return;
+    queueMicrotask(() => {
+      const state = store.getState();
+      if (deferrals > 0 || currentLease !== null || isAutoCalcHeld() || !forgetDeferred(state.activeDocumentId)) return;
+      if (settlesNow(state)) state.runCPM();
+    });
+  };
+
+  const rememberDeferred = (documentId: string): void => {
+    deferredDocumentIds.add(documentId);
+    stopWatchingSwitch ??= store.subscribe(settleOnReturn);
+  };
+
+  const recalculateUnlessDeferred = (): boolean => {
+    const state = store.getState();
+    if (deferrals > 0) {
+      rememberDeferred(state.activeDocumentId);
+      return false;
+    }
+    state.runCPM({ withinEvent: true });
+    return true;
+  };
+
+  const deferSchedule: McpTransactions['deferSchedule'] = async (fn) => {
+    deferrals++;
+    try {
+      return await fn();
+    } finally {
+      deferrals--;
+    }
+  };
+
+  const settleDeferredSchedule: McpTransactions['settleDeferredSchedule'] = () => {
+    const state = store.getState();
+    if (!forgetDeferred(state.activeDocumentId) || !settlesNow(state)) return false;
+    state.runCPM({ withinEvent: true });
+    return true;
   };
 
   const settleStoreEdits: McpTransactions['settleStoreEdits'] = (fromSequence) => {
     const before = store.getState();
     if (before.nextHistorySequence === fromSequence) return false;
-    const recalculate = before.scheduleStale && !before.datesAsRecorded;
-    if (recalculate) before.runCPM({ withinEvent: true });
+    const recalculate = before.scheduleStale && !before.datesAsRecorded && recalculateUnlessDeferred();
     const documentId = before.activeDocumentId;
     const events = store.getState().historyEvents;
-    const merged = undoGroupEvents && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, undoGroupEvents.get(documentId));
+    const group = undoGroups.assistant;
+    const merged = group && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, group.get(documentId));
     if (!merged) return recalculate;
-    undoGroupEvents?.set(documentId, merged.id);
+    group?.set(documentId, merged.id);
     if (merged.events !== events) {
       store.setState((state) => replaceSessionHistoryState(state, [...merged.events], state.nextHistorySequence));
       runtime.resetUndoCoalescing();
@@ -786,11 +903,14 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     return recalculate;
   };
 
-  const run: McpTransactions['run'] = <T>(
+  const runTransaction = <T>(
     fn: () => Synchronous<T>,
+    opts?: TransactionRunOptions,
   ): McpTransactionResult<T> => {
     const lease = runtime.enterMcpTransaction();
     currentLease = lease;
+    assignmentEdits = [];
+    assignmentDates = { taskIds: new Set<string>(), durationChanged: false };
 
     try {
       const initial = store.getState();
@@ -833,8 +953,15 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         if (import.meta.env?.DEV) assertMinuteModelTaskDates(store.getState().tasks);
         dataChanged = documentDataChanged(snapshot, createSnapshot(store.getState()));
 
-        if (dataChanged && !keepsRecordedDates(context)) {
-          store.getState().runCPM({ withinEvent: true });
+        if (dataChanged) {
+          const person = opts?.by === 'person';
+          const datesMoved = person
+            ? assignmentDates.durationChanged || changesPlanningDates(initial, store.getState(), assignmentDates.taskIds)
+            : !keepsRecordedDates(context);
+          if (datesMoved) {
+            store.setState(markDateMutation);
+            if (!person || opts.calculate || (store.getState().ui.autoCalcCPM && !isAutoCalcHeld())) recalculateUnlessDeferred();
+          }
           store.getState().recomputeViewRows();
           store.getState().recomputeResourceLoad();
         }
@@ -848,15 +975,20 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
         return { ok: true, value, timephasedGuidanceLost: 0, remainingWorkRecomputed: [] };
       }
 
-      const cpm = store.getState().cpmResult;
-      if (cpm?.error) return rollback(cpm.error);
-
-      runtime.resetUndoCoalescing();
+      let recordedSequence: number | undefined;
       store.setState((state) => {
-        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, undoGroupEvents?.get(documentId));
-        if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
+        const group = undoGroups[opts?.by ?? 'assistant'];
+        const event = runtime.recordDocumentDataHistory(
+          state, snapshot, documentId, MCP_EDIT_LABEL, group?.get(documentId), opts?.by === 'person', opts?.coalesceKey,
+        );
+        if (event && group) group.set(documentId, event.id);
+        recordedSequence = event?.sequence;
         markDocumentEdited(state);
       });
+      if (recordedSequence !== undefined) {
+        notifyForeignLinksDropped(store, initial, recordedSequence);
+        if (assignmentEdits.length === 1) notifyOtherWorkChanged(store, { sequence: recordedSequence, ...assignmentEdits[0] });
+      }
       const lostCount = runtime.countMcpTimephasedLoss(lease);
       if (lostCount > 0) {
         const state = store.getState();
@@ -873,5 +1005,8 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     }
   };
 
-  return { run, undoGroup, settleStoreEdits, draft, isActive: () => currentLease !== null };
+  const run: McpTransactions['run'] = <T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T> =>
+    (opts?.by === 'assistant' ? recordingForAssistant(() => runTransaction(fn, opts)) : runTransaction(fn, opts));
+
+  return { run, undoGroup, deferSchedule, settleDeferredSchedule, settleStoreEdits, draft, isActive: () => currentLease !== null };
 }

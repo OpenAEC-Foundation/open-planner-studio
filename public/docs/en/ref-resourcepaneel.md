@@ -34,7 +34,7 @@ The table of what this project uses. Each row is a resource. Changes to text and
 
 ### Resources from the library
 
-A resource that comes from the library has a small library icon (*From the library*). Its *Name*, *Type*, *Rate/hour* and *Unit* are then plain text (*Library value — edit it in the Library view, or unlink this resource from the library.*), because the library decides what the resource is. *Color*, *Max units*, the capacity steps, *Calendar* and *Crew* stay editable, because the project decides how much and when. Changing those fields in the project does not count as a deviation from the library. The content of a calendar that came along with the resource does follow the library. Two badges may appear: *differs — decide* (a click opens the *Link resource library* window) and *no longer in the library*, with the button *Remove from project*.
+A resource that comes from a company has a small company icon. Its *Name*, *Type*, *Rate/hour* and *Unit* are then plain text with the tooltip *Edit at* and the name of the company, because the company decides what the resource is. A click on the icon opens that resource under *File › Companies*. *Color*, *Max units*, the capacity steps, *Calendar* and *Crew* stay editable, because the project decides how much and when. Changing those fields in the project does not count as a deviation from the library. The content of a calendar that came along with the resource does follow the library. Two badges may appear: *differs — decide* (a click opens the *Link resource library* window) and *no longer in the library*, with the button *Remove from project*.
 
 ## Company resources
 
@@ -43,7 +43,7 @@ Choose *File › Companies* and select the company. Open *Resources*.
 - There is no *Total* column: that is a calculation for one project.
 - The *Crew* column is there as soon as the library has resources.
 - The *Calendar* column offers the calendars of the library, with *No calendar* as default.
-- **Assign to project** — puts the resource in the project, with a copy of its calendar. Reports *Added.* or *Already in the project.*
+- **Add to project** — puts the resource in the project you have open, if it is linked to this company, with a copy of its calendar. The button is missing for a resource that is already in the project.
 - **Delete** — asks *Remove '…' from the library? This applies to all projects and cannot be undone.*
 
 ## Utilisation
@@ -51,8 +51,9 @@ Choose *File › Companies* and select the company. Open *Resources*.
 Open *Utilisation* in the resource panel or under *File › Companies*. The projects included are listed above the table.
 
 - Expand a resource to see the load by project. Select a day to see its tasks.
-- **What counts** — only documents that are open in this app (*This overview only sees the documents opened in this app.*). A document that has not been calculated gets a message at its line. The active document counts with its last calculated figures (*Out of date: these are the last calculated figures — press F5 in this document.*). Another document is calculated in advance by the overview (*Calculated in advance for this overview — the document itself still shows older dates until you press F5 there or turn on “Calculate automatically”.*); if *Calculate automatically* is on, the overview really calculates those documents. If calculating fails, the document does not count (*Not counted: schedule not calculated — activate this document and press F5.*). Without booked resources it says *No library resources booked in the open documents.*
-- **Order** — resources with double bookings are at the top, most conflict days first, then alphabetical.
+- **Controls** — *Day*, *Week* or *Month*, *Today*, a search field, *Shortages only* and *Include unbooked*. The arrows next to the selected day go to the previous or next day with a shortage. Below the table, *Assignments* lists the tasks of each project on that day and *Histogram* stacks the projects against the capacity.
+- **What counts** — only documents that are open in this app and linked to this company. *Open projects included* names them; the others are under *Excluded*, with *no linked company*, *different company*, *no linked bookings* or *calculation failed*. The active document counts with its last calculated figures (*Last calculation*). Another document is calculated in advance by the overview (*Temporary calculation*); if *Calculate automatically* is on, the overview really calculates those documents. While a counted document is out of date, the overview says *Outdated schedules. Check the calculation for each project.* Without booked resources it says *No linked bookings in open projects. Select “Include unbooked” to see company resources.*
+- **Order** — resources with shortages are at the top, most shortage days first, then alphabetical.
 
 ## The resource dock
 

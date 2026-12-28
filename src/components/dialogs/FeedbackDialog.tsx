@@ -33,6 +33,7 @@ import {
 } from '@/services/feedback/feedbackDraft';
 import { ConfirmDialog } from './ConfirmDialog';
 import { RecentActionsField } from './RecentActionsField';
+import { windowPicture } from '@/services/feedback/windowPicture';
 import { ScreenshotAnnotator } from './ScreenshotAnnotator';
 import './FeedbackDialog.css';
 
@@ -188,11 +189,7 @@ export function FeedbackDialog() {
     setCapturing(true);
     setCaptureError(null);
     try {
-      const { domToPng } = await import('modern-screenshot');
-      const dataUrl = await domToPng(document.getElementById('root') ?? document.body, {
-        filter: (node) =>
-          !(node instanceof HTMLElement && node.closest?.('.feedback-dialog-overlay') !== null),
-      });
+      const { dataUrl } = await windowPicture('.feedback-dialog-overlay');
       if (run !== captureRun.current) return;
       setScreenshotDataUrl(dataUrl);
       setAnnotatedDataUrl(null);

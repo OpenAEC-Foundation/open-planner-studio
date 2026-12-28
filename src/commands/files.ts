@@ -3,6 +3,7 @@ import { dirnameOf } from '@/utils/filePath';
 import { ScopeEscapeError } from './fileScopeError';
 import { FileTextDecodingError } from './fileTextError';
 import { isTauri } from '@/utils/platform';
+import { AGENT_SETTINGS_PLACE, isNetworkPath } from '@/services/agents/agentChoice';
 import { prepareIfcOutput, IfcWriteBlockedError } from '@/state/prepareIfcOutput';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
@@ -18,17 +19,19 @@ import { DEFAULT_IFC_SCHEMA, projectIfcSchema } from '@/types/project';
 import { extensionOf, isIfcxName } from '@/utils/filePath';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { screen } from './screen';
-import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
+import { findIfcxModels, ifcxModelPathNextTo, ifcxModelsIn, refuseIfcxModel } from '@/services/ifc/ifcxModelSession';
+import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, postAwaitGuards } from './runtime';
 import type { Command, CommandContext, CommandResult } from './command';
+import { filePathParam } from './helpers';
 import { writeUserTextFileTauri, writeNewUserBytesTauri } from '@/services/fileAccess/atomicWrite';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { compareFilePaths, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import { saveTargetRef, type FileRef, type PickedSaveTarget, type RefuseBeforePlace } from '@/services/fileAccess';
+import { canPickSaveTarget, saveTargetRef, type FileRef, type PickedSaveTarget, type RefuseBeforePlace } from '@/services/fileAccess';
 import { observeRegularFileTauri, scanTargetPathTauri } from '@/services/fileAccess/tauriBackend';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '@/state/ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import { capturedTargetReaders, samePath } from '@/services/fileAccess/foreignSourceTarget';
 import { textWriteCheck, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { AppState } from '@/state/appStore';
@@ -37,9 +40,11 @@ import {
   exportTargetPermission, ifcFullWriteBlocked, protectIfcxModels, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
-import { openTabFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
+import { openTabsFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
-import { onlyThePerson } from './helpers';
+import { pathFiles } from '@/services/fileAccess/pathFiles';
+import { hearingUnasked } from './unaskedSaveQuestions';
+import type { AppNotification, NotifyInput } from '@/state/slices/types';
 
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
   'save or export it as IFC yet, because the IFC would lose that content. Other export formats still work.';
@@ -68,7 +73,7 @@ const UNREADABLE_TARGET_REFUSAL = (path: string) => `'${path}' is an IFC/STEP fi
   'contain a building model. Writing here could replace that model with only the schedule. Export to another path.';
 
 const exportIfcDescription = (replaces: boolean) =>
-  'Write the ACTIVE document to `path` as IFC (complete, the native format), inside the home folder. ' +
+  'Write the ACTIVE document to `path` as IFC (complete, the native format), in a folder you may save to (app.folders `write`). ' +
   (replaces ? 'Replaces an existing file only with `overwrite: true`; the replaced file is then gone.'
     : 'Replaces a file only with `overwrite: true`; documents with preserved foreign content require a new file name.') +
   ' Returns characters for text or byteLength for bytes. An export, not "save as": the document stays unsaved. Tell ' +
@@ -135,6 +140,7 @@ export interface McpFileFs extends FileIdentityFs {
   readTextFile(path: string): Promise<string>;
   readFile(path: string): Promise<Uint8Array>;
   confine?(path: string): Promise<string | null>;
+  realPath?(path: string): Promise<string>;
   scanTarget?(path: string): Promise<TargetForeignScan | null>;
   readonly replaceUserBytes?: UserFileReplace;
 }
@@ -163,6 +169,7 @@ export async function realFs(): Promise<McpFileFs> {
     readTextFile: (p) => readTextFile(p),
     readFile: (p) => readFile(p),
     scanTarget: (p) => scanTargetPathTauri(p),
+    realPath: async (p) => (await import('@tauri-apps/api/core')).invoke<string>('real_path', { path: p }),
     replaceUserBytes: {
       observe: observeRegularFileTauri,
       replace: async (p, prepared, expected, guards) => replaceOwnPathWithRecovery({
@@ -222,11 +229,15 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
   };
 }
 
-const networkPath = /^[\\/]{2}/;
 const windowsDrive = /^[A-Za-z]:[\\/]/;
 
+function chosenFileAt(ctx: CommandContext, path: string): string | null {
+  const wanted = normalizeAbsolutePath(path);
+  return wanted !== null && ctx.chosenFiles?.some((chosen) => samePath(chosen, wanted)) ? wanted : null;
+}
+
 export function normalizeAbsolutePath(input: string): string | null {
-  if (networkPath.test(input)) return null;
+  if (isNetworkPath(input)) return null;
   const root = windowsDrive.test(input) ? input.slice(0, 2) : '';
   if (!root && !input.startsWith('/')) return null;
   const rest = root ? input.slice(2).replace(/\\/g, '/') : input;
@@ -243,15 +254,20 @@ export function normalizeAbsolutePath(input: string): string | null {
   return `${root}/${out.join('/')}`;
 }
 
-type ScopeCheck = { ok: true; path: string } | { ok: false; reason: string };
+type ScopeCheck = { ok: true; path: string } | { ok: false; reason: string; outside?: true };
+
+function expandHome(home: string, input: string): string {
+  const windows = windowsDrive.test(home);
+  const path = input.startsWith('~\\') ? input.replace(/\\/g, '/') : input;
+  return path === '~' || path.startsWith('~/')
+    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${path.slice(2)}`
+    : path;
+}
 
 export function checkScope(home: string, input: string): ScopeCheck {
   const windows = windowsDrive.test(home);
-  const path = input.startsWith('~\\') ? input.replace(/\\/g, '/') : input;
-  const expanded = path === '~' || path.startsWith('~/')
-    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${path.slice(2)}`
-    : path;
-  if (networkPath.test(expanded) || networkPath.test(home)) {
+  const expanded = expandHome(home, input);
+  if (isNetworkPath(expanded) || isNetworkPath(home)) {
     return {
       ok: false,
       reason: 'UNC/network and Windows device paths are not supported by the file tools. ' +
@@ -274,12 +290,56 @@ export function checkScope(home: string, input: string): ScopeCheck {
   if (!t.startsWith(prefix)) {
     return {
       ok: false,
+      outside: true,
       reason:
         `Path '${input}' is outside the allowed file scope. The app may only read and write inside the home ` +
         `folder '${home}'; choose a path inside it.`,
     };
   }
   return { ok: true, path: target };
+}
+
+export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string, kind: 'read' | 'write'): Promise<ScopeCheck> {
+  const home = await fs.homeDir();
+  const folders = ctx.by === 'assistant' ? ctx.folders?.[kind] : undefined;
+  if (!folders) return checkScope(home, input);
+  const expanded = expandHome(home, input);
+  const checks = folders.map((folder) => checkScope(folder, expanded));
+  const inside = checks.find((check) => check.ok);
+  if (inside?.ok) return await throughLink(fs, folders, inside.path, input, kind) ?? inside;
+  const unusable = checks.find((check) => !check.ok && !check.outside);
+  if (unusable) return unusable;
+  const target = normalizeAbsolutePath(expanded);
+  if (kind === 'read' && target !== null && (ctx.chosenFiles?.length ?? 0) > 0
+    && (fs.confine ? await fs.confine(target) === null : chosenFileAt(ctx, target) !== null)) {
+    return { ok: true, path: target };
+  }
+  if (folders.length === 0) {
+    return {
+      ok: false,
+      reason: `None of the folders the person lets an assistant ${kind === 'read' ? 'open from' : 'save to'} exists on this computer. ` +
+        `Ask the person to choose one in the app, under ${AGENT_SETTINGS_PLACE}.`,
+    };
+  }
+  return {
+    ok: false,
+    reason: `Path '${input}' is outside the folders the person lets an assistant ${kind === 'read' ? 'open from' : 'save to'}: ` +
+      `${folders.join(', ')}. Choose a path inside ${folders.length === 1 ? 'it' : 'one of them'}; app.folders lists them.`,
+  };
+}
+
+async function throughLink(fs: McpFileFs, folders: readonly string[], path: string, input: string, kind: 'read' | 'write'): Promise<ScopeCheck | null> {
+  const realPath = fs.realPath;
+  if (!realPath) return null;
+  const real = (p: string) => realPath(p).catch((error: unknown) => ({ error: errorText(error) }));
+  const [target, ...roots] = await Promise.all([path, ...folders].map(real));
+  if (typeof target !== 'string') return { ok: false, reason: target.error };
+  if (roots.some((root) => typeof root === 'string' && checkScope(root, target).ok)) return null;
+  return {
+    ok: false,
+    reason: `Path '${input}' leads through a link to '${target}', outside the folders the person lets an assistant ` +
+      `${kind === 'read' ? 'open from' : 'save to'}: ${folders.join(', ')}. Choose a path inside ${folders.length === 1 ? 'it' : 'one of them'}.`,
+  };
 }
 
 const IFCX_EXPORT_REFUSAL = 'file.export writes IFC (STEP), never IFCX: choose a path ending in .ifc.';
@@ -315,43 +375,142 @@ async function refuseSilentSchemaChange(ctx: CommandContext, fs: McpFileFs, path
   );
 }
 
+export function assistantStillOnCheckedDocument(ctx: CommandContext): CommandResult | null {
+  return ctx.by === 'assistant' ? postAwaitGuards(ctx) ?? driftGuard(ctx) : null;
+}
+
+export async function assistantOwnFileRefusal(ctx: CommandContext, id: string): Promise<CommandResult | null> {
+  if (ctx.by !== 'assistant') return null;
+  const { filePath } = ctx.app.store.getState();
+  if (!filePath) return commandError(ctx, 'VALIDATION', `${id}: this document has no file yet: save it with file.saveAs and a path.`);
+  if (chosenFileAt(ctx, filePath) !== null) return null;
+  const scope = await scopeFor(ctx, await fileToolDeps.getFs(), filePath, 'write');
+  return scope.ok ? null : commandError(ctx, 'SCOPE', `${id}: ${scope.reason} Save it elsewhere with file.saveAs and a path.`);
+}
+
+function withoutAppRefusal(ctx: CommandContext): CommandResult | null {
+  if (pathFiles()?.replacesWithRecords !== false) return null;
+  const state = ctx.app.store.getState();
+  if (!hasForeignContent(state.ifcSource) && !state.foreignSourceMark) return null;
+  return commandError(ctx, 'VALIDATION', 'This plan carries data from another program, such as a building model. Without the app ' +
+    'it is not saved to a file of its own: open it in the app to save it, or write a copy with file.export.');
+}
+
+type SaveNotice = Pick<AppNotification, 'severity' | 'messageKey'>
+  & Partial<Pick<AppNotification, 'params' | 'numberParams' | 'detail' | 'detailKey' | 'detailParams' | 'detailLines'>>;
+
+function noticeOf(n: NotifyInput): SaveNotice {
+  const { severity, messageKey, params, numberParams, detail, detailKey, detailParams, detailLines } = n;
+  const notice: SaveNotice = { severity, messageKey, params, numberParams, detail, detailKey, detailParams, detailLines };
+  return Object.fromEntries(Object.entries(notice).filter(([, value]) => value !== undefined)) as SaveNotice;
+}
+
+async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Promise<CommandResult> {
+  const store = ctx.app.store;
+  const notices: SaveNotice[] = [];
+  const notify = store.getState().notify;
+  const hearing: typeof notify = (n) => {
+    notices.push(noticeOf(n));
+    notify(n);
+  };
+  store.setState({ notify: hearing });
+  let outcome: { value: boolean; unasked: string[] };
+  try {
+    outcome = await hearingUnasked(save);
+  } finally {
+    if (store.getState().notify === hearing) store.setState({ notify });
+  }
+  const file = store.getState().filePath;
+  if (outcome.value) return { ok: true, envelope: buildEnvelope(ctx), data: { file, ...(notices.length > 0 ? { notices } : {}) } };
+  const reason = outcome.unasked.length > 0 ? `Not saved. ${outcome.unasked.join(' ')}`
+    : notices.length > 0 ? 'Not saved; `notices` says why.' : 'Not saved.';
+  return { ...commandError(ctx, 'VALIDATION', reason), data: { notices } };
+}
+
+async function saveTo(path: string, overwrite: boolean, ctx: CommandContext): Promise<CommandResult> {
+  const refused = withoutAppRefusal(ctx);
+  if (refused) return refused;
+  const ext = extensionOf(path);
+  if (ext !== 'ifcx' && ext !== 'ifc') return commandError(ctx, 'VALIDATION', 'Saving writes a plan: choose a path ending in .ifcx or .ifc.');
+  const fs = await fileToolDeps.getFs();
+  const scope = await scopeFor(ctx, fs, path, 'write');
+  if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
+  const escaped = await fs.confine?.(scope.path);
+  if (escaped) return commandError(ctx, 'SCOPE', escaped);
+  const there = await fs.exists(scope.path);
+  if (there && !pathFiles()?.replacesWithRecords) {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Without the app, saving to a path only writes a new file: choose a name that does not exist yet, or call file.save without a path to save the open document to its own file.`);
+  }
+  if (there && ctx.by === 'assistant') {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. An assistant only saves to a new file: choose a name that does not exist yet, or save the open file with file.save.`);
+  }
+  if (there && !overwrite) {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Pass overwrite: true to replace it, or choose a name that does not exist yet.`);
+  }
+  const late = assistantStillOnCheckedDocument(ctx);
+  if (late) return late;
+  return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path, ctx.by));
+}
+
 export const fileCommands: Command[] = [
   {
     id: 'file.save',
-    description: 'Save the active document to its own file, as the user does with Save in the app. Only the user ' +
-      'saves: an assistant writes a copy with file.export.',
+    keywords: ['ctrl s', 'ifcx', 'keep'],
+    description: 'Save the active document to its own file, or to `path`, as Save does in the app. An assistant saves only into ' +
+      'the folders the person lets it save to (app.folders).',
     policy: 'write',
-    needsApp: true,
-    params: { type: 'object', properties: {}, additionalProperties: false },
-    run: (_args, ctx) => {
-      const refused = onlyThePerson(ctx, 'file.save');
+    params: {
+      type: 'object',
+      properties: {
+        path: filePathParam('; ending in .ifcx or .ifc. Another file to save to and keep working in.'),
+        overwrite: { type: 'boolean', description: 'With `path`: replace a file that is there. An assistant, and the planner without the app, only write a new file.' },
+      },
+      additionalProperties: false,
+    },
+    run: async (args, ctx) => {
+      const { path, overwrite = false } = args as { path?: string; overwrite?: boolean };
+      if (path !== undefined) return saveTo(path, overwrite, ctx);
+      const refused = await assistantOwnFileRefusal(ctx, 'file.save') ?? assistantStillOnCheckedDocument(ctx) ?? withoutAppRefusal(ctx);
       if (refused) return refused;
-      void ctx.app.store.getState().saveFile();
-      return { ok: true, envelope: buildEnvelope(ctx), data: {} };
+      const state = ctx.app.store.getState();
+      if (!saveTargetRef(state) && !canPickSaveTarget()) {
+        return commandError(ctx, 'VALIDATION', 'This document has no file yet: save it with file.saveAs and a path.');
+      }
+      return savedOrNot(ctx, () => state.saveFile(ctx.by));
     },
   },
   {
     id: 'file.saveAs',
-    description: 'Ask the user where to save the active document, as Save as does in the app. Only the user saves: ' +
-      'an assistant writes a copy with file.export.',
+    keywords: ['other name', 'ifcx', 'rename file'],
+    description: 'Save the active document to another file and keep working in that file, as Save as does in the app. ' +
+      'Without `path` the app asks the user where. An assistant always passes `path`: a file that does not exist yet, inside the folders it may save to (app.folders).',
     policy: 'write',
-    needsApp: true,
-    params: { type: 'object', properties: {}, additionalProperties: false },
-    run: (_args, ctx) => {
-      const refused = onlyThePerson(ctx, 'file.saveAs');
+    params: {
+      type: 'object',
+      properties: {
+        path: filePathParam('; ending in .ifcx or .ifc.'),
+      },
+      additionalProperties: false,
+    },
+    run: async (args, ctx) => {
+      const raw = args as { path?: string };
+      if (raw.path !== undefined) return saveTo(raw.path, true, ctx);
+      const refused = withoutAppRefusal(ctx);
       if (refused) return refused;
-      void ctx.app.store.getState().saveFileAs();
-      return { ok: true, envelope: buildEnvelope(ctx), data: {} };
+      if (ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'file.saveAs: path is required.');
+      if (!canPickSaveTarget()) return commandError(ctx, 'VALIDATION', 'file.saveAs needs `path` without the app.');
+      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(undefined, ctx.by));
     },
   },
   {
     id: 'file.export',
+    keywords: ['save copy', 'write copy', 'output', 'download'],
     get description() { return exportIfcDescription(appForeignContentRoute()); },
     policy: 'write',
     params: {
       type: 'object',
       properties: {
-        path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~.' },
+        path: filePathParam(),
         overwrite: { type: 'boolean' },
       },
       required: ['path'],
@@ -377,11 +536,9 @@ export const fileCommands: Command[] = [
       }
 
       let path: string;
-      let home: string;
       let existed: boolean;
       try {
-        home = await fs.homeDir();
-        const scope = checkScope(home, raw.path);
+        const scope = await scopeFor(ctx, fs, raw.path, 'write');
         if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
         path = scope.path;
         const escaped = await fs.confine?.(path);
@@ -536,11 +693,12 @@ export const fileCommands: Command[] = [
   },
   {
     id: 'file.open',
+    keywords: ['import', 'primavera', 'microsoft project', 'excel', 'spreadsheet'],
     description:
-      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
+      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) from a folder you may open from (app.folders `read`) in a ' +
       'new active tab, reusing an empty unchanged tab when available. Documents stay separate. For an IFCX schedule saved ' +
       'by this app, or for IFC when the running app (not the headless planner) answers, opening the same resolved path ' +
-      'inside the home folder switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
+      'switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
       'If the file differs from the version that tab last read or saved, the response also has `changedOnDisk: true` and the app ' +
       'shows the user a strip that says to close the tab and open the file again to see the new version. If the app does not ' +
       'know which version that tab has, the ' +
@@ -553,7 +711,7 @@ export const fileCommands: Command[] = [
     params: {
       type: 'object',
       properties: {
-        path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~.' },
+        path: filePathParam(),
       },
       additionalProperties: false,
     },
@@ -574,7 +732,7 @@ export const fileCommands: Command[] = [
 
       let path: string;
       try {
-        const scope = checkScope(await fs.homeDir(), raw.path);
+        const scope = await scopeFor(ctx, fs, raw.path, 'read');
         if (!scope.ok) return commandError(ctx, 'SCOPE', scope.reason);
         path = scope.path;
         const escaped = await fs.confine?.(path);
@@ -600,9 +758,16 @@ export const fileCommands: Command[] = [
       try {
         if (headlessBytes) ({ parsed, unkept } = await headlessIfcRead(path, input.name, headlessBytes));
         else parsed = await parseOpenedFile(input, undefined, readOptions);
-        if (!fileToolDeps.mainRouteUnlessForeign && !isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences) {
-          await findIfcxModel(parsed.ifcxReferences, { kind: 'path', path }, [],
-            async candidate => await fs.confine?.(candidate) ? null : fs.readFile(candidate), fs);
+        if (!fileToolDeps.mainRouteUnlessForeign) {
+          const readable = async (candidate: string) => (await scopeFor(ctx, fs, candidate, 'read')).ok && !await fs.confine?.(candidate);
+          const allowed: IfcxModelReferences[] = [];
+          for (const references of ifcxModelsIn(parsed)) {
+            const source = references.modelSource;
+            const candidate = source && ifcxModelPathNextTo(path, source.fileName);
+            if (candidate && !await readable(candidate) && await fs.exists(candidate)) refuseIfcxModel(references);
+            else allowed.push(references);
+          }
+          await findIfcxModels(allowed, { kind: 'path', path }, [], candidate => fs.readFile(candidate), fs);
         }
       } catch (e) {
         return commandError(ctx, 'VALIDATION', `'${path}' could not be read as a schedule: ${errorText(e)}`);
@@ -614,15 +779,17 @@ export const fileCommands: Command[] = [
       if (oneTab) await hashedForTabs(() => ctx.app.store.getState(), ref, null, parsed);
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
-      const withoutSource = fileToolDeps.mainRouteUnlessForeign ? undefined
-        : readWithoutSource({ name: path, ref, content, bytes: input.bytes }, parsed);
-      const tab = oneTab
-        ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed, null, withoutSource)) : null;
+      const withoutSource = readWithoutSource({ name: path, ref, content, bytes: input.bytes }, parsed);
+      const tabs = oneTab
+        ? openTabsFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed, null, withoutSource), parsed) : { existing: null, remaining: parsed };
+      const tab = tabs.remaining === null ? tabs.existing : null;
       if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab, fileToolDeps.mainRouteUnlessForeign ? undefined : parsed);
-      const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref, readWithoutSource: withoutSource });
+      const opened = tabs.remaining === null ? null
+        : ctx.app.store.getState().openAsDocument(tabs.remaining, { name: path, ref, readWithoutSource: withoutSource });
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });
       bindExpectedDoc(ctx);
+      if (ctx.by === 'person') ctx.app.store.getState().chooseFile(path);
 
       const after = ctx.app.store.getState();
       const payloadById = new Map(after.getOpenDocumentPayloads().map(document => [

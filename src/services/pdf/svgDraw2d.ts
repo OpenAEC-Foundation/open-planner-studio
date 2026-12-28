@@ -195,7 +195,7 @@ export interface RecordedReport {
   tall: readonly number[];
 }
 
-export function indexRecording(rec: SvgRecordingDraw2D): RecordedReport {
+export function indexRecording(rec: Pick<RecordedReport, 'width' | 'height' | 'ops' | 'fonts'>): RecordedReport {
   const buckets = new Map<number, number[]>();
   const tall: number[] = [];
   rec.ops.forEach((op, i) => {

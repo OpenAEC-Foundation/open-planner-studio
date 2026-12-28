@@ -1,8 +1,10 @@
 import { IFC_SCHEMAS, type Project } from '@/types/project';
 import {
-  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, ISO_DATE_OR_MOMENT_OR_EMPTY, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
-  type IfcxField, type SharedField,
+  arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, objectOf, IDENTITY_PATH, integer, ISO_DATE_OR_MOMENT_OR_EMPTY, ISO_MOMENT, NON_EMPTY_TEXT, REFERENCE, TEXT, VERSION_TEXT,
+  type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
+import { logoFromStored } from '@/utils/houseStyle';
+import { encoded, fieldOf, renamed, unwritten } from './placement';
 import { existingDatePart } from '../dateProjection';
 import { CONTRACT_WEEK_FIELDS, PROJECT_SETTINGS_FIELDS, PROJECT_SETTINGS_KEYS_CARRIED } from './projectSettingsFields';
 import { SCHEDULING_FIELDS, SCHEDULING_KEYS_CARRIED } from './schedulingFields';
@@ -145,3 +147,112 @@ export function emptyProject(): Project {
     author: '', company: '',
   };
 }
+
+const own = (key: string) => fieldOf(DOCUMENT_FIELDS, key);
+
+function datedProject(key: 'startDate' | 'endDate', sharedKey: 'start' | 'finish'): readonly [DocumentField, DocumentField] {
+  return [
+    {
+      key: sharedKey, value: CALENDAR_DATE, optional: true,
+      write: s => existingDatePart(s.project[key]),
+      read: (v, t) => { t.project[key] = (v as string | undefined) ?? ''; },
+    },
+    {
+      key, value: ISO_DATE_OR_MOMENT_OR_EMPTY, optional: true,
+      write: s => (s.project[key] !== (existingDatePart(s.project[key]) ?? '') ? s.project[key] : undefined),
+      read: (v, t) => { if (v !== undefined) t.project[key] = v as string; },
+    },
+  ];
+}
+
+const [START, PRECISE_START] = datedProject('startDate', 'start');
+const [FINISH, PRECISE_FINISH] = datedProject('endDate', 'finish');
+const STATUS_DATE = encoded(own('statusDate'), { key: 'statusDate', value: ISO_MOMENT, absent: '' });
+
+export const LOGO_DATA_URL: IfcxValue = {
+  dataType: 'String', form: { name: 'een data-URL data:image/png;base64,… of data:image/jpeg;base64,…', pattern: /^data:image\/(png|jpeg);base64,\S+$/ },
+};
+
+const LIBRARY: IfcxValue = objectOf({
+  companyId: { value: TEXT },
+  companyName: { value: TEXT },
+  poolVersion: { value: integer(0) },
+  modifiedAt: { value: TEXT },
+  seedVersion: { value: integer(0), optional: true },
+  items: { value: arrayOf(objectOf({ node: { value: REFERENCE }, id: { value: TEXT } })) },
+});
+
+const LIBRARY_HEAD: DocumentField = {
+  key: 'library', value: LIBRARY, optional: true,
+  write: s => s.library,
+  read: (v, t) => { if (v !== undefined) t.library = v as DocumentReadTarget['library']; },
+};
+
+const BASE64: IfcxValue = {
+  dataType: 'String', form: { name: 'base64', pattern: /^[A-Za-z0-9+/]*={0,2}$/, accepts: value => value.length % 4 === 0 },
+};
+const SHA256: IfcxValue = { dataType: 'String', form: { name: '64 kleine hextekens', pattern: /^[0-9a-f]{64}$/ } };
+
+export const METADATA_LEFT_TO_OTHERS = ['name', 'description', 'number', 'client'] as const;
+export const EMBEDDED_FILE_LEFT_TO_OTHERS = ['fileName', 'mediaType'] as const;
+
+export const WORKPLAN_LAYOUT = {
+  workplan: [
+    renamed(own('name'), 'name'),
+    renamed(own('description'), 'description'),
+    START,
+    FINISH,
+    renamed(own('calendar'), 'calendar'),
+    STATUS_DATE,
+    ...STRUCTURE_DOCUMENT_FIELDS,
+  ],
+  metadata: [
+    ...METADATA_LEFT_TO_OTHERS.map(key => unwritten<DocumentWriteSource, DocumentReadTarget>(key, TEXT)),
+    renamed(own('author'), 'author'),
+    renamed(own('company'), 'organization'),
+    renamed(own('createdAt'), 'createdAt'),
+    renamed(own('modifiedAt'), 'modifiedAt'),
+    own('contact'),
+    {
+      key: 'logo', value: LOGO_DATA_URL, optional: true,
+      write: s => (s.project.logo ? `data:${s.project.logo.mime};base64,${s.project.logo.data}` : undefined),
+      read: (v, t) => {
+        const match = typeof v === 'string' ? /^data:([^;]+);base64,(.+)$/.exec(v) : null;
+        const logo = match ? logoFromStored(match[1], match[2]) : undefined;
+        if (logo) t.project.logo = logo;
+      },
+    },
+  ],
+  p6Source: [
+    { key: 'project', value: NON_EMPTY_TEXT, write: s => s.p6Source?.project, read: (v, t) => { if (typeof v === 'string') t.p6Source.project = v; } },
+  ],
+  source: [
+    { key: 'encoding', value: enumOf(['base64']), write: s => (s.p6Source ? 'base64' : undefined), read: () => {} },
+    { key: 'data', value: BASE64, write: s => s.p6Source?.data, read: (v, t) => { if (typeof v === 'string') t.p6Source.data = v; } },
+    ...EMBEDDED_FILE_LEFT_TO_OTHERS.map(key => unwritten<DocumentWriteSource, DocumentReadTarget>(key, TEXT)),
+    {
+      key: 'byteLength', value: integer(0), optionalForOthers: true,
+      write: s => s.p6Source?.byteLength, read: (v, t) => { if (typeof v === 'number') t.p6Source.byteLength = v; },
+    },
+    {
+      key: 'sha256', value: SHA256, optionalForOthers: true,
+      write: s => s.p6Source?.sha256, read: (v, t) => { if (typeof v === 'string') t.p6Source.sha256 = v; },
+    },
+  ],
+  own: [
+    own('formatVersion'),
+    own('projectId'),
+    { key: 'project', value: IDENTITY_PATH, write: s => s.projectPath, read: () => {} },
+    PRECISE_START,
+    PRECISE_FINISH,
+    own('ifcSchema'),
+    own('wbsAutoNumber'),
+    own('defaultTaskDurationUnit'),
+    own('timeModel'),
+    own('minuteModelPending'),
+    own('importPristine'),
+    own('literalCalendars'),
+    ...PROJECT_SETTINGS_FIELDS, ...SCHEDULING_FIELDS, ...BASELINE_SET_FIELDS,
+    LIBRARY_HEAD,
+  ],
+} as const satisfies Record<string, readonly DocumentField[]>;

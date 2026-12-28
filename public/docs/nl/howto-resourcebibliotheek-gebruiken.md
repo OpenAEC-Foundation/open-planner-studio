@@ -12,7 +12,7 @@ Wat de bibliotheek en wat het project bepaalt, staat per veld in [Resourcepaneel
 
 ### 1. Het project aan een bibliotheek koppelen
 
-Je werkt alleen met de bibliotheek als het project eraan gekoppeld is. Zonder koppeling toont het paneel *Resources* de schakelaar *Bibliotheek*, *Project* en *Bezetting* niet.
+De bibliotheek van een bedrijf staat bij *Bestand › Bedrijven*. Je werkt er alleen mee als het project aan dat bedrijf gekoppeld is. Zonder koppeling toont het paneel *Resources* de knop *Bedrijf koppelen…* in plaats van *Uit* met de bedrijfsnaam, en vraagt *Bezetting* je een bedrijf te koppelen.
 
 Bij een nieuw project:
 
@@ -45,20 +45,20 @@ Elke wijziging in de bibliotheek werkt direct door in de onbewerkte kopieën in 
 3. Stel *Max. eenheden* in voor dit project. Het veld begint met de waarde uit de bibliotheek en blijft in het project bewerkbaar.
 4. Hang de resource nu aan taken zoals bij elke andere resource, zie [Resources toewijzen met een curve](docs://howto-resource-toewijzen). *Resources › Toewijzing › Toewijzen* toont alleen resources die al in het project staan, dus wijs een bibliotheekresource eerst op deze manier aan het project toe.
 
-*Toewijzen aan project* bestaat alleen in de weergave *Bibliotheek* van een project dat aan die bibliotheek gekoppeld is.
+Onder *Bestand › Bedrijven* doet *Aan project toevoegen* bij een bedrijfsresource hetzelfde, zolang het project dat je open hebt aan dat bedrijf gekoppeld is.
 
 ### 4. Een resource van je project naar de bibliotheek brengen
 
 Dit doe je bij een resource die je in het project maakte en die je vaker gebruikt, zoals een gehuurde kraan.
 
 1. Klik met rechts op de projectresource en kies *Aan bedrijf toevoegen…*.
-2. Lees de melding boven de tabel.
+2. Lees wat de app antwoordt.
 
-De melding kan drie dingen zeggen:
+Dat hangt af van de namen in het bedrijf:
 
-- *Toegevoegd.* De bibliotheek had geen item met die naam. Er is een nieuw item gemaakt en je resource is eraan gekoppeld.
-- *Bestond al in de bibliotheek — nu gekoppeld.* Er was een item met dezelfde naam en dezelfde gegevens. Je resource is eraan gekoppeld.
-- *Gekoppeld aan het bestaande bibliotheekitem — de waarden verschillen, zie de markering.* Er was een item met dezelfde naam maar andere gegevens. Je resource is gekoppeld en staat meteen op *wijkt af — beslis*. Ga verder bij stap 6.
+- Het bedrijf heeft geen resource met die naam. Bij een resource die geen kosten is, vraagt de app eerst om het bedrijfstotaal: *Dit totaal geldt voor de bezetting van het bedrijf. De aantallen in projecten blijven gelijk.* Het bedrijfstotaal staat los van het aantal in je project. Na bevestigen komt er een nieuwe bedrijfsresource en je resource wordt eraan gekoppeld. Boven de tabel staat dan bijvoorbeeld *Kraan toegevoegd aan* en de naam van het bedrijf. Annuleer je, dan blijft het bedrijf zoals het was. Bij een kostenresource is er geen vraag: de nieuwe bedrijfsresource komt meteen.
+- Het bedrijf heeft één resource met dezelfde naam en hetzelfde type. De app vraagt *‘Kraan’ koppelen aan de gelijknamige resource van …? De bedrijfsgegevens worden overgenomen en de taaktoewijzingen blijven behouden.* Na bevestigen neemt je resource de gegevens van het bedrijf over.
+- Het bedrijf heeft resources met die naam, maar niet precies één van hetzelfde type. De app meldt *Geen unieke bedrijfsresource met dezelfde naam en hetzelfde type.* en verandert niets. Geef dan eerst je resource, of die in het bedrijf, een andere naam.
 
 ### 5. Een kopie loskoppelen
 
@@ -86,9 +86,9 @@ Je hebt bij een afwijking twee keuzes:
 
 **De voorbeeldprojecten hebben een eigen bibliotheek.** Open je een van de drie showcase-voorbeelden (*Bestand › Voorbeelden*, of via een link in de Help), dan maakt de app eenmalig de bibliotheek *Demo resource library* aan en koppelt het project eraan. Resources van het project met dezelfde naam als een bibliotheekitem worden meteen gekoppeld; kalenders niet. Je eigen bibliotheken blijven ongemoeid. Open je twee showcases naast elkaar, dan tonen ze samen conflicten in [Het bezettingsoverzicht gebruiken](docs://howto-bezettingsoverzicht-gebruiken), bijvoorbeeld op de metselploeg (*Masonry crew*) tussen *Refurbishment & Extension of a Family Home* en *6 New Terraced Houses, De Akkers*.
 
-**Je ziet de schakelaar niet.** Het project is niet aan een bibliotheek gekoppeld. Doe stap 1.
+**Je ziet *Bedrijf koppelen…* in plaats van de bedrijfsnaam.** Het project is niet aan een bedrijf gekoppeld. Doe stap 1.
 
-**Je bewerkt de bibliotheek per ongeluk.** Het paneel opent altijd op *Project* om dat te voorkomen. Wijzigingen in de weergave *Bibliotheek* gelden voor alle projecten en vallen buiten *Ongedaan*.
+**Je bewerkt het bedrijf per ongeluk.** In het resourcepaneel van je project verandert *In dit project* alleen het project. De waarde *Totaal bij bedrijf* is de capaciteit van het bedrijf zelf: pas je die aan en kies je *Bedrijfstotaal opslaan*, dan verandert de bedrijfsresource voor alle projecten die aan het bedrijf gekoppeld zijn, buiten *Ongedaan* om. Andere bedrijfsgegevens bewerk je rechtstreeks alleen onder *Bestand › Bedrijven*; *Bestandswaarden overnemen in de bibliotheek* (zie stap 6) schrijft ook de waarden van jouw kopie in de gedeelde bibliotheek.
 
 **Er staat kort *1 onderdeel bijgewerkt vanuit de bibliotheek*.** Bij het openen van een project en bij een wissel van tabblad vergelijkt de app de kopieën met de bibliotheek. Een onbewerkte kopie die achterloopt, werkt hij stil bij. Bij meer kopieën staat er *N onderdelen bijgewerkt vanuit de bibliotheek*. Wijkt een kopie af, dan krijgt hij de markering *wijkt af — beslis*. Bij een wissel van tabblad opent het venster *Resourcebibliotheek koppelen* nooit vanzelf.
 
@@ -96,7 +96,7 @@ Je hebt bij een afwijking twee keuzes:
 
 **Je verwijdert een resource uit de bibliotheek.** De app vraagt eerst *'Metselaar' verwijderen uit de bibliotheek? Dit geldt voor alle projecten en is niet ongedaan te maken.* De kopieën in je projecten blijven bestaan en werken door. Ze krijgen de markering *niet meer in de bibliotheek* en zijn volledig bewerkbaar. Met *Verwijder uit project* haal je een kopie uit het project.
 
-**Je kiest bij Resourcebibliotheek een andere bibliotheek of *geen bibliotheek (los project)*.** De herkomststempels van de vorige bibliotheek verdwijnen. De resources blijven in het project staan als gewone projectresources. Bij een andere bibliotheek zoekt de app opnieuw naar resources met dezelfde naam.
+**Je kiest bij *Gekoppeld bedrijf* een ander bedrijf of *Geen bedrijf gekoppeld*.** De herkomststempels van het vorige bedrijf verdwijnen. De resources blijven in het project staan als gewone projectresources. Bij een andere bibliotheek zoekt de app opnieuw naar resources met dezelfde naam.
 
 **Een resource of kalender heeft in *Herkennen* geen voorstel.** Kies het gewenste bibliotheekitem via *Kiezen en koppelen…*. De keuze koppelt meteen en neemt de bibliotheekwaarden over, net als *Koppelen* bij een voorstel. Resources tonen alleen bibliotheekresources; kalenders alleen bibliotheekkalenders. Zijn er geen items van die soort, dan is de kiezer uitgeschakeld. Voeg dan eerst een item van die soort aan de bibliotheek toe. Met Ongedaan maken kun je een koppeling terugdraaien.
 

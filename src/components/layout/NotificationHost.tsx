@@ -171,6 +171,11 @@ export function NotificationHost() {
       if (savePlanningSeparatelyFits(state.activeDocumentId, state.ifcSource?.sha256, action)) void state.exportAs('ifc', { withoutBuildingModel: true });
       return;
     }
+    if (action.kind === 'installCommandLine') {
+      dismissNotification(n.id);
+      void import('@/services/commandLineOffer').then(({ installCommandLine }) => installCommandLine(useAppStore.getState().notify));
+      return;
+    }
     if (action.kind === 'showScheduleShift') {
       const { ui } = useAppStore.getState();
       const open = () => {

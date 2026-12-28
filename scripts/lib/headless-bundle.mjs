@@ -6,7 +6,6 @@ export const FORBIDDEN_INPUTS = [
   'src/state/appStore.ts',
   'src/components/',
   'src/i18n/config.ts',
-  'src/i18n/locales/',
   'node_modules/react/',
   'node_modules/react-dom/',
   'node_modules/@tauri-apps/',

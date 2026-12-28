@@ -735,6 +735,7 @@ export function mergeProjectedIdPlan(source: IfcSource, index: StepIndex, cached
  * adapter niet vervangen; identiteit, mutatie en afwijkende uitkomsten worden geweigerd.
  */
 type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') => Promise<WriteIFCInput>;
+type MergeProbe = OpenMergePlanning | { readonly onShown: (shown: WriteIFCInput) => void };
 
 export interface MergeWriteOptions {
   readonly checkRename: true;
@@ -748,7 +749,7 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
 /** De ene schrijfingang: gecontroleerde uitvoer in één buffer, digest en bronmetadata van de geschreven versie (§4.8).
  *  `observe`, alleen voor proeven: wat (c) bij deze opslag doet met de slots die (b) terugzette, precies zoals de opslag het
  *  aan (c) geeft. */
-export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
+export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: MergeProbe,
   observe?: (restored: OwnOutputCheck) => void, options?: MergeWriteOptions): Promise<PreparedIfcWrite> {
   try {
     return await prepareIfcWriteIn(input, source, probe, observe, options);
@@ -853,7 +854,7 @@ async function contactPlanOf(index: StepIndex, cls: Classification, source: IfcS
   return plan.hasClearedFirstEntry ? organizationContactPlan(index, isOwn, opened, input.project, (await read()).project) : plan;
 }
 
-async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
+async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe: MergeProbe | undefined,
   observe: ((restored: OwnOutputCheck) => void) | undefined, options: MergeWriteOptions | undefined, gap?: StepIdRange): Promise<PreparedIfcWrite> {
   input = freeze(structuredClone(input), true);
   if (!source.foreign) {
@@ -2242,7 +2243,7 @@ function concatParts(parts: readonly Uint8Array[]): Uint8Array {
 
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */
 async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
-  index: StepIndex, cls: Classification, opened: WriteIFCInput, probe?: OpenMergePlanning, own?: OwnOutputCheck,
+  index: StepIndex, cls: Classification, opened: WriteIFCInput, probe?: MergeProbe, own?: OwnOutputCheck,
   changes: readonly ForeignChange[] = []) {
   let actual: ReturnType<typeof validateMergeOutput>;
   let shown: WriteIFCInput, wanted: WriteIFCInput;
@@ -2282,7 +2283,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     ?? (own && (unusedKeysProblem(source, index, taskIds, unusedKeys, actual.index, own.stepIds)
     ?? duplicateAssignmentKeyProblem(source, index, taskIds, actual.index, own.stepIds)));
   if (unusedProblem) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: unusedProblem }]);
-  if (probe) {
+  if (typeof probe === 'function') {
     for (const [side, probeOpened] of [['uitvoer', shown], ['domein', wanted]] as const) {
       const copy = freeze(structuredClone(probeOpened), true);
       let result: WriteIFCInput;
@@ -2311,6 +2312,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
+  if (probe && typeof probe !== 'function') probe.onShown(structuredClone(shown));
   return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys,
     ...(repairRecords ? { repairRecords } : {}),
     ...(adopted ? { adopted: { input, globalIds: adopted } } : {}) };

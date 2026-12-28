@@ -46,7 +46,7 @@ export function applySaveDestination<T extends SavedWriteTarget>(target: T, dest
 export interface PreparedSourceStampOptions {
   readonly clearIfcxReferences: boolean;
   readonly writtenIfcxReferences: IfcxModelReferences | null;
-  readonly dropXerSource: boolean;
+  readonly wroteIfcx: boolean;
   readonly clearForeignMark: boolean;
   readonly foreignSourceMark: ForeignSourceMark | null | undefined;
   readonly prepared: PreparedIfcWrite | undefined;
@@ -55,12 +55,9 @@ export interface PreparedSourceStampOptions {
 export function applyPreparedSourceStamp(target: SavedWriteTarget, opts: PreparedSourceStampOptions): void {
   if (opts.clearIfcxReferences) target.ifcxReferences = null;
   target.ifcxReferences ??= opts.writtenIfcxReferences;
-  if (opts.dropXerSource) {
+  if (opts.wroteIfcx) {
     delete target.project.ifcSchemaUnconfirmed;
     target.ifcSource = null;
-    target.xerImportMetadata = null;
-    target.xerSourceArchive = null;
-    target.xerSourceProjectId = null;
   }
   if (opts.clearForeignMark && opts.foreignSourceMark) {
     target.ifcSource = null;
@@ -74,7 +71,7 @@ export function applyPreparedSourceStamp(target: SavedWriteTarget, opts: Prepare
 }
 
 export function preparedSourceStampKeepsSource(opts: PreparedSourceStampOptions): boolean {
-  return !opts.prepared && !opts.dropXerSource && !(opts.clearForeignMark && opts.foreignSourceMark);
+  return !opts.prepared && !opts.wroteIfcx && !(opts.clearForeignMark && opts.foreignSourceMark);
 }
 
 export interface CarriedJsonStamp {

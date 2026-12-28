@@ -183,18 +183,19 @@ while (pending.length > 0) {
   }
 }
 
-const headlessMcpFiles = [
+const plannerCliFiles = [
   ...sourceFiles(resolve(root, 'headless/mcp-server/src')),
+  ...sourceFiles(resolve(root, 'headless/ops')),
   ...['src/commands/freshness.ts', 'src/services/mcp/requestHandler.ts', 'src/services/mcp/context.ts',
     'src/services/mcp/backupService.ts', 'src/state/blockingDialogs.ts']
     .map((file) => resolve(root, file))
     .filter((file) => existsSync(file)),
 ];
-for (const file of headlessMcpFiles) {
+for (const file of plannerCliFiles) {
   const sourceFile = parse(file);
   for (const binding of importsOf(sourceFile, (specifier) => appStoreModule(file, specifier))) {
     report(file, sourceFile, binding.declaration,
-      `waarde-import '${binding.imported}' uit appStore in code van de headless MCP-server (gebruik appStoreFactory)`);
+      `waarde-import '${binding.imported}' uit appStore in code van planner-cli (gebruik appStoreFactory)`);
   }
 }
 
@@ -216,20 +217,18 @@ if (existsSync(backupFile)) {
   }
 }
 
-const serverFile = resolve(root, 'src/services/mcp/server.ts');
-if (existsSync(serverFile)) {
-  const sourceFile = parse(serverFile);
-  const allowed = {
-    useAppStore: new Set(['applyAiModeLive', 'buildLiveController']),
-    appStoreContext: new Set(['buildMcpContext']),
-  };
-  for (const binding of importsOf(sourceFile, (specifier) => appStoreModule(serverFile, specifier))) {
-    if (!(binding.imported in allowed)) continue;
+const appContextFile = resolve(root, 'src/services/mcp/appContext.ts');
+if (existsSync(appContextFile)) {
+  const sourceFile = parse(appContextFile);
+  for (const binding of importsOf(sourceFile, (specifier) => appStoreModule(appContextFile, specifier))) {
+    if (binding.imported !== 'appStoreContext') {
+      report(appContextFile, sourceFile, binding.declaration, `'${binding.imported}' is verboden in appContext.ts`);
+      continue;
+    }
     for (const use of identifierUses(sourceFile, binding.local)) {
-      const fn = functionName(enclosingFunction(use));
-      if (!allowed[binding.imported].has(fn)) {
-        report(serverFile, sourceFile, use,
-          `'${binding.local}' wordt buiten een toegestane app-compositionfunctie gebruikt`);
+      if (functionName(enclosingFunction(use)) !== 'buildMcpContext') {
+        report(appContextFile, sourceFile, use,
+          `'${binding.local}' wordt buiten buildMcpContext gebruikt`);
       }
     }
   }
@@ -877,7 +876,7 @@ for (const file of sliceUnitFiles) {
 }
 
 if (violations.length === 0) {
-  console.log(`OK — store-runtimegrenzen bewaakt in ${strictFiles.length} storegebonden modules, ${coreFiles.length} kernmodules, ${saveWorkerFiles.length} modules van de opslagworker, ${headlessMcpFiles.length} modules van de headless MCP-server, ${reached.size} modules die de IFCX-kern bij het draaien laadt en ${sliceUnitFiles.length} slice-units zonder cross-slice veld-mutaties.`);
+  console.log(`OK — store-runtimegrenzen bewaakt in ${strictFiles.length} storegebonden modules, ${coreFiles.length} kernmodules, ${saveWorkerFiles.length} modules van de opslagworker, ${plannerCliFiles.length} modules van planner-cli, ${reached.size} modules die de IFCX-kern bij het draaien laadt en ${sliceUnitFiles.length} slice-units zonder cross-slice veld-mutaties.`);
   process.exit(0);
 }
 

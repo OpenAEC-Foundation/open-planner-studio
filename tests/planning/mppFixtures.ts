@@ -1,5 +1,4 @@
 // Bron: MPXJ `CompObj`, `Props14` en `MPP14CalendarFactory` als referentie voor de blokformaten van de fixtures (LGPL-2.1, github.com/joniles/mpxj).
-import { CfbFile } from '@/services/mpp/cfb';
 
 export const SECTOR = 512;
 export const HEADER = 512;
@@ -495,10 +494,6 @@ export function expectMppError(
 
 export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
-}
-
-export function buildTwoRootStreamsCfbFile(nameA: string, dataA: Uint8Array, nameB: string, dataB: Uint8Array): CfbFile {
-  return new CfbFile(buildTwoRootStreamsCfb(nameA, dataA, nameB, dataB));
 }
 
 const CAL_FIXED_META_MAGIC = 0xfadfadba;

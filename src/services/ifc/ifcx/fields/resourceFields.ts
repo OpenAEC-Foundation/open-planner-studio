@@ -2,8 +2,9 @@ import { RESOURCE_TYPES, type AvailabilityStep, type Resource, type ResourceType
 import type { LibraryOrigin } from '@/types/library';
 import { RESOURCE_TYPE_TO_IFC } from '../../ifcConstants';
 import {
-  arrayOf, enumOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT, type IfcxField, type SharedField,
+  arrayOf, BOOLEAN, enumOf, LOCAL_MOMENT, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT, type IfcxField, type SharedField,
 } from '../fieldTable';
+import { fieldOf, placed, renamed, type NodeLayout } from './placement';
 
 interface ResourceWriteSource {
   readonly resource: Resource;
@@ -120,6 +121,38 @@ export const RESOURCE_FIELDS: readonly ResourceField[] = [
     read: (v, t) => setOptional(t.resource, 'libraryOrigin', v ? libraryOriginOf(v as LibraryOrigin) : undefined),
   },
 ];
+
+const RESOURCE_CLASS = enumOf([...new Set(RESOURCE_TYPES.map(resourceClassOf))]);
+const TYPE_OF_CLASS = new Map(RESOURCE_TYPES.filter(type => type !== 'COST').map(type => [resourceClassOf(type), type]));
+
+const own = (key: string) => fieldOf(RESOURCE_FIELDS, key);
+const [AVAILABILITY, PRECISE_AVAILABILITY] = placed(own('availabilitySteps'), {
+  key: 'availability', value: arrayOf(objectOf({ from: { value: LOCAL_MOMENT }, maxUnits: { value: REAL } })),
+});
+
+export const RESOURCE_LAYOUT: NodeLayout<ResourceWriteSource, ResourceReadTarget> = {
+  shared: [
+    renamed(own('name'), 'name'),
+    renamed(own('description'), 'description'),
+    {
+      key: 'resourceClass', value: RESOURCE_CLASS,
+      write: s => resourceClassOf(s.resource.type),
+      read: (v, t) => { t.resource.type = TYPE_OF_CLASS.get(v as string)!; },
+    },
+    {
+      key: 'isCost', value: BOOLEAN, optional: true,
+      write: s => (s.resource.type === 'COST' ? true : undefined),
+      read: (v, t) => { if (v === true) t.resource.type = 'COST'; },
+    },
+    renamed(own('maxUnits'), 'maxUnits'),
+    renamed(own('costPerHour'), 'costPerHour'),
+    renamed(own('calendar'), 'calendar'),
+    AVAILABILITY,
+    renamed(own('unitOfMeasure'), 'unitOfMeasure'),
+    renamed(own('parent'), 'parent'),
+  ],
+  own: [own('id'), PRECISE_AVAILABILITY, own('color'), own('libraryOrigin')],
+};
 
 export const RESOURCE_KEYS_CARRIED: readonly (keyof Resource)[] = [
   'id', 'name', 'type', 'description', 'maxUnits', 'costPerHour', 'calendarId', 'availabilitySteps', 'unitOfMeasure', 'parentId',

@@ -26,6 +26,10 @@ If you plan in hours (a task on a calendar with working times), the *Anchor date
 
 Example: the site project finishes on Friday 18 June 2027. You link *Groundwork* with an external predecessor of type FS, anchor date 18 June 2027. After **Calculate** the groundwork starts on Monday 21 June, the first work day after the anchor. An external successor works the other way round: it limits how late your task may finish.
 
+### A relationship with another schedule in the same file
+
+When one `.ifcx` file holds several schedules and you have more than one of them open, the *External (cross-project) link* window also shows *Choose another schedule in this file*. Choose the schedule there and then the *Source task*. On *Save* the link goes into the file as an ordinary relationship, and the other tab shows it too. The app calculates with the date of the other task as it is in the file. When both schedules are open, a tab takes over the new dates of the other as soon as you switch to it.
+
 ## What you see and how you manage it
 
 - External links appear as text in the *Predecessors* and *Successors* columns of the task list (add them with the **+** in the table header, under *Relations*), with the name of the project and the task, and the type. A small triangle with *Source missing* shows that the source has not been read; hold your mouse over the link for the project (the *Project id* line shows the project name once it is known), the Task id, the anchor date and the source status.

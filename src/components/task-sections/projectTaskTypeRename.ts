@@ -1,4 +1,5 @@
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import type { CustomTaskType } from '@/types/taskType';
 
 export interface ProjectTaskTypeRename {
@@ -26,19 +27,6 @@ export function projectTypesWithDeferredRenames(
 }
 
 export function applyProjectTaskTypeRename(rename: ProjectTaskTypeRename): void {
-  const store = useAppStore.getState();
-  const outcome = store.renameProjectTaskType(rename.documentId, rename.id, rename.newName);
-  if (outcome.status === 'unused') {
-    store.renameUnusedProjectTaskType(rename.documentId, rename.id, rename.newName);
-    return;
-  }
-  if (outcome.status !== 'nameTaken') return;
-  store.notify({
-    severity: 'info',
-    messageKey: 'notifications.taskTypeRenameNameTaken',
-    params: {
-      oldName: store.customTaskTypes.find(type => type.id === rename.id)?.name ?? rename.oldName,
-      takenName: outcome.takenName,
-    },
-  });
+  if (useAppStore.getState().activeDocumentId !== rename.documentId) return;
+  void runShowingRefusal('project.renameTaskType', { id: rename.id, name: rename.newName });
 }

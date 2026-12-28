@@ -211,7 +211,7 @@ const progress = (completion: number) => (d: Domain) => storeEdit(d, s => {
   const edit = { field: 'completion', value: completion } as const;
   const opts = { today: localTodayIso() };
   let result = s.enterTaskProgress(leaf.id, edit, opts);
-  if (!result.ok && result.reason === 'needsActualStart') result = s.enterTaskProgress(leaf.id, edit, { ...opts, actualStart: result.question.latest });
+  if (!result.ok && result.reason === 'needsActualStart') result = s.enterTaskProgress(leaf.id, edit, { ...opts, actualStart: result.question.suggested });
   if (!result.ok) throw new Error(`voortgang: ${result.reason}`);
 });
 const lengthened = async (d: Domain) => recalculated(await lengthen(d, leaves(d)[0].id));

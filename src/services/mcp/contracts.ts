@@ -1,7 +1,8 @@
-import type { EnsureBackupFn } from '@/commands/command';
+import type { EnsureBackupFn, EnsureLibraryBackupFn } from '@/commands/command';
 
 export interface McpBackupBinding {
   ensureBackup: EnsureBackupFn;
+  ensureLibraryBackup?: EnsureLibraryBackupFn;
   markDuplicateBorn: (docId: string) => void;
   withheld?: () => string | null;
 }
@@ -20,8 +21,3 @@ export interface ActivityEntry {
   resultJson: string;
 }
 
-export interface McpServerStatus {
-  state: 'off' | 'live' | 'port-busy' | 'error';
-  port: number;
-  message?: string;
-}

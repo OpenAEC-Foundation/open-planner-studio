@@ -1,32 +1,80 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const BASE_ZONE = '-';
-const SEP = '\x1f';
-const DEFAULT_JOBS = 4;
+export const BASE_ZONE = '-';
+const ZONES = ['America/New_York', 'Pacific/Midway', 'Pacific/Auckland', 'Atlantic/Azores'];
+const BATTERIES = [
+  'advanced-cpm', 'boundary', 'calendar', 'constraints', 'driving', 'edge', 'float',
+  'hours', 'hours-blokgrenzen', 'hours-relations', 'kalenders', 'lag-advanced', 'milestone-kinds',
+  'milestones', 'move-project', 'msp-pariteit', 'progress', 'relations', 'resource-leveling', 'resource-load',
+].map(name => `cases-${name}.json`);
 
-export function parsePlan(text) {
-  const plan = { esbuild: [], zones: [], items: [] };
-  for (const line of text.split('\n')) {
-    if (!line) continue;
-    const [kind, ...f] = line.split('\t');
-    if (kind === 'esbuild') plan.esbuild = f;
-    else if (kind === 'zones') plan.zones = f;
-    else if (kind === 'check') {
-      const [id, src, out, matrix, env, argv] = f;
-      plan.items.push({ id, src, out, matrix: matrix === '1', env: splitField(env), argv: splitField(argv) });
-    } else {
-      throw new Error(`onbekende planregel: ${line}`);
-    }
-  }
-  return plan;
+const CHECK_SLICES = {
+  'check-ifc-foreign-opgeslagen-datums.ts': 4,
+  'check-ifc-foreign-strikt.ts': 3,
+  'check-ifc-foreign-eigen-toets.ts': 2,
+  'check-ifc-document-save.ts': 2,
+  'check-ifc-foreign-regel-c.ts': 2,
+  'check-ifc-foreign-werk.ts': 2,
+  'check-ifc-foreign-preserve.ts': 2,
+  'check-ifc-foreign-verwijderen.ts': 2,
+};
+
+const AMSTERDAM = { TZ: 'Europe/Amsterdam' };
+const CHECK_ENV = {
+  'check-reports.ts': { LC_ALL: 'nl_NL.UTF-8', LANG: 'nl_NL.UTF-8' },
+  'check-ifc-foreign-merge-telling.ts': AMSTERDAM,
+  'check-ifc-foreign-werk.ts': AMSTERDAM,
+  'check-ifc-foreign-historie-matrix.ts': AMSTERDAM,
+  'check-ifc-foreign-groot.ts': AMSTERDAM,
+  'check-ifc-foreign-telling-verschil.ts': AMSTERDAM,
+};
+
+function checkNames(dir, list) {
+  return new Set(readFileSync(join(dir, list), 'utf8').split(/\r?\n/)
+    .map(line => line.split('#')[0].trim()).filter(Boolean));
 }
 
-const splitField = (field) => (field ? field.split(SEP) : []);
+export function planningPlan(dir, checks, cases, selected) {
+  const matrix = checkNames(dir, 'zone-checks.txt');
+  const comparison = checkNames(dir, 'ifc-comparison-checks.txt');
+  const problems = [];
+  for (const name of BATTERIES) if (!cases.includes(name)) problems.push(`ontbrekende batterij: ${name}`);
+  for (const name of cases) if (!BATTERIES.includes(name)) problems.push(`onverwachte batterij: ${name}`);
+  for (const name of new Set([...Object.keys(CHECK_SLICES), ...Object.keys(CHECK_ENV), ...matrix, ...comparison])) {
+    if (!checks.includes(name)) problems.push(`check met een eigen instelling ontbreekt: ${name}`);
+  }
+
+  const targeted = selected !== null;
+  const items = [];
+  for (const name of selected?.filter(n => checks.includes(n)) ?? checks) {
+    const slices = targeted ? 1 : CHECK_SLICES[name] ?? 1;
+    const env = targeted && name !== 'check-reports.ts' ? {} : CHECK_ENV[name] ?? {};
+    for (let k = 1; k <= slices; k++) {
+      const slice = `${k}/${slices}`;
+      items.push({
+        id: slices === 1 ? name : `${name}#${slice}`,
+        src: join(dir, name),
+        args: [],
+        matrix: !targeted && matrix.has(name),
+        env: slices === 1 ? env : { ...env, OPS_SLICE: slice },
+      });
+    }
+  }
+  const batteries = selected?.filter(n => cases.includes(n)) ?? cases;
+  if (batteries.length) {
+    const harness = { src: join(dir, 'harness.ts'), args: batteries.map(name => join(dir, name)), matrix: false };
+    items.push({ ...harness, id: 'harness.ts', env: {} });
+    if (!targeted) {
+      for (const run of [1, 2]) {
+        items.push({ ...harness, id: `harness.ts#minutenmodel-${run}`, env: { OPS_MINUTE_MODEL_RUN: String(run) } });
+      }
+    }
+  }
+  return { items, problems, comparison, zones: targeted ? [] : ZONES };
+}
 
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -68,12 +116,9 @@ export function planProblems(plan, expected) {
     problems.push(`zones: de lijst zegt "${expected.zones.join(' ')}", run.sh zegt "${plan.zones.join(' ')}"`);
   }
   const seenIds = new Set();
-  const seenOuts = new Set();
   for (const item of plan.items) {
     if (seenIds.has(item.id)) problems.push(`${item.id} staat twee keer in het plan`);
     seenIds.add(item.id);
-    if (item.out && seenOuts.has(item.out)) problems.push(`twee checks schrijven naar hetzelfde uitvoerpad: ${basename(item.out)}`);
-    if (item.out) seenOuts.add(item.out);
     const kind = expected.kinds.get(item.id);
     if (!kind) problems.push(`${item.id} staat niet in de verwachte lijst (nieuwe check? zie onderaan)`);
     else if (kind !== (item.matrix ? 'matrix' : 'los')) {
@@ -88,11 +133,11 @@ export function planProblems(plan, expected) {
 
 const runKey = (run) => `${run.item.id}\t${run.zone}`;
 
-export function allRuns(plan) {
+function allRuns(plan) {
   return plan.items.flatMap(item => [BASE_ZONE, ...(item.matrix ? plan.zones : [])].map(zone => ({ item, zone })));
 }
 
-export function runSeconds(run, durations, zoneCount) {
+function runSeconds(run, durations, zoneCount) {
   const total = durations[run.item.id];
   if (typeof total !== 'number') return undefined;
   return total / (run.item.matrix ? 1 + zoneCount : 1);
@@ -165,205 +210,6 @@ export function countProblems(expected, manifests) {
   return { problems, expected: want.size, ran: [...seen.values()].reduce((a, b) => a + b, 0) };
 }
 
-function runProcess(program, args, { cwd, env, logPath }) {
-  return new Promise((resolve) => {
-    const fd = openSync(logPath, 'a');
-    const child = spawn(program, args, { cwd, env, stdio: ['ignore', fd, fd] });
-    let done = false;
-    const finish = (code, note) => {
-      if (done) return;
-      done = true;
-      closeSync(fd);
-      if (note) appendFileSync(logPath, `${note}\n`);
-      resolve(code);
-    };
-    child.on('error', (err) => finish(127, `XX  proces startte niet: ${err.message}`));
-    child.on('close', (code, signal) => finish(code ?? 1, signal ? `XX  proces gestopt door ${signal}` : ''));
-  });
-}
-
-function bundleItems(items, esbuildArgs, root, logs) {
-  const comparison = new Set(readFileSync(join(root, 'tests/planning/ifc-comparison-checks.txt'), 'utf8').trim().split(/\r?\n/));
-  const groups = Map.groupBy(items.filter(item => item.src), item => comparison.has(basename(item.src)));
-  const failed = new Map();
-  for (const [compare, group] of groups) {
-    const args = [...esbuildArgs, `--define:__OPS_IFC_MERGE_COMPARISON__=${compare}`];
-    for (const [id, log] of bundleGroup(group, args, root, logs, Number(compare))) failed.set(id, log);
-  }
-  return failed;
-}
-
-function bundleGroup(todo, esbuildArgs, root, logs, group) {
-  const failed = new Map();
-  const esbuild = join(root, 'node_modules/.bin/esbuild');
-  const outDir = dirname(todo[0].out);
-  const entries = todo.map(item => `${basename(item.out, '.mjs')}=${item.src}`);
-  const together = spawnSync(esbuild, [...entries, ...esbuildArgs, `--outdir=${outDir}`, '--out-extension:.js=.mjs'],
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (together.status === 0) return failed;
-  for (const [i, item] of todo.entries()) {
-    const single = spawnSync(esbuild, [item.src, ...esbuildArgs, `--outfile=${item.out}`],
-      { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    if (single.status !== 0) {
-      const log = join(logs, `bundel-${group}-${i}.log`);
-      writeFileSync(log, `${single.stderr ?? ''}${single.stdout ?? ''}${single.error ? `${single.error.message}\n` : ''}`);
-      failed.set(item.id, log);
-    }
-  }
-  return failed;
-}
-
-async function runPool(runs, jobs, start, onDone) {
-  let next = 0;
-  const worker = async () => {
-    while (next < runs.length) {
-      const run = runs[next++];
-      await start(run);
-      onDone(run);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, worker));
-}
-
-const label = (run) => (run.zone === BASE_ZONE ? run.item.id : `${run.item.id} [TZ ${run.zone}]`);
-
-async function commandRun(argv) {
-  const [planPath, expectedPath, ...options] = argv;
-  const opt = (name) => options.find(o => o.startsWith(`--${name}=`))?.slice(name.length + 3);
-  const [k, n] = opt('shard') ? parseShard(opt('shard')) : [1, 1];
-  const plan = parsePlan(readFileSync(planPath, 'utf8'));
-  const expected = parseExpected(readFileSync(expectedPath, 'utf8'));
-  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const requested = Number(process.env.OPS_PLANNING_JOBS);
-  const jobs = Number.isInteger(requested) && requested > 0 ? requested : Math.min(DEFAULT_JOBS, availableParallelism());
-
-  let status = 0;
-  const problems = planProblems(plan, expected);
-  for (const problem of problems) console.log(`XX  verwachte checks: ${problem}`);
-  if (problems.length > 0) {
-    status = 1;
-    console.log('    Nieuwe check of bewuste wijziging? Werk de lijst bij met:');
-    console.log('    bash tests/planning/run.sh --list-checks > tests/planning/expected-checks.txt');
-  } else {
-    console.log(`OK  verwachte checks: plan klopt met de lijst (${expectedRuns(expected).length} runs over ${plan.items.length} checks)`);
-  }
-
-  const durations = JSON.parse(readFileSync(join(dirname(expectedPath), 'check-durations.json'), 'utf8'));
-  const shardRuns = runsOfShard(plan, k, n, durations);
-  const inShard = new Set(shardRuns.map(run => run.item));
-  const items = plan.items.filter(item => inShard.has(item));
-  const shardText = n > 1 ? ` (deel ${k}/${n})` : '';
-  console.log(`── Planningssuite: ${shardRuns.length} runs van ${items.length} checks${shardText}, hoogstens ${jobs} processen tegelijk ──`);
-
-  const work = mkdtempSync(join(tmpdir(), 'ops-planning-'));
-  const logs = join(work, 'logs');
-  mkdirSync(logs);
-  const started = Date.now();
-  const failedBundles = bundleItems(items, plan.esbuild, root, logs);
-  console.log(`    gebundeld in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-
-  const runnable = new Set();
-  for (const item of items) {
-    const failed = failedBundles.get(item.id);
-    if (failed) {
-      process.stdout.write(readFileSync(failed, 'utf8'));
-      console.log(`XX  bundelen mislukt: ${basename(item.src)} — zie de esbuild-fout hierboven`);
-      status = 1;
-    } else {
-      runnable.add(item);
-    }
-  }
-
-  const makeRun = ({ item, zone }) => ({ item, zone, index: 0, log: '', code: null, ms: 0 });
-  const toRun = shardRuns.filter(run => runnable.has(run.item));
-  const baseRuns = toRun.filter(run => run.zone === BASE_ZONE).map(makeRun);
-  const zoneRuns = plan.zones.flatMap(zone => toRun.filter(run => run.zone === zone).map(makeRun));
-  const parallel = longestFirst([...baseRuns, ...zoneRuns], durations, plan.zones.length);
-  parallel.forEach((run, i) => { run.index = i; });
-
-  const active = new Set();
-  const start = async (run) => {
-    const dir = join(work, 'tmp', String(run.index));
-    mkdirSync(dir, { recursive: true });
-    run.log = join(logs, `${run.index}.log`);
-    const env = { NODE_COMPILE_CACHE: join(work, 'compile-cache'), ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir };
-    env.TZ = run.zone === BASE_ZONE ? 'UTC' : run.zone;
-    const tzReads = join(dir, 'tz-reads.txt');
-    const traced = run.zone === BASE_ZONE && !run.item.matrix;
-    if (traced) {
-      env.OPS_TZ_READS = tzReads;
-      env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(join(root, 'tests/planning/tz-reads.mjs')).href}`.trim();
-    }
-    for (const pair of run.item.env) {
-      const at = pair.indexOf('=');
-      env[pair.slice(0, at)] = pair.slice(at + 1);
-    }
-    const t0 = Date.now();
-    active.add(run);
-    run.code = await runProcess(process.execPath, run.item.argv, { cwd: process.cwd(), env, logPath: run.log });
-    active.delete(run);
-    run.ms = Date.now() - t0;
-    if (traced && existsSync(tzReads)) {
-      const sites = [...new Set(readFileSync(tzReads, 'utf8').split('\n').filter(Boolean))];
-      appendFileSync(run.log, `XX  ${run.item.id} leest de lokale tijdzone, maar staat niet in tests/planning/zone-checks.txt:\n`
-        + sites.map(site => `      ${site}\n`).join(''));
-      if (run.code === 0) run.code = 1;
-    }
-    rmSync(dir, { recursive: true, force: true });
-  };
-
-  const printQueue = [...baseRuns];
-  const flush = () => {
-    while (printQueue.length > 0 && printQueue[0].code !== null) {
-      const run = printQueue.shift();
-      process.stdout.write(readFileSync(run.log, 'utf8'));
-      if (run.code !== 0) console.log(`XX  ${run.item.id}: exit ${run.code} — de uitvoer hierboven is van deze check`);
-    }
-  };
-  const heartbeat = setInterval(() => {
-    const names = [...active].map(label);
-    console.log(`    nog bezig na ${Math.round((Date.now() - started) / 1000)} s: ${names.join(', ')}`);
-  }, 60_000);
-
-  await runPool(parallel, jobs, start, flush);
-  clearInterval(heartbeat);
-
-  const allRuns = [...baseRuns, ...zoneRuns];
-  const manifest = allRuns.map(run => `${run.item.id}\t${run.zone}\t${run.code}\t${run.ms}\n`).join('');
-  const manifestPath = opt('manifest');
-  if (manifestPath) writeFileSync(manifestPath, manifest);
-
-  if (allRuns.some(run => run.code !== 0)) status = 1;
-  for (const zone of plan.zones) {
-    const red = zoneRuns.filter(run => run.zone === zone && run.code !== 0);
-    if (red.length === 0) {
-      console.log(`TZ ${zone}: groen`);
-      continue;
-    }
-    console.log(`TZ ${zone}: ROOD — ${red.length} check(s), de eigen uitvoer volgt`);
-    for (const run of red) {
-      console.log(`--- ${label(run)}: exit ${run.code} ---`);
-      process.stdout.write(readFileSync(run.log, 'utf8'));
-    }
-  }
-
-  if (n === 1) {
-    const { problems: gaps, expected: want, ran } = countProblems(expected, [manifest]);
-    const missing = gaps.filter(gap => !/: exit /.test(gap));
-    for (const gap of missing) console.log(`XX  telling: ${gap}`);
-    if (missing.length > 0) status = 1;
-    console.log(`${missing.length === 0 ? 'OK ' : 'XX '} telling: ${ran} runs gedraaid, ${want} verwacht`);
-  } else {
-    console.log(`OK  deel ${k}/${n}: ${allRuns.length} runs gedraaid; de telling over alle delen volgt in de job test`);
-  }
-
-  const slowest = [...allRuns].sort((a, b) => b.ms - a.ms).slice(0, 8);
-  console.log(`    klaar in ${((Date.now() - started) / 1000).toFixed(1)} s; traagste runs: `
-    + slowest.map(run => `${label(run)} ${(run.ms / 1000).toFixed(1)} s`).join(', '));
-  rmSync(work, { recursive: true, force: true });
-  return status;
-}
-
 function commandCount(argv) {
   const [expectedPath, ...manifestPaths] = argv;
   const expected = parseExpected(readFileSync(expectedPath, 'utf8'));
@@ -375,22 +221,17 @@ function commandCount(argv) {
 
 async function main(argv) {
   const [command, ...rest] = argv;
-  if (command === 'run') return commandRun(rest);
   if (command === 'count') return commandCount(rest);
   if (command === 'durations') {
     const durations = durationsFromManifests(rest.map(p => readFileSync(p, 'utf8')));
     console.log(JSON.stringify(durations, null, 0).replaceAll(',"', ',\n"'));
     return 0;
   }
-  if (command === 'list') {
-    console.log(expectedLines(parsePlan(readFileSync(rest[0], 'utf8'))).join('\n'));
-    return 0;
-  }
-  console.error('Gebruik: planning-pool.mjs run|list|count (zie bovenaan dit bestand)');
+  console.error('Gebruik: planning-pool.mjs count|durations');
   return 2;
 }
 
-const isCli = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const isCli = existsSync(process.argv[1]) && fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
 if (isCli) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => {
     console.log(`XX  planning-pool: ${err instanceof Error ? err.message : String(err)}`);

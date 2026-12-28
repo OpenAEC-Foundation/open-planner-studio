@@ -3,9 +3,7 @@ node_modules/
 dist/
 # Headless kern (`npm run build:core`) en het lokaal geïnstalleerde consumeervoorbeeld
 dist-core/
-dist-mcp-server/
-# Claude Desktop-bundel (`npm run build:mcpb`)
-dist-mcpb/
+dist-ops/
 headless/**/node_modules/
 headless/**/package-lock.json
 .vite/
@@ -25,6 +23,7 @@ temp/
 
 # Tauri
 src-tauri/target/
+crates/planner-cli/target/
 src-tauri/gen/
 
 # Playwright MCP self-test artifacts
@@ -58,3 +57,4 @@ dist-platform/
 /scripts/ifcx/ifcx-project-controle/Cargo.lock
 /ifcx-uitvoer/
 /ifcx-kapot/
+src-tauri/binaries/

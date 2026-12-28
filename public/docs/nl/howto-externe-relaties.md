@@ -26,6 +26,10 @@ Plan je in uren (een taak op een kalender met werktijden), dan vraagt het veld *
 
 Voorbeeld: het terreinproject eindigt vrijdag 18 juni 2027. Je koppelt *Grondwerk* met een externe voorganger van type FS, ankerdatum 18 juni 2027. Na **Bereken** begint het grondwerk op maandag 21 juni, de eerste werkdag na het anker. Een externe opvolger werkt de andere kant op: hij begrenst hoe laat jouw taak klaar mag zijn.
 
+### Een relatie met een andere planning in hetzelfde bestand
+
+Staan er meer planningen in één `.ifcx`-bestand en heb je er meer dan één open, dan staat in het venster *Externe (cross-project) koppeling* ook *Kies een andere planning in dit bestand*. Kies daar de planning en daarna de *Brontaak*. De koppeling komt bij *Opslaan* als gewone relatie in het bestand, en het andere tabblad toont haar ook. De app rekent met de datum van de andere taak zoals die in het bestand staat. Staan beide planningen open, dan neemt een tabblad de nieuwe datums van het andere over zodra je ernaartoe wisselt.
+
 ## Wat je ziet en hoe je beheert
 
 - Externe koppelingen staan als tekst in de kolommen *Voorgangers* en *Opvolgers* van de takenlijst (voeg ze toe met de **+** in de tabelkop, onder *Relaties*), met de naam van het project en de taak, en het type. Een driehoekje met *Bron ontbreekt* geeft aan dat de bron niet is ingelezen; houd je muis boven de koppeling voor het project (op de regel *Project-id* staat de projectnaam zodra die bekend is), het Taak-id, de ankerdatum en de bronstatus.

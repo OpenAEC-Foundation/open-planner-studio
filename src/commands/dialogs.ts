@@ -1,14 +1,15 @@
 import type { AppState } from '@/state/appStore';
 import type { UIState } from '@/state/slices/types';
 import { milestoneGroups } from '@/engine/renderer/milestoneGroups';
+import { siteRecordsAvailable } from '@/services/fileAccess/siteHostRecords';
 import type { Command, CommandParams } from './command';
-import { commandError } from './runtime';
+import { commandError, dialogPatchGuard } from './runtime';
 import { done, ON_PARAM } from './helpers';
 
 const DIALOGS = [
   'task', 'newProject', 'newOrOpen', 'projectInfo', 'settings', 'calendar', 'structure', 'leveling', 'baselines',
   'moveProject', 'progressImport', 'weeklyUpdate', 'layouts', 'filter', 'shortcuts', 'feedback', 'newResource',
-  'projectOverview', 'tour',
+  'projectOverview', 'siteTasks', 'tour',
 ] as const;
 type Dialog = typeof DIALOGS[number];
 
@@ -29,6 +30,7 @@ const FLAG: Record<Exclude<Dialog, 'task' | 'newResource' | 'tour'>, keyof UISta
   shortcuts: 'showShortcutsDialog',
   feedback: 'showFeedbackDialog',
   projectOverview: 'showProjectOverview',
+  siteTasks: 'showSiteRecordsDialog',
 };
 
 export function singleSelectedTask(s: AppState): string | undefined {
@@ -47,6 +49,7 @@ function enabled(s: AppState, params: CommandParams): boolean {
   switch (params.dialog as Dialog) {
     case 'moveProject': return !!s.project.startDate;
     case 'progressImport': return s.tasks.length > 0;
+    case 'siteTasks': return siteRecordsAvailable();
     case 'task': return params.taskId !== undefined || singleSelectedTask(s) !== undefined;
     default: return true;
   }
@@ -80,12 +83,13 @@ function closePatch(dialog: Dialog): Partial<UIState> {
 export const dialogCommands: Command[] = [
   {
     id: 'view.dialog',
+    keywords: ['window', 'popup', 'form', 'screen', 'preferences'],
     description:
       'Open or close a dialog of the app for the user: task (the task dialog of `taskId`, or of the one selected ' +
       'task), newProject, newOrOpen, projectInfo, settings, calendar, structure (codes and fields), leveling, ' +
       'baselines, moveProject, progressImport, weeklyUpdate, layouts (`layoutId` to edit one), filter, shortcuts, ' +
-      'feedback, newResource, projectOverview or tour. While a dialog is open, commands that change the schedule ' +
-      'are refused.',
+      'feedback, newResource, projectOverview, siteTasks (only on a site that keeps tasks) or tour. While the user has a dialog open, the AI keeps ' +
+      'working on the schedule but cannot open or close a dialog.',
     policy: 'look',
     needsApp: true,
     params: {
@@ -107,6 +111,8 @@ export const dialogCommands: Command[] = [
       const next = open ?? !isOpen(s.ui, dialog);
       const patch = next ? openPatch(s, dialog, rest) : closePatch(dialog);
       if (typeof patch === 'string') return commandError(ctx, 'VALIDATION', patch);
+      const refused = dialogPatchGuard(ctx, patch);
+      if (refused) return refused;
       s.setUI(patch);
       return done(ctx, { dialog, open: next });
     },

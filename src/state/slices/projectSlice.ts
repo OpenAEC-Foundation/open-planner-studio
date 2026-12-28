@@ -106,6 +106,8 @@ export interface ProjectSlice {
   xerSourceArchive: XerSourceArchive | null;
   xerSourceProjectId: string | null;
   ifcSource: IfcSource | null;
+  ifcxSource: import('@/services/ifc/ifcx/ifcxSource').IfcxSource | null;
+  recoveredIfcxBom: boolean;
   foreignSourceMark: ForeignSourceMark | null;
   ifcxReferences: import('../documentContract').DocumentPayload['ifcxReferences'];
   taskTypesVisible: boolean;
@@ -154,6 +156,17 @@ function enteredProjectData(project: Project): boolean {
     || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, {});
 }
 
+function chosenProjectSettings(project: Project, calendar: WorkCalendar): boolean {
+  const standard = createDefaultCalendar();
+  const holidayRules = (c: WorkCalendar) => [c.generation?.ruleSetId ?? 'none', c.generation?.region, c.generation?.breakChoice];
+  return project.startDate !== createDefaultProject().startDate
+    || project.defaultTaskDurationUnit === 'hours'
+    || !!project.schedulingProfile || !!project.schedulingOptions
+    || !!calendar.workTime || calendar.hoursPerDay !== standard.hoursPerDay
+    || !sameValue(calendar.workDays, standard.workDays)
+    || !sameValue(holidayRules(calendar), holidayRules(standard));
+}
+
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
   project: createDefaultProject(),
   calendar: createDefaultCalendar(),
@@ -163,13 +176,15 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   siteFileId: null,
   siteFileVersion: null,
   knownTargetFingerprint: null,
-  fileFormat: 'ifc',
+  fileFormat: 'ifcx',
   autoSaveToFile: false,
   autoSaveStart: 'off',
   xerImportMetadata: null,
   xerSourceArchive: null,
   xerSourceProjectId: null,
   ifcSource: null,
+  ifcxSource: null,
+  recoveredIfcxBom: false,
   foreignSourceMark: null,
   ifcxReferences: null,
   taskTypesVisible: false,
@@ -310,12 +325,11 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     };
     if (!Number.isFinite(delta)) return empty;
 
-    const { sequences: expandedSequences } = expandSummaryRelations(s.tasks, s.sequences);
     const solve = (
       tasks: Task[], dataDate: string | undefined, projectStartDate: string, projectEndDate: string,
     ): CPMResult => {
       const leaf = leafTasksForSolve(tasks);
-      return new CPMSolver(leaf, expandedSequences, s.calendar, s.calendars, {
+      return new CPMSolver(leaf, expandSummaryRelations(tasks, s.sequences).sequences, s.calendar, s.calendars, {
         ...solveOptionsFor(s.project),
         dataDate,
         projectStartDate,
@@ -428,7 +442,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj);
+      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj) || chosenProjectSettings(proj, opts.calendar);
       payload.view.viewStartDate = initialDate;
       hydratePayload(s, payload);
       if (finishSeed) for (const task of s.tasks) rememberProvisionalStart(s, task);

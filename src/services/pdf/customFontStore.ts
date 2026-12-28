@@ -14,7 +14,11 @@ export interface CustomFontRecord {
 
 let cached: Promise<CustomFontRecord | null> | null = null;
 
-if (typeof window !== 'undefined') {
+let listening = false;
+
+function forgetOnOtherWindowChange(): void {
+  if (listening || typeof window === 'undefined') return;
+  listening = true;
   window.addEventListener('storage', event => {
     if (event.key === null || event.key === 'ops-reportSettings') cached = null;
   });
@@ -30,6 +34,7 @@ async function readRecord(): Promise<CustomFontRecord | null> {
 }
 
 export function getCustomFont({ fresh = false }: { fresh?: boolean } = {}): Promise<CustomFontRecord | null> {
+  forgetOnOtherWindowChange();
   if (fresh) cached = null;
   cached ??= readRecord().catch(err => {
     console.warn('[customFontStore] Eigen lettertype niet te lezen:', err);

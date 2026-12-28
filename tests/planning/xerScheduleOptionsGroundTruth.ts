@@ -384,8 +384,3 @@ function expectedLeveling(
     ...(listRows.length > 0 ? { resources } : {}),
   };
 }
-
-export function hasProjectAddressableScheduleRow(scan: RawXerScheduleScan): boolean {
-  return [...scan.scheduleRowIndexesById].some(([projectId, indexes]) =>
-    indexes.length === 1 && scan.projectRowIndexesById.has(projectId));
-}

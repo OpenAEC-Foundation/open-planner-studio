@@ -18,6 +18,7 @@ import {
   type LevelingResult,
 } from '@/engine/scheduler/ResourceLeveler';
 import { markScheduleStale } from '../transaction';
+import { keptLevelingResult } from '../levelingResultMemo';
 import { restoreSnapshot, createSnapshot } from '../snapshot';
 import {
   canUndoScheduleShift, clearScheduleShift, dismissScheduleShiftNotification, previousSolveBasis,
@@ -218,6 +219,8 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
   },
 
   levelResources: (options) => {
+    const kept = keptLevelingResult(get(), options);
+    if (kept) return kept;
     const input = get().levelingInput(options);
     if (!input) {
       const end = get().cpmResult?.projectEnd ?? '';

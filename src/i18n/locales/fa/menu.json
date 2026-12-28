@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "گزارش",
     "ai": "MCP",
-    "aiServer": "سرور",
     "aiConnection": "اتصال",
     "aiSafety": "ایمنی",
     "aiActivity": "فعالیت",
@@ -213,6 +212,7 @@
     "ganttOnlyHint": "فقط وقتی نمودار گانت نمایش داده می‌شود در دسترس است",
     "taskListOnlyHint": "فقط زمانی در دسترس است که شبکه وظایف نمایش داده شود",
     "relationLinkSelected": "پیوند دادن وظایف انتخاب‌شده",
+    "relationLinkSelectedOrderHint": "وظیفه‌ها را به ترتیبی که انتخاب می‌کنید پیوند می‌دهد: هر وظیفه، پیش‌نیاز وظیفه بعدی می‌شود (FS, تأخیر 0)",
     "relationSelectAtLeastTwo": "حداقل دو وظیفه را انتخاب کنید",
     "relationSelectionHidden": "همهٔ وظیفه‌ها انتخاب‌شده نمایش داده نمی‌شوند (فیلتر یا مرحلهٔ جمع‌شده)",
     "relationAssignPredecessorsHint": "پیش‌نیازهای این وظیفه را از فهرستی قابل جستجو، با نوع و تأخیر انتخاب کنید",
@@ -369,6 +369,7 @@
     "back": "بازگشت",
     "recent": "اخیر",
     "saveAs": "ذخیره به عنوان",
+    "newPlanningInFile": "برنامهٔ تازه در این فایل",
     "export": "خروجی",
     "settings": "تنظیمات",
     "closeProject": "بستن پروژه",
@@ -380,6 +381,7 @@
     "recentLoading": "در حال بارگذاری فایل‌های اخیر…",
     "recentUnavailable": "این مرورگر نمی‌تواند فایل‌های محلی قبلی را از «اخیر» دوباره باز کند. از «باز کردن» استفاده کنید تا فایل پروژه‌تان را دوباره انتخاب کنید.",
     "recentOnSite": "در سایت",
+    "recentIfcxSchema": "IFCX، طرح {{version}}",
     "examples": "نمونه‌ها",
     "examplesTitle": "پروژه‌های نمونه",
     "examplesSubtitle": "برنامه‌های ساختمانی همراه. برای باز کردن در برگه جدید کلیک کنید.",
@@ -467,7 +469,8 @@
     "profileHint": "پروژه شما اکنون با نمایه {{name}} محاسبه می‌شود. برای بهترین سازگاری با این قالب فایل، نمایه {{target}} را استفاده کنید.",
     "ifcLabel": "IFC",
     "ifcDesc": "استاندارد BuildingSMART، در شِمای IFC پروژه (پیش‌فرض IFC 4.3 ADD2). پیوند چهاربُعدی با مدل‌های BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "وظیفه‌ها به سایت…"
   },
   "extensions": {
     "title": "افزونه‌ها",

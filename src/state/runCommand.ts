@@ -7,13 +7,17 @@ import i18n from '@/i18n/config';
 import { isTauri } from '@/utils/platform';
 import type { CommandCall, CommandContext, CommandId, CommandParams, CommandResult } from '@/commands/command';
 import { execute } from '@/commands/execute';
+import { runAsOne, runCommands, type CommandsRan } from '@/commands/runCommands';
+import { isRecord } from '@/utils/guards';
+import type { NotifyInput } from '@/state/slices/types';
 import { getCommand } from '@/commands/registry';
 import { installScreen, type WindowAction } from '@/commands/screen';
 import { askActualStart } from '@/state/pendingQuestion';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
-import { saveAiAutoBackup, saveMcpPort } from '@/utils/settingsStore';
+import { saveAiAutoBackup } from '@/utils/settingsStore';
 import { makeManualBackup, openBackupFolder } from '@/services/mcp/backup';
 import { record as recordActivity } from '@/services/mcp/activityLog';
+import { windowPicture } from '@/services/feedback/windowPicture';
 import { basename } from '@/utils/filePath';
 import { errorText } from '@/utils/errors';
 
@@ -46,31 +50,23 @@ async function backupNow(): Promise<string> {
   }
 }
 
-const aiServerLive = () => appStoreContext.store.getState().ui.aiServerStatus.state === 'live';
-
 installScreen({
   importLabels: () => buildImportLabels((key) => i18n.t(key, { ns: 'common' })),
   text: (key, ns, options) => (i18n.t as (key: string, options: object) => string)(key, { ...options, ns }),
   window: windowAction,
+  picture: () => windowPicture(),
   askActualStart,
   ai: {
-    setServer: async (on) => {
-      if (!isTauri()) return;
-      const server = await import('@/services/mcp/server');
-      if (on) await server.startMcpServer();
-      else await server.stopMcpServer();
-    },
     backupNow,
     openBackupFolder,
-    regenerateToken: async () => (await import('@/services/mcp/server')).regenerateAndApplyMcpToken(aiServerLive),
-    savePort: saveMcpPort,
     setAutoBackup: saveAiAutoBackup,
   },
   searchDependents: () => searchDependentProjectsManually(buildImportLabels((key) => i18n.t(key, { ns: 'common' }))),
 });
 
-export function personContext(app: AppStoreContext = appStoreContext): CommandContext {
+export function personContext(app: AppStoreContext = appStoreContext, coalesceKey?: string): CommandContext {
   return {
+    ...(coalesceKey === undefined ? {} : { coalesceKey }),
     by: 'person',
     connectionMode: 'app',
     app,
@@ -89,8 +85,43 @@ export async function runCommand(id: CommandId, params?: CommandParams): Promise
   return result;
 }
 
+export function refusalsOf(data: unknown): Record<string, unknown>[] {
+  return isRecord(data) && Array.isArray(data.refusals) ? data.refusals.filter(isRecord) : [];
+}
+
+function refusalNotices(data: unknown): NotifyInput[] {
+  return refusalsOf(data).flatMap((refusal) => (Array.isArray(refusal.notices) ? refusal.notices as NotifyInput[] : []));
+}
+
+export function showRefusal(error: string, data: unknown, app: AppStoreContext = appStoreContext): void {
+  const s = app.store.getState();
+  const notices = refusalNotices(data);
+  if (notices.length === 0) s.notify({ severity: 'error', messageKey: 'notifications.editRefused', detail: error });
+  for (const notice of notices) s.notify(notice);
+}
+
+export async function runShowingRefusal(id: CommandId, params?: CommandParams, opts?: { coalesceKey?: string }): Promise<CommandResult> {
+  const result = await execute(id, params, personContext(appStoreContext, opts?.coalesceKey));
+  if (!result.ok) showRefusal(result.error, result.data);
+  return result;
+}
+
 export function run(call: CommandCall): void {
   void runCommand(call.id, call.params);
+}
+
+export async function runAll(calls: readonly CommandCall[], app: AppStoreContext = appStoreContext): Promise<CommandsRan> {
+  return runCommands(calls.map(call => ({ command: call.id, params: call.params })), personContext(app));
+}
+
+export function failedData(ran: CommandsRan): unknown {
+  return ran.ok ? undefined : ran.results[ran.results.length - 1]?.data;
+}
+
+export async function runTogether(calls: readonly CommandCall[]): Promise<boolean> {
+  const ran = await runAsOne(calls.map(call => ({ command: call.id, params: call.params })), personContext());
+  if (!ran.ok) showRefusal(ran.error, ran.data);
+  return ran.ok;
 }
 
 export async function runInOrder(calls: readonly CommandCall[]): Promise<void> {

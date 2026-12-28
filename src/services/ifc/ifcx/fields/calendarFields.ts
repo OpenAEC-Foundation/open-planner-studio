@@ -5,6 +5,7 @@ import {
 } from '../fieldTable';
 import { CALENDAR_SOURCE_FIELDS, CALENDAR_SOURCE_KEYS_CARRIED } from './calendarSourceFields';
 import type { CalendarReadTarget, CalendarWriteSource } from './calendarTargets';
+import { fieldOf, optionalForOthers, renamed, type NodeLayout } from './placement';
 export type { CalendarReadTarget, CalendarWriteSource } from './calendarTargets';
 
 type CalendarField = IfcxField<CalendarWriteSource, CalendarReadTarget>;
@@ -180,6 +181,31 @@ export function calendarSchemaValue(choice: { canadianGeneration: boolean; mexic
     generation: { value: generationValue(ruleSets), optional: true },
   });
 }
+
+const own = (key: string) => fieldOf(CALENDAR_FIELDS, key);
+const IFC_TO_SHIFT = new Map(Object.entries(SHIFT_TO_IFC).map(([shift, ifc]) => [ifc as string, shift as Shift]));
+
+export const CALENDAR_LAYOUT: NodeLayout<CalendarWriteSource, CalendarReadTarget> = {
+  shared: [
+    renamed(own('name'), 'name'),
+    renamed(own('description'), 'description'),
+    {
+      key: 'predefinedType', value: enumOf(Object.values(SHIFT_TO_IFC)), optional: true,
+      write: s => (s.calendar.shift ? SHIFT_TO_IFC[s.calendar.shift] : undefined),
+      read: (v, t) => setOptional(t.calendar, 'shift', v === undefined ? undefined : IFC_TO_SHIFT.get(v as string)),
+    },
+    renamed(own('holidays'), 'exceptionTimes'),
+    optionalForOthers(renamed(own('workDays'), 'workDays')),
+    optionalForOthers(renamed(own('workStartHour'), 'workStartHour')),
+    optionalForOthers(renamed(own('workEndHour'), 'workEndHour')),
+    optionalForOthers(renamed(own('hoursPerDay'), 'hoursPerDay')),
+    renamed(own('simpleBreakStartMinute'), 'breakStartMinute'),
+    renamed(own('simpleBreakDurationMinutes'), 'breakDurationMinutes'),
+    renamed(own('workTime'), 'workTime'),
+    renamed(own('workingExceptions'), 'workingExceptions'),
+  ],
+  own: [own('id'), own('generation'), ...CALENDAR_SOURCE_FIELDS],
+};
 
 export const CALENDAR_KEYS_CARRIED: readonly (keyof WorkCalendar)[] = [
   'id', 'name', 'description', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay',

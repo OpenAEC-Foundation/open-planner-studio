@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "报告",
     "ai": "MCP",
-    "aiServer": "服务器",
     "aiConnection": "连接",
     "aiSafety": "安全",
     "aiActivity": "活动",
@@ -212,6 +211,7 @@
     "ganttOnlyHint": "仅在显示甘特图时可用",
     "taskListOnlyHint": "仅在任务表可见时可用",
     "relationLinkSelected": "链接所选任务",
+    "relationLinkSelectedOrderHint": "按你选择的顺序链接任务：每个任务都会成为下一个任务的前置任务（FS，延隔 0）",
     "relationSelectAtLeastTwo": "至少选择两个任务",
     "relationSelectionHidden": "并非所有所选任务都可见（筛选或折叠的阶段）",
     "relationAssignPredecessorsHint": "从可搜索列表中为此任务选择前置任务，并设置类型和延隔",
@@ -367,6 +367,7 @@
     "back": "返回",
     "recent": "最近",
     "saveAs": "另存为",
+    "newPlanningInFile": "在此文件中新建计划",
     "export": "导出",
     "settings": "应用设置",
     "closeProject": "关闭项目",
@@ -378,6 +379,7 @@
     "recentLoading": "正在加载最近的文件…",
     "recentUnavailable": "此浏览器无法从最近使用中重新打开之前的本地文件。请使用「打开」为你的项目文件重新选择。",
     "recentOnSite": "现场",
+    "recentIfcxSchema": "IFCX，架构版本 {{version}}",
     "examples": "示例",
     "examplesTitle": "示例项目",
     "examplesSubtitle": "内置的建筑计划。点击可在新标签页中打开。",
@@ -465,7 +467,8 @@
     "profileHint": "你的项目当前使用 {{name}} 配置。为了与此文件格式获得最佳兼容性，我们建议使用 {{target}} 配置。",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART 标准，采用项目的 IFC 模式（默认为 IFC 4.3 ADD2）。与 BIM 模型的 4D 关联。",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "将任务保存到站点…"
   },
   "extensions": {
     "title": "扩展",

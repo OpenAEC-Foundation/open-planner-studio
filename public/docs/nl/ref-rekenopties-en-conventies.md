@@ -130,7 +130,7 @@ Deze opties staan onder *Reken-opties van dit project*, onder de conventies. Wij
 
 Het blok *Instellingen uit het bronbestand* toont de alleen-lezen reken-opties die bij dit project zijn vastgelegd. Het verschijnt zodra minstens één van de drie opties hieronder aanwezig is, ook als die uit staat; het blok alleen bewijst geen XER-import. Bij het openen van een Primavera P6-bestand (`.xer`) neemt de app deze opties uit het bronbestand over; IFC kan ze bewaren. Hun effect hangt af van hun voorwaarden hieronder. De knop *Standaardinstellingen van … gebruiken* en een ander profiel laten ze staan. Ze tellen niet mee als afwijking. Alleen *Primavera P6* kiezen voegt deze bronopties niet toe.
 
-**Verwachte einddatums gebruiken (P6: Use Expected Finish Dates)** — Standaard (als het bestand niets zegt): aan. Effect: een lopende P6-taak met een verwachte einddatum krijgt die datum als vroeg einde. Waar: *Instellingen uit het bronbestand*.
+**Verwachte einddatums gebruiken (P6: Use Expected Finish Dates)** — Standaard (als het bestand niets zegt): aan. Effect: een lopende taak met een *Verwacht einde* krijgt die datum als vroeg einde. Waar: *Instellingen uit het bronbestand*.
 
 **Speling rekenen tot de einddatum van het project** — Standaard: uit. Effect: de einddatum van het project is het anker voor de late datums. Zonder einddatum in het bestand rekent de app tot het einde van het netwerk. Waar: *Instellingen uit het bronbestand*.
 

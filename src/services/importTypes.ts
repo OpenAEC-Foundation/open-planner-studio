@@ -14,6 +14,7 @@ import type { XerResourceIssue, XerTaskResourceSource } from './xer/xerResourceT
 import type { XerMetadataCatalog } from './xer/xerMetadataTypes';
 import type { XerSourceArchive } from './xerSourceArchive';
 import type { ForeignSourceRecord } from './ifc/foreign/foreignSourceMark';
+import type { FileFingerprint } from './ifc/fileFingerprint';
 import type { IfcSource } from './ifc/foreign/ifcSource';
 
 export type IfcSourceSettlement =
@@ -536,16 +537,22 @@ export function hasMsProjectImportLoss(report: MsProjectImportReport): boolean {
 
 export interface MultiDocumentImport {
   kind: 'multi-document';
-  results: ImportResult[];
+  results: ReadImportResult[];
   activeDocumentIndex: number;
 }
 
 /** Het resultaat van een reader op de centrale open-pijplijn. */
 export type ReadImportResult = ImportResult & {
-  readonly ifcxRead?: { readonly sha256: string; readonly byteLength: number };
+  readonly ifcxRead?: FileFingerprint;
+  readonly ifcxSchema?: string;
   readonly ownIfcxPlanBytes?: Uint8Array;
+  readonly ifcxText?: string;
+  readonly ifcxOwn?: true;
+  readonly startsMovedByOthers?: Readonly<Record<string, string>>;
   readonly ifcxReferences?: import('./ifc/ifcx/modelReferences').IfcxModelReferences;
   readonly ifcxModel?: import('./ifc/ifcxModelSession').ModelElements;
+  readonly ifcxFile?: string;
+  readonly ifcxWithoutPlanning?: readonly string[];
   readonly ifcxImport?: Pick<import('./ifc/ifcx/foreignPlanning').ForeignIfcxPlanning, 'leftBehind' | 'convertedToManual' | 'origin' | 'planningContent'>;
 };
 

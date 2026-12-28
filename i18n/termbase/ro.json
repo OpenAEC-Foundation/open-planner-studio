@@ -1871,6 +1871,20 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "cronologie",
+    "forms": [
+      "cronologie",
+      "cronologia",
+      "cronologiei",
+      "cronologii"
+    ],
+    "avoid": [
+      "axa timpului"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "marjă totală",
     "forms": [

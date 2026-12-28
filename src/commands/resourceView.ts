@@ -11,5 +11,6 @@ export function resourceView(r: Resource) {
     ...(r.description ? { description: r.description } : {}),
     ...(r.parentId ? { parentId: r.parentId } : {}),
     ...(r.availabilitySteps && r.availabilitySteps.length > 0 ? { availabilitySteps: r.availabilitySteps } : {}),
+    ...(r.color ? { color: r.color } : {}),
   };
 }

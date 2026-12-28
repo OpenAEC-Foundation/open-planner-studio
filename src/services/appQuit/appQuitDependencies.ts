@@ -1,6 +1,7 @@
 import type { AppStoreContext } from '@/state/appStore';
 import type { AppQuitDependencies } from './appQuitController';
 import { closeProjectFileWrites } from '@/services/fileAccess/writeCoordinator';
+import { whenLibraryWritesIdle } from '@/services/library/libraryStore';
 import { claimShutdown } from './shutdownPhase';
 
 export function appQuitDependencies(
@@ -15,7 +16,7 @@ export function appQuitDependencies(
     getPendingCloseDocId: () => store.getState().ui.pendingCloseDocId,
     setPendingCloseDocId: (id) => store.getState().setUI({ pendingCloseDocId: id }),
     setQuitPending: (pending) => store.getState().setUI({ appQuitPending: pending }),
-    waitForSaves: () => store.getState().waitForSavesBeforeClose(),
+    waitForSaves: () => store.getState().waitForSavesBeforeClose() ?? whenLibraryWritesIdle(),
     claimShutdown: () => claimShutdown('quit'),
     closeWrites: async () => {
       store.getState().setUI({ appClosing: true });

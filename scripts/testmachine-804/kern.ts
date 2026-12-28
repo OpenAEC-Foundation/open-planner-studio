@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createHeadlessHost, type HeadlessHost } from '../../headless/mcp-server/src/host';
+import { opsPlatform } from '../../headless/ops/platform';
+import { nodeHostOps } from './nodeHost';
 import type { AppState } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { computeIfcOutputHere, type IfcSaveJob } from '@/state/prepareIfcOutput';
@@ -367,15 +369,10 @@ export async function callCommand(host: HeadlessHost, command: string, params: R
 }
 
 export async function maakHost(root: string): Promise<HeadlessHost> {
-  mkdirSync(join(root, '.data'), { recursive: true });
-  return createHeadlessHost({
-    root,
-    dataDir: join(root, '.data'),
-    backup: false,
-    readOnly: false,
-    assets: {},
-    discoveryDirs: [],
-  });
+  return createHeadlessHost(
+    opsPlatform({ appLock: false }, nodeHostOps(root, ROOT)),
+    { root, backup: false, readOnly: false },
+  );
 }
 
 const VASTE_KLOK = new Date('1970-01-01T00:00:00.000Z');

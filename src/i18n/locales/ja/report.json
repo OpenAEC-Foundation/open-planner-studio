@@ -518,6 +518,8 @@
       "summaryWide_other": "{{count}} 列、表が幅の{{share}}%を使います",
       "summaryList_other": "{{count}} 列：{{list}}",
       "wideWarning": "表が幅の{{share}}%を使うため、タイムラインが狭くなります。",
+      "wideNotRepeated": "表は用紙幅の {{share}}% を占めており、すべてのページで繰り返すには幅が広すぎます。表は最初のページにだけ載り、その後はタイムラインだけが続きます。",
+      "wideShrunk": "表は用紙幅の {{share}}% を占めています。タイムラインが隣に収まるように、レポートは小さく印刷されます。",
       "narrowerName": "名前の列を狭くする",
       "truncateInstead": "名前を省略する",
       "missing_other": "{{count}} 列はこのプロジェクトに存在しません。レポートではその列を省きます。",

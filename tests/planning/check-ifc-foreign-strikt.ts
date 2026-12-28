@@ -1120,7 +1120,7 @@ for (const [name, bytes] of files) {
   const opened = await openForeign(bytes);
   const taskEdits: Edit[] = [
     ...basicEdits(opened).filter(e => !e.notApplicable),
-    ...plannerEdits(opened, 2).filter(e => e.kind === 'taak-wissen' || e.kind === 'andere-ouder').slice(0, 2),
+    ...plannerEdits(opened, 2, 'taak-wissen', 'andere-ouder').slice(0, 2),
   ].map(e => ({ label: e.label, apply: e.apply, realDuration: e.kind === 'duur' }));
   const projects = projectEdits(opened);
   const editOf = new Map([...taskEdits, ...projects].map(e => [e.label, e]));

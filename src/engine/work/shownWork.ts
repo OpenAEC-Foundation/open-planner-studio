@@ -1,17 +1,19 @@
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task, TaskTimephasedContour } from '@/types/task';
-import { remainingMinutesOf } from './workRuleApply';
+import { contourWorkAtProgress } from '@/engine/contour/contourEngine';
+import { remainingMinutesOf, totalMinutesOf } from './workRuleApply';
 
 export function shownRemainingWorkMinutes(
   task: Task,
-  assignment: Pick<ResourceAssignment, 'unitsPerDay' | 'remainingWorkMinutes'>,
+  assignment: Pick<ResourceAssignment, 'unitsPerDay' | 'actualWorkMinutes' | 'remainingWorkMinutes'>,
   contour: TaskTimephasedContour | undefined,
   hoursPerDay: number,
 ): number {
-  const contourRemaining = contour
-    ? contour.periods.reduce((sum, p) => sum + (p.kind === 'actual' ? 0 : p.workMinutes), 0)
-    : undefined;
-  return assignment.remainingWorkMinutes ?? contourRemaining ?? remainingMinutesOf(task, { hoursPerDay }) * assignment.unitsPerDay;
+  if (assignment.remainingWorkMinutes !== undefined) return assignment.remainingWorkMinutes;
+  const remaining = remainingMinutesOf(task, { hoursPerDay });
+  return contour
+    ? contourWorkAtProgress(contour.periods, remaining, totalMinutesOf(task, { hoursPerDay }), assignment.actualWorkMinutes).remainingWorkMinutes
+    : remaining * assignment.unitsPerDay;
 }
 
 export function shownWorkHours(minutes: number): number {

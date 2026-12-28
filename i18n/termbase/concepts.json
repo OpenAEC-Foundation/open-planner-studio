@@ -2048,6 +2048,18 @@
     "definition": "The date axis above the Gantt chart, with its units such as days, weeks and months."
   },
   {
+    "id": "timeline",
+    "kind": "term",
+    "nl": "tijdlijn",
+    "en": [
+      "timeline"
+    ],
+    "definition": "The date-based area of the Gantt chart and of a printed report in which the task bars are drawn. Not the time scale, the date axis above it.",
+    "seeAlso": [
+      "time-scale"
+    ]
+  },
+  {
     "id": "total-float",
     "kind": "term",
     "nl": "totale speling",

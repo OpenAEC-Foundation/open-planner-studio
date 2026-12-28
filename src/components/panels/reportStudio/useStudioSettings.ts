@@ -2,8 +2,9 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_REPORT_SETTINGS, latestReportSettings, patchReportSettings, reportSettingsSnapshot, type ReportSettings, type ReportSettingsPatch,
 } from '@/utils/reportSettings';
-import { useAppStore, type AppState } from '@/state/appStore';
-import { hasCustomZones, type ReportZones } from '@/utils/reportZones';
+import { useAppStore } from '@/state/appStore';
+import { hasCustomZones } from '@/utils/reportZones';
+import { documentReportZones, studioSettingsOf, withAlignment } from '@/services/print/studioSettings';
 import { useReportSettings } from '@/hooks/useReportSettings';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 
@@ -43,9 +44,6 @@ export function fieldsAreDefault(settings: ReportSettings, keys: readonly Studio
   });
 }
 
-function documentZones(state: AppState) {
-  return state.documents.find(d => d.id === state.activeDocumentId)?.reportZones;
-}
 
 function beforeChange(keys: readonly StudioSettingKey[], pending?: PendingReset) {
   const shared = latestReportSettings();
@@ -54,23 +52,17 @@ function beforeChange(keys: readonly StudioSettingKey[], pending?: PendingReset)
   for (const key of keys) {
     if (key in previous) continue;
     (previous as Record<string, unknown>)[key] = shared[key];
-    if (key === 'zones') projectZones = documentZones(useAppStore.getState());
+    if (key === 'zones') projectZones = documentReportZones(useAppStore.getState());
   }
   return { previous, projectZones };
 }
 
-function withAlignment(content: ReportZones, layout: ReportZones): ReportZones {
-  return {
-    header: { ...content.header, align: layout.header.align },
-    footer: { ...content.footer, align: layout.footer.align },
-  };
-}
 
 function applyStudioSettings(patch: ReportSettingsPatch) {
   if (!patch.zones) return patchReportSettings(patch);
   const state = useAppStore.getState();
   const { zones, ...others } = patch;
-  if (documentZones(state) || hasCustomZones(zones)) {
+  if (documentReportZones(state) || hasCustomZones(zones)) {
     state.setReportZones(zones);
     const shared = reportSettingsSnapshot().zones;
     if (shared.header.align !== zones.header.align || shared.footer.align !== zones.footer.align) {
@@ -83,8 +75,8 @@ function applyStudioSettings(patch: ReportSettingsPatch) {
 
 export function useStudioSettings(): StudioSettingsApi {
   const global = useReportSettings();
-  const zones = useAppStore(documentZones);
-  const settings = useMemo(() => zones ? { ...global, zones: withAlignment(zones, global.zones) } : global, [global, zones]);
+  const zones = useAppStore(documentReportZones);
+  const settings = useMemo(() => studioSettingsOf(global, zones), [global, zones]);
   const [lastReset, setLastReset] = useState<PendingReset | null>(null);
   useStoredSettingRefresh('ops-reportSettings', () => setLastReset(null));
 

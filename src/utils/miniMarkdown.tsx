@@ -22,15 +22,6 @@ const FENCE_RE = /^```/;
 const PROMPT_FENCE = '```prompt';
 const IMAGE_LINE_RE = /^!\[([^\]]*)\]\(([^)]+)\)$/;
 
-export function extractHeadings(source: string): string[] {
-  const headings: string[] = [];
-  for (const rawLine of source.replace(/\r\n/g, '\n').split('\n')) {
-    const m = HEADER_RE.exec(rawLine);
-    if (m) headings.push(m[2].trim());
-  }
-  return headings;
-}
-
 function readFence(lines: string[], start: number): { opener: string; body: string; next: number } {
   const body: string[] = [];
   let i = start + 1;

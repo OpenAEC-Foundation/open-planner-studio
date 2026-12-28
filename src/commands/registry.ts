@@ -1,3 +1,4 @@
+import { rank } from './rank';
 import type { Command, CommandInfo } from './command';
 import { openObjects, unsupportedKeywords } from './check';
 import { readCommands } from './reads';
@@ -5,8 +6,10 @@ import { xerProvenanceCommands } from './xerProvenance';
 import { taskCommands } from './tasks';
 import { dependencyCommands } from './dependencies';
 import { externalLinkCommands } from './externalLinks';
+import { externalLinkEditCommands } from './externalLinkEdit';
 import { calendarAndProjectCommands } from './calendarsAndProject';
 import { resourceCommands } from './resources';
+import { libraryCommands } from './library';
 import { baselineCommands } from './baselines';
 import { documentCommands } from './documents';
 import { fileCommands } from './files';
@@ -17,6 +20,14 @@ import { dialogCommands } from './dialogs';
 import { selectionCommands } from './selection';
 import { appCommands } from './app';
 import { layoutCommands } from './layouts';
+import { reportCommands } from './report';
+import { pictureCommands } from './picture';
+import { columnCommands } from './columns';
+import { structureCommands } from './structure';
+import { taskTypeCommands } from './taskTypes';
+import { progressImportCommands } from './progressImport';
+import { weeklyImportCommands } from './weeklyImport';
+import { siteCommands } from './site';
 import { COMMAND_IDS } from './ids';
 
 const COMMAND_ID = /^[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/;
@@ -47,8 +58,10 @@ const COMMANDS = register([
   taskCommands,
   dependencyCommands,
   externalLinkCommands,
+  externalLinkEditCommands,
   calendarAndProjectCommands,
   resourceCommands,
+  libraryCommands,
   baselineCommands,
   xerProvenanceCommands,
   guideCommands,
@@ -58,6 +71,14 @@ const COMMANDS = register([
   selectionCommands,
   appCommands,
   layoutCommands,
+  reportCommands,
+  pictureCommands,
+  columnCommands,
+  structureCommands,
+  taskTypeCommands,
+  progressImportCommands,
+  weeklyImportCommands,
+  siteCommands,
 ]);
 
 const unregistered = COMMAND_IDS.filter((id) => !COMMANDS.has(id));
@@ -85,14 +106,27 @@ export function assistantCommands(): Command[] {
   return allCommands().filter((command) => !command.onlyPerson);
 }
 
+export function rankedCommands(search = ''): Command[] {
+  const commands = assistantCommands();
+  const asked = search.trim().toLowerCase();
+  if (asked === '') return commands;
+  const named = commands.find((command) => command.id.toLowerCase() === asked);
+  if (named) return [named];
+  const joined = asked.replace(/[^\p{L}\p{N}]+/gu, '');
+  const isName = (command: Command) => command.id.split('.')[1].toLowerCase() === joined;
+  const ranked = rank(commands, search).map((i) => commands[i]);
+  return [...ranked.filter(isName), ...ranked.filter((command) => !isName(command))];
+}
+
+export function nothingMatches(search: string, ids: readonly string[]): { groups: string[]; note: string } {
+  return {
+    groups: [...new Set(ids.map((id) => id.split('.')[0]))].sort(),
+    note: `Nothing matches "${search.trim()}". Search again with other words, or with the name of a group.`,
+  };
+}
+
 export function listCommands(search = ''): CommandInfo[] {
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  return assistantCommands()
-    .filter((command) => {
-      const text = `${command.id} ${command.description}`.toLowerCase();
-      return words.every((word) => text.includes(word));
-    })
-    .map(commandInfo);
+  return rankedCommands(search).map(commandInfo);
 }
 
 const MAX_SUGGESTIONS = 12;

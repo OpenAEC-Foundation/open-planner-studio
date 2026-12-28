@@ -2,6 +2,7 @@ import type { AppState } from '@/state/appStore';
 import { ancestorIds, flattenOrder } from '@/utils/wbs';
 import type { ReadFreshResult } from './freshness';
 import { CommandError, runRead } from './runtime';
+import { taskStructureView } from './structure';
 import { lagLabel, relationView, seqAbbrev } from './sequenceFields';
 import { assignmentView } from './assignmentView';
 import { resourceView } from './resourceView';
@@ -18,7 +19,10 @@ import { shownSpanOverlapsDays } from '@/utils/taskDates';
 import type { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
-import { computeHistogramReport, histogramWindows } from '@/engine/scheduler/ResourceLoad';
+import { projectView } from './projectView';
+import { computeHistogramReport } from '@/engine/scheduler/ResourceLoad';
+import { isIsoDay } from '@/engine/reports/reportingPeriod';
+import { dayOf } from '@/utils/dateUtils';
 import { computeVariance, type VarianceRow } from '@/engine/variance';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
@@ -27,7 +31,7 @@ import { RESOURCE_DIFF_FIELDS, isResourceFieldLocked } from '@/services/library/
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { unrecordedExportGate } from '@/state/recordedDatesSelectors';
-import { effectiveSchedulingOptions, resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
 
 function splitReadFields(task: Task, s: AppState): { interruptions?: Interruption[]; splitsEditable?: false } {
@@ -131,29 +135,7 @@ function getProjectInfo(s: AppState) {
   const criticalCount = countCriticalActivities(tasks.filter((t) => !unrecordedOf?.(t).includes('isCritical')));
   const p = s.project;
   return {
-    project: {
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      startDate: p.startDate,
-      endDate: p.endDate,
-      author: p.author,
-      company: p.company,
-      ...(p.statusDate ? { statusDate: p.statusDate } : {}),
-      ...(p.progressMode ? { progressMode: p.progressMode } : {}),
-      ...(p.defaultWorkRule ? { defaultWorkRule: p.defaultWorkRule } : {}),
-      schedulingProfile: {
-        id: p.schedulingProfile?.id ?? 'ops',
-        baseId: p.schedulingProfile?.baseId ?? 'ops',
-        name: p.schedulingProfile?.name ?? '',
-        overrides: { ...(p.schedulingProfile?.overrides ?? {}) },
-        conventions: resolveConventions(p.schedulingProfile),
-      },
-      schedulingOptions: {
-        ...(p.schedulingOptions ?? {}),
-        startToStartLagFrom: p.schedulingOptions?.startToStartLagFrom ?? 'earlyStart',
-      },
-    },
+    project: projectView(p),
     statistics: {
       totalTasks: tasks.length,
       leafTasks: leaves.length,
@@ -223,6 +205,8 @@ function getProjectOverview(s: AppState) {
     return row;
   });
   return {
+    path: s.filePath,
+    unsaved: s.isDirty,
     projectName: s.project.name,
     taskCount: tasks.length,
     relationCount: s.sequences.length,
@@ -334,10 +318,8 @@ function getTask(s: AppState, args: GetTaskArgs) {
   const unrecorded = unrecordedExportGate(s.recordedDates, s.datesAsRecorded)?.(task);
   return {
     id: task.id,
-    wbs: task.wbsCode,
     ...taskFieldsView(task, s),
     status: task.status,
-    ...(task.isHammock ? { isHammock: true } : {}),
     ...(task.manuallyScheduled ? { manuallyScheduled: true } : {}),
     ...(task.splitGaps && task.splitGaps.length > 0 ? { splitGaps: task.splitGaps } : {}),
     ...splitReadFields(task, s),
@@ -351,8 +333,8 @@ function getTask(s: AppState, args: GetTaskArgs) {
     ...(task.p6TaskId !== undefined ? { p6TaskId: task.p6TaskId } : {}),
     ...(task.p6ExplicitTargetWindow !== undefined ? { p6ExplicitTargetWindow: task.p6ExplicitTargetWindow } : {}),
     ...(task.p6CompletePctType !== undefined ? { p6CompletePctType: task.p6CompletePctType } : {}),
-    ...(task.p6ExpectedFinish !== undefined ? { p6ExpectedFinish: task.p6ExpectedFinish } : {}),
     ...(task.p6SuspendResume !== undefined ? { p6SuspendResume: task.p6SuspendResume } : {}),
+    ...taskStructureView(task),
     parentId: task.parentId,
     childIds: task.childIds,
     schedule: {
@@ -382,7 +364,6 @@ function getTask(s: AppState, args: GetTaskArgs) {
           },
         }
       : {}),
-    ...(task.constraint2 ? { constraint2: task.constraint2 } : {}),
     calendar: {
       effectiveId: effCal.id,
       effectiveName: effCal.name,
@@ -519,11 +500,28 @@ function listResources(s: AppState, args: PageArgs) {
 
 const MAX_HISTOGRAM_BUCKETS = 10_000;
 
+function checkHistogramSize(bucketCount: number): void {
+  if (bucketCount > MAX_HISTOGRAM_BUCKETS) {
+    throw new CommandError('VALIDATION',
+      `this histogram would produce ${bucketCount} buckets (limit ${MAX_HISTOGRAM_BUCKETS}); choose a ` +
+      'smaller window (`van`/`tot`), fewer `resourceIds` or a coarser `bucket` (\'week\'/\'maand\'), or ' +
+      'leave everything out for the aggregate.');
+  }
+}
+
 interface HistogramArgs {
   resourceIds?: unknown;
   van?: unknown;
   tot?: unknown;
   bucket?: unknown;
+}
+
+function histogramBound(key: 'van' | 'tot', value: unknown): string | undefined {
+  if (value === undefined) return;
+  if (typeof value !== 'string' || !isIsoDay(dayOf(value))) {
+    throw new CommandError('VALIDATION', `${key} must start with an existing calendar date (YYYY-MM-DD).`);
+  }
+  return value;
 }
 
 function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen: () => ReadFreshResult) {
@@ -545,12 +543,12 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     resourceIds = args.resourceIds as string[];
   }
 
+  const from = histogramBound('van', args.van);
+  const to = histogramBound('tot', args.tot);
   const fresh = freshen();
   const s = ctx.app.store.getState();
 
   const bucket: 'dag' | 'week' | 'maand' = args.bucket === 'dag' ? 'dag' : args.bucket === 'maand' ? 'maand' : 'week';
-  const from = typeof args.van === 'string' ? args.van : undefined;
-  const to = typeof args.tot === 'string' ? args.tot : undefined;
 
   const resNameById = new Map(s.resources.map((r) => [r.id, r.name]));
   const freshMeta = {
@@ -615,14 +613,6 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     };
   }
 
-  const bucketCount = histogramWindows(s.tasks, from, to, bucket).length
-    * (resourceIds && resourceIds.length > 0 ? resourceIds.length : s.resources.length);
-  if (bucketCount > MAX_HISTOGRAM_BUCKETS) {
-    throw new CommandError('VALIDATION',
-      `this histogram would produce ${bucketCount} buckets (limit ${MAX_HISTOGRAM_BUCKETS}); choose a ` +
-      'smaller window (`van`/`tot`), fewer `resourceIds` or a coarser `bucket` (\'week\'/\'maand\'), or ' +
-      'leave everything out for the aggregate.');
-  }
   const report = computeHistogramReport({
     tasks: s.tasks,
     sequences: s.sequences,
@@ -636,7 +626,7 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     to,
     bucket,
     schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
-  });
+  }, checkHistogramSize);
   const resources = report.resources.map((r) => ({
     resourceId: r.resourceId,
     resourceName: resNameById.get(r.resourceId) ?? null,
@@ -784,6 +774,7 @@ const optionalPageNote = (list: string): string =>
 export const readCommands: Command[] = [
   {
     id: 'project.get',
+    keywords: ['overview', 'summary', 'info', 'end date', 'finish date', 'deadline'],
     description:
       'Project metadata, counts (`criticalTasks`: leaf tasks), calendars, status date, `schedule.projectEnd`/' +
       '`projectDuration`. Reads of dates, float, critical path or load refresh a stale schedule first (no undo ' +
@@ -797,8 +788,11 @@ export const readCommands: Command[] = [
   },
   {
     id: 'document.inspect',
+    keywords: ['outline', 'structure', 'overview', 'dump'],
     description:
-      'Read the whole document: the WBS tree with every relationship, in one call. Use ' +
+      'Read the whole document: the WBS tree with every relationship, in one call. `path`: the file file.save ' +
+      'writes to (null when there is none yet; a new schedule in a file is in it only once saved); `unsaved`: ' +
+      'changes not yet in that file. Use ' +
       '`id` in other commands and `parentId` (not `parent`) for the tree. In "→2.3 FS+2d #seq-7", `seq-7` is ' +
       'the seqId for dependency.update/dependency.delete. Large; task.list pages.',
     policy: 'read',
@@ -807,6 +801,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'task.list',
+    keywords: ['activities', 'filter', 'query', 'critical', 'late', 'between dates'],
     description:
       'Paged task list (integer `limit` 1–1000, default 50; integer `offset` ≥ 0); filters combine with AND: `kritiek` (critical; ' +
       'summary tasks count too, marked `summary: true`), `status`, `van`/`tot` (ISO dates; tasks overlapping ' +
@@ -831,13 +826,14 @@ export const readCommands: Command[] = [
   },
   {
     id: 'task.get',
+    keywords: ['details', 'activity', 'slack', 'predecessors', 'successors', 'info'],
     description:
       'One task in full: early/late dates, total and free float, assignments, relationships. ' + FLOAT_UNIT_NOTE +
       ' `externalLinks`: links to a task in another project file, with the frozen `anchorDate`; ' +
       '`sourceMissing: true` = source task not found, the link keeps its anchor. Refresh with ' +
       'externalLink.refresh. A link on a summary task (phase) applies to every task in it ' +
       '(`inheritedExternalLinks`, with `fromTaskId`). `calendarId: null` = the project calendar; `calendar` ' +
-      'names the one that applies. Fields named as in task.update can be passed back as read. `elementLinks` (only for a schedule linked to a building model, read-only): ' +
+      'names the one that applies. Fields named as in task.update can be passed back as read; `codes` and `fields` as in task.setCodes. `elementLinks` (only for a schedule linked to a building model, read-only): ' +
       '`elements` = building elements linked to the task, `notFound` = how many of them are not in the file, `links` = ' +
       'each link with `target` (GlobalId, `#<id>` when not found, or the path in an IFCX schedule), `found` and, only for IFC, ' +
       '`direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct). Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +
@@ -854,6 +850,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'schedule.criticalPath',
+    keywords: ['longest path', 'cpm', 'bottleneck', 'driving tasks'],
     description:
       'Critical tasks in topological order with total float, and the driving relationships between them ' +
       '(`drivingRelations`: null = unknown, [] = none). ' + FLOAT_UNIT_NOTE + optionalPageNote('criticalTasks'),
@@ -863,6 +860,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'resource.list',
+    keywords: ['people', 'workers', 'crew', 'equipment', 'staff', 'labour', 'material', 'team'],
     description:
       'Resources with capacity and an assignment summary, paged like task.list; field names as in ' +
       'resource.edit. A COST resource has no units; it gets `totalCostAmount` (sum of its ' +
@@ -873,6 +871,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'resource.histogram',
+    keywords: ['workload', 'overload', 'utilization', 'usage', 'busy', 'chart'],
     description:
       'Resource load against capacity; COST resources have no load (a COST id is refused). Without `resourceIds` and `van`/`tot` (ISO dates) a summary per ' +
       'resource (`peakLoad`, `overallocatedDayCount`); with either, buckets per period (`load` = sum over the ' +
@@ -892,6 +891,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'calendar.list',
+    keywords: ['working days', 'holiday', 'work hours', 'weekend', 'day off'],
     description:
       'Complete calendars; pass an object unchanged to calendar.update (`create: true` in another ' +
       'document). Edit the project calendar at id `projectDefaultId`; changing the default requires the app.',
@@ -901,6 +901,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'baseline.compare',
+    keywords: ['variance', 'slip', 'against baseline', 'original plan', 'planned versus actual', 'behind'],
     description:
       'Tasks whose start or finish deviates from the ACTIVE baseline (refused without one), plus `new`/`dropped` ' +
       'tasks and `projectEndDelta`. `status` follows the finish (`late`/`early`/`onSchedule`), so a task that only ' +
@@ -913,6 +914,7 @@ export const readCommands: Command[] = [
   },
   {
     id: 'schedule.analyzeDelay',
+    keywords: ['slip', 'late', 'behind', 'impact', 'cause', 'variance'],
     description:
       'Delay against the ACTIVE baseline (refused without one). The delivery impact is `projectEndDelta` ' +
       '(working days with one decimal; `projectEndDeltaAvailable: false` = unknown, not 0); NEVER add up the deltas of ' +

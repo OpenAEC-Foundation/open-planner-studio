@@ -6,6 +6,14 @@ import { installSiteAppTools } from '@/services/mcp/siteAppTools';
 import { PLATFORM_BUILD } from '@/utils/buildFlags';
 import { hydrateSiteHostSettings } from '@/services/fileAccess/siteHostSettings';
 import { showFatalError } from './startup/fatalError';
+import { installReportAssets } from '@/services/pdf/reportAssets';
+import { viteReportAssets } from '@/services/pdf/viteReportAssets';
+import { reportToolDeps } from '@/commands/report';
+import { appReportTranslations } from '@/i18n/appReportTranslations';
+import { loadLayouts } from '@/utils/settingsStore';
+import { installAgentHost } from '@/services/agents/agentHost';
+import { tauriAgentHost } from '@/services/agents/tauriAgentHost';
+import { isTauri } from '@/utils/platform';
 
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
@@ -21,6 +29,10 @@ import './styles/globals.css';
 import './components/icons/icons.css';
 
 appLog.init();
+installReportAssets(viteReportAssets);
+reportToolDeps.translations = appReportTranslations;
+reportToolDeps.ownLayouts = loadLayouts;
+if (isTauri()) installAgentHost(tauriAgentHost);
 
 const hostSettingsReady = hydrateSiteHostSettings();
 

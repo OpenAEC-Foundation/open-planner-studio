@@ -5,7 +5,8 @@ import { defaultGlobalId } from './stepGlobalIds';
 export type PlanningModel = Pick<WriteIFCInput,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resourceCalendars' | 'ifcGlobalIds' | 'timeModel' | 'importPristine'
   | 'ifcLiteralCalendarIds' | 'minuteModelPending' | 'recordedFields' | 'activityCodeTypes' | 'customFieldDefs' | 'customTaskTypes'
-  | 'recordedSourceFormat' | 'resources' | 'assignments' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds' | 'baselineOrphanGuids'>;
+  | 'recordedSourceFormat' | 'resources' | 'assignments' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds' | 'baselineOrphanGuids'
+  | 'libraryPool'>;
 
 interface IdentityReference {
   readonly field: string;

@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Rapor",
     "ai": "MCP",
-    "aiServer": "Sunucu",
     "aiConnection": "Bağlantı",
     "aiSafety": "Güvenlik",
     "aiActivity": "Etkinlik",
@@ -213,6 +212,7 @@
     "ganttOnlyHint": "Yalnızca Gantt şeması görünürken kullanılabilir",
     "taskListOnlyHint": "Yalnızca görev tablosu ekranda göründüğünde kullanılabilir",
     "relationLinkSelected": "Seçili görevleri bağla",
+    "relationLinkSelectedOrderHint": "Seçtiğiniz sırayla görevler arasında ilişki oluşturur: her görev bir sonrakinin öncülü olur (FS, gecikme 0)",
     "relationSelectAtLeastTwo": "En az iki görev seçin",
     "relationSelectionHidden": "Seçili görevlerin tümü ekranda değil (filtre veya daraltılmış aşama)",
     "relationAssignPredecessorsHint": "Bu görev için öncülleri, tür ve gecikme ile birlikte aranabilir bir listeden seçin",
@@ -369,6 +369,7 @@
     "back": "Geri",
     "recent": "Son açılanlar",
     "saveAs": "Farklı kaydet",
+    "newPlanningInFile": "Bu dosyada yeni planlama",
     "export": "Dışa aktar",
     "settings": "Uygulama ayarları",
     "closeProject": "Projeyi kapat",
@@ -380,6 +381,7 @@
     "recentLoading": "Son dosyalar yükleniyor…",
     "recentUnavailable": "Bu tarayıcı, “Son kullanılanlar” bölümündeki yerel dosyaları yeniden açamaz. Proje dosyanızı yeniden seçmek için “Aç” komutunu kullanın.",
     "recentOnSite": "Sitede",
+    "recentIfcxSchema": "IFCX, şema {{version}}",
     "examples": "Örnekler",
     "examplesTitle": "Örnek projeler",
     "examplesSubtitle": "Birlikte gelen inşaat planları. Yeni bir sekmede açmak için tıklayın.",
@@ -467,7 +469,8 @@
     "profileHint": "Projeniz şu anda {{name}} profilini kullanıyor. Bu dosya biçimiyle en iyi uyumluluk için {{target}} profilini kullanmanızı öneririz.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART standardı, projenin IFC şemasında (varsayılan IFC 4.3 ADD2). BIM modelleriyle 4D bağlantısı.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Görevleri siteye…"
   },
   "extensions": {
     "title": "Uzantılar",

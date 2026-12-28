@@ -671,27 +671,18 @@ test('analyze_delay: baseline zonder projecteinde ⇒ expliciete melding i.p.v. 
   assert(typeof data.note === 'string' && data.note.length > 0, 'expliciete melding aanwezig');
 });
 
-test('leestool: open dialoog ⇒ DIALOG_OPEN en de fout BENOEMT de blokkerende vlag', async () => {
+test('leestool: een open dialoog houdt het lezen niet tegen', async () => {
   cleanProject();
   S().addTask({ name: 'A', isMilestone: false, parentId: null, time: createDefaultTaskTime('2026-06-01', 2) });
   S().runCPM();
 
   useAppStore.setState((s) => { s.ui.showNewProjectDialog = true; });
   try {
-    const res = await callErr('document.inspect');
-    assert(!res.ok, 'een leestool hoort te wachten op een open modaal (halve staat)');
-    if (res.ok) return;
-    assertEq(res.code, 'DIALOG_OPEN', 'code hoort DIALOG_OPEN te zijn');
-    assert(
-      res.error.includes('showNewProjectDialog'),
-      `de fout hoort de vlag-naam te noemen (gedeelde guard), kreeg: ${res.error}`,
-    );
+    const data = await callOk('document.inspect');
+    assertEq(data.tasks.length, 1, 'de leestool leest door terwijl de persoon een dialoog open heeft');
   } finally {
     useAppStore.setState((s) => { s.ui.showNewProjectDialog = false; });
   }
-
-  const data = await callOk('document.inspect');
-  assertEq(data.tasks.length, 1, 'met de dialoog dicht leest dezelfde tool gewoon door');
 });
 
 test('payload-meting: overview / list_tasks(p1) / histogram op 2500 taken (rapport, geen assert)', async () => {

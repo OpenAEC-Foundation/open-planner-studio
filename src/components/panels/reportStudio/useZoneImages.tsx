@@ -1,4 +1,4 @@
-import { reportCompany } from '@/components/companyWorkspace/useReportProject';
+import { reportCompany } from '@/services/print/ganttReportOptions';
 import { useCompanyWorkspace } from '@/components/companyWorkspace/state';
 import { useCallback, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';

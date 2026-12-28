@@ -1,41 +1,23 @@
 import { useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
-import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { computeVariance, type VarianceResult, type VarianceStatus } from '@/engine/variance';
+import type { VarianceResult } from '@/engine/variance';
 import { useTaskIdDateText } from '@/hooks/displayDate';
-import { formatSignedReportNumber } from '@/utils/reportNumber';
+import { fmtDelta, VARIANCE_STATUS_COLOR, varianceResultOf, type VarianceReportResult } from '@/services/print/tableReportPdf';
 
-export function useVarianceResult(): VarianceResult & { baselineName?: string } {
+export function useVarianceResult(): VarianceReportResult {
   const tasks = useAppStore(s => s.tasks);
   const cpmResult = useAppStore(s => s.cpmResult);
   const baselines = useAppStore(s => s.baselines);
   const activeBaselineId = useAppStore(s => s.activeBaselineId);
   const calendar = useAppStore(s => s.calendar);
-
-  return useMemo(() => {
-    const active = activeBaselineId ? baselines.find(b => b.id === activeBaselineId) ?? null : null;
-    if (!active) return { rows: [] };
-    const cal = new CalendarEngine(calendar);
-    const currentEnd = cpmResult && !cpmResult.error ? cpmResult.projectEnd : undefined;
-    return { ...computeVariance(tasks, active, cal, currentEnd), baselineName: active.name };
-  }, [tasks, cpmResult, baselines, activeBaselineId, calendar]);
+  return useMemo(
+    () => varianceResultOf({ tasks, cpmResult, baselines, activeBaselineId, calendar }),
+    [tasks, cpmResult, baselines, activeBaselineId, calendar],
+  );
 }
-
-export const STATUS_COLOR: Record<VarianceStatus, string> = {
-  onSchedule: '#10B981',
-  late: '#DC2626',
-  early: '#2563EB',
-  new: '#7C3AED',
-  dropped: '#6B7280',
-};
 
 const COLUMNS = ['wbs', 'name', 'baselineStart', 'baselineFinish', 'currentStart', 'currentFinish', 'deltaStart', 'deltaFinish', 'status'] as const;
-
-export function fmtDelta(v: number | undefined, locale?: string): string {
-  if (v === undefined) return '—';
-  return formatSignedReportNumber(v, locale);
-}
 
 export function VarianceReport({ rows }: Pick<VarianceResult, 'rows'>) {
   const { t, i18n } = useTranslation('report');
@@ -71,7 +53,7 @@ export function VarianceReport({ rows }: Pick<VarianceResult, 'rows'>) {
               {fmtDelta(r.deltaFinish, i18n.language)}
             </td>
             <td className="px-2 py-1.5">
-              <span style={{ color: STATUS_COLOR[r.status], fontWeight: 600 }}>
+              <span style={{ color: VARIANCE_STATUS_COLOR[r.status], fontWeight: 600 }}>
                 {t(`variance.status_${r.status}`)}
               </span>
             </td>

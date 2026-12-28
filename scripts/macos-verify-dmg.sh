@@ -31,5 +31,17 @@ codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 codesign -dv --verbose=2 "$APP_PATH" 2>&1 | grep -E '^(Authority|TeamIdentifier|Runtime|Timestamp)'
 spctl --assess --type execute --verbose=4 "$APP_PATH"
 xcrun stapler validate "$APP_PATH"
+
+CLI_PATH="$APP_PATH/Contents/MacOS/planner-cli"
+test -x "$CLI_PATH" || { echo "geen planner-cli in de app" >&2; exit 1; }
+codesign --verify --strict --verbose=2 "$CLI_PATH"
+CLI_SIGNATURE="$(codesign -dv --verbose=2 "$CLI_PATH" 2>&1)"
+grep -E '^(Authority|TeamIdentifier|CodeDirectory|Timestamp)' <<<"$CLI_SIGNATURE"
+grep -q '^CodeDirectory.*(runtime)' <<<"$CLI_SIGNATURE" || { echo "planner-cli heeft geen hardened runtime" >&2; exit 1; }
+codesign -d --entitlements - --xml "$CLI_PATH" 2>/dev/null | grep -q 'com.apple.security.cs.allow-jit' \
+  || { echo "planner-cli mist de entitlement com.apple.security.cs.allow-jit" >&2; exit 1; }
+echo "planner-cli: $(lipo -archs "$CLI_PATH")"
+lipo "$CLI_PATH" -verify_arch arm64 x86_64 || { echo "planner-cli is niet universeel" >&2; exit 1; }
+node "$(dirname "$0")/check-planner-cli.mjs" "$CLI_PATH"
 echo "sha256 gecontroleerde dmg: $(shasum -a 256 "$DMG_PATH" | cut -d' ' -f1)"
-echo "macOS-handtekening en notarisatie in orde (dmg en app)"
+echo "macOS-handtekening en notarisatie in orde (dmg, app en planner-cli)"

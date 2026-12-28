@@ -1501,6 +1501,16 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "المخطط الزمني",
+    "forms": [
+      "المخطط الزمني",
+      "مخطط زمني",
+      "للمخطط الزمني"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "الفائض الكلي",
     "forms": [

@@ -73,7 +73,7 @@ Verschoof een geplande start of een gepland einde sinds de export, dan staat dat
 
 Een rij die niet past, wordt geweigerd met een reden. De rest van het blad gaat gewoon door. Dit zijn de belangrijkste meldingen:
 
-- *De werkelijke datum ligt na de peildatum.* De peildatum is je statusdatum. Zet de statusdatum later of corrigeer het blad.
+- *De werkelijke datum ligt na de peildatum.* Dit gebeurt alleen als het project nog geen statusdatum heeft; dan telt vandaag als peildatum. Zet eerst een statusdatum of corrigeer het blad.
 - *Deze taak begint volgens de planning pas na de peildatum: vul in het blad eerst de werkelijke start in.* De app verzint geen start; geef hem in het blad mee.
 - *Percentage buiten 0–100. Controleer het decimaalteken: 8,38 kan in een spreadsheet met een andere landinstelling als 838 zijn gelezen.*
 - *Verzameltaken kunnen geen voortgang uit een blad krijgen.* De voortgang van een fase volgt uit de taken eronder.

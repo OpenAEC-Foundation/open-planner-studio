@@ -16,10 +16,10 @@ import {
 } from './workPlacement';
 import { isPinnedComplete, isPinnedInProgress } from './duration';
 import {
-  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
+  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, contourForLoad, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
 } from '@/engine/contour/contourEngine';
-import {  parseDate, parseInstant, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart , dayOf } from '@/utils/dateUtils';
+import { parseDate, parseInstant, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart, dayOf, diffCalendarDays } from '@/utils/dateUtils';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 
 const CURVE_POINTS: Partial<Record<ResourceCurve, [number, number][]>> = {
@@ -87,7 +87,7 @@ export function assignmentDayUnits(
 ): number[] {
   const durationDays = task.time.scheduleDuration;
   const resolved = contour === undefined
-    ? matchContoursToAssignments(task.timephasedContours, siblings ?? [assignment]).get(assignment.id) ?? null
+    ? contourLookup(siblings ?? [assignment])(task, assignment)
     : contour;
   if (resolved && resolved.periods.length > 0) {
     const slotMinutes = Math.max(1, mpd);
@@ -137,7 +137,8 @@ export function contourLookup(
       m = matchContoursToAssignments(task.timephasedContours, byTask.get(task.id) ?? [assignment]);
       cache.set(task.id, m);
     }
-    return m.get(assignment.id) ?? null;
+    const found = m.get(assignment.id);
+    return found ? contourForLoad(task, assignment, found) : null;
   };
 }
 
@@ -158,6 +159,18 @@ export function taskLoadPlacement(
   if (!engine.isHourMode) return null;
   const placement = taskWorkPlacement(task, engine, options, start);
   return placement ? workPlacement(engine, placement) : { days: [], finish: start ?? new Date(NaN) };
+}
+
+export function rateFollowsSpan(task: Task): boolean {
+  return hasManualPlacement(task) || isPinnedComplete(task.time);
+}
+
+export function rateWorkOnPlacement(
+  task: Task, units: number, duration: number, remaining: number, days: readonly PlacementDay[], mpd: number,
+): { actualWorkMinutes: number; remainingWorkMinutes: number } {
+  const minutes = rateFollowsSpan(task) && days.length ? days.reduce((sum, d) => sum + d.share * mpd, 0) : duration;
+  const rest = minutes === duration ? remaining : duration > 0 ? Math.min(minutes, remaining * minutes / duration) : 0;
+  return { actualWorkMinutes: Math.max(0, minutes - rest) * units, remainingWorkMinutes: rest * units };
 }
 
 export function assignmentLoadOnPlacement(
@@ -243,7 +256,8 @@ export function progressPlacement(
   const doneShare = Math.max(0, total - remainingShare);
   const forecast = placedShares(engine, resume, placed.finish);
   const forecastShare = forecast.reduce((sum, d) => sum + d.share, 0);
-  if (Math.abs(forecastShare - remainingShare) > 1e-6 * Math.max(1, remainingShare)) return unsplit;
+  const minuteTolerance = Math.max(0.5 / slot, 1e-6 * Math.max(1, remainingShare));
+  if (Math.abs(forecastShare - remainingShare) > minuteTolerance + SPLIT_EPS) return unsplit;
   if (doneShare <= SPLIT_EPS) {
     const same = forecast.length === placed.days.length
       && forecast.every((d, i) => d.iso === placed.days[i].iso && Math.abs(d.share - placed.days[i].share) <= SPLIT_EPS);
@@ -463,13 +477,20 @@ export function computeReliableResourceLoad(
     );
 }
 
+const loadDay = (iso: string): string => iso.startsWith('+') ? iso.slice(0, 13) : dayOf(iso);
+
+function compareLoadDays(a: string, b: string): number {
+  if (a.startsWith('+') || b.startsWith('+')) return Date.parse(a) - Date.parse(b);
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
 export function maxUnitsOn(resource: Resource, iso: string): number {
   const steps = resource.availabilitySteps;
   if (!steps || steps.length === 0) return resource.maxUnits;
   let best: (typeof steps)[number] | undefined;
   for (const step of steps) {
-    if (!(step.from <= iso)) continue;
-    if (!best || step.from.localeCompare(best.from) >= 0) best = step;
+    if (!(compareLoadDays(step.from, iso) <= 0)) continue;
+    if (!best || compareLoadDays(step.from, best.from) >= 0) best = step;
   }
   return best ? best.maxUnits : resource.maxUnits;
 }
@@ -510,188 +531,198 @@ export interface HistogramInput {
   statusDate?: string;
 }
 
-export function computeHistogramReport(input: HistogramInput): HistogramReport {
+export function computeHistogramReport(input: HistogramInput, checkBucketCount?: (count: number) => void): HistogramReport {
   const { tasks, assignments, resources, calendar, calendars, resourceIds, from, to, bucket } = input;
+  const idSet = resourceIds?.length ? new Set(resourceIds) : null;
+  const reported = resources.filter(r => resourceHasLoad(r) && (!idSet || idSet.has(r.id)));
+  if (!reported.length) return { resources: [] };
+
+  const needsLoadSpan = !from || !to;
+  let first = from;
+  let last = to;
+  if (needsLoadSpan) {
+    for (const { time } of tasks) {
+      if (!from && time.earlyStart) {
+        const start = loadDay(time.earlyStart);
+        if (!first || compareLoadDays(start, first) < 0) first = start;
+      }
+      if (!to && time.earlyFinish) {
+        const end = loadDay(time.earlyFinish);
+        if (!last || compareLoadDays(end, last) > 0) last = end;
+      }
+    }
+  }
+  const requestedRange = histogramRange(first, last, bucket);
+  checkBucketCount?.((requestedRange?.count ?? 0) * reported.length);
 
   const taskById = new Map(tasks.map(t => [t.id, t]));
-  const { forTask: engineForTask } = createTaskEngineCache(calendars, calendar);
+  const { forTask: engineFor } = createTaskEngineCache(calendars, calendar);
 
-  interface AssignDaily {
-    assignmentId: string;
-    taskId: string;
-    resourceId: string;
-    daily: Map<string, number>;
-  }
-  const perAssignment: AssignDaily[] = [];
+  const byResource = new Map<string, { load: Map<string, number>; assignments: AssignmentDays[] }>();
   const costIds = costResourceIds(resources);
   const contourOf = contourLookup(contourSiblings(assignments, costIds));
   const placedOf = taskPlacementCache(input.schedulingOptions);
+  const progress = loadProgressOf(input, input.cpmResult);
   let firstLoadDay: string | undefined;
   let lastLoadDay: string | undefined;
   for (const a of assignments) {
     if (costIds.has(a.resourceId)) continue;
+    const requested = !idSet || idSet.has(a.resourceId);
+    if (!requested && !needsLoadSpan) continue;
     const task = taskById.get(a.taskId);
     if (!task || task.isMilestone || isSummaryTask(task)) continue;
-    const taskEngine = engineForTask(task);
+    const taskEngine = engineFor(task);
     const { isos: workDayIsos, units: dist } = assignmentDaily(
-      task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine),
-      loadProgressOf(input, input.cpmResult),
+      task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine), progress,
     );
     if (dist.length === 0) continue;
-    const daily = new Map<string, number>();
+    const daily = requested ? new Map<string, number>() : null;
     for (let i = 0; i < dist.length && i < workDayIsos.length; i++) {
       const iso = workDayIsos[i];
-      daily.set(iso, (daily.get(iso) ?? 0) + dist[i]);
-      if (dist[i] > 0) {
-        if (!firstLoadDay || iso < firstLoadDay) firstLoadDay = iso;
-        if (!lastLoadDay || iso > lastLoadDay) lastLoadDay = iso;
+      if (daily) daily.set(iso, (daily.get(iso) ?? 0) + dist[i]);
+      if (needsLoadSpan && dist[i] > 0) {
+        if (!firstLoadDay || compareLoadDays(iso, firstLoadDay) < 0) firstLoadDay = iso;
+        if (!lastLoadDay || compareLoadDays(iso, lastLoadDay) > 0) lastLoadDay = iso;
       }
     }
-    perAssignment.push({ assignmentId: a.id, taskId: a.taskId, resourceId: a.resourceId, daily });
+    if (!daily) continue;
+    let group = byResource.get(a.resourceId);
+    if (!group) {
+      group = { load: new Map(), assignments: [] };
+      byResource.set(a.resourceId, group);
+    }
+    group.assignments.push({ assignmentId: a.id, taskId: a.taskId, daily });
+    for (const [iso, units] of daily) group.load.set(iso, (group.load.get(iso) ?? 0) + units);
   }
 
-  const loadByResource = new Map<string, Map<string, number>>();
-  for (const pa of perAssignment) {
-    let m = loadByResource.get(pa.resourceId);
-    if (!m) { m = new Map(); loadByResource.set(pa.resourceId, m); }
-    for (const [iso, u] of pa.daily) m.set(iso, (m.get(iso) ?? 0) + u);
-  }
-
-  const windows = histogramWindows(tasks, from, to, bucket,
-    firstLoadDay && lastLoadDay ? { first: firstLoadDay, last: lastLoadDay } : undefined);
-
-  const idSet = resourceIds && resourceIds.length > 0 ? new Set(resourceIds) : null;
-  const reported = (idSet ? resources.filter(r => idSet.has(r.id)) : resources).filter(resourceHasLoad);
-
+  const extendStart = !from && firstLoadDay && (!first || compareLoadDays(firstLoadDay, first) < 0);
+  const extendEnd = !to && lastLoadDay && (!last || compareLoadDays(lastLoadDay, last) > 0);
+  const range = extendStart || extendEnd
+    ? histogramRange(extendStart ? firstLoadDay : first, extendEnd ? lastLoadDay : last, bucket)
+    : requestedRange;
+  if (range !== requestedRange) checkBucketCount?.((range?.count ?? 0) * reported.length);
+  const windows = histogramWindows(range, bucket);
+  const counts = new Map<CalendarEngine, Uint8Array>();
   const report: HistogramReport = { resources: [] };
   for (const resource of reported) {
-    const dailyLoad = loadByResource.get(resource.id) ?? new Map<string, number>();
-    const engine = new CalendarEngine(calendarForEngine(
-      resolveCalendar(resource.calendarId, calendars, calendar),
-    ));
-
-    const overDays = new Set<string>();
-    for (const [iso, l] of dailyLoad) {
-      const cap = engine.isWorkDay(parseDate(iso)) ? maxUnitsOn(resource, iso) : 0;
-      if (exceedsCapacity(l, cap)) overDays.add(iso);
-    }
-    const resAssignments = perAssignment.filter(pa => pa.resourceId === resource.id);
-
-    const winLoad = new Array<number>(windows.length).fill(0);
-    const winPeak = new Array<number>(windows.length).fill(0);
-    for (const [iso, l] of dailyLoad) {
-      const wi = windowIndexOf(windows, iso);
-      if (wi < 0) continue;
-      winLoad[wi] += l;
-      if (l > winPeak[wi]) winPeak[wi] = l;
-    }
-    const winOver: string[][] = windows.map(() => []);
-    for (const iso of overDays) {
-      const wi = windowIndexOf(windows, iso);
-      if (wi >= 0) winOver[wi].push(iso);
-    }
-
-    const buckets: HistogramBucket[] = [];
-    for (let wi = 0; wi < windows.length; wi++) {
-      const w = windows[wi];
-      const load = winLoad[wi];
-      const peak = winPeak[wi];
-      let capacity = 0;
-      for (const iso of enumerateWorkDays(engine, w.start, w.end)) capacity += maxUnitsOn(resource, iso);
-
-      const overInWin = winOver[wi].sort();
-      const b: HistogramBucket = {
-        start: w.start,
-        end: w.end,
-        load,
-        peakDayLoad: peak,
-        capacity,
-        overallocatedDays: overInWin,
-      };
-      if (overInWin.length > 0) {
-        const causes: HistogramCause[] = [];
-        for (const pa of resAssignments) {
-          let contribution = 0;
-          for (const iso of overInWin) contribution += pa.daily.get(iso) ?? 0;
-          if (contribution > 0) causes.push({ assignmentId: pa.assignmentId, taskId: pa.taskId, contribution });
-        }
-        if (causes.length > 0) b.causes = causes;
+    const group = byResource.get(resource.id);
+    const engine = engineFor(resource);
+    let workdays: Uint8Array | undefined;
+    if (!resource.availabilitySteps?.length) {
+      workdays = counts.get(engine);
+      if (!workdays) {
+        workdays = Uint8Array.from(windows, w => windowWorkDays(engine, w));
+        counts.set(engine, workdays);
       }
-      buckets.push(b);
     }
+    const buckets: HistogramBucket[] = windows.map((w, index) => {
+      let capacity = 0;
+      if (workdays) {
+        for (let n = workdays[index]; n > 0; n--) capacity += resource.maxUnits;
+      } else {
+        for (let day = w.first; day <= w.last; day = addCalendarDays(day, 1)) {
+          if (engine.isWorkDay(day)) capacity += maxUnitsOn(resource, formatDate(day));
+        }
+      }
+      return { start: w.start, end: w.end, load: 0, peakDayLoad: 0, capacity, overallocatedDays: [] };
+    });
     report.resources.push({ resourceId: resource.id, buckets });
+    if (!group || !range) continue;
+    const overloaded: HistogramBucket[] = [];
+    for (const [iso, load] of group.load) {
+      const day = new Date(iso);
+      const b = buckets[windowIndexOf(range.start, day, bucket)];
+      if (!b) continue;
+      b.load += load;
+      if (load > b.peakDayLoad) b.peakDayLoad = load;
+      const cap = engine.isWorkDay(day) ? maxUnitsOn(resource, iso) : 0;
+      if (!exceedsCapacity(load, cap)) continue;
+      if (!b.overallocatedDays.length) overloaded.push(b);
+      b.overallocatedDays.push(iso);
+    }
+    if (overloaded.length) explainOverloads(overloaded, group.assignments);
   }
 
   return report;
 }
 
-export function histogramWindows(
-  tasks: readonly Task[],
-  from: string | undefined,
-  to: string | undefined,
-  bucket: HistogramInput['bucket'],
-  loadSpan?: { first: string; last: string },
-): Array<{ start: string; end: string }> {
-  let fromIso = from;
-  let toIso = to;
-  if (!fromIso || !toIso) {
-    let minS: string | undefined;
-    let maxF: string | undefined;
-    for (const t of tasks) {
-      const es = t.time.earlyStart;
-      const ef = t.time.earlyFinish;
-      if (es && (!minS || es < minS)) minS = es;
-      if (ef && (!maxF || ef > maxF)) maxF = ef;
-    }
-    fromIso = fromIso ?? minS;
-    toIso = toIso ?? maxF;
-    if (loadSpan && !from && (!fromIso || loadSpan.first < dayOf(fromIso))) fromIso = loadSpan.first;
-    if (loadSpan && !to && (!toIso || loadSpan.last > dayOf(toIso))) toIso = loadSpan.last;
-  }
+interface AssignmentDays {
+  assignmentId: string;
+  taskId: string;
+  daily: Map<string, number>;
+}
 
-  const windows: Array<{ start: string; end: string }> = [];
-  if (fromIso && toIso && fromIso <= toIso) {
-    const toDate = parseDate(toIso);
-    if (bucket === 'maand') {
-      let ms = getMonthStart(parseDate(fromIso));
-      let guard = 0;
-      while (ms <= toDate && guard++ < 100_000) {
-        const next = addCalendarMonths(ms, 1);
-        windows.push({ start: formatDate(ms), end: formatDate(addCalendarDays(next, -1)) });
-        ms = next;
-      }
-    } else if (bucket === 'week') {
-      let ws = getWeekStart(parseDate(fromIso));
-      let guard = 0;
-      while (ws <= toDate && guard++ < 100_000) {
-        const we = addCalendarDays(ws, 6);
-        windows.push({ start: formatDate(ws), end: formatDate(we) });
-        ws = addCalendarDays(ws, 7);
-      }
-    } else {
-      let d = parseDate(fromIso);
-      let guard = 0;
-      while (d <= toDate && guard++ < 1_000_000) {
-        const iso = formatDate(d);
-        windows.push({ start: iso, end: iso });
-        d = addCalendarDays(d, 1);
+function explainOverloads(buckets: HistogramBucket[], assignments: AssignmentDays[]): void {
+  const byDay = new Map<string, HistogramBucket>();
+  for (const bucket of buckets) {
+    for (const iso of bucket.overallocatedDays.sort(compareLoadDays)) byDay.set(iso, bucket);
+  }
+  const touched = new Set<HistogramBucket>();
+  for (const { assignmentId, taskId, daily } of assignments) {
+    const sparse = 2 * daily.size < byDay.size;
+    if (sparse) {
+      touched.clear();
+      for (const iso of daily.keys()) {
+        const bucket = byDay.get(iso);
+        if (bucket) touched.add(bucket);
       }
     }
+    for (const bucket of sparse ? touched : buckets) {
+      let contribution = 0;
+      for (const iso of bucket.overallocatedDays) contribution += daily.get(iso) ?? 0;
+      if (contribution > 0) (bucket.causes ??= []).push({ assignmentId, taskId, contribution });
+    }
   }
+}
 
+interface HistogramRange {
+  start: Date;
+  count: number;
+}
+
+function histogramRange(from: string | undefined, to: string | undefined, bucket: HistogramInput['bucket']): HistogramRange | null {
+  if (!from || !to) return null;
+  const first = parseDate(from);
+  const end = parseDate(to);
+  if (!(first <= end)) return null;
+  const start = bucket === 'maand' ? getMonthStart(first) : bucket === 'week' ? getWeekStart(first) : first;
+  const limit = bucket === 'dag' ? 1_000_000 : 100_000;
+  return { start, count: Math.min(limit, windowIndexOf(start, end, bucket) + 1) };
+}
+
+interface HistogramWindow {
+  first: Date;
+  last: Date;
+  start: string;
+  end: string;
+}
+
+function histogramWindows(range: HistogramRange | null, bucket: HistogramInput['bucket']): HistogramWindow[] {
+  if (!range) return [];
+  const windows: HistogramWindow[] = [];
+  let first = range.start;
+  for (let i = 0; i < range.count; i++) {
+    const next = bucket === 'maand' ? addCalendarMonths(first, 1) : addCalendarDays(first, bucket === 'week' ? 7 : 1);
+    const last = bucket === 'dag' ? first : addCalendarDays(next, -1);
+    const start = formatDate(first);
+    windows.push({ first, last, start, end: last === first ? start : formatDate(last) });
+    first = next;
+  }
   return windows;
 }
 
-function windowIndexOf(windows: ReadonlyArray<{ start: string; end: string }>, iso: string): number {
-  let lo = 0;
-  let hi = windows.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (windows[mid].end < iso) lo = mid + 1;
-    else if (windows[mid].start > iso) hi = mid - 1;
-    else return mid;
-  }
-  return -1;
+function windowWorkDays(engine: CalendarEngine, { first, last }: HistogramWindow): number {
+  if (first === last) return engine.isWorkDay(first) ? 1 : 0;
+  if (!engine.hasBoundedWorkingTimes()) return engine.workDaysBetween(first, last);
+  let count = 0;
+  for (let d = first; d <= last; d = addCalendarDays(d, 1)) if (engine.isWorkDay(d)) count++;
+  return count;
+}
+
+function windowIndexOf(first: Date, day: Date, bucket: HistogramInput['bucket']): number {
+  if (bucket === 'maand') return 12 * (day.getUTCFullYear() - first.getUTCFullYear()) + day.getUTCMonth() - first.getUTCMonth();
+  const days = diffCalendarDays(first, day);
+  return bucket === 'week' ? Math.floor(days / 7) : days;
 }
 
 export function enumerateWorkDays(engine: CalendarEngine, startIso: string, finishIso: string): string[] {

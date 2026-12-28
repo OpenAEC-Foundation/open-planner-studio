@@ -7,12 +7,11 @@ import { Icon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
 import { useAppStore } from '@/state/appStore';
-import { buildImportLabels } from '@/i18n/importLabels';
+import { run } from '@/state/runCommand';
 
 export function NewOrOpenProjectDialog() {
   const { t } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
-  const openFile = useAppStore(s => s.openFile);
   const variant = useAppStore(activeVariant);
   const pending = useAppStore(s => sourceScanPending(s));
   const [promotion, setPromotion] = useState<VariantPromotion | null>();
@@ -20,13 +19,12 @@ export function NewOrOpenProjectDialog() {
   const create = () => setUI({ showNewOrOpenProjectDialog: false, showNewProjectDialog: true });
   const open = () => {
     close();
-    void openFile(buildImportLabels(t));
+    run({ id: 'file.open' });
   };
 
   const createVariant = () => {
     const state = useAppStore.getState();
-    const name = copyTitle(state.project.name || t('project.untitled'), openProjectNames(state));
-    state.duplicateDocument(name, true);
+    run({ id: 'document.duplicate', params: { name: copyTitle(state.project.name || t('project.untitled'), openProjectNames(state)), variant: true } });
     close();
   };
   if (promotion !== undefined) return <VariantPromotionDialog promotion={promotion} close={close} />;

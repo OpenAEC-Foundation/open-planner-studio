@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "보고서",
     "ai": "MCP",
-    "aiServer": "서버",
     "aiConnection": "연결",
     "aiSafety": "보안",
     "aiActivity": "활동",
@@ -212,6 +211,7 @@
     "ganttOnlyHint": "간트 차트가 표시될 때만 사용할 수 있습니다",
     "taskListOnlyHint": "작업 표가 표시될 때만 사용할 수 있습니다.",
     "relationLinkSelected": "선택한 작업 연결",
+    "relationLinkSelectedOrderHint": "선택한 순서대로 작업을 연결합니다. 각 작업이 다음 작업의 선행 작업이 됩니다 (FS, 지연 0)",
     "relationSelectAtLeastTwo": "작업을 두 개 이상 선택하세요.",
     "relationSelectionHidden": "선택한 작업 중 일부가 표시되지 않습니다(필터 또는 접힌 단계).",
     "relationAssignPredecessorsHint": "검색 가능한 목록에서 이 작업의 선행 작업을 유형 및 지연과 함께 선택하세요.",
@@ -367,6 +367,7 @@
     "back": "뒤로",
     "recent": "최근",
     "saveAs": "다른 이름으로 저장",
+    "newPlanningInFile": "이 파일에 새 일정",
     "export": "내보내기",
     "settings": "앱 설정",
     "closeProject": "프로젝트 닫기",
@@ -378,6 +379,7 @@
     "recentLoading": "최근 파일 불러오는 중…",
     "recentUnavailable": "이 브라우저에서는 최근 항목의 로컬 파일을 다시 열 수 없습니다. 열기를 사용해 프로젝트 파일을 다시 선택하세요.",
     "recentOnSite": "사이트에 있음",
+    "recentIfcxSchema": "IFCX, 스키마 {{version}}",
     "examples": "예제",
     "examplesTitle": "예제 프로젝트",
     "examplesSubtitle": "함께 제공되는 건설 일정입니다. 클릭하면 새 탭에서 열립니다.",
@@ -465,7 +467,8 @@
     "profileHint": "현재 프로젝트는 {{name}} 프로필을 사용하고 있습니다. 이 파일 형식과 가장 잘 호환되도록 {{target}} 프로필을 사용하는 것을 권장합니다.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART 표준, 프로젝트의 IFC 스키마 기준 (기본값 IFC 4.3 ADD2). BIM 모델과의 4D 연동.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "사이트로 작업 보내기…"
   },
   "extensions": {
     "title": "확장 프로그램",

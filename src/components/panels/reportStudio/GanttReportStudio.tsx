@@ -41,18 +41,13 @@ import { PaperBanner, StudioChoiceGroup, StudioGroup, StudioNotice, StudioSegmen
 import { StepHead, StepPopover, StepReset, UndoToast } from './studioChrome';
 import { fieldsAreDefault, useStudioSettings, type StudioSettingKey } from './useStudioSettings';
 import { useStudioPrintOptions, type StudioFont } from './useStudioPrintOptions';
-import type { StudioRowSource } from './studioRowSource';
+import { studioRowSourceOf } from '@/services/print/studioRowSource';
 import {
   layoutReportPatch, reportBarColors, reportTaskSource, taskSourceFromKey, taskSourceKey, taskSourcePatch, type GanttTaskSource,
-} from './reportLayouts';
+} from '@/services/print/reportLayouts';
 import { useReportLayouts } from './useReportLayouts';
-import { computeLayoutReportRows, groupIsMultiBand, resourceBandShape } from '@/engine/reports/layoutReport';
-import { leavesOutsidePeriod, selectedReportRows, taskInPeriod, treeRowsInPeriod } from '@/engine/reports/reportPeriodRows';
+import { computeLayoutReportRows, resourceBandShape } from '@/engine/reports/layoutReport';
 import type { ReportingPeriod } from '@/engine/reports/reportingPeriod';
-import { computeViewRows, type ViewRow } from '@/engine/view/visibleRows';
-import type { Task } from '@/types/task';
-import { evaluate, matchesLeaf, type ViewContext } from '@/engine/view/filterEval';
-import { viewRowInputs } from '@/state/viewRows';
 import { isFilterOnlyLayout } from '@/engine/view/layoutPresets';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
 import { CustomPeriodDates, useResolvedPeriod } from '@/components/panels/reports/ReportingPeriodField';
@@ -60,7 +55,7 @@ import { useResourceTypeLabels } from '@/components/panels/reports/useResourceGa
 import type { ResourceGanttReportOptions } from '@/utils/reportSettings';
 import { useReportColumnDomain } from './useReportColumnDomain';
 import { useDisplayDate } from '@/hooks/displayDate';
-import { BUILTIN_REPORT_COLUMNS, isDefaultReportColumns, reportColumnsFromGrid, reportColumnsNeedBuild, resolveReportColumns } from './reportColumns';
+import { BUILTIN_REPORT_COLUMNS, isDefaultReportColumns, reportColumnsFromGrid, reportColumnsNeedBuild, resolveReportColumns } from '@/services/print/reportColumns';
 import type { PaperPick, PaperTarget, PaperZoom } from './ReportPaperView';
 import { samePaperInfo, StudioPaper, type PaperInfo } from './StudioPaper';
 import { ColumnsEditor, type ReportColumnsSource } from './ColumnsEditor';
@@ -135,7 +130,6 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const viewRows = useAppStore(s => s.viewRows);
   const selectedIds = useAppStore(s => s.selectedTaskIds);
   const view = useAppStore(s => s.view);
-  const viewGroup = view.group;
   const collapsedTaskIds = useAppStore(s => s.ui.collapsedTaskIds);
   const scheduleStale = useAppStore(s => s.scheduleStale);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
@@ -249,44 +243,10 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
     window: periodWindow, locale, typeLabels: resourceTypeLabels,
   }) : null), [chosenLayout, tasks, layoutCtx, resourceTypeLabels, resourceOptions.includeUnassigned,
     resourceOptions.groupByType, periodWindow, locale]);
-  const { rowSource, outsidePeriod } = useMemo(() => {
-    if (source.kind === 'selected') {
-      const { rows, outsidePeriod } = selectedReportRows(tasks, selectedIds, periodWindow);
-      return { rowSource: { rows, multiBand: false, resource: null, window: periodWindow }, outsidePeriod };
-    }
-    const base: Omit<StudioRowSource, 'window'> = layoutRows ? {
-      rows: layoutRows.rows,
-      multiBand: layoutRows.multiBand,
-      resource: layoutRows.resource ? { result: layoutRows.resource, options: resourceOptions } : null,
-    } : {
-      rows: source.kind === 'view' ? viewRows : undefined,
-      multiBand: source.kind === 'view' && groupIsMultiBand(viewGroup),
-      resource: null,
-    };
-    if (!periodWindow) return { rowSource: { ...base, window: undefined }, outsidePeriod: 0 };
-    if (base.resource) return { rowSource: { ...base, window: periodWindow }, outsidePeriod: 0 };
-    const within = (task: Task) => taskInPeriod(task, periodWindow);
-    let rows: ViewRow[];
-    const periodFilter = (filter: typeof view.filter, ctx: ViewContext, grouped: boolean) => {
-      if (!filter) return undefined;
-      return grouped ? matchesLeaf(tasks, filter, ctx) : (leaf: Task) => evaluate(filter, leaf, ctx);
-    };
-    let passes: ((leaf: Task) => boolean) | undefined;
-    if (chosenLayout && layoutRows) {
-      rows = layoutRows.rows;
-      passes = periodFilter(chosenLayout.filter ?? null, layoutCtx, !!chosenLayout.group?.length);
-    } else if (source.kind === 'view') {
-      const { opts, ctx } = viewRowInputs({
-        tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments,
-      });
-      rows = computeViewRows(tasks, { ...opts, within }, ctx);
-      passes = periodFilter(opts.filter, ctx, opts.group.length > 0);
-    } else {
-      rows = treeRowsInPeriod(tasks, periodWindow);
-    }
-    return { rowSource: { ...base, rows, window: periodWindow }, outsidePeriod: leavesOutsidePeriod(tasks, periodWindow, passes) };
-  }, [layoutRows, resourceOptions, periodWindow, source.kind, selectedIds, viewRows, viewGroup, tasks, view, collapsedTaskIds,
-    activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, chosenLayout, layoutCtx]);
+  const { rowSource, outsidePeriod } = useMemo(() => studioRowSourceOf({
+    tasks, sourceKind: source.kind, selectedIds, viewRows, view, collapsedTaskIds, ctx: layoutCtx, chosenLayout, layoutRows, resourceOptions,
+    periodWindow,
+  }), [tasks, source.kind, selectedIds, viewRows, view, collapsedTaskIds, layoutCtx, chosenLayout, layoutRows, resourceOptions, periodWindow]);
   const multiBand = rowSource.multiBand;
   const resourceResult = rowSource.resource?.result ?? null;
   const fileName = `${fileBase}-${t(resourceResult ? 'fileSuffix.resourceGantt' : 'fileSuffix.gantt')}.pdf`;

@@ -9,7 +9,7 @@ import type { ProgressCurveWeighting, ResourceLoadingBucket } from '@/engine/rep
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { ReportingPeriodField } from './ReportingPeriodField';
 import type { ReportLayouts } from '../reportStudio/useReportLayouts';
-import { taskSourceFromKey, taskSourceKey } from '../reportStudio/reportLayouts';
+import { taskSourceFromKey, taskSourceKey } from '@/services/print/reportLayouts';
 import { OrientationSelect, PaperSizeSelect, ReportCheckRow, ReportFieldRow, ReportFontSelect, ReportOptionsCard } from './reportFormPrimitives';
 import type { PaperSize } from '@/services/print/paperSizes';
 

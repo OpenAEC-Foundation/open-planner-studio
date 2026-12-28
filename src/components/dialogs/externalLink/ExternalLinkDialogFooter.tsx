@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 interface ExternalLinkDialogFooterProps {
   onClose: () => void;
-  onSubmit: () => boolean;
+  onSubmit: () => void;
   canAdd: boolean;
   isExisting: boolean;
 }

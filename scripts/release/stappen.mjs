@@ -214,7 +214,7 @@ export function lever(ctx, { tag, sha }, regels) {
     ctx.meld('snap-login', tekst);
   }
 
-  regels.push(controleerAssets(ctx, { tag, sha, versie }));
+  regels.push(controleerAssets(ctx, { tag, versie }));
   regels.push(wiki(ctx, { tag, sha, versie }));
 }
 
@@ -254,7 +254,9 @@ export function snapLoginVerlopen(ctx, run) {
   return rood.length === 1 && rood[0].stap === 'Publish to Snap Store' && jobLog(ctx, rood[0].job.id).includes(SNAP_LOGIN_VERLOPEN);
 }
 
-function controleerAssets(ctx, { tag, sha, versie }) {
+const VERVALLEN_ASSETS = new Set(['open-planner-studio-<versie>.mcpb', 'open-planner-studio-mcp-<versie>.zip']);
+
+function controleerAssets(ctx, { tag, versie }) {
   const fout = reden => { throw new ReleaseStop('uitlevering', `${tag}: ${reden}`); };
   const stabiel = api(ctx, `repos/${ctx.repo}/releases?per_page=30`).filter(r => gepubliceerd(r) && STABIELE_TAG.test(r.tag_name));
   const vorige = stabiel.filter(r => vergelijk(r.tag_name, tag) < 0).sort((a, b) => vergelijk(b.tag_name, a.tag_name))[0];
@@ -264,7 +266,7 @@ function controleerAssets(ctx, { tag, sha, versie }) {
     if (!rel) return ['de release zelf'];
     if (!vorige) return [];
     const nu = new Set(rel.assets.map(a => norm(a.name, versie)));
-    return vorige.assets.map(a => norm(a.name, vorige.tag_name.slice(1))).filter(n => !nu.has(n));
+    return vorige.assets.map(a => norm(a.name, vorige.tag_name.slice(1))).filter(n => !nu.has(n) && !VERVALLEN_ASSETS.has(n));
   };
   let release = null;
   const compleet = wachtOfNull(ctx, `alle assets van ${tag}`, () => {
@@ -273,11 +275,6 @@ function controleerAssets(ctx, { tag, sha, versie }) {
   }, { intervalMs: MINUUT, maxMs: 30 * MINUUT });
   if (!compleet) fout(`assets ontbreken na 30 minuten tegenover ${vorige?.tag_name ?? 'niets'}: ${ontbrekend(release).join(', ')}`);
   release = compleet;
-  if (!release.assets.some(a => a.name === `open-planner-studio-${versie}.mcpb`)) fout('de .mcpb-bundel ontbreekt');
-  const workflow = ctx.git(['show', `${sha}:.github/workflows/release.yml`]);
-  if (workflow.includes('open-planner-studio-mcp-') && !release.assets.some(a => a.name === `open-planner-studio-mcp-${versie}.zip`)) {
-    fout('de MCP-server ontbreekt');
-  }
   if (!/### Downloads/.test(release.body ?? '')) fout('de releasebody mist het Downloads-blok');
   const latest = JSON.parse(ctx.gh(['release', 'download', tag, '--repo', ctx.repo, '-p', 'latest.json', '-O', '-']));
   if (latest.version !== versie && latest.version !== tag) fout(`latest.json noemt versie ${latest.version}`);

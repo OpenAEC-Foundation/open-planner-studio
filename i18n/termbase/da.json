@@ -1829,6 +1829,17 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "tidslinje",
+    "forms": [
+      "tidslinje",
+      "tidslinjen",
+      "tidslinjer",
+      "tidslinjens"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "samlet slæk",
     "forms": [

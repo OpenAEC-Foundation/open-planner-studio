@@ -32,14 +32,14 @@ De eerste bibliotheek maakt de app zelf aan, met een naam in de taal van de inte
 
 1. Kies *Bestand › Bedrijven* en selecteer het bedrijf.
 2. Kies *••• › Bedrijf exporteren…*.
-3. In de desktop-app en in Chrome en Edge kies je waar het bestand komt. In andere browsers komt het direct in je downloadmap en meldt de app dat. Het bestand heet `bibliotheek-` gevolgd door de naam van de bibliotheek, met de extensie `.ifc`.
+3. In de desktop-app en in Chrome en Edge kies je waar het bestand komt. In andere browsers komt het direct in je downloadmap en meldt de app dat. Het bestand heet `bibliotheek-` gevolgd door de naam van de bibliotheek, met de extensie `.ifcx`.
 
 Onder de knoppen staat *Exporteren is tevens je back-up: bewaar het bestand op een veilige plek.*
 
 ### Een bibliotheek importeren
 
 1. Kies *••• › Bedrijf importeren…*.
-2. Klik op *Bestand kiezen…* en kies het `.ifc`-bestand van een export. Bevat het bestand geen bibliotheek, dan staat er *Dit IFC-bestand bevat geen resourcebibliotheek.* Zijn er kalenders of resources in het bestand beschadigd, dan noemt de app ze en importeert ze de rest.
+2. Klik op *Bestand kiezen…* en kies het `.ifcx`-bestand van een export. Een `.ifc`-bestand van een oudere export of van een IFC-export met bibliotheekbestand kan ook. Bevat het bestand geen bibliotheek, dan staat er *Dit bestand bevat geen resourcebibliotheek.* Zijn er kalenders of resources in het bestand beschadigd, dan noemt de app ze en importeert ze de rest.
 3. De app toont wat erin zit, bijvoorbeeld *2 kalenders, 5 resources (versie 3).*
 4. Kies wat je ermee wilt, zie hieronder.
 5. Klik op *Toevoegen* of *Vervangen*, of op *Annuleren* om te stoppen.

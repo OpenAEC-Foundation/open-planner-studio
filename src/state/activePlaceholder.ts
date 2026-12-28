@@ -1,6 +1,8 @@
 import type { AppState } from './appStore';
 
-export function isActivePristine(s: AppState): boolean {
+export function isActivePristine(
+  s: Pick<AppState, 'tasks' | 'sequences' | 'resources' | 'filePath' | 'ifcxReferences' | 'siteFileId' | 'isDirty'>,
+): boolean {
   return (
     s.tasks.length === 0 &&
     s.sequences.length === 0 &&

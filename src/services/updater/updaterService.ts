@@ -3,6 +3,7 @@ import { isTauri } from '@/utils/platform';
 import { GITHUB_REPO } from '@/services/githubRepo';
 import { flushRecoveryNow, IncompleteRecoveryFlushError, type RecoveryBlockedDocument } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites } from '@/services/fileAccess/writeCoordinator';
+import { flushLibraryWrites } from '@/services/library/libraryStore';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
 
 interface UpdateInfo {
@@ -136,6 +137,7 @@ export async function downloadAndInstall(
       recoveryStop = { documents: err instanceof IncompleteRecoveryFlushError ? err.documents : [] };
       throw err;
     }
+    await flushLibraryWrites();
     onStatus?.({ kind: 'installing' });
     await update.install();
     onStatus?.({ kind: 'restarting' });

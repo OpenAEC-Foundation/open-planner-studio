@@ -23,10 +23,6 @@ const TEXTS = {
     title: 'ifcx.saveAs.title', body: 'ifcx.saveAs.planOnlyBody',
     continue: 'ifcx.saveAs.planOnlyContinue', cancel: 'ifcx.saveAs.cancel',
   },
-  ifcxXerArchive: {
-    title: 'ifcx.saveAs.title', body: 'ifcx.saveAs.xerArchiveBody',
-    continue: 'ifcx.saveAs.xerArchiveContinue', cancel: 'ifcx.saveAs.cancel',
-  },
   ifcxModelSaveAsIfc: {
     title: 'ifcMissingSourceSaveAs.title', body: 'ifcx.saveAs.ifcWithoutLinksBody',
     continue: 'ifcx.saveAs.planOnlyContinue', cancel: 'ifcx.saveAs.cancel',

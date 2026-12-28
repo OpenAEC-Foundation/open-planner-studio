@@ -1311,6 +1311,14 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "时间线",
+    "forms": [
+      "时间线"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "总浮时",
     "forms": [

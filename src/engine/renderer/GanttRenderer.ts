@@ -23,7 +23,7 @@ import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import { ensureCustomBarVisible, ensureHighContrastBarVisible, ensureThemeVisible } from '@/engine/renderer/resourcePalette';
 import { TimelineTier, TierConfig, TIER_CONFIG, pickTiers, nextTickBoundary, snapToTickStart } from './timelineTiers';
 import { readGanttPalette, barLabelColor, doneBarTones, type GanttPalette } from './themePalette';
-import { paintManualBrackets, paintProgressBarPiece } from './barPaint';
+import { MANUAL_BRACKET, paintManualBrackets, paintProgressBarPiece } from './barPaint';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { xToDayOffset, type GanttAxis } from './timeAxis';
 import { resolveGanttAxis, isCompressedEffective } from './workdayAxis';
@@ -52,6 +52,32 @@ function cachedRowIndexByTask(rows: ViewRow[]): Map<string, number> {
   let map = rowIndexCache.get(rows);
   if (!map) { map = firstRowIndexByTask(rows); rowIndexCache.set(rows, map); }
   return map;
+}
+
+type IsSelected = (taskId: string) => boolean;
+const selectionCache = new WeakMap<readonly string[], IsSelected>();
+const DIRECT_SELECTION_LIMIT = 8;
+
+function selectionLookup(ids: readonly string[], rows: readonly ViewRow[]): IsSelected {
+  if (ids.length <= DIRECT_SELECTION_LIMIT
+    || (rows.length <= DIRECT_SELECTION_LIMIT && !rows.some(row => row.kind === 'milestones'))) {
+    return id => ids.includes(id);
+  }
+  const cached = selectionCache.get(ids);
+  if (cached) return cached;
+  const seen = new Set<string>();
+  let cursor = 0;
+  const has = (id: string) => {
+    if (seen.has(id)) return true;
+    while (cursor < ids.length) {
+      const next = ids[cursor++];
+      seen.add(next);
+      if (next === id) return true;
+    }
+    return false;
+  };
+  if (Object.isFrozen(ids)) selectionCache.set(ids, has);
+  return has;
 }
 
 interface ArrowEntry {
@@ -921,7 +947,7 @@ export class GanttRenderer {
     this.baselineHits.clear();
     this.outsideNameSpans.clear();
     const { barHeight, barOffset } = this.bar;
-
+    const selected = selectionLookup(this.opts.selectedTaskIds, this.rows);
     const trace = this.opts.trace;
 
     const { first, last } = this.visibleRowRange();
@@ -938,11 +964,11 @@ export class GanttRenderer {
       }
       if (row.kind === 'milestones') {
         this.drawingRowIndex = i;
-        this.drawMilestoneRun(row.tasks, y, barHeight);
+        this.drawMilestoneRun(row.tasks, y, barHeight, selected);
         continue;
       }
       const task = row.task;
-      const isSelected = this.opts.selectedTaskIds.includes(task.id);
+      const isSelected = selected(task.id);
       this.drawingRowIndex = i;
 
       const traceRole = classifyTraceTask(trace, task.id);
@@ -1458,24 +1484,25 @@ export class GanttRenderer {
     return { x, half: Math.max(6, this.bar.barHeight * 0.4) };
   }
 
-  private drawMilestoneRun(tasks: readonly Task[], y: number, height: number): void {
+  private drawMilestoneRun(tasks: readonly Task[], y: number, height: number, selected: IsSelected): void {
     const placed = tasks
       .filter(task => this.groupLead(task) === task)
       .map(task => ({ task, x: this.milestoneAnchorX(task) }))
       .filter((p): p is { task: Task; x: number } => p.x !== null)
       .sort((a, b) => a.x - b.x);
     const size = height * 0.4;
-    const selected = this.opts.selectedTaskIds;
+    const edge = size + MANUAL_BRACKET.reach;
     placed.forEach(({ task, x }, k) => {
       const next = placed[k + 1];
-      const room = next ? next.x - size - 4 - (x + size + 6) : Infinity;
       const group = this.milestoneGroups.get(task.id);
+      if (!group && (x - edge > this.opts.canvasWidth || (next && next.x + edge < 0))) return;
+      const room = next ? next.x - size - 4 - (x + size + 6) : Infinity;
       const members = group ?? [task];
       const roles = members.map(member => classifyTraceTask(this.opts.trace, member.id));
       const shown = roles.findIndex(role => role !== 'dimmed');
       if (shown < 0) this.ctx.globalAlpha = 0.25;
       const look = members.find(member => member.time.isCritical) ?? task;
-      this.drawMilestone(look, y, height, members.some(member => selected.includes(member.id)),
+      this.drawMilestone(look, y, height, members.some(member => selected(member.id)),
         this.traceOverrideColor(roles[Math.max(0, shown)]), room, group);
       this.ctx.globalAlpha = 1;
     });

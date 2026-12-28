@@ -1,4 +1,4 @@
-import type { EnsureBackupFn } from '@/commands/command';
+import type { EnsureBackupFn, EnsureLibraryBackupFn } from '@/commands/command';
 import { isTauri } from '@/utils/platform';
 import { appStoreContext } from '@/state/appStore';
 import { BACKUP_ROOT, createAppBackupService, type BackupService } from './backupService';
@@ -13,13 +13,16 @@ let warnedWeb = false;
 function warnWebOnce(): null {
   if (!warnedWeb) {
     warnedWeb = true;
-    console.warn('MCP-backup: geen bridge in de web-build; backup overgeslagen (theoretisch pad).');
+    console.warn('MCP-backup: alleen in de desktop-app; backup overgeslagen.');
   }
   return null;
 }
 
 export const ensureBackup: EnsureBackupFn = (docId) =>
   isTauri() ? service().ensureBackup(docId) : Promise.resolve(warnWebOnce());
+
+export const ensureLibraryBackup: EnsureLibraryBackupFn = () =>
+  isTauri() ? service().ensureLibraryBackup() : Promise.resolve(warnWebOnce());
 
 export function makeManualBackup(): Promise<string> {
   if (!isTauri()) return Promise.reject(new Error('MCP-backup: alleen in de desktop-app beschikbaar'));
@@ -29,11 +32,6 @@ export function makeManualBackup(): Promise<string> {
 export function markDuplicateBorn(docId: string): void {
   if (!isTauri()) return;
   service().markDuplicateBorn(docId);
-}
-
-export function resetBackupSession(): void {
-  if (!isTauri()) return;
-  service().resetSession();
 }
 
 export async function openBackupFolder(): Promise<void> {

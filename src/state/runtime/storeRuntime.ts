@@ -79,6 +79,8 @@ export interface StoreRuntime {
     documentId: string,
     label?: string,
     extendEventId?: string,
+    joinHistorySession?: boolean,
+    coalesceKey?: string,
   ): SessionHistoryEvent | null;
   resetUndoCoalescing(): void;
   finishPendingTextEdits(): void;
@@ -269,18 +271,21 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       return true;
     },
 
-    recordDocumentDataHistory(state, before, documentId, label = 'Wijziging', extendEventId) {
+    recordDocumentDataHistory(state, before, documentId, label = 'Wijziging', extendEventId, joinHistorySession, coalesceKey) {
       const after = snapshotOfCurrentState(state);
       if (snapshotsEqual(before, after)) return null;
-      const extended = extendEventId === undefined ? undefined : state.historyEvents.find(event => event.id === extendEventId);
+      const typing = coalesceKey !== undefined && coalesce?.key === coalesceKey && coalesce.documentId === documentId ? coalesce.eventId : undefined;
+      const extendId = extendEventId ?? typing;
+      const extended = extendId === undefined ? undefined : state.historyEvents.find(event => event.id === extendId);
       const latestForDocument = extended !== undefined && !state.historyEvents.some(event =>
         event.sequence > extended.sequence
         && event.deltas.some(delta => delta.kind === 'document-data' && delta.documentId === documentId));
-      if (extended && latestForDocument
-        && replaceCoalescedAfter(state, { key: extended.id, eventId: extended.id, documentId, sequence: extended.sequence }, before, after)) {
-        return state.historyEvents.find(event => event.id === extended.id) ?? null;
-      }
-      return recordDocumentDataHistoryDelta(state, label, documentId, before, after);
+      const event = extended && latestForDocument
+        && replaceCoalescedAfter(state, { key: extended.id, eventId: extended.id, documentId, sequence: extended.sequence }, before, after)
+        ? state.historyEvents.find(found => found.id === extended.id) ?? null
+        : recordDocumentDataHistoryDelta(state, label, documentId, before, after, joinHistorySession ? activeHistorySession ?? undefined : undefined);
+      coalesce = coalesceKey !== undefined && event ? { key: coalesceKey, eventId: event.id, documentId, sequence: event.sequence } : null;
+      return event;
     },
 
     finishPendingTextEdits() {

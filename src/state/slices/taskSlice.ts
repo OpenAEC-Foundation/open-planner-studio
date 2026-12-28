@@ -3,15 +3,17 @@ import { normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteMode
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { Task, type ExternalLink, type TaskDurationUnit } from '@/types/task';
+import type { IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
+import { relateToOtherPlanning } from '@/state/projectPatch';
 import { currentAppState, originalAppState, taskAssignmentDrafts, taskIndexById } from '@/state/immerDraft';
 import { carryLiveProgressPlan, liveProgressPlannedDates, progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { applyTaskSplits, taskSplitRefusal } from '@/state/splitMutations';
+import { applyTaskSplits } from '@/state/splitMutations';
 import {
   buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime,
   applyTimephasedStartEdit, taskHasActiveTimephasedSteering,
-  mergeTaskUpdate, taskTriggerChanges, clearLevelingGaps,
+  calendarChangePatch, mergeTaskUpdate, taskTriggerChanges, clearLevelingGaps,
   taskCalendarHoursPerDay,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish,
 } from '@/utils/taskDefaults';
@@ -132,8 +134,8 @@ export interface TaskSlice {
     opts?: { coalesceKey?: string },
   ) => SplitRefusal | null;
   setTaskCalendar: (taskId: string, calendarId: string | undefined) => void;
-  addExternalLink: (taskId: string, link: Omit<ExternalLink, 'id'>) => string;
-  updateExternalLink: (taskId: string, linkId: string, link: Omit<ExternalLink, 'id'>) => boolean;
+  addExternalLink: (taskId: string, link: Omit<ExternalLink, 'id'>, planning?: IfcxPlanningRelation) => string;
+  updateExternalLink: (taskId: string, linkId: string, link: Omit<ExternalLink, 'id'>, planning?: IfcxPlanningRelation) => boolean;
   removeExternalLink: (taskId: string, linkId: string) => void;
   previewProgressImport: (
     rows: readonly ProgressRow[],
@@ -154,19 +156,20 @@ interface ProgressImportEntryOptions {
 
 function progressImportDeps(s: AppState, today: string | undefined): ProgressPlanDeps {
   const statusDate = progressEntryStatusDate(s.project.statusDate, today);
+  const statusDateIsToday = !s.project.statusDate;
   const baseDates = progressPlannedDates(s);
   return {
     preparePlacement: ids => progressPlacementForBatch(s, ids, statusDate),
     planEdits: (task, edits, plannedDates = baseDates) => {
       const environment = { ...buildTaskEditPlanEnvironment(s, task), plannedDates };
-      const planned = planTaskCellEdits(task, edits, statusDate ? { ...environment, statusDate } : environment);
+      const planned = planTaskCellEdits(task, edits, statusDate ? { ...environment, statusDate, statusDateIsToday } : environment);
       if (!planned.ok || !today) return planned;
       const wrote = (columnId: string) => edits.some(edit => String(edit.columnId) === columnId && !!edit.value);
       const question = actualStartQuestionFor(task, planned.value.task, statusDate, {
         actualStart: wrote('task.time.actualStart'),
         actualFinish: wrote('task.time.actualFinish'),
       }, isElapsedTask(task) ? undefined : resolveCalendar(task.calendarId, s.calendars, s.calendar),
-      wrote('task.time.completion') ? () => plannedDates(task)?.earlyStart : undefined);
+      wrote('task.time.completion') ? () => plannedDates(task)?.earlyStart : undefined, statusDateIsToday);
       if (!question) return planned;
       return {
         ok: false,
@@ -174,7 +177,7 @@ function progressImportDeps(s: AppState, today: string | undefined): ProgressPla
           code: 'actualStartRequired',
           messageKey: 'taskGrid.validation.actualStartRequired',
           taskId: task.id,
-          value: { statusDate: question.statusDate, latest: question.latest },
+          value: { statusDate: question.statusDate, suggested: question.suggested, latest: question.latest },
         }],
       };
     },
@@ -774,6 +777,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
       };
       const base = mode === null ? task : normalizeTaskDates(withManualScheduling(task, mode, clock), s);
+      updates = calendarChangePatch(base, updates);
       const next = normalizeTaskDates(mergeTaskUpdate(base, updates), s);
       if (updates.time && routeFixedWorkDurationToHours(next, base.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
@@ -914,19 +918,20 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     let lostTimephasedGuidance = false;
     let recomputedWork: RecomputedRemainingWork[] = [];
     let refusal: SplitRefusal | null = null;
+    let notice: NotifyInput | undefined;
     runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === taskId);
       if (!task) { refusal = 'not-editable'; return false; }
-      const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      refusal = taskSplitRefusal(task, pieces, hoursPerDay);
-      if (refusal) return false;
-
-
-      const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
+      const outcome = applyTaskSplits(s, task, pieces);
+      if (typeof outcome === 'string') {
+        refusal = outcome;
+        if (refusal === 'before-completed-work') notice = durationBelowDoneWorkNotice(task);
+        return false;
+      }
       lostTimephasedGuidance = outcome.timephasedLost;
       recomputedWork = outcome.recomputedWork;
-
     }, { coalesceKey: opts?.coalesceKey, stale: true });
+    if (notice) get().notify(notice);
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyRecomputedWork(runtime, get, recomputedWork, opts?.coalesceKey);
     get().recomputeViewRows();
@@ -949,7 +954,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     get().recomputeViewRows();
   },
 
-  addExternalLink: (taskId, link) => {
+  addExternalLink: (taskId, link, planning) => {
     const id = generateId('extlink');
     runtime.mutate(set, (s) => {
       const task = s.tasks.find((t) => t.id === taskId);
@@ -957,12 +962,13 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const full: ExternalLink = { ...link, id };
       task.externalLinks = [...(task.externalLinks ?? []), full];
       Object.assign(task, normalizeTaskDates(task, s));
+      if (planning) relateToOtherPlanning(s, id, planning);
     }, { stale: true });
     get().recomputeViewRows();
     return id;
   },
 
-  updateExternalLink: (taskId, linkId, link) => {
+  updateExternalLink: (taskId, linkId, link, planning) => {
     let found = false;
     let changed = false;
     runtime.mutate(set, (s) => {
@@ -977,8 +983,11 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           candidateIndex === index ? { ...link, id: linkId } : candidate
         )),
       }, s);
-      if (sameExternalLink(current, next.externalLinks![index])) return false;
+      const relation = s.ifcxReferences?.planningRelations?.[linkId];
+      const relationChanged = !!planning && (relation?.sequence !== planning.sequence || relation?.task !== planning.task);
+      if (sameExternalLink(current, next.externalLinks![index]) && !relationChanged) return false;
       Object.assign(task, next);
+      if (planning && relationChanged) relateToOtherPlanning(s, linkId, planning);
       changed = true;
     }, { stale: true });
     if (changed) get().recomputeViewRows();

@@ -23,3 +23,8 @@ export function makeMonthLabeler(locale: string): (isoMonthStart: string) => str
     return fmt.format(new Date(Date.UTC(y, m - 1, 1)));
   };
 }
+
+export function localizedMonths(locale: string, month: 'long' | 'short'): string[] {
+  const formatter = gregorianDateFormat(locale, { month });
+  return Array.from({ length: 12 }, (_, i) => formatter.format(new Date(Date.UTC(2000, i, 15))));
+}

@@ -1810,6 +1810,18 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "idővonal",
+    "forms": [
+      "idővonal",
+      "idővonalat",
+      "idővonalon",
+      "idővonala",
+      "idővonalnak"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "teljes tartalékidő",
     "forms": [

@@ -76,7 +76,7 @@ export const TASK_FIELD_COVERAGE = {
   p6TaskId: field('technical', 'task.p6Provenance'),
   p6ExplicitTargetWindow: field('technical', 'task.p6Provenance'),
   p6CompletePctType: field('technical', 'task.p6Provenance'),
-  p6ExpectedFinish: field('technical', 'task.p6Provenance'),
+  p6ExpectedFinish: field('direct', 'task.expectedFinish'),
   p6SuspendResume: field('technical', 'task.p6Provenance'),
   isSummary: field('technical', 'task.isSummary'),
   parentId: field('technical', 'task.parentId'),

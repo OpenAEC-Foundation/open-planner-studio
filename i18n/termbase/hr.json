@@ -1799,6 +1799,17 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "vremenska crta",
+    "forms": [
+      "vremenska crta",
+      "vremenske crte",
+      "vremenskoj crti",
+      "vremensku crtu"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "ukupan slobodni hod",
     "forms": [

@@ -48,6 +48,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.diff.outputs.build }}
+      cli: ${{ steps.diff.outputs.cli }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -75,11 +76,22 @@ jobs:
     steps: &tauri-build-steps
       - uses: actions/checkout@v5
 
-      - name: Setup Node.js
+      - &restore-node-modules
+        name: Restore node_modules
+        if: runner.os == 'Linux'
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
+
+      - &setup-node
+        name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: 'npm'
+          package-manager-cache: false
+          cache: ${{ steps.node-modules.outputs.cache-hit != 'true' && 'npm' || '' }}
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -147,21 +159,9 @@ jobs:
           path: ~/apt-cache
           key: ${{ steps.apt-key.outputs.key }}
 
-      # Bevinding O2: `npm install` mag de lockfile bijwerken, dus CI valideerde
-      # hem nooit — een out-of-sync lock glipte groen door en klapte pas op de
-      # productie-deploy (live.yml gebruikt al `npm ci`). Nu faalt CI hier.
-      # Op Ubuntu dezelfde node_modules-cache als de verify-jobs (sleutel op package.json én de lockfile, zie
-      # daar): `npm ci` draait zodra een van beide wijzigt. Windows en macOS installeren altijd.
-      - name: Restore node_modules (Ubuntu only)
-        if: runner.os == 'Linux'
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
-
-      - name: Install frontend dependencies (npm ci)
-        if: runner.os != 'Linux' || steps.node-modules.outputs.cache-hit != 'true'
+      - &install-node-modules
+        name: Install frontend dependencies (npm ci)
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       # Het debugprofiel: het releaseprofiel bouwt met LTO, dat kostte 4,5 min op Ubuntu en vangt niets wat deze controle
@@ -193,6 +193,72 @@ jobs:
     env: *tauri-build-env
     steps: *tauri-build-steps
 
+  cli:
+    name: cli
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    timeout-minutes: 30
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      RUSTY_V8_VERSION: 158.1.0
+      RUSTY_V8_ARCHIVE: ${{ github.workspace }}/.rusty_v8/librusty_v8_release_x86_64-unknown-linux-gnu.a.gz
+      RUSTY_V8_ARCHIVE_SHA256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894
+    steps:
+      - uses: actions/checkout@v5
+
+      - *restore-node-modules
+      - *setup-node
+      - *install-node-modules
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore the V8 archive
+        id: rusty-v8
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.RUSTY_V8_ARCHIVE }}
+          key: rusty-v8-${{ env.RUSTY_V8_VERSION }}-x86_64-unknown-linux-gnu
+
+      - name: Download the V8 archive
+        if: steps.rusty-v8.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$(dirname "$RUSTY_V8_ARCHIVE")"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUSTY_V8_ARCHIVE" \
+            "https://github.com/denoland/rusty_v8/releases/download/v$RUSTY_V8_VERSION/$(basename "$RUSTY_V8_ARCHIVE")"
+          echo "$RUSTY_V8_ARCHIVE_SHA256  $RUSTY_V8_ARCHIVE" | sha256sum --check
+
+      - name: Cache Rust build (planner-cli)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-rust
+          workspaces: 'crates/planner-cli -> target'
+          shared-key: cli-debug
+
+      - name: Build the ops bundle
+        run: npm run build:ops
+
+      - name: Build planner-cli
+        run: cargo build --locked --manifest-path crates/planner-cli/Cargo.toml
+
+      - name: The tool check of the Blueprint
+        run: timeout 300 python3 openaec/check/check_tool.py crates/planner-cli/target/debug/planner-cli --commands-only
+
+      - name: Open an example, change a task, save, export IFC and write a report
+        run: |
+          cli="$PWD/crates/planner-cli/target/debug/planner-cli"
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/examples/03-kantoorgebouw-zuidas.ifc" plan.ifc
+          timeout 120 "$cli" run --in plan.ifc \
+            --cmd 'task.update={"updates":[{"id":"task-mvp6ekzn9tj51307","fields":{"name":"Set up the site"}}]}' \
+            --cmd file.save --cmd 'file.export={"path":"copy.ifc"}' --cmd 'report.pdf={"path":"report.pdf"}'
+          timeout 120 "$cli" run --in plan.ifc --cmd document.preview > preview.json
+          grep -q '"data": *"iVBORw0KGgo' preview.json
+          grep -q 'Set up the site' plan.ifc
+          grep -q 'Set up the site' copy.ifc
+          test "$(head -c 5 report.pdf)" = '%PDF-'
+
   # De `verify`-poort in parallelle delen. `scripts/verify-parts.mjs` leest de stappen RECHTSTREEKS
   # uit `npm run verify` in package.json en deelt ze alleen in; een stap die daar niet is ingedeeld
   # valt vanzelf in `static`, en het `static`-deel controleert dat deze matrix elk deel draait. Zo
@@ -212,13 +278,6 @@ jobs:
             name: static
           - part: types
             name: types
-          # De planningssuite in veertien jobs, elk met twee processen tegelijk. Elke check draait één keer in UTC, alleen de
-          # checks in tests/planning/zone-checks.txt ook in de andere zones. scripts/planning-pool.mjs verdeelt de runs op
-          # gemeten duur (tests/planning/check-durations.json), ook de zones van één check over verschillende jobs; een check
-          # die langer duurt dan een job mag duren, draait in delen (CHECK_SLICES in tests/planning/run.sh). Samen dekken de
-          # shards alles, en de job `test` telt dat na. Twee processen, niet vier: een runner heeft twee kernen met elk twee
-          # threads. Gemeten op 2026-12-22 duurt een run met twee processen 0,58 keer zo lang als met vier, bij 86% van de
-          # doorvoer, en de langste runs bepalen hoe lang een job duurt. Meer of minder shards: alleen deze regels aanpassen.
           - part: planning
             name: planning 1-14
             shard: '1/14'
@@ -271,25 +330,9 @@ jobs:
         with:
           fetch-depth: ${{ matrix.part == 'static' && 2 || 1 }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      # node_modules uit de cache: `npm ci` kostte 25 tot 52 s per job. De sleutel hangt aan package.json én
-      # package-lock.json. Of `npm ci` slaagt, hangt alleen van die twee af; wijzigt er één, dan draait `npm ci`
-      # gewoon (en bewaart de cache pas na een geslaagde job). Zo blijft de lockfile-controle van bevinding O2.
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
-
-      - name: Install frontend dependencies (npm ci)
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci
+      - *restore-node-modules
+      - *setup-node
+      - *install-node-modules
 
       - name: Check that this matrix runs every verify part
         if: matrix.part == 'static'
@@ -345,22 +388,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
-
-      - name: Install frontend dependencies (npm ci)
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci
+      - *restore-node-modules
+      - *setup-node
+      - *install-node-modules
 
       - name: Every corpus file with every edit
         run: OPS_TELLING_VOLLEDIG=1 bash tests/planning/run.sh check-ifc-foreign-merge-telling.ts
@@ -373,7 +403,7 @@ jobs:
   test:
     name: test
     if: always()
-    needs: [verify, merge-telling, changes, build-ubuntu, build-windows, build-macos]
+    needs: [verify, merge-telling, changes, build-ubuntu, build-windows, build-macos, cli]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -388,14 +418,18 @@ jobs:
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
           MACOS_RESULT: ${{ needs.build-macos.result }}
           BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.build == 'true' && 'success' || 'skipped' }}
+          CLI_RESULT: ${{ needs.cli.result }}
+          CLI_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.cli == 'true' && 'success' || 'skipped' }}
         run: |
           echo "verify: $VERIFY_RESULT (verwacht: success)"
           echo "merge-telling: $MERGE_TELLING_RESULT (verwacht: $MERGE_TELLING_EXPECTED)"
           echo "changes: $CHANGES_RESULT (verwacht: $CHANGES_EXPECTED)"
           echo "build ubuntu: $UBUNTU_RESULT, build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $BUILD_EXPECTED)"
+          echo "cli: $CLI_RESULT (verwacht: $CLI_EXPECTED)"
           test "$VERIFY_RESULT" = success \
             && test "$MERGE_TELLING_RESULT" = "$MERGE_TELLING_EXPECTED" && test "$CHANGES_RESULT" = "$CHANGES_EXPECTED" \
-            && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" && test "$WINDOWS_RESULT" = "$BUILD_EXPECTED" && test "$MACOS_RESULT" = "$BUILD_EXPECTED"
+            && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" && test "$WINDOWS_RESULT" = "$BUILD_EXPECTED" && test "$MACOS_RESULT" = "$BUILD_EXPECTED" \
+            && test "$CLI_RESULT" = "$CLI_EXPECTED"
 
       # Elke planningscheck moet precies één keer gedraaid hebben, over alle shards samen. Een check die
       # wegvalt is hier rood, ook als elke shard groen is. Geen setup-node: de runner heeft Node, en dit

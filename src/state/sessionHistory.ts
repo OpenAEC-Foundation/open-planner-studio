@@ -94,6 +94,12 @@ export type SessionHistoryDelta =
 
 export type DocumentDataHistoryDelta = Extract<SessionHistoryDelta, { kind: 'document-data' }>;
 
+export type DocumentHistoryDelta = Extract<SessionHistoryDelta, { kind: 'document-data' | 'document-view' }>;
+
+export type AdoptedHistoryEvent = Pick<SessionHistoryEvent, 'label' | 'state' | 'by'> & {
+  deltas: readonly [DocumentHistoryDelta, ...DocumentHistoryDelta[]];
+};
+
 export interface SessionHistoryEvent {
   id: string;
   sequence: number;
@@ -101,6 +107,27 @@ export interface SessionHistoryEvent {
   state: 'applied' | 'undone';
   deltas: readonly [SessionHistoryDelta, ...SessionHistoryDelta[]];
   sessionKey?: string;
+  by?: 'assistant';
+}
+
+let assistantRecording = 0;
+
+export function recordingForAssistant<T>(fn: () => T): T {
+  assistantRecording++;
+  try {
+    return fn();
+  } finally {
+    assistantRecording--;
+  }
+}
+
+export function recordingAssistant(): boolean {
+  return assistantRecording > 0;
+}
+
+function recordedOwner(sessionKey: string | undefined): Pick<SessionHistoryEvent, 'sessionKey' | 'by'> {
+  if (assistantRecording > 0) return { by: 'assistant' };
+  return sessionKey ? { sessionKey } : {};
 }
 
 type HistoryTargetSide = 'before' | 'after';
@@ -414,7 +441,7 @@ export function recordSessionHistoryDeltas(
       delete entry.finishSeed;
       return { ...recorded, finishSeed };
     }) as [SessionHistoryDelta, ...SessionHistoryDelta[]],
-    ...(sessionKey ? { sessionKey } : {}),
+    ...recordedOwner(sessionKey),
   };
   state.historyEvents = appendSessionHistoryEvent(state.historyEvents, event);
   state.nextHistorySequence = sequence + 1;
@@ -459,13 +486,14 @@ export function recordDocumentDataHistoryDelta(
   documentId: string,
   before: Snapshot,
   after: Snapshot,
+  sessionKey?: string,
 ): SessionHistoryEvent {
   return recordSessionHistoryDeltas(state, label, [{
     kind: 'document-data', documentId, before, after,
-  }])!;
+  }], sessionKey)!;
 }
 
-function touchesDocument(event: SessionHistoryEvent, documentId: string): boolean {
+export function touchesDocument(event: SessionHistoryEvent, documentId: string): boolean {
   return event.deltas.some(delta => delta.kind !== 'grid-preference' && delta.documentId === documentId);
 }
 
@@ -484,8 +512,13 @@ export function mergeDocumentDataEvents(
   const into = events.find(event => event.id === intoEventId);
   const extendsInto = into !== undefined && documentDataOnly(into, documentId) && !events.some(event =>
     event.sequence > into.sequence && event.sequence < fromSequence && touchesDocument(event, documentId));
+  const othersFrom = events
+    .filter(event => event.sequence >= fromSequence && event.by !== 'assistant' && touchesDocument(event, documentId))
+    .reduce((first, event) => Math.min(first, event.sequence), Infinity);
+  const assistantsOwn = (event: SessionHistoryEvent) =>
+    event.by === 'assistant' && event.sequence >= fromSequence && event.sequence < othersFrom;
   const run = events
-    .filter(event => (event.sequence >= fromSequence || (extendsInto && event.id === into.id)) && documentDataOnly(event, documentId))
+    .filter(event => (assistantsOwn(event) || (extendsInto && event.id === into.id)) && documentDataOnly(event, documentId))
     .sort((left, right) => left.sequence - right.sequence) as (SessionHistoryEvent & { deltas: readonly [DocumentDataHistoryDelta] })[];
   if (run.length === 0) return null;
   if (run.length === 1) return { events, id: run[0].id };
@@ -506,6 +539,44 @@ export function mergeDocumentDataEvents(
     events: events.filter(event => !dropped.has(event.id)).map(event => (event.id === merged.id ? merged : event)),
     id: merged.id,
   };
+}
+
+function deltaScope(delta: SessionHistoryDelta): string {
+  return delta.kind === 'grid-preference' ? `grid:${delta.surface}` : `${delta.kind}:${delta.documentId}`;
+}
+
+function joinedDelta(first: SessionHistoryDelta, next: SessionHistoryDelta): SessionHistoryDelta {
+  if (first.kind === 'document-data' && next.kind === 'document-data') {
+    const finishSeed = first.finishSeed ?? next.finishSeed;
+    return {
+      kind: 'document-data', documentId: next.documentId, before: first.before, after: next.after,
+      ...(first.brandingChanged || next.brandingChanged ? { brandingChanged: true } : {}),
+      ...(first.nonEdit && next.nonEdit ? { nonEdit: true as const } : {}),
+      ...(finishSeed ? { finishSeed } : {}),
+    };
+  }
+  if (first.kind === 'document-view' && next.kind === 'document-view') {
+    const overlays = first.overlays && next.overlays ? { before: first.overlays.before, after: next.overlays.after } : first.overlays ?? next.overlays;
+    return { kind: 'document-view', documentId: next.documentId, before: first.before, after: next.after, ...(overlays ? { overlays } : {}) };
+  }
+  return { ...next, before: first.before } as SessionHistoryDelta;
+}
+
+export function mergeHistoryEvents(events: readonly SessionHistoryEvent[], ids: ReadonlySet<string>): SessionHistoryEvent[] {
+  const run = events.filter(event => ids.has(event.id)).sort((left, right) => left.sequence - right.sequence);
+  if (run.length < 2) return [...events];
+  const deltas = new Map<string, SessionHistoryDelta>();
+  for (const delta of run.flatMap(event => event.deltas)) {
+    const first = deltas.get(deltaScope(delta));
+    deltas.set(deltaScope(delta), first ? joinedDelta(first, delta) : delta);
+  }
+  const merged: SessionHistoryEvent = {
+    ...run[0],
+    label: run.find(event => event.deltas.some(delta => delta.kind === 'document-data'))?.label ?? run[0].label,
+    deltas: [...deltas.values()] as [SessionHistoryDelta, ...SessionHistoryDelta[]],
+  };
+  const dropped = new Set(run.slice(1).map(event => event.id));
+  return events.filter(event => !dropped.has(event.id)).map(event => (event.id === merged.id ? merged : event));
 }
 
 export function invalidateDocumentRedo(
@@ -571,6 +642,15 @@ export function reconcileOpeningHistory(
     events.splice(at < 0 ? events.length : at, 0, placed);
   }
   state.historyEvents = pruneSessionHistory(events);
+}
+
+export function appendAdoptedHistory(state: AppState, events: readonly AdoptedHistoryEvent[]): void {
+  if (events.length === 0) return;
+  const adopted = events.map((event): SessionHistoryEvent => {
+    const sequence = state.nextHistorySequence++;
+    return { ...event, id: `history-${sequence}`, sequence };
+  });
+  state.historyEvents = pruneSessionHistory([...state.historyEvents, ...adopted]);
 }
 
 export function removeSessionHistoryForDocumentFromState(

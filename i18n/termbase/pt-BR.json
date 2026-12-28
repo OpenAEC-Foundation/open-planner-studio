@@ -1654,6 +1654,15 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "linha do tempo",
+    "forms": [
+      "linha do tempo",
+      "linhas do tempo"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "folga total",
     "forms": [

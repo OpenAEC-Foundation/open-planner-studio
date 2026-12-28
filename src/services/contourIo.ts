@@ -130,7 +130,7 @@ export function gapsBetweenWorkedSpans(spans: readonly { start: number; end: num
   for (let i = 1; i < worked.length; i++) {
     const prevEnd = worked[i - 1].end;
     const nextStart = worked[i].start;
-    if (nextStart > prevEnd) gaps.push({ afterMinutes: prevEnd, gapMinutes: nextStart - prevEnd });
+    if (nextStart > prevEnd + AXIS_EPS) gaps.push({ afterMinutes: prevEnd, gapMinutes: nextStart - prevEnd });
   }
   return gaps;
 }
@@ -357,14 +357,19 @@ export function p6SpreadToContourPeriods(spread: string, anchorOffsetMinutes: nu
   if (!spread || spread.indexOf(':') === -1) return [];
   const out: TimephasedContourPeriod[] = [];
   let cursor = Math.max(0, anchorOffsetMinutes);
+  let roundingError = 0;
   for (const item of spread.split(';')) {
     const parts = item.split(':');
     if (parts.length !== 2) return [];
     const work = parseFloat(parts[0]);
     const period = parseFloat(parts[1]);
     if (!Number.isFinite(work) || !Number.isFinite(period) || period <= 0 || work < 0) return [];
-    out.push({ afterMinutes: cursor, minutes: period * 60, workMinutes: work * 60, kind });
-    cursor += period * 60;
+    const minutes = period * 60;
+    out.push({ afterMinutes: cursor, minutes, workMinutes: work * 60, kind });
+    const step = minutes - roundingError;
+    const next = cursor + step;
+    roundingError = (next - cursor) - step;
+    cursor = next;
   }
   return out;
 }
@@ -377,20 +382,18 @@ export function contourPeriodsToP6Spread(periods: readonly TimephasedContourPeri
   const parts: string[] = [];
   let cursor = Math.max(0, anchorOffsetMinutes);
   for (const p of sorted) {
-    const start = Math.max(p.afterMinutes, cursor);
-    if (start > cursor + 1e-9) parts.push(`0:${fmtHours(start - cursor)}`);
-    const end = p.afterMinutes + p.minutes;
-    const len = end - start;
+    const offset = p.afterMinutes - cursor;
+    if (offset > AXIS_EPS) parts.push(`0:${fmtHours(offset)}`);
+    const len = offset < -AXIS_EPS ? p.minutes + offset : p.minutes;
     if (len <= 0) continue;
     parts.push(`${fmtHours(Math.max(0, p.workMinutes))}:${fmtHours(len)}`);
-    cursor = end;
+    cursor = p.afterMinutes + p.minutes;
   }
   return parts.length > 0 ? parts.join(';') : null;
 }
 
 function fmtHours(minutes: number): string {
-  const h = Math.round((minutes / 60) * 100) / 100;
-  return String(h);
+  return String(minutes / 60);
 }
 
 export function mspdiValueToMinutes(value: string): number | null {

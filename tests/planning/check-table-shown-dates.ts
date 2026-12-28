@@ -307,7 +307,7 @@ for (const profile of ['p6', 'ops'] as const) {
   ok(`9.${tag} geweigerd typen verandert niets (geen anker, geen constraint)`, JSON.stringify(S().tasks) === before);
   eq(`9.${tag} gedeelde helper: de getoonde werkelijke start is geen nieuw anker`, startAnchorAfterEdit(l1, shownStart(l1)), undefined);
   const anchorBefore = byCode('L1').time.scheduleStart;
-  saveTaskDialog({ editingTaskId: l1.id, draft: { ...byCode('L1'), name: 'Lopend (hernoemd)' }, startDate: shownStart(byCode('L1')) });
+  await saveTaskDialog({ opened: byCode('L1'), draft: { ...byCode('L1'), name: 'Lopend (hernoemd)' }, today: '2026-03-01', session: null });
   eq(`9.${tag} Taak bewerken → Opslaan: naam opgeslagen`, byCode('L1').name, 'Lopend (hernoemd)');
   eq(`9.${tag} Taak bewerken → Opslaan: anker ongewijzigd`, byCode('L1').time.scheduleStart, anchorBefore);
   eq(`9.${tag} Taak bewerken → Opslaan: geen constraint`, byCode('L1').constraint, l1.constraint);

@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Rapport",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Anslutning",
     "aiSafety": "Säkerhet",
     "aiActivity": "Uppgift",
@@ -213,6 +212,7 @@
     "ganttOnlyHint": "Endast tillgänglig när Gantt-diagrammet visas",
     "taskListOnlyHint": "Endast tillgänglig när uppgiftstabellen är synlig",
     "relationLinkSelected": "Länka valda uppgifter",
+    "relationLinkSelectedOrderHint": "Länkar uppgifterna i den ordning du väljer dem: varje uppgift blir föregående för nästa (FS, fördröjning 0)",
     "relationSelectAtLeastTwo": "Välj minst två uppgifter",
     "relationSelectionHidden": "Inte alla valda uppgifter syns (filter eller ihopfälld fas)",
     "relationAssignPredecessorsHint": "Välj föregående för den här uppgiften i en sökbar lista, med typ och fördröjning",
@@ -369,6 +369,7 @@
     "back": "Tillbaka",
     "recent": "Senaste",
     "saveAs": "Spara som",
+    "newPlanningInFile": "Skapa ny tidsplan i den här filen",
     "export": "Exportera",
     "settings": "App-inställningar",
     "closeProject": "Stänga projekt",
@@ -380,6 +381,7 @@
     "recentLoading": "Läser in senaste filer…",
     "recentUnavailable": "Den här webbläsaren kan inte öppna lokala filer från ”Senaste” igen. Använd ”Öppna” för att välja din projektfil igen.",
     "recentOnSite": "På platsen",
+    "recentIfcxSchema": "IFCX, schema {{version}}",
     "examples": "Exempel",
     "examplesTitle": "Exempelprojekt",
     "examplesSubtitle": "Medföljande byggtidsplaner. Klicka för att öppna i en ny flik.",
@@ -467,7 +469,8 @@
     "profileHint": "Ditt projekt använder profilen ”{{name}}”. Vi rekommenderar profilen ”{{target}}” för bästa kompatibilitet med det här filformatet.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standard, i projektets IFC-schema (standard IFC 4.3 ADD2). 4D-koppling med BIM-modeller.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Uppgifter till sajten…"
   },
   "extensions": {
     "title": "Tillägg",

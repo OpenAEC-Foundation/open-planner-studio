@@ -24,7 +24,6 @@ import {
 import { setConsentAsker, resetConsentAsker, type ConsentAsker } from '@/extensions';
 import { copyScreenshotToClipboard } from '@/services/feedback/feedbackService';
 import { isTauri } from '@/utils/platform';
-import { loadMcpPort, loadMcpToken } from '@/utils/settingsStore';
 import { registerHelpArticles, resetRegisteredHelpArticles } from '@/utils/helpArticleRegistry';
 import { dateX, lastSize, paintCount, taskBarPoint, taskSegmentCount } from '@/utils/ganttTestDriver';
 
@@ -172,27 +171,6 @@ async function runOp(cmd: OpsCommand): Promise<Record<string, unknown>> {
       if (typeof fn !== 'function') return { ok: false, error: `no such action: ${action}` };
       const ret = await (fn as (...a: unknown[]) => unknown)(...actionArgs);
       return { ok: true, result: { ret, state: stateSnapshot(useAppStore.getState()) } };
-    }
-    case 'mcpConnection': {
-      if (!import.meta.env.DEV) return { ok: false, error: 'mcpConnection is dev-only' };
-      const ui = useAppStore.getState().ui;
-      return {
-        ok: true,
-        result: { port: loadMcpPort(), token: loadMcpToken(), status: ui.aiServerStatus, aiMode: ui.aiMode },
-      };
-    }
-    case 'mcpRestart': {
-      if (!import.meta.env.DEV) return { ok: false, error: 'mcpRestart is dev-only' };
-      const { stopMcpServer, startMcpServer } = await import('@/services/mcp/server');
-      await stopMcpServer();
-      await startMcpServer();
-      return { ok: true, result: { status: useAppStore.getState().ui.aiServerStatus } };
-    }
-    case 'mcpStop': {
-      if (!import.meta.env.DEV) return { ok: false, error: 'mcpStop is dev-only' };
-      const { stopMcpServer } = await import('@/services/mcp/server');
-      await stopMcpServer();
-      return { ok: true, result: { status: useAppStore.getState().ui.aiServerStatus } };
     }
     case 'log': {
       if (!import.meta.env.DEV) return { ok: false, error: 'log is dev-only' };

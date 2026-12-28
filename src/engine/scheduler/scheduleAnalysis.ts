@@ -6,7 +6,7 @@ import type { CpmBackwardFloatTrace, CpmFreeFloatSource, CPMResult, CPMTaskResul
 import { formatInstant } from '@/utils/dateUtils';
 import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
-import { elapsedMilliseconds, isElapsedTask, isZeroDurationMilestone } from './duration';
+import { isElapsedTask, isZeroDurationMilestone } from './duration';
 import { missesDeadline } from './deadlineBound';
 import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
@@ -39,7 +39,9 @@ interface ScheduleAnalysisInput {
   completedPhysicalPoints?: ReadonlyMap<string, Date>;
   signedFloat: (a: Date, b: Date, eng: CalendarEngine, task?: Task) => number;
   signedFloatMinutes: (a: Date, b: Date, eng: CalendarEngine, task?: Task) => number;
-  resolveElapsedMinutes: (seq: Sequence, predTask: Task) => number;
+  relationFinishRoom: (
+    seq: Sequence, predTask: Task, succTask: Task, predecessor: { es: Date; ef: Date }, successor: { es: Date },
+  ) => { start: Date; latestFinish: Date };
   countsInWorkdays: (task: Task) => boolean;
   constraintInstant: (c: TaskConstraint | undefined, eng: CalendarEngine) => Date | null;
   snapOnOrAfter: (eng: CalendarEngine, d: Date) => Date;
@@ -55,7 +57,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     schedulingOptions, dataDate,
     truncatedLeadIds, hardPinViolatedIds, exactFinishLimits, hammockNoFinishDriverIds,
     projectEngine,
-    calendarFor, progressCalendarFor, signedFloat, signedFloatMinutes, resolveElapsedMinutes, countsInWorkdays,
+    calendarFor, progressCalendarFor, signedFloat, signedFloatMinutes, relationFinishRoom, countsInWorkdays,
     constraintInstant, snapOnOrAfter, snapOnOrBefore, milestoneLateMoment,
     backwardFloatTrace, completedPhysicalPoints,
   } = input;
@@ -81,15 +83,14 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     let relFloat = succCal.hasWorkingTime && predTask && countsInWorkdays(predTask)
       ? succCal.measuredWorkdaysBetween(reqStart, succEarly.es)
       : signedFloat(reqStart, succEarly.es, succCal);
-    const predFinish = earlyDates.get(seq.predecessorId)?.ef;
-    const elapsedLag = predTask && seq.type === 'FINISH_START' && seq.lagUnit === 'ELAPSEDTIME' && isElapsedTask(succTask)
-      ? elapsedMilliseconds(resolveElapsedMinutes(seq, predTask))
-      : 0;
-    if (predTask && predFinish && elapsedLag > 0 && cRaw.getTime() === predFinish.getTime() + elapsedLag) {
-      const latestFinish = new Date(succEarly.es.getTime() - elapsedLag);
-      const predCal = calendarFor(predTask);
-      relMinutes = signedFloatMinutes(predFinish, latestFinish, predCal, predTask);
-      relFloat = signedFloat(predFinish, latestFinish, predCal, predTask);
+    const predEarly = earlyDates.get(seq.predecessorId);
+    if (predTask && predEarly && seq.type === 'FINISH_START' && isElapsedTask(succTask)) {
+      const room = relationFinishRoom(seq, predTask, succTask, predEarly, succEarly);
+      if (cRaw.getTime() === room.start.getTime()) {
+        const predCal = calendarFor(predTask);
+        relMinutes = signedFloatMinutes(predEarly.ef, room.latestFinish, predCal, predTask);
+        relFloat = signedFloat(predEarly.ef, room.latestFinish, predCal, predTask);
+      }
     }
     sequenceFreeFloat[seq.id] = relFloat;
     sequenceFreeFloatMinutes[seq.id] = relMinutes;

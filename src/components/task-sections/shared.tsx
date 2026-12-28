@@ -42,26 +42,51 @@ export function CustomFieldInput({ def, value, onCommit }: {
     );
   }
   if (def.type === 'text') {
-    return (
-      <input
-        value={typeof value === 'string' ? value : ''}
-        onChange={e => onCommit(e.target.value || null)}
-        className={cls}
-      />
-    );
+    return <LiveInput value={typeof value === 'string' ? value : ''} parse={text => text || null} onCommit={onCommit} className={cls} />;
+  }
+  const parseNumber = (text: string): number | null => {
+    if (text === '') return null;
+    const n = def.type === 'integer' ? parseInt(text, 10) : parseFloat(text);
+    return Number.isFinite(n) ? n : null;
+  };
+  return (
+    <LiveInput
+      type="number"
+      step={def.type === 'integer' ? 1 : 'any'}
+      value={typeof value === 'number' ? String(value) : ''}
+      parse={parseNumber}
+      onCommit={onCommit}
+      className={cls}
+    />
+  );
+}
+
+function LiveInput<V extends CustomFieldValue>({ value, parse, onCommit, className, type, step }: {
+  value: string;
+  parse: (text: string) => V | null;
+  onCommit: (value: V | null) => void;
+  className: string;
+  type?: 'number';
+  step?: number | 'any';
+}) {
+  const [text, setText] = useState(value);
+  const [shown, setShown] = useState(value);
+  if (shown !== value) {
+    setShown(value);
+    if (String(parse(text) ?? '') !== value) setText(value);
   }
   return (
     <input
-      type="number"
-      step={def.type === 'integer' ? 1 : 'any'}
-      value={typeof value === 'number' ? value : ''}
+      type={type}
+      step={step}
+      value={text}
       onChange={e => {
-        const raw = e.target.value;
-        if (raw === '') { onCommit(null); return; }
-        const n = def.type === 'integer' ? parseInt(raw, 10) : parseFloat(raw);
-        if (Number.isFinite(n)) onCommit(n);
+        setText(e.target.value);
+        const next = parse(e.target.value);
+        if (String(next ?? '') !== value) onCommit(next);
       }}
-      className={cls}
+      onBlur={() => setText(value)}
+      className={className}
     />
   );
 }

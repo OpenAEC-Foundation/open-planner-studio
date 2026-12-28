@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { holdAutoCalc } from '@/state/editHold';
+import { durationEditProgress } from '@/engine/work/workRuleApply';
+import { durationBelowDoneWorkNotice } from '@/state/progressEntryNotice';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { parseDate, parseInstant, formatDate, formatInstant } from '@/utils/dateUtils';
 import { isCompressedEffective } from '@/engine/renderer/workdayAxis';
@@ -13,7 +15,7 @@ import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isElapsedTask, isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import {
-  editableSplitPieces, setGapLength, setWorkLength, splitUnitMinutes, workAxisMinutesBetween,
+  editableSplitPieces, fromSplitPieces, setGapLength, setWorkLength, splitUnitMinutes, workAxisMinutesBetween,
   type SplitPiece,
 } from '@/engine/scheduler/splitEdit';
 import type { GanttAxis } from '@/engine/renderer/timeAxis';
@@ -147,6 +149,7 @@ export function useBarDrag({
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [splitLabel, setSplitLabel] = useState<SplitDragLabel | null>(null);
   const undoKeyRef = useRef<string | null>(null);
+  const resizeRef = useRef<{ original: Task; atFinish: boolean } | null>(null);
   const directionRef = useRef<'undecided' | 'horizontal'>('undecided');
   const lastAppliedDeltaRef = useRef(0);
   const startRuleRef = useRef<StartRuleGesture | null>(null);
@@ -209,6 +212,8 @@ export function useBarDrag({
     const pointerStart = rect ? axis.xToDate(next.startX - rect.left) : undefined;
     const original = getTask(next.taskId);
     const completed = !!original && finishIsActual(original);
+    resizeRef.current = next.edge === 'right' && original && !completed && original.time.completion > 0
+      ? { original, atFinish: false } : null;
     const split = completed ? undefined : prepareSplitDrag(next, rect ? next.startX - rect.left : null);
     actualLockRef.current = original && (completed || (!split && next.edge !== 'right' && startIsActual(original)))
       ? { taskId: original.id, name: original.name, kind: completed ? 'finish' : 'start', tried: false }
@@ -278,16 +283,12 @@ export function useBarDrag({
     const openGestureSession = () => {
       gestureMarkRef.current ??= historyMark();
     };
-    const writeTask = (id: string, updates: Partial<Task>, opts: { coalesceKey: string }) => {
-      openGestureSession();
-      updateTask(id, updates, opts);
-    };
-
     const revertGesture = () => {
       if (gestureMarkRef.current) revertHistorySince(gestureMarkRef.current);
       gestureMarkRef.current = null;
     };
     const barIsBackAtOrigin = () => {
+      if (resizeRef.current) resizeRef.current.atFinish = false;
       revertGesture();
       for (const rule of [startRuleRef.current, ...companionsRef.current.map(member => member.rule)]) {
         if (rule) rule.snet = undefined;
@@ -307,6 +308,35 @@ export function useBarDrag({
     const axisCalEngine = new CalendarEngine(calendar);
     const compressed = isCompressedEffective(axisCalEngine, compressNonWorkdays);
     const quantumMin = hourSnapMinutesFor(zoom, enableQuarterHourZoom);
+
+    const prepareResize = (duration: Pick<Task['time'], 'scheduleDuration' | 'durationMinutes'>) => {
+      const resize = resizeRef.current;
+      if (!resize) return true;
+      const { original } = resize;
+      const next = { ...original.time, ...duration };
+      const progress = durationEditProgress(original, original.time, next, resizeCalEngine.hoursPerDay);
+      if (progress?.refused) {
+        notify?.(durationBelowDoneWorkNotice(original));
+        return false;
+      }
+      if (resize.atFinish) revertGesture();
+      resize.atFinish = progress?.completion === 1;
+      return true;
+    };
+    const writeTask = (id: string, updates: Partial<Task>, opts: { coalesceKey: string }) => {
+      const resize = resizeRef.current;
+      if (resize && updates.time) {
+        const { scheduleDuration, durationMinutes, scheduleFinish, earlyStart, earlyFinish } = updates.time;
+        const restart = resize.atFinish;
+        if (!prepareResize({ scheduleDuration, durationMinutes })) return;
+        if (restart) {
+          const time = { ...resize.original.time, scheduleDuration, durationMinutes, scheduleFinish, earlyStart, earlyFinish };
+          updates = { ...updates, time };
+        }
+      }
+      openGestureSession();
+      updateTask(id, updates, opts);
+    };
 
     const constraintFor = (rule: StartRuleGesture | null, start: string): Partial<Task> => {
       if (!rule) return {};
@@ -516,6 +546,11 @@ export function useBarDrag({
       if (samePieces(result.pieces, split.pieces0)) {
         barIsBackAtOrigin();
       } else {
+        if (split.kind === 'work' && resizeRef.current) {
+          const { totalWorkMinutes } = fromSplitPieces(result.pieces);
+          const scheduleDuration = totalWorkMinutes / (split.eng.hoursPerDay * 60);
+          if (!prepareResize({ scheduleDuration, durationMinutes: split.hoursUnit ? totalWorkMinutes : undefined })) return;
+        }
         openGestureSession();
         setTaskSplits(dragState.taskId, result.pieces, { coalesceKey: undoKey });
       }

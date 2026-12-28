@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Rapport",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Forbindelse",
     "aiSafety": "Sikkerhed",
     "aiActivity": "Opgave",
@@ -213,6 +212,7 @@
     "ganttOnlyHint": "Kun tilgængelig, når Gantt-diagrammet er synligt",
     "taskListOnlyHint": "Kun tilgængelig, når opgavetabellen er synlig",
     "relationLinkSelected": "Sammenkæd valgte opgaver",
+    "relationLinkSelectedOrderHint": "Sammenkæder opgaverne i den rækkefølge, du vælger dem: hver opgave bliver foregående opgave for den næste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Vælg mindst to opgaver",
     "relationSelectionHidden": "Ikke alle valgte opgaver er synlige (filter eller sammenfoldet fase)",
     "relationAssignPredecessorsHint": "Vælg foregående opgaver til denne opgave fra en søgbar liste, med type og forsinkelse",
@@ -369,6 +369,7 @@
     "back": "Tilbage",
     "recent": "Seneste",
     "saveAs": "Gem som",
+    "newPlanningInFile": "Ny tidsplan i denne fil",
     "export": "Eksportér",
     "settings": "App-indstillinger",
     "closeProject": "Luk projekt",
@@ -380,6 +381,7 @@
     "recentLoading": "Indlæser seneste filer…",
     "recentUnavailable": "Denne browser kan ikke åbne lokale filer igen fra „Seneste“. Brug „Åbn“ for at vælge din projektfil igen.",
     "recentOnSite": "På stedet",
+    "recentIfcxSchema": "IFCX, skema {{version}}",
     "examples": "Eksempler",
     "examplesTitle": "Eksempelprojekter",
     "examplesSubtitle": "Medfølgende byggetidsplaner. Klik for at åbne i en ny fane.",
@@ -467,7 +469,8 @@
     "profileHint": "Dit projekt bruger lige nu profilen {{name}}. Vi anbefaler profilen {{target}} for bedst mulig kompatibilitet med dette filformat.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standard, i projektets IFC-skema (standard IFC 4.3 ADD2). 4D-kobling med BIM-modeller.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Opgaver til siten…"
   },
   "extensions": {
     "title": "Udvidelser",

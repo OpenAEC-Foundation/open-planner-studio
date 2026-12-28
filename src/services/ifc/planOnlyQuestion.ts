@@ -1,4 +1,4 @@
-export type PlanOnlyReason = 'missingSourceSaveAs' | 'export' | 'exportWithPool' | 'ifcxSaveAs' | 'ifcxXerArchive' | 'ifcxModelSaveAsIfc';
+export type PlanOnlyReason = 'missingSourceSaveAs' | 'export' | 'exportWithPool' | 'ifcxSaveAs' | 'ifcxModelSaveAsIfc';
 
 type PlanOnlyAsker = (reason: PlanOnlyReason) => Promise<boolean>;
 

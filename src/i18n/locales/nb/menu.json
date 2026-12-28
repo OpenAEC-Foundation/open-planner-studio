@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Rapport",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Tilkobling",
     "aiSafety": "Sikkerhet",
     "aiActivity": "Aktivitet",
@@ -213,6 +212,7 @@
     "ganttOnlyHint": "Bare tilgjengelig når Gantt-diagrammet vises",
     "taskListOnlyHint": "Bare tilgjengelig når aktivitetstabellen er synlig",
     "relationLinkSelected": "Koble valgte aktiviteter",
+    "relationLinkSelectedOrderHint": "Kobler aktivitetene i den rekkefølgen du velger dem: hver aktivitet blir forgjenger til den neste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Velg minst to aktiviteter",
     "relationSelectionHidden": "Ikke alle valgte aktiviteter vises (filter eller sammenklappet fase)",
     "relationAssignPredecessorsHint": "Velg forgjengere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
@@ -369,6 +369,7 @@
     "back": "Tilbake",
     "recent": "Nylig",
     "saveAs": "Lagre som",
+    "newPlanningInFile": "Ny tidsplan i denne filen",
     "export": "Eksporter",
     "settings": "Appinnstillinger",
     "closeProject": "Lukk prosjekt",
@@ -380,6 +381,7 @@
     "recentLoading": "Laster nylige filer…",
     "recentUnavailable": "Denne nettleseren kan ikke åpne lokale filer fra «Nylige» på nytt. Bruk «Åpne» for å velge prosjektfilen din på nytt.",
     "recentOnSite": "På nettstedet",
+    "recentIfcxSchema": "IFCX, skjema {{version}}",
     "examples": "Eksempler",
     "examplesTitle": "Eksempelprosjekter",
     "examplesSubtitle": "Medfølgende byggetidsplaner. Klikk for å åpne i en ny fane.",
@@ -467,7 +469,8 @@
     "profileHint": "Prosjektet ditt bruker nå {{name}}-profilen. Vi anbefaler {{target}}-profilen for best kompatibilitet med dette filformatet.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standard, i IFC-skjemaet for prosjektet (standard IFC 4.3 ADD2). 4D-kobling med BIM-modeller.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Aktiviteter til siten…"
   },
   "extensions": {
     "title": "Utvidelser",

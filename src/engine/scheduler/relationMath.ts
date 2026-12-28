@@ -57,6 +57,7 @@ export interface RelationDeps {
   snapStrictAfter(eng: CalendarEngine, d: Date): Date;
   snapStrictBefore(eng: CalendarEngine, d: Date): Date;
   countsInWorkdays(task: Task): boolean;
+  latestFittingFinish(guess: Date, fits: (finish: Date) => boolean): Date;
 }
 
 export function forwardConstraint(
@@ -128,17 +129,31 @@ export function backwardConstraint(
   const flags = finishFinishAtStartMilestoneLateFinish && seq.type === 'FINISH_FINISH'
     ? { ...boundaryFlags, succIsStartMs: false }
     : boundaryFlags;
-  return backwardHour(deps, succResult, seq, predTask, predEng, succEng, flags);
+  return backwardHour(deps, succResult, seq, predTask, succTask, predEng, succEng, flags);
 }
 
 export function relationMomentBeforeSnap(
   deps: RelationDeps, predResult: { es: Date; ef: Date }, predTask: Task, seq: Sequence, lagEng: CalendarEngine,
 ): Date {
   const anchor = seq.type === 'FINISH_START' || seq.type === 'FINISH_FINISH' ? predResult.ef : predResult.es;
+  return shiftByLag(deps, anchor, predTask, seq, lagEng, 1);
+}
+
+export function shiftByLag(
+  deps: RelationDeps, moment: Date, predTask: Task, seq: Sequence, lagEng: CalendarEngine, sign: 1 | -1,
+): Date {
   if (seq.lagUnit === 'ELAPSEDTIME') {
-    return new Date(anchor.getTime() + elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask)));
+    return new Date(moment.getTime() + sign * elapsedMilliseconds(deps.resolveElapsedMinutes(seq, predTask)));
   }
-  return deps.isZeroWorkLag(seq, predTask, lagEng) ? anchor : deps.shiftLagPred(lagEng, anchor, seq, predTask, 1);
+  return deps.isZeroWorkLag(seq, predTask, lagEng) ? moment : deps.shiftLagPred(lagEng, moment, seq, predTask, sign);
+}
+
+export function latestFinishForStart(
+  deps: RelationDeps, start: Date, predTask: Task, seq: Sequence, lagEng: CalendarEngine,
+): Date {
+  const direct = shiftByLag(deps, start, predTask, seq, lagEng, -1);
+  if (seq.lagUnit === 'ELAPSEDTIME' || deps.isZeroWorkLag(seq, predTask, lagEng)) return direct;
+  return deps.latestFittingFinish(direct, finish => shiftByLag(deps, finish, predTask, seq, lagEng, 1) <= start);
 }
 
 function isInsideBlock(eng: CalendarEngine, d: Date): boolean {
@@ -247,10 +262,10 @@ function forwardHour(
     }
     case 'FINISH_START':
     default: {
+      if (succElapsed) return relationMomentBeforeSnap(deps, predResult, predTask, seq, lagEng);
       if (elapsed) {
         const lagMinutes = elapsedMin();
         const target = new Date(predResult.ef.getTime() + lagMinutes);
-        if (succElapsed && lagMinutes > 0) return target;
         if (succIsFinishMs && lagMinutes === 0) return target;
         if (succIsFinishMs) {
           const back = deps.snapOnOrBefore(se, target);
@@ -262,7 +277,7 @@ function forwardHour(
       const predDone = predResult.ef;
       const lagged = deps.shiftLagPred(lagEng, predDone, seq, predTask, 1);
       const lagIsZero = deps.isZeroWorkLag(seq, predTask, lagEng);
-      if (!succIsFinishMs && !predEndsBeginOfDay && !succIsStartMs && !succElapsed
+      if (!succIsFinishMs && !predEndsBeginOfDay && !succIsStartMs
         && lagIsZero
         && calendarsAgreeOnSharedWorkdayBands(pe, se, predDone)) {
         return se.nextWorkInstant(predDone);
@@ -320,6 +335,7 @@ function backwardHour(
   succResult: { ls: Date; lf: Date },
   seq: Sequence,
   predTask: Task,
+  successor: Task,
   pe: CalendarEngine,
   se: CalendarEngine,
   flags: RelationBoundaryFlags,
@@ -361,6 +377,10 @@ function backwardHour(
     }
     case 'FINISH_START':
     default: {
+      if (isElapsedTask(successor)) {
+        const latest = latestFinishForStart(deps, succResult.ls, predTask, seq, lagEng);
+        return predEndsBeginOfDay ? latest : pe.prevWorkInstant(latest);
+      }
       if (elapsed) {
         return deps.snapOnOrBefore(pe, new Date(succResult.ls.getTime() - elapsedMin()));
       }
