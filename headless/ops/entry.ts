@@ -19,7 +19,7 @@ export interface Ops {
   init(platform: HeadlessPlatform, options?: Partial<HostOptions>): Promise<void>;
   execute(id: string, params?: unknown): Promise<RanCommand>;
   front(): FrontDocument;
-  kept(): Promise<KeptDocument[]>;
+  kept(): Promise<(KeptDocument | null)[]>;
   continue(doc: unknown): Promise<Continued>;
   gave(taken: unknown): Refused;
   saveAll(): Promise<SavedDocument[]>;

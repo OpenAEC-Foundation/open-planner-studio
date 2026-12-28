@@ -244,8 +244,10 @@ impl Host for Session {
         documents
             .into_iter()
             .map(|mut document| {
-                let path = document["path"].as_str().map(PathBuf::from);
-                document["chosen"] = json!(self.chosen(path.as_deref()));
+                if document.is_object() {
+                    let path = document["path"].as_str().map(PathBuf::from);
+                    document["chosen"] = json!(self.chosen(path.as_deref()));
+                }
                 document
             })
             .collect()

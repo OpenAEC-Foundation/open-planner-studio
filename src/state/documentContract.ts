@@ -108,6 +108,7 @@ export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxRefere
   datesAsRecorded: boolean;
   ifcx?: RecoveryIfcxMark;
   ifcxSource?: import('@/services/ifc/ifcx/ifcxSource').IfcxSource;
+  knownTargetFingerprint?: TargetFingerprint;
 };
 
 interface RecoveryDocMeta {
@@ -366,7 +367,8 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
     fileHandle: d.sourceRestored || d.ifcx?.targetRecentId || d.ifcx?.targetHandle ? d.fileHandle ?? null : null,
     siteFileId,
     siteFileVersion: siteFileId ? d.siteFileVersion ?? null : null,
-    ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known } : { fileFormat: 'ifc' }),
+    ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known }
+      : { fileFormat: 'ifc', knownTargetFingerprint: d.knownTargetFingerprint ?? null }),
     ifcxSource: d.ifcxSource ?? null,
     recoveredIfcxBom: !d.ifcxSource && d.ifcx?.utf8Bom === true,
     isDirty: d.isDirty,

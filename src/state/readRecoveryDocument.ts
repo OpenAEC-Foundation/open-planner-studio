@@ -17,6 +17,7 @@ import { recoverySnapshotInput, writeRecoverySnapshotParts } from '@/services/re
 import { ifcxMetaFields, readIfcxReferences } from '@/services/recovery/recoveryIfcx';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isTauri } from '@/utils/platform';
+import { pathFiles } from '@/services/fileAccess/pathFiles';
 import { supersededSince } from '@/services/ifc/ifcWriter';
 import { createAppStoreContext } from './appStoreFactory';
 import { freshPayload, payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
@@ -86,7 +87,7 @@ async function unchangedIfcxBytes(snapshot: RecoveryDocInput): Promise<Uint8Arra
   }
   const known = snapshot.ifcx?.known;
   const ref = snapshot.fileHandle ? { kind: 'handle' as const, handle: snapshot.fileHandle }
-    : isTauri() && snapshot.filePath ? { kind: 'path' as const, path: snapshot.filePath } : null;
+    : pathFiles() && snapshot.filePath ? { kind: 'path' as const, path: snapshot.filePath } : null;
   const bytes = known && ref ? await readBytesFromRef(ref) : null;
   if (!known || !bytes || bytes.length !== known.byteLength || await precomputeSha256(bytes) !== known.sha256) return null;
   return bytes;
@@ -200,7 +201,7 @@ export async function readRecoveryDocument(
     const path = document.foreignSource?.filePath;
     const ref = document.foreignSource?.siteFileId ? null : handle
       ? { kind: 'handle' as const, handle }
-      : isTauri() && path ? { kind: 'path' as const, path } : null;
+      : pathFiles() && path ? { kind: 'path' as const, path } : null;
     if (ref) {
       try {
         const bytes = await readBytesFromRef(ref);
