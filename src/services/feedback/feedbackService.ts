@@ -210,7 +210,12 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<Submit
     screenshotDropped = image === null;
   }
 
-  const project = input.project ? await packedProject(input.project) : null;
+  let project: Blob | null = null;
+  try {
+    project = input.project && await packedProject(input.project);
+  } catch (err) {
+    console.warn('Projectbestand maken mislukt:', err);
+  }
 
   let body: BodyInit;
   const headers: Record<string, string> = {};
