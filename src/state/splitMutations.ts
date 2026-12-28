@@ -1,3 +1,4 @@
+import { current, freeze, isDraft } from 'immer';
 import type { Task, TaskSplitGap } from '@/types/task';
 import { sameValue } from '@/utils/sameValue';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
@@ -7,16 +8,16 @@ import {
   adoptLevelingGaps, canSplitTask, fromSplitPieces, splitScheduleFinish,
   type SplitPiece, type SplitRefusal,
 } from '@/engine/scheduler/splitEdit';
-import { buildEditedContourPeriods, contourDaySlots } from '@/engine/contour/contourEdit';
+import { periodsOnEditedSplits } from '@/engine/contour/contourEngine';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isSummaryTask } from '@/engine/scheduler/relationRules';
-import { contourKeepsWork, invalidateForTimeBaseChange, rescaleTaskContours, taskCalendarHoursPerDay, taskWorkMinutesOf } from '@/utils/taskDefaults';
+import { contourKeepsWork, invalidateForTimeBaseChange, taskCalendarHoursPerDay, taskWorkMinutesOf } from '@/utils/taskDefaults';
 import type { ResourceAssignment } from '@/types/resource';
 import {
   applyDurationProgress, captureTriangle, durationEditProgress, finishDurationProgress, preserveBookedPeriods, settleDurationEdit,
-  type RecomputedRemainingWork, type WorkRuleDeps,
+  type CapturedTriangle, type RecomputedRemainingWork, type WorkRuleDeps,
 } from '@/engine/work/workRuleApply';
 
 interface SplitState extends WorkRuleDeps {
@@ -46,41 +47,44 @@ export function applyTaskSplits(
   const slotMinutes = Math.max(1, hoursPerDay * 60);
   const before = task.time;
   let completed = false;
-  let recomputedWork: RecomputedRemainingWork[] = [];
+  let triangle: CapturedTriangle | null = null;
 
   const { gaps, totalWorkMinutes } = pieces === null
     ? { gaps: [] as TaskSplitGap[], totalWorkMinutes: oldWorkMinutes }
     : fromSplitPieces(adoptLevelingGaps(pieces), task.splitGaps);
-  if (Math.abs(totalWorkMinutes - oldWorkMinutes) > 1e-6) {
+  const resizing = Math.abs(totalWorkMinutes - oldWorkMinutes) > 1e-6;
+  if (resizing) {
     const time = { ...before, scheduleDuration: totalWorkMinutes / slotMinutes };
     if (taskDurationUnit(task) === 'hours') time.durationMinutes = totalWorkMinutes;
     const progress = durationEditProgress(task, before, time, hoursPerDay);
     if (progress?.refused) return 'before-completed-work';
-    const triangle = captureTriangle(task, s.assignments, s);
+    triangle = captureTriangle(task, s.assignments, s);
     if (progress) {
       applyDurationProgress(time, progress);
       completed = progress.completion >= 1;
     }
     task.time = time;
     preserveBookedPeriods(task, triangle);
-    rescaleTaskContours(task, oldWorkMinutes, hoursPerDay, contourKeepsWork(task, s.project.defaultWorkRule), { keepGaps: true });
-    recomputedWork = settleDurationEdit(task, triangle).recomputedWork;
   }
 
   const nextGaps = gaps.length > 0 ? gaps : undefined;
-  if (!sameValue(task.splitGaps, nextGaps)) {
+  if (resizing || !sameValue(task.splitGaps, nextGaps)) {
     const previous = task.splitGaps;
     task.splitGaps = nextGaps;
-    if (task.timephasedContours?.length) {
-      task.timephasedContours = task.timephasedContours.map(contour => ({
+    const contours = task.timephasedContours;
+    if (contours?.length) {
+      const keepWork = contourKeepsWork(task, s.project.defaultWorkRule);
+      const source = isDraft(contours) ? current(contours) : contours;
+      task.timephasedContours = source.map(contour => ({
         ...contour,
-        periods: buildEditedContourPeriods(
-          contour.periods, contourDaySlots(contour.periods, previous, slotMinutes).remaining, nextGaps, slotMinutes,
-        ),
+        periods: freeze(periodsOnEditedSplits(
+          contour.periods, previous, nextGaps, oldWorkMinutes, totalWorkMinutes, keepWork,
+        ), true),
       }));
     }
   }
 
+  const { recomputedWork } = settleDurationEdit(task, triangle);
   const lostTimephasedGuidance = invalidateForTimeBaseChange(task);
 
   const calendar = resolveCalendar(task.calendarId, s.calendars, s.calendar);

@@ -709,7 +709,9 @@ export function writeMSPDIWithReport(
         )
         : null;
       const dayItems = contourExport?.items ?? [];
-      if (contourExport?.lostWork) contourWorkLost++;
+      const precision = dayItems.some(d => d.workMinutes > 0 && d.workMinutes * 60 < 1) ? 1000 : 1;
+      const duration = (minutes: number) => minutesToMspdiValue(minutes, precision);
+      let lostWork = contourExport?.lostWork;
 
       const uid = asgnUid++;
       lines.push(`${indent(2)}<Assignment>`);
@@ -717,10 +719,10 @@ export function writeMSPDIWithReport(
       lines.push(`${indent(3)}<TaskUID>${taskUid}</TaskUID>`);
       lines.push(`${indent(3)}<ResourceUID>${resUid}</ResourceUID>`);
       if (a.actualWorkMinutes !== undefined) {
-        lines.push(`${indent(3)}<ActualWork>${minutesToMspdiValue(a.actualWorkMinutes)}</ActualWork>`);
+        lines.push(`${indent(3)}<ActualWork>${duration(a.actualWorkMinutes)}</ActualWork>`);
       }
       if (a.remainingWorkMinutes !== undefined) {
-        lines.push(`${indent(3)}<RemainingWork>${minutesToMspdiValue(a.remainingWorkMinutes)}</RemainingWork>`);
+        lines.push(`${indent(3)}<RemainingWork>${duration(a.remainingWorkMinutes)}</RemainingWork>`);
       }
       lines.push(`${indent(3)}<Units>${a.unitsPerDay}</Units>`);
       const contourWorkMinutes = dayItems.reduce((n, d) => n + d.workMinutes, 0);
@@ -729,22 +731,28 @@ export function writeMSPDIWithReport(
           ? (a.actualWorkMinutes ?? 0) + a.remainingWorkMinutes
           : undefined);
       lines.push(`${indent(3)}<Work>${plannedWork !== undefined
-        ? minutesToMspdiValue(plannedWork)
-        : dayItems.length > 0 ? minutesToMspdiValue(contourWorkMinutes) : minutesToIsoDuration(fallbackWorkMinutes)}</Work>`);
+        ? duration(plannedWork)
+        : dayItems.length > 0 ? duration(contourWorkMinutes) : minutesToIsoDuration(fallbackWorkMinutes)}</Work>`);
       const contour = dayItems.length > 0 ? MSPDI_WORKCONTOUR_CONTOURED : CURVE_TO_WORKCONTOUR[a.curve ?? 'UNIFORM'];
       if (contour !== 0) {
         lines.push(`${indent(3)}<WorkContour>${contour}</WorkContour>`);
       }
+      const ticks = { actual: 0, remaining: 0 };
       for (const d of dayItems) {
+        const before = ticks[d.kind];
+        ticks[d.kind] += d.workMinutes * 60 * precision;
+        const delta = Math.round(ticks[d.kind]) - Math.round(before);
+        if (!delta && d.workMinutes > 0) lostWork = true;
         lines.push(`${indent(3)}<TimephasedData>`);
         lines.push(`${indent(4)}<Type>${d.kind === 'actual' ? 2 : 1}</Type>`);
         lines.push(`${indent(4)}<UID>${uid}</UID>`);
         lines.push(`${indent(4)}<Start>${dateTimeXmlText(d.start.toISOString().slice(0, 19))}</Start>`);
         lines.push(`${indent(4)}<Finish>${dateTimeXmlText(d.finish.toISOString().slice(0, 19))}</Finish>`);
         lines.push(`${indent(4)}<Unit>2</Unit>`);
-        lines.push(`${indent(4)}<Value>${minutesToMspdiValue(d.workMinutes)}</Value>`);
+        lines.push(`${indent(4)}<Value>${duration(delta / precision / 60)}</Value>`);
         lines.push(`${indent(3)}</TimephasedData>`);
       }
+      if (lostWork) contourWorkLost++;
       lines.push(`${indent(2)}</Assignment>`);
     }
     lines.push(`${indent(1)}</Assignments>`);

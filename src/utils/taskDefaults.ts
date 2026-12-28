@@ -470,7 +470,6 @@ export function rescaleTaskContours(
   oldWorkMinutes: number,
   hoursPerDay: number,
   keepWork: boolean = task.mspTaskType === 'FIXED_WORK',
-  opts?: { keepGaps?: boolean },
 ): boolean {
   const contours = task.timephasedContours;
   if (!contours || contours.length === 0) return false;
@@ -484,13 +483,11 @@ export function rescaleTaskContours(
     ...c,
     periods: rescaleContourForDuration(c.periods, oldWorkMinutes, newWorkMinutes, keepWork ? 'FIXED_WORK' : undefined),
   }));
-  if (!opts?.keepGaps) {
-    const gaps = rescaleSplitGaps(
-      task.splitGaps, reference.periods, oldWorkMinutes, newWorkMinutes,
-      splitUnitMinutes(task, hoursPerDay),
-    );
-    if (gaps !== undefined) task.splitGaps = gaps;
-  }
+  const gaps = rescaleSplitGaps(
+    task.splitGaps, reference.periods, oldWorkMinutes, newWorkMinutes,
+    splitUnitMinutes(task, hoursPerDay),
+  );
+  if (gaps !== undefined) task.splitGaps = gaps;
   return true;
 }
 

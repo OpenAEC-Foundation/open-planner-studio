@@ -3,7 +3,7 @@ import { useAppStore } from '@/state/appStore';
 import { runGridMutation } from '@/state/gridTransaction';
 import { draft, runInMcpTransaction } from '@/state/mcpTransaction';
 import { assignmentDayUnits } from '@/engine/scheduler/ResourceLoad';
-import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
+import { workDaySlotsToPeriods } from './contourFixture';
 import { workRuleApplies } from '@/engine/work/workRuleApply';
 import { contourKeepsWork, createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { AssignmentSetIntent, CellEditIntent } from '@/types/taskGrid';

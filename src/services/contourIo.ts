@@ -2,14 +2,16 @@
 import type { Task, TaskSplitGap, TaskTime, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { periodsToSlotWork } from '@/engine/contour/contourEngine';
+import { AXIS_EPS, disjointWorkSpans, periodsToSlotWork } from '@/engine/contour/contourEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
+import { durationMinutesOf, finishOfTaskDuration, splitTotalSpanMinutes } from '@/engine/scheduler/duration';
 import {
-  axisAtMoment, contourBookings, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
+  axisAtMoment, contourBookings, placementFollowsSpan, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
   type PlacementDay, type PlacementMeasure, type PlacementOptions, type PlacementTask, type TaskAxisSegment,
 } from '@/engine/scheduler/workPlacement';
-import { addCalendarDays, formatDate, utcDayStart } from '@/utils/dateUtils';
+import { addCalendarDays, formatDate, parseInstant, utcDayStart } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import type { MissingScheduleDates } from './importDates';
 
 type ContourKind = TimephasedContourPeriod['kind'];
 
@@ -95,11 +97,12 @@ export function absoluteItemsToContourPeriods(axis: TaskAxis, items: readonly Ab
 }
 
 export function splitGapsFromContours(contours: readonly (readonly TimephasedContourPeriod[])[]): TaskSplitGap[] {
-  return intersectAssignmentGaps(contours.map((periods) => gapsBetweenWorkedSpans(
-    periods
-      .filter((p) => p.workMinutes !== 0 && Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes))
-      .map((p) => ({ start: p.afterMinutes, end: p.afterMinutes + p.minutes })),
-  )));
+  const spans = contours.flatMap(periods => {
+    const worked = periods.filter(p => p.workMinutes > 0 && Number.isFinite(p.afterMinutes) && p.minutes > 0 && Number.isFinite(p.minutes));
+    const assignmentEnd = worked.reduce((end, p) => Math.max(end, p.afterMinutes + p.minutes), 0);
+    return worked.map(p => ({ start: p.afterMinutes, end: p.afterMinutes + p.minutes, assignmentEnd }));
+  });
+  return gapsBetweenWorkedSpans(spans);
 }
 
 export function collectContour(
@@ -110,27 +113,80 @@ export function collectContour(
   else contoursByTaskId.set(taskId, [contour]);
 }
 
+function forecastIntervals(periods: readonly TimephasedContourPeriod[]): readonly TimephasedContourPeriod[] {
+  let first = Infinity;
+  let last = -Infinity;
+  for (const p of periods) {
+    if (p.kind !== 'remaining' || !(p.workMinutes > 0)) continue;
+    first = Math.min(first, p.afterMinutes);
+    last = Math.max(last, p.afterMinutes);
+  }
+  if (!(last > first)) return periods;
+  const shared = (p: TimephasedContourPeriod) => p.kind === 'actual' && p.workMinutes > 0
+    && p.afterMinutes < last - AXIS_EPS && p.afterMinutes + p.minutes > first + AXIS_EPS;
+  return periods.some(shared) ? periods.filter(p => !shared(p)) : periods;
+}
+
+function inferredGaps(
+  task: Task, periods: TimephasedContourPeriod[][], engine: CalendarEngine, options: PlacementOptions,
+): TaskSplitGap[] {
+  const gaps = splitGapsFromContours(periods);
+  const { scheduleStart, scheduleFinish } = task.time;
+  if (!scheduleStart || !scheduleFinish || placementFollowsSpan(task)) return gaps;
+  const forecast = periods.map(forecastIntervals);
+  const shared = forecast.some((rows, i) => rows !== periods[i]);
+  if (!gaps.length && !shared) return gaps;
+  const start = parseInstant(scheduleStart);
+  const finish = parseInstant(scheduleFinish);
+  if (!(finish > start)) return gaps;
+  const workdays = taskCountsInWorkdays(task, options);
+  const timed = scheduleFinish.includes('T');
+  const finishDifference = (splitGaps: TaskSplitGap[]) => {
+    const end = finishOfTaskDuration({ ...task, splitGaps }, engine, start, workdays);
+    return (timed ? end : utcDayStart(end)).getTime() - finish.getTime();
+  };
+  if (shared && timed) {
+    const pauses = splitGapsFromContours(forecast);
+    if (pauses.length && Math.abs(finishDifference(pauses)) < MS_PER_SECOND) return pauses;
+  }
+  if (!gaps.length) return gaps;
+  const span = splitTotalSpanMinutes(gaps, durationMinutesOf(task, engine));
+  if (periods.some(rows => rows.some(p => p.workMinutes > 0 && p.afterMinutes + p.minutes >= span - AXIS_EPS))) return gaps;
+  if (finishDifference(gaps) <= 0) return gaps;
+  if (gaps.length < 2 || periods.length < 2) return [];
+  const common = intersectAssignmentGaps(periods.map(rows => splitGapsFromContours([rows])));
+  return common.length && Math.abs(finishDifference(common)) < MS_PER_SECOND ? common : [];
+}
+
 export function attachContours(
   taskById: ReadonlyMap<string, Task>, contoursByTaskId: ReadonlyMap<string, TaskTimephasedContour[]>,
+  engineForTask: (task: Task) => CalendarEngine, options: PlacementOptions, missing: MissingScheduleDates,
 ): void {
   for (const [taskId, contours] of contoursByTaskId) {
     const task = taskById.get(taskId);
     if (!task || isSummaryTask(task)) continue;
     task.timephasedContours = contours;
     if (!task.splitGaps || task.splitGaps.length === 0) {
-      const gaps = splitGapsFromContours(contours.map(c => c.periods));
+      const periods = contours.map(c => c.periods);
+      const gaps = missing.start.has(taskId) || missing.finish.has(taskId)
+        ? splitGapsFromContours(periods)
+        : inferredGaps(task, periods, engineForTask(task), options);
       if (gaps.length > 0) task.splitGaps = gaps;
     }
   }
 }
 
-export function gapsBetweenWorkedSpans(spans: readonly { start: number; end: number }[]): TaskSplitGap[] {
+export function gapsBetweenWorkedSpans(spans: readonly { start: number; end: number; assignmentEnd?: number }[]): TaskSplitGap[] {
   const worked = spans.slice().sort((a, b) => a.start - b.start);
   const gaps: TaskSplitGap[] = [];
-  for (let i = 1; i < worked.length; i++) {
-    const prevEnd = worked[i - 1].end;
-    const nextStart = worked[i].start;
-    if (nextStart > prevEnd + AXIS_EPS) gaps.push({ afterMinutes: prevEnd, gapMinutes: nextStart - prevEnd });
+  let end = -Infinity;
+  let assignmentEnd = -Infinity;
+  for (const p of worked) {
+    if (p.start > end + AXIS_EPS && assignmentEnd > end + AXIS_EPS) {
+      gaps.push({ afterMinutes: end, gapMinutes: p.start - end });
+    }
+    end = Math.max(end, p.end);
+    assignmentEnd = Math.max(assignmentEnd, p.assignmentEnd ?? Infinity);
   }
   return gaps;
 }
@@ -174,7 +230,6 @@ export interface ContourDayExport {
 }
 
 const DAY_ITEM_KINDS: readonly ContourKind[] = ['actual', 'remaining'];
-const AXIS_EPS = 1e-9;
 const MS_PER_SECOND = 1000;
 
 export function contourPeriodsToDayItems(
@@ -280,6 +335,14 @@ function placementGapsOf(days: readonly PlacementDay[]): PlacementGap[] {
   return gaps;
 }
 
+function sameWorkRate(a: WorkRun, b: Pick<WorkRun, 'from' | 'to' | 'workMinutes'>): boolean {
+  const left = a.to - a.from;
+  const right = b.to - b.from;
+  if (left <= AXIS_EPS || right <= AXIS_EPS) return true;
+  if (!a.workMinutes || !b.workMinutes) return a.workMinutes === b.workMinutes;
+  return Math.abs(a.workMinutes / left - b.workMinutes / right) < AXIS_EPS;
+}
+
 function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedContourPeriod[]): ContourDayExport {
   const out: ContourDayItem[] = [];
   let lostWork = false;
@@ -295,7 +358,14 @@ function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedC
       const days = placement ? workPlacement(axis.engine, placement).days : [];
       placed = { days, segments: taskAxisSegments(axis.engine, days), gaps: placementGapsOf(days) };
     }
-    const { days, segments, gaps } = placed;
+    let { days, segments, gaps } = placed;
+    if (kind === 'actual' && gaps.length && segments.length && !placementFollowsSpan(axis.task)
+      && forecastIntervals(periods) !== periods) {
+      const finish = new Date(segments[segments.length - 1].toMs);
+      days = workPlacement(axis.engine, { start: axis.taskStart, finish, measure: axisMeasure(axis) }).days;
+      segments = taskAxisSegments(axis.engine, days);
+      gaps = [];
+    }
     const booked = contourBookings(days, own);
     if (booked.unbookedMinutes > 0 || booked.residues.some((r) => r > 0)) lostWork = true;
     const runs: WorkRun[] = [];
@@ -312,8 +382,7 @@ function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedC
       }
       if (!(b.to - b.from > AXIS_EPS) && !(b.workMinutes > 0)) continue;
       const last = runs[runs.length - 1];
-      if (last && last.iso === iso && Math.abs(last.to - b.from) <= AXIS_EPS
-        && ((last.workMinutes > 0) === (b.workMinutes > 0) || !(last.to - last.from > AXIS_EPS))) {
+      if (last && last.iso === iso && Math.abs(last.to - b.from) <= AXIS_EPS && sameWorkRate(last, b)) {
         last.to = Math.max(last.to, b.to);
         last.workMinutes += b.workMinutes;
       } else {
@@ -375,9 +444,8 @@ export function p6SpreadToContourPeriods(spread: string, anchorOffsetMinutes: nu
 }
 
 export function contourPeriodsToP6Spread(periods: readonly TimephasedContourPeriod[], anchorOffsetMinutes = 0): string | null {
-  const sorted = periods
-    .filter((p) => Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes) && p.minutes > 0)
-    .sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const sorted = disjointWorkSpans(periods.filter(p =>
+    Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes) && p.minutes > 0));
   if (sorted.length === 0) return null;
   const parts: string[] = [];
   let cursor = Math.max(0, anchorOffsetMinutes);
@@ -407,10 +475,11 @@ export function mspdiValueToMinutes(value: string): number | null {
   return days * 24 * 60 + hours * 60 + mins + secs / 60;
 }
 
-export function minutesToMspdiValue(minutes: number): string {
-  const totalSeconds = Math.max(0, Math.round(minutes * 60));
+export function minutesToMspdiValue(minutes: number, precision: 1 | 1000 = 1): string {
+  const ticks = Math.max(0, Math.round(minutes * 60 * precision));
+  const totalSeconds = Math.floor(ticks / precision);
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
+  const s = (ticks % (60 * precision)) / precision;
   return `PT${h}H${m}M${s}S`;
 }

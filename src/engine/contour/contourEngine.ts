@@ -100,10 +100,13 @@ export function slotWeightsFromValues(values: readonly number[], slotCount: numb
   return weights;
 }
 
+function usablePeriod(p: TimephasedContourPeriod): boolean {
+  return Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes) && Number.isFinite(p.workMinutes)
+    && p.afterMinutes >= 0 && p.minutes > 0 && p.workMinutes >= 0;
+}
+
 function usablePeriods(periods: readonly TimephasedContourPeriod[]): TimephasedContourPeriod[] {
-  return periods.filter((p) =>
-    Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes) && Number.isFinite(p.workMinutes)
-    && p.afterMinutes >= 0 && p.minutes > 0 && p.workMinutes >= 0);
+  return periods.filter(usablePeriod);
 }
 
 export function periodsSpanMinutes(periods: readonly TimephasedContourPeriod[]): number {
@@ -164,15 +167,6 @@ export function periodsToWorkDaySlots(
   }
   while (out.length < minSlots) out.push(0);
   return out;
-}
-
-export function periodsFromSlotWork(
-  slotWork: readonly number[],
-  slotMinutes: number,
-  kind: 'actual' | 'remaining' = 'remaining',
-): TimephasedContourPeriod[] {
-  const mpd = Math.max(1, slotMinutes);
-  return slotWork.map((w, k) => ({ afterMinutes: k * mpd, minutes: mpd, workMinutes: Math.max(0, w), kind }));
 }
 
 export function matchContoursToAssignments(
@@ -353,6 +347,159 @@ export function periodsWithRemainingWork(
   return [...actual, ...workInSpans(spans, work, 'remaining')];
 }
 
+function remainingAxis(actual: readonly Span[], splitGaps: TaskSplitGap[] | undefined) {
+  const blocked = [...actual, ...gapsOf({ splitGaps })].sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const available: { start: number; end: number; offset: number }[] = [];
+  let start = 0;
+  let offset = 0;
+  for (const p of blocked) {
+    const end = p.afterMinutes - offset;
+    if (end > start + AXIS_EPS) {
+      available.push({ start, end, offset });
+      start = end;
+    }
+    offset += p.minutes;
+  }
+  available.push({ start, end: Infinity, offset });
+  return available;
+}
+
+export const AXIS_EPS = 1e-9;
+
+type WorkSpan = Span & { workMinutes: number };
+
+export function disjointWorkSpans(rows: WorkSpan[]): WorkSpan[] {
+  const beforeNext = (p: WorkSpan, i: number) => !i || rows[i - 1].afterMinutes + rows[i - 1].minutes <= p.afterMinutes + AXIS_EPS;
+  if (rows.every(beforeNext)) return rows;
+  rows.sort((a, b) => a.afterMinutes - b.afterMinutes);
+  if (rows.every(beforeNext)) return rows;
+
+  const changes = rows.flatMap(p => [
+    { at: p.afterMinutes, rate: p.workMinutes / p.minutes, count: 1 },
+    { at: p.afterMinutes + p.minutes, rate: -p.workMinutes / p.minutes, count: -1 },
+  ]).sort((a, b) => a.at - b.at || a.count - b.count);
+  const runs: WorkSpan[] = [];
+  let rate = 0;
+  let active = 0;
+  let start = 0;
+  for (const change of changes) {
+    const minutes = change.at - start;
+    if (active && minutes > 0) runs.push({ afterMinutes: start, minutes, workMinutes: Math.max(0, rate * minutes) });
+    active += change.count;
+    rate = active ? rate + change.rate : 0;
+    start = change.at;
+  }
+  return runs;
+}
+
+function followsBookings(intervals: ReturnType<typeof remainingIntervals>, minutes: number, resizing: boolean): boolean {
+  let end = 0;
+  for (const row of intervals) {
+    if (!row.work) continue;
+    if (!resizing && Math.abs(row.from - end) > AXIS_EPS) return false;
+    if (Math.abs(row.to - row.from - row.minutes) > AXIS_EPS) return false;
+    end = row.to;
+  }
+  return end <= minutes + AXIS_EPS;
+}
+
+function bookedDuringPauses(
+  booked: Span[], remaining: TimephasedContourPeriod[], previous: TaskSplitGap[] | undefined,
+): boolean {
+  if (!previous?.length || remaining[0]?.workMinutes !== 0) return false;
+  const first = remaining.find(p => p.workMinutes > 0);
+  const last = booked[booked.length - 1];
+  if (!first || Math.abs(first.afterMinutes - last.afterMinutes - last.minutes) > AXIS_EPS) return false;
+  const active = unoccupiedSpans(gapsOf({ splitGaps: previous }));
+  return booked.every(p => !active(p.afterMinutes, p.minutes).length);
+}
+
+function remainingIntervals(
+  remaining: TimephasedContourPeriod[], axis: ReturnType<typeof remainingAxis>,
+) {
+  const intervals: { from: number; to: number; work: number; minutes: number; source?: TimephasedContourPeriod }[] = [];
+  let i = 0;
+  const spans = disjointWorkSpans(remaining);
+  for (let k = 0; k < spans.length; k++) {
+    const p = spans[k];
+    const end = p.afterMinutes + p.minutes;
+    let at = p.afterMinutes;
+    while (axis[i].end + axis[i].offset <= at + AXIS_EPS) i++;
+    for (let j = i; at < end; j++) {
+      const { start, end: limit, offset } = axis[j];
+      const stop = end <= limit + offset + AXIS_EPS ? end : limit + offset;
+      const from = Math.max(start, at - offset);
+      const to = Math.max(from, stop - offset);
+      const work = p.workMinutes * ((stop - at) / p.minutes);
+      if (to > from || work > 0) intervals.push({ from, to, work, minutes: stop - at, source: spans === remaining ? remaining[k] : undefined });
+      at = stop;
+    }
+  }
+  return intervals;
+}
+
+export function periodsOnEditedSplits(
+  periods: readonly TimephasedContourPeriod[], previous: TaskSplitGap[] | undefined, gaps: TaskSplitGap[] | undefined,
+  oldWorkMinutes: number, newWorkMinutes: number, keepWork: boolean,
+): TimephasedContourPeriod[] {
+  if (!previous?.length && !gaps?.length) {
+    return rescaleContourForDuration(periods, oldWorkMinutes, newWorkMinutes, keepWork ? 'FIXED_WORK' : undefined);
+  }
+  const actual = periods.filter(p => p.kind === 'actual');
+  const remaining = periods.filter(p => p.kind === 'remaining' && usablePeriod(p));
+  let occupied = disjointWorkSpans(actual.filter(p => p.workMinutes > 0 && usablePeriod(p)));
+  let bookedMinutes = occupied.reduce((sum, p) => sum + p.minutes, 0);
+  let intervals = remainingIntervals(remaining, remainingAxis(occupied, previous));
+  if (bookedMinutes && !followsBookings(intervals, oldWorkMinutes - bookedMinutes, oldWorkMinutes !== newWorkMinutes)) {
+    intervals = remainingIntervals(remaining, remainingAxis([], previous));
+    if (!bookedDuringPauses(occupied, remaining, previous)) {
+      occupied = [];
+      bookedMinutes = 0;
+    }
+  }
+  if (!intervals.length) return [...periods];
+  const factor = remainingScale(bookedMinutes, oldWorkMinutes, newWorkMinutes);
+  const axis = remainingAxis(occupied, gaps);
+  const result = [...actual];
+  let band = 0;
+  for (let i = 0; i < intervals.length; i++) {
+    const row = intervals[i];
+    const next = intervals[i + 1];
+    if (row.from === row.to) {
+      if (next && next.from <= row.from + AXIS_EPS) {
+        next.work += row.work;
+        continue;
+      }
+      row.to = Math.min(next?.from ?? Infinity, row.from + row.minutes);
+    }
+    const rate = row.work / (row.to - row.from);
+    const retainsSpread = result.length > 0 || i + 2 < intervals.length;
+    if (retainsSpread && gaps?.length && next && Math.abs(next.from - row.to) < AXIS_EPS
+      && Math.abs(next.work / (next.to - next.from) - rate) <= rate * 1e-12) {
+      next.from = row.from;
+      next.work += row.work;
+      continue;
+    }
+    const start = row.from * factor;
+    const end = row.to * factor;
+    const work = keepWork ? row.work : row.work * factor;
+    let at = start;
+    while (axis[band].end <= at + AXIS_EPS) band++;
+    for (let j = band; at < end; j++) {
+      const { end: limit, offset } = axis[j];
+      const stop = end <= limit + AXIS_EPS ? end : limit;
+      const minutes = stop - at;
+      const afterMinutes = at + offset;
+      const workMinutes = work * (minutes / (end - start));
+      const p = row.source;
+      result.push(p?.afterMinutes === afterMinutes && p.minutes === minutes && p.workMinutes === workMinutes
+        ? p : { afterMinutes, minutes, workMinutes, kind: 'remaining' });
+      at = stop;
+    }
+  }
+  return result;
+}
+
 export function rescaleContourForDuration(
   periods: readonly TimephasedContourPeriod[],
   oldWorkMinutes: number,
@@ -418,13 +565,16 @@ export function rescaleFactor(
     anchor = Math.max(anchor, p.afterMinutes + p.minutes);
     if (p.workMinutes > 0) actualWork += p.minutes;
   }
+  const factor = remainingScale(actualWork, oldWorkMinutes, newWorkMinutes);
+  return factor === 1 ? null : { anchor, factor };
+}
+
+function remainingScale(actualWork: number, oldWorkMinutes: number, newWorkMinutes: number): number {
   const oldRest = oldWorkMinutes - actualWork;
   const newRest = newWorkMinutes - actualWork;
-  if (!(oldRest > 0) || !(newRest > 0)) return null;
+  if (!(oldRest > 0) || !(newRest > 0)) return 1;
   const factor = newRest / oldRest;
-  if (!Number.isFinite(factor) || factor <= 0) return null;
-  if (Math.abs(factor - 1) < 1e-12) return null;
-  return { anchor, factor };
+  return Number.isFinite(factor) && factor > 0 && Math.abs(factor - 1) >= 1e-12 ? factor : 1;
 }
 
 export function taskWorkMinutes(

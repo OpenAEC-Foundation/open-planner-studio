@@ -1,7 +1,7 @@
 import {
   CONTOUR_SHAPE_VALUES, MSPDI_WORKCONTOUR_CONTOURED, isFlatCurveValues, matchContourShape,
   matchContoursToAssignments, matchCurveValues, normalizeCurveValues, periodsSpanMinutes,
-  periodsToSlotWork, periodsToWorkDaySlots, rescaleContourForDuration,
+  periodsOnEditedSplits, periodsToSlotWork, periodsToWorkDaySlots, rescaleContourForDuration,
   rescaleFactor, rescaleSplitGaps, slotWeightsFromValues, taskWorkMinutes, contourIndexForAssignment,
 } from '@/engine/contour/contourEngine';
 import {
@@ -12,9 +12,8 @@ import { computeResourceLoad, computeHistogramReport, assignmentDayUnits, distri
 import { levelResources, type LevelingOptions } from '@/engine/scheduler/ResourceLeveler';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { rescaleTaskContours } from '@/utils/taskDefaults';
-import {
-  buildEditedContourPeriods, contourDaySlots, shapeSlotWork, workDaySlotsToPeriods,
-} from '@/engine/contour/contourEdit';
+import { shapeSlotWork } from '@/engine/contour/contourEdit';
+import { workDaySlotsToPeriods } from './contourFixture';
 import {
   fitPhasesToDays, mergePhaseWithNext, movePhaseBoundary, phaseStartDay, phasesFromSlots, phasesTotalDays,
   setPhaseDays, setPhaseUnits, slotsFromPhases, splitPhase,
@@ -379,23 +378,17 @@ console.log('-- (f) bewerkmodel: dagslots ↔ periodes, vorm als data --');
   const slots = [240, 480, 120];
   const per = workDaySlotsToPeriods(slots, undefined, MPD);
   eq('f1 slots → periodes zonder gaten (één periode per slot)', per, [P(0, 480, 240), P(480, 480, 480), P(960, 480, 120)]);
-  eq('f2 periodes → slots (inverse)', contourDaySlots(per, undefined, MPD).remaining, slots);
+  eq('f2 periodes → slots (inverse)', periodsToSlotWork(per, MPD), slots);
   const gaps = [{ afterMinutes: 480, gapMinutes: 480 }];
   const perG = workDaySlotsToPeriods(slots, gaps, MPD);
   eq('f3 slots → periodes met gat: gat-slot krijgt geen periode', perG, [P(0, 480, 240), P(960, 480, 480), P(1440, 480, 120)]);
-  eq('f4 periodes → werkdagslots met gat (inverse, gat-uitgelijnd)', contourDaySlots(perG, gaps, MPD).remaining, slots);
+  eq('f4 pause occupies a day on the task axis', periodsToSlotWork(perG, MPD), [240, 0, 480, 120]);
   eq('f5 lastlezer boekt dezelfde werkdagslots', periodsToWorkDaySlots(perG, gaps, MPD), slots);
-  const mixed: TimephasedContourPeriod[] = [
-    { afterMinutes: 0, minutes: 480, workMinutes: 480, kind: 'actual' },
-    P(480, 480, 240), P(960, 480, 240),
-  ];
-  const ds = contourDaySlots(mixed, undefined, MPD, 4);
-  eq('f6 actual-slots apart', ds.actual, [480, 0, 0, 0]);
-  eq('f7 remaining-slots apart, opgevuld tot minSlots', ds.remaining, [0, 240, 240, 0]);
-  const edited = buildEditedContourPeriods(mixed, [0, 120, 360, 60], undefined, MPD);
-  eq('f8 bewerken bewaart de actual-periode ongewijzigd', edited[0], mixed[0]);
-  eq('f9 bewerken bouwt de remaining-periodes opnieuw uit de dagwaarden', edited.slice(1), [P(0, 480, 0), P(480, 480, 120), P(960, 480, 360), P(1440, 480, 60)]);
-  eq('f10 ongeldige dagwaarden worden 0', buildEditedContourPeriods(undefined, [NaN, -5, 30], undefined, MPD).map((p) => p.workMinutes), [0, 0, 30]);
+  const mixed = [P(0, 480, 480, 'actual'), P(480, 480, 240), P(960, 480, 120)];
+  const edited = periodsOnEditedSplits(mixed, undefined, gaps, 3 * MPD, 3 * MPD, true);
+  eq('f6 booked work retains its period', edited[0], mixed[0]);
+  eq('f7 remaining work starts after the pause', edited.slice(1), [P(960, 480, 240), P(1440, 480, 120)]);
+  eq('f8 removing the pause restores the work periods', periodsOnEditedSplits(edited, gaps, undefined, 3 * MPD, 3 * MPD, true), mixed);
   const fl = shapeSlotWork('FRONT_LOADED', 960, 2);
   eq('f11 vorm als data (FRONT_LOADED, 2 dagen)', r3(fl), [624, 336]);
   ok('f12 vorm-som is exact het totaal', Math.abs(shapeSlotWork('TURTLE', 1234, 7).reduce((a, b) => a + b, 0) - 1234) < 1e-9);
@@ -483,8 +476,8 @@ console.log('-- (i) fasenmodel: run-length ↔ slots, splitsen/samenvoegen/grens
   eq('i16 fitPhasesToDays: te kort ⇒ laatste fase verlengd', fitPhasesToDays(two, 8, 1), [ph(2, 0.5), ph(6, 1)]);
   eq('i17 fitPhasesToDays: te lang ⇒ afgekapt', fitPhasesToDays(two, 3, 1), [ph(2, 0.5), ph(1, 1)]);
   eq('i18 fitPhasesToDays: zonder fasen ⇒ één vulfase', fitPhasesToDays([], 4, 0.5), [ph(4, 0.5)]);
-  const per = buildEditedContourPeriods(undefined, slotsFromPhases(two, MPD), undefined, MPD);
-  eq('i19 fasen → periodes → slots → fasen is identiek', phasesFromSlots(contourDaySlots(per, undefined, MPD).remaining, MPD), two);
+  const per = workDaySlotsToPeriods(slotsFromPhases(two, MPD), undefined, MPD);
+  eq('i19 fasen → periodes → slots → fasen is identiek', phasesFromSlots(periodsToSlotWork(per, MPD), MPD), two);
   eq('i20 FRONT_LOADED over 4 dagen ⇒ twee fasen', phasesFromSlots(shapeSlotWork('FRONT_LOADED', 1920, 4), MPD).map((p) => [p.days, r3([p.unitsPerDay])[0]]), [[2, 1.3], [2, 0.7]]);
 }
 
