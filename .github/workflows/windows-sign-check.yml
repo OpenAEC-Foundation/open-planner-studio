@@ -13,6 +13,10 @@ on:
       - '.github/workflows/windows-sign-check.yml'
       - '.github/workflows/release.yml'
       - 'scripts/windows-sign.ps1'
+      - 'scripts/planner-cli-sidecar.mjs'
+      - 'scripts/check-planner-cli.mjs'
+      - 'src-tauri/tauri.cli.conf.json'
+      - 'src-tauri/windows/cli-path.nsh'
   workflow_dispatch:
 
 permissions:
@@ -27,7 +31,7 @@ jobs:
     # Secrets bestaan niet voor PR's uit een fork; dan niets doen.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -56,6 +60,9 @@ jobs:
           AZURE_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_CERTIFICATE_PROFILE_NAME }}
         run: pwsh -NoProfile -File scripts/windows-sign.ps1 -Setup
 
+      - name: Build planner-cli for the installer
+        run: node scripts/planner-cli-sidecar.mjs
+
       # Zelfde env als build-windows in release.yml; alleen de NSIS-bundel.
       - name: Build signed installer
         shell: pwsh
@@ -66,7 +73,7 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         run: |
-          npm run tauri -- build --bundles nsis --config "$env:OPS_SIGN_CONFIG"
+          npm run tauri -- build --bundles nsis --config "$env:OPS_SIGN_CONFIG" --config src-tauri/tauri.cli.conf.json
           if ($LASTEXITCODE -ne 0) { throw "tauri build faalde (exit $LASTEXITCODE)" }
 
       - name: Install and verify Authenticode (setup, program, uninstaller)
@@ -106,8 +113,17 @@ jobs:
           $dir = Split-Path $uninst
           Check-File 'open-planner-studio.exe (geïnstalleerd)' (Join-Path $dir 'open-planner-studio.exe')
           Check-File "$(Split-Path $uninst -Leaf) (uninstaller)" $uninst
+          $cli = Join-Path $dir 'planner-cli.exe'
+          Check-File 'planner-cli.exe (geïnstalleerd)' $cli
+          node scripts/check-planner-cli.mjs $cli
+          if ($LASTEXITCODE -ne 0) { throw "planner-cli.exe houdt zich niet aan het launchercontract" }
+          if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $dir) { throw "de installer zette $dir niet in het gebruikers-PATH" }
+          Write-Host "gebruikers-PATH bevat $dir"
 
-          Start-Process -FilePath $uninst -ArgumentList '/S' -Wait
+          $u = Start-Process -FilePath $uninst -ArgumentList '/S', "_?=$dir" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "stil verwijderen faalde (exit $($u.ExitCode))" }
+          if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw "verwijderen liet $dir in het gebruikers-PATH staan" }
+          Write-Host "verwijderen haalde $dir uit het gebruikers-PATH"
 
           $md = @("## Windows sign check", "",
                   "| bestand | uitkomst | status | ondertekenaar | tijdstempelautoriteit | tijdstempel | signtool exit |",

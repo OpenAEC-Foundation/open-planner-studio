@@ -60,3 +60,4 @@ dist-platform/
 /scripts/ifcx/ifcx-project-controle/Cargo.lock
 /ifcx-uitvoer/
 /ifcx-kapot/
+src-tauri/binaries/

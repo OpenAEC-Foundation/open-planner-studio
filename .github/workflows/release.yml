@@ -227,7 +227,7 @@ jobs:
 
   build-linux-mac:
     needs: create-release
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: write
     strategy:
@@ -235,9 +235,11 @@ jobs:
       matrix:
         include:
           - platform: 'ubuntu-22.04'
-            args: ''
+            args: '--config src-tauri/tauri.cli.conf.json'
+            cli-target: ''
           - platform: 'macos-latest'
-            args: '--target universal-apple-darwin'
+            args: '--target universal-apple-darwin --config src-tauri/tauri.cli.conf.json'
+            cli-target: 'universal-apple-darwin'
 
     runs-on: ${{ matrix.platform }}
     env:
@@ -292,6 +294,9 @@ jobs:
           printf '%s' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/apple-api-key.p8"
           chmod 600 "$RUNNER_TEMP/apple-api-key.p8"
 
+      - name: Build planner-cli for the installers
+        run: node scripts/planner-cli-sidecar.mjs ${{ matrix.cli-target }}
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@action-v0.6.1
         env:
@@ -317,6 +322,10 @@ jobs:
           APPIMAGE="$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)"
           test -n "$APPIMAGE" || { echo "::error::geen AppImage gebouwd" >&2; exit 1; }
           bash scripts/check-appimage-im-modules.sh "$APPIMAGE"
+
+      - name: Verify planner-cli in the AppImage and the deb (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: bash scripts/check-linux-planner-cli.sh src-tauri/target/release/bundle
 
       # tauri-action notariseert en stapelt alleen de app; de dmg eromheen wordt
       # alleen gesigneerd (en is hierboven al zo naar de draft geüpload). Daarom
@@ -365,7 +374,7 @@ jobs:
 
   build-windows:
     needs: [create-release, build-linux-mac]
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
     runs-on: windows-latest
@@ -409,6 +418,9 @@ jobs:
           AZURE_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_CERTIFICATE_PROFILE_NAME }}
         run: pwsh -NoProfile -File scripts/windows-sign.ps1 -Setup
 
+      - name: Build planner-cli for the installer
+        run: node scripts/planner-cli-sidecar.mjs
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@action-v0.6.1
         env:
@@ -418,7 +430,7 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         with:
-          args: --config ${{ env.OPS_SIGN_CONFIG }}
+          args: --config ${{ env.OPS_SIGN_CONFIG }} --config src-tauri/tauri.cli.conf.json
           releaseId: ${{ needs.create-release.outputs.release_id }}
           # latest.json wordt uitsluitend door de re-sign-stap hieronder beheerd
           # (na Authenticode); voorkomt dat deze run de linux/macos-entries raakt.
@@ -460,6 +472,13 @@ jobs:
           $dir = Split-Path $uninst
           Check-File 'open-planner-studio.exe (geïnstalleerd)' (Join-Path $dir 'open-planner-studio.exe')
           Check-File "$(Split-Path $uninst -Leaf) (uninstaller)" $uninst
+          $cli = Join-Path $dir 'planner-cli.exe'
+          Check-File 'planner-cli.exe (geïnstalleerd)' $cli
+          node scripts/check-planner-cli.mjs $cli
+          if ($LASTEXITCODE -ne 0) { throw "planner-cli.exe houdt zich niet aan het launchercontract" }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if ($userPath -notcontains $dir) { throw "de installer zette $dir niet in het gebruikers-PATH" }
+          Write-Host "gebruikers-PATH bevat $dir"
 
           # Verwijderen ruimt alleen de runner op; dat houdt de release niet tegen.
           $u = Start-Process -FilePath $uninst -ArgumentList '/S' -Wait -PassThru

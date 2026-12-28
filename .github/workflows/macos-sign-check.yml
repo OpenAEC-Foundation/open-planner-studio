@@ -14,6 +14,10 @@ on:
       - '.github/workflows/release.yml'
       - 'scripts/macos-notarize-dmg.sh'
       - 'scripts/macos-verify-dmg.sh'
+      - 'scripts/planner-cli-sidecar.mjs'
+      - 'scripts/check-planner-cli.mjs'
+      - 'src-tauri/tauri.cli.conf.json'
+      - 'src-tauri/entitlements.plist'
   workflow_dispatch:
 
 permissions:
@@ -28,7 +32,7 @@ jobs:
     # Secrets bestaan niet voor PR's uit een fork; dan niets doen.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
 
@@ -54,6 +58,9 @@ jobs:
           printf '%s' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/apple-api-key.p8"
           chmod 600 "$RUNNER_TEMP/apple-api-key.p8"
 
+      - name: Build planner-cli for the app
+        run: node scripts/planner-cli-sidecar.mjs universal-apple-darwin
+
       # Zelfde Apple-env als de macOS-leg in release.yml.
       - name: Build signed and notarized dmg
         env:
@@ -66,7 +73,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ runner.temp }}/apple-api-key.p8
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run tauri -- build --target universal-apple-darwin --bundles app,dmg
+        run: npm run tauri -- build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.cli.conf.json
 
       # Tauri notariseert alleen de app; de dmg eromheen notariseren we zelf.
       - name: Notarize and staple dmg

@@ -88,6 +88,13 @@ apps:
       - network-bind    # AI-modus: de MCP-bridge luistert op localhost
       - browser-support # WebKit-rendering/sandbox
       - audio-playback
+  planner-cli:
+    command: usr/bin/planner-cli
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-bind
 
 parts:
   open-planner-studio:

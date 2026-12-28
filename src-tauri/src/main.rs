@@ -109,6 +109,9 @@ fn linux_window_shadow(app: &tauri::App) {
 }
 
 fn main() {
+    if let Some(code) = openaec_command::cli::hand_over("planner") {
+        std::process::exit(code);
+    }
     // Installatietype één keer per proces bepalen, vroeg en buiten de UI-thread (zie
     // `commands::install_kind`): later kan het programmapad al vervangen zijn door een pakketupdate.
     std::thread::spawn(commands::warm_install_kind);
