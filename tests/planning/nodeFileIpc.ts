@@ -305,7 +305,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         if (sent.error !== undefined) throw sent.error;
         const target = String(path);
         const dir = nodePath.dirname(target);
-        const p = backup ? nodePath.join(dir, `save-${ipcOptions?.headers?.id}.ops-save.tmp`) : target;
+        const p = backup ? nodePath.join(dir, `save-${ipcOptions?.headers?.id ?? ''}.ops-save.tmp`) : target;
         if (backup && (!options.appDataDir || nodePath.dirname(dir) !== nodePath.join(options.appDataDir, 'ai-backups')
           || nodePath.dirname(p) !== dir || !isHelperName(nodePath.basename(p)) || faults.forbidden?.(target))) throw { code: 'refused', reason: 'scope' };
         const o = writeFileOpenOptions(backup ? { createNew: true } : callOptions);
