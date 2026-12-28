@@ -94,6 +94,12 @@ export type SessionHistoryDelta =
 
 export type DocumentDataHistoryDelta = Extract<SessionHistoryDelta, { kind: 'document-data' }>;
 
+export type DocumentHistoryDelta = Extract<SessionHistoryDelta, { kind: 'document-data' | 'document-view' }>;
+
+export type AdoptedHistoryEvent = Pick<SessionHistoryEvent, 'label' | 'state' | 'by'> & {
+  deltas: readonly [DocumentHistoryDelta, ...DocumentHistoryDelta[]];
+};
+
 export interface SessionHistoryEvent {
   id: string;
   sequence: number;
@@ -594,6 +600,15 @@ export function reconcileOpeningHistory(
     events.splice(at < 0 ? events.length : at, 0, placed);
   }
   state.historyEvents = pruneSessionHistory(events);
+}
+
+export function appendAdoptedHistory(state: AppState, events: readonly AdoptedHistoryEvent[]): void {
+  if (events.length === 0) return;
+  const adopted = events.map((event): SessionHistoryEvent => {
+    const sequence = state.nextHistorySequence++;
+    return { ...event, id: `history-${sequence}`, sequence };
+  });
+  state.historyEvents = pruneSessionHistory([...state.historyEvents, ...adopted]);
 }
 
 export function removeSessionHistoryForDocumentFromState(
