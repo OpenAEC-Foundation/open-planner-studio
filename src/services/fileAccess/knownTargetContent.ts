@@ -27,32 +27,62 @@ export async function compareKnownTarget(reader: KnownTargetReader, known: Targe
   return 'same';
 }
 
-async function compareFiles(before: File, current: File): Promise<SourceTargetContent> {
+interface VerifiedContent {
+  lastByte: number;
+  compare(file: File): Promise<SourceTargetContent>;
+}
+
+function verifiedBytes(bytes: Uint8Array): VerifiedContent {
+  return { lastByte: bytes[bytes.length - 1], compare: file => sourceTargetContentOfFile(file, bytes) };
+}
+
+async function matchPickerFile(before: File, current: File): Promise<VerifiedContent | 'changed' | 'unreadable'> {
   if (current.size !== before.size) return 'changed';
+  const digests: string[] = [];
+  let lastByte = 0;
   for (let from = 0; from < before.size; from += TARGET_CHUNK_BYTES) {
     const end = Math.min(before.size, from + TARGET_CHUNK_BYTES);
     const [old, latest] = await Promise.all([before.slice(from, end).arrayBuffer(), current.slice(from, end).arrayBuffer()]);
     if (old.byteLength !== end - from || latest.byteLength !== end - from) return 'unreadable';
-    if (!sameBytes(new Uint8Array(old), new Uint8Array(latest))) return 'changed';
+    const bytes = new Uint8Array(latest);
+    if (!sameBytes(new Uint8Array(old), bytes)) return 'changed';
+    if (before.size <= TARGET_CHUNK_BYTES) return verifiedBytes(bytes);
+    lastByte = bytes[bytes.length - 1];
+    digests.push(await precomputeSha256(bytes));
   }
-  return 'same';
+  return {
+    lastByte,
+    async compare(file) {
+      if (file.size !== current.size) return 'changed';
+      for (let i = 0; i < digests.length; i++) {
+        const from = i * TARGET_CHUNK_BYTES;
+        const end = Math.min(file.size, from + TARGET_CHUNK_BYTES);
+        const chunk = await file.slice(from, end).arrayBuffer();
+        if (chunk.byteLength !== end - from) return 'unreadable';
+        if (await precomputeSha256(new Uint8Array(chunk)) !== digests[i]) return 'changed';
+      }
+      return 'same';
+    },
+  };
 }
 
 async function stillCurrent(
-  handle: FileSystemFileHandle, read: File, verified?: { bytes: Uint8Array; startedAt: number },
+  handle: FileSystemFileHandle, read: File, verified: VerifiedContent, startedAt?: number,
 ): Promise<SourceTargetContent> {
   let previous = read;
   for (let pass = 0; pass < 3; pass++) {
     const current = await handle.getFile();
-    if (pass === 0 && verified && current.size === read.size && current.lastModified === read.lastModified
-        && stableHandleTime(read.lastModified, verified.startedAt)) return 'same';
-    const result = verified ? await sourceTargetContentOfFile(current, verified.bytes) : await compareFiles(read, current);
+    if (pass === 0 && startedAt !== undefined && current.size === read.size && current.lastModified === read.lastModified
+        && stableHandleTime(read.lastModified, startedAt)) return 'same';
+    const result = await verified.compare(current);
     if (result !== 'same' || !current.size) return result;
     const stable = current.lastModified === previous.lastModified;
     previous = current;
     if (pass > 0 && stable) break;
   }
-  return (await previous.slice(-1).arrayBuffer()).byteLength === 1 ? 'same' : 'unreadable';
+  const tail = new Uint8Array(await previous.slice(-1).arrayBuffer());
+  if (tail.length !== 1) return 'unreadable';
+  return tail[0] === verified.lastByte ? 'same' : 'changed';
 }
 
 export async function knownTargetContentOfHandle(
@@ -71,7 +101,7 @@ export async function knownTargetContentOfHandle(
   if (!compared) return result;
   const read = await opened();
   if (startedAt !== undefined) {
-    const current = await stillCurrent(handle, read, { bytes: compared, startedAt });
+    const current = await stillCurrent(handle, read, verifiedBytes(compared), startedAt);
     if (current !== 'same') return current;
   }
   fingerprintSeenOn(known, handleStamp(read, handle));
@@ -94,9 +124,12 @@ export function browserWriteGuard(known: TargetFingerprint | null, startedAt: nu
     const before = await captured.file;
     if (!before) return 'unreadable';
     const current = await handle.getFile();
-    const result = await compareFiles(before, current);
-    pickerTargetStillEmpty = !before.size && result === 'same';
-    return result === 'same' && before.size ? stillCurrent(handle, current) : result;
+    if (!before.size) {
+      pickerTargetStillEmpty = !current.size;
+      return pickerTargetStillEmpty ? 'same' : 'changed';
+    }
+    const match = await matchPickerFile(before, current);
+    return typeof match === 'string' ? match : stillCurrent(handle, current, match);
   };
 
   return {
