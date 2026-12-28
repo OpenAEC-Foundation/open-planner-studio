@@ -110,6 +110,11 @@ pub fn command_line_offer(app: tauri::AppHandle) -> Option<String> {
     Some(place.target.display().to_string())
 }
 
+#[tauri::command]
+pub fn command_line_missing() -> bool {
+    place().is_some_and(|place| !already_reachable(&place))
+}
+
 #[tauri::command(async)]
 pub fn command_line_install(app: tauri::AppHandle) -> Result<Option<Installed>, String> {
     let place = place().ok_or_else(|| "this copy of the app has no command line to install".to_string())?;

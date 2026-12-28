@@ -197,6 +197,7 @@ fn main() {
             agent_link::agent_link_front,
             command_line::command_line_offer,
             command_line::command_line_install,
+            command_line::command_line_missing,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Open Planner Studio")

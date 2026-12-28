@@ -1,4 +1,5 @@
 import type { NotifyInput } from '@/state/slices/types';
+import { isTauri } from '@/utils/platform';
 
 const COMMAND = 'planner-cli';
 
@@ -24,6 +25,10 @@ export async function offerCommandLine(notify: Notify): Promise<void> {
     params: { command: COMMAND, path },
     action: { kind: 'installCommandLine', labelKey: 'notifications.actions.installCommandLine' },
   });
+}
+
+export async function commandLineMissing(): Promise<boolean> {
+  return isTauri() && invoke<boolean>('command_line_missing');
 }
 
 export async function installCommandLine(notify: Notify): Promise<void> {

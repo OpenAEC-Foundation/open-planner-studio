@@ -788,6 +788,7 @@
     "mcpClient": "MCP client",
     "mcpInstallHint": "Paste the prompt into a new chat with your assistant on this computer. It connects itself with planner-cli. You may need to approve a command or start a new session.",
     "setUpYourself": "Set it up yourself",
+    "commandLineMissing": "The command {{command}} is not installed on this computer yet. Without it, no assistant can reach Open Planner Studio.",
     "connectCommandHint": "Run this in a terminal on this computer. Your assistant sees the tools in a new session.",
     "mcpConfigHint": "Add this to the file and keep your other servers. planner-cli comes with the app.",
     "mcpProfile": "VS Code · user profile mcp.json",

@@ -788,6 +788,7 @@
     "mcpClient": "MCP-client",
     "mcpInstallHint": "Plak de prompt in een nieuw gesprek met je assistent op deze computer. Die verbindt zichzelf met planner-cli. Soms moet je een opdracht goedkeuren of een nieuwe sessie starten.",
     "setUpYourself": "Zelf instellen",
+    "commandLineMissing": "De opdracht {{command}} staat nog niet op deze computer. Zonder die opdracht kan geen assistent Open Planner Studio bereiken.",
     "connectCommandHint": "Voer dit uit in een terminal op deze computer. Je assistent ziet de tools in een nieuwe sessie.",
     "mcpConfigHint": "Zet dit in het bestand en laat je andere servers staan. planner-cli hoort bij de app.",
     "mcpProfile": "VS Code · mcp.json van je gebruikersprofiel",

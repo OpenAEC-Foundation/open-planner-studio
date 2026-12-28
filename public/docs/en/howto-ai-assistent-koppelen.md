@@ -9,7 +9,7 @@ Choose *MCP › Connect* and copy the prompt, or copy the prompt below. Paste it
 ```prompt
 Connect yourself to Open Planner Studio on this computer. Do not change any schedule while you do this, and keep my other settings.
 
-1. Run planner-cli connect in a terminal. It recognises you and adds the MCP server openaec-planner to your settings. If it asks which assistant you are, run it again with your name: claude, codex, gemini, cursor or claude-desktop. If the command is not found, tell me: the installer of Open Planner Studio puts planner-cli on the PATH, and a terminal that was open before the installation does not see it yet.
+1. Run planner-cli connect in a terminal. It recognises you and adds the MCP server openaec-planner to your settings. If it asks which assistant you are, run it again with your name: claude, codex, gemini, cursor or claude-desktop. If the command is not found, tell me: in Open Planner Studio, MCP › Connect then says whether the command still has to be installed, with a button for it; a terminal that was open before the installation does not see it yet; with the snap the command is open-planner-studio.planner-cli.
 2. Run planner-cli send guide.get. Report a failed call as an error, with its message. On success, read the planning guide it returns and follow it from now on, and check data.connectionMode.
 - app means the desktop app answered: the commands work in the schedule I have open.
 - headless means planner-cli works without a window. Run planner-cli send app.folders and name the folders it may use.
@@ -19,7 +19,7 @@ The tools planner_command_search and planner_command_run appear in your next ses
 
 ## Set it up yourself
 
-`planner-cli` comes with the desktop app: the installer puts it on your PATH. Open a new terminal after the installation. In *MCP › Connect › Set it up yourself* you choose your client and copy what it needs.
+`planner-cli` comes with the desktop app. The Windows installer and the deb and rpm packages put it on your PATH. On macOS and with the AppImage the app offers once to install the command; if you said no, or it did not work, *MCP › Connect* says so, with *Install*. With the AppImage the command goes in `~/.local/bin`; if that folder is not on your PATH, the app tells you. With the snap the command is called `open-planner-studio.planner-cli`. Open a new terminal afterwards. In *MCP › Connect › Set it up yourself* you choose your client and copy what it needs.
 
 - **Claude Code**, **Codex**, **Gemini CLI**, **Cursor** and **Claude Desktop** connect with one command: `planner-cli connect claude`, `planner-cli connect codex`, `planner-cli connect gemini`, `planner-cli connect cursor` or `planner-cli connect claude-desktop`. It adds the server `openaec-planner` and keeps your other servers. Start a new session in your client afterwards; quit Claude Desktop completely and start it again.
 - **Windsurf** uses `mcpServers` in `~/.codeium/windsurf/mcp_config.json`. Open the MCP settings in your client if the location differs.
@@ -27,6 +27,8 @@ The tools planner_command_search and planner_command_run appear in your next ses
 - **Other clients** that launch local programs use the same settings. Choose *MCP (stdio)*: the command is `planner-cli` with the one argument `mcp`.
 
 Add only the new server. Reload the client and ask which tools it sees: there should be two, `planner_command_search` and `planner_command_run`.
+
+**Connected an earlier version?** Remove the old server `open-planner-studio` from your client's MCP settings: it started a Node server that no longer exists. In Claude Desktop, also remove the extension *Open Planner Studio* under *Settings › Extensions*. `planner-cli connect` adds the new server `openaec-planner` but leaves the old one alone.
 
 ## When you need this
 
@@ -41,7 +43,7 @@ You want an MCP client to read, analyze or change your schedule. For example to 
 1. Choose *Settings › Project › App settings*. You can also choose *File › App settings*, or the gear at the top.
 2. Choose the group *Advanced* on the left. Under [Access for AI](settings://aiAccess) you choose what an AI may do at all. This holds for every AI on this computer, also while the app is closed:
 
-- *Let AI use this app*: on by default. When it is off, every AI gets an error.
+- *Let AI use this app*: on by default. When it is off, every AI that connects through `planner-cli mcp` gets an error. A separate session that you start yourself with `planner-cli mcp --headless` and its own folders (see *Without the app* below) is not governed by these settings: there you name the folders yourself.
 - *When the app is closed*: *Start the app* (the default) starts the app, and the AI works there. *Work without a window* lets the AI work on files without the app. *Do nothing* gives the AI a message that the app is closed.
 - *Open from* and *Save to*: the folders in which an AI opens and saves files. It opens files from both folders and saves only in *Save to*. Empty means your Documents folder. Choose another one with *Choose folder*, or go back with *Use Documents*. This limits only the AI: you yourself open and save wherever you want.
 
@@ -59,7 +61,7 @@ The MCP client reaches the app through `planner-cli` on your own computer. There
 For each command `planner-cli` chooses again where it runs:
 
 - *The app is open*: the command works in the plan that is open in the app. You see each change in the app at once.
-- *The app is closed*: `planner-cli` does what you chose at *When the app is closed* (step 1). With *Start the app* it starts the app and the MCP client works there. With *Work without a window* it works on a schedule file in the folders under *Access for AI*. A change is in the file only when the MCP client saves the file. With *Do nothing* the MCP client gets a message that the app is closed.
+- *The app is closed*: `planner-cli` does what you chose at *When the app is closed* (step 1). With *Start the app* it starts the app and the MCP client works there. With *Work without a window* it works on a schedule file in the folders under *Access for AI*. A change is in the file when the MCP client saves the file, and also when nobody has asked anything for ten minutes, or before an update: then `planner-cli` saves every open document in its own file and stops. A schedule that has no file yet is kept, and the app takes it over when you open it. With *Do nothing* the MCP client gets a message that the app is closed.
 
 If the app opens or closes while the MCP client works, `planner-cli` hands the open document over, so that no work is lost.
 
@@ -68,7 +70,7 @@ The app keeps a list of its open files in `mcp/open-files.json` in the app's dat
 ### 3. See what the MCP client does
 
 1. Click *Activity panel* under *Activity*. In the side column the panel *MCP activity* opens.
-2. Every command from an assistant is on a line, the newest at the top: time, what happened, how long it took, and whether it succeeded or not. Click a line to expand *Arguments* and *Response*.
+2. Every call from an assistant is on a line, the newest at the top: time, the commands it ran, how long it took, and whether it succeeded or not. Click a line to expand *Arguments* and *Response*.
 3. With *Clear* you empty the list. The panel keeps the last 500 calls. As long as nothing has happened, it says *No MCP activity yet. Commands from an assistant appear here.*
 
 ### 4. Set limits
@@ -93,7 +95,7 @@ An MCP client only plans well if it knows the planning rules. This is what you d
 
 You can also download the files from `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` and `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. If *goed-plannen* is still there from an older version of the app, replace it: that old text is in Dutch and points to the Help article instead of the guide for MCP clients.
 
-Whether the MCP client really read the guide you can see in the *Activity panel*: there is then a call of `guide.get`. The final answer it gives should contain a list of assumptions: estimated durations, the chosen breakdown, relations it created itself and every constraint it set. If that list is missing, ask for it. After a progress update following *progress-update*, the answer should name the status date, the new finish date and the variance against the baseline.
+Whether the MCP client really read the guide you can see in the *Activity panel*: there is then a line with `guide.get`. The final answer it gives should contain a list of assumptions: estimated durations, the chosen breakdown, relations it created itself and every constraint it set. If that list is missing, ask for it. After a progress update following *progress-update*, the answer should name the status date, the new finish date and the variance against the baseline.
 
 ## Pitfalls and what the app does then
 
@@ -107,7 +109,7 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 **The tab *MCP* is gone.** *Show the MCP tab* is off. Turn it on in step 1. An MCP client can still use the app.
 
-**The assistant cannot find `planner-cli`.** Open a new terminal, or start your assistant again: a program that was already running before the installation does not see the new PATH yet.
+**The assistant cannot find `planner-cli`.** Choose *MCP › Connect*: if the command is not installed yet, the window says so, with *Install*. Otherwise open a new terminal, or start your assistant again: a program that was already running before the installation does not see the new PATH yet. With the snap the command is `open-planner-studio.planner-cli`.
 
 ## Without the app
 

@@ -7,6 +7,8 @@ import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { AI_CONNECTION_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { PromptBlock } from '@/components/common/PromptBlock';
 import { loadHelpArticlePrompt } from '@/utils/helpArticlePrompt';
+import { commandLineMissing, installCommandLine } from '@/services/commandLineOffer';
+import { useAppStore } from '@/state/appStore';
 
 interface AiConnectionDetailsDialogProps {
   onClose: () => void;
@@ -54,6 +56,19 @@ export function AiConnectionDetailsDialog({ onClose }: AiConnectionDetailsDialog
   const { t, i18n } = useTranslation('common');
   const [client, setClient] = useState<Client>('claude');
   const [setupPrompt, setSetupPrompt] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  const notify = useAppStore(s => s.notify);
+
+  useEffect(() => {
+    let cancelled = false;
+    commandLineMissing().then(away => { if (!cancelled) setMissing(away); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const install = async () => {
+    await installCommandLine(notify);
+    setMissing(await commandLineMissing().catch(() => false));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -90,6 +105,12 @@ export function AiConnectionDetailsDialog({ onClose }: AiConnectionDetailsDialog
       <DialogHeader title={t('ai.connectionDetailsTitle')} onClose={onClose} help={{ articleId: AI_CONNECTION_HELP_ARTICLE_ID }} />
 
       <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+        {missing && (
+          <div role="status" className="flex flex-wrap items-center gap-2 p-2 border border-border rounded-[8px] bg-surface-alt" data-ops-command-line-missing="">
+            <span className="flex-1 min-w-0 !text-body text-text-primary">{t('ai.commandLineMissing', { command: PLANNER_CLI })}</span>
+            <button type="button" onClick={() => { void install(); }} className="btn btn--sm btn--primary">{t('notifications.actions.installCommandLine')}</button>
+          </div>
+        )}
         {setupPrompt && (
           <div className="flex flex-col gap-1" data-ops-ai-setup-prompt="">
             <span className="!text-body text-text-secondary">{t('ai.mcpInstallHint')}</span>

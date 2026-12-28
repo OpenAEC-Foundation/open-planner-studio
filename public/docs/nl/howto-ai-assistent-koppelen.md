@@ -9,7 +9,7 @@ Kies *MCP › Verbinden* en kopieer de prompt, of kopieer de prompt hieronder. P
 ```prompt
 Verbind jezelf met Open Planner Studio op deze computer. Wijzig daarbij geen planning en laat mijn andere instellingen staan.
 
-1. Voer planner-cli connect uit in een terminal. Die herkent je en voegt de MCP-server openaec-planner toe aan je instellingen. Vraagt hij welke assistent je bent, voer hem dan opnieuw uit met je naam: claude, codex, gemini, cursor of claude-desktop. Wordt de opdracht niet gevonden, zeg het me dan: de installatie van Open Planner Studio zet planner-cli in het PATH, en een terminal die al openstond vóór de installatie ziet hem nog niet.
+1. Voer planner-cli connect uit in een terminal. Die herkent je en voegt de MCP-server openaec-planner toe aan je instellingen. Vraagt hij welke assistent je bent, voer hem dan opnieuw uit met je naam: claude, codex, gemini, cursor of claude-desktop. Wordt de opdracht niet gevonden, zeg het me dan: in Open Planner Studio zegt MCP › Verbinden dan of de opdracht nog geïnstalleerd moet worden, met een knop daarvoor; een terminal die al openstond vóór de installatie ziet hem nog niet; bij de snap heet de opdracht open-planner-studio.planner-cli.
 2. Voer planner-cli send guide.get uit. Meld een mislukte aanroep als fout, met de melding. Lukt het, lees dan de planningsgids die je terugkrijgt, volg die vanaf nu, en controleer data.connectionMode.
 - app betekent dat de desktopapp antwoordde: de opdrachten werken in de planning die ik open heb.
 - headless betekent dat planner-cli zonder venster werkt. Voer planner-cli send app.folders uit en noem de mappen die hij mag gebruiken.
@@ -19,7 +19,7 @@ De tools planner_command_search en planner_command_run verschijnen in je volgend
 
 ## Zelf instellen
 
-`planner-cli` hoort bij de desktopapp: de installatie zet hem in je PATH. Open na de installatie een nieuwe terminal. Bij *MCP › Verbinden › Zelf instellen* kies je je client en kopieer je wat die nodig heeft.
+`planner-cli` hoort bij de desktopapp. De installatie op Windows en de deb- en rpm-pakketten zetten hem in je PATH. Op macOS en bij de AppImage vraagt de app één keer of hij de opdracht mag installeren; zei je nee, of lukte het niet, dan zegt *MCP › Verbinden* dat, met *Installeren*. Bij de AppImage komt de opdracht in `~/.local/bin`; staat die map niet in je PATH, dan zegt de app dat. Bij de snap heet de opdracht `open-planner-studio.planner-cli`. Open daarna een nieuwe terminal. Bij *MCP › Verbinden › Zelf instellen* kies je je client en kopieer je wat die nodig heeft.
 
 - **Claude Code**, **Codex**, **Gemini CLI**, **Cursor** en **Claude Desktop** verbind je met één opdracht: `planner-cli connect claude`, `planner-cli connect codex`, `planner-cli connect gemini`, `planner-cli connect cursor` of `planner-cli connect claude-desktop`. Die voegt de server `openaec-planner` toe en laat je andere servers staan. Start daarna een nieuwe sessie in je client; sluit Claude Desktop helemaal af en start hem opnieuw.
 - **Windsurf** gebruikt `mcpServers` in `~/.codeium/windsurf/mcp_config.json`. Open de MCP-instellingen van je client als de plek anders is.
@@ -27,6 +27,8 @@ De tools planner_command_search en planner_command_run verschijnen in je volgend
 - **Andere clients** die lokale programma's starten, gebruiken dezelfde gegevens. Kies *MCP (stdio)*: de opdracht is `planner-cli` met het ene argument `mcp`.
 
 Voeg alleen de nieuwe server toe. Herlaad je client en vraag welke tools hij ziet: dat horen er twee te zijn, `planner_command_search` en `planner_command_run`.
+
+**Eerder een oudere versie gekoppeld?** Haal de oude server `open-planner-studio` weg uit de MCP-instellingen van je client: die startte een Node-server die niet meer bestaat. Verwijder in Claude Desktop ook de extensie *Open Planner Studio* bij *Instellingen › Extensies*. `planner-cli connect` voegt de nieuwe server `openaec-planner` toe, maar laat de oude staan.
 
 ## Wanneer je dit nodig hebt
 
@@ -41,7 +43,7 @@ Je wilt dat een MCP-client je planning leest, analyseert of aanpast. Bijvoorbeel
 1. Kies *Instellingen › Project › App-instellingen*. Je kunt ook *Bestand › App-instellingen* kiezen, of het tandwiel bovenaan.
 2. Kies links de groep *Geavanceerd*. Bij [Toegang voor AI](settings://aiAccess) kies je wat een AI überhaupt mag. Dat geldt voor elke AI op deze computer, ook als de app dicht is:
 
-- *AI mag deze app gebruiken*: standaard aan. Staat het uit, dan krijgt elke AI een foutmelding.
+- *AI mag deze app gebruiken*: standaard aan. Staat het uit, dan krijgt elke AI die via `planner-cli mcp` verbindt een foutmelding. Een losse sessie die je zelf start met `planner-cli mcp --headless` en eigen mappen (zie *Zonder de app* hieronder) valt niet onder deze instellingen: daar noem je de mappen zelf.
 - *Als de app dicht is*: *De app starten* (de standaard) start de app, en de AI werkt daar. Met *Zonder venster werken* werkt de AI op bestanden zonder de app. Met *Niets doen* krijgt de AI de melding dat de app dicht is.
 - *Openen uit* en *Opslaan in*: de mappen waarin een AI bestanden opent en opslaat. Hij opent bestanden uit beide mappen en slaat alleen op in *Opslaan in*. Leeg betekent je map Documenten. Kies een andere met *Map kiezen*, of ga terug met *Documenten gebruiken*. Dit beperkt alleen de AI: zelf open en sla je op waar je wilt.
 
@@ -59,7 +61,7 @@ De MCP-client bereikt de app via `planner-cli` op je eigen computer. Er is geen 
 Bij elke opdracht kiest `planner-cli` opnieuw waar die draait:
 
 - *De app staat open*: de opdracht werkt in het plan dat in de app openstaat. Je ziet elke wijziging meteen in de app.
-- *De app staat dicht*: `planner-cli` doet wat je bij *Als de app dicht is* koos (stap 1). Met *De app starten* start hij de app en werkt de MCP-client daar. Met *Zonder venster werken* werkt hij op een planningsbestand in de mappen bij *Toegang voor AI*. Een wijziging staat pas in het bestand als de MCP-client het bestand opslaat. Met *Niets doen* krijgt de MCP-client de melding dat de app dicht is.
+- *De app staat dicht*: `planner-cli` doet wat je bij *Als de app dicht is* koos (stap 1). Met *De app starten* start hij de app en werkt de MCP-client daar. Met *Zonder venster werken* werkt hij op een planningsbestand in de mappen bij *Toegang voor AI*. Een wijziging staat in het bestand als de MCP-client het bestand opslaat, en ook als tien minuten niemand iets vraagt, of vóór een update: dan slaat `planner-cli` elk open document op in zijn eigen bestand en stopt. Een planning die nog geen bestand heeft, blijft bewaard, en de app neemt hem over als je die opent. Met *Niets doen* krijgt de MCP-client de melding dat de app dicht is.
 
 Gaat de app open of dicht terwijl de MCP-client werkt, dan geeft `planner-cli` het open document door, zodat er geen werk verloren gaat.
 
@@ -68,7 +70,7 @@ De app houdt een lijst van zijn open bestanden bij in `mcp/open-files.json` in d
 ### 3. Zien wat de MCP-client doet
 
 1. Klik onder *Activiteit* op *Activiteitenpaneel*. In de zijkolom gaat het paneel *MCP-activiteit* open.
-2. Elke opdracht van een assistent staat op een regel, de nieuwste bovenaan: tijd, wat er gebeurde, hoe lang het duurde en of het lukte. Klik op een regel om *Argumenten* en *Antwoord* uit te klappen.
+2. Elke aanroep van een assistent staat op een regel, de nieuwste bovenaan: tijd, de opdrachten die hij uitvoerde, hoe lang het duurde en of het lukte. Klik op een regel om *Argumenten* en *Antwoord* uit te klappen.
 3. Met *Wissen* maak je de lijst leeg. Het paneel bewaart de laatste 500 aanroepen. Zolang er niets is gebeurd, staat er *Nog geen MCP-activiteit. Opdrachten van een assistent verschijnen hier.*
 
 ### 4. Grenzen stellen
@@ -93,7 +95,7 @@ Een MCP-client plant pas goed als hij de planningsregels kent. Dit doe je zelf:
 
 Je kunt de twee bestanden ook downloaden van `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` en `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. Staat *goed-plannen* er nog van een oudere versie van de app, vervang hem dan: die oude tekst is Nederlands en verwijst naar het Help-artikel in plaats van naar de gids voor MCP-clients.
 
-Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*: er staat dan een aanroep van `guide.get`. Het antwoord dat hij op het laatst geeft, hoort een lijst aannames te bevatten: geschatte duren, gekozen opdeling, relaties die hij zelf legde en elke constraint die hij zette. Mist die lijst, vraag erom. Na een voortgangsupdate volgens *progress-update* hoort het antwoord de statusdatum, de nieuwe einddatum en de afwijking ten opzichte van de baseline te noemen.
+Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*: er staat dan een regel met `guide.get`. Het antwoord dat hij op het laatst geeft, hoort een lijst aannames te bevatten: geschatte duren, gekozen opdeling, relaties die hij zelf legde en elke constraint die hij zette. Mist die lijst, vraag erom. Na een voortgangsupdate volgens *progress-update* hoort het antwoord de statusdatum, de nieuwe einddatum en de afwijking ten opzichte van de baseline te noemen.
 
 ## Valkuilen en wat de app dan doet
 
@@ -107,7 +109,7 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 **Het tabblad *MCP* is weg.** *Tabblad MCP tonen* staat uit. Zet het aan bij stap 1. Een MCP-client kan de app nog steeds gebruiken.
 
-**De assistent vindt `planner-cli` niet.** Open een nieuwe terminal, of start je assistent opnieuw: een programma dat al draaide vóór de installatie, ziet het nieuwe PATH nog niet.
+**De assistent vindt `planner-cli` niet.** Kies *MCP › Verbinden*: is de opdracht nog niet geïnstalleerd, dan zegt het venster dat, met *Installeren*. Open anders een nieuwe terminal, of start je assistent opnieuw: een programma dat al draaide vóór de installatie, ziet het nieuwe PATH nog niet. Bij de snap heet de opdracht `open-planner-studio.planner-cli`.
 
 ## Zonder de app
 
