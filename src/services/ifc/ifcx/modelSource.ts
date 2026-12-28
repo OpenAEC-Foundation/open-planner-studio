@@ -16,7 +16,7 @@ export interface ModelSource {
   readonly sha256: string;
   readonly header: { readonly id?: string; readonly author?: string };
   readonly elements: ReadonlyMap<string, ModelElement>;
-  readonly implicitTargets: ReadonlySet<string>;
+  readonly modelPaths: ReadonlySet<string>;
   readonly hasPlanning: boolean;
   readonly schemaVersion?: string;
 }
@@ -150,11 +150,11 @@ function childLookup(local: ReadonlyMap<string, Contribution>, targets: Readonly
 function modelElements(data: readonly unknown[], links?: TaskElementLinks) {
   const paths = new Set<string>();
   const local = localContributions(data, paths);
-  const implicitTargets = new Set<string>();
+  const implicitTargets: string[] = [];
   for (const targets of links?.values() ?? []) for (const { target } of targets) {
     if (paths.has(target)) continue;
     paths.add(target);
-    implicitTargets.add(target);
+    implicitTargets.push(target);
   }
 
   const childOf = childLookup(local, paths);
@@ -180,7 +180,8 @@ function modelElements(data: readonly unknown[], links?: TaskElementLinks) {
     );
     elements.set(path, name === undefined ? { ifcClass: code } : { ifcClass: code, name });
   }
-  return { elements, implicitTargets };
+  for (const target of implicitTargets) paths.delete(target);
+  return { elements, modelPaths: paths };
 }
 
 export async function readIfcxModelSource(bytes: Uint8Array, links?: TaskElementLinks): Promise<ModelSource> {

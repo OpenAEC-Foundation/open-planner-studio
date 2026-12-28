@@ -1,5 +1,4 @@
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
-import { sameValue } from '@/utils/sameValue';
 import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 import type { FileIdentityFs, ProtectedPath } from '@/services/fileAccess/fileIdentity';
 import { sameEntry, sameLocalFile } from '@/services/fileAccess/foreignSourceTarget';
@@ -94,15 +93,17 @@ export function bindIfcxModel(
     readAt: ref?.kind === 'handle' && elements ? readAt : undefined });
 }
 
-type ModelIndex = Pick<ModelSource, 'elements' | 'implicitTargets'>;
+interface ModelIndexes {
+  paths: ReadonlySet<string>;
+  variants: Map<string, ModelElements>;
+}
 
-function sameImplicitTargets(model: ModelIndex, links?: TaskElementLinks): boolean {
-  const implicitTargets = new Set<string>();
+function variantKey(paths: ReadonlySet<string>, links?: TaskElementLinks): string {
+  const extra = new Set<string>();
   for (const targets of links?.values() ?? []) for (const { target } of targets) {
-    if (model.implicitTargets.has(target)) implicitTargets.add(target);
-    else if (!model.elements.has(target)) return false;
+    if (!paths.has(target)) extra.add(target);
   }
-  return sameValue([...model.implicitTargets], [...implicitTargets]);
+  return JSON.stringify([...extra]);
 }
 
 export function ifcxModelsIn(parsed: OpenedImport) {
@@ -114,14 +115,14 @@ export async function findIfcxModels(
   sources: readonly IfcxModelReferences[], plan: FileRef | null, knownHandles: readonly FileSystemFileHandle[],
   readPath: (path: string) => Promise<Uint8Array | null>, identityFs: FileIdentityFs | undefined,
 ): Promise<void> {
-  const indexes = plan?.kind === 'path' && sources.length > 1 ? new Map<string, ModelIndex>() : undefined;
+  const indexes = plan?.kind === 'path' && sources.length > 1 ? new Map<string, ModelIndexes>() : undefined;
   for (const references of sources) await findIfcxModel(references, plan, knownHandles, readPath, identityFs, undefined, indexes);
 }
 
 export async function findIfcxModel(
   references: IfcxModelReferences, plan: FileRef | null, knownHandles: readonly FileSystemFileHandle[],
   readPath: (path: string) => Promise<Uint8Array | null>, identityFs: FileIdentityFs | undefined,
-  previousModel?: Exclude<FileRef, { kind: 'handle' }>, indexes?: Map<string, ModelIndex>,
+  previousModel?: Exclude<FileRef, { kind: 'handle' }>, indexes?: Map<string, ModelIndexes>,
 ): Promise<void> {
   const source = references.modelSource;
   if (previousModel?.kind === 'site') bindIfcxModel(references, previousModel);
@@ -151,16 +152,21 @@ export async function findIfcxModel(
       const { readIfcxModelSource } = await import('./ifcx/modelSource');
       const links = linkedElements(references);
       const key = `${source.sha256}:${source.fileName}`;
-      let index = indexes?.get(key);
-      if (index && sameImplicitTargets(index, links)) {
+      const existing = indexes?.get(key);
+      let elements = existing?.variants.get(variantKey(existing.paths, links));
+      if (elements) {
         if (await precomputeSha256(bytes.subarray()) !== source.sha256) continue;
       } else {
-        const { sha256, elements, implicitTargets } = await readIfcxModelSource(bytes, links);
-        if (sha256 !== source.sha256) continue;
-        index = { elements, implicitTargets };
-        indexes?.set(key, index);
+        const model = await readIfcxModelSource(bytes, links);
+        if (model.sha256 !== source.sha256) continue;
+        elements = model.elements;
+        if (indexes) {
+          const index = existing ?? { paths: model.modelPaths, variants: new Map<string, ModelElements>() };
+          index.variants.set(variantKey(index.paths, links), elements);
+          indexes.set(key, index);
+        }
       }
-      bindIfcxModel(references, ref, index.elements, opened, readAt);
+      bindIfcxModel(references, ref, elements, opened, readAt);
       return;
     } catch {
       continue;
