@@ -537,6 +537,44 @@ export function mergeDocumentDataEvents(
   };
 }
 
+function deltaScope(delta: SessionHistoryDelta): string {
+  return delta.kind === 'grid-preference' ? `grid:${delta.surface}` : `${delta.kind}:${delta.documentId}`;
+}
+
+function joinedDelta(first: SessionHistoryDelta, next: SessionHistoryDelta): SessionHistoryDelta {
+  if (first.kind === 'document-data' && next.kind === 'document-data') {
+    const finishSeed = first.finishSeed ?? next.finishSeed;
+    return {
+      kind: 'document-data', documentId: next.documentId, before: first.before, after: next.after,
+      ...(first.brandingChanged || next.brandingChanged ? { brandingChanged: true } : {}),
+      ...(first.nonEdit && next.nonEdit ? { nonEdit: true as const } : {}),
+      ...(finishSeed ? { finishSeed } : {}),
+    };
+  }
+  if (first.kind === 'document-view' && next.kind === 'document-view') {
+    const overlays = first.overlays && next.overlays ? { before: first.overlays.before, after: next.overlays.after } : first.overlays ?? next.overlays;
+    return { kind: 'document-view', documentId: next.documentId, before: first.before, after: next.after, ...(overlays ? { overlays } : {}) };
+  }
+  return { ...next, before: first.before } as SessionHistoryDelta;
+}
+
+export function mergeHistoryEvents(events: readonly SessionHistoryEvent[], ids: ReadonlySet<string>): SessionHistoryEvent[] {
+  const run = events.filter(event => ids.has(event.id)).sort((left, right) => left.sequence - right.sequence);
+  if (run.length < 2) return [...events];
+  const deltas = new Map<string, SessionHistoryDelta>();
+  for (const delta of run.flatMap(event => event.deltas)) {
+    const first = deltas.get(deltaScope(delta));
+    deltas.set(deltaScope(delta), first ? joinedDelta(first, delta) : delta);
+  }
+  const merged: SessionHistoryEvent = {
+    ...run[0],
+    label: run.find(event => event.deltas.some(delta => delta.kind === 'document-data'))?.label ?? run[0].label,
+    deltas: [...deltas.values()] as [SessionHistoryDelta, ...SessionHistoryDelta[]],
+  };
+  const dropped = new Set(run.slice(1).map(event => event.id));
+  return events.filter(event => !dropped.has(event.id)).map(event => (event.id === merged.id ? merged : event));
+}
+
 export function invalidateDocumentRedo(
   state: { historyEvents: SessionHistoryEvent[] },
   documentId: string,

@@ -9,7 +9,7 @@ import { reportColumnDomainOf } from '@/services/print/ganttReportOptions';
 import type { Command, CommandContext, CommandId, CommandResult } from './command';
 import { reportToolDeps } from './report';
 import { screen } from './screen';
-import { commandError } from './runtime';
+import { commandError, recordingFor } from './runtime';
 import { done } from './helpers';
 
 const SURFACES: readonly TaskGridSurfaceId[] = ['gantt-task-grid', 'full-task-grid'];
@@ -66,9 +66,11 @@ function columnCommand(id: CommandId, keywords: string[], description: string, p
       if (!column) return commandError(ctx, 'VALIDATION', `Unknown column '${raw.column}'. column.list names the columns.`);
       const result = change(ctx.app.store.getState().taskGridSurfaces[surface].columns, column, raw);
       if (typeof result === 'string') return commandError(ctx, 'VALIDATION', result);
-      const outcome = commit(ctx, surface, screen().text(`taskGrid.history.${result.key}`, 'task', { column: column.label }), result.after);
-      if (result.key === 'addColumn') ctx.app.store.getState().recordRecentTaskColumn(column.id);
-      return outcome;
+      return recordingFor(ctx, () => {
+        const outcome = commit(ctx, surface, screen().text(`taskGrid.history.${result.key}`, 'task', { column: column.label }), result.after);
+        if (result.key === 'addColumn') ctx.app.store.getState().recordRecentTaskColumn(column.id);
+        return outcome;
+      });
     },
   };
 }

@@ -1,7 +1,8 @@
 import { isRecord } from '@/utils/guards';
-import type { CommandContext, CommandEnvelope, CommandErr, CommandErrorCode, CommandOk, CommandPolicy, CommandResult } from './command';
-import type { AppStoreContext } from '@/state/appStoreFactory';
-import type { SessionHistoryEvent } from '@/state/sessionHistory';
+import { castDraft } from 'immer';
+import type { CommandContext, CommandEnvelope, CommandErr, CommandErrorCode, CommandOk, CommandResult } from './command';
+import type { AppState, AppStoreContext } from '@/state/appStoreFactory';
+import { mergeHistoryEvents, type SessionHistoryEvent } from '@/state/sessionHistory';
 import { execute, refuseBeforeRun } from './execute';
 import { getCommand } from './registry';
 import { buildEnvelope } from './runtime';
@@ -47,10 +48,14 @@ function rememberCreated(result: CommandResult, created: Map<string, string>): v
 }
 
 export function refuseCalls(calls: readonly CommandCall[], ctx: CommandContext): CommandErr | null {
-  if (calls.length === 0) return { ok: false, code: 'VALIDATION', error: 'commands is required: a list of {command, params}.' };
   if (calls.length > MAX_COMMANDS_PER_RUN) {
     return { ok: false, code: 'VALIDATION', error: `At most ${MAX_COMMANDS_PER_RUN} commands in one call.` };
   }
+  return refuseAny(calls, ctx);
+}
+
+function refuseAny(calls: readonly CommandCall[], ctx: CommandContext): CommandErr | null {
+  if (calls.length === 0) return { ok: false, code: 'VALIDATION', error: 'commands is required: a list of {command, params}.' };
   for (const [i, call] of calls.entries()) {
     const refused = refuseBeforeRun(call.command, call.params, ctx);
     if ('ok' in refused) return { ...refused, error: `Nothing was run. Command ${i + 1}: ${refused.error}` };
@@ -65,6 +70,14 @@ export async function runCommands(
 ): Promise<CommandsRan> {
   const refused = refuseCalls(calls, ctx);
   if (refused) return { ok: false, results: [], code: refused.code, error: refused.error };
+  return runChecked(calls, ctx, onRan);
+}
+
+function runChecked(
+  calls: readonly CommandCall[],
+  ctx: CommandContext,
+  onRan?: (call: CommandCall, result: CommandResult, ms: number) => void,
+): Promise<CommandsRan> {
   return ctx.transactions.undoGroup(async () => {
     const ran = await runAll(calls, ctx, onRan);
     if (ctx.transactions.settleDeferredSchedule()) showSettledSchedule(ran.results, ctx);
@@ -74,16 +87,19 @@ export async function runCommands(
 
 export type RanAsOne = { ok: true; results: RanCommand[] } | { ok: false; at: number | null; error: string };
 
-type Step = 'taken back' | 'last' | 'alone';
+type Step = 'free' | 'taken back' | 'last' | 'alone';
 
-const TAKEN_BACK = new Set<CommandPolicy>(['none', 'look', 'read', 'edit']);
 const MOVES_THROUGH_HISTORY = new Set(['edit.undo', 'edit.redo']);
+const LOOKS_TAKEN_BACK = new Set([
+  'edit.select', 'edit.selectAll', 'column.list', 'column.add', 'column.remove', 'column.pin', 'column.move', 'column.width', 'column.reset',
+]);
 
 function stepOf(call: CommandCall): Step {
   const command = getCommand(call.command);
-  if (!command) return 'taken back';
-  if (command.policy === 'tab' || MOVES_THROUGH_HISTORY.has(call.command)) return 'alone';
-  return TAKEN_BACK.has(command.policy) ? 'taken back' : 'last';
+  if (!command) return 'free';
+  if (command.policy === 'tab' || MOVES_THROUGH_HISTORY.has(command.id)) return 'alone';
+  if (command.policy === 'none' || command.policy === 'read') return 'free';
+  return command.policy === 'edit' || LOOKS_TAKEN_BACK.has(command.id) ? 'taken back' : 'last';
 }
 
 function refuseOrder(steps: readonly Step[], calls: readonly CommandCall[]): string | null {
@@ -102,31 +118,94 @@ function errorOf(failed: RanCommand & { ok: false }): string {
   return failed.data === undefined ? failed.error : `${failed.error}\n${JSON.stringify(failed.data)}`;
 }
 
+interface Before {
+  sequence: number;
+  history: readonly SessionHistoryEvent[];
+  documentId: string;
+  saved: readonly unknown[];
+  flags: Pick<AppState, 'isDirty' | 'importPristine' | 'autoSaveStart'>;
+  selection: Selection;
+  recentTaskColumns: AppState['recentTaskColumns'];
+}
+
+const savedAs = (s: AppState): readonly unknown[] => [s.filePath, s.knownTargetFingerprint, s.siteFileId, s.siteFileVersion];
+type Selection = Pick<AppState, 'selectedTaskIds' | 'activeTaskId'> & Pick<AppState['ui'], 'selectionAnchor'>;
+
+const selectionOf = (s: AppState): Selection => ({ selectedTaskIds: s.selectedTaskIds, activeTaskId: s.activeTaskId, selectionAnchor: s.ui.selectionAnchor });
+const same = (left: readonly unknown[], right: readonly unknown[]) => left.every((part, i) => part === right[i]);
+
+function before(app: AppStoreContext): Before {
+  const s = app.store.getState();
+  return {
+    sequence: s.nextHistorySequence,
+    history: s.historyEvents,
+    documentId: s.activeDocumentId,
+    saved: savedAs(s),
+    flags: { isDirty: s.isDirty, importPristine: s.importPristine, autoSaveStart: s.autoSaveStart },
+    selection: selectionOf(s),
+    recentTaskColumns: s.recentTaskColumns,
+  };
+}
+
+function owned(start: Before, byAssistant: boolean) {
+  return (event: SessionHistoryEvent) => event.sequence >= start.sequence && (event.by === 'assistant') === byAssistant;
+}
+
+function changedMeanwhile(app: AppStoreContext, start: Before, byAssistant: boolean): boolean {
+  const earlier = new Map(start.history.map((event) => [event.id, event]));
+  const ours = owned(start, byAssistant);
+  return app.store.getState().historyEvents.some((event) =>
+    (event.sequence >= start.sequence ? !ours(event) : earlier.get(event.id) !== event));
+}
+
+function groupSince(app: AppStoreContext, start: Before, byAssistant: boolean): void {
+  if (changedMeanwhile(app, start, byAssistant)) return;
+  const ours = owned(start, byAssistant);
+  const ids = new Set(app.store.getState().historyEvents.filter(ours).map((event) => event.id));
+  if (ids.size < 2) return;
+  app.store.setState((s) => { s.historyEvents = castDraft(mergeHistoryEvents(s.historyEvents, ids)); });
+}
+
 type TakenBack = 'taken back' | 'changed meanwhile' | 'stuck';
 
-function takeBackSince(app: AppStoreContext, sequence: number, byAssistant: boolean): TakenBack {
-  const ours = (event: SessionHistoryEvent) => event.sequence >= sequence && (event.by === 'assistant') === byAssistant;
-  const since = () => app.store.getState().historyEvents.filter((event) => event.sequence >= sequence);
-  const lowest = Math.min(...since().filter(ours).map((event) => event.sequence));
-  if (since().some((event) => !ours(event) && event.sequence > lowest)) return 'changed meanwhile';
+function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean): TakenBack {
+  const state = () => app.store.getState();
+  if (changedMeanwhile(app, start, byAssistant)) return 'changed meanwhile';
+  if (state().activeDocumentId !== start.documentId) return 'stuck';
+  const ours = owned(start, byAssistant);
+  app.store.setState((s) => {
+    s.recentTaskColumns = castDraft(start.recentTaskColumns);
+    const { selectedTaskIds, activeTaskId, selectionAnchor } = start.selection;
+    s.selectedTaskIds = castDraft(selectedTaskIds);
+    s.activeTaskId = activeTaskId;
+    s.ui.selectionAnchor = castDraft(selectionAnchor);
+  });
   for (;;) {
-    const latest = since().filter((event) => ours(event) && event.state === 'applied').sort((a, b) => b.sequence - a.sequence)[0];
+    const latest = state().historyEvents.filter((event) => ours(event) && event.state === 'applied').sort((a, b) => b.sequence - a.sequence)[0];
     if (!latest) break;
-    app.store.getState().undoHistoryEvent(latest.id);
-    if (since().some((event) => event.id === latest.id && event.state === 'applied')) return 'stuck';
+    state().undoHistoryEvent(latest.id);
+    if (state().historyEvents.some((event) => event.id === latest.id && event.state === 'applied')) return 'stuck';
   }
-  app.store.setState((state) => { state.historyEvents = state.historyEvents.filter((event) => !ours(event)); });
+  const saved = same(savedAs(state()), start.saved);
+  app.store.setState((s) => {
+    s.historyEvents = castDraft([...start.history]);
+    if (saved) Object.assign(s, start.flags);
+  });
   return 'taken back';
 }
 
 async function runTakenBack(calls: readonly CommandCall[], total: number, ctx: CommandContext): Promise<RanAsOne> {
-  const sequence = ctx.app.store.getState().nextHistorySequence;
-  const ran = await runCommands(calls, ctx);
-  if (ran.ok) return { ok: true, results: ran.results };
+  const byAssistant = ctx.by === 'assistant';
+  const start = before(ctx.app);
+  const ran = await runChecked(calls, ctx);
+  if (ran.ok) {
+    groupSince(ctx.app, start, byAssistant);
+    return { ok: true, results: ran.results };
+  }
   const at = ran.results.length - 1;
   const failed = ran.results[at];
   if (!failed || failed.ok) return { ok: false, at: null, error: ran.error ?? 'Nothing was run.' };
-  const outcome = takeBackSince(ctx.app, sequence, ctx.by === 'assistant');
+  const outcome = takeBackSince(ctx.app, start, byAssistant);
   if (outcome === 'taken back') return { ok: false, at, error: errorOf(failed) };
   const why = outcome === 'changed meanwhile'
     ? 'the document was changed by someone else while they ran, and taking them back would take that change back too'
@@ -135,10 +214,10 @@ async function runTakenBack(calls: readonly CommandCall[], total: number, ctx: C
 }
 
 export async function runAsOne(calls: readonly CommandCall[], ctx: CommandContext): Promise<RanAsOne> {
-  const refused = refuseCalls(calls, ctx);
+  const refused = refuseAny(calls, ctx);
   if (refused) return { ok: false, at: null, error: refused.error };
-  const steps = calls.map(stepOf);
   if (calls.length === 1) return runTakenBack(calls, 1, ctx);
+  const steps = calls.map(stepOf);
   const wrongOrder = refuseOrder(steps, calls);
   if (wrongOrder) return { ok: false, at: null, error: wrongOrder };
   const tailFrom = steps.includes('last') ? steps.indexOf('last') : calls.length;
