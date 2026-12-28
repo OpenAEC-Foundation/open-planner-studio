@@ -261,8 +261,8 @@ function compareRoundTrip(label: string, original: Doc, written: XerWriteResult,
     const a = task && res && original.assignments.find(x => x.taskId === task.id && x.resourceId === res.id);
     if (!a || res?.type === 'MATERIAL') continue;
     const want = workOf(original, a).map(v => Math.round(v / 60 * 100) / 100);
-    const got = [row.target_qty, row.remain_qty, row.act_reg_qty].map(v => Math.round(Number(v) * 100) / 100);
-    if (want.some((v, i) => Math.abs(v - got[i]) > 0.02)) deviations.push(`${label}: TASKRSRC ${task!.name}/${res!.name} begroot/rest/verricht ${want.join('/')} → ${got.join('/')} u`);
+    const got = [row.target_qty, row.remain_qty, row.act_reg_qty].map(v => v?.trim() ? Math.round(Number(v) * 100) / 100 : NaN);
+    if (!want.every((v, i) => Math.abs(v - got[i]) <= 0.02)) deviations.push(`${label}: TASKRSRC ${task!.name}/${res!.name} begroot/rest/verricht ${want.join('/')} → ${got.join('/')} u`);
   }
   void written;
   return { deviations };

@@ -120,7 +120,8 @@ async function stopCheck(child) {
   }
 }
 
-async function runProcess(args, env, logPath) {
+async function runProcess(args, env, run) {
+  const logPath = run.log;
   const fd = logPath ? openSync(logPath, 'a') : undefined;
   const report = note => logPath ? appendFileSync(logPath, `${note}\n`) : console.error(note);
   try {
@@ -131,7 +132,10 @@ async function runProcess(args, env, logPath) {
     signal.addEventListener('abort', cancel);
     try {
       const [code, killedBy] = await once(child, 'close');
-      if (killedBy) report(`XX  proces gestopt door ${killedBy}`);
+      if (killedBy) {
+        run.killedBy = killedBy;
+        report(`XX  proces gestopt door ${killedBy}`);
+      }
       return code ?? 1;
     } finally {
       signal.removeEventListener('abort', cancel);
@@ -160,6 +164,19 @@ async function runPool(runs, jobs, start, onDone) {
 
 const label = (run) => (run.zone === BASE_ZONE ? run.item.id : `${run.item.id} [TZ ${run.zone}]`);
 
+function reportFailures(failed, runs) {
+  const limit = 32;
+  const lines = Array.from(failed, src => `bundelen mislukt: ${basename(src)}`);
+  for (const run of runs) {
+    if (run.code === 0) continue;
+    const cause = run.killedBy ? ` (${run.killedBy})` : '';
+    lines.push(`${label(run)}: exit ${run.code}${cause}`);
+  }
+  console.log(`XX  Mislukt (${lines.length}):`);
+  for (const line of lines.slice(0, limit)) console.log(`    ${line}`);
+  if (lines.length > limit) console.log(`    … en nog ${lines.length - limit}`);
+}
+
 async function executeRuns(toRun, { zones, fullPlanning, work, outputs, durations, jobs, started }) {
   const makeRun = ({ item, zone }) => ({ item, zone, index: 0, log: '', code: null, ms: 0 });
   const baseRuns = toRun.filter(run => run.zone === BASE_ZONE).map(makeRun);
@@ -183,7 +200,7 @@ async function executeRuns(toRun, { zones, fullPlanning, work, outputs, duration
     Object.assign(env, run.item.env);
     const t0 = Date.now();
     active.add(run);
-    run.code = await runProcess([outputs.get(run.item.src), ...run.item.args], env, run.log);
+    run.code = await runProcess([outputs.get(run.item.src), ...run.item.args], env, run);
     active.delete(run);
     run.ms = Date.now() - t0;
     if (traced && existsSync(tzReads)) {
@@ -292,7 +309,9 @@ async function runPlan(plan, [k, n], manifestPath) {
         console.log(`${gaps.length === 0 ? 'OK ' : 'XX '} telling: ${ran} runs gedraaid, ${want} verwacht`);
       }
     }
-    return Number(problems.length > 0 || failed.size > 0 || runs.some(run => run.code !== 0));
+    const hasFailures = failed.size > 0 || runs.some(run => run.code !== 0);
+    if (hasFailures && (plan.targeted || n > 1)) reportFailures(failed, runs);
+    return Number(problems.length > 0 || hasFailures);
   } finally {
     for (const output of outputs.values()) {
       rmSync(output, { force: true });
