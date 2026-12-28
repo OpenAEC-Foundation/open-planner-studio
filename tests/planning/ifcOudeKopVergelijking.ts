@@ -1,9 +1,12 @@
 // Eén tabel voor de echte app-route, vers gebundeld tegen main én tegen de branch.
 // De referentie bevat hashes van de volledige payload en opslagbytes, geen nagebouwde parseruitkomsten.
+import { resolveObjectURL } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import * as ids from '@/utils/id';
+import { resetWebWriteRefusalForTests } from '@/services/fileAccess/webBackend';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
@@ -98,29 +101,41 @@ export interface OldHeaderRoute {
   saveTargetRefusal?: boolean; asTargetRefusal?: boolean;
 }
 export interface OldHeaderRow { name: string; input: string; routes: OldHeaderRoute[]; }
-export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
-  // generateId heeft een modulelokale teller. Eén verse, seriële worker per geval voorkomt dat een gerepareerde
-  // lezing de ids van een later geval verschuift; er draait steeds maar één worker onder het slot van de check.
-  if (isMainThread) {
-    // De opgeslagen main-referentie is, zoals de bestaande pariteitsproef, in deze tijdzone gemeten.
-    const zone = process.env.TZ; process.env.TZ = 'Europe/Amsterdam';
-    try {
-    const rows: OldHeaderRow[] = [];
-    for (const c of oldHeaderCases(root)) rows.push(await new Promise<OldHeaderRow>((resolve, reject) => {
-      const worker = new Worker(new URL(import.meta.url), { workerData: { oldHeaderCase: { root, name: c.name } } });
-      let row: OldHeaderRow | undefined;
-      worker.once('message', (result: OldHeaderRow) => { row = result; });
-      worker.once('error', reject);
-      worker.once('exit', code => code === 0 && row ? resolve(row) : reject(new Error(`oude kop ${c.name}: worker exit ${code}`)));
-    }));
-    return rows;
-    } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
-  }
-  const globals = globalThis as unknown as Record<string, unknown>;
-  const previous = { window: globals.window, local: globals.localStorage, session: globals.sessionStorage, date: Date, random: Math.random };
-  installBrowserStubs(); const reseed = installDeterminism();
+
+const { resetIdCounterForTests }: Partial<typeof ids> = ids;
+
+function measureBatch(root: string, cases: OldHeaderCase[], verifyCopies: boolean): Promise<OldHeaderRow[]> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { root, oldHeaderCases: cases, verifyCopies } });
+    let rows: OldHeaderRow[] | undefined;
+    worker.once('message', (result: OldHeaderRow[]) => { rows = result; });
+    worker.once('error', reject);
+    worker.once('exit', code => {
+      if (code === 0 && rows?.length === cases.length) resolve(rows);
+      else reject(new Error(`oude kop ${cases[0].name}: worker exit ${code}, ${rows?.length ?? 0}/${cases.length} rijen`));
+    });
+  });
+}
+
+export async function oldHeaderTable(root: string, { verifyCopies = false } = {}): Promise<OldHeaderRow[]> {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Europe/Amsterdam';
   try {
-  const win = window as unknown as Record<string, unknown>;
+    const cases = oldHeaderCases(root);
+    const batchSize = resetIdCounterForTests ? 20 : 1;
+    const rows: OldHeaderRow[] = [];
+    for (let start = 0; start < cases.length; start += batchSize) {
+      rows.push(...await measureBatch(root, cases.slice(start, start + batchSize), verifyCopies));
+    }
+    return rows;
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+}
+
+async function measureHeaders(root: string, cases: OldHeaderCase[], verifyCopies: boolean): Promise<OldHeaderRow[]> {
+  const reseed = installDeterminism();
   const baseline = readFileSync(join(root, 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
   // Bron/vingerafdruk/handle horen bij de concrete invoerbytes, niet bij de planning onder de controlekop.
   // Opslagblokkade en volledige bronintegriteit worden hieronder apart via writes en intact vergeleken.
@@ -150,7 +165,18 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
   const targetRefused = (store: ReturnType<typeof createAppStoreContext>['store']) => store.getState().ui.notifications
     .some(n => n.messageKey === 'notifications.ifcForeignTargetSave' || n.messageKey === 'notifications.ifcUnreadableTargetSave');
   const rows: OldHeaderRow[] = [];
-  for (const c of oldHeaderCases(root).filter(c => c.name === workerData.oldHeaderCase.name)) {
+  for (const c of cases) {
+    resetIdCounterForTests?.();
+    resetWebWriteRefusalForTests();
+    installBrowserStubs();
+    const downloads: Promise<string>[] = [];
+    Object.assign(globalThis, {
+      document: {
+        documentElement: {},
+        createElement: () => ({ href: '', click() { downloads.push(resolveObjectURL(this.href)!.text()); } }),
+      },
+    });
+    const win = window as unknown as Record<string, unknown>;
     const routes: OldHeaderRoute[] = [];
     {
       const file = memoryFile(c.text);
@@ -168,12 +194,21 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
       const saveWrites = file.writes.map(sha);
       const intact = file.text() === c.text;
       const foreignRetained = foreignParts.every(part => file.text().includes(part));
-      // Ook Opslaan als vanuit het geopende document moet nul writes geven bij een vreemd deel.
-      // Een nieuw, leeg doel voorkomt dat de bestaande-doelcontrole deze bronblokkade onbedoeld bewijst.
+      if (verifyCopies && downloads.length) throw new Error(`${c.name}: Opslaan startte een download`);
       const saveAs = memoryFile('');
       win.showOpenFilePicker = async () => [];
       win.showSaveFilePicker = async () => saveAs.handle;
       try { if (opened) await store.getState().saveFileAs(); } finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
+      if (verifyCopies) {
+        const expected = opened && foreign ? 1 : 0;
+        if (downloads.length !== expected) throw new Error(`${c.name}: ${downloads.length} downloads, verwacht ${expected}`);
+        if (expected) {
+          const copy = await downloads[0];
+          if (!copy.includes('IFCWORKSCHEDULE(') || !foreignParts.every(part => copy.includes(part))) {
+            throw new Error(`${c.name}: planning of vreemd model ontbreekt in de download`);
+          }
+        }
+      }
       const saveAsSourceIntact = file.text() === c.text;
       const reopened = opened ? await open(file.text(), file) : null;
       const reopen = reopened ? { opened: reopened.getState().fileHandle === file.handle, tasks: reopened.getState().tasks.length, payload: payload(reopened) } : null;
@@ -189,15 +224,10 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
     rows.push({ name: c.name, input: sha(c.text), routes });
   }
   return rows;
-  } finally {
-    globals.window = previous.window; globals.localStorage = previous.local; globals.sessionStorage = previous.session;
-    globalThis.Date = previous.date; Math.random = previous.random;
-  }
 }
 
-// Dezelfde gebundelde check wordt als worker geladen; stop vóór de overige check-/generatorcode draait.
-if (!isMainThread && workerData?.oldHeaderCase) {
-  parentPort!.postMessage((await oldHeaderTable(workerData.oldHeaderCase.root))[0]);
+if (!isMainThread && workerData?.oldHeaderCases) {
+  parentPort!.postMessage(await measureHeaders(workerData.root, workerData.oldHeaderCases, workerData.verifyCopies));
   process.exit(0);
 }
 

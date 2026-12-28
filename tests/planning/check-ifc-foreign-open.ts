@@ -207,7 +207,7 @@ async function main(): Promise<void> {
     eq('fix2 referentie: de gemeten main-commit', reference.basis, '1c95a8546fbe5fecb52e66a715402b08a256d0d5');
     const mainRows: OldHeaderRow[] = reference.rows.map(row => ({
       ...row, routes: row.routes.filter(route => route.flag).map(({ flag: _flag, ...route }) => route) }));
-    const rows = await oldHeaderTable(ROOT);
+    const rows = await oldHeaderTable(ROOT, { verifyCopies: true });
     const scannerRefusals = new Set([
       'naam-10', 'naam-11', 'naam-12', 'naam-15', 'naam-17', 'naam-18', 'naam-19', 'naam-21',
       ...[6, 9, 10].flatMap(n => [0, 1, 2].map(field => `Sol-entiteit-${n}-veld-${field}`)),
