@@ -349,7 +349,9 @@ export async function openFeedbackUrl(url: string): Promise<void> {
     const { open } = await import('@tauri-apps/plugin-shell');
     await open(url);
   } else {
-    window.open(url, '_blank', 'noopener');
+    const opened = window.open(url, '_blank');
+    if (!opened) throw new Error('De browser blokkeert het nieuwe venster');
+    opened.opener = null;
   }
 }
 

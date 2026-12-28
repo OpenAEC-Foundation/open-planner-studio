@@ -1,3 +1,4 @@
+import type { ParseKeys } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/common/Select';
 import type { EditChange, EditSubject, FeedbackContext, RecentAction } from '@/services/feedback/feedbackContext';
@@ -22,6 +23,15 @@ const SUBJECT_KEYS = {
   columns: 'feedback.context.columns',
 } as const satisfies Record<EditSubject, string>;
 
+const TASK_FIELD_KEYS: ReadonlyMap<string, ParseKeys<'task'>> = new Map([
+  ['name', 'taskGrid.columns.name'],
+  ['scheduleDuration', 'taskGrid.columns.duration'],
+  ['scheduleStart', 'taskGrid.columns.start'],
+  ['scheduleFinish', 'taskGrid.columns.finish'],
+  ['completion', 'taskGrid.columns.completion'],
+  ['calendarId', 'taskGrid.columns.calendar'],
+]);
+
 const UNCOUNTED_SUBJECTS: readonly EditSubject[] = ['project', 'view', 'columns'];
 
 interface RecentActionsFieldProps {
@@ -33,11 +43,14 @@ interface RecentActionsFieldProps {
 
 export function RecentActionsField({ context, suspect, onSuspectChange, disabled }: RecentActionsFieldProps) {
   const { t } = useTranslation('common');
+  const { t: tTask } = useTranslation('task');
 
   const describe = ({ detail, undone }: RecentAction): string => {
     const subject = t(SUBJECT_KEYS[detail.subject]);
     const what = UNCOUNTED_SUBJECTS.includes(detail.subject) ? subject : `${subject} (${detail.count})`;
-    const action = t(CHANGE_KEYS[detail.change], { what });
+    const fields = detail.subject === 'tasks'
+      ? detail.fields.flatMap(field => TASK_FIELD_KEYS.get(field) ?? []).map(key => tTask(key)) : [];
+    const action = [t(CHANGE_KEYS[detail.change], { what }), fields.join(', ')].filter(Boolean).join(' · ');
     return undone ? t('feedback.context.undone', { action }) : action;
   };
 

@@ -163,12 +163,6 @@
   font-style: italic;
 }
 
-.input.feedback-input:focus,
-.input.feedback-textarea:focus {
-  border-color: var(--theme-control-border);
-  box-shadow: none;
-}
-
 .feedback-input::placeholder,
 .feedback-textarea::placeholder {
   color: var(--theme-text-muted);

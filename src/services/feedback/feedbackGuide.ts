@@ -85,15 +85,15 @@ export function isDetailedAnswer(answer = ''): boolean {
 }
 
 function firstSentence(text: string): string {
-  const line = text.split('\n')[0].trim();
+  const line = text.split('\n')[0].trim().replace(/^\d+[.)]\s+/, '');
   const ends = [...line.matchAll(/[.!?](?=\s)|[。！？]/g)].map(({ index }) => index + 1);
-  return line.slice(0, ends.find(end => isSendableAnswer(line.slice(0, end))) ?? line.length).replace(/[.。]$/, '');
+  return line.slice(0, ends.find(end => /\s|[。！？]/.test(line.slice(0, end))) ?? line.length).replace(/[.。]$/, '');
 }
 
 export function composeTitle(type: FeedbackType, answers: FeedbackAnswers): string {
   const sentence = firstSentence(answers[FEEDBACK_GUIDE[type].titleFrom]?.trim() ?? '');
   if (sentence.length <= TITLE_MAX_LENGTH) return sentence;
-  return `${sentence.slice(0, TITLE_MAX_LENGTH).replace(/\s+\S*$/, '')}…`;
+  return `${sentence.slice(0, TITLE_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, '').replace(/\s+\S*$/, '')}…`;
 }
 
 export function composeDescription(type: FeedbackType, answers: FeedbackAnswers): string {
