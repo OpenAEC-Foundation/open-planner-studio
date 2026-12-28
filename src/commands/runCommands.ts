@@ -162,12 +162,13 @@ interface Watched {
   others: boolean;
   left: Looks;
   schema: { from: Schema; left: Schema } | null;
+  schemaByOthers: boolean;
   stop: () => void;
 }
 
 function watch(app: AppStoreContext, start: Before, byAssistant: boolean): Watched {
   const ours = owned(start, byAssistant);
-  const seen: Watched = { pruned: new Map(), others: false, left: start.looks, schema: null, stop: () => {} };
+  const seen: Watched = { pruned: new Map(), others: false, left: start.looks, schema: null, schemaByOthers: false, stop: () => {} };
   seen.stop = app.store.subscribe((now, was) => {
     if (now.historyEvents !== was.historyEvents) {
       if (now.historyEvents.some((event) => event.sequence >= start.sequence && !ours(event))) seen.others = true;
@@ -178,8 +179,11 @@ function watch(app: AppStoreContext, start: Before, byAssistant: boolean): Watch
     }
     const moved = !same(selectionParts(now), selectionParts(was)) || now.recentTaskColumns !== was.recentTaskColumns;
     if (moved && (!byAssistant || recordingAssistant())) seen.left = looksOf(now);
-    if (!sameSchema(schemaOf(now), schemaOf(was))) {
-      seen.schema = byAssistant === recordingAssistant() ? { from: seen.schema?.from ?? schemaOf(was), left: schemaOf(now) } : null;
+    const sameDocument = now.activeDocumentId === start.documentId && was.activeDocumentId === start.documentId;
+    if (sameDocument && !sameSchema(schemaOf(now), schemaOf(was))) {
+      const ours = byAssistant === recordingAssistant();
+      seen.schema = ours ? { from: seen.schema?.from ?? schemaOf(was), left: schemaOf(now) } : null;
+      if (!ours) seen.schemaByOthers = true;
     }
   });
   return seen;
@@ -229,11 +233,12 @@ function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean
     if (state().historyEvents.some((event) => event.id === latest.id && event.state === 'applied')) return 'stuck';
   }
   const saved = same(savedAs(state()), start.saved);
-  const schemaBack = seen.schema && sameSchema(schemaOf(state()), seen.schema.left) ? seen.schema.from : null;
+  const now = schemaOf(state());
+  const schemaBack = seen.schema && sameSchema(now, seen.schema.left) && !sameSchema(now, seen.schema.from) ? seen.schema.from : null;
   app.store.setState((s) => {
     s.historyEvents = castDraft([...start.history]);
     if (schemaBack) Object.assign(s.project, schemaBack);
-    if (saved) Object.assign(s, start.flags);
+    if (saved && !seen.schemaByOthers) Object.assign(s, start.flags);
     else if (schemaBack) markDocumentUnsaved(s);
   });
   return 'taken back';
