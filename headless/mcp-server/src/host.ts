@@ -32,7 +32,7 @@ export interface HostOptions {
   backup: boolean;
   readOnly: boolean;
   open?: string | null;
-  chosenFile?: string;
+  chosenFiles?: readonly string[];
 }
 
 export type McpMessageHandler = (body: string, ctx: CommandContext) => Promise<string>;
@@ -43,6 +43,7 @@ export interface HeadlessHost {
   allow: (folders: AgentFolders) => Promise<AgentFolders>;
   buildContext: () => CommandContext;
   chosenContext: () => Promise<CommandContext>;
+  choose: (file: string) => void;
   handleMessage: McpMessageHandler;
 }
 
@@ -154,9 +155,12 @@ export async function createHeadlessHost(platform: HeadlessPlatform, opts: HostO
     withheld: () => (ifcFullWriteBlocked(app.store.getState()) ? BACKUP_WITHHELD : null),
   };
 
+  const choose = (file: string) => app.store.getState().chooseFile(file);
+  for (const file of opts.chosenFiles ?? []) choose(file);
+
   const buildContext = (): CommandContext => ({
     ...createMcpContext(app, createMcpTransactions(app), backup, 'headless'),
-    ...(opts.chosenFile ? { chosenFile: opts.chosenFile } : {}),
+    ...(app.store.getState().chosenFiles.length > 0 ? { chosenFiles: [...app.store.getState().chosenFiles] } : {}),
     ...(current ? { folders: current } : {}),
   });
 
@@ -199,6 +203,6 @@ export async function createHeadlessHost(platform: HeadlessPlatform, opts: HostO
   if (opts.readOnly) app.store.getState().setUI({ aiReadOnly: true });
 
   return {
-    app, root: explicitRoot ?? current?.write[0] ?? home, allow, buildContext, chosenContext: () => withChoice(buildContext()), handleMessage,
+    app, root: explicitRoot ?? current?.write[0] ?? home, allow, buildContext, chosenContext: () => withChoice(buildContext()), choose, handleMessage,
   };
 }

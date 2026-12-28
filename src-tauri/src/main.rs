@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_link;
 mod agent_settings;
 mod commands;
 #[cfg(target_os = "linux")]
@@ -160,6 +161,7 @@ fn main() {
         // MCP-bridge-state (fase 1, Tauri-only): één actieve bridge of geen.
         .manage(mcp_bridge::BridgeState::default())
         .manage(agent_settings::AiLaunch::from_args(std::env::args_os()))
+        .manage(agent_link::AgentLink::default())
         // Bestanden uit de opdrachtregel van deze start (issue #1091). Ze wachten tot de webview luistert.
         .manage(LaunchState(Mutex::new(launch_files::LaunchQueue::new(launch_files::launch_file_paths(
             std::env::args_os(),
@@ -195,7 +197,15 @@ fn main() {
             agent_settings::agent_settings_files,
             agent_settings::agent_settings_save,
             agent_settings::take_ai_launch,
+            agent_link::agent_link_start,
+            agent_link::agent_link_reply,
+            agent_link::agent_link_front,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Open Planner Studio");
+        .build(tauri::generate_context!())
+        .expect("error while running Open Planner Studio")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<agent_link::AgentLink>().stop();
+            }
+        });
 }

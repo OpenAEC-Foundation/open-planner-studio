@@ -1,7 +1,7 @@
 //! Where a call goes, of an assistant, a script or another program: to the open app, and when that is closed to whatever the
 //! person chose.
-use crate::link::{replace, Answer, Choice, WhenClosed, Window, CONTINUE};
-use crate::{headless::{self, HAND_OVER}, Front, Host};
+use crate::link::{in_file, replace, Answer, Choice, WhenClosed, Window, CONTINUE, RUN};
+use crate::{headless::{self, HAND_OVER}, Front, Host, Undone};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::Child;
@@ -121,9 +121,8 @@ impl Live {
             return if short { Err(self.moved("It stopped by itself, and the last changes may be missing.")) } else { Ok(true) };
         }
         let front = Front::of(&self.dir, before);
-        if let Some(path) = front.as_ref().and_then(|f| f.path.as_ref()) {
-            let chosen = front.as_ref().is_some_and(|f| f.chosen);
-            match window.ask(CONTINUE, &json!({ "path": path, "chosen": chosen })) {
+        if let Some(Front { path: Some(path), chosen, part, .. }) = &front {
+            match window.ask(CONTINUE, &in_file(&json!(path), &json!(chosen), &json!(part))) {
                 Answer::Done(answer) => answer.map_err(|why| self.moved(&format!("{} is not in front any more: {why}", path.display())))?,
                 Answer::Moved => {
                     self.last = Some(last);
@@ -149,8 +148,9 @@ impl Live {
     }
 }
 
-impl Host for Live {
-    fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+impl Live {
+    /// Ask whoever has the document. With `lists` only one that takes [`RUN`]: `None` when another one has it.
+    fn ask(&mut self, id: &str, params: &Value, lists: bool) -> Result<Option<Value>, String> {
         let choice = Choice::now(&self.dir);
         choice.check()?;
         for _ in 0..MOVES {
@@ -165,19 +165,39 @@ impl Host for Live {
             if !self.follow(&mut window)? {
                 continue;
             }
+            if lists && !window.lists {
+                return Ok(None);
+            }
             if let Answer::Done(answer) = window.ask(id, params) {
-                return answer;
+                return answer.map(Some);
             }
         }
         Err(format!("{} opens and closes all the time. Try again in a moment.", self.app))
     }
 }
 
+impl Host for Live {
+    fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+        self.ask(id, params, false).map(Option::unwrap_or_default)
+    }
+
+    /// Whoever has the document and takes [`RUN`] carries out the list as its host does; another one gets the commands one by one.
+    fn run_all(&mut self, calls: &[(&str, &Value)]) -> Option<Result<Vec<Value>, Undone>> {
+        let calls: Vec<Value> = calls.iter().map(|(id, params)| json!({ "command": id, "params": params })).collect();
+        match self.ask(RUN, &json!({ "commands": calls }), true) {
+            Ok(None | Some(Value::Null)) => None,
+            Ok(Some(Value::Array(results))) => Some(Ok(results)),
+            Ok(Some(undone)) => Some(Err(serde_json::from_value(undone).unwrap_or_else(|e| Undone { at: None, error: e.to_string() }))),
+            Err(error) => Some(Err(Undone { at: None, error })),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::link::{Server, Settings};
-    use crate::{headless, Command, Folders};
+    use crate::link::{self, Server, Settings};
+    use crate::{headless, Command, Folders, Stopped};
     use std::path::Path;
     use std::sync::{Arc, Mutex, OnceLock};
     use std::thread::JoinHandle;
@@ -188,6 +208,7 @@ mod tests {
         path: Option<String>,
         now: String,
         saved: String,
+        part: Option<String>,
         folders: Folders,
     }
 
@@ -200,7 +221,7 @@ mod tests {
                 "file.open" | CONTINUE if params["now"].is_null() => {
                     let path = params["path"].as_str().unwrap();
                     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-                    (self.path, self.now, self.saved) = (Some(path.into()), text.clone(), text);
+                    (self.path, self.now, self.saved, self.part) = (Some(path.into()), text.clone(), text, params["part"].as_str().map(String::from));
                 }
                 CONTINUE => (self.path, self.now, self.saved) = (params["path"].as_str().map(String::from), params["now"].as_str().unwrap().into(), params["saved"].as_str().unwrap().into()),
                 "save" => {
@@ -208,13 +229,15 @@ mod tests {
                     self.saved = self.now.clone();
                 }
                 "folders" => return Ok(json!([self.folders.read, self.folders.write])),
+                "part" => return Ok(json!(self.part)),
+                "fail" => return Err("full".into()),
                 "slow" => std::thread::sleep(Duration::from_millis(300)),
                 _ => {}
             }
             Ok(json!(self.now))
         }
         fn front(&self) -> Front {
-            Front { path: self.path.clone().map(Into::into), chosen: true, unsaved: self.now != self.saved, ..Front::default() }
+            Front { path: self.path.clone().map(Into::into), chosen: true, unsaved: self.now != self.saved, part: self.part.clone(), ..Front::default() }
         }
         fn kept(&self) -> Vec<Value> {
             let kept = json!({ "path": self.path, "now": self.now, "saved": self.saved, "unsaved": self.now != self.saved });
@@ -231,35 +254,50 @@ mod tests {
         fn allow(&mut self, folders: Folders) {
             self.folders = folders;
         }
+        fn run_all(&mut self, calls: &[(&str, &Value)]) -> Option<Result<Vec<Value>, Undone>> {
+            let before = self.clone();
+            let results: Result<Vec<Value>, Undone> = calls.iter().enumerate().map(|(i, (id, params))| self.execute(id, params).map_err(|error| Undone { at: Some(i), error })).collect();
+            if results.is_err() {
+                *self = before;
+            }
+            Some(results)
+        }
     }
 
     type Opened = (Arc<Server>, Arc<Mutex<Doc>>);
 
     fn app(dir: &Path) -> Opened {
-        let doc = Arc::new(Mutex::new(Doc::default()));
+        opened(dir, false).0
+    }
+
+    /// An app, which carries out lists as one when it says so; with the requests it got.
+    fn opened(dir: &Path, lists: bool) -> (Opened, Arc<Mutex<Vec<String>>>) {
+        let (doc, asked) = (Arc::new(Mutex::new(Doc::default())), Arc::<Mutex<Vec<String>>>::default());
         let link: Arc<OnceLock<std::sync::Weak<Server>>> = Arc::default();
-        let (inside, own) = (doc.clone(), link.clone());
-        let server = Arc::new(Server::start(dir, "1", move |r| {
+        let (inside, own, heard) = (doc.clone(), link.clone(), asked.clone());
+        let carry_out = move |r: link::Request| {
+            heard.lock().unwrap().push(r.command.clone());
             let mut doc = inside.lock().unwrap();
-            let answer = doc.execute(&r.command, &r.params);
+            let answer = if r.command == RUN { link::run_list(&commands(), &mut *doc, &r.params) } else { doc.execute(&r.command, &r.params) };
             if let Some(link) = own.wait().upgrade() {
                 link.front(&doc.front()).unwrap();
             }
             r.answer(answer);
-        }).unwrap());
+        };
+        let server = Arc::new(if lists { Server::start_with_lists(dir, "1", carry_out) } else { Server::start(dir, "1", carry_out) }.unwrap());
         link.set(Arc::downgrade(&server)).unwrap();
-        (server, doc)
+        ((server, doc), asked)
     }
 
     /// The server without a window, as a thread of the test.
     fn server(dir: &Path, unused: Duration) -> JoinHandle<Result<(), String>> {
         let dir = dir.to_path_buf();
-        std::thread::spawn(move || {
-            let commands = ["add", "file.open", "save", "folders", "slow"].map(|id| Command { params: json!({ "type": "object", "properties": { "path": {}, "text": {} } }), ..Command::new(id, "") });
-            headless::run(&dir, "1", &commands, |folders| Ok(Box::new(Doc { folders, ..Doc::default() })), unused)
-        })
+        std::thread::spawn(move || headless::run(&dir, "1", &commands(), |folders| Ok(Box::new(Doc { folders, ..Doc::default() })), unused))
     }
 
+    fn commands() -> [Command; 7] {
+        ["add", "file.open", "save", "folders", "slow", "part", "fail"].map(|id| Command { params: json!({ "type": "object", "properties": { "path": {}, "text": {} } }), ..Command::new(id, "") })
+    }
     const LONG: Duration = Duration::from_secs(600);
 
     fn folder(name: &str) -> PathBuf {
@@ -359,11 +397,14 @@ mod tests {
         assert_eq!(first.1.lock().unwrap().now, "abc");
         assert_eq!((add(&mut live, "d"), add(&mut script, "e")), (Ok(json!("abcd")), Ok(json!("abcde"))));
 
-        // It is saved and the app closes: on without a window, in the same file, also for a script that knows of nothing.
+        // It is saved and the app closes: on without a window, in the same file and the same part of it, also for a script
+        // that knows of nothing.
+        first.1.lock().unwrap().part = Some("planning 2".into());
         live.execute("save", &Value::Null).unwrap();
         drop(first);
         let (script, second) = caller(&dir, LONG);
         assert_eq!(add(&mut script.script(), "f"), Ok(json!("abcdef")));
+        assert_eq!(live.execute("part", &Value::Null), Ok(json!("planning 2")));
         assert_eq!((add(&mut live, "g"), second.lock().unwrap().len()), (Ok(json!("abcdefg")), 1));
 
         // An app with other work in it keeps that, and so does the server; whoever is new works in the app.
@@ -395,6 +436,41 @@ mod tests {
         assert_eq!(add(&mut live, "k"), Ok(json!("k")));
         assert_eq!(started.lock().unwrap().len(), 1);
         drop(app(&dir));
+    }
+
+    #[test]
+    fn a_list_is_one_change_without_a_window_and_goes_one_by_one_in_an_app_that_does_not_say_otherwise() {
+        let dir = folder("list");
+        set(&dir, WhenClosed::Headless);
+        let (mut live, started) = caller(&dir, LONG);
+        let commands = commands();
+        let (a, b) = (json!({ "command": "add", "params": { "text": "a" } }), json!({ "command": "add", "params": { "text": "b" } }));
+        assert_eq!(crate::run(&commands, &mut live, &json!([a, b])), Ok(vec![json!("a"), json!("ab")]));
+        let failing = json!([a, { "command": "fail" }]);
+        assert_eq!(crate::run(&commands, &mut live, &failing), Err(Stopped { error: "Command 2 of 2 failed, so none of them was carried out: full".into(), done: None }));
+        assert_eq!(add(&mut live, "c"), Ok(json!("abc")));
+        // The person opens an app that does not take lists: one command at a time, and what was done before the failure stays.
+        let (open, asked) = opened(&dir, false);
+        started.lock().unwrap().pop().unwrap().join().unwrap().unwrap();
+        assert_eq!(crate::run(&commands, &mut live, &failing), Err(Stopped { error: "Command 2 of 2 failed: full".into(), done: Some(vec![json!("abca")]) }));
+        assert!(asked.lock().unwrap().ends_with(&["add".into(), "fail".into()]));
+        drop(open);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_app_that_takes_lists_gets_one_as_a_whole() {
+        let dir = folder("lists");
+        set(&dir, WhenClosed::Error);
+        let ((server, doc), asked) = opened(&dir, true);
+        let mut live = Live::new("Tool", dir.clone(), never(), never());
+        let (a, b) = (json!({ "command": "add", "params": { "text": "a" } }), json!({ "command": "add", "params": { "text": "b" } }));
+        assert_eq!(crate::run(&commands(), &mut live, &json!([a, b])), Ok(vec![json!("a"), json!("ab")]));
+        assert_eq!(crate::run(&commands(), &mut live, &json!([a, { "command": "fail" }])), Err(Stopped { error: "Command 2 of 2 failed, so none of them was carried out: full".into(), done: None }));
+        assert_eq!(doc.lock().unwrap().now, "ab");
+        assert_eq!(*asked.lock().unwrap(), [RUN, RUN]);
+        drop(server);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

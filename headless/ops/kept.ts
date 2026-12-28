@@ -1,49 +1,19 @@
 import type { AppStoreContext } from '@/state/appStoreFactory';
-import type { DocumentPayload, RecoveryDocInput, TargetFingerprint } from '@/state/documentContract';
+import type { DocumentPayload } from '@/state/documentContract';
 import { untilAllSourcesSettled } from '@/state/documentSource';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
-import { readRecoveryDocument, recoveryDocumentWithSource } from '@/state/readRecoveryDocument';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
-import type { RecoveryDocContent, RecoverySaveInput } from '@/services/recovery/recoveryStore';
+import type { RecoverySaveInput } from '@/services/recovery/recoveryStore';
+import { fitsRecord, fitsSaved, writeHistory } from '@/state/historyRecord';
+import type { SessionHistoryEvent } from '@/state/sessionHistory';
 import { mcpDocumentTitle } from '@/commands/runtime';
+import { isActivePristine } from '@/state/activePlaceholder';
+import { base64, continueDocument, HAND_OVER_TEXT_LIMIT, ownIfc, type ContinueDeps, type Continued, type KeptDocument } from '@/services/agents/continueDocument';
 
-export interface KeptDocument {
-  path: string | null;
-  title: string;
-  unsaved: boolean;
-  recovery?: RecoveryDocContent;
-  knownTargetFingerprint?: TargetFingerprint;
-  xerArchive?: string;
-  ifcSourceCopy?: string;
-  behind?: true;
-}
+export type { Continued, KeptDocument };
 
-export type Continued = { ok: true; documentId: string; title: string } | { ok: false; error: string };
-
-export type OpenPath = (path: string) => Promise<Continued>;
-
-const SOMETHING_ELSE_OPEN = 'Another document with work in it is open here, so a kept document does not come back in this session.';
-
-const HAND_OVER_TEXT_LIMIT = 128 << 20;
-
-function base64(bytes: Uint8Array): string {
-  let text = '';
-  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return btoa(text);
-}
-
-function unbase64(text: string): Uint8Array {
-  return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
-}
-
-function isKept(doc: unknown): doc is KeptDocument & { recovery: RecoveryDocContent } {
-  return typeof doc === 'object' && doc !== null && typeof (doc as KeptDocument).recovery?.ifc === 'string';
-}
-
-function ownIfc(recovery: RecoveryDocContent): boolean {
-  return !recovery.ifcSource && !recovery.ifcx;
-}
+export interface Gave { ok: true; closed: number }
 
 function withSourceCopy(doc: KeptDocument, save: RecoverySaveInput, id: string): KeptDocument {
   const copy = save.ifcSourceCopies?.get(id);
@@ -51,18 +21,23 @@ function withSourceCopy(doc: KeptDocument, save: RecoverySaveInput, id: string):
   return { ...doc, ifcSourceCopy: base64(copy.bytes) };
 }
 
-export function createKeeper(app: AppStoreContext, open: OpenPath) {
+export function createKeeper(app: AppStoreContext, deps: Omit<ContinueDeps, 'app'>) {
   const state = () => app.store.getState();
   const tracker = new RecoveryDeltaTracker();
-  const restored: RecoveryDocInput[] = [];
   const lastKept = new Map<string, { kept: KeptDocument; savedAs: string }>();
   const savedAs = (payload: DocumentPayload) => JSON.stringify([payload.filePath, payload.knownTargetFingerprint]);
+  let listed: string[] = [];
 
-  function entry(id: string, payload: DocumentPayload, title: string, save: RecoverySaveInput | null): KeptDocument | null {
+  async function entry(
+    id: string, payload: DocumentPayload, title: string, save: RecoverySaveInput | null, history: readonly SessionHistoryEvent[],
+  ): Promise<KeptDocument | null> {
     const path = payload.filePath;
-    if (!payload.isDirty) {
+    const part = payload.ifcxReferences?.planning;
+    const where = { path, title, ...(part === undefined ? {} : { part }) };
+    if (!payload.isDirty && path !== null) {
       lastKept.delete(id);
-      return { path, title, unsaved: false };
+      const undo = writeHistory(history, id, fitsSaved(payload));
+      return { ...where, unsaved: false, ...(undo ? { undo } : {}) };
     }
     const recovery = save?.upserts.find((record) => record.id === id);
     if (!save || !recovery) {
@@ -73,11 +48,15 @@ export function createKeeper(app: AppStoreContext, open: OpenPath) {
     }
     const archive = recovery.xerArchive ? save.archives?.get(recovery.xerArchive) : undefined;
     const known = ownIfc(recovery) ? payload.knownTargetFingerprint : null;
-    const kept = withSourceCopy({
-      path, title, unsaved: true, recovery,
-      ...(known ? { knownTargetFingerprint: known } : {}),
-      ...(archive ? { xerArchive: base64(archive()) } : {}),
-    }, save, id);
+    const undo = writeHistory(history, id, await fitsRecord(recovery));
+    const kept: KeptDocument = {
+      ...withSourceCopy({
+        ...where, unsaved: true, recovery,
+        ...(known ? { knownTargetFingerprint: known } : {}),
+        ...(archive ? { xerArchive: base64(archive()) } : {}),
+      }, save, id),
+      ...(undo ? { undo } : {}),
+    };
     lastKept.set(id, { kept, savedAs: savedAs(payload) });
     return kept;
   }
@@ -92,47 +71,39 @@ export function createKeeper(app: AppStoreContext, open: OpenPath) {
     const payloads = new Map(now.getOpenDocumentPayloads().map(({ id, payload }) => [id, payload]));
     const infos = now.getOpenDocuments();
     const all: (KeptDocument | null)[] = [];
+    listed = [];
     for (const info of [...infos.filter((doc) => !doc.isActive), ...infos.filter((doc) => doc.isActive)]) {
       const payload = payloads.get(info.id);
-      if (!payload || (payload.filePath === null && !payload.isDirty)) continue;
-      all.push(entry(info.id, payload, mcpDocumentTitle(info), save));
+      if (!payload) continue;
+      const empty = isActivePristine(payload);
+      if (empty && !info.isActive) continue;
+      const title = mcpDocumentTitle(info);
+      all.push(empty ? { path: null, title, unsaved: false } : await entry(info.id, payload, title, save, now.historyEvents));
+      listed.push(info.id);
     }
     return all;
   }
 
-  async function withSource(doc: KeptDocument & { recovery: RecoveryDocContent }, input: RecoveryDocInput): Promise<RecoveryDocInput> {
-    const reference = doc.recovery.ifcSource;
-    if (!reference || input.ifcSource || !doc.ifcSourceCopy) return input;
-    return recoveryDocumentWithSource(unbase64(doc.ifcSourceCopy), input, reference).catch(() => input);
-  }
-
-  function withTarget(doc: KeptDocument & { recovery: RecoveryDocContent }, input: RecoveryDocInput): RecoveryDocInput {
-    if (!ownIfc(doc.recovery)) return input;
-    return doc.knownTargetFingerprint ? { ...input, knownTargetFingerprint: doc.knownTargetFingerprint } : { ...input, filePath: null };
+  function gave(taken: unknown): Gave {
+    const ids = Array.isArray(taken) ? listed.filter((_, at) => taken[at] === true) : [];
+    listed = [];
+    let closed = 0;
+    for (const id of ids) {
+      lastKept.delete(id);
+      if (state().closeDocument(id)) closed++;
+    }
+    return { ok: true, closed };
   }
 
   async function resume(doc: unknown): Promise<Continued> {
-    if (!isKept(doc)) {
-      const path = (doc as { path?: unknown } | null)?.path;
-      return typeof path === 'string' ? open(path) : { ok: false, error: 'document.continue takes a kept document or a path.' };
+    const continued = await continueDocument(doc, { app, ...deps });
+    if (continued.ok && typeof doc === 'object' && doc !== null && 'recovery' in doc) {
+      const { behind: _behind, ...usable } = doc as KeptDocument;
+      const now = state().getOpenDocumentPayloads().find(({ id }) => id === continued.documentId)?.payload;
+      if (now) lastKept.set(continued.documentId, { kept: usable, savedAs: savedAs(now) });
     }
-    const ours = new Set(restored.map((input) => input.id));
-    const payloads = new Map(state().getOpenDocumentPayloads().map(({ id, payload }) => [id, payload]));
-    if (state().getOpenDocuments().some((info) => !ours.has(info.id) && (info.isDirty || payloads.get(info.id)?.filePath))) {
-      return { ok: false, error: SOMETHING_ELSE_OPEN };
-    }
-    const { recovery, xerArchive } = doc;
-    const archives = new Map(recovery.xerArchive && xerArchive ? [[recovery.xerArchive, unbase64(xerArchive)]] : []);
-    const read = await readRecoveryDocument({ ...recovery, mtime: null }, archives);
-    const input = withTarget(doc, await withSource(doc, read));
-    const { skippedIds } = state().restoreDocuments([...restored, input], input.id);
-    if (skippedIds.includes(input.id)) return { ok: false, error: `${doc.title} could not be calculated again, so it does not come back here.` };
-    restored.push(input);
-    const { behind: _behind, ...usable } = doc;
-    const now = state().getOpenDocumentPayloads().find(({ id }) => id === input.id)?.payload;
-    if (now) lastKept.set(input.id, { kept: usable, savedAs: savedAs(now) });
-    return { ok: true, documentId: input.id, title: doc.title };
+    return continued;
   }
 
-  return { kept, continue: resume };
+  return { kept, gave, continue: resume };
 }

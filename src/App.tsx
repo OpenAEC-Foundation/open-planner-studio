@@ -36,6 +36,7 @@ import { useSettingsBootstrap } from '@/hooks/useSettingsBootstrap';
 import { useDemoStartExample } from '@/hooks/useDemoStartExample';
 import { useSiteInitialFile } from '@/hooks/useSiteInitialFile';
 import { useLaunchFiles } from '@/hooks/useLaunchFiles';
+import { useAgentLink } from '@/hooks/useAgentLink';
 import { useAutoCalcCPM } from '@/hooks/useAutoCalcCPM';
 import { useExternalSourceCheck } from '@/hooks/useExternalSourceCheck';
 import { useDependentProjectsAutoSearch } from '@/hooks/useDependentProjectsAutoSearch';
@@ -251,6 +252,7 @@ function AppContent() {
   // Desktop: een bestand dat bij het starten is meegegeven, of door een tweede start (issue #1091). Ook pas
   // na de herstelkeuze; tot dan houdt Rust de paden vast.
   useLaunchFiles(recoveryResolved, recovery);
+  useAgentLink(recoveryResolved, recovery);
   useEffect(() => {
     if (import.meta.env.DEV && !isTauri() && recoveryResolved && recovery === null) {
       void import('@/utils/devOpenLink').then(({ openDevLinkOnce }) => openDevLinkOnce());

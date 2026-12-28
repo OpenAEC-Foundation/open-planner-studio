@@ -233,6 +233,7 @@ type AppGlobalKey =
   | 'taskClipboard'
   | 'recentFiles'
   | 'recentFilesLoaded'
+  | 'chosenFiles'
   | 'documents' | 'activeDocumentId'
   | 'historyEvents' | 'nextHistorySequence'
   | 'scheduleShift'

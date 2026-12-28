@@ -101,8 +101,12 @@ impl Scope {
     }
 
     pub fn naming(mut self, file: &Path) -> Self {
-        self.named.extend(real(file));
+        self.name(file);
         self
+    }
+
+    pub fn name(&mut self, file: &Path) {
+        self.named.extend(real(file));
     }
 
     pub fn assistant(&self) -> bool {

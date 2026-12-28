@@ -1,7 +1,7 @@
 //! The command line of a tool: `<tool>-cli commands`, `run`, `send`, `mcp` and `serve`. The same commands as on the screen.
 use crate::api::{digest, Api};
 use crate::link::{secret, Choice, WhenClosed};
-use crate::{check, connect, find, headless, list, mcp, route::Live, Folders, Host};
+use crate::{check, connect, find, headless, list, mcp, route::Live, Folders, Host, Stopped};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -201,12 +201,14 @@ fn run(tool: &Tool, args: Vec<String>, out: &mut dyn std::io::Write) -> Result<(
             if steps.is_empty() {
                 return Err(Stop::Usage("nothing to run".into()));
             }
+            let calls: Vec<Value> = steps.into_iter().map(|(id, params)| json!({ "command": id, "params": params })).collect();
             let mut session = (tool.headless)(Folders::everywhere(), options.one("--in")?)?;
-            for (id, params) in steps {
-                let result = session.execute(&id, &params).map_err(|e| format!("{id}: {e}"))?;
-                say(result.to_string())?;
-            }
-            Ok(())
+            let (results, error) = match crate::run(&tool.commands, session.as_mut(), &calls.into()) {
+                Ok(results) => (results, None),
+                Err(Stopped { error, done }) => (done.unwrap_or_default(), Some(error)),
+            };
+            results.into_iter().try_for_each(|result| say(result.to_string()))?;
+            error.map_or(Ok(()), |error| Err(Stop::Failed(error)))
         }
         "send" => {
             let options = Options::read(rest, &["--when-closed"], &[])?;
@@ -488,7 +490,7 @@ mod tests {
         assert_eq!(text.lines().next().unwrap(), r#"["x.ifcx","file.save",{"path":"a=b"}]"#);
         assert_eq!(text.lines().last().unwrap(), r#"["x.ifcx","file.save",{"overwrite":false,"path":"y.ifcx"}]"#);
         std::fs::remove_file(&script).unwrap();
-        assert_eq!(call(&["run", "--cmd", "file.fail", "--cmd", "view.fit"]), (1, "file.fail: no".into()));
+        assert_eq!(call(&["run", "--cmd", "view.fit", "--cmd", "file.fail"]), (1, "[null,\"view.fit\",{}]\nCommand 2 of 2 failed: no".into()));
         // A mistake anywhere: nothing runs.
         for (args, error) in [
             (vec!["run", "--cmd", "view.fit", "--cmd", "view.fot"], "Unknown command view.fot"),

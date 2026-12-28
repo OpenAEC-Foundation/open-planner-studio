@@ -11,7 +11,7 @@
 //! The documents move along when the app opens or closes ([`crate::route`]). Whoever listens says in `agent-document-<port>.json`
 //! which one is in front ([`Front`]); that stays when it closes. [`CONTINUE`] gives it one to go on with.
 pub use crate::Front;
-use crate::{folders::SETTINGS as SETTINGS_FILE, headless, Folders, Host};
+use crate::{checked, folders::SETTINGS as SETTINGS_FILE, headless, Command, Folders, Host};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -28,8 +28,13 @@ const FRONT: &str = "agent-document-";
 /// How long it is of use to know what was in front in an app that closed.
 const FRONT_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 /// The request to go on with a document. It is in no list of commands: [`crate::route::Live`] gives it and no assistant can.
-/// Either `path` and `chosen`, for a file, or one of [`Host::kept`]. The app refuses when it would lose something.
+/// Either a file, with `path`, `chosen` and the [`Front::part`] when there is one, or one of [`Host::kept`]. The app refuses
+/// when it would lose something.
 pub const CONTINUE: &str = "document.continue";
+/// The request to carry out a list of commands as one ([`Host::run_all`]): `{"commands": [{command, params}]}`. Like
+/// [`CONTINUE`] it is in no list of commands. Only the server without a window gets it, and an app that says that it takes
+/// it ([`Server::start_with_lists`]); [`run_list`] answers it.
+pub const RUN: &str = "document.run";
 /// The settings folder of the launcher, next to those of the apps.
 const LAUNCHER: &str = "launcher";
 /// An update takes the program of the launcher away for a moment, or gives it another name. The launcher writes its file
@@ -173,6 +178,9 @@ struct Connection {
     /// It is the server without a window.
     #[serde(default)]
     headless: bool,
+    /// It takes [`RUN`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lists: bool,
 }
 
 impl Front {
@@ -190,6 +198,26 @@ impl Front {
     pub(crate) fn move_to(dir: &Path, from: u16, port: u16, lost: bool) {
         let _ = serde_json::to_vec(&Self { moved: Some(port), unsaved: lost, ..Self::default() }).map(|text| replace(&front_file(dir, from), &text));
     }
+}
+
+/// The answer to [`RUN`]: the list is checked, and `host` carries it out as one. It is the results, or why none of them was
+/// carried out ([`crate::Undone`]), or null when the host does not do that: then the commands come one by one.
+pub fn run_list(commands: &[Command], host: &mut dyn Host, params: &Value) -> Result<Value, String> {
+    let calls = checked(commands, &params["commands"])?;
+    Ok(match host.run_all(&calls) {
+        Some(Ok(results)) => json!(results),
+        Some(Err(undone)) => json!(undone),
+        None => Value::Null,
+    })
+}
+
+/// What [`CONTINUE`] takes to go on with a file.
+pub(crate) fn in_file(path: &Value, chosen: &Value, part: &Value) -> Value {
+    let mut file = json!({ "path": path, "chosen": chosen });
+    if !part.is_null() {
+        file["part"] = part.clone();
+    }
+    file
 }
 
 /// A command from outside the app. The app carries it out like a click on the button, and answers.
@@ -224,14 +252,24 @@ impl Server {
     /// link open for as long as it runs. `carry_out` hands a request to the app; it is called on a thread of the link, and the answer
     /// may come later, from any thread. What the server without a window could not save comes as the first requests.
     pub fn start(dir: &Path, version: &str, carry_out: impl Fn(Request) + Send + Sync + 'static) -> std::io::Result<Self> {
+        Self::open(dir, version, false, carry_out)
+    }
+
+    /// The same, for an app that carries out a list of commands as one: `carry_out` also gets [`RUN`], and answers it as
+    /// [`run_list`] does. Every other app gets the commands of a list one by one.
+    pub fn start_with_lists(dir: &Path, version: &str, carry_out: impl Fn(Request) + Send + Sync + 'static) -> std::io::Result<Self> {
+        Self::open(dir, version, true, carry_out)
+    }
+
+    fn open(dir: &Path, version: &str, lists: bool, carry_out: impl Fn(Request) + Send + Sync + 'static) -> std::io::Result<Self> {
         let carry_out = Arc::new(carry_out);
-        let server = Self::listen(dir, version, false, carry_out.clone())?;
+        let server = Self::listen(dir, version, false, lists, carry_out.clone())?;
         let (dir, port) = (dir.to_path_buf(), server.port);
         std::thread::spawn(move || headless::recover(&dir, port, &*carry_out));
         Ok(server)
     }
 
-    pub(crate) fn listen(dir: &Path, version: &str, headless: bool, carry_out: Arc<impl Fn(Request) + Send + Sync + 'static>) -> std::io::Result<Self> {
+    pub(crate) fn listen(dir: &Path, version: &str, headless: bool, lists: bool, carry_out: Arc<impl Fn(Request) + Send + Sync + 'static>) -> std::io::Result<Self> {
         std::fs::create_dir_all(dir)?;
         let token = secret();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -265,7 +303,7 @@ impl Server {
                 });
             }
         });
-        let connection = Connection { version: 1, pid: std::process::id(), port, token_file, app: version.into(), headless };
+        let connection = Connection { version: 1, pid: std::process::id(), port, token_file, app: version.into(), headless, lists };
         replace(&connection_file(dir, port), serde_json::to_string_pretty(&connection)?.as_bytes())?;
         Ok(Self { dir: dir.into(), port, stop, open })
     }
@@ -346,6 +384,8 @@ pub struct Window {
     /// Another one after every start.
     pub(crate) port: u16,
     pub(crate) headless: bool,
+    /// It takes [`RUN`].
+    pub(crate) lists: bool,
     input: BufReader<TcpStream>,
     output: TcpStream,
 }
@@ -391,7 +431,7 @@ impl Window {
         };
         stream.set_nodelay(true).ok()?;
         stream.set_read_timeout(Some(HANDSHAKE)).ok()?;
-        let mut window = Self { port: connection.port, headless: connection.headless, input: BufReader::new(stream.try_clone().ok()?), output: stream };
+        let mut window = Self { port: connection.port, headless: connection.headless, lists: connection.lists, input: BufReader::new(stream.try_clone().ok()?), output: stream };
         let ours = secret();
         say(&mut window.output, &json!({ "hello": ours })).ok()?;
         let answer = line(&mut window.input, HELLO_BYTES).ok()?;
@@ -566,7 +606,7 @@ mod tests {
         // One that crashed left its files behind: they go, and the other one answers.
         let gone = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port();
         std::thread::sleep(Duration::from_millis(20));
-        let left = Connection { version: 1, pid: 1, port: gone, token_file: token_file(&dir, gone), app: "1".into(), headless: false };
+        let left = Connection { version: 1, pid: 1, port: gone, token_file: token_file(&dir, gone), app: "1".into(), headless: false, lists: false };
         std::fs::write(&left.token_file, "x").unwrap();
         std::fs::write(connection_file(&dir, gone), serde_json::to_string(&left).unwrap()).unwrap();
         assert_eq!(who(), Some("first".into()));

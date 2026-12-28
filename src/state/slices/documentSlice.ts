@@ -8,7 +8,8 @@ import { documentContentOf, type DocumentContentRef, type DocumentSaveState, typ
 import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
 import { snapshotOfPayload } from '../snapshot';
 import { copyTitle, openProjectNames } from '../copyTitle';
-import { canAddPlanningTo, planningAddedTo } from '../otherPlannings';
+import { canAddPlanningTo, planningAddedTo, workplanOf } from '../otherPlannings';
+import { samePath } from '@/services/fileAccess/foreignSourceTarget';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import type { AppSlice, AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
@@ -35,10 +36,13 @@ import {
   type XerSourceArchive,
 } from '@/services/xerSourceArchive';
 import {
+  appendAdoptedHistory,
   invalidateDocumentRedo,
   removeSessionHistoryForDocumentFromState,
   replaceSessionHistoryState,
+  type AdoptedHistoryEvent,
 } from '../sessionHistory';
+import { isActivePristine } from '../activePlaceholder';
 import {
   applyRecordedDatesOnLoad,
   conversionRecordedDates,
@@ -115,6 +119,8 @@ export interface DocumentSlice {
   getOpenDocumentPayloads: () => { id: string; payload: DocumentPayload }[];
   settledOpenDocuments: () => { state: AppState; docs: { id: string; payload: DocumentPayload }[] };
   restoreDocuments: (docs: RecoveryDocInput[], activeId: string | null) => { skippedIds: string[] };
+  adoptDocument: (doc: RecoveryDocInput, history: readonly AdoptedHistoryEvent[], from: DocumentOrigin) => Adopted;
+  adoptHistory: (history: readonly AdoptedHistoryEvent[]) => void;
   recalculateStaleSleepingDocuments: () => number;
   setAutoSaveToFile: (enabled: boolean) => void;
   markAutoSaveVersionSaved: (document: DocumentContentRef, source: IFCSaveSource, prepared?: PreparedIfcWrite, written?: TargetFingerprint | null, writtenName?: string,
@@ -217,6 +223,69 @@ function shareRecoveredXerArchives(docs: readonly RecoveryDocInput[]): RecoveryD
     candidates.push(archive);
     canonicalByDigest.set(key, candidates);
     return bindDocumentToArchive(doc, archive);
+  });
+}
+
+export interface DocumentOrigin {
+  path: string | null;
+  part?: string;
+}
+
+export type Adopted = 'adopted' | 'open here' | 'not calculable';
+
+export function openHere(state: AppState, id: string, from: DocumentOrigin): boolean {
+  if (state.documents.some((d) => d.id === id)) return true;
+  const { path, part } = from;
+  if (path === null) return false;
+  return state.getOpenDocumentPayloads().some(({ payload }) =>
+    payload.filePath !== null && samePath(payload.filePath, path) && (part === undefined || workplanOf(payload) === part));
+}
+
+interface RestoredActivation {
+  doc: RecoveryDocInput;
+  payload: DocumentPayload;
+  activation: DocumentActivationMaterialization;
+  conversion: MinuteModelTransition;
+}
+
+function restoredActivation(doc: RecoveryDocInput, state: AppState): RestoredActivation {
+  const { raw, prepared } = restoredPayload(doc);
+  const activation = materializeLibraryBoundary({
+    payload: prepared, companies: state.companies, pools: state.pools, mode: 'open-boundary',
+  });
+  const conversion = minuteModelTransition(raw, activation.payload, () => conversionRecordedDates(raw.tasks, doc));
+  activation.payload = conversion.after;
+  return { doc, payload: conversion.after, activation, conversion };
+}
+
+function announceRestored(
+  runtime: StoreRuntime, get: () => AppState, restored: RestoredActivation, docs: readonly RecoveryDocInput[],
+): void {
+  const { doc, payload, activation, conversion } = restored;
+  announceWorkRuleSettle(get().notify, doc.id, null, activation);
+  const conversionNotice = minuteModelNotice(conversion);
+  if (conversionNotice) get().notify(conversionNotice);
+  const cpm = payload.cpmResult;
+  const failed = scheduleFailedNotice(cpm);
+  if (failed) get().notify(failed);
+  const archiveNotice = withXerArchiveIssueNotice(undefined, docs.map(d => d.xerArchiveIssue));
+  if (archiveNotice) get().notify(archiveNotice);
+  for (const d of docs) {
+    const source = d.ifcxReferences?.modelSource;
+    if (source && !ifcxModelSession(d.ifcxReferences)?.elements) {
+      get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: source.fileName },
+        sticky: true, dedupeKey: `ifcx-model-${d.id}` });
+    }
+  }
+  runtime.emitHostEvent(HOST_EVENTS.scheduleCalculated, {
+    hasError: !!cpm?.error,
+    error: cpm?.error ?? null,
+    criticalTasks: payload.tasks.filter(task => task.time.isCritical).length,
+  });
+  runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
+    tasks: doc.tasks.length,
+    sequences: doc.sequences.length,
+    resources: doc.resources.length,
   });
 }
 
@@ -563,22 +632,10 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       ...sharedDocs.filter((d) => d.id === activeId),
       ...sharedDocs.filter((d) => d.id !== activeId),
     ];
-    let active: RecoveryDocInput | null = null;
-    let prepared: DocumentPayload | null = null;
-    let activation: DocumentActivationMaterialization | null = null;
-    let conversion: MinuteModelTransition | null = null;
+    let restored: RestoredActivation | null = null;
     for (const candidate of tryOrder) {
       try {
-        const { raw: rawPayload, prepared: p } = restoredPayload(candidate);
-        const a = materializeLibraryBoundary({
-          payload: p, companies: state.companies, pools: state.pools, mode: 'open-boundary',
-        });
-        conversion = minuteModelTransition(rawPayload, a.payload,
-          () => conversionRecordedDates(rawPayload.tasks, candidate));
-        a.payload = conversion.after;
-        active = candidate;
-        prepared = conversion.after;
-        activation = a;
+        restored = restoredActivation(candidate, state);
         break;
       } catch (err) {
         console.error('Recovery: hersteld document kon niet worden doorgerekend — overgeslagen:', candidate.id, err);
@@ -588,7 +645,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
 
     const sleepingById = new Map<string, DocumentPayload>();
     for (const d of sharedDocs) {
-      if (active && d.id === active.id) continue;
+      if (restored && d.id === restored.doc.id) continue;
       if (skippedIds.includes(d.id)) continue;
       try {
         sleepingById.set(d.id, d.datesAsRecorded ? restoredPayload(d).prepared : payloadFromInput(d));
@@ -607,12 +664,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       });
     }
 
-    if (!active || !prepared || !activation) {
-      return { skippedIds };
-    }
-    const activeDoc = active;
-    const activePayload = prepared;
-    const activation2 = activation;
+    if (!restored) return { skippedIds };
+    const { doc: activeDoc, activation, conversion } = restored;
 
     set((s) => {
       replaceSessionHistoryState(s, [], 1);
@@ -624,39 +677,53 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
         })));
       s.activeDocumentId = activeDoc.id;
       resetDocumentScopedUI(s);
-      if (activation2.invalidateRedoScope) invalidateDocumentRedo(s, activeDoc.id);
-      publishActivation(s, activation2);
-      if (conversion) recordMinuteModelTransition(s, conversion, activeDoc.id);
+      if (activation.invalidateRedoScope) invalidateDocumentRedo(s, activeDoc.id);
+      publishActivation(s, activation);
+      recordMinuteModelTransition(s, conversion, activeDoc.id);
     });
-    announceWorkRuleSettle(get().notify, activeDoc.id, null, activation2);
-    const conversionNotice = conversion && minuteModelNotice(conversion);
-    if (conversionNotice) get().notify(conversionNotice);
-    const cpm = activePayload.cpmResult;
-    const failed = scheduleFailedNotice(cpm);
-    if (failed) get().notify(failed);
-    const archiveNotice = withXerArchiveIssueNotice(undefined, sharedDocs
-      .filter(d => !skippedIds.includes(d.id))
-      .map(d => d.xerArchiveIssue));
-    if (archiveNotice) get().notify(archiveNotice);
-    for (const d of sharedDocs) {
-      const source = d.ifcxReferences?.modelSource;
-      if (source && !skippedIds.includes(d.id) && !ifcxModelSession(d.ifcxReferences)?.elements) {
-        get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: source.fileName },
-          sticky: true, dedupeKey: `ifcx-model-${d.id}` });
-      }
-    }
-    runtime.emitHostEvent(HOST_EVENTS.scheduleCalculated, {
-      hasError: !!cpm?.error,
-      error: cpm?.error ?? null,
-      criticalTasks: activePayload.tasks.filter(task => task.time.isCritical).length,
-    });
-    runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
-      tasks: activeDoc.tasks.length,
-      sequences: activeDoc.sequences.length,
-      resources: activeDoc.resources.length,
-    });
+    announceRestored(runtime, get, restored, sharedDocs.filter(d => !skippedIds.includes(d.id)));
     return { skippedIds };
   },
+
+  adoptDocument: (doc, history, from) => {
+    runtime.finishPendingTextEdits();
+    runtime.resetUndoCoalescing();
+    const state = get();
+    if (openHere(state, doc.id, from)) return 'open here';
+    const [shared] = shareRecoveredXerArchives([doc]);
+    finishModelRead(shared.ifcxReferences);
+    let restored: RestoredActivation;
+    try {
+      restored = restoredActivation(shared, state);
+    } catch (err) {
+      console.error('Overnemen: document kon niet worden doorgerekend:', doc.id, err);
+      return 'not calculable';
+    }
+    const { activation, conversion } = restored;
+    const replaced = isActivePristine(state) ? state.activeDocumentId : null;
+    const outgoing = replaced === null ? capturePayload(state) : null;
+    runtime.ifcSaveCompute?.stopWaitingForOpening?.(state.activeDocumentId);
+    set((s) => {
+      if (replaced !== null) {
+        removeSessionHistoryForDocumentFromState(s, replaced);
+        s.documents = s.documents.filter((d) => d.id !== replaced);
+      } else {
+        const cur = s.documents.find((d) => d.id === s.activeDocumentId);
+        if (cur) cur.payload = castDraft(outgoing);
+      }
+      s.documents.push({ id: shared.id, payload: null });
+      s.activeDocumentId = shared.id;
+      resetDocumentScopedUI(s);
+      appendAdoptedHistory(s, history);
+      if (activation.invalidateRedoScope) invalidateDocumentRedo(s, shared.id);
+      publishActivation(s, activation);
+      recordMinuteModelTransition(s, conversion, shared.id);
+    });
+    announceRestored(runtime, get, restored, [shared]);
+    return 'adopted';
+  },
+
+  adoptHistory: (history) => set((s) => { appendAdoptedHistory(s, history); }),
 
   recalculateStaleSleepingDocuments: () => {
     const state = get();

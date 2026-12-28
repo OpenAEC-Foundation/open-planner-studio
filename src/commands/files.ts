@@ -30,7 +30,7 @@ import { canPickSaveTarget, saveTargetRef, type FileRef, type PickedSaveTarget, 
 import { observeRegularFileTauri, scanTargetPathTauri } from '@/services/fileAccess/tauriBackend';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '@/state/ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import { capturedTargetReaders, samePath } from '@/services/fileAccess/foreignSourceTarget';
 import { textWriteCheck, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { AppState } from '@/state/appStore';
@@ -228,6 +228,11 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
 
 const windowsDrive = /^[A-Za-z]:[\\/]/;
 
+function chosenFileAt(ctx: CommandContext, path: string): string | null {
+  const wanted = normalizeAbsolutePath(path);
+  return wanted !== null && ctx.chosenFiles?.some((chosen) => samePath(chosen, wanted)) ? wanted : null;
+}
+
 export function normalizeAbsolutePath(input: string): string | null {
   if (isNetworkPath(input)) return null;
   const root = windowsDrive.test(input) ? input.slice(0, 2) : '';
@@ -302,7 +307,8 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   const unusable = checks.find((check) => !check.ok && !check.outside);
   if (unusable) return unusable;
   const target = normalizeAbsolutePath(expanded);
-  if (kind === 'read' && ctx.chosenFile !== undefined && target !== null && fs.confine && await fs.confine(target) === null) {
+  if (kind === 'read' && target !== null && (ctx.chosenFiles?.length ?? 0) > 0
+    && (fs.confine ? await fs.confine(target) === null : chosenFileAt(ctx, target) !== null)) {
     return { ok: true, path: target };
   }
   if (folders.length === 0) {
@@ -360,7 +366,7 @@ export async function assistantOwnFileRefusal(ctx: CommandContext, id: string): 
   if (ctx.by !== 'assistant') return null;
   const { filePath } = ctx.app.store.getState();
   if (!filePath) return commandError(ctx, 'VALIDATION', `${id}: this document has no file yet: save it with file.saveAs and a path.`);
-  if (ctx.chosenFile !== undefined && normalizeAbsolutePath(ctx.chosenFile) === normalizeAbsolutePath(filePath)) return null;
+  if (chosenFileAt(ctx, filePath) !== null) return null;
   const scope = await scopeFor(ctx, await fileToolDeps.getFs(), filePath, 'write');
   return scope.ok ? null : commandError(ctx, 'SCOPE', `${id}: ${scope.reason} Save it elsewhere with file.saveAs and a path.`);
 }
@@ -426,7 +432,7 @@ async function saveTo(path: string, overwrite: boolean, ctx: CommandContext): Pr
   }
   const late = assistantStillOnCheckedDocument(ctx);
   if (late) return late;
-  return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path));
+  return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path, ctx.by));
 }
 
 export const fileCommands: Command[] = [
@@ -453,7 +459,7 @@ export const fileCommands: Command[] = [
       if (!saveTargetRef(state) && !canPickSaveTarget()) {
         return commandError(ctx, 'VALIDATION', 'This document has no file yet: save it with file.saveAs and a path.');
       }
-      return savedOrNot(ctx, () => state.saveFile());
+      return savedOrNot(ctx, () => state.saveFile(ctx.by));
     },
   },
   {
@@ -476,7 +482,7 @@ export const fileCommands: Command[] = [
       if (refused) return refused;
       if (ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'file.saveAs: path is required.');
       if (!canPickSaveTarget()) return commandError(ctx, 'VALIDATION', 'file.saveAs needs `path` without the app.');
-      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs());
+      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(undefined, ctx.by));
     },
   },
   {
@@ -760,6 +766,7 @@ export const fileCommands: Command[] = [
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });
       bindExpectedDoc(ctx);
+      if (ctx.by === 'person') ctx.app.store.getState().chooseFile(path);
 
       const after = ctx.app.store.getState();
       const payloadById = new Map(after.getOpenDocumentPayloads().map(document => [
