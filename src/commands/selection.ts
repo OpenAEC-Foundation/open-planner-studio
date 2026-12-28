@@ -5,6 +5,7 @@ import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Command, CommandContext, CommandResult } from './command';
 import { hasEditableSelection, selectionInView } from '@/state/editableSelection';
 import { isTaskListInView } from '@/state/ganttVisibility';
+import { canUndoScheduleShift } from '@/state/scheduleShift';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { hasMilestoneBlockingAssignments, milestoneRefusal, taskMilestoneTransition, type MilestoneRefusal } from '@/engine/taskMilestoneTransition';
 import { milestoneRefusalNotices } from '@/state/structuralTransition';
@@ -530,6 +531,20 @@ export const selectionCommands: Command[] = [
     params: NO_PARAMS,
     run: (_params, ctx) => {
       ctx.app.store.getState().recalculate();
+      return done(ctx, { projectEnd: ctx.app.store.getState().cpmResult?.projectEnd ?? null });
+    },
+  },
+  {
+    id: 'schedule.undoShift',
+    keywords: ['revert dates', 'moved tasks', 'take back', 'recalculation'],
+    description: 'Take back the date changes of the last recalculation, as the notice about shifted tasks offers. Only until the next change.',
+    policy: 'edit',
+    params: NO_PARAMS,
+    enabled: canUndoScheduleShift,
+    run: (_params, ctx) => {
+      const s = ctx.app.store.getState();
+      if (!canUndoScheduleShift(s)) return commandError(ctx, 'VALIDATION', 'There is no shift of dates to take back.');
+      s.undoScheduleShift();
       return done(ctx, { projectEnd: ctx.app.store.getState().cpmResult?.projectEnd ?? null });
     },
   },

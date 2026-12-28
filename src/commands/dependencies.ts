@@ -3,6 +3,7 @@ import { CommandError, runEdit, type MutationOutcome } from './runtime';
 import { enrichOk, freshDates, okDirect, projectEndInfo } from './helpers';
 import type { AppState } from '@/state/appStore';
 import { validate } from '@/state/mcpValidation';
+import { introducedCycle } from '@/engine/scheduler/relationRules';
 import { isAncestorRelation, relationKey } from '@/state/relationRules';
 import {
   ANCESTOR_RELATION_REJECTION,
@@ -59,7 +60,6 @@ function classifyDepUpdates(
 ): {
   candidates: DepCandidate[];
   rejections: { id: string; reason: string }[];
-  projected: Map<string, SeqFields>;
 } {
   const rejections: { id: string; reason: string }[] = [];
   const candidates: DepCandidate[] = [];
@@ -165,10 +165,9 @@ function classifyDepUpdates(
     if (Object.keys(changes).length === 0) continue;
 
     const key = relationKey(next);
-    let clash: string | null = null;
-    for (const [otherId, f] of projected) {
-      if (otherId !== seqId && relationKey(f) === key) { clash = otherId; break; }
-    }
+    const clash = key === relationKey(cur)
+      ? undefined
+      : [...projected].find(([otherId, f]) => otherId !== seqId && relationKey(f) === key)?.[0];
     if (clash) {
       rejections.push({
         id: seqId,
@@ -183,17 +182,15 @@ function classifyDepUpdates(
     candidates.push({ seqId, next, changes });
   }
 
-  return { candidates, rejections, projected };
+  return { candidates, rejections };
 }
 
 function updateDependenciesCore(ctx: CommandContext, updates: unknown[]): MutationOutcome {
   const st = ctx.app.store.getState();
-  const { candidates, rejections, projected } = classifyDepUpdates(st, updates);
+  const { candidates, rejections } = classifyDepUpdates(st, updates);
 
-  const cyc = validate.noCycle(
-    { tasks: st.tasks, assignments: st.assignments, sequences: [] },
-    [...projected.values()].map((f) => ({ predecessorId: f.predecessorId, successorId: f.successorId })),
-  );
+  const nextOf = new Map(candidates.map((c) => [c.seqId, c.next]));
+  const cyc = introducedCycle(st, { tasks: st.tasks, sequences: st.sequences.map((s) => ({ ...s, ...nextOf.get(s.id) })) });
   if (cyc) throw new CommandError('CYCLE', `circular dependency detected: ${cyc.join(' → ')}`);
 
   if (candidates.length > 0) {

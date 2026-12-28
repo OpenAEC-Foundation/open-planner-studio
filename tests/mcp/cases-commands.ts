@@ -86,7 +86,7 @@ test('wat zonder venster werkt, blijft zonder venster werken', () => {
       'externalLink.edit', 'externalLink.refresh', 'file.export', 'file.new', 'file.open', 'file.save', 'file.saveAs', 'guide.get', 'progress.import', 'project.get', 'project.move',
       'project.new', 'project.renameTaskType', 'project.renumberWbs', 'project.update', 'project.wbsAutoNumber', 'report.pdf', 'resource.clearLeveling', 'resource.edit',
       'resource.histogram', 'resource.level', 'resource.list', 'schedule.analyzeDelay', 'schedule.calculate',
-      'schedule.criticalPath', 'structure.edit', 'structure.list', 'task.add', 'task.delete', 'task.get', 'task.indent', 'task.list', 'task.move',
+      'schedule.criticalPath', 'schedule.undoShift', 'structure.edit', 'structure.list', 'task.add', 'task.delete', 'task.get', 'task.indent', 'task.list', 'task.move',
       'task.outdent', 'task.setCodes', 'task.setInterruptions', 'task.update', 'weekly.import', 'xer.inspect',
     ],
     'een command dat headless werkte, vraagt nu de app: het ontbreekt dan voor MCP en de CLI zonder venster',

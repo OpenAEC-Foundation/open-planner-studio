@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { run, runInOrder } from '@/state/runCommand';
 import type { AppNotification, NotificationAction } from '@/state/slices/types';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { subscribeDialogStack } from '@/hooks/useDialogKeys';
 import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
-import { clearViewArrangement } from '@/state/viewArrangement';
+import { CLEAR_VIEW_ARRANGEMENT } from '@/state/viewArrangement';
 import { canUndoScheduleShift, openScheduleShiftPanel } from '@/state/scheduleShift';
 import { savePlanningSeparatelyFits } from '@/state/ifcForeignGuard';
 import {
@@ -151,24 +152,24 @@ export function NotificationHost() {
       // *Wissen* (eigenaarsbesluit 2026-10-19 5a): filter, groepering en sortering van
       // het actieve document uit. De melding hoort altijd bij dat document: een
       // documentwissel wist weigeringen (`clearRefusals`, 5b).
-      clearViewArrangement(useAppStore.getState());
+      void runInOrder(CLEAR_VIEW_ARRANGEMENT);
       dismissNotification(n.id);
       return;
     }
     if (action.kind === 'undoScheduleShift') {
-      useAppStore.getState().undoScheduleShift();
+      run({ id: 'schedule.undoShift' });
       return;
     }
     if (action.kind === 'undoHistoryEvent') {
       // De melding staat er alleen zolang haar stap de stap van Ctrl+Z is (`otherWorkNotice.ts`, #954).
-      useAppStore.getState().undoHistoryEvent(action.eventId);
+      run({ id: 'edit.undo' });
       dismissNotification(n.id);
       return;
     }
     if (action.kind === 'savePlanningSeparately') {
       dismissNotification(n.id);
       const state = useAppStore.getState();
-      if (savePlanningSeparatelyFits(state.activeDocumentId, state.ifcSource?.sha256, action)) void state.exportAs('ifc', { withoutBuildingModel: true });
+      if (savePlanningSeparatelyFits(state.activeDocumentId, state.ifcSource?.sha256, action)) run({ id: 'file.exportAs', params: { format: 'ifc', withoutBuildingModel: true } });
       return;
     }
     if (action.kind === 'installCommandLine') {

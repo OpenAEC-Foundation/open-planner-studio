@@ -1,11 +1,11 @@
-import type { AppState } from './appStore';
+import type { CommandCall } from '@/commands/command';
 import type { FieldRef, GroupLevel, SortLevel, ViewState } from '@/types/view';
 
-export function clearViewArrangement(s: Pick<AppState, 'setFilter' | 'setGroup' | 'setSort'>): void {
-  s.setFilter(null);
-  s.setGroup([]);
-  s.setSort([]);
-}
+export const CLEAR_VIEW_ARRANGEMENT: readonly CommandCall[] = [
+  { id: 'view.clearFilter' },
+  { id: 'view.group', params: { levels: [] } },
+  { id: 'view.sort', params: { levels: [] } },
+];
 
 export function pruneViewGroupSort(
   s: { view: { group: GroupLevel[]; sort: SortLevel[] } },
