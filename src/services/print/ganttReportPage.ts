@@ -1,8 +1,10 @@
 import { charactersWithoutLetters, loadPictureFonts, withOneFontPerText } from '@/services/pdf/pictureText';
+import { opsInWindow } from '@/services/pdf/svgDraw2d';
 import { svgToPng, type Picture } from '@/services/pdf/svgToPng';
 import { prepareGanttReport, type GanttReportInput } from './ganttReport';
 import { reportPageSvg } from './reportPaper';
 import { createReportPaperRecorder } from './reportPaperModel';
+import { pageWindows } from './tileLayout';
 
 const PAGE_PICTURE_WIDTH = 1600;
 
@@ -30,7 +32,9 @@ export async function drawGanttReportPage(input: GanttReportInput, page: number)
   if (page > pages) throw new NoSuchPageError(page, pages);
   const fonts = await loadPictureFonts(fontId, tr.dir);
   const recording = recordingFor([page - 1]);
+  const onPage = pageWindows(layout, page - 1)
+    .flatMap(({ srcX, srcY, srcW, srcH }) => opsInWindow(recording, srcX, srcY, srcX + srcW, srcY + srcH).map((at) => recording.ops[at]));
   const svg = reportPageSvg(withOneFontPerText(recording, fonts), layout, page - 1, { pageLabelFont: `8px ${fonts.families.main}` });
   const picture = await svgToPng(svg, PAGE_PICTURE_WIDTH, fonts.files, fonts.families.main);
-  return { ...picture, page, pages, rows, missingColumns, missingCharacters: charactersWithoutLetters(recording, fonts) };
+  return { ...picture, page, pages, rows, missingColumns, missingCharacters: charactersWithoutLetters(onPage, fonts) };
 }

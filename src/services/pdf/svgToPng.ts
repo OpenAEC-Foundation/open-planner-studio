@@ -21,9 +21,13 @@ function loadResvg(): Promise<Resvg> {
   return loading;
 }
 
-function asResvgReadsIt(svg: string): string {
-  return svg.replace('<svg ', '<svg xml:space="preserve" ').replace(/\bfont:(?:(bold|normal|\d00)\s+)?([\d.]+px)\s+([^;}"]+)/g,
+function withLonghandFonts(css: string): string {
+  return css.replace(/\bfont:(?:(bold|normal|\d00)\s+)?([\d.]+px)\s+([^;}"]+)/g,
     (_all, weight: string | undefined, size: string, family: string) => `font-weight:${weight ?? 'normal'};font-size:${size};font-family:${family}`);
+}
+
+function asResvgReadsIt(svg: string): string {
+  return svg.replace('<svg ', '<svg xml:space="preserve" ').replace(/<style>[^<]*<\/style>|<text [^>]*>/g, withLonghandFonts);
 }
 
 export async function svgToPng(svg: string, width: number, fonts: Uint8Array[], defaultFamily: string): Promise<Picture> {

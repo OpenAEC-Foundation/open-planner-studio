@@ -72,7 +72,7 @@ export function withOneFontPerText(recording: RecordedReport, fontsOf: PictureFo
   return indexRecording({ width: recording.width, height: recording.height, ops, fonts });
 }
 
-export function charactersWithoutLetters(recording: RecordedReport, { covers }: PictureFonts): string[] {
-  const used = new Set(recording.ops.flatMap((op) => (op.k === 'text' ? [...op.text] : [])));
+export function charactersWithoutLetters(ops: readonly SvgOp[], { covers }: PictureFonts): string[] {
+  const used = new Set(ops.flatMap((op) => (op.k === 'text' ? [...op.text] : [])));
   return [...used].filter((character) => !covers(character.codePointAt(0)!));
 }
