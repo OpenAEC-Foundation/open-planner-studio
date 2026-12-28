@@ -316,6 +316,7 @@ export function FeedbackDialog() {
         screenshotDataUrl: flat,
       });
       if (flat) {
+        setSubmitError(null);
         setFallback(res);
       } else {
         await openFeedbackUrl(res.githubUrl);
@@ -335,7 +336,6 @@ export function FeedbackDialog() {
       close();
     } catch (err) {
       console.error('GitHub openen mislukt:', err);
-      setFallback(null);
       setSubmitError('github');
     }
   };
@@ -549,7 +549,7 @@ export function FeedbackDialog() {
           )}
         </div>
 
-        {!sent && !fallback && submitError && (
+        {!sent && submitError && (
           <div className="feedback-notice">
             <p className="feedback-error" role="alert" data-feedback-error={submitError}>
               {t(ERROR_KEYS[submitError])}

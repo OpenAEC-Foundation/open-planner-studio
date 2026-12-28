@@ -85,9 +85,9 @@ export function isDetailedAnswer(answer = ''): boolean {
 }
 
 function firstSentence(text: string): string {
-  const line = text.split('\n')[0].trim().replace(/^\d+[.)]\s+/, '');
-  const ends = [...line.matchAll(/[.!?](?=\s)|[。！？]/g)].map(({ index }) => index + 1);
-  return line.slice(0, ends.find(end => /\s|[。！？]/.test(line.slice(0, end))) ?? line.length).replace(/[.。]$/, '');
+  const line = text.split('\n')[0].trim();
+  const end = /(?:\p{L}\.|[!?])(?=\s+[\p{Lu}\p{Lo}])|[。！？]/u.exec(line);
+  return line.slice(0, end ? end.index + end[0].length : line.length).replace(/[.。]$/, '');
 }
 
 export function composeTitle(type: FeedbackType, answers: FeedbackAnswers): string {

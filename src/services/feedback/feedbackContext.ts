@@ -79,15 +79,14 @@ function collectionEdits(subject: EditSubject, before: readonly Identified[], af
     changed += 1;
     itemFields.forEach(field => fields.add(field));
   }
+  const moved = added + removed > 0 ? 0 : after.filter((item, index) => item.id !== before[index].id).length;
+  if (moved > 0) fields.add('order');
   const edits: EditAction[] = [
     { change: 'added', subject, count: added, fields: [] },
     { change: 'removed', subject, count: removed, fields: [] },
-    { change: 'changed', subject, count: changed, fields: [...fields] },
+    { change: 'changed', subject, count: Math.max(changed, moved), fields: [...fields] },
   ];
-  const found = edits.filter(({ count }) => count > 0);
-  if (found.length > 0) return found;
-  const moved = after.filter((item, index) => item.id !== before[index].id).length;
-  return moved > 0 ? [{ change: 'changed', subject, count: moved, fields: ['order'] }] : [];
+  return edits.filter(({ count }) => count > 0);
 }
 
 function baselineChoice(before: DocumentDataHistoryDelta['before'], after: DocumentDataHistoryDelta['after']): EditAction[] {
