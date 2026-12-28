@@ -45,6 +45,7 @@ const child = spawn(process.execPath, [vite, '--host', '127.0.0.1'], {
   stdio: 'inherit',
   env: {
     ...process.env,
+    OPS_BROWSER_TEST_SERVER: '1',
     OPS_DEV_PORT: String(port),
     OPS_DEV_INSTANCE: instance,
   },
