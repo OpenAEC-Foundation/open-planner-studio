@@ -1,4 +1,4 @@
-import { idbGetAll, idbPut } from '@/utils/idb';
+import { idbGetOrThrow, idbPut } from '@/utils/idb';
 
 const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -110,8 +110,8 @@ export async function rememberDependentFolderHandle(projectId: string, handle: F
 
 export async function rememberedDependentFolderHandle(projectId: string): Promise<FileSystemDirectoryHandle | null> {
   if (!projectId || typeof indexedDB === 'undefined') return null;
-  const all = await idbGetAll<StoredFolder>(DB, STORE);
-  return all.find(entry => entry.id === projectId)?.handle ?? null;
+  const entry = await idbGetOrThrow<StoredFolder>(DB, STORE, projectId).catch(() => null);
+  return entry?.handle ?? null;
 }
 
 export async function dependentFolderPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
