@@ -82,6 +82,12 @@ function joinPath(dir: string, name: string): string {
 export async function* readDependentFolder(
   ref: DependentFolderRef, current: () => boolean,
 ): AsyncGenerator<DependentFolderFile> {
+  let read = false;
+  let failure: { error: unknown } | undefined;
+  const loaded = (name: string, text: string) => {
+    read = true;
+    return { name, text };
+  };
   if (ref.kind === 'path') {
     const { readDir, readTextFile } = await import('@tauri-apps/plugin-fs');
     if (!current()) return;
@@ -90,7 +96,7 @@ export async function* readDependentFolder(
       if (!current()) return;
       if (!entry.isFile || !isIfcName(entry.name)) continue;
       const name = joinPath(ref.path, entry.name);
-      try { yield { name, text: await readTextFile(name) }; } catch { }
+      try { yield loaded(name, await readTextFile(name)); } catch (error) { failure = { error }; }
     }
   } else if (ref.kind === 'handle') {
     for await (const entry of ref.handle.values()) {
@@ -99,16 +105,17 @@ export async function* readDependentFolder(
       try {
         const file = await (entry as FileSystemFileHandle).getFile();
         if (!current()) return;
-        yield { name: entry.name, text: await file.text() };
-      } catch { }
+        yield loaded(entry.name, await file.text());
+      } catch (error) { failure = { error }; }
     }
   } else {
     for (const file of ref.files) {
       if (!current()) return;
       if (!isIfcName(file.name)) continue;
-      try { yield { name: file.name, text: await file.text() }; } catch { }
+      try { yield loaded(file.name, await file.text()); } catch (error) { failure = { error }; }
     }
   }
+  if (!read && failure) throw failure.error;
 }
 
 const DB = 'ops-dependent-folders';

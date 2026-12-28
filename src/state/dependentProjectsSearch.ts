@@ -17,6 +17,7 @@ interface Search {
   projectId: string;
   order: number;
   reading: boolean;
+  deferredAuto?: () => Promise<void>;
 }
 
 const pending = new Set<Search>();
@@ -62,9 +63,15 @@ async function search(labels: ImportLabels | undefined, auto?: AutoSearchDeps): 
   const projectId = before.project.id;
   const document = documentContentOf(before, documentId);
   if (!document || !projectId) return;
-  if (auto && (before.ui.dependentProjects.some(r => r.documentId === documentId && r.projectId === projectId)
-    || [...pending].some(p => p.projectId === projectId && p.document.id === documentId
-      && sameDocumentContent(before, p.document) && p.reading))) return;
+  if (auto) {
+    if (before.ui.dependentProjects.some(r => r.documentId === documentId && r.projectId === projectId)) return;
+    for (const other of pending) {
+      if (!other.reading || other.projectId !== projectId || other.document.id !== documentId
+        || !sameDocumentContent(before, other.document)) continue;
+      if (other.order > 0) other.deferredAuto = () => search(labels, auto);
+      return;
+    }
+  }
   const scan: Search = { document, projectId, order: auto ? 0 : ++nextOrder, reading: !!auto };
   pending.add(scan);
   const current = () => {
@@ -120,7 +127,9 @@ async function search(labels: ImportLabels | undefined, auto?: AutoSearchDeps): 
       before.notify({ severity: 'error', messageKey: 'notifications.dependentProjectsFailed' });
     }
   } finally {
+    const resume = scan.deferredAuto && current() ? scan.deferredAuto : undefined;
     pending.delete(scan);
+    if (resume) await resume();
   }
 }
 
