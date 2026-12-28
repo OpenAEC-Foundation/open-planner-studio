@@ -32,8 +32,21 @@ function changedContourBytes(before: Snapshot['tasks'][number] | undefined, afte
     const previous = before?.timephasedContours?.[i]?.periods;
     if (periods === previous) continue;
     bytes += periods.length * BYTES_PER_ARRAY_SLOT;
-    for (let j = 0; j < periods.length; j++) {
-      if (periods[j] !== previous?.[j]) bytes += BYTES_PER_CONTOUR_PERIOD;
+    if (!previous?.length) {
+      bytes += periods.length * BYTES_PER_CONTOUR_PERIOD;
+      continue;
+    }
+    let from = 0;
+    let end = periods.length;
+    let oldEnd = previous.length;
+    while (from < end && periods[from] === previous[from]) from++;
+    while (end > from && oldEnd > from && periods[end - 1] === previous[oldEnd - 1]) {
+      end--;
+      oldEnd--;
+    }
+    const shared = new Set(previous.slice(from, oldEnd));
+    for (let j = from; j < end; j++) {
+      if (!shared.has(periods[j])) bytes += BYTES_PER_CONTOUR_PERIOD;
     }
   }
   return bytes;

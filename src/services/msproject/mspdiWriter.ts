@@ -35,7 +35,7 @@ import { effectiveWorkTimeBands, calendarForEngine } from '@/utils/effectiveWork
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { matchContoursToAssignments, MSPDI_WORKCONTOUR_CONTOURED } from '@/engine/contour/contourEngine';
-import { contourPeriodsToDayItems, countSplitTasksWithoutContour, minutesToMspdiValue } from '@/services/contourIo';
+import { type ContourDayExport, contourPeriodsToDayItems, countSplitTasksWithoutContour, minutesToMspdiValue } from '@/services/contourIo';
 import {
   parseInstant, formatDate, isoDayOfWeek, MS_PER_DAY, MS_PER_MIN, parseDate, utcDayIndex,
 } from '@/utils/dateUtils';
@@ -292,6 +292,30 @@ function writeCalendarBlock(
 
   lines.push(`${indent(2)}</Calendar>`);
   return lost;
+}
+
+function timephasedSeconds(items: ContourDayExport['items']): number[] {
+  if (!items.length) return [];
+  const budget = () => ({ seconds: 0, periods: 0, elapsed: 0, written: 0 });
+  const work = { actual: budget(), remaining: budget() };
+  for (const item of items) {
+    if (item.workMinutes <= 0) continue;
+    work[item.kind].seconds += item.workMinutes * 60;
+    work[item.kind].periods++;
+  }
+  return items.map(({ kind, workMinutes }) => {
+    if (workMinutes <= 0) return 0;
+    const row = work[kind];
+    const total = Math.round(row.seconds);
+    const minimum = total - row.written >= row.periods ? 1 : 0;
+    row.elapsed += workMinutes * 60;
+    row.periods--;
+    const requested = Math.round(row.elapsed) - row.written;
+    const available = total - row.written - minimum * row.periods;
+    const seconds = Math.max(minimum, Math.min(available, requested));
+    row.written += seconds;
+    return seconds;
+  });
 }
 
 export function writeMSPDI(...args: Parameters<typeof writeMSPDIWithReport>): string {
@@ -735,14 +759,15 @@ export function writeMSPDIWithReport(
       if (contour !== 0) {
         lines.push(`${indent(3)}<WorkContour>${contour}</WorkContour>`);
       }
-      for (const d of dayItems) {
+      const seconds = timephasedSeconds(dayItems);
+      for (const [i, d] of dayItems.entries()) {
         lines.push(`${indent(3)}<TimephasedData>`);
         lines.push(`${indent(4)}<Type>${d.kind === 'actual' ? 2 : 1}</Type>`);
         lines.push(`${indent(4)}<UID>${uid}</UID>`);
         lines.push(`${indent(4)}<Start>${dateTimeXmlText(d.start.toISOString().slice(0, 19))}</Start>`);
         lines.push(`${indent(4)}<Finish>${dateTimeXmlText(d.finish.toISOString().slice(0, 19))}</Finish>`);
         lines.push(`${indent(4)}<Unit>2</Unit>`);
-        lines.push(`${indent(4)}<Value>${minutesToMspdiValue(d.workMinutes)}</Value>`);
+        lines.push(`${indent(4)}<Value>${minutesToMspdiValue(seconds[i] / 60)}</Value>`);
         lines.push(`${indent(3)}</TimephasedData>`);
       }
       lines.push(`${indent(2)}</Assignment>`);

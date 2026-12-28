@@ -4,11 +4,12 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { AXIS_EPS, disjointWorkSpans, periodsToSlotWork } from '@/engine/contour/contourEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
+import { durationMinutesOf, finishOfTaskDuration, splitTotalSpanMinutes } from '@/engine/scheduler/duration';
 import {
-  axisAtMoment, contourBookings, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
+  axisAtMoment, contourBookings, placementFollowsSpan, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
   type PlacementDay, type PlacementMeasure, type PlacementOptions, type PlacementTask, type TaskAxisSegment,
 } from '@/engine/scheduler/workPlacement';
-import { addCalendarDays, formatDate, utcDayStart } from '@/utils/dateUtils';
+import { addCalendarDays, formatDate, parseInstant, utcDayStart } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 
 type ContourKind = TimephasedContourPeriod['kind'];
@@ -111,15 +112,56 @@ export function collectContour(
   else contoursByTaskId.set(taskId, [contour]);
 }
 
+function forecastIntervals(periods: readonly TimephasedContourPeriod[]): readonly TimephasedContourPeriod[] {
+  let first = Infinity;
+  let last = -Infinity;
+  for (const p of periods) {
+    if (p.kind !== 'remaining' || !(p.workMinutes > 0)) continue;
+    first = Math.min(first, p.afterMinutes);
+    last = Math.max(last, p.afterMinutes);
+  }
+  if (!(last > first)) return periods;
+  const shared = (p: TimephasedContourPeriod) => p.kind === 'actual' && p.workMinutes > 0
+    && p.afterMinutes < last - AXIS_EPS && p.afterMinutes + p.minutes > first + AXIS_EPS;
+  return periods.some(shared) ? periods.filter(p => !shared(p)) : periods;
+}
+
+function inferredGaps(
+  task: Task, contours: TaskTimephasedContour[], engine: CalendarEngine, options: PlacementOptions,
+): TaskSplitGap[] {
+  const periods = contours.map(c => c.periods);
+  const gaps = splitGapsFromContours(periods);
+  const { scheduleStart, scheduleFinish } = task.time;
+  if (!scheduleStart || !scheduleFinish || placementFollowsSpan(task)) return gaps;
+  const forecast = periods.map(forecastIntervals);
+  const shared = forecast.some((rows, i) => rows !== periods[i]);
+  if (!gaps.length && !shared) return gaps;
+  const start = parseInstant(scheduleStart);
+  const finish = parseInstant(scheduleFinish);
+  if (!(finish > start)) return gaps;
+  const workdays = taskCountsInWorkdays(task, options);
+  const finishWith = (splitGaps: TaskSplitGap[]) => finishOfTaskDuration({ ...task, splitGaps }, engine, start, workdays);
+  if (shared && scheduleFinish.includes('T')) {
+    const pauses = splitGapsFromContours(forecast);
+    if (pauses.length && Math.abs(finishWith(pauses).getTime() - finish.getTime()) < MS_PER_SECOND) return pauses;
+  }
+  if (!gaps.length) return gaps;
+  const span = splitTotalSpanMinutes(gaps, durationMinutesOf(task, engine));
+  if (periods.some(rows => rows.some(p => p.workMinutes > 0 && p.afterMinutes + p.minutes >= span - AXIS_EPS))) return gaps;
+  const end = finishWith(gaps);
+  return (scheduleFinish.includes('T') ? end : utcDayStart(end)) <= finish ? gaps : [];
+}
+
 export function attachContours(
   taskById: ReadonlyMap<string, Task>, contoursByTaskId: ReadonlyMap<string, TaskTimephasedContour[]>,
+  engineForTask: (task: Task) => CalendarEngine, options: PlacementOptions,
 ): void {
   for (const [taskId, contours] of contoursByTaskId) {
     const task = taskById.get(taskId);
     if (!task || isSummaryTask(task)) continue;
     task.timephasedContours = contours;
     if (!task.splitGaps || task.splitGaps.length === 0) {
-      const gaps = splitGapsFromContours(contours.map(c => c.periods));
+      const gaps = inferredGaps(task, contours, engineForTask(task), options);
       if (gaps.length > 0) task.splitGaps = gaps;
     }
   }
@@ -284,6 +326,14 @@ function placementGapsOf(days: readonly PlacementDay[]): PlacementGap[] {
   return gaps;
 }
 
+function sameWorkRate(a: WorkRun, b: Pick<WorkRun, 'from' | 'to' | 'workMinutes'>): boolean {
+  const left = a.to - a.from;
+  const right = b.to - b.from;
+  if (left <= AXIS_EPS || right <= AXIS_EPS) return true;
+  if (!a.workMinutes || !b.workMinutes) return a.workMinutes === b.workMinutes;
+  return Math.abs(a.workMinutes / left - b.workMinutes / right) < AXIS_EPS;
+}
+
 function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedContourPeriod[]): ContourDayExport {
   const out: ContourDayItem[] = [];
   let lostWork = false;
@@ -299,7 +349,14 @@ function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedC
       const days = placement ? workPlacement(axis.engine, placement).days : [];
       placed = { days, segments: taskAxisSegments(axis.engine, days), gaps: placementGapsOf(days) };
     }
-    const { days, segments, gaps } = placed;
+    let { days, segments, gaps } = placed;
+    if (kind === 'actual' && gaps.length && segments.length && !placementFollowsSpan(axis.task)
+      && forecastIntervals(periods) !== periods) {
+      const finish = new Date(segments[segments.length - 1].toMs);
+      days = workPlacement(axis.engine, { start: axis.taskStart, finish, measure: axisMeasure(axis) }).days;
+      segments = taskAxisSegments(axis.engine, days);
+      gaps = [];
+    }
     const booked = contourBookings(days, own);
     if (booked.unbookedMinutes > 0 || booked.residues.some((r) => r > 0)) lostWork = true;
     const runs: WorkRun[] = [];
@@ -316,8 +373,7 @@ function workTimeDayItems(axis: TaskPlacementAxis, periods: readonly TimephasedC
       }
       if (!(b.to - b.from > AXIS_EPS) && !(b.workMinutes > 0)) continue;
       const last = runs[runs.length - 1];
-      if (last && last.iso === iso && Math.abs(last.to - b.from) <= AXIS_EPS
-        && ((last.workMinutes > 0) === (b.workMinutes > 0) || !(last.to - last.from > AXIS_EPS))) {
+      if (last && last.iso === iso && Math.abs(last.to - b.from) <= AXIS_EPS && sameWorkRate(last, b)) {
         last.to = Math.max(last.to, b.to);
         last.workMinutes += b.workMinutes;
       } else {

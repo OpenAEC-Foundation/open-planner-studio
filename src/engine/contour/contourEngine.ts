@@ -348,13 +348,20 @@ export function periodsWithRemainingWork(
 }
 
 function remainingAxis(actual: readonly Span[], splitGaps: TaskSplitGap[] | undefined) {
-  const available = unoccupiedSpans([...actual, ...gapsOf({ splitGaps })])(0, Infinity);
-  let work = 0;
-  return available.map(({ afterMinutes, minutes }) => {
-    const start = work;
-    work += minutes;
-    return { start, end: work, offset: afterMinutes - start };
-  });
+  const blocked = [...actual, ...gapsOf({ splitGaps })].sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const available: { start: number; end: number; offset: number }[] = [];
+  let start = 0;
+  let offset = 0;
+  for (const p of blocked) {
+    const end = p.afterMinutes - offset;
+    if (end > start + AXIS_EPS) {
+      available.push({ start, end, offset });
+      start = end;
+    }
+    offset += p.minutes;
+  }
+  available.push({ start, end: Infinity, offset });
+  return available;
 }
 
 export const AXIS_EPS = 1e-9;
@@ -385,11 +392,26 @@ export function disjointWorkSpans(rows: WorkSpan[]): WorkSpan[] {
   return runs;
 }
 
-function occupiedBookings(actual: TimephasedContourPeriod[], remaining: TimephasedContourPeriod[]) {
-  const booked = actual.filter(p => p.workMinutes > 0 && usablePeriod(p));
-  if (!booked.length) return [];
-  const withoutRemaining = unoccupiedSpans(remaining.filter(p => p.workMinutes > 0));
-  return disjointWorkSpans(booked).flatMap(p => withoutRemaining(p.afterMinutes, p.minutes));
+function followsBookings(intervals: ReturnType<typeof remainingIntervals>, minutes: number, resizing: boolean): boolean {
+  let end = 0;
+  for (const row of intervals) {
+    if (!row.work) continue;
+    if (!resizing && Math.abs(row.from - end) > AXIS_EPS) return false;
+    if (Math.abs(row.to - row.from - row.minutes) > AXIS_EPS) return false;
+    end = row.to;
+  }
+  return end <= minutes + AXIS_EPS;
+}
+
+function bookedDuringPauses(
+  booked: Span[], remaining: TimephasedContourPeriod[], previous: TaskSplitGap[] | undefined,
+): boolean {
+  if (!previous?.length || remaining[0]?.workMinutes !== 0) return false;
+  const first = remaining.find(p => p.workMinutes > 0);
+  const last = booked[booked.length - 1];
+  if (!first || Math.abs(first.afterMinutes - last.afterMinutes - last.minutes) > AXIS_EPS) return false;
+  const active = unoccupiedSpans(gapsOf({ splitGaps: previous }));
+  return booked.every(p => !active(p.afterMinutes, p.minutes).length);
 }
 
 function remainingIntervals(
@@ -425,11 +447,18 @@ export function periodsOnEditedSplits(
   }
   const actual = periods.filter(p => p.kind === 'actual');
   const remaining = periods.filter(p => p.kind === 'remaining' && usablePeriod(p));
-  const occupied = occupiedBookings(actual, remaining);
-  const bookedMinutes = occupied.reduce((sum, p) => sum + p.minutes, 0);
-  const factor = remainingScale(bookedMinutes, oldWorkMinutes, newWorkMinutes);
-  const intervals = remainingIntervals(remaining, remainingAxis(occupied, previous));
+  let occupied = disjointWorkSpans(actual.filter(p => p.workMinutes > 0 && usablePeriod(p)));
+  let bookedMinutes = occupied.reduce((sum, p) => sum + p.minutes, 0);
+  let intervals = remainingIntervals(remaining, remainingAxis(occupied, previous));
+  if (bookedMinutes && !followsBookings(intervals, oldWorkMinutes - bookedMinutes, oldWorkMinutes !== newWorkMinutes)) {
+    intervals = remainingIntervals(remaining, remainingAxis([], previous));
+    if (!bookedDuringPauses(occupied, remaining, previous)) {
+      occupied = [];
+      bookedMinutes = 0;
+    }
+  }
   if (!intervals.length) return [...periods];
+  const factor = remainingScale(bookedMinutes, oldWorkMinutes, newWorkMinutes);
   const axis = remainingAxis(occupied, gaps);
   const result = [...actual];
   let band = 0;

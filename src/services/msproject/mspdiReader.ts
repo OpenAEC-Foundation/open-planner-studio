@@ -735,7 +735,7 @@ export function readMSPDI(content: string): ImportResult {
       }
     }
   }
-  attachContours(taskById, contoursByTaskId);
+  attachContours(taskById, contoursByTaskId, engineForTask, placementOptions);
   reconstructResourceIds(tasks, assignments);
 
   const baselines: Baseline[] = [];

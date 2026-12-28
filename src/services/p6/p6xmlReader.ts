@@ -32,7 +32,7 @@ import type { CustomTaskTypeDraft } from '@/types/taskType';
 import { withTaskTypeColors } from '@/services/taskTypes/customTaskTypeColors';
 import type { TaskTimephasedContour } from '@/types/task';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { deriveP6XmlScheduleOptions, P6XML_PROFILE_ID } from './p6xmlScheduleOptions';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine, seedScalarBands } from '@/utils/effectiveWorkTime';
@@ -1138,6 +1138,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       const singleActual = remainingMinutes === 0 && periods[0]?.kind === 'actual'
         && (actualMinutes === undefined || Math.abs(actualMinutes - weight) < 1e-6);
       if (weight > 0 && (periods.length > 1 || singleRemaining || singleActual)) {
+        if (singleActual && periods.length === 1) workFields.remainingWorkMinutes = 0;
         if (plannedOnly && (actualMinutes || (remainingMinutes !== undefined && remainingMinutes !== weight))) {
           const actual = actualMinutes ?? 0;
           const budget = plannedMinutes ?? weight;
@@ -1162,7 +1163,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       ...workFields,
     });
   }
-  attachContours(leafById, contoursByTaskId);
+  attachContours(leafById, contoursByTaskId, engineForTask, effectiveSchedulingOptions(project));
   reconstructResourceIds(tasks, assignments);
 
   const result: ImportResult = {
