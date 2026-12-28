@@ -24,6 +24,7 @@ export type IfcxWriteSource = IfcxSource | (Omit<IfcxSource, 'opened'> & { reado
 
 interface OpenedText {
   readonly attributes: ReadonlyMap<string, unknown>;
+  readonly attributeNames: ReadonlySet<string>;
   readonly imports: ReadonlySet<unknown>;
   readonly schemas: ReadonlySet<string>;
   readonly release: string | undefined;
@@ -49,13 +50,18 @@ function openedText(text: string): OpenedText {
   const file: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (!isRecord(file) || !isRecord(file.header)) throw new IfcxWriteRefusedError('invalid', 'Het geopende bestand is geen IFCX meer', ['header']);
   const attributes = new Map<string, unknown>();
+  const attributeNames = new Set<string>();
   for (const entry of listOf(file.data)) {
     if (isRecord(entry) && isRecord(entry.attributes)) {
-      for (const [name, value] of Object.entries(entry.attributes)) attributes.set(placeOf(entry.path, name), value);
+      for (const [name, value] of Object.entries(entry.attributes)) {
+        attributes.set(placeOf(entry.path, name), value);
+        attributeNames.add(name);
+      }
     }
   }
   return {
     attributes,
+    attributeNames,
     imports: new Set(listOf(file.imports).map(uriOf)),
     schemas: new Set(isRecord(file.schemas) ? Object.keys(file.schemas) : []),
     release: schemaVersionOf({ header: file.header, imports: file.imports }),
@@ -63,7 +69,7 @@ function openedText(text: string): OpenedText {
   };
 }
 
-function inReleaseOf(file: OpenedText, content: string): string {
+function inReleaseOf(file: OpenedText, content: string, refusing = true): string {
   if (file.release === undefined || file.release === OPENAEC_SCHEMA_VERSION) return content;
   const theirs = releaseDefinitions(file.release);
   const ours = releaseDefinitions(OPENAEC_SCHEMA_VERSION)!;
@@ -76,16 +82,19 @@ function inReleaseOf(file: OpenedText, content: string): string {
   for (const name of new Set(document.data.flatMap(entry => Object.keys(entry.attributes)))) {
     const local = (hasOwn(schemas, name) ? schemas[name] : ours[name]) as Record<string, unknown> | undefined;
     if (local === undefined) continue;
-    if (!hasOwn(theirs, name) || (hasOwn(schemas, name) && file.releaseImport === undefined)) {
+    const inline = hasOwn(schemas, name) && file.releaseImport === undefined;
+    const theirDataInRelease = file.attributeNames.has(name) && !file.schemas.has(name);
+    if (!hasOwn(theirs, name) || (inline && !theirDataInRelease)) {
       schemas[name] = local;
       continue;
     }
     const { valid, difference } = compareDefinition(theirs[name], local);
     if (difference === 'gewijzigd') unfit.push(name);
+    else if (inline) schemas[name] = local;
     else if (difference === 'aangevuld') schemas[name] = valid;
     else delete schemas[name];
   }
-  if (unfit.length) throw new IfcxReleaseRefusedError(file.release, 'unfit', unfit);
+  if (unfit.length && refusing) throw new IfcxReleaseRefusedError(file.release, 'unfit', unfit);
   const imports = document.imports.flatMap(entry => uriOf(entry) !== SCHEMA_IMPORT.uri ? [entry]
     : file.releaseImport === undefined ? [] : [file.releaseImport]);
   return JSON.stringify({ ...document, imports, schemas });
@@ -177,7 +186,7 @@ function withLegacyOwnAttributes(base: string, file: OpenedText): string {
 function fittedOf(entry: Bases): { readonly file: OpenedText; readonly base: string } {
   if (entry.fitted) return entry.fitted;
   const file = openedText(entry.text);
-  return entry.fitted = { file, base: withLegacyOwnAttributes(onlyWhatTheFileHas(inReleaseOf(file, entry.written), file), file) };
+  return entry.fitted = { file, base: withLegacyOwnAttributes(onlyWhatTheFileHas(inReleaseOf(file, entry.written, false), file), file) };
 }
 
 function sameApartFromTime(content: string, text: string, writtenAt: Date): boolean {
@@ -258,9 +267,19 @@ export async function writeIntoIfcxSource(
     return sameApartFromTime(whole.content, given.text, writtenAt) ? { ...whole, content: given.text } : whole;
   }
   const ifcxSave = await loadIfcxSave();
-  const upgrade = given.copy === 'saveAs' && !given.own;
-  const source = upgrade ? { ...given, text: textInCurrentRelease(ifcxSave, given.text) } : given;
-  const onto = upgrade && current !== undefined ? textInCurrentRelease(ifcxSave, current) : current;
+  try {
+    return await mergedIntoSource(ifcxSave, input, given, current, writtenAt);
+  } catch (error) {
+    const convertible = given.copy === 'saveAs' && !given.own && error instanceof IfcxReleaseRefusedError && error.refusal === 'unfit';
+    if (!convertible) throw error;
+    const inOurs = (text: string) => textInCurrentRelease(ifcxSave, text);
+    return mergedIntoSource(ifcxSave, input, { ...given, text: inOurs(given.text) }, current === undefined ? undefined : inOurs(current), writtenAt);
+  }
+}
+
+async function mergedIntoSource(
+  ifcxSave: IfcxSave, input: WriteIFCInput & IfcxModelReferences, source: IfcxWriteSource, onto: string | undefined, writtenAt: Date,
+): Promise<IntoIfcxSource> {
   const changed = onto !== undefined && onto !== source.text;
   if (changed) checkDocument(onto, source.text);
   const entry = basesOf(source);
