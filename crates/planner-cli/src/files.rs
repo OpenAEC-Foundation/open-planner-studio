@@ -476,7 +476,23 @@ fn rename_new(staged: &Path, found: &Path) -> std::io::Result<()> {
     }
 
     fn wide(path: &Path) -> std::io::Result<Vec<u16>> {
+        use std::path::Prefix;
+
+        let path = std::path::absolute(path)?;
         let mut name: Vec<_> = path.as_os_str().encode_wide().collect();
+        if name.len() >= 260 {
+            if let Some(Component::Prefix(prefix)) = path.components().next() {
+                match prefix.kind() {
+                    Prefix::Disk(_) => {
+                        name.splice(..0, r"\\?\".encode_utf16());
+                    }
+                    Prefix::UNC(..) => {
+                        name.splice(..2, r"\\?\UNC\".encode_utf16());
+                    }
+                    _ => {}
+                }
+            }
+        }
         if name.contains(&0) {
             return Err(ErrorKind::InvalidInput.into());
         }

@@ -302,13 +302,12 @@ export async function writeNewUserBytes(
   }
 }
 
-async function createNewDirectly(fs: Pick<NewUserBytesFs, 'createNew' | 'remove'>, path: string, bytes: Uint8Array, why: string): Promise<void> {
+async function createNewDirectly(fs: Pick<NewUserBytesFs, 'createNew'>, path: string, bytes: Uint8Array, why: string): Promise<void> {
   logWay(path, `directe aanmaak (${why})`);
   try {
     await fs.createNew(path, bytes);
   } catch (error) {
     if (!(error instanceof OwnFileWriteError)) throw new ByteWriteError('create-new', error);
-    try { await fs.remove(path); } catch { }
     throw new ByteWriteError('write', error.cause);
   }
 }
