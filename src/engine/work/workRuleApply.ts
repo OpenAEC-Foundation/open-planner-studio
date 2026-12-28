@@ -10,7 +10,7 @@ import { contourWorkAtProgress, contourIndexForAssignment, matchContoursToAssign
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { finishOfTaskDuration, taskDurationUnit } from '@/engine/scheduler/duration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { rateWorkOnPlacement, taskLoadPlacement } from '@/engine/scheduler/ResourceLoad';
+import { rateFollowsSpan, rateWorkOnPlacement, taskLoadPlacement } from '@/engine/scheduler/ResourceLoad';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { formatInstant, parseInstant } from '@/utils/dateUtils';
 import { durationHoursPerDay, effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
@@ -297,7 +297,7 @@ export function captureTriangle(task: Task, assignments: readonly ResourceAssign
       continue;
     }
     if (doneMinutes <= 0) continue;
-    const followsSpan = !contour && a.remainingWorkMinutes === undefined && (task.time.completion === 1 || task.manuallyScheduled);
+    const followsSpan = !contour && a.remainingWorkMinutes === undefined && rateFollowsSpan(task);
     const elapsed = followsSpan ? (placedDone ??= bookedMinutesOnPlacement(task, deps, state, totalMinutes)) : doneMinutes;
     actualWork.set(a.id, elapsed * a.unitsPerDay);
   }
