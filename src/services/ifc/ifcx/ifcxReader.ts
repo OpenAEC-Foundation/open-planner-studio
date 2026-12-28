@@ -35,7 +35,7 @@ import { emptyResource, RESOURCE_FIELDS, RESOURCE_LAYOUT, type ResourceReadTarge
 import { ASSIGNMENT_FIELDS, ASSIGNMENT_LAYOUT, emptyAssignment, type AssignmentReadTarget } from './fields/assignmentFields';
 import { BASELINE_FIELDS, BASELINE_LAYOUT, emptyBaseline, type BaselineReadTarget } from './fields/baselineFields';
 import {
-  attributeValueProblem, schemaChoiceOf, schemaDefinitionProblems, usesLegacyDocumentSchema, type IfcxCheckProblem,
+  attributeValueProblem, sameFileValue, schemaChoiceOf, schemaDefinitionProblems, usesLegacyDocumentSchema, type IfcxCheckProblem,
 } from './schemaCheck';
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
@@ -251,26 +251,10 @@ function fieldDifference(inFile: unknown, wanted: unknown, field: string, kind: 
 
 type Entry = { readonly path: string; readonly attributes: Readonly<Record<string, unknown>> };
 
-function sameValue(inFile: unknown, wanted: unknown): boolean {
-  if (Array.isArray(wanted)) {
-    if (!Array.isArray(inFile) || inFile.length !== wanted.length) return false;
-    for (let i = 0; i < wanted.length; i++) if (!sameValue(inFile[i], wanted[i])) return false;
-    return true;
-  }
-  if (isRecord(wanted)) {
-    if (!isRecord(inFile)) return false;
-    const keys = Object.keys(wanted);
-    if (keys.length !== Object.keys(inFile).length) return false;
-    for (const key of keys) if (!hasKey(inFile, key) || !sameValue(inFile[key], wanted[key])) return false;
-    return true;
-  }
-  return inFile === wanted;
-}
-
 function sameFile(document: Record<string, unknown>, own: IfcxDocument): boolean {
   const header = document.header as Record<string, unknown>;
   return COMPARED_HEADER_KEYS.every(key => header[key] === own.header[key])
-    && sameValue(document.schemas, own.schemas) && sameValue(document.data, own.data);
+    && sameFileValue(document.schemas, own.schemas) && sameFileValue(document.data, own.data);
 }
 
 const preciseFirst = (names: readonly string[]) => [...names.filter(name => name.startsWith(OPS_NAMESPACE)), ...names.filter(name => !name.startsWith(OPS_NAMESPACE))];
