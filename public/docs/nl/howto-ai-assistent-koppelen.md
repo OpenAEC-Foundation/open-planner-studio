@@ -61,7 +61,7 @@ De MCP-client bereikt de app via `planner-cli` op je eigen computer. Er is geen 
 Bij elke opdracht kiest `planner-cli` opnieuw waar die draait:
 
 - *De app staat open*: de opdracht werkt in het plan dat in de app openstaat. Je ziet elke wijziging meteen in de app.
-- *De app staat dicht*: `planner-cli` doet wat je bij *Als de app dicht is* koos (stap 1). Met *De app starten* start hij de app en werkt de MCP-client daar. Met *Zonder venster werken* werkt hij op een planningsbestand in de mappen bij *Toegang voor AI*. Een wijziging staat in het bestand als de MCP-client het bestand opslaat, en ook als tien minuten niemand iets vraagt, of vóór een update: dan slaat `planner-cli` elk open document op in zijn eigen bestand en stopt. Een planning die nog geen bestand heeft, blijft bewaard, en de app neemt hem over als je die opent. Met *Niets doen* krijgt de MCP-client de melding dat de app dicht is.
+- *De app staat dicht*: `planner-cli` doet wat je bij *Als de app dicht is* koos (stap 1). Met *De app starten* start hij de app en werkt de MCP-client daar. Met *Zonder venster werken* werkt hij op een planningsbestand in de mappen bij *Toegang voor AI*. Een wijziging staat in het bestand als de MCP-client het bestand opslaat, en ook als tien minuten niemand iets vraagt: dan slaat `planner-cli` elk open document op in zijn eigen bestand en stopt. Een planning die nog geen bestand heeft, blijft bewaard, en de app neemt hem over als je die opent. Met *Niets doen* krijgt de MCP-client de melding dat de app dicht is.
 
 Gaat de app open of dicht terwijl de MCP-client werkt, dan geeft `planner-cli` het open document door, zodat er geen werk verloren gaat.
 

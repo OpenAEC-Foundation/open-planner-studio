@@ -61,7 +61,7 @@ The MCP client reaches the app through `planner-cli` on your own computer. There
 For each command `planner-cli` chooses again where it runs:
 
 - *The app is open*: the command works in the plan that is open in the app. You see each change in the app at once.
-- *The app is closed*: `planner-cli` does what you chose at *When the app is closed* (step 1). With *Start the app* it starts the app and the MCP client works there. With *Work without a window* it works on a schedule file in the folders under *Access for AI*. A change is in the file when the MCP client saves the file, and also when nobody has asked anything for ten minutes, or before an update: then `planner-cli` saves every open document in its own file and stops. A schedule that has no file yet is kept, and the app takes it over when you open it. With *Do nothing* the MCP client gets a message that the app is closed.
+- *The app is closed*: `planner-cli` does what you chose at *When the app is closed* (step 1). With *Start the app* it starts the app and the MCP client works there. With *Work without a window* it works on a schedule file in the folders under *Access for AI*. A change is in the file when the MCP client saves the file, and also when nobody has asked anything for ten minutes: then `planner-cli` saves every open document in its own file and stops. A schedule that has no file yet is kept, and the app takes it over when you open it. With *Do nothing* the MCP client gets a message that the app is closed.
 
 If the app opens or closes while the MCP client works, `planner-cli` hands the open document over, so that no work is lost.
 
