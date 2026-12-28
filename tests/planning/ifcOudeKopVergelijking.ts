@@ -1,6 +1,6 @@
 // Eén tabel voor de echte app-route, vers gebundeld tegen main én tegen de branch.
 // De referentie bevat hashes van de volledige payload en opslagbytes, geen nagebouwde parseruitkomsten.
-import { resolveObjectURL } from 'node:buffer';
+import { resolveObjectURL, type Blob as NodeBlob } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -155,10 +155,10 @@ async function measureHeaders(root: string, cases: OldHeaderCase[], verifyCopies
     });
     return sha(JSON.stringify(stable({ ...rest, tasks, assignments: rest.assignments.map(({ id: _id, ...a }) => a) })));
   };
-  const open = async (text: string, file: ReturnType<typeof memoryFile>) => {
+  const open = async (source: string | Uint8Array, file: ReturnType<typeof memoryFile>) => {
     reseed(804); const store = createAppStoreContext().store;
     const error = console.error; console.error = () => {};
-    try { await store.getState().openOpenedFile({ name: 'proef.ifc', content: '', bytes: enc.encode(text), ref: { kind: 'handle', handle: file.handle } }); } finally { console.error = error; }
+    try { await store.getState().openOpenedFile({ name: 'proef.ifc', content: '', bytes: typeof source === 'string' ? enc.encode(source) : source, ref: { kind: 'handle', handle: file.handle } }); } finally { console.error = error; }
     await settledAfterOpen(store);
     return store;
   };
@@ -169,11 +169,11 @@ async function measureHeaders(root: string, cases: OldHeaderCase[], verifyCopies
     resetIdCounterForTests?.();
     resetWebWriteRefusalForTests();
     installBrowserStubs();
-    const downloads: Promise<string>[] = [];
+    const downloads: NodeBlob[] = [];
     Object.assign(globalThis, {
       document: {
         documentElement: {},
-        createElement: () => ({ href: '', click() { downloads.push(resolveObjectURL(this.href)!.text()); } }),
+        createElement: () => ({ href: '', click() { downloads.push(resolveObjectURL(this.href)!); } }),
       },
     });
     const win = window as unknown as Record<string, unknown>;
@@ -203,7 +203,13 @@ async function measureHeaders(root: string, cases: OldHeaderCase[], verifyCopies
         const expected = opened && foreign ? 1 : 0;
         if (downloads.length !== expected) throw new Error(`${c.name}: ${downloads.length} downloads, verwacht ${expected}`);
         if (expected) {
-          const copy = await downloads[0];
+          const bytes = new Uint8Array(await downloads[0].arrayBuffer());
+          const copy = dec.decode(bytes);
+          const download = memoryFile(copy);
+          const restored = await open(bytes, download);
+          if (restored.getState().fileHandle !== download.handle || payload(restored) !== before.payload) {
+            throw new Error(`${c.name}: planning uit de download wijkt af van de geopende planning`);
+          }
           if (!copy.includes('IFCWORKSCHEDULE(') || !foreignParts.every(part => copy.includes(part))) {
             throw new Error(`${c.name}: planning of vreemd model ontbreekt in de download`);
           }
@@ -215,9 +221,11 @@ async function measureHeaders(root: string, cases: OldHeaderCase[], verifyCopies
       // De bestaande doelen van Sol: echte Opslaan als vanuit een andere, veilige planning.
       const safe = await open(baseline, memoryFile(baseline));
       const target = memoryFile(c.text);
+      const beforeTarget = downloads.length;
       win.showOpenFilePicker = async () => [];
       win.showSaveFilePicker = async () => target.handle;
       try { await safe.getState().saveFileAs(); } finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
+      if (verifyCopies && downloads.length !== beforeTarget) throw new Error(`${c.name}: Opslaan als naar een bestaand doel startte een download`);
       routes.push({ ...before, target: await scanTargetBytes(enc.encode(c.text)), writes: saveWrites, intact, saveAsWrites: saveAs.writes.map(sha), saveAsSourceIntact,
         foreign, sourceBytesEqual, hasForeignBytes: foreignParts.length > 0, foreignRetained, reopen, targetWrites: target.writes.map(sha), targetIntact: target.text() === c.text, saveTargetRefusal, asTargetRefusal: targetRefused(safe) });
     }
