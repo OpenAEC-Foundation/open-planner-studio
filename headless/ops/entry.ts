@@ -3,6 +3,8 @@ import { mcpDocumentTitle } from '@/commands/runtime';
 import type { AgentFolders } from '@/services/agents/agentChoice';
 import { createHeadlessHost, type HeadlessHost, type HostOptions } from '../mcp-server/src/host';
 import type { HeadlessPlatform } from '../mcp-server/src/platform';
+import { commandsOutput } from '../mcp-server/src/commandsCli';
+import { opsPlatform } from './platform';
 
 const SESSION_NOT_YET = 'Keeping a session between runs is not available yet: this version cannot write the open documents '
   + 'and their undo history down, nor take them back. Save the documents with file.save instead.';
@@ -77,4 +79,6 @@ const ops: Ops = {
   allow: (folders) => started().allow(folders),
 };
 
-(globalThis as { ops?: Ops }).ops = ops;
+export const commandsJson = (): string => commandsOutput(['--json']).text;
+
+Object.assign(globalThis, { ops, opsPlatform });

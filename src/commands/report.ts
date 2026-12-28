@@ -18,6 +18,7 @@ import { ScopeEscapeError } from './fileScopeError';
 import { ensureFreshSchedule } from './freshness';
 import { buildEnvelope, commandError, driftGuard, postAwaitGuards } from './runtime';
 import type { Command, CommandResult } from './command';
+import { filePathParam } from './helpers';
 
 export interface ReportToolDeps {
   translations: (language: Locale | undefined) => Promise<ReportTranslations>;
@@ -69,7 +70,7 @@ export const reportCommands: Command[] = [
     params: {
       type: 'object',
       properties: {
-        path: { type: 'string', pattern: '\\S', description: 'Absolute, or starting with ~; ends in .pdf.' },
+        path: filePathParam('; ends in .pdf.'),
         language: { type: 'string', enum: [...LOCALES], description: 'Language of the report texts. Omitted: the language of the app.' },
         report: {
           type: 'string', enum: ['gantt', ...LIST_REPORT_TYPES],

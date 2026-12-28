@@ -1,6 +1,6 @@
 import type { Command, CommandContext, CommandResult } from './command';
 import { commandError, runEdit } from './runtime';
-import { done } from './helpers';
+import { done, filePathParam } from './helpers';
 import { fileToolDeps, scopeFor } from './files';
 import { ScopeEscapeError } from './fileScopeError';
 import { PROGRESS_IMPORT_LIMITS, type DateOrder } from '@/services/progressImport/types';
@@ -84,7 +84,7 @@ const importWeekly: Command = {
   params: {
     type: 'object',
     properties: {
-      file: { type: 'string', minLength: 1 },
+      file: filePathParam(),
       headers: { type: 'array', minItems: 1, items: { type: 'string' } },
       cells: { type: 'array', minItems: 1, items: { type: 'array', items: { type: 'string' } } },
       key: { type: ['integer', 'string'], description: 'Column index (from 0) or header.' },

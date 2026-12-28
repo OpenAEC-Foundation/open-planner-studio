@@ -26,6 +26,7 @@ temp/
 
 # Tauri
 src-tauri/target/
+crates/planner-cli/target/
 src-tauri/gen/
 
 # Playwright MCP self-test artifacts

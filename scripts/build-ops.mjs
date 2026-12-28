@@ -2,7 +2,7 @@
 import esbuild from 'esbuild';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
 import { assertNoIfcComparison } from './lib/ifc-comparison-bundle.mjs';
 import { forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
@@ -52,6 +52,9 @@ const forbidden = forbiddenInputs(metafileInputs(result.metafile), ['src/hooks/'
 if (forbidden.length > 0) fail(`de ops-bundel bevat ${forbidden.length} verboden input(s):\n  ${forbidden.join('\n  ')}`);
 assertNoIfcComparison(code, 'de ops-bundel');
 
+const { commandsJson } = await import(pathToFileURL(outfile).href);
+writeFileSync(join(outDir, 'commands.json'), commandsJson());
+
 const assets = headlessAssetFiles(root);
 let assetBytes = 0;
 for (const [name, file] of assets) {
@@ -61,5 +64,5 @@ for (const [name, file] of assets) {
   assetBytes += bytes.length;
 }
 
-console.log(`OK — ops-bundel ${appPkg.version} in ${relative(root, outDir) || '.'}: ops.mjs ${(code.length / 1024).toFixed(0)} KB, `
+console.log(`OK — ops-bundel ${appPkg.version} in ${relative(root, outDir) || '.'}: ops.mjs ${(code.length / 1024).toFixed(0)} KB, commands.json, `
   + `${assets.size} bestanden in assets/ (${(assetBytes / 1024).toFixed(0)} KB), geen Node-modules of -globals.`);

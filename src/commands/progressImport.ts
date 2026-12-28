@@ -1,6 +1,6 @@
 import type { Command, CommandContext, CommandResult } from './command';
 import { commandError, runEdit } from './runtime';
-import { done } from './helpers';
+import { done, filePathParam } from './helpers';
 import { fileToolDeps, scopeFor } from './files';
 import { ScopeEscapeError } from './fileScopeError';
 import { detectDateOrder, finalizeProgressRows } from '@/services/progressImport/sheetValues';
@@ -75,7 +75,7 @@ const importProgress: Command = {
   params: {
     type: 'object',
     properties: {
-      file: { type: 'string', minLength: 1 },
+      file: filePathParam(),
       rows: {
         type: 'array',
         minItems: 1,
