@@ -11,8 +11,6 @@ import {
   type SessionHistoryDelta,
   type SessionHistoryEvent,
 } from '../sessionHistory';
-import { saveTaskGridPreferences } from '@/utils/settingsStore';
-import { persistedTaskGridPreferences } from './taskGridSlice';
 import type { AppState } from '../appStore';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import type { AppSlice, AppSliceFactory } from './types';
@@ -66,7 +64,7 @@ function endSessionKeys(events: readonly SessionHistoryEvent[], key?: string): S
 
 function persistGridWhenNeeded(state: Readonly<AppState>, event: SessionHistoryEvent): void {
   if (event.deltas.some(delta => delta.kind === 'grid-preference')) {
-    void saveTaskGridPreferences(persistedTaskGridPreferences(state));
+    state.persistTaskGridPreferences();
   }
 }
 

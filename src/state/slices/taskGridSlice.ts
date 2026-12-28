@@ -14,8 +14,8 @@ import {
   recordRecentTaskColumnId,
   resolveLayoutColumnsForProject,
 } from '@/engine/taskGrid/preferences';
-import { saveTaskGridPreferences } from '@/utils/settingsStore';
-import { siteHostSettingWriteHeld, type SettingWriteOrigin } from '@/services/fileAccess/siteHostSettings';
+import { saveTaskGridPreferences, saveTaskGridViewport, type TaskGridAutoFit } from '@/utils/settingsStore';
+import { siteHostSettingWriteHeld } from '@/services/fileAccess/siteHostSettings';
 import type { ColumnConfig } from '@/types/view';
 import { recordGridPreferenceHistoryDelta } from '../sessionHistory';
 import { clearLegacyViewColumns } from '../layoutView';
@@ -29,6 +29,7 @@ export interface TaskGridSlice {
   taskGridSurfaces: Record<TaskGridSurfaceId, TaskGridSurfacePreferences>;
   recentTaskColumns: TaskColumnId[];
   taskGridAutoWriteAllowed: boolean;
+  persistTaskGridPreferences: () => void;
   hydrateTaskGridPreferences: (
     preferences: PersistedTaskGridPreferencesV1,
     options?: { autoWrite?: boolean },
@@ -47,7 +48,7 @@ export interface TaskGridSlice {
   peekPendingLegacyTaskGridColumns: () => PendingLegacyTaskGridColumns | null;
 }
 
-export function persistedTaskGridPreferences(
+function persistedTaskGridPreferences(
   state: Pick<TaskGridSlice, 'taskGridSurfaces' | 'recentTaskColumns'>,
 ): PersistedTaskGridPreferencesV1 {
   return {
@@ -75,28 +76,34 @@ const TASK_GRID_SCROLL_PERSIST_DELAY_MS = 120;
 export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
   let preferencesReady = false;
   let pendingLegacyColumns: PendingLegacyTaskGridColumns | null = null;
+  const pendingScroll = new Map<TaskGridSurfaceId, number>();
   let scrollPersistenceTimer: ReturnType<typeof setTimeout> | null = null;
 
   const cancelScheduledScrollPersistence = () => {
+    pendingScroll.clear();
     if (scrollPersistenceTimer === null) return;
     clearTimeout(scrollPersistenceTimer);
     scrollPersistenceTimer = null;
   };
 
-  const persistImmediately = (
-    preferences: PersistedTaskGridPreferencesV1,
-    origin: SettingWriteOrigin = 'user',
-  ) => {
+  const persistTaskGridPreferences = () => {
     cancelScheduledScrollPersistence();
-    void saveTaskGridPreferences(preferences, origin);
+    void saveTaskGridPreferences(persistedTaskGridPreferences(get()));
   };
 
-  const scheduleScrollPersistence = () => {
+  const persistViewport = (fit?: TaskGridAutoFit) => {
+    const { taskGridSurfaces, taskGridAutoWriteAllowed } = get();
+    const scrolled = [...pendingScroll.keys()].filter(id => pendingScroll.get(id) !== taskGridSurfaces[id].scrollX);
     cancelScheduledScrollPersistence();
-    scrollPersistenceTimer = setTimeout(() => {
-      scrollPersistenceTimer = null;
-      void saveTaskGridPreferences(persistedTaskGridPreferences(get()));
-    }, TASK_GRID_SCROLL_PERSIST_DELAY_MS);
+    if (taskGridAutoWriteAllowed && (scrolled.length || fit)) {
+      saveTaskGridViewport(taskGridSurfaces, scrolled, fit);
+    }
+  };
+
+  const scheduleScrollPersistence = (surface: TaskGridSurfaceId, previous: number) => {
+    if (!pendingScroll.has(surface)) pendingScroll.set(surface, previous);
+    if (scrollPersistenceTimer !== null) clearTimeout(scrollPersistenceTimer);
+    scrollPersistenceTimer = setTimeout(persistViewport, TASK_GRID_SCROLL_PERSIST_DELAY_MS);
   };
 
   const markPreferencesReady = () => {
@@ -108,6 +115,7 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     taskGridSurfaces: initial.surfaces,
     recentTaskColumns: initial.recent,
     taskGridAutoWriteAllowed: false,
+    persistTaskGridPreferences,
 
     hydrateTaskGridPreferences: (preferences, options) => {
       const normalized = cloneTaskGridPreferences(preferences);
@@ -125,12 +133,10 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
       const normalized = normalizeTaskGridColumnPreferences(columns);
       if (normalized === null) return;
       markPreferencesReady();
-      let persisted: PersistedTaskGridPreferencesV1 | null = null;
       set((state) => {
         state.taskGridSurfaces[surface].columns = normalized;
-        persisted = persistedTaskGridPreferences(state);
       });
-      if (persisted) persistImmediately(persisted);
+      persistTaskGridPreferences();
     },
 
     applyAutoFitTaskGridColumns: (surface, columns) => {
@@ -138,12 +144,11 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
       if (siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
       const normalized = normalizeTaskGridColumnPreferences(columns);
       if (normalized === null) return;
-      let persisted: PersistedTaskGridPreferencesV1 | null = null;
+      const before = get().taskGridSurfaces[surface].columns;
       set((state) => {
         state.taskGridSurfaces[surface].columns = normalized;
-        persisted = persistedTaskGridPreferences(state);
       });
-      if (persisted) persistImmediately(persisted, 'start');
+      if (get().taskGridSurfaces[surface].columns === normalized) persistViewport({ surface, before });
     },
 
     commitTaskGridColumns: (surface, label, columns, addedColumnId) => {
@@ -165,17 +170,18 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
       });
       if (!recorded) return;
       markPreferencesReady();
-      persistImmediately(persistedTaskGridPreferences(get()));
+      persistTaskGridPreferences();
     },
 
     setTaskGridScrollX: (surface, scrollX) => {
       const normalized = normalizeTaskGridScrollX(scrollX);
-      if (normalized === null) return;
-      markPreferencesReady();
-      set((state) => {
-        state.taskGridSurfaces[surface].scrollX = normalized;
+      const state = get();
+      const previous = state.taskGridSurfaces[surface].scrollX;
+      if (normalized === null || normalized === previous || siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
+      if (state.taskGridAutoWriteAllowed) scheduleScrollPersistence(surface, previous);
+      set((draft) => {
+        draft.taskGridSurfaces[surface].scrollX = normalized;
       });
-      scheduleScrollPersistence();
     },
 
     applyTaskGridLayoutColumns: (columns) => {

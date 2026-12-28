@@ -16,7 +16,7 @@ import type {
   SavedFilter,
   UIFontFamily,
 } from '@/state/slices/types';
-import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
+import type { PersistedTaskGridPreferencesV1, TaskGridColumnPreference, TaskGridSurfaceId } from '@/types/taskGrid';
 import type { FormatNoticeKind } from '@/services/formatNoticeKinds';
 import type { LayoutOverlays } from '@/types/view';
 import type { DateMarkerMode } from '@/types/display';
@@ -327,6 +327,45 @@ export async function saveTaskGridPreferences(
   origin: SettingWriteOrigin = 'user',
 ): Promise<void> {
   await setSetting('taskGridPreferences', preferences, origin);
+}
+
+export interface TaskGridAutoFit {
+  surface: TaskGridSurfaceId;
+  before: readonly TaskGridColumnPreference[];
+}
+
+export function saveTaskGridViewport(
+  surfaces: PersistedTaskGridPreferencesV1['surfaces'],
+  scrolled: readonly TaskGridSurfaceId[],
+  fit?: TaskGridAutoFit,
+): void {
+  const key = 'ops-taskGridPreferences';
+  if (siteHostSettingWriteHeld(key)) return;
+  const raw = readLocal(key);
+  if (!raw) return;
+  let latest: PersistedTaskGridPreferencesV1;
+  try {
+    latest = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (latest?.version !== 1 || !latest.surfaces) return;
+  let changed = false;
+  for (const id of scrolled) {
+    const target = latest.surfaces[id];
+    const x = surfaces[id].scrollX;
+    if (!Number.isFinite(target?.scrollX) || target.scrollX === x) continue;
+    target.scrollX = x;
+    changed = true;
+  }
+  if (fit) {
+    const target = latest.surfaces[fit.surface];
+    if (sameValue(target?.columns, fit.before)) {
+      target.columns = surfaces[fit.surface].columns;
+      changed = true;
+    }
+  }
+  if (changed) writeLocal(key, JSON.stringify(latest), fit ? 'start' : 'user');
 }
 
 const TASK_GRID_LAYOUTS_VERSION = 1;
