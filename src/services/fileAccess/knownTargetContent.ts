@@ -81,6 +81,7 @@ export async function knownTargetContentOfHandle(
 export function browserWriteGuard(known: TargetFingerprint | null, startedAt: number, readers: () => TargetReaders) {
   let captured: { handle: FileSystemFileHandle; file: Promise<File | null> } | undefined;
   let refusal: Exclude<SourceTargetContent, 'same'> | null = null;
+  let pickerTargetStillEmpty = false;
 
   const readHandle = (handle: FileSystemFileHandle) => {
     captured ??= { handle, file: handle.getFile().catch(() => null) };
@@ -94,6 +95,7 @@ export function browserWriteGuard(known: TargetFingerprint | null, startedAt: nu
     if (!before) return 'unreadable';
     const current = await handle.getFile();
     const result = await compareFiles(before, current);
+    pickerTargetStillEmpty = !before.size && result === 'same';
     return result === 'same' && before.size ? stillCurrent(handle, current) : result;
   };
 
@@ -101,6 +103,7 @@ export function browserWriteGuard(known: TargetFingerprint | null, startedAt: nu
     readHandle,
     readers: () => ({ ...readers(), readHandle }),
     get refusal() { return refusal; },
+    get pickerTargetStillEmpty() { return pickerTargetStillEmpty; },
     refuseStagedHandle: async (handle: FileSystemFileHandle) => {
       const result = await compare(handle).catch(() => 'unreadable' as const);
       if (result === 'same') return false;

@@ -289,7 +289,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         return check(target, emptiedByPicker);
       },
       refuseDownload: changed,
-      refuseBeforePlace: Object.assign(changed, { refuseStagedHandle: guard.refuseStagedHandle }),
+      refuseBeforePlace: Object.assign(() => !guard.pickerTargetStillEmpty && changed(), { refuseStagedHandle: guard.refuseStagedHandle }),
     };
     const filters = documentFileFilters(attemptFormat(snapshot));
     if (activeVariant(snapshot)) {
