@@ -605,7 +605,7 @@ export function writeP6XMLWithReport(
     const combined = combinedContourMinutes(a, contour);
     const remainingSpread = combined === undefined && remainingPeriods.length ? contourPeriodsToP6Spread(remainingPeriods) : null;
     const planned = a.plannedWorkMinutes;
-    const plannedPeriods = combined && planned !== undefined && planned !== combined
+    const plannedPeriods = combined && planned && planned !== combined
       ? remainingPeriods.map(p => ({ ...p, workMinutes: p.workMinutes * planned / combined }))
       : contour?.periods;
     const plannedSpread = plannedPeriods ? contourPeriodsToP6Spread(plannedPeriods) : null;

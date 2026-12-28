@@ -389,8 +389,7 @@ export function contourPeriodsToP6Spread(periods: readonly TimephasedContourPeri
 }
 
 function fmtHours(minutes: number): string {
-  const h = Math.round((minutes / 60) * 100) / 100;
-  return String(h);
+  return String(Number((minutes / 60).toPrecision(12)));
 }
 
 export function mspdiValueToMinutes(value: string): number | null {
