@@ -1133,7 +1133,9 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       const plannedOnly = periods.length === 0 && plannedCurveRaw.includes(':');
       if (plannedOnly) periods = p6SpreadToContourPeriods(plannedCurveRaw, anchorOffset('PlannedStartDate'), 'remaining');
       const weight = periods.reduce((s, p) => s + p.workMinutes, 0);
-      if (periods.length > 1 && weight > 0) {
+      const singleRemaining = !plannedOnly && !actualMinutes && !curve && !curveValues && periods[0]?.kind === 'remaining'
+        && (remainingMinutes === undefined || Math.abs(remainingMinutes - weight) < 1e-6);
+      if (weight > 0 && (periods.length > 1 || singleRemaining)) {
         if (plannedOnly && (actualMinutes || (remainingMinutes !== undefined && remainingMinutes !== weight))) {
           const actual = actualMinutes ?? 0;
           const budget = plannedMinutes ?? weight;

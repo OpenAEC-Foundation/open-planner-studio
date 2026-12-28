@@ -2,7 +2,7 @@
 import type { Task, TaskSplitGap, TaskTime, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { periodsToSlotWork } from '@/engine/contour/contourEngine';
+import { AXIS_EPS, disjointWorkSpans, periodsToSlotWork } from '@/engine/contour/contourEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import {
   axisAtMoment, contourBookings, segmentMoment, taskAxisSegments, taskWorkPlacement, workPlacement,
@@ -174,7 +174,6 @@ export interface ContourDayExport {
 }
 
 const DAY_ITEM_KINDS: readonly ContourKind[] = ['actual', 'remaining'];
-const AXIS_EPS = 1e-9;
 const MS_PER_SECOND = 1000;
 
 export function contourPeriodsToDayItems(
@@ -375,9 +374,8 @@ export function p6SpreadToContourPeriods(spread: string, anchorOffsetMinutes: nu
 }
 
 export function contourPeriodsToP6Spread(periods: readonly TimephasedContourPeriod[], anchorOffsetMinutes = 0): string | null {
-  const sorted = periods
-    .filter((p) => Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes) && p.minutes > 0)
-    .sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const sorted = disjointWorkSpans(periods.filter(p =>
+    Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes) && p.minutes > 0));
   if (sorted.length === 0) return null;
   const parts: string[] = [];
   let cursor = Math.max(0, anchorOffsetMinutes);

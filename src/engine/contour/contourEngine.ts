@@ -353,6 +353,113 @@ export function periodsWithRemainingWork(
   return [...actual, ...workInSpans(spans, work, 'remaining')];
 }
 
+function remainingAxis(actual: readonly Span[], splitGaps: TaskSplitGap[] | undefined) {
+  const available = unoccupiedSpans([...actual, ...gapsOf({ splitGaps })])(0, Infinity);
+  let work = 0;
+  return available.map(({ afterMinutes, minutes }) => {
+    const start = work;
+    work += minutes;
+    return { start, end: work, offset: afterMinutes - start };
+  });
+}
+
+export const AXIS_EPS = 1e-9;
+
+type WorkSpan = Span & { workMinutes: number };
+
+export function disjointWorkSpans(rows: WorkSpan[]): WorkSpan[] {
+  rows.sort((a, b) => a.afterMinutes - b.afterMinutes);
+  if (rows.every((p, i) => !i || rows[i - 1].afterMinutes + rows[i - 1].minutes <= p.afterMinutes + AXIS_EPS)) return rows;
+
+  const changes = rows.flatMap(p => [
+    { at: p.afterMinutes, rate: p.workMinutes / p.minutes, count: 1 },
+    { at: p.afterMinutes + p.minutes, rate: -p.workMinutes / p.minutes, count: -1 },
+  ]).sort((a, b) => a.at - b.at || a.count - b.count);
+  const runs: WorkSpan[] = [];
+  let rate = 0;
+  let active = 0;
+  let start = 0;
+  for (const change of changes) {
+    const minutes = change.at - start;
+    if (active && minutes > 0) runs.push({ afterMinutes: start, minutes, workMinutes: Math.max(0, rate * minutes) });
+    active += change.count;
+    rate = active ? rate + change.rate : 0;
+    start = change.at;
+  }
+  return runs;
+}
+
+function remainingIntervals(
+  periods: readonly TimephasedContourPeriod[], axis: ReturnType<typeof remainingAxis>,
+) {
+  const intervals: { from: number; to: number; work: number; minutes: number }[] = [];
+  const remaining = periods.filter(p => p.kind === 'remaining');
+  let i = 0;
+  for (const p of disjointWorkSpans(remaining)) {
+    const end = p.afterMinutes + p.minutes;
+    let at = p.afterMinutes;
+    while (axis[i].end + axis[i].offset <= at + AXIS_EPS) i++;
+    for (let j = i; at < end; j++) {
+      const { start, end: limit, offset } = axis[j];
+      const stop = end <= limit + offset + AXIS_EPS ? end : limit + offset;
+      const from = Math.max(start, at - offset);
+      const to = Math.max(from, stop - offset);
+      const work = p.workMinutes * ((stop - at) / p.minutes);
+      if (to > from || work > 0) intervals.push({ from, to, work, minutes: stop - at });
+      at = stop;
+    }
+  }
+  return intervals;
+}
+
+export function periodsOnEditedSplits(
+  periods: readonly TimephasedContourPeriod[], previous: TaskSplitGap[] | undefined, gaps: TaskSplitGap[] | undefined,
+  oldWorkMinutes: number, newWorkMinutes: number, keepWork: boolean,
+): TimephasedContourPeriod[] {
+  if (!previous?.length && !gaps?.length) {
+    return rescaleContourForDuration(periods, oldWorkMinutes, newWorkMinutes, keepWork ? 'FIXED_WORK' : undefined);
+  }
+  const actual = periods.filter(p => p.kind === 'actual');
+  const factor = rescaleFactor(periods, oldWorkMinutes, newWorkMinutes)?.factor ?? 1;
+  const intervals = remainingIntervals(usablePeriods(periods), remainingAxis(actual, previous));
+  const axis = remainingAxis(actual, gaps);
+  const result = [...actual];
+  let band = 0;
+  for (let i = 0; i < intervals.length; i++) {
+    const row = intervals[i];
+    const next = intervals[i + 1];
+    if (row.from === row.to) {
+      if (next && next.from <= row.from + AXIS_EPS) {
+        next.work += row.work;
+        continue;
+      }
+      row.to = Math.min(next?.from ?? Infinity, row.from + row.minutes);
+    }
+    const rate = row.work / (row.to - row.from);
+    if (gaps?.length && next && Math.abs(next.from - row.to) < AXIS_EPS
+      && Math.abs(next.work / (next.to - next.from) - rate) <= rate * 1e-12) {
+      next.from = row.from;
+      next.work += row.work;
+      continue;
+    }
+    const start = row.from * factor;
+    const end = row.to * factor;
+    const work = keepWork ? row.work : row.work * factor;
+    let at = start;
+    while (axis[band].end <= at + AXIS_EPS) band++;
+    for (let j = band; at < end; j++) {
+      const { end: limit, offset } = axis[j];
+      const stop = end <= limit + AXIS_EPS ? end : limit;
+      const minutes = stop - at;
+      result.push({
+        afterMinutes: at + offset, minutes, workMinutes: work * (minutes / (end - start)), kind: 'remaining',
+      });
+      at = stop;
+    }
+  }
+  return result;
+}
+
 export function rescaleContourForDuration(
   periods: readonly TimephasedContourPeriod[],
   oldWorkMinutes: number,
