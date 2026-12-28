@@ -28,11 +28,20 @@ fn wrapper(program: &Path, first_args: &str) -> String {
     format!("#!/bin/sh\nexec {} {first_args}\"$@\"\n", shell_quoted(program))
 }
 
+fn attempt() -> String {
+    static ATTEMPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    format!("{}-{}", std::process::id(), ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
+fn outdated(place: &Place, record: &Path) -> bool {
+    let Ok(written) = std::fs::read_to_string(record) else { return false };
+    let same_size = std::fs::metadata(&place.target).is_ok_and(|there| there.is_file() && there.len() == written.len() as u64);
+    written != place.script && same_size && std::fs::read_to_string(&place.target).is_ok_and(|current| current == written)
+}
+
 #[cfg(target_os = "linux")]
-fn refresh_wrapper(record: &Path) {
-    let Some(place) = place() else { return };
-    let (Ok(current), Ok(written)) = (std::fs::read_to_string(&place.target), std::fs::read_to_string(record)) else { return };
-    if current == written && current != place.script && replace_wrapper(&place).is_ok() {
+fn refresh_wrapper(place: &Place, record: &Path) {
+    if outdated(place, record) && replace_wrapper(place).is_ok() {
         let _ = std::fs::write(record, &place.script);
     }
 }
@@ -42,15 +51,10 @@ fn replace_wrapper(place: &Place) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut staged = place.target.clone().into_os_string();
-    staged.push(format!(".{}.tmp", std::process::id()));
+    staged.push(format!(".{}.tmp", attempt()));
     let staged = PathBuf::from(staged);
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o755)
-        .open(&staged)
-        .and_then(|mut file| file.write_all(place.script.as_bytes()))
-        .and_then(|()| std::fs::rename(&staged, &place.target));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o755).open(&staged)?;
+    let written = file.write_all(place.script.as_bytes()).and_then(|()| std::fs::rename(&staged, &place.target));
     if written.is_err() {
         let _ = std::fs::remove_file(&staged);
     }
@@ -95,12 +99,16 @@ fn on_path(folder: &Path) -> bool {
     cfg!(target_os = "macos") || path_folders().iter().any(|f| f == folder)
 }
 
+fn wanted(place: Place, record: &Path) -> Option<Place> {
+    #[cfg(target_os = "linux")]
+    refresh_wrapper(&place, record);
+    (!already_reachable(&place) || outdated(&place, record)).then_some(place)
+}
+
 #[tauri::command]
 pub fn command_line_offer(app: tauri::AppHandle) -> Option<String> {
     let config = app.path().app_config_dir().ok()?;
-    #[cfg(target_os = "linux")]
-    refresh_wrapper(&config.join(WRAPPER_RECORD));
-    let place = place().filter(|place| !already_reachable(place))?;
+    let place = place().and_then(|place| wanted(place, &config.join(WRAPPER_RECORD)))?;
     let marker = config.join(ASKED_MARKER);
     if marker.exists() {
         return None;
@@ -111,25 +119,29 @@ pub fn command_line_offer(app: tauri::AppHandle) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn command_line_missing() -> bool {
-    place().is_some_and(|place| !already_reachable(&place))
+pub fn command_line_missing(app: tauri::AppHandle) -> bool {
+    let Ok(config) = app.path().app_config_dir() else { return false };
+    place().and_then(|place| wanted(place, &config.join(WRAPPER_RECORD))).is_some()
 }
 
 #[tauri::command(async)]
 pub fn command_line_install(app: tauri::AppHandle) -> Result<Option<Installed>, String> {
     let place = place().ok_or_else(|| "this copy of the app has no command line to install".to_string())?;
     let folder = place.target.parent().map(Path::to_path_buf).unwrap_or_default();
-    if !install(&place)? {
+    let record = app.path().app_config_dir().map_err(|e| e.to_string())?.join(WRAPPER_RECORD);
+    if !install(&place, &record)? {
         return Ok(None);
     }
-    if let Ok(config) = app.path().app_config_dir() {
-        let _ = std::fs::create_dir_all(&config).and_then(|()| std::fs::write(config.join(WRAPPER_RECORD), &place.script));
-    }
+    let _ = record.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(&record, &place.script);
     Ok(Some(Installed { on_path: on_path(&folder), folder: folder.display().to_string() }))
 }
 
 #[cfg(target_os = "linux")]
-fn install(place: &Place) -> Result<bool, String> {
+fn install(place: &Place, record: &Path) -> Result<bool, String> {
+    if outdated(place, record) {
+        return replace_wrapper(place).map(|()| true).map_err(|e| format!("{}: {e}", place.target.display()));
+    }
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let folder = place.target.parent().ok_or("no folder")?;
@@ -145,15 +157,22 @@ fn install(place: &Place) -> Result<bool, String> {
 }
 
 #[cfg(target_os = "macos")]
-fn install(place: &Place) -> Result<bool, String> {
-    let staged = std::env::temp_dir().join(format!("{PROGRAM}-{}", std::process::id()));
-    std::fs::write(&staged, &place.script).map_err(|e| format!("{}: {e}", staged.display()))?;
+fn install(place: &Place, record: &Path) -> Result<bool, String> {
+    use std::io::Write;
+    let staged = std::env::temp_dir().join(format!("{PROGRAM}-{}", attempt()));
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staged)
+        .and_then(|mut file| file.write_all(place.script.as_bytes()))
+        .map_err(|e| format!("{}: {e}", staged.display()))?;
     let target = shell_quoted(&place.target);
     let folder = shell_quoted(place.target.parent().ok_or("no folder")?);
-    let shell = format!("mkdir -p {folder} && test ! -e {target} && install -m 0755 \" & quoted form of (item 1 of argv) & \" {target}");
+    let shell = format!("mkdir -p {folder} && {{ test ! -e {target} || cmp -s \" & quoted form of (item 2 of argv) & \" {target}; }} && install -m 0755 \" & quoted form of (item 1 of argv) & \" {target}");
     let done = std::process::Command::new("osascript")
         .args(["-e", "on run argv", "-e", &format!("do shell script \"{shell}\" with administrator privileges"), "-e", "end run"])
         .arg(&staged)
+        .arg(record)
         .output();
     let _ = std::fs::remove_file(&staged);
     let done = done.map_err(|e| format!("osascript: {e}"))?;
@@ -170,6 +189,6 @@ fn place() -> Option<Place> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn install(_place: &Place) -> Result<bool, String> {
+fn install(_place: &Place, _record: &Path) -> Result<bool, String> {
     Err("this copy of the app has no command line to install".to_string())
 }
