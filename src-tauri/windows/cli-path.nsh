@@ -4,29 +4,32 @@
 
 !define OPS_CLI_KEY "Software\${MANUFACTURER}\${PRODUCTNAME} CLI"
 !define OPS_CLI_OWNED "PathEntry"
-!define OPS_ERROR_FILE_NOT_FOUND 2
-!define OPS_RRF_RT_ANY_NOEXPAND 0x1000FFFF
 
 !macro OPS_CLI_PATH_READ
-  StrCpy $R0 ""
   StrCpy $R3 0
-  System::Call 'advapi32::RegGetValueW(p -2147483647, w "Environment", w "Path", i ${OPS_RRF_RT_ANY_NOEXPAND}, p 0, p 0, *i .R7) i .R6'
-  ${If} $R6 == ${OPS_ERROR_FILE_NOT_FOUND}
+  ClearErrors
+  ReadRegStr $R0 HKCU "Environment" "Path"
+  ${If} ${Errors}
+    StrCpy $R0 ""
     StrCpy $R3 1
-  ${ElseIf} $R6 == 0
-    IntOp $R5 $R7 / 2
-    IntOp $R4 $R5 + 2
-    ${If} $R4 < ${NSIS_MAX_STRLEN}
-      IntOp $R5 $R5 - 1
+    StrCpy $R4 0
+    ${Do}
       ClearErrors
-      ReadRegStr $R0 HKCU "Environment" "Path"
-      StrLen $R2 $R0
-      IntOp $R4 $R2 + 2
-      ${IfNot} ${Errors}
-      ${AndIf} $R2 >= $R5
-      ${AndIf} $R4 < ${NSIS_MAX_STRLEN}
-        StrCpy $R3 1
+      EnumRegValue $R5 HKCU "Environment" $R4
+      ${If} ${Errors}
+        ${ExitDo}
       ${EndIf}
+      ${If} $R5 == "Path"
+        StrCpy $R3 0
+        ${ExitDo}
+      ${EndIf}
+      IntOp $R4 $R4 + 1
+    ${Loop}
+  ${Else}
+    StrLen $R2 $R0
+    IntOp $R2 $R2 + 2
+    ${If} $R2 < ${NSIS_MAX_STRLEN}
+      StrCpy $R3 1
     ${EndIf}
   ${EndIf}
 !macroend

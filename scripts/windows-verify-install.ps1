@@ -37,6 +37,17 @@ function Set-UserPath($value) {
     else { $key.SetValue('Path', $value, [Microsoft.Win32.RegistryValueKind]::ExpandString) }
   } finally { $key.Close() }
 }
+function Show-PathState($moment) {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+  try {
+    $kind = if ($key.GetValueNames() -contains 'Path') { $key.GetValueKind('Path') } else { 'ontbreekt' }
+    $value = Get-UserPath
+    Write-Host "gebruikers-PATH $($moment): $kind, $(if ($null -eq $value) { 0 } else { $value.Length }) tekens"
+  } finally { $key.Close() }
+  Get-ChildItem 'HKCU:\Software' -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue } |
+    Where-Object { $_.PSChildName -like '* CLI' } |
+    ForEach-Object { Write-Host "eigenaarssleutel $($_.Name): PathEntry=$($_.GetValue('PathEntry'))" }
+}
 function Test-OnUserPath($dir) { @((Get-UserPath) -split ';') -contains $dir }
 
 $setup = Get-ChildItem "$env:GITHUB_WORKSPACE/src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
@@ -59,7 +70,9 @@ function Uninstall-Silently($uninst) {
 }
 
 Check-File 'setup.exe (installer)' $setup.FullName
+Show-PathState 'voor installeren'
 $uninst = Install-Silently
+Show-PathState 'na installeren'
 $dir = Split-Path $uninst
 Check-File 'open-planner-studio.exe (geïnstalleerd)' (Join-Path $dir 'open-planner-studio.exe')
 Check-File "$(Split-Path $uninst -Leaf) (uninstaller)" $uninst
@@ -70,6 +83,7 @@ if ($LASTEXITCODE -ne 0) { throw "planner-cli.exe houdt zich niet aan het launch
 if (-not (Test-OnUserPath $dir)) { throw "de installer zette $dir niet in het gebruikers-PATH" }
 Write-Host "gebruikers-PATH bevat $dir"
 Uninstall-Silently $uninst
+Show-PathState 'na verwijderen'
 if (Test-OnUserPath $dir) { throw "verwijderen liet $dir in het gebruikers-PATH staan" }
 Write-Host "verwijderen haalde $dir uit het gebruikers-PATH"
 

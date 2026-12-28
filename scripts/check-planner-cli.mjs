@@ -7,11 +7,12 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const [program, ...before] = process.argv.slice(2);
-if (!program) {
+const [given, ...before] = process.argv.slice(2);
+if (!given) {
   console.error('XX usage: node scripts/check-planner-cli.mjs <program> [arguments before the command, such as --cli]');
   process.exit(2);
 }
+const program = /[\\/]/.test(given) ? resolve(given) : given;
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 const home = mkdtempSync(join(tmpdir(), 'planner-cli-check-'));
 const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), APPDATA: join(home, 'AppData'), LOCALAPPDATA: join(home, 'Local') };
