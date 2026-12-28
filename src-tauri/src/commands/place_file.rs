@@ -71,6 +71,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+pub mod backup;
+
 /// Een geslaagde plaatsing. Het bestand staat in beide gevallen op `to`.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "code", rename_all = "kebab-case")]
@@ -675,28 +677,11 @@ fn plain_path(path: &str) -> Option<(&str, &str)> {
     }
 }
 
-/// `place_file_exclusive(from, to)`: verplaats `from` exclusief naar `to`, in dezelfde map.
-///
-/// Volgorde; bij de eerste weigering stopt het en is er niets veranderd:
-/// 1. de padteksten zoals plugin-fs ze aanneemt (`SafeFilePath`), absoluut, gewone bestandsnamen;
-/// 2. de padteksten in de scope, zoals plugin-fs `rename`: eerst `from`, dan `to`;
-/// 3. de map van `from` geopend en vastgehouden, en die van `to` is dezelfde open map;
-/// 4. precies één van beide namen is een eigen hulpbestand;
-/// 5. beide paden in de scope, ook op het echte pad van de open map;
-/// 6. de bron, geopend in de open map zonder links te volgen, is een gewoon bestand met precies één naam
-///    ([`admit_source`], uit één lezing van de open bron; onleesbaar is een fout, nul namen
-///    [`PlaceError::SourceChanged`]);
-/// 7. fsync van de open bron;
-/// 8. de exclusieve stap; een fout blijft een fout;
-/// 9. controle: op het doel staat nu de open bron, in de open map én via het pad van de aanroeper;
-///    anders [`PlaceError::SourceChanged`], zonder verdere stap;
-/// 10. fsync van de map; faalt alleen deze, dan is de uitkomst [`PlaceOutcome::DirNotSynced`].
-pub(crate) fn place(
-    from: &str,
-    to: &str,
+fn checked_placement<'a>(
+    from: &'a str,
+    to: &'a str,
     in_scope: &dyn Fn(&Path) -> bool,
-    ops: &dyn PlaceOps,
-) -> Result<PlaceOutcome, PlaceError> {
+) -> Result<(OpenDir, &'a str, &'a str), PlaceError> {
     let refused = |reason| PlaceError::Refused { reason };
 
     // 1. De padteksten, zoals plugin-fs `rename` ze als `SafeFilePath` aanneemt: geen `..`
@@ -736,37 +721,88 @@ pub(crate) fn place(
     if !in_scope(&dir.real.join(from_name)) || !in_scope(&dir.real.join(to_name)) {
         return Err(refused(RefusalReason::Scope));
     }
+    Ok((dir, from_name, to_name))
+}
 
+/// `place_file_exclusive(from, to)`: verplaats `from` exclusief naar `to`, in dezelfde map.
+///
+/// Volgorde; bij de eerste weigering stopt het en is er niets veranderd:
+/// 1. de padteksten zoals plugin-fs ze aanneemt (`SafeFilePath`), absoluut, gewone bestandsnamen;
+/// 2. de padteksten in de scope, zoals plugin-fs `rename`: eerst `from`, dan `to`;
+/// 3. de map van `from` geopend en vastgehouden, en die van `to` is dezelfde open map;
+/// 4. precies één van beide namen is een eigen hulpbestand;
+/// 5. beide paden in de scope, ook op het echte pad van de open map;
+/// 6. de bron, geopend in de open map zonder links te volgen, is een gewoon bestand met precies één naam
+///    ([`admit_source`], uit één lezing van de open bron; onleesbaar is een fout, nul namen
+///    [`PlaceError::SourceChanged`]);
+/// 7. fsync van de open bron;
+/// 8. de exclusieve stap; een fout blijft een fout;
+/// 9. controle: op het doel staat nu de open bron, in de open map én via het pad van de aanroeper;
+///    anders [`PlaceError::SourceChanged`], zonder verdere stap;
+/// 10. fsync van de map; faalt alleen deze, dan is de uitkomst [`PlaceOutcome::DirNotSynced`].
+pub(crate) fn place(
+    from: &str,
+    to: &str,
+    in_scope: &dyn Fn(&Path) -> bool,
+    ops: &dyn PlaceOps,
+) -> Result<PlaceOutcome, PlaceError> {
+    let (dir, from_name, to_name) = checked_placement(from, to, in_scope)?;
     // 6. De bron, geopend in de open map zonder links te volgen, is een gewoon bestand.
     let source = sys::open_source(&dir, from_name).map_err(|e| {
         if sys::is_link_refusal(&e) {
-            refused(RefusalReason::NotRegularFile)
+            PlaceError::Refused {
+                reason: RefusalReason::NotRegularFile,
+            }
         } else {
             io_error(e)
         }
     })?;
+    place_open(&dir, &source, from_name, to_name, to, ops)
+}
+
+fn place_open(
+    dir: &OpenDir,
+    source: &File,
+    from_name: &str,
+    to_name: &str,
+    to: &str,
+    ops: &dyn PlaceOps,
+) -> Result<PlaceOutcome, PlaceError> {
     // Eén lezing van de open bron, niet opnieuw op naam; een lezing die mislukt, is een fout, nooit "één".
-    let source_id = admit_source(sys::source_info(&source).map_err(io_error)?)?;
+    let source_id = admit_source(sys::source_info(source).map_err(io_error)?)?;
 
     // 7. Inhoud vastleggen vóór de naam verandert.
-    ops.sync_file(&source).map_err(io_error)?;
+    ops.sync_file(source).map_err(io_error)?;
+    if sys::id_in_dir(dir, from_name).ok() != Some(source_id) {
+        return Err(PlaceError::SourceChanged);
+    }
 
     // 8. De exclusieve stap. Een fout blijft een fout, ook als op het doel hetzelfde inode staat (een
     // harde link): dan is er niets verplaatst. Een netwerkschijf kan de fout pas geven nadat de
     // hernoeming gebeurde; dat vangt het commando niet.
-    ops.rename_exclusive(&dir, &source, from_name, to_name)
+    ops.rename_exclusive(dir, source, from_name, to_name)
         .map_err(step_error)?;
+    confirm_placement(dir, source, source_id, to_name, to, ops)
+}
 
+fn confirm_placement(
+    dir: &OpenDir,
+    source: &File,
+    source_id: FileId,
+    to_name: &str,
+    to: &str,
+    ops: &dyn PlaceOps,
+) -> Result<PlaceOutcome, PlaceError> {
     // 9. Staat op het doel de gecontroleerde bron, in de open map én waar de aanroeper kijkt? Zo niet,
     // dan geen tweede stap: die zou op naam werken en kan een ander bestand raken.
-    let in_dir = sys::id_in_dir(&dir, to_name).ok() == Some(source_id);
+    let in_dir = sys::id_in_dir(dir, to_name).ok() == Some(source_id);
     let at_caller = sys::id_of_path(Path::new(to)).ok() == Some(source_id);
     if !(in_dir && at_caller) {
         return Err(PlaceError::SourceChanged);
     }
 
     // 10. De map vastleggen.
-    match ops.sync_dir(&dir, &source) {
+    match ops.sync_dir(dir, source) {
         Ok(()) => Ok(PlaceOutcome::Placed),
         Err(e) => Ok(PlaceOutcome::DirNotSynced {
             message: e.to_string(),
@@ -829,10 +865,14 @@ pub(crate) struct FsRenameScope {
 impl FsRenameScope {
     /// `None` als de capability `rename` van plugin-fs voor deze webview niet toelaat.
     pub(crate) fn new<R: tauri::Runtime>(webview: &tauri::Webview<R>) -> Option<Self> {
+        Self::for_command(webview, "rename")
+    }
+
+    fn for_command<R: tauri::Runtime>(webview: &tauri::Webview<R>, command: &str) -> Option<Self> {
         use tauri::Manager;
         use tauri_plugin_fs::FsExt;
         let resolved = webview
-            .resolve_command_scope::<FsScopeEntry>("fs", "rename")
+            .resolve_command_scope::<FsScopeEntry>("fs", command)
             .ok()??;
         let paths = |entries: &Vec<std::sync::Arc<FsScopeEntry>>| -> Vec<PathBuf> {
             entries.iter().filter_map(|e| e.path.clone()).collect()
@@ -1793,6 +1833,27 @@ mod tests {
             "wissel gelukt: {}",
             gewisseld.get()
         );
+    }
+
+    #[test]
+    fn place_file_backups_stay_in_their_bucket_and_never_replace_a_copy() {
+        let temp = TempDir::new("backup");
+        let root = temp.file("ai-backups");
+        let bucket = root.join("unsaved-doc1");
+        std::fs::create_dir_all(&bucket).unwrap();
+        let name = "Gével-2026-12-14T10-20-47-000Z.ops-0123456789abcdef0123456789abcdef.ifcx";
+        let target = bucket.join(name);
+        let write = |path: &Path, data: &[u8], allowed: &dyn Fn(&Path) -> bool| {
+            backup::write_backup(&root, &text(path), "example1", data, allowed)
+        };
+        let scope = temp.scope();
+        let bytes = "Eerste versie 🧱".as_bytes();
+        assert_eq!(write(&root.join(name), bytes, &scope), refused(RefusalReason::PathShape));
+        assert_eq!(write(&target, bytes, &|_| false), refused(RefusalReason::Scope));
+        assert!(std::fs::read_dir(&bucket).unwrap().next().is_none());
+        assert!(write(&target, bytes, &scope).is_ok());
+        assert_eq!(write(&target, b"later", &scope), Err(PlaceError::TargetExists));
+        assert_eq!(std::fs::read(&target).unwrap(), bytes);
     }
 
     type MockApp = tauri::App<tauri::test::MockRuntime>;

@@ -2707,6 +2707,8 @@ dependencies = [
  "gtk",
  "libc",
  "openaec-command",
+ "percent-encoding",
+ "rustix",
  "serde",
  "serde_json",
  "tauri",

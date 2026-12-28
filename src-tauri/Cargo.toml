@@ -25,6 +25,7 @@ tauri-plugin-opener = "2"
 # (de)serialisatie zodra die commands gestructureerde data gaan dragen.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+percent-encoding = "2.3.2"
 openaec-command = { path = "../openaec/crates/openaec-command" }
 # Eén draaiend venster per installatie (bevinding K5): twee instanties deelden dezelfde
 # appDataDir en wisten elkaars recovery-snapshots. Zie de registratie in main.rs — die moet
@@ -40,6 +41,7 @@ glob = "0.3.3"
 # van andere crates; dezelfde versies, geen nieuwe crate.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.186"
+rustix = { version = "1.1.4", features = ["fs"] }
 
 # Linux: het randloze venster krijgt een schaduw van GTK (zie `setup` in main.rs). Dezelfde
 # gtk-versie die tauri/wry al meebrengt (Cargo.lock), geen nieuwe crate.

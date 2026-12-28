@@ -6,7 +6,7 @@ use tauri_plugin_opener::OpenerExt;
 
 const BACKUP_DIR: &str = "ai-backups";
 
-fn backup_dir(app_data: &Path) -> PathBuf {
+pub(super) fn backup_dir(app_data: &Path) -> PathBuf {
     app_data.join(BACKUP_DIR)
 }
 
