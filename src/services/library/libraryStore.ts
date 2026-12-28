@@ -73,6 +73,11 @@ export function keepUnreadableLibraryCopy(): Promise<string | null> {
 const saveQueue = createSerialQueue();
 let pending: { source?: object; latest: CompanyLibrary; saved: boolean } | undefined;
 
+export function whenLibraryWritesIdle(): Promise<void> | null {
+  const last = saveQueue.idle();
+  return last && last.then(() => whenLibraryWritesIdle() ?? undefined);
+}
+
 export function saveLibrary(lib: CompanyLibrary, source?: object): Promise<void> {
   const batch = source && pending?.source === source ? pending : { source, latest: lib, saved: false };
   const first = pending !== batch;
