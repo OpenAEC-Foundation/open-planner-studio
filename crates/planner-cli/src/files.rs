@@ -402,12 +402,9 @@ impl Staged {
         }
         let failed = |e: std::io::Error| format!("{}: {e}", found.display());
         let placed = if exclusive {
-            match fs::hard_link(staged, found) {
+            match place_new(staged, found) {
                 Ok(()) => Ok(true),
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
-                Err(_) if !found.exists() => {
-                    fs::rename(staged, found).map(|()| true).map_err(failed)
-                }
                 Err(e) => Err(failed(e)),
             }
         } else {
@@ -421,6 +418,66 @@ impl Staged {
         Ok(placed)
     }
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn place_new(staged: &Path, found: &Path) -> std::io::Result<()> {
+    use libc::AT_FDCWD;
+    #[cfg(target_os = "linux")]
+    use libc::{renameat2 as rename, RENAME_NOREPLACE as NO_REPLACE};
+    #[cfg(target_os = "macos")]
+    use libc::{renameatx_np as rename, RENAME_EXCL as NO_REPLACE};
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    match fs::hard_link(staged, found) {
+        Err(e)
+            if e.kind() == ErrorKind::Unsupported
+                || matches!(e.raw_os_error(), Some(libc::EPERM | libc::ENOTSUP)) => {}
+        result => return result,
+    }
+    let from = CString::new(staged.as_os_str().as_bytes())?;
+    let to = CString::new(found.as_os_str().as_bytes())?;
+    if unsafe { rename(AT_FDCWD, from.as_ptr(), AT_FDCWD, to.as_ptr(), NO_REPLACE) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(windows)]
+fn place_new(staged: &Path, found: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
+    }
+    const INVALID_FUNCTION: i32 = 1;
+    const NOT_SUPPORTED: i32 = 50;
+
+    fn wide(path: &Path) -> std::io::Result<Vec<u16>> {
+        let mut name: Vec<_> = path.as_os_str().encode_wide().collect();
+        if name.contains(&0) {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        name.push(0);
+        Ok(name)
+    }
+
+    match fs::hard_link(staged, found) {
+        Err(e) if matches!(e.raw_os_error(), Some(INVALID_FUNCTION | NOT_SUPPORTED)) => {}
+        result => return result,
+    }
+    let from = wide(staged)?;
+    let to = wide(found)?;
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+use std::fs::hard_link as place_new;
 
 #[cfg(unix)]
 fn sync_folder(found: &Path) -> Result<(), String> {

@@ -150,6 +150,6 @@ export function scopedFiles(files: CheckedFiles): ScopedFiles {
     readFile: p => files.read(p),
     scanTarget: p => paths.scanTarget(p),
     writeTextFile: async (p, content, refuseBeforePlace) => { await files.write(p, content, false, refuseBeforePlace); },
-    writeNewUserBytes: async (p, bytes) => { await files.write(p, bytes, true); },
+    writeNewUserBytes: async (p, bytes, refuseBeforePlace) => { await files.write(p, bytes, true, refuseBeforePlace); },
   };
 }
