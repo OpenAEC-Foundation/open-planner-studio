@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_REPO = 'OpenAEC-Foundation/open-planner-studio';
@@ -155,23 +156,27 @@ export function renderText(stats) {
 export async function fetchAllReleases(repo, { token = process.env.GITHUB_TOKEN, fetchImpl = fetch } = {}) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'ops-download-stats' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const all = [];
+  const releases = new Map();
   for (let page = 1; ; page++) {
     const url = `https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`;
     const res = await fetchImpl(url, { headers });
     if (!res.ok) throw new Error(`GitHub API ${res.status} voor ${url}: ${(await res.text()).slice(0, 200)}`);
     const batch = await res.json();
-    all.push(...batch);
-    if (batch.length < 100) break;
+    if (!Array.isArray(batch)) throw new Error(`Ongeldig antwoord van GitHub voor ${url}`);
+    for (const release of batch) releases.set(release.id ?? release, release);
+    if (!res.headers?.get('link')?.includes('rel="next"')) break;
   }
-  return all;
+  return [...releases.values()];
 }
 
 function parseArgs(argv) {
   const opts = { format: 'text', repo: DEFAULT_REPO };
   for (const a of argv) {
     if (a.startsWith('--format=')) opts.format = a.slice('--format='.length);
-    else if (a.startsWith('--repo=')) opts.repo = a.slice('--repo='.length);
+    else if (a.startsWith('--json-out=')) {
+      opts.jsonOut = a.slice('--json-out='.length);
+      if (!opts.jsonOut.trim()) throw new Error('Geef een uitvoerpad op bij --json-out.');
+    } else if (a.startsWith('--repo=')) opts.repo = a.slice('--repo='.length);
     else if (a === '--repo') opts.repo = null;
     else if (opts.repo === null) opts.repo = a;
     else throw new Error(`Onbekend argument: ${a}`);
@@ -186,9 +191,13 @@ async function main() {
   const stats = aggregate(releases);
   stats.repo = opts.repo;
   stats.generatedAt = new Date().toISOString();
-  if (opts.format === 'json') process.stdout.write(JSON.stringify(stats, null, 2) + '\n');
-  else if (opts.format === 'markdown') process.stdout.write(renderMarkdown(stats));
-  else process.stdout.write(renderText(stats));
+  if (opts.jsonOut || opts.format === 'json') {
+    const json = JSON.stringify(stats, null, 2) + '\n';
+    if (opts.jsonOut) writeFileSync(opts.jsonOut, json, { flag: 'wx' });
+    if (opts.format === 'json') process.stdout.write(json);
+  }
+  if (opts.format === 'markdown') process.stdout.write(renderMarkdown(stats));
+  if (opts.format === 'text') process.stdout.write(renderText(stats));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

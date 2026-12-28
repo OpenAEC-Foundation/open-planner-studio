@@ -41,8 +41,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node scripts/download-stats.mjs --repo="$GITHUB_REPOSITORY" --format=markdown | tee -a "$GITHUB_STEP_SUMMARY"
-          node scripts/download-stats.mjs --repo="$GITHUB_REPOSITORY" --format=json > download-stats.json
+          set -o pipefail
+          node scripts/download-stats.mjs --repo="$GITHUB_REPOSITORY" --format=markdown --json-out=download-stats.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: download-stats
