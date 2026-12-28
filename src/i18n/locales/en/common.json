@@ -228,7 +228,8 @@
       "openProjectInfo": "Open calculation profile",
       "openHelp": "Open Help",
       "undo": "Undo",
-      "savePlanningSeparately": "Save planning separately"
+      "savePlanningSeparately": "Save planning separately",
+      "installCommandLine": "Install"
     },
     "xerArchiveUnusable": "The XER source archive in this file is unusable and was left out; the project itself opened in full.",
     "xerArchiveUnusableLine": "The XER source archive in this file was unusable and has been left out.",
@@ -489,7 +490,11 @@
     "ifcStructureConflict": "This change would overwrite unreadable data in {{property}}. Undo the change to custom fields or activity codes and save again.",
     "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed.",
     "importedTextFields": "Imported as text fields — {{names}}",
-    "mspdiTextLimit": "MS Project XML has room for {{limit}} custom text fields. These fields were omitted — {{names}}"
+    "mspdiTextLimit": "MS Project XML has room for {{limit}} custom text fields. These fields were omitted — {{names}}",
+    "commandLineOffer": "Do you want to use Open Planner Studio from a terminal and let your AI assistant use it too? Then the app puts the command {{command}} in {{path}}. The app asks this once.",
+    "commandLineInstalled": "The command {{command}} now works in a new terminal window.",
+    "commandLineInstalledOffPath": "The command {{command}} is in {{folder}}, but that folder is not on your PATH yet. Sign out and in again, or add the folder to your PATH yourself.",
+    "commandLineInstallFailed": "The command {{command}} could not be installed."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",

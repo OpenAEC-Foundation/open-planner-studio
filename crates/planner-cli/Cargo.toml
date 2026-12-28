@@ -19,3 +19,6 @@ tokio = { version = "1", features = ["rt", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[profile.release]
+strip = true

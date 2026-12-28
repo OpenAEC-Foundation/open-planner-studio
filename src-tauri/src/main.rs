@@ -2,6 +2,7 @@
 
 mod agent_link;
 mod agent_settings;
+mod command_line;
 mod commands;
 #[cfg(target_os = "linux")]
 mod desktop_integration;
@@ -109,6 +110,9 @@ fn linux_window_shadow(app: &tauri::App) {
 }
 
 fn main() {
+    if let Some(code) = openaec_command::cli::hand_over("planner") {
+        std::process::exit(code);
+    }
     // Installatietype één keer per proces bepalen, vroeg en buiten de UI-thread (zie
     // `commands::install_kind`): later kan het programmapad al vervangen zijn door een pakketupdate.
     std::thread::spawn(commands::warm_install_kind);
@@ -200,6 +204,8 @@ fn main() {
             agent_link::agent_link_start,
             agent_link::agent_link_reply,
             agent_link::agent_link_front,
+            command_line::command_line_offer,
+            command_line::command_line_install,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Open Planner Studio")

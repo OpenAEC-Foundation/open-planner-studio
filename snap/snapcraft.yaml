@@ -44,8 +44,10 @@ description: |
   - Built-in safety controls: pause the assistant, put it in read-only
     mode, automatic backups before AI-driven changes, and a visible
     activity log of everything it did
-  - You decide when it's on — the AI assistant and its MCP server are
-    opt-in and off by default
+  - The planner-cli command gives any MCP client or script the same
+    commands, with the app open or without it
+  - You decide whether an assistant may use it, and which folders it
+    may open and save in
 
   Also included:
   - An extension system for adding custom ribbon buttons and behavior
@@ -88,6 +90,13 @@ apps:
       - network-bind    # AI-modus: de MCP-bridge luistert op localhost
       - browser-support # WebKit-rendering/sandbox
       - audio-playback
+  planner-cli:
+    command: usr/bin/planner-cli
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-bind
 
 parts:
   open-planner-studio:

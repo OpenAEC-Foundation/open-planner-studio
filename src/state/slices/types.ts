@@ -620,7 +620,11 @@ export type NotificationMessageKey =
   | 'notifications.durationUnitSkippedDerived'
   | 'notifications.durationUnitSkippedFixedWork'
   | 'notifications.durationUnitSkippedStale'
-  | 'notifications.durationUnitSkippedNotExact';
+  | 'notifications.durationUnitSkippedNotExact'
+  | 'notifications.commandLineOffer'
+  | 'notifications.commandLineInstalled'
+  | 'notifications.commandLineInstalledOffPath'
+  | 'notifications.commandLineInstallFailed';
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */
@@ -631,7 +635,8 @@ type NotificationActionLabelKey =
   | 'scheduleShift.why'
   | 'scheduleShift.undo'
   | 'notifications.actions.undo'
-  | 'notifications.actions.savePlanningSeparately';
+  | 'notifications.actions.savePlanningSeparately'
+  | 'notifications.actions.installCommandLine';
 
 /** Een SERIALISEERBARE vervolgactie op een melding (geen functies in de store). `NotificationHost`
  *  voert hem uit en sluit daarna de melding; nieuwe soorten krijgen een eigen `kind`.
@@ -649,7 +654,8 @@ export type NotificationAction =
   | { kind: 'showScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey }
-  | { kind: 'savePlanningSeparately'; documentId: string; sourceSha256: string; labelKey: NotificationActionLabelKey };
+  | { kind: 'savePlanningSeparately'; documentId: string; sourceSha256: string; labelKey: NotificationActionLabelKey }
+  | { kind: 'installCommandLine'; labelKey: NotificationActionLabelKey };
 
 /** Een vertaalde detailregel onder een toast. Anders dan `detail` is deze tekst altijd
  * gebruikerszichtbaar en dus via dezelfde gesloten sleutelunie en i18n-keten getypeerd. */
