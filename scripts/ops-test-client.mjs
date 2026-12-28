@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
+import { opsTestInbox } from './dev-port.mjs';
 
 const [, , rawBaseDir, rawCommand] = process.argv;
 if (!rawBaseDir || !rawCommand) {
@@ -9,7 +10,9 @@ if (!rawBaseDir || !rawCommand) {
   process.exit(64);
 }
 
-const baseDir = resolve(rawBaseDir);
+const inbox = opsTestInbox(new URL('../', import.meta.url));
+const suppliedDir = resolve(rawBaseDir);
+const baseDir = basename(suppliedDir) === inbox ? suppliedDir : join(suppliedDir, inbox);
 let command;
 try {
   command = JSON.parse(rawCommand);
@@ -49,6 +52,10 @@ try {
     }
     await new Promise(resolveWait => setTimeout(resolveWait, 100));
   }
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+  console.error(`Geen ops-test-map voor deze worktree: ${baseDir}. Start hier npm run tauri:dev.`);
+  process.exitCode = 3;
 } finally {
   await Promise.all([tempPath, cmdPath, responsePath].map(path => rm(path, { force: true })));
 }

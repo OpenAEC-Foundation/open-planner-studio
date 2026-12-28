@@ -45,7 +45,7 @@ function linkedPackageRoots(modules: string): string[] {
   return [...roots];
 }
 // @ts-expect-error — dev-port.mjs is plain JS zonder types
-import { worktreeRoot, readRecordedPort } from './scripts/dev-port.mjs';
+import { worktreeRoot, readRecordedPort, opsTestInbox } from './scripts/dev-port.mjs';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
 import { STUBBED, stubModuleSource, zustandWithoutReactSource } from './scripts/lib/headless-bundle.mjs';
 import { assertNoIfcComparison } from './scripts/lib/ifc-comparison-bundle.mjs';
@@ -138,10 +138,11 @@ function reactPlugins() {
   return plugins.map(({ name, enforce, config }) => ({ name, enforce, config }));
 }
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode, command }) => ({
   plugins: [reactPlugins(), ifcComparisonBoundary(), preloadStartupStore()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __OPS_TEST_INBOX__: JSON.stringify(command === 'serve' ? opsTestInbox(__dirname) : ''),
     __OPS_IFC_MERGE_COMPARISON__: 'false',
     // Per-worktree instance slug (set by scripts/tauri-dev.mjs); '' in a plain
     // build. Used to isolate the auto-save recovery file across worktrees.

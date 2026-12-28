@@ -2,7 +2,7 @@ import { readFileSync, realpathSync, writeFileSync, renameSync, mkdirSync } from
 import { basename, join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { withAllocLock } from './dev-lock.mjs';
+import { withAllocLock, worktreeKey } from './dev-lock.mjs';
 
 export const PORT_LANES = Object.freeze({
   dev: Object.freeze({ min: 3007, max: 3106, marker: 'opsDevPort' }),
@@ -41,6 +41,10 @@ export function worktreeRoot(cwd = process.cwd()) {
   } catch {
     return null;
   }
+}
+
+export function opsTestInbox(root) {
+  return `worktree-${worktreeKey(realpathSync(root))}`;
 }
 
 export function worktreeSlug(root) {

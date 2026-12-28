@@ -145,6 +145,11 @@ interface OpsCommand {
   args?: Record<string, unknown>;
 }
 
+async function opsTestDirectory() {
+  const { appDataDir, join } = await import('@tauri-apps/api/path');
+  return join(await appDataDir(), 'ops-test', __OPS_TEST_INBOX__);
+}
+
 async function runOp(cmd: OpsCommand): Promise<Record<string, unknown>> {
   switch (cmd.op) {
     case 'ping': {
@@ -185,9 +190,9 @@ async function runOp(cmd: OpsCommand): Promise<Record<string, unknown>> {
       const root = document.getElementById('root') ?? document.body;
       const dataUrl = await domToPng(root);
       const { writeFile } = await import('@tauri-apps/plugin-fs');
-      const { appDataDir, join } = await import('@tauri-apps/api/path');
+      const { join } = await import('@tauri-apps/api/path');
       const fileName = cmd.expiresAt === undefined ? 'feedback-capture.png' : `${generateId('feedback-capture')}.png`;
-      const outPath = await join(await appDataDir(), 'ops-test', fileName);
+      const outPath = await join(await opsTestDirectory(), fileName);
       const [, b64] = dataUrl.split(',');
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
@@ -218,9 +223,9 @@ export async function serializeOpsTestResponse(cmd: OpsCommand): Promise<string>
 
 async function startOpsTestPoller(): Promise<void> {
   const { exists, readDir, readTextFile, writeTextFile, remove, rename, mkdir } = await import('@tauri-apps/plugin-fs');
-  const { appDataDir, join } = await import('@tauri-apps/api/path');
+  const { join } = await import('@tauri-apps/api/path');
 
-  const baseDir = await join(await appDataDir(), 'ops-test');
+  const baseDir = await opsTestDirectory();
   try { await mkdir(baseDir, { recursive: true }); } catch { }
   const readyPath = await join(baseDir, 'ready.json');
   try { await writeTextFile(readyPath, JSON.stringify({ ready: true, baseDir })); } catch { }
