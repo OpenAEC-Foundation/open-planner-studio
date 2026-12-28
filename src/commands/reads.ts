@@ -296,7 +296,8 @@ interface GetTaskArgs {
 }
 
 const TASK_GROUPING_THRESHOLD = 4;
-const taskReadIndexes = new WeakMap<AppState, ReturnType<typeof taskReadIndex>>();
+type TaskReadIndex = ReturnType<typeof taskReadIndex>;
+const latestTaskReads = new WeakMap<CommandContext['app'], WeakMap<AppState['tasks'], TaskReadIndex>>();
 
 function rowsByTask<T>(rows: readonly T[], taskIdOf: (row: T) => string) {
   let reads = 0;
@@ -310,7 +311,7 @@ function rowsByTask<T>(rows: readonly T[], taskIdOf: (row: T) => string) {
   };
 }
 
-function taskReadIndex(s: AppState) {
+function taskReadIndex(s: AppState, app: CommandContext['app']) {
   const { tasks, resources, assignments, sequences } = s;
   const taskById = new Map<string, Task>();
   let cacheable = !isDraft(s) && [tasks, resources, assignments, sequences].every(Object.isFrozen);
@@ -319,7 +320,7 @@ function taskReadIndex(s: AppState) {
     cacheable &&= Object.isFrozen(task);
   }
   const index = {
-    matches: () => s.tasks === tasks && s.resources === resources && s.assignments === assignments && s.sequences === sequences,
+    matches: (state: AppState) => state.resources === resources && state.assignments === assignments && state.sequences === sequences,
     taskById,
     uniqueTasks: taskById.size === tasks.length,
     resById: new Map(resources.map(r => [r.id, r])),
@@ -327,18 +328,18 @@ function taskReadIndex(s: AppState) {
     predecessors: rowsByTask(sequences, seq => seq.successorId),
     successors: rowsByTask(sequences, seq => seq.predecessorId),
   };
-  if (cacheable && resources.every(Object.isFrozen)) taskReadIndexes.set(s, index);
+  if (cacheable && resources.every(Object.isFrozen)) latestTaskReads.set(app, new WeakMap([[tasks, index]]));
   return index;
 }
 
-function getTask(s: AppState, { taskId }: GetTaskArgs) {
-  const known = taskReadIndexes.get(s);
-  const cached = known?.matches() ? known : undefined;
+function getTask(s: AppState, { taskId }: GetTaskArgs, app: CommandContext['app']) {
+  const known = isDraft(s) ? undefined : latestTaskReads.get(app)?.get(s.tasks);
+  const cached = known?.matches(s) ? known : undefined;
   const task = cached?.uniqueTasks ? cached.taskById.get(taskId) : s.tasks.find(t => t.id === taskId);
   if (!task) {
     throw new CommandError('NOT_FOUND', `Unknown task id: ${taskId}`);
   }
-  const index = cached ?? taskReadIndex(s);
+  const index = cached ?? taskReadIndex(s, app);
   const { taskById, resById } = index;
 
   const assignments = index.assignments(task.id)
@@ -883,7 +884,7 @@ export const readCommands: Command[] = [
       required: ['taskId'],
       additionalProperties: false,
     },
-    run: (params, ctx) => runRead(ctx, (s) => getTask(s, params as GetTaskArgs), FRESH),
+    run: (params, ctx) => runRead(ctx, (s) => getTask(s, params as GetTaskArgs, ctx.app), FRESH),
   },
   {
     id: 'schedule.criticalPath',
