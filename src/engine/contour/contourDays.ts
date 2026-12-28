@@ -4,8 +4,8 @@ import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { shownRemainingWorkMinutes } from '@/engine/work/shownWork';
 import { remainingMinutesOf, totalMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
 import { contourWorkAtProgress, periodsWithActualWork } from './contourEngine';
-import { assignmentDaily, taskLoadPlacement, type LoadProgress } from '@/engine/scheduler/ResourceLoad';
-import { assignmentPlacementLoad, hasManualPlacement, type PlacementDay, type PlacementOptions } from '@/engine/scheduler/workPlacement';
+import { assignmentDaily, rateWorkOnPlacement, taskLoadPlacement, type LoadProgress } from '@/engine/scheduler/ResourceLoad';
+import { assignmentPlacementLoad, type PlacementDay, type PlacementOptions } from '@/engine/scheduler/workPlacement';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
 
@@ -67,14 +67,12 @@ export function contourDayModel(
   const days = placed?.days ?? [];
   const source = assignment;
   if (task.time.completion > 0 && assignment.actualWorkMinutes === undefined
-    && assignment.remainingWorkMinutes === undefined && workRuleApplies(task) && !hasManualPlacement(task)) {
-    const duration = task.time.completion === 1 && !contour && days.length > 0
-      ? days.reduce((sum, d) => sum + d.share * mpd, 0)
-      : totalMinutesOf(task, engine);
+    && assignment.remainingWorkMinutes === undefined && workRuleApplies(task)) {
+    const duration = totalMinutesOf(task, engine);
     const remaining = remainingMinutesOf(task, engine);
     const work = contour
       ? contourWorkAtProgress(contour.periods, remaining, duration)
-      : { actualWorkMinutes: Math.max(0, duration - remaining) * assignment.unitsPerDay, remainingWorkMinutes: remaining * assignment.unitsPerDay };
+      : rateWorkOnPlacement(task, assignment.unitsPerDay, duration, remaining, days, mpd);
     assignment = { ...assignment, ...work };
   }
   const shares = days.map(d => d.share);

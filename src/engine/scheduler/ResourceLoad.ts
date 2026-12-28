@@ -160,6 +160,15 @@ export function taskLoadPlacement(
   return placement ? workPlacement(engine, placement) : { days: [], finish: start ?? new Date(NaN) };
 }
 
+export function rateWorkOnPlacement(
+  task: Task, units: number, duration: number, remaining: number, days: readonly PlacementDay[], mpd: number,
+): { actualWorkMinutes: number; remainingWorkMinutes: number } {
+  const followsSpan = hasManualPlacement(task) || isPinnedComplete(task.time);
+  const minutes = followsSpan && days.length ? days.reduce((sum, d) => sum + d.share * mpd, 0) : duration;
+  const rest = minutes === duration ? remaining : duration > 0 ? Math.min(minutes, remaining * minutes / duration) : 0;
+  return { actualWorkMinutes: Math.max(0, minutes - rest) * units, remainingWorkMinutes: rest * units };
+}
+
 export function assignmentLoadOnPlacement(
   task: Task,
   assignment: ResourceAssignment,
