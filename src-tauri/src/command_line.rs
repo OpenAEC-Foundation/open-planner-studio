@@ -29,10 +29,9 @@ fn wrapper(program: &Path, first_args: &str) -> String {
 }
 
 fn outdated(place: &Place, record: &Path) -> bool {
-    match (std::fs::read_to_string(&place.target), std::fs::read_to_string(record)) {
-        (Ok(current), Ok(written)) => current == written && current != place.script,
-        _ => false,
-    }
+    let Ok(written) = std::fs::read_to_string(record) else { return false };
+    let same_size = std::fs::symlink_metadata(&place.target).is_ok_and(|there| there.is_file() && there.len() == written.len() as u64);
+    written != place.script && same_size && std::fs::read_to_string(&place.target).is_ok_and(|current| current == written)
 }
 
 #[cfg(target_os = "linux")]
@@ -139,7 +138,10 @@ pub fn command_line_install(app: tauri::AppHandle) -> Result<Option<Installed>, 
 }
 
 #[cfg(target_os = "linux")]
-fn install(place: &Place, _record: &Path) -> Result<bool, String> {
+fn install(place: &Place, record: &Path) -> Result<bool, String> {
+    if outdated(place, record) {
+        return replace_wrapper(place).map(|()| true).map_err(|e| format!("{}: {e}", place.target.display()));
+    }
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let folder = place.target.parent().ok_or("no folder")?;
@@ -156,8 +158,16 @@ fn install(place: &Place, _record: &Path) -> Result<bool, String> {
 
 #[cfg(target_os = "macos")]
 fn install(place: &Place, record: &Path) -> Result<bool, String> {
-    let staged = std::env::temp_dir().join(format!("{PROGRAM}-{}", std::process::id()));
-    std::fs::write(&staged, &place.script).map_err(|e| format!("{}: {e}", staged.display()))?;
+    use std::io::Write;
+    static ATTEMPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let attempt = ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let staged = std::env::temp_dir().join(format!("{PROGRAM}-{}-{attempt}", std::process::id()));
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staged)
+        .and_then(|mut file| file.write_all(place.script.as_bytes()))
+        .map_err(|e| format!("{}: {e}", staged.display()))?;
     let target = shell_quoted(&place.target);
     let folder = shell_quoted(place.target.parent().ok_or("no folder")?);
     let shell = format!("mkdir -p {folder} && {{ test ! -e {target} || cmp -s \" & quoted form of (item 2 of argv) & \" {target}; }} && install -m 0755 \" & quoted form of (item 1 of argv) & \" {target}");
