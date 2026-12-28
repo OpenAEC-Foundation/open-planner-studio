@@ -531,11 +531,11 @@ export interface HistogramInput {
   statusDate?: string;
 }
 
-function histogramRows(input: HistogramInput, mode: 'summary' | 'detail', checkBucketCount?: (count: number) => void) {
+function histogramData(input: HistogramInput, mode: 'summary' | 'detail', checkBucketCount?: (count: number) => void) {
   const { tasks, assignments, resources, calendar, calendars, resourceIds, from, to, bucket } = input;
   const idSet = resourceIds?.length ? new Set(resourceIds) : null;
   const reported = resources.filter(r => resourceHasLoad(r) && (!idSet || idSet.has(r.id)));
-  if (!reported.length) return [];
+  if (!reported.length) return null;
 
   const needsLoadSpan = !from || !to;
   let first = from;
@@ -603,59 +603,61 @@ function histogramRows(input: HistogramInput, mode: 'summary' | 'detail', checkB
     ? histogramRange(extendStart ? firstLoadDay : first, extendEnd ? lastLoadDay : last, bucket)
     : requestedRange;
   if (range !== requestedRange) checkBucketCount?.((range?.count ?? 0) * reported.length);
-  const windows = histogramWindows(range, bucket);
-  const counts = new Map<CalendarEngine, Uint8Array>();
-  return reported.map(resource => {
-    const group = byResource.get(resource.id);
-    const engine = engineFor(resource);
-    let workdays: Uint8Array | undefined;
-    if (bucket === 'dag' || !resource.availabilitySteps?.length) {
-      workdays = counts.get(engine);
-      if (!workdays) {
-        workdays = Uint8Array.from(windows, w => windowWorkDays(engine, w));
-        counts.set(engine, workdays);
-      }
+  return { reported, byResource, engineFor, range };
+}
+
+function capacityInRange(resource: Resource, engine: CalendarEngine, range: HistogramRange, counts: Map<CalendarEngine, number>) {
+  let total = 0;
+  if (resource.availabilitySteps?.length) {
+    for (let i = 0; i < range.count; i++) {
+      const day = addCalendarDays(range.start, i);
+      if (engine.isWorkDay(day)) total += maxUnitsOn(resource, formatDate(day));
     }
-    const capacityAt = (index: number) => {
-      const w = windows[index];
-      let capacity = 0;
-      if (workdays) {
-        if (!workdays[index]) return 0;
-        const units = maxUnitsOn(resource, w.start);
-        for (let n = workdays[index]; n > 0; n--) capacity += units;
-      } else {
-        for (let day = w.first; day <= w.last; day = addCalendarDays(day, 1)) {
-          if (engine.isWorkDay(day)) capacity += maxUnitsOn(resource, formatDate(day));
-        }
-      }
-      return capacity;
-    };
-    return { resource, group, engine, range, windows, capacityAt };
-  });
+    return total;
+  }
+  let days = counts.get(engine);
+  if (days === undefined) {
+    days = 0;
+    for (let i = 0; i < range.count; i++) {
+      if (engine.isWorkDay(addCalendarDays(range.start, i))) days++;
+    }
+    counts.set(engine, days);
+  }
+  const units = resource.maxUnits;
+  if (Number.isSafeInteger(units) && Number.isSafeInteger(days * units)) return days * units;
+  for (let i = 0; i < days; i++) total += units;
+  return total;
 }
 
 export function computeHistogramSummary(input: Omit<HistogramInput, 'bucket' | 'from' | 'to' | 'resourceIds'>) {
-  const rows = histogramRows({ ...input, bucket: 'dag' }, 'summary');
-  return rows.map(({ resource, group, windows, capacityAt }) => {
+  const data = histogramData({ ...input, bucket: 'dag' }, 'summary');
+  if (!data) return [];
+  const { reported, byResource, engineFor, range } = data;
+  const counts = new Map<CalendarEngine, number>();
+  const first = range && formatDate(range.start);
+  const last = range && formatDate(addCalendarDays(range.start, range.count - 1));
+  return reported.map(resource => {
+    const engine = engineFor(resource);
+    const capacitySum = range ? capacityInRange(resource, engine, range, counts) : 0;
     let peakLoad = 0;
     let peakDate: string | null = null;
     let loadSum = 0;
-    let capacitySum = 0;
     let overallocatedDayCount = 0;
     let spanStart: string | null = null;
     let spanEnd: string | null = null;
-    for (let i = 0; i < windows.length; i++) {
-      const day = windows[i];
-      const capacity = capacityAt(i);
-      capacitySum += capacity;
-      const load = group?.load.get(day.start);
-      if (load === undefined) continue;
-      if (load > peakLoad) { peakLoad = load; peakDate = day.start; }
-      loadSum += load;
-      if (exceedsCapacity(load, capacity)) overallocatedDayCount++;
-      if (load > 0) {
-        spanStart ??= day.start;
-        spanEnd = day.end;
+    const loads = byResource.get(resource.id)?.load;
+    if (loads && first && last) {
+      for (const iso of [...loads.keys()].sort(compareLoadDays)) {
+        if (compareLoadDays(iso, first) < 0 || compareLoadDays(iso, last) > 0) continue;
+        const load = loads.get(iso)!;
+        if (load > peakLoad) { peakLoad = load; peakDate = iso; }
+        loadSum += load;
+        const capacity = engine.isWorkDay(new Date(iso)) ? maxUnitsOn(resource, iso) : 0;
+        if (exceedsCapacity(load, capacity)) overallocatedDayCount++;
+        if (load > 0) {
+          spanStart ??= iso;
+          spanEnd = iso;
+        }
       }
     }
     return { resourceId: resource.id, peakLoad, peakDate, overallocatedDayCount, loadSum, capacitySum, spanStart, spanEnd };
@@ -663,22 +665,45 @@ export function computeHistogramSummary(input: Omit<HistogramInput, 'bucket' | '
 }
 
 export function computeHistogramReport(input: HistogramInput, checkBucketCount?: (count: number) => void): HistogramReport {
+  const data = histogramData(input, 'detail', checkBucketCount);
+  if (!data) return { resources: [] };
+  const { reported, byResource, engineFor, range } = data;
+  const { bucket } = input;
+  const windows = histogramWindows(range, bucket);
+  const counts = new Map<CalendarEngine, Uint8Array>();
   const report: HistogramReport = { resources: [] };
-  for (const { resource, group, engine, range, windows, capacityAt } of histogramRows(input, 'detail', checkBucketCount)) {
-    const buckets: HistogramBucket[] = windows.map((w, index) => ({
-      start: w.start, end: w.end, load: 0, peakDayLoad: 0, capacity: capacityAt(index), overallocatedDays: [],
-    }));
+  for (const resource of reported) {
+    const group = byResource.get(resource.id);
+    const engine = engineFor(resource);
+    let workdays: Uint8Array | undefined;
+    if (!resource.availabilitySteps?.length) {
+      workdays = counts.get(engine);
+      if (!workdays) {
+        workdays = Uint8Array.from(windows, w => windowWorkDays(engine, w));
+        counts.set(engine, workdays);
+      }
+    }
+    const buckets: HistogramBucket[] = windows.map((w, index) => {
+      let capacity = 0;
+      if (workdays) {
+        for (let n = workdays[index]; n > 0; n--) capacity += resource.maxUnits;
+      } else {
+        for (let day = w.first; day <= w.last; day = addCalendarDays(day, 1)) {
+          if (engine.isWorkDay(day)) capacity += maxUnitsOn(resource, formatDate(day));
+        }
+      }
+      return { start: w.start, end: w.end, load: 0, peakDayLoad: 0, capacity, overallocatedDays: [] };
+    });
     report.resources.push({ resourceId: resource.id, buckets });
     if (!group || !range) continue;
     const overloaded: HistogramBucket[] = [];
     for (const [iso, load] of group.load) {
       const day = new Date(iso);
-      const b = buckets[windowIndexOf(range.start, day, input.bucket)];
+      const b = buckets[windowIndexOf(range.start, day, bucket)];
       if (!b) continue;
       b.load += load;
       if (load > b.peakDayLoad) b.peakDayLoad = load;
-      const cap = input.bucket === 'dag' ? b.capacity
-        : engine.isWorkDay(day) ? maxUnitsOn(resource, iso) : 0;
+      const cap = engine.isWorkDay(day) ? maxUnitsOn(resource, iso) : 0;
       if (!exceedsCapacity(load, cap)) continue;
       if (!b.overallocatedDays.length) overloaded.push(b);
       b.overallocatedDays.push(iso);
