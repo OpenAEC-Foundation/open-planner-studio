@@ -1,6 +1,7 @@
 import { isDraft, original } from 'immer';
 import { sameHouseStyle } from '@/utils/houseStyle';
 import type { FinishSeed } from './documentSaveState';
+import { draftValue } from './immerDraft';
 import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import type { LayoutOverlays, ViewState } from '@/types/view';
@@ -388,6 +389,27 @@ export function pruneSessionHistory(
 }
 
 export function appendSessionHistoryEvent(
+  events: readonly SessionHistoryEvent[],
+  newEvent: SessionHistoryEvent,
+): SessionHistoryEvent[] {
+  if (!isDraft(events)) return appendAndPrune(events, newEvent);
+
+  const positions = new Map<SessionHistoryEvent, number>();
+  const length = events.length;
+  for (let index = 0; index < length; index++) {
+    const value = draftValue(events, index) as SessionHistoryEvent;
+    const event = isDraft(value) ? events[index] : value;
+    if (!event || positions.has(event)) return appendAndPrune(events, newEvent);
+    positions.set(event, index);
+  }
+
+  return appendAndPrune([...positions.keys()], newEvent).map(event => {
+    const index = positions.get(event);
+    return index === undefined ? event : events[index];
+  });
+}
+
+function appendAndPrune(
   events: readonly SessionHistoryEvent[],
   newEvent: SessionHistoryEvent,
 ): SessionHistoryEvent[] {
