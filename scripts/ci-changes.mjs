@@ -7,7 +7,7 @@ const RUST_PATHS = [/^src-tauri\//, /^Cargo\.toml$/, /^Cargo\.lock$/];
 const BUILD_PATHS = [/^package\.json$/, /^package-lock\.json$/, /^\.github\/workflows\/ci\.yml$/, /^scripts\/ci-apt-update\.sh$/];
 const CLI_PATHS = [
   /^crates\/planner-cli\//, /^headless\//, /^src\/(?!components\/)/, /^public\/agent\//, /^public\/skills\//,
-  /^scripts\/build-ops\.mjs$/,
+  /^openaec\//, /^scripts\/build-ops\.mjs$/,
   /^scripts\/lib\/(?:headless-|esbuild-node-defines|ifc-comparison-bundle)/,
   /^package\.json$/, /^package-lock\.json$/, /^\.github\/workflows\/ci\.yml$/, /^scripts\/ci-changes\.mjs$/,
 ];

@@ -32,6 +32,7 @@ export interface HostOptions {
   backup: boolean;
   readOnly: boolean;
   open?: string | null;
+  chosenFile?: string;
 }
 
 export type McpMessageHandler = (body: string, ctx: CommandContext) => Promise<string>;
@@ -155,6 +156,7 @@ export async function createHeadlessHost(platform: HeadlessPlatform, opts: HostO
 
   const buildContext = (): CommandContext => ({
     ...createMcpContext(app, createMcpTransactions(app), backup, 'headless'),
+    ...(opts.chosenFile ? { chosenFile: opts.chosenFile } : {}),
     ...(current ? { folders: current } : {}),
   });
 
