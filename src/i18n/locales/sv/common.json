@@ -178,6 +178,9 @@
     "startSnetUpdated": "'{{name}}' startar nu tidigast {{date}} (SNET).",
     "startSnetMany_one": "{{count}} uppgift startar tidigast sitt nya datum (SNET).",
     "startSnetMany_other": "{{count}} uppgifter startar tidigast sina nya datum (SNET).",
+    "startMovedByOther": "Ett annat program har flyttat starten för ”{{name}}” i den här filen. Tidsplanen tar över den starten. Spara för att behålla den.",
+    "startsMovedByOthers_one": "Ett annat program har flyttat starten för {{count}} uppgift i den här filen. Tidsplanen tar över den starten. Spara för att behålla den.",
+    "startsMovedByOthers_other": "Ett annat program har flyttat starten för {{count}} uppgifter i den här filen. Tidsplanen tar över de starterna. Spara för att behålla dem.",
     "startBlockedByConstraint": "Den nya starten för '{{name}}' har inte tillämpats: uppgiften har ett föregående och restriktionen $t(task:constraintType.{{type}}) {{date}}, och de bestämmer starten. Ändra den restriktionen för att flytta starten.",
     "startBlockedByConstraintNoDate": "Den nya starten för '{{name}}' har inte tillämpats: uppgiften har en föregående uppgift och restriktionen $t(task:constraintType.{{type}}), och de bestämmer starten. Ändra den restriktionen för att flytta starten.",
     "startBlockedByConstraintMany_one": "Den nya starten för {{count}} uppgift har inte tillämpats: uppgiften har ett föregående och en annan restriktion än Starta tidigast (SNET). Ändra den restriktionen för att flytta starten.",
@@ -404,6 +407,7 @@
     "durationUnitSkippedStale_other": "{{count}} uppgifter överhoppade: beräkna tidsplanen först (F5), eftersom omvandlingen beror på var uppgifterna ligger.",
     "durationUnitSkippedNotExact_one": "{{count}} uppgift omvandlades inte: varaktigheten, avbrotten eller framdriften går inte exakt att omvandla i den andra enheten i kalendern.",
     "durationUnitSkippedNotExact_other": "{{count}} uppgifter omvandlades inte: deras varaktighet, avbrott eller framdrift går inte exakt att omvandla i den andra enheten i deras kalender.",
+    "editRefused": "Den här ändringen har inte genomförts.",
     "costTypeChangeRefused": "Resursbiblioteket vill byta typ mellan kostnad och en annan typ. Resursen har tilldelningar i det här projektet, så typen blir kvar som den är. Resursen visas nu som avvikande från resursbiblioteket.",
     "reportLayoutGone": "Layouten för rapporten finns inte längre. Rapporten visar alla uppgifter igen.",
     "reportFontNoBold": "”{{name}}” har ingen fet variant. Fet text i rapporten använder det vanliga typsnittet.",
@@ -427,6 +431,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "I {{count}} kalendrar i den här IFC-filen läses inget undantag längre som arbetsdag: {{calendars}}. Ett annat program, till exempel IfcOpenShell, har numrerat om filen, och därefter pekade referenserna till de arbetande undantagen inte längre på undantag med arbetstider. De referenserna gäller därför inte. Sparar du efter en ändring i tidsplanen faller de bort.",
     "ifcForeignReplaceBlocked": "Inte sparad. Det här är filen du har öppen. Använd Spara för att uppdatera den, eller Spara som med ett nytt namn för en kopia.",
     "ifcForeignTargetChanged": "Inte sparat. Filen har under tiden ändrats av ett annat program. Dina ändringar finns fortfarande i appen. Välj Spara som för att spara dem i en ny fil.",
+    "ifcxSaveClash": "Inte sparat. Ett annat program har under tiden ändrat samma data i den här filen som du. Dina ändringar finns kvar i appen. Välj ”Spara som” för att spara dem i en ny fil.",
     "ifcForeignTargetGone": "Inte sparat. Filen har flyttats, tagits bort eller kan inte längre läsas. Dina ändringar finns fortfarande i appen. Välj Spara som för att spara dem i en ny fil.",
     "ifcForeignReplaceNotRecorded": "Inte sparat. Filen kan just nu inte ersättas säkert, eftersom kraschskyddet inte kan uppdateras. Dina ändringar finns fortfarande i appen. Välj Spara som för att spara dem i en ny fil.",
     "ifcForeignDownloadCopy": "Kopia hämtad som {{file}}. Den öppnade filen har inte uppdaterats; ändringarna står kvar som osparade.",
@@ -586,6 +591,7 @@
     "languageHint": "Appens visningsspråk. Ändras direkt.",
     "version": "Version",
     "versionHint": "Appens aktuella versionsnummer.",
+    "ifcxVersion": "IFCX: delat schema {{schema}}, profil {{profile}}",
     "experimentalSection": "Experimentellt",
     "experimentalEmpty": "Det finns just nu inga experimentella funktioner.",
     "experimentalHide": "Dölj",
@@ -764,7 +770,8 @@
       "tour": "rundtur, förklaring, introduktion, tour",
       "stats": "statistik, nedladdningar",
       "benchmark": "benchmark, prestanda, hastighet",
-      "houseStyle": "grafisk profil logotyp företag adress telefon e-post webbplats kontakt rapport"
+      "houseStyle": "grafisk profil logotyp företag adress telefon e-post webbplats kontakt rapport",
+      "aiAccess": "AI, assistent, MCP, tillåt, mapp, Dokument, startprogram, stängd, tillstånd"
     },
     "houseStyle": "Standard grafisk profil",
     "houseStyleHint": "Företag, kontaktuppgifter och logotyp som varje nytt projekt på den här enheten börjar med. Därefter hör den grafiska profilen till projektet och följer med filen."
@@ -805,7 +812,25 @@
     "connectPrompt": "Anslutningsprompt",
     "connectPromptHint": "Den här prompten innehåller din token. Använd den bara i en betrodd lokal klient.",
     "connectPromptText": "Anslut till en MCP-server som körs på min dator: namn {{name}}, transport streamable HTTP, URL {{url}}, med headern Authorization: Bearer {{token}}. Lägg till den i din MCP-konfiguration (till exempel som ett mcpServers-block) och anslut. Lista sedan verktygen som kontroll: du bör se {{count}} verktyg med prefixet {{prefix}}: den ena visar kommandona, den andra kör dem. Sammanfatta kort vad du kan göra med den här servern. Läs först tidsplansguiden med kommandot guide.get, innan du ändrar något.",
-    "statusDot": "MCP-bryggan: {{status}}"
+    "statusDot": "MCP-bryggan: {{status}}",
+    "access": "Åtkomst för AI",
+    "allow": "AI får använda den här appen",
+    "allowHint": "Även när appen är stängd. Om detta är avstängt får varje AI ett fel.",
+    "whenClosed": "När appen är stängd",
+    "whenClosedLaunch": "Starta appen",
+    "whenClosedHeadless": "Arbeta utan fönster",
+    "whenClosedError": "Gör inget",
+    "readFolder": "Öppna från",
+    "writeFolder": "Spara i",
+    "documents": "Dokument",
+    "chooseFolder": "Välj mapp",
+    "useDocuments": "Använd Dokument",
+    "launcherDecides": "OpenAEC-startprogrammet bestämmer det för alla OpenAEC-appar.",
+    "mcpRootOptional": "Arbetsmapp (får vara tom)",
+    "mcpRootPlaceholder": "Tomt: mapparna under ”Åtkomst för AI”",
+    "mcpExtensionFolders": "Ställer du in det själv? Öppna .mcpb-filen från releasen i Claude Desktop. Den använder mapparna du väljer under ”Åtkomst för AI”.",
+    "accessHint": "Gäller för varje AI på den här datorn, även när appen är stängd.",
+    "localFolderOnly": "Välj en mapp på den här datorn; en nätverksmapp fungerar inte."
   },
   "aiSafety": {
     "pause": "Stoppa tillfälligt",
@@ -1034,6 +1059,8 @@
       "externalSuccessorViolatedFF": "För snävt för extern efterföljande uppgift {{task}} ({{project}}, {{relation}}): den slutar senast {{anchor}}, den här uppgiften slutar först {{own}}",
       "externalSuccessorViolatedSS": "För snävt för extern efterföljande uppgift {{task}} ({{project}}, {{relation}}): den startar senast {{anchor}}, den här uppgiften startar först {{own}}",
       "externalSuccessorViolatedFS": "För snävt för extern efterföljande uppgift {{task}} ({{project}}, {{relation}}): den startar senast {{anchor}}, den här uppgiften slutar först {{own}}",
+      "actualAfterStatusDate": "Verkligt datum {{date}} ligger efter rapportdatumet {{statusDate}}",
+      "expectedFinishNotPossible": "Förväntat slut {{date}} går inte: det återstående arbetet infaller efter det här datumet. Ange ett nytt datum",
       "outOfSequence": "Framdrift i fel ordning: framdriften för den efterföljande uppgiften strider mot sambandet",
       "truncatedLead": "Överlapp kapat av projektstarten. Sambandet utnyttjas inte fullt ut",
       "droppedSequence": "Samband ignorerat: föregående eller efterföljande uppgift saknas eller är inte en lövuppgift",
@@ -1107,7 +1134,7 @@
     "importTitle": "Importera bibliotek",
     "importInto": "Importera till resursbibliotek",
     "chooseFile": "Välj fil…",
-    "importNotAPool": "Den här IFC-filen innehåller inget resursbibliotek.",
+    "importNotAPool": "Den här filen innehåller inget resursbibliotek.",
     "entryDetails": "detaljer för {{name}}",
     "importUnreadable": "Kunde inte läsas och har därför utelämnats: {{items}}.",
     "importPreview": "{{calendars}} kalendrar, {{resources}} resurser (version {{version}}).",
@@ -2052,31 +2079,31 @@
         "name": "Primavera-fil (.xer)",
         "kept": "Appen tog över WBS och uppgifterna, med samband, kalendrar, resurser, framdrift, uppgiftskoder och egna fält. Ett baslinjeprojekt blir baslinjen för projektet som hänvisar till det.",
         "limited": "Ett samband mellan två projekt blir inte ett samband i din tidsplan. Om beräkningen avviker ser du först datumen så som Primavera sparade dem.",
-        "save": "Spara skriver en ny IFC-fil, med den ursprungliga .xer-filen inuti. Det går inte att skriva tillbaka till .xer: din .xer ändras aldrig."
+        "save": "Spara skriver en ny IFCX-fil, med den ursprungliga .xer-filen inuti. Det går inte att skriva tillbaka till .xer: din .xer ändras aldrig."
       },
       "mpp": {
         "name": "MS Project-fil (.mpp)",
         "kept": "Appen tog över uppgifter med struktur, varaktighet och restriktioner, samt samband, kalendrar, resurser, tilldelningar och framdrift.",
         "limited": "Baslinjer, kostnader och standardkostnader, anteckningar och MS Projects egna fält följer inte med. Om beräkningarna avviker ser du först datumen så som MS Project sparade dem.",
-        "save": "Spara skriver en ny IFC-fil: din .mpp ändras aldrig. Det går inte att skriva tillbaka till .mpp. Att exportera till ”MS Project XML” går däremot."
+        "save": "Spara skriver en ny IFCX-fil: din .mpp ändras aldrig. Det går inte att skriva tillbaka till .mpp. Att exportera till ”MS Project XML” går däremot."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Appen tog över uppgifter med struktur, samt samband, restriktioner, kalendrar, resurser, tilldelningar, framdrift, rapportdatumet och baslinje 0.",
         "limited": "Appen läser egna textfält och tar med en uppgifts anteckning som dess beskrivning. Andra egna fält, uppgiftskoder och anteckningar för resurser och tilldelningar tas inte med. Projektet beräknar med beräkningsprofilen ”Open Planner Studio”.",
-        "save": "Spara skriver en ny IFC-fil: din XML-fil ändras inte. Du kan skriva tillbaka med Exportera › ”MS Project XML”."
+        "save": "Spara skriver en ny IFCX-fil: din XML-fil ändras inte. Du kan skriva tillbaka med Exportera › ”MS Project XML”."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Appen tog över WBS och uppgifterna, med samband, restriktioner, kalendrar, resurser, tilldelningar, framdrift och rapportdatumet. Ett baslinjeprojekt blir en baslinje för projektet som det hör till.",
         "limited": "Måldatum, uppgiftskoder, egna fält och anteckningar följer inte med. Projektet beräknar som Primavera P6, med beräkningsalternativen från filen.",
-        "save": "Spara skriver en ny IFC-fil: din XML-fil ändras inte. Du kan skriva tillbaka med Exportera › ”Primavera P6 XML”."
+        "save": "Spara skriver en ny IFCX-fil: din XML-fil ändras inte. Du kan skriva tillbaka med Exportera › ”Primavera P6 XML”."
       },
       "csv": {
         "name": "CSV-fil",
         "kept": "Appen läste en uppgift per rad med namn, WBS-kod, varaktighet, datum, föregående, framdrift och de valda textfälten.",
         "limited": "En CSV-fil innehåller inga resurser, kalendrar, restriktioner, måldatum eller baslinjer. Projektet heter CSV Import.",
-        "save": "Spara skriver en ny IFC-fil: din CSV-fil ändras inte. Du kan skriva tillbaka med Exportera › ”CSV (semikolonseparerad)”."
+        "save": "Spara skriver en ny IFCX-fil: din CSV-fil ändras inte. Du kan skriva tillbaka med Exportera › ”CSV (semikolonseparerad)”."
       }
     }
   },
@@ -2197,6 +2224,9 @@
       "step": "Det här är en IFC-fil med filändelsen .ifcx. Ändra filändelsen till .ifc och öppna filen igen."
     },
     "writeRefused": "IFCX-filen skrevs inte. Den här tidsplanen innehåller data som appen ännu inte sparar i IFCX, eller så hittade kontrollen efter skrivningen en skillnad. Spara tidsplanen med Exportera → IFC.",
+    "releaseUnfit": "Inte sparat. Den här filen använder IFCX-schemarelease {{release}}. Tidsplanen i Open Planner Studio passar inte i den utan konvertering. Dina ändringar finns kvar i appen. Välj ”Spara som” för att spara dem i en ny fil i release {{current}}.",
+    "releaseUnknown": "Inte sparat. Den här filen använder IFCX-schemarelease {{release}}, som den här versionen av Open Planner Studio ännu inte känner till. Dina ändringar finns kvar i appen. Uppdatera appen, eller spara tidsplanen med Exportera → IFC.",
+    "releaseNotConvertible": "Inte sparat. Den här filen använder IFCX-schemarelease {{release}}. En del av de andra data i den är definierad på ett annat sätt i release {{current}}, och det kan Open Planner Studio inte konvertera. Dina ändringar finns kvar i appen. Spara tidsplanen med Exportera → IFC.",
     "nameMismatch": "Namnet passar inte till tidsplanens filformat. Välj ett namn som slutar på .ifc för IFC eller på .ifcx för IFCX. Ingenting har skrivits till den här filen.",
     "nameMismatchWritten": "{{file}} innehåller nu tidsplanen som IFC. Ett namn som slutar på .ifcx öppnas som IFCX: ge filen ett namn som slutar på .ifc för att öppna den igen.",
     "saveAs": {
@@ -2209,19 +2239,20 @@
     "fileDropRefused": "Öppnades inte: {{names}}. Appen öppnar bara IFC, IFCX, XML, MPP, XER och CSV.",
     "planSuffix": "tidsplan",
     "model": {
-      "opened": "Ny tidsplan för {{file}}. Modellen ändras inte.",
+      "opened": "Ny tidsplan i {{file}}. Vid sparande hamnar tidsplanen i den här filen. Det som redan finns i den blir kvar.",
       "unchecked": "Modellen {{file}} saknas eller har ändrats. Kopplingarna till byggdelarna är inte kontrollerade.",
       "checked": "Modellen {{file}} är tillgänglig igen. Elementkopplingarna har kontrollerats på nytt.",
       "saveAsIfc": "Spara den här tidsplanen som IFCX för att behålla hänvisningarna till modellen.",
       "ifcExportLoss": "Hänvisningen till modellen och kopplingarna till byggdelarna finns bara i IFCX-tidsplanen. IFC-exporten innehåller dem inte."
     },
     "import": {
-      "opened": "Tidsplanen från {{file}} är öppnad. Vid sparande skapar du en egen tidsplanfil.",
+      "opened": "Tidsplanen från {{file}} är öppnad. Vid sparande hamnar dina ändringar i den här filen. Data från andra program finns kvar.",
       "origin": "Källa enligt filhuvudet: {{origin}}.",
       "schemaVersions": "Filhuvudet anger IFCX-schema {{inHeader}}, men filen använder {{imported}}. {{imported}} gäller.",
       "leftBehind": "Bara i {{file}}: {{items}}.",
       "workplans": "Övriga arbetsplaner i källfilen ({{total}}): {{paths}}.",
       "schedules": "Övriga tidsplaner i källfilen ({{total}}) på sökvägarna {{paths}}.",
+      "withoutPlanning": "Uppgifter och baslinjer som inte hör till någon tidsplan finns kvar i filen och öppnas inte ({{total}}): {{names}}.",
       "manual": "Uppgifter som nu planeras manuellt eftersom ett datum ändrats: {{total}}.",
       "noTasks": "Inga tidsplansdata som appen stöder hittades."
     }
@@ -2277,6 +2308,14 @@
     "all": "Välj alla textkolumner",
     "open": "Öppna",
     "selection": "{{selected}} av {{total}} valda"
+  },
+  "ifcxPlannings": {
+    "title": "Öppna tidsplaner",
+    "hint": "Den här filen innehåller mer än en tidsplan. Varje tidsplan du väljer öppnas i en egen flik.",
+    "tasks_one": "{{count}} uppgift",
+    "tasks_other": "{{count}} uppgifter",
+    "open": "Öppna",
+    "newName": "Ny tidsplan"
   },
   "weekly": {
     "title": "Uppdatera tidsplan från en veckolista",

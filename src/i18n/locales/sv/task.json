@@ -55,6 +55,7 @@
       "activityCodeData": "Uppgiftskoddata",
       "actualDuration": "Verklig varaktighet",
       "actualFinish": "Verkligt slut",
+      "expectedFinish": "Förväntat slut",
       "actualStart": "Verklig start",
       "assignedResources": "Tilldelade resurser",
       "assignmentCurve": "Tilldelningskurva",
@@ -463,8 +464,12 @@
     "progress": {
       "actualStart": "Verklig start",
       "actualFinish": "Verkligt slut",
+      "expectedFinish": "Förväntat slut",
       "actualDate": "Verkligt datum",
       "remaining": "Återstående",
+      "afterStatusDate": "Ligger efter rapportdatumet",
+      "expectedFinishNotPossible": "Det här slutet går inte: det återstående arbetet infaller efter det här datumet. Ange ett nytt datum.",
+      "expectedFinishOff": "Räknas inte: källfilen för den här tidsplanen har stängt av förväntade slutdatum.",
       "summaryDerived": "Härleds från underuppgifterna: ändra framdriften där. Sammanfattningsuppgiften uppdateras när du har beräknat (F5)."
     },
     "cpmResult": "CPM-resultat",
@@ -659,6 +664,7 @@
     "action": "Externt samband…",
     "dialogTitle": "Externt samband (över projekt)",
     "sourceFile": "Källfil",
+    "pickPlanning": "Välj en annan tidsplan i den här filen",
     "pickRecent": "Välj en nyligen använd fil",
     "noRecent": "Inga nyligen använda filer",
     "readOnlyNote": "Källfilen läses in som skrivskyddad — den öppnas inte som dokument.",

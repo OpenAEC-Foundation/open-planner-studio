@@ -55,6 +55,7 @@
       "activityCodeData": "活动代码数据",
       "actualDuration": "实际工期",
       "actualFinish": "实际完成日期",
+      "expectedFinish": "预计完成",
       "actualStart": "实际开始日期",
       "assignedResources": "已分配资源",
       "assignmentCurve": "分配曲线",
@@ -459,8 +460,12 @@
     "progress": {
       "actualStart": "实际开始",
       "actualFinish": "实际完成日期",
+      "expectedFinish": "预计完成",
       "actualDate": "实际日期",
       "remaining": "剩余",
+      "afterStatusDate": "晚于状态日期",
+      "expectedFinishNotPossible": "此完成日期无法实现：剩余工时落在此日期之后。请输入新日期。",
+      "expectedFinishOff": "不计入：此计划的源文件已关闭预计完成日期。",
       "summaryDerived": "由子任务推导得出：请在子任务中修改进度。计算（F5）后摘要任务随之更新。"
     },
     "cpmResult": "CPM 结果",
@@ -647,6 +652,7 @@
     "action": "外部关系…",
     "dialogTitle": "外部（跨项目）链接",
     "sourceFile": "源文件",
+    "pickPlanning": "在此文件中选择其他计划",
     "pickRecent": "选择最近使用的文件",
     "noRecent": "没有最近使用的文件",
     "readOnlyNote": "源文件以只读方式读取 — 不会作为文档打开。",

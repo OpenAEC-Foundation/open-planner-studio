@@ -211,6 +211,10 @@
     "startSnetMany_one": "{{count}} tâche ne commence pas avant sa nouvelle date (SNET).",
     "startSnetMany_many": "{{count}} tâches ne commencent pas avant leur nouvelle date (SNET).",
     "startSnetMany_other": "{{count}} tâches ne commencent pas avant leur nouvelle date (SNET).",
+    "startMovedByOther": "Un autre programme a déplacé le début de « {{name}} » dans ce fichier. Le planning reprend ce début. Enregistrez pour le conserver.",
+    "startsMovedByOthers_one": "Un autre programme a déplacé le début de {{count}} tâche dans ce fichier. Le planning reprend ce début. Enregistrez pour le conserver.",
+    "startsMovedByOthers_many": "Un autre programme a déplacé le début de {{count}} tâches dans ce fichier. Le planning reprend ces débuts. Enregistrez pour les conserver.",
+    "startsMovedByOthers_other": "Un autre programme a déplacé le début de {{count}} tâches dans ce fichier. Le planning reprend ces débuts. Enregistrez pour les conserver.",
     "startBlockedByConstraint": "Le nouveau début de '{{name}}' n'a pas été appliqué : la tâche a un prédécesseur et la contrainte $t(task:constraintType.{{type}}) {{date}}, qui déterminent son début. Modifiez cette contrainte pour déplacer le début.",
     "startBlockedByConstraintNoDate": "Le nouveau début de '{{name}}' n'a pas été appliqué : la tâche a un prédécesseur et la contrainte $t(task:constraintType.{{type}}), qui déterminent son début. Modifiez cette contrainte pour déplacer le début.",
     "startBlockedByConstraintMany_one": "Le nouveau début de {{count}} tâche n'a pas été appliqué : elle a un prédécesseur et une contrainte autre que Début au plus tôt le (SNET). Modifiez cette contrainte pour déplacer le début.",
@@ -518,6 +522,7 @@
     "durationUnitSkippedNotExact_one": "{{count}} tâche non convertie : sa durée, ses interruptions ou son avancement ne correspondent pas exactement à l'autre unité dans son calendrier.",
     "durationUnitSkippedNotExact_many": "{{count}} tâches non converties : leur durée, leurs interruptions ou leur avancement ne correspondent pas exactement à l'autre unité dans leur calendrier.",
     "durationUnitSkippedNotExact_other": "{{count}} tâches non converties : leur durée, leurs interruptions ou leur avancement ne correspondent pas exactement à l'autre unité dans leur calendrier.",
+    "editRefused": "Modification non appliquée.",
     "costTypeChangeRefused": "La bibliothèque de ressources voudrait changer le type entre coût et un autre type. La ressource a des affectations dans ce projet, donc le type reste tel quel. La ressource apparaît maintenant comme différente de la bibliothèque.",
     "reportLayoutGone": "La disposition du rapport n’existe plus. Le rapport affiche de nouveau toutes les tâches.",
     "reportFontNoBold": "{{name}} n’a pas de variante grasse. Le texte en gras du rapport utilise la police normale.",
@@ -545,6 +550,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "Dans {{count}} calendriers de ce fichier IFC, aucune exception ne se lit plus comme jour ouvré : {{calendars}}. Un autre programme, comme IfcOpenShell, a renuméroté le fichier, après quoi les références aux exceptions de jour ouvré ne pointaient plus vers des exceptions avec horaires de travail. Ces références ne comptent donc pas. Si vous enregistrez après une modification du planning, elles sont supprimées.",
     "ifcForeignReplaceBlocked": "Non enregistré. Il s’agit du fichier que vous avez ouvert. Utilisez «Enregistrer» pour le mettre à jour, ou «Enregistrer sous» avec un nouveau nom pour une copie.",
     "ifcForeignTargetChanged": "Non enregistré. Le fichier a entre-temps été modifié par un autre programme. Vos modifications sont toujours dans l'application. Choisissez « Enregistrer sous » pour les conserver dans un nouveau fichier.",
+    "ifcxSaveClash": "Non enregistré. Un autre programme a entre-temps modifié dans ce fichier la même donnée que vous. Vos modifications sont toujours dans l'application. Choisissez « Enregistrer sous » pour les conserver dans un nouveau fichier.",
     "ifcForeignTargetGone": "Non enregistré. Le fichier a été déplacé ou supprimé, ou ne peut plus être lu. Vos modifications sont toujours dans l'application. Choisissez « Enregistrer sous » pour les conserver dans un nouveau fichier.",
     "ifcForeignReplaceNotRecorded": "Non enregistré. Le fichier ne peut pas être remplacé en toute sécurité pour le moment, car la récupération en cas de plantage ne peut pas être mise à jour. Vos modifications sont toujours dans l'application. Choisissez « Enregistrer sous » pour les conserver dans un nouveau fichier.",
     "ifcForeignDownloadCopy": "Copie téléchargée sous {{file}}. Le fichier ouvert n'a pas été mis à jour ; les modifications restent marquées comme non enregistrées.",
@@ -710,6 +716,7 @@
     "languageHint": "La langue d'affichage de l'application, appliquée immédiatement.",
     "version": "Version",
     "versionHint": "Le numéro de version actuel de l'application.",
+    "ifcxVersion": "IFCX : schéma partagé {{schema}}, profil {{profile}}",
     "experimentalSection": "Expérimental",
     "experimentalEmpty": "Il n'y a actuellement aucune fonction expérimentale.",
     "experimentalHide": "Masquer",
@@ -888,7 +895,8 @@
       "tour": "visite, présentation, introduction, parcours guidé",
       "stats": "statistiques, téléchargements",
       "benchmark": "benchmark, performances, vitesse",
-      "houseStyle": "identité visuelle logo entreprise adresse téléphone e-mail site web contact rapport"
+      "houseStyle": "identité visuelle logo entreprise adresse téléphone e-mail site web contact rapport",
+      "aiAccess": "IA, assistant, MCP, autoriser, dossier, Documents, lanceur, fermé, autorisation"
     },
     "houseStyle": "Identité visuelle par défaut",
     "houseStyleHint": "Entreprise, coordonnées et logo avec lesquels chaque nouveau projet de cet appareil démarre. Ensuite, l'identité visuelle appartient au projet et voyage avec le fichier."
@@ -929,7 +937,25 @@
     "connectPrompt": "Invite de connexion",
     "connectPromptHint": "Cette invite contient votre jeton. Utilisez-la uniquement dans un client local de confiance.",
     "connectPromptText": "Connectez-vous à un serveur MCP qui tourne sur mon ordinateur : nom {{name}}, transport HTTP streamable, URL {{url}}, avec l'en-tête Authorization: Bearer {{token}}. Ajoutez-le à votre configuration MCP (par exemple dans un bloc mcpServers) et connectez-vous. Demandez ensuite la liste des outils pour vérifier : vous devriez voir {{count}} outils portant le préfixe {{prefix}} : l'un liste les commandes, l'autre les exécute. Résumez brièvement ce que vous pouvez faire avec ce serveur. Avant de modifier quoi que ce soit, lisez d'abord le guide du planning avec la commande guide.get.",
-    "statusDot": "Pont MCP : {{status}}"
+    "statusDot": "Pont MCP : {{status}}",
+    "access": "Accès pour l'IA",
+    "allow": "Autoriser l'IA",
+    "allowHint": "Aussi lorsque l'application est fermée. Si cette option est désactivée, chaque IA reçoit une erreur.",
+    "whenClosed": "Lorsque l'application est fermée",
+    "whenClosedLaunch": "Démarrer",
+    "whenClosedHeadless": "Fonctionner sans fenêtre",
+    "whenClosedError": "Ne rien faire",
+    "readFolder": "Ouvrir depuis",
+    "writeFolder": "Enregistrer dans",
+    "documents": "Documents",
+    "chooseFolder": "Choisir un dossier",
+    "useDocuments": "Utiliser Documents",
+    "launcherDecides": "Le lanceur OpenAEC décide cela pour toutes les applications OpenAEC.",
+    "mcpRootOptional": "Dossier de travail (facultatif)",
+    "mcpRootPlaceholder": "Vide : les dossiers sous Accès pour l'IA",
+    "mcpExtensionFolders": "Vous le configurez vous-même ? Ouvrez le fichier .mcpb de la version dans Claude Desktop. Il utilise les dossiers que vous choisissez sous Accès pour l'IA.",
+    "accessHint": "Vaut pour chaque IA sur cet ordinateur, aussi lorsque l'application est fermée.",
+    "localFolderOnly": "Choisissez un dossier sur cet ordinateur ; un dossier réseau ne fonctionne pas."
   },
   "aiSafety": {
     "pause": "Mettre en pause",
@@ -1161,6 +1187,8 @@
       "externalSuccessorViolatedFF": "Trop serré pour le successeur externe {{task}} ({{project}}, {{relation}}) : il se termine au plus tard le {{anchor}}, cette tâche ne se termine que le {{own}}",
       "externalSuccessorViolatedSS": "Trop serré pour le successeur externe {{task}} ({{project}}, {{relation}}) : il commence au plus tard le {{anchor}}, cette tâche ne commence que le {{own}}",
       "externalSuccessorViolatedFS": "Trop serré pour le successeur externe {{task}} ({{project}}, {{relation}}) : il commence au plus tard le {{anchor}}, cette tâche ne se termine que le {{own}}",
+      "actualAfterStatusDate": "La date réelle {{date}} est postérieure à la date d'état {{statusDate}}",
+      "expectedFinishNotPossible": "La fin prévue {{date}} est impossible : le travail restant tombe après cette date. Saisissez une nouvelle date",
       "outOfSequence": "Hors séquence : l'avancement du successeur contredit la relation",
       "truncatedLead": "Avance tronquée par le début du projet — la relation n'est pas pleinement respectée",
       "droppedSequence": "Relation ignorée : le prédécesseur ou le successeur est absent ou n'est pas une tâche feuille",
@@ -1235,7 +1263,7 @@
     "importTitle": "Importer une bibliothèque",
     "importInto": "Importer dans la bibliothèque de ressources",
     "chooseFile": "Choisir un fichier…",
-    "importNotAPool": "Ce fichier IFC ne contient pas de bibliothèque de ressources.",
+    "importNotAPool": "Ce fichier ne contient pas de bibliothèque de ressources.",
     "entryDetails": "détails de {{name}}",
     "importUnreadable": "Illisibles et donc omis : {{items}}.",
     "importPreview": "{{calendars}} calendriers, {{resources}} ressources (version {{version}}).",
@@ -2194,31 +2222,31 @@
         "name": "Fichier Primavera (.xer)",
         "kept": "L'application a repris le WBS et les activités, avec les relations, les calendriers, les ressources, l'avancement, les codes d'activité et les champs personnalisés. Un projet de référence devient la référence du projet qui y renvoie.",
         "limited": "Une relation entre deux projets ne devient pas une relation dans votre planning. Si le calcul diffère, vous voyez d'abord les dates telles que Primavera les a enregistrées.",
-        "save": "Enregistrer crée un nouveau fichier IFC, contenant le fichier .xer d'origine. Il n'est pas possible de réécrire dans un .xer : votre .xer ne change jamais."
+        "save": "Enregistrer crée un nouveau fichier IFCX, contenant le fichier .xer d'origine. Il n'est pas possible de réécrire dans un .xer : votre .xer ne change jamais."
       },
       "mpp": {
         "name": "Fichier MS Project (.mpp)",
         "kept": "L'application a repris les tâches avec leur structure, leur durée et leurs contraintes, ainsi que les relations, les calendriers, les ressources, les affectations et l'avancement.",
         "limited": "Les références, les coûts et tarifs, les notes et les champs personnalisés de MS Project ne sont pas repris. Si le calcul diffère, vous voyez d'abord les dates telles que MS Project les a enregistrées.",
-        "save": "Enregistrer crée un nouveau fichier IFC : votre .mpp ne change jamais. Il n'est pas possible de réécrire dans un .mpp. L'exportation vers MS Project XML est possible."
+        "save": "Enregistrer crée un nouveau fichier IFCX : votre .mpp ne change jamais. Il n'est pas possible de réécrire dans un .mpp. L'exportation vers MS Project XML est possible."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "L'application a repris les tâches avec leur structure, ainsi que les relations, les contraintes, les calendriers, les ressources, les affectations, l'avancement, la date d'état et la référence 0.",
         "limited": "L’application lit les champs de texte personnalisés et reprend la note d’une tâche comme description. Les autres champs personnalisés, les codes d’activité et les notes des ressources et des affectations ne sont pas repris. Le projet calcule avec le profil de calcul Open Planner Studio.",
-        "save": "Enregistrer crée un nouveau fichier IFC : votre fichier XML ne change pas. Vous pouvez le réécrire avec Exporter › MS Project XML."
+        "save": "Enregistrer crée un nouveau fichier IFCX : votre fichier XML ne change pas. Vous pouvez le réécrire avec Exporter › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "L'application a repris le WBS et les tâches, avec les relations, contraintes, calendriers, ressources, affectations, avancement et la date d'état. Un projet de référence devient une référence du projet auquel il appartient.",
         "limited": "Les échéances, codes d'activité, champs personnalisés et notes ne sont pas inclus. Le projet calcule comme Primavera P6, avec les options de calcul du fichier.",
-        "save": "Enregistrer crée un nouveau fichier IFC : votre fichier XML ne change pas. Vous pouvez le réécrire avec Exporter › Primavera P6 XML."
+        "save": "Enregistrer crée un nouveau fichier IFCX : votre fichier XML ne change pas. Vous pouvez le réécrire avec Exporter › Primavera P6 XML."
       },
       "csv": {
         "name": "Fichier CSV",
         "kept": "L’application lisait une tâche par ligne : nom, code WBS, durée, dates, prédécesseurs, avancement et champs de texte choisis.",
         "limited": "Un fichier CSV ne contient pas de ressources, de calendriers, de contraintes, d'échéances ni de références. Le projet s'appelle CSV Import.",
-        "save": "Enregistrer crée un nouveau fichier IFC : votre fichier CSV ne change pas. Vous pouvez le réécrire avec Exporter › CSV (séparé par des points-virgules)."
+        "save": "Enregistrer crée un nouveau fichier IFCX : votre fichier CSV ne change pas. Vous pouvez le réécrire avec Exporter › CSV (séparé par des points-virgules)."
       }
     }
   },
@@ -2349,6 +2377,9 @@
       "step": "Il s’agit d’un fichier IFC dont l’extension est .ifcx. Remplacez l’extension par .ifc, puis ouvrez de nouveau le fichier."
     },
     "writeRefused": "Le fichier IFCX n'a pas été écrit. Ce planning contient des données que l'application ne conserve pas encore en IFCX, ou la vérification après l'écriture a relevé une différence. Conservez le planning avec Exporter → IFC.",
+    "releaseUnfit": "Non enregistré. Ce fichier utilise la version {{release}} du schéma IFCX. Le planning d'Open Planner Studio ne s'y adapte pas sans conversion. Vos modifications sont toujours dans l'application. Choisissez « Enregistrer sous » pour les conserver dans un nouveau fichier de la version {{current}}.",
+    "releaseUnknown": "Non enregistré. Ce fichier utilise la version {{release}} du schéma IFCX, que cette version d'Open Planner Studio ne connaît pas encore. Vos modifications sont toujours dans l'application. Mettez l'application à jour, ou conservez le planning avec Exporter → IFC.",
+    "releaseNotConvertible": "Non enregistré. Ce fichier utilise la version {{release}} du schéma IFCX. Une partie des autres données qu'il contient est définie autrement dans la version {{current}}, et Open Planner Studio ne peut pas la convertir. Vos modifications sont toujours dans l'application. Conservez le planning avec Exporter → IFC.",
     "nameMismatch": "Ce nom ne correspond pas au format du planning. Choisissez un nom se terminant par .ifc pour IFC ou par .ifcx pour IFCX. Rien n'a été écrit dans ce fichier.",
     "nameMismatchWritten": "{{file}} contient maintenant le planning au format IFC. Un nom se terminant par .ifcx s'ouvre en IFCX : donnez au fichier un nom se terminant par .ifc pour le rouvrir.",
     "saveAs": {
@@ -2361,19 +2392,20 @@
     "fileDropRefused": "Non ouvert : {{names}}. L'application n'ouvre que les fichiers IFC, IFCX, XML, MPP, XER et CSV.",
     "planSuffix": "planning",
     "model": {
-      "opened": "Nouveau planning pour {{file}}. Le modèle reste inchangé.",
+      "opened": "Nouveau planning dans {{file}}. À l'enregistrement, le planning est placé dans ce fichier. Ce qui s'y trouve déjà reste en place.",
       "unchecked": "Le modèle {{file}} est absent ou a été modifié. Les liens vers les éléments de construction ne sont pas vérifiés.",
       "checked": "Le modèle {{file}} est de nouveau disponible. Les liaisons avec les éléments de construction ont de nouveau été vérifiées.",
       "saveAsIfc": "Enregistrez ce planning en IFCX pour conserver ses références au modèle.",
       "ifcExportLoss": "La référence au modèle et les liens vers les éléments de construction ne figurent que dans le planning IFCX. L'export IFC ne les contient pas."
     },
     "import": {
-      "opened": "Planning ouvert depuis {{file}}. À l'enregistrement, vous créez un fichier de planning distinct.",
+      "opened": "Planning ouvert depuis {{file}}. À l'enregistrement, vos modifications iront dans ce fichier. Les données d'autres programmes restent en place.",
       "origin": "Origine selon l'en-tête du fichier : {{origin}}.",
       "schemaVersions": "L'en-tête du fichier indique le schéma IFCX {{inHeader}}, mais le fichier utilise {{imported}}. {{imported}} s'applique.",
       "leftBehind": "Uniquement dans {{file}} : {{items}}.",
       "workplans": "Autres plans de travail dans le fichier source ({{total}}) : {{paths}}.",
       "schedules": "Autres plannings dans le fichier source ({{total}}), aux chemins {{paths}}.",
+      "withoutPlanning": "Les tâches et les références qui n'appartiennent à aucun planning restent dans le fichier et ne s'ouvrent pas ({{total}}) : {{names}}.",
       "manual": "Tâches désormais planifiées manuellement parce qu'une date a changé : {{total}}.",
       "noTasks": "Aucune donnée de planning prise en charge trouvée."
     }
@@ -2431,6 +2463,15 @@
     "all": "Sélectionner toutes les colonnes de texte",
     "open": "Ouvrir",
     "selection": "{{selected}} sur {{total}} sélectionnées"
+  },
+  "ifcxPlannings": {
+    "title": "Ouvrir des plannings",
+    "hint": "Ce fichier contient plusieurs plannings. Chaque planning que vous choisissez s'ouvre dans son propre onglet.",
+    "tasks_one": "{{count}} tâche",
+    "tasks_many": "{{count}} tâches",
+    "tasks_other": "{{count}} tâches",
+    "open": "Ouvrir",
+    "newName": "Nouveau planning"
   },
   "weekly": {
     "title": "Mettre à jour le planning à partir d’une liste hebdomadaire",

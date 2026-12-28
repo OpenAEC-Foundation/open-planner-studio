@@ -55,6 +55,7 @@
       "activityCodeData": "Podaci o šifri zadatka",
       "actualDuration": "Stvarno trajanje",
       "actualFinish": "Stvarni završetak",
+      "expectedFinish": "Očekivani završetak",
       "actualStart": "Stvarni početak",
       "assignedResources": "Dodijeljeni resursi",
       "assignmentCurve": "Krivulja dodjele",
@@ -467,8 +468,12 @@
     "progress": {
       "actualStart": "Stvarni početak",
       "actualFinish": "Stvarni završetak",
+      "expectedFinish": "Očekivani završetak",
       "actualDate": "Stvarni datum",
       "remaining": "Preostalo",
+      "afterStatusDate": "Nakon datuma stanja",
+      "expectedFinishNotPossible": "Ovaj završetak nije moguć: preostali posao traje nakon ovog datuma. Unesite novi datum.",
+      "expectedFinishOff": "Ne uzima se u obzir: izvorna datoteka ovog rasporeda ima isključene očekivane datume završetka.",
       "summaryDerived": "Izvedeno iz podzadataka: promijenite napredak tamo. Zadatak sažetka slijedi nakon izračunavanja (F5)."
     },
     "cpmResult": "Rezultat CPM-a",
@@ -671,6 +676,7 @@
     "action": "Dodaj međuzavisnost projekata…",
     "dialogTitle": "Međuzavisnost projekata",
     "sourceFile": "Izvorna datoteka",
+    "pickPlanning": "Odaberite drugi raspored u ovoj datoteci",
     "pickRecent": "Odaberite nedavnu datoteku",
     "noRecent": "Nema nedavnih datoteka",
     "readOnlyNote": "Izvorna datoteka učitava se samo za čitanje — ne otvara se kao dokument.",

@@ -244,6 +244,11 @@
     "startSnetMany_few": "{{count}} zadania rozpoczynają się nie wcześniej niż ich nowa data (SNET).",
     "startSnetMany_many": "{{count}} zadań rozpoczyna się nie wcześniej niż ich nowa data (SNET).",
     "startSnetMany_other": "{{count}} zadania rozpoczyna się nie wcześniej niż ich nowa data (SNET).",
+    "startMovedByOther": "Inny program przesunął start „{{name}}” w tym pliku. Harmonogram przejmuje ten start. Zapisz, aby to zachować.",
+    "startsMovedByOthers_one": "Jedno zadanie w tym pliku ma start przesunięty przez inny program. Harmonogram przejmuje ten start. Zapisz, aby to zachować.",
+    "startsMovedByOthers_few": "{{count}} zadania w tym pliku mają start przesunięty przez inny program. Harmonogram przejmuje te starty. Zapisz, aby je zachować.",
+    "startsMovedByOthers_many": "{{count}} zadań w tym pliku ma start przesunięty przez inny program. Harmonogram przejmuje te starty. Zapisz, aby je zachować.",
+    "startsMovedByOthers_other": "{{count}} zadania w tym pliku mają start przesunięty przez inny program. Harmonogram przejmuje te starty. Zapisz, aby je zachować.",
     "startBlockedByConstraint": "Nowy początek zadania „{{name}}” nie został zastosowany: zadanie ma poprzednika i ograniczenie $t(task:constraintType.{{type}}) {{date}}, które wyznaczają jego początek. Zmień to ograniczenie, aby przesunąć początek.",
     "startBlockedByConstraintNoDate": "Nowy początek zadania „{{name}}” nie został zastosowany: zadanie ma poprzednika i ograniczenie $t(task:constraintType.{{type}}), które wyznaczają jego początek. Zmień to ograniczenie, aby przesunąć początek.",
     "startBlockedByConstraintMany_one": "Nowy początek {{count}} zadania nie został zastosowany: ma ono poprzednika i ograniczenie inne niż Rozpocznij nie wcześniej niż (SNET). Zmień to ograniczenie, aby przesunąć początek.",
@@ -632,6 +637,7 @@
     "durationUnitSkippedNotExact_few": "{{count}} zadania nie zostały zamienione: ich czas trwania, przerwy lub postęp nie pasują dokładnie do innej jednostki w ich kalendarzu.",
     "durationUnitSkippedNotExact_many": "{{count}} zadań nie zostało zamienionych: ich czas trwania, przerwy lub postęp nie pasują dokładnie do innej jednostki w ich kalendarzu.",
     "durationUnitSkippedNotExact_other": "{{count}} zadań nie zostało zamienionych: ich czas trwania, przerwy lub postęp nie pasują dokładnie do innej jednostki w ich kalendarzu.",
+    "editRefused": "Ta zmiana nie została wprowadzona.",
     "costTypeChangeRefused": "Biblioteka zasobów chce zmienić typ między kosztem a innym typem. Zasób ma przydziały w tym projekcie, więc typ pozostaje bez zmian. Zasób jest teraz oznaczony jako odbiegający od biblioteki zasobów.",
     "reportLayoutGone": "Układ raportu już nie istnieje. Raport znów pokazuje wszystkie zadania.",
     "reportFontNoBold": "{{name}} nie ma pogrubionej wersji. Pogrubiony tekst w raporcie używa zwykłej czcionki.",
@@ -663,6 +669,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "W {{count}} kalendarzach tego pliku IFC żaden wyjątek nie jest już odczytywany jako dzień roboczy: {{calendars}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do roboczych wyjątków przestały wskazywać na wyjątki z godzinami pracy. Te odwołania dlatego nie obowiązują. Jeśli zapiszesz plik po zmianie w harmonogramie, wygasną.",
     "ifcForeignReplaceBlocked": "Nie zapisano. To jest plik, który masz otwarty. Użyj „Zapisz”, aby go zaktualizować, albo „Zapisz jako” z nową nazwą, aby zapisać kopię.",
     "ifcForeignTargetChanged": "Nie zapisano. Plik został tymczasem zmieniony przez inny program. Twoje zmiany są nadal w aplikacji. Wybierz Zapisz jako, aby zachować je w nowym pliku.",
+    "ifcxSaveClash": "Nie zapisano. Inny program w międzyczasie zmienił w tym pliku te same dane co ty. Twoje zmiany są nadal w aplikacji. Wybierz „Zapisz jako”, aby zachować je w nowym pliku.",
     "ifcForeignTargetGone": "Nie zapisano. Plik został przeniesiony lub usunięty albo nie można go już odczytać. Twoje zmiany są nadal w aplikacji. Wybierz Zapisz jako, aby zachować je w nowym pliku.",
     "ifcForeignReplaceNotRecorded": "Nie zapisano. Plik nie może teraz bezpiecznie zostać zastąpiony, ponieważ odzyskiwanie po awarii nie może zostać zaktualizowane. Twoje zmiany są nadal w aplikacji. Wybierz Zapisz jako, aby zachować je w nowym pliku.",
     "ifcForeignDownloadCopy": "Kopia pobrana jako {{file}}. Otwarty plik nie został zaktualizowany; zmiany pozostają oznaczone jako niezapisane.",
@@ -834,6 +841,7 @@
     "languageHint": "Język wyświetlania aplikacji, stosowany natychmiast.",
     "version": "Wersja",
     "versionHint": "Aktualny numer wersji aplikacji.",
+    "ifcxVersion": "IFCX: wspólny schemat {{schema}}, profil {{profile}}",
     "experimentalSection": "Eksperymentalne",
     "experimentalEmpty": "Nie ma obecnie żadnych funkcji eksperymentalnych.",
     "experimentalHide": "Ukryj",
@@ -1012,7 +1020,8 @@
       "tour": "przewodnik, wprowadzenie, objaśnienia, tour",
       "stats": "statystyki, pobierania",
       "benchmark": "benchmark, wydajność, szybkość",
-      "houseStyle": "styl firmowy logo firma adres telefon e-mail strona internetowa kontakt raport"
+      "houseStyle": "styl firmowy logo firma adres telefon e-mail strona internetowa kontakt raport",
+      "aiAccess": "AI, asystent, MCP, zezwolenie, folder, Dokumenty, launcher, zamknięta, zgoda"
     },
     "houseStyle": "Domyślny styl firmowy",
     "houseStyleHint": "Firma, dane kontaktowe i logo, z którymi każdy nowy projekt na tym urządzeniu zaczyna. Potem styl firmowy należy do projektu i wędruje razem z plikiem."
@@ -1053,7 +1062,25 @@
     "connectPrompt": "Polecenie połączenia",
     "connectPromptHint": "Ten prompt zawiera twój token. Używaj go tylko w zaufanym lokalnym kliencie.",
     "connectPromptText": "Połącz się z serwerem MCP działającym na moim komputerze: nazwa {{name}}, transport strumieniowy HTTP, adres {{url}}, z nagłówkiem Authorization: Bearer {{token}}. Dodaj go do swojej konfiguracji MCP (na przykład jako blok mcpServers) i nawiąż połączenie. Następnie pobierz listę narzędzi w celu sprawdzenia: powinieneś zobaczyć narzędzia z przedrostkiem {{prefix}} (łącznie: {{count}}): jedno podaje polecenia, drugie je wykonuje. Krótko podsumuj, co można zrobić z tym serwerem. Zanim cokolwiek zmienisz, przeczytaj najpierw przewodnik planowania za pomocą polecenia guide.get.",
-    "statusDot": "Mostek MCP: {{status}}"
+    "statusDot": "Mostek MCP: {{status}}",
+    "access": "Dostęp dla AI",
+    "allow": "AI może używać tej aplikacji",
+    "allowHint": "Także gdy aplikacja jest zamknięta. Gdy to wyłączysz, każda AI dostanie błąd.",
+    "whenClosed": "Gdy aplikacja jest zamknięta",
+    "whenClosedLaunch": "Uruchom aplikację",
+    "whenClosedHeadless": "Pracuj bez okna",
+    "whenClosedError": "Nic nie rób",
+    "readFolder": "Otwieranie z",
+    "writeFolder": "Zapisywanie do",
+    "documents": "Dokumenty",
+    "chooseFolder": "Wybierz folder",
+    "useDocuments": "Użyj folderu Dokumenty",
+    "launcherDecides": "Launcher OpenAEC decyduje o tym dla wszystkich aplikacji OpenAEC.",
+    "mcpRootOptional": "Folder roboczy (może być pusty)",
+    "mcpRootPlaceholder": "Puste: foldery z „Dostęp dla AI”",
+    "mcpExtensionFolders": "Chcesz ustawić to samodzielnie? Otwórz plik .mcpb z wydania w Claude Desktop. Używa on folderów, które wybierzesz w „Dostęp dla AI”.",
+    "accessHint": "Dotyczy każdej AI na tym komputerze, także gdy aplikacja jest zamknięta.",
+    "localFolderOnly": "Wybierz folder na tym komputerze; folder sieciowy nie działa."
   },
   "aiSafety": {
     "pause": "Wstrzymaj",
@@ -1288,6 +1315,8 @@
       "externalSuccessorViolatedFF": "Za mała rezerwa dla zewnętrznego następnika {{task}} ({{project}}, {{relation}}): kończy się najpóźniej {{anchor}}, to zadanie kończy się dopiero {{own}}",
       "externalSuccessorViolatedSS": "Za mała rezerwa dla zewnętrznego następnika {{task}} ({{project}}, {{relation}}): rozpoczyna się najpóźniej {{anchor}}, to zadanie rozpoczyna się dopiero {{own}}",
       "externalSuccessorViolatedFS": "Za mała rezerwa dla zewnętrznego następnika {{task}} ({{project}}, {{relation}}): rozpoczyna się najpóźniej {{anchor}}, to zadanie kończy się dopiero {{own}}",
+      "actualAfterStatusDate": "Rzeczywista data {{date}} przypada po dacie statusu {{statusDate}}",
+      "expectedFinishNotPossible": "Przewidywane zakończenie {{date}} nie jest możliwe: pozostała praca przypada po tej dacie. Wpisz nową datę",
       "outOfSequence": "Poza kolejnością: postęp następnika przeczy relacji",
       "truncatedLead": "Wyprzedzenie obcięte przez start projektu — relacja nie jest w pełni zachowana",
       "droppedSequence": "Relacja zignorowana: brakuje poprzednika lub następnika albo nie jest zadaniem liściem",
@@ -1363,7 +1392,7 @@
     "importTitle": "Importuj bibliotekę",
     "importInto": "Importuj do biblioteki zasobów",
     "chooseFile": "Wybierz plik…",
-    "importNotAPool": "Ten plik IFC nie zawiera biblioteki zasobów.",
+    "importNotAPool": "Ten plik nie zawiera biblioteki zasobów.",
     "entryDetails": "szczegóły: {{name}}",
     "importUnreadable": "Nieczytelne i dlatego pominięte: {{items}}.",
     "importPreview": "{{calendars}} kalendarzy, {{resources}} zasobów (wersja {{version}}).",
@@ -2336,31 +2365,31 @@
         "name": "Plik Primavera (.xer)",
         "kept": "Aplikacja przejęła WBS i zadania wraz z relacjami, kalendarzami, zasobami, postępem, kodami czynności i polami niestandardowymi. Projekt bazowy staje się planem bazowym projektu, który się do niego odwołuje.",
         "limited": "Relacja między dwoma projektami nie staje się relacją w Twoim harmonogramie. Jeśli obliczenie odbiega, najpierw widzisz daty tak, jak je zapisała Primavera.",
-        "save": "Zapisanie tworzy nowy plik IFC, z oryginalnym plikiem .xer w środku. Zapis z powrotem do .xer nie jest możliwy: Twój plik .xer nigdy się nie zmienia."
+        "save": "Zapisanie tworzy nowy plik IFCX, z oryginalnym plikiem .xer w środku. Zapis z powrotem do .xer nie jest możliwy: Twój plik .xer nigdy się nie zmienia."
       },
       "mpp": {
         "name": "Plik MS Project (.mpp)",
         "kept": "Aplikacja przejęła zadania ze strukturą, czasem trwania i ograniczeniami, a także relacje, kalendarze, zasoby, przydziały i postęp.",
         "limited": "Plany bazowe, koszty i stawki, notatki oraz pola niestandardowe MS Project nie są przenoszone. Jeśli obliczenie odbiega, najpierw widzisz daty tak, jak je zapisał MS Project.",
-        "save": "Zapisanie tworzy nowy plik IFC: Twój plik .mpp nigdy się nie zmienia. Zapis z powrotem do .mpp nie jest możliwy. Eksport do MS Project XML jest możliwy."
+        "save": "Zapis tworzy nowy plik IFCX: twój plik .mpp nigdy się nie zmienia. Zapis z powrotem do .mpp nie jest możliwy. Eksport do MS Project XML jest możliwy."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplikacja przejęła zadania ze strukturą, a także relacje, ograniczenia, kalendarze, zasoby, przydziały, postęp, datę statusu i plan bazowy 0.",
         "limited": "Aplikacja odczytuje niestandardowe pola tekstowe i przejmuje notatkę zadania jako jego opis. Inne pola niestandardowe, kody czynności oraz notatki zasobów i przydziałów nie są uwzględniane. Projekt oblicza według profilu obliczeń Open Planner Studio.",
-        "save": "Zapis tworzy nowy plik IFC: twój plik XML się nie zmienia. Zapisać z powrotem możesz przez Eksport › MS Project XML."
+        "save": "Zapis tworzy nowy plik IFCX: twój plik XML się nie zmienia. Zapisać z powrotem możesz, wybierając Eksportuj › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Aplikacja przejęła WBS, zadania, relacje, ograniczenia, kalendarze, zasoby, przydziały, postęp oraz datę statusu. Projekt z planem bazowym staje się planem bazowym projektu, do którego należy.",
         "limited": "Terminy ostateczne, kody czynności, pola niestandardowe i notatki nie są uwzględniane. Projekt oblicza jak Primavera P6, z opcjami obliczeń z pliku.",
-        "save": "Zapis tworzy nowy plik IFC: twój plik XML się nie zmienia. Zapisać z powrotem możesz przez Eksport › Primavera P6 XML."
+        "save": "Zapis tworzy nowy plik IFCX: twój plik XML się nie zmienia. Zapisać z powrotem możesz, wybierając Eksportuj › Primavera P6 XML."
       },
       "csv": {
         "name": "Plik CSV",
         "kept": "Aplikacja odczytała z każdego wiersza jedno zadanie: nazwę, kod WBS, czas trwania, daty, poprzedników, postęp i wybrane pola tekstowe.",
         "limited": "Plik CSV nie zawiera zasobów, kalendarzy, ograniczeń, terminów ostatecznych ani planów bazowych. Projekt nazywa się CSV Import.",
-        "save": "Zapis tworzy nowy plik IFC: twój plik CSV się nie zmienia. Zapisać z powrotem możesz przez Eksport › CSV (rozdzielany średnikiem)."
+        "save": "Zapis tworzy nowy plik IFCX: twój plik CSV się nie zmienia. Zapisać z powrotem możesz, wybierając Eksportuj › CSV (rozdzielany średnikiem)."
       }
     }
   },
@@ -2501,6 +2530,9 @@
       "step": "To jest plik IFC z rozszerzeniem .ifcx. Zmień rozszerzenie na .ifc i otwórz plik ponownie."
     },
     "writeRefused": "Plik IFCX nie został zapisany. Ten harmonogram zawiera dane, których aplikacja jeszcze nie zapisuje w IFCX, albo kontrola po zapisie wykryła różnicę. Zachowaj harmonogram przez Eksportuj → IFC.",
+    "releaseUnfit": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}. Harmonogram z Open Planner Studio nie pasuje do tego wydania bez konwersji. Twoje zmiany są nadal w aplikacji. Wybierz „Zapisz jako”, aby zachować je w nowym pliku w wydaniu {{current}}.",
+    "releaseUnknown": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}, którego ta wersja Open Planner Studio jeszcze nie zna. Twoje zmiany są nadal w aplikacji. Zaktualizuj aplikację albo zachowaj harmonogram, wybierając Eksportuj → IFC.",
+    "releaseNotConvertible": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}. Część pozostałych danych w nim jest w wydaniu {{current}} zdefiniowana inaczej, a Open Planner Studio tego nie potrafi przekonwertować. Twoje zmiany są nadal w aplikacji. Zachowaj harmonogram, wybierając Eksportuj → IFC.",
     "nameMismatch": "Ta nazwa nie pasuje do formatu harmonogramu. Wybierz nazwę kończącą się na .ifc dla IFC albo na .ifcx dla IFCX. Do tego pliku nic nie zapisano.",
     "nameMismatchWritten": "{{file}} zawiera teraz harmonogram jako IFC. Nazwa kończąca się na .ifcx otwiera się jako IFCX: zmień nazwę pliku tak, by kończyła się na .ifc, aby go znów otworzyć.",
     "saveAs": {
@@ -2513,19 +2545,20 @@
     "fileDropRefused": "Nie otwarto: {{names}}. Aplikacja otwiera tylko pliki IFC, IFCX, XML, MPP, XER i CSV.",
     "planSuffix": "harmonogram",
     "model": {
-      "opened": "Nowy harmonogram przy {{file}}. Model pozostaje bez zmian.",
+      "opened": "Nowy harmonogram w pliku {{file}}. Przy zapisie harmonogram trafi do tego pliku. To, co już w nim jest, zostaje.",
       "unchecked": "Model {{file}} jest niedostępny lub został zmieniony. Powiązania z elementami budynku nie są sprawdzone.",
       "checked": "Model {{file}} jest znowu dostępny. Powiązania z elementami budynku zostały ponownie sprawdzone.",
       "saveAsIfc": "Zapisz ten harmonogram jako IFCX, aby zachować odwołania do modelu.",
       "ifcExportLoss": "Odwołanie do modelu i powiązania z elementami budynku zostają tylko w harmonogramie IFCX. Eksport IFC ich nie zawiera."
     },
     "import": {
-      "opened": "Harmonogram z {{file}} otwarty. Przy zapisie tworzysz osobny plik harmonogramu.",
+      "opened": "Harmonogram z pliku {{file}} otwarty. Przy zapisie twoje zmiany trafią do tego pliku. Dane innych programów zostają.",
       "origin": "Pochodzenie według nagłówka pliku: {{origin}}.",
       "schemaVersions": "Nagłówek pliku podaje schemat IFCX {{inHeader}}, ale plik używa {{imported}}. Obowiązuje {{imported}}.",
       "leftBehind": "Tylko w {{file}}: {{items}}.",
       "workplans": "Inne plany robocze w pliku źródłowym ({{total}}): {{paths}}.",
       "schedules": "Inne harmonogramy w pliku źródłowym ({{total}}) na ścieżkach {{paths}}.",
+      "withoutPlanning": "Zadania i plany bazowe, które nie należą do żadnego harmonogramu, zostają w pliku i nie otwierają się ({{total}}): {{names}}.",
       "manual": "Zadania przełączone na planowanie ręczne, bo zmieniła się data: {{total}}.",
       "noTasks": "Nie znaleziono obsługiwanych danych harmonogramu."
     }
@@ -2585,6 +2618,16 @@
     "all": "Zaznacz wszystkie kolumny tekstowe",
     "open": "Otwórz",
     "selection": "Zaznaczono {{selected}} z {{total}}"
+  },
+  "ifcxPlannings": {
+    "title": "Otwórz harmonogramy",
+    "hint": "Ten plik zawiera więcej niż jeden harmonogram. Każdy wybrany harmonogram otwiera się we własnej karcie.",
+    "tasks_one": "{{count}} zadanie",
+    "tasks_few": "{{count}} zadania",
+    "tasks_many": "{{count}} zadań",
+    "tasks_other": "{{count}} zadania",
+    "open": "Otwórz",
+    "newName": "Nowy harmonogram"
   },
   "weekly": {
     "title": "Zaktualizuj harmonogram z listy tygodniowej",

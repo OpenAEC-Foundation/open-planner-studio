@@ -55,6 +55,7 @@
       "activityCodeData": "アクティビティコードデータ",
       "actualDuration": "実績期間",
       "actualFinish": "実績終了日",
+      "expectedFinish": "予定終了日",
       "actualStart": "実績開始日",
       "assignedResources": "割り当て済みリソース",
       "assignmentCurve": "割り当て曲線",
@@ -459,8 +460,12 @@
     "progress": {
       "actualStart": "実績開始",
       "actualFinish": "実績終了日",
+      "expectedFinish": "予定終了日",
       "actualDate": "実績日",
       "remaining": "残り",
+      "afterStatusDate": "状態日より後です",
+      "expectedFinishNotPossible": "この終了日は設定できません。残作業がこの日付より後になります。新しい日付を入力してください。",
+      "expectedFinishOff": "使用されません: このスケジュールの元のファイルで予定終了日がオフになっています。",
       "summaryDerived": "サブタスクから算出されます。進捗はサブタスクで変更してください。計算（F5）後にサマリータスクへ反映されます。"
     },
     "cpmResult": "CPM 結果",
@@ -647,6 +652,7 @@
     "action": "外部関係…",
     "dialogTitle": "外部（プロジェクト間）リンク",
     "sourceFile": "ソースファイル",
+    "pickPlanning": "このファイル内の別のスケジュールを選んでください",
     "pickRecent": "最近使用したファイルを選択",
     "noRecent": "最近使用したファイルはありません",
     "readOnlyNote": "ソースファイルは読み取り専用で読み込まれます — ドキュメントとして開かれることはありません。",

@@ -211,6 +211,10 @@
     "startSnetMany_one": "{{count}} attività non inizia prima della sua nuova data (SNET).",
     "startSnetMany_many": "{{count}} attività non iniziano prima della loro nuova data (SNET).",
     "startSnetMany_other": "{{count}} attività non iniziano prima della loro nuova data (SNET).",
+    "startMovedByOther": "Un altro programma ha spostato l'inizio di '{{name}}' in questo file. La pianificazione assume quell'inizio. Salva per conservarlo.",
+    "startsMovedByOthers_one": "Un altro programma ha spostato l'inizio di {{count}} attività in questo file. La pianificazione assume quell'inizio. Salva per conservarlo.",
+    "startsMovedByOthers_many": "Un altro programma ha spostato l'inizio di {{count}} attività in questo file. La pianificazione assume quegli inizi. Salva per conservarli.",
+    "startsMovedByOthers_other": "Un altro programma ha spostato l'inizio di {{count}} attività in questo file. La pianificazione assume quegli inizi. Salva per conservarli.",
     "startBlockedByConstraint": "Il nuovo inizio di «{{name}}» non è stato applicato: l'attività ha un predecessore e il vincolo $t(task:constraintType.{{type}}) {{date}}, che ne determinano l'inizio. Modifica quel vincolo per spostare l'inizio.",
     "startBlockedByConstraintNoDate": "Il nuovo inizio di «{{name}}» non è stato applicato: l'attività ha un predecessore e il vincolo $t(task:constraintType.{{type}}), che ne determinano l'inizio. Modifica quel vincolo per spostare l'inizio.",
     "startBlockedByConstraintMany_one": "Il nuovo inizio di {{count}} attività non è stato applicato: ha un predecessore e un vincolo diverso da Iniziare non prima del (SNET). Modifica quel vincolo per spostare l'inizio.",
@@ -518,6 +522,7 @@
     "durationUnitSkippedNotExact_one": "{{count}} attività non convertita: la durata, le interruzioni o l’avanzamento non si esprimono esattamente nell’altra unità del suo calendario.",
     "durationUnitSkippedNotExact_many": "{{count}} attività non convertite: le durate, le interruzioni o gli avanzamenti non si esprimono esattamente nell’altra unità dei loro calendari.",
     "durationUnitSkippedNotExact_other": "{{count}} attività non convertite: le durate, le interruzioni o gli avanzamenti non si esprimono esattamente nell’altra unità dei loro calendari.",
+    "editRefused": "Questa modifica non è stata applicata.",
     "costTypeChangeRefused": "La libreria di risorse vuole cambiare il tipo tra costo e un altro tipo. La risorsa ha assegnazioni in questo progetto, quindi il tipo resta com'è. La risorsa ora risulta diversa dalla libreria.",
     "reportLayoutGone": "Il layout del report non esiste più. Il report mostra di nuovo tutte le attività.",
     "reportFontNoBold": "{{name}} non ha una variante in grassetto. Il testo in grassetto nel report usa lo stile normale.",
@@ -545,6 +550,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "In {{count}} calendari di questo file IFC nessuna eccezione viene più letta come giorno lavorativo: {{calendars}}. Un altro programma, come IfcOpenShell, ha rinumerato il file, e dopo di ciò i riferimenti alle eccezioni lavorative non puntavano più a eccezioni con orari di lavoro. Quei riferimenti quindi non valgono. Se salvi dopo una modifica della pianificazione, decadono.",
     "ifcForeignReplaceBlocked": "Non salvato. Questo è il file che hai aperto. Usa «Salva» per aggiornarlo, oppure «Salva come» con un nuovo nome per una copia.",
     "ifcForeignTargetChanged": "Non salvato. Il file nel frattempo è stato modificato da un altro programma. Le tue modifiche sono ancora nell'app. Scegli Salva come per conservarle in un nuovo file.",
+    "ifcxSaveClash": "Non salvato. Nel frattempo un altro programma ha modificato in questo file lo stesso dato che hai modificato tu. Le tue modifiche sono ancora nell'app. Scegli Salva come per conservarle in un nuovo file.",
     "ifcForeignTargetGone": "Non salvato. Il file è stato spostato o eliminato, oppure non è più leggibile. Le tue modifiche sono ancora nell'app. Scegli Salva come per conservarle in un nuovo file.",
     "ifcForeignReplaceNotRecorded": "Non salvato. Il file non può essere sostituito in sicurezza al momento, perché il recupero dopo un crash non può essere aggiornato. Le tue modifiche sono ancora nell'app. Scegli Salva come per conservarle in un nuovo file.",
     "ifcForeignDownloadCopy": "Copia scaricata come {{file}}. Il file aperto non è stato aggiornato; le modifiche restano segnate come non salvate.",
@@ -710,6 +716,7 @@
     "languageHint": "La lingua di visualizzazione dell'app, applicata immediatamente.",
     "version": "Versione",
     "versionHint": "Il numero di versione attuale dell'app.",
+    "ifcxVersion": "IFCX: schema condiviso {{schema}}, profilo {{profile}}",
     "experimentalSection": "Sperimentale",
     "experimentalEmpty": "Al momento non ci sono funzioni sperimentali.",
     "experimentalHide": "Nascondi",
@@ -888,7 +895,8 @@
       "tour": "tour guidato, spiegazione, introduzione, tour",
       "stats": "statistiche, download",
       "benchmark": "benchmark, prestazioni, velocità",
-      "houseStyle": "stile aziendale logo azienda indirizzo telefono e-mail sito web contatto report branding"
+      "houseStyle": "stile aziendale logo azienda indirizzo telefono e-mail sito web contatto report branding",
+      "aiAccess": "AI, assistente, MCP, consentire, cartella, Documenti, launcher, chiuso, autorizzazione"
     },
     "houseStyle": "Stile aziendale predefinito",
     "houseStyleHint": "Azienda, dati di contatto e logo con cui ogni nuovo progetto su questo dispositivo parte. Dopo, lo stile aziendale appartiene al progetto e viaggia con il file."
@@ -929,7 +937,25 @@
     "connectPrompt": "Prompt di connessione",
     "connectPromptHint": "Questo prompt contiene il tuo token. Usalo solo in un client locale di cui ti fidi.",
     "connectPromptText": "Connettiti a un server MCP in esecuzione sul mio computer: nome {{name}}, trasporto HTTP in streaming, URL {{url}}, con l'header Authorization: Bearer {{token}}. Aggiungilo alla tua configurazione MCP (per esempio come blocco mcpServers) e collegati. Poi chiedi l'elenco degli strumenti come verifica: dovresti vedere {{count}} strumenti con il prefisso {{prefix}}: uno elenca i comandi, l'altro li esegue. Riassumi brevemente cosa puoi fare con questo server. Prima di modificare qualcosa, leggi la guida alla pianificazione con il comando guide.get.",
-    "statusDot": "Bridge MCP: {{status}}"
+    "statusDot": "Bridge MCP: {{status}}",
+    "access": "Accesso per l'AI",
+    "allow": "L'AI può usare l'app",
+    "allowHint": "Anche quando l'app è chiusa. Se è disattivata, ogni AI riceve un errore.",
+    "whenClosed": "Quando l'app è chiusa",
+    "whenClosedLaunch": "Avvia l'app",
+    "whenClosedHeadless": "Lavora senza finestra",
+    "whenClosedError": "Non fare nulla",
+    "readFolder": "Apri da",
+    "writeFolder": "Salva in",
+    "documents": "Documenti",
+    "chooseFolder": "Scegli cartella",
+    "useDocuments": "Usa Documenti",
+    "launcherDecides": "Il launcher OpenAEC decide questo per tutte le app OpenAEC.",
+    "mcpRootOptional": "Cartella di lavoro (facoltativa)",
+    "mcpRootPlaceholder": "Vuoto: le cartelle sotto «Accesso per l'AI»",
+    "mcpExtensionFolders": "Vuoi configurarlo da te? Apri il file .mcpb della release in Claude Desktop. Usa le cartelle che scegli sotto «Accesso per l'AI».",
+    "accessHint": "Vale per ogni AI su questo computer, anche quando l'app è chiusa.",
+    "localFolderOnly": "Scegli una cartella su questo computer; una cartella di rete non funziona."
   },
   "aiSafety": {
     "pause": "Metti in pausa",
@@ -1161,6 +1187,8 @@
       "externalSuccessorViolatedFF": "Troppo stretto per il successore esterno {{task}} ({{project}}, {{relation}}): termina al più tardi il {{anchor}}, questa attività termina solo il {{own}}",
       "externalSuccessorViolatedSS": "Troppo stretto per il successore esterno {{task}} ({{project}}, {{relation}}): inizia al più tardi il {{anchor}}, questa attività inizia solo il {{own}}",
       "externalSuccessorViolatedFS": "Troppo stretto per il successore esterno {{task}} ({{project}}, {{relation}}): inizia al più tardi il {{anchor}}, questa attività termina solo il {{own}}",
+      "actualAfterStatusDate": "La data effettiva {{date}} è successiva alla data di stato {{statusDate}}",
+      "expectedFinishNotPossible": "Fine prevista {{date}} non è possibile: il lavoro rimanente cade dopo questa data. Inserisci una nuova data",
       "outOfSequence": "Fuori sequenza: l'avanzamento del successore contraddice la relazione",
       "truncatedLead": "Anticipo troncato dall'inizio del progetto — la relazione non è rispettata del tutto",
       "droppedSequence": "Relazione ignorata: predecessore o successore mancante o non è un'attività foglia",
@@ -1235,7 +1263,7 @@
     "importTitle": "Importa libreria",
     "importInto": "Importa nella libreria di risorse",
     "chooseFile": "Scegli file…",
-    "importNotAPool": "Questo file IFC non contiene una libreria di risorse.",
+    "importNotAPool": "Questo file non contiene una libreria di risorse.",
     "entryDetails": "dettagli di {{name}}",
     "importUnreadable": "Non leggibili e quindi esclusi: {{items}}.",
     "importPreview": "{{calendars}} calendari, {{resources}} risorse (versione {{version}}).",
@@ -2194,31 +2222,31 @@
         "name": "File Primavera (.xer)",
         "kept": "L'app ha importato la WBS e le attività, con relazioni, calendari, risorse, avanzamento, codici attività e campi personalizzati. Un progetto di baseline diventa la baseline del progetto che vi fa riferimento.",
         "limited": "Una relazione tra due progetti non diventa una relazione nella tua pianificazione. Se il calcolo differisce, vedi prima le date come le ha salvate Primavera.",
-        "save": "Salva scrive un nuovo file IFC, con dentro il file .xer originale. Non è possibile riscrivere su .xer: il tuo .xer non cambia mai."
+        "save": "Salva scrive un nuovo file IFCX, con dentro il file .xer originale. Non è possibile riscrivere su .xer: il tuo .xer non cambia mai."
       },
       "mpp": {
         "name": "File MS Project (.mpp)",
         "kept": "L'app ha importato le attività con la loro struttura, durata e vincoli, più relazioni, calendari, risorse, assegnazioni e avanzamento.",
         "limited": "Baseline, costi e tariffe, note e i campi personalizzati di MS Project non vengono importati. Se il calcolo differisce, vedi prima le date come le ha salvate MS Project.",
-        "save": "Salva scrive un nuovo file IFC: il tuo .mpp non cambia mai. Non è possibile riscrivere su .mpp. È possibile esportare in MS Project XML."
+        "save": "Salva scrive un nuovo file IFCX: il tuo .mpp non cambia mai. Non è possibile riscrivere su .mpp. È possibile esportare in MS Project XML."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "L'app ha importato le attività con la loro struttura, più relazioni, vincoli, calendari, risorse, assegnazioni, avanzamento, la data di stato e la baseline 0.",
         "limited": "L'app legge i campi di testo personalizzati e riprende la nota di un'attività come descrizione. Altri campi personalizzati, codici attività e note di risorse e assegnazioni non vengono inclusi. Il progetto calcola con il profilo di calcolo Open Planner Studio.",
-        "save": "Salvando viene scritto un nuovo file IFC: il tuo file XML non cambia. Per riscriverlo in XML usa Esporta › MS Project XML."
+        "save": "Salvando viene scritto un nuovo file IFCX: il tuo file XML non cambia. Per riscriverlo in XML usa Esporta › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "L'app ha importato la WBS e le attività, con relazioni, vincoli, calendari, risorse, assegnazioni, avanzamento e la data di stato. Un progetto baseline diventa una baseline del progetto a cui appartiene.",
         "limited": "Le scadenze, i codici attività, i campi personalizzati e le note non vengono inclusi. Il progetto calcola come Primavera P6, con le opzioni di calcolo del file.",
-        "save": "Salvando viene scritto un nuovo file IFC: il tuo file XML non cambia. Per riscriverlo in XML usa Esporta › Primavera P6 XML."
+        "save": "Salvando viene scritto un nuovo file IFCX: il tuo file XML non cambia. Per riscriverlo in XML usa Esporta › Primavera P6 XML."
       },
       "csv": {
         "name": "File CSV",
         "kept": "L'app ha letto un'attività per riga: nome, codice WBS, durata, date, predecessori, avanzamento e i campi di testo scelti.",
         "limited": "Un CSV non contiene risorse, calendari, vincoli, scadenze o baseline. Il progetto si chiama CSV Import.",
-        "save": "Salvando viene scritto un nuovo file IFC: il tuo CSV non cambia. Per riscriverlo in CSV usa Esporta › CSV (separato da punto e virgola)."
+        "save": "Salvando viene scritto un nuovo file IFCX: il tuo CSV non cambia. Per riscriverlo in CSV usa Esporta › CSV (separato da punto e virgola)."
       }
     }
   },
@@ -2349,6 +2377,9 @@
       "step": "Questo è un file IFC con estensione .ifcx. Cambia l'estensione in .ifc e apri di nuovo il file."
     },
     "writeRefused": "Il file IFCX non è stato scritto. Questa pianificazione contiene dati che l'app non conserva ancora in IFCX, oppure il controllo dopo la scrittura ha trovato una differenza. Conserva la pianificazione con Esporta → IFC.",
+    "releaseUnfit": "Non salvato. Questo file usa la release {{release}} dello schema IFCX. Senza conversione, la pianificazione di Open Planner Studio non è compatibile con quella release. Le tue modifiche sono ancora nell'app. Scegli Salva come per conservarle in un nuovo file nella release {{current}}.",
+    "releaseUnknown": "Non salvato. Questo file usa la release {{release}} dello schema IFCX, che questa versione di Open Planner Studio non conosce ancora. Le tue modifiche sono ancora nell'app. Aggiorna l'app oppure conserva la pianificazione con Esporta → IFC.",
+    "releaseNotConvertible": "Non salvato. Questo file usa la release {{release}} dello schema IFCX. Una parte degli altri dati al suo interno è definita in modo diverso nella release {{current}}, e Open Planner Studio non può convertirla. Le tue modifiche sono ancora nell'app. Conserva la pianificazione con Esporta → IFC.",
     "nameMismatch": "Questo nome non corrisponde al formato della pianificazione. Scegli un nome che termina con .ifc per IFC o con .ifcx per IFCX. In questo file non è stato scritto nulla.",
     "nameMismatchWritten": "{{file}} ora contiene la pianificazione come IFC. Un nome che termina in .ifcx si apre come IFCX: rinomina il file in modo che termini con .ifc per riaprirlo.",
     "saveAs": {
@@ -2361,19 +2392,20 @@
     "fileDropRefused": "Non aperto: {{names}}. L'app apre solo IFC, IFCX, XML, MPP, XER e CSV.",
     "planSuffix": "pianificazione",
     "model": {
-      "opened": "Nuova pianificazione per {{file}}. Il modello resta invariato.",
+      "opened": "Nuova pianificazione in {{file}}. Salvando, la pianificazione va in questo file. Quello che c'è già resta.",
       "unchecked": "Il modello {{file}} manca o è stato modificato. I collegamenti agli elementi non sono verificati.",
       "checked": "Il modello {{file}} è di nuovo disponibile. I collegamenti agli elementi sono stati ricontrollati.",
       "saveAsIfc": "Salva questa pianificazione come IFCX per mantenere i riferimenti al modello.",
       "ifcExportLoss": "Il riferimento al modello e i collegamenti agli elementi restano solo nella pianificazione IFCX. L'esportazione IFC non li include."
     },
     "import": {
-      "opened": "Pianificazione da {{file}} aperta. Salvando crei un file di pianificazione separato.",
+      "opened": "Pianificazione da {{file}} aperta. Salvando, le tue modifiche vanno in questo file. I dati di altri programmi restano.",
       "origin": "Origine indicata nell'intestazione del file: {{origin}}.",
       "schemaVersions": "L'intestazione del file indica lo schema IFCX {{inHeader}}, ma il file usa {{imported}}. Vale {{imported}}.",
       "leftBehind": "Solo in {{file}}: {{items}}.",
       "workplans": "Altri piani di lavoro nel file sorgente ({{total}}): {{paths}}.",
       "schedules": "Altre pianificazioni di lavoro nel file di origine ({{total}}) ai percorsi {{paths}}.",
+      "withoutPlanning": "Attività e baseline che non appartengono a nessuna pianificazione restano nel file e non si aprono ({{total}}): {{names}}.",
       "manual": "Attività passate alla pianificazione manuale perché una data è cambiata: {{total}}.",
       "noTasks": "Nessun dato di pianificazione supportato trovato."
     }
@@ -2431,6 +2463,15 @@
     "all": "Seleziona tutte le colonne di testo",
     "open": "Apri",
     "selection": "{{selected}} di {{total}} selezionate"
+  },
+  "ifcxPlannings": {
+    "title": "Apri pianificazioni",
+    "hint": "Questo file contiene più di una pianificazione. Ogni pianificazione che scegli si apre in una scheda propria.",
+    "tasks_one": "{{count}} attività",
+    "tasks_many": "{{count}} attività",
+    "tasks_other": "{{count}} attività",
+    "open": "Apri",
+    "newName": "Nuova pianificazione"
   },
   "weekly": {
     "title": "Aggiorna pianificazione da una lista settimanale",

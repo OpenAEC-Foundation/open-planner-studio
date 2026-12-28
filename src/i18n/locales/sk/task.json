@@ -55,6 +55,7 @@
       "activityCodeData": "Údaje kódu úlohy",
       "actualDuration": "Skutočné trvanie",
       "actualFinish": "Skutočné dokončenie",
+      "expectedFinish": "Očakávané dokončenie",
       "actualStart": "Skutočný začiatok",
       "assignedResources": "Priradené zdroje",
       "assignmentCurve": "Krivka priradenia",
@@ -471,8 +472,12 @@
     "progress": {
       "actualStart": "Skutočný začiatok",
       "actualFinish": "Skutočné dokončenie",
+      "expectedFinish": "Očakávané dokončenie",
       "actualDate": "Skutočný dátum",
       "remaining": "Zostáva",
+      "afterStatusDate": "Je neskôr ako dátum kontroly stavu",
+      "expectedFinishNotPossible": "Toto dokončenie nie je možné: zostávajúca práca pripadá po tomto dátume. Zadajte nový dátum.",
+      "expectedFinishOff": "Nepoužíva sa: zdrojový súbor tohto plánu má vypnuté očakávané dátumy dokončenia.",
       "summaryDerived": "Odvodené z čiastkových úloh: postup tam zmeňte. Súhrnná úloha sa aktualizuje po prepočítaní (F5)."
     },
     "cpmResult": "Výsledok CPM",
@@ -683,6 +688,7 @@
     "action": "Vytvoriť prepojenie medzi projektmi…",
     "dialogTitle": "Prepojenie medzi projektmi",
     "sourceFile": "Zdrojový súbor",
+    "pickPlanning": "Vyberte iný plán v tomto súbore",
     "pickRecent": "Vyberte nedávny súbor",
     "noRecent": "Žiadne nedávne súbory",
     "readOnlyNote": "Zdrojový súbor sa načíta iba na čítanie. Neotvorí sa ako dokument.",

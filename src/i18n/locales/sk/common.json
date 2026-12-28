@@ -244,6 +244,11 @@
     "startSnetMany_few": "{{count}} úlohy sa nezačnú pred svojím novým dátumom (SNET).",
     "startSnetMany_many": "{{count}} úlohy sa nezačne pred svojím novým dátumom (SNET).",
     "startSnetMany_other": "{{count}} úloh sa nezačne pred svojím novým dátumom (SNET).",
+    "startMovedByOther": "Iný program posunul začiatok úlohy „{{name}}“ v tomto súbore. Plán prevezme tento začiatok. Uložte, aby sa to zachovalo.",
+    "startsMovedByOthers_one": "Iný program posunul začiatok jednej úlohy v tomto súbore. Plán prevezme tento začiatok. Uložte, aby sa to zachovalo.",
+    "startsMovedByOthers_few": "Iný program posunul začiatky úloh ({{count}}) v tomto súbore. Plán prevezme tieto začiatky. Uložte, aby sa to zachovalo.",
+    "startsMovedByOthers_many": "Iný program posunul začiatky úloh ({{count}}) v tomto súbore. Plán prevezme tieto začiatky. Uložte, aby sa to zachovalo.",
+    "startsMovedByOthers_other": "Iný program posunul začiatky úloh ({{count}}) v tomto súbore. Plán prevezme tieto začiatky. Uložte, aby sa to zachovalo.",
     "startBlockedByConstraint": "Nový začiatok úlohy „{{name}}“ nebol použitý: úloha má predchádzajúcu úlohu a obmedzenie $t(task:constraintType.{{type}}) {{date}}, a tie určujú začiatok. Upravte toto obmedzenie, aby ste začiatok presunuli.",
     "startBlockedByConstraintNoDate": "Nový začiatok úlohy „{{name}}“ nebol použitý: úloha má predchádzajúcu úlohu a obmedzenie $t(task:constraintType.{{type}}), a tie určujú začiatok. Upravte toto obmedzenie, aby ste začiatok presunuli.",
     "startBlockedByConstraintMany_one": "Nový začiatok jednej úlohy nebol použitý: táto úloha má predchádzajúcu úlohu a iné obmedzenie než Začiatok nie skôr ako (SNET). Upravte toto obmedzenie, aby ste začiatok presunuli.",
@@ -632,6 +637,7 @@
     "durationUnitSkippedNotExact_few": "{{count}} úlohy neprevedené: ich trvanie, prestávky alebo postup sa na kalendári presne nezmestia do inej jednotky.",
     "durationUnitSkippedNotExact_many": "{{count}} úlohy neprevedené: ich trvanie, prestávky alebo postup sa na kalendári presne nezmestia do inej jednotky.",
     "durationUnitSkippedNotExact_other": "{{count}} úloh neprevedených: ich trvanie, prestávky alebo postup sa na kalendári presne nezmestia do inej jednotky.",
+    "editRefused": "Táto zmena nebola vykonaná.",
     "costTypeChangeRefused": "Knižnica zdrojov chce zmeniť typ medzi nákladmi a iným typom. Zdroj má v tomto projekte priradenia, preto typ zostáva taký, aký je. Zdroj sa teraz zobrazuje ako odlišný od knižnice.",
     "reportLayoutGone": "Rozloženie zostavy už neexistuje. Zostava znova zobrazuje všetky úlohy.",
     "reportFontNoBold": "{{name}} nemá tučný variant. Tučný text v zostave je v bežnom písme.",
@@ -663,6 +669,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "V {{count}} kalendároch tohto súboru IFC už žiadna výnimka nečíta ako pracovný deň: {{calendars}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na výnimky s pracovnou dobou. Tieto odkazy preto neplatia. Ak plán po zmene uložíte, zaniknú.",
     "ifcForeignReplaceBlocked": "Neuložené. Toto je súbor, ktorý máte otvorený. Na jeho aktualizáciu použite „Uložiť“, alebo na kópiu „Uložiť ako“ s novým názvom.",
     "ifcForeignTargetChanged": "Neuložené. Súbor medzitým zmenil iný program. Vaše zmeny sú stále v aplikácii. Ak ich chcete uložiť do nového súboru, vyberte „Uložiť ako“.",
+    "ifcxSaveClash": "Nebolo uložené. Iný program medzitým zmenil rovnaký údaj v tomto súbore ako vy. Vaše zmeny sú stále v aplikácii. Vyberte „Uložiť ako“, aby ste ich uložili do nového súboru.",
     "ifcForeignTargetGone": "Neuložené. Súbor bol presunutý, odstránený alebo sa už nedá prečítať. Vaše zmeny sú stále v aplikácii. Ak ich chcete uložiť do nového súboru, vyberte „Uložiť ako“.",
     "ifcForeignReplaceNotRecorded": "Neuložené. Súbor sa teraz nedá bezpečne nahradiť, pretože zotavenie zo zlyhania sa nedá aktualizovať. Vaše zmeny sú stále v aplikácii. Ak ich chcete uložiť do nového súboru, vyberte „Uložiť ako“.",
     "ifcForeignDownloadCopy": "Kópia stiahnutá ako „{{file}}“. Otvorený súbor nebol aktualizovaný; zmeny zostávajú označené ako neuložené.",
@@ -834,6 +841,7 @@
     "languageHint": "Jazyk zobrazenia aplikácie, použije sa hneď.",
     "version": "Verzia",
     "versionHint": "Aktuálne číslo verzie aplikácie.",
+    "ifcxVersion": "IFCX: zdieľaná schéma {{schema}}, profil {{profile}}",
     "experimentalSection": "Experimentálne",
     "experimentalEmpty": "Momentálne nie sú k dispozícii žiadne experimentálne funkcie.",
     "experimentalHide": "Skryť",
@@ -1012,7 +1020,8 @@
       "tour": "prehliadka, vysvetlenie, úvod, tour",
       "stats": "štatistiky, sťahovania",
       "benchmark": "benchmark, výkon, rýchlosť",
-      "houseStyle": "firemný štýl logo spoločnosť adresa telefón e-mail web kontakt zostava branding"
+      "houseStyle": "firemný štýl logo spoločnosť adresa telefón e-mail web kontakt zostava branding",
+      "aiAccess": "AI, asistent, MCP, povoliť, priečinok, Dokumenty, spúšťač, zatvorená, povolenie"
     },
     "houseStyle": "Predvolený firemný štýl",
     "houseStyleHint": "Spoločnosť, kontaktné údaje a logo, s ktorými každý nový projekt na tomto zariadení začína. Potom firemný štýl patrí projektu a putuje so súborom."
@@ -1053,7 +1062,25 @@
     "connectPrompt": "Výzva na pripojenie",
     "connectPromptHint": "Táto výzva obsahuje váš token. Používajte ju len v dôveryhodnom lokálnom klientovi.",
     "connectPromptText": "Pripojte sa k serveru MCP bežiacemu na mojom počítači: názov {{name}}, prenos streamable HTTP, URL {{url}}, s hlavičkou Authorization: Bearer {{token}}. Pridajte ho do konfigurácie MCP (napríklad ako blok mcpServers) a pripojte sa. Potom na kontrolu vyžiadajte zoznam nástrojov: mali by ste vidieť nástroje s predponou {{prefix}} (počet: {{count}}): jeden vypíše príkazy, druhý ich spúšťa. Stručne zhrňte, čo s týmto serverom môžete robiť. Skôr než niečo zmeníte, najprv si prečítajte sprievodcu plánom príkazom guide.get.",
-    "statusDot": "Most MCP: {{status}}"
+    "statusDot": "Most MCP: {{status}}",
+    "access": "Prístup pre AI",
+    "allow": "Povoliť AI používať túto aplikáciu",
+    "allowHint": "Platí aj vtedy, keď je aplikácia zatvorená. Ak je to vypnuté, každá AI dostane chybu.",
+    "whenClosed": "Ak je aplikácia zatvorená",
+    "whenClosedLaunch": "Spustiť aplikáciu",
+    "whenClosedHeadless": "Pracovať bez okna",
+    "whenClosedError": "Nerobiť nič",
+    "readFolder": "Otvoriť z",
+    "writeFolder": "Uložiť do",
+    "documents": "Dokumenty",
+    "chooseFolder": "Vybrať priečinok",
+    "useDocuments": "Použiť Dokumenty",
+    "launcherDecides": "Spúšťač OpenAEC o tom rozhoduje za všetky aplikácie OpenAEC.",
+    "mcpRootOptional": "Pracovný priečinok (nepovinný)",
+    "mcpRootPlaceholder": "Prázdne: priečinky pri „Prístup pre AI“",
+    "mcpExtensionFolders": "Nastavujete to sami? Otvorte súbor .mcpb z vydania v Claude Desktop. Používa priečinky, ktoré vyberiete pri „Prístup pre AI“.",
+    "accessHint": "Platí pre každú AI na tomto počítači, aj keď je aplikácia zatvorená.",
+    "localFolderOnly": "Vyberte priečinok na tomto počítači; sieťový priečinok nefunguje."
   },
   "aiSafety": {
     "pause": "Pozastaviť",
@@ -1288,6 +1315,8 @@
       "externalSuccessorViolatedFF": "Nedostatočná rezerva pre externú nasledujúcu úlohu {{task}} ({{project}}, {{relation}}): končí najneskôr {{anchor}}, táto úloha končí až {{own}}",
       "externalSuccessorViolatedSS": "Nedostatočná rezerva pre externú nasledujúcu úlohu {{task}} ({{project}}, {{relation}}): začína najneskôr {{anchor}}, táto úloha začína až {{own}}",
       "externalSuccessorViolatedFS": "Nedostatočná rezerva pre externú nasledujúcu úlohu {{task}} ({{project}}, {{relation}}): začína najneskôr {{anchor}}, táto úloha končí až {{own}}",
+      "actualAfterStatusDate": "Skutočný dátum {{date}} je neskôr ako dátum kontroly stavu {{statusDate}}",
+      "expectedFinishNotPossible": "Očakávané dokončenie {{date}} nie je možné: zostávajúca práca pripadá po tomto dátume. Zadajte nový dátum",
       "outOfSequence": "Mimo poradia: postup nasledujúcej úlohy je v rozpore so závislosťou",
       "truncatedLead": "Predstih bol skrátený začiatkom projektu — závislosť nie je využitá v plnom rozsahu",
       "droppedSequence": "Závislosť sa ignoruje: predchádzajúca úloha alebo nasledujúca úloha chýba, alebo nie je úloha bez podúloh.",
@@ -1363,7 +1392,7 @@
     "importTitle": "Importovať knižnicu",
     "importInto": "Importovať do knižnice zdrojov",
     "chooseFile": "Vybrať súbor…",
-    "importNotAPool": "Tento súbor IFC neobsahuje knižnicu zdrojov.",
+    "importNotAPool": "Tento súbor neobsahuje knižnicu zdrojov.",
     "entryDetails": "údaje o {{name}}",
     "importUnreadable": "Nedajú sa prečítať, a preto boli vynechané: {{items}}.",
     "importPreview": "Kalendáre: {{calendars}}, zdroje: {{resources}} (verzia {{version}}).",
@@ -2336,31 +2365,31 @@
         "name": "Súbor Primavera (.xer)",
         "kept": "Aplikácia prevzala WBS a úlohy spolu so závislosťami, kalendármi, zdrojmi, postupom, kódmi aktivít a vlastnými poľami. Projekt pôvodného plánu sa stane pôvodným plánom projektu, ktorý naň odkazuje.",
         "limited": "Závislosť medzi dvoma projektmi sa nestane závislosťou vo vašom pláne. Ak sa výpočet líši, najprv uvidíte dátumy tak, ako ich uložil Primavera.",
-        "save": "Uložiť zapíše nový súbor IFC s pôvodným súborom .xer v ňom. Zápis späť do .xer nie je možný: váš súbor .xer sa nikdy nezmení."
+        "save": "Uložiť zapíše nový súbor IFCX s pôvodným súborom .xer v ňom. Zápis späť do .xer nie je možný: váš súbor .xer sa nikdy nezmení."
       },
       "mpp": {
         "name": "Súbor MS Project (.mpp)",
         "kept": "Aplikácia prevzala úlohy vrátane ich štruktúry, trvania a obmedzení, ďalej závislosti, kalendáre, zdroje, priradenia a postup.",
         "limited": "Pôvodné plány, náklady a štandardné sadzby, poznámky a vlastné polia programu MS Project sa neprenesú. Ak sa výpočet líši, najprv uvidíte dátumy tak, ako ich program MS Project uložil.",
-        "save": "Uložiť zapíše nový súbor IFC: váš súbor .mpp sa nikdy nezmení. Zápis späť do .mpp nie je možný. Exportovať do MS Project XML je možné."
+        "save": "Uložiť zapíše nový súbor IFCX: váš súbor .mpp sa nikdy nezmení. Zápis späť do .mpp nie je možný. Exportovať do MS Project XML je možné."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplikácia prevzala úlohy vrátane ich štruktúry, ďalej závislosti, obmedzenia, kalendáre, zdroje, priradenia, postup, dátum kontroly stavu a pôvodný plán 0.",
         "limited": "Aplikácia číta vlastné textové polia a poznámku úlohy prevezme ako jej popis. Ostatné vlastné polia, kódy aktivít a poznámky pri zdrojoch a priradeniach sa neprenesú. Projekt počíta s profilom výpočtu Open Planner Studio.",
-        "save": "Uložiť zapíše nový súbor IFC: váš súbor XML sa nezmení. Zápis späť je možný pomocou Exportovať › MS Project XML."
+        "save": "Uložiť zapíše nový súbor IFCX: váš súbor XML sa nezmení. Zápis späť je možný pomocou Exportovať › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Aplikácia prevzala WBS a úlohy, ďalej závislosti, obmedzenia, kalendáre, zdroje, priradenia, postup a dátum kontroly stavu. Projekt pôvodného plánu sa stane pôvodným plánom projektu, ku ktorému patrí.",
         "limited": "Termíny, kódy aktivít, vlastné polia a poznámky sa neprenesú. Projekt počíta ako Primavera P6, s možnosťami výpočtu zo súboru.",
-        "save": "Uložiť zapíše nový súbor IFC: váš súbor XML sa nezmení. Zápis späť je možný pomocou Exportovať › Primavera P6 XML."
+        "save": "Uložiť zapíše nový súbor IFCX: váš súbor XML sa nezmení. Zápis späť je možný pomocou Exportovať › Primavera P6 XML."
       },
       "csv": {
         "name": "Súbor CSV",
         "kept": "Aplikácia načítala na každý riadok jednu úlohu: názov, kód WBS, trvanie, dátumy, predchádzajúce úlohy, postup a vybrané textové polia.",
         "limited": "CSV neobsahuje zdroje, kalendáre, obmedzenia, termíny ani pôvodné plány. Projekt sa volá CSV Import.",
-        "save": "Uložiť zapíše nový súbor IFC: váš súbor CSV sa nezmení. Zápis späť je možný pomocou Exportovať › CSV (oddelené bodkočiarkou)."
+        "save": "Uložiť zapíše nový súbor IFCX: váš súbor CSV sa nezmení. Zápis späť je možný pomocou Exportovať › CSV (oddelené bodkočiarkou)."
       }
     }
   },
@@ -2501,6 +2530,9 @@
       "step": "Toto je súbor IFC s príponou .ifcx. Premenujte ho tak, aby končil na .ifc, a znovu ho otvorte."
     },
     "writeRefused": "Súbor IFCX nebol zapísaný. Tento plán obsahuje údaje, ktoré aplikácia zatiaľ neuchováva v IFCX, alebo kontrola po zápise zistila rozdiel. Uložte plán pomocou Exportovať → IFC.",
+    "releaseUnfit": "Nebolo uložené. Tento súbor používa vydanie schémy IFCX {{release}}. Plán z Open Planner Studio do neho bez konverzie nepasuje. Vaše zmeny sú stále v aplikácii. Vyberte „Uložiť ako“, aby ste ich uložili do nového súboru vo vydaní {{current}}.",
+    "releaseUnknown": "Nebolo uložené. Tento súbor používa vydanie schémy IFCX {{release}}, ktoré táto verzia Open Planner Studio ešte nepozná. Vaše zmeny sú stále v aplikácii. Aktualizujte aplikáciu alebo zachovajte plán pomocou „Exportovať → IFC“.",
+    "releaseNotConvertible": "Nebolo uložené. Tento súbor používa vydanie schémy IFCX {{release}}. Časť ostatných údajov v ňom je vo vydaní {{current}} definovaná inak a Open Planner Studio to nedokáže previesť. Vaše zmeny sú stále v aplikácii. Zachovajte plán pomocou „Exportovať → IFC“.",
     "nameMismatch": "Tento názov nezodpovedá formátu plánu. Vyberte názov s príponou .ifc pre IFC alebo .ifcx pre IFCX. Do tohto súboru sa nič nezapísalo.",
     "nameMismatchWritten": "{{file}} teraz obsahuje plán ako IFC. Názov s príponou .ifcx sa otvára ako IFCX: premenujte súbor na príponu .ifc, aby sa znova otvoril.",
     "saveAs": {
@@ -2513,19 +2545,20 @@
     "fileDropRefused": "Neotvorené: {{names}}. Aplikácia otvára len IFC, IFCX, XML, MPP, XER a CSV.",
     "planSuffix": "plán",
     "model": {
-      "opened": "Nový plán pri {{file}}. Model zostáva nezmenený.",
+      "opened": "Nový plán v {{file}}. Pri uložení sa plán uloží do tohto súboru. Čo v ňom už je, zostane.",
       "unchecked": "Model {{file}} chýba alebo bol zmenený. Prepojenia na stavebné prvky nie sú overené.",
       "checked": "Model {{file}} je opäť k dispozícii. Prepojenia stavebných prvkov boli znovu skontrolované.",
       "saveAsIfc": "Uložte tento plán ako IFCX, aby sa zachovali odkazy na model.",
       "ifcExportLoss": "Odkaz na model a prepojenia na stavebné prvky zostávajú len v pláne IFCX. Export do IFC ich neobsahuje."
     },
     "import": {
-      "opened": "Plán z {{file}} otvorený. Pri uložení sa vytvorí samostatný súbor plánu.",
+      "opened": "Plán z {{file}} otvorený. Pri uložení sa vaše zmeny dostanú do tohto súboru. Údaje z iných programov zostanú.",
       "origin": "Pôvod podľa hlavičky súboru: {{origin}}.",
       "schemaVersions": "Hlavička súboru uvádza schému IFCX {{inHeader}}, ale súbor používa {{imported}}. Platí {{imported}}.",
       "leftBehind": "Iba v {{file}}: {{items}}.",
       "workplans": "Ďalšie pracovné plány v zdrojovom súbore ({{total}}): {{paths}}.",
       "schedules": "Ostatné pracovné plány v zdrojovom súbore ({{total}}) na cestách {{paths}}.",
+      "withoutPlanning": "Úlohy a pôvodné plány, ktoré nepatria k žiadnemu plánu, zostanú v súbore a neotvoria sa ({{total}}): {{names}}.",
       "manual": "Úlohy, ktoré sú teraz plánované manuálne, lebo sa zmenil dátum: {{total}}.",
       "noTasks": "Nenašli sa žiadne podporované údaje plánu."
     }
@@ -2585,6 +2618,16 @@
     "all": "Vybrať všetky textové stĺpce",
     "open": "Otvoriť",
     "selection": "{{selected}} z {{total}} vybraných"
+  },
+  "ifcxPlannings": {
+    "title": "Otvoriť plány",
+    "hint": "Tento súbor obsahuje viac ako jeden plán. Každý plán, ktorý vyberiete, sa otvorí na vlastnej karte.",
+    "tasks_one": "{{count}} úloha",
+    "tasks_few": "{{count}} úlohy",
+    "tasks_many": "{{count}} úlohy",
+    "tasks_other": "{{count}} úloh",
+    "open": "Otvoriť",
+    "newName": "Nový plán"
   },
   "weekly": {
     "title": "Aktualizovať plán z týždenného zoznamu",

@@ -55,6 +55,7 @@
       "activityCodeData": "Données des codes d’activité",
       "actualDuration": "Durée réelle",
       "actualFinish": "Fin réelle",
+      "expectedFinish": "Fin prévue",
       "actualStart": "Début réel",
       "assignedResources": "Ressources affectées",
       "assignmentCurve": "Courbe d’affectation",
@@ -467,8 +468,12 @@
     "progress": {
       "actualStart": "Début réel",
       "actualFinish": "Fin réelle",
+      "expectedFinish": "Fin prévue",
       "actualDate": "Date réelle",
       "remaining": "Restant",
+      "afterStatusDate": "Postérieure à la date d'état",
+      "expectedFinishNotPossible": "Cette fin est impossible : le travail restant tombe après cette date. Saisissez une nouvelle date.",
+      "expectedFinishOff": "Ne compte pas : le fichier source de ce planning a désactivé les dates de fin prévues.",
       "summaryDerived": "Dérivé des sous-tâches : modifiez l'avancement à ce niveau. La tâche récapitulative suit après le calcul (F5)."
     },
     "cpmResult": "Résultat CPM",
@@ -671,6 +676,7 @@
     "action": "Relation externe…",
     "dialogTitle": "Relation externe (inter-projets)",
     "sourceFile": "Fichier source",
+    "pickPlanning": "Choisissez un autre planning dans ce fichier",
     "pickRecent": "Choisir un fichier récent",
     "noRecent": "Aucun fichier récent",
     "readOnlyNote": "Le fichier source est lu en lecture seule — il n'est pas ouvert comme document.",

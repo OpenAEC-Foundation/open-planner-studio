@@ -178,6 +178,9 @@
     "startSnetUpdated": "'{{name}}' alkaa nyt aikaisintaan {{date}} (SNET).",
     "startSnetMany_one": "{{count}} tehtävä alkaa aikaisintaan uutena päivänään (SNET).",
     "startSnetMany_other": "{{count}} tehtävää alkaa aikaisintaan uutena päivänään (SNET).",
+    "startMovedByOther": "Toinen ohjelma siirsi tehtävän '{{name}}' alkua tässä tiedostossa. Aikataulu ottaa tämän alun käyttöön. Tallenna säilyttääksesi sen.",
+    "startsMovedByOthers_one": "Toinen ohjelma siirsi {{count}} tehtävän alkua tässä tiedostossa. Aikataulu ottaa tämän alun käyttöön. Tallenna säilyttääksesi sen.",
+    "startsMovedByOthers_other": "Toinen ohjelma siirsi {{count}} tehtävän alkua tässä tiedostossa. Aikataulu ottaa nämä alut käyttöön. Tallenna säilyttääksesi ne.",
     "startBlockedByConstraint": "Tehtävän '{{name}}' uutta aloitusta ei otettu käyttöön: tehtävällä on edeltäjä ja rajoite $t(task:constraintType.{{type}}) {{date}}, ja ne määräävät aloituksen. Muuta rajoitetta, jotta aloitus siirtyy.",
     "startBlockedByConstraintNoDate": "Tehtävän '{{name}}' uutta aloitusta ei otettu käyttöön: tehtävällä on edeltäjä ja rajoite $t(task:constraintType.{{type}}), ja ne määräävät aloituksen. Muuta rajoitetta, jotta aloitus siirtyy.",
     "startBlockedByConstraintMany_one": "Uutta aloitusta {{count}} tehtävälle ei otettu käyttöön: tehtävällä on edeltäjä ja muu rajoite kuin Alkaa aikaisintaan (SNET). Muuta rajoitetta, jotta aloitus siirtyy.",
@@ -404,6 +407,7 @@
     "durationUnitSkippedStale_other": "{{count}} tehtävää ohitettu: laske aikataulu ensin (F5), koska muunnos riippuu tehtävien paikoista.",
     "durationUnitSkippedNotExact_one": "{{count}} tehtävä ei muunnettu: sen kesto, tauot tai edistyminen eivät mahdu kalenterissa tarkalleen toiseen yksikköön.",
     "durationUnitSkippedNotExact_other": "{{count}} tehtävää ei muunnettu: niiden kesto, tauot tai edistyminen eivät mahdu kalenterissa tarkalleen toiseen yksikköön.",
+    "editRefused": "Tätä muutosta ei toteutettu.",
     "costTypeChangeRefused": "Resurssikirjasto haluaa vaihtaa tyypin kustannuksen ja muun tyypin välillä. Resurssilla on tässä projektissa resurssikohdistuksia, joten tyyppi pysyy ennallaan. Resurssi näkyy nyt kirjastosta poikkeavana.",
     "reportLayoutGone": "Raportin asettelua ei ole enää olemassa. Raportti näyttää taas kaikki tehtävät.",
     "reportFontNoBold": "{{name}} ei ole lihavoitua tyyliä. Lihavoitu teksti raportissa käyttää tavallista tyyliä.",
@@ -427,6 +431,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "{{count}} kalenterissa tässä IFC-tiedostossa mikään poikkeus ei enää lue työpäiväksi: {{calendars}}. Toinen ohjelma, kuten IfcOpenShell, on numeroinut tiedoston uudelleen, minkä jälkeen viittaukset työpäiviksi luettuihin poikkeuksiin eivät enää osoittaneet poikkeuksiin, joilla on työaikoja. Nämä viittaukset eivät siksi päde. Kun aikataulun muutoksen jälkeen tallennetaan, ne poistuvat.",
     "ifcForeignReplaceBlocked": "Ei tallennettu. Tämä on tiedosto, joka on avattu tässä sovelluksessa. Päivitä se komennolla Tallenna, tai tallenna kopio komennolla ”Tallenna nimellä” uudella nimellä.",
     "ifcForeignTargetChanged": "Ei tallennettu. Toinen ohjelma on sillä välin muuttanut tiedostoa. Muutokset ovat yhä sovelluksessa. Valitse Tallenna nimellä, jos ne halutaan säilyttää uudessa tiedostossa.",
+    "ifcxSaveClash": "Ei tallennettu. Toinen ohjelma on sillä välin muuttanut tässä tiedostossa samaa tietoa kuin tässä sovelluksessa on muutettu. Muutokset ovat yhä sovelluksessa. Valitse Tallenna nimellä, niin muutokset säilyvät uudessa tiedostossa.",
     "ifcForeignTargetGone": "Ei tallennettu. Tiedosto on siirretty tai poistettu, tai sitä ei voi enää lukea. Muutokset ovat yhä sovelluksessa. Valitse Tallenna nimellä, jos ne halutaan säilyttää uudessa tiedostossa.",
     "ifcForeignReplaceNotRecorded": "Ei tallennettu. Tiedostoa ei voi nyt turvallisesti korvata, koska palautusta ei voi päivittää. Muutokset ovat yhä sovelluksessa. Valitse Tallenna nimellä, jos ne halutaan säilyttää uudessa tiedostossa.",
     "ifcForeignDownloadCopy": "Kopio ladattu tiedostona {{file}}. Avattua tiedostoa ei ole päivitetty; muutokset jäävät tallentamattomiksi.",
@@ -586,6 +591,7 @@
     "languageHint": "Sovelluksen näyttökieli, otetaan käyttöön heti.",
     "version": "Versio",
     "versionHint": "Sovelluksen nykyinen versionumero.",
+    "ifcxVersion": "IFCX: jaettu skeema {{schema}}, profiili {{profile}}",
     "experimentalSection": "Kokeellinen",
     "experimentalEmpty": "Kokeellisia toimintoja ei ole tällä hetkellä.",
     "experimentalHide": "Piilota",
@@ -764,7 +770,8 @@
       "tour": "kierros, opastus, esittely, tour",
       "stats": "tilastot, lataukset",
       "benchmark": "benchmark, suorituskyky, nopeus",
-      "houseStyle": "yritysilme logo yritys osoite puhelin sähköposti verkkosivusto yhteystiedot raportti"
+      "houseStyle": "yritysilme logo yritys osoite puhelin sähköposti verkkosivusto yhteystiedot raportti",
+      "aiAccess": "AI, avustaja, MCP, sallia, kansio, Asiakirjat, käynnistin, kiinni, lupa"
     },
     "houseStyle": "Oletusyritysilme",
     "houseStyleHint": "Yritys, yhteystiedot ja logo, jotka jokainen uusi projekti tällä laitteella saa alkuun. Sen jälkeen yritysilme kuuluu projektiin ja kulkee tiedoston mukana."
@@ -805,7 +812,25 @@
     "connectPrompt": "Yhdistämiskehote",
     "connectPromptHint": "Tämä kehote sisältää tokenin. Käytä sitä vain luotetussa paikallisessa asiakasohjelmassa.",
     "connectPromptText": "Yhdistä MCP-palvelimeen, joka toimii tietokoneellani: nimi {{name}}, kuljetustapa streamable HTTP, URL {{url}}, otsakkeella Authorization: Bearer {{token}}. Lisää se MCP-asetuksiin (esimerkiksi mcpServers-lohkona) ja muodosta yhteys. Tarkista kytkentä pyytämällä työkalulista: siinä pitäisi näkyä {{count}} työkalua, joiden etuliite on {{prefix}}: toinen listaa komennot, toinen suorittaa ne. Tiivistä lyhyesti, mitä tällä palvelimella voi tehdä. Lue ennen mitään muutosta ensin aikataulun opas komennolla guide.get.",
-    "statusDot": "MCP-silta: {{status}}"
+    "statusDot": "MCP-silta: {{status}}",
+    "access": "AI-pääsy",
+    "allow": "AI saa käyttää tätä sovellusta",
+    "allowHint": "Myös kun sovellus on suljettu. Kun tämä on pois päältä, jokainen AI saa virheen.",
+    "whenClosed": "Kun sovellus on suljettu",
+    "whenClosedLaunch": "Käynnistä sovellus",
+    "whenClosedHeadless": "Toimi ilman ikkunaa",
+    "whenClosedError": "Älä tee mitään",
+    "readFolder": "Avaa kansiosta",
+    "writeFolder": "Tallenna kansioon",
+    "documents": "Asiakirjat",
+    "chooseFolder": "Valitse kansio",
+    "useDocuments": "Käytä asiakirjoja",
+    "launcherDecides": "OpenAEC-käynnistin päättää tämän kaikille OpenAEC-sovelluksille.",
+    "mcpRootOptional": "Työskentelykansio (voi olla tyhjä)",
+    "mcpRootPlaceholder": "Tyhjä: kansiot kohdassa ”AI-pääsy”",
+    "mcpExtensionFolders": "Asetetaanko itse? Avaa julkaisun .mcpb-tiedosto Claude Desktopissa. Se käyttää kansioita, jotka valitaan kohdassa ”AI-pääsy”.",
+    "accessHint": "Koskee jokaista tämän tietokoneen AI:ta, myös kun sovellus on suljettu.",
+    "localFolderOnly": "Valitse kansio tästä tietokoneesta; verkkokansio ei toimi."
   },
   "aiSafety": {
     "pause": "Keskeytä",
@@ -1034,6 +1059,8 @@
       "externalSuccessorViolatedFF": "Liian tiukka ulkoiselle seuraajalle {{task}} ({{project}}, {{relation}}): se päättyy viimeistään {{anchor}}, tämä tehtävä päättyy vasta {{own}}",
       "externalSuccessorViolatedSS": "Liian tiukka ulkoiselle seuraajalle {{task}} ({{project}}, {{relation}}): se alkaa viimeistään {{anchor}}, tämä tehtävä alkaa vasta {{own}}",
       "externalSuccessorViolatedFS": "Liian tiukka ulkoiselle seuraajalle {{task}} ({{project}}, {{relation}}): se alkaa viimeistään {{anchor}}, tämä tehtävä päättyy vasta {{own}}",
+      "actualAfterStatusDate": "Todellinen päivämäärä {{date}} on raportointipäivän {{statusDate}} jälkeen",
+      "expectedFinishNotPossible": "Odotettu loppu {{date}} ei ole mahdollinen: jäljellä oleva työ jää tämän päivämäärän jälkeen. Anna uusi päivämäärä",
       "outOfSequence": "Järjestyksestä poikkeava edistyminen: seuraajan edistyminen on ristiriidassa riippuvuuden kanssa",
       "truncatedLead": "Limitys katkaistu projektin aloituspäivän vuoksi — riippuvuutta ei noudateta täysin",
       "droppedSequence": "Riippuvuus ohitettu: edeltäjä tai seuraaja puuttuu tai ei ole lehtitehtävä",
@@ -1107,7 +1134,7 @@
     "importTitle": "Tuo kirjasto",
     "importInto": "Tuo kirjastoon",
     "chooseFile": "Valitse tiedosto…",
-    "importNotAPool": "Tämä IFC-tiedosto ei sisällä kirjastoa.",
+    "importNotAPool": "Tämä tiedosto ei sisällä resurssikirjastoa.",
     "entryDetails": "kohteen {{name}} tiedot",
     "importUnreadable": "Ei voitu lukea, joten jätettiin pois: {{items}}.",
     "importPreview": "{{calendars}} kalenteria, {{resources}} resurssia (versio {{version}}).",
@@ -2052,31 +2079,31 @@
         "name": "Primavera-tiedosto (.xer)",
         "kept": "Sovellus otti mukaan WBS:n ja tehtävät sekä riippuvuudet, kalenterit, resurssit, edistymisen, tehtäväkoodit ja mukautetut kentät. Perustasoprojekti tulee sen projektin perustasoksi, johon se viittaa.",
         "limited": "Riippuvuus kahden projektin välillä ei muutu aikataulun riippuvuudeksi. Jos laskenta poikkeaa, nähdään ensin päivämäärät sellaisina kuin Primavera ne tallensi.",
-        "save": "Tallennus kirjoittaa uuden IFC-tiedoston, johon alkuperäinen .xer sisältyy. Takaisin kirjoittaminen .xer-tiedostoon ei onnistu: .xer-tiedosto ei muutu koskaan."
+        "save": "Tallennus kirjoittaa uuden IFCX-tiedoston, johon alkuperäinen .xer sisältyy. Takaisin kirjoittaminen .xer-tiedostoon ei onnistu: .xer-tiedosto ei muutu koskaan."
       },
       "mpp": {
         "name": "MS Project -tiedosto (.mpp)",
         "kept": "Mukaan otettiin tehtävät rakenteineen, kestoineen ja rajoitteineen sekä riippuvuudet, kalenterit, resurssit, resurssikohdistukset ja edistyminen.",
         "limited": "Perustasot, kustannukset ja normaalihinnat, huomautukset sekä MS Projectin mukautetut kentät eivät tule mukaan. Jos laskenta poikkeaa, näytetään ensin päivämäärät sellaisina kuin MS Project ne tallensi.",
-        "save": "Tallennus kirjoittaa uuden IFC-tiedoston: .mpp-tiedosto ei muutu koskaan. Takaisin kirjoittaminen .mpp-tiedostoon ei onnistu. Vienti muotoon MS Project XML onnistuu."
+        "save": "Tallennus kirjoittaa uuden IFCX-tiedoston: .mpp-tiedosto ei muutu koskaan. Takaisin kirjoittaminen .mpp-tiedostoon ei onnistu. Komennolla Vie › MS Project XML onnistuu."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Mukaan otettiin tehtävät rakenteineen sekä riippuvuudet, rajoitteet, kalenterit, resurssit, resurssikohdistukset, edistyminen, raportointipäivä ja perustaso 0.",
         "limited": "Sovellus lukee mukautettuja tekstikenttiä ja tuo tehtävän huomautuksen sen kuvaukseksi. Muut mukautetut kentät, tehtäväkoodit sekä resurssien ja resurssikohdistusten huomautukset eivät tule mukaan. Projekti lasketaan laskentaprofiililla ”Open Planner Studio”.",
-        "save": "Tallennus kirjoittaa uuden IFC-tiedoston: XML-tiedosto ei muutu. Takaisin kirjoittaminen onnistuu komennolla Vie › MS Project XML."
+        "save": "Tallennus kirjoittaa uuden IFCX-tiedoston: XML-tiedosto ei muutu. Takaisin kirjoittaminen onnistuu komennolla Vie › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Mukaan otettiin WBS ja tehtävät sekä riippuvuudet, rajoitteet, kalenterit, resurssit, resurssikohdistukset, edistyminen ja raportointipäivä. Perustasoprojekti siirtyy sen projektin perustasoon, johon se kuuluu.",
         "limited": "Tavoitepäiviä, tehtäväkoodeja, mukautettuja kenttiä ja huomautuksia ei oteta mukaan. Projektia lasketaan profiililla ”Primavera P6”, tiedoston laskentavaihtoehdoilla.",
-        "save": "Tallennus kirjoittaa uuden IFC-tiedoston: XML-tiedosto ei muutu. Takaisin kirjoittaminen onnistuu komennolla Vie › Primavera P6 XML."
+        "save": "Tallennus kirjoittaa uuden IFCX-tiedoston: XML-tiedosto ei muutu. Takaisin kirjoittaminen onnistuu komennolla Vie › Primavera P6 XML."
       },
       "csv": {
         "name": "CSV-tiedosto",
         "kept": "Sovellus luki yhdeltä riviltä yhden tehtävän: nimen, WBS-koodin, keston, päivämäärät, edeltäjät, edistymisen ja valitut tekstikentät.",
         "limited": "CSV-tiedosto ei sisällä resursseja, kalentereita, rajoitteita, tavoitepäiviä eikä perustasoja. Projektin nimi on CSV Import.",
-        "save": "Tallennus kirjoittaa uuden IFC-tiedoston: CSV-tiedosto ei muutu. Takaisin kirjoittaminen onnistuu komennolla Vie › CSV (puolipisteillä erotettu)."
+        "save": "Tallennus kirjoittaa uuden IFCX-tiedoston: CSV-tiedosto ei muutu. Takaisin kirjoittaminen onnistuu komennolla Vie › CSV (puolipisteillä erotettu)."
       }
     }
   },
@@ -2197,6 +2224,9 @@
       "step": "Tämä on IFC-tiedosto, jonka tiedostopääte on .ifcx. Vaihda päätteeksi .ifc ja avaa tiedosto uudelleen."
     },
     "writeRefused": "IFCX-tiedostoa ei kirjoitettu. Tämä aikataulu sisältää tietoja, joita sovellus ei vielä tallenna IFCX-muodossa, tai kirjoittamisen jälkeinen tarkistus löysi eron. Tallenna aikataulu komennolla Vie → IFC.",
+    "releaseUnfit": "Ei tallennettu. Tämä tiedosto käyttää IFCX-skeemajulkaisua {{release}}. Aikataulu, jonka Open Planner Studio tekee, ei sovi tähän julkaisuun ilman muuntamista. Muutokset ovat yhä sovelluksessa. Valitse Tallenna nimellä, niin muutokset säilyvät uudessa tiedostossa julkaisussa {{current}}.",
+    "releaseUnknown": "Ei tallennettu. Tämä tiedosto käyttää IFCX-skeemajulkaisua {{release}}, jota Open Planner Studio ei vielä tunne. Muutokset ovat yhä sovelluksessa. Päivitä sovellus tai tallenna aikataulu komennolla Vie → IFC.",
+    "releaseNotConvertible": "Ei tallennettu. Tämä tiedosto käyttää IFCX-skeemajulkaisua {{release}}. Osa muista tiedoista on määritelty julkaisussa {{current}} toisin, eikä Open Planner Studio pysty muuntamaan niitä. Muutokset ovat yhä sovelluksessa. Tallenna aikataulu komennolla Vie → IFC.",
     "nameMismatch": "Tämä nimi ei vastaa aikataulun tiedostomuotoa. Valitse nimi, joka päättyy .ifc-tunnisteeseen IFC-muodossa tai .ifcx-tunnisteeseen IFCX-muodossa. Tähän tiedostoon ei kirjoitettu mitään.",
     "nameMismatchWritten": "{{file}} sisältää nyt aikataulun IFC-muodossa. Nimi, joka päättyy .ifcx-päätteeseen, avautuu IFCX-muodossa: nimeä tiedosto uudelleen niin, että se päättyy .ifc-päätteeseen, jotta se avautuu taas.",
     "saveAs": {
@@ -2209,19 +2239,20 @@
     "fileDropRefused": "Ei avattu: {{names}}. Sovellus avaa vain IFC-, IFCX-, XML-, MPP-, XER- ja CSV-tiedostoja.",
     "planSuffix": "aikataulu",
     "model": {
-      "opened": "Uusi aikataulu tiedostolle {{file}}. Malli pysyy ennallaan.",
+      "opened": "Uusi aikataulu tiedostossa {{file}}. Tallennettaessa aikataulu tulee tähän tiedostoon. Mitä siinä jo on, pysyy ennallaan.",
       "unchecked": "Malli {{file}} puuttuu tai on muuttunut. Rakennusosien linkkejä ei ole tarkistettu.",
       "checked": "Malli {{file}} on taas käytettävissä. Rakennusosien yhteydet on tarkistettu uudelleen.",
       "saveAsIfc": "Tallenna tämä aikataulu IFCX-muodossa, jotta malliviitteet säilyvät.",
       "ifcExportLoss": "Mallin viite ja rakennusosien linkit ovat vain IFCX-aikataulussa. IFC-vienti ei sisällä niitä."
     },
     "import": {
-      "opened": "Aikataulu avattu tiedostosta {{file}}. Tallennettaessa luodaan oma aikataulutiedosto.",
+      "opened": "Aikataulu avattu tiedostosta {{file}}. Tallennettaessa muutokset tulevat tähän tiedostoon. Muiden ohjelmien tiedot säilyvät.",
       "origin": "Alkuperä tiedoston otsikon mukaan: {{origin}}.",
       "schemaVersions": "Tiedoston otsikossa mainitaan IFCX-skeema {{inHeader}}, mutta tiedosto käyttää skeemaa {{imported}}. {{imported}} on voimassa.",
       "leftBehind": "Vain tiedostossa {{file}}: {{items}}.",
       "workplans": "Muut työsuunnitelmat lähdetiedostossa ({{total}}): {{paths}}.",
       "schedules": "Muita aikatauluja lähdetiedostossa ({{total}}) poluissa {{paths}}.",
+      "withoutPlanning": "Tehtävät ja perustasot, jotka eivät kuulu mihinkään aikatauluun, jäävät tiedostoon eivätkä avaudu ({{total}}): {{names}}.",
       "manual": "Tehtävät, jotka on muutetun päivämäärän vuoksi siirretty manuaaliseen aikatauluun: {{total}}.",
       "noTasks": "Tuettuja aikataulutietoja ei löytynyt."
     }
@@ -2277,6 +2308,14 @@
     "all": "Valitse kaikki tekstisarakkeet",
     "open": "Avaa",
     "selection": "{{selected}} / {{total}} valittu"
+  },
+  "ifcxPlannings": {
+    "title": "Aikataulujen avaaminen",
+    "hint": "Tässä tiedostossa on useampi kuin yksi aikataulu. Jokainen valittu aikataulu avautuu omalle välilehdelleen.",
+    "tasks_one": "{{count}} tehtävä",
+    "tasks_other": "{{count}} tehtävää",
+    "open": "Avaa",
+    "newName": "Uusi aikataulu"
   },
   "weekly": {
     "title": "Päivitä aikataulu viikkolistasta",

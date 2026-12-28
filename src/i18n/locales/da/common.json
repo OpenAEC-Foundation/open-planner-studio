@@ -178,6 +178,9 @@
     "startSnetUpdated": "'{{name}}' starter nu tidligst {{date}} (SNET).",
     "startSnetMany_one": "{{count}} opgave starter tidligst på sin nye dato (SNET).",
     "startSnetMany_other": "{{count}} opgaver starter tidligst på deres nye dato (SNET).",
+    "startMovedByOther": "Et andet program har flyttet starten på »{{name}}« i denne fil. Tidsplanen overtager den start. Gem for at beholde den.",
+    "startsMovedByOthers_one": "Et andet program har flyttet starten på {{count}} opgave i denne fil. Tidsplanen overtager den start. Gem for at beholde den.",
+    "startsMovedByOthers_other": "Et andet program har flyttet starten på {{count}} opgaver i denne fil. Tidsplanen overtager disse starter. Gem for at beholde dem.",
     "startBlockedByConstraint": "Den nye start for '{{name}}' er ikke brugt: opgaven har en foregående opgave, og begrænsningen $t(task:constraintType.{{type}}) {{date}} bestemmer starten. Ændr den begrænsning for at forskyde starten.",
     "startBlockedByConstraintNoDate": "Den nye start for '{{name}}' er ikke anvendt: opgaven har en foregående opgave og begrænsningen $t(task:constraintType.{{type}}), og de bestemmer starten. Ændr begrænsningen for at flytte starten.",
     "startBlockedByConstraintMany_one": "Den nye start for {{count}} opgave er ikke brugt: opgaven har en foregående opgave og en anden begrænsning end Start ikke tidligere end (SNET). Ændr den begrænsning for at forskyde starten.",
@@ -404,6 +407,7 @@
     "durationUnitSkippedStale_other": "{{count}} opgaver sprunget over: beregn tidsplanen først (F5), for omregningen afhænger af, hvor opgaverne står.",
     "durationUnitSkippedNotExact_one": "{{count}} opgave ikke konverteret: varigheden, afbrydelserne eller fremdriften passer ikke præcist i den anden enhed på kalenderen.",
     "durationUnitSkippedNotExact_other": "{{count}} opgaver ikke konverteret: varighederne, afbrydelserne eller fremdriften passer ikke præcist i den anden enhed på kalenderen.",
+    "editRefused": "Denne ændring er ikke gennemført.",
     "costTypeChangeRefused": "Ressourcebiblioteket vil skifte typen mellem omkostning og en anden type. Ressourcen har tildelinger i dette projekt, så typen bliver, som den er. Ressourcen vises nu som afvigende fra biblioteket.",
     "reportLayoutGone": "Rapportens layout findes ikke længere. Rapporten viser igen alle opgaver.",
     "reportFontNoBold": "{{name}} har ingen fed variant. Fed tekst i rapporten bruger den almindelige skrifttype.",
@@ -427,6 +431,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "I {{count}} kalendere i denne IFC-fil læses ingen undtagelse længere som arbejdsdag: {{calendars}}. Et andet program, f.eks. IfcOpenShell, har nummereret filen igen, og derefter pegede henvisningerne til de arbejdsdagsundtagelser ikke længere på undtagelser med arbejdstimer. Disse henvisninger gælder derfor ikke. Gemmer du efter en ændring i tidsplanen, bortfalder de.",
     "ifcForeignReplaceBlocked": "Ikke gemt. Det er den fil, du har åben. Brug Gem for at opdatere den, eller Gem som med et nyt navn for en kopi.",
     "ifcForeignTargetChanged": "Ikke gemt. Filen er i mellemtiden ændret af et andet program. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
+    "ifcxSaveClash": "Ikke gemt. Et andet program har i mellemtiden ændret de samme data i denne fil som du. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
     "ifcForeignTargetGone": "Ikke gemt. Filen er flyttet, slettet eller kan ikke længere læses. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
     "ifcForeignReplaceNotRecorded": "Ikke gemt. Filen kan lige nu ikke sikkert erstattes, fordi genoprettelse efter nedbrud ikke kan opdateres. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
     "ifcForeignDownloadCopy": "Kopi downloadet som {{file}}. Den åbnede fil er ikke opdateret; ændringerne står fortsat som ikke gemt.",
@@ -586,6 +591,7 @@
     "languageHint": "Appens visningssprog, med det samme taget i brug.",
     "version": "Version",
     "versionHint": "Appens aktuelle versionsnummer.",
+    "ifcxVersion": "IFCX: delt skema {{schema}}, profil {{profile}}",
     "experimentalSection": "Eksperimentelt",
     "experimentalEmpty": "Der er ingen eksperimentelle funktioner lige nu.",
     "experimentalHide": "Skjul",
@@ -764,7 +770,8 @@
       "tour": "rundvisning, forklaring, introduktion, tour",
       "stats": "statistik, downloads",
       "benchmark": "benchmark, ydeevne, hastighed",
-      "houseStyle": "husstil logo virksomhed adresse telefon e-mail website kontakt rapport"
+      "houseStyle": "husstil logo virksomhed adresse telefon e-mail website kontakt rapport",
+      "aiAccess": "AI, assistent, MCP, tillad, mappe, Dokumenter, launcher, lukket, tilladelse"
     },
     "houseStyle": "Standard husstil",
     "houseStyleHint": "Virksomhed, kontaktoplysninger og logo, som hvert nyt projekt på denne enhed starter med. Herefter hører husstilen til projektet og rejser med filen."
@@ -805,7 +812,25 @@
     "connectPrompt": "Forbindelsesprompt",
     "connectPromptHint": "Denne prompt indeholder dit token. Brug den kun i en betroet lokal klient.",
     "connectPromptText": "Forbind til en MCP-server, der kører på min computer: navn {{name}}, transport streamable HTTP, URL {{url}}, med headeren Authorization: Bearer {{token}}. Tilføj den til din MCP-konfiguration (for eksempel som en mcpServers-blok) og opret forbindelse. Hent derefter værktøjslisten som kontrol: du bør se {{count}} værktøjer med præfikset {{prefix}}: det ene viser kommandoerne, det andet udfører dem. Opsummer kort, hvad du kan gøre med denne server. Læs først tidsplanguiden med kommandoen guide.get, før du ændrer noget.",
-    "statusDot": "MCP-bro: {{status}}"
+    "statusDot": "MCP-bro: {{status}}",
+    "access": "Adgang for AI",
+    "allow": "Lad AI bruge denne app",
+    "allowHint": "Også når appen er lukket. Er den slået fra, får hver AI en fejl.",
+    "whenClosed": "Når appen er lukket",
+    "whenClosedLaunch": "Start appen",
+    "whenClosedHeadless": "Arbejd uden vindue",
+    "whenClosedError": "Gør ingenting",
+    "readFolder": "Åbn fra",
+    "writeFolder": "Gem i",
+    "documents": "Dokumenter",
+    "chooseFolder": "Vælg mappe",
+    "useDocuments": "Brug Dokumenter",
+    "launcherDecides": "OpenAEC-launcheren afgør dette for alle OpenAEC-apps.",
+    "mcpRootOptional": "Arbejdsmappe (kan være tom)",
+    "mcpRootPlaceholder": "Tom: mapperne under »Adgang for AI«",
+    "mcpExtensionFolders": "Vil du selv opsætte det? Åbn .mcpb-filen fra releasen i Claude Desktop. Den bruger de mapper, du vælger under »Adgang for AI«.",
+    "accessHint": "Gælder for enhver AI på denne computer, også når appen er lukket.",
+    "localFolderOnly": "Vælg en mappe på denne computer; en netværksmappe virker ikke."
   },
   "aiSafety": {
     "pause": "Pausér",
@@ -1034,6 +1059,8 @@
       "externalSuccessorViolatedFF": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne opgave slutter først {{own}}",
       "externalSuccessorViolatedSS": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den starter senest {{anchor}}, denne opgave starter først {{own}}",
       "externalSuccessorViolatedFS": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den starter senest {{anchor}}, denne opgave slutter først {{own}}",
+      "actualAfterStatusDate": "Faktisk dato {{date}} ligger efter statusdatoen {{statusDate}}",
+      "expectedFinishNotPossible": "Forventet slutdato {{date}} er ikke mulig: det resterende arbejde ligger efter denne dato. Indtast en ny dato",
       "outOfSequence": "Uden for rækkefølge: fremdriften i den efterfølgende opgave strider mod afhængigheden",
       "truncatedLead": "Forskud afkortet af projektstartdatoen. Afhængigheden er ikke fuldt udnyttet",
       "droppedSequence": "Afhængighed ignoreret: foregående opgave eller efterfølgende opgave mangler, eller er ikke en bladopgave",
@@ -1107,7 +1134,7 @@
     "importTitle": "Importer bibliotek",
     "importInto": "Importer til ressourcebibliotek",
     "chooseFile": "Vælg fil…",
-    "importNotAPool": "Denne IFC-fil indeholder ikke et ressourcebibliotek.",
+    "importNotAPool": "Denne fil indeholder ikke et ressourcebibliotek.",
     "entryDetails": "oplysninger om {{name}}",
     "importUnreadable": "Kunne ikke læses og er derfor udeladt: {{items}}.",
     "importPreview": "{{calendars}} kalendere, {{resources}} ressourcer (version {{version}}).",
@@ -2052,31 +2079,31 @@
         "name": "Primavera-fil (.xer)",
         "kept": "Appen overtog WBS og opgaverne med afhængigheder, kalendere, ressourcer, fremdrift, opgavekoder og brugerdefinerede felter. Et projekt med oprindelig plan bliver den oprindelige plan for det projekt, der henviser til det.",
         "limited": "En afhængighed mellem to projekter bliver ikke en afhængighed i din tidsplan. Afviger beregningen, så ser du først datoerne, som Primavera gemte dem.",
-        "save": "Gem skriver en ny IFC-fil med den oprindelige .xer-fil indeni. Det er ikke muligt at skrive tilbage til .xer. Din .xer-fil ændres aldrig."
+        "save": "Gem skriver en ny IFCX-fil med den oprindelige .xer-fil indeni. Det er ikke muligt at skrive tilbage til .xer. Din .xer-fil ændres aldrig."
       },
       "mpp": {
         "name": "MS Project-fil (.mpp)",
         "kept": "Appen overtog opgaver med struktur, varighed og begrænsninger, samt afhængigheder, kalendere, ressourcer, tildelinger og fremdrift.",
         "limited": "Oprindelige planer, omkostninger og standardsatser, noter og brugerdefinerede felter fra MS Project følger ikke med. Hvis beregningen afviger, ser du først de datoer, som MS Project gemte.",
-        "save": "Gem skriver en ny IFC-fil: din .mpp-fil ændres aldrig. Det er ikke muligt at skrive tilbage til .mpp. Du kan eksportere til »MS Project XML«."
+        "save": "Gem skriver en ny IFCX-fil: din .mpp-fil ændres aldrig. Det er ikke muligt at skrive tilbage til .mpp. Du kan eksportere til »MS Project XML«."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Appen overtog opgaver med struktur, samt afhængigheder, begrænsninger, kalendere, ressourcer, tildelinger, fremdrift, statusdatoen og den oprindelige plan 0.",
         "limited": "Appen læser brugerdefinerede tekstfelter og overtager en opgaves note som dens beskrivelse. Andre brugerdefinerede felter, opgavekoder og noter til ressourcer og tildelinger medtages ikke. Projektet beregner med beregningsprofilen Open Planner Studio.",
-        "save": "Gem skriver en ny IFC-fil: din XML-fil ændres ikke. Du kan skrive tilbage med Eksporter › »MS Project XML«."
+        "save": "Gem skriver en ny IFCX-fil: din XML-fil ændres ikke. Du kan skrive tilbage med Eksportér › »MS Project XML«."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Appen overtog WBS og opgaverne, med afhængigheder, begrænsninger, kalendere, ressourcer, tildelinger, fremdrift og statusdatoen. Et projekt med oprindelig plan bliver en oprindelig plan for det projekt, det hører til.",
         "limited": "Deadlines, opgavekoder, brugerdefinerede felter og noter følger ikke med. Projektet beregner som »Primavera P6«, med beregningsindstillingerne fra filen.",
-        "save": "Gem skriver en ny IFC-fil: din XML-fil ændres ikke. Du kan skrive tilbage med Eksporter › »Primavera P6 XML«."
+        "save": "Gem skriver en ny IFCX-fil: din XML-fil ændres ikke. Du kan skrive tilbage med Eksportér › »Primavera P6 XML«."
       },
       "csv": {
         "name": "CSV-fil",
         "kept": "Appen læste én opgave pr. række: navn, WBS-kode, varighed, datoer, foregående opgaver, fremdrift og de valgte tekstfelter.",
         "limited": "En CSV indeholder ingen ressourcer, kalendere, begrænsninger, deadlines eller oprindelige planer. Projektet hedder CSV Import.",
-        "save": "Gem skriver en ny IFC-fil: din CSV-fil ændres ikke. Du kan skrive tilbage med Eksporter › »CSV (semikolonsepareret)«."
+        "save": "Gem skriver en ny IFCX-fil: din CSV ændres ikke. Du kan skrive tilbage med Eksportér › »CSV (semikolonsepareret)«."
       }
     }
   },
@@ -2197,6 +2224,9 @@
       "step": "Dette er en IFC-fil med filendelsen .ifcx. Omdøb filen, så den slutter på .ifc, og åbn den igen."
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplan indeholder data, som appen endnu ikke gemmer i IFCX, eller kontrollen efter skrivningen fandt en forskel. Gem tidsplanen med Eksportér → IFC.",
+    "releaseUnfit": "Ikke gemt. Denne fil bruger IFCX-skemarelease {{release}}. Tidsplanen i Open Planner Studio passer ikke ind i den uden konvertering. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil i release {{current}}.",
+    "releaseUnknown": "Ikke gemt. Denne fil bruger IFCX-skemarelease {{release}}, som denne version af Open Planner Studio endnu ikke kender. Dine ændringer er stadig i appen. Opdater appen, eller gem tidsplanen med Eksportér → IFC.",
+    "releaseNotConvertible": "Ikke gemt. Denne fil bruger IFCX-skemarelease {{release}}. En del af de andre data i den er defineret anderledes i release {{current}}, og det kan Open Planner Studio ikke konvertere. Dine ændringer er stadig i appen. Gem tidsplanen med Eksportér → IFC.",
     "nameMismatch": "Dette navn passer ikke til tidsplanens filformat. Vælg et navn, der slutter på .ifc til IFC eller .ifcx til IFCX. Der er ikke skrevet noget til denne fil.",
     "nameMismatchWritten": "{{file}} indeholder nu tidsplanen som IFC. Et navn, der ender på .ifcx, åbnes som IFCX: omdøb filen, så den ender på .ifc, for at åbne den igen.",
     "saveAs": {
@@ -2209,19 +2239,20 @@
     "fileDropRefused": "Ikke åbnet: {{names}}. Appen åbner kun IFC, IFCX, XML, MPP, XER og CSV.",
     "planSuffix": "tidsplan",
     "model": {
-      "opened": "Ny tidsplan ved {{file}}. Modellen forbliver uændret.",
+      "opened": "Ny tidsplan i {{file}}. Når du gemmer, kommer tidsplanen i denne fil. Det, der allerede står i den, bliver stående.",
       "unchecked": "Modellen {{file}} mangler eller er ændret. Koblingerne til bygningsdele er ikke kontrolleret.",
       "checked": "Modellen {{file}} er tilgængelig igen. Forbindelserne til bygningsdelene er kontrolleret igen.",
       "saveAsIfc": "Gem denne tidsplan som IFCX for at bevare henvisningerne til modellen.",
       "ifcExportLoss": "Henvisningen til modellen og koblingerne til bygningsdele findes kun i IFCX-tidsplanen. IFC-eksporten indeholder dem ikke."
     },
     "import": {
-      "opened": "Tidsplan fra {{file}} åbnet. Når du gemmer, opretter du en egen tidsplanfil.",
+      "opened": "Tidsplan fra {{file}} åbnet. Når du gemmer, kommer dine ændringer i denne fil. Data fra andre programmer bliver stående.",
       "origin": "Herkomst ifølge filhovedet: {{origin}}.",
       "schemaVersions": "Filhovedet nævner IFCX-skema {{inHeader}}, men filen bruger {{imported}}. {{imported}} gælder.",
       "leftBehind": "Kun i {{file}}: {{items}}.",
       "workplans": "Øvrige arbejdsplaner i kildefilen ({{total}}): {{paths}}.",
       "schedules": "Øvrige tidsplaner i kildefilen ({{total}}) på stierne {{paths}}.",
+      "withoutPlanning": "Opgaver og oprindelige planer, der ikke hører til nogen tidsplan, bliver i filen og åbnes ikke ({{total}}): {{names}}.",
       "manual": "Opgaver der nu er planlagt manuelt, fordi en dato er ændret: {{total}}.",
       "noTasks": "Ingen understøttede tidsplandata fundet."
     }
@@ -2277,6 +2308,14 @@
     "all": "Vælg alle tekstkolonner",
     "open": "Åbn",
     "selection": "{{selected}} af {{total}} valgt"
+  },
+  "ifcxPlannings": {
+    "title": "Åbn tidsplaner",
+    "hint": "Denne fil indeholder mere end én tidsplan. Hver tidsplan, du vælger, åbnes på sin egen fane.",
+    "tasks_one": "{{count}} opgave",
+    "tasks_other": "{{count}} opgaver",
+    "open": "Åbn",
+    "newName": "Ny tidsplan"
   },
   "weekly": {
     "title": "Opdater tidsplanen fra en ugeliste",
