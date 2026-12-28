@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const RUST_PATHS = [/^src-tauri\//, /^Cargo\.toml$/, /^Cargo\.lock$/];
+const RUST_PATHS = [/^src-tauri\//, /^openaec\//, /^Cargo\.toml$/, /^Cargo\.lock$/];
 const BUILD_PATHS = [/^package\.json$/, /^package-lock\.json$/, /^\.github\/workflows\/ci\.yml$/, /^scripts\/ci-apt-update\.sh$/];
 const CLI_PATHS = [
   /^crates\/planner-cli\//, /^headless\//, /^src\/(?!components\/)/, /^public\/agent\//, /^public\/skills\//,
