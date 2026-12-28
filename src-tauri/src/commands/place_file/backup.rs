@@ -18,15 +18,41 @@ const NO_ACCESS: PlaceError = PlaceError::Refused {
 };
 
 fn backup_name(name: &str) -> bool {
-    let Some((_, tail)) = name.rsplit_once(".ops-") else {
+    use time::{macros::format_description, PrimitiveDateTime};
+    let Some((stem, tail)) = name.rsplit_once(".ops-") else {
         return false;
     };
     let Some((tag, extension)) = tail.split_once('.') else {
         return false;
     };
+    let Some(stamp) = stem.get(stem.len().saturating_sub(25)..) else {
+        return false;
+    };
+    let format =
+        format_description!("-[year]-[month]-[day]T[hour]-[minute]-[second]-[subsecond digits:3]Z");
     tag.len() == 32
-        && tag.bytes().all(|b| b.is_ascii_hexdigit())
+        && tag.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         && matches!(extension, "ifc" | "ifcx" | "json")
+        && PrimitiveDateTime::parse(stamp, format).is_ok()
+}
+
+#[cfg(unix)]
+fn verify_named(source: &File, bytes: &[u8]) -> Result<(), PlaceError> {
+    use std::os::unix::fs::FileExt;
+    let mut buffer = [0; 64 * 1024];
+    let mut offset = 0;
+    for chunk in bytes.chunks(buffer.len()) {
+        let read = &mut buffer[..chunk.len()];
+        source.read_exact_at(read, offset).map_err(io_error)?;
+        if read != chunk {
+            return Err(PlaceError::SourceChanged);
+        }
+        offset += chunk.len() as u64;
+    }
+    if source.metadata().map_err(io_error)?.len() != offset {
+        return Err(PlaceError::SourceChanged);
+    }
+    Ok(())
 }
 
 #[cfg(unix)]
@@ -35,8 +61,8 @@ fn create_named(dir: &OpenDir, name: &str) -> io::Result<File> {
     Ok(openat(
         &dir.file,
         name,
-        OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC,
-        Mode::RUSR | Mode::WUSR,
+        OFlags::CREATE | OFlags::EXCL | OFlags::RDWR | OFlags::CLOEXEC,
+        Mode::RUSR,
     )?
     .into())
 }
@@ -141,10 +167,18 @@ pub(super) fn write_backup(
     }
 
     let mut source = create_named(&dir, helper).map_err(io_error)?;
-    let result = source
-        .write_all(bytes)
-        .map_err(io_error)
-        .and_then(|()| place_open(&dir, &source, helper, target, path, &SystemOps));
+    let result = source.write_all(bytes).map_err(io_error).and_then(|()| {
+        place_open(&dir, &source, helper, target, path, &SystemOps, || {
+            #[cfg(unix)]
+            verify_named(&source, bytes)?;
+            Ok(())
+        })
+    });
+    #[cfg(unix)]
+    if result.is_ok() {
+        use rustix::fs::{fchmod, Mode};
+        let _ = fchmod(&source, Mode::RUSR | Mode::WUSR);
+    }
     if result.is_err()
         && sys::source_info(&source)
             .is_ok_and(|info| info.links == 1 && sys::id_in_dir(&dir, helper).ok() == Some(info.id))

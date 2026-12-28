@@ -72,6 +72,14 @@ function placeOnDisk(from: string, to: string, forbidden: ((path: string) => boo
   return { resolve: { code: 'placed' } };
 }
 
+function discardPartialBackup(fd: number, path: string): void {
+  try {
+    const file = fs.fstatSync(fd, { bigint: true });
+    const name = fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (file.nlink === 1n && file.dev === name?.dev && file.ino === name.ino) fs.ftruncateSync(fd);
+  } catch { }
+}
+
 const isBytes = (value: unknown): boolean => value instanceof ArrayBuffer || ArrayBuffer.isView(value);
 const containsBytes = (value: unknown): boolean => isBytes(value)
   || (value !== null && typeof value === 'object' && Object.values(value).some(containsBytes));
@@ -327,15 +335,16 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
           const size = fs.fstatSync(fd).size;
           const room = faults.writeErrorAfter === null ? data.length : Math.max(0, faults.writeErrorAfter - size);
           const n = Math.min(data.length, room);
-          if (n > 0) fs.writeSync(fd, data, 0, n);
-          if (n < data.length) throw `failed to write bytes to file at path: ${p} with error: No space left on device (os error 28)`;
-        } finally { fs.closeSync(fd); }
-        if (backup) {
+          const written = n > 0 ? fs.writeSync(fd, data, 0, n) : 0;
+          if (written < data.length) throw `failed to write bytes to file at path: ${p} with error: No space left on device (os error 28)`;
+          if (!backup) return null;
           const answer = placeOnDisk(p, target, faults.forbidden);
           if ('reject' in answer) throw answer.reject;
           return answer.resolve;
-        }
-        return null;
+        } catch (error) {
+          if (backup) discardPartialBackup(fd, p);
+          throw error;
+        } finally { fs.closeSync(fd); }
       }
       case 'plugin:fs|rename':
         if (faults.renameError !== null) throw faults.renameError;

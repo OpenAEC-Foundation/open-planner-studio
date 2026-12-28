@@ -26,6 +26,7 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 percent-encoding = "2.3.2"
+time = { version = "0.3.47", features = ["macros", "parsing"] }
 openaec-command = { path = "../openaec/crates/openaec-command" }
 # Eén draaiend venster per installatie (bevinding K5): twee instanties deelden dezelfde
 # appDataDir en wisten elkaars recovery-snapshots. Zie de registratie in main.rs — die moet

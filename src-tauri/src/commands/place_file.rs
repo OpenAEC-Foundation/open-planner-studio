@@ -757,7 +757,7 @@ pub(crate) fn place(
             io_error(e)
         }
     })?;
-    place_open(&dir, &source, from_name, to_name, to, ops)
+    place_open(&dir, &source, from_name, to_name, to, ops, || Ok(()))
 }
 
 fn place_open(
@@ -767,12 +767,14 @@ fn place_open(
     to_name: &str,
     to: &str,
     ops: &dyn PlaceOps,
+    verify: impl FnOnce() -> Result<(), PlaceError>,
 ) -> Result<PlaceOutcome, PlaceError> {
     // Eén lezing van de open bron, niet opnieuw op naam; een lezing die mislukt, is een fout, nooit "één".
     let source_id = admit_source(sys::source_info(source).map_err(io_error)?)?;
 
     // 7. Inhoud vastleggen vóór de naam verandert.
     ops.sync_file(source).map_err(io_error)?;
+    verify()?;
     if sys::id_in_dir(dir, from_name).ok() != Some(source_id) {
         return Err(PlaceError::SourceChanged);
     }
