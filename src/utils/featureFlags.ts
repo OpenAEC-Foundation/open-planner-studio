@@ -24,6 +24,13 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
     writesNewIfcData: false,
     texts: [], // alleen naam en uitleg
   },
+  {
+    id: 'feedback-project-file',
+    nameKey: 'settings.feedbackProjectFile',
+    descriptionKey: 'settings.feedbackProjectFileHint',
+    writesNewIfcData: false,
+    texts: ['common:feedback.project.*'],
+  },
 ];
 
 export type FeatureFlagValues = Record<string, boolean>;

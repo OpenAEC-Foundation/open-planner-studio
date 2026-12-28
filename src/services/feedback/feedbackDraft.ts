@@ -20,6 +20,7 @@ export type FeedbackAnswers = Partial<Record<FeedbackQuestionId, string>>;
 export interface FeedbackDraft {
   type: FeedbackType;
   answers: FeedbackAnswers;
+  attachProject: boolean;
   suspect: string;
   email: string;
   attachScreenshot: boolean;

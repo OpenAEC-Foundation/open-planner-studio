@@ -6,7 +6,15 @@ import enMenu from '@/i18n/locales/en/menu.json';
 import nlMenu from '@/i18n/locales/nl/menu.json';
 import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import type { Task } from '@/types/task';
+import { readFileSync } from 'node:fs';
+import { createAppStoreContext } from '@/state/appStoreFactory';
+import { buildExportIFCInput } from '@/state/ifcSaveInput';
+import { ifcCalendarBandLayout } from '@/services/ifc/ifcClock';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { anonymousProject, projectSnapshot } from '@/services/feedback/anonymousProject';
 import { checkVoltooid } from './checkKit';
+import { openInStore } from './ifcAppRoute';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -128,6 +136,74 @@ eq('25 Engels bibliotheek', exportFileSuffix('library'), 'library');
 await i18next.changeLanguage('fr');
 eq('26 ontbrekende vertaling valt terug op Engels', exportFileSuffix('progress'), 'progress');
 eq('27 ontbrekende bibliotheekvertaling valt terug op Engels', exportFileSuffix('library'), 'library');
+
+const SECRET = 'Geheimstraat';
+const secret = (field: string) => `${SECRET}-${field}`;
+const source = readFileSync('tests/planning/fixtures/oude-tags/v2026.43.0-10-villa-wassenaar.ifc');
+const { store: villa } = await openInStore(source);
+const V = () => villa.getState();
+V().setProject({
+  name: secret('project'), description: secret('projectDescription'), author: secret('author'), company: secret('company'),
+  p6ProjectCode: secret('p6Code'), contact: { email: `${SECRET}@example.com`, addressLines: [secret('address')] },
+  schedulingOptions: { leveling: { levelAllResources: true, priority: [{ field: 'priority_type', direction: 'ASC' }] } },
+});
+const saturday = {
+  ...V().calendar,
+  name: secret('calendar'),
+  description: secret('calendarDescription'),
+  holidays: [{ name: secret('holiday'), startDate: '2026-06-10', endDate: '2026-06-10' }],
+  boundedWorkingTimes: [{
+    name: secret('saturday'), startDate: '2026-06-13', endDate: '2026-06-13', recurrence: 'DAILY' as const, bands: [{ start: 480, end: 720 }],
+  }],
+};
+const unknownProperty = { labelFromSource: secret('unknownProperty') };
+const suspended = V().tasks.find(task => task.childIds.length === 0)!.id;
+villa.setState(state => ({
+  tasks: state.tasks.map(task => ({
+    ...task,
+    name: secret('task'),
+    description: secret('description'),
+    wbsCode: '19827741',
+    p6TaskId: secret('p6Task'),
+    p6ProjectId: secret('p6Project'),
+    notes: [{ id: 'n1', text: secret('note'), done: false }],
+    customFields: { text: secret('customValue'), number: 42, date: '2026-06-11' },
+    ...(task.id === suspended ? {
+      p6SuspendResume: true, time: { ...task.time, stop: '2026-06-05T09:00', resume: '2026-06-08T09:00' },
+    } : {}),
+  })),
+  customFieldDefs: [
+    { id: 'text', name: secret('field'), type: 'text' as const, ...unknownProperty },
+    { id: 'number', name: secret('number'), type: 'number' as const },
+    { id: 'date', name: secret('date'), type: 'date' as const },
+  ],
+  calendar: {
+    ...saturday,
+    ifcTimePeriods: [{
+      start: 480, end: 720, startText: '08:00:00+02:00', endText: '12:00:00+02:00', binding: 'bounded:0:0',
+      layout: ifcCalendarBandLayout(saturday),
+    }],
+  },
+  activityCodeTypes: [{ id: 'ac1', name: secret('codeType'), values: [{ id: 'v1', code: secret('code'), description: secret('codeDescription') }] }],
+}));
+const original = V();
+const attachment = writeIFC(buildExportIFCInput(anonymousProject(projectSnapshot(original)!), 'planOnly'));
+const copy = readIFC(attachment);
+const leaves = (tasks: readonly Task[]) => tasks.map(({ time }) => [time.scheduleStart.slice(0, 10), time.scheduleFinish.slice(0, 10)]);
+const traceableIds = [
+  original.project.id, ...[...original.tasks, ...original.resources, ...original.sequences, ...original.assignments].map(({ id }) => id),
+  ...(source.toString().match(/(?<=\()'[\w$]{22}'/g) ?? []),
+];
+eq('feedbackbijlage: geen tekst uit het project', attachment.includes(SECRET), false);
+eq('feedbackbijlage: geen herleidbare id of GUID', traceableIds.filter(id => attachment.includes(id)), []);
+eq('feedbackbijlage: geen bestaande activiteitcode', attachment.includes('19827741'), false);
+eq('feedbackbijlage: datums gelijk', leaves(copy.tasks), leaves(original.tasks));
+eq('feedbackbijlage: relaties gelijk', copy.sequences.length, original.sequences.length);
+eq('feedbackbijlage: onderbreking blijft', copy.tasks.filter(task => task.p6SuspendResume).length, 1);
+eq('feedbackbijlage: tijdelijke werkdag blijft', copy.calendar.boundedWorkingTimes?.map(rule => rule.bands), [[{ start: 480, end: 720 }]]);
+eq('feedbackbijlage: getal en datum blijven, tekst niet', Object.values(copy.tasks[0].customFields ?? {}), ['Text', 42, '2026-06-11']);
+eq('feedbackbijlage: nivellering blijft', copy.project.schedulingOptions?.leveling?.priority, [{ field: 'priority_type', direction: 'ASC' }]);
+eq('feedbackbijlage: leeg project levert niets', projectSnapshot(createAppStoreContext().store.getState()), null);
 
 if (diffs.length === 0) {
   console.log(`OK  export-guard-check: alle checks groen (${checks})`);
