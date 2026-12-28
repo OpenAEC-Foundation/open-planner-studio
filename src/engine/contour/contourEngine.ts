@@ -290,6 +290,19 @@ function gapsOf(task: Pick<Task, 'splitGaps'>): Span[] {
   return (task.splitGaps ?? []).map(g => ({ afterMinutes: g.afterMinutes, minutes: g.gapMinutes }));
 }
 
+export function combinedContourMinutes(
+  assignment: ResourceAssignment, contour: TaskTimephasedContour | null | undefined,
+): number | undefined {
+  const { actualWorkMinutes: actual, remainingWorkMinutes: remaining } = assignment;
+  if (!actual || remaining === undefined || assignment.plannedWorkMinutes === undefined || !contour) return;
+  let total = 0;
+  for (const p of contour.periods) {
+    if (p.kind === 'actual') return;
+    total += p.workMinutes;
+  }
+  return Math.abs(total - actual - remaining) < 1e-6 ? total : undefined;
+}
+
 export function contourForLoad(
   task: Pick<Task, 'splitGaps'>, assignment: ResourceAssignment, contour: TaskTimephasedContour,
 ): TaskTimephasedContour {

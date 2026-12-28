@@ -278,7 +278,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
                     />
                   </td>
                   <td className={`${cellCls} text-right text-text-secondary`}>{fmtNum(p.unitsPerDay * hoursPerDay)}</td>
-                  {model.hasActual && <td className={`${cellCls} text-right text-text-secondary`}>{fmtHours(actualMinutesOfPhase(i))}</td>}
+                  {model.hasActual && <td className={`${cellCls} text-right text-text-secondary`}>{model.combined ? '—' : fmtHours(actualMinutesOfPhase(i))}</td>}
                   <td className={`${cellCls} text-right`} data-ops-contour-phase-hours={i}>{fmtHours(remainingMinutesOfPhase(i))}</td>
                   <td className={`${cellCls} whitespace-nowrap`}>
                     <button

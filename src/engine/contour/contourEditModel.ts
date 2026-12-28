@@ -8,6 +8,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { contourLookup, loadProgressOf } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
+import { combinedContourMinutes } from './contourEngine';
 import { contourDayModel, contourPeriodsFromRates, unbookedDays } from './contourDays';
 import { type ContourPhase, fitPhasesToDays, phasesFromSlots, slotsFromPhases } from './contourPhases';
 
@@ -30,15 +31,17 @@ export function contourEditModel(s: ContourEditSource, task: Task, assignment: R
   const placement = unbookedDays(days);
   const shares = placement.map(d => d.share);
   const phases = fitPhasesToDays(phasesFromSlots(days.remainingRates, 1, shares), n, assignment.unitsPerDay);
+  const combined = combinedContourMinutes(assignment, contour) !== undefined;
   return {
     engine, mpd, contour, n, phases,
     periods: days.periods,
+    combined,
     remainingRates: days.remainingRates,
     placement,
     isos: days.isos,
     shares,
     actual: days.actualMinutes,
-    actualRate: days.actualMinutes.map((m, i) => (days.shares[i] > 0 ? m / days.shares[i] : 0)),
+    actualRate: combined ? [] : days.actualMinutes.map((m, i) => (days.shares[i] > 0 ? m / days.shares[i] : 0)),
     hasActual: days.actualMinutes.some(m => m > 0),
     hasPartialDay: days.shares.some(sh => Math.abs(sh - 1) > 1e-6),
   };
@@ -60,13 +63,16 @@ export function editedRates(model: ContourEditModel, phases: readonly ContourPha
 }
 
 export function contourPeriodsOfPhases(model: ContourEditModel, phases: readonly ContourPhase[]): TimephasedContourPeriod[] {
-  if (model.periods && sameValue(model.phases, phases)) return model.periods;
+  if (model.periods && sameValue(model.phases, phases)) {
+    return model.combined && model.contour ? model.contour.periods : model.periods;
+  }
   let left = model.n;
   const withinTask = phases.map((phase) => {
     const days = Math.min(Math.max(0, Math.floor(phase.days)), left);
     left -= days;
     return { ...phase, days };
   });
-  return contourPeriodsFromRates(model.periods, editedRates(model, withinTask), model.placement, model.mpd,
+  const periods = contourPeriodsFromRates(model.periods, editedRates(model, withinTask), model.placement, model.mpd,
     model.periods ? model.remainingRates : undefined);
+  return model.combined ? periods.map(p => p.kind === 'actual' ? { ...p, kind: 'remaining' } : p) : periods;
 }
