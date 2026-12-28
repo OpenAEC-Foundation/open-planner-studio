@@ -2,7 +2,7 @@ use crate::embedded;
 use crate::engine::{Engine, Setup, SharedScope};
 use crate::files::{self, Backups, Scope};
 use openaec_command::link::CONTINUE;
-use openaec_command::{Folders, Front, Host};
+use openaec_command::{Folders, Front, Host, Undone};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ pub struct Session {
     engine: Engine,
     scope: SharedScope,
     person: bool,
-    named: Option<PathBuf>,
+    named: Vec<PathBuf>,
     schemas: HashMap<String, Value>,
     cwd: PathBuf,
     home: Option<PathBuf>,
@@ -123,12 +123,13 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
             )
         }
     };
-    let chosen_file = named
-        .as_ref()
-        .map_or(Value::Null, |file| json!(file.display().to_string()));
+    let chosen_files = json!(named
+        .iter()
+        .map(|file| file.display().to_string())
+        .collect::<Vec<_>>());
     let first = format!(
         "(async () => {{
-            await ops.init(opsPlatform({{ appLock: {assistant} }}), {{ backup: {assistant}, chosenFile: {chosen_file} ?? undefined }});
+            await ops.init(opsPlatform({{ appLock: {assistant} }}), {{ backup: {assistant}, chosenFiles: {chosen_files} }});
             {opening}
             await ops.allow({chosen});
             return '';
@@ -147,7 +148,7 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
         engine,
         scope,
         person,
-        named,
+        named: named.into_iter().collect(),
         schemas: params_schemas(),
         cwd,
         home,
@@ -180,9 +181,31 @@ impl Session {
     }
 
     fn chosen(&self, path: Option<&Path>) -> bool {
-        path.is_some()
-            && path.map(files::real).and_then(Result::ok)
-                == self.named.as_deref().map(files::real).and_then(Result::ok)
+        let Some(Ok(real)) = path.map(files::real) else {
+            return false;
+        };
+        self.named
+            .iter()
+            .any(|file| files::real(file).is_ok_and(|named| named == real))
+    }
+
+    fn choose(&mut self, document: &Value) {
+        let Some(path) = document["path"]
+            .as_str()
+            .filter(|_| document["chosen"] == true)
+        else {
+            return;
+        };
+        let file =
+            files::through_real_folder(files::absolute(path, &self.cwd, self.home.as_deref()));
+        if self.named.contains(&file) {
+            return;
+        }
+        self.scope
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .name(&file);
+        self.named.push(file);
     }
 
     fn resume(&self, document: &Value) -> Result<Value, String> {
@@ -199,6 +222,7 @@ impl Session {
 impl Host for Session {
     fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         if id == CONTINUE {
+            self.choose(params);
             return self.resume(params);
         }
         let params = if params.is_null() {
@@ -219,6 +243,25 @@ impl Host for Session {
         })
     }
 
+    fn run_all(&mut self, calls: &[(&str, &Value)]) -> Option<Result<Vec<Value>, Undone>> {
+        let calls: Vec<Value> = calls
+            .iter()
+            .map(|(id, params)| json!({ "command": id, "params": if params.is_null() { json!({}) } else { self.placed(id, params) } }))
+            .collect();
+        match self.ask(&format!("ops.runAll({})", Value::Array(calls))) {
+            Ok(ran) if ran["ok"] == true => {
+                Some(Ok(ran["results"].as_array().cloned().unwrap_or_default()))
+            }
+            Ok(ran) => Some(Err(Undone {
+                at: ran["at"].as_u64().map(|at| at as usize),
+                error: ran["error"]
+                    .as_str()
+                    .map_or_else(|| ran.to_string(), String::from),
+            })),
+            Err(error) => Some(Err(Undone { at: None, error })),
+        }
+    }
+
     fn front(&self) -> Front {
         let Ok(front) = self.ask("ops.front()") else {
             return Front::default();
@@ -229,6 +272,7 @@ impl Host for Session {
             path,
             chosen,
             unsaved: front["isDirty"] == true,
+            part: front["part"].as_str().map(String::from),
             ..Front::default()
         }
     }
@@ -253,6 +297,15 @@ impl Host for Session {
             .collect()
     }
 
+    fn gave(&mut self, taken: &[bool]) {
+        match self.ask(&format!("ops.gave({})", json!(taken))) {
+            Ok(gave) if gave["ok"] == true => {}
+            other => {
+                eprintln!("planner-cli: the documents the app took are still open here: {other:?}")
+            }
+        }
+    }
+
     fn save_all(&mut self) {
         match self.ask("ops.saveAll()") {
             Ok(saved) => {
@@ -275,7 +328,7 @@ impl Host for Session {
     fn allow(&mut self, folders: Folders) {
         let mut scope = scope_of(&folders, self.person);
         let chosen = allowed(&folders, &scope);
-        if let Some(file) = &self.named {
+        for file in &self.named {
             scope = scope.naming(file);
         }
         *self

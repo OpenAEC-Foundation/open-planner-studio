@@ -68,7 +68,7 @@ export interface CommandContext {
   markDuplicateBorn: (docId: string) => void;
   unavailable?: ReadonlySet<string>;
   folders?: AgentFolders;
-  chosenFile?: string;
+  chosenFiles?: readonly string[];
   refusal?: string;
 }
 

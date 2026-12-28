@@ -228,6 +228,11 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
 
 const windowsDrive = /^[A-Za-z]:[\\/]/;
 
+function chosenFileAt(ctx: CommandContext, path: string): string | null {
+  const wanted = normalizeAbsolutePath(path);
+  return wanted !== null && ctx.chosenFiles?.some((chosen) => normalizeAbsolutePath(chosen) === wanted) ? wanted : null;
+}
+
 export function normalizeAbsolutePath(input: string): string | null {
   if (isNetworkPath(input)) return null;
   const root = windowsDrive.test(input) ? input.slice(0, 2) : '';
@@ -302,7 +307,8 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   const unusable = checks.find((check) => !check.ok && !check.outside);
   if (unusable) return unusable;
   const target = normalizeAbsolutePath(expanded);
-  if (kind === 'read' && ctx.chosenFile !== undefined && target !== null && fs.confine && await fs.confine(target) === null) {
+  if (kind === 'read' && target !== null && (ctx.chosenFiles?.length ?? 0) > 0
+    && (fs.confine ? await fs.confine(target) === null : chosenFileAt(ctx, target) !== null)) {
     return { ok: true, path: target };
   }
   if (folders.length === 0) {
@@ -360,7 +366,7 @@ export async function assistantOwnFileRefusal(ctx: CommandContext, id: string): 
   if (ctx.by !== 'assistant') return null;
   const { filePath } = ctx.app.store.getState();
   if (!filePath) return commandError(ctx, 'VALIDATION', `${id}: this document has no file yet: save it with file.saveAs and a path.`);
-  if (ctx.chosenFile !== undefined && normalizeAbsolutePath(ctx.chosenFile) === normalizeAbsolutePath(filePath)) return null;
+  if (chosenFileAt(ctx, filePath) !== null) return null;
   const scope = await scopeFor(ctx, await fileToolDeps.getFs(), filePath, 'write');
   return scope.ok ? null : commandError(ctx, 'SCOPE', `${id}: ${scope.reason} Save it elsewhere with file.saveAs and a path.`);
 }
