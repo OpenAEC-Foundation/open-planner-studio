@@ -1,4 +1,5 @@
 import type { Task, TaskSplitGap } from '@/types/task';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { WorkCalendar } from '@/types/calendar';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
 import {
@@ -10,20 +11,18 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isSummaryTask } from '@/engine/scheduler/relationRules';
-import { contourKeepsWork, invalidateForTimeBaseChange, rescaleTaskContours, taskWorkMinutesOf } from '@/utils/taskDefaults';
+import { contourKeepsWork, invalidateForTimeBaseChange, rescaleTaskContours, taskCalendarHoursPerDay, taskWorkMinutesOf } from '@/utils/taskDefaults';
 import type { ResourceAssignment } from '@/types/resource';
 import {
-  captureTriangle, settleDurationEdit, type RecomputedRemainingWork, type WorkRuleDeps,
+  applyDurationProgress, captureTriangle, durationEditProgress, finishDurationProgress, settleDurationEdit,
+  type RecomputedRemainingWork, type WorkRuleDeps,
 } from '@/engine/work/workRuleApply';
 
 interface SplitState extends WorkRuleDeps {
   calendars: WorkCalendar[];
   calendar: WorkCalendar;
   assignments: ResourceAssignment[];
-}
-
-export function taskSplitRefusal(task: Task, pieces: SplitPiece[] | null, hoursPerDay: number, shortestPieceMinutes?: number): SplitRefusal | null {
-  return pieces === null ? null : canSplitTask(task, hoursPerDay, isSummaryTask(task), shortestPieceMinutes);
+  project: WorkRuleDeps['project'] & { statusDate?: string };
 }
 
 interface SplitOutcome {
@@ -35,19 +34,33 @@ export function applyTaskSplits(
   s: SplitState,
   task: Task,
   pieces: SplitPiece[] | null,
-  hoursPerDay: number,
-): SplitOutcome {
+  shortestPieceMinutes?: number,
+): SplitOutcome | SplitRefusal {
+  const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
+  if (pieces !== null) {
+    const refusal = canSplitTask(task, hoursPerDay, isSummaryTask(task), shortestPieceMinutes);
+    if (refusal) return refusal;
+  }
   const oldWorkMinutes = taskWorkMinutesOf(task, hoursPerDay);
   const slotMinutes = Math.max(1, hoursPerDay * 60);
-  const triangle = captureTriangle(task, s.assignments, s);
+  const before = task.time;
+  let completed = false;
   let recomputedWork: RecomputedRemainingWork[] = [];
 
   const { gaps, totalWorkMinutes } = pieces === null
     ? { gaps: [] as TaskSplitGap[], totalWorkMinutes: oldWorkMinutes }
     : fromSplitPieces(adoptLevelingGaps(pieces), task.splitGaps);
   if (Math.abs(totalWorkMinutes - oldWorkMinutes) > 1e-6) {
-    task.time.scheduleDuration = totalWorkMinutes / slotMinutes;
-    if (taskDurationUnit(task) === 'hours') task.time.durationMinutes = totalWorkMinutes;
+    const time = { ...before, scheduleDuration: totalWorkMinutes / slotMinutes };
+    if (taskDurationUnit(task) === 'hours') time.durationMinutes = totalWorkMinutes;
+    const progress = durationEditProgress(task, before, time, hoursPerDay);
+    if (progress?.refused) return 'before-completed-work';
+    const triangle = captureTriangle(task, s.assignments, s);
+    if (progress) {
+      applyDurationProgress(time, progress);
+      completed = progress.completion >= 1;
+    }
+    task.time = time;
     rescaleTaskContours(task, oldWorkMinutes, hoursPerDay, contourKeepsWork(task, s.project.defaultWorkRule), { keepGaps: true });
     recomputedWork = settleDurationEdit(task, triangle).recomputedWork;
   }
@@ -66,9 +79,11 @@ export function applyTaskSplits(
 
   const lostTimephasedGuidance = invalidateForTimeBaseChange(task);
 
-  const engine = new CalendarEngine(calendarForEngine(
-    resolveCalendar(task.calendarId, s.calendars, s.calendar),
-  ));
+  const calendar = resolveCalendar(task.calendarId, s.calendars, s.calendar);
+  if (completed) {
+    finishDurationProgress(task, before, s.project.statusDate, calendar, effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
+  }
+  const engine = new CalendarEngine(calendarForEngine(calendar));
   task.time.scheduleFinish = splitScheduleFinish(task, engine);
   task.time.earlyFinish = splitScheduleFinish(task, engine, task.time.earlyStart || task.time.scheduleStart);
 

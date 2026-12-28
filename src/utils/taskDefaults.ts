@@ -234,6 +234,7 @@ export function mergeTaskTime(base: TaskTime, partial: Partial<TaskTime> | undef
     totalFloat: partial.totalFloat ?? base.totalFloat,
     isCritical: partial.isCritical ?? base.isCritical,
     completion: partial.completion ?? base.completion,
+    ...(base.progressBeforeRecalculation && { progressBeforeRecalculation: base.progressBeforeRecalculation }),
     durationMinutes: 'durationMinutes' in partial ? partial.durationMinutes : base.durationMinutes,
     interferingFloat: 'interferingFloat' in partial ? partial.interferingFloat : base.interferingFloat,
     totalFloatMinutes: 'totalFloatMinutes' in partial ? partial.totalFloatMinutes : base.totalFloatMinutes,
@@ -320,6 +321,16 @@ export function taskTriggerChanges(before: TaskTriggerFields, after: TaskTrigger
     || LEVELING_GAP_TASK_TRIGGERS.some((k) => !sameValue(before[k], after[k]))
     || timeTriggersChanged(before.time, after.time, LEVELING_GAP_TIME_TRIGGERS);
   return { timeBase, calendar, levelingGaps };
+}
+
+export function calendarChangePatch(task: Task, updates: Partial<Task>): Partial<Task> {
+  if (!('calendarId' in updates) || updates.calendarId === task.calendarId) return updates;
+  const patch = { ...updates };
+  for (const key of Object.keys(patch) as (keyof Task)[]) {
+    if (sameValue(task[key], patch[key])) delete patch[key];
+  }
+  if (patch.time && sameValue(task.time, mergeTaskTime(task.time, patch.time))) delete patch.time;
+  return patch;
 }
 
 export function mergeTaskUpdate(task: Task, updates: Partial<Task>): Task {

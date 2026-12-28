@@ -174,7 +174,7 @@ export function adoptLevelingGaps(pieces: readonly SplitPiece[]): SplitPiece[] {
   return pieces.map(p => (p.kind === 'gap' && p.source === 'leveling' ? { ...p, source: 'user' as const } : p));
 }
 
-export type SplitRefusal = 'milestone' | 'summary' | 'hammock' | 'elapsed' | 'manual' | 'too-short' | 'not-editable';
+export type SplitRefusal = 'milestone' | 'summary' | 'hammock' | 'elapsed' | 'manual' | 'too-short' | 'not-editable' | 'before-completed-work';
 
 const durCal = (task: Task, hoursPerDay: number): DurationCalendar =>
   ({ isHourMode: taskDurationUnit(task) === 'hours', hoursPerDay });

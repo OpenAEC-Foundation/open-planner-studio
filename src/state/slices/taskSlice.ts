@@ -9,11 +9,11 @@ import { currentAppState, originalAppState, taskAssignmentDrafts, taskIndexById 
 import { carryLiveProgressPlan, liveProgressPlannedDates, progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { applyTaskSplits, taskSplitRefusal } from '@/state/splitMutations';
+import { applyTaskSplits } from '@/state/splitMutations';
 import {
   buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime,
   applyTimephasedStartEdit, taskHasActiveTimephasedSteering,
-  mergeTaskUpdate, taskTriggerChanges, clearLevelingGaps,
+  calendarChangePatch, mergeTaskUpdate, taskTriggerChanges, clearLevelingGaps,
   taskCalendarHoursPerDay,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish,
 } from '@/utils/taskDefaults';
@@ -777,6 +777,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
       };
       const base = mode === null ? task : normalizeTaskDates(withManualScheduling(task, mode, clock), s);
+      updates = calendarChangePatch(base, updates);
       const next = normalizeTaskDates(mergeTaskUpdate(base, updates), s);
       if (updates.time && routeFixedWorkDurationToHours(next, base.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
@@ -917,19 +918,20 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     let lostTimephasedGuidance = false;
     let recomputedWork: RecomputedRemainingWork[] = [];
     let refusal: SplitRefusal | null = null;
+    let notice: NotifyInput | undefined;
     runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === taskId);
       if (!task) { refusal = 'not-editable'; return false; }
-      const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      refusal = taskSplitRefusal(task, pieces, hoursPerDay);
-      if (refusal) return false;
-
-
-      const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
+      const outcome = applyTaskSplits(s, task, pieces);
+      if (typeof outcome === 'string') {
+        refusal = outcome;
+        if (refusal === 'before-completed-work') notice = durationBelowDoneWorkNotice(task);
+        return false;
+      }
       lostTimephasedGuidance = outcome.timephasedLost;
       recomputedWork = outcome.recomputedWork;
-
     }, { coalesceKey: opts?.coalesceKey, stale: true });
+    if (notice) get().notify(notice);
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyRecomputedWork(runtime, get, recomputedWork, opts?.coalesceKey);
     get().recomputeViewRows();

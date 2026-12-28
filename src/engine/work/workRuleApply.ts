@@ -737,6 +737,13 @@ export function finishDurationProgress(
   applyProgressInvariants(task, statusDate, calendar, durationCompletionDates(task, before, calendar, workdayDurationMeasure));
 }
 
+export function applyDurationProgress(time: TaskTime, progress: Extract<DurationEditProgress, { refused: false }>): void {
+  time.completion = progress.completion;
+  time.remainingTime = progress.remainingTime;
+  if (progress.remainingMinutes !== undefined) time.remainingMinutes = progress.remainingMinutes;
+  else delete time.remainingMinutes;
+}
+
 export function settleEditedDuration(
   task: Task, before: TaskTime, workHoursPerDay: number,
   { statusDate, calendar, workdayDurationMeasure, keepWork, rescaleContours, deferCompletion, progressGiven }: {
@@ -747,12 +754,7 @@ export function settleEditedDuration(
   const change = progressGiven ? null : durationEditProgress(task, before, task.time, workHoursPerDay);
   if (change?.refused) return { progress: change, timephasedLost: false };
   const progress = task.isMilestone ? null : change;
-  if (progress) {
-    task.time.completion = progress.completion;
-    task.time.remainingTime = progress.remainingTime;
-    if (progress.remainingMinutes !== undefined) task.time.remainingMinutes = progress.remainingMinutes;
-    else delete task.time.remainingMinutes;
-  }
+  if (progress) applyDurationProgress(task.time, progress);
   const timephasedLost = applyDurationChangeRules(task, taskAxisMinutes(before, workHoursPerDay), workHoursPerDay, {
     keepWork, rescaleContours,
   });
@@ -790,12 +792,12 @@ export function settleProgressWork(task: Task, assignments: ResourceAssignment[]
     const doneBefore = a.actualWorkMinutes !== undefined && Number.isFinite(a.actualWorkMinutes)
       ? Math.max(0, a.actualWorkMinutes)
       : Math.max(0, total - restBefore) * a.unitsPerDay;
-    const nextRest = restBefore > 1e-6
-      ? work * restAfter / restBefore
-      : (total > 0 ? (doneBefore + work) * restAfter / total : 0);
-    const nextDone = Math.max(0, doneBefore + work - nextRest);
+    const combined = doneBefore + work;
+    const nextRest = restAfter >= total
+      ? combined
+      : restBefore > 1e-6 ? Math.min(combined, work * restAfter / restBefore) : combined * restAfter / total;
     a.remainingWorkMinutes = nextRest;
-    a.actualWorkMinutes = nextDone;
+    a.actualWorkMinutes = combined - nextRest;
     changed.push(a.id);
   }
   return changed;

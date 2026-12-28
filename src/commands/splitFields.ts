@@ -21,6 +21,7 @@ interface SplitCalendars {
 }
 
 const REFUSAL_TEXT: Record<SplitRefusal, string> = {
+  'before-completed-work': 'the new duration is shorter than the work already performed',
   milestone: 'a milestone has no duration and cannot be interrupted',
   summary: 'a summary task follows its children; interrupt the subtasks',
   hammock: 'a hammock/LOE task derives its duration and cannot be interrupted',

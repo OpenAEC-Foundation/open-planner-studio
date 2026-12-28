@@ -20,7 +20,7 @@ import { generateId } from '@/utils/id';
 import { localTodayIso } from '@/utils/dateUtils';
 import {
   buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, mergeTaskTime, mergeTaskUpdate, taskTriggerChanges,
-  taskCalendarHoursPerDay, taskWorkMinutesOf, clearLevelingGaps,
+  calendarChangePatch, taskCalendarHoursPerDay, taskWorkMinutesOf, clearLevelingGaps,
   writeLevelingResult, clearLevelingOutput,
   contourKeepsWork, hourInputFinishBasis, reconcileHourInputFinish, seedNewHourTaskFinish, type HourInputFinishBasis,
 } from '@/utils/taskDefaults';
@@ -44,7 +44,7 @@ import {
   applyAssignmentPatch, contoursAfterEdit, insertAssignment, insertResource,
   purgeResource, relocateAssignment, removeAssignment,
 } from '../assignmentMutations';
-import { applyTaskSplits, taskSplitRefusal } from '../splitMutations';
+import { applyTaskSplits } from '../splitMutations';
 import type { SplitPiece, SplitRefusal } from '@/engine/scheduler/splitEdit';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
@@ -345,6 +345,7 @@ function createMcpDraft(
       const idx = s.tasks.findIndex((t) => t.id === id);
       if (idx < 0) return;
       const task = s.tasks[idx];
+      updates = calendarChangePatch(task, updates);
       const next = normalizeTaskDates(mergeTaskUpdate(task, updates), s);
       if (updates.time && routeFixedWorkDurationToHours(next, task.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
@@ -407,6 +408,7 @@ function createMcpDraft(
       const idx = s.tasks.findIndex((t) => t.id === id);
       if (idx < 0) return;
       const task = s.tasks[idx];
+      top = calendarChangePatch(task, top);
       let tp = timePatch;
       const patchTime = (base: Task['time']): Task['time'] => {
         const time = { ...base };
@@ -477,10 +479,8 @@ function createMcpDraft(
     store.setState((s) => {
       const task = s.tasks.find((t) => t.id === taskId);
       if (!task) throw new Error(`draft.setTaskSplits: unknown taskId '${taskId}'`);
-      const hoursPerDay = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      refusal = taskSplitRefusal(task, pieces, hoursPerDay, shortestPieceMinutes);
-      if (refusal) return;
-      const outcome = applyTaskSplits(s, task, pieces, hoursPerDay);
+      const outcome = applyTaskSplits(s, task, pieces, shortestPieceMinutes);
+      if (typeof outcome === 'string') { refusal = outcome; return; }
       if (outcome.timephasedLost) recordTimephasedLoss(taskId);
       recordRecomputedWork(outcome.recomputedWork);
       markDocumentEdited(s);
