@@ -28,9 +28,14 @@ fn wrapper(program: &Path, first_args: &str) -> String {
     format!("#!/bin/sh\nexec {} {first_args}\"$@\"\n", shell_quoted(program))
 }
 
+fn attempt() -> String {
+    static ATTEMPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    format!("{}-{}", std::process::id(), ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
 fn outdated(place: &Place, record: &Path) -> bool {
     let Ok(written) = std::fs::read_to_string(record) else { return false };
-    let same_size = std::fs::symlink_metadata(&place.target).is_ok_and(|there| there.is_file() && there.len() == written.len() as u64);
+    let same_size = std::fs::metadata(&place.target).is_ok_and(|there| there.is_file() && there.len() == written.len() as u64);
     written != place.script && same_size && std::fs::read_to_string(&place.target).is_ok_and(|current| current == written)
 }
 
@@ -46,15 +51,10 @@ fn replace_wrapper(place: &Place) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut staged = place.target.clone().into_os_string();
-    staged.push(format!(".{}.tmp", std::process::id()));
+    staged.push(format!(".{}.tmp", attempt()));
     let staged = PathBuf::from(staged);
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o755)
-        .open(&staged)
-        .and_then(|mut file| file.write_all(place.script.as_bytes()))
-        .and_then(|()| std::fs::rename(&staged, &place.target));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o755).open(&staged)?;
+    let written = file.write_all(place.script.as_bytes()).and_then(|()| std::fs::rename(&staged, &place.target));
     if written.is_err() {
         let _ = std::fs::remove_file(&staged);
     }
@@ -159,9 +159,7 @@ fn install(place: &Place, record: &Path) -> Result<bool, String> {
 #[cfg(target_os = "macos")]
 fn install(place: &Place, record: &Path) -> Result<bool, String> {
     use std::io::Write;
-    static ATTEMPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let attempt = ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let staged = std::env::temp_dir().join(format!("{PROGRAM}-{}-{attempt}", std::process::id()));
+    let staged = std::env::temp_dir().join(format!("{PROGRAM}-{}", attempt()));
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
