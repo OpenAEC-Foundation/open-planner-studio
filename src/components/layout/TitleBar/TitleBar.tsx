@@ -86,12 +86,19 @@ export function TitleBar() {
         resized = true;
         if (checking) return;
         checking = true;
+        let latest: boolean | undefined;
+        let retried = false;
         while (resized && !disposed) {
           resized = false;
           const value = await appWindow.isMaximized().catch(logFailure);
-          if (!disposed && !resized && value !== undefined) setMaximized(value);
+          if (value !== undefined) latest = value;
+          else if (!resized && !retried) {
+            retried = true;
+            resized = true;
+          }
         }
         checking = false;
+        if (!disposed && latest !== undefined) setMaximized(latest);
       };
       const stop = await appWindow.onResized(() => { void updateMaximized(); }).catch(logFailure);
       if (disposed) stop?.();
