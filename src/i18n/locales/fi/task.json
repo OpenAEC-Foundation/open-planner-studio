@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Muokkaa tehtävää",
     "newTitle": "Uusi tehtävä",
+    "taskGone": "Tämä tehtävä on sillä välin poistettu. Tehtyjä muutoksia ei tallennettu; ne voi lisätä uutena tehtävänä.",
+    "addAsNew": "Lisää uutena tehtävänä",
     "name": "Nimi",
     "nameRequired": "Nimi *",
     "description": "Kuvaus",

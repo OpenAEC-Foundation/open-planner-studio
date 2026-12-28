@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Fechar notificação",
     "taskEditRevertBlocked": "Uma alteração do cliente MCP ou de uma extensão ocorreu nesse meio-tempo. As edições da tarefa feitas antes dela não foram revertidas e permanecem como etapas normais em Desfazer.",
+    "calendarDeletedMeanwhile": "O Cliente MCP ou uma extensão excluiu o calendário {{names}} nesse meio tempo. Suas alterações nele não foram salvas; suas outras alterações foram.",
     "openFailed": "Falha ao abrir o arquivo",
     "fileDropBlocked": "Não aberto: {{names}}. Feche primeiro a caixa de diálogo aberta.",
     "csvInvalidDate": "CSV não aberto: data não reconhecida \"{{value}}\" na linha {{row}} do CSV, coluna \"{{column}}\". Use aaaa-mm-dd, dd-mm-aaaa ou dd/mm/aaaa.",
@@ -597,6 +598,7 @@
     "foreignChangesDownloaded_many": "{{file}} (download): {{count}} itens IFC fora do planejamento se referiam a algo que foi excluído do planejamento. Eles foram ajustados ou removidos no download.",
     "foreignChangesDownloaded_other": "{{file}} (download): {{count}} itens IFC fora do planejamento se referiam a algo que foi excluído do planejamento. Eles foram ajustados ou removidos no download.",
     "taskTypeRenameNameTaken": "Neste projeto o nome continua “{{oldName}}”: outra categoria de trabalho deste projeto já se chama “{{takenName}}”.",
+    "taskTypeNameTaken": "Você já tem uma categoria de trabalho própria chamada “{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Agora a tarefa dura {{days}} dia.",
       "durationDays_many": "Agora a tarefa dura {{days}} dias.",
@@ -1665,6 +1667,8 @@
       "edit": "Editar…",
       "duplicate": "Duplicar",
       "copyName": "{{name}} (cópia)",
+      "deletedMeanwhile": "Este layout foi excluído nesse meio tempo. Salve-o como um novo layout para manter suas alterações, ou cancele.",
+      "saveAsNew": "Salvar como novo layout",
       "needOnePart": "Marque pelo menos uma parte.",
       "builtinReadonly": "Layout incluído: não pode ser alterado. Duplique-o para criar sua própria versão.",
       "applyOnly": "Aplicar sem salvar",

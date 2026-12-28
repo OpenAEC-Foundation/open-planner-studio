@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Sulje ilmoitus",
     "taskEditRevertBlocked": "Muutos MCP-asiakkaalta tai laajennuksesta tuli väliin. Sitä edeltäneitä tehtävämuutoksia ei palautettu. Ne jäävät tavallisina vaiheina kohtaan Kumoa.",
+    "calendarDeletedMeanwhile": "MCP-asiakasohjelma tai laajennus on sillä välin poistanut kalenterin {{names}}. Tehtyjä muutoksia siihen ei tallennettu, muut muutokset tallennettiin.",
     "openFailed": "Avaaminen epäonnistui",
     "fileDropBlocked": "Ei avattu: {{names}}. Sulje ensin avoinna oleva ikkuna.",
     "csvInvalidDate": "CSV-tiedostoa ei avattu: tunnistamaton päivämäärä ”{{value}}” CSV-rivillä {{row}}, sarake ”{{column}}”. Käytä muotoa vvvv-kk-pp, pp-kk-vvvv tai pp/kk/vvvv.",
@@ -472,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (lataus): {{count}} IFC-tieto aikataulun ulkopuolella viittasi aikataulusta poistettuun kohteeseen. Se mukautettiin tai poistettiin latauksessa.",
     "foreignChangesDownloaded_other": "{{file}} (lataus): {{count}} IFC-tietoa aikataulun ulkopuolella viittasivat aikataulusta poistettuun kohteeseen. Ne mukautettiin tai poistettiin latauksessa.",
     "taskTypeRenameNameTaken": "Tässä projektissa nimi säilyy ”{{oldName}}”: toinen työlaji tässä projektissa on jo nimeltään ”{{takenName}}”.",
+    "taskTypeNameTaken": "Oma työlaji ”{{takenName}}” on jo olemassa.",
     "otherWork": {
       "durationDays_one": "Tehtävän kesto on nyt {{days}} päivä.",
       "durationDays_other": "Tehtävän kesto on nyt {{days}} päivää.",
@@ -1506,6 +1508,8 @@
       "edit": "Muokkaa…",
       "duplicate": "Monista",
       "copyName": "{{name}} (kopio)",
+      "deletedMeanwhile": "Tämä asettelu on sillä välin poistettu. Tallenna se uutena asetteluna, jotta muutokset säilyvät, tai peruuta.",
+      "saveAsNew": "Tallenna uutena asetteluna",
       "needOnePart": "Valitse vähintään yksi osa.",
       "builtinReadonly": "Mukana toimitettua asettelua ei voi muuttaa. Monista se, jos tarvitaan oma versio.",
       "applyOnly": "Käytä tallentamatta",

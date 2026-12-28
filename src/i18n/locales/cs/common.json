@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Zavřít oznámení",
     "taskEditRevertBlocked": "Mezitím přišla změna od klienta MCP nebo od rozšíření. Úpravy úkolů provedené dříve nebyly vráceny zpět a zůstávají jako běžné kroky pod položkou „Zpět“.",
+    "calendarDeletedMeanwhile": "Klient MCP nebo rozšíření mezitím odstranil kalendář {{names}}. Vaše změny v něm nebyly uloženy; vaše ostatní změny ano.",
     "openFailed": "Otevření souboru se nezdařilo",
     "fileDropBlocked": "Neotevřeno: {{names}}. Nejprve zavřete otevřené okno.",
     "csvInvalidDate": "CSV nelze otevřít: nerozpoznané datum „{{value}}“ na řádku CSV {{row}}, sloupec „{{column}}“. Použijte formát rrrr-mm-dd, dd-mm-rrrr nebo dd/mm/rrrr.",
@@ -716,6 +717,7 @@
     "foreignChangesDownloaded_many": "{{file}} (stažení): {{count}} údaje IFC mimo plán odkazovaly na něco, co bylo z plánu odstraněno. Ve stažené verzi byly upraveny nebo odstraněny.",
     "foreignChangesDownloaded_other": "{{file}} (stažení): {{count}} údajů IFC mimo plán odkazovalo na něco, co bylo z plánu odstraněno. Ve stažené verzi bylo upraveno nebo odstraněno.",
     "taskTypeRenameNameTaken": "V tomto projektu zůstane název „{{oldName}}“: jiný druh práce v tomto projektu se již jmenuje „{{takenName}}“.",
+    "taskTypeNameTaken": "Vlastní druh práce „{{takenName}}“ už máte.",
     "otherWork": {
       "durationDays_one": "Úkol nyní trvá {{days}} den.",
       "durationDays_few": "Úkol nyní trvá {{days}} dny.",
@@ -1774,6 +1776,8 @@
       "edit": "Upravit…",
       "duplicate": "Duplikovat",
       "copyName": "{{name}} (kopie)",
+      "deletedMeanwhile": "Toto rozložení bylo mezitím odstraněno. Uložte jej jako nové rozložení, abyste zachovali své změny, nebo zrušte.",
+      "saveAsNew": "Uložit jako nové rozložení",
       "needOnePart": "Zaškrtněte alespoň jednu část.",
       "builtinReadonly": "Vestavěné rozložení nelze měnit. Duplikujte je a vytvořte si vlastní verzi.",
       "applyOnly": "Použít bez uložení",

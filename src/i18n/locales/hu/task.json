@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Tevékenység szerkesztése",
     "newTitle": "Új tevékenység",
+    "taskGone": "Ez a tevékenység időközben törlődött. Az Ön módosításai nem lettek mentve; hozzáadhatja őket új tevékenységként.",
+    "addAsNew": "Hozzáadás új tevékenységként",
     "name": "Név",
     "nameRequired": "Név *",
     "description": "Leírás",

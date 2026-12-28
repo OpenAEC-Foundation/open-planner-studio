@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Luk meddelelse",
     "taskEditRevertBlocked": "En ændring fra MCP-klienten eller en udvidelse kom imellem. De opgaveændringer før den er ikke fortrudt og står som almindelige trin under Fortryd.",
+    "calendarDeletedMeanwhile": "En MCP-klient eller en udvidelse har i mellemtiden slettet kalenderen {{names}}. Dine ændringer i den er ikke gemt; dine andre ændringer er gemt.",
     "openFailed": "Kunne ikke åbne filen",
     "fileDropBlocked": "Ikke åbnet: {{names}}. Luk det åbne vindue først.",
     "csvInvalidDate": "CSV er ikke åbnet: ugyldig dato „{{value}}“ i CSV-række {{row}}, kolonne „{{column}}“. Brug åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
@@ -472,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (download): {{count}} IFC-element uden for tidsplanen henviste til noget, der er slettet fra tidsplanen. Det blev tilpasset eller fjernet i downloaden.",
     "foreignChangesDownloaded_other": "{{file}} (download): {{count}} IFC-elementer uden for tidsplanen henviste til noget, der er slettet fra tidsplanen. De blev tilpasset eller fjernet i downloaden.",
     "taskTypeRenameNameTaken": "I dette projekt bliver navnet „{{oldName}}”: en anden arbejdskategori i dette projekt hedder allerede „{{takenName}}”.",
+    "taskTypeNameTaken": "Du har allerede en egen arbejdskategori „{{takenName}}“.",
     "otherWork": {
       "durationDays_one": "Opgaven varer nu {{days}} dag.",
       "durationDays_other": "Opgaven varer nu {{days}} dage.",
@@ -1506,6 +1508,8 @@
       "edit": "Redigér…",
       "duplicate": "Duplikér",
       "copyName": "{{name}} (kopi)",
+      "deletedMeanwhile": "Denne layout er i mellemtiden slettet. Gem den som ny layout for at beholde dine ændringer, eller annuller.",
+      "saveAsNew": "Gem som ny layout",
       "needOnePart": "Afkryds mindst én del.",
       "builtinReadonly": "Indbygget layout: kan ikke ændres. Duplikér det for at lave din egen version.",
       "applyOnly": "Anvend uden at gemme",

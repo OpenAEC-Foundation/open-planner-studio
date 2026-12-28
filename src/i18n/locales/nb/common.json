@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Lukk melding",
     "taskEditRevertBlocked": "En endring fra MCP-klienten eller en utvidelse kom imellom. Aktivitetsendringene fra før er ikke tilbakeført og står som vanlige steg under «Angre».",
+    "calendarDeletedMeanwhile": "MCP-klient eller en utvidelse har i mellomtiden slettet kalenderen {{names}}. Endringene dine i den er ikke lagret; de andre endringene dine er lagret.",
     "openFailed": "Kunne ikke åpne fil",
     "fileDropBlocked": "Ikke åpnet: {{names}}. Lukk det åpne vinduet først.",
     "csvInvalidDate": "CSV ikke åpnet: ugjenkjennelig dato «{{value}}» på CSV-rad {{row}}, kolonne «{{column}}». Bruk åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
@@ -472,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (nedlasting): {{count}} IFC-data utenfor tidsplanen pekte til noe som er slettet fra tidsplanen. Det ble tilpasset eller fjernet i nedlastingen.",
     "foreignChangesDownloaded_other": "{{file}} (nedlasting): {{count}} IFC-data utenfor tidsplanen pekte til noe som er slettet fra tidsplanen. De ble tilpasset eller fjernet i nedlastingen.",
     "taskTypeRenameNameTaken": "I dette prosjektet forblir navnet «{{oldName}}»: en annen arbeidskategori i dette prosjektet heter allerede «{{takenName}}».",
+    "taskTypeNameTaken": "Du har allerede en egen arbeidskategori «{{takenName}}».",
     "otherWork": {
       "durationDays_one": "Aktiviteten har nå en varighet på {{days}} dag.",
       "durationDays_other": "Aktiviteten har nå en varighet på {{days}} dager.",
@@ -1506,6 +1508,8 @@
       "edit": "Rediger…",
       "duplicate": "Dupliser",
       "copyName": "{{name}} (kopi)",
+      "deletedMeanwhile": "Dette oppsettet er slettet i mellomtiden. Lagre det som et nytt oppsett for å beholde endringene dine, eller avbryt.",
+      "saveAsNew": "Lagre som nytt oppsett",
       "needOnePart": "Kryss av minst én del.",
       "builtinReadonly": "Innebygd oppsett: kan ikke endres. Dupliser det for å lage en egen versjon.",
       "applyOnly": "Bruk uten å lagre",

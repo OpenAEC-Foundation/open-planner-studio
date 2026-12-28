@@ -364,6 +364,8 @@
   "dialog": {
     "editTitle": "Edytuj zadanie",
     "newTitle": "Nowe zadanie",
+    "taskGone": "To zadanie zostało w międzyczasie usunięte. Twoje zmiany nie zostały zapisane; możesz je dodać jako nowe zadanie.",
+    "addAsNew": "Dodaj jako nowe zadanie",
     "name": "Nazwa",
     "nameRequired": "Nazwa *",
     "description": "Opis",

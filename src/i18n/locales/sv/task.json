@@ -356,6 +356,8 @@
   "dialog": {
     "editTitle": "Redigera uppgift",
     "newTitle": "Ny uppgift",
+    "taskGone": "Den här uppgiften har tagits bort under tiden. Dina ändringar är inte sparade; du kan lägga till dem som en ny uppgift.",
+    "addAsNew": "Lägg till som ny uppgift",
     "name": "Namn",
     "nameRequired": "Namn *",
     "description": "Beskrivning",

@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "通知を閉じる",
     "taskEditRevertBlocked": "MCP クライアントまたは拡張機能による変更が途中で行われました。それ以前のタスク編集は元に戻されず、「元に戻す」の通常の手順として残っています。",
+    "calendarDeletedMeanwhile": "MCP クライアントまたは拡張機能が、その間にカレンダー {{names}} を削除しました。そのカレンダーへの変更は保存されていません。それ以外の変更は保存されています。",
     "openFailed": "ファイルを開けませんでした",
     "fileDropBlocked": "開けませんでした: {{names}}。先に開いているウィンドウを閉じてください。",
     "csvInvalidDate": "CSV を開けませんでした: CSV の {{row}} 行目、列「{{column}}」に読めない日付「{{value}}」があります。yyyy-mm-dd、dd-mm-yyyy、dd/mm/yyyy のいずれかで入力してください。",
@@ -350,6 +351,7 @@
     "foreignChangesWritten_other": "{{file}}: スケジュールの外にある {{count}} 件の IFC データが、スケジュールから削除された内容を参照していました。保存時に調整または削除されました。",
     "foreignChangesDownloaded_other": "{{file}} (ダウンロード): スケジュールの外にある {{count}} 件の IFC データが、スケジュールから削除された内容を参照していました。ダウンロード内で調整または削除されました。",
     "taskTypeRenameNameTaken": "このプロジェクトでは名前は「{{oldName}}」のままです。このプロジェクトの別の作業区分がすでに「{{takenName}}」という名前です。",
+    "taskTypeNameTaken": "すでに独自の作業区分「{{takenName}}」があります。",
     "otherWork": {
       "durationDays_other": "タスクの期間は現在 {{days}} 日です。",
       "durationHours_other": "タスクの期間は現在 {{hours}} 時間です。",
@@ -1372,6 +1374,8 @@
       "edit": "編集…",
       "duplicate": "複製",
       "copyName": "{{name}}（コピー）",
+      "deletedMeanwhile": "このレイアウトは、その間に削除されました。変更を残すには新しいレイアウトとして保存するか、キャンセルしてください。",
+      "saveAsNew": "新しいレイアウトとして保存",
       "needOnePart": "少なくとも 1 項目にチェックを入れてください。",
       "builtinReadonly": "標準レイアウト：変更できません。複製して独自のバージョンを作成してください。",
       "applyOnly": "保存せずに適用",

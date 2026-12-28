@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "Bezárás",
     "taskEditRevertBlocked": "Az MCP-kliens vagy egy bővítmény közben módosított. A korábbi tevékenység-módosításokat nem vontuk vissza; ezek normál lépésekként maradnak a Visszavonás alatt.",
+    "calendarDeletedMeanwhile": "Az MCP-kliens vagy egy bővítmény időközben törölte a(z) {{names}} naptárat. Az Ön ezekkel kapcsolatos módosításai nem lettek mentve; a többi módosítása igen.",
     "openFailed": "A fájl megnyitása sikertelen",
     "fileDropBlocked": "Nem nyílt meg: {{names}}. Először zárja be a megnyitott ablakot.",
     "csvInvalidDate": "CSV nem nyílt meg: felismerhetetlen dátum: „{{value}}” a CSV {{row}}. sorában, „{{column}}” oszlopban. Használja az éééé-hh-nn, nn-hh-éééé vagy nn/hh/éééé formátumot.",
@@ -472,6 +473,7 @@
     "foreignChangesDownloaded_one": "{{file}} (letöltés): {{count}} IFC-adat az ütemezésen kívül arra mutatott, ami az ütemezésből törlődött. A letöltésben módosult vagy törlődött.",
     "foreignChangesDownloaded_other": "{{file}} (letöltés): {{count}} IFC-adat az ütemezésen kívül arra mutatott, ami az ütemezésből törlődött. A letöltésben módosultak vagy törlődtek.",
     "taskTypeRenameNameTaken": "Ebben a projektben a név továbbra is „{{oldName}}” marad: egy másik munkanem már „{{takenName}}” nevet viseli ebben a projektben.",
+    "taskTypeNameTaken": "Ön már rendelkezik egy saját munkanemmel: „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "A tevékenység időtartama most {{days}} nap.",
       "durationDays_other": "A tevékenység időtartama most {{days}} nap.",
@@ -1506,6 +1508,8 @@
       "edit": "Szerkesztés…",
       "duplicate": "Duplikálás",
       "copyName": "{{name}} (másolat)",
+      "deletedMeanwhile": "Ezt az elrendezést időközben törölték. Mentse új elrendezésként, hogy megőrizze a módosításait, vagy szakítsa meg.",
+      "saveAsNew": "Mentés új elrendezésként",
       "needOnePart": "Jelöljön be legalább egy részt.",
       "builtinReadonly": "Beépített elrendezés: nem módosítható. Duplikálja, ha saját változatot szeretne készíteni.",
       "applyOnly": "Alkalmazás mentés nélkül",

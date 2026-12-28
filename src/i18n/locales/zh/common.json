@@ -17,6 +17,7 @@
   "notifications": {
     "dismiss": "关闭通知",
     "taskEditRevertBlocked": "一项 MCP 客户端或扩展的更改在此期间插入。之前的任务修改没有被还原，仍作为普通步骤保留在“撤销”中。",
+    "calendarDeletedMeanwhile": "MCP 客户端或某个扩展已删除日历 {{names}}。你对该日历的更改未保存；你的其他更改已保存。",
     "openFailed": "打开文件失败",
     "fileDropBlocked": "未打开：{{names}}。请先关闭当前打开的窗口。",
     "csvInvalidDate": "未打开 CSV：CSV 第 {{row}} 行、“{{column}}”列中的日期“{{value}}”无法识别。请使用 yyyy-mm-dd、dd-mm-yyyy 或 dd/mm/yyyy。",
@@ -350,6 +351,7 @@
     "foreignChangesWritten_other": "{{file}}：计划之外有 {{count}} 个 IFC 数据指向了计划中已删除的内容。保存时，它们已被调整或删除。",
     "foreignChangesDownloaded_other": "{{file}}（下载）：计划之外有 {{count}} 个 IFC 数据指向了计划中已删除的内容。在下载文件中，它们已被调整或删除。",
     "taskTypeRenameNameTaken": "在此项目中名称仍为“{{oldName}}”：此项目中的另一个工作类别已叫“{{takenName}}”。",
+    "taskTypeNameTaken": "你已有一个名为“{{takenName}}”的自定义工作类别。",
     "otherWork": {
       "durationDays_other": "任务现在工期为 {{days}} 天。",
       "durationHours_other": "任务现在工期为 {{hours}} 小时。",
@@ -1372,6 +1374,8 @@
       "edit": "编辑…",
       "duplicate": "复制",
       "copyName": "{{name}}（副本）",
+      "deletedMeanwhile": "此布局已被删除。请将其保存为新布局以保留你的更改，或取消。",
+      "saveAsNew": "保存为新布局",
       "needOnePart": "请至少勾选一项。",
       "builtinReadonly": "内置布局：无法修改。请复制后创建自己的版本。",
       "applyOnly": "应用但不保存",

@@ -360,6 +360,8 @@
   "dialog": {
     "editTitle": "Editare activitate",
     "newTitle": "Activitate nouă",
+    "taskGone": "Această activitate a fost ștearsă între timp. Modificările dvs. nu au fost salvate; le puteți adăuga ca activitate nouă.",
+    "addAsNew": "Adăugare ca activitate nouă",
     "name": "Nume",
     "nameRequired": "Nume *",
     "description": "Descriere",

@@ -364,6 +364,8 @@
   "dialog": {
     "editTitle": "Upravit úkol",
     "newTitle": "Nový úkol",
+    "taskGone": "Tento úkol byl mezitím odstraněn. Vaše změny nebyly uloženy; můžete je přidat jako nový úkol.",
+    "addAsNew": "Přidat jako nový úkol",
     "name": "Název",
     "nameRequired": "Název *",
     "description": "Popis",

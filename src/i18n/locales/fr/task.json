@@ -360,6 +360,8 @@
   "dialog": {
     "editTitle": "Modifier la tâche",
     "newTitle": "Nouvelle tâche",
+    "taskGone": "Cette tâche a entre-temps été supprimée. Vos modifications n'ont pas été enregistrées ; vous pouvez les ajouter comme nouvelle tâche.",
+    "addAsNew": "Ajouter comme nouvelle tâche",
     "name": "Nom",
     "nameRequired": "Nom *",
     "description": "Description",
