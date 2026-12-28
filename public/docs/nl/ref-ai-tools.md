@@ -187,7 +187,7 @@ De bridge verwerkt aanvragen strikt één voor één. Een aanvraag die langer da
 
 ## Wat de MCP-client niet kan instellen
 
-Per taak kan de MCP-client de kleur en een nivelleervertraging met de hand niet zetten. Zolang de automatische WBS-nummering aan staat, berekent de app de WBS-code zelf. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint. Ook de rapportinstellingen zijn niet bereikbaar: `report.pdf` gebruikt de instellingen die je het laatst koos.
+Per taak kan de MCP-client de kleur en een nivelleervertraging met de hand niet zetten. Zolang de automatische WBS-nummering aan staat, berekent de app de WBS-code zelf. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint. Ook de rapportinstellingen zijn niet bereikbaar: met de app gebruikt `report.pdf` de instellingen die je het laatst koos; de losstaande server gebruikt de standaardinstellingen.
 
 ## Wat de app bewaart
 
