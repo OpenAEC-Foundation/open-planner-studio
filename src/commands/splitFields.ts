@@ -78,7 +78,12 @@ export function interruptionsOf(task: Task, cals: SplitCalendars): { interruptio
   const hourUnit = taskDurationUnit(task) === 'hours';
   const pieces = toSplitPieces(task.splitGaps, durationMinutesOf(task, { isHourMode: hourUnit, hoursPerDay }));
   if (!pieces) return { interruptions: null, editable: false };
-  return { interruptions: existingGaps(pieces, hourUnit, minutesPerUnitOf(hourUnit, hoursPerDay)).map(({ shown }) => shown), editable: true };
+  return { interruptions: interruptionsIn(pieces, task, cals), editable: true };
+}
+
+export function interruptionsIn(pieces: readonly SplitPiece[], task: Task, cals: SplitCalendars): Interruption[] {
+  const hourUnit = taskDurationUnit(task) === 'hours';
+  return existingGaps(pieces, hourUnit, minutesPerUnitOf(hourUnit, hoursPerDayOf(task, cals))).map(({ shown }) => shown);
 }
 
 function keptPieces(totalWork: number, kept: readonly ExistingGap[]): SplitPiece[] {

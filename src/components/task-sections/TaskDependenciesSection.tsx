@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { appStoreContext, useAppStore } from '@/state/appStore';
+import { useAppStore } from '@/state/appStore';
+import { run, runShowingRefusal } from '@/state/runCommand';
 import { SequenceType, SEQUENCE_TYPE_OPTIONS, type Sequence } from '@/types/sequence';
 import { Task } from '@/types/task';
 import { RelationSentence, relationSentenceName } from '@/components/common/RelationSentence';
@@ -12,7 +13,8 @@ import { TaskTooltipContent } from '@/components/canvas/TaskTooltipContent';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { GANTT_TRACE_COLORS } from '@/engine/renderer/themePalette';
 import { relationTaskOptions } from '@/engine/taskGrid/relationCell';
-import { createRelationsWithFeedback } from '@/state/relationActions';
+import { relationAllowedOrNotified } from '@/state/relationActions';
+import { lagReport } from '@/commands/sequenceFields';
 import { relationStepTarget, type RelationStepDirection } from '@/state/relationStep';
 import { Icon } from '@/components/icons';
 import type { RelationAssignDirection } from '@/state/slices/types';
@@ -48,8 +50,6 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   const tasks = useAppStore(s => s.tasks);
   const sequences = useAppStore(s => s.sequences);
   const cpmResult = useAppStore(s => s.cpmResult);
-  const updateSequence = useAppStore(s => s.updateSequence);
-  const removeSequence = useAppStore(s => s.removeSequence);
   const focusOnTask = useAppStore(s => s.focusOnTask);
   const lagShown = useLagShown();
   const stepTargets = useMemo(() => ({
@@ -162,13 +162,21 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
     ? { ...current, picked: current.picked.filter(p => p !== id) }
     : current));
 
-  const commitDraft = () => {
+  const changeRelation = (seqId: string, change: { type?: string; lag?: string }) => {
+    void runShowingRefusal('dependency.update', { updates: [{ seqId, ...change }] });
+  };
+
+  const commitDraft = async () => {
     if (pickedTasks.length === 0) return;
-    const created = createRelationsWithFeedback(appStoreContext, pickedTasks.map(task => {
-      const { id: _id, ...relation } = draftSequenceWith(task.id);
-      return relation;
-    }));
-    const refused = pickedTasks.filter((_task, index) => created[index] === null).map(task => task.id);
+    const relations = pickedTasks.map(task => ({ taskId: task.id, relation: draftSequenceWith(task.id) }));
+    const allowed = relations.filter(({ relation }) => relationAllowedOrNotified(useAppStore, relation));
+    if (allowed.length > 0) {
+      const added = await runShowingRefusal('dependency.add', {
+        dependencies: allowed.map(({ relation: { predecessorId, successorId, type, ...lag } }) => ({ predecessorId, successorId, type, lag: lagReport(lag) })),
+      });
+      if (!added.ok) return;
+    }
+    const refused = relations.filter(entry => !allowed.includes(entry)).map(({ taskId: id }) => id);
     if (refused.length === 0) { setDraft(null); return; }
     setDraft(current => (current ? { ...current, picked: refused } : current));
     if (refused.length < pickedTasks.length) confirmRef.current?.focus();
@@ -261,7 +269,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
                 value={seq.type}
                 aria-label={t('relations.type')}
                 options={TYPE_OPTIONS}
-                onChange={value => updateSequence(seq.id, { type: value as SequenceType })}
+                onChange={type => changeRelation(seq.id, { type })}
                 className="ops-select__trigger--compact"
               />
             </span>
@@ -270,10 +278,10 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
               shown={lagShown.internal(seq)}
               title={t('properties.lag')}
               className="dependency-lag-field input !w-full !text-small !px-1 !py-0.5 text-right"
-              onCommit={patch => updateSequence(seq.id, patch)}
+              onCommit={lag => changeRelation(seq.id, { lag: lagReport(lag) })}
             />
             <button
-              onClick={() => removeSequence(seq.id)}
+              onClick={() => run({ id: 'dependency.delete', params: { ids: [seq.id] } })}
               className="dependency-remove-button justify-self-center"
               style={{ color: 'var(--error)' }}
             >
@@ -340,7 +348,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
                     e.preventDefault();
                     const option = draft.listOpen ? options[draft.highlight] : undefined;
                     if (option) toggleOption(option, true);
-                    else commitDraft();
+                    else void commitDraft();
                   }
                 }}
                 className="input !w-full !text-small !px-1 !py-0.5"
@@ -434,7 +442,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
               disabled={pickedTasks.length === 0}
               className="dependency-remove-button justify-self-center"
               style={{ color: pickedTasks.length > 0 ? ('var(--theme-text)') : 'var(--theme-text-muted)' }}
-              onClick={commitDraft}
+              onClick={() => { void commitDraft(); }}
             >
               <Icon id="input.confirm-draft" size={10} />
             </button>

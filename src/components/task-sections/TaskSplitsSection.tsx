@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
+import { interruptionsIn } from '@/commands/splitFields';
 import { useDisplayDate } from '@/hooks/displayDate';
 import { durationMinutesOf, taskDurationUnit } from '@/engine/scheduler/duration';
 import { isSummaryTask } from '@/engine/scheduler/relationRules';
@@ -104,6 +106,10 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
   const ranges = splitPieceRanges(task, resolveCalendar(task.calendarId, calendars, calendar), workdayDurationMeasure);
   const showDate = (iso: string) => (iso.includes('T') ? dateTime(iso) : date(iso));
 
+  const setInterruptions = (next: readonly SplitPiece[]) => {
+    void runShowingRefusal('task.setInterruptions', { taskId: task.id, interruptions: interruptionsIn(next, task, { calendar, calendars }) });
+  };
+  const press = (result: SplitEditResult) => { if (result.ok) setInterruptions(result.pieces); };
   const apply = (result: SplitEditResult): boolean => {
     if (!pieces || !result.ok || samePieces(result.pieces, pieces)) return false;
     return setTaskSplits(task.id, result.pieces) === null;
@@ -136,7 +142,7 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
           type="button"
           data-ops-split-remove-all
           className="dependency-add-button"
-          onClick={() => setTaskSplits(task.id, null)}
+          onClick={() => setInterruptions([])}
         >
           <Icon id="planning.interruption-remove" size={10} />
           {t('properties.splits.removeAll')}
@@ -210,7 +216,7 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
                   aria-label={t('properties.splits.remove')}
                   className="justify-self-center"
                   style={{ color: 'var(--error)' }}
-                  onClick={() => apply(removeGap(pieces, g.index))}
+                  onClick={() => press(removeGap(pieces, g.index))}
                 >
                   <Icon id="planning.interruption-remove" size={10} />
                 </button>
@@ -236,7 +242,7 @@ export function TaskSplitsSection({ taskId }: { taskId: string }) {
         data-ops-split-add
         disabled={!addResult.ok}
         className="dependency-add-button disabled:opacity-50 disabled:pointer-events-none"
-        onClick={() => { if (addResult.ok) setTaskSplits(task.id, addResult.pieces); }}
+        onClick={() => press(addResult)}
       >
         <Icon id="planning.interruption-add" size={10} />
         {t('properties.splits.add')}

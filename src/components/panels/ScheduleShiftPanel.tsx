@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { runner } from '@/state/runCommand';
 import { useDisplayDate, useTaskDateText } from '@/hooks/displayDate';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { canUndoScheduleShift } from '@/state/scheduleShift';
@@ -20,7 +21,6 @@ export function ScheduleShiftPanel() {
   const resources = useAppStore(s => s.resources);
   const activeTaskId = useAppStore(s => s.activeTaskId);
   const canUndo = useAppStore(canUndoScheduleShift);
-  const undoScheduleShift = useAppStore(s => s.undoScheduleShift);
   const [visibleRows, setVisibleRows] = useState(ROWS_PER_PAGE);
 
   const taskById = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
@@ -86,7 +86,7 @@ export function ScheduleShiftPanel() {
         </span>
         {canUndo && (
           <button
-            onClick={() => undoScheduleShift()}
+            onClick={runner('schedule.undoShift')}
             className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-hover text-text-primary flex-shrink-0"
             data-ops-shift-undo
           >

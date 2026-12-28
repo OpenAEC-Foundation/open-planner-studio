@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { runner } from '@/state/runCommand';
 import { useDisplayDate, useTaskDateText } from '@/hooks/displayDate';
 import { constraintDateField, taskDateFieldSide } from '@/state/migrations/minuteModel';
 import { formatLagShort } from '@/utils/lagFormat';
@@ -51,7 +52,6 @@ export function WarningsPanel() {
   const scheduleStale = useAppStore(s => s.scheduleStale);
   const activeTaskId = useAppStore(s => s.activeTaskId);
   const histogramResourceId = useAppStore(s => s.view.histogramResourceId);
-  const recalculate = useAppStore(s => s.recalculate);
 
   const warnings = useMemo(
     () => collectScheduleWarnings({
@@ -217,7 +217,7 @@ export function WarningsPanel() {
         )}
         {(scheduleStale || !cpmResult) && (
           <button
-            onClick={() => recalculate()}
+            onClick={runner('schedule.calculate')}
             className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-hover text-text-primary flex-shrink-0"
             title={tMenu('ribbon.calculateTitle')}
           >

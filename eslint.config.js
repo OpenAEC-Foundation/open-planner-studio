@@ -78,6 +78,15 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/components/**/*.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'MemberExpression[property.name=/^(addTask|deleteTask|pasteTasks|recalculate|removeSequence|updateSequence|setCollapsedGroupKey|setSort|setStatusDate|setTaskCalendar|setTaskWorkRule|setTasksDurationUnit|toggleCollapse|undoHistoryEvent|undoScheduleShift)$/]',
+        message: 'A button changes the plan only through a command (run, runner or runShowingRefusal from @/state/runCommand).',
+      }],
+    },
+  },
+  {
     // De oude Lucide-iconen zolang de B2-iconen achter de vlag `b2-icons` staan: alleen deze tabel mag lucide-react laden.
     files: ['src/components/icons/lucideMapping.ts'],
     rules: { 'no-restricted-imports': 'off' },

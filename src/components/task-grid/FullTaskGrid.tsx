@@ -134,6 +134,11 @@ interface ExternalRelationDialogState {
 
 const DATE_MARKER_GAP = 2;
 
+function toggleOutline(taskId: string): void {
+  const collapsed = useAppStore.getState().ui.collapsedTaskIds.includes(taskId);
+  run({ id: collapsed ? 'view.expand' : 'view.collapse', params: { ids: [taskId] } });
+}
+
 function useElementSize() {
   const ref = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -347,14 +352,10 @@ export function TaskGridSurface({
   const selectTask = useAppStore(state => state.selectTask);
   const selectTasks = useAppStore(state => state.selectTasks);
   const focusOnTask = useAppStore(state => state.focusOnTask);
-  const addTask = useAppStore(state => state.addTask);
-  const pasteTasks = useAppStore(state => state.pasteTasks);
   const copyTasks = useAppStore(state => state.copyTasks);
   const setUI = useAppStore(state => state.setUI);
   const ganttVisible = useAppStore(state => isGanttWorkspaceVisible(state.ui));
   const setScroll = useAppStore(state => state.setScroll);
-  const setCollapsedGroupKey = useAppStore(state => state.setCollapsedGroupKey);
-  const toggleCollapse = useAppStore(state => state.toggleCollapse);
   const moveTaskTo = useAppStore(state => state.moveTaskTo);
   const moveTasksTo = useAppStore(state => state.moveTasksTo);
   const notifyStructureLocked = useAppStore(state => state.notifyStructureLocked);
@@ -713,7 +714,6 @@ export function TaskGridSurface({
     return true;
   }, [editing]);
 
-  const setSort = useAppStore(state => state.setSort);
   const sortFieldByColumn = useMemo(
     () => sortFieldsByColumn(sortFieldList({ activityCodeTypes, customFieldDefs }), project.id),
     [activityCodeTypes, customFieldDefs, project.id],
@@ -727,8 +727,8 @@ export function TaskGridSurface({
   const sortColumn = useCallback((columnId: TaskColumnId, action: ColumnSortAction) => {
     const field = sortFieldByColumn.get(columnId);
     if (!field || !finishEditing()) return;
-    setSort(applyColumnSort(useAppStore.getState().view.sort, field, action));
-  }, [finishEditing, setSort, sortFieldByColumn]);
+    run({ id: 'view.sort', params: { levels: applyColumnSort(useAppStore.getState().view.sort, field, action) } });
+  }, [finishEditing, sortFieldByColumn]);
 
   const applySelection = useCallback((next: GridSelectionState, anchor?: SelectionAnchor) => {
     setSelection(next);
@@ -1027,7 +1027,7 @@ export function TaskGridSurface({
                 : tTask('table.toggleMilestones', { defaultValue: 'Mijlpalen in- of uitklappen' })}
               aria-expanded={!collapsedTaskIds.includes(summary.id)}
               onPointerDown={event => event.stopPropagation()}
-              onClick={event => { event.stopPropagation(); toggleCollapse(summary.id); }}
+              onClick={event => { event.stopPropagation(); toggleOutline(summary.id); }}
             >
               {(collapsedTaskIds.includes(summary.id)
                   ? <Icon id="tree.expand" size={16} className="ops-icon-inline-flip" />
@@ -1043,10 +1043,9 @@ export function TaskGridSurface({
               onPointerDown={event => event.stopPropagation()}
               onClick={event => {
                 event.stopPropagation();
-                addTask({
-                  name: tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
-                  parentId: summary.id,
-                });
+                run({ id: 'task.add', params: { tasks: [{
+                  tempId: 'tmp-subtask', name: tTask('defaultTask', { defaultValue: 'Nieuwe taak' }), parentId: summary.id,
+                }] } });
               }}
             >
               +
@@ -1077,7 +1076,7 @@ export function TaskGridSurface({
               aria-label={tTask('table.toggleMilestones', { defaultValue: 'Mijlpalen in- of uitklappen' })}
               aria-expanded={false}
               onPointerDown={event => event.stopPropagation()}
-              onClick={event => { event.stopPropagation(); toggleCollapse(headId); }}
+              onClick={event => { event.stopPropagation(); toggleOutline(headId); }}
             >
               <Icon id="tree.expand" size={16} className="ops-icon-inline-flip" />
             </button>
@@ -1187,7 +1186,7 @@ export function TaskGridSurface({
         false,
       ) : undefined,
     };
-  }, [activeDocumentId, adapter, addTask, applySelection, collapsedTaskIds, dateMarkerLabel, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, runHeadIds, selection, tCommon, tTask, tasksById, toggleCollapse, validationMessage, visibleColumnIds]);
+  }, [activeDocumentId, adapter, applySelection, collapsedTaskIds, dateMarkerLabel, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, runHeadIds, selection, tCommon, tTask, tasksById, validationMessage, visibleColumnIds]);
 
   // Zelfde basis als de Gantt-tijdlijn (`taskGrid/rowHeight.ts`), zodat raster en balken rij-op-rij lopen.
   const rowHeight = Math.max(25, Math.round(TASK_ROW_HEIGHT * uiFontScale / 100));
@@ -1241,7 +1240,7 @@ export function TaskGridSurface({
         onScrollLeftChange={left => setTaskGridScrollX(surfaceId, left)}
         onToggleGroup={rowKey => {
           const row = viewRows.find(candidate => candidate.rowKey === rowKey);
-          if (row?.kind === 'group') setCollapsedGroupKey(row.key, !row.collapsed);
+          if (row?.kind === 'group') run({ id: row.collapsed ? 'view.expand' : 'view.collapse', params: { groupKey: row.key } });
         }}
         onCommand={handleCommand}
         onCellPointerDown={selectCell}
@@ -1315,7 +1314,7 @@ export function TaskGridSurface({
           const taskClipboard = useAppStore.getState().taskClipboard;
           if (pastesGridTaskCopy(taskClipboard, text, activeDocumentId)) {
             event.preventDefault();
-            pasteTasks();
+            run({ id: 'edit.paste' });
             return;
           }
           const exactLags = readTaskGridExactLags(event.clipboardData.getData(EXACT_LAG_CLIPBOARD_TYPE), text);

@@ -14,21 +14,22 @@ const REJECTION_MESSAGE: Record<RelationAddRejection, NotificationMessageKey> = 
   'unknown-task': 'notifications.relationDuplicate',
 };
 
-export function createRelationDraftWithFeedback(store: AppStore, relation: Omit<Sequence, 'id'>): string | null {
+export function relationAllowedOrNotified(store: AppStore, relation: Omit<Sequence, 'id'>): boolean {
   const st = store.getState();
   const verdict = relationAddVerdict(st.tasks, st.sequences, relation);
-  if (!verdict.ok) {
-    st.notify(refusalNotice({
-      messageKey: REJECTION_MESSAGE[verdict.reason],
-      ...(verdict.reason === 'cycle'
-        ? { params: { cycle: cycleLabel(st.tasks, verdict.cycle) } }
-        : {}),
-      dedupeKey: `relation-rejected-${verdict.reason}`,
-    }));
-    return null;
-  }
+  if (verdict.ok) return true;
+  st.notify(refusalNotice({
+    messageKey: REJECTION_MESSAGE[verdict.reason],
+    ...(verdict.reason === 'cycle'
+      ? { params: { cycle: cycleLabel(st.tasks, verdict.cycle) } }
+      : {}),
+    dedupeKey: `relation-rejected-${verdict.reason}`,
+  }));
+  return false;
+}
 
-  return st.addSequence(relation);
+export function createRelationDraftWithFeedback(store: AppStore, relation: Omit<Sequence, 'id'>): string | null {
+  return relationAllowedOrNotified(store, relation) ? store.getState().addSequence(relation) : null;
 }
 
 export function createRelationsWithFeedback(context: AppStoreContext, relations: readonly Omit<Sequence, 'id'>[]): (string | null)[] {

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import type { WorkCalendar } from '@/types/calendar';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 import { editableStart, startAnchorAfterEdit, startIsActual, timeWithEnteredStart } from '@/utils/taskDates';
@@ -68,7 +69,7 @@ export function TaskTimeFields({ task, onChange }: {
         <Field label={t('duration.label')}>
           <TaskDurationField
             task={task} calendar={cal} onChange={onChange}
-            onConvertUnit={target => useAppStore.getState().setTasksDurationUnit([task.id], target)}
+            onConvertUnit={target => { void runShowingRefusal('task.update', { updates: [{ id: task.id, fields: { durationUnit: target } }] }); }}
           />
         </Field>
       </div>

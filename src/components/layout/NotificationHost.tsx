@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { run } from '@/state/runCommand';
 import type { AppNotification, NotificationAction } from '@/state/slices/types';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { notificationDetailText } from '@/utils/notificationDetail';
@@ -156,19 +157,19 @@ export function NotificationHost() {
       return;
     }
     if (action.kind === 'undoScheduleShift') {
-      useAppStore.getState().undoScheduleShift();
+      run({ id: 'schedule.undoShift' });
       return;
     }
     if (action.kind === 'undoHistoryEvent') {
       // De melding staat er alleen zolang haar stap de stap van Ctrl+Z is (`otherWorkNotice.ts`, #954).
-      useAppStore.getState().undoHistoryEvent(action.eventId);
+      run({ id: 'edit.undo' });
       dismissNotification(n.id);
       return;
     }
     if (action.kind === 'savePlanningSeparately') {
       dismissNotification(n.id);
       const state = useAppStore.getState();
-      if (savePlanningSeparatelyFits(state.activeDocumentId, state.ifcSource?.sha256, action)) void state.exportAs('ifc', { withoutBuildingModel: true });
+      if (savePlanningSeparatelyFits(state.activeDocumentId, state.ifcSource?.sha256, action)) run({ id: 'file.exportAs', params: { format: 'ifc', withoutBuildingModel: true } });
       return;
     }
     if (action.kind === 'installCommandLine') {

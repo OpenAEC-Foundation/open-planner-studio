@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/common/Select';
 import { HouseStyleImport } from '@/components/settings/HouseStyleImport';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import { logoDataUrl } from '@/services/houseStyle/logoImport';
 import type { LegendEntry } from '@/services/print/reportLegend';
 import { contactFooterLines, REPORT_LOGO_SIZES } from '@/utils/houseStyle';
@@ -87,7 +88,6 @@ function ProjectStyle() {
   const project = useReportProject();
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const setUI = useAppStore(s => s.setUI);
-  const setProject = useAppStore(s => s.setProject);
   const contact = contactFooterLines(undefined, project.contact).join(' · ');
   return (
     <div className="rs-style" role="group" aria-label={t('studio.zones.style')}>
@@ -106,7 +106,7 @@ function ProjectStyle() {
           {t('studio.headerFooter.editHouseStyle')}
         </button>
         <HouseStyleImport key={activeDocumentId} current={project} onApply={({ company, logo, contact }) => {
-          setProject({ company: company ?? '', logo, contact });
+          void runShowingRefusal('project.update', { company: company ?? '', logo: logo ?? null, contact: contact ?? null });
         }} />
       </div>
     </div>

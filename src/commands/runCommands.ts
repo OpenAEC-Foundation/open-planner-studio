@@ -91,7 +91,7 @@ export type RanAsOne = { ok: true; results: RanCommand[] } | { ok: false; at: nu
 
 type Step = 'free' | 'taken back' | 'last' | 'alone';
 
-const MOVES_THROUGH_HISTORY = new Set(['edit.undo', 'edit.redo']);
+const MOVES_THROUGH_HISTORY = new Set(['edit.undo', 'edit.redo', 'schedule.undoShift']);
 const LOOKS_TAKEN_BACK = new Set([
   'edit.select', 'edit.selectAll', 'column.list', 'column.add', 'column.remove', 'column.pin', 'column.move', 'column.width', 'column.reset',
 ]);
