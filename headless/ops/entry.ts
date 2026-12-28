@@ -5,9 +5,9 @@ import { createHeadlessHost, type HeadlessHost, type HostOptions } from '../mcp-
 import type { HeadlessPlatform } from '../mcp-server/src/platform';
 import { commandsOutput } from '../mcp-server/src/commandsCli';
 import { opsPlatform } from './platform';
+import { createKeeper, type Continued, type KeptDocument } from './kept';
 
-const SESSION_NOT_YET = 'Keeping a session between runs is not available yet: this version cannot write the open documents '
-  + 'and their undo history down, nor take them back. Save the documents with file.save instead.';
+const HAND_OVER_NOT_YET = 'Handing documents over to the app is not available yet.';
 
 export interface FrontDocument { documentId: string; title: string; path: string | null; isDirty: boolean }
 
@@ -19,8 +19,8 @@ export interface Ops {
   init(platform: HeadlessPlatform, options?: Partial<HostOptions>): Promise<void>;
   execute(id: string, params?: unknown): Promise<RanCommand>;
   front(): FrontDocument;
-  kept(): Refused;
-  continue(doc: unknown): Refused;
+  kept(): Promise<KeptDocument[]>;
+  continue(doc: unknown): Promise<Continued>;
   gave(taken: unknown): Refused;
   saveAll(): Promise<SavedDocument[]>;
   allow(folders: AgentFolders): Promise<AgentFolders>;
@@ -31,30 +31,44 @@ function firstResult(id: string, ran: CommandsRan): RanCommand {
 }
 
 let host: HeadlessHost | null = null;
+let keeper: ReturnType<typeof createKeeper> | null = null;
 
 function started(): HeadlessHost {
   if (host === null) throw new Error('ops.init(platform) has not run yet.');
   return host;
 }
 
-const notYet = (): Refused => ({ ok: false, error: SESSION_NOT_YET });
+async function run(id: string, params: unknown): Promise<RanCommand> {
+  const ctx = await started().chosenContext();
+  return firstResult(id, await runCommands([{ command: id, params }], ctx));
+}
+
+async function openPath(path: string): Promise<Continued> {
+  const s = started().app.store.getState();
+  const there = s.getOpenDocumentPayloads().find(({ payload }) => payload.filePath === path);
+  const ran = there ? await run('document.switch', { documentId: there.id }) : await run('file.open', { path });
+  if (!ran.ok) return { ok: false, error: ran.error };
+  const front = ops.front();
+  return { ok: true, documentId: front.documentId, title: front.title };
+}
+
+function keeping(): ReturnType<typeof createKeeper> {
+  return keeper ??= createKeeper(started().app, openPath);
+}
 
 const ops: Ops = {
   async init(platform, options = {}) {
     host = await createHeadlessHost(platform, { root: null, backup: false, readOnly: false, ...options });
   },
-  async execute(id, params = {}) {
-    const ctx = await started().chosenContext();
-    return firstResult(id, await runCommands([{ command: id, params }], ctx));
-  },
+  execute: (id, params = {}) => run(id, params),
   front() {
     const s = started().app.store.getState();
     const info = s.getOpenDocuments().find((doc) => doc.id === s.activeDocumentId);
     return { documentId: s.activeDocumentId, title: mcpDocumentTitle(info), path: s.filePath, isDirty: info?.isDirty ?? false };
   },
-  kept: notYet,
-  continue: notYet,
-  gave: notYet,
+  kept: () => keeping().kept(),
+  continue: (doc) => keeping().continue(doc),
+  gave: () => ({ ok: false, error: HAND_OVER_NOT_YET }),
   async saveAll() {
     const running = started();
     const state = () => running.app.store.getState();
