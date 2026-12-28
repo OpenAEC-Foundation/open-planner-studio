@@ -39,9 +39,9 @@ export interface TaskGridSlice {
     surface: TaskGridSurfaceId,
     label: string,
     columns: readonly TaskGridColumnPreference[],
+    addedColumnId?: TaskColumnId,
   ) => void;
   setTaskGridScrollX: (surface: TaskGridSurfaceId, scrollX: number) => void;
-  recordRecentTaskColumn: (id: TaskColumnId) => void;
   applyTaskGridLayoutColumns: (columns: readonly TaskGridColumnPreference[]) => void;
   stageLegacyTaskGridColumns: (projectId: string, columns: readonly ColumnConfig[] | undefined) => void;
   peekPendingLegacyTaskGridColumns: () => PendingLegacyTaskGridColumns | null;
@@ -146,10 +146,9 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
       if (persisted) persistImmediately(persisted, 'start');
     },
 
-    commitTaskGridColumns: (surface, label, columns) => {
+    commitTaskGridColumns: (surface, label, columns, addedColumnId) => {
       const normalized = normalizeTaskGridColumnPreferences(columns);
       if (normalized === null) return;
-      let persisted: PersistedTaskGridPreferencesV1 | null = null;
       let recorded = false;
       set((state) => {
         const before = state.taskGridSurfaces[surface];
@@ -160,11 +159,13 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
         recorded = recordGridPreferenceHistoryDelta(state, label, surface, before, after) !== null;
         if (!recorded) return;
         state.taskGridSurfaces[surface] = after;
-        persisted = persistedTaskGridPreferences(state);
+        if (addedColumnId !== undefined) {
+          state.recentTaskColumns = recordRecentTaskColumnId(state.recentTaskColumns, addedColumnId);
+        }
       });
       if (!recorded) return;
       markPreferencesReady();
-      if (persisted) persistImmediately(persisted);
+      persistImmediately(persistedTaskGridPreferences(get()));
     },
 
     setTaskGridScrollX: (surface, scrollX) => {
@@ -175,16 +176,6 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
         state.taskGridSurfaces[surface].scrollX = normalized;
       });
       scheduleScrollPersistence();
-    },
-
-    recordRecentTaskColumn: (id) => {
-      markPreferencesReady();
-      let persisted: PersistedTaskGridPreferencesV1 | null = null;
-      set((state) => {
-        state.recentTaskColumns = recordRecentTaskColumnId(state.recentTaskColumns, id);
-        persisted = persistedTaskGridPreferences(state);
-      });
-      if (persisted) persistImmediately(persisted);
     },
 
     applyTaskGridLayoutColumns: (columns) => {
