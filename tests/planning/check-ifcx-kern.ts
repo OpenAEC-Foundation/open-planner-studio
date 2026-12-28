@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { freeze } from 'immer';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCForComparison, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { planProgressEntry } from '@/engine/progressEntry';
@@ -2141,7 +2142,8 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
   const wrong: string[] = [];
   const tally = { geweigerd: 0, 'aanvaard en precies de projectie': 0 };
   for (const text of [...r4Plans().map(plan => writeIfcx(plan, CLOCK)), ...linkedDocuments()]) {
-    const base = documentOf(text);
+    const base = freeze(documentOf(text), true);
+    const writtenAt = timestampOf(text);
     const seen = new Map<string, number>();
     base.data.forEach((entry, index) => {
       const kind = Object.keys(entry.attributes).sort().join('+');
@@ -2149,7 +2151,8 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
       seen.set(kind, count + 1);
       if (count >= 3) return;
       for (const change of changesFor(base, index, base.imports.length ? placesByLayout.current : placesByLayout.older)) {
-        const document = documentOf(text);
+        const document = { ...base, data: [...base.data] };
+        document.data[index] = structuredClone(entry);
         change.apply(document);
         if (isDeepStrictEqual(document, base)) continue;
         const mutated = serializeIfcx(document as unknown as IfcxDocument);
@@ -2162,7 +2165,7 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
           if (named && located) verdict = 'refused';
           else wrong.push(`${change.label} op ${entry.path}: geweigerd zonder object en veld: ${outcome.code} ${JSON.stringify(outcome.place)} ${outcome.message.slice(0, 160)}`);
         } else {
-          if (projectionOf(outcome, timestampOf(mutated), base.imports.length ? undefined : OLDER_FORM) === mutated) verdict = 'accepted';
+          if (projectionOf(outcome, writtenAt, base.imports.length ? undefined : OLDER_FORM) === mutated) verdict = 'accepted';
           else wrong.push(`${change.label} op ${entry.path}: aanvaard, maar het bestand is niet de projectie van wat de lezer teruggeeft`);
         }
         if (!verdict) continue;

@@ -14,10 +14,20 @@ export interface IfcxCheckProblem {
   readonly place: IfcxErrorPlace;
 }
 
-
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) => (isRecord(item)
-    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item));
+export function sameFileValue(inFile: unknown, wanted: unknown): boolean {
+  if (Array.isArray(wanted)) {
+    if (!Array.isArray(inFile) || inFile.length !== wanted.length) return false;
+    for (let i = 0; i < wanted.length; i++) if (!sameFileValue(inFile[i], wanted[i])) return false;
+    return true;
+  }
+  if (isRecord(wanted)) {
+    if (!isRecord(inFile)) return false;
+    const keys = Object.keys(wanted);
+    if (keys.length !== Object.keys(inFile).length) return false;
+    for (const key of keys) if (!hasKey(inFile, key) || !sameFileValue(inFile[key], wanted[key])) return false;
+    return true;
+  }
+  return inFile === wanted;
 }
 
 const ownNames = new Set(OWN_ATTRIBUTE_VALUES.keys());
@@ -28,12 +38,11 @@ function expectedSchemas(choice: SchemaChoice): Record<string, unknown> {
   if (!schemas) schemaDefinitions.set(key, schemas = ownSchemas(ownNames, choice));
   return schemas;
 }
-const legacySchemaJson = canonicalJson(LEGACY_DOCUMENT_SCHEMA);
 let oneFactDefinitions: Record<string, unknown> | undefined;
 const oneFactExpected = () => (oneFactDefinitions ??= oneFactSchemas(new Set(attributeValuesOf('one-fact').keys())));
 
 export function usesLegacyDocumentSchema(schemas: unknown): boolean {
-  return isRecord(schemas) && canonicalJson(schemas[ATTRIBUTE.document]) === legacySchemaJson;
+  return isRecord(schemas) && sameFileValue(schemas[ATTRIBUTE.document], LEGACY_DOCUMENT_SCHEMA);
 }
 
 function hasGeneration(value: unknown, ruleSetId: string): boolean {
@@ -82,8 +91,7 @@ export function schemaDefinitionProblems(
   for (const name of Object.keys(schemas)) {
     const place = { attribute: name, field: 'schemas' };
     if (!isOwnAttributeName(name, layout)) problems.push(unknownAttribute(name, place, 'Een schema'));
-    else if (canonicalJson(schemas[name]) !== (legacyDocument && name === ATTRIBUTE.document
-      ? legacySchemaJson : canonicalJson(expected[name]))) {
+    else if (!sameFileValue(schemas[name], legacyDocument && name === ATTRIBUTE.document ? LEGACY_DOCUMENT_SCHEMA : expected[name])) {
       problems.push({ code: 'invalid', detail: 'Het schema wijkt af van het profiel', place });
     }
   }
