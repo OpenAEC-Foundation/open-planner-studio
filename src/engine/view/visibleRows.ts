@@ -1,4 +1,5 @@
 import type { Task } from '@/types/task';
+import type { ActivityCodeValue } from '@/types/structure';
 import type {
   FieldRef, FilterNode, GroupLevel, SortLevel, ViewState,
 } from '@/state/slices/types';
@@ -116,21 +117,41 @@ function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue, ctx: V
   return cmpValues(a, b);
 }
 
-function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldValue {
+type ActivityCodeRanks = Map<string, { values: ActivityCodeValue[]; next: number; byId: Map<string, number> }>;
+
+function activityCodeRank(typeId: string, task: Task, ctx: ViewContext, ranks: ActivityCodeRanks): number | undefined {
   const valueId = ownValue(task.activityCodes, typeId);
   if (!valueId) return undefined;
-  const type = ctx.activityCodeTypes.find(t => t.id === typeId);
-  const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
-  return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+  let index = ranks.get(typeId);
+  if (!index) {
+    const values = ctx.activityCodeTypes.find(t => t.id === typeId)?.values ?? [];
+    index = { values, next: 0, byId: new Map() };
+    ranks.set(typeId, index);
+  }
+  const { values, byId } = index;
+  const known = byId.get(valueId);
+  if (known !== undefined) return known;
+  const indexOthers = byId.size >= 2;
+  for (let rank = index.next; rank < values.length; rank++) {
+    const id = values[rank].id;
+    if (indexOthers) index.next = rank + 1;
+    if (id === valueId) {
+      byId.set(id, rank);
+      return rank;
+    }
+    if (indexOthers && !byId.has(id)) byId.set(id, rank);
+  }
+  if (!indexOthers) byId.set(valueId, Number.MAX_SAFE_INTEGER);
+  return Number.MAX_SAFE_INTEGER;
 }
 
-function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
+function sortValue(field: FieldRef, task: Task, ctx: ViewContext, ranks: ActivityCodeRanks): FieldValue {
   if (field.src === 'builtin' && field.key === 'taskType') {
     const named = task.taskType === 'USERDEFINED' && task.customTaskTypeId
       ? ctx.customTaskTypes?.find(type => type.id === task.customTaskTypeId) : undefined;
     return named?.name ?? ctx.taskTypeLabels?.[task.taskType] ?? task.taskType;
   }
-  if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
+  if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx, ranks);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
     return types.length > 0 ? resourceTypeRank(types[0]) : undefined;
@@ -139,13 +160,18 @@ function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
 }
 
 export function sortTasks(tasks: Task[], sort: SortLevel[], ctx: ViewContext): Task[] {
-  if (sort.length === 0) return tasks;
-  return tasks
+  return taskSorter(sort, ctx)(tasks);
+}
+
+function taskSorter(sort: SortLevel[], ctx: ViewContext) {
+  if (sort.length === 0) return (tasks: Task[]) => tasks;
+  const ranks: ActivityCodeRanks = new Map();
+  return (tasks: Task[]) => tasks
     .map((t, i) => [t, i] as const)
     .sort(([a, ia], [b, ib]) => {
-      for (const lvl of sort) {
-        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx), ctx);
-        if (c !== 0) return lvl.dir === 'asc' ? c : -c;
+      for (const { field, dir } of sort) {
+        const c = compareSortValues(field, sortValue(field, a, ctx, ranks), sortValue(field, b, ctx, ranks), ctx);
+        if (c !== 0) return dir === 'asc' ? c : -c;
       }
       return ia - ib;
     })
@@ -289,6 +315,7 @@ export function leavesWithAncestors(
 
 export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext): ViewRow[] {
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
+  const sortSiblings = taskSorter(sort, ctx);
   const byId = new Map(tasks.map(t => [t.id, t]));
 
   const rules = filter?.kind === 'group' && !filter.children.length ? null : filter;
@@ -303,7 +330,7 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
     const visibleLeaves = tasks.filter(t => isLeafTask(t) && visible.has(t.id));
     const walk = (leaves: Task[], levelIndex: number, path: string[], scope: BandScope) => {
       if (levelIndex >= group.length) {
-        for (const leaf of sortTasks(leaves, sort, ctx)) {
+        for (const leaf of sortSiblings(leaves)) {
           rows.push({
             kind: 'task',
             rowKey: encodeGroupedTaskRowKey(path, leaf.id),
@@ -369,11 +396,11 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
         });
       }
       const hideChildren = hidden || collapsedTaskIds.has(task.id);
-      pushSiblings(stack, sortTasks(childrenOf(task, byId), sort, ctx), depth + 1, hideChildren);
+      pushSiblings(stack, sortSiblings(childrenOf(task, byId)), depth + 1, hideChildren);
     }
   };
   const rootStack: Item[] = [];
-  pushSiblings(rootStack, sortTasks(tasks.filter(t => !t.parentId), sort, ctx), 0, false);
+  pushSiblings(rootStack, sortSiblings(tasks.filter(t => !t.parentId)), 0, false);
   emit(rootStack);
   for (const t of tasks) {
     if (!seen.has(t.id) && visible.has(t.id)) {

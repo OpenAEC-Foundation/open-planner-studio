@@ -10,7 +10,7 @@ import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/s
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
-import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
+import { buildTaskRelationIndex, taskRelations, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import {
   buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, parseAssignmentWork, readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
@@ -510,6 +510,38 @@ function relationCellErrors(errors: readonly RelationTokenError[], taskId?: stri
     cycle: error.cycle,
     value: error.value,
   }));
+}
+
+function tryClearInternalRelations(
+  state: Readonly<AppState>,
+  draft: AppState,
+  writes: readonly GridWriteIntent[],
+  tasksById: ReadonlyMap<string, Task>,
+  index: TaskRelationIndex,
+): boolean {
+  if (tasksById.size !== state.tasks.length || index.analysisBySequenceId.size !== state.sequences.length) return false;
+  if (state.tasks.some(task => task.externalLinks !== undefined && !Array.isArray(task.externalLinks))) return false;
+  const removed = new Set<string>();
+  const changedOwners = new Set<Task>();
+  for (const write of writes) {
+    if (write.kind !== 'relation-set' || !isParsedRelationTokenArray(write.value) || write.value.length !== 0) return false;
+    if (write.direction !== 'predecessor' && write.direction !== 'successor') return false;
+    const owner = tasksById.get(write.taskId);
+    if (!owner || typeof write.taskId !== 'string' || index.externalByTaskId.has(write.taskId)) return false;
+    const before = removed.size;
+    for (const entry of taskRelations(index, write.taskId, write.direction)) {
+      if (entry.kind !== 'internal' || typeof entry.sequence.id !== 'string'
+        || typeof entry.otherTaskId !== 'string' || typeof entry.sequence.type !== 'string') return false;
+      removed.add(entry.sequence.id);
+    }
+    if (removed.size > before) changedOwners.add(owner);
+  }
+  if (removed.size > 0) {
+    draft.sequences = state.sequences.filter(sequence => !removed.has(sequence.id));
+    for (const owner of changedOwners) owner.externalLinks = undefined;
+    markDateMutation(draft);
+  }
+  return true;
 }
 
 function applyRelationSet(
@@ -1043,6 +1075,8 @@ function planGridWrites(
       return predecessorDriven.has(taskId);
     };
     const draftTasksById = new Map(draft.tasks.map(task => [task.id, task] as const));
+    const clearedRelations = relationWriteCount > 1 && relationWriteCount === orderedWrites.length
+      && tryClearInternalRelations(state, draft, orderedWrites, draftTasksById, runtime.context.relationIndex);
     const draftTaskIndexById = new Map(draft.tasks.map((task, index) => [task.id, index] as const));
     const draftAssignmentsByTaskId = new Map<string, AppState['assignments']>();
     for (const assignment of draft.assignments) {
@@ -1153,6 +1187,10 @@ function planGridWrites(
         }
       } else {
         wroteTaskIds.add(write.taskId);
+        if (clearedRelations) {
+          appliedRelationWrites.push(write);
+          continue;
+        }
         const applied = applyRelationSet(
           draft as AppState,
           write,
@@ -1182,6 +1220,7 @@ function planGridWrites(
     if (errors.length === 0 && appliedRelationWrites.length > 1) {
       const finalRelationIndex = buildTaskRelationIndex(draft.tasks, draft.sequences, draft.cpmResult);
       for (const write of appliedRelationWrites) {
+        if (clearedRelations && taskRelations(finalRelationIndex, write.taskId, write.direction).length === 0) continue;
         if (!isParsedRelationTokenArray(write.value)) continue;
         const replay = planRelationSetInBatch({
           tasks: draft.tasks,
