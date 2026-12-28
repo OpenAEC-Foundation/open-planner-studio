@@ -242,16 +242,8 @@ jobs:
       - name: Build planner-cli
         run: cargo build --locked --manifest-path crates/planner-cli/Cargo.toml
 
-      - name: The tool check of the Blueprint, without app.screenshot and document.preview yet
-        run: |
-          status=0
-          timeout 300 python3 openaec/check/check_tool.py crates/planner-cli/target/debug/planner-cli --commands-only \
-            > "$RUNNER_TEMP/check-tool.txt" || status=$?
-          cat "$RUNNER_TEMP/check-tool.txt"
-          test "$status" = 1
-          test "$(tail -n 1 "$RUNNER_TEMP/check-tool.txt")" = '1 wrong.'
-          grep -A 1 '^WRONG' "$RUNNER_TEMP/check-tool.txt" \
-            | diff <(printf '%s\n' 'WRONG the commands every tool has are there' "      ['app.screenshot', 'document.preview']") -
+      - name: The tool check of the Blueprint
+        run: timeout 300 python3 openaec/check/check_tool.py crates/planner-cli/target/debug/planner-cli --commands-only
 
       - name: Open an example, change a task, save, export IFC and write a report
         run: |
@@ -261,6 +253,8 @@ jobs:
           timeout 120 "$cli" run --in plan.ifc \
             --cmd 'task.update={"updates":[{"id":"task-mvp6ekzn9tj51307","fields":{"name":"Set up the site"}}]}' \
             --cmd file.save --cmd 'file.export={"path":"copy.ifc"}' --cmd 'report.pdf={"path":"report.pdf"}'
+          timeout 120 "$cli" run --in plan.ifc --cmd document.preview > preview.json
+          grep -q '"data": *"iVBORw0KGgo' preview.json
           grep -q 'Set up the site' plan.ifc
           grep -q 'Set up the site' copy.ifc
           test "$(head -c 5 report.pdf)" = '%PDF-'

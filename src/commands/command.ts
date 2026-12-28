@@ -99,10 +99,13 @@ export interface CommandEnvelope {
   scheduleError?: string;
 }
 
+export interface CommandPicture { data: string; mediaType: 'image/png' }
+
 export interface CommandOk {
   ok: true;
   envelope: CommandEnvelope;
   data: unknown;
+  image?: CommandPicture;
 }
 
 export type CommandErrorCode =

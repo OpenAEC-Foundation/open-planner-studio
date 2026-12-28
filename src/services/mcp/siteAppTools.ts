@@ -4,7 +4,9 @@ import type { CommandsRan, RanCommand } from '@/commands/runCommands';
 import { createRequestHandler, type McpResponseEvent } from './requestHandler';
 import { COMMAND_TOOLS, RUN_TOOL, type McpTool } from './commandTools';
 
-export const SITE_APP_UNAVAILABLE_COMMANDS: ReadonlySet<string> = new Set(['file.export', 'file.open', 'file.save', 'file.saveAs', 'library.export', 'report.pdf']);
+const PICTURE_COMMANDS: readonly string[] = ['app.screenshot', 'document.preview'];
+
+export const SITE_APP_UNAVAILABLE_COMMANDS: ReadonlySet<string> = new Set(['file.export', 'file.open', 'file.save', 'file.saveAs', 'library.export', 'report.pdf', ...PICTURE_COMMANDS]);
 
 export const SITE_APP_MAX_RESPONSE_CHARS = 30_000;
 
@@ -374,7 +376,7 @@ function createSiteAppTools(loadDeps: () => Promise<SiteAppToolsDeps>): SiteAppT
       const calls = plannedCalls(name, args);
       const blocked = unavailableCommand(calls);
       if (blocked !== null) {
-        throw new SiteAppToolError('niet_in_browser', `${blocked} — the user opens and saves files through the site`);
+        throw new SiteAppToolError('niet_in_browser', `${blocked} — ${PICTURE_COMMANDS.includes(blocked) ? 'the site passes on text, no pictures' : 'the user opens and saves files through the site'}`);
       }
       const tooMany = linksTooLarge(calls);
       if (tooMany !== null) throw tooMany;

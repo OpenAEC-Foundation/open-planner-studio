@@ -21,6 +21,7 @@ import { saveFeedbackEmail } from '@/utils/settingsStore';
 import { useDialogKeys } from '@/hooks/useDialogKeys';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { AnnotationShape, FeedbackDraft } from '@/services/feedback/feedbackDraft';
+import { windowPicture } from '@/services/feedback/windowPicture';
 import { ScreenshotAnnotator } from './ScreenshotAnnotator';
 import './FeedbackDialog.css';
 
@@ -146,11 +147,7 @@ export function FeedbackDialog() {
     setCapturing(true);
     setCaptureError(null);
     try {
-      const { domToPng } = await import('modern-screenshot');
-      const dataUrl = await domToPng(document.getElementById('root') ?? document.body, {
-        filter: (node) =>
-          !(node instanceof HTMLElement && node.closest?.('.feedback-dialog-overlay') !== null),
-      });
+      const { dataUrl } = await windowPicture('.feedback-dialog-overlay');
       setScreenshotDataUrl(dataUrl);
       setAnnotatedDataUrl(null);
       setShapes([]);

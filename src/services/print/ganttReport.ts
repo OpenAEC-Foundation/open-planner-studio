@@ -32,7 +32,7 @@ export interface GanttReport {
 
 export class EmptyGanttReportError extends Error {}
 
-export async function buildGanttReport(input: GanttReportInput): Promise<GanttReport> {
+export async function prepareGanttReport(input: GanttReportInput) {
   const { state, settings, tr } = input;
   const { tasks, project } = state;
   const { domain, labelForColumn } = reportColumnDomainOf(state, tr);
@@ -66,16 +66,22 @@ export async function buildGanttReport(input: GanttReportInput): Promise<GanttRe
     settings, tableColumns: resolved.columns, font: { id: fontId, metrics }, rowSource, tr,
   });
   const projectCode = documentProjectCode(project, state.xerImportMetadata);
-  const bytes = await buildGanttReportPdf({
-    tasks, sequences: state.sequences, calendar: state.calendar,
-    projectName: nameWithProjectCode(project.name, projectCode) || tr.common('project.untitled'),
-    options, repeatHeader: settings.repeatHeader, repeatFooter: settings.repeatFooter, fontId,
-  });
-  const suffix = tr.report(rowSource.resource ? 'fileSuffix.resourceGantt' : 'fileSuffix.gantt');
   return {
-    bytes,
-    fileName: `${documentFileBase(project.name, projectCode)}-${suffix}.pdf`,
+    options, metrics, fontId, projectCode,
+    projectName: nameWithProjectCode(project.name, projectCode) || tr.common('project.untitled'),
+    resource: !!rowSource.resource,
     rows: rowSource.rows ? rowSource.rows.length : tasks.length,
     missingColumns: resolved.missing,
   };
+}
+
+export async function buildGanttReport(input: GanttReportInput): Promise<GanttReport> {
+  const { state, settings, tr } = input;
+  const { options, fontId, projectCode, projectName, resource, rows, missingColumns } = await prepareGanttReport(input);
+  const bytes = await buildGanttReportPdf({
+    tasks: state.tasks, sequences: state.sequences, calendar: state.calendar, projectName,
+    options, repeatHeader: settings.repeatHeader, repeatFooter: settings.repeatFooter, fontId,
+  });
+  const suffix = tr.report(resource ? 'fileSuffix.resourceGantt' : 'fileSuffix.gantt');
+  return { bytes, fileName: `${documentFileBase(state.project.name, projectCode)}-${suffix}.pdf`, rows, missingColumns };
 }

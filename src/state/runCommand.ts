@@ -17,6 +17,7 @@ import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch
 import { saveAiAutoBackup } from '@/utils/settingsStore';
 import { makeManualBackup, openBackupFolder } from '@/services/mcp/backup';
 import { record as recordActivity } from '@/services/mcp/activityLog';
+import { windowPicture } from '@/services/feedback/windowPicture';
 import { basename } from '@/utils/filePath';
 import { errorText } from '@/utils/errors';
 
@@ -53,6 +54,7 @@ installScreen({
   importLabels: () => buildImportLabels((key) => i18n.t(key, { ns: 'common' })),
   text: (key, ns, options) => (i18n.t as (key: string, options: object) => string)(key, { ...options, ns }),
   window: windowAction,
+  picture: () => windowPicture(),
   askActualStart,
   ai: {
     backupNow,

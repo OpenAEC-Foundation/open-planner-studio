@@ -1,4 +1,5 @@
 export const HB_SUBSET_WASM = 'hb-subset.wasm';
+export const RESVG_WASM = 'resvg.wasm';
 
 export interface ReportBrowser {
   faceUrl(name: string): string;

@@ -5,7 +5,7 @@ import { latestReportSettings, type ReportSettings } from '@/utils/reportSetting
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { Layout } from '@/types/view';
 import type { ReportTranslations } from '@/services/print/ganttReportOptions';
-import { buildGanttReport, EmptyGanttReportError } from '@/services/print/ganttReport';
+import { buildGanttReport, EmptyGanttReportError, type GanttReportInput } from '@/services/print/ganttReport';
 import { reportLayoutCtxOf } from '@/services/print/ganttReportOptions';
 import { buildTableReportPdf, LIST_REPORT_TYPES, type ListReportType } from '@/services/print/tableReportPdf';
 import { resolveTableReportScope, tableReportTaskSource } from '@/services/print/tableReportScope';
@@ -40,14 +40,16 @@ interface MadeReport {
   missingColumns?: string[];
 }
 
+export function ganttReportInput(state: AppState, tr: ReportTranslations, ownLayouts: Layout[]): GanttReportInput {
+  return { state, settings: studioSettingsOf(reportToolDeps.settings(), documentReportZones(state)), ownLayouts, tr, today: localTodayIso() };
+}
+
 async function makeReport(kind: ReportKind, state: AppState, tr: ReportTranslations, ownLayouts: Layout[]): Promise<MadeReport> {
-  const settings = reportToolDeps.settings();
   if (kind === 'gantt') {
-    const report = await buildGanttReport({
-      state, settings: studioSettingsOf(settings, documentReportZones(state)), ownLayouts, tr, today: localTodayIso(),
-    });
+    const report = await buildGanttReport(ganttReportInput(state, tr, ownLayouts));
     return { bytes: report.bytes, rows: report.rows, missingColumns: report.missingColumns };
   }
+  const settings = reportToolDeps.settings();
   const options = settings.tableReports;
   const layouts = [...builtinLayouts(tr.common), ...ownLayouts].filter(layout => !!layout.filter);
   const resolved = resolveTableReportScope(tableReportTaskSource(kind, options), state.view.filter, layouts, 'loaded');

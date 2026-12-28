@@ -21,6 +21,7 @@ import { selectionCommands } from './selection';
 import { appCommands } from './app';
 import { layoutCommands } from './layouts';
 import { reportCommands } from './report';
+import { pictureCommands } from './picture';
 import { columnCommands } from './columns';
 import { structureCommands } from './structure';
 import { taskTypeCommands } from './taskTypes';
@@ -71,6 +72,7 @@ const COMMANDS = register([
   appCommands,
   layoutCommands,
   reportCommands,
+  pictureCommands,
   columnCommands,
   structureCommands,
   taskTypeCommands,

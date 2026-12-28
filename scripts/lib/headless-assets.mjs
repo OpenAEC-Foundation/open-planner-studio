@@ -16,6 +16,7 @@ export function headlessAssetFiles(root) {
   }
   const pdf = join(root, 'src/services/pdf');
   add('report/hb-subset.wasm', join(pdf, 'vendor/hb-subset.wasm'));
+  add('report/resvg.wasm', join(root, 'node_modules/@resvg/resvg-wasm/index_bg.wasm'));
   for (const font of readdirSync(join(pdf, 'fonts')).sort()) {
     if (font.endsWith('.ttf')) add(`report/${font}`, join(pdf, 'fonts', font));
   }
