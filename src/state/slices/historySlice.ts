@@ -173,6 +173,7 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
 
   endHistorySession: (mark) => {
     runtime.endHistorySession(mark.sessionKey);
+    runtime.resetUndoCoalescing();
     const stripped = endSessionKeys(get().historyEvents, mark.sessionKey);
     if (stripped) set({ historyEvents: stripped });
   },

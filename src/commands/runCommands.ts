@@ -6,6 +6,7 @@ import { mergeHistoryEvents, recordingAssistant, type SessionHistoryEvent } from
 import { execute, refuseBeforeRun } from './execute';
 import { getCommand } from './registry';
 import { buildEnvelope } from './runtime';
+import { markDocumentUnsaved } from '@/state/documentEdited';
 import { TEMP_ID_PATTERN } from './helpers';
 
 export const MAX_COMMANDS_PER_RUN = 500;
@@ -79,14 +80,14 @@ function runChecked(
   onRan?: (call: CommandCall, result: CommandResult, ms: number) => void,
   created = new Map<string, string>(),
 ): Promise<CommandsRan> {
-  return ctx.transactions.undoGroup(async () => {
+  return ctx.transactions.undoGroup(ctx.by, async () => {
     const ran = await runAll(calls, ctx, onRan, created);
     if (ctx.transactions.settleDeferredSchedule()) showSettledSchedule(ran.results, ctx);
     return ran;
   });
 }
 
-export type RanAsOne = { ok: true; results: RanCommand[] } | { ok: false; at: number | null; error: string };
+export type RanAsOne = { ok: true; results: RanCommand[] } | { ok: false; at: number | null; error: string; data?: unknown };
 
 type Step = 'free' | 'taken back' | 'last' | 'alone';
 
@@ -119,6 +120,8 @@ function errorOf(failed: RanCommand & { ok: false }): string {
   return failed.data === undefined ? failed.error : `${failed.error}\n${JSON.stringify(failed.data)}`;
 }
 
+type Schema = Pick<AppState['project'], 'ifcSchema' | 'ifcSchemaUnconfirmed'>;
+
 interface Before {
   sequence: number;
   history: readonly SessionHistoryEvent[];
@@ -135,6 +138,8 @@ const selectionParts = (s: AppState): readonly unknown[] => [s.selectedTaskIds, 
 const looksOf = (s: AppState): Looks => [
   { selectedTaskIds: s.selectedTaskIds, activeTaskId: s.activeTaskId, selectionAnchor: s.ui.selectionAnchor }, s.recentTaskColumns,
 ];
+const schemaOf = (s: AppState): Schema => ({ ifcSchema: s.project.ifcSchema, ifcSchemaUnconfirmed: s.project.ifcSchemaUnconfirmed });
+const sameSchema = (left: Schema, right: Schema) => left.ifcSchema === right.ifcSchema && left.ifcSchemaUnconfirmed === right.ifcSchemaUnconfirmed;
 const same = (left: readonly unknown[], right: readonly unknown[]) => left.every((part, i) => part === right[i]);
 const sameLooks = (left: Looks, right: Looks): [boolean, boolean] => [
   same(Object.values(left[0]), Object.values(right[0])), left[1] === right[1],
@@ -156,12 +161,14 @@ interface Watched {
   pruned: Map<string, SessionHistoryEvent>;
   others: boolean;
   left: Looks;
+  schema: { from: Schema; left: Schema } | null;
+  schemaByOthers: boolean;
   stop: () => void;
 }
 
 function watch(app: AppStoreContext, start: Before, byAssistant: boolean): Watched {
   const ours = owned(start, byAssistant);
-  const seen: Watched = { pruned: new Map(), others: false, left: start.looks, stop: () => {} };
+  const seen: Watched = { pruned: new Map(), others: false, left: start.looks, schema: null, schemaByOthers: false, stop: () => {} };
   seen.stop = app.store.subscribe((now, was) => {
     if (now.historyEvents !== was.historyEvents) {
       if (now.historyEvents.some((event) => event.sequence >= start.sequence && !ours(event))) seen.others = true;
@@ -172,6 +179,12 @@ function watch(app: AppStoreContext, start: Before, byAssistant: boolean): Watch
     }
     const moved = !same(selectionParts(now), selectionParts(was)) || now.recentTaskColumns !== was.recentTaskColumns;
     if (moved && (!byAssistant || recordingAssistant())) seen.left = looksOf(now);
+    const sameDocument = now.activeDocumentId === start.documentId && was.activeDocumentId === start.documentId;
+    if (sameDocument && !sameSchema(schemaOf(now), schemaOf(was))) {
+      const ours = byAssistant === recordingAssistant();
+      seen.schema = ours ? { from: seen.schema?.from ?? schemaOf(was), left: schemaOf(now) } : null;
+      if (!ours) seen.schemaByOthers = true;
+    }
   });
   return seen;
 }
@@ -220,9 +233,13 @@ function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean
     if (state().historyEvents.some((event) => event.id === latest.id && event.state === 'applied')) return 'stuck';
   }
   const saved = same(savedAs(state()), start.saved);
+  const now = schemaOf(state());
+  const schemaBack = seen.schema && sameSchema(now, seen.schema.left) && !sameSchema(now, seen.schema.from) ? seen.schema.from : null;
   app.store.setState((s) => {
     s.historyEvents = castDraft([...start.history]);
-    if (saved) Object.assign(s, start.flags);
+    if (schemaBack) Object.assign(s.project, schemaBack);
+    if (saved && !seen.schemaByOthers) Object.assign(s, start.flags);
+    else if (schemaBack) markDocumentUnsaved(s);
   });
   return 'taken back';
 }
@@ -247,11 +264,11 @@ async function runTakenBack(
   const failed = ran.results[at];
   if (!failed || failed.ok) return { ok: false, at: null, error: ran.error ?? 'Nothing was run.' };
   const outcome = takeBackSince(ctx.app, start, byAssistant, seen);
-  if (outcome === 'taken back') return { ok: false, at, error: errorOf(failed) };
+  if (outcome === 'taken back') return { ok: false, at, error: errorOf(failed), data: failed.data };
   const why = outcome === 'changed meanwhile'
     ? 'the document was changed by someone else while they ran, and taking them back would take that change back too'
     : 'they could not be taken back';
-  return { ok: false, at: null, error: `Command ${at + 1} of ${total} failed: ${errorOf(failed)}\nThe commands before it stay done: ${why}.` };
+  return { ok: false, at: null, error: `Command ${at + 1} of ${total} failed: ${errorOf(failed)}\nThe commands before it stay done: ${why}.`, data: failed.data };
 }
 
 export async function runAsOne(calls: readonly CommandCall[], ctx: CommandContext): Promise<RanAsOne> {
@@ -271,7 +288,7 @@ export async function runAsOne(calls: readonly CommandCall[], ctx: CommandContex
     if (!ran.ok) {
       const at = tailFrom + i;
       const stays = at === 0 ? 'Nothing before it was run.' : `Command${at === 1 ? ' 1 was' : `s 1 to ${at} were`} carried out and stay${at === 1 ? 's' : ''} done.`;
-      return { ok: false, at: null, error: `Command ${at + 1} of ${calls.length} (${call.command}) failed: ${errorOf(ran)}\n${stays}` };
+      return { ok: false, at: null, error: `Command ${at + 1} of ${calls.length} (${call.command}) failed: ${errorOf(ran)}\n${stays}`, data: ran.data };
     }
     results.push(ran);
   }

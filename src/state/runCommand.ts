@@ -7,7 +7,7 @@ import i18n from '@/i18n/config';
 import { isTauri } from '@/utils/platform';
 import type { CommandCall, CommandContext, CommandId, CommandParams, CommandResult } from '@/commands/command';
 import { execute } from '@/commands/execute';
-import { runCommands, type CommandsRan } from '@/commands/runCommands';
+import { runAsOne, runCommands, type CommandsRan } from '@/commands/runCommands';
 import { isRecord } from '@/utils/guards';
 import type { NotifyInput } from '@/state/slices/types';
 import { getCommand } from '@/commands/registry';
@@ -62,8 +62,9 @@ installScreen({
   searchDependents: () => searchDependentProjectsManually(buildImportLabels((key) => i18n.t(key, { ns: 'common' }))),
 });
 
-export function personContext(app: AppStoreContext = appStoreContext): CommandContext {
+export function personContext(app: AppStoreContext = appStoreContext, coalesceKey?: string): CommandContext {
   return {
+    ...(coalesceKey === undefined ? {} : { coalesceKey }),
     by: 'person',
     connectionMode: 'app',
     app,
@@ -97,8 +98,8 @@ export function showRefusal(error: string, data: unknown, app: AppStoreContext =
   for (const notice of notices) s.notify(notice);
 }
 
-export async function runShowingRefusal(id: CommandId, params?: CommandParams): Promise<CommandResult> {
-  const result = await execute(id, params, personContext());
+export async function runShowingRefusal(id: CommandId, params?: CommandParams, opts?: { coalesceKey?: string }): Promise<CommandResult> {
+  const result = await execute(id, params, personContext(appStoreContext, opts?.coalesceKey));
   if (!result.ok) showRefusal(result.error, result.data);
   return result;
 }
@@ -116,8 +117,8 @@ export function failedData(ran: CommandsRan): unknown {
 }
 
 export async function runTogether(calls: readonly CommandCall[]): Promise<boolean> {
-  const ran = await runAll(calls);
-  if (!ran.ok) showRefusal(ran.error ?? '', failedData(ran));
+  const ran = await runAsOne(calls.map(call => ({ command: call.id, params: call.params })), personContext());
+  if (!ran.ok) showRefusal(ran.error, ran.data);
   return ran.ok;
 }
 

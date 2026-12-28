@@ -1,7 +1,7 @@
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import { workRuleApplies } from '@/engine/work/workRuleApply';
 import type { Command, CommandContext, CommandOk, CommandResult } from './command';
-import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { CommandError, commandError, recordingFor, runEdit, type MutationOutcome } from './runtime';
 import { done, enrichOk, okDirect, projectEndInfo } from './helpers';
 import { hintsUnder } from './check';
 import type { AppState } from '@/state/appStore';
@@ -1945,7 +1945,7 @@ const updateProject: Command = {
     const staleBefore = before.scheduleStale;
 
     const res = await runEdit(ctx, (): MutationOutcome => updateProjectCore(ctx, { ...parsed, updates }));
-    if (res.ok && ifcSchema) ctx.app.store.getState().setIfcSchema(ifcSchema);
+    if (res.ok && ifcSchema) recordingFor(ctx, () => ctx.app.store.getState().setIfcSchema(ifcSchema));
     const anchorsClamped =
       res.ok && res.data && typeof res.data === 'object' && 'anchorsClamped' in res.data
         ? (res.data as { anchorsClamped: number }).anchorsClamped
