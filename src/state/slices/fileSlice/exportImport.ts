@@ -1,5 +1,5 @@
 import { fileFingerprint } from '@/services/ifc/fileFingerprint';
-import { bindIfcxModel, findIfcxModel, finishModelRead, ifcxModelSession, modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
+import { bindIfcxModel, findIfcxModels, ifcxModelsIn, finishModelRead, ifcxModelSession, modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { selectCsvColumns } from '../../csvColumnQuestion';
 import { selectIfcxPlannings } from '../../ifcxPlanningQuestion';
@@ -1219,8 +1219,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (!parsed) return;
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
-        const withModel = (isMultiDocumentImport(parsed) ? parsed.results : [parsed])
-          .flatMap(result => result.ifcxRead && result.ifcxReferences?.modelSource ? [result.ifcxReferences] : []);
+        const withModel = ifcxModelsIn(parsed);
         if (withModel.length) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -1229,9 +1228,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           });
           handles.push(...get().recentFiles.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []));
           const identityFs = await fileIdentityFs();
-          for (const references of withModel) {
-            await findIfcxModel(references, opened.ref, handles, path => readBytesFromRef({ kind: 'path', path }), identityFs);
-          }
+          await findIfcxModels(withModel, opened.ref, handles, path => readBytesFromRef({ kind: 'path', path }), identityFs);
         }
         if (options?.waitWhile) {
           while (options.waitWhile()) await new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_POLL_MS));
