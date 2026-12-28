@@ -966,6 +966,7 @@ const openRecoveryDb = async (): Promise<IDBDatabase> => {
 const SESSION_KEY = 'ops-recovery-session';
 const HELD_KEY = `${SESSION_KEY}:held`;
 const IFCX_SESSION_KEY = `${SESSION_KEY}:ifcx`;
+const WEB_TAB_PREFIX = 'tab-';
 const LEGACY_SHARED_SESSION_ID = 'default';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -1092,18 +1093,33 @@ function privateRoot(id: string): string {
   return marker < 0 ? id : id.slice(0, marker);
 }
 
+function generationNumber(id: string): number {
+  return Number(id.split(':')[2] ?? 0);
+}
+
 async function protectedSession(
   storage: Storage, stored: string | null, rawHeld: string | null, claims: ReleaseLock[],
 ): Promise<WebRecoverySession | undefined> {
-  const root = storage.getItem(IFCX_SESSION_KEY);
+  const hint = storage.getItem(IFCX_SESSION_KEY);
+  const root = hint ?? (stored?.startsWith(WEB_TAB_PREFIX) ? stored : null);
   if (!root) return;
   if (root === LEGACY_SHARED_SESSION_ID || root.includes(':')) throw new RecoveryManifestError('invalid-shape');
   const db = await openRecoveryDb();
-  const read = (id: string) => webRead<WebRecord | undefined>(
-    () => db.transaction(WEB_STORE).objectStore(WEB_STORE).get(manifestKey(id)));
-  if (stored && stored !== root && await read(stored)) return;
+  const read = (id: string) => withRetry(
+    () => webRead<WebRecord | undefined>(() => db.transaction(WEB_STORE).objectStore(WEB_STORE).get(manifestKey(id))),
+    { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
+  if (hint && stored !== root) {
+    for (const id of new Set([stored, ...readHeldSessionIds(rawHeld)])) {
+      if (!id || id === root) continue;
+      const other = await read(id);
+      if (other && (!readableWebManifest(other) || other.generations || webDocumentIds(other).length)) return;
+    }
+  }
   const release = await claimWithRetry(root);
-  if (!release) throw new Error('De herstelsessie met het gebouwmodel is in gebruik.');
+  if (!release) {
+    if (!hint) return;
+    throw new Error('De herstelsessie met het gebouwmodel is in gebruik.');
+  }
   claims.push(release);
   const record = await read(root);
   if (!record || record.kind !== 'manifest' || record.version !== WEB_TEXT_VERSION) {
@@ -1112,6 +1128,7 @@ async function protectedSession(
     return;
   }
   const header = checkWebManifest(record);
+  if (header.sessionId !== root) throw new RecoveryManifestError('invalid-shape');
   const members = [root, ...header.generations ?? []];
   for (const id of members.slice(1)) {
     const claim = await claimWithRetry(id);
@@ -1134,7 +1151,8 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     }
     const protectedGroup = await protectedSession(storage, stored, rawHeld, claims);
     if (protectedGroup) return protectedGroup;
-    let id = stored || newRecoveryId();
+    const fresh = !stored && inherited.length === 0;
+    let id = stored || (fresh ? WEB_TAB_PREFIX : '') + newRecoveryId();
     let release = await claimWithRetry(id);
     if (!release) {
       id = newRecoveryId();
@@ -1154,7 +1172,7 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     const hasLegacyHeldSession = inherited.includes(LEGACY_SHARED_SESSION_ID);
     const pointers = heldSessionPointers(held, hasLegacyHeldSession);
     persistWebSession(storage, id, stored, rawHeld, pointers.length === inherited.length ? undefined : pointers);
-    return { id, held, hasLegacyHeldSession, fresh: !stored && inherited.length === 0 };
+    return { id, held, hasLegacyHeldSession, fresh };
   } catch (error) {
     for (const release of claims) release();
     throw pauseWebRecovery(error);
@@ -1177,7 +1195,7 @@ export class RecoveryHoldError extends Error {
 async function holdWeb(accepted?: ReadonlySet<string>): Promise<void> {
   const session = await webSession();
   const { id: current, held } = session;
-  const fresh = session.root ? `${session.root}:ifcx:${newRecoveryId()}` : newRecoveryId();
+  const fresh = session.root ? `${session.root}:ifcx:${generationNumber(current) + 1}:${newRecoveryId()}` : newRecoveryId();
   let release: ReleaseLock | null;
   let storage: Storage;
   let rawHeld: string | null;
@@ -1191,7 +1209,7 @@ async function holdWeb(accepted?: ReadonlySet<string>): Promise<void> {
     throw pauseWebRecovery(error);
   }
   try {
-    const rotate = await readWebManifests([current, ...held], 'hold', (_, manifests) => {
+    const rotate = await readWebManifests(session, 'hold', (_, manifests) => {
       const active = manifests.find(record => record.id === manifestKey(current));
       if (active?.kind !== 'manifest') return false;
       if (!accepted || session.damaged?.has(current)) return true;
@@ -1203,7 +1221,10 @@ async function holdWeb(accepted?: ReadonlySet<string>): Promise<void> {
       return;
     }
     const nextHeld = [...held, current];
-    if (!session.root) persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
+    if (!session.root) {
+      persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
+      session.fresh = false;
+    }
     session.held = nextHeld;
     session.id = fresh;
     committedWebText.clear();
@@ -1323,9 +1344,13 @@ function checkWebManifest(value: unknown): WebManifestRecord {
   }
   if (m.generations !== undefined) {
     checkRecoveryDocumentIds(m.generations);
-    if (!separated || !m.generations.length || m.sessionId.includes(':')
-      || m.generations.some(id => !id.startsWith(`${m.sessionId}:ifcx:`) || id.includes('::'))) {
-      throw new RecoveryManifestError('invalid-shape');
+    if (!separated || !m.generations.length || m.sessionId.includes(':')) throw new RecoveryManifestError('invalid-shape');
+    let previous = 0;
+    for (const id of m.generations) {
+      const index = generationNumber(id);
+      if (privateRoot(id) !== m.sessionId || !Number.isSafeInteger(index) || index <= previous
+        || !/^[^:]+:ifcx:[1-9]\d*:[^:]+$/.test(id)) throw new RecoveryManifestError('invalid-shape');
+      previous = index;
     }
   }
   if (privateRoot(m.sessionId) !== m.sessionId && !separated) throw new RecoveryManifestError('invalid-shape');
@@ -1382,22 +1407,26 @@ function webKeySession(key: unknown): string | null {
   return boundary > 0 ? key.slice(0, boundary) : null;
 }
 
-function checkWebGenerations(records: readonly WebRecord[], generations: readonly string[]): void {
-  const members = new Set(generations);
+function checkWebGenerations(records: readonly WebRecord[], { id, held, root }: WebRecoverySession): void {
+  const members = new Set([id, ...held]);
+  const ours = (key: string) => members.has(key) || members.has(privateRoot(key));
   const known = new Map<string, WebManifestRecord>();
   for (const candidate of webManifestCandidates(records)) {
     const keySession = webKeySession(candidate.id);
-    if (members.has(candidate.sessionId) || (keySession !== null && members.has(keySession))) {
+    if ((typeof candidate.sessionId === 'string' && ours(candidate.sessionId)) || (keySession && ours(keySession))) {
       const manifest = checkWebManifest(candidate);
+      if (!members.has(manifest.sessionId) || (manifest.version === WEB_TEXT_VERSION) !== !!root) {
+        throw new RecoveryManifestError('invalid-shape');
+      }
       known.set(manifest.sessionId, manifest);
     }
   }
-  for (const manifest of known.values()) {
-    const owner = privateRoot(manifest.sessionId);
-    if ((owner !== manifest.sessionId && !known.get(owner)?.generations?.includes(manifest.sessionId))
-      || manifest.generations?.some(id => !known.has(id))) {
-      throw new RecoveryManifestError('invalid-shape');
-    }
+  if (!root) return;
+  const anchor = known.get(root);
+  const expected = held.filter(generation => generation !== root);
+  if (id !== root && known.has(id)) expected.push(id);
+  if (!anchor || known.size !== expected.length + 1 || !sameValue(anchor.generations ?? [], expected)) {
+    throw new RecoveryManifestError('invalid-shape');
   }
 }
 
@@ -1441,9 +1470,15 @@ function webRead<T>(start: () => IDBRequest<T>): Promise<T> {
   });
 }
 
-async function webRecoveryInventory(db: IDBDatabase, store = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE)) {
+async function webRecoveryInventory(
+  db: IDBDatabase, store = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE), retained?: ReadonlySet<string>,
+) {
+  const keysRequest = webRead(() => store.getAllKeys());
+  if (retained && (await keysRequest).every(key => retained.has(webKeySession(key) ?? ''))) {
+    return { keys: [], manifests: [] };
+  }
   const [allKeys, manifests] = await Promise.all([
-    webRead(() => store.getAllKeys()),
+    keysRequest,
     webRead<WebRecord[]>(() => store.index(WEB_KIND_INDEX).getAll('manifest')),
   ]);
   const keys = allKeys.filter((key): key is string => typeof key === 'string');
@@ -1458,12 +1493,13 @@ async function webRecoveryInventory(db: IDBDatabase, store = db.transaction(WEB_
 
 async function recordWebSave(documentId: string): Promise<void> {
   if (webStorageUnavailable || !recoveryNamesDocument(documentId)) return;
-  const { id, held } = await webSession();
+  const session = await webSession();
+  const { id, held } = session;
   const db = await openRecoveryDb();
   const tx = db.transaction(WEB_STORE, 'readwrite');
   const store = tx.objectStore(WEB_STORE);
   const { manifests } = await webRecoveryInventory(db, store);
-  checkWebGenerations(manifests, [id, ...held]);
+  checkWebGenerations(manifests, session);
   const sessions = restoredWeb ? [id, ...held.slice().reverse()] : [id];
   for (const session of sessions) {
     const manifest = manifests.find(record => record.sessionId === session && record.kind === 'manifest') as WebManifestRecord | undefined;
@@ -1480,28 +1516,35 @@ async function recordWebSave(documentId: string): Promise<void> {
   }
 }
 
+function expiredWebSessions(
+  keys: readonly string[], manifests: Iterable<WebManifestRecord>, now: number, eligible: (id: string) => boolean,
+): Set<string> {
+  const protectedRoots = new Set<string>();
+  for (const manifest of manifests) {
+    if (now - manifest.addedAt <= MAX_AGE_MS) protectedRoots.add(privateRoot(manifest.sessionId));
+  }
+  const sessions = new Set<string>();
+  for (const key of keys) {
+    const id = webKeySession(key);
+    if (!id || sessions.has(id)) continue;
+    if (!eligible(id)) protectedRoots.add(privateRoot(id));
+    sessions.add(id);
+  }
+  for (const id of sessions) if (protectedRoots.has(privateRoot(id))) sessions.delete(id);
+  return sessions;
+}
+
 async function claimWebCleanup(
   db: IDBDatabase, retained: ReadonlySet<string>, now: number,
 ): Promise<Map<string, ReleaseLock>> {
   const claimed = new Map<string, ReleaseLock>();
-  const inventory = await webRecoveryInventory(db).catch(() => null);
+  const inventory = await webRecoveryInventory(db, undefined, retained).catch(() => null);
   if (!inventory) return claimed;
   const { keys, manifests } = inventory;
   if (!manifests.every(readableWebManifest)) return claimed;
-  const fresh = new Set(manifests.filter(manifest => now - manifest.addedAt <= MAX_AGE_MS)
-    .map(manifest => privateRoot(manifest.sessionId)));
-  const candidates = new Set(keys.map(webKeySession));
-  for (const id of candidates) {
-    if (id === null || retained.has(id) || fresh.has(privateRoot(id))) continue;
+  for (const id of expiredWebSessions(keys, manifests, now, id => !retained.has(id))) {
     const release = await claimLock(id).catch(() => null);
     if (release) claimed.set(id, release);
-  }
-  const busy = new Set([...candidates].flatMap(id => id && !claimed.has(id) ? [privateRoot(id)] : []));
-  for (const [id, release] of claimed) {
-    if (busy.has(privateRoot(id))) {
-      release();
-      claimed.delete(id);
-    }
   }
   return claimed;
 }
@@ -1614,7 +1657,7 @@ async function prepareWebSourceCopies(input: RecoverySaveInput) {
   const session = await webSession();
   const db = await openRecoveryDb();
   const { manifests } = await webRecoveryInventory(db);
-  checkWebGenerations(manifests, [session.id, ...session.held]);
+  checkWebGenerations(manifests, session);
   const owned = new Map(manifests.filter(readableWebManifest).map(manifest => [manifest.sessionId, manifest]));
   const current = owned.get(session.id);
   const previousDocuments = new Map(current?.documents?.map(doc => [doc.id, doc]));
@@ -1860,7 +1903,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
         preservedLegacy: readonly RecoveryManifestDoc[]) {
         try {
           const candidates = webManifestCandidates(manifestRecords);
-          checkWebGenerations(candidates, [sid, ...held]);
+          checkWebGenerations(candidates, session);
           const unknownManifest = candidates.some(value => !readableWebManifest(value));
           const manifests = new Map(candidates.filter(readableWebManifest).map(manifest => [manifest.sessionId, manifest]));
           const heldCopies = webFallbacks(manifests, [sid, ...held.slice().reverse()]);
@@ -1989,10 +2032,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           }
 
           const keep = new Set(documents.map(document => docKey(sid, document.id)));
-          const expired = unknownManifest ? new Set<string>() : new Set([...cleanupClaims.keys()].filter(id => {
-            const previous = manifests.get(id);
-            return !previous || now - previous.addedAt > MAX_AGE_MS;
-          }));
+          const expired = unknownManifest || !cleanupClaims.size ? new Set<string>()
+            : expiredWebSessions(recordKeys, manifests.values(), now, id => cleanupClaims.has(id));
           const survivingManifests: WebManifestRecord[] = [manifest];
           for (const key of recordKeys) {
             const keySession = webKeySession(key);
@@ -2038,9 +2079,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
 }
 
 async function readWebManifests<T>(
-  generations: readonly string[], mode: 'load' | 'hold',
-  read: (tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[]) => T,
-  owned: readonly string[] = generations,
+  session: WebRecoverySession, mode: 'load' | 'hold',
+  read: (tx: IDBTransaction, manifests: readonly WebRecord[]) => T,
 ) {
   const db = await openRecoveryDb();
   const tx = db.transaction(mode === 'load' ? [WEB_STORE, WEB_ARCHIVE_STORE] : WEB_STORE, 'readonly');
@@ -2050,8 +2090,8 @@ async function readWebManifests<T>(
   });
   const result = webRecoveryInventory(db, tx.objectStore(WEB_STORE)).then(({ manifests }) => {
     webStorageProven = true;
-    checkWebGenerations(manifests, owned);
-    return read(tx, manifests, generations);
+    checkWebGenerations(manifests, session);
+    return read(tx, manifests);
   });
   const [value] = await Promise.all([result, completed]);
   return value;
@@ -2168,7 +2208,7 @@ async function loadWeb(): Promise<LoadedRecovery> {
   const { id, held } = session;
   const generations = [id, ...held.slice().reverse()];
   const read = (ordered: readonly string[], fallback?: OlderWebDocument) => withRetry(
-    () => readWebManifests(ordered, 'load', (tx, manifests) => readWebDocuments(tx, manifests, ordered, fallback), generations),
+    () => readWebManifests(session, 'load', (tx, manifests) => readWebDocuments(tx, manifests, ordered, fallback)),
     { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
   const { snapshots, damaged, ...loaded } = await read(generations);
   if (webSessionError) throw webSessionError;
@@ -2219,7 +2259,7 @@ async function clearWeb(): Promise<WebSourceCleanup> {
       keysRequest.onsuccess = () => {
         const all = allRequest.result as WebRecord[];
         const candidates = webManifestCandidates(all);
-        try { checkWebGenerations(candidates, [...generations]); } catch (err) {
+        try { checkWebGenerations(candidates, session); } catch (err) {
           reject(err);
           tx.abort();
           return;
