@@ -750,7 +750,8 @@ function runCase(c: Case): CaseResult {
       console.error(`Minutenmodel ${MM_LABEL}, ${c.id}: ${c.title}`);
       throw cause;
     }
-    return { id: c.id, title: c.title, pass: false, diffs: [`THREW: ${String(cause)}`] };
+    const detail = cause instanceof Error ? cause.stack ?? cause.message : String(cause);
+    return { id: c.id, title: c.title, pass: false, diffs: [`THREW: ${detail}`] };
   }
 }
 

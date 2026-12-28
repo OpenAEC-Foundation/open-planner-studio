@@ -20,6 +20,8 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Project } from '@/types/project';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { taskDurationUnit } from '@/engine/scheduler/duration';
+import { effHoursPerDay } from '@/utils/taskDuration';
 import { effectiveWorkRule, remainingMinutesOf, totalMinutesOf } from '@/engine/work/workRuleApply';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { parseDate, parseInstant } from '@/utils/dateUtils';
@@ -218,11 +220,11 @@ function compareRoundTrip(label: string, original: Doc, written: XerWriteResult,
       if (type1 !== (other.p6ActivityType ?? 'TT_Task')) deviations.push(`${where}: activiteittype ${type1} → ${other.p6ActivityType}`);
     }
   }
-  const workOf = (doc: Doc, a: ResourceAssignment) => {
+  const workOf = (doc: Doc, a: ResourceAssignment, ratePeriodHours = 1) => {
     const task = doc.tasks.find(t => t.id === a.taskId)!;
     const ctx = { hoursPerDay: effCal(doc, task).hoursPerDay };
-    const planned = a.plannedWorkMinutes ?? (task.isMilestone ? 0 : totalMinutesOf(task, ctx)) * (a.plannedUnitsPerDay ?? a.unitsPerDay);
-    const remaining = a.remainingWorkMinutes ?? (task.isMilestone ? 0 : remainingMinutesOf(task, ctx)) * a.unitsPerDay;
+    const planned = a.plannedWorkMinutes ?? (task.isMilestone ? 0 : totalMinutesOf(task, ctx)) * (a.plannedUnitsPerDay ?? a.unitsPerDay) / ratePeriodHours;
+    const remaining = a.remainingWorkMinutes ?? (task.isMilestone ? 0 : remainingMinutesOf(task, ctx)) * a.unitsPerDay / ratePeriodHours;
     const actual = a.actualWorkMinutes ?? Math.max(0, planned - remaining);
     return [planned, remaining, actual].map(v => Math.round(v));
   };
@@ -258,11 +260,19 @@ function compareRoundTrip(label: string, original: Doc, written: XerWriteResult,
   for (const row of cellsOf('TASKRSRC')) {
     const task = original.tasks.find(t => isLeafTask(t) && t.wbsCode === codeByTaskId.get(row.task_id));
     const res = original.resources.find(r => r.name === nameByRsrcId.get(row.rsrc_id));
-    const a = task && res && original.assignments.find(x => x.taskId === task.id && x.resourceId === res.id);
-    if (!a || res?.type === 'MATERIAL') continue;
-    const want = workOf(original, a).map(v => Math.round(v / 60 * 100) / 100);
+    if (!task || !res) continue;
+    const a = original.assignments.find(x => x.taskId === task.id && x.resourceId === res.id);
+    if (!a) continue;
+    let ratePeriodHours = 1;
+    if (res.type === 'MATERIAL') {
+      ratePeriodHours = taskDurationUnit(task) === 'hours'
+        ? effHoursPerDay(effCal(original, task))
+        : (original.calendars.find(c => c.id === res.calendarId) ?? original.calendar).hoursPerDay;
+      if (ratePeriodHours <= 0) ratePeriodHours = 8;
+    }
+    const want = workOf(original, a, ratePeriodHours).map(v => Math.round(v / 60 * 100) / 100);
     const got = [row.target_qty, row.remain_qty, row.act_reg_qty].map(v => v?.trim() ? Math.round(Number(v) * 100) / 100 : NaN);
-    if (!want.every((v, i) => Math.abs(v - got[i]) <= 0.02)) deviations.push(`${label}: TASKRSRC ${task!.name}/${res!.name} begroot/rest/verricht ${want.join('/')} → ${got.join('/')} u`);
+    if (!want.every((v, i) => Math.abs(v - got[i]) <= 0.02)) deviations.push(`${label}: TASKRSRC ${task.name}/${res.name} begroot/rest/verricht ${want.join('/')} → ${got.join('/')}`);
   }
   void written;
   return { deviations };
