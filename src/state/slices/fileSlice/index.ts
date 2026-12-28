@@ -15,6 +15,7 @@ import { readExternalSiteSource, readExternalSource, readExternalSourceFile, typ
 import { latestSiteVersion, listSiteFiles, readSiteSourceFile } from '@/services/fileAccess/siteBackend';
 import { siteStorageAvailable, type SiteFileInfo, type SiteVersionInfo } from '@/services/fileAccess/siteHost';
 import { isTauri } from '@/utils/platform';
+import { samePath } from '@/services/fileAccess/foreignSourceTarget';
 import type { RecentEntry } from '@/services/fileAccess/recentFiles';
 import {
   externalSourceKey, externalSourceKeyOfDoc, externalSourceLocatorOf, externalSourceScope, externalSourceScopeOf,
@@ -72,6 +73,8 @@ export interface FileSlice {
   exportLibrary: (companyId: string) => Promise<boolean>;
   recentFiles: RecentEntry[];
   recentFilesLoaded: boolean;
+  chosenFiles: string[];
+  chooseFile: (path: string) => void;
   hydrateRecentFiles: () => Promise<void>;
   openRecentFile: (id: string, labels?: ImportLabels) => Promise<void>;
   openFromSite: (id: string, labels?: ImportLabels) => Promise<boolean>;
@@ -446,6 +449,17 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     foreignTargetCheck: shared.foreignTargetCheck,
     recentFiles,
     recentFilesLoaded,
+    chosenFiles: [],
+
+    chooseFile: (path) => set((s) => {
+      if (!s.chosenFiles.some((chosen) => samePath(chosen, path))) s.chosenFiles.push(path);
+    }),
+
+    openOpenedFile: async (opened, labels, options) => {
+      await exportImportActions.openOpenedFile(opened, labels, options);
+      const { filePath } = get();
+      if (opened.ref?.kind === 'path' && filePath !== null && samePath(filePath, opened.ref.path)) get().chooseFile(opened.ref.path);
+    },
 
     parseExternalSource: async (filePath: string, labels) => {
       if (!isTauri()) return null;

@@ -6,7 +6,7 @@ import type { HeadlessPlatform } from '../mcp-server/src/platform';
 import { commandsOutput } from '../mcp-server/src/commandsCli';
 import { opsPlatform } from './platform';
 import { createKeeper, type Gave } from './kept';
-import { openForContinue, type Continued, type KeptDocument } from '@/services/agents/continueDocument';
+import type { Continued, KeptDocument } from '@/services/agents/continueDocument';
 
 export interface FrontDocument { documentId: string; title: string; path: string | null; isDirty: boolean; part?: string }
 
@@ -36,13 +36,11 @@ async function run(id: string, params: unknown): Promise<RanCommand> {
   return runOne({ command: id, params }, await started().chosenContext());
 }
 
-async function openPath(path: string, part: string | undefined): Promise<Continued> {
-  const ctx = await started().chosenContext();
-  return openForContinue(started().app, path, part, (call) => runOne(call, ctx));
-}
-
 function keeping(): ReturnType<typeof createKeeper> {
-  return keeper ??= createKeeper(started().app, { open: openPath, choose: (path) => started().choose(path) });
+  return keeper ??= createKeeper(started().app, {
+    run: async (call) => runOne(call, await started().chosenContext()),
+    choose: (path) => started().choose(path),
+  });
 }
 
 const ops: Ops = {

@@ -155,12 +155,12 @@ export async function createHeadlessHost(platform: HeadlessPlatform, opts: HostO
     withheld: () => (ifcFullWriteBlocked(app.store.getState()) ? BACKUP_WITHHELD : null),
   };
 
-  const chosenFiles = [...opts.chosenFiles ?? []];
-  const choose = (file: string) => { if (!chosenFiles.includes(file)) chosenFiles.push(file); };
+  const choose = (file: string) => app.store.getState().chooseFile(file);
+  for (const file of opts.chosenFiles ?? []) choose(file);
 
   const buildContext = (): CommandContext => ({
     ...createMcpContext(app, createMcpTransactions(app), backup, 'headless'),
-    ...(chosenFiles.length > 0 ? { chosenFiles: [...chosenFiles] } : {}),
+    ...(app.store.getState().chosenFiles.length > 0 ? { chosenFiles: [...app.store.getState().chosenFiles] } : {}),
     ...(current ? { folders: current } : {}),
   });
 

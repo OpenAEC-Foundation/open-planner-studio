@@ -30,7 +30,7 @@ import { canPickSaveTarget, saveTargetRef, type FileRef, type PickedSaveTarget, 
 import { observeRegularFileTauri, scanTargetPathTauri } from '@/services/fileAccess/tauriBackend';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '@/state/ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import { capturedTargetReaders, samePath } from '@/services/fileAccess/foreignSourceTarget';
 import { textWriteCheck, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { AppState } from '@/state/appStore';
@@ -230,7 +230,7 @@ const windowsDrive = /^[A-Za-z]:[\\/]/;
 
 function chosenFileAt(ctx: CommandContext, path: string): string | null {
   const wanted = normalizeAbsolutePath(path);
-  return wanted !== null && ctx.chosenFiles?.some((chosen) => normalizeAbsolutePath(chosen) === wanted) ? wanted : null;
+  return wanted !== null && ctx.chosenFiles?.some((chosen) => samePath(chosen, wanted)) ? wanted : null;
 }
 
 export function normalizeAbsolutePath(input: string): string | null {
@@ -404,6 +404,7 @@ async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Pr
     if (store.getState().notify === hearing) store.setState({ notify });
   }
   const file = store.getState().filePath;
+  if (outcome.value && ctx.by === 'person' && file !== null) store.getState().chooseFile(file);
   if (outcome.value) return { ok: true, envelope: buildEnvelope(ctx), data: { file, ...(notices.length > 0 ? { notices } : {}) } };
   const reason = outcome.unasked.length > 0 ? `Not saved. ${outcome.unasked.join(' ')}`
     : notices.length > 0 ? 'Not saved; `notices` says why.' : 'Not saved.';

@@ -1,12 +1,16 @@
 import { base64ToBytes, bytesToBase64 } from '@/utils/houseStyle';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { AdoptedHistoryEvent, DocumentHistoryDelta, SessionHistoryEvent } from './sessionHistory';
 
 export const HISTORY_RECORD_VERSION = 1;
 
 const INLINE_TEXT = 80;
 
+const MOST_REFERENCES = 1 << 24;
+
 export interface HistoryRecord {
   version: typeof HISTORY_RECORD_VERSION;
+  fits: string | null;
   pool: unknown[];
   events: RecordedEvent[];
 }
@@ -32,18 +36,6 @@ function runs(refs: readonly number[]): number[] {
     at += length;
   }
   return out;
-}
-
-function unrun(encoded: unknown): number[] {
-  if (!Array.isArray(encoded)) throw new UnfitHistory('A list of references is not a list.');
-  const refs: number[] = [];
-  for (const step of encoded) {
-    if (!Number.isSafeInteger(step)) throw new UnfitHistory('A reference is not a whole number.');
-    if (step >= 0) refs.push(step);
-    else if (refs.length === 0) throw new UnfitHistory('A run of references has no start.');
-    else for (let next = refs[refs.length - 1] + 1, last = next - step; next < last; next++) refs.push(next);
-  }
-  return refs;
 }
 
 class Writer {
@@ -106,8 +98,25 @@ class Writer {
 
 class Reader {
   private readonly made = new Map<number, unknown>();
+  private references = 0;
 
   constructor(private readonly pool: readonly unknown[]) {}
+
+  private unrun(encoded: unknown, below: number): number[] {
+    if (!Array.isArray(encoded)) throw new UnfitHistory('A list of references is not a list.');
+    const refs: number[] = [];
+    for (const step of encoded) {
+      if (!Number.isSafeInteger(step)) throw new UnfitHistory('A reference is not a whole number.');
+      if (step < 0 && refs.length === 0) throw new UnfitHistory('A run of references has no start.');
+      const first = step >= 0 ? step : refs[refs.length - 1] + 1;
+      const count = step >= 0 ? 1 : -step;
+      if (count > below - first) throw new UnfitHistory('A reference points outside what was written down.');
+      this.references += count;
+      if (this.references > MOST_REFERENCES) throw new UnfitHistory('The undo history holds more than this app reads.');
+      for (let next = first; next < first + count; next++) refs.push(next);
+    }
+    return refs;
+  }
 
   pooled(ref: unknown, below: number): unknown {
     if (!Number.isSafeInteger(ref) || (ref as number) < 0 || (ref as number) >= below) {
@@ -125,8 +134,8 @@ class Reader {
     const [tag] = Object.keys(tagged);
     const single = Object.keys(tagged).length === 1;
     if (single && tag === '$r') return this.pooled(tagged.$r, below);
-    if (single && tag === '$a') return unrun(tagged.$a).map((ref) => this.pooled(ref, below));
-    if (single && tag === '$m') return new Map(unrun(tagged.$m).map((ref) => this.entry(this.pooled(ref, below))));
+    if (single && tag === '$a') return this.unrun(tagged.$a, below).map((ref) => this.pooled(ref, below));
+    if (single && tag === '$m') return new Map(this.unrun(tagged.$m, below).map((ref) => this.entry(this.pooled(ref, below))));
     if (single && tag === '$s') return new Set(this.list(tagged.$s, below));
     if (single && tag === '$d') return new Date(String(tagged.$d));
     if (single && tag === '$u') return undefined;
@@ -154,7 +163,17 @@ function ownDeltas(event: SessionHistoryEvent, documentId: string): DocumentHist
   return own;
 }
 
-export function writeHistory(events: readonly SessionHistoryEvent[], documentId: string): HistoryRecord | null {
+function stableText(value: unknown): string {
+  return JSON.stringify(value, (_key, field: unknown) => (isContainer(field) && !Array.isArray(field)
+    ? Object.fromEntries(Object.entries(field).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)))
+    : field));
+}
+
+export function fitsRecord(record: unknown): Promise<string> {
+  return precomputeSha256(new TextEncoder().encode(stableText(record)));
+}
+
+export function writeHistory(events: readonly SessionHistoryEvent[], documentId: string, fits: string | null): HistoryRecord | null {
   const own = [...events].sort((left, right) => left.sequence - right.sequence)
     .map((event) => ({ event, deltas: ownDeltas(event, documentId) }))
     .filter((found): found is { event: SessionHistoryEvent; deltas: DocumentHistoryDelta[] } => found.deltas !== null);
@@ -166,7 +185,7 @@ export function writeHistory(events: readonly SessionHistoryEvent[], documentId:
     ...(event.by === 'assistant' ? { byAssistant: true as const } : {}),
     deltas: writer.child(deltas.map(({ documentId: _documentId, ...delta }) => delta)),
   }));
-  return { version: HISTORY_RECORD_VERSION, pool: writer.pool, events: recorded };
+  return { version: HISTORY_RECORD_VERSION, fits, pool: writer.pool, events: recorded };
 }
 
 const SNAPSHOT_LISTS = ['tasks', 'sequences', 'resources', 'assignments', 'calendars', 'baselines'] as const;
@@ -185,10 +204,11 @@ function documentDelta(raw: unknown, documentId: string): DocumentHistoryDelta {
   return { ...delta, documentId } as unknown as DocumentHistoryDelta;
 }
 
-export function readHistory(record: unknown, documentId: string): AdoptedHistoryEvent[] {
+export function readHistory(record: unknown, documentId: string, fits: string | null): AdoptedHistoryEvent[] {
   if (!isContainer(record)) throw new UnfitHistory('The undo history is not an object.');
   const { version, pool, events } = record as Partial<HistoryRecord>;
   if (version !== HISTORY_RECORD_VERSION) throw new UnfitHistory(`The undo history has version ${String(version)}; this app reads version ${HISTORY_RECORD_VERSION}.`);
+  if (fits === null || (record as Partial<HistoryRecord>).fits !== fits) throw new UnfitHistory('It belongs to another version of the plan.');
   if (!Array.isArray(pool) || !Array.isArray(events)) throw new UnfitHistory('The undo history is incomplete.');
   const reader = new Reader(pool);
   for (let at = 0; at < pool.length; at++) reader.pooled(at, at + 1);
@@ -206,3 +226,4 @@ export function readHistory(record: unknown, documentId: string): AdoptedHistory
     };
   });
 }
+

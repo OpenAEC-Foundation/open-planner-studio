@@ -1,12 +1,15 @@
 import type { AppStoreContext } from '@/state/appStoreFactory';
-import type { RecoveryDocInput, TargetFingerprint } from '@/state/documentContract';
+import type { DocumentPayload, RecoveryDocInput, TargetFingerprint } from '@/state/documentContract';
 import { recoveryDocumentWithSource, readRecoveryDocument } from '@/state/readRecoveryDocument';
 import type { RecoveryDocContent } from '@/services/recovery/recoveryStore';
-import { readHistory, UnfitHistory, type HistoryRecord } from '@/state/historyRecord';
+import { fitsRecord, readHistory, UnfitHistory, type HistoryRecord } from '@/state/historyRecord';
 import type { AdoptedHistoryEvent } from '@/state/sessionHistory';
 import type { CommandCall, RanCommand } from '@/commands/runCommands';
 import { mcpDocumentTitle } from '@/commands/runtime';
 import { workplanOf } from '@/state/otherPlannings';
+import { openHere } from '@/state/slices/documentSlice';
+import { isActivePristine } from '@/state/activePlaceholder';
+import { samePath } from '@/services/fileAccess/foreignSourceTarget';
 
 export interface KeptDocument {
   path: string | null;
@@ -26,8 +29,9 @@ export type Continued = { ok: true; documentId: string; title: string } | { ok: 
 
 export interface ContinueDeps {
   app: AppStoreContext;
-  open: (path: string, part: string | undefined) => Promise<Continued>;
+  run: (call: CommandCall) => Promise<RanCommand>;
   choose: (path: string) => void;
+  refuse?: () => string | null;
 }
 
 export const CONTINUE_TAKES = 'document.continue takes a kept document or a path.';
@@ -63,21 +67,16 @@ function withTarget(doc: KeptDocument & { recovery: RecoveryDocContent }, input:
   return doc.knownTargetFingerprint ? { ...input, knownTargetFingerprint: doc.knownTargetFingerprint } : { ...input, filePath: null };
 }
 
-function historyFits(history: readonly AdoptedHistoryEvent[], input: RecoveryDocInput): boolean {
-  const latest = history.filter((event) => event.state === 'applied').flatMap((event) => event.deltas)
-    .filter((delta) => delta.kind === 'document-data').pop();
-  if (!latest) return true;
-  const ids = (tasks: readonly { id: string }[]) => tasks.map((task) => task.id).sort().join('\n');
-  return latest.after.project.id === input.project.id && ids(latest.after.tasks ?? []) === ids(input.tasks);
+function tabsWith(app: AppStoreContext, path: string): { id: string; payload: DocumentPayload }[] {
+  return app.store.getState().getOpenDocumentPayloads().filter(({ payload }) => payload.filePath !== null && samePath(payload.filePath, path));
 }
 
 export async function openForContinue(
   app: AppStoreContext, path: string, part: string | undefined, run: (call: CommandCall) => Promise<RanCommand>,
 ): Promise<Continued> {
   const state = () => app.store.getState();
-  const tabs = () => state().getOpenDocumentPayloads().filter(({ payload }) => payload.filePath === path);
-  const wanted = () => tabs().find(({ payload }) => part === undefined || workplanOf(payload) === part);
-  const before = new Set(tabs().map(({ id }) => id));
+  const wanted = () => tabsWith(app, path).find(({ payload }) => part === undefined || workplanOf(payload) === part);
+  const before = new Set(tabsWith(app, path).map(({ id }) => id));
   let there = wanted();
   if (!there) {
     const opened = await run({ command: 'file.open', params: { path } });
@@ -85,42 +84,81 @@ export async function openForContinue(
     there = wanted();
   }
   const keep = there?.id;
-  if (part !== undefined) for (const { id } of tabs()) if (!before.has(id) && id !== keep) state().closeDocument(id);
+  if (part !== undefined) for (const { id } of tabsWith(app, path)) if (!before.has(id) && id !== keep) state().closeDocument(id);
   if (!there) return { ok: false, error: `${path}: the planning is no longer in this file.` };
   if (state().activeDocumentId !== there.id) {
     const switched = await run({ command: 'document.switch', params: { documentId: there.id } });
     if (!switched.ok) return { ok: false, error: switched.error };
   }
-  const front = state().getOpenDocuments().find((info) => info.isActive);
-  return { ok: true, documentId: state().activeDocumentId, title: mcpDocumentTitle(front) };
+  return inFront(app);
 }
 
-export async function continueDocument(doc: unknown, { app, open, choose }: ContinueDeps): Promise<Continued> {
-  const chosen = (doc as KeptDocument | null)?.chosen === true;
-  const path = (doc as KeptDocument | null)?.path;
-  const part = (doc as KeptDocument | null)?.part;
-  if (chosen && typeof path === 'string') choose(path);
-  if (!isKept(doc)) {
-    return typeof path === 'string' ? open(path, typeof part === 'string' ? part : undefined) : { ok: false, error: CONTINUE_TAKES };
+function inFront(app: AppStoreContext): Continued {
+  const state = app.store.getState();
+  return { ok: true, documentId: state.activeDocumentId, title: mcpDocumentTitle(state.getOpenDocuments().find((info) => info.isActive)) };
+}
+
+async function freshForContinue(app: AppStoreContext, run: (call: CommandCall) => Promise<RanCommand>): Promise<Continued> {
+  if (!isActivePristine(app.store.getState())) {
+    const made = await run({ command: 'file.new', params: {} });
+    if (!made.ok) return { ok: false, error: made.error };
   }
-  const { recovery, xerArchive, undo, title } = doc;
-  if (app.store.getState().documents.some((open) => open.id === recovery.id)) {
-    return { ok: false, error: `${title} is open here already.` };
-  }
-  let history: AdoptedHistoryEvent[] = [];
+  return inFront(app);
+}
+
+function historyOf(undo: unknown, documentId: string, title: string, fits: string | null): AdoptedHistoryEvent[] | Continued {
   try {
-    if (undo !== undefined) history = readHistory(undo, recovery.id);
+    return undo === undefined ? [] : readHistory(undo, documentId, fits);
   } catch (error) {
     if (!(error instanceof UnfitHistory)) throw error;
     return { ok: false, error: `${title} stays where it is: its undo history does not fit here. ${error.message}` };
   }
+}
+
+async function reopen(path: string, part: string | undefined, given: Partial<KeptDocument>, { app, run }: ContinueDeps): Promise<Continued> {
+  const already = new Set(tabsWith(app, path).map(({ id }) => id));
+  const continued = await openForContinue(app, path, part, run);
+  if (!continued.ok || given.undo === undefined || already.has(continued.documentId)) return continued;
+  const state = app.store.getState();
+  const opened = state.getOpenDocumentPayloads().find(({ id }) => id === continued.documentId)?.payload;
+  const history = historyOf(given.undo, continued.documentId, continued.title, opened?.knownTargetFingerprint?.sha256 ?? null);
+  if (!Array.isArray(history)) {
+    state.closeDocument(continued.documentId);
+    return history;
+  }
+  state.adoptHistory(history);
+  return continued;
+}
+
+async function adopt(doc: KeptDocument & { recovery: RecoveryDocContent }, { app, refuse }: ContinueDeps): Promise<Continued> {
+  const { recovery, xerArchive, undo, title, path, part } = doc;
+  const from = { path, ...(part === undefined ? {} : { part }) };
+  const here = `${title} is open here already.`;
+  if (openHere(app.store.getState(), recovery.id, from)) return { ok: false, error: here };
+  const history = historyOf(undo, recovery.id, title, await fitsRecord(recovery));
+  if (!Array.isArray(history)) return history;
   const archives = new Map(recovery.xerArchive && xerArchive ? [[recovery.xerArchive, unbase64(xerArchive)]] : []);
   const input = withTarget(doc, await withSource(doc, await readRecoveryDocument({ ...recovery, mtime: null }, archives)));
-  if (!historyFits(history, input)) {
-    return { ok: false, error: `${title} stays where it is: its undo history belongs to another version of the plan.` };
+  const refused = refuse?.();
+  if (refused) return { ok: false, error: `${title} stays where it is: ${refused}` };
+  switch (app.store.getState().adoptDocument(input, history, from)) {
+    case 'adopted': return { ok: true, documentId: input.id, title };
+    case 'open here': return { ok: false, error: here };
+    case 'not calculable': return { ok: false, error: `${title} could not be calculated again, so it does not come here.` };
   }
-  if (!app.store.getState().adoptDocument(input, history)) {
-    return { ok: false, error: `${title} could not be calculated again, so it does not come here.` };
-  }
-  return { ok: true, documentId: input.id, title };
+}
+
+export function behindRefusal(doc: unknown): string | null {
+  const given = doc as Partial<KeptDocument> | null;
+  return given?.behind === true ? `${given.title ?? 'The document'} stays where it is: its last changes could not be written down yet.` : null;
+}
+
+export async function continueDocument(doc: unknown, deps: ContinueDeps): Promise<Continued> {
+  const given = (typeof doc === 'object' && doc !== null ? doc : {}) as Partial<KeptDocument>;
+  const part = typeof given.part === 'string' ? given.part : undefined;
+  if (given.chosen === true && typeof given.path === 'string') deps.choose(given.path);
+  if (isKept(doc)) return adopt(doc, deps);
+  if (typeof given.path === 'string') return reopen(given.path, part, given, deps);
+  if (given.path === null && given.unsaved === false) return freshForContinue(deps.app, deps.run);
+  return { ok: false, error: CONTINUE_TAKES };
 }

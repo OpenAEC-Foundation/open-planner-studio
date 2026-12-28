@@ -8,7 +8,8 @@ import { documentContentOf, type DocumentContentRef, type DocumentSaveState, typ
 import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
 import { snapshotOfPayload } from '../snapshot';
 import { copyTitle, openProjectNames } from '../copyTitle';
-import { canAddPlanningTo, planningAddedTo } from '../otherPlannings';
+import { canAddPlanningTo, planningAddedTo, workplanOf } from '../otherPlannings';
+import { samePath } from '@/services/fileAccess/foreignSourceTarget';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import type { AppSlice, AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
@@ -118,7 +119,8 @@ export interface DocumentSlice {
   getOpenDocumentPayloads: () => { id: string; payload: DocumentPayload }[];
   settledOpenDocuments: () => { state: AppState; docs: { id: string; payload: DocumentPayload }[] };
   restoreDocuments: (docs: RecoveryDocInput[], activeId: string | null) => { skippedIds: string[] };
-  adoptDocument: (doc: RecoveryDocInput, history: readonly AdoptedHistoryEvent[]) => boolean;
+  adoptDocument: (doc: RecoveryDocInput, history: readonly AdoptedHistoryEvent[], from: DocumentOrigin) => Adopted;
+  adoptHistory: (history: readonly AdoptedHistoryEvent[]) => void;
   recalculateStaleSleepingDocuments: () => number;
   setAutoSaveToFile: (enabled: boolean) => void;
   markAutoSaveVersionSaved: (document: DocumentContentRef, source: IFCSaveSource, prepared?: PreparedIfcWrite, written?: TargetFingerprint | null, writtenName?: string,
@@ -222,6 +224,21 @@ function shareRecoveredXerArchives(docs: readonly RecoveryDocInput[]): RecoveryD
     canonicalByDigest.set(key, candidates);
     return bindDocumentToArchive(doc, archive);
   });
+}
+
+export interface DocumentOrigin {
+  path: string | null;
+  part?: string;
+}
+
+export type Adopted = 'adopted' | 'open here' | 'not calculable';
+
+export function openHere(state: AppState, id: string, from: DocumentOrigin): boolean {
+  if (state.documents.some((d) => d.id === id)) return true;
+  const { path, part } = from;
+  if (path === null) return false;
+  return state.getOpenDocumentPayloads().some(({ payload }) =>
+    payload.filePath !== null && samePath(payload.filePath, path) && (part === undefined || workplanOf(payload) === part));
 }
 
 interface RestoredActivation {
@@ -668,11 +685,11 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return { skippedIds };
   },
 
-  adoptDocument: (doc, history) => {
-    const state = get();
-    if (state.documents.some((d) => d.id === doc.id)) return false;
+  adoptDocument: (doc, history, from) => {
     runtime.finishPendingTextEdits();
     runtime.resetUndoCoalescing();
+    const state = get();
+    if (openHere(state, doc.id, from)) return 'open here';
     const [shared] = shareRecoveredXerArchives([doc]);
     finishModelRead(shared.ifcxReferences);
     let restored: RestoredActivation;
@@ -680,7 +697,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       restored = restoredActivation(shared, state);
     } catch (err) {
       console.error('Overnemen: document kon niet worden doorgerekend:', doc.id, err);
-      return false;
+      return 'not calculable';
     }
     const { activation, conversion } = restored;
     const replaced = isActivePristine(state) ? state.activeDocumentId : null;
@@ -703,8 +720,10 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       recordMinuteModelTransition(s, conversion, shared.id);
     });
     announceRestored(runtime, get, restored, [shared]);
-    return true;
+    return 'adopted';
   },
+
+  adoptHistory: (history) => set((s) => { appendAdoptedHistory(s, history); }),
 
   recalculateStaleSleepingDocuments: () => {
     const state = get();
