@@ -845,6 +845,7 @@ await check('A2, file.export met overwrite over het eigen bestand: de vingerafdr
     stat: async (path: string) => { const info = statSync(path); return { isFile: info.isFile(), dev: info.dev, ino: info.ino }; },
     scanTarget: async () => null,
     writeTextFile: async (path: string, content: string) => { writeFileSync(path, content); },
+    writeNewUserBytes: async (path, bytes) => { writeFileSync(path, bytes, { flag: 'wx' }); },
     readTextFile: async (path: string) => readFileSync(path, 'utf8'), readFile: async (path: string) => new Uint8Array(readFileSync(path)),
   });
   try {
@@ -968,6 +969,7 @@ for (const platform of ['linux', 'windows'] as const) {
       },
       scanTarget: async () => null,
       writeTextFile: async (p: string, content: string) => { writeFileSync(p, content); },
+      writeNewUserBytes: async (p, bytes) => { writeFileSync(p, bytes, { flag: 'wx' }); },
       readTextFile: async (p: string) => readFileSync(p, 'utf8'), readFile: async (p: string) => new Uint8Array(readFileSync(p)),
     });
     const ipc = desktop();
@@ -1167,6 +1169,7 @@ const mcpFs = (real: (path: string) => string, home: string, identity: boolean, 
   },
   scanTarget: async () => null,
   writeTextFile: async (p: string, content: string) => { writeFileSync(real(p), content); afterWrite(p); },
+  writeNewUserBytes: async (p: string, bytes: Uint8Array) => { writeFileSync(real(p), bytes, { flag: 'wx' }); afterWrite(p); },
   readTextFile: async (p: string) => readFileSync(real(p), 'utf8'), readFile: async (p: string) => new Uint8Array(readFileSync(real(p))),
 });
 

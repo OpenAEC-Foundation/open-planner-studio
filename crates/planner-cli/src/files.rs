@@ -393,32 +393,119 @@ impl Staged {
     }
 
     pub fn place(&mut self, staged: &Path, found: &Path, exclusive: bool) -> Result<bool, String> {
-        if !self.0.contains(staged) || staged.parent() != found.parent() {
+        if staged.parent() != found.parent() || !self.0.remove(staged) {
             return Err(format!(
                 "'{}' was not staged for '{}'.",
                 staged.display(),
                 found.display()
             ));
         }
-        let failed = |e: std::io::Error| format!("{}: {e}", found.display());
         let placed = if exclusive {
-            match fs::hard_link(staged, found) {
-                Ok(()) => Ok(true),
-                Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
-                Err(_) if !found.exists() => {
-                    fs::rename(staged, found).map(|()| true).map_err(failed)
-                }
-                Err(e) => Err(failed(e)),
-            }
+            place_new(staged, found)
         } else {
-            fs::rename(staged, found).map(|()| true).map_err(failed)
+            fs::rename(staged, found)
         };
-        self.discard(staged);
-        let placed = placed?;
-        if placed {
-            sync_folder(found)?;
+        if let Err(e) = placed {
+            _ = fs::remove_file(staged);
+            if exclusive && e.kind() == ErrorKind::AlreadyExists {
+                return Ok(false);
+            }
+            return Err(format!("{}: {e}", found.display()));
         }
-        Ok(placed)
+        sync_folder(found)?;
+        Ok(true)
+    }
+}
+
+fn place_new(staged: &Path, found: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    const ERROR_INVALID_FUNCTION: i32 = 1;
+    #[cfg(windows)]
+    const ERROR_NOT_SUPPORTED: i32 = 50;
+
+    match fs::hard_link(staged, found) {
+        Ok(()) => {
+            _ = fs::remove_file(staged);
+            Ok(())
+        }
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        Err(e)
+            if e.kind() == ErrorKind::Unsupported
+                || matches!(e.raw_os_error(), Some(libc::EPERM | libc::ENOTSUP)) =>
+        {
+            rename_new(staged, found)
+        }
+        #[cfg(windows)]
+        Err(e)
+            if matches!(
+                e.raw_os_error(),
+                Some(ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED)
+            ) =>
+        {
+            rename_new(staged, found)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn rename_new(staged: &Path, found: &Path) -> std::io::Result<()> {
+    use libc::AT_FDCWD;
+    #[cfg(target_os = "linux")]
+    use libc::{renameat2 as rename, RENAME_NOREPLACE as NO_REPLACE};
+    #[cfg(target_os = "macos")]
+    use libc::{renameatx_np as rename, RENAME_EXCL as NO_REPLACE};
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let from = CString::new(staged.as_os_str().as_bytes())?;
+    let to = CString::new(found.as_os_str().as_bytes())?;
+    if unsafe { rename(AT_FDCWD, from.as_ptr(), AT_FDCWD, to.as_ptr(), NO_REPLACE) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(windows)]
+fn rename_new(staged: &Path, found: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
+    }
+
+    fn wide(path: &Path) -> std::io::Result<Vec<u16>> {
+        use std::path::Prefix;
+
+        let path = std::path::absolute(path)?;
+        let mut name: Vec<_> = path.as_os_str().encode_wide().collect();
+        if name.len() >= 260 {
+            if let Some(Component::Prefix(prefix)) = path.components().next() {
+                match prefix.kind() {
+                    Prefix::Disk(_) => {
+                        name.splice(..0, r"\\?\".encode_utf16());
+                    }
+                    Prefix::UNC(..) => {
+                        name.splice(..2, r"\\?\UNC\".encode_utf16());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if name.contains(&0) {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        name.push(0);
+        Ok(name)
+    }
+
+    let from = wide(staged)?;
+    let to = wide(found)?;
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
     }
 }
 

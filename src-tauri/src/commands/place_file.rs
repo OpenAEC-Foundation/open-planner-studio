@@ -241,10 +241,18 @@ mod sys {
     use std::path::{Path, PathBuf};
 
     pub fn open_dir(path: &Path) -> io::Result<File> {
-        std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC)
-            .open(path)
+        let open = |flags| {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC | flags)
+                .open(path)
+        };
+        let dir = open(0);
+        #[cfg(target_os = "linux")]
+        if matches!(&dir, Err(e) if e.kind() == io::ErrorKind::PermissionDenied) {
+            return open(libc::O_PATH);
+        }
+        dir
     }
 
     pub fn file_id(file: &File) -> io::Result<FileId> {

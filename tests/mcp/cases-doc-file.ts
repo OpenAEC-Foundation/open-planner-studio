@@ -16,6 +16,7 @@ import { mkdtempSync, writeFileSync, readFileSync, symlinkSync, linkSync, exists
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { installNodeFileIpc } from '../planning/nodeFileIpc';
+import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { replaceRecordId } from '@/services/fileAccess/replaceRecords';
 import { mergeProblems, openForeign } from '../planning/ifcMergeKern';
 import { createHash } from 'node:crypto';
@@ -102,6 +103,11 @@ function installFakeFs(): McpFileFs {
       return { isFile: true, dev: 1, ino: index + 1 };
     },
     writeTextFile: async (p, c) => { files.set(aliases.get(p) ?? p, c); },
+    writeNewUserBytes: async (p, bytes) => {
+      const path = aliases.get(p) ?? p;
+      if (files.has(path) || binFiles.has(path)) throw new ByteWriteError('create-new');
+      files.set(path, new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes));
+    },
     readTextFile: async (p) => {
       const v = files.get(p);
       if (v === undefined) throw new Error(`ENOENT: ${p}`);

@@ -37,7 +37,7 @@ import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { AppState } from '@/state/appStore';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import {
-  exportTargetPermission, ifcFullWriteBlocked, protectIfcxModels, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
+  exportTargetPermission, ifcFullWriteBlocked, isIfcxModelPath, protectIfcxModels, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
 import { openTabsFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
@@ -136,7 +136,7 @@ export interface McpFileFs extends FileIdentityFs {
   homeDir(): Promise<string>;
   exists(path: string): Promise<boolean>;
   writeTextFile(path: string, content: string, refuseBeforePlace?: RefuseBeforePlace): Promise<void>;
-  writeNewUserBytes?(path: string, bytes: Uint8Array): Promise<void>;
+  writeNewUserBytes?(path: string, bytes: Uint8Array, refuseBeforePlace?: RefuseBeforePlace): Promise<void>;
   readTextFile(path: string): Promise<string>;
   readFile(path: string): Promise<Uint8Array>;
   confine?(path: string): Promise<string | null>;
@@ -177,10 +177,10 @@ export async function realFs(): Promise<McpFileFs> {
         commit: () => {}, ...guards,
       }),
     },
-    writeNewUserBytes: async (p, bytes) => {
+    writeNewUserBytes: async (p, bytes, refuseBeforePlace) => {
       const dir = dirnameOf(p);
       if (dir) await mkdir(dir, { recursive: true });
-      await writeNewUserBytesTauri(p, bytes);
+      await writeNewUserBytesTauri(p, bytes, refuseBeforePlace);
     },
     writeTextFile: async (p, content, refuseBeforePlace) => {
       const dir = dirnameOf(p);
@@ -603,10 +603,9 @@ export const fileCommands: Command[] = [
       }
       const replacement = output.prepared && existed && replacing && observed instanceof Uint8Array
         ? { replacing, prepared: output.prepared, expected: observed } : null;
-      if (output.prepared && existed && replacing && !replacement) return commandError(ctx, 'VALIDATION', NOT_SAFELY_REPLACEABLE(path));
-      if (output.prepared && !replacement && (existed || !fs.writeNewUserBytes)) return commandError(ctx, 'VALIDATION',
-        existed ? 'IFC export with a building model or data from other programs requires a new file name, even with overwrite: true.'
-          : 'This file host cannot create an exclusive new byte file. Nothing was written.');
+      if (output.prepared && existed && !replacement) return commandError(ctx, 'VALIDATION',
+        replacing ? NOT_SAFELY_REPLACEABLE(path)
+          : 'IFC export with a building model or data from other programs requires a new file name, even with overwrite: true.');
       const ifcSchema = fileToolDeps.mainRouteUnlessForeign && output.prepared ? output.prepared.source.schemaName : projectIfcSchema(input.project);
       const question = ifcSchemaQuestionFor(state.project, state.ifcSource);
       let replaceNotice: string | undefined;
@@ -642,12 +641,37 @@ export const fileCommands: Command[] = [
             const failure = replaceError(ctx, path, result, stopped);
             if (failure) return failure;
             if (result.code === 'replaced') replaceNotice = replacedNotice(path, result);
-          } else if (output.prepared) await fs.writeNewUserBytes!(path, output.prepared.bytes);
-          else await fs.writeTextFile(path, output.content, protectIfcxModels(ctx.app.store.getState));
+          } else {
+            let stopped: CommandResult | null = null;
+            const refuseModel = () => {
+              stopped = commandError(ctx, 'VALIDATION', `'${path}' may be a model linked to an open IFCX schedule. Nothing was written. Export to another path.`);
+            };
+            const guard = protectIfcxModels(ctx.app.store.getState, () => {
+              stopped = changedWhileWaiting();
+              if (!stopped && isIfcxModelPath(ctx.app.store.getState(), path)) refuseModel();
+              return stopped !== null;
+            }, refuseModel);
+            if (existed && !output.prepared) {
+              await fs.writeTextFile(path, output.content, guard);
+            } else {
+              if (!fs.writeNewUserBytes) return commandError(ctx, 'VALIDATION',
+                'This file host cannot create an exclusive new byte file. Nothing was written.');
+              const bytes = output.prepared?.bytes ?? output.bytes ?? new TextEncoder().encode(output.content);
+              await fs.writeNewUserBytes(path, bytes, guard);
+            }
+            if (stopped) return stopped;
+          }
         } catch (e) {
-          if (e instanceof ByteWriteError && e.reason === 'create-new') return commandError(ctx, 'VALIDATION',
-            `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${fs.replaceUserBytes
-              ? 'export again with overwrite: true if you mean to replace it.' : 'export again to a new file name.'}`);
+          if (e instanceof ByteWriteError && e.reason === 'create-new'
+            && (e.cause === undefined || await fs.exists(path).catch(() => false))) {
+            const retry = !output.prepared || fs.replaceUserBytes
+              ? 'export again with overwrite: true if you mean to replace it.' : 'export again to a new file name.';
+            return commandError(ctx, 'VALIDATION',
+              `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${retry}`);
+          }
+          if (e instanceof ByteWriteError && e.reason === 'direct-write') return commandError(ctx, 'INTERNAL',
+            `Writing to '${path}' failed after creating the file. It may be incomplete. ` +
+            `Check the file and retry the export to a new file name. ${errorText(e.cause)}`);
           if (e instanceof ByteWriteError && e.reason === 'source-changed') return commandError(ctx, 'INTERNAL',
             `The app does not know whether '${path}' was written correctly: something changed in the folder during the write. ` +
             'Nothing was restored or cleaned up. Check the file, or export again to a new file name.');
