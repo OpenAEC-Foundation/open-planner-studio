@@ -15,7 +15,6 @@ import {
   TimeScaleGroupContent, DisplayGroupContent, OverallocationIndicator, IfcInfo,
   useColumnsButtonLook,
 } from './ribbonWidgets';
-import { AiServerGroup } from '@/components/ribbon/ai/AiServerGroup';
 import { AiConnectionGroup } from '@/components/ribbon/ai/AiConnectionGroup';
 import { AiSafetyGroup } from '@/components/ribbon/ai/AiSafetyGroup';
 import { AiActivityGroup } from '@/components/ribbon/ai/AiActivityGroup';
@@ -553,7 +552,6 @@ const ifcTab: RibbonTabConfig = [
 const reportTab: RibbonTabConfig = [];
 
 const aiTab: RibbonTabConfig = [
-  { id: 'aiServer', labelKey: 'menu:ribbon.aiServer', items: [{ kind: 'component', id: 'aiServer', Component: AiServerGroup }] },
   { id: 'aiConnection', labelKey: 'menu:ribbon.aiConnection', items: [{ kind: 'component', id: 'aiConnection', Component: AiConnectionGroup }] },
   { id: 'aiSafety', labelKey: 'menu:ribbon.aiSafety', items: [{ kind: 'component', id: 'aiSafety', Component: AiSafetyGroup }] },
   { id: 'aiActivity', labelKey: 'menu:ribbon.aiActivity', items: [{ kind: 'component', id: 'aiActivity', Component: AiActivityGroup }] },

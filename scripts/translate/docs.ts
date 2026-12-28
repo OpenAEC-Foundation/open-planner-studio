@@ -4,7 +4,7 @@ import {
   type Concept, type LangTermbase, type Style,
 } from './common';
 import { SETTINGS_GROUP_IDS } from '../../src/utils/settingIds';
-import { avoidHitsIn, isTranslated, type AvoidRule, type NsInput, type ReleaseGap, type UiSources } from './ui';
+import { avoidHitsIn, isTranslated, normLabel, type AvoidRule, type NsInput, type ReleaseGap, type UiSources } from './ui';
 
 export { avoidWords, hasWord };
 
@@ -191,13 +191,6 @@ export function stemRe(phrase: string): RegExp {
 }
 
 export const hasStem = (text: string, phrase: string): boolean => phrase.trim() !== '' && stemRe(phrase).test(text);
-
-export function normLabel(s: string): string {
-  const label = s.split('▾').map(part => part.trim()).join(' ').trim();
-  let end = label.length;
-  while (end > 0 && /[\s….:]/u.test(label[end - 1])) end--;
-  return label.slice(0, end);
-}
 
 interface LabelHit { key: string; target?: string }
 interface LabelPattern { re: RegExp; lit: string; hits: LabelHit[] }

@@ -245,6 +245,8 @@ export function mapTaskDates(task: Task, valueOf: (value: string, field: TaskDat
   }
   let deadline = task.deadline;
   if (typeof deadline === 'string') deadline = valueOf(deadline, 'deadline');
+  let p6ExpectedFinish = task.p6ExpectedFinish;
+  if (typeof p6ExpectedFinish === 'string') p6ExpectedFinish = valueOf(p6ExpectedFinish, 'deadline');
   const constraintOf = (c: Task['constraint']) => {
     if (!c || typeof c.date !== 'string') return c;
     const field = constraintDateField(c.type);
@@ -263,7 +265,7 @@ export function mapTaskDates(task: Task, valueOf: (value: string, field: TaskDat
     });
     if (mapped.some((e, i) => e !== externalLinks![i])) externalLinks = mapped;
   }
-  if (!time && deadline === task.deadline && constraint === task.constraint && constraint2 === task.constraint2
+  if (!time && deadline === task.deadline && p6ExpectedFinish === task.p6ExpectedFinish && constraint === task.constraint && constraint2 === task.constraint2
     && externalLinks === task.externalLinks) {
     return task;
   }
@@ -271,6 +273,7 @@ export function mapTaskDates(task: Task, valueOf: (value: string, field: TaskDat
     ...task,
     ...(time ? { time } : {}),
     ...(deadline !== task.deadline ? { deadline } : {}),
+    ...(p6ExpectedFinish !== task.p6ExpectedFinish ? { p6ExpectedFinish } : {}),
     ...(constraint !== task.constraint ? { constraint } : {}),
     ...(constraint2 !== task.constraint2 ? { constraint2 } : {}),
     ...(externalLinks !== task.externalLinks ? { externalLinks } : {}),

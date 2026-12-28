@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "レポート",
     "ai": "MCP",
-    "aiServer": "サーバー",
     "aiConnection": "接続",
     "aiSafety": "安全性",
     "aiActivity": "アクティビティ",
@@ -212,6 +211,7 @@
     "ganttOnlyHint": "ガントチャートが表示されているときのみ使用できます",
     "taskListOnlyHint": "タスクテーブルが表示されているときのみ使用できます",
     "relationLinkSelected": "選択したタスクをリンク",
+    "relationLinkSelectedOrderHint": "選択した順番でタスクをリンクします。各タスクが次のタスクの先行タスクになります（FS、ラグ 0）",
     "relationSelectAtLeastTwo": "2つ以上のタスクを選択してください",
     "relationSelectionHidden": "選択したタスクの一部が表示されていません（フィルターまたは折りたたまれたフェーズ）",
     "relationAssignPredecessorsHint": "このタスクの先行タスクを、検索可能なリストから種類とラグを指定して選択します",
@@ -367,6 +367,7 @@
     "back": "戻る",
     "recent": "最近",
     "saveAs": "名前を付けて保存",
+    "newPlanningInFile": "このファイルに新しいスケジュール",
     "export": "エクスポート",
     "settings": "アプリ設定",
     "closeProject": "プロジェクトを閉じる",
@@ -378,6 +379,7 @@
     "recentLoading": "最近のファイルを読み込んでいます…",
     "recentUnavailable": "このブラウザーでは、最近使ったローカルファイルを再度開けません。「開く」を使って、プロジェクトファイルを選び直してください。",
     "recentOnSite": "サイト上",
+    "recentIfcxSchema": "IFCX、スキーマ {{version}}",
     "examples": "サンプル",
     "examplesTitle": "サンプルプロジェクト",
     "examplesSubtitle": "同梱の建設工程表です。クリックすると新しいタブで開きます。",
@@ -465,7 +467,8 @@
     "profileHint": "現在のプロジェクトは {{name}} プロファイルを使用しています。このファイル形式との互換性を最も高めるには、{{target}} プロファイルの使用をお勧めします。",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART 標準。プロジェクトの IFC スキーマ（既定は IFC 4.3 ADD2）。BIM モデルとの 4D 連携。",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "サイトへのタスク…"
   },
   "extensions": {
     "title": "拡張機能",

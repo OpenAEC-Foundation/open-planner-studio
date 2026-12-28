@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Izvješće",
     "ai": "MCP",
-    "aiServer": "Poslužitelj",
     "aiConnection": "Povezivanje",
     "aiSafety": "Sigurnost",
     "aiActivity": "Dnevnik",
@@ -214,6 +213,7 @@
     "ganttOnlyHint": "Dostupno samo kada je Gantt prikaz vidljiv",
     "taskListOnlyHint": "Dostupno samo kad je tablica zadataka vidljiva",
     "relationLinkSelected": "Poveži odabrane zadatke",
+    "relationLinkSelectedOrderHint": "Povezuje zadatke redom kojim ih odaberete: svaki zadatak postaje prethodnik sljedećeg zadatka (FS, vrijeme odgode 0)",
     "relationSelectAtLeastTwo": "Odaberite najmanje dva zadatka",
     "relationSelectionHidden": "Nisu vidljivi svi odabrani zadaci (filtar ili sažeta faza)",
     "relationAssignPredecessorsHint": "Odaberite prethodnike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
@@ -371,6 +371,7 @@
     "back": "Natrag",
     "recent": "Nedavno",
     "saveAs": "Spremi kao",
+    "newPlanningInFile": "Stvori raspored u ovoj datoteci",
     "export": "Izvezi",
     "settings": "Postavke aplikacije",
     "closeProject": "Zatvori projekt",
@@ -382,6 +383,7 @@
     "recentLoading": "Učitavanje nedavnih datoteka…",
     "recentUnavailable": "Ovaj preglednik ne može ponovno otvoriti lokalne datoteke iz „Nedavno“. Za ponovni odabir projektne datoteke upotrijebite „Otvori“.",
     "recentOnSite": "Na lokaciji",
+    "recentIfcxSchema": "IFCX, shema {{version}}",
     "examples": "Primjeri",
     "examplesTitle": "Primjeri projekata",
     "examplesSubtitle": "Isporučeni rasporedi gradnje. Kliknite za otvaranje u novoj kartici.",
@@ -469,7 +471,8 @@
     "profileHint": "Vaš projekt trenutno koristi profil {{name}}. Preporučujemo profil {{target}} za najbolju kompatibilnost s ovim formatom datoteke.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, u IFC shemi projekta (zadano IFC 4.3 ADD2). 4D povezivanje s BIM modelima.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Pošalji zadatke na web-lokaciju…"
   },
   "extensions": {
     "title": "Proširenja",

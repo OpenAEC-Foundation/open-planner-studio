@@ -38,7 +38,7 @@ function ActualStartDialogBody({ request }: { request: ActualStartQuestionReques
   const usesTime = useAppStore(s => isHourModeCalendar(s.calendar));
   const statusText = (iso: string) => displayDateTime(statusDateAsUsed(iso, usesTime), notation, timeNotation);
   const [answers, setAnswers] = useState<ActualStartAnswers>(() => Object.fromEntries(
-    request.items.map(item => [item.taskId, item.latest.slice(0, 10)]),
+    request.items.map(item => [item.taskId, item.suggested.slice(0, 10)]),
   ));
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -79,7 +79,7 @@ function ActualStartDialogBody({ request }: { request: ActualStartQuestionReques
         <p className="text-text-secondary">{intro}</p>
         {request.items.map((item, index) => {
           const issue = issues[index];
-          const latest = displayDate(item.latest, notation);
+          const latest = item.latest && displayDate(item.latest, notation);
           return (
             <div key={item.taskId} className="flex flex-col gap-1" data-ops-actual-start-row={item.taskId}>
               <span className="font-semibold text-text-primary">{item.taskName}</span>
@@ -90,7 +90,7 @@ function ActualStartDialogBody({ request }: { request: ActualStartQuestionReques
                 ariaLabel={t('actualStartQuestion.fieldLabel', { name: item.taskName })}
                 className="input !text-small !leading-4 !px-2.5 !py-1.5"
               />
-              {issue === null && (
+              {issue === null && latest && (
                 <span className="text-text-secondary">{t('actualStartQuestion.latest', { date: latest })}</span>
               )}
               {issue !== null && (

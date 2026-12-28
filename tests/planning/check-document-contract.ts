@@ -375,7 +375,7 @@ const k3X7 = (candidate: Task | undefined) => [
   candidate?.p6ExpectedFinish,
   candidate?.p6SuspendResume,
 ];
-const k3X7Expected = ['P6-K3', 'P6-T1', true, 'CP_Phys', '2031-03-12', true];
+const k3X7Expected = ['P6-K3', 'P6-T1', true, 'CP_Phys', '2031-03-12T16:00', true];
 eq('d K3 X7 setup: bronvelden en firewall gezet', k3X7(S().tasks.find(t => t.id === kT1)), k3X7Expected);
 S().undo();
 eq('d K3 X7 undo: hele veldgroep terug naar afwezig', k3X7(S().tasks.find(t => t.id === kT1)),

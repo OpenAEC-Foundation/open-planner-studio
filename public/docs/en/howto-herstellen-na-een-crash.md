@@ -21,7 +21,7 @@ The question mark at the top right of the window opens this article without maki
 
 **You get the state of the last copy.** What you did in the last seconds before the crash may be missing. A project that had changes is marked *Unsaved* again. The *Undo* history is empty: you cannot undo steps from before the crash. Zoom, scroll position and selection are rebuilt.
 
-**Where does the recovered schedule go?** On the desktop, *Save* updates the original file. In the browser, a recovered IFCX schedule can also update its file if you opened it with file access. This works even if the file has disappeared from *Recent*. Your browser may ask for permission again. With no linked file, saving an IFCX schedule downloads a copy. For a regular IFC schedule, the browser asks where to save it after recovery.
+**Where does the recovered schedule go?** On the desktop, *Save* updates the original file. In the browser, a recovered IFCX schedule can also update its file if you opened it with file access. This works even if the file has disappeared from *Recent*. Your browser may ask for permission again. With no linked file, the browser asks where to save the schedule after recovery.
 
 If the app crashed just after a save, it checks that the saved version is still on disk. On the desktop and for a linked IFCX file in the browser, a message then tells you to open the saved file. If the app cannot verify the save, the recovery copy stays available.
 

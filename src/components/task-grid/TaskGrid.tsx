@@ -1,14 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import {
-  addTaskGridColumn,
-  applyAutoFitWidths,
-  cloneColumns,
-  moveTaskGridColumn,
-  removeTaskGridColumn,
-  resizeTaskGridColumn,
-  sameTaskGridColumns,
-  setTaskGridColumnPinned,
-} from '@/engine/taskGrid/preferences';
+import { applyAutoFitWidths, cloneColumns, resizeTaskGridColumn, sameTaskGridColumns } from '@/engine/taskGrid/preferences';
+import type { CommandCall } from '@/commands/command';
 import type {
   TaskColumnId,
   TaskGridColumnPreference,
@@ -24,21 +16,9 @@ import type { DataGridColumnModel, DataGridColumnSort, DataGridLabels } from './
 
 const AUTO_FIT_DELAY_MS = 250;
 
-interface TaskGridHistoryLabels {
-  addColumn: (label: string) => string;
-  removeColumn: (label: string) => string;
-  pinColumn: (label: string) => string;
-  unpinColumn: (label: string) => string;
-  moveColumn: (label: string) => string;
-  resizeColumn: (label: string) => string;
-  autoFitColumn: (label: string) => string;
-  resetColumns: string;
-}
-
 export interface TaskGridLabels extends DataGridLabels {
   chooser: ColumnChooserLabels;
   noColumns: string;
-  history: TaskGridHistoryLabels;
 }
 
 type CoreProps = Omit<
@@ -62,8 +42,7 @@ interface TaskGridProps extends CoreProps {
   availableColumns: readonly TaskGridColumnOption[];
   defaultColumns: readonly TaskGridColumnPreference[];
   labels: TaskGridLabels;
-  onCommitColumns: (label: string, columns: readonly TaskGridColumnPreference[]) => void;
-  onRecordRecentColumn: (columnId: TaskColumnId) => void;
+  onColumnCommand: (call: CommandCall) => void;
   beforeColumnAction?: () => boolean;
   onComputeAutoFitWidth?: (columnId: TaskColumnId) => Promise<number | null>;
   autoFitColumns?: boolean;
@@ -82,8 +61,7 @@ export function TaskGrid({
   availableColumns,
   defaultColumns,
   labels,
-  onCommitColumns,
-  onRecordRecentColumn,
+  onColumnCommand,
   beforeColumnAction,
   onComputeAutoFitWidth,
   autoFitColumns = false,
@@ -126,18 +104,11 @@ export function TaskGrid({
 
   const allowAction = () => beforeColumnAction?.() !== false;
 
-  const commitAction = (
-    label: string,
-    transform: (columns: readonly TaskGridColumnPreference[]) => TaskGridColumnPreference[],
-  ): boolean => {
+  const columnCommand = (id: CommandCall['id'], params: Record<string, unknown> = {}): boolean => {
     if (!allowAction()) return false;
-    const before = preferencesRef.current.columns;
-    const after = transform(before);
-    if (sameTaskGridColumns(before, after)) return false;
-    onCommitColumns(label, after);
+    onColumnCommand({ id, params: { ...params, surface: surfaceId } });
     return true;
   };
-
   const resizing = previewWidths.size > 0;
 
   useEffect(() => {
@@ -166,14 +137,12 @@ export function TaskGrid({
   }, [autoFitColumns, autoFitPaused, resizing, onApplyAutoFit, onComputeAutoFitWidth, optionsById, surfacePreferences.columns]);
 
   const autoFitColumn = async (columnId: TaskColumnId) => {
-    const option = optionsById.get(columnId);
-    if (!option || !onComputeAutoFitWidth || !allowAction()) return;
+    if (!optionsById.has(columnId) || !onComputeAutoFitWidth || !allowAction()) return;
     const before = cloneColumns(preferencesRef.current.columns);
     const width = await onComputeAutoFitWidth(columnId);
     if (width === null || !sameTaskGridColumns(preferencesRef.current.columns, before)) return;
-    const after = resizeTaskGridColumn(before, columnId, width, false);
-    if (sameTaskGridColumns(before, after)) return;
-    onCommitColumns(labels.history.autoFitColumn(option.label), after);
+    if (sameTaskGridColumns(before, resizeTaskGridColumn(before, columnId, width, false))) return;
+    onColumnCommand({ id: 'column.width', params: { column: columnId, width, fitted: true, surface: surfaceId } });
   };
 
   return (
@@ -189,30 +158,11 @@ export function TaskGrid({
         {...coreProps}
         columns={columns}
         labels={labels}
-        onRemoveColumn={columnId => {
-          const option = optionsById.get(columnId);
-          if (!option) return;
-          commitAction(
-            labels.history.removeColumn(option.label),
-            current => removeTaskGridColumn(current, columnId),
-          );
-        }}
-        onTogglePinned={(columnId, pinned) => {
-          const option = optionsById.get(columnId);
-          if (!option) return;
-          commitAction(
-            pinned ? labels.history.pinColumn(option.label) : labels.history.unpinColumn(option.label),
-            current => setTaskGridColumnPinned(current, columnId, pinned),
-          );
-        }}
+        onRemoveColumn={columnId => { columnCommand('column.remove', { column: columnId }); }}
+        onTogglePinned={(columnId, pinned) => { columnCommand('column.pin', { column: columnId, pinned }); }}
         onAutoFitColumn={columnId => { void autoFitColumn(columnId); }}
         onReorderColumn={(draggedId, targetId, placement) => {
-          const option = optionsById.get(draggedId);
-          if (!option) return;
-          commitAction(
-            labels.history.moveColumn(option.label),
-            current => moveTaskGridColumn(current, draggedId, targetId, placement),
-          );
+          if (draggedId !== targetId) columnCommand('column.move', { column: draggedId, target: targetId, placement });
         }}
         onResizeStart={() => {
           if (!allowAction()) return false;
@@ -227,13 +177,10 @@ export function TaskGrid({
           });
         }}
         onResizeCommit={(columnId, _before, after) => {
-          const option = optionsById.get(columnId);
           setPreviewWidths(new Map());
-          if (!option) return;
           const current = preferencesRef.current.columns;
-          const resized = resizeTaskGridColumn(current, columnId, after, true);
-          if (!sameTaskGridColumns(current, resized)) {
-            onCommitColumns(labels.history.resizeColumn(option.label), resized);
+          if (!sameTaskGridColumns(current, resizeTaskGridColumn(current, columnId, after, true))) {
+            onColumnCommand({ id: 'column.width', params: { column: columnId, width: after, surface: surfaceId } });
           }
         }}
         onResizeCancel={() => setPreviewWidths(new Map())}
@@ -251,19 +198,8 @@ export function TaskGrid({
         externalToggleSelector={chooserExternalToggleSelector}
         beforeOpen={allowAction}
         resetDisabled={sameTaskGridColumns(surfacePreferences.columns, defaultColumns)}
-        onReset={() => commitAction(labels.history.resetColumns, () => cloneColumns(defaultColumns))}
-        onChoose={option => {
-          const added = commitAction(
-            labels.history.addColumn(option.label),
-            current => addTaskGridColumn(current, {
-              id: option.id,
-              width: option.defaultWidth,
-              pinned: false,
-            }),
-          );
-          if (added) onRecordRecentColumn(option.id);
-          return added;
-        }}
+        onReset={() => columnCommand('column.reset')}
+        onChoose={option => !visibleIds.has(option.id) && columnCommand('column.add', { column: option.id })}
       />
     </div>
   );

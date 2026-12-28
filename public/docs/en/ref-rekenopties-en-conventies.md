@@ -130,7 +130,7 @@ These options are under *Calculation options of this project*, below the convent
 
 The block *Settings from the source file* shows the read-only calculation options stored with this project. It appears when at least one of the three options below is present, even if it is off; the block alone does not prove an XER import. When opening a Primavera P6 file (`.xer`), the app takes these options from the source file; IFC can retain them. Their effect depends on their conditions below. The button *Use the … default settings* and another profile leave them unchanged. They do not count as a difference. Choosing *Primavera P6* alone does not add these source options.
 
-**Use expected finish dates (P6: Use Expected Finish Dates)** — Default (if the file says nothing): on. Effect: a P6 task in progress with an expected finish date gets that date as its early finish. Where: *Settings from the source file*.
+**Use expected finish dates (P6: Use Expected Finish Dates)** — Default (if the file says nothing): on. Effect: a task in progress with an *Expected finish* gets that date as its early finish. Where: *Settings from the source file*.
 
 **Calculate float up to the project finish date** — Default: off. Effect: the finish date of the project is the anchor for the late dates. Without a finish date in the file the app calculates up to the end of the network. Where: *Settings from the source file*.
 

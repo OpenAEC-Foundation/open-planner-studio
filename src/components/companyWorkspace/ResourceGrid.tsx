@@ -12,8 +12,9 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
-import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
-import { appStoreContext, useAppStore } from '@/state/appStore';
+import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
+import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { placeMenuInViewport } from '@/components/canvas/ContextMenu';
 import { Columns, drag, useLayout } from './GridControls';
@@ -41,10 +42,10 @@ type CompanyChange = { before: ResourcePatches; after: ResourcePatches };
 function useCompanyEdits(id: string | undefined, resources: Resource[]) {
   const [history, setHistory] = useState<{ rows: Resource[]; past: CompanyChange[]; future: CompanyChange[] }>();
   const current = history?.rows === resources ? history : undefined;
-  const apply = (changes: ResourcePatches, past: CompanyChange[], future: CompanyChange[]) => {
-    const state = useAppStore.getState();
-    if (!id || state.pools[id]?.resources !== resources) return;
-    state.updatePoolResources(id, changes);
+  const apply = async (changes: ResourcePatches, past: CompanyChange[], future: CompanyChange[]) => {
+    if (!id || useAppStore.getState().pools[id]?.resources !== resources) return;
+    const actions = [...changes].map(([resourceId, patch]) => resourceUpdate(resourceId, patch as ResourceFields));
+    if (!(await runShowingRefusal('library.editResources', { companyId: id, actions })).ok) return;
     setHistory({ rows: useAppStore.getState().pools[id].resources, past, future });
   };
   const submit = (rows: Resource[], field: keyof Resource, patch: Partial<Resource>) => {
@@ -52,14 +53,14 @@ function useCompanyEdits(id: string | undefined, resources: Resource[]) {
     if (!changed.length) return;
     const before: ResourcePatches = new Map(changed.map((row) => [row.id, { [field]: row[field] }]));
     const after: ResourcePatches = new Map(changed.map((row) => [row.id, patch]));
-    apply(after, [...(current?.past ?? []).slice(-49), { before, after }], []);
+    void apply(after, [...(current?.past ?? []).slice(-49), { before, after }], []);
   };
   const last = current?.past[current.past.length - 1];
   const next = current?.future[current.future.length - 1];
   const undo =
-    current && last ? () => apply(last.before, current.past.slice(0, -1), [...current.future, last]) : undefined;
+    current && last ? () => void apply(last.before, current.past.slice(0, -1), [...current.future, last]) : undefined;
   const redo =
-    current && next ? () => apply(next.after, [...current.past, next], current.future.slice(0, -1)) : undefined;
+    current && next ? () => void apply(next.after, [...current.past, next], current.future.slice(0, -1)) : undefined;
   useEffect(() => {
     if (!id) return;
     const keydown = (event: globalThis.KeyboardEvent) => {
@@ -359,18 +360,21 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         (r.type !== 'COST' || bulk === 'color') &&
         (bulk !== 'parent' || r.type !== 'CREW'),
     );
-    const state = useAppStore.getState();
     const copy = (r: Resource) => {
       const { id, libraryOrigin, ...rest } = structuredClone(r);
       let name = r.name + l('copy'),
         i = 2;
       while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
-      if (!managed) return state.addResource({ ...rest, name });
-      const copyId = state.addPoolResource(managed, { ...rest, name });
-      if (!copyId || r.type === 'COST') return;
-      const calendarId = company?.calendars.find((c) => c.id === r.calendarId)?.id;
-      const parentId = source.find((res) => res.type === 'CREW' && res.id === r.parentId)?.id;
-      if (calendarId || parentId) state.updatePoolResource(managed, copyId, { calendarId, parentId });
+      if (!managed) {
+        const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+        const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
+        return void runShowingRefusal('resource.edit', { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] });
+      }
+      const cost = r.type === 'COST';
+      const calendarId = cost ? undefined : company?.calendars.find((c) => c.id === r.calendarId)?.id;
+      const parentId = cost ? undefined : source.find((res) => res.type === 'CREW' && res.id === r.parentId)?.id;
+      const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+      void runShowingRefusal('library.editResources', { companyId: managed, actions: [resourceCreate({ ...rest, name, unitOfMeasure, calendarId, parentId }, 'tmp-copy')] });
     };
     return (
       <>
@@ -480,12 +484,8 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
                       ? value
                       : Number(value),
               };
-              const apply = () => {
-                for (const r of eligible) state.updateResource(r.id, changes);
-              };
               if (managed) companyEdits.submit(eligible, field as keyof Resource, changes);
-              else if (eligible.length < 2) apply();
-              else createBatchTransactions(appStoreContext).withTransaction(apply, l('editResources'));
+              else void runShowingRefusal('resource.edit', { actions: eligible.map((r) => resourceUpdate(r.id, changes)) });
               edit('');
               select([]);
             }}

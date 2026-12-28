@@ -1,7 +1,7 @@
 name: open-planner-studio
 base: core22
 # Versie wordt in CI overschreven met het release-versienummer (zie .github/workflows/snap.yml).
-version: '2026.52.0'
+version: '2026.53.0'
 title: Open Planner Studio
 summary: Construction scheduling with Gantt charts and Critical Path Method
 description: |
@@ -44,8 +44,10 @@ description: |
   - Built-in safety controls: pause the assistant, put it in read-only
     mode, automatic backups before AI-driven changes, and a visible
     activity log of everything it did
-  - You decide when it's on — the AI assistant and its MCP server are
-    opt-in and off by default
+  - The planner-cli command gives any MCP client or script the same
+    commands, with the app open or without it
+  - You decide whether an assistant may use it, and which folders it
+    may open and save in
 
   Also included:
   - An extension system for adding custom ribbon buttons and behavior
@@ -71,23 +73,19 @@ apps:
       - home            # IFC openen/opslaan/exporteren in de home-map
       - removable-media # idem op externe schijven/USB
       - network         # update-check, extensie-catalogus (CLIENT-verkeer)
-      # De MCP-bridge is een echte server: `mcp_bridge.rs` bindt een tiny_http-listener op
-      # 127.0.0.1:<poort>, en `network` is uitdrukkelijk client-only ("Can access the network as a
-      # client" in het gegenereerde AppArmor-profiel, zonder inet-regels). `network-bind` is de
-      # interface die luisteren dekt, dus die hoort hier te staan.
-      #
-      # GEMETEN (2026-07-30, snap 2026.7.13 rev 1, ZONDER deze plug): binden werkt daar tóch —
-      # een listener op 127.0.0.1 lukt binnen `snap run --shell`, en de geïnstalleerde app luisterde
-      # daadwerkelijk op 3877 met een volledig werkende bridge (401/403-paden, initialize, 39 tools,
-      # echte tool-call). De oorzaak is `browser-support`: die staat in het seccomp-profiel
-      # bind/listen/accept toe "for anonymous sockets", en er zijn geen AppArmor-inet-regels die het
-      # alsnog mediëren. De mogelijkheid om te luisteren komt dus VAN EEN PLUG DIE ER VOOR WEBKIT
-      # ZIT, niet van een bewuste keuze. Deze regel repareert daarom niets — hij legt de afhankelijk-
-      # heid vast, zodat de bridge niet stilvalt als browser-support ooit wordt aangescherpt of
-      # verdwijnt. Auto-connect, dus geen store-review.
-      - network-bind    # AI-modus: de MCP-bridge luistert op localhost
+      # De koppeling met planner-cli (`agent_link.rs`) luistert op 127.0.0.1, en `network` is
+      # client-only. `network-bind` dekt het luisteren; zonder deze plug hangt dat af van
+      # `browser-support`, die bind/listen voor WebKit toestaat.
+      - network-bind    # de koppeling met planner-cli luistert op localhost
       - browser-support # WebKit-rendering/sandbox
       - audio-playback
+  planner-cli:
+    command: usr/bin/planner-cli
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-bind
 
 parts:
   open-planner-studio:

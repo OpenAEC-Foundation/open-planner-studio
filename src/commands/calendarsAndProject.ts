@@ -1,14 +1,14 @@
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import { workRuleApplies } from '@/engine/work/workRuleApply';
 import type { Command, CommandContext, CommandOk, CommandResult } from './command';
-import { CommandError, commandError, runEdit, type MutationOutcome } from './runtime';
+import { CommandError, commandError, recordingFor, runEdit, type MutationOutcome } from './runtime';
 import { done, enrichOk, okDirect, projectEndInfo } from './helpers';
 import { hintsUnder } from './check';
 import type { AppState } from '@/state/appStore';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import { validate } from '@/state/mcpValidation';
 import { resolveCalendarHolidays } from './calendarGenerate';
-import { ensureFreshSchedule } from './freshness';
+import { ensureFreshSchedule, ensureFreshScheduleForRead } from './freshness';
 import { createNewCalendar } from '@/engine/calendar/defaultCalendar';
 import { HOLIDAY_COUNTRIES, HOLIDAY_SETS } from '@/engine/calendar/holidays';
 import { computeMoveDelta } from '@/engine/moveProject';
@@ -25,11 +25,18 @@ import { isFiniteNumber, isRecord } from '@/utils/guards';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { withoutRepeated } from '@/utils/withoutRepeated';
+import { parseProjectSettings, PROJECT_SETTINGS_KEYS, PROJECT_SETTINGS_SCHEMA } from './projectSettings';
+import { projectView } from './projectView';
+import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { sourceScanPending } from '@/state/documentSource';
 import { assignmentView } from './assignmentView';
+import { contourEditModel, contourPeriodsOfPhases } from '@/engine/contour/contourEditModel';
+import type { ContourPhase } from '@/engine/contour/contourPhases';
 import { calendarView } from './calendarView';
 import { markDocumentEdited } from '@/state/documentEdited';
 import type { ClearableProjectKey } from '@/state/projectPatch';
-import { holidayIssue, ISO_DATE_ONLY } from '@/utils/holidayRange';
+import { holidayIssue, ISO_DATE_ONLY, withCanonicalHolidayEnds } from '@/utils/holidayRange';
+import { sameValue } from '@/utils/sameValue';
 import {
   calendarScalarBreakIssue, effectiveWorkTimeBands, sameHoursToTheMinute, simpleBreakNetHours, simpleBreakPatch, type ScalarBreakIssue,
 } from '@/utils/effectiveWorkTime';
@@ -121,12 +128,12 @@ function clockLabel(min: number): string {
   return `${hh}:${mm}${wrapped ? ' (next day)' : ''}`;
 }
 
-function holidayListReason(list: unknown, field: string): string | null {
+function holidayListReason(list: unknown, field: string, unnamedAllowed = false): string | null {
   if (!Array.isArray(list)) return `\`${field}\` must be an array`;
   for (const h of list as unknown[]) {
     if (!h || typeof h !== 'object' || Array.isArray(h)) return `every item in \`${field}\` must be an object`;
     const hh = h as Record<string, unknown>;
-    if (typeof hh.name !== 'string' || hh.name === '') return `every \`${field}\` exception requires a non-empty \`name\``;
+    if (typeof hh.name !== 'string' || (hh.name === '' && !unnamedAllowed)) return `every \`${field}\` exception requires a non-empty \`name\``;
     for (const k of ['startDate', 'endDate'] as const) {
       if (typeof hh[k] !== 'string' || !ISO_DATE_ONLY.test(hh[k] as string)) {
         return `\`${field}.${k}\` must be an ISO date (YYYY-MM-DD), got '${String(hh[k])}'`;
@@ -313,7 +320,7 @@ function generationReason(gen: unknown): string | null {
   return null;
 }
 
-function calendarItemReason(item: CalendarItem): string | null {
+function calendarItemReason(item: CalendarItem, unnamedHolidays = false): string | null {
   if (item.name !== undefined && typeof item.name !== 'string') return '`name` must be a string';
   if (item.description !== undefined && typeof item.description !== 'string') return '`description` must be a string';
   if (item.workDays !== undefined) {
@@ -361,7 +368,7 @@ function calendarItemReason(item: CalendarItem): string | null {
       'metadata for holidays you send along';
   }
   if (item.holidays !== undefined) {
-    const bad = holidayListReason(item.holidays, 'holidays');
+    const bad = holidayListReason(item.holidays, 'holidays', unnamedHolidays);
     if (bad) return bad;
     if (item.rawHolidays !== undefined) {
       return 'give `holidays` OR `rawHolidays`, not both: `holidays` sets the COMPLETE list exactly (the ' +
@@ -483,6 +490,14 @@ function classifyCalendars(s: StoreState, items: CalendarItem[]): { plans: Calen
     });
   }
   return { plans, rejections };
+}
+
+function wantsHolidays(item: CalendarItem): boolean {
+  return item.generate !== undefined || item.rawHolidays !== undefined || item.holidays !== undefined;
+}
+
+function calendarItemsOf(params: unknown): CalendarItem[] {
+  return isRecord(params) && Array.isArray(params.calendars) ? params.calendars.filter(isRecord) as unknown as CalendarItem[] : [];
 }
 
 function calendarSpan(s: StoreState, forCreate: boolean): { projectStart: string; projectEnd: string } {
@@ -646,8 +661,6 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
     const rows: Record<string, unknown>[] = [];
     for (const plan of plans) {
       const item = plan.item;
-      const wantsHolidays =
-        item.generate !== undefined || item.rawHolidays !== undefined || item.holidays !== undefined;
       const ignoredFields = CAL_READONLY_KEYS.filter((k) => k in (item as unknown as Record<string, unknown>));
 
       if (plan.mode === 'unchanged') {
@@ -672,7 +685,7 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
         if (item.workTime === null) delete cal.workTime;
         if (item.shift === null) delete cal.shift;
         let becameLiteral = false;
-        if (wantsHolidays) {
+        if (wantsHolidays(item)) {
           const r = resolveHolidaysForItem(
             item,
             calendarSpan(ctx.app.store.getState(), true),
@@ -727,7 +740,7 @@ function updateCalendarCore(ctx: CommandContext, items: CalendarItem[]): Mutatio
       let becameLiteral = false;
       const dropKeys: ('generation' | 'workTime' | 'shift' | 'workingExceptions' | 'boundedWorkingTimes')[] = [];
       let dropGeneration = false;
-      if (wantsHolidays) {
+      if (wantsHolidays(item)) {
         const r = resolveHolidaysForItem(
           item,
           calendarSpan(ctx.app.store.getState(), false),
@@ -828,8 +841,128 @@ const HOLIDAY_ITEM_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+const CALENDAR_FIELD_SCHEMA = {
+  name: { type: 'string' },
+  description: { type: 'string' },
+  workDays: {
+    type: 'array',
+    items: { type: 'integer', minimum: 1, maximum: 7 },
+    description: '1 = Monday … 7 = Sunday. On an HOUR calendar, `workDays` alone clears removed days ' +
+      'and gives new days the bands of the first day with bands (Sun, Mon … Sat); use `workTime` to ' +
+      'choose hours.',
+  },
+  workStartHour: { type: 'number', description: 'HOURS (0–24).' },
+  workEndHour: { type: 'number', description: 'HOURS (0–24).' },
+  hoursPerDay: { type: 'number', description: 'Net hours.' },
+  dayMinusBreakHours: { type: 'number', description: 'As read (calendar.list); lets `hoursPerDay` differ from working day minus break.' },
+  simpleBreakStartMinute: {
+    type: 'integer', minimum: 0, maximum: 1439,
+    description: 'MINUTES from midnight (12:30 = 750).',
+  },
+  simpleBreakDurationMinutes: {
+    type: 'integer', minimum: 0, maximum: 1440,
+    description: '0 = no break.',
+  },
+  boundedWorkingTimes: {
+    type: 'array',
+    description: 'Additional working time within inclusive ISO date bounds. Replaces the complete list; [] clears it.',
+    items: {
+      type: 'object',
+      required: ['name'],
+      additionalProperties: false,
+      properties: {
+        name: { type: 'string' },
+        startDate: { type: 'string', pattern: ISO_DATE_ONLY.source },
+        endDate: { type: 'string', pattern: ISO_DATE_ONLY.source },
+        recurrence: { type: 'string', enum: ['DAILY', 'WEEKLY'] },
+        weekdays: {
+          type: 'array', minItems: 1, items: { type: 'integer', minimum: 1, maximum: 7 },
+          description: 'Required only for WEEKLY recurrence.',
+        },
+        bands: WORKTIME_DAY_SCHEMA,
+      },
+      description: 'At least one bound, or both for a whole-day period without recurrence. ' +
+        'Omit bands for full days; a band uses minutes and lasts at most 24 hours.',
+    },
+  },
+  workingExceptions: {
+    type: 'array',
+    description:
+      'Extra WORKING days; the complete list, replaces the existing one. `bands` as one `workTime` day ' +
+      '(minutes from midnight); omitted = normal hours.',
+    items: {
+      type: 'object',
+      required: ['name', 'startDate', 'endDate'],
+      properties: {
+        name: { type: 'string' },
+        startDate: { type: 'string' },
+        endDate: { type: 'string' },
+        bands: WORKTIME_DAY_SCHEMA,
+      },
+      additionalProperties: false,
+    },
+  },
+  generate: {
+    type: 'object',
+    description: 'Covers project start year − 1 through the year after the project end (no end, or ' +
+      'on create: start year + 3).',
+    required: ['country'],
+    properties: {
+      country: {
+        type: 'string',
+        enum: GEN_COUNTRIES,
+        description: '`none` clears the generated days.',
+      },
+      region: {
+        type: 'string',
+        description: `State/region/canton code; omitted = national (Canada: federal). Bolivia: ${calendarRegionCodes('BO')}. Canada: ${calendarRegionCodes('CA')}. Mexico: ${calendarRegionCodes('MX')} (adds customary construction days off).`,
+      },
+      bouwvak: { type: 'string', enum: ['geen', 'noord', 'midden', 'zuid'], description: 'NL construction holiday; omitted = `geen` (none).' },
+    },
+    additionalProperties: false,
+  },
+  holidaysMode: {
+    type: 'string',
+    enum: ['merge', 'replace'],
+    description: 'For `rawHolidays`; default merge.',
+  },
+  rawHolidays: {
+    type: 'array',
+    description: 'Days off (frost, company closure); ISO dates.',
+    items: HOLIDAY_ITEM_SCHEMA,
+  },
+  holidays: {
+    type: 'array',
+    description:
+      'The complete list. Not with `rawHolidays`/`holidaysMode`/`generate`.',
+    items: HOLIDAY_ITEM_SCHEMA,
+  },
+  workTime: WORKTIME_SCHEMA,
+  shift: {
+    type: ['string', 'null'],
+    enum: ['FIRST', 'SECOND', 'THIRD', 'USERDEFINED', null],
+  },
+  generation: {
+    type: ['object', 'null'],
+    description:
+      'Provenance only, as read from calendar.list; does NOT generate; null clears it. Not with `generate`.',
+    properties: {
+      ruleSetId: { type: 'string' },
+      region: { type: 'string' },
+      breakChoice: { type: 'string' },
+      generatedFromYear: { type: 'integer' },
+      generatedToYear: { type: 'integer' },
+    },
+    additionalProperties: false,
+  },
+};
+
+export const CALENDAR_GENERATE_SCHEMA = CALENDAR_FIELD_SCHEMA.generate;
+
 const updateCalendar: Command = {
   id: 'calendar.update',
+  readsSchedule: (params) => calendarItemsOf(params).some(wantsHolidays),
+  keywords: ['holiday', 'day off', 'vacation', 'working hours', 'work week', 'weekend'],
   description:
     'Update calendars by document-local `id`; create an unknown id with `create: true`, then use the returned ' +
     'id. `generate` replaces holidays; then `rawHolidays` adds (`holidaysMode: "replace"`: exact list) and ' +
@@ -851,119 +984,7 @@ const updateCalendar: Command = {
           properties: {
             id: { type: 'string' },
             create: { type: 'boolean' },
-            name: { type: 'string' },
-            description: { type: 'string' },
-            workDays: {
-              type: 'array',
-              items: { type: 'integer', minimum: 1, maximum: 7 },
-              description: '1 = Monday … 7 = Sunday. On an HOUR calendar, `workDays` alone clears removed days ' +
-                'and gives new days the bands of the first day with bands (Sun, Mon … Sat); use `workTime` to ' +
-                'choose hours.',
-            },
-            workStartHour: { type: 'number', description: 'HOURS (0–24).' },
-            workEndHour: { type: 'number', description: 'HOURS (0–24).' },
-            hoursPerDay: { type: 'number', description: 'Net hours.' },
-            dayMinusBreakHours: { type: 'number', description: 'As read (calendar.list); lets `hoursPerDay` differ from working day minus break.' },
-            simpleBreakStartMinute: {
-              type: 'integer', minimum: 0, maximum: 1439,
-              description: 'MINUTES from midnight (12:30 = 750).',
-            },
-            simpleBreakDurationMinutes: {
-              type: 'integer', minimum: 0, maximum: 1440,
-              description: '0 = no break.',
-            },
-            boundedWorkingTimes: {
-              type: 'array',
-              description: 'Additional working time within inclusive ISO date bounds. Replaces the complete list; [] clears it.',
-              items: {
-                type: 'object',
-                required: ['name'],
-                additionalProperties: false,
-                properties: {
-                  name: { type: 'string' },
-                  startDate: { type: 'string', pattern: ISO_DATE_ONLY.source },
-                  endDate: { type: 'string', pattern: ISO_DATE_ONLY.source },
-                  recurrence: { type: 'string', enum: ['DAILY', 'WEEKLY'] },
-                  weekdays: {
-                    type: 'array', minItems: 1, items: { type: 'integer', minimum: 1, maximum: 7 },
-                    description: 'Required only for WEEKLY recurrence.',
-                  },
-                  bands: WORKTIME_DAY_SCHEMA,
-                },
-                description: 'At least one bound, or both for a whole-day period without recurrence. ' +
-                  'Omit bands for full days; a band uses minutes and lasts at most 24 hours.',
-              },
-            },
-            workingExceptions: {
-              type: 'array',
-              description:
-                'Extra WORKING days; the complete list, replaces the existing one. `bands` as one `workTime` day ' +
-                '(minutes from midnight); omitted = normal hours.',
-              items: {
-                type: 'object',
-                required: ['name', 'startDate', 'endDate'],
-                properties: {
-                  name: { type: 'string' },
-                  startDate: { type: 'string' },
-                  endDate: { type: 'string' },
-                  bands: WORKTIME_DAY_SCHEMA,
-                },
-                additionalProperties: false,
-              },
-            },
-            generate: {
-              type: 'object',
-              description: 'Covers project start year − 1 through the year after the project end (no end, or ' +
-                'on create: start year + 3).',
-              required: ['country'],
-              properties: {
-                country: {
-                  type: 'string',
-                  enum: GEN_COUNTRIES,
-                  description: '`none` clears the generated days.',
-                },
-                region: {
-                  type: 'string',
-                  description: `State/region/canton code; omitted = national (Canada: federal). Bolivia: ${calendarRegionCodes('BO')}. Canada: ${calendarRegionCodes('CA')}. Mexico: ${calendarRegionCodes('MX')} (adds customary construction days off).`,
-                },
-                bouwvak: { type: 'string', enum: ['geen', 'noord', 'midden', 'zuid'], description: 'NL construction holiday; omitted = `geen` (none).' },
-              },
-              additionalProperties: false,
-            },
-            holidaysMode: {
-              type: 'string',
-              enum: ['merge', 'replace'],
-              description: 'For `rawHolidays`; default merge.',
-            },
-            rawHolidays: {
-              type: 'array',
-              description: 'Days off (frost, company closure); ISO dates.',
-              items: HOLIDAY_ITEM_SCHEMA,
-            },
-            holidays: {
-              type: 'array',
-              description:
-                'The complete list. Not with `rawHolidays`/`holidaysMode`/`generate`.',
-              items: HOLIDAY_ITEM_SCHEMA,
-            },
-            workTime: WORKTIME_SCHEMA,
-            shift: {
-              type: ['string', 'null'],
-              enum: ['FIRST', 'SECOND', 'THIRD', 'USERDEFINED', null],
-            },
-            generation: {
-              type: ['object', 'null'],
-              description:
-                'Provenance only, as read from calendar.list; does NOT generate; null clears it. Not with `generate`.',
-              properties: {
-                ruleSetId: { type: 'string' },
-                region: { type: 'string' },
-                breakChoice: { type: 'string' },
-                generatedFromYear: { type: 'integer' },
-                generatedToYear: { type: 'integer' },
-              },
-              additionalProperties: false,
-            },
+            ...CALENDAR_FIELD_SCHEMA,
             ...Object.fromEntries(CAL_READONLY_KEYS.map((key) => [key, { description: 'Read-only (calendar.list); ignored.' }])),
           },
           additionalProperties: false,
@@ -1023,14 +1044,141 @@ const updateCalendar: Command = {
   },
 };
 
+export const WHOLE_CALENDAR_KEYS: readonly (keyof WorkCalendar)[] = [
+  'id', 'name', 'description', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay',
+  'simpleBreakStartMinute', 'simpleBreakDurationMinutes', 'holidays', 'generation', 'workTime',
+  'boundedWorkingTimes', 'ifcTimePeriods', 'shift', 'libraryOrigin', 'workingExceptions',
+  'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState',
+];
+export const KEPT_AS_READ: readonly (keyof WorkCalendar)[] = [
+  'ifcTimePeriods', 'libraryOrigin', 'p6Source', 'p6NonWorkPenaltyDates', 'p6NonWorkPenaltyDatesState',
+];
+
+export const LISTED_ONLY = ['isProjectDefault', 'usedByTasks', 'usedByResources', 'dayMinusBreakHours'] as const;
+
+export function asStoredCalendar(given: unknown): unknown {
+  if (!isRecord(given)) return given;
+  const stored: Record<string, unknown> = Object.fromEntries(Object.entries(given).filter(([key]) => !(LISTED_ONLY as readonly string[]).includes(key)));
+  if (Array.isArray(stored.holidays)) Object.assign(stored, withCanonicalHolidayEnds(stored as unknown as WorkCalendar));
+  return stored;
+}
+
+function withBandsInStartOrder(cal: WorkCalendar): WorkCalendar {
+  const byWeekday: unknown = isRecord(cal.workTime) ? cal.workTime.byWeekday : undefined;
+  if (!isRecord(byWeekday)) return cal;
+  const sorted = Object.fromEntries(Object.entries(byWeekday).map(([day, bands]) => [day, Array.isArray(bands)
+    ? [...bands].sort((a, b) => (isRecord(a) && isRecord(b) && isFiniteNumber(a.start) && isFiniteNumber(b.start) ? a.start - b.start : 0))
+    : bands]));
+  return { ...cal, workTime: { ...cal.workTime, byWeekday: sorted } as WorkTimeBands };
+}
+
+export const WHOLE_CALENDAR_PROPERTIES = {
+  ...Object.fromEntries(Object.entries(CALENDAR_FIELD_SCHEMA).filter(([key]) => (WHOLE_CALENDAR_KEYS as readonly string[]).includes(key))),
+  ...Object.fromEntries(KEPT_AS_READ.map((key) => [key, { description: 'Read-only, as read; left out = kept.' }])),
+  ...Object.fromEntries(LISTED_ONLY.map((key) => [key, { description: 'As read; not stored.' }])),
+};
+
+export function keptAsRead(stored: WorkCalendar | undefined): Partial<WorkCalendar> {
+  return stored ? Object.fromEntries(KEPT_AS_READ.filter((k) => stored[k] !== undefined).map((k) => [k, stored[k]])) : {};
+}
+
+export function wholeCalendarReason(given: unknown, stored: readonly WorkCalendar[]): string | null {
+  if (!isRecord(given)) return 'every calendar must be an object';
+  const cleared = Object.keys(given).filter((k) => given[k] === null);
+  if (cleared.length > 0) return `${cleared.map((k) => `\`${k}\``).join(', ')}: leave a field out instead of sending \`null\``;
+  const cal = given as unknown as WorkCalendar;
+  if (typeof cal.name !== 'string') return '`name` must be a string';
+  if (!Array.isArray(cal.workDays)) return '`workDays` is required';
+  for (const k of ['workStartHour', 'workEndHour', 'hoursPerDay'] as const) {
+    if (!isFiniteNumber(cal[k])) return `\`${k}\` is required, a number in HOURS`;
+  }
+  if (!Array.isArray(cal.holidays)) return '`holidays` is required: the complete list, `[]` for none';
+  const shape = calendarItemReason(withBandsInStartOrder(cal) as CalendarItem, true);
+  if (shape) return shape;
+  const breakIssue = calendarScalarBreakIssue(cal);
+  if (breakIssue) return scalarBreakReason(breakIssue, cal);
+  const same = stored.find((c) => c.id === cal.id);
+  for (const key of KEPT_AS_READ) {
+    if (cal[key] === undefined) continue;
+    const known = same ? [same] : stored;
+    if (!known.some((c) => sameValue(c[key], cal[key]))) {
+      return `\`${key}\` is read-only: send it back as read, or leave it out to keep it`;
+    }
+  }
+  return null;
+}
+
+const replaceAllCalendars: Command = {
+  id: 'calendar.replaceAll',
+  keywords: ['delete calendar', 'remove calendar', 'project calendar', 'default calendar', 'calendar library'],
+  description:
+    'Replace all calendars of the document at once. `calendars` is the ' +
+    'complete list, each calendar whole as calendar.list gives it: change it, add one with a new `id`, or leave ' +
+    'one out to delete it; tasks and resources on a deleted calendar then follow the project calendar. ' +
+    '`projectDefaultId` chooses the project calendar. Fields are taken as sent and nothing is derived; a field ' +
+    'left out is cleared, except the read-only ones of an existing calendar, which stay. For a ' +
+    'change with derived hours or generated holidays use calendar.update.',
+  policy: 'edit',
+  params: {
+    type: 'object',
+    properties: {
+      calendars: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          required: ['id', 'name', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay', 'holidays'],
+          properties: {
+            id: { type: 'string', minLength: 1 },
+            ...WHOLE_CALENDAR_PROPERTIES,
+          },
+          additionalProperties: false,
+        },
+      },
+      projectDefaultId: { type: 'string', minLength: 1 },
+      calculate: { type: 'boolean', description: '`true`: recalculate even when automatic calculation is off, as OK in the calendar dialog does.' },
+    },
+    required: ['calendars', 'projectDefaultId'],
+    additionalProperties: false,
+  },
+  async run(args, ctx) {
+    const { calendars: sent, projectDefaultId, calculate } = args as { calendars: unknown[]; projectDefaultId: string; calculate?: boolean };
+    const given = sent.map(asStoredCalendar);
+    const stored = ctx.app.store.getState().calendars;
+    const ids = new Set<string>();
+    for (const [index, cal] of given.entries()) {
+      const reason = wholeCalendarReason(cal, stored);
+      if (reason) return commandError(ctx, 'VALIDATION', `calendar.replaceAll: calendars[${index}]: ${reason}`);
+      const id = (cal as WorkCalendar).id;
+      if (ids.has(id)) return commandError(ctx, 'VALIDATION', `calendar.replaceAll: the id '${id}' occurs twice`);
+      ids.add(id);
+    }
+    if (!ids.has(projectDefaultId)) {
+      return commandError(ctx, 'VALIDATION', `calendar.replaceAll: \`projectDefaultId\` '${projectDefaultId}' is not one of the calendars sent`);
+    }
+    const calendars = (given as WorkCalendar[]).map((cal) =>
+      ({ ...keptAsRead(stored.find((c) => c.id === cal.id)), ...structuredClone(cal), description: typeof cal.description === 'string' ? cal.description : '' }));
+    return runEdit(ctx, (): MutationOutcome => {
+      ctx.transactions.draft.commitCalendarLibrary(calendars, projectDefaultId);
+      return {
+        data: {
+          projectDefaultId,
+          created: [...ids].filter((id) => !stored.some((c) => c.id === id)),
+          deleted: stored.filter((c) => !ids.has(c.id)).map((c) => c.id),
+        },
+      };
+    }, { calculate: calculate === true });
+  },
+};
+
 type AssignmentAction =
   | { action: 'add'; taskId: string; resourceId: string; unitsPerDay?: number; curve?: ResourceCurve; remainingWorkMinutes?: number; costAmount?: number | null }
-  | { action: 'update'; assignmentId: string; unitsPerDay?: number; curve?: ResourceCurve; remainingWorkMinutes?: number; costAmount?: number | null }
+  | { action: 'update'; assignmentId: string; unitsPerDay?: number; curve?: ResourceCurve; remainingWorkMinutes?: number; costAmount?: number | null; contour?: ContourPhase[] | null }
   | { action: 'move'; assignmentId: string; taskId: string }
   | { action: 'remove'; assignmentId: string };
 
 const ASSIGNMENT_ACTION_FIELDS: Partial<Record<AssignmentAction['action'], readonly string[]>> = {
-  update: ['unitsPerDay', 'curve', 'remainingWorkMinutes', 'costAmount'],
+  update: ['unitsPerDay', 'curve', 'remainingWorkMinutes', 'costAmount', 'contour'],
   move: ['taskId'],
   remove: [],
 };
@@ -1083,6 +1231,10 @@ function classifyAssignments(
     switch (act.action) {
       case 'add': {
         const label = `${act.taskId}->${act.resourceId}`;
+        if ((act as { contour?: unknown }).contour !== undefined) {
+          rejections.push({ id: label, reason: '`contour` goes with `update`: add the assignment first, then send its contour' });
+          return;
+        }
         if (typeof act.taskId !== 'string' || typeof act.resourceId !== 'string') {
           rejections.push({ id: label, reason: '`add` requires string `taskId` and `resourceId`' });
           return;
@@ -1132,8 +1284,16 @@ function classifyAssignments(
         const hasUnits = changed.unitsPerDay !== undefined;
         const hasCurve = changed.curve !== undefined;
         const hasWork = changed.remainingWorkMinutes !== undefined;
-        const given = [act.unitsPerDay, act.curve, act.remainingWorkMinutes, act.costAmount].some((value) => value !== undefined);
+        const given = [act.unitsPerDay, act.curve, act.remainingWorkMinutes, act.costAmount, act.contour].some((value) => value !== undefined);
         const isCost = s.resources.find((r) => r.id === cur.resourceId)?.type === 'COST';
+        if (act.contour !== undefined) {
+          const contourBad = contourReason(act, isCost);
+          if (contourBad) { rejections.push({ id: act.assignmentId, reason: contourBad }); return; }
+          const placementBad = act.contour === null ? null : contourPlacementReason(s, act.assignmentId, cur.taskId, act.contour);
+          if (placementBad) { rejections.push({ id: act.assignmentId, reason: placementBad }); return; }
+          plans.push({ index, action: { action: 'update', assignmentId: act.assignmentId, contour: act.contour } });
+          return;
+        }
         const costBad = costAssignmentReason(isCost, changed);
         if (costBad) { rejections.push({ id: act.assignmentId, reason: costBad }); return; }
         if (isCost) {
@@ -1232,6 +1392,36 @@ function costAssignmentReason(
   return null;
 }
 
+function contourPlacementReason(s: StoreState, assignmentId: string, taskId: string, contour: ContourPhase[]): string | null {
+  const stored = s.assignments.find((a) => a.id === assignmentId);
+  const task = s.tasks.find((t) => t.id === taskId);
+  if (!stored || !task) return null;
+  const assignment = { ...stored, taskId };
+  const model = contourEditModel({ ...s, assignments: s.assignments.map((a) => (a.id === assignmentId ? assignment : a)) }, task, assignment);
+  if (model.n === 0) return 'the task has no working day to spread work over, so it takes no contour';
+  const periods = contourPeriodsOfPhases(model, contour);
+  const total = periods.reduce((sum, p) => sum + p.workMinutes, 0);
+  if (!periods.every((p) => Number.isFinite(p.minutes) && Number.isFinite(p.workMinutes)) || !Number.isFinite(total)) {
+    return '`contour` gives more work per day than can be stored; lower `unitsPerDay`';
+  }
+  return null;
+}
+
+function contourReason(act: Extract<AssignmentAction, { action: 'update' }>, isCost: boolean): string | null {
+  if (isCost) return 'a COST assignment has no contour';
+  if ([act.unitsPerDay, act.curve, act.remainingWorkMinutes, act.costAmount].some((value) => value !== undefined)) {
+    return 'send `contour` on its own: it sets the work per day itself';
+  }
+  if (act.contour === null) return null;
+  if (!Array.isArray(act.contour) || act.contour.length === 0) return '`contour` must be a non-empty list of phases, or `null` to release it';
+  for (const [i, phase] of act.contour.entries()) {
+    if (!isRecord(phase) || Object.keys(phase).some((k) => k !== 'days' && k !== 'unitsPerDay')) return `contour[${i}] must be { days, unitsPerDay }`;
+    if (!Number.isInteger(phase.days) || phase.days < 1) return `contour[${i}].days must be a whole number of at least 1`;
+    if (!isFiniteNumber(phase.unitsPerDay) || phase.unitsPerDay < 0) return `contour[${i}].unitsPerDay must be a number of at least 0`;
+  }
+  return null;
+}
+
 function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[]): MutationOutcome {
     const { plans, rejections } = classifyAssignments(ctx.app.store.getState(), actions);
     const added: Record<string, unknown>[] = [];
@@ -1255,6 +1445,16 @@ function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[])
           break;
         }
         case 'update': {
+          if (action.contour !== undefined) {
+            const s = ctx.app.store.getState();
+            const assignment = s.assignments.find((a) => a.id === action.assignmentId);
+            const task = assignment && s.tasks.find((t) => t.id === assignment.taskId);
+            if (!assignment || !task) break;
+            const periods = action.contour === null ? null : contourPeriodsOfPhases(contourEditModel(s, task, assignment), action.contour);
+            ctx.transactions.draft.setAssignmentContour(action.assignmentId, periods);
+            updated.push(action.assignmentId);
+            break;
+          }
           if (action.costAmount !== undefined) {
             ctx.transactions.draft.setAssignmentCost(action.assignmentId, action.costAmount ?? undefined);
             updated.push(action.assignmentId);
@@ -1285,6 +1485,7 @@ function manageAssignmentsCore(ctx: CommandContext, actions: AssignmentAction[])
 
 const manageAssignments: Command = {
   id: 'assignment.edit',
+  keywords: ['assign', 'resource', 'allocate', 'staff', 'people', 'unassign', 'cost'],
   description:
     '`add`: `taskId`, `resourceId`, `unitsPerDay` (+ `curve`/`remainingWorkMinutes`); `update`: ' +
     '`assignmentId` + `unitsPerDay`/`curve`/`remainingWorkMinutes` (other resource: remove + add); `move`: ' +
@@ -1293,7 +1494,9 @@ const manageAssignments: Command = {
     'resource can change the DURATION (reread the task); otherwise `remainingWorkMinutes` sets the units. ' +
     'MATERIAL never drives duration. COST resource: `add` without `unitsPerDay`, optional `costAmount` ' +
     '(fixed amount >= 0); `update`: `costAmount` (`null` clears); no units, curve or work, never drives ' +
-    'duration. One call = one undo step.',
+    'duration. `update` with only `contour`: the work per working day of the task from its start, as phases ' +
+    '`{ days, unitsPerDay }` (days past the task are ignored, days not covered get no work); `null` releases ' +
+    'it back to `curve`, also dropping how actual work was spread over the days (its total stays). One call = one undo step.',
   policy: 'edit',
   params: {
     type: 'object',
@@ -1316,6 +1519,15 @@ const manageAssignments: Command = {
               type: 'number',
               exclusiveMinimum: 0,
               description: 'Work minutes.',
+            },
+            contour: {
+              type: ['array', 'null'],
+              items: {
+                type: 'object',
+                required: ['days', 'unitsPerDay'],
+                properties: { days: { type: 'integer', minimum: 1 }, unitsPerDay: { type: 'number', minimum: 0 } },
+                additionalProperties: false,
+              },
             },
             ...Object.fromEntries(ASSIGNMENT_READ_FIELDS.map((key) => [key, { description: 'Read-only (task.get); ignored.' }])),
           },
@@ -1447,11 +1659,13 @@ function levelResourcesCore(ctx: CommandContext, p: { options: LevelingOptions; 
 
 const levelResources: Command = {
   id: 'resource.level',
+  keywords: ['overallocation', 'overload', 'balance', 'smooth', 'conflict'],
   description:
     'Level resource overloads by delaying tasks. Default `constrainToFloat: true` stays within total float ' +
     '(end fixed; remaining peaks in `unresolved`); `false` may move the end (`projectEndDelta`). Material is ' +
     'never leveled. Preview with `dryRun: true` first. Resets earlier leveling itself, so reruns do not stack.',
   policy: 'edit',
+  readsWhen: (params) => (params as { dryRun?: boolean }).dryRun === true,
   params: {
     type: 'object',
     properties: {
@@ -1466,9 +1680,12 @@ const levelResources: Command = {
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
     const { options, constrainToFloat, dryRun } = parsed;
 
-    const fresh = ensureFreshSchedule(ctx.app);
+    const fresh = dryRun ? ensureFreshScheduleForRead(ctx.app) : ensureFreshSchedule(ctx.app);
     if (fresh.error) {
       return commandError(ctx, 'VALIDATION', `the schedule could not be recalculated before leveling: ${fresh.error}`);
+    }
+    if ('heldByEdit' in fresh || 'datesAsRecorded' in fresh) {
+      return commandError(ctx, 'VALIDATION', 'A preview needs a calculated schedule, and the app cannot calculate now (the user is editing, or the dates are as recorded in the imported file). Try again after the edit, or level without `dryRun`.');
     }
 
     if (dryRun) {
@@ -1477,7 +1694,7 @@ const levelResources: Command = {
     }
 
     const res = await runEdit(ctx, (): MutationOutcome =>
-      levelResourcesCore(ctx, { options, dryRun: false }));
+      levelResourcesCore(ctx, { options, dryRun: false }), { calculate: true });
     return enrichOk(res, () =>
       levelingData(
         ctx.app.store.getState(),
@@ -1503,6 +1720,7 @@ function clearLevelingCore(ctx: CommandContext): MutationOutcome {
 
 const clearLeveling: Command = {
   id: 'resource.clearLeveling',
+  keywords: ['reset', 'unlevel', 'overallocation'],
   description:
     'Remove all leveling delays.',
   policy: 'edit',
@@ -1523,45 +1741,32 @@ const clearLeveling: Command = {
   },
 };
 
-function isProjectDateValue(v: unknown, allowTime: boolean): v is string {
+type DatePrecision = 'day' | 'minute' | 'second';
+
+function isProjectDateValue(v: unknown, precision: DatePrecision): v is string {
   if (typeof v !== 'string') return false;
-  const m = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2})?$/.exec(v);
-  if (!m || (m[2] && !allowTime)) return false;
-  const d = new Date(`${m[1]}${m[2] ?? 'T00:00'}:00Z`);
+  const m = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2})?(:\d{2})?$/.exec(v);
+  if (!m || (m[3] && !m[2])) return false;
+  if ((m[2] && precision === 'day') || (m[3] && precision !== 'second')) return false;
+  const d = new Date(`${m[1]}${m[2] ?? 'T00:00'}${m[3] ?? ':00'}Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, v.length) === v;
 }
 
 const PROJECT_KEYS = [
   'name', 'description', 'author', 'company', 'startDate', 'endDate', 'statusDate', 'progressMode',
-  'defaultWorkRule',
+  'defaultWorkRule', ...PROJECT_SETTINGS_KEYS,
 ] as const;
 
 const PROJECT_REFUSED: Readonly<Record<string, string>> = {
-  schedulingOptions:
-    'the calculation options (`schedulingOptions`, including `floatPaths`, `criticalDefinition`, ' +
-    '`lagCalendar`, `startToStartLagFrom`) are NOT settable via the bridge: together with the calculation ' +
-    'profile they determine the solver semantics of the whole document. Set them in the app under File → ' +
-    'Project settings → Calculation profile and options; `project.get` shows the active profile and ' +
-    'the project options, `schedule.criticalPath` reports with `pathsMode` which setting applies.',
-  schedulingProfile:
-    'the calculation profile (P6 / MS Project / OPS / custom) is NOT settable via the bridge: a switch ' +
-    'shifts dates of the whole document. Choose it in the app under File → Project settings → Calculation ' +
-    'profile; `project.get` shows the active profile with its twenty-nine resolved conventions.',
-  leveling:
-    '`leveling` belongs in `project.schedulingOptions`: the leveling settings from the source file (P6 ' +
-    'SCHEDOPTIONS/RSRCLEVELLIST) are read and kept, but NOT applied yet and not settable via the bridge. ' +
-    '`project.get` shows them read-only; manual leveling is done with `resource.level`.',
-  floatPaths:
-    '`floatPaths` belongs in `project.schedulingOptions` and is NOT settable via the bridge (see the app ' +
-    'under File → Project settings → Calculation profile and options). `schedule.criticalPath` reports with ' +
-    '`pathsMode` which setting applies.',
+  leveling: '`leveling` belongs in `schedulingOptions`; manual leveling is done with `resource.level`.',
+  floatPaths: '`floatPaths` belongs in `schedulingOptions`.',
+  criticalDefinition: '`criticalDefinition` belongs in `schedulingOptions`.',
+  lagCalendar: '`lagCalendar` belongs in `schedulingOptions`.',
   calendarId:
-    'WHICH calendar is the project default cannot be switched via the bridge — you do that in the app ' +
-    '(calendar library → Set as project default). If you want to change the CONTENT of the project calendar ' +
-    '(or align it with that of another document), write with `calendar.update` to the id from ' +
-    '`calendar.list.projectDefaultId`; attaching a task to another calendar is done with ' +
-    '`calendarId` in task.update. Calendar ids are per document.',
-  wbsAutoNumber: 'automatic WBS numbering is a document setting in the app, not via the bridge.',
+    'choose the project calendar with `projectDefaultId` in calendar.replaceAll. To change the CONTENT of the ' +
+    'project calendar, write with `calendar.update` to the id from `calendar.list.projectDefaultId`; attaching ' +
+    'a task to another calendar is done with `calendarId` in task.update. Calendar ids are per document.',
+  wbsAutoNumber: 'automatic WBS numbering is switched with project.wbsAutoNumber.',
   id: '`id` is the stable project identity and is never overwritten.',
   createdAt: 'timestamps are managed by the app.',
   modifiedAt: 'timestamps are managed by the app.',
@@ -1574,7 +1779,7 @@ function parseUpdateProject(
   current: Project,
 ): ProjectUpdate | string {
   const given = (args ?? {}) as Record<string, unknown>;
-  const a = withoutRepeated(given, current);
+  const a = withoutRepeated(given, projectView(current));
   const updates: Partial<Project> = {};
   for (const key of ['name', 'description', 'author', 'company'] as const) {
     if (a[key] !== undefined) {
@@ -1583,14 +1788,14 @@ function parseUpdateProject(
     }
   }
   if (a.startDate !== undefined) {
-    if (!isProjectDateValue(a.startDate, false)) {
-      return '`startDate` must be an existing ISO date (YYYY-MM-DD, without time)';
+    if (!isProjectDateValue(a.startDate, 'second')) {
+      return '`startDate` must be an existing ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm, seconds optional)';
     }
     updates.startDate = a.startDate;
   }
   if (a.endDate !== undefined) {
-    if (a.endDate !== '' && !isProjectDateValue(a.endDate, false)) {
-      return '`endDate` must be an existing ISO date (YYYY-MM-DD, without time) or an empty string to clear it';
+    if (a.endDate !== '' && !isProjectDateValue(a.endDate, 'second')) {
+      return '`endDate` must be an existing ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:mm, seconds optional), or an empty string to clear it';
     }
     updates.endDate = a.endDate;
   }
@@ -1619,13 +1824,16 @@ function parseUpdateProject(
   if (a.statusDate !== undefined) {
     if (a.statusDate === null || a.statusDate === '') {
       clearStatusDate = true;
-    } else if (!isProjectDateValue(a.statusDate, true)) {
+    } else if (!isProjectDateValue(a.statusDate, 'minute')) {
       return '`statusDate` must be an existing ISO date (YYYY-MM-DD) or, with hour planning, a date-time to ' +
         'the minute (YYYY-MM-DDTHH:mm); null or an empty string clears it';
     } else {
       updates.statusDate = a.statusDate;
     }
   }
+  const settings = parseProjectSettings(a);
+  if (typeof settings === 'string') return settings;
+  Object.assign(updates, settings);
   const touched = [
     ...Object.keys(updates),
     ...(clearStatusDate ? ['statusDate'] : []),
@@ -1646,15 +1854,20 @@ const STATUS_DATE_NOTE =
 
 function updateProjectAsPerson(ctx: CommandContext, p: ProjectUpdate): CommandResult {
   const s = ctx.app.store.getState();
-  const { statusDate, progressMode, ...rest } = p.updates;
+  const { statusDate, progressMode, schedulingProfile, schedulingOptions, ...rest } = p.updates;
   if (p.touched.includes('statusDate')) s.setStatusDate(statusDate);
   if (p.touched.includes('progressMode')) s.setProgressMode(progressMode);
-  if (Object.keys(rest).length > 0 || p.clearDefaultWorkRule) s.setProject(rest, p.clearDefaultWorkRule ? ['defaultWorkRule'] : []);
+  const scheduling = 'schedulingProfile' in p.updates || 'schedulingOptions' in p.updates ? {
+    profile: 'schedulingProfile' in p.updates ? schedulingProfile : s.project.schedulingProfile,
+    options: 'schedulingOptions' in p.updates ? schedulingOptions : s.project.schedulingOptions,
+  } : undefined;
+  if (Object.keys(rest).length > 0 || scheduling) ctx.app.store.getState().applyProjectInfo(rest, scheduling);
+  if (p.clearDefaultWorkRule) ctx.app.store.getState().setProject({}, ['defaultWorkRule']);
   return done(ctx, { updated: p.touched });
 }
 
 function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutcome {
-  if (p.touched.length === 0) return { data: { updated: [] } };
+  if (Object.keys(p.updates).length === 0 && !p.clearStatusDate && !p.clearProgressMode && !p.clearDefaultWorkRule) return { data: { updated: p.touched } };
   const clear: ClearableProjectKey[] = [
     ...(p.clearStatusDate ? ['statusDate' as const] : []),
     ...(p.clearProgressMode ? ['progressMode' as const] : []),
@@ -1673,13 +1886,17 @@ function updateProjectCore(ctx: CommandContext, p: ProjectUpdate): MutationOutco
 
 const updateProject: Command = {
   id: 'project.update',
+  readsSchedule: (params) => isRecord(params) && params.statusDate !== undefined,
+  keywords: ['rename project', 'title', 'client', 'data date', 'status date', 'settings', 'properties', 'calculation profile', 'contract weeks', 'logo', 'ifc schema'],
   description:
     'Change project details. Set `startDate` before task.add: it anchors new tasks; a later start ' +
     'clamps roots without predecessor/constraint forward (`anchorsClamped`), leaving the rest. Shift all ' +
     'with project.move. `statusDate` (DATA DATE) can push unstarted work (completion 0) forward, ' +
     'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
     'without progress; set it only for progress (`statusDateEffect`). Clearing it ' +
-    'makes actuals inert. `endDate` enforces nothing; it can extend generated-holiday coverage.',
+    'makes actuals inert. `endDate` enforces nothing; it can extend generated-holiday coverage. Also the ' +
+    'project settings: contact and logo, contract weeks, the unit of new tasks, the IFC schema, and the ' +
+    'calculation profile and options (as project.get shows them).',
   hints: PROJECT_REFUSED,
   policy: 'edit',
   params: {
@@ -1689,8 +1906,8 @@ const updateProject: Command = {
       description: { type: 'string' },
       author: { type: 'string' },
       company: { type: 'string' },
-      startDate: { type: 'string', description: 'YYYY-MM-DD.' },
-      endDate: { type: 'string', description: 'YYYY-MM-DD; "" clears.' },
+      startDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm[:ss].' },
+      endDate: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm[:ss]; "" clears.' },
       statusDate: {
         type: ['string', 'null'],
         description: 'DATA DATE: YYYY-MM-DD, or YYYY-MM-DDTHH:mm in an hour schedule; null or "" clears.',
@@ -1707,21 +1924,28 @@ const updateProject: Command = {
           'For tasks without own `workRule`; null = FIXED_DURATION_RATE. FIXED_WORK converts those tasks to ' +
           'hours (also after switching back).',
       },
+      ...PROJECT_SETTINGS_SCHEMA,
     },
     additionalProperties: false,
   },
   async run(args, ctx) {
     const parsed = parseUpdateProject(args, ctx.app.store.getState().project);
     if (typeof parsed === 'string') return commandError(ctx, 'VALIDATION', parsed);
+    const state = ctx.app.store.getState();
+    if ('ifcSchema' in parsed.updates && (hasForeignContent(state.ifcSource) || sourceScanPending(state))) {
+      return commandError(ctx, 'VALIDATION', 'This file carries a building model or data from another program: its IFC schema stays as it was read. Nothing was changed.');
+    }
     if (ctx.by === 'person') return updateProjectAsPerson(ctx, parsed);
     const touched = parsed.touched;
+    const { ifcSchema, ...updates } = parsed.updates;
 
     const statusDateTouched = touched.includes('statusDate');
     const before = ctx.app.store.getState();
     const projectEndBefore = statusDateTouched ? (before.cpmResult?.projectEnd ?? null) : null;
     const staleBefore = before.scheduleStale;
 
-    const res = await runEdit(ctx, (): MutationOutcome => updateProjectCore(ctx, parsed));
+    const res = await runEdit(ctx, (): MutationOutcome => updateProjectCore(ctx, { ...parsed, updates }));
+    if (res.ok && ifcSchema) recordingFor(ctx, () => ctx.app.store.getState().setIfcSchema(ifcSchema));
     const anchorsClamped =
       res.ok && res.data && typeof res.data === 'object' && 'anchorsClamped' in res.data
         ? (res.data as { anchorsClamped: number }).anchorsClamped
@@ -1767,7 +1991,7 @@ const updateProject: Command = {
 
 function parseMoveProject(args: unknown): { newStartDate: string; shiftBaselines: boolean } | string {
   const a = args as { newStartDate: string; shiftBaselines?: boolean };
-  if (!isProjectDateValue(a.newStartDate, false)) {
+  if (!isProjectDateValue(a.newStartDate, 'day')) {
     return '`newStartDate` must be an existing ISO date (YYYY-MM-DD)';
   }
   return { newStartDate: a.newStartDate, shiftBaselines: a.shiftBaselines === true };
@@ -1789,6 +2013,8 @@ function moveProjectCore(ctx: CommandContext, p: { newStartDate: string; shiftBa
 
 const moveProject: Command = {
   id: 'project.move',
+  readsSchedule: () => true,
+  keywords: ['start later', 'push back', 'reschedule'],
   description:
     'Shift every date to start on `newStartDate`: tasks (incl. actuals, constraints, deadlines), `statusDate`, ' +
     '`endDate`, resource `availabilitySteps[].from`. Calendars and external link anchors stay, so the end can ' +
@@ -1846,6 +2072,7 @@ const moveProject: Command = {
 
 const saveBaseline: Command = {
   id: 'baseline.save',
+  keywords: ['snapshot', 'freeze', 'target', 'original plan'],
   description:
     'Save the current schedule as the new active baseline.',
   policy: 'edit',
@@ -1857,8 +2084,8 @@ const saveBaseline: Command = {
   async run(args, ctx) {
     const a = args as { name?: string };
 
-    const fresh = ensureFreshSchedule(ctx.app);
-    if (fresh.error) {
+    const fresh = ctx.by === 'person' ? { recomputed: false } : ensureFreshSchedule(ctx.app);
+    if ('error' in fresh && fresh.error) {
       return commandError(ctx, 'VALIDATION', `the schedule could not be recalculated before the baseline: ${fresh.error}`);
     }
 
@@ -1885,6 +2112,7 @@ const saveBaseline: Command = {
 
 export const calendarAndProjectCommands: Command[] = [
   updateCalendar,
+  replaceAllCalendars,
   manageAssignments,
   levelResources,
   clearLeveling,

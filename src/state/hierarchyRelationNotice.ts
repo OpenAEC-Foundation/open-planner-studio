@@ -32,14 +32,18 @@ export function watchAncestorRelations(
   };
 }
 
+export function hierarchyCycleNotice(tasks: readonly Task[], cycle: readonly string[]): NotifyInput {
+  return refusalNotice({
+    messageKey: 'notifications.hierarchyCycle',
+    params: { cycle: cycleLabel(tasks, cycle) },
+    dedupeKey: 'hierarchy-cycle',
+    helpArticleId: HIERARCHY_RELATIONS_HELP_ARTICLE_ID,
+  });
+}
+
 export function notifyHierarchyCycle(
   state: { tasks: readonly Task[]; notify: (notification: NotifyInput) => void },
   cycle: readonly string[],
 ): void {
-  state.notify(refusalNotice({
-    messageKey: 'notifications.hierarchyCycle',
-    params: { cycle: cycleLabel(state.tasks, cycle) },
-    dedupeKey: 'hierarchy-cycle',
-    helpArticleId: HIERARCHY_RELATIONS_HELP_ARTICLE_ID,
-  }));
+  state.notify(hierarchyCycleNotice(state.tasks, cycle));
 }

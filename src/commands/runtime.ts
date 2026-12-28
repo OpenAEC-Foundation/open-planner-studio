@@ -1,21 +1,33 @@
 import { errorText } from '@/utils/errors';
 import type { AppState } from '@/state/appStore';
-import { isBlockingDialogOpen } from '@/state/blockingDialogs';
+import { isBlockingDialogOpen, saveQuestionOpen } from '@/state/blockingDialogs';
+import { recordingForAssistant } from '@/state/sessionHistory';
+import { shutdownUnderway } from '@/services/appQuit/shutdownPhase';
 import type { DocumentInfo } from '@/state/slices/documentSlice';
-import type { UIState } from '@/state/slices/types';
+import type { NotifyInput, UIState } from '@/state/slices/types';
 import { displayDocumentTitle } from '@/utils/documents';
 import { ensureFreshScheduleForRead, type ReadFreshResult } from './freshness';
 import type {
   CommandContext,
+  CommandId,
+  CommandPolicy,
+  RunningCommand,
   CommandEnvelope,
   CommandErrorCode,
   CommandResult,
   CommandErr,
 } from './command';
 
+export interface Refusal {
+  refusal: string;
+  notices?: NotifyInput[];
+  [detail: string]: unknown;
+}
+
 export interface ItemRejection {
   id: string;
   reason: string;
+  refusal?: Refusal;
 }
 
 export interface MutationOutcome {
@@ -59,38 +71,85 @@ export function buildEnvelope(ctx: CommandContext): CommandEnvelope {
   return envelope;
 }
 
-const BLOCKING_UI_FLAGS = [
-  'pendingCloseDocId',
-  'showTaskDialog', 'showProjectSettings', 'showProjectInfoDialog', 'showSettingsDialog',
-  'showCalendarDialog', 'showUpdateDialog', 'showNewProjectDialog', 'showFeedbackDialog',
-  'showStructureDialog', 'showLevelingDialog', 'showBaselineDialog', 'showColumnsDialog',
-  'showFilterDialog', 'showLayoutsDialog', 'showProjectOverview', 'presentationMode',
-  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showWeeklyDialog', 'showProgressImportDialog', 'pendingActualStartQuestion',
-  'pendingPhaseAssignmentQuestion', 'pendingCsvColumns', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion',
-  'pendingVariantDownload', 'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning', 'savingBeforeClose', 'appClosing',
-] as const;
+const DIALOG_FLAGS = [
+  'pendingCloseDocId', 'savingBeforeClose', 'appClosing',
+  'showTaskDialog', 'showProjectInfoDialog', 'showSettingsDialog', 'showCalendarDialog', 'showUpdateDialog',
+  'showNewProjectDialog', 'showNewOrOpenProjectDialog', 'showFeedbackDialog', 'showStructureDialog',
+  'showLevelingDialog', 'showBaselineDialog', 'showColumnsDialog', 'showFilterDialog', 'showLayoutsDialog',
+  'showProjectOverview', 'presentationMode', 'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer',
+  'showStatsDialog', 'showWeeklyDialog', 'showProgressImportDialog', 'showSiteRecordsDialog',
+  'pendingExtensionConsent', 'pendingActualStartQuestion', 'pendingPhaseAssignmentQuestion', 'pendingCsvColumns',
+  'pendingIfcxPlannings', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion', 'pendingVariantDownload',
+  'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning',
+] as const satisfies readonly (keyof UIState)[];
 
-function blockingDialogName(ui: UIState): string | null {
-  const flags = ui as unknown as Record<string, unknown>;
-  for (const flag of BLOCKING_UI_FLAGS) {
-    if (flags[flag]) return flag;
+type DialogFlag = typeof DIALOG_FLAGS[number];
+
+const DIALOG_TARGETS = ['editingTaskId', 'layoutDialogTargetId'] as const satisfies readonly (keyof UIState)[];
+
+const CLOSING_FLAGS: readonly DialogFlag[] = ['pendingCloseDocId', 'savingBeforeClose', 'appClosing'];
+const SAVE_QUESTION_FLAGS: readonly DialogFlag[] = [
+  'pendingSiteSave', 'pendingCsvColumns', 'pendingIfcxPlannings', 'pendingSiteOpen', 'pendingIfcSchemaQuestion',
+  'pendingDependentAnchorWarning', 'pendingPlanOnlyQuestion', 'pendingVariantDownload', 'pendingForeignChangesQuestion',
+];
+const TASK_QUESTION_FLAGS: readonly DialogFlag[] = ['pendingPhaseAssignmentQuestion', 'pendingActualStartQuestion'];
+const ASKS_TASK_QUESTION: ReadonlySet<CommandId> = new Set<CommandId>(['task.insert', 'template.insert', 'task.setProgress']);
+const SHARES_UNDO_WITH_DIALOG: ReadonlySet<CommandId> = new Set<CommandId>(['edit.undo', 'edit.redo']);
+const ONLY_LOOKS: ReadonlySet<CommandPolicy> = new Set<CommandPolicy>(['none', 'read', 'look']);
+
+function openFlag(ui: UIState, flags: readonly DialogFlag[]): DialogFlag | null {
+  return flags.find((flag) => ui[flag] !== null && ui[flag] !== undefined && ui[flag] !== false) ?? null;
+}
+
+function shutdownName(): string | null {
+  const owner = shutdownUnderway();
+  return owner === null ? null : `${owner} in progress`;
+}
+
+function openDialogName(ui: UIState): string {
+  return openFlag(ui, DIALOG_FLAGS) ?? 'a dialog';
+}
+
+export function dialogGuard(ctx: CommandContext, command: RunningCommand | undefined = ctx.command): CommandErr | null {
+  if (ctx.by === 'person') return null;
+  const ui = ctx.app.store.getState().ui;
+  const id = command?.id;
+  const policy = command?.policy ?? 'edit';
+  const refuse = (flag: string, why: string) => commandError(ctx, 'DIALOG_OPEN', `${why} Open in the app: ${flag}.`);
+
+  const closing = ONLY_LOOKS.has(policy) ? null : openFlag(ui, CLOSING_FLAGS) ?? shutdownName();
+  if (closing) return refuse(closing, 'The app is closing a document, quitting or installing an update; a change now would be lost. Try again when that is done.');
+  if (policy === 'tab' && isBlockingDialogOpen(ui)) {
+    return refuse(openDialogName(ui), 'The user has a dialog open that belongs to this document; the AI cannot open, switch or close a document until the user closes it.');
   }
+  if (id !== undefined && SHARES_UNDO_WITH_DIALOG.has(id) && isBlockingDialogOpen(ui)) {
+    return refuse(openDialogName(ui), 'The user has a dialog open and shares the undo history with the AI; undo and redo wait until the user closes it.');
+  }
+  if (policy === 'write' && saveQuestionOpen(ui)) return refuse(openFlag(ui, SAVE_QUESTION_FLAGS) ?? 'a save question', 'The app is saving and waits for the user to answer a question; writing a file now would wait for that answer.');
+  const taskQuestion = id !== undefined && ASKS_TASK_QUESTION.has(id) ? openFlag(ui, TASK_QUESTION_FLAGS) : null;
+  if (taskQuestion) return refuse(taskQuestion, 'The app asks the user a question about a task; this command could ask another one, so it waits until the user answers.');
   return null;
 }
 
-export function dialogGuard(ctx: CommandContext, action: string, ui: UIState = ctx.app.store.getState().ui): CommandErr | null {
+function changesDialogs(ui: UIState, patch: Partial<UIState>): boolean {
+  return [...DIALOG_FLAGS, ...DIALOG_TARGETS].some((key) => key in patch && patch[key] !== ui[key]);
+}
+
+export function dialogPatchGuard(ctx: CommandContext, patch: Partial<UIState>): CommandErr | null {
   if (ctx.by === 'person') return null;
-  if (!isBlockingDialogOpen(ui)) return null;
-  const name = blockingDialogName(ui) ?? 'a dialog';
-  return commandError(ctx, 'DIALOG_OPEN', `A dialog is open (${name}); close it first before the AI ${action}.`);
+  const ui = ctx.app.store.getState().ui;
+  if (!changesDialogs(ui, patch) || !isBlockingDialogOpen({ ...ui, presentationMode: false })) return null;
+  return commandError(ctx, 'DIALOG_OPEN', `The user has a dialog open; the AI cannot open or close a dialog over it, that would lose what the user is filling in. Open in the app: ${openDialogName(ui)}.`);
 }
 
 export class CommandError extends Error {
   readonly code: CommandErrorCode;
-  constructor(code: CommandErrorCode, message: string) {
+  readonly data?: { refusals: (Refusal & { id?: string })[] };
+  constructor(code: CommandErrorCode, message: string, refusals?: (Refusal & { id?: string })[]) {
     super(message);
     this.name = 'CommandError';
     this.code = code;
+    if (refusals && refusals.length > 0) this.data = { refusals };
   }
 }
 
@@ -112,18 +171,23 @@ export function mapTransactionError(message: string): CommandErrorCode {
 export function refusedItems(refused: readonly ItemRejection[]): CommandError {
   const code = refused.every((item) => mapTransactionError(item.reason) === 'CYCLE') ? 'CYCLE' : 'VALIDATION';
   const count = refused.length === 1 ? 'an item was' : `${refused.length} items were`;
-  return new CommandError(code, `Nothing was changed: ${count} refused. ${refused.map((item) => `${item.id}: ${item.reason}`).join('; ')}`);
+  return new CommandError(code, `Nothing was changed: ${count} refused. ${refused.map((item) => `${item.id}: ${item.reason}`).join('; ')}`,
+    refused.flatMap((item) => (item.refusal ? [{ id: item.id, ...item.refusal }] : [])));
 }
 
 export function changeGuards(ctx: CommandContext): CommandErr | null {
   if (ctx.by === 'person') return null;
   if (ctx.paused) {
-    return commandError(ctx, 'PAUSED', 'The AI bridge has been paused by the user; commands that change something are refused for now.');
+    return commandError(ctx, 'PAUSED', 'The person has paused the AI in the app; commands that change something are refused for now.');
   }
   if (ctx.readOnly) {
-    return commandError(ctx, 'READ_ONLY', 'The AI bridge is in read-only mode; commands that change something are refused while it is active.');
+    return commandError(ctx, 'READ_ONLY', 'The person has set the AI to read-only in the app; commands that change something are refused while it is on.');
   }
-  return dialogGuard(ctx, 'makes changes');
+  return dialogGuard(ctx);
+}
+
+export function recordingFor<T>(ctx: CommandContext, fn: () => T): T {
+  return ctx.by === 'assistant' ? recordingForAssistant(fn) : fn();
 }
 
 export function postAwaitGuards(ctx: CommandContext): CommandErr | null {
@@ -180,6 +244,7 @@ export function runEdit(
   opts?: {
     beforeTransaction?: () => void;
     afterTransaction?: () => void;
+    calculate?: boolean;
   },
 ): CommandResult {
   const late = postAwaitGuards(ctx) ?? driftGuard(ctx);
@@ -196,9 +261,9 @@ export function runEdit(
       if (e instanceof CommandError) stepError = e;
       throw e;
     }
-  });
+  }, { by: ctx.by, calculate: opts?.calculate, coalesceKey: ctx.coalesceKey });
   if (!res.ok) {
-    if (stepError) return commandError(ctx, stepError.code, stepError.message);
+    if (stepError) return { ...commandError(ctx, stepError.code, stepError.message), ...(stepError.data ? { data: stepError.data } : {}) };
     return commandError(ctx, mapTransactionError(res.error), res.error);
   }
 

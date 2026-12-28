@@ -12,6 +12,8 @@ import { formatDisplayDate } from '@/i18n/dateFormat';
 import { extensionOf } from '@/utils/filePath';
 import { isTauri } from '@/utils/platform';
 import { ProgressImportLinkPicker } from './ProgressImportLinkPicker';
+import { runShowingRefusal } from '@/state/runCommand';
+import type { ProgressImportView } from '@/commands/progressImport';
 import { detectDateOrder, finalizeProgressRows } from '@/services/progressImport/sheetValues';
 import type {
   DateOrder,
@@ -82,7 +84,6 @@ export function ProgressImportDialog() {
   const tasks = useAppStore(s => s.tasks);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
   const previewProgressImport = useAppStore(s => s.previewProgressImport) as ProgressImportPlanFn;
-  const applyProgressImport = useAppStore(s => s.applyProgressImport) as ProgressImportPlanFn;
 
   const [stage, setStage] = useState<Stage>('pick');
   const [fileIssue, setFileIssue] = useState<ProgressFileIssue | null>(null);
@@ -91,7 +92,8 @@ export function ProgressImportDialog() {
   const [rows, setRows] = useState<readonly ProgressRow[] | null>(null);
   const [overrides, setOverrides] = useState<Map<number, string>>(new Map());
   const [conflictChoices, setConflictChoices] = useState<Map<number, ProgressConflictChoice>>(new Map());
-  const [result, setResult] = useState<ProgressImportPlan | null>(null);
+  const [result, setResult] = useState<ProgressImportView | null>(null);
+  const [order, setOrder] = useState<DateOrder | null>(null);
   const [editingRows, setEditingRows] = useState<Set<number>>(new Set());
 
   const plan = useMemo(
@@ -141,6 +143,7 @@ export function ProgressImportDialog() {
     if (det.order === 'ambiguous') {
       setStage('dateOrder');
     } else {
+      setOrder(det.order);
       setRows(finalizeProgressRows(parsed, det.order));
       setStage('preview');
     }
@@ -177,6 +180,7 @@ export function ProgressImportDialog() {
 
   const chooseOrder = (order: DateOrder) => {
     if (!sheet) return;
+    setOrder(order);
     setRows(finalizeProgressRows(sheet, order));
     setStage('preview');
   };
@@ -218,19 +222,32 @@ export function ProgressImportDialog() {
     setConflictChoices(new Map(conflictRows.map(row => [row.rowNumber, choice] as const)));
   };
 
-  const confirm = () => {
+  const runImport = async (): Promise<ProgressImportView | null> => {
+    if (!sheet || !order) return null;
+    const applied = await runShowingRefusal('progress.import', {
+      rows: sheet.rawRows.map(row => ({
+        row: row.rowNumber, taskId: row.taskId, wbsCode: row.wbsCode, name: row.name,
+        completion: row.rawCompletion, actualStart: row.rawActualStart, actualFinish: row.rawActualFinish, exportState: row.rawExportState,
+      })),
+      dateOrder: order,
+      matches: [...overrides].map(([row, taskId]) => ({ row, taskId })),
+      keep: [...conflictChoices].map(([row, value]) => ({ row, value })),
+    });
+    return applied.ok ? applied.data as ProgressImportView : null;
+  };
+
+  const confirm = async () => {
     if (!rows) return;
-    const applied = applyProgressImport(rows, overrides, { today: localTodayIso(), conflictChoices });
-    if (applied.unresolvedConflictCount > 0) return;
+    const applied = await runImport();
+    if (!applied) return;
     setResult(applied);
     setStage('result');
   };
 
-  const applyAndClose = (): boolean => {
+  const applyAndClose = (openHelp: () => void): 'later' | false => {
     if (stage !== 'preview' || !rows || !plan || plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return false;
-    applyProgressImport(rows, overrides, { today: localTodayIso(), conflictChoices });
-    close();
-    return true;
+    void runImport().then((applied) => { if (applied) { close(); openHelp(); } });
+    return 'later';
   };
 
   const cappedNeedsLink = capRows(needsLinkRows);
@@ -623,7 +640,7 @@ export function ProgressImportDialog() {
             <button onClick={close} className="btn btn--sm btn--secondary">{t('cancel')}</button>
             {stage === 'preview' && (
               <button
-                onClick={confirm}
+                onClick={() => void confirm()}
                 disabled={!plan || plan.appliedCount === 0 || plan.unresolvedConflictCount > 0}
                 className="btn btn--sm btn--primary"
               >

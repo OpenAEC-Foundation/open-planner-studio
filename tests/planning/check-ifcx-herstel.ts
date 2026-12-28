@@ -1,8 +1,10 @@
+import './ifcxSaveModule';
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { loadStore } from './ifcAppRoute';
 import { installNodeFileIpc } from './nodeFileIpc';
@@ -12,7 +14,9 @@ import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { saveTargetRef, type FileRef } from '@/services/fileAccess';
 import { loadRecents, removeRecent } from '@/services/fileAccess/recentFiles';
 import { readIfcx } from '@/services/ifc/ifcx';
+import { readOwnPartOfIfcx } from '@/services/ifc/ifcx/ifcxReader';
 import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
+import { documentOf } from './ifcxProof';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { recoverySourceDocument, unchangedIfcxSaveTargets } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
@@ -112,35 +116,40 @@ async function main(): Promise<void> {
   const manifest = () => JSON.parse(readFileSync(manifestPath, 'utf8'));
   const ipc = installNodeFileIpc({ appDataDir: recoveryDir });
   try {
+    const architect = join(dir, 'architect.ifcx');
+    writeFileSync(architect, modelBytes);
     const fresh = app();
-    await open(fresh, model);
+    await open(fresh, architect);
     const id = fresh.getState().addTask({ name: 'Muur stellen' });
-    fresh.getState().setAutoSaveToFile(true);
-    await auto(fresh);
-    assert.equal(fresh.getState().isDirty, true);
-    assert.deepEqual(readFileSync(model), modelBytes);
     await tick(fresh);
     assert.equal(manifest().version, 6);
+    assert.deepEqual(readFileSync(architect), modelBytes);
     const after = await restore();
     assert.equal(after.getState().tasks.find(t => t.id === id)?.name, 'Muur stellen');
     assert.deepEqual(after.getState().ifcxReferences, fresh.getState().ifcxReferences);
-    assert.equal(saveTargetRef(after.getState()), null);
+    assert.deepEqual(saveTargetRef(after.getState()), { kind: 'path', path: architect });
     assert.equal(uncheckedModelLinks(after.getState()), false);
-    const firstPlan = join(dir, 'model - planning.ifcx');
-    const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: (name: string, args: { options?: { defaultPath?: string } }, ...rest: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: (name: string, args: unknown, ...rest: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
     const invoke = bridge.invoke;
     let dialog = 0;
     bridge.invoke = async (cmd, args, ...rest) => {
-      if (cmd !== 'plugin:dialog|save') return invoke(cmd, args, ...rest);
-      dialog++;
-      assert.equal(args.options?.defaultPath, firstPlan);
-      return firstPlan;
+      if (cmd === 'plugin:dialog|save') dialog++;
+      return invoke(cmd, args, ...rest);
     };
     try { assert.equal(await save(after), true); } finally { bridge.invoke = invoke; }
-    assert.equal(dialog, 1);
-    assert.deepEqual(readIfcx(readFileSync(firstPlan)).modelSource, fresh.getState().ifcxReferences?.modelSource);
+    assert.equal(dialog, 0, 'de eerste opslag na herstel schrijft in het geopende bestand, zonder kiezer');
+    const writtenText = readFileSync(architect, 'utf8');
+    assert.equal(readOwnPartOfIfcx(writtenText).planning.tasks.find(t => t.id === id)?.name, 'Muur stellen');
+    const original = documentOf(modelBytes.toString('utf8'));
+    const written = documentOf(writtenText);
+    assert.deepEqual(written.header.id, original.header.id);
+    assert(original.imports.every(entry => written.imports.some(other => isDeepStrictEqual(other, entry))));
+    assert(Object.keys(original.schemas).every(name => isDeepStrictEqual(written.schemas[name], original.schemas[name])));
+    for (const entry of original.data) {
+      assert(written.data.some(other => other.path === entry.path && isDeepStrictEqual(other.attributes, entry.attributes)), `${entry.path} blijft ongewijzigd`);
+    }
     assert.deepEqual(readFileSync(model), modelBytes);
-    console.log('OK crash vóór de eerste opslag, hersteld zonder doel, eerste opslag naast het model');
+    console.log('OK crash vóór de eerste opslag: hersteld met het geopende bestand als doel, de eerste opslag schrijft erin en houdt het model');
 
     const s = app();
     await open(s, plan);

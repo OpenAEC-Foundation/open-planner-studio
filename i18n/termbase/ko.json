@@ -1316,6 +1316,14 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "타임라인",
+    "forms": [
+      "타임라인"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "총 여유",
     "forms": [

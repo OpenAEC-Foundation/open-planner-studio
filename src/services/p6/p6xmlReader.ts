@@ -24,7 +24,7 @@ import {
 import { normalizeImportedProgress, deriveImportedWorkRules, reconstructResourceIds } from '@/services/importNormalize';
 import { flattenOrder } from '@/utils/wbs';
 import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
-import { childElementNames, childElements, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
+import { childElementNames, childElements, descendantElements, directChildText, inXmlNamespace, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
 import type { ImportResult, OpenedImport, P6XmlEmptyReason, P6XmlImportReport } from '@/services/importTypes';
 import type { Baseline } from '@/types/baseline';
 import { baselineTasksFromSource } from '@/services/importBaselines';
@@ -36,11 +36,10 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { deriveP6XmlScheduleOptions, P6XML_PROFILE_ID } from './p6xmlScheduleOptions';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine, seedScalarBands } from '@/utils/effectiveWorkTime';
-import { isFlatCurveValues, matchCurveValues, normalizeCurveValues } from '@/engine/contour/contourEngine';
+import { isFlatCurveValues, matchCurveValues, normalizeCurveValues, taskWorkMinutes } from '@/engine/contour/contourEngine';
 import { attachContours, axisOffsetMinutes, collectContour, p6SpreadToContourPeriods } from '@/services/contourIo';
 import { importedAssignmentRate, importedWorkFields, workRuleFromXerDurationType } from '@/engine/work/workRuleMapping';
 import { DEFAULT_WORK_RULE } from '@/types/workRule';
-import { taskWorkMinutes } from '@/engine/contour/contourEngine';
 import { buildRecordedTime, recordedFloatDays, type RecordedTime } from '@/engine/scheduler/recordedDates';
 import {
   OPS_CUSTOM_TASK_TYPE_UDF_TITLE,
@@ -186,7 +185,7 @@ export function parseP6StandardWorkWeek(calEl: Element, alwaysLastMinute = false
   workDays: number[]; workStartHour?: number; workEndHour?: number;
   rawByWeekday: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, { start: number; end: number }[]>>;
 } {
-  const wwEl = calEl.getElementsByTagName('StandardWorkWeek')[0];
+  const wwEl = descendantElements(calEl, 'StandardWorkWeek')[0];
   const workDays: number[] = [];
   let workStartHour: number | undefined;
   let workEndHour: number | undefined;
@@ -195,10 +194,11 @@ export function parseP6StandardWorkWeek(calEl: Element, alwaysLastMinute = false
 
   for (let i = 0; i < wwEl.children.length; i++) {
     const dayEl = wwEl.children[i];
+    if (!inXmlNamespace(wwEl, dayEl)) continue;
     if (dayEl.localName !== 'StandardWorkHours' && dayEl.localName !== 'StandardWorkHour') continue;
     const dayName = getElementText(dayEl, 'DayOfWeek');
     const isoDay = P6_DAY_NAMES.indexOf(dayName);
-    const wts = dayEl.getElementsByTagName('WorkTime');
+    const wts = descendantElements(dayEl, 'WorkTime');
     const dayBands: { start: number; end: number }[] = [];
     for (let k = 0; k < wts.length; k++) {
       const wt = wts[k];
@@ -253,11 +253,9 @@ function registerP6Bands(
 function parseP6HolidayOrExceptions(calEl: Element, alwaysLastMinute = false): { holidays: Holiday[]; workingExceptions: WorkingException[] } {
   const holidays: Holiday[] = [];
   const workingExceptions: WorkingException[] = [];
-  const hoEl = calEl.getElementsByTagName('HolidayOrExceptions')[0];
+  const hoEl = descendantElements(calEl, 'HolidayOrExceptions')[0];
   if (!hoEl) return { holidays, workingExceptions };
-  for (let i = 0; i < hoEl.children.length; i++) {
-    const hEl = hoEl.children[i];
-    if (hEl.localName !== 'HolidayOrException' && hEl.tagName !== 'HolidayOrException') continue;
+  for (const hEl of childElements(hoEl, 'HolidayOrException')) {
     const date = getElementText(hEl, 'Date');
     if (!date) continue;
     const finishDate = getElementText(hEl, 'FinishDate') || date;
@@ -294,8 +292,8 @@ function p6FinishClockToMinutes(clock: string, lastMinute = false): number | nul
 }
 
 export function p6FinishUsesLastMinute(root: Element, writtenByOps: boolean): boolean {
-  if (writtenByOps && root.getElementsByTagName('StandardWorkHours').length > 0) return true;
-  const finishes = root.getElementsByTagName('Finish');
+  if (writtenByOps && descendantElements(root, 'StandardWorkHours').length > 0) return true;
+  const finishes = descendantElements(root, 'Finish');
   for (let i = 0; i < finishes.length; i++) {
     const el = finishes[i];
     if (el.parentElement?.localName !== 'WorkTime') continue;
@@ -549,14 +547,12 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   }
 
   const resources: Resource[] = [];
-  const resObjIdToId = new Map<number, string>();
-  const pendingParents: { resId: string; parentObjId: number }[] = [];
+  const resourceByObjectId = new Map<number, Resource>();
+  const pendingParents: { resource: Resource; parentObjId: number }[] = [];
 
   for (const resEl of resourceElements) {
     const objId = getElementInt(resEl, 'ObjectId', -1);
     if (objId < 0) continue;
-    const id = generateId('res');
-    resObjIdToId.set(objId, id);
 
     const name = getElementText(resEl, 'Name') || 'Resource';
     const p6Type = getElementText(resEl, 'ResourceType');
@@ -566,7 +562,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     const parentObjId = getElementInt(resEl, 'ParentObjectId', -1);
 
     const resource: Resource = {
-      id,
+      id: generateId('res'),
       name,
       type: resourceTypeFromP6(p6Type),
       description: '',
@@ -575,33 +571,29 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     if (unitOfMeasure) resource.unitOfMeasure = unitOfMeasure;
     if (calObjId >= 0 && calObjIdToId.has(calObjId)) resource.calendarId = calObjIdToId.get(calObjId);
     resources.push(resource);
-    if (parentObjId >= 0) pendingParents.push({ resId: id, parentObjId });
+    resourceByObjectId.set(objId, resource);
+    if (parentObjId >= 0) pendingParents.push({ resource, parentObjId });
   }
-  for (const { resId, parentObjId } of pendingParents) {
-    const parentId = resObjIdToId.get(parentObjId);
-    if (!parentId) continue;
-    const resource = resources.find(r => r.id === resId);
-    if (resource) resource.parentId = parentId;
+  for (const { resource, parentObjId } of pendingParents) {
+    const parent = resourceByObjectId.get(parentObjId);
+    if (parent) resource.parentId = parent.id;
   }
 
   const rateElements = scopedElements(scope, 'ResourceRate');
-  const earliestRate = new Map<string, { effective: string; price: number }>();
+  const earliestRateDate = new Map<Resource, string>();
   for (const rateEl of rateElements) {
     const rateResObjId = getElementInt(rateEl, 'ResourceObjectId', -1);
-    const resId = resObjIdToId.get(rateResObjId);
-    if (!resId) continue;
+    const resource = resourceByObjectId.get(rateResObjId);
+    if (!resource) continue;
     const priceText = getElementText(rateEl, 'PricePerUnit');
     const price = parseFloat(priceText);
     if (!priceText || !Number.isFinite(price)) continue;
     const effective = getElementText(rateEl, 'EffectiveDate');
-    const current = earliestRate.get(resId);
-    if (!current || effective < current.effective) {
-      earliestRate.set(resId, { effective, price });
+    const current = earliestRateDate.get(resource);
+    if (current === undefined || effective < current) {
+      earliestRateDate.set(resource, effective);
+      resource.costPerHour = price;
     }
-  }
-  for (const [resId, rate] of earliestRate) {
-    const resource = resources.find(r => r.id === resId);
-    if (resource) resource.costPerHour = rate.price;
   }
 
   const project = parseProject(scope.project, timeRule);
@@ -637,21 +629,19 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   const projectStartRaw = projEl ? getElementText(projEl, 'PlannedStartDate') : '';
   const missingDates = emptyMissingScheduleDates();
 
-  const wbsElements = scopedElements(scope, 'WBS');
-  const wbsObjIdToId = new Map<number, string>();
-  const wbsTasks: Task[] = [];
+  type WbsRow = { task: Task; parentObjectId: number; sequence: number; visitedFrom?: string };
+  const wbsByObjectId = new Map<number, WbsRow>();
+  const wbsRows: WbsRow[] = [];
 
-  for (const wbsEl of wbsElements) {
+  for (const wbsEl of scopedElements(scope, 'WBS')) {
     const objId = getElementInt(wbsEl, 'ObjectId', -1);
     if (objId < 0) continue;
 
     const id = generateId('task');
-    wbsObjIdToId.set(objId, id);
-
     const code = getElementText(wbsEl, 'Code');
     const name = getElementText(wbsEl, 'Name') || 'WBS';
 
-    wbsTasks.push({
+    const task: Task = {
       id,
       name,
       description: '',
@@ -665,45 +655,33 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       childIds: [],
       time: createDefaultTaskTime(project.startDate, 0),
       resourceIds: [],
-    });
+    };
+    const row: WbsRow = {
+      task,
+      parentObjectId: getElementInt(wbsEl, 'ParentObjectId', -1),
+      sequence: getElementInt(wbsEl, 'SequenceNumber'),
+    };
+    wbsRows.push(row);
+    wbsByObjectId.set(objId, row);
     if (!projectStartRaw) { missingDates.start.add(id); missingDates.finish.add(id); }
   }
 
-  const seqNrByObjId = new Map<number, number>();
-  for (const wbsEl of wbsElements) {
-    const objId = getElementInt(wbsEl, 'ObjectId', -1);
-    const raw = getElementText(wbsEl, 'SequenceNumber');
-    if (objId >= 0 && raw) { const n = toInt(raw, NaN); if (Number.isFinite(n)) seqNrByObjId.set(objId, n); }
-  }
-  if (seqNrByObjId.size > 0) {
-    const idToObjId = new Map<string, number>([...wbsObjIdToId].map(([o, id]) => [id, o]));
-    const indexOf = new Map(wbsTasks.map((t, i) => [t.id, i]));
-    wbsTasks.sort((a, b) => {
-      const sa = seqNrByObjId.get(idToObjId.get(a.id)!);
-      const sb = seqNrByObjId.get(idToObjId.get(b.id)!);
-      if (sa !== undefined && sb !== undefined && sa !== sb) return sa - sb;
-      return indexOf.get(a.id)! - indexOf.get(b.id)!;
-    });
-  }
-
-  for (const wbsEl of wbsElements) {
-    const objId = getElementInt(wbsEl, 'ObjectId', -1);
-    const parentObjId = getElementInt(wbsEl, 'ParentObjectId', -1);
-    if (parentObjId < 0 || objId < 0) continue;
-
-    const childId = wbsObjIdToId.get(objId);
-    const parentId = wbsObjIdToId.get(parentObjId);
-    if (childId && parentId) {
-      const child = wbsTasks.find(t => t.id === childId);
-      const parent = wbsTasks.find(t => t.id === parentId);
-      if (child && parent) {
-        child.parentId = parentId;
-        if (!parent.childIds.includes(childId)) {
-          parent.childIds.push(childId);
-        }
-      }
+  for (const start of wbsRows) {
+    let row: WbsRow | undefined = start;
+    while (row && !row.visitedFrom) {
+      row.visitedFrom = start.task.id;
+      const parent = wbsByObjectId.get(row.parentObjectId);
+      row.task.parentId = parent?.task.id ?? null;
+      row = parent;
     }
+    if (row?.visitedFrom === start.task.id) row.task.parentId = null;
   }
+
+  wbsRows.sort((a, b) => a.sequence - b.sequence);
+  const wbsTasks = wbsRows.map(({ task, parentObjectId }) => {
+    if (task.parentId) wbsByObjectId.get(parentObjectId)!.task.childIds.push(task.id);
+    return task;
+  });
 
   const actObjIdToId = new Map<number, string>();
   const leafTasks: Task[] = [];
@@ -898,7 +876,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       : p6Type.includes('Finish') ? 'FINISH' as const
       : 'START' as const;
 
-    const parentId = wbsObjId >= 0 ? wbsObjIdToId.get(wbsObjId) || null : null;
+    const parent = wbsByObjectId.get(wbsObjId)?.task;
 
     let constraint: TaskConstraint | undefined;
     const primCode = getElementText(actEl, 'PrimaryConstraintType');
@@ -946,7 +924,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       isMilestone,
       ...(milestoneKind ? { milestoneKind } : {}),
       priority: 500,
-      parentId,
+      parentId: parent?.id ?? null,
       childIds: [],
       ...(constraint ? { constraint } : {}),
       ...(constraint2 ? { constraint2 } : {}),
@@ -985,12 +963,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       : getElementText(actEl, 'Status').trim() === 'In Progress';
     if (running) runningAtFullIds.add(id);
 
-    if (parentId) {
-      const parent = wbsTasks.find(t => t.id === parentId);
-      if (parent && !parent.childIds.includes(id)) {
-        parent.childIds.push(id);
-      }
-    }
+    parent?.childIds.push(id);
   }
 
   const tasks = [...flattenOrder([...wbsTasks, ...leafTasks])];
@@ -1084,7 +1057,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   for (const curveEl of scopedElements(scope, 'ResourceCurve')) {
     const objId = getElementInt(curveEl, 'ObjectId', -1);
     if (objId < 0) continue;
-    const valuesEl = curveEl.getElementsByTagName('Values')[0];
+    const valuesEl = descendantElements(curveEl, 'Values')[0];
     if (!valuesEl) continue;
     const raw: number[] = [];
     for (let pct = 0; pct <= 100; pct += 5) raw.push(getElementFloat(valuesEl, `Value${pct}`, NaN));
@@ -1093,14 +1066,12 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     curveByObjId.set(objId, { name: getElementText(curveEl, 'Name'), values });
   }
 
-  const taskById = new Map(tasks.map(t => [t.id, t] as const));
   const engineCache = new Map<string, CalendarEngine>();
   const engineForTask = (task: Task): CalendarEngine => {
     return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
   };
   const contoursByTaskId = new Map<string, TaskTimephasedContour[]>();
 
-  const resourceById = new Map(resources.map(r => [r.id, r] as const));
   const asgnElements = scopedElements(scope, 'ResourceAssignment');
   const assignments: ResourceAssignment[] = [];
   for (const asgnEl of asgnElements) {
@@ -1108,8 +1079,9 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     const resObjId = getElementInt(asgnEl, 'ResourceObjectId', -1);
     if (actObjId < 0 || resObjId < 0) continue;
     const taskId = actObjIdToId.get(actObjId);
-    const resourceId = resObjIdToId.get(resObjId);
-    if (!taskId || !resourceId) continue;
+    const resource = resourceByObjectId.get(resObjId);
+    if (!taskId || !resource) continue;
+    const resourceId = resource.id;
 
     const plannedUnitsPerTime = getElementFloat(asgnEl, 'PlannedUnitsPerTime');
 
@@ -1129,36 +1101,22 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       const raw = getElementText(asgnEl, tag);
       if (!raw.trim()) return undefined;
       const hours = parseFloat(raw);
-      return Number.isFinite(hours) ? hours * 60 : undefined;
+      return hours >= 0 && Number.isFinite(hours * 60) ? hours * 60 : undefined;
     };
     const remainingMinutes = unitsMinutes('RemainingUnits');
     const remainingRateRaw = getElementText(asgnEl, 'RemainingUnitsPerTime');
     const remainingRate = remainingRateRaw.trim() ? parseFloat(remainingRateRaw) : undefined;
     const plannedRate = plannedUnitsPerTime > 0 ? plannedUnitsPerTime
       : remainingRate !== undefined && Number.isFinite(remainingRate) && remainingRate > 0 ? remainingRate : 1;
-    const isMaterial = resourceById.get(resourceId)?.type === 'MATERIAL';
+    const isMaterial = resource.type === 'MATERIAL';
     const { unitsPerDay, plannedUnitsPerDay } = isMaterial
       ? { unitsPerDay: plannedRate, plannedUnitsPerDay: undefined }
       : importedAssignmentRate(plannedRate, remainingRate, remainingMinutes);
-    const workTask = taskById.get(taskId);
-    const derivedWork = workTask ? taskWorkMinutes(workTask.time, engineForTask(workTask).hoursPerDay) * unitsPerDay : 0;
-    const workFields = importedWorkFields({
-      plannedMinutes: unitsMinutes('PlannedUnits'),
-      actualMinutes: unitsMinutes('ActualUnits'),
-      remainingMinutes,
-    }, derivedWork);
-    assignments.push({
-      id: generateId('asgn'),
-      taskId,
-      resourceId,
-      unitsPerDay,
-      ...(plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay } : {}),
-      ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
-      ...(curveValues ? { curveValues } : {}),
-      ...workFields,
-    });
-
-    const task = taskById.get(taskId);
+    const task = leafById.get(taskId);
+    const derivedWork = task ? taskWorkMinutes(task.time, engineForTask(task).hoursPerDay) * unitsPerDay : 0;
+    const plannedMinutes = unitsMinutes('PlannedUnits');
+    const actualMinutes = unitsMinutes('ActualUnits');
+    const workFields = importedWorkFields({ plannedMinutes, actualMinutes, remainingMinutes }, derivedWork);
     if (task && task.time.scheduleStart && task.childIds.length === 0) {
       const engine = engineForTask(task);
       const taskStart = parseInstant(task.time.scheduleStart);
@@ -1172,15 +1130,35 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
         ...p6SpreadToContourPeriods(actualSpread, anchorOffset('ActualStartDate'), 'actual'),
         ...p6SpreadToContourPeriods(remainingSpread, anchorOffset('RemainingStartDate'), 'remaining'),
       ];
-      if (periods.length === 0 && plannedCurveRaw.indexOf(':') >= 0) {
-        periods = p6SpreadToContourPeriods(plannedCurveRaw, anchorOffset('PlannedStartDate'), 'remaining');
-      }
-      if (periods.length > 1 && periods.some(p => p.workMinutes > 0)) {
+      const plannedOnly = periods.length === 0 && plannedCurveRaw.includes(':');
+      if (plannedOnly) periods = p6SpreadToContourPeriods(plannedCurveRaw, anchorOffset('PlannedStartDate'), 'remaining');
+      const weight = periods.reduce((s, p) => s + p.workMinutes, 0);
+      if (periods.length > 1 && weight > 0) {
+        if (plannedOnly && (actualMinutes || (remainingMinutes !== undefined && remainingMinutes !== weight))) {
+          const actual = actualMinutes ?? 0;
+          const budget = plannedMinutes ?? weight;
+          const rest = remainingMinutes ?? Math.max(0, budget - actual);
+          workFields.plannedWorkMinutes = budget;
+          workFields.actualWorkMinutes = actual;
+          workFields.remainingWorkMinutes = rest;
+          const factor = (actual + rest) / weight;
+          if (factor !== 1) periods = periods.map(p => ({ ...p, workMinutes: p.workMinutes * factor }));
+        }
         collectContour(contoursByTaskId, taskId, { resourceUid: null, resourceId, periods });
       }
     }
+    assignments.push({
+      id: generateId('asgn'),
+      taskId,
+      resourceId,
+      unitsPerDay,
+      ...(plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay } : {}),
+      ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
+      ...(curveValues ? { curveValues } : {}),
+      ...workFields,
+    });
   }
-  attachContours(taskById, contoursByTaskId);
+  attachContours(leafById, contoursByTaskId);
   reconstructResourceIds(tasks, assignments);
 
   const result: ImportResult = {

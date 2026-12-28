@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
+import { runShowingRefusal } from '@/state/runCommand';
 import { refusalNotice } from '@/state/refusalNotice';
 import { contourSiblings, isCostResource, type ResourceCurve } from '@/types/resource';
 import { AmountInput, UnitsInput } from '@/components/common/UnitsInput';
@@ -60,18 +61,16 @@ function MoveToSelect({ label, candidates, onMove }: {
   );
 }
 
+function editAssignment(action: Record<string, unknown>): void {
+  void runShowingRefusal('assignment.edit', { actions: [action] });
+}
+
 export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
   const tasks = useAppStore(s => s.tasks);
   const resources = useAppStore(s => s.resources);
   const assignments = useAppStore(s => s.assignments);
-  const assignResource = useAppStore(s => s.assignResource);
-  const updateAssignment = useAppStore(s => s.updateAssignment);
-  const unassignResource = useAppStore(s => s.unassignResource);
-  const moveAssignment = useAppStore(s => s.moveAssignment);
-  const setAssignmentWork = useAppStore(s => s.setAssignmentWork);
-  const setAssignmentCost = useAppStore(s => s.setAssignmentCost);
   const notify = useAppStore(s => s.notify);
   const notifyAmbiguous = (text: string) => notify(refusalNotice({
     messageKey: 'notifications.ambiguousThousands',
@@ -108,8 +107,6 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
   const workProtected = ruleProtectsWork(rule);
   const showWork = unlocked && workRuleApplies(task);
   const hoursPerDay = taskCalendarHoursPerDay(task, calendars, projectCalendar);
-  const remainingHoursOf = (assignmentId: string, unitsPerDay: number, stored: number | undefined): number =>
-    shownWorkHours(shownRemainingWorkMinutes(task, { unitsPerDay, remainingWorkMinutes: stored }, contourOf.get(assignmentId), hoursPerDay));
   const lockTitle = t('properties.assignments.locked', { rule: t(`workRule.${rule}`) });
   const toggleExpanded = (id: string) => setExpanded(prev => {
     const next = new Set(prev);
@@ -230,7 +227,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                     onAmbiguous={notifyAmbiguous}
                     title={t('properties.assignments.amountHint')}
                     ariaLabel={`${t('properties.assignments.amount')} — ${res?.name ?? a.resourceId}`}
-                    onCommit={n => setAssignmentCost(a.id, n)}
+                    onCommit={n => editAssignment({ action: 'update', assignmentId: a.id, costAmount: n ?? null })}
                     className={`assignment-units ${numberInputClass}`}
                   />
                 ) : (
@@ -241,7 +238,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                   onAmbiguous={notifyAmbiguous}
                   title={`${t('properties.assignments.units')}: ${localizeDecimalPoint(String(a.unitsPerDay), i18n.language)}`}
                   ariaLabel={`${t('properties.assignments.units')} — ${res?.name ?? a.resourceId}`}
-                  onCommit={n => updateAssignment(a.id, { unitsPerDay: n })}
+                  onCommit={n => editAssignment({ action: 'update', assignmentId: a.id, unitsPerDay: n })}
                   className={`assignment-units ${numberInputClass}`}
                 />
                 )}
@@ -250,10 +247,10 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                 ) : (
                   <span className="assignment-work relative flex items-center" data-ops-assignment-work={a.remainingWorkMinutes !== undefined ? 'stored' : 'derived'}>
                     <UnitsInput
-                      value={remainingHoursOf(a.id, a.unitsPerDay, a.remainingWorkMinutes)}
+                      value={shownWorkHours(shownRemainingWorkMinutes(task, a, contourOf.get(a.id), hoursPerDay))}
                       title={t('properties.assignments.workHint')}
                       ariaLabel={`${t('properties.assignments.work')} — ${res?.name ?? a.resourceId}`}
-                      onCommit={hours => setAssignmentWork(a.id, Math.round(hours * 60))}
+                      onCommit={hours => editAssignment({ action: 'update', assignmentId: a.id, remainingWorkMinutes: Math.round(hours * 60) })}
                       accepts={hours => Math.round(hours * 60) >= 1}
                       commitOnBlur
                       className={`${numberInputClass}${deviation ? ' assignment-number--flag !ps-4' : ''}`}
@@ -279,7 +276,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                 ))}
                 <button
                   type="button"
-                  onClick={() => unassignResource(a.id)}
+                  onClick={() => editAssignment({ action: 'remove', assignmentId: a.id })}
                   className="assignment-remove rounded p-0.5"
                   style={{ color: 'var(--error)' }}
                   title={t('properties.assignments.remove')}
@@ -310,7 +307,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                           options={curveOptions}
                           onChange={v => {
                             if (v === CONTOURED || v === IMPORTED_CURVE) return;
-                            updateAssignment(a.id, { curve: v as ResourceCurve });
+                            editAssignment({ action: 'update', assignmentId: a.id, curve: v as ResourceCurve });
                           }}
                           className="ops-select__trigger--compact"
                         />
@@ -332,7 +329,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                       <MoveToSelect
                         label={t('properties.assignments.moveTo')}
                         candidates={() => moveLookup.list(taskId, a.resourceId)}
-                        onMove={target => moveAssignment(a.id, target)}
+                        onMove={target => editAssignment({ action: 'move', assignmentId: a.id, taskId: target })}
                       />
                     )}
                   </div>
@@ -349,7 +346,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
             placeholder={t('properties.assignments.add')}
             aria-label={t('properties.assignments.add')}
             options={availableResources.map(r => ({ value: r.id, label: r.name || r.id }))}
-            onChange={v => { if (v) assignResource(taskId, v, 1); }}
+            onChange={v => { if (v) editAssignment(costResourceIds.has(v) ? { action: 'add', taskId, resourceId: v } : { action: 'add', taskId, resourceId: v, unitsPerDay: 1 }); }}
             className="!h-9 !py-0 !px-2.5 !text-small !leading-4"
           />
         </div>

@@ -1387,8 +1387,12 @@
     "status": "tbx"
   },
   "resource-library": {
-    "term": "bibliotek",
+    "term": "resursbibliotek",
     "forms": [
+      "resursbibliotek",
+      "resursbiblioteket",
+      "resursbiblioteken",
+      "resursbibliotekets",
       "bibliotek",
       "biblioteket",
       "biblioteken"
@@ -1397,8 +1401,8 @@
       "pool",
       "kodbibliotek"
     ],
-    "source": "tbx",
-    "status": "tbx-chosen"
+    "source": "existing-ui",
+    "status": "existing-ui"
   },
   "resource-panel": {
     "term": "resurspanel",
@@ -1739,6 +1743,17 @@
     ],
     "source": "existing-ui",
     "status": "arbitrated"
+  },
+  "timeline": {
+    "term": "tidslinje",
+    "forms": [
+      "tidslinje",
+      "tidslinjen",
+      "tidslinjer",
+      "tidslinjens"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
   },
   "total-float": {
     "term": "totalt slack",

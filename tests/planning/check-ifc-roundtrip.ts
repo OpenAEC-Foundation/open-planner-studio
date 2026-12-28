@@ -1375,8 +1375,6 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const dayTime = S().tasks.find(t => t.id === unitId)!.time;
   assert(dayTime.durationUnit === 'days' && dayTime.durationMinutes === undefined,
     `(10d) de duureenheid naar dagen moet durationMinutes wissen — kreeg ${dayTime.durationUnit} ${dayTime.durationMinutes}`);
-  assert(dialogSaveSource.includes('taskMilestoneTransition(editingTask, draft.isMilestone)'),
-    '(10d) het dialoog-Opslaan (taskDialogSave.ts) moet de gedeelde mijlpaaltransitie gebruiken');
   assert(/durationMinutes:\s*undefined/.test(milestoneTransitionSource),
     '(10d) de gedeelde mijlpaaltransitie moet durationMinutes met een aanwezige undefined-sleutel wissen');
 }

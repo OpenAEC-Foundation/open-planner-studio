@@ -15,6 +15,7 @@ import { EXPORT_FORMATS, type ExportFormat } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
 import { supportsRecentFiles } from '@/services/fileAccess';
 import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
+import { siteRecordsAvailable } from '@/services/fileAccess/siteHostRecords';
 import { isTauri } from '@/utils/platform';
 import { remainingUnreadSources } from '@/engine/externalLinks';
 import { DateTextInput } from '@/components/common/DateTextInput';
@@ -673,6 +674,11 @@ export function RecentFilesDropdown() {
               <span className="!text-caption" style={{ display: 'block', color: 'var(--theme-text-dim)', marginTop: 1 }}>
                 {sub}
               </span>
+              {e.ifcxSchema && (
+                <span className="!text-caption" style={{ display: 'block', color: 'var(--theme-text-dim)' }} data-ops-recent-schema>
+                  {tMenu('backstage.recentIfcxSchema', { version: e.ifcxSchema })}
+                </span>
+              )}
             </RibbonMenuItem>
           );
         })
@@ -718,6 +724,17 @@ export function ExportDropdown() {
           <ExportProfileHint format={f.format} />
         </RibbonMenuItem>
       ))}
+      {siteRecordsAvailable() && (
+        <RibbonMenuItem
+          overflow="wrap"
+          onClick={() => {
+            run({ id: 'view.dialog', params: { dialog: 'siteTasks', open: true } });
+            close();
+          }}
+        >
+          {tMenu('export.tasksToSite')}
+        </RibbonMenuItem>
+      )}
     </Popover>
   );
 }

@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Zostava",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Pripojenie",
     "aiSafety": "Bezpečnosť",
     "aiActivity": "Činnosť",
@@ -215,6 +214,7 @@
     "ganttOnlyHint": "Dostupné len vtedy, keď je Gantt zobrazený.",
     "taskListOnlyHint": "Dostupné iba vtedy, keď je tabuľka úloh zobrazená",
     "relationLinkSelected": "Prepojiť vybrané úlohy",
+    "relationLinkSelectedOrderHint": "Prepojí úlohy v poradí, v akom ich vyberiete: každá úloha sa stane predchádzajúcou úlohou pre nasledujúcu (FS, oneskorenie 0)",
     "relationSelectAtLeastTwo": "Vyberte aspoň dve úlohy",
     "relationSelectionHidden": "Nie všetky vybrané úlohy sú zobrazené (filter alebo zbalená fáza)",
     "relationAssignPredecessorsHint": "Vyberte predchádzajúce úlohy pre túto úlohu zo zoznamu s vyhľadávaním, s typom a oneskorením",
@@ -373,6 +373,7 @@
     "back": "Späť",
     "recent": "Nedávne",
     "saveAs": "Uložiť ako",
+    "newPlanningInFile": "Vytvoriť nový plán v tomto súbore",
     "export": "Exportovať",
     "settings": "Nastavenia aplikácie",
     "closeProject": "Zavrieť projekt",
@@ -384,6 +385,7 @@
     "recentLoading": "Načítavanie nedávnych súborov…",
     "recentUnavailable": "Tento prehliadač nemôže znovu otvoriť lokálne súbory z „Nedávne“. Vyberte svoj projektový súbor znova cez „Otvoriť“.",
     "recentOnSite": "Na stavbe",
+    "recentIfcxSchema": "IFCX, schéma {{version}}",
     "examples": "Príklady",
     "examplesTitle": "Príkladové projekty",
     "examplesSubtitle": "Priložené stavebné plány. Kliknutím otvoríte v novej karte.",
@@ -471,7 +473,8 @@
     "profileHint": "Váš projekt momentálne počíta podľa profilu „{{name}}“. Odporúčame použiť profil „{{target}}“ pre najlepšiu kompatibilitu s týmto formátom súboru.",
     "ifcLabel": "IFC",
     "ifcDesc": "Štandard BuildingSMART v schéme IFC projektu (predvolená verzia IFC 4.3 ADD2). 4D prepojenie s modelmi BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Odoslať úlohy na server…"
   },
   "extensions": {
     "title": "Rozšírenia",

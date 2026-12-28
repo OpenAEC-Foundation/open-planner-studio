@@ -8,7 +8,7 @@ import {
 } from '@/engine/calendar/workdayRules';
 import { normalizeImportedProgress } from '@/services/importNormalize';
 import { progress } from '@/state/mcpValidation';
-import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
+import { planTaskDialogProgress, saveTaskDialog } from '@/state/taskDialogSave';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { makeBands } from '@/utils/effectiveWorkTime';
 import { calendarClock, taskDateLabel } from '@/utils/taskDateLabel';
@@ -111,13 +111,12 @@ function typedText(iso: string): string {
 }
 
 type Entry = Pick<Fixture, 'context' | 'S' | 'taskOf' | 'calendar'>;
-function enter(f: Entry, route: Route, id: string, field: Field, value: string, status = STATUS): string | undefined {
+async function record(f: Entry, route: Route, id: string, field: Field, value: string, status = STATUS): Promise<string | undefined> {
   const S = f.S;
   const task = f.taskOf(id);
   const calendar = f.calendar();
   if (route === 'functie') {
-    const moment = normalizeActualDate(task, field, value, status, calendar);
-    return moment && isTaskActualPastStatusDate(task, field, moment, status, calendar) ? 'geweigerd' : moment;
+    return normalizeActualDate(task, field, value, status, calendar);
   }
   if (route === 'paneel') {
     const ok = field === 'actualStart' ? S().setActualStart(id, value) : S().setActualFinish(id, value);
@@ -154,9 +153,9 @@ function enter(f: Entry, route: Route, id: string, field: Field, value: string, 
   if (route === 'dialoog') {
     const plan = planTaskDialogProgress(S(), task, undefined, { field, value }, { today: '2026-06-10' });
     if (!plan.ok) return 'geweigerd';
-    const ok = !plan.change || createTaskDialogSave(f.context)({
-      editingTaskId: id, draft: plan.change.task, today: '2026-06-10',
-    });
+    const ok = !plan.change || (await saveTaskDialog({
+      opened: task, draft: plan.change.task, today: '2026-06-10', session: null,
+    }, f.context)).ok;
     return ok ? f.taskOf(id).time[field] : 'geweigerd';
   }
   if (route === 'MCP') {
@@ -175,38 +174,47 @@ function enter(f: Entry, route: Route, id: string, field: Field, value: string, 
   return plan.appliedCount === 1 ? f.taskOf(id).time[field] : 'geweigerd';
 }
 
+async function enter(f: Entry, route: Route, id: string, field: Field, value: string, status = STATUS): Promise<string | undefined> {
+  const before = f.taskOf(id);
+  const recorded = await record(f, route, id, field, value, status);
+  if (!recorded || recorded === 'geweigerd'
+    || !isTaskActualPastStatusDate(before, field, recorded, status, f.calendar())) return recorded;
+  if (f.taskOf(id) !== before) f.S().undo();
+  return 'na statusdatum';
+}
+
 for (const profile of PROFILES) for (const route of ROUTES) for (const field of FIELDS) {
   const tag = `${profile} ${route} ${field}`;
   {
     const f = fixture(profile);
     const planned = (id: string) => f.taskOf(id).time.earlyStart;
     eq(`${tag}: Oplevering (ma 16:00) op 3-6-2026 ⇒ wo 3 jun 16:00`,
-      enter(f, route, f.oplevering, field, '2026-06-03'), '2026-06-03T16:00');
+      await enter(f, route, f.oplevering, field, '2026-06-03'), '2026-06-03T16:00');
     eq(`${tag}: Start bouw (ma 07:00) op 2-6-2026 ⇒ di 2 jun 07:00`,
-      enter(f, route, f.startBouw, field, '2026-06-02'), '2026-06-02T07:00');
+      await enter(f, route, f.startBouw, field, '2026-06-02'), '2026-06-02T07:00');
     for (const kind of KINDS) {
       const id = f.midden[kindName(kind)];
       eq(`${tag}: Keuring ${kindName(kind)} (ma 10:00) op 3-6-2026 ⇒ 10:00`,
-        enter(f, route, id, field, '2026-06-03'), '2026-06-03T10:00');
+        await enter(f, route, id, field, '2026-06-03'), '2026-06-03T10:00');
     }
     for (const kind of KINDS) {
       const id = f.los[kindName(kind)];
       const clock = clockOf(planned(id));
       eq(`${tag}: Los ${kindName(kind)} (${clock}) op 4-6-2026 ⇒ ${clock}`,
-        enter(f, route, id, field, '2026-06-04'), `2026-06-04T${clock}`);
+        await enter(f, route, id, field, '2026-06-04'), `2026-06-04T${clock}`);
     }
     eq(`${tag}: gewone taak houdt ${field === 'actualStart' ? 'D1' : 'D2'}`,
-      enter(f, route, f.taak, field, '2026-06-03'), field === 'actualStart' ? '2026-06-03T07:00' : '2026-06-03T16:00');
+      await enter(f, route, f.taak, field, '2026-06-03'), field === 'actualStart' ? '2026-06-03T07:00' : '2026-06-03T16:00');
   }
   {
     const f = fixture(profile, undefined, { midden: false, taak: false });
     eq(`${tag}: getypte tijd 09:30 gaat voor (Oplevering)`,
-      enter(f, route, f.oplevering, field, '2026-06-03T09:30'), '2026-06-03T09:30');
+      await enter(f, route, f.oplevering, field, '2026-06-03T09:30'), '2026-06-03T09:30');
     eq(`${tag}: getypte tijd 13:15 gaat voor (Start bouw)`,
-      enter(f, route, f.startBouw, field, '2026-06-02T13:15'), '2026-06-02T13:15');
+      await enter(f, route, f.startBouw, field, '2026-06-02T13:15'), '2026-06-02T13:15');
     for (const kind of KINDS) {
       eq(`${tag}: getypte tijd 15:00 gaat voor (Los ${kindName(kind)})`,
-        enter(f, route, f.los[kindName(kind)], field, '2026-06-04T15:00'), '2026-06-04T15:00');
+        await enter(f, route, f.los[kindName(kind)], field, '2026-06-04T15:00'), '2026-06-04T15:00');
     }
   }
 }
@@ -215,15 +223,15 @@ for (const profile of PROFILES) {
   const f = fixture(profile);
   f.S().setActualFinish(f.oplevering, '2026-06-03T09:30');
   f.S().runCPM();
-  eq(`${profile}: opnieuw afmelden op 4-6-2026 houdt 09:30`, enter(f, 'paneel', f.oplevering, 'actualFinish', '2026-06-04'), '2026-06-04T09:30');
+  eq(`${profile}: opnieuw afmelden op 4-6-2026 houdt 09:30`, await enter(f, 'paneel', f.oplevering, 'actualFinish', '2026-06-04'), '2026-06-04T09:30');
   f.S().runCPM();
-  eq(`${profile}: en via MCP op 5-6-2026 ook`, enter(f, 'MCP', f.oplevering, 'actualFinish', '2026-06-05'), '2026-06-05T09:30');
+  eq(`${profile}: en via MCP op 5-6-2026 ook`, await enter(f, 'MCP', f.oplevering, 'actualFinish', '2026-06-05'), '2026-06-05T09:30');
 }
 for (const route of ROUTES) {
   const f = fixture('ops', undefined, { midden: false, los: false, taak: false });
   f.S().setActualFinish(f.oplevering, '2026-06-03T09:30');
   f.S().runCPM();
-  eq(`${route}: een afgemelde mijlpaal kan een dag eerder`, enter(f, route, f.oplevering, 'actualFinish', '2026-06-02'), '2026-06-02T09:30');
+  eq(`${route}: een afgemelde mijlpaal kan een dag eerder`, await enter(f, route, f.oplevering, 'actualFinish', '2026-06-02'), '2026-06-02T09:30');
 }
 
 for (const profile of PROFILES) {
@@ -312,7 +320,7 @@ for (const profile of PROFILES) {
     eq(`nacht ${profile} voorwaarde: ${c.name} toont 01-06-2026`, taskDateLabel(t, shownStart(t)!, 'start', calendar), '2026-06-01');
     for (const field of FIELDS) {
       eq(`nacht ${profile} ${c.name} ${field}: letterlijk di 06:00, statusdatum ma ⇒ mag`,
-        isTaskActualPastStatusDate(t, field, '2026-06-02T06:00', '2026-06-01', calendar) ? 'geweigerd' : 'mag', 'mag');
+        isTaskActualPastStatusDate(t, field, '2026-06-02T06:00', '2026-06-01', calendar) ? 'na statusdatum' : 'mag', 'mag');
     }
   }
 }
@@ -323,9 +331,9 @@ for (const profile of PROFILES) for (const route of ROUTES) {
     const field = c.field;
     const tag = `nacht ${profile} ${route} ${field} ${c.name}`;
     eq(`${tag}: voorwaarde: gepland di 2 jun 06:00`, shownStart(f.taskOf(c.id)), '2026-06-02T06:00');
-    const got = enter(f, route, c.id, field, '2026-06-03', NIGHT_STATUS);
+    const got = await enter(f, route, c.id, field, '2026-06-03', NIGHT_STATUS);
     eq(`${tag}: 03-06-2026 op de statuswerkdag ⇒ do 4 jun 06:00`, got, '2026-06-04T06:00');
-    eq(`${tag}: de tabel toont 03-06-2026`, got && got !== 'geweigerd' ? taskDateLabel(f.taskOf(c.id), got, 'start', calendar) : got, '2026-06-03');
+    eq(`${tag}: de tabel toont 03-06-2026`, got && got !== 'na statusdatum' ? taskDateLabel(f.taskOf(c.id), got, 'start', calendar) : got, '2026-06-03');
   }
 }
 
@@ -351,35 +359,35 @@ for (const profile of PROFILES) {
   f.S().setStatusDate('2026-06-03T23:00');
   for (const c of f.cases) {
     eq(`nacht ${profile} ${c.name}: statusmoment wo 23:00, datumloos ⇒ geklemd op 23:00`,
-      enter(f, 'paneel', c.id, 'actualStart', '2026-06-03', '2026-06-03T23:00'), '2026-06-03T23:00');
+      await enter(f, 'paneel', c.id, 'actualStart', '2026-06-03', '2026-06-03T23:00'), '2026-06-03T23:00');
   }
   const g = nightFixture(profile);
   g.S().setStatusDate('2026-06-03T23:00');
   for (const c of g.cases) {
-    eq(`nacht ${profile} ${c.name}: statusmoment wo 23:00, getypt do 06:00 ⇒ geweigerd`,
-      enter(g, 'paneel', c.id, 'actualFinish', '2026-06-04T06:00', '2026-06-03T23:00'), 'geweigerd');
+    eq(`nacht ${profile} ${c.name}: statusmoment wo 23:00, getypt do 06:00 ⇒ na statusdatum`,
+      await enter(g, 'paneel', c.id, 'actualFinish', '2026-06-04T06:00', '2026-06-03T23:00'), 'na statusdatum');
   }
 }
 for (const profile of PROFILES) {
   const f = nightFixture(profile);
   for (const route of ['paneel', 'MCP', 'celeditor'] as const) {
-    eq(`nacht ${profile} ${route}: gewone taak, werkelijke start do 06:00 ⇒ geweigerd`,
-      enter(f, route, f.taak, 'actualStart', '2026-06-04T06:00', NIGHT_STATUS), 'geweigerd');
+    eq(`nacht ${profile} ${route}: gewone taak, werkelijke start do 06:00 ⇒ na statusdatum`,
+      await enter(f, route, f.taak, 'actualStart', '2026-06-04T06:00', NIGHT_STATUS), 'na statusdatum');
   }
   eq(`nacht ${profile}: gewone taak, werkelijk einde do 06:00 mag`,
-    enter(f, 'MCP', f.taak, 'actualFinish', '2026-06-04T06:00', NIGHT_STATUS), '2026-06-04T06:00');
+    await enter(f, 'MCP', f.taak, 'actualFinish', '2026-06-04T06:00', NIGHT_STATUS), '2026-06-04T06:00');
   eq(`nacht ${profile}: gewone taak, werkelijke start 03-06-2026 ⇒ D1 wo 22:00`,
-    enter(f, 'MCP', f.taak, 'actualStart', '2026-06-03', NIGHT_STATUS), '2026-06-03T22:00');
+    await enter(f, 'MCP', f.taak, 'actualStart', '2026-06-03', NIGHT_STATUS), '2026-06-03T22:00');
   eq(`nacht ${profile}: laadgrens, mijlpaal zonder soort ⇒ D1 wo 22:00`,
     normalizeLoadedActualDate(f.taskOf(f.cases[0].id), 'actualFinish', '2026-06-03', NIGHT_STATUS, f.calendar()), '2026-06-03T22:00');
 }
 {
   const f = fixture('ops', day24);
   f.S().setStatusDate('2026-06-01');
-  eq('24 uur: START-mijlpaal op di 00:00 met statusdatum ma ⇒ geweigerd',
-    enter(f, 'paneel', f.los.START, 'actualStart', '2026-06-02T00:00', '2026-06-01'), 'geweigerd');
+  eq('24 uur: START-mijlpaal op di 00:00 met statusdatum ma ⇒ na statusdatum',
+    await enter(f, 'paneel', f.los.START, 'actualStart', '2026-06-02T00:00', '2026-06-01'), 'na statusdatum');
   eq('24 uur: FINISH-mijlpaal op di 00:00 met statusdatum ma ⇒ mag',
-    enter(f, 'paneel', f.los.FINISH, 'actualFinish', '2026-06-02T00:00', '2026-06-01'), '2026-06-02T00:00');
+    await enter(f, 'paneel', f.los.FINISH, 'actualFinish', '2026-06-02T00:00', '2026-06-01'), '2026-06-02T00:00');
 }
 
 const FREE_DAYS = [
@@ -396,8 +404,8 @@ for (const free of FREE_DAYS) for (const profile of PROFILES) {
     eq(`D4 ${free.name} ${profile} voorwaarde: ${c.name} gepland di 2 jun 06:00`, shownStart(f.taskOf(c.id)), '2026-06-02T06:00');
   }
   for (const c of f.cases) {
-    eq(`D4 ${free.name} ${profile} ${c.name}: de dag erna ⇒ geweigerd`,
-      enter(f, 'paneel', c.id, 'actualFinish', free.next, free.day), 'geweigerd');
+    eq(`D4 ${free.name} ${profile} ${c.name}: de dag erna ⇒ na statusdatum`,
+      await enter(f, 'paneel', c.id, 'actualFinish', free.next, free.day), 'na statusdatum');
   }
   eq(`D4 ${free.name} ${profile}: weergave van ${free.want} bij een mijlpaal`,
     taskDateLabel(f.taskOf(f.cases[0].id), free.want, 'start', calendar), free.day);
@@ -410,9 +418,9 @@ for (const free of FREE_DAYS) for (const profile of PROFILES) for (const route o
     const field = c.field;
     const tag = `D4 ${free.name} ${profile} ${route} ${field} ${c.name}`;
     eq(`${tag}: voorwaarde: gepland di 2 jun 06:00`, shownStart(f.taskOf(c.id)), '2026-06-02T06:00');
-    const got = enter(f, route, c.id, field, free.day, free.day);
+    const got = await enter(f, route, c.id, field, free.day, free.day);
     eq(`${tag}: afmelden op de statusdag ⇒ ${free.want}`, got, free.want);
-    eq(`${tag}: de tabel toont de statusdag`, got && got !== 'geweigerd' ? taskDateLabel(f.taskOf(c.id), got, 'start', calendar) : got, free.day);
+    eq(`${tag}: de tabel toont de statusdag`, got && got !== 'na statusdatum' ? taskDateLabel(f.taskOf(c.id), got, 'start', calendar) : got, free.day);
   }
 }
 
@@ -437,7 +445,7 @@ for (const status of [{ name: 'wo 3 jun', day: NIGHT_STATUS, holiday: undefined 
     const ids = f.cases.map(c => c.id);
     for (const c of f.cases) {
       eq(`rapport ${status.name} ${profile} ${route} ${c.name}: afmelden geaccepteerd`,
-        enter(f, route, c.id, 'actualFinish', status.day, status.day) !== 'geweigerd', true);
+        await enter(f, route, c.id, 'actualFinish', status.day, status.day) !== 'na statusdatum', true);
     }
     f.S().runCPM();
     eq(`rapport ${status.name} ${profile} ${route}: geen voortgangsuitzondering bij de mijlpalen`, progressExceptions(f, ids), []);
@@ -525,7 +533,7 @@ const day24ShortFri = (c: WorkCalendar) => weekCalendar(c, weekOf(MON_THU, block
 const day24Full = (c: WorkCalendar) => weekCalendar(c, weekOf([1, 2, 3, 4, 5], blocks([0, 1440])), 1);
 const shiftDate = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const labelOf = (f: Entry, id: string, got: string | undefined) =>
-  got && got !== 'geweigerd' ? taskDateLabel(f.taskOf(id), got, 'start', f.calendar()) : got;
+  got && got !== 'na statusdatum' ? taskDateLabel(f.taskOf(id), got, 'start', f.calendar()) : got;
 
 function anchorFixture(
   profile: Profile, calendarOf: (c: WorkCalendar) => WorkCalendar, startDate: string,
@@ -583,29 +591,29 @@ for (const profile of PROFILES) for (const route of ROUTES) for (const field of 
   const f = ethanFixture(profile);
   const planned = Object.fromEntries(Object.values(f.los).map(id => [id, f.taskOf(id).time.earlyStart]));
   f.S().setStatusDate('2026-06-04');
-  eq(`${tag}: statusdatum do 4 jun ⇒ Oplevering op vr geweigerd`, enter(f, route, f.oplevering, field, '2026-06-05', '2026-06-04'), 'geweigerd');
-  eq(`${tag}: statusdatum do 4 jun ⇒ Keuring 14:00 op vr geweigerd`, enter(f, route, f.at14.FINISH, field, '2026-06-05', '2026-06-04'), 'geweigerd');
-  eq(`${tag}: na de weigering nog gepland ma 16:00`, shownStart(f.taskOf(f.oplevering)), '2026-06-01T16:00');
+  eq(`${tag}: statusdatum do 4 jun ⇒ Oplevering op vr na statusdatum`, await enter(f, route, f.oplevering, field, '2026-06-05', '2026-06-04'), 'na statusdatum');
+  eq(`${tag}: statusdatum do 4 jun ⇒ Keuring 14:00 op vr na statusdatum`, await enter(f, route, f.at14.FINISH, field, '2026-06-05', '2026-06-04'), 'na statusdatum');
+  eq(`${tag}: na ongedaan maken weer gepland ma 16:00`, shownStart(f.taskOf(f.oplevering)), '2026-06-01T16:00');
   f.S().setStatusDate(STATUS);
-  const got = enter(f, route, f.oplevering, field, '2026-06-05');
+  const got = await enter(f, route, f.oplevering, field, '2026-06-05');
   eq(`${tag}: Oplevering (ma 16:00) afgemeld op vr 5 jun ⇒ vr 12:00`, got, '2026-06-05T12:00');
   eq(`${tag}: de tabel toont alleen de datum, 05-06-2026`, labelOf(f, f.oplevering, got), '2026-06-05');
-  const start = enter(f, route, f.startBouw, field, '2026-06-05');
+  const start = await enter(f, route, f.startBouw, field, '2026-06-05');
   eq(`${tag}: Start bouw (ma 07:00) ⇒ vr 07:00, het begin van vr`, [start, labelOf(f, f.startBouw, start)], ['2026-06-05T07:00', '2026-06-05']);
   for (const kind of KINDS) {
-    const mid = enter(f, route, f.midden[kindName(kind)], field, '2026-06-05');
+    const mid = await enter(f, route, f.midden[kindName(kind)], field, '2026-06-05');
     eq(`${tag}: Keuring ${kindName(kind)} (ma 10:00) ⇒ vr 10:00, de geplande kloktijd`, mid, '2026-06-05T10:00');
     const lateId = f.at14[kindName(kind)];
-    const late = enter(f, route, lateId, field, '2026-06-05');
+    const late = await enter(f, route, lateId, field, '2026-06-05');
     eq(`${tag}: Keuring 14:00 ${kindName(kind)} ⇒ vr 12:00, het einde van de vrijdagdienst`, [late, labelOf(f, lateId, late)], ['2026-06-05T12:00', '2026-06-05']);
     if (route !== 'MCP' && route !== 'functie') eq(`${tag}: de cel ${field} van Keuring 14:00 ${kindName(kind)} toont 05-06-2026`, cellText(f, lateId, `task.time.${field}`), '05-06-2026');
     const id = f.los[kindName(kind)];
-    const lone = enter(f, route, id, field, '2026-06-05');
+    const lone = await enter(f, route, id, field, '2026-06-05');
     const want = planned[id] === '2026-06-01T16:00' ? '2026-06-05T12:00' : '2026-06-05T07:00';
     eq(`${tag}: Los ${kindName(kind)} (${clockOf(planned[id])}) ⇒ ${clockOf(want)}`, [lone, labelOf(f, id, lone)], [want, '2026-06-05']);
   }
   eq(`${tag}: gewone taak houdt ${field === 'actualStart' ? 'D1 (07:00)' : 'D2 (12:00)'}`,
-    enter(f, route, f.taak, field, '2026-06-05'), field === 'actualStart' ? '2026-06-05T07:00' : '2026-06-05T12:00');
+    await enter(f, route, f.taak, field, '2026-06-05'), field === 'actualStart' ? '2026-06-05T07:00' : '2026-06-05T12:00');
 }
 
 for (const profile of PROFILES) {
@@ -621,13 +629,13 @@ for (const profile of PROFILES) for (const route of ROUTES) {
   for (const c of f.cases) {
     const tag = `nacht vr ${profile} ${route} ${c.field} ${c.name}`;
     eq(`${tag}: voorwaarde: gepland di 2 jun 06:00`, shownStart(f.taskOf(c.id)), '2026-06-02T06:00');
-    eq(`${tag}: statusdatum do ⇒ geweigerd`, enter(f, route, c.id, c.field, '2026-06-05', '2026-06-04'), 'geweigerd');
+    eq(`${tag}: statusdatum do ⇒ na statusdatum`, await enter(f, route, c.id, c.field, '2026-06-05', '2026-06-04'), 'na statusdatum');
   }
   f.S().setStatusDate('2026-06-05');
   for (const c of f.cases) {
     const field = c.field;
     const tag = `nacht vr ${profile} ${route} ${field} ${c.name}`;
-    const got = enter(f, route, c.id, field, '2026-06-05', '2026-06-05');
+    const got = await enter(f, route, c.id, field, '2026-06-05', '2026-06-05');
     eq(`${tag}: statusdatum vr, afgemeld op vr ⇒ za 02:00, het einde van de vrijdagdienst`, got, '2026-06-06T02:00');
     eq(`${tag}: de tabel toont 05-06-2026`, labelOf(f, c.id, got), '2026-06-05');
   }
@@ -642,7 +650,7 @@ for (const profile of PROFILES) for (const route of ROUTES) for (const field of 
     const end = profile === 'ops' || kind === 'FINISH';
     eq(`${tag}: voorwaarde: berekend op ${end ? 'za 02:00' : 'vr 22:00'}`, shownStart(f.taskOf(id)), end ? '2026-06-06T02:00' : '2026-06-05T22:00');
     eq(`${tag}: voorwaarde: de tabel toont vr`, labelOf(f, id, shownStart(f.taskOf(id))), '2026-06-05');
-    const got = enter(f, route, id, field, '2026-06-06', '2026-06-06');
+    const got = await enter(f, route, id, field, '2026-06-06', '2026-06-06');
     eq(`${tag}: 06-06-2026 op de statusdag ⇒ ${end ? 'zo 06:00' : 'za 22:00'}`, got, end ? '2026-06-07T06:00' : '2026-06-06T22:00');
     eq(`${tag}: de tabel toont 06-06-2026`, labelOf(f, id, got), '2026-06-06');
   }
@@ -650,28 +658,28 @@ for (const profile of PROFILES) for (const route of ROUTES) for (const field of 
 
 const CASES_R3 = [
   { name: 'A', planned: '2026-06-06T02:00', typed: '2026-06-06', status: '2026-06-06', want: '2026-06-07T06:00', label: '2026-06-06' },
-  { name: 'A-', planned: '2026-06-06T02:00', typed: '2026-06-06', status: '2026-06-05', want: 'geweigerd', label: 'geweigerd' },
+  { name: 'A-', planned: '2026-06-06T02:00', typed: '2026-06-06', status: '2026-06-05', want: 'na statusdatum', label: 'na statusdatum' },
   { name: 'B', planned: '2026-06-02T06:00', typed: '2026-06-05', status: '2026-06-05', want: '2026-06-06T02:00', label: '2026-06-05' },
-  { name: 'B-', planned: '2026-06-02T06:00', typed: '2026-06-05', status: '2026-06-04', want: 'geweigerd', label: 'geweigerd' },
+  { name: 'B-', planned: '2026-06-02T06:00', typed: '2026-06-05', status: '2026-06-04', want: 'na statusdatum', label: 'na statusdatum' },
   { name: 'C', planned: '2026-06-06T02:00', typed: '2026-06-08', status: '2026-06-08', want: '2026-06-09T06:00', label: '2026-06-08' },
   { name: 'D', planned: '2026-06-02T02:00', typed: '2026-06-03', status: '2026-06-03', want: '2026-06-04T02:00', label: '2026-06-04T02:00' },
-  { name: 'D-', planned: '2026-06-02T02:00', typed: '2026-06-03', status: '2026-06-02', want: 'geweigerd', label: 'geweigerd' },
+  { name: 'D-', planned: '2026-06-02T02:00', typed: '2026-06-03', status: '2026-06-02', want: 'na statusdatum', label: 'na statusdatum' },
   { name: 'M1', planned: '2026-06-02T06:00', typed: '2026-06-06T02:00', status: '2026-06-05', want: '2026-06-06T02:00', label: '2026-06-05' },
-  { name: 'M2', planned: '2026-06-02T06:00', typed: '2026-06-06T02:01', status: '2026-06-05', want: 'geweigerd', label: 'geweigerd' },
+  { name: 'M2', planned: '2026-06-02T06:00', typed: '2026-06-06T02:01', status: '2026-06-05', want: 'na statusdatum', label: 'na statusdatum' },
 ] as const;
 for (const profile of PROFILES) for (const route of ROUTES) {
   const anchors = CASES_R3.flatMap(c => KINDS.map(kind => ({ name: `${c.name} ${kindName(kind)}`, kind, at: c.planned })));
   const f = anchorFixture(profile, nightShortFri, '2026-06-01', anchors);
-  CASES_R3.forEach((c, ci) => KINDS.forEach((kind, ki) => {
+  for (const [ci, c] of CASES_R3.entries()) for (const [ki, kind] of KINDS.entries()) {
     const id = f.ids[ci * KINDS.length + ki];
     const field = FIELDS[(ci + ki) % 2];
     const tag = `geval ${c.name} ${profile} ${route} ${field} ${kindName(kind)}`;
     eq(`${tag}: voorwaarde: gepland ${c.planned}`, shownStart(f.taskOf(id)), c.planned);
     f.S().setStatusDate(c.status);
-    const got = enter(f, route, id, field, c.typed, c.status);
+    const got = await enter(f, route, id, field, c.typed, c.status);
     eq(`${tag}: ${c.typed} met statusdatum ${c.status}`, got, c.want);
     eq(`${tag}: de tabel`, labelOf(f, id, got), c.label);
-  }));
+  }
 }
 
 const laterFri = (c: WorkCalendar) => weekCalendar(c, weekOf(MON_THU, DAY, { 5: blocks([540, 780]) }), 1);
@@ -681,12 +689,12 @@ for (const profile of PROFILES) for (const route of ROUTES) {
     const tag = `later begin ${profile} ${route} ${field}`;
     const startId = field === 'actualStart' ? f.startBouw : f.startBouw2;
     eq(`${tag}: voorwaarde: START op ma 07:00`, shownStart(f.taskOf(startId)), '2026-06-01T07:00');
-    const start = enter(f, route, startId, field, '2026-06-05');
+    const start = await enter(f, route, startId, field, '2026-06-05');
     eq(`${tag}: START (ma 07:00, het begin) ⇒ vr 09:00, het begin van vr`, [start, labelOf(f, startId, start)], ['2026-06-05T09:00', '2026-06-05']);
   }
-  const end = enter(f, route, f.oplevering, 'actualFinish', '2026-06-05');
+  const end = await enter(f, route, f.oplevering, 'actualFinish', '2026-06-05');
   eq(`later begin ${profile} ${route}: Oplevering (ma 16:00) ⇒ vr 13:00, het einde van vr`, [end, labelOf(f, f.oplevering, end)], ['2026-06-05T13:00', '2026-06-05']);
-  eq(`later begin ${profile} ${route}: Keuring FINISH (ma 10:00) ⇒ vr 10:00`, enter(f, route, f.midden.FINISH, 'actualStart', '2026-06-05'), '2026-06-05T10:00');
+  eq(`later begin ${profile} ${route}: Keuring FINISH (ma 10:00) ⇒ vr 10:00`, await enter(f, route, f.midden.FINISH, 'actualStart', '2026-06-05'), '2026-06-05T10:00');
 }
 
 {
@@ -703,15 +711,15 @@ for (const profile of PROFILES) for (const route of ROUTES) {
   for (const profile of PROFILES) for (const [ri, route] of ROUTES.entries()) for (const group of groups) {
     const f = anchorFixture(profile, group[0].c.cal, '2026-06-01', group.map(({ c }) => ({ name: c.name, kind: c.kind, at: c.planned })));
     f.S().setStatusDate(group[0].c.typed);
-    group.forEach(({ c, ci }, gi) => {
+    for (const [gi, { c, ci }] of group.entries()) {
       const field = FIELDS[(ri + ci) % 2];
       const id = f.ids[gi];
       const tag = `${c.name} ${profile} ${route} ${field}`;
       eq(`${tag}: voorwaarde: gepland ${c.planned}`, shownStart(f.taskOf(id)), c.planned);
       eq(`${tag}: voorwaarde: dezelfde getypte dag in de groep`, c.typed, group[0].c.typed);
-      const got = enter(f, route, id, field, c.typed, c.typed);
+      const got = await enter(f, route, id, field, c.typed, c.typed);
       eq(`${tag}: ${c.typed} op de statusdag ⇒ ${c.want}`, [got, labelOf(f, id, got)], [c.want, c.label]);
-    });
+    }
   }
 }
 
@@ -794,33 +802,33 @@ const FIXED: FixedCase[] = [
   { cal: 'vroeg', side: 'end', planned: '2026-06-02T15:00', plannedLabel: '2026-06-02T15:00', typed: '2026-06-08', want: '2026-06-08T08:00', label: '2026-06-08', why: 'tweede aanvulling van Ethan, overdag: de dienst van ma eindigt om 08:00, vóór 15:00 ⇒ het einde van die dienst' },
   { cal: 'feestdag', side: 'start', planned: '2026-06-02T06:00', plannedLabel: '2026-06-01', typed: '2026-06-03', want: '2026-06-04T06:00', label: '2026-06-03', why: 'einde van de nacht van ma ⇒ het D4-einde van de feestdag wo (fixronde 2)' },
 ];
-const FIXED_LITERAL: { cal: FixedCal; side: 'start' | 'end'; value: string; status: string; want: 'mag' | 'geweigerd'; label?: string; why: string }[] = [
-  { cal: 'sol', side: 'start', value: '2026-06-01T06:00', status: '2026-05-31', want: 'geweigerd', why: 'ma 06:00 is ma, niet het D4-einde van de vrije zo' },
-  { cal: 'sol', side: 'end', value: '2026-06-01T06:00', status: '2026-05-31', want: 'geweigerd', why: 'idem, FINISH' },
+const FIXED_LITERAL: { cal: FixedCal; side: 'start' | 'end'; value: string; status: string; want: 'mag' | 'na statusdatum'; label?: string; why: string }[] = [
+  { cal: 'sol', side: 'start', value: '2026-06-01T06:00', status: '2026-05-31', want: 'na statusdatum', why: 'ma 06:00 is ma, niet het D4-einde van de vrije zo' },
+  { cal: 'sol', side: 'end', value: '2026-06-01T06:00', status: '2026-05-31', want: 'na statusdatum', why: 'idem, FINISH' },
   { cal: 'sol', side: 'end', value: '2026-06-01T06:00', status: '2026-06-01', want: 'mag', why: 'op de statusdag ma' },
   { cal: 'sol', side: 'start', value: '2026-06-03T06:00', status: '2026-06-02', want: 'mag', why: 'het einde van de nacht van di' },
-  { cal: 'sol', side: 'start', value: '2026-06-03T06:01', status: '2026-06-02', want: 'geweigerd', why: 'één minuut na het einde van di' },
+  { cal: 'sol', side: 'start', value: '2026-06-03T06:01', status: '2026-06-02', want: 'na statusdatum', why: 'één minuut na het einde van di' },
   { cal: 'nacht', side: 'start', value: '2026-06-06T02:00', status: '2026-06-05', want: 'mag', why: 'het einde van de korte vr' },
-  { cal: 'nacht', side: 'end', value: '2026-06-06T02:01', status: '2026-06-05', want: 'geweigerd', why: 'één minuut na het einde van vr' },
+  { cal: 'nacht', side: 'end', value: '2026-06-06T02:01', status: '2026-06-05', want: 'na statusdatum', why: 'één minuut na het einde van vr' },
   { cal: 'dag', side: 'end', value: '2026-06-06T00:00', status: '2026-06-05', want: 'mag', why: '24:00-regel: FINISH om za 00:00 is vr' },
-  { cal: 'dag', side: 'start', value: '2026-06-06T00:00', status: '2026-06-05', want: 'geweigerd', why: 'START om za 00:00 is za' },
-  { cal: '24u', side: 'start', value: '2026-06-02T00:00', status: '2026-06-01', want: 'geweigerd', why: 'gedeelde rand: START leest di' },
+  { cal: 'dag', side: 'start', value: '2026-06-06T00:00', status: '2026-06-05', want: 'na statusdatum', why: 'START om za 00:00 is za' },
+  { cal: '24u', side: 'start', value: '2026-06-02T00:00', status: '2026-06-01', want: 'na statusdatum', why: 'gedeelde rand: START leest di' },
   { cal: '24u', side: 'end', value: '2026-06-02T00:00', status: '2026-06-01', want: 'mag', why: 'gedeelde rand: FINISH leest ma' },
-  { cal: '24u vol', side: 'start', value: '2026-06-06T00:00', status: '2026-06-05', want: 'geweigerd', label: '2026-06-06', why: 'START op za 00:00 is za (D4), zoals op main' },
+  { cal: '24u vol', side: 'start', value: '2026-06-06T00:00', status: '2026-06-05', want: 'na statusdatum', label: '2026-06-06', why: 'START op za 00:00 is za (D4), zoals op main' },
   { cal: '24u vol', side: 'end', value: '2026-06-06T00:00', status: '2026-06-05', want: 'mag', label: '2026-06-05', why: 'FINISH op za 00:00 is het einde van de echte vr, zoals op main: hier beslist de soort' },
   { cal: '24u vol', side: 'end', value: '2026-06-01T00:00', status: '2026-05-31', want: 'mag', why: 'FINISH op ma 00:00 is zo (D4), zoals op main' },
-  { cal: 'sol5', side: 'end', value: '2026-06-01T06:00', status: '2026-05-31', want: 'geweigerd', label: '2026-06-01', why: 'FINISH op ma 06:00 is het echte begin van ma, niet het D4-einde van zo' },
-  { cal: 'sol5', side: 'start', value: '2026-06-01T06:00', status: '2026-05-31', want: 'geweigerd', label: '2026-06-01', why: 'idem, startkant' },
+  { cal: 'sol5', side: 'end', value: '2026-06-01T06:00', status: '2026-05-31', want: 'na statusdatum', label: '2026-06-01', why: 'FINISH op ma 06:00 is het echte begin van ma, niet het D4-einde van zo' },
+  { cal: 'sol5', side: 'start', value: '2026-06-01T06:00', status: '2026-05-31', want: 'na statusdatum', label: '2026-06-01', why: 'idem, startkant' },
   { cal: 'sol5', side: 'end', value: '2026-06-01T06:00', status: '2026-06-01', want: 'mag', why: 'op de statusdag ma' },
   { cal: 'nacht', side: 'start', value: '2026-06-02T06:00', status: '2026-06-01', want: 'mag', label: '2026-06-01', why: 'verschil met main: het echte einde van de nacht van ma is ma, ook aan de startkant; de tabel toont ma, ook op main, maar main weigerde (fixronde 1)' },
   { cal: 'nacht', side: 'start', value: '2026-06-07T06:00', status: '2026-06-06', want: 'mag', label: '2026-06-06', why: 'verschil met main: het D4-einde van de vrije za is za; main toonde "07-06-2026 06:00" en weigerde (B10, fixronde 2)' },
   { cal: 'nacht', side: 'end', value: '2026-06-07T06:00', status: '2026-06-06', want: 'mag', label: '2026-06-06', why: 'idem, FINISH' },
   { cal: 'feestdag', side: 'end', value: '2026-06-04T06:00', status: '2026-06-03', want: 'mag', label: '2026-06-03', why: 'verschil met main: het D4-einde van de feestdag wo is wo; main toonde "04-06-2026 06:00" en weigerde (B10, fixronde 2)' },
-  { cal: 'feestdag', side: 'end', value: '2026-06-04T06:00', status: '2026-06-02', want: 'geweigerd', why: 'de dag vóór de feestdag' },
+  { cal: 'feestdag', side: 'end', value: '2026-06-04T06:00', status: '2026-06-02', want: 'na statusdatum', why: 'de dag vóór de feestdag' },
   { cal: 'nacht', side: 'start', value: '2026-06-07T01:00', status: '2026-06-06', want: 'mag', label: '2026-06-07T01:00', why: 'verschil met main: binnen de D4-nacht van de vrije za, na middernacht; de tabel toont het moment, ook op main, maar main las zo (B10: afmelden op een vrije statusdag mag)' },
   { cal: 'nacht', side: 'end', value: '2026-06-07T01:00', status: '2026-06-06', want: 'mag', label: '2026-06-07T01:00', why: 'idem, FINISH' },
   { cal: 'sol5', side: 'start', value: '2026-06-01T05:00', status: '2026-05-31', want: 'mag', label: '2026-06-01T05:00', why: 'verschil met main: binnen de D4-nacht van de vrije zo, vóór het echte begin van ma om 06:00; main las ma' },
-  { cal: '24u', side: 'end', value: '2026-06-06T00:00', status: '2026-06-05', want: 'geweigerd', label: '2026-06-06', why: 'verschil met main: FINISH op za 00:00 ligt buiten de korte vr (00:00–12:00) en is het begin van de vrije za (D4); de tabel toont za, ook op main, maar main las vr' },
+  { cal: '24u', side: 'end', value: '2026-06-06T00:00', status: '2026-06-05', want: 'na statusdatum', label: '2026-06-06', why: 'verschil met main: FINISH op za 00:00 ligt buiten de korte vr (00:00–12:00) en is het begin van de vrije za (D4); de tabel toont za, ook op main, maar main las vr' },
   { cal: '24u', side: 'end', value: '2026-06-06T00:00', status: '2026-06-06', want: 'mag', why: 'op de statusdag za' },
 ];
 const milestoneTemplates = (() => {
@@ -843,15 +851,15 @@ for (const c of FIXED) {
   const got = normalizeActualDate(task, 'actualFinish', c.typed, c.typed, cal);
   eq(`${tag}: moment`, got, c.want);
   eq(`${tag}: de tabel`, got ? taskDateLabel(task, got, 'start', cal) : got, c.label);
-  for (const [status, want] of [[shiftDate(c.typed, -1), 'geweigerd'], [c.typed, 'mag']] as const) {
-    eq(`${tag}: statusdatum ${status}`, got && isTaskActualPastStatusDate(task, 'actualFinish', got, status, cal) ? 'geweigerd' : 'mag', want);
+  for (const [status, want] of [[shiftDate(c.typed, -1), 'na statusdatum'], [c.typed, 'mag']] as const) {
+    eq(`${tag}: statusdatum ${status}`, got && isTaskActualPastStatusDate(task, 'actualFinish', got, status, cal) ? 'na statusdatum' : 'mag', want);
   }
 }
 for (const c of FIXED_LITERAL) {
   const task = helperTask(c.side, '2026-06-01T12:00');
   const tag = `vast ${c.cal} ${c.side === 'end' ? 'FINISH' : 'zonder soort'}: letterlijk ${c.value}`;
   eq(`${tag}, statusdatum ${c.status} (${c.why})`,
-    isTaskActualPastStatusDate(task, 'actualFinish', c.value, c.status, fixedCalendar[c.cal]) ? 'geweigerd' : 'mag', c.want);
+    isTaskActualPastStatusDate(task, 'actualFinish', c.value, c.status, fixedCalendar[c.cal]) ? 'na statusdatum' : 'mag', c.want);
   if (c.label) eq(`${tag}: de tabel`, taskDateLabel(task, c.value, 'start', fixedCalendar[c.cal]), c.label);
 }
 const FIXED_ROUTES: Route[] = ['celeditor', 'paneel', 'dialoog', 'MCP', 'voortgangsimport'];
@@ -862,17 +870,17 @@ for (const [ci, name] of (Object.keys(FIXED_CALS) as FixedCal[]).entries()) {
   for (const [ri, route] of FIXED_ROUTES.entries()) {
     const profile = PROFILES[(ci + ri) % PROFILES.length];
     const f = anchorFixture(profile, FIXED_CALS[name], '2026-06-01', combos.map((x, i) => ({ name: `V${i}`, kind: x.kind, at: x.c.planned })));
-    combos.forEach((x, i) => {
+    for (const [i, x] of combos.entries()) {
       const id = f.ids[i];
       const field = FIELDS[i % 2];
       const tag = `vast route ${name} ${profile} ${route} ${field} ${kindName(x.kind)} gepland ${x.c.planned}, getypt ${x.c.typed}, status ${x.status}`;
       eq(`${tag}: voorwaarde`, shownStart(f.taskOf(id)), x.c.planned);
       fixedRouteCases++;
       f.S().setStatusDate(x.status);
-      const got = enter(f, route, id, field, x.c.typed, x.status);
-      eq(tag, got, x.status < x.c.typed ? 'geweigerd' : x.c.want);
+      const got = await enter(f, route, id, field, x.c.typed, x.status);
+      eq(tag, got, x.status < x.c.typed ? 'na statusdatum' : x.c.want);
       if (x.status === x.c.typed) eq(`${tag}: de tabel`, labelOf(f, id, got), x.c.label);
-    });
+    }
   }
 }
 
@@ -933,13 +941,13 @@ for (const profile of PROFILES) for (const route of ROUTES) {
   for (const p of f.pairs) {
     const tag = `maandag ${profile} ${route} ${p.field} ${kindName(p.kind)}`;
     eq(`${tag}: voorwaarde: gepland ma 06:00`, shownStart(f.taskOf(p.id)), '2026-06-01T06:00');
-    eq(`${tag}: statusdatum zo, letterlijk 01-06-2026 06:00 ⇒ geweigerd`, enter(f, route, p.id, p.field, '2026-06-01T06:00', '2026-05-31'), 'geweigerd');
-    eq(`${tag}: statusdatum zo, 01-06-2026 ⇒ geweigerd`, enter(f, route, p.id, p.field, '2026-06-01', '2026-05-31'), 'geweigerd');
+    eq(`${tag}: statusdatum zo, letterlijk 01-06-2026 06:00 ⇒ na statusdatum`, await enter(f, route, p.id, p.field, '2026-06-01T06:00', '2026-05-31'), 'na statusdatum');
+    eq(`${tag}: statusdatum zo, 01-06-2026 ⇒ na statusdatum`, await enter(f, route, p.id, p.field, '2026-06-01', '2026-05-31'), 'na statusdatum');
   }
   f.S().setStatusDate('2026-06-02');
   for (const p of f.pairs) {
     const tag = `maandag ${profile} ${route} ${p.field} ${kindName(p.kind)}`;
-    const got = enter(f, route, p.id, p.field, '2026-06-02', '2026-06-02');
+    const got = await enter(f, route, p.id, p.field, '2026-06-02', '2026-06-02');
     eq(`${tag}: statusdatum di, 02-06-2026 ⇒ di 22:00, het begin van de dienst van di (die begint na 06:00)`, got, '2026-06-02T22:00');
     eq(`${tag}: de tabel toont 02-06-2026`, labelOf(f, p.id, got), '2026-06-02');
   }
@@ -964,22 +972,22 @@ for (const profile of PROFILES) for (const route of ROUTES) {
   const anchors = FIELDS.flatMap(field => KINDS.map(kind => ({ name: `Aanvulling ${kindName(kind)} ${field}`, kind, at: '2026-06-02T05:00', field })));
   const f = anchorFixture(profile, nightShortFri, '2026-06-01', anchors);
   f.S().setStatusDate('2026-06-04');
-  anchors.forEach((a, i) => {
+  for (const [i, a] of anchors.entries()) {
     const id = f.ids[i];
     const tag = `aanvulling 450 ${profile} ${route} ${a.field} ${kindName(a.kind)}`;
     eq(`${tag}: voorwaarde: gepland di 2 jun 05:00, de tabel toont 02-06-2026 05:00`,
       [shownStart(f.taskOf(id)), cellText(f, id, 'task.time.start')], ['2026-06-02T05:00', '02-06-2026 05:00']);
-    eq(`${tag}: statusdatum do 4 jun, 05-06-2026 ⇒ geweigerd`, enter(f, route, id, a.field, '2026-06-05', '2026-06-04'), 'geweigerd');
-  });
+    eq(`${tag}: statusdatum do 4 jun, 05-06-2026 ⇒ na statusdatum`, await enter(f, route, id, a.field, '2026-06-05', '2026-06-04'), 'na statusdatum');
+  }
   f.S().setStatusDate('2026-06-05');
-  anchors.forEach((a, i) => {
+  for (const [i, a] of anchors.entries()) {
     const id = f.ids[i];
     const tag = `aanvulling 450 ${profile} ${route} ${a.field} ${kindName(a.kind)}`;
-    const got = enter(f, route, id, a.field, '2026-06-05', '2026-06-05');
+    const got = await enter(f, route, id, a.field, '2026-06-05', '2026-06-05');
     eq(`${tag}: statusdatum vr 5 jun, 05-06-2026 ⇒ za 6 jun 02:00, het einde van de vrijdagdienst`, got, '2026-06-06T02:00');
     eq(`${tag}: de tabel toont 05-06-2026`, labelOf(f, id, got), '2026-06-05');
     if (route !== 'MCP' && route !== 'functie') eq(`${tag}: de cel ${a.field} toont 05-06-2026`, cellText(f, id, `task.time.${a.field}`), '05-06-2026');
-  });
+  }
 }
 function reportRowDates(f: Pick<Entry, 'S' | 'calendar'>): Map<string, string[]> {
   const texts: { text: string; x: number; y: number }[] = [];
@@ -1028,19 +1036,19 @@ for (const profile of PROFILES) for (const route of ROUTES) {
   for (const p of f.pairs) {
     const tag = `gedeelde rand ${profile} ${route} ${p.name}`;
     eq(`${tag}: voorwaarde: gepland ma 06:00`, shownStart(f.taskOf(p.id)), SHARED_EDGE);
-    eq(`${tag}: statusdatum zo, letterlijk 01-06-2026 06:00 ⇒ geweigerd`, enter(f, route, p.id, p.field, SHARED_EDGE, '2026-05-31'), 'geweigerd');
+    eq(`${tag}: statusdatum zo, letterlijk 01-06-2026 06:00 ⇒ na statusdatum`, await enter(f, route, p.id, p.field, SHARED_EDGE, '2026-05-31'), 'na statusdatum');
   }
   f.S().setStatusDate('2026-06-01');
   for (const p of f.pairs.filter(x => x.purpose === 'grens ')) {
     const tag = `gedeelde rand ${profile} ${route} ${p.name}`;
-    const got = enter(f, route, p.id, p.field, SHARED_EDGE, '2026-06-01');
+    const got = await enter(f, route, p.id, p.field, SHARED_EDGE, '2026-06-01');
     eq(`${tag}: statusdatum ma, letterlijk 01-06-2026 06:00 ⇒ mag, de tabel toont 01-06-2026`, [got, labelOf(f, p.id, got)], [SHARED_EDGE, '2026-06-01']);
     if (route !== 'MCP' && route !== 'functie') eq(`${tag}: de cel ${p.field} toont 01-06-2026`, cellText(f, p.id, `task.time.${p.field}`), '01-06-2026');
   }
   f.S().setStatusDate('2026-06-08');
   for (const p of f.pairs.filter(x => x.purpose === 'B10 ')) {
     const tag = `gedeelde rand ${profile} ${route} ${p.name}`;
-    const got = enter(f, route, p.id, p.field, '2026-06-08', '2026-06-08');
+    const got = await enter(f, route, p.id, p.field, '2026-06-08', '2026-06-08');
     eq(`${tag}: statusdatum ma 8 jun, 08-06-2026 ⇒ ma 8 jun 06:00 (begin blijft begin)`, [got, labelOf(f, p.id, got)], ['2026-06-08T06:00', '2026-06-08']);
   }
 }
@@ -1069,7 +1077,7 @@ for (const [label, cal, predecessorHours, moment, nextStart] of [
     actualStartQuestionFor(before, after, '2026-06-03T23:59', {}, f.calendar()) !== null, true);
   const result = planProgressEntry(before, { field: 'completion', value: 1 },
     { statusDate: status, today: '2026-06-05', calendar: f.calendar() });
-  eq(`317 ${label}: 100 procent UI-invoer wordt niet geweigerd`, result.ok, true);
+  eq(`317 ${label}: 100 procent UI-invoer wordt niet na statusdatum`, result.ok, true);
   f.S().setStatusDate(status);
   const draft = structuredClone({ tasks: f.S().tasks, sequences: f.S().sequences, assignments: f.S().assignments, resources: f.S().resources, calendars: f.S().calendars, calendar: f.S().calendar, project: f.S().project });
   eq(`317 ${label}: MCP 100 procent slaagt`, progress.applyProgressUpdate(draft, id, { completion: 100 }, status).applied, true);
@@ -1082,7 +1090,7 @@ for (const [label, cal, predecessorHours, moment, nextStart] of [
   const dialogPlan = planTaskDialogProgress(f.S(), f.taskOf(id), undefined, { field: 'completion', value: 1 }, { today: '2026-06-05' });
   eq(`317 ${label}: dialoog vraagt geen start`, dialogPlan.ok, true);
   const dialogSaved = dialogPlan.ok && dialogPlan.change !== null
-    && createTaskDialogSave(f.context)({ editingTaskId: id, draft: dialogPlan.change.task, today: '2026-06-05' });
+    && (await saveTaskDialog({ opened: f.taskOf(id), draft: dialogPlan.change.task, today: '2026-06-05', session: null }, f.context)).ok;
   eq(`317 ${label}: dialoog 100 procent slaagt`, dialogSaved, true);
 }
 

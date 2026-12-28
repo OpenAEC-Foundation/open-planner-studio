@@ -14,7 +14,7 @@ import { generateId } from '@/utils/id';
 import { parseInstant, parseDate, localTodayIso } from '@/utils/dateUtils';
 import { normalizeImportedProgress, deriveImportedWorkRules, rebuildImportedHierarchy, reconstructResourceIds } from '@/services/importNormalize';
 import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
-import { childElementNames, childElements, descendantText, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
+import { childElementNames, childElements, descendantElements, descendantText as getElementText, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
 import { hasMsProjectImportLoss, type ImportResult } from '@/services/importTypes';
 import { scanMspdiImportLoss } from '@/services/msproject/mspdiImportLoss';
 import type { CustomTaskTypeDraft } from '@/types/taskType';
@@ -78,13 +78,10 @@ function taskDurationType(te: Element): 'WORKTIME' | 'ELAPSEDTIME' {
 }
 
 function hasOpsFieldDefinition(root: Element, fieldId: string, fieldName: string): boolean {
-  const containers = root.getElementsByTagName('ExtendedAttributes');
-  for (let i = 0; i < containers.length; i++) {
-    if (containers[i].parentElement !== root) continue;
-    const definitions = containers[i].getElementsByTagName('ExtendedAttribute');
-    for (let j = 0; j < definitions.length; j++) {
-      if (getElementText(definitions[j], 'FieldID') === fieldId
-        && getElementText(definitions[j], 'FieldName') === fieldName) return true;
+  for (const container of childElements(root, 'ExtendedAttributes')) {
+    for (const definition of childElements(container, 'ExtendedAttribute')) {
+      if (getElementText(definition, 'FieldID') === fieldId
+        && getElementText(definition, 'FieldName') === fieldName) return true;
     }
   }
   return false;
@@ -106,11 +103,9 @@ export function isLegacyOpsMspdi(root: Element): boolean {
 }
 
 function opsTaskFieldValue<T extends string>(te: Element, fieldId: string, allowed: readonly T[]): T | undefined {
-  const values = te.getElementsByTagName('ExtendedAttribute');
-  for (let i = 0; i < values.length; i++) {
-    if (values[i].parentElement !== te) continue;
-    if (getElementText(values[i], 'FieldID') !== fieldId) continue;
-    const value = getElementText(values[i], 'Value');
+  for (const attr of childElements(te, 'ExtendedAttribute')) {
+    if (getElementText(attr, 'FieldID') !== fieldId) continue;
+    const value = getElementText(attr, 'Value');
     if ((allowed as readonly string[]).includes(value)) return value as T;
   }
   return undefined;
@@ -118,10 +113,8 @@ function opsTaskFieldValue<T extends string>(te: Element, fieldId: string, allow
 
 function opsTaskFieldText(te: Element, fieldId: string, enabled: boolean): string | undefined {
   if (!enabled) return undefined;
-  const values = te.getElementsByTagName('ExtendedAttribute');
-  for (let i = 0; i < values.length; i++) {
-    if (values[i].parentElement !== te) continue;
-    if (getElementText(values[i], 'FieldID') === fieldId) return getElementText(values[i], 'Value');
+  for (const attr of childElements(te, 'ExtendedAttribute')) {
+    if (getElementText(attr, 'FieldID') === fieldId) return getElementText(attr, 'Value');
   }
   return undefined;
 }
@@ -149,10 +142,6 @@ function taskDurationUnit(te: Element, opsMarkerFieldId: string | null): 'days' 
 
 const MAX_MSPDI_CALENDARS = 1_024;
 
-function getElementText(parent: Element, tagName: string): string {
-  return descendantText(parent, tagName);
-}
-
 function isXmlTrue(text: string): boolean {
   return text === '1' || text.trim().toLowerCase() === 'true';
 }
@@ -166,7 +155,7 @@ function getElementFloat(parent: Element, tagName: string, fallback = 0): number
 }
 
 function readAvailabilityPeriods(resEl: Element): MspdiAvailabilityPeriod[] {
-  const rows = resEl.getElementsByTagName('AvailabilityPeriod');
+  const rows = descendantElements(resEl, 'AvailabilityPeriod');
   const periods: MspdiAvailabilityPeriod[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -193,10 +182,7 @@ function mspDurationMinutes(s: string): number | null {
 
 function timephasedWorkItems(asgnEl: Element): AbsoluteWorkItem[] {
   const items: AbsoluteWorkItem[] = [];
-  const tpElements = asgnEl.getElementsByTagName('TimephasedData');
-  for (let j = 0; j < tpElements.length; j++) {
-    const tp = tpElements[j];
-    if (tp.parentElement !== asgnEl) continue;
+  for (const tp of childElements(asgnEl, 'TimephasedData')) {
     const type = getElementInt(tp, 'Type', -1);
     if (type !== 1 && type !== 2) continue;
     const startRaw = getElementText(tp, 'Start');
@@ -212,13 +198,10 @@ function timephasedWorkItems(asgnEl: Element): AbsoluteWorkItem[] {
   return items;
 }
 
-function workAssignmentsByTaskUid(assignmentsRoot: Element | undefined, resourceByUid: ReadonlyMap<number, Resource>): Map<number, Element[]> {
+function workAssignmentsByTaskUid(assignmentElements: readonly Element[], resourceByUid: ReadonlyMap<number, Resource>): Map<number, Element[]> {
   const byTask = new Map<number, Element[]>();
-  if (!assignmentsRoot) return byTask;
-  const asgnElements = assignmentsRoot.getElementsByTagName('Assignment');
-  for (let i = 0; i < asgnElements.length; i++) {
-    const asgnEl = asgnElements[i];
-    if (asgnEl.parentElement !== assignmentsRoot || isCostResource(resourceByUid.get(getElementInt(asgnEl, 'ResourceUID', -1)))) continue;
+  for (const asgnEl of assignmentElements) {
+    if (isCostResource(resourceByUid.get(getElementInt(asgnEl, 'ResourceUID', -1)))) continue;
     const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
     const list = byTask.get(taskUid);
     if (list) list.push(asgnEl);
@@ -276,9 +259,8 @@ export function mspdiBaselineDays(text: string, hourTask: boolean, cal: WorkCale
 }
 
 function readOpsCustomTaskType(task: Element): { id: string; name?: string } | undefined {
-  const attrs = task.getElementsByTagName('ExtendedAttribute');
-  for (const attr of attrs) {
-    if (attr.parentElement !== task || getElementText(attr, 'FieldID') !== OPS_CUSTOM_TASK_TYPE_FIELD_ID) continue;
+  for (const attr of childElements(task, 'ExtendedAttribute')) {
+    if (getElementText(attr, 'FieldID') !== OPS_CUSTOM_TASK_TYPE_FIELD_ID) continue;
     const decoded = decodeCustomTaskType(getElementText(attr, 'Value'));
     if (decoded) return decoded;
   }
@@ -335,13 +317,8 @@ export function readMSPDI(content: string): ImportResult {
 
   const project = parseProject(root, timeRule);
   const placementOptions = effectiveSchedulingOptions(project);
-  let summaryTask: Element | undefined;
-  const allTasks = root.getElementsByTagName('Task');
-  for (let i = 0; i < allTasks.length && !summaryTask; i++) {
-    const te = allTasks[i];
-    if (te.parentElement?.tagName === 'Tasks' && getElementInt(te, 'UID', -1) === 0
-      && getElementInt(te, 'OutlineLevel', 1) === 0) summaryTask = te;
-  }
+  const taskElements = childElements(root, 'Tasks').flatMap(container => childElements(container, 'Task'));
+  const summaryTask = taskElements.find(te => getElementInt(te, 'UID', -1) === 0 && getElementInt(te, 'OutlineLevel', 1) === 0);
   const lagCalendarOption = summaryTask
     ? parseLagCalendarOption(opsTaskFieldText(summaryTask, OPS_LAG_CALENDAR_FIELD_ID, lagCalendarEnabled))
     : undefined;
@@ -355,14 +332,11 @@ export function readMSPDI(content: string): ImportResult {
   const { calendar, resourceCalendars, calUidToId, projectCalUid, projectFileHoursPerDay } = readCalendars(root, holidayBudget);
   const hoursPerDay = calendar.hoursPerDay;
 
-  const resourcesRoot = root.getElementsByTagName('Resources')[0];
+  const resourcesRoot = childElements(root, 'Resources')[0];
   const resources: Resource[] = [];
   const resourceByUid = new Map<number, Resource>();
   if (resourcesRoot) {
-    const resElements = resourcesRoot.getElementsByTagName('Resource');
-    for (let i = 0; i < resElements.length; i++) {
-      const resEl = resElements[i];
-      if (resEl.parentElement !== resourcesRoot) continue;
+    for (const resEl of childElements(resourcesRoot, 'Resource')) {
       const uid = getElementInt(resEl, 'UID', -1);
       if (uid < 0) continue;
       const id = generateId('res');
@@ -398,8 +372,9 @@ export function readMSPDI(content: string): ImportResult {
     }
   }
 
-  const assignmentsRoot = root.getElementsByTagName('Assignments')[0];
-  const taskAssignmentEls = workAssignmentsByTaskUid(assignmentsRoot, resourceByUid);
+  const assignmentsRoot = childElements(root, 'Assignments')[0];
+  const assignmentElements = assignmentsRoot ? childElements(assignmentsRoot, 'Assignment') : [];
+  const taskAssignmentEls = workAssignmentsByTaskUid(assignmentElements, resourceByUid);
   const manualEngineCache = new Map<string, CalendarEngine>();
   const manualEngine = (calendarId: string | undefined): CalendarEngine => {
     return cachedCalendarEngine(manualEngineCache, calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(calendarId, resourceCalendars, calendar))));
@@ -407,7 +382,6 @@ export function readMSPDI(content: string): ImportResult {
   let manualTasksNotHonoured = 0;
   let manualScheduleTexts = 0;
 
-  const taskElements = root.getElementsByTagName('Task');
   const tasks: Task[] = [];
   const recordedTimes: Record<string, RecordedTime> = {};
   const runningAtFullIds = new Set<string>();
@@ -431,9 +405,7 @@ export function readMSPDI(content: string): ImportResult {
     : null;
 
   const cSignalCalIds = new Set<string>();
-  for (let i = 0; i < taskElements.length; i++) {
-    const te = taskElements[i];
-    if (te.parentElement?.tagName !== 'Tasks') continue;
+  for (const te of taskElements) {
     const calId = effCalIdOfUid(getElementInt(te, 'CalendarUID', -1));
     const cal = calById.get(calId);
     if (!cal) continue;
@@ -453,10 +425,7 @@ export function readMSPDI(content: string): ImportResult {
   }
   if (projectFileHoursPerDay !== undefined) calendar.hoursPerDay = projectFileHoursPerDay;
 
-  for (let i = 0; i < taskElements.length; i++) {
-    const te = taskElements[i];
-    if (te.parentElement?.tagName !== 'Tasks') continue;
-
+  for (const te of taskElements) {
     const uid = getElementInt(te, 'UID', -1);
     if (uid < 0) continue;
 
@@ -583,10 +552,7 @@ export function readMSPDI(content: string): ImportResult {
     }
     const deadline = parseTaskDate(getElementText(te, 'Deadline'));
 
-    const baselineEls = te.getElementsByTagName('Baseline');
-    for (let b = 0; b < baselineEls.length; b++) {
-      const bEl = baselineEls[b];
-      if (bEl.parentElement !== te) continue;
+    for (const bEl of childElements(te, 'Baseline')) {
       if (getElementInt(bEl, 'Number', -1) !== 0) continue;
       const baselineStart = parseTaskDate(getElementText(bEl, 'Start'));
       const baselineFinish = parseTaskDate(getElementText(bEl, 'Finish'));
@@ -648,7 +614,7 @@ export function readMSPDI(content: string): ImportResult {
 
     const lagRecords = dayMeasureLagsEnabled
       ? parseLagRecords(opsTaskFieldText(te, OPS_DAY_MEASURE_LAGS_FIELD_ID, true)) : new Map<string, LagRecord>();
-    const predLinks = te.getElementsByTagName('PredecessorLink');
+    const predLinks = descendantElements(te, 'PredecessorLink');
     const taskLinks: (typeof pendingLinks)[number][] = [];
     for (let j = 0; j < predLinks.length; j++) {
       const pl = predLinks[j];
@@ -715,62 +681,57 @@ export function readMSPDI(content: string): ImportResult {
     return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
   };
   const contoursByTaskId = new Map<string, TaskTimephasedContour[]>();
-  if (assignmentsRoot) {
-    const asgnElements = assignmentsRoot.getElementsByTagName('Assignment');
-    for (let i = 0; i < asgnElements.length; i++) {
-      const asgnEl = asgnElements[i];
-      if (asgnEl.parentElement !== assignmentsRoot) continue;
-      const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
-      const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
-      if (taskUid < 0 || resourceUid < 0) continue;
-      const taskId = uidToId.get(taskUid);
-      const resource = resourceByUid.get(resourceUid);
-      if (!taskId || !resource) continue;
-      const resourceId = resource.id;
-      if (isCostResource(resource)) {
-        const rawCost = directChildText(asgnEl, 'Cost');
-        const costAmount = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(rawCost) ? Number(rawCost) : undefined;
-        assignments.push({
-          id: generateId('asgn'), taskId, resourceId, unitsPerDay: 1,
-          ...(isValidCostAmount(costAmount) ? { costAmount } : {}),
-        });
-        continue;
-      }
-
-      const unitsText = getElementText(asgnEl, 'Units');
-      const units = parseFloat(unitsText);
-      const contour = getElementInt(asgnEl, 'WorkContour', 0);
-      const curve = WORKCONTOUR_TO_CURVE[contour];
-      const unitsPerDay = Number.isFinite(units) && unitsText ? units : 1;
-      const workTask = taskById.get(taskId);
-      const derivedWork = workTask ? taskWorkMinutes(workTask.time, effHpdByTaskId.get(taskId) ?? hoursPerDay) * unitsPerDay : 0;
-      const workFields = importedWorkFields({
-        plannedMinutes: mspDurationMinutes(getElementText(asgnEl, 'Work')) ?? undefined,
-        actualMinutes: mspDurationMinutes(getElementText(asgnEl, 'ActualWork')) ?? undefined,
-        remainingMinutes: mspDurationMinutes(getElementText(asgnEl, 'RemainingWork')) ?? undefined,
-      }, derivedWork);
-
+  for (const asgnEl of assignmentElements) {
+    const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
+    const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
+    if (taskUid < 0 || resourceUid < 0) continue;
+    const taskId = uidToId.get(taskUid);
+    const resource = resourceByUid.get(resourceUid);
+    if (!taskId || !resource) continue;
+    const resourceId = resource.id;
+    if (isCostResource(resource)) {
+      const rawCost = directChildText(asgnEl, 'Cost');
+      const costAmount = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(rawCost) ? Number(rawCost) : undefined;
       assignments.push({
-        id: generateId('asgn'),
-        taskId,
-        resourceId,
-        unitsPerDay,
-        ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
-        ...workFields,
+        id: generateId('asgn'), taskId, resourceId, unitsPerDay: 1,
+        ...(isValidCostAmount(costAmount) ? { costAmount } : {}),
       });
+      continue;
+    }
 
-      const task = taskById.get(taskId);
-      if (task) {
-        const items = timephasedWorkItems(asgnEl);
-        if (items.length > 0 && task.time.scheduleStart) {
-          const periods = absoluteItemsToContourPeriods(
-            { engine: engineForTask(task), task, taskStart: parseInstant(task.time.scheduleStart), options: placementOptions },
-            items,
-          );
-          const hasWork = periods.some(p => p.workMinutes > 0);
-          const informative = periods.length > 1 || contour === MSPDI_WORKCONTOUR_CONTOURED;
-          if (hasWork && informative) collectContour(contoursByTaskId, taskId, { resourceUid, resourceId, periods });
-        }
+    const unitsText = getElementText(asgnEl, 'Units');
+    const units = parseFloat(unitsText);
+    const contour = getElementInt(asgnEl, 'WorkContour', 0);
+    const curve = WORKCONTOUR_TO_CURVE[contour];
+    const unitsPerDay = Number.isFinite(units) && unitsText ? units : 1;
+    const workTask = taskById.get(taskId);
+    const derivedWork = workTask ? taskWorkMinutes(workTask.time, effHpdByTaskId.get(taskId) ?? hoursPerDay) * unitsPerDay : 0;
+    const workFields = importedWorkFields({
+      plannedMinutes: mspDurationMinutes(getElementText(asgnEl, 'Work')) ?? undefined,
+      actualMinutes: mspDurationMinutes(getElementText(asgnEl, 'ActualWork')) ?? undefined,
+      remainingMinutes: mspDurationMinutes(getElementText(asgnEl, 'RemainingWork')) ?? undefined,
+    }, derivedWork);
+
+    assignments.push({
+      id: generateId('asgn'),
+      taskId,
+      resourceId,
+      unitsPerDay,
+      ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
+      ...workFields,
+    });
+
+    const task = taskById.get(taskId);
+    if (task) {
+      const items = timephasedWorkItems(asgnEl);
+      if (items.length > 0 && task.time.scheduleStart) {
+        const periods = absoluteItemsToContourPeriods(
+          { engine: engineForTask(task), task, taskStart: parseInstant(task.time.scheduleStart), options: placementOptions },
+          items,
+        );
+        const hasWork = periods.some(p => p.workMinutes > 0);
+        const informative = periods.length > 1 || contour === MSPDI_WORKCONTOUR_CONTOURED;
+        if (hasWork && informative) collectContour(contoursByTaskId, taskId, { resourceUid, resourceId, periods });
       }
     }
   }
@@ -906,14 +867,9 @@ function readMspdiRecurringData(exc: Element, fromDate: Date, toDate: Date | nul
 function readWorkingTimes(parent: Element): { bands: { start: number; end: number }[]; first?: { from: string; to: string } } {
   const bands: { start: number; end: number }[] = [];
   let first: { from: string; to: string } | undefined;
-  const roots = parent.getElementsByTagName('WorkingTimes');
-  for (let r = 0; r < roots.length; r++) {
-    const timesRoot = roots[r];
-    if (timesRoot.parentElement !== parent) continue;
-    const workingTimeEls = timesRoot.getElementsByTagName('WorkingTime');
-    for (let k = 0; k < workingTimeEls.length; k++) {
-      const wt = workingTimeEls[k];
-      if (wt.parentElement !== timesRoot) continue;
+  const timesRoot = childElements(parent, 'WorkingTimes')[0];
+  if (timesRoot) {
+    for (const wt of childElements(timesRoot, 'WorkingTime')) {
       const fromText = getElementText(wt, 'FromTime');
       const toText = getElementText(wt, 'ToTime');
       if (!first) first = { from: fromText, to: toText };
@@ -921,7 +877,6 @@ function readWorkingTimes(parent: Element): { bands: { start: number; end: numbe
       const en = clockToMinutes(toText);
       if (st != null && en != null) bands.push({ start: st, end: en });
     }
-    break;
   }
   return { bands, first };
 }
@@ -931,16 +886,15 @@ function canonicalExceptionBands(bands: { start: number; end: number }[]): { sta
 }
 
 function readRawMspdiExceptions(calEl: Element): RawException[] {
-  const exceptionsRoot = calEl.getElementsByTagName('Exceptions')[0];
+  const exceptionsRoot = childElements(calEl, 'Exceptions')[0];
   if (!exceptionsRoot) return readLegacyDayExceptions(calEl);
-  const exceptionEls = exceptionsRoot.getElementsByTagName('Exception');
+  const exceptionEls = childElements(exceptionsRoot, 'Exception');
   const out: RawException[] = [];
   const limit = Math.min(exceptionEls.length, MAX_CALENDAR_EXCEPTIONS);
   for (let i = 0; i < limit; i++) {
     const exc = exceptionEls[i];
-    if (exc.parentElement !== exceptionsRoot) continue;
 
-    const timePeriod = exc.getElementsByTagName('TimePeriod')[0];
+    const timePeriod = childElements(exc, 'TimePeriod')[0];
     if (!timePeriod) continue;
     const fromDateRaw = getElementText(timePeriod, 'FromDate');
     const toDateRaw = getElementText(timePeriod, 'ToDate');
@@ -964,14 +918,17 @@ function readRawMspdiExceptions(calEl: Element): RawException[] {
   return out.length > 0 ? out : readLegacyDayExceptions(calEl);
 }
 
+function calendarWeekDays(calEl: Element): Element[] {
+  return childElements(calEl, 'WeekDays').flatMap(week => childElements(week, 'WeekDay'));
+}
+
 function readLegacyDayExceptions(calEl: Element): RawException[] {
-  const weekDays = calEl.getElementsByTagName('WeekDay');
+  const weekDays = calendarWeekDays(calEl);
   const out: RawException[] = [];
   for (let i = 0; i < weekDays.length && out.length < MAX_CALENDAR_EXCEPTIONS; i++) {
     const wd = weekDays[i];
-    if (wd.parentElement?.tagName !== 'WeekDays' || wd.parentElement.parentElement !== calEl) continue;
     if (getElementInt(wd, 'DayType', -1) !== 0) continue;
-    const timePeriod = wd.getElementsByTagName('TimePeriod')[0];
+    const timePeriod = childElements(wd, 'TimePeriod')[0];
     if (!timePeriod) continue;
     const fromDateRaw = getElementText(timePeriod, 'FromDate');
     const toDateRaw = getElementText(timePeriod, 'ToDate');
@@ -1081,11 +1038,10 @@ interface WeekEntry {
 }
 
 function readOwnWeek(calEl: Element): WeekEntry[] {
-  const weekDays = calEl.getElementsByTagName('WeekDay');
+  const weekDays = calendarWeekDays(calEl);
   const out: WeekEntry[] = [];
   for (let i = 0; i < weekDays.length; i++) {
     const wd = weekDays[i];
-    if (wd.parentElement?.tagName !== 'WeekDays' || wd.parentElement.parentElement !== calEl) continue;
     const dayType = getElementInt(wd, 'DayType');
     if (dayType < 1 || dayType > 7) continue;
     const working = getElementInt(wd, 'DayWorking') === 1;
@@ -1111,13 +1067,10 @@ function readCalendars(root: Element, budget: HolidayBudget): {
   const fileMinutesPerDay = getElementInt(root, 'MinutesPerDay');
   const opsFile = opsDurationUnitFieldId(root) !== null;
   const projectFileHoursPerDay = fileMinutesPerDay > 0 ? fileMinutesPerDay / 60 : undefined;
-  const calendarsRoot = root.getElementsByTagName('Calendars')[0];
+  const calendarsRoot = childElements(root, 'Calendars')[0];
   const allEls = new Map<number, Element>();
   if (calendarsRoot) {
-    const calElements = calendarsRoot.getElementsByTagName('Calendar');
-    for (let i = 0; i < calElements.length; i++) {
-      const calEl = calElements[i];
-      if (calEl.parentElement !== calendarsRoot) continue;
+    for (const calEl of childElements(calendarsRoot, 'Calendar')) {
       const uid = getElementInt(calEl, 'UID', -1);
       if (uid < 0 || allEls.has(uid)) continue;
       allEls.set(uid, calEl);
@@ -1127,13 +1080,7 @@ function readCalendars(root: Element, budget: HolidayBudget): {
   const first = allEls.keys().next();
   if (first.done) return { calendar: createDefaultCalendar(), resourceCalendars: [], calUidToId };
 
-  let declared = -1;
-  const uidEls = root.getElementsByTagName('CalendarUID');
-  for (let i = 0; i < uidEls.length; i++) {
-    if (uidEls[i].parentElement !== root) continue;
-    declared = toInt(uidEls[i].textContent ?? '', -1);
-    break;
-  }
+  const declared = toInt(directChildText(root, 'CalendarUID'), -1);
   const projectCalUid = allEls.has(declared) ? declared : first.value;
 
   const baseUidOf = (uid: number): number => getElementInt(allEls.get(uid)!, 'BaseCalendarUID', -1);

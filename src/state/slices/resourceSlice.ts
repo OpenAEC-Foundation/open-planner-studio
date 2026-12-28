@@ -3,7 +3,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { TimephasedContourPeriod } from '@/types/task';
 import { generateId } from '@/utils/id';
 import { sameValue } from '@/utils/sameValue';
-import { promoteCalendarToProject, setProjectCalendarId, syncProjectCalendar } from '../syncProjectCalendar';
+import { promoteCalendarToProject, syncProjectCalendar } from '../syncProjectCalendar';
 import { setTaskTypesVisible } from '../projectPatch';
 import {
   taskCalendarHoursPerDay, taskWorkMinutesOf, hourInputFinishBasis,
@@ -19,6 +19,7 @@ import {
 } from '@/engine/work/workRuleApply';
 import { notifyWorkRuleDurationsChanged } from '../taskTypesNotice';
 import { assignmentsByTask, captureCalendarLibraryChange, detachTasksFromCalendars, settleCalendarLibraryChange, tasksOnCalendar } from '../calendarTasks';
+import { commitCalendarLibraryOn, type CalendarLibraryCommit } from '../calendarLibraryCommit';
 import { assignTaskTimephasedContoursAt } from '../collectionFields';
 import type { Task } from '@/types/task';
 import { notifyTimephasedLoss } from '../timephasedLossNotice';
@@ -26,20 +27,6 @@ import { notifyOtherWorkChanged, type AssignmentEdit } from '../otherWorkNotice'
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 import type { AppSliceFactory } from './types';
 import { isSummaryTask } from '@/utils/taskHierarchy';
-import type { AppState } from '../appStore';
-
-type CalendarLibraryState = Pick<AppState, 'calendars' | 'calendar' | 'project' | 'resources' | 'tasks'>;
-
-function libraryCommitChanges(s: CalendarLibraryState, calendars: WorkCalendar[], projectCalendarId: string): boolean {
-  if (!sameValue(s.calendars, calendars)) return true;
-  const ids = new Set(calendars.map(c => c.id));
-  const nextProjectId = ids.has(projectCalendarId) ? projectCalendarId : (calendars[0]?.id ?? s.project.calendarId);
-  if (nextProjectId !== s.project.calendarId) return true;
-  if (s.resources.some(r => r.calendarId && !ids.has(r.calendarId))) return true;
-  if (s.tasks.some(t => t.calendarId && !ids.has(t.calendarId))) return true;
-  const entry = calendars.find(c => c.id === nextProjectId);
-  return !entry || !sameValue(s.calendar, entry);
-}
 
 export interface ResourceSlice {
   resources: Resource[];
@@ -323,32 +310,15 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   },
 
   commitCalendarLibrary: (calendars, projectCalendarId) => {
-    let lostCount = 0;
-    let changed = 0;
-    let committed = false;
+    let commit: CalendarLibraryCommit | null = null;
     runtime.mutate(set, (s) => {
-      if (!libraryCommitChanges(s, calendars, projectCalendarId)) return false;
-      committed = true;
-      const k2 = captureCalendarLibraryChange(s);
-      s.calendars = calendars;
-      const ids = new Set(calendars.map(c => c.id));
-      for (const r of s.resources) {
-        if (r.calendarId && !ids.has(r.calendarId)) r.calendarId = undefined;
-      }
-      lostCount += detachTasksFromCalendars(s, (calendarId) => !ids.has(calendarId));
-      if (ids.has(projectCalendarId)) {
-        setProjectCalendarId(s, projectCalendarId);
-      } else if (calendars[0]) {
-        setProjectCalendarId(s, calendars[0].id);
-      }
-      syncProjectCalendar(s);
-      const settled = settleCalendarLibraryChange(s, k2);
-      changed = settled.changed;
-      lostCount += settled.lost;
+      commit = commitCalendarLibraryOn(s, calendars, projectCalendarId);
+      return commit ? undefined : false;
     }, { stale: true });
+    const committed = commit as CalendarLibraryCommit | null;
     if (!committed) return false;
-    if (changed > 0) notifyWorkRuleDurationsChanged(get().notify, changed);
-    if (lostCount > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lostCount);
+    if (committed.changed > 0) notifyWorkRuleDurationsChanged(get().notify, committed.changed);
+    if (committed.lostTaskIds.length > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, committed.lostTaskIds.length);
     get().recomputeResourceLoad();
     return true;
   },

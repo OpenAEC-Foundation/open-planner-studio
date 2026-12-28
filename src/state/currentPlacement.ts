@@ -2,6 +2,7 @@ import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
+import { countsFromStart } from '@/engine/scheduler/phaseDuration';
 import type { Task } from '@/types/task';
 import { shownFinish, shownStart, startIsActual } from '@/utils/taskDates';
 import type { TaskPlacement } from '@/utils/taskDurationInput';
@@ -58,8 +59,10 @@ export function startsForTypedFinishes(
     return finish === undefined ? [] : [[task.id, finishingAt(task, finish)] as const];
   }));
   const sequences = expandSummaryRelations(input.tasks, input.sequences).sequences.map(sequence => {
-    const end = sequence.type.startsWith('FINISH_') ? typedEnds.get(sequence.predecessorId) : undefined;
-    return end ? { ...sequence, predecessorId: end.id } : sequence;
+    const end = typedEnds.get(sequence.predecessorId);
+    if (!end) return sequence;
+    const predecessorId = countsFromStart(sequence.type) ? sequence.predecessorId : end.id;
+    return { ...sequence, predecessorId, measuredBy: { start: sequence.predecessorId, finish: end.id } };
   });
   const result = new CPMSolver([...leaves, ...typedEnds.values()], sequences, input.calendar, input.calendars, input).solve();
   if (result.error) return new Map();

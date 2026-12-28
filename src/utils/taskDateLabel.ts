@@ -6,6 +6,8 @@ import { isElapsedTask, isZeroDurationMilestone } from '@/engine/scheduler/durat
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import type { DateNotation, TimeNotation } from '@/types/view';
+import { displayDate, displayDateTime } from '@/utils/displayDate';
 
 const clockCache = new WeakMap<WorkCalendar, DayClock>();
 
@@ -64,4 +66,23 @@ export function taskDateLabelIn(
 ): string {
   const calendar = resolveCalendar(task.calendarId, calendars.calendars as WorkCalendar[], calendars.calendar);
   return taskDateLabel(task, value, side, calendar, opts);
+}
+
+export type TaskIdDateText = (taskId: string, value: string | undefined, side: InstantSide, opts?: TaskDateLabelOptions) => string;
+
+export interface TaskDateTextSource {
+  tasks: readonly Task[];
+  calendar: WorkCalendar;
+  calendars: readonly WorkCalendar[];
+  dateNotation: DateNotation;
+  timeNotation: TimeNotation;
+}
+
+export function taskIdDateText(source: TaskDateTextSource): TaskIdDateText {
+  const byId = new Map(source.tasks.map(task => [task.id, task]));
+  return (taskId, value, side, opts) => {
+    const task = byId.get(taskId);
+    if (!task) return displayDate(value, source.dateNotation);
+    return value ? displayDateTime(taskDateLabelIn(task, value, side, source, opts), source.dateNotation, source.timeNotation) : '';
+  };
 }

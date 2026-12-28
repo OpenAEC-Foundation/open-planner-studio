@@ -55,6 +55,7 @@ function listBaselinesCore(s: AppState) {
 
 const listBaselines: Command = {
   id: 'baseline.list',
+  keywords: ['snapshots', 'targets', 'versions'],
   description:
     'List baselines with their ids and which one is active.',
   policy: 'read',
@@ -102,6 +103,7 @@ function activateCore(ctx: CommandContext, p: ActivateArgs): MutationOutcome {
 
 const activateBaseline: Command = {
   id: 'baseline.activate',
+  keywords: ['choose', 'use', 'target'],
   description:
     'Make a baseline the active yardstick of baseline.compare and schedule.analyzeDelay; `null` = none.',
   policy: 'edit',
@@ -154,6 +156,7 @@ function renameCore(ctx: CommandContext, p: RenameArgs): MutationOutcome {
 
 const renameBaseline: Command = {
   id: 'baseline.rename',
+  keywords: ['label', 'snapshot'],
   description:
     'Rename a baseline; the new name must not be empty.',
   policy: 'edit',
@@ -226,6 +229,7 @@ function deleteCore(ctx: CommandContext, p: DeleteArgs): MutationOutcome {
 
 const deleteBaseline: Command = {
   id: 'baseline.delete',
+  keywords: ['snapshot', 'target'],
   description:
     'Delete a baseline; it cannot be rebuilt. Deleting the ACTIVE one activates the last remaining one.',
   policy: 'edit',

@@ -9,32 +9,46 @@ import { pathStamp, placedOn, type FileStamp, type PathReadCheck, type StampOut 
 import { compareTargetChunks, readChunks } from './sourceTargetContent';
 
 export interface AtomicWriteFs {
-  writeTextFile(path: string, text: string): Promise<void>;
+  writeTextFile(path: string, text: string, options?: TauriWriteOptions): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
 }
 
-export async function writeViaTemp(fs: AtomicWriteFs, target: string, tmp: string, text: string): Promise<void> {
-  await fs.writeTextFile(tmp, text);
+function failedAfterOpen(error: unknown): boolean {
+  return String(error instanceof Error ? error.message : error).startsWith(WRITE_AFTER_CREATE_ERROR);
+}
+
+async function replaceFromTemp(
+  fs: Pick<AtomicWriteFs, 'rename' | 'remove'>, target: string, tmp: string, write: () => Promise<void>,
+): Promise<void> {
+  let written = false;
   try {
+    await write();
+    written = true;
     await fs.rename(tmp, target);
-  } catch (err) {
-    try { await fs.remove(tmp); } catch { }
-    throw err;
+  } catch (error) {
+    if (written || failedAfterOpen(error)) await removeQuietly(fs, tmp);
+    throw error;
   }
 }
 
-export async function writeTextFileAtomic(dir: string, name: string, text: string, tmpSuffix = '.tmp'): Promise<void> {
+export function writeViaTemp(
+  fs: AtomicWriteFs, target: string, tmp: string, text: string, options?: TauriWriteOptions,
+): Promise<void> {
+  return replaceFromTemp(fs, target, tmp, () => fs.writeTextFile(tmp, text, options));
+}
+
+export async function writeTextFileAtomic(dir: string, name: string, text: string, tmpSuffix?: string): Promise<void> {
   const { join } = await import('@tauri-apps/api/path');
-  await writeTextFileAtomicAt(await join(dir, name), await join(dir, `${name}${tmpSuffix}`), text);
+  const target = await join(dir, name);
+  if (tmpSuffix !== undefined) return writeTextFileAtomicAt(target, await join(dir, `${name}${tmpSuffix}`), text);
+  const fs = await import('@tauri-apps/plugin-fs');
+  await writeViaTemp(fs, target, `${target}.${generateId()}.tmp`, text, { createNew: true });
 }
 
 export async function writeTextFileAtomicAt(target: string, tmp: string, text: string): Promise<void> {
   const fs = await import('@tauri-apps/plugin-fs');
-  await writeViaTemp(
-    { writeTextFile: (p, t) => fs.writeTextFile(p, t), rename: (a, b) => fs.rename(a, b), remove: p => fs.remove(p) },
-    target, tmp, text,
-  );
+  await writeViaTemp(fs, target, tmp, text);
 }
 
 export async function writeBytesFileAtomic(dir: string, name: string, bytes: Uint8Array, tmpSuffix = '.tmp'): Promise<void> {
@@ -42,13 +56,7 @@ export async function writeBytesFileAtomic(dir: string, name: string, bytes: Uin
   const { join } = await import('@tauri-apps/api/path');
   const target = await join(dir, name);
   const tmp = await join(dir, `${name}${tmpSuffix}`);
-  await fs.writeFile(tmp, bytes);
-  try {
-    await fs.rename(tmp, target);
-  } catch (err) {
-    try { await fs.remove(tmp); } catch { }
-    throw err;
-  }
+  await replaceFromTemp(fs, target, tmp, () => fs.writeFile(tmp, bytes));
 }
 
 export const USER_FILE_TMP_SUFFIX = '.ops-save.tmp';
@@ -148,7 +156,7 @@ export function tauriUserFileFs<D>(
     try {
       await write(path, data, options);
     } catch (err) {
-      if (String(err instanceof Error ? err.message : err).startsWith(WRITE_AFTER_CREATE_ERROR)) throw new OwnFileWriteError(err);
+      if (failedAfterOpen(err)) throw new OwnFileWriteError(err);
       throw err;
     }
   };

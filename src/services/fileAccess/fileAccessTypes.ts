@@ -40,6 +40,7 @@ export type SaveTargetCheck = (target: FileRef, emptiedByPicker?: boolean) => Pr
 
 export type RefuseBeforePlace = (() => boolean) & {
   readonly ready?: Promise<unknown>;
+  readonly refuseStagedHandle?: (handle: FileSystemFileHandle) => Promise<boolean>;
   readonly protectedPaths?: () => readonly ProtectedPath[];
   readonly onProtectedTarget?: () => void;
 };

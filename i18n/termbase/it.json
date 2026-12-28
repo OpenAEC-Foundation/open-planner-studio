@@ -1463,6 +1463,18 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "linea temporale",
+    "forms": [
+      "linea temporale",
+      "linee temporali"
+    ],
+    "avoid": [
+      "sequenza temporale"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "margine totale",
     "forms": [

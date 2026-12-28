@@ -1,4 +1,4 @@
-import type { MeasuredDuration } from '@/utils/taskDuration';
+import { phaseDays, type MeasuredDuration } from '@/utils/taskDuration';
 import { computeResourceLoad, loadProgressOf } from '@/engine/scheduler/ResourceLoad';
 import { resolveConventions } from '@/engine/scheduler/conventions/registry';
 import { isCostResource, type Resource, type ResourceAssignment } from '@/types/resource';
@@ -152,7 +152,7 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
       finish,
       baselineStart: bStart,
       baselineFinish: bFinish,
-      durationDays: span ? spanWorkDays(projectEngine, span) : isSummary ? Math.max(0, t.time.scheduleDuration) : durationDays(ctx, t),
+      durationDays: span ? spanWorkDays(projectEngine, span) : isSummary ? Math.max(0, phaseDays(t)) : durationDays(ctx, t),
       ...(isSummary ? {} : { duration: durationMeasure(t) }),
       hoursPerDay: taskHoursPerDay(ctx, t),
       completion,

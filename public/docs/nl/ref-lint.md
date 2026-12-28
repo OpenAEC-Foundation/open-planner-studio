@@ -4,10 +4,10 @@ Het lint bovenin het scherm heeft tabbladen, en elk tabblad heeft groepen met kn
 
 ## Hoe het lint zich gedraagt
 
-- **Tabbladen** — links staat *Bestand*, daarna *Start*, *Planning*, *Resources*, *Beeld*, *Instellingen*, *Tabel*, *IFC*, *Rapport* en, alleen met de MCP-koppeling aan, *MCP*.
+- **Tabbladen** — links staat *Bestand*, daarna *Start*, *Planning*, *Resources*, *Beeld*, *Instellingen*, *Tabel*, *IFC*, *Rapport* en, alleen met *Tabblad MCP tonen* aan, *MCP*.
 - **Wisselen met het muiswiel** — draai het muiswiel boven het lint, boven de tabbladen of boven de knoppen. Omlaag gaat naar het volgende tabblad, omhoog naar het vorige. Bij het eerste en het laatste tabblad stopt het. *Bestand* doet niet mee. Uitzetten: *App-instellingen*, groep *Werkruimte*, [Van tab wisselen met het muiswiel](settings://ribbonWheel).
 - **Smal venster** — past het lint niet, dan krimpen knoppen van rechts naar links tot een icoon. De naam staat dan als tooltip op de knop. Elke knop zonder eigen tooltip toont zijn naam.
-- **Lint inklappen** — het pijltje rechtsonder in het lint maakt er een platte strip van, met alleen iconen. De groep *Baselines & voortgang* en de groep *Verbinding* op het MCP-tabblad verdwijnen dan achter één knop met een uitklapvenster. Standaard: uitgeklapt. De keuze blijft bewaard.
+- **Lint inklappen** — het pijltje rechtsonder in het lint maakt er een platte strip van, met alleen iconen. De groep *Baselines & voortgang* verdwijnt dan achter één knop met een uitklapvenster. Standaard: uitgeklapt. De keuze blijft bewaard.
 - **Extensieknoppen** — een extensie kan achteraan een tabblad een eigen groep zetten. Zo'n knop doet wat de extensie hem meegeeft.
 
 ## Bestand
@@ -15,10 +15,11 @@ Het lint bovenin het scherm heeft tabbladen, en elk tabblad heeft groepen met kn
 Klik je op *Bestand*, dan neemt een eigen scherm (de Backstage) de werkruimte over. Het heeft geen lint. *Terug* sluit het weer. Heb je bij *Projectinstellingen* een wijziging gemaakt die je niet hebt toegepast, dan vraagt de app eerst wat hij ermee moet doen.
 
 - **Nieuw** — opent het venster *Nieuw project* en sluit de Backstage. De velden staan in [Nieuw project en Projectinstellingen](docs://ref-projectinfo).
+- **Nieuwe planning in dit bestand** — alleen als de actieve planning een opgeslagen IFCX-bestand is. Opent een nieuwe planning met de kalenders en resources van dat bestand in een nieuw tabblad; die gaat het bestand in zodra je *Opslaan* kiest. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan).
 - **Openen** — kiest een bestand en opent het als document. Sluit de Backstage.
 - **Recent** — lijst met recent geopende projecten; een klik opent het. Alleen zichtbaar als de omgeving bestanden kan heropenen: in de desktop-app en in browsers die bestandstoegang bieden, zoals Chrome en Edge. In andere browsers staat de knop er wel, maar blijft de pagina leeg.
 - **Voorbeelden** — meegeleverde voorbeeldplanningen, verdeeld in *Volledige showcase-planningen* (badge *Alle functies*) en *Eenvoudige voorbeelden*. Een klik opent er een in een nieuw tabblad.
-- **Opslaan** — werkt het projectbestand bij als de app ernaar kan schrijven. Na import uit CSV, XML, MPP of XER bewaart de app de planning in een nieuw IFC-bestand. Bij lokaal opslaan in Firefox krijg je een download.
+- **Opslaan** — werkt het projectbestand bij als de app ernaar kan schrijven. Na import uit CSV, XML, MPP of XER bewaart de app de planning in een nieuw IFCX-bestand. Bij lokaal opslaan in Firefox krijg je een download.
 - **Opslaan als** — bewaart een kopie van de planning. In de desktop-app kun je ook het bestandstype kiezen. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan).
 - **Exporteren** — kaarten per exportformaat, met een omschrijving. Een klik zet het project om en slaat het op, en brengt je terug naar *Start*. Heeft de planning een kring, dan staat de fout in de Backstage en blijf je daar. Is het project aan een resourcebibliotheek gekoppeld, dan staat eronder het vinkje *Bibliotheekbestand ernaast opslaan*; dat werkt alleen bij de IFC-kaart.
 - **Importeren** — bovenaan de kaart *Voortgang bijwerken uit een blad* (uitgeschakeld zonder taken), daaronder de importers die extensies toevoegen.
@@ -26,7 +27,7 @@ Klik je op *Bestand*, dan neemt een eigen scherm (de Backstage) de werkruimte ov
 - **Projectinstellingen** — de metadata en het rekenprofiel van dit project. Wijzigingen werken pas na *Toepassen*. Zie [Nieuw project en Projectinstellingen](docs://ref-projectinfo) en [Rekenprofielen en conventies](docs://uitleg-rekenprofielen).
 - **App-instellingen** — dezelfde instellingen als het venster *App-instellingen*.
 - **Extensies** — beheer en installatie van extensies; zie [Een extensie installeren en beheren](docs://howto-extensie-installeren).
-- **Bibliotheek** — beheer van resourcebibliotheken; zie [Resourcebibliotheken beheren en delen](docs://howto-bibliotheken-beheren).
+- **Bedrijven** — de bedrijven met hun resources, kalenders, huisstijl en bezetting; zie [Resourcebibliotheken beheren en delen](docs://howto-bibliotheken-beheren).
 - **Help** — de ingebouwde documentatie, ook met F1. Het zoekveld zoekt in titels, koppen en de tekst zelf. De artikelen staan in vier secties: *Tutorials*, *How-to*, *Uitleg* en *Referentie*. Bij *Documentatietaal* kies je *Volg de app-taal* of een taal uit de lijst. Nederlands en Engels zijn de brontalen; de andere talen hebben de artikelen die al vertaald zijn. Ontbreekt een artikel in jouw taal, dan lees je de Engelse versie, met een melding. De keuze blijft op dit apparaat bewaard, los van de taal van de app. Ook vanuit een venster of paneel kom je in Help: veel vensters en de panelen *Eigenschappen*, *Resources* en *Waarschuwingen* hebben rechtsboven een vraagteken (*Help bij dit onderdeel*), dat Help opent op het artikel over dat venster of paneel. Heb je in het venster iets ingevuld dat nog niet is opgeslagen, dan vraagt de app eerst *Opslaan*, *Annuleren* (je invoer weggooien) of *Terug* (in het venster blijven); daarna sluit het venster en opent Help. Een paar vensters, zoals *Taak bewerken* en *Resources nivelleren*, vragen dat altijd. Zonder invoer opent Help meteen.
 - **Rondleiding starten** — sluit de Backstage en start de rondleiding bij stap 1.
 - **Sluit project** — sluit het actieve document. Heeft het niet-opgeslagen wijzigingen, dan vraagt de app om bevestiging.
@@ -241,21 +242,15 @@ Het tabblad toont in de werkruimte het rapportscherm, met de rapportkeuzes en de
 
 ## MCP
 
-Het tabblad *MCP* bestaat alleen als [MCP-koppeling toestaan](settings://aiMode) aan staat (*App-instellingen*, groep *Geavanceerd*). Standaard: uit. Uitzetten haalt het tabblad weg en stopt de bridge. Een MCP-client werkt met je planning via een MCP-bridge die je hier start. Zie [Een MCP-client koppelen](docs://howto-ai-assistent-koppelen).
-
-### MCP › Server
-
-- **Bridge starten** en **Bridge stoppen** — start of stopt de MCP-bridge. Ernaast staat de status: *Uit*, *Actief op poort …*, *Poort … bezet* (met de reden) of *Fout*. Uitgeschakeld in de webversie; de tooltip zegt *De bridge werkt alleen in de desktop-app.* Dezelfde status staat als bolletje met *MCP* in de statusbalk.
+Het tabblad *MCP* bestaat alleen als [Tabblad MCP tonen](settings://aiMode) aan staat (*App-instellingen*, groep *Geavanceerd*). Standaard: uit. Het tabblad verbergen houdt een MCP-client niet tegen: wat die mag, stel je in bij *Toegang voor AI*. Een MCP-client werkt met je planning via `planner-cli`. Zie [Een MCP-client koppelen](docs://howto-ai-assistent-koppelen).
 
 ### MCP › Verbinding
 
-- **Poort** — de poort van de bridge. Standaard: 3877. Alleen te wijzigen als de status *Uit* is (tooltip *Alleen wijzigbaar wanneer de server gestopt is.*).
-- **Token** — het wachtwoord van de bridge, verborgen weergegeven. Kleine knoppen *Token tonen*/*Token verbergen*, *Kopiëren* en *Nieuw token*. *Nieuw token* vraagt eerst bevestiging, want een nieuw token verbreekt alle bestaande koppelingen; draait de bridge, dan herstart hij met het nieuwe token.
-- **Verbinden** — toont de verbindingsgegevens: endpoint, token, een configuratiefragment en een koppelprompt die je in je MCP-client plakt.
+- **Verbinden** — toont de verbindingsgegevens: een prompt die je in je assistent plakt, en onder *Zelf instellen* de opdracht `planner-cli connect` of de gegevens voor je MCP-client.
 
 ### MCP › Veiligheid
 
-- **Pauzeren** / **Hervatten** — weigert tijdelijk alle wijzigingen door de MCP-client; lezen blijft toegestaan en de bridge blijft actief. De knop licht rood op zolang het gepauzeerd is.
+- **Pauzeren** / **Hervatten** — weigert tijdelijk alle wijzigingen door de MCP-client; lezen blijft toegestaan. De knop licht rood op zolang het gepauzeerd is.
 - **Alleen lezen** — weigert alle wijzigende tools zolang dit aan staat.
 - **Auto-backup: aan** / **Auto-backup: uit** — maakt vóór de eerste MCP-wijziging per document automatisch een backup in IFC of IFCX. Standaard: aan.
 - **Nu backup maken** — schrijft meteen een backup en meldt de bestandsnaam. Alleen in de desktop-app.
@@ -263,4 +258,4 @@ Het tabblad *MCP* bestaat alleen als [MCP-koppeling toestaan](settings://aiMode)
 
 ### MCP › Activiteit
 
-- **Activiteitenpaneel** — toont of verbergt het paneel *MCP-activiteit* met de aanroepen van de bridge, met hun argumenten en antwoord.
+- **Activiteitenpaneel** — toont of verbergt het paneel *MCP-activiteit* met de opdrachten van een assistent, met hun argumenten en antwoord.

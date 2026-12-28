@@ -18,8 +18,11 @@ export function thirdPartyNotices(inputs) {
   for (const [name, dir] of [...bundledPackages].sort(([a], [b]) => a.localeCompare(b))) {
     const meta = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
     const licenseFile = readdirSync(dir).find((f) => /^(licen[cs]e|copying)(\.(md|txt))?$/i.test(f));
+    const author = typeof meta.author === 'string' ? meta.author : meta.author?.name;
     if (!licenseFile || !existsSync(join(dir, licenseFile))) {
-      throw new Error(`gebundeld pakket ${name} heeft geen licentiebestand in ${dir}`);
+      if (!meta.license || !author) throw new Error(`gebundeld pakket ${name} heeft geen licentiebestand in ${dir}`);
+      parts.push(`## ${name} ${meta.version}\n\nLicense: ${meta.license}, by ${author}. The package carries no license file.\n`);
+      continue;
     }
     parts.push(`## ${name} ${meta.version}\n\nLicense: ${meta.license ?? 'see below'}\n\n\`\`\`text\n${readFileSync(join(dir, licenseFile), 'utf8').trim()}\n\`\`\`\n`);
   }

@@ -1,19 +1,19 @@
 import type { AppState } from '@/state/appStore';
 import type { BackstageSection, RibbonTab, TimeScale, TraceMode, UIState } from '@/state/slices/types';
-import type { BuiltinFieldKey, FieldRef } from '@/types/fieldRef';
+import { BUILTIN_FIELD_KEYS, type BuiltinFieldKey, type FieldRef } from '@/types/fieldRef';
 import type { BarColorSelection, CriticalBarColors } from '@/types/barColor';
-import type { Command, CommandContext, CommandParams, CommandResult } from './command';
+import type { Command, CommandContext, CommandErr, CommandParams, CommandResult } from './command';
 import { computeScrollToDate, DEFAULT_ZOOM, resetZoom, ZOOM_STEP } from '@/utils/ganttViewport';
 import { saveRibbonCompact, saveShowBarDates, saveShowHistogram, saveShowMiniMap } from '@/utils/settingsStore';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
-import { commandError } from './runtime';
+import { commandError, dialogPatchGuard } from './runtime';
 import { done, NO_PARAMS, ON_PARAM } from './helpers';
 
 const ZOOM_TARGETS = ['in', 'out', 'reset', 'fit'] as const;
 type ZoomTarget = typeof ZOOM_TARGETS[number];
 
-const TIME_SCALES: readonly TimeScale[] = ['year', 'quarter', 'month', 'week', 'day', 'hour'];
+export const TIME_SCALES: readonly TimeScale[] = ['year', 'quarter', 'month', 'week', 'day', 'hour'];
 
 const PANELS = ['properties', 'resources', 'resourcesDocked', 'histogram', 'warnings', 'scheduleShift', 'columns', 'miniMap', 'aiActivity', 'debugTerminal'] as const;
 type Panel = typeof PANELS[number];
@@ -30,7 +30,7 @@ type TraceDirection = typeof TRACE_DIRECTIONS[number];
 const RIBBON_TABS: readonly RibbonTab[] = ['file', 'start', 'planning', 'resources', 'beeld', 'instellingen', 'table', 'ifc', 'report', 'ai'];
 const BACKSTAGE_SECTIONS: readonly BackstageSection[] = ['recent', 'examples', 'export', 'import', 'print', 'project-info', 'settings', 'extensions', 'library', 'help'];
 
-interface FieldRefParam { src: FieldRef['src']; key?: string; typeId?: string; defId?: string }
+export interface FieldRefParam { src: FieldRef['src']; key?: string; typeId?: string; defId?: string }
 
 const FIELD_REFS: { readonly [S in FieldRef['src']]: (raw: FieldRefParam) => FieldRef | string } = {
   builtin: (raw) => raw.key ? { src: 'builtin', key: raw.key as BuiltinFieldKey } : 'a builtin field needs `key`',
@@ -40,12 +40,12 @@ const FIELD_REFS: { readonly [S in FieldRef['src']]: (raw: FieldRefParam) => Fie
   resourceType: () => ({ src: 'resourceType' }),
 };
 
-const FIELD_REF = {
+export const FIELD_REF = {
   type: 'object',
-  description: 'builtin needs `key` (a column key), activityCode needs `typeId`, customField needs `defId`; resource and resourceType need nothing more.',
+  description: 'builtin needs `key`, activityCode needs `typeId`, customField needs `defId`; resource and resourceType need nothing more.',
   properties: {
     src: { type: 'string', enum: Object.keys(FIELD_REFS) },
-    key: { type: 'string', minLength: 1 },
+    key: { type: 'string', enum: [...BUILTIN_FIELD_KEYS] },
     typeId: { type: 'string', minLength: 1 },
     defId: { type: 'string', minLength: 1 },
   },
@@ -53,7 +53,7 @@ const FIELD_REF = {
   additionalProperties: false,
 } as const;
 
-const LEVELS_PARAMS = {
+export const LEVELS_PARAMS = {
   type: 'object',
   properties: {
     levels: {
@@ -71,7 +71,7 @@ const LEVELS_PARAMS = {
   additionalProperties: false,
 } as const;
 
-function fieldRef(raw: FieldRefParam): FieldRef | string {
+export function fieldRef(raw: FieldRefParam): FieldRef | string {
   return FIELD_REFS[raw.src](raw);
 }
 
@@ -109,31 +109,27 @@ function panelVisible(ui: UIState, panel: Panel): boolean {
   }
 }
 
-function showPanel(s: AppState, panel: Panel, open: boolean): void {
+function panelPatch(ui: UIState, panel: Panel, open: boolean): Partial<UIState> {
   switch (panel) {
-    case 'properties': s.setUI({ showPropertiesPanel: open }); return;
+    case 'properties': return { showPropertiesPanel: open };
     case 'warnings':
-      s.setUI(open && (s.ui.activeRibbonTab === 'ifc' || s.ui.activeRibbonTab === 'report')
+      return open && (ui.activeRibbonTab === 'ifc' || ui.activeRibbonTab === 'report')
         ? { showWarningsPanel: true, activeRibbonTab: 'start' }
-        : { showWarningsPanel: open });
-      return;
-    case 'scheduleShift': s.setUI({ showScheduleShiftPanel: open }); return;
-    case 'histogram':
-      s.setUI({ showHistogram: open });
-      void saveShowHistogram(open);
-      return;
-    case 'resources': s.setUI(open ? { showResourcePanel: true, resourcePanelDocked: false } : { showResourcePanel: false }); return;
-    case 'resourcesDocked':
-      s.setUI(open ? { showResourcePanel: true, resourcePanelDocked: true } : { showResourcePanel: false, resourcePanelDocked: false });
-      return;
-    case 'columns': s.setUI(open ? { activeRibbonTab: 'table', showColumnsDialog: true } : { showColumnsDialog: false }); return;
-    case 'miniMap':
-      s.setUI({ showMiniMap: open });
-      void saveShowMiniMap(open);
-      return;
-    case 'aiActivity': s.setUI({ aiActivityOpen: open }); return;
-    case 'debugTerminal': s.setUI({ debugTerminalOpen: open }); return;
+        : { showWarningsPanel: open };
+    case 'scheduleShift': return { showScheduleShiftPanel: open };
+    case 'histogram': return { showHistogram: open };
+    case 'resources': return open ? { showResourcePanel: true, resourcePanelDocked: false } : { showResourcePanel: false };
+    case 'resourcesDocked': return open ? { showResourcePanel: true, resourcePanelDocked: true } : { showResourcePanel: false, resourcePanelDocked: false };
+    case 'columns': return open ? { activeRibbonTab: 'table', showColumnsDialog: true } : { showColumnsDialog: false };
+    case 'miniMap': return { showMiniMap: open };
+    case 'aiActivity': return { aiActivityOpen: open };
+    case 'debugTerminal': return { debugTerminalOpen: open };
   }
+}
+
+function rememberPanel(panel: Panel, open: boolean): void {
+  if (panel === 'histogram') void saveShowHistogram(open);
+  if (panel === 'miniMap') void saveShowMiniMap(open);
 }
 
 function overlayOn(s: AppState, overlay: Overlay): boolean {
@@ -168,15 +164,26 @@ function modeOn(s: AppState, mode: Mode): boolean {
   }
 }
 
-function setMode(s: AppState, mode: Mode, on: boolean): void {
+function modePatch(mode: Exclude<Mode, 'splitView'>, on: boolean): Partial<UIState> {
   switch (mode) {
-    case 'presentation': s.setPresentationMode(on); return;
-    case 'splitView':
-      s.setSplitView(on ? { ratio: 0.5, secondaryZoom: s.view.zoom, secondaryScrollX: s.view.scrollX } : undefined);
-      return;
-    case 'drawRelations': s.setUI({ showDependencyMode: on }); return;
-    case 'splitTasks': s.setUI({ showSplitMode: on }); return;
+    case 'presentation': return { presentationMode: on };
+    case 'drawRelations': return { showDependencyMode: on };
+    case 'splitTasks': return { showSplitMode: on };
   }
+}
+
+function setMode(ctx: CommandContext, mode: Mode, on: boolean): CommandErr | null {
+  const s = ctx.app.store.getState();
+  if (mode === 'splitView') {
+    s.setSplitView(on ? { ratio: 0.5, secondaryZoom: s.view.zoom, secondaryScrollX: s.view.scrollX } : undefined);
+    return null;
+  }
+  const patch = modePatch(mode, on);
+  const refused = dialogPatchGuard(ctx, patch);
+  if (refused) return refused;
+  if (mode === 'presentation') s.setPresentationMode(on);
+  else s.setUI(patch);
+  return null;
 }
 
 function traceHas(mode: TraceMode, direction: TraceDirection): boolean {
@@ -239,6 +246,7 @@ function param<T>(params: CommandParams, key: string): T {
 export const viewCommands: Command[] = [
   {
     id: 'view.zoom',
+    keywords: ['fit', 'magnify', 'timeline', 'closer', 'wider'],
     description: 'Zoom the Gantt chart: one step in or out, back to the default, or so the whole project fits.',
     policy: 'look',
     needsApp: true,
@@ -263,6 +271,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.timeScale',
+    keywords: ['days', 'weeks', 'months', 'years', 'timeline', 'timescale'],
     description: 'Set the time scale of the Gantt chart.',
     policy: 'look',
     needsApp: true,
@@ -279,6 +288,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.panel',
+    keywords: ['sidebar', 'pane', 'toggle', 'properties', 'warnings', 'minimap'],
     description:
       'Show or hide a panel: the properties, warnings or schedule-shift panel at the side, the resource workspace ' +
       '(resources = its own window, resourcesDocked = at the side), the resource histogram, the column chooser of ' +
@@ -296,12 +306,17 @@ export const viewCommands: Command[] = [
       const s = ctx.app.store.getState();
       const { panel, open } = params as { panel: Panel; open?: boolean };
       const next = open ?? !panelVisible(s.ui, panel);
-      showPanel(s, panel, next);
+      const patch = panelPatch(s.ui, panel, next);
+      const refused = dialogPatchGuard(ctx, patch);
+      if (refused) return refused;
+      s.setUI(patch);
+      rememberPanel(panel, next);
       return done(ctx, { panel, open: next });
     },
   },
   {
     id: 'view.overlay',
+    keywords: ['slack', 'arrows', 'labels', 'today line', 'toggle', 'lines'],
     description:
       'Show or hide something drawn over the Gantt bars: the baseline bars, the progress line, the status date ' +
       'line, the resource colour accent, the float band, the relationship lines or the dates beside the bars.',
@@ -324,6 +339,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.mode',
+    keywords: ['fullscreen', 'split screen', 'draw links', 'toggle'],
     description:
       'Switch a mode of the window on or off: presentation (full screen), a split Gantt chart, drawing ' +
       'relationships by dragging between bars, or splitting bars by clicking them.',
@@ -341,12 +357,12 @@ export const viewCommands: Command[] = [
       const s = ctx.app.store.getState();
       const { mode, on } = params as { mode: Mode; on?: boolean };
       const next = on ?? !modeOn(s, mode);
-      setMode(s, mode, next);
-      return done(ctx, { mode, on: next });
+      return setMode(ctx, mode, next) ?? done(ctx, { mode, on: next });
     },
   },
   {
     id: 'view.trace',
+    keywords: ['upstream', 'downstream', 'driving path', 'follow', 'logic'],
     description: 'Highlight the chain of predecessors, successors or both of the selected task.',
     policy: 'look',
     needsApp: true,
@@ -367,6 +383,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.sort',
+    keywords: ['ascending', 'descending', 'column'],
     description: 'Sort the task list by one or more fields.',
     policy: 'look',
     needsApp: true,
@@ -380,6 +397,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.group',
+    keywords: ['group by', 'categorize', 'bands', 'column'],
     description: 'Group the task list by one or more fields.',
     policy: 'look',
     needsApp: true,
@@ -393,6 +411,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.clearFilter',
+    keywords: ['show all', 'unfilter', 'reset', 'hidden'],
     description: 'Show every task again: remove the filter of the task list.',
     policy: 'look',
     needsApp: true,
@@ -405,6 +424,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.collapse',
+    keywords: ['fold', 'hide subtasks', 'outline', 'minimize'],
     description: 'Collapse summary tasks or group bands of the task list.',
     policy: 'look',
     needsApp: true,
@@ -413,6 +433,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.expand',
+    keywords: ['unfold', 'show subtasks', 'outline'],
     description: 'Expand summary tasks or group bands of the task list.',
     policy: 'look',
     needsApp: true,
@@ -421,6 +442,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.histogramResource',
+    keywords: ['workload', 'chart', 'person', 'load'],
     description: 'Choose whose load the resource histogram shows: a resource, all resources (null), or the previous or next one.',
     policy: 'look',
     needsApp: true,
@@ -445,6 +467,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.goToToday',
+    keywords: ['now', 'current date', 'jump'],
     description: 'Scroll the Gantt chart to the status date, or to today when there is none.',
     policy: 'look',
     needsApp: true,
@@ -457,6 +480,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.tab',
+    keywords: ['menu', 'toolbar', 'backstage'],
     description: 'Open a tab of the ribbon; `file` opens the file menu, at `section` when given.',
     policy: 'look',
     needsApp: true,
@@ -478,6 +502,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.compactRibbon',
+    keywords: ['toolbar', 'small', 'minimal', 'dense'],
     description: 'Show the ribbon compact (one row of small buttons) or full.',
     policy: 'look',
     needsApp: true,
@@ -493,6 +518,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.compareBaseline',
+    keywords: ['second baseline', 'ghost bars', 'side by side', 'overlay'],
     description: 'Show or hide a baseline as an extra layer of bars beside the active one (two at most).',
     policy: 'look',
     needsApp: true,
@@ -514,6 +540,7 @@ export const viewCommands: Command[] = [
   },
   {
     id: 'view.barColors',
+    keywords: ['color', 'colour', 'palette', 'style', 'highlight'],
     description:
       'Colour the Gantt bars: by critical path, automatically, by WBS level or by the values of a field. ' +
       '`colors` sets the critical-path colours, `levelColors` the colour per WBS level; an empty one brings back the ' +

@@ -1,11 +1,11 @@
 import { isRecord } from '@/utils/guards';
 import { checkValue, hasKey } from './fieldTable';
-import { isOwnAttributeName, OWN_ATTRIBUTE_VALUES, ownSchemas, type SchemaChoice } from './nodes';
+import { attributeValuesOf, isOwnAttributeName, oneFactSchemas, OWN_ATTRIBUTE_VALUES, ownSchemas, type SchemaChoice } from './nodes';
 import { baselineCarriesCosts } from './fields/baselineFields';
 import { documentCarriesHouseStyle } from './fields/houseStyleFields';
 import { carriesIfcTimePeriods } from './fields/calendarSourceFields';
 import type { IfcxErrorPlace, IfcxReadErrorCode } from './ifcxErrors';
-import { ATTRIBUTE, OPS_NAMESPACE } from './profile';
+import { ATTRIBUTE, layoutOf, OPS_NAMESPACE, OWN_ATTRIBUTE, type IfcxLayout } from './profile';
 import { LEGACY_DOCUMENT_SCHEMA, LEGACY_DOCUMENT_VALUE } from './legacyDocument';
 
 export interface IfcxCheckProblem {
@@ -29,6 +29,8 @@ function expectedSchemas(choice: SchemaChoice): Record<string, unknown> {
   return schemas;
 }
 const legacySchemaJson = canonicalJson(LEGACY_DOCUMENT_SCHEMA);
+let oneFactDefinitions: Record<string, unknown> | undefined;
+const oneFactExpected = () => (oneFactDefinitions ??= oneFactSchemas(new Set(attributeValuesOf('one-fact').keys())));
 
 export function usesLegacyDocumentSchema(schemas: unknown): boolean {
   return isRecord(schemas) && canonicalJson(schemas[ATTRIBUTE.document]) === legacySchemaJson;
@@ -59,21 +61,27 @@ export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>)
   return { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption };
 }
 
-function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {
-  return name.startsWith(OPS_NAMESPACE)
+function unknownName(fromNewerApp: boolean, place: IfcxErrorPlace, what: string): IfcxCheckProblem {
+  return fromNewerApp
     ? { code: 'newer-profile', detail: `${what} van een nieuwere Open Planner Studio`, place }
     : { code: 'foreign', detail: `${what} dat Open Planner Studio niet schrijft`, place };
 }
 
+const LAYOUTS = Object.keys(OWN_ATTRIBUTE) as IfcxLayout[];
+
+function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {
+  return unknownName(name.startsWith(OPS_NAMESPACE) && !LAYOUTS.some(layout => isOwnAttributeName(name, layout)), place, what);
+}
+
 export function schemaDefinitionProblems(
-  schemas: unknown, used: ReadonlySet<string>, choice: SchemaChoice, legacyDocument = false,
+  schemas: unknown, used: ReadonlySet<string>, choice: SchemaChoice, legacyDocument = false, layout: IfcxLayout = 'legacy',
 ): IfcxCheckProblem[] {
   if (!isRecord(schemas)) return [{ code: 'invalid', detail: 'Het bestand heeft geen schemas', place: { field: 'schemas' } }];
-  const expected = expectedSchemas(choice);
+  const expected = layout === 'one-fact' ? oneFactExpected() : expectedSchemas(choice);
   const problems: IfcxCheckProblem[] = [];
   for (const name of Object.keys(schemas)) {
     const place = { attribute: name, field: 'schemas' };
-    if (!isOwnAttributeName(name)) problems.push(unknownAttribute(name, place, 'Een schema'));
+    if (!isOwnAttributeName(name, layout)) problems.push(unknownAttribute(name, place, 'Een schema'));
     else if (canonicalJson(schemas[name]) !== (legacyDocument && name === ATTRIBUTE.document
       ? legacySchemaJson : canonicalJson(expected[name]))) {
       problems.push({ code: 'invalid', detail: 'Het schema wijkt af van het profiel', place });
@@ -85,15 +93,25 @@ export function schemaDefinitionProblems(
   return problems;
 }
 
-export function attributeValueProblem(path: string, name: string, value: unknown, legacyDocument = false, paths?: ReadonlySet<string>): IfcxCheckProblem | undefined {
-  if (!isOwnAttributeName(name)) return unknownAttribute(name, { path, attribute: name }, 'Een attribuut');
-  const spec = legacyDocument && name === ATTRIBUTE.document ? LEGACY_DOCUMENT_VALUE : OWN_ATTRIBUTE_VALUES.get(name)!;
+export function attributeValueProblem(path: string, name: string, value: unknown, legacyDocument = false, paths?: ReadonlySet<string>,
+  layout: IfcxLayout = 'legacy'): IfcxCheckProblem | undefined {
+  if (!isOwnAttributeName(name, layout)) return unknownAttribute(name, { path, attribute: name }, 'Een attribuut');
+  const spec = legacyDocument && name === ATTRIBUTE.document ? LEGACY_DOCUMENT_VALUE : attributeValuesOf(layout).get(name)!;
   const problem = checkValue(spec, value, paths);
   if (!problem) return undefined;
   const place = { path, attribute: name, field: problem.field };
   return problem.kind === 'invalid'
     ? { code: 'invalid', detail: `Ongeldige waarde: ${problem.detail}`, place }
-    : unknownAttribute(name, place, 'Een veld');
+    : unknownName(name.startsWith(OPS_NAMESPACE), place, 'Een veld');
+}
+
+function formatVersionIn(data: readonly unknown[]): string | undefined {
+  for (const entry of data) {
+    const attributes = isRecord(entry) && isRecord(entry.attributes) ? entry.attributes : undefined;
+    const document = attributes?.[OWN_ATTRIBUTE.legacy.document] ?? attributes?.[OWN_ATTRIBUTE['one-fact'].document];
+    if (isRecord(document) && typeof document.formatVersion === 'string') return document.formatVersion;
+  }
+  return undefined;
 }
 
 export function ifcxSchemaProblems(document: unknown): string[] {
@@ -101,6 +119,7 @@ export function ifcxSchemaProblems(document: unknown): string[] {
   const used = new Set<string>();
   const paths = new Set<string>(document.data.flatMap(entry => isRecord(entry) && typeof entry.path === 'string' ? [entry.path] : []));
   const legacyDocument = usesLegacyDocumentSchema(document.schemas);
+  const layout = layoutOf(formatVersionIn(document.data));
   const problems: IfcxCheckProblem[] = [];
   const attributes: [string, unknown][] = [];
   for (const entry of document.data) {
@@ -108,10 +127,10 @@ export function ifcxSchemaProblems(document: unknown): string[] {
     for (const [name, value] of Object.entries(entry.attributes)) {
       used.add(name);
       attributes.push([name, value]);
-      const problem = attributeValueProblem(String(entry.path), name, value, legacyDocument, paths);
+      const problem = attributeValueProblem(String(entry.path), name, value, legacyDocument, paths, layout);
       if (problem) problems.push(problem);
     }
   }
-  problems.push(...schemaDefinitionProblems(document.schemas, used, schemaChoiceOf(attributes), legacyDocument));
+  problems.push(...schemaDefinitionProblems(document.schemas, used, schemaChoiceOf(attributes), legacyDocument, layout));
   return problems.map(problem => `${[problem.place.path, problem.place.attribute, problem.place.field].filter(Boolean).join(' ')}: ${problem.detail}`);
 }

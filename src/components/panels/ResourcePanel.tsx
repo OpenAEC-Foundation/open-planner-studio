@@ -3,13 +3,13 @@ import { CompanyCapacity, CapacityInput, capacityValue } from '../companyWorkspa
 import { ResourceTools } from '../companyWorkspace/ResourceTools';
 import { Picker, useLabel } from '../companyWorkspace/controls';
 import { useCompanyWorkspace } from '../companyWorkspace/state';
-import { useState, useMemo, useEffect, useCallback, type KeyboardEvent } from 'react';
+import { useState, useMemo, useEffect, useCallback, useReducer, type KeyboardEvent } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { Icon } from '@/components/icons';
 import { RESOURCE_TYPES as ALL_RESOURCE_TYPES, isCostResource, type Resource, type ResourceType, type AvailabilityStep } from '@/types/resource';
-import { localTodayIso } from '@/utils/dateUtils';
+import { addCalendarDays, formatDate, localTodayIso, parseDate } from '@/utils/dateUtils';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { UnitsInput } from '@/components/common/UnitsInput';
 import { DateTextInput } from '@/components/common/DateTextInput';
@@ -19,6 +19,9 @@ import { resourceDisplayColor, nextFreePaletteColor } from '@/engine/renderer/re
 import { useLiveGridNav } from './hooks/useLiveGridNav';
 import { controlKindOf, liveGridNavDirection } from '@/utils/gridNavigation';
 import { CommitColorInput } from '@/components/common/CommitInput';
+import { runShowingRefusal } from '@/state/runCommand';
+import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
+import type { CommandResult } from '@/commands/command';
 
 const loadResourceCalendarDialog = () => import('@/components/dialogs/ResourceCalendarDialog').then(m => m.ResourceCalendarDialog);
 
@@ -56,6 +59,17 @@ const TYPE_KEY = {
 } as const satisfies Record<ResourceType, string>;
 
 const NEW_CAL = '__new';
+
+const NEW_RESOURCE = 'tmp-new-resource';
+
+async function createResource(fields: ResourceFields & { name: string }): Promise<string | null> {
+  const result = await runShowingRefusal('resource.edit', { actions: [resourceCreate(fields, NEW_RESOURCE)] });
+  return result.ok ? (result.data as { created: Record<string, string> }).created[NEW_RESOURCE] ?? null : null;
+}
+
+function editPool(companyId: string, actions: Record<string, unknown>[]): Promise<CommandResult> {
+  return runShowingRefusal('library.editResources', { companyId, actions });
+}
 
 type ResourceView = 'company' | 'project' | 'occupancy';
 type PendingResourceDraft = { variant: 'project' | 'pool'; draft: ResourceDraft };
@@ -121,10 +135,6 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const assignments = useAppStore(s => s.assignments);
   const tasks = useAppStore(s => s.tasks);
   const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
-  const addResource = useAppStore(s => s.addResource);
-  const updateResource = useAppStore(s => s.updateResource);
-  const removeResource = useAppStore(s => s.removeResource);
-  const unlinkResourceFromLibrary = useAppStore(s => s.unlinkResourceFromLibrary);
   const setUI = useAppStore(s => s.setUI);
   const project = useAppStore(s => s.project);
   const companyId = managedId ?? project.companyId;
@@ -133,11 +143,6 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const currentView = useAppStore(s => s.ui.resourcesView);
   const resourcesView = managedId ? 'company' : currentView === 'company' ? 'project' : currentView;
   const pendingNewResource = useAppStore(s => s.ui.pendingNewResource);
-  const addPoolResource = useAppStore(s => s.addPoolResource);
-  const removePoolResource = useAppStore(s => s.removePoolResource);
-  const updatePoolResource = useAppStore(s => s.updatePoolResource);
-  const addLibraryResourceToProject = useAppStore(s => s.addLibraryResourceToProject);
-  const promoteResourceToPool = useAppStore(s => s.promoteResourceToPool);
   const linked = !!companyId && companies.some(c => c.id === companyId);
   const pool = companyId ? pools[companyId] : undefined;
   const inPoolView = linked && resourcesView === 'company' && !!pool;
@@ -168,7 +173,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     setPendingNew(previous => previous?.variant === variant ? previous : { variant, draft: freshDraft() });
   }, [variantForView]);
 
-  const commitPendingNew = (): string | null => {
+  const commitPendingNew = async (): Promise<string | null> => {
     if (!pendingNew) return null;
     const { variant, draft } = pendingNew;
     const trimmed = draft.name.trim();
@@ -189,25 +194,31 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       color: draft.color,
     };
     let newId: string | null = null;
+    setPendingNew(null);
     if (variant === 'pool' && companyId) {
-      newId = addPoolResource(companyId, base);
-      if (newId && !cost && (draft.calendarId || draft.parentId)) {
-        updatePoolResource(companyId, newId, { calendarId: draft.calendarId, parentId: draft.parentId });
+      const result = await editPool(companyId, [resourceCreate(base, NEW_RESOURCE)]);
+      newId = result.ok ? (result.data as { created: Record<string, string> }).created[NEW_RESOURCE] ?? null : null;
+      if (!newId) {
+        setPendingNew({ variant, draft });
+        return null;
       }
     } else if (variant === 'project') {
-      newId = addResource(base);
-      if (draft.shareWith && newId) {
+      newId = await createResource(base);
+      if (!newId) {
+        setPendingNew({ variant, draft });
+        return null;
+      }
+      if (draft.shareWith) {
         const current = useAppStore.getState();
         const target = current.pools[draft.shareWith];
         const resource = current.resources.find(r => r.id === newId);
         if (target && resource && current.project.companyId === draft.shareWith && !hasCompanyName(trimmed, target.resources)) {
-          onPromoteResource(resource, total);
+          void onPromoteResource(resource, total);
         } else {
           setProjectNotice(l('addedToProjectOnlyCheckThe'));
         }
       }
     }
-    setPendingNew(null);
     return newId;
   };
 
@@ -230,6 +241,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
 
   const grid = useLiveGridNav<GridField>({ rowIds: gridRowIds, fields: activeFields, onAppendRow: appendRow });
   const { requestFocus, flushPendingFocus } = grid;
+  const [, focusAfterRender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const {company, focusResource, returnResource} = useCompanyWorkspace.getState();
     if (!managedId && returnResource) {
@@ -243,9 +255,10 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     flushPendingFocus();
   });
 
-  const commitDraftAndMove = (mode: 'nextRow' | 'prevRow') => {
-    const newId = commitPendingNew();
-    if (!newId && pendingNew?.draft.name.trim()) return;
+  const commitDraftAndMove = async (mode: 'nextRow' | 'prevRow') => {
+    const typed = !!pendingNew?.draft.name.trim();
+    const newId = await commitPendingNew();
+    if (!newId && typed) return;
     if (mode === 'nextRow') {
       if (newId) {
         openDraft(managedId ? 'company' : useAppStore.getState().ui.resourcesView);
@@ -255,7 +268,10 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     }
     const rows = inPoolView && pool ? pool.resources : resources;
     const target = newId ?? rows[rows.length - 1]?.id;
-    if (target) requestFocus(target, 'name');
+    if (target) {
+      requestFocus(target, 'name');
+      focusAfterRender();
+    }
   };
 
   useEffect(() => {
@@ -264,13 +280,12 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     setPendingNew(p => (p && resourcesView !== 'occupancy' && p.variant === variantForView(resourcesView) ? p : null));
   }, [resourcesView, variantForView]);
 
-  const onAssignFromCompany = (resourceId: string) => {
-    const result = addLibraryResourceToProject(companyId!, resourceId);
-
-    setPoolNotice(result.resourceId ? null : l('couldNotAddResource'));
+  const onAssignFromCompany = async (resourceId: string) => {
+    const result = await runShowingRefusal('library.useInProject', { resourceIds: [resourceId] });
+    setPoolNotice(result.ok ? null : l('couldNotAddResource'));
   };
 
-  const onPromoteResource = (resource: Resource, units = resource.maxUnits) => {
+  const onPromoteResource = async (resource: Resource, units = resource.maxUnits) => {
     if (!companyId) return;
     if (pool && hasCompanyName(resource.name, pool.resources)) {
       const source = matchByName(resource.name, pool.resources.filter(item => item.type === resource.type));
@@ -278,9 +293,8 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       else setProjectNotice(l('thisNameAlreadyExistsChooseThe'));
       return;
     }
-    const result = promoteResourceToPool(companyId, units === resource.maxUnits ? resource : {...resource, maxUnits: units}, { dedupByName: true });
-
-    setProjectNotice(result ? resource.name + l('addedTo') + pool?.companyName : l('couldNotAddResource'));
+    const result = await runShowingRefusal('library.share', { kind: 'resource', id: resource.id, ...(units === resource.maxUnits ? {} : { maxUnits: units }) });
+    setProjectNotice(result.ok ? resource.name + l('addedTo') + pool?.companyName : l('couldNotAddResource'));
   };
 
   useResourceViewReset(companyId, linked, setUI);
@@ -317,26 +331,32 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     }
   };
 
+  const removeResource = (resourceId: string) => {
+    void runShowingRefusal('resource.edit', { actions: [{ action: 'delete', id: resourceId, cascade: true }] });
+  };
+
   const onAddClick = () => {
     openDraft(resourcesView);
     requestFocus(DRAFT_ROW_ID, 'name');
   };
 
-  const patch = (id: string, updates: Partial<Resource>) => updateResource(id, updates);
-  const poolPatch = (id: string, updates: Partial<Resource>) => {
-    if (companyId) updatePoolResource(companyId, id, updates);
+  const updateResource = (id: string, fields: ResourceFields) => {
+    void runShowingRefusal('resource.edit', { actions: [resourceUpdate(id, fields)] });
+  };
+  const patch = updateResource;
+  const poolPatch = (id: string, fields: ResourceFields) => {
+    if (companyId) void editPool(companyId, [resourceUpdate(id, fields)]);
   };
 
-  const linkNewCalendar = (dialog: { poolCompanyId?: string; linkResourceId?: string }, calendarId: string) => {
-    if (!dialog.linkResourceId) return;
-    if (dialog.poolCompanyId) updatePoolResource(dialog.poolCompanyId, dialog.linkResourceId, { calendarId });
-    else updateResource(dialog.linkResourceId, { calendarId });
+  const takeLibraryCalendar = async (resourceId: string, libraryId: string) => {
+    const result = await runShowingRefusal('library.useInProject', { calendarIds: [libraryId] });
+    const calendarId = result.ok ? (result.data as { added: Record<string, string> }).added[libraryId] : undefined;
+    if (calendarId) updateResource(resourceId, { calendarId });
   };
 
   const onCalendarChange = (resource: Resource, value: string) => {
     if(pool && value.startsWith('pool:')){
-      const result=useAppStore.getState().addLibraryCalendarToProject(pool.companyId,value.slice(5));
-      if(result.calendarId)updateResource(resource.id,{calendarId:result.calendarId});
+      void takeLibraryCalendar(resource.id, value.slice(5));
       return;
     }
     if (value === NEW_CAL) {
@@ -373,8 +393,8 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       calendarOptions={calendarOptions}
       crews={crewOptions}
       onChange={patch => setPendingNew(p => (p ? { variant: p.variant, draft: { ...p.draft, ...patch } } : p))}
-      onCommit={() => { commitPendingNew(); }}
-      onMove={commitDraftAndMove}
+      onCommit={() => { void commitPendingNew(); }}
+      onMove={mode => { void commitDraftAndMove(mode); }}
       onCancel={() => setPendingNew(null)}
       onReveal={() => grid.revealCell(DRAFT_ROW_ID, 'name')}
     />
@@ -426,11 +446,11 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                       onToggleSteps={() => setExpandedSteps(stepsOpen ? null : r.id)}
                       onPatch={updates => poolPatch(r.id, updates)}
                       onRequestRemove={() => setConfirmPoolDelete(r.id)}
-                      onConfirmRemove={() => { removePoolResource(companyId!, r.id); setConfirmPoolDelete(null); }}
+                      onConfirmRemove={() => { void editPool(companyId!, [{ action: 'delete', id: r.id }]); setConfirmPoolDelete(null); }}
                       onCancelRemove={() => setConfirmPoolDelete(null)}
                       onCalendarChange={value => onPoolCalendarChange(r, value)}
                       onEditCalendar={() => r.calendarId && setCalDialog({ id: r.calendarId, poolCompanyId: companyId! })}
-                      onAssignToProject={companyId === project.companyId && !(managedId && assigned.has(r.id)) ? () => onAssignFromCompany(r.id) : undefined}
+                      onAssignToProject={companyId === project.companyId && !(managedId && assigned.has(r.id)) ? () => void onAssignFromCompany(r.id) : undefined}
                       cellProps={grid.cellProps}
                       rowProps={grid.rowProps}
                     />
@@ -496,10 +516,10 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                     onEditCalendar={() => {
                       if (r.calendarId) setCalDialog({ id: r.calendarId });
                     }}
-                    onUnlink={() => unlinkResourceFromLibrary(r.id)}
+                    onUnlink={() => void runShowingRefusal('library.unlink', { resourceIds: [r.id] })}
                     onPromoteToLibrary={linked && companyId ? () => {
                       if (pool && !isCostResource(r) && !hasCompanyName(r.name, pool.resources)) setEditing({resource:r, companyId});
-                      else onPromoteResource(r);
+                      else void onPromoteResource(r);
                     } : undefined}
                     cellProps={grid.cellProps}
                     rowProps={grid.rowProps}
@@ -527,7 +547,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
         <Picker title={l('linkResource')} accept={l('linkResource')} disabled={false}
           close={() => setLinking(undefined)}
           submit={() => {
-            useAppStore.getState().linkRecognizedItems([{ kind: 'resource', projectId: linking.resource.id, poolId: linking.source.id }]);
+            void runShowingRefusal('library.connect', { links: [{ kind: 'resource', projectId: linking.resource.id, libraryId: linking.source.id }] });
             setLinking(undefined);
           }}>
           <p>{l('linkExistingResource', { resource: linking.resource.name, company: pool.companyName })}</p>
@@ -540,8 +560,8 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
           phased={!!(editing.source ?? editing.resource).availabilitySteps?.length}
           close={() => setEditing(undefined)}
           save={units => {
-            if (editing.source) updatePoolResource(editing.companyId, editing.source.id, {maxUnits: units});
-            else onPromoteResource(editing.resource, units);
+            if (editing.source) void editPool(editing.companyId, [resourceUpdate(editing.source.id, {maxUnits: units})]);
+            else void onPromoteResource(editing.resource, units);
           }}/>
       )}
       {calDialog !== null && ResourceCalendarDialog && (
@@ -549,7 +569,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
           calendarId={calDialog.id}
           companyName={calDialog.poolCompanyId ? pools[calDialog.poolCompanyId]?.companyName : undefined}
           poolCompanyId={calDialog.poolCompanyId}
-          onCreated={calDialog.linkResourceId ? (calendarId) => linkNewCalendar(calDialog, calendarId) : undefined}
+          linkResourceId={calDialog.linkResourceId}
           onClose={() => setCalDialog(null)}
         />
       )}
@@ -637,7 +657,7 @@ function ResourceRow({
   const commitRateDraft = () => {
     const raw = rateDraft.trim();
     const next = raw === '' ? undefined : parseFloat(raw);
-    if (next !== undefined && !Number.isFinite(next)) { setRateDraft(rateText); return; }
+    if (next !== undefined && (!Number.isFinite(next) || next < 0)) { setRateDraft(rateText); return; }
     if (next !== resource.costPerHour) onPatch({ costPerHour: next });
   };
 
@@ -1083,7 +1103,7 @@ function PendingNewRow({
             const raw = e.target.value;
             if (raw === '') { onChange({ costPerHour: undefined }); return; }
             const n = parseFloat(raw);
-            if (Number.isFinite(n)) onChange({ costPerHour: n });
+            if (Number.isFinite(n) && n >= 0) onChange({ costPerHour: n });
           }}
           {...cell('cost')}
           disabled={isCost}
@@ -1150,7 +1170,12 @@ function AvailabilityStepsEditor({ steps, onChange }: {
     onChange(steps.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
   };
   const remove = (idx: number) => onChange(steps.filter((_, i) => i !== idx));
-  const add = () => onChange([...steps, { from: localTodayIso(), maxUnits: 1 }]);
+  const add = () => {
+    const taken = new Set(steps.map(s => s.from));
+    let from = localTodayIso();
+    while (taken.has(from)) from = formatDate(addCalendarDays(parseDate(from), 1));
+    onChange([...steps, { from, maxUnits: 1 }]);
+  };
 
   return (
     <div className="flex flex-col gap-1.5">

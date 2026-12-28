@@ -25,7 +25,6 @@ export async function startTourFromWelcome(page: Page): Promise<void> {
   await expect(page.locator('[data-ops-tour-card]')).toBeVisible();
 }
 
-export const tourStep = (page: Page) => page.evaluate(() => window.__OPS__!.store.getState().ui.tourStepIndex);
 
 export async function completeTour(page: Page, eachStep?: () => Promise<void>): Promise<void> {
   const primary = page.locator('[data-ops-tour-card] .btn--primary');

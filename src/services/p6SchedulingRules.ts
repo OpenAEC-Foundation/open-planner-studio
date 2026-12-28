@@ -12,7 +12,6 @@ export function p6SchedulingRulesDiffer(
   if (CONVENTION_KEYS.some(key => own[key] !== p6[key])) return true;
   if (options.totalFloatMode === undefined) return true;
   if (options.useExpectedFinishDates === false && tasks.some(t => t.p6ExpectedFinish)) return true;
-  if (options.useExpectedFinishDates === undefined && tasks.some(t => t.p6ExpectedFinish)) return true;
   if ((options.p6CompletedLateFromRemainingWindow ?? false) !== (project.progressMode !== 'PROGRESS_OVERRIDE')
     && tasks.some(t => t.time.actualFinish)) return true;
   const own2 = project.schedulingOptions ?? {};

@@ -1,22 +1,28 @@
 const dbPromises = new Map<string, Promise<IDBDatabase>>();
 
+function cachedConnection(key: string, connect: (forget: () => void) => Promise<IDBDatabase>): Promise<IDBDatabase> {
+  const cached = dbPromises.get(key);
+  if (cached) return cached;
+  const forget = () => { if (dbPromises.get(key) === opening) dbPromises.delete(key); };
+  const opening = connect(forget);
+  dbPromises.set(key, opening);
+  void opening.catch(forget);
+  return opening;
+}
+
 /** De (gecachete) verbinding met `dbName`, met één object-store `storeName` (standaard keyPath
  *  `id`; de bibliotheek gebruikt `key`). Een versie-upgrade uit een andere tab of instantie sluit
  *  de verbinding; de volgende aanroep opent opnieuw. Gooit bij een openingsfout. */
 export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promise<IDBDatabase> {
   const cacheKey = `${dbName}::${storeName}::${keyPath}`;
-  const existing = dbPromises.get(cacheKey);
-  if (existing) return existing;
-  const p: Promise<IDBDatabase> = new Promise((resolve, reject) => {
+  return cachedConnection(cacheKey, forget => new Promise((resolve, reject) => {
     const req = indexedDB.open(dbName, 1);
-    const forget = () => { if (dbPromises.get(cacheKey) === p) dbPromises.delete(cacheKey); };
     // Geblokkeerd (een andere verbinding houdt de aanmaak tegen): meteen een fout, zodat de `idb*`-helpers hun
     // stille terugval nemen in plaats van eindeloos te wachten. Opent hij later toch, dan sluiten we die
     // verbinding; de volgende aanroep opent opnieuw (review #858).
     let blocked = false;
     req.onblocked = () => {
       blocked = true;
-      forget();
       reject(new Error(`IndexedDB ${dbName}: openen geblokkeerd`));
     };
     req.onupgradeneeded = () => {
@@ -35,13 +41,8 @@ export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promi
       };
       resolve(db);
     };
-    req.onerror = () => {
-      forget();
-      reject(req.error);
-    };
-  });
-  dbPromises.set(cacheKey, p);
-  return p;
+    req.onerror = () => reject(req.error);
+  }));
 }
 
 /** Alleen schema-metadata; het aanmaken van een index herschrijft geen recordinhoud. */
@@ -70,17 +71,12 @@ export function openDbStores(
   dbName: string, version: number, storeNames: readonly string[], indexes: readonly DbStoreIndex[] = [],
 ): Promise<IDBDatabase> {
   const cacheKey = `${dbName}::v${version}::${storeNames.join('+')}::${JSON.stringify(indexes)}`;
-  const existing = dbPromises.get(cacheKey);
-  if (existing) return existing;
-  const p: Promise<IDBDatabase> = new Promise((resolve, reject) => {
+  return cachedConnection(cacheKey, forget => new Promise((resolve, reject) => {
     const req = indexedDB.open(dbName, version);
     let settled = false;
-    // Een late gebeurtenis van deze aanvraag mag geen nieuwere cache-entry verwijderen.
-    const forget = () => { if (dbPromises.get(cacheKey) === p) dbPromises.delete(cacheKey); };
     const fail = (error: unknown) => {
       if (settled) return;
       settled = true;
-      forget();
       reject(error);
     };
     req.onblocked = () => fail(new IndexedDbUpgradeBlockedError(dbName, version));
@@ -116,9 +112,7 @@ export function openDbStores(
       resolve(db);
     };
     req.onerror = () => fail(req.error);
-  });
-  dbPromises.set(cacheKey, p);
-  return p;
+  }));
 }
 
 /** Alle records uit de store. Bij een IDB-fout: lege lijst (stil). */

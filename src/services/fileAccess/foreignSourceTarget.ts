@@ -40,6 +40,7 @@ function targetContent(handle: FileSystemFileHandle): (mark: ForeignSourceMark) 
 }
 
 export interface TargetReaders {
+  readHandle?: (handle: FileSystemFileHandle) => Promise<File | null>;
   scanPath?: (path: string, ownBomVersion: OwnBomVersion | null) => Promise<TargetForeignScan | null>;
   readSite?: (id: string) => Promise<Uint8Array | null>;
   readPath?: (path: string) => Promise<Uint8Array | null>;
@@ -67,7 +68,8 @@ export async function targetRefusal(
   try {
     switch (target.kind) {
       case 'handle': {
-        const file = await target.handle.getFile();
+        const file = await (readers.readHandle?.(target.handle) ?? target.handle.getFile());
+        if (!file) return 'unreadable';
         return await stillPlainTarget(target, handleStamp(file)) ? null : refusal(await (await targetScanner()).scanForeignTargetBlob(file, { ownBomVersion }));
       }
       case 'path':
@@ -108,7 +110,8 @@ export async function ifcxTargetRefusal(
 
 async function existingTargetBytes(target: Exclude<FileRef, { kind: 'site' }>, readers: TargetReaders): Promise<Uint8Array | null> {
   if (target.kind === 'handle') {
-    const file = await target.handle.getFile();
+    const file = await (readers.readHandle?.(target.handle) ?? target.handle.getFile());
+    if (!file) throw new Error('Het bestaande bestand is niet leesbaar.');
     return file.size === 0 ? null : new Uint8Array(await file.arrayBuffer());
   }
   if (!readers.readPath) throw new Error('Geen lezer voor een bestaand pad.');

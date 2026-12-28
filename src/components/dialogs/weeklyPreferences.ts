@@ -20,13 +20,11 @@ function mappings() {
 
 export function rememberWeeklyMapping(projectId: string, headers: string[], mapping: WeeklyMapping, fields: CustomFieldDef[]) {
   const saved = new Set(fields.map(textRole));
+  const stored = (role: string) => role.startsWith('text:') && !saved.has(role) ? 'new' : role;
   const projects = mappings();
   projects.set(projectId, {
-    key: headers[mapping.key], target: mapping.target,
-    columns: headers.map((header, i) => {
-      const role = mapping.columns[i];
-      return [header, role.startsWith('text:') && !saved.has(role) ? 'new' : role];
-    }),
+    key: headers[mapping.key], target: stored(mapping.target),
+    columns: headers.map((header, i) => [header, stored(mapping.columns[i])]),
   });
   writeLocal(STORAGE_KEY, JSON.stringify([...projects]));
 }
@@ -37,14 +35,14 @@ export function initialWeeklyMapping(projectId: string, headers: string[], field
     const saved = mappings().get(projectId);
     if (!saved) return suggested;
     const columns = new Map<string, string>(saved.columns);
+    const restored = (role: string | undefined, name: string) => {
+      if (role !== 'new') return role;
+      const field = [...fields, ...added].find(field => field.name === name);
+      return field ? textRole(field) : '';
+    };
     const mapping = {
-      key: headers.indexOf(saved.key), target: saved.target,
-      columns: headers.map((name, i) => {
-        const role = columns.get(name);
-        if (role !== 'new') return role ?? suggested.columns[i];
-        const field = [...fields, ...added].find(field => field.name === name);
-        return field ? textRole(field) : '';
-      }),
+      key: headers.indexOf(saved.key), target: restored(saved.target, saved.key) ?? '',
+      columns: headers.map((name, i) => restored(columns.get(name), name) ?? suggested.columns[i]),
     };
     if (validMapping(mapping, [...fields, ...added])) return mapping;
   } catch {

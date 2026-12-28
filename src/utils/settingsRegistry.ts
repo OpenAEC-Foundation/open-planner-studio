@@ -93,7 +93,6 @@ export const SETTINGS: SettingDescriptor[] = [
   } }),
 
   setting({ key: 'aiMode', field: 'aiMode', parse: parseBoolean }),
-  setting({ key: 'aiAutostart', field: 'aiAutostart', parse: parseBoolean }),
 
   setting({ key: 'documentChromeStyle', field: 'documentChromeStyle', parse: parseEnum(DOCUMENT_CHROME_STYLES) }),
 

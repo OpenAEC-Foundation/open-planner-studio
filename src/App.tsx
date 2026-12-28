@@ -7,7 +7,7 @@ import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
 import {
-  installCsvColumnAsker, installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
+  installCsvColumnAsker, installIfcxPlanningAsker, installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
 } from '@/state/pendingQuestion';
 import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
@@ -36,6 +36,8 @@ import { useSettingsBootstrap } from '@/hooks/useSettingsBootstrap';
 import { useDemoStartExample } from '@/hooks/useDemoStartExample';
 import { useSiteInitialFile } from '@/hooks/useSiteInitialFile';
 import { useLaunchFiles } from '@/hooks/useLaunchFiles';
+import { useAgentLink } from '@/hooks/useAgentLink';
+import { useCommandLineOffer } from '@/hooks/useCommandLineOffer';
 import { useAutoCalcCPM } from '@/hooks/useAutoCalcCPM';
 import { useExternalSourceCheck } from '@/hooks/useExternalSourceCheck';
 import { useDependentProjectsAutoSearch } from '@/hooks/useDependentProjectsAutoSearch';
@@ -45,7 +47,6 @@ import { useAutoSave } from '@/hooks/useAutoSave';
 import { useAppCloseGuard } from '@/hooks/useAppCloseGuard';
 import { useRecoveryRestore } from '@/hooks/useRecoveryRestore';
 import { useUpdateCheck } from '@/hooks/useUpdateCheck';
-import { useAiAutostart } from '@/hooks/useAiAutostart';
 import { useMcpDiscovery } from '@/hooks/useMcpDiscovery';
 import { useFullscreenSync } from '@/hooks/useFullscreenSync';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -94,6 +95,7 @@ const ExtensionConsentDialog = EXTENSIONS_ENABLED
 const ActualStartDialog = lazy(() => import('@/components/dialogs/ActualStartDialog').then(m => ({ default: m.ActualStartDialog })));
 const PhaseAssignmentDialog = lazy(() => import('@/components/dialogs/PhaseAssignmentDialog').then(m => ({ default: m.PhaseAssignmentDialog })));
 const CsvColumnsDialog = lazy(() => import('@/components/dialogs/CsvColumnsDialog').then(m => ({ default: m.CsvColumnsDialog })));
+const IfcxPlanningsDialog = lazy(() => import('@/components/dialogs/IfcxPlanningsDialog').then(m => ({ default: m.IfcxPlanningsDialog })));
 const SiteOpenDialog = lazy(() => import('@/components/dialogs/SiteOpenDialog').then(m => ({ default: m.SiteOpenDialog })));
 const FormatNoticeDialog = lazy(() => import('@/components/dialogs/FormatNoticeDialog').then(m => ({ default: m.FormatNoticeDialog })));
 const SiteSaveDialog = lazy(() => import('@/components/dialogs/SiteSaveDialog').then(m => ({ default: m.SiteSaveDialog })));
@@ -105,6 +107,7 @@ const IfcSchemaQuestionDialog = lazy(() => import('@/components/dialogs/IfcSchem
 const FeedbackDialog = lazy(() => import('@/components/dialogs/FeedbackDialog').then(m => ({ default: m.FeedbackDialog })));
 const LevelingDialog = lazy(() => import('@/components/dialogs/LevelingDialog').then(m => ({ default: m.LevelingDialog })));
 const BaselineDialog = lazy(() => import('@/components/dialogs/BaselineDialog').then(m => ({ default: m.BaselineDialog })));
+const SiteRecordsDialog = lazy(() => import('@/components/dialogs/SiteRecordsDialog').then(m => ({ default: m.SiteRecordsDialog })));
 const MoveProjectDialog = lazy(() => import('@/components/dialogs/MoveProjectDialog').then(m => ({ default: m.MoveProjectDialog })));
 const ExternalSourceReviewDialog = lazy(() => import('@/components/dialogs/ExternalSourceReviewDialog').then(m => ({ default: m.ExternalSourceReviewDialog })));
 const ColumnsDialog = lazy(() => import('@/components/dialogs/ColumnsDialog').then(m => ({ default: m.ColumnsDialog })));
@@ -160,10 +163,12 @@ function AppContent() {
   const showLevelingDialog = useAppStore(s => s.ui.showLevelingDialog);
   const showBaselineDialog = useAppStore(s => s.ui.showBaselineDialog);
   const showMoveProjectDialog = useAppStore(s => s.ui.showMoveProjectDialog);
+  const showSiteRecordsDialog = useAppStore(s => s.ui.showSiteRecordsDialog);
   const externalSourceReview = useAppStore(s => s.ui.externalSourceReview);
   const pendingVariantDownload = useAppStore(s => s.ui.pendingVariantDownload);
   const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
   const showCsvColumns = useAppStore(s => s.ui.pendingCsvColumns !== null);
+  const showIfcxPlannings = useAppStore(s => s.ui.pendingIfcxPlannings !== null);
   const showWeeklyDialog = useAppStore(s => s.ui.showWeeklyDialog);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
@@ -229,7 +234,7 @@ function AppContent() {
 
   // Opslag via de site (issue #309): de vragen "Openen van de site" / "Opslaan op de site" aan hun
   // dialogen koppelen. Zonder deze registratie valt de vraag terug op "van/op deze pc" (veilig).
-  useEffect(() => { installSiteDialogAskers(); installCsvColumnAsker(); }, []);
+  useEffect(() => { installSiteDialogAskers(); installCsvColumnAsker(); installIfcxPlanningAsker(); }, []);
   // De schemavraag bij opslaan (issue #292): zonder deze registratie houdt opslaan stil het schema van
   // het bestand (de veilige terugval), maar dan krijgt de gebruiker de keuze niet.
   useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); installVariantDownloadAsker(); }, []);
@@ -247,6 +252,8 @@ function AppContent() {
   // Desktop: een bestand dat bij het starten is meegegeven, of door een tweede start (issue #1091). Ook pas
   // na de herstelkeuze; tot dan houdt Rust de paden vast.
   useLaunchFiles(recoveryResolved, recovery);
+  useAgentLink(recoveryResolved, recovery);
+  useCommandLineOffer(recoveryResolved, recovery);
   useEffect(() => {
     if (import.meta.env.DEV && !isTauri() && recoveryResolved && recovery === null) {
       void import('@/utils/devOpenLink').then(({ openDevLinkOnce }) => openDevLinkOnce());
@@ -354,10 +361,6 @@ function AppContent() {
   // Stille opstart-update-check (Tauri-only).
   useUpdateCheck();
 
-  // MCP-bridge automatisch starten wanneer AI-modus én autostart aanstaan (Tauri-only; de hook
-  // wacht op de asynchrone instellingen-hydratatie en start hoogstens één keer per app-sessie).
-  useAiAutostart();
-
   useMcpDiscovery();
 
   // Determine if we should show the gantt canvas or a full-panel view.
@@ -379,6 +382,7 @@ function AppContent() {
       <SiteOpenDialog />
       <SiteSaveDialog />
       {showCsvColumns && <CsvColumnsDialog />}
+      {showIfcxPlannings && <IfcxPlanningsDialog />}
       {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
       <IfcSchemaQuestionDialog />
       <PlanOnlyQuestionDialog />
@@ -545,6 +549,7 @@ function AppContent() {
         {showLevelingDialog && <LevelingDialog />}
         {showBaselineDialog && <BaselineDialog />}
         {showMoveProjectDialog && <MoveProjectDialog />}
+        {showSiteRecordsDialog && <SiteRecordsDialog />}
         {externalSourceReview !== null && <ExternalSourceReviewDialog />}
         {showColumnsDialog && activeTab !== 'table' && <ColumnsDialog />}
         {showFilterDialog && <FilterDialog />}

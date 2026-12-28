@@ -16,9 +16,14 @@ export function refreshProjectCalendarCache(s: CalendarCacheState): void {
   s.calendar = s.calendars.find((c) => c.id === s.project.calendarId) ?? s.calendar;
 }
 
+export function libraryWithProjectCalendar(s: CalendarCacheState): WorkCalendar[] {
+  if (s.calendars.some((c) => c.id === s.project.calendarId)) return s.calendars;
+  return [...s.calendars, { ...s.calendar, name: s.calendar.name || 'Projectkalender' }];
+}
+
 export function promoteProjectCalendarToLibrary(s: CalendarCacheState): void {
   if (s.calendars.some((c) => c.id === s.project.calendarId)) return;
-  s.calendars = [...s.calendars, { ...s.calendar, name: s.calendar.name || 'Projectkalender' }];
+  s.calendars = libraryWithProjectCalendar(s);
 }
 
 export function setProjectCalendarId(s: CalendarCacheState, id: string): void {

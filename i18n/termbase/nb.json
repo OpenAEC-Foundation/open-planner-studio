@@ -1298,18 +1298,21 @@
     "status": "tbx"
   },
   "resource-library": {
-    "term": "bibliotek",
+    "term": "ressursbibliotek",
     "forms": [
+      "ressursbibliotek",
+      "ressursbiblioteket",
+      "ressursbiblioteker",
+      "ressursbibliotekene",
       "bibliotek",
       "biblioteket",
-      "biblioteker",
       "bibliotekene"
     ],
     "avoid": [
       "pulje"
     ],
-    "source": "tbx",
-    "status": "tbx-chosen"
+    "source": "existing-ui",
+    "status": "existing-ui"
   },
   "resource-panel": {
     "term": "ressurspanel",
@@ -1640,6 +1643,17 @@
     ],
     "source": "existing-ui",
     "status": "arbitrated"
+  },
+  "timeline": {
+    "term": "tidslinje",
+    "forms": [
+      "tidslinje",
+      "tidslinjen",
+      "tidslinjer",
+      "tidslinjene"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
   },
   "total-float": {
     "term": "totalslakk",

@@ -5,7 +5,7 @@ description: "Record Open Planner Studio progress via planner_command_run (statu
 
 # Progress update with `planner_command_run`
 
-User facts only; never guess actual dates. `planner_command_list` wins.
+User facts only; never guess actual dates. `planner_command_search` wins.
 
 - Every change recalculates; report only numbers read after your last change. `scheduleError` ⇒ fix first.
 - `datesAsRecorded`: change nothing without the user's explicit consent (compare in a document.duplicate copy).

@@ -1,18 +1,9 @@
-import { directChildText, toInt } from '@/services/xmlDom';
+import { childElements, directChildText, toInt } from '@/services/xmlDom';
 import { DAY_TIME_ANCHOR } from '@/services/xmlInterchange';
 import { emptyMsProjectImportReport, type MsProjectImportReport } from '@/services/importTypes';
 
-function directChildren(parent: Element, tagName: string): Element[] {
-  const out: Element[] = [];
-  for (let i = 0; i < parent.children.length; i++) {
-    const child = parent.children[i];
-    if (child.localName === tagName || child.tagName === tagName) out.push(child);
-  }
-  return out;
-}
-
 function directChild(parent: Element | undefined, tagName: string): Element | undefined {
-  return parent ? directChildren(parent, tagName)[0] : undefined;
+  return parent ? childElements(parent, tagName)[0] : undefined;
 }
 
 const nonZero = (text: string): boolean => {
@@ -41,7 +32,7 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
 
   const collectBaselines = (el: Element) => {
     let workCostLost = false;
-    for (const baseline of directChildren(el, 'Baseline')) {
+    for (const baseline of childElements(el, 'Baseline')) {
       const number = Number.parseInt(directChildText(baseline, 'Number'), 10);
       if (!Number.isFinite(number) || number < 0 || number > 10) continue;
       const hasDates = ['Start', 'Finish'].some(tag => directChildText(baseline, tag) !== '');
@@ -59,7 +50,7 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
   };
 
   const baseline0Dates = (el: Element): { start?: string; finish?: string } | undefined => {
-    const baseline = directChildren(el, 'Baseline').find(b => toInt(directChildText(b, 'Number'), -1) === 0);
+    const baseline = childElements(el, 'Baseline').find(b => toInt(directChildText(b, 'Number'), -1) === 0);
     if (!baseline) return undefined;
     const at = (tag: string) => mspdiWallClock(directChildText(baseline, tag));
     return { start: at('Start'), finish: at('Finish') };
@@ -69,21 +60,21 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
   const hasHyperlink = (el: Element) => ['Hyperlink', 'HyperlinkAddress', 'HyperlinkSubAddress']
     .some(tag => directChildText(el, tag) !== '');
   const collectExtendedAttributes = (el: Element) => {
-    for (const attr of directChildren(el, 'ExtendedAttribute')) {
+    for (const attr of childElements(el, 'ExtendedAttribute')) {
       const fieldId = directChildText(attr, 'FieldID');
       const value = directChildText(attr, 'Value');
       const lookup = directChildText(attr, 'ValueID') !== '' || directChildText(attr, 'ValueGUID') !== '';
       if (!fieldId || (value === '' && !lookup) || (!lookup && isConsumed(fieldId, value, attr))) continue;
       customFieldIds.add(fieldId);
     }
-    for (const code of directChildren(el, 'OutlineCode')) {
+    for (const code of childElements(el, 'OutlineCode')) {
       const fieldId = directChildText(code, 'FieldID');
       if (!fieldId || (directChildText(code, 'ValueID') === '' && directChildText(code, 'ValueGUID') === '')) continue;
       customFieldIds.add(`outline:${fieldId}`);
     }
   };
 
-  const tasks = directChildren(directChild(root, 'Tasks') ?? root, 'Task');
+  const tasks = childElements(directChild(root, 'Tasks') ?? root, 'Task');
   for (const task of tasks) {
     const uid = Number.parseInt(directChildText(task, 'UID'), 10);
     if (!Number.isFinite(uid) || uid < 0) continue;
@@ -101,14 +92,14 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
     if (directChildText(task, 'Active') === '0') report.inactiveTasks++;
   }
 
-  for (const resource of directChildren(directChild(root, 'Resources') ?? root, 'Resource')) {
+  for (const resource of childElements(directChild(root, 'Resources') ?? root, 'Resource')) {
     const uid = Number.parseInt(directChildText(resource, 'UID'), 10);
     if (!Number.isFinite(uid) || uid < 0) continue;
     if (directChildText(resource, 'Notes') !== '') report.notes++;
     collectBaselines(resource);
     collectExtendedAttributes(resource);
     if (hasHyperlink(resource)) report.hyperlinks++;
-    const rates = directChildren(directChild(resource, 'Rates') ?? resource, 'Rate');
+    const rates = childElements(directChild(resource, 'Rates') ?? resource, 'Rate');
     const tableA = rates.filter(rate => (directChildText(rate, 'RateTable') || '0') === '0');
     const otherTables = rates.filter(rate => (directChildText(rate, 'RateTable') || '0') !== '0');
     const rateLost = nonZero(directChildText(resource, 'OvertimeRate'))
@@ -121,7 +112,7 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
     if (rateLost) report.resourceRates++;
   }
 
-  for (const assignment of directChildren(directChild(root, 'Assignments') ?? root, 'Assignment')) {
+  for (const assignment of childElements(directChild(root, 'Assignments') ?? root, 'Assignment')) {
     if (directChildText(assignment, 'Notes') !== '') report.notes++;
     if (nonZero(directChildText(assignment, 'BudgetCost'))) report.budgetCosts = (report.budgetCosts ?? 0) + 1;
     collectBaselines(assignment);

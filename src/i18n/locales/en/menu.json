@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Report",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Connection",
     "aiSafety": "Safety",
     "aiActivity": "Activity",
@@ -370,6 +369,7 @@
     "back": "Back",
     "recent": "Recent",
     "saveAs": "Save As",
+    "newPlanningInFile": "New schedule in this file",
     "export": "Export",
     "settings": "App settings",
     "closeProject": "Close project",
@@ -381,6 +381,7 @@
     "recentLoading": "Loading recent files…",
     "recentUnavailable": "This browser cannot reopen local files from Recent. Use Open to choose your project file again.",
     "recentOnSite": "On the site",
+    "recentIfcxSchema": "IFCX, schema {{version}}",
     "examples": "Examples",
     "examplesTitle": "Example projects",
     "examplesSubtitle": "Bundled construction schedules. Click to open in a new tab.",
@@ -468,7 +469,8 @@
     "profileHint": "Your project currently uses the {{name}} profile. We recommend the {{target}} profile for the best compatibility with this file format.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART standard, in the IFC schema of the project (default IFC 4.3 ADD2). 4D link with BIM models.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Tasks to the site…"
   },
   "extensions": {
     "title": "Extensions",

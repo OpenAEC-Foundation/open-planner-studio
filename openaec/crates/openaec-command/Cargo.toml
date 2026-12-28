@@ -1,0 +1,27 @@
+[package]
+name = "openaec-command"
+version = "2026.45.0"
+edition = "2021"
+description = "Everything an OpenAEC tool does is a command: one list for the screen, the command line, an AI assistant (MCP) and other programs (API), and the link to the open app"
+license = "LGPL-3.0-only"
+publish = false
+
+[features]
+default = ["link"]
+# The way in for programs: the link to the open app, the command line, the MCP server and the API. Off in the browser.
+link = ["dep:hmac", "dep:sha2", "dep:getrandom", "dep:dirs", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The proof that both ends of the link know the token, without sending it.
+hmac = { version = "0.12", optional = true }
+sha2 = { version = "0.10", optional = true }
+getrandom = { version = "0.3", optional = true }
+# The folder Documents of this computer, wherever the system or OneDrive keeps it.
+dirs = { version = "6", optional = true }
+# The API.
+hyper = { version = "1", features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+tokio = { version = "1", features = ["net", "rt", "sync", "time"], optional = true }

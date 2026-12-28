@@ -32,10 +32,6 @@ export type {
 };
 export type { BarColorSelection };
 
-// MCP-bridge: status-shape voor de AI-serverindicator in de ui-state. Type-only import →
-// geen runtime-cyclus (contracts.ts is dependency-vrij).
-import type { McpServerStatus } from '@/services/mcp/contracts';
-// Opslag via de site: de VRAAG van de twee site-dialogen. Type-only import, net als hierboven.
 import type { SiteOpenRequest, SiteSaveRequest } from '@/services/fileAccess/siteDialogs';
 import type { IfcSchemaQuestion } from '@/services/ifc/ifcSchemaQuestion';
 import type { PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
@@ -50,7 +46,6 @@ import type { DependentLink, TightAnchor } from '@/engine/dependentProjects';
  *  (XER-broninformatie die geen writer terugschrijft, uit `detectXerExportLoss`), of een definitie
  *  (activiteitcode, eigen veld). */
 type XerExportLossItem = XerWriteLossCode | 'sourceDetails' | 'activityCodeDefinitions' | 'customFieldDefinitions';
-export type { McpServerStatus };
 
 export type WeekStartDay = 'monday' | 'sunday';
 
@@ -200,6 +195,8 @@ export type NotificationMessageKey =
   // Bijwerken uit de bibliotheek zou een resource met toewijzingen naar of van een kostenresource
   // laten wisselen (issue #815); dat gaat niet door.
   | 'notifications.costTypeChangeRefused'
+  | 'notifications.editRefused'
+  | 'notifications.calendarDeletedMeanwhile'
   // MSPDI-export liet kostenresources weg (issue #815, deel 1). Parameter `count`.
   | 'notifications.exportCostResourcesLost'
   // Dezelfde tekst als de hint bij de exportkeuze, na een geslaagde export (`exportProfileNotice`).
@@ -212,7 +209,6 @@ export type NotificationMessageKey =
   | 'notifications.ifcRepairedTaskParent'
   | 'notifications.ifcRepairedMergeRefused'
   | 'ifcx.open.foreign'
-  | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'
   | 'ifcx.import.origin'
   | 'ifcx.import.schemaVersions'
@@ -220,6 +216,7 @@ export type NotificationMessageKey =
   | 'ifcx.import.workplans'
   | 'ifcx.import.schedules'
   | 'ifcx.import.manual'
+  | 'ifcx.import.withoutPlanning'
   | 'ifcx.import.noTasks'
   | 'ifcx.open.newer'
   | 'ifcx.open.unsupportedVersion'
@@ -227,7 +224,9 @@ export type NotificationMessageKey =
   | 'ifcx.open.notIfcx'
   | 'ifcx.open.step'
   | 'ifcx.writeRefused'
-  | 'ifcx.downloadCopy'
+  | 'ifcx.releaseUnfit'
+  | 'ifcx.releaseUnknown'
+  | 'ifcx.releaseNotConvertible'
   | 'ifcx.model.opened'
   | 'ifcx.model.unchecked'
   | 'ifcx.model.checked'
@@ -278,6 +277,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcSourceCopyFailed'
   | 'notifications.ifcForeignReplaceBlocked'
   | 'notifications.ifcForeignTargetChanged'
+  | 'notifications.ifcxSaveClash'
   | 'notifications.ifcForeignTargetGone'
   | 'notifications.ifcForeignReplaceNotRecorded'
   | 'notifications.ifcForeignDownloadCopy'
@@ -504,6 +504,7 @@ export type NotificationMessageKey =
   | 'notifications.pasteSkippedReadOnly'
   // Een eigen werksoort ook in het project hernoemen botst met een andere werksoort daar (#804 keuze 7).
   | 'notifications.taskTypeRenameNameTaken'
+  | 'notifications.taskTypeNameTaken'
   // Nivelleren/wissen overschrijft de
   // `.mpp`-eigen sub-dag-nivelleervertraging (`levelingDelayMinutes`/`levelingDelayElapsed`) met
   // hele werkdagen — zie `src/state/timephasedLossNotice.ts`s `notifyLevelingDelayRounded`.
@@ -564,6 +565,8 @@ export type NotificationMessageKey =
   | 'notifications.startSnetCreated'
   | 'notifications.startSnetUpdated'
   | 'notifications.startSnetMany'
+  | 'notifications.startMovedByOther'
+  | 'notifications.startsMovedByOthers'
   // Idem, "melden, beperking laten staan": een andere constraint (MSO, FNLT, …) houdt
   // de nieuwe start tegen. Het type staat er in gebruikerstaal in (i18next-nesting op
   // `task:constraintType`); `NoDate` voor ALAP, `Many` het meervoud (`count`).
@@ -612,7 +615,11 @@ export type NotificationMessageKey =
   | 'notifications.durationUnitSkippedDerived'
   | 'notifications.durationUnitSkippedFixedWork'
   | 'notifications.durationUnitSkippedStale'
-  | 'notifications.durationUnitSkippedNotExact';
+  | 'notifications.durationUnitSkippedNotExact'
+  | 'notifications.commandLineOffer'
+  | 'notifications.commandLineInstalled'
+  | 'notifications.commandLineInstalledOffPath'
+  | 'notifications.commandLineInstallFailed';
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */
@@ -623,7 +630,8 @@ type NotificationActionLabelKey =
   | 'scheduleShift.why'
   | 'scheduleShift.undo'
   | 'notifications.actions.undo'
-  | 'notifications.actions.savePlanningSeparately';
+  | 'notifications.actions.savePlanningSeparately'
+  | 'notifications.actions.installCommandLine';
 
 /** Een SERIALISEERBARE vervolgactie op een melding (geen functies in de store). `NotificationHost`
  *  voert hem uit en sluit daarna de melding; nieuwe soorten krijgen een eigen `kind`.
@@ -641,7 +649,8 @@ export type NotificationAction =
   | { kind: 'showScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey }
-  | { kind: 'savePlanningSeparately'; documentId: string; sourceSha256: string; labelKey: NotificationActionLabelKey };
+  | { kind: 'savePlanningSeparately'; documentId: string; sourceSha256: string; labelKey: NotificationActionLabelKey }
+  | { kind: 'installCommandLine'; labelKey: NotificationActionLabelKey };
 
 /** Een vertaalde detailregel onder een toast. Anders dan `detail` is deze tekst altijd
  * gebruikerszichtbaar en dus via dezelfde gesloten sleutelunie en i18n-keten getypeerd. */
@@ -724,11 +733,9 @@ export type DeferredNotification = NotifyInput;
 export interface ActualStartQuestionItem {
   taskId: string;
   taskName: string;
-  /** De statusdatum waartegen gevraagd wordt; het antwoord mag er niet na liggen. */
   statusDate: string;
-  /** Laatst mogelijke werkelijke start (opgegeven werkelijk einde, anders de statusdatum); ook het
-   *  voorstel in het veld. */
-  latest: string;
+  suggested: string;
+  latest?: string;
 }
 
 export interface ActualStartQuestionRequest {
@@ -770,6 +777,7 @@ export interface PhaseAssignmentQuestion {
 /** Het zoekresultaat *Afhankelijke projecten* van één document (stap 1.11). */
 export interface DependentProjectsResult {
   documentId: string;
+  incomplete?: boolean;
   /** Het project-id waarop gezocht is; een ander id (bijv. na Opslaan als kopie) telt niet. */
   projectId: string;
   links: DependentLink[];
@@ -962,6 +970,7 @@ export interface UIState {
   showLevelingDialog: boolean;              // session — nivelleer-dialoog open
   showBaselineDialog: boolean;              // session — baseline-dialoog open
   showMoveProjectDialog: boolean;           // session — "Project verplaatsen…"-dialoog open
+  showSiteRecordsDialog: boolean;
   /** session — bronnen met een nieuwe versie (de balk onder het lint, stap 1.5). */
   externalSourceUpdates: ExternalSourceUpdate[];
   /** session — het venster *Bekijken* voor deze bron (`ExternalSourceUpdate.key`) staat open. */
@@ -1049,6 +1058,7 @@ export interface UIState {
    *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingSiteOpen: SiteOpenRequest | null;
   pendingCsvColumns: import('../csvColumnQuestion').CsvColumnQuestion | null;
+  pendingIfcxPlannings: import('../ifcxPlanningQuestion').IfcxPlanningQuestion | null;
   /** session — de openstaande vraag "Opslaan op de site", of `null`. Zelfde opzet als
    *  `pendingSiteOpen`. */
   pendingSiteSave: SiteSaveRequest | null;
@@ -1126,22 +1136,7 @@ export interface UIState {
   /** persisted (`ops-tutorialOfferAnswered`) — de tutorialvraag is beantwoord (Ja, Nee of
    *  weggeklikt) en komt nooit meer terug, ook niet na een volgende voltooide rondleiding. */
   tutorialOfferAnswered: boolean;
-  // --- MCP-bridge / AI-modus. App-globaal (niet per document): de bridge
-  //     bedient de héle app, niet één tabblad. Gevoed door `src/services/mcp/server.ts`. ---
-  /** persisted — AI-modus: AAN ⇒ het AI-ribbontabblad verschijnt (conditioneel, net als de
-   *  debug-terminal-vlag een paneel toont); UIT ⇒ tabblad weg + bridge geforceerd gestopt. De
-   *  bron is de `ops-aiMode`-setting; dit is de opstart-gehydrateerde spiegel voor de reactieve UI. */
   aiMode: boolean;
-  /** persisted — automatisch starten: bij het opstarten van de app de bridge meteen live zetten,
-   *  zodat een AI-client kan koppelen zonder dat de gebruiker eerst het AI-tabblad opent. Alleen
-   *  van kracht wanneer `aiMode` aanstaat én in de Tauri-schil (de bridge is desktop-only). Default
-   *  UIT: de bridge opent een luisterende poort, dus dat blijft een bewuste keuze. */
-  aiAutostart: boolean;
-  /** session — status van de MCP-bridge-server, gevoed door de `mcp://status`-events + de
-   *  poort-bezet-fout van `mcp_bridge_start`. Default off op de default-poort. */
-  aiServerStatus: McpServerStatus;
-  /** session — pauzeknop: bridge blijft live, maar muterende tools krijgen een nette
-   *  "gepauzeerd"-weigering (leestools mogen door). Vlag stroomt via de ctx naar de tool-laag. */
   aiPaused: boolean;
   /** session — alleen-lezen-schakelaar: muterende tools geweigerd zolang actief. */
   aiReadOnly: boolean;

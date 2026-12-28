@@ -198,6 +198,10 @@ const mount = async () => {
   return () => { for (const cleanup of cleanups) if (typeof cleanup === 'function') cleanup(); };
 };
 /** De knop Opslaan van de baselinedialoog: de echte handler uit de component (als functie, zonder React). */
+const loadRunCommand = async () => {
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: {} } });
+  modules['@/state/runCommand'] = await import('@/state/runCommand');
+};
 const baselineSaveButton = () => {
   const react = { useState: <V,>(value: V) => [value, () => undefined], useEffect: () => undefined, useMemo: <V,>(f: () => V) => f() };
   const component = loadModule<{ BaselineDialog: () => unknown }>('src/components/dialogs/BaselineDialog.tsx', react);
@@ -231,7 +235,7 @@ const freshDocument = (dirty: boolean) => {
   state().addTask({ name: 'Een bewerking vóór het afsluiten' });
   const target = join(dir, `project-${++fileNumber}.ifc`);
   writeFileSync(target, projectFile);
-  useAppStore.setState((st) => { st.filePath = target; if (!dirty) st.isDirty = false; });
+  useAppStore.setState((st) => { st.filePath = target; st.fileFormat = 'ifc'; if (!dirty) st.isDirty = false; });
   return { id, target };
 };
 const closeQuestion = (id: string) => createCloseDocumentDialogActions({
@@ -286,11 +290,10 @@ await check('statusdatum gewijzigd tijdens MCP-opruiming: sluitvraag en hervat h
   win.__OPS_PROCESS__ = { pid: 4242 };
   const { getMcpDiscoveryWriter } = await import('@/services/mcp/discoveryFiles');
   const writer = getMcpDiscoveryWriter()!;
-  await writer.bridgeStarted(3877, 'synthetic-quit-test');
   await writer.setOpenFiles([target]);
   const discoveryDir = join(appDataDir, 'mcp');
   const names = readdirSync(discoveryDir).sort();
-  assert.equal(names.length, 2);
+  assert.equal(names.length, 1);
   const published = () => names.map(name => readFileSync(join(discoveryDir, name), 'utf8'));
   const before = published();
 
@@ -340,9 +343,11 @@ await check('baseline opgeslagen tijdens het opruimen: geen venster dicht met ee
   await nativeClose();
   await edge.clear.entered.promise;
   assert.deepEqual([state().ui.appClosing, state().ui.pendingCloseDocId, enabled.current], [true, null, false], 'de laatste fase');
+  await loadRunCommand();
   const button = withBaselineStore(baselineSaveButton);
   assert.ok(button, 'de knop Opslaan van de baselinedialoog');
   button.props.onClick();
+  await until(() => state().isDirty, 400);
   assert.equal(state().isDirty, true, 'de handler zet een baseline in het document');
   edge.clear.release.resolve();
   await until(() => edge.destroys.length > 0 || state().ui.pendingCloseDocId !== null, 400);
@@ -422,7 +427,7 @@ await check('na een geweigerde destroy werkt het hervatte crashherstel weer', as
   state().addTask({ name: 'Tweede planning' });
   const second = join(dir, `project-${++fileNumber}.ifc`);
   writeFileSync(second, projectFile);
-  useAppStore.setState((st) => { st.filePath = second; });
+  useAppStore.setState((st) => { st.filePath = second; st.fileFormat = 'ifc'; });
   await flushRecoveryNow();
   assert.equal(await state().saveFileForDocument(two), true);
   state().switchDocument(one.id);

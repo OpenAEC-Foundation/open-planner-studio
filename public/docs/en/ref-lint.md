@@ -4,10 +4,10 @@ The ribbon at the top of the screen has tabs, and each tab has groups of buttons
 
 ## How the ribbon behaves
 
-- **Tabs** — *File* is on the left, then *Home*, *Planning*, *Resources*, *View*, *Settings*, *Table*, *IFC*, *Report* and, only with the MCP connection on, *MCP*.
+- **Tabs** — *File* is on the left, then *Home*, *Planning*, *Resources*, *View*, *Settings*, *Table*, *IFC*, *Report* and, only with *Show the MCP tab* on, *MCP*.
 - **Switch with the mouse wheel** — turn the mouse wheel over the ribbon, over the tabs or over the buttons. Down goes to the next tab, up to the previous one. It stops at the first and the last tab. *File* is not included. To turn it off: *App settings*, group *Workspace*, [Switch tabs with the mouse wheel](settings://ribbonWheel).
 - **Narrow window** — when the ribbon does not fit, buttons shrink to an icon from right to left. The name is then the tooltip on the button. Every button without its own tooltip shows its name.
-- **Collapse the ribbon** — the small arrow at the bottom right of the ribbon turns it into a flat strip with icons only. The *Baselines & progress* group and the *Connection* group on the MCP tab then disappear behind a single button with a pop-up. Default: expanded. Your choice is remembered.
+- **Collapse the ribbon** — the small arrow at the bottom right of the ribbon turns it into a flat strip with icons only. The *Baselines & progress* group then disappears behind a single button with a pop-up. Default: expanded. Your choice is remembered.
 - **Extension buttons** — an extension can add its own group at the end of a tab. Such a button does what the extension gave it.
 
 ## File
@@ -15,10 +15,11 @@ The ribbon at the top of the screen has tabs, and each tab has groups of buttons
 Clicking *File* makes a screen of its own (the Backstage) take over the workspace. It has no ribbon. *Back* closes it. If you changed something under *Project settings* and did not apply it, the app first asks what to do with it.
 
 - **New** — opens the *New project* window and closes the Backstage. The fields are in [New project and Project settings](docs://ref-projectinfo).
+- **New schedule in this file** — only when the active schedule is a saved IFCX file. Opens a new schedule with the calendars and resources of that file in a new tab; it goes into the file the first time you *Save*. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan).
 - **Open** — picks a file and opens it as a document. Closes the Backstage.
 - **Recent** — a list of recently opened projects; a click opens one. Only visible when the environment can reopen files: in the desktop app and in browsers that offer file access, such as Chrome and Edge. In other browsers the button is there, but the page stays empty.
 - **Examples** — bundled example schedules, split into *Full showcase schedules* (badge *All features*) and *Simple examples*. A click opens one in a new tab.
-- **Save** — updates the project file when the app can write to it. After importing CSV, XML, MPP or XER, the app saves the schedule in a new IFC file. Saving locally in Firefox downloads a copy.
+- **Save** — updates the project file when the app can write to it. After importing CSV, XML, MPP or XER, the app saves the schedule in a new IFCX file. Saving locally in Firefox downloads a copy.
 - **Save As** — saves a copy of the schedule. In the desktop app, you can also choose the file type. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan).
 - **Export** — cards per export format, with a description. A click converts the project and saves it, and takes you back to *Home*. If the schedule has a cycle, the error appears in the Backstage and you stay there. If the project is linked to a resource library, the checkbox *Save library file alongside* appears below; it only works for the IFC card.
 - **Import** — at the top the card *Update progress from a spreadsheet* (disabled without tasks), below it the importers that extensions add.
@@ -26,7 +27,7 @@ Clicking *File* makes a screen of its own (the Backstage) take over the workspac
 - **Project settings** — the metadata and calculation profile of this project. Changes only take effect after *Apply*. See [New project and Project settings](docs://ref-projectinfo) and [Calculation profiles and conventions](docs://uitleg-rekenprofielen).
 - **App settings** — the same settings as the *App settings* window.
 - **Extensions** — management and installation of extensions; see [Installing and managing an extension](docs://howto-extensie-installeren).
-- **Library** — management of resource libraries; see [Managing and sharing resource libraries](docs://howto-bibliotheken-beheren).
+- **Companies** — the companies with their resources, calendars, house style and utilisation; see [Managing and sharing resource libraries](docs://howto-bibliotheken-beheren).
 - **Help** — the built-in documentation, also with F1. The search field searches titles, headings and the text itself. The articles are in four sections: *Tutorials*, *How-to guides*, *Explanation* and *Reference*. Under *Documentation language* you choose *Follow app language* or a language from the list. Dutch and English are the source languages; the other languages have the articles that are already translated. If an article is missing in your language, you read the English version, with a notice. The choice is kept on this device, separately from the language of the app. You can also reach Help from a window or panel: many windows and the panels *Properties*, *Resources* and *Warnings* have a question mark at the top right (*Help on this topic*), which opens Help on the article about that window or panel. If you entered something in the window that is not saved yet, the app first asks *Save*, *Cancel* (discard your input) or *Back* (stay in the window); then the window closes and Help opens. A few windows, such as *Edit task* and *Level resources*, always ask. Without input, Help opens straight away.
 - **Start tour** — closes the Backstage and starts the tour at step 1.
 - **Close project** — closes the active document. If it has unsaved changes, the app asks for confirmation.
@@ -241,21 +242,15 @@ The tab shows the report screen in the workspace, with the report choices and *E
 
 ## MCP
 
-The *MCP* tab only exists when [Allow MCP connection](settings://aiMode) is on (*App settings*, group *Advanced*). Default: off. Turning it off removes the tab and stops the bridge. An MCP client works with your schedule through an MCP bridge that you start here. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
-
-### MCP › Server
-
-- **Start bridge** and **Stop bridge** — start or stop the MCP bridge. Next to it is the status: *Off*, *Live on port …*, *Port … in use* (with the reason) or *Error*. Disabled in the web version; the tooltip says *The bridge only works in the desktop app.* The same status shows as a dot with *MCP* in the status bar.
+The *MCP* tab only exists when [Show the MCP tab](settings://aiMode) is on (*App settings*, group *Advanced*). Default: off. Hiding the tab does not stop an MCP client: what it may do is set under *Access for AI*. An MCP client works with your schedule through `planner-cli`. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
 
 ### MCP › Connection
 
-- **Port** — the port of the bridge. Default: 3877. Only editable when the status is *Off* (tooltip *Only editable while the server is stopped.*).
-- **Token** — the password of the bridge, shown hidden. Small buttons *Show token*/*Hide token*, *Copy* and *New token*. *New token* asks for confirmation first, because a new token breaks all existing connections; if the bridge is running, it restarts with the new token.
-- **Connect** — shows the connection details: endpoint, token, a configuration snippet and a connection prompt that you paste into your MCP client.
+- **Connect** — shows the connection details: a prompt that you paste into your assistant, and under *Set it up yourself* the command `planner-cli connect` or the settings for your MCP client.
 
 ### MCP › Safety
 
-- **Pause** / **Resume** — temporarily refuses all changes by the MCP client; reading stays allowed and the bridge stays live. The button lights up red while paused.
+- **Pause** / **Resume** — temporarily refuses all changes by the MCP client; reading stays allowed. The button lights up red while paused.
 - **Read-only** — refuses all mutating tools while this is on.
 - **Auto-backup: on** / **Auto-backup: off** — automatically writes a backup in IFC or IFCX before the first MCP change per document. Default: on.
 - **Back up now** — writes a backup straight away and reports the file name. Desktop app only.
@@ -263,4 +258,4 @@ The *MCP* tab only exists when [Allow MCP connection](settings://aiMode) is on (
 
 ### MCP › Activity
 
-- **Activity panel** — shows or hides the *MCP activity* panel with the calls to the bridge, with their arguments and response.
+- **Activity panel** — shows or hides the *MCP activity* panel with the commands from an assistant, with their arguments and response.

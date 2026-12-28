@@ -1,8 +1,8 @@
 import type { Sequence } from '@/types/sequence';
-import type { Task, TaskConstraint } from '@/types/task';
+import type { Task, TaskConstraint, TaskTime } from '@/types/task';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
 import { invalidateForTimeBaseChange, taskHasActiveTimephasedSteering } from '@/utils/taskDefaults';
-import { computedStart } from '@/utils/taskDates';
+import { computedStart, startAnchorAfterEdit } from '@/utils/taskDates';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { asapFromNetwork, isUnstartedAsap } from './scheduler/asap';
 import { effectiveSchedulingOptions } from './scheduler/conventions/registry';
@@ -96,4 +96,23 @@ export function constraintForDraggedStart(
 ): StartConstraintEdit | undefined {
   if (start === computedStart(original)) return undefined;
   return startConstraintAfterEdit(original, start, drivenByPredecessor);
+}
+
+export type StartEntry =
+  | { kind: 'blocked'; constraint: TaskConstraint }
+  | { kind: 'anchor'; anchor: string; snet?: StartConstraintEdit };
+
+export function planStartEntry(
+  state: { tasks: readonly Task[]; sequences: readonly Sequence[]; project: Pick<Project, 'schedulingProfile' | 'schedulingOptions'> },
+  task: Task,
+  date: string,
+  prospect: { explicitConstraint: boolean; time: TaskTime; isHammock?: boolean },
+): StartEntry | null {
+  const anchor = startAnchorAfterEdit(task, date);
+  if (anchor === undefined) return null;
+  const driven = !prospect.explicitConstraint && calculatedStartIds(state.tasks, state.sequences, state.project).has(task.id);
+  const prospective = { ...task, isHammock: prospect.isHammock, time: prospect.time };
+  const blocked = constraintBlockingStart(prospective, driven);
+  if (blocked) return { kind: 'blocked', constraint: blocked };
+  return { kind: 'anchor', anchor, snet: startConstraintAfterEdit(prospective, anchor, driven) };
 }

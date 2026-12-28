@@ -43,6 +43,7 @@ export function createAppQuitController(deps: AppQuitDependencies): AppQuitContr
   const finish = async () => {
     if (finishing) return;
     finishing = true;
+    const failed = deps.watchFailures();
     const reopenWrites = await deps.closeWrites();
     const resumeRecovery = deps.stopRecovery();
     try {
@@ -59,6 +60,12 @@ export function createAppQuitController(deps: AppQuitDependencies): AppQuitContr
     };
     try {
       if (deps.prepareDestroy) resumeDiscovery = await deps.prepareDestroy();
+      for (let saving = deps.waitForSaves(); saving; saving = deps.waitForSaves()) await saving;
+      if (failed()) {
+        reopen();
+        abort();
+        return;
+      }
       if (deps.listDocuments().some((doc) => doc.isDirty)) {
         reopen();
         step();

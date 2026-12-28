@@ -12,6 +12,11 @@ on:
       - '.github/workflows/appimage-im-check.yml'
       - '.github/workflows/release.yml'
       - 'scripts/check-appimage-im-modules.sh'
+      - 'scripts/check-linux-planner-cli.sh'
+      - 'scripts/planner-cli-sidecar.mjs'
+      - 'scripts/check-planner-cli.mjs'
+      - 'src-tauri/tauri.cli.conf.json'
+      - 'crates/planner-cli/Cargo.lock'
   workflow_dispatch:
 
 permissions:
@@ -24,7 +29,7 @@ concurrency:
 jobs:
   appimage:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -47,8 +52,11 @@ jobs:
         run: npm ci
 
       # Zonder updater-artefacten: die vragen de signeersleutel, en die is hier niet nodig.
-      - name: Build AppImage
-        run: npm run tauri -- build --bundles appimage --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Build planner-cli for the bundles
+        run: node scripts/planner-cli-sidecar.mjs
+
+      - name: Build AppImage and deb
+        run: npm run tauri -- build --bundles appimage,deb --config '{"bundle":{"createUpdaterArtifacts":false}}' --config src-tauri/tauri.cli.conf.json
 
       - name: Verify AppImage input-method modules
         run: |
@@ -56,6 +64,9 @@ jobs:
           APPIMAGE="$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)"
           test -n "$APPIMAGE" || { echo "::error::geen AppImage gebouwd" >&2; exit 1; }
           bash scripts/check-appimage-im-modules.sh "$APPIMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify planner-cli in the AppImage and the deb
+        run: bash scripts/check-linux-planner-cli.sh src-tauri/target/release/bundle
 
       - name: Upload AppImage
         if: always()

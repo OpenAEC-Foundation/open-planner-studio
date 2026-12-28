@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import type { ContourPhase } from '@/engine/contour/contourPhases';
-import { movePhaseBoundary, phaseStartDay, phasesTotalDays, setPhaseUnits } from '@/engine/contour/contourPhases';
+import { movePhaseBoundary, phasesTotalDays, setPhaseUnits } from '@/engine/contour/contourPhases';
 
 export function ContourPhaseStrip({
-  phases, actualSlots, slotMinutes, isos, scaleMax, selected, onChange, onSelect, onSplit, fmtDay, fmtUnits,
+  phases, starts, actualSlots, slotMinutes, isos, scaleMax, selected, onChange, onSelect, onSplit, fmtDay, fmtUnits,
 }: {
   phases: readonly ContourPhase[];
+  starts: readonly number[];
   actualSlots: readonly number[];
   slotMinutes: number;
   isos: readonly string[];
@@ -59,7 +60,7 @@ export function ContourPhaseStrip({
   };
 
   const blocks = phases.map((p, i) => {
-    const start = phaseStartDay(phases, i);
+    const start = starts[i];
     return { i, p, start, x: start * dw, w: p.days * dw, y: yOf(p.unitsPerDay) };
   });
 

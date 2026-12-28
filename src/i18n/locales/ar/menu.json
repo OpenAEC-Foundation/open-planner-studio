@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "التقرير",
     "ai": "MCP",
-    "aiServer": "الخادم",
     "aiConnection": "الاتصال",
     "aiSafety": "الأمان",
     "aiActivity": "النشاط",
@@ -217,6 +216,7 @@
     "ganttOnlyHint": "متاح فقط عندما يكون مخطط جانت ظاهرًا",
     "taskListOnlyHint": "متاح فقط عندما يكون جدول المهام ظاهرًا",
     "relationLinkSelected": "ربط المهام المحددة",
+    "relationLinkSelectedOrderHint": "يربط المهام بالترتيب الذي تحدده: كل مهمة تصبح مهمة سابقة للمهمة التالية (FS، تأخير 0)",
     "relationSelectAtLeastTwo": "حدّد مهمتين على الأقل",
     "relationSelectionHidden": "ليست كل المهام المحددة ظاهرة في العرض (مرشح أو مرحلة مطوية)",
     "relationAssignPredecessorsHint": "اختر المهام السابقة لهذه المهمة من قائمة قابلة للبحث، مع النوع والتأخير",
@@ -377,6 +377,7 @@
     "back": "رجوع",
     "recent": "الأخيرة",
     "saveAs": "حفظ باسم",
+    "newPlanningInFile": "جدول زمني جديد في هذا الملف",
     "export": "تصدير",
     "settings": "إعدادات التطبيق",
     "closeProject": "إغلاق المشروع",
@@ -388,6 +389,7 @@
     "recentLoading": "جارٍ تحميل الملفات الأخيرة…",
     "recentUnavailable": "لا يستطيع هذا المتصفح إعادة فتح الملفات المحلية من «الأخيرة». استخدم «فتح» لاختيار ملف المشروع مرة أخرى.",
     "recentOnSite": "على الموقع",
+    "recentIfcxSchema": "IFCX، المخطط {{version}}",
     "examples": "أمثلة",
     "examplesTitle": "مشاريع نموذجية",
     "examplesSubtitle": "جداول بناء مرفقة. انقر للفتح في علامة تبويب جديدة.",
@@ -475,7 +477,8 @@
     "profileHint": "يعمل مشروعك حاليًا بملف التعريف {{name}}. ننصح باستخدام ملف التعريف {{target}} لتحقيق أفضل توافق مع تنسيق الملف هذا.",
     "ifcLabel": "IFC",
     "ifcDesc": "معيار BuildingSMART، وفق مخطط IFC الخاص بالمشروع (افتراضي: IFC 4.3 ADD2). ربط رباعي الأبعاد مع نماذج BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "المهام إلى الموقع…"
   },
   "extensions": {
     "title": "الإضافات",

@@ -1679,6 +1679,16 @@
     "source": "existing-ui",
     "status": "arbitrated"
   },
+  "timeline": {
+    "term": "времева линия",
+    "forms": [
+      "времева линия",
+      "времевата линия",
+      "времеви линии"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "общ резерв",
     "forms": [

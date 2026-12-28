@@ -1,3 +1,5 @@
+import type { ActualStartQuestion } from '@/engine/progressEntry';
+import { usesExpectedFinish } from '@/engine/expectedFinish';
 import {
   useCallback,
   useEffect,
@@ -77,12 +79,12 @@ import {
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
 import { useEffectiveDurationDisplay, useLagHoursPerDay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
+import { run, runCommand } from '@/state/runCommand';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 import { DATE_MARKER_GLYPHS } from '@/utils/dateMarkers';
 import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
-import { buildImportLabels } from '@/i18n/importLabels';
 import { externalSourceLocatorOf } from '@/engine/externalLinks';
 import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { isTauri } from '@/utils/platform';
@@ -177,9 +179,9 @@ function askActualStartAndRetry(
   const items = errors.flatMap((error) => {
     const taskName = newRowNames.get(error.taskId ?? '')
       ?? tasks.find(candidate => candidate.id === error.taskId)?.name;
-    const value = error.value as { statusDate: string; latest: string };
+    const value = error.value as Pick<ActualStartQuestion, 'statusDate' | 'suggested' | 'latest'>;
     return error.taskId && taskName !== undefined
-      ? [{ taskId: error.taskId, taskName, statusDate: value.statusDate, latest: value.latest }]
+      ? [{ taskId: error.taskId, taskName, ...value }]
       : [];
   });
   if (items.length !== errors.length) return false;
@@ -307,6 +309,7 @@ export function TaskGridSurface({
   const customFieldDefs = useAppStore(state => state.customFieldDefs);
   const customTaskTypes = useAppStore(state => state.customTaskTypes);
   const project = useAppStore(state => state.project);
+  const expectedFinishInUse = usesExpectedFinish(project);
   const calendar = useAppStore(state => state.calendar);
   const calendars = useAppStore(state => state.calendars);
   const scheduleStale = useAppStore(state => state.scheduleStale);
@@ -344,9 +347,6 @@ export function TaskGridSurface({
   const selectTask = useAppStore(state => state.selectTask);
   const selectTasks = useAppStore(state => state.selectTasks);
   const focusOnTask = useAppStore(state => state.focusOnTask);
-  const removeExternalLink = useAppStore(state => state.removeExternalLink);
-  const refreshExternalAnchorsFrom = useAppStore(state => state.refreshExternalAnchorsFrom);
-  const refreshExternalProjectAnchors = useAppStore(state => state.refreshExternalProjectAnchors);
   const addTask = useAppStore(state => state.addTask);
   const pasteTasks = useAppStore(state => state.pasteTasks);
   const copyTasks = useAppStore(state => state.copyTasks);
@@ -359,12 +359,10 @@ export function TaskGridSurface({
   const moveTasksTo = useAppStore(state => state.moveTasksTo);
   const notifyStructureLocked = useAppStore(state => state.notifyStructureLocked);
   const runGridMutation = useAppStore(state => state.runGridMutation);
-  const commitTaskGridColumns = useAppStore(state => state.commitTaskGridColumns);
   const applyAutoFitTaskGridColumns = useAppStore(state => state.applyAutoFitTaskGridColumns);
   // Pas aanpassen als de opgeslagen kolomvoorkeuren geladen zijn; eerder staan er standaardkolommen.
   const autoFitColumns = useAppStore(state => state.ui.autoFitColumns && state.taskGridAutoWriteAllowed);
   const setTaskGridScrollX = useAppStore(state => state.setTaskGridScrollX);
-  const recordRecentTaskColumn = useAppStore(state => state.recordRecentTaskColumn);
   const constructionMode = useAppStore(state => state.ui.constructionMode);
   // De spookregel onderaan (review 2026-10-06, punt 1; zie `engine/taskGrid/ghostRow.ts`). Alleen
   // in de boomweergave: daar is "onderaan" ook de plek waar de nieuwe taak landt.
@@ -465,6 +463,8 @@ export function TaskGridSurface({
     customFieldDefs,
     customTaskTypes,
     scheduleStale,
+    statusDate: project.statusDate,
+    usesExpectedFinish: expectedFinishInUse,
     wbsAutoNumber: project.wbsAutoNumber === true,
     dateNotation,
     timeNotation,
@@ -506,7 +506,7 @@ export function TaskGridSurface({
   }), [
     activityCodeTypes, assignments, baselines, calendar, calendarEngine, calendarOptions, calendars,
     cpmResult, customFieldDefs, customTaskTypes, dateMarkerLegend, dateMarkersShown, datesAsRecorded, dateNotation, timeNotation, durationDisplay, phaseUnit, lagHoursPerDay, countsWorkdays, project.id,
-    project.defaultWorkRule, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
+    project.defaultWorkRule, project.statusDate, expectedFinishInUse, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
     taskTypesVisible, tCommon, tTask, taskI18n.language, tasks, textDirection, showGhostRow, ghostTask,
   ]);
   const commitOnGhost = useCallback((
@@ -946,16 +946,6 @@ export function TaskGridSurface({
       resetDefault: tCommon('view.columns.resetDefault'),
     },
     noColumns: tTask('table.noColumns', { defaultValue: 'Voeg met + een kolom toe.' }),
-    history: {
-      addColumn: column => tTask('taskGrid.history.addColumn', { column }),
-      removeColumn: column => tTask('taskGrid.history.removeColumn', { column }),
-      pinColumn: column => tTask('taskGrid.history.pinColumn', { column }),
-      unpinColumn: column => tTask('taskGrid.history.unpinColumn', { column }),
-      moveColumn: column => tTask('taskGrid.history.moveColumn', { column }),
-      resizeColumn: column => tTask('taskGrid.history.resizeColumn', { column }),
-      autoFitColumn: column => tTask('taskGrid.history.autoFitColumn', { column }),
-      resetColumns: tTask('taskGrid.history.resetColumns'),
-    },
   }), [tCommon, tTask]);
 
   // Boom of gegroepeerd bepaalt hoe de naamkolom inspringt (zie nameIndent.ts) — voor de cel én
@@ -1365,8 +1355,7 @@ export function TaskGridSurface({
           if (meta?.kind !== 'task') return;
           startRowDrag({ taskId: meta.taskId, startClientX: event.clientX, startClientY: event.clientY });
         }}
-        onCommitColumns={(label, columns) => commitTaskGridColumns(surfaceId, label, columns)}
-        onRecordRecentColumn={recordRecentTaskColumn}
+        onColumnCommand={run}
         beforeColumnAction={finishEditing}
         columnSort={columnSort}
         onSortColumn={sortColumn}
@@ -1413,11 +1402,8 @@ export function TaskGridSurface({
                 setSurfaceError(null);
                 closeExternalRelationMenu(false);
                 void (async () => {
-                  const labels = buildImportLabels(tCommon);
-                  const result = filePath
-                    ? await refreshExternalAnchorsFrom(filePath, labels)
-                    : await refreshExternalProjectAnchors(taskId, relationId, labels);
-                  if (!result && useAppStore.getState().activeDocumentId === activeDocumentId) {
+                  const result = await runCommand('externalLink.refresh', { linkId: relationId, taskId });
+                  if (!result.ok && useAppStore.getState().activeDocumentId === activeDocumentId) {
                     setSurfaceError(filePath
                       ? tTask('externalLinks.notAvailableWeb')
                       : tTask('externalLinks.reviewReadFailed'));
@@ -1434,7 +1420,7 @@ export function TaskGridSurface({
             className="task-grid-relation-context-danger"
             onClick={() => {
               if (useAppStore.getState().activeDocumentId === activeDocumentId) {
-                removeExternalLink(externalRelationMenu.taskId, externalRelationMenu.relationId);
+                run({ id: 'externalLink.edit', params: { actions: [{ action: 'remove', linkId: externalRelationMenu.relationId, taskId: externalRelationMenu.taskId }] } });
               }
               closeExternalRelationMenu(false);
             }}

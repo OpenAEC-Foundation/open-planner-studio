@@ -8,13 +8,13 @@ import { DateTextInput } from '@/components/common/DateTextInput';
 import { localTodayIso } from '@/utils/dateUtils';
 import type { MoveProjectPreview } from '@/state/slices/projectSlice';
 import { MOVE_PROJECT_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { runShowingRefusal } from '@/state/runCommand';
 
 export function MoveProjectDialog() {
   const { t } = useTranslation('common');
   const project = useAppStore(s => s.project);
   const baselines = useAppStore(s => s.baselines);
   const previewMoveProject = useAppStore(s => s.previewMoveProject);
-  const moveProject = useAppStore(s => s.moveProject);
   const setUI = useAppStore(s => s.setUI);
   const notation = useAppStore(s => s.ui.dateNotation);
 
@@ -41,11 +41,12 @@ export function MoveProjectDialog() {
 
   const canApply = validNewStart && !!preview && !preview.error && Number.isFinite(delta) && delta !== 0;
 
-  const apply = (): boolean => {
+  const apply = async (): Promise<boolean> => {
     if (!canApply) return false;
-    const res = moveProject(newStart, { shiftBaselines });
-    if (res.moved) close();
-    return res.moved;
+    const res = await runShowingRefusal('project.move', { newStartDate: newStart, shiftBaselines });
+    const moved = res.ok && (res.data as { moved?: boolean }).moved === true;
+    if (moved) close();
+    return moved;
   };
   const isPast = validNewStart && newStart < localTodayIso();
   const fmt = (iso: string) => displayDate(iso, notation) || '—';
@@ -79,7 +80,7 @@ export function MoveProjectDialog() {
         onClose={close}
         help={{
           articleId: MOVE_PROJECT_HELP_ARTICLE_ID,
-          confirmLeave: { dirty: newStart !== initialStart || shiftBaselines, onSave: apply },
+          confirmLeave: { dirty: newStart !== initialStart || shiftBaselines, onSave: (openHelp) => { void apply().then((moved) => { if (moved) openHelp(); }); return 'later'; } },
         }}
       />
 
@@ -238,7 +239,7 @@ export function MoveProjectDialog() {
 
       <div className="flex justify-end gap-2 px-4 py-3 border-t border-border bg-surface">
         <button onClick={close} className="btn btn--sm btn--ghost">{t('cancel')}</button>
-        <button onClick={apply} disabled={!canApply} className="btn btn--sm btn--primary disabled:opacity-40">
+        <button onClick={() => void apply()} disabled={!canApply} className="btn btn--sm btn--primary disabled:opacity-40">
           {t('moveProject.apply')}
         </button>
       </div>

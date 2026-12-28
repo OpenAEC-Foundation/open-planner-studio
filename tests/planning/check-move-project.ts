@@ -356,8 +356,8 @@ S().updateTask(expectedAbsentTask, {
 S().runCPM();
 const expectedMove = S().moveProject('2026-08-10');
 eq('136 X7 Expected Finish-regressie gebruikt een echte projectverschuiving', expectedMove.moved, true);
-eq('137 X7 actieve date-only p6ExpectedFinish schuift vormbehoudend mee',
-  S().tasks.find(t => t.id === expectedDateTask)?.p6ExpectedFinish, '2026-08-19');
+eq('137 X7 verwacht einde zonder tijd schuift mee als einde van de werkdag',
+  S().tasks.find(t => t.id === expectedDateTask)?.p6ExpectedFinish, '2026-08-19T16:00');
 eq('138 X7 actieve uur-p6ExpectedFinish schuift mee met minuut exact behouden',
   S().tasks.find(t => t.id === expectedHourTask)?.p6ExpectedFinish, '2026-08-19T13:15');
 eq('139 X7 afwezige p6ExpectedFinish blijft afwezig (niet invullen of wissen)',

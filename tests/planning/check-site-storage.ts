@@ -27,7 +27,7 @@
 
 // ── Omgeving: window, document, IndexedDB en sessionStorage ──────────────────────────────────────
 // Eerst de globals, dan pas de app-modules (die lezen sommige globals bij het laden).
-import { installTestRecoverySession } from './fakeRecoveryIndexedDb';
+import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 type AnyRecord = Record<string, unknown>;
 const g = globalThis as unknown as AnyRecord;
@@ -46,86 +46,9 @@ g.document = {
 (globalThis.URL as unknown as AnyRecord).createObjectURL = () => 'blob:test';
 (globalThis.URL as unknown as AnyRecord).revokeObjectURL = () => undefined;
 
-const session = new Map<string, string>();
-g.sessionStorage = {
-  getItem: (k: string) => session.get(k) ?? null,
-  setItem: (k: string, v: string) => { session.set(k, v); },
-  removeItem: (k: string) => { session.delete(k); },
-};
-installTestRecoverySession();
+const recoveryDb = installFakeRecoveryIndexedDb();
 g.localStorage = {
   getItem: () => null, setItem: () => undefined, removeItem: () => undefined,
-};
-
-/**
- * Kleine IndexedDB-dubbel: per database en per object-store een eigen Map, keyPath `id`. Crashherstel
- * gebruikt twee stores in één transactie (`records` en `xer-archives`, PR #295) en leest per ronde
- * alleen sleutels (`getAllKeys`) en de manifesten (`get`).
- */
-const databases = new Map<string, Map<string, Map<string, unknown>>>();
-function storeRecords(dbName: string, storeName: string): Map<string, unknown> {
-  let stores = databases.get(dbName);
-  if (!stores) { stores = new Map(); databases.set(dbName, stores); }
-  let records = stores.get(storeName);
-  if (!records) { records = new Map(); stores.set(storeName, records); }
-  return records;
-}
-function fakeRequest(compute: () => unknown) {
-  const request = { result: undefined as unknown, error: null, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
-  queueMicrotask(() => { request.result = compute(); request.onsuccess?.(); });
-  return request;
-}
-function fakeDb(name: string, version = 1) {
-  const indexes = new Map<string, string>();
-  return {
-    version,
-    objectStoreNames: { contains: () => true },
-    createObjectStore: () => undefined,
-    close: () => undefined,
-    onversionchange: null as (() => void) | null,
-    transaction: () => {
-      const tx = {
-        oncomplete: null as (() => void) | null,
-        onerror: null as (() => void) | null,
-        onabort: null as (() => void) | null,
-        error: null,
-        objectStore: (storeName: string) => {
-          const records = storeRecords(name, storeName);
-          return {
-            indexNames: { contains: (indexName: string) => indexes.has(storeName + '::' + indexName) },
-            createIndex: (indexName: string, keyPath: string) => { indexes.set(storeName + '::' + indexName, keyPath); },
-            index: (indexName: string) => {
-              const keyPath = indexes.get(storeName + '::' + indexName);
-              if (!keyPath) throw new Error('Ontbrekende testindex ' + indexName);
-              return { keyPath, unique: false, getAll: (query: unknown) => fakeRequest(() => [...records.values()]
-                .filter(value => value !== null && typeof value === 'object' && Reflect.get(value, keyPath) === query)
-                .map(value => structuredClone(value))) };
-            },
-            getAll: () => fakeRequest(() => [...records.values()].map((r) => structuredClone(r))),
-            getAllKeys: () => fakeRequest(() => [...records.keys()]),
-            get: (key: string) => fakeRequest(() => structuredClone(records.get(key))),
-            put: (value: { id: string }) => { records.set(value.id, structuredClone(value)); queueMicrotask(() => tx.oncomplete?.()); },
-            delete: (id: string) => { records.delete(id); queueMicrotask(() => tx.oncomplete?.()); },
-          };
-        },
-      };
-      return tx;
-    },
-  };
-}
-g.indexedDB = {
-  open: (name: string, version?: number) => {
-    const existed = databases.has(name), db = fakeDb(name, version);
-    let aborted = false;
-    const transaction = { ...db.transaction(), abort: () => { aborted = true; } };
-    const request = { result: db, transaction, error: null as unknown, onupgradeneeded: null as (() => void) | null, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
-    queueMicrotask(() => {
-      if (!existed || version !== undefined) request.onupgradeneeded?.();
-      if (aborted) { request.error = new Error('AbortError'); request.onerror?.(); }
-      else request.onsuccess?.();
-    });
-    return request;
-  },
 };
 
 // ── Imports (na de globals) ────────────────────────────────────────────────────────────────────
@@ -488,7 +411,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   eq('F1 web: zonder site geen veld', 'siteFileId' in (byId.get('B') ?? {}), false);
   // Het manifestrecord zelf: zonder site is de regel gelijk aan vóór #309. De site-velden zijn
   // optioneel en kregen geen eigen versienummer; 5 komt van de XER-archiefverwijzing (PR #295).
-  const manifestRecord = [...databases.get('ops-recovery')?.get('records')?.values() ?? []]
+  const manifestRecord = [...recoveryDb.store('records').values()]
     .find((r) => (r as AnyRecord).kind === 'manifest') as { version: number; documents: AnyRecord[] } | undefined;
   eq('F2 manifestversie is 5 (XER-archiefverwijzing; de site-velden zijn optioneel)', manifestRecord?.version, 5);
   eq('F2 manifestregel zonder site heeft geen site-velden',
@@ -559,7 +482,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   downloads.length = 0;
   await S().saveFile();
   eq('G0 zonder host: geen site-vraag bij opslaan', asked, []);
-  eq('G0 zonder host: gewone route (download)', downloads, ['Zonder site.ifc']);
+  eq('G0 zonder host: gewone route (download)', downloads, ['Zonder site.ifcx']);
   eq('G0 zonder host: siteFileId blijft null', S().siteFileId, null);
   await S().saveFileAs();
   eq('G0 zonder host: ook opslaan als vraagt niets', asked, []);
@@ -645,11 +568,12 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   S().newDocument();
   S().setProject({ name: 'Nieuw op de site', startDate: '2026-08-03' });
   S().addTask({ name: 'X' });
-  setSiteSaveAsker(async (req) => { asked.push(`save:${req.defaultName}`); return { kind: 'site', name: 'Eigen naam.ifc' }; });
+  setSiteSaveAsker(async (req) => { asked.push(`save:${req.defaultName}`); return { kind: 'site', name: 'Eigen naam.ifcx' }; });
   await S().saveFile();
-  eq('G6 vraag met voorgestelde naam', asked, ['save:Nieuw op de site.ifc']);
-  eq('G6 opgeslagen onder de gekozen naam', [S().filePath, S().isDirty, S().siteFileVersion], ['Eigen naam.ifc', false, 'v1']);
+  eq('G6 vraag met voorgestelde naam', asked, ['save:Nieuw op de site.ifcx']);
+  eq('G6 opgeslagen onder de gekozen naam', [S().filePath, S().isDirty, S().siteFileVersion], ['Eigen naam.ifcx', false, 'v1']);
   truthy('G6 site-doel gezet', !!S().siteFileId);
+  eq('G6 IFCX gaat als JSON naar de site', site.saves().at(-1)?.type, 'application/json');
 
   // G7 — annuleren in de vraag ⇒ niets opgeslagen.
   S().addTask({ name: 'Y' });

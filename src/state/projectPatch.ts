@@ -1,11 +1,16 @@
+import type { IfcxModelReferences, IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { sourceScanPending, type ScannedDocuments } from './documentSource';
 import { splitIfcSchemaPatch } from './ifcSchemaChoice';
 import type { Project } from '@/types/project';
 import type { Sequence } from '@/types/sequence';
 import { clampProjectStartAnchors } from '@/engine/scheduler/projectStartAnchorClamp';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { settleDefaultWorkRuleSwitch, type DefaultWorkRuleSwitchState } from './defaultWorkRuleSwitch';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
+import type { IfcxSource } from '@/services/ifc/ifcx/ifcxSource';
+import { isDraft, original } from 'immer';
+import { continueIfcxModel } from '@/services/ifc/ifcxModelSession';
 
 export type ClearableProjectKey = 'statusDate' | 'progressMode' | 'defaultWorkRule';
 
@@ -30,6 +35,7 @@ export function applyProjectPatch(
   const clampedAnchors = typeof updates.startDate !== 'string' ? 0 : clampProjectStartAnchors({
     tasks: s.tasks, sequences: s.sequences, calendar: s.calendar, calendars: s.calendars,
     prevStartDate, nextStartDate: updates.startDate,
+    workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
   });
   return { clampedAnchors, measureChangedTaskIds };
 }
@@ -51,6 +57,10 @@ export function setKnownTargetFingerprint(s: { knownTargetFingerprint: TargetFin
   s.knownTargetFingerprint = fingerprint;
 }
 
+export function setIfcxSource(s: { ifcxSource?: IfcxSource | null }, source: IfcxSource): void {
+  s.ifcxSource = source;
+}
+
 export function clearProjectDirty(s: { isDirty: boolean }): void {
   s.isDirty = false;
 }
@@ -58,4 +68,11 @@ export function clearProjectDirty(s: { isDirty: boolean }): void {
 export function setProjectAutoSave(s: Pick<DocumentPayload, 'autoSaveToFile' | 'autoSaveStart'>, enabled: boolean): void {
   s.autoSaveToFile = enabled;
   if (enabled && s.autoSaveStart === 'off') s.autoSaveStart = 'on';
+}
+
+export function relateToOtherPlanning(s: { ifcxReferences: IfcxModelReferences | null }, linkId: string, relation: IfcxPlanningRelation): void {
+  const references = s.ifcxReferences && isDraft(s.ifcxReferences) ? original(s.ifcxReferences)! : s.ifcxReferences;
+  const related = { ...references, planningRelations: { ...references?.planningRelations, [linkId]: relation } };
+  if (references) continueIfcxModel(references, related);
+  s.ifcxReferences = related;
 }

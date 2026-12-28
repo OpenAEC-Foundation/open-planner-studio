@@ -1314,6 +1314,14 @@
       "ແຖບເວລາ"
     ]
   },
+  "timeline": {
+    "term": "ເສັ້ນເວລາ",
+    "forms": [
+      "ເສັ້ນເວລາ"
+    ],
+    "source": "existing-ui",
+    "status": "existing-ui"
+  },
   "total-float": {
     "term": "ໄລຍະຜ່ອນຜັນລວມ",
     "forms": [

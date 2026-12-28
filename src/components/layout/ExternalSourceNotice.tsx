@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { formatLocalDateTime } from '@/utils/displayTime';
 import { NoticeStrip } from './NoticeStrip';
+import { runner } from '@/state/runCommand';
 
 export function ExternalSourceNotice() {
   const { t, i18n } = useTranslation('task');
@@ -9,7 +10,6 @@ export function ExternalSourceNotice() {
   const updates = useAppStore(s => s.ui.externalSourceUpdates);
   const notation = useAppStore(s => s.ui.timeNotation);
   const setUI = useAppStore(s => s.setUI);
-  const dismiss = useAppStore(s => s.dismissExternalSourceUpdate);
 
   const own = updates.filter(u => u.documentId === activeDocumentId);
   if (own.length === 0) return null;
@@ -33,7 +33,7 @@ export function ExternalSourceNotice() {
             onAction={() => setUI({ externalSourceReview: update.key })}
             secondaryAction={{
               label: t('externalLinks.later'),
-              onAction: () => dismiss(update.key),
+              onAction: runner('externalLink.settleUpdate', { key: update.key, accept: false }),
               props: { 'data-ops-external-source-later': update.key },
             }}
             role="status"

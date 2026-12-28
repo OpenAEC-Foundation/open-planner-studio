@@ -66,9 +66,9 @@ van vóór #804. De ingang kiest de route:
   `foreignContent`, en is daarmee byte voor byte die van main.
   `toIfcBytes()` van zo'n document is de UTF-8 van `toIfc()`, met dezelfde weigering.
 - **Sinds #1219 (herstelronde 3) weigert `toIfc()` ook een planning zonder vreemd stuk, als de gewone writer een slot van de
-  planning niet teruggeeft.** De poort is `textWriteCheck` in `targetForeignScan.ts`, gedeeld met de headless MCP-server: na
+  planning niet teruggeeft.** De poort is `textWriteCheck` in `targetForeignScan.ts`, gedeeld met planner-cli: na
   de scan op een model en op C, A en V vergelijkt hij de bron per slot met de uitvoer van de gewone writer voor de stand
-  direct na het openen (de maat per slot staat in [headless-mcp.md](headless-mcp.md), *Bewezen eigen, per slot*). Die
+  direct na het openen (de maat per slot staat hieronder, *Bewezen eigen, per slot*). Die
   uitvoer maakt de kern pas bij de eerste `toIfc()`, zodat `openIfc` niet trager wordt. De fout is de bestaande:
   `IFC_WRITE_FAILED` met `details.reason` `foreign`; het contract (`api.ts`) verandert niet. Main had hier hetzelfde gat.
   Voorbeeld: het villavoorbeeld met taak #52 als `#52=IFCTASK('1tOTGtWTg8bYqp7BjjuF0J',$,'Set up site',$,$,'1.1',$,$,'Werkwijze uit ander pakket',.F.,$,#51,.LOGISTIC.);`
@@ -243,8 +243,105 @@ Met `--bytes` gebruikt het voorbeeld `openIfcBytes` en `toIfcBytes()`. Het voorb
 
 - Geen andere invoerformaten (MSPDI, XER, `.mpp`, CSV). De lezers bestaan in de app; de kern
   biedt ze nog niet aan.
-- Geen bewerkingen op de planning (taken toevoegen, nivelleren). Daarvoor zijn er de `planner_*`-tools:
-  in de app via de MCP-koppeling, of zonder app via de [headless MCP-server](headless-mcp.md)
-  (`npm run build:mcp-server`). Die server deelt de grenscontrole van de bundel met deze kern
-  (`scripts/lib/headless-bundle.mjs`).
+- Geen bewerkingen op de planning (taken toevoegen, nivelleren). Daarvoor is er `planner-cli` met de
+  `planner_*`-tools, in de app of zonder venster (zie *planner-cli* hieronder). Zijn bundel deelt de
+  grenscontrole met deze kern (`scripts/lib/headless-bundle.mjs`).
 - Geen native DLL of `.so`. Dat is een apart punt van issue #429.
+
+## planner-cli: dezelfde opdrachten zonder app
+
+`planner-cli` (crate `crates/planner-cli`) is de MCP-server en de opdrachtregel van de app. In de app werkt hij via
+de koppeling met het venster (`src-tauri/src/agent_link.rs`, `src/services/agents/appLink.ts`); zonder venster draait
+hij de headless host: `headless/mcp-server/src/host.ts` met `headless/ops/`, gebouwd met `scripts/build-ops.mjs`
+(dezelfde grenscontrole als deze kern, `scripts/lib/headless-bundle.mjs`) en gestart in een JavaScript-motor in Rust.
+Wat de host van buiten nodig heeft (`HeadlessPlatform` in `headless/mcp-server/src/platform.ts`) levert
+`opsPlatform` in `headless/ops/platform.ts`, op de `op_*`-functies van `crates/planner-cli/src/engine.rs`. Welke
+paden een opdracht mag lezen en schrijven beslist Rust (`op_file_scope`); de host gebruikt de dispatcher, de registry
+en alle opdrachten van de app ongewijzigd. De testmachine (`scripts/testmachine-804`) draait dezelfde host op
+`opsPlatform` met Node-functies (`nodeHost.ts`).
+
+**Gegevens van een ander programma.** Zonder app schrijft de host nooit een bestand waaruit een gebouwmodel of
+gegevens van een ander programma stil verdwenen zijn: hij bewaart ze, of hij weigert met een fout. Elke geopende IFC
+krijgt bij `file.open` een van drie standen, en `file.export` beslist daarop:
+
+1. **Bewezen eigen.** `textWriteCheck` vindt geen gebouwmodel en geen stuk van een ander programma (C, A of V), en
+   de gewone writer geeft elk slot van de planning terug (zie *Bewezen eigen, per slot*). Het bestand opent via de
+   tekstroute van main (`fileToolDeps.mainRouteUnlessForeign = true` in `host.ts`).
+2. **Bewaarde vreemde bron.** De bytes-route van de app bewaart het vreemde deel. De export gebruikt de merge
+   (`prepareIfcOutput`) en schrijft alleen naar een nieuwe naam (`writeNewUserBytes`); kan de merge het vreemde deel
+   niet dragen, dan weigert hij met `VALIDATION` en schrijft hij niets.
+3. **Niet vast te stellen.** Al het andere. Het document krijgt `foreignSourceMark` met `sourceMissing`, zodat
+   `ifcFullWriteBlocked` elke IFC-uitvoer weigert met `VALIDATION`, vóór enige bestandsactie. Er komt ook geen
+   MCP-backup: de host geeft de back-upbinding `withheld` (`host.ts`), en het antwoord zegt dat in `backupWithheld`.
+
+**Bewezen eigen, per slot (#1219, herstelronde 3).** Drie reviewrondes vonden telkens een bestand dat "bewezen eigen" heette
+terwijl de gewone writer er iets uit liet vallen: een bestand dat de scanner niet kon lezen (ronde 1), de automatische
+back-up van zo'n bestand (ronde 2), en een taak zonder `OwnerHistory` met een `WorkMethod` van een ander programma (ronde 3:
+geen los vreemd stuk, wel een vreemde waarde ín een taak; de export gaf `ok: true` en schreef `WorkMethod = $`). Het bewijs
+was telkens een toets op iets wat in de buurt van de eis ligt: de bytes-route faalde niet, of de scan vond geen C, A of V.
+De eis is dat de gewone writer alles schrijft wat in de bron staat. Daarom is de maat nu per slot, met de bestaande
+slottabellen (`IFC_SLOT_TABLES` in `ifcSlotTables.ts`; de soort per slot staat in `ifcTaskSlots.ts`,
+`ifcWorkControlSlots.ts`, `ifcResourceSlots.ts` en `ifcSequenceSlots.ts`). Na het openen schrijft de host het document
+één keer met de gewone writer (`writeIFC`, zoals de export) en vergelijkt hij elk stuk met een slottabel, slot voor slot:
+
+- leeg (`$`), een verwijzing of een afgeleid slot: gedragen; de writer schrijft daar zijn eigen verwijzing of berekening, en
+  ontwerp §4.5 schrijft in een afgeleid slot altijd de waarde van de writer;
+- constant: de waarde moet een waarde zijn die de gewone writer voor dit document in hetzelfde slot van dezelfde tabel
+  schrijft; een `#` in een constant slot is nooit van de writer;
+- domein, bij eigen herkomst (de owner history wijst naar `OPS`): gedragen, want OPS schreef de waarde en de lezer leest wat
+  OPS schrijft;
+- domein, bij vreemde herkomst (ook `OwnerHistory = $`): de writer moet in het gepaarde stuk (dezelfde GlobalId; een
+  `IfcTaskTime` of `IfcLagTime` via zijn taak of relatie) dezelfde waarde schrijven;
+- een argument dat in de lay-out van de bron geen slot heeft, moet leeg zijn.
+
+Bij vreemde herkomst geldt `soortVreemd` uit de tabel. Tekst in de bron leest de toets zoals de tekstlezer: letterlijk in
+een oud eigen bestand (versie `0.1`), anders gedecodeerd. Kan de bytes-route het bestand bewaren (er is een C, A of V), dan
+stand 2; anders stand 3. De tekstroute met de gewone writer krijgt zo'n bestand niet meer. De tabel zoals de toets hem leest
+(`#` = een constant slot waarin een verwijzing kan staan):
+
+| tabel | slots |
+|---|---|
+| `IfcTask` | domein: globalId, name, description, identification, status, isMilestone, priority, predefinedType; verwijzing (eigen) / constant (vreemd): ownerHistory#; afgeleid: objectType; constant: longDescription, workMethod; verwijzing: taskTime |
+| `IfcTaskTime` | afgeleid: name, statusTime; constant: dataOrigin, userDefinedDataOrigin; domein: durationType, scheduleDuration, scheduleStart, scheduleFinish, earlyStart, earlyFinish, lateStart, lateFinish, freeFloat, totalFloat, isCritical, actualDuration, actualStart, actualFinish, remainingTime, completion |
+| `IfcWorkPlan` | domein: globalId, description; verwijzing (eigen) / constant (vreemd): ownerHistory#; afgeleid (eigen) / constant (vreemd): name; constant: objectType, identification, creators#, purpose, duration, totalFloat, predefinedType; afgeleid: creationDate, startTime, finishTime |
+| `IfcWorkSchedule` (live) | domein: globalId; verwijzing (eigen) / constant (vreemd): ownerHistory#; constant: name, description, objectType, identification, creators#, purpose, duration, totalFloat, predefinedType; afgeleid: creationDate, startTime, finishTime |
+| `IfcWorkSchedule` (baseline) | afgeleid: globalId, name, creationDate, startTime, finishTime; verwijzing (eigen) / constant (vreemd): ownerHistory#; constant: description, objectType, identification, creators#, purpose, duration, totalFloat, predefinedType |
+| `IfcWorkCalendar` | domein: globalId, name, description, predefinedType; verwijzing (eigen) / constant (vreemd): ownerHistory#; afgeleid: objectType; constant: identification; verwijzing: workingTimes, exceptionTimes |
+| resources | domein: globalId, name, description, objectType, predefinedType; verwijzing (eigen) / constant (vreemd): ownerHistory#; constant: identification, longDescription, usage#, baseCosts#, baseQuantity# |
+| `IfcRelSequence` | domein: globalId, sequenceType; verwijzing (eigen) / constant (vreemd): ownerHistory#; constant: name, description, userDefinedSequenceType; verwijzing: relatingProcess, relatedProcess, timeLag |
+| `IfcLagTime` | constant: name, dataOrigin, userDefinedDataOrigin; domein: lagValue, durationType |
+
+Twee grenzen, met opzet:
+
+- Een domeinslot van een stuk met eigen herkomst telt als gedragen. Gemeten: zou de toets ook die slots met de uitvoer
+  vergelijken, dan vielen 41 eigen bestanden uit de repo uit stand 1, door de omrekening naar het minutenmodel,
+  herberekende datums en oude notaties. Een ander programma dat een eigen stuk wijzigt en de owner history van OPS laat
+  staan, valt daardoor niet op als het een domeinslot vult dat de lezer maar deels leest (bijv. een `Status` anders dan
+  `STARTED`).
+- Stukken zonder slottabel op main toetst de host niet per slot: de toewijzing (`IfcRelAssignsToProcess`), de onderdelen
+  van een kalender (`IfcWorkTime`, `IfcRecurrencePattern`, `IfcTimePeriod`), psets en properties, het project, de owner
+  history met persoon, organisatie en applicatie, de andere relaties en de kop. Wat daar van een ander programma staat,
+  vangt alleen de scan (C, A of V). De toets leest elke tabel in `IFC_SLOT_TABLES`; een nieuwe tabel (zoals de relatietabellen
+  van #1205) telt dus vanzelf mee.
+
+Oude eigen bestanden: OPS schreef tot #39 (28 juli 2026) de naam `Bouwplanning v1.0` op het lopende werkschema; de huidige
+writer schrijft daar `Construction schedule v1.0`, een constant slot. Eigen bestanden die main schreef, moeten blijven
+schrijven (besluit van Trias, #1219 herstelronde 4). Daarom kent de toets voor dat ene slot ook die eerdere vaste waarde van de
+eigen writer (`EARLIER_LIVE_SCHEDULE_NAME` in `targetForeignScan.ts`, naast de vaste waarden uit de uitvoer van de writer).
+Zulke bestanden blijven in stand 1, en de kern, de HTTP-API en planner-cli schrijven ze zoals main
+(`check-headless-core.ts` punt 20 vergelijkt met de vastgelegde antwoorden van main in `headless/server/main-reference.json`).
+
+**Slot op bestanden die de app open heeft.** De app houdt zijn open bestanden bij in `open-files*.json` in de map
+`mcp/` van zijn gegevensmap (`discoveryContract.ts`, `discoveryFiles.ts`). Vóór elke schrijfactie zonder venster
+leest planner-cli die registers opnieuw (`appLockOver` in `headless/mcp-server/src/appLock.ts`, met de
+`op_app_*`-functies; namen op `.tmp` tellen niet). Per register beslist `openFilesWritePolicy` met de toestand van
+het pid. Lezen en een nieuw bestand schrijven blijven mogen. Geweigerd met `SCOPE`:
+
+- het doel bestaat en er is een geldig register van een (mogelijk) levende app, ook als het doel niet in het
+  register staat: het register loopt achter op de app;
+- een register of registermap bestaat maar is onbruikbaar of onleesbaar terwijl de app mogelijk leeft: dan schrijft
+  planner-cli geen enkel bestand;
+- de identiteit van het doel of van een open bestand is onzeker;
+- doel en registerpad bestaan allebei niet en hebben dezelfde sleutel.
+
+Het register is een voorcontrole, geen slot van het besturingssysteem.

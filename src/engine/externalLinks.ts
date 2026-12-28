@@ -32,7 +32,7 @@ interface RefreshResult {
 
 export type MatchedExternalLink = readonly [taskId: string, linkId: string];
 
-type ExternalSourceMatchScope = 'project-or-path' | 'file-path' | 'project-without-path' | 'site-file';
+export type ExternalSourceMatchScope = 'project-or-path' | 'file-path' | 'project-without-path' | 'site-file';
 
 export type ExternalSourceLocator =
   | { kind: 'path'; filePath: string }

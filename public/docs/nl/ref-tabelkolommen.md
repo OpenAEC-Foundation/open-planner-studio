@@ -93,11 +93,12 @@ Standaard staat de instelling op *Automatisch*: aan bij een project met het reke
 - **Voortgang** — het percentage, als `40%`. Bewerkbaar met een getal van 0 tot 100, behalve bij een samenvattingstaak.
 - **Werkelijke start** — de datum waarop de taak begon. Bewerkbaar, behalve bij een samenvattingstaak.
 - **Werkelijk einde** — de datum waarop de taak klaar was. Bewerkbaar, behalve bij een samenvattingstaak.
+- **Verwacht einde** — de datum waarop een lopende taak naar verwachting klaar is. Bewerkbaar, behalve bij een mijlpaal, samenvattingstaak, hammock of handmatig geplande taak. De datum telt zolang de taak begonnen is en nog niet klaar is. De taak loopt dan tot en met die dag, wat het percentage ook is.
 - **Werkelijke duur** — de werkelijke duur, als getal. Bewerkbaar, behalve bij een samenvattingstaak.
 - **Resterend** — de restduur, in de eenheid van de taak. Bewerkbaar, behalve bij een samenvattingstaak.
 - **Hervattingsdatum** en **Stopdatum** — de hervatting en de stop van een lopende taak uit een MS Project- of Primavera-bestand. Alleen-lezen.
 
-De voortgangskolommen volgen de voortgangsregels van de app: een werkelijke datum na de statusdatum wordt geweigerd. Op een samenvattingstaak zegt de app *De voortgang van een samenvattende taak wordt afgeleid uit de onderliggende taken en kan hier niet worden gewijzigd.*
+De voortgangskolommen volgen de voortgangsregels van de app: een werkelijke datum na de statusdatum krijgt een waarschuwingsteken, net als een verwacht einde dat niet kan omdat het resterende werk na die datum valt. Op een samenvattingstaak zegt de app *De voortgang van een samenvattende taak wordt afgeleid uit de onderliggende taken en kan hier niet worden gewijzigd.*
 
 ## Berekend
 

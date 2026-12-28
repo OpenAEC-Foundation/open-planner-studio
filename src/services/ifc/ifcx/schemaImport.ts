@@ -13,6 +13,10 @@ function importedVersion(entry: unknown): string | undefined {
   return /^\d+\.\d+\.\d+$/.test(version) ? version : undefined;
 }
 
+export function releaseImportOf(imports: unknown): unknown {
+  return Array.isArray(imports) ? imports.find(entry => importedVersion(entry) !== undefined) : undefined;
+}
+
 export interface SchemaVersions {
   readonly imported?: string;
   readonly inHeader?: string;
@@ -22,6 +26,17 @@ export function schemaVersionsOf(document: { readonly header: Record<string, unk
   const imported = Array.isArray(document.imports) ? document.imports.map(importedVersion).find(version => version !== undefined) : undefined;
   const inHeader = document.header.openaecSchema;
   return { ...(imported !== undefined ? { imported } : {}), ...(typeof inHeader === 'string' ? { inHeader } : {}) };
+}
+
+export function schemaVersionOf(document: Parameters<typeof schemaVersionsOf>[0]): string | undefined {
+  const { imported, inHeader } = schemaVersionsOf(document);
+  return imported ?? inHeader;
+}
+
+export function schemaVersionInText(text: string): string | undefined {
+  let file: unknown;
+  try { file = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return undefined; }
+  return isRecord(file) && isRecord(file.header) ? schemaVersionOf({ header: file.header, imports: file.imports }) : undefined;
 }
 
 export function otherImports(imports: unknown): readonly unknown[] {

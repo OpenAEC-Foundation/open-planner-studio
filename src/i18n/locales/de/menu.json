@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Bericht",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Verbindung",
     "aiSafety": "Sicherheit",
     "aiActivity": "Aktivität",
@@ -213,6 +212,7 @@
     "ganttOnlyHint": "Nur verfügbar, wenn das Gantt-Diagramm sichtbar ist",
     "taskListOnlyHint": "Nur verfügbar, wenn die Vorgangstabelle sichtbar ist",
     "relationLinkSelected": "Ausgewählte Vorgänge verknüpfen",
+    "relationLinkSelectedOrderHint": "Verknüpft die Vorgänge in der Reihenfolge, in der Sie sie auswählen: Jeder Vorgang wird Vorgänger des nächsten (FS, Zeitabstand 0)",
     "relationSelectAtLeastTwo": "Wählen Sie mindestens zwei Vorgänge aus",
     "relationSelectionHidden": "Nicht alle ausgewählten Vorgänge sind sichtbar (Filter oder eingeklappte Phase)",
     "relationAssignPredecessorsHint": "Wählen Sie Vorgänger für diesen Vorgang aus einer durchsuchbaren Liste, mit Typ und Zeitabstand",
@@ -369,6 +369,7 @@
     "back": "Zurück",
     "recent": "Zuletzt verwendet",
     "saveAs": "Speichern unter",
+    "newPlanningInFile": "Neuer Terminplan in dieser Datei",
     "export": "Exportieren",
     "settings": "App-Einstellungen",
     "closeProject": "Projekt schließen",
@@ -380,6 +381,7 @@
     "recentLoading": "Letzte Dateien laden…",
     "recentUnavailable": "Dieser Browser kann zuvor geöffnete lokale Dateien nicht über „Zuletzt verwendet“ erneut öffnen. Wählen Sie Ihre Projektdatei mit „Öffnen“ erneut aus.",
     "recentOnSite": "Auf der Website",
+    "recentIfcxSchema": "IFCX, Schema {{version}}",
     "examples": "Beispiele",
     "examplesTitle": "Beispielprojekte",
     "examplesSubtitle": "Mitgelieferte Bauzeitpläne. Klicken zum Öffnen in einem neuen Tab.",
@@ -467,7 +469,8 @@
     "profileHint": "Ihr Projekt verwendet derzeit das Profil {{name}}. Wir empfehlen das Profil {{target}} für die beste Kompatibilität mit diesem Dateiformat.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-Standard, im IFC-Schema des Projekts (Standard: IFC 4.3 ADD2). 4D-Verknüpfung mit BIM-Modellen.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Vorgänge an die Site…"
   },
   "extensions": {
     "title": "Erweiterungen",

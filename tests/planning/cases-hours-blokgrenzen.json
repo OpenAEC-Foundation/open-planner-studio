@@ -588,6 +588,29 @@
       ],
       "links": [{ "pred": "A", "succ": "M", "type": "FINISH_START" }],
       "expect": { "tasks": { "A": { "ef": "2026-02-09T18:00", "lf": "2026-02-09T20:00" }, "M": { "es": "2026-02-09T20:00" } } }
+    },
+    {
+      "id": "elapsed-successor-at-night",
+      "title": "An elapsed-time task starts at night, right after its last predecessor. The earlier predecessor has the time between both finishes as free float, also with a lead in working hours.",
+      "anchor": "2026-02-09",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 420, "end": 960 }], "2": [{ "start": 420, "end": 960 }], "3": [{ "start": 420, "end": 960 }], "4": [{ "start": 420, "end": 960 }], "5": [{ "start": 420, "end": 960 }], "6": [], "7": [] } } },
+      "tasks": [
+        { "name": "A", "dur": "10h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00" },
+        { "name": "C", "dur": "34h", "durationType": "ELAPSEDTIME", "start": "2026-02-09T08:00" },
+        { "name": "B", "dur": "4h", "durationType": "ELAPSEDTIME" },
+        { "name": "L", "dur": "1h", "durationType": "ELAPSEDTIME" }
+      ],
+      "links": [
+        { "pred": "A", "succ": "B", "type": "FINISH_START" },
+        { "pred": "C", "succ": "B", "type": "FINISH_START" },
+        { "pred": "C", "succ": "L", "type": "FINISH_START", "lagMinutes": -120 }
+      ],
+      "expect": { "tasks": {
+        "A": { "ef": "2026-02-09T18:00", "lf": "2026-02-10T18:00", "ff": 1 },
+        "C": { "ef": "2026-02-10T18:00", "lf": "2026-02-10T18:00", "ff": 0 },
+        "B": { "es": "2026-02-10T18:00" },
+        "L": { "es": "2026-02-10T14:00" }
+      } }
     }
   ]
 }

@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Relatório",
     "ai": "MCP",
-    "aiServer": "Servidor",
     "aiConnection": "Conexão",
     "aiSafety": "Segurança",
     "aiActivity": "Atividade",
@@ -214,6 +213,7 @@
     "ganttOnlyHint": "Disponível apenas quando o gráfico de Gantt está visível",
     "taskListOnlyHint": "Disponível apenas quando a tabela de tarefas está visível",
     "relationLinkSelected": "Vincular tarefas selecionadas",
+    "relationLinkSelectedOrderHint": "Vincula as tarefas na ordem em que são selecionadas: cada tarefa se torna a predecessora da seguinte (FS, latência 0)",
     "relationSelectAtLeastTwo": "Selecione pelo menos duas tarefas",
     "relationSelectionHidden": "Nem todas as tarefas selecionadas estão visíveis (filtro ou fase recolhida)",
     "relationAssignPredecessorsHint": "Escolha as predecessoras desta tarefa em uma lista pesquisável, com tipo e latência",
@@ -373,6 +373,7 @@
     "back": "Voltar",
     "recent": "Recentes",
     "saveAs": "Salvar como",
+    "newPlanningInFile": "Novo planejamento neste arquivo",
     "export": "Exportar",
     "settings": "Configurações do aplicativo",
     "closeProject": "Fechar projeto",
@@ -384,6 +385,7 @@
     "recentLoading": "Carregando arquivos recentes…",
     "recentUnavailable": "Este navegador não consegue reabrir arquivos locais a partir de “Recentes”. Use “Abrir” para escolher seu arquivo de projeto novamente.",
     "recentOnSite": "No canteiro de obras",
+    "recentIfcxSchema": "IFCX, esquema {{version}}",
     "examples": "Exemplos",
     "examplesTitle": "Projetos de exemplo",
     "examplesSubtitle": "Cronogramas de obra incluídos. Clique para abrir em uma nova aba.",
@@ -471,7 +473,8 @@
     "profileHint": "Seu projeto usa atualmente o perfil {{name}}. Recomendamos o perfil {{target}} para obter a melhor compatibilidade com este formato de arquivo.",
     "ifcLabel": "IFC",
     "ifcDesc": "Padrão buildingSMART, no esquema IFC do projeto (padrão: IFC 4.3 ADD2). Vínculo 4D com modelos BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Tarefas para o site…"
   },
   "extensions": {
     "title": "Extensões",

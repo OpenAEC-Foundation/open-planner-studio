@@ -6,31 +6,34 @@ import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { CommitColorInput, CommitTextInput } from '@/components/common/CommitInput';
 import type { CustomFieldType } from '@/types/structure';
 import { CODES_FIELDS_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { runShowingRefusal } from '@/state/runCommand';
 
 const inputCls = 'input !text-small !leading-4 !px-2 !py-1 w-full';
 const FIELD_TYPES: CustomFieldType[] = ['text', 'number', 'integer', 'cost', 'date', 'boolean'];
+
+const edit = (action: Record<string, unknown>) => { void runShowingRefusal('structure.edit', { actions: [action] }); };
 
 export function StructureDialog() {
   const { t } = useTranslation('task');
   const setUI = useAppStore(s => s.setUI);
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
-  const addActivityCodeType = useAppStore(s => s.addActivityCodeType);
-  const renameActivityCodeType = useAppStore(s => s.renameActivityCodeType);
-  const removeActivityCodeType = useAppStore(s => s.removeActivityCodeType);
-  const addActivityCodeValue = useAppStore(s => s.addActivityCodeValue);
-  const updateActivityCodeValue = useAppStore(s => s.updateActivityCodeValue);
-  const removeActivityCodeValue = useAppStore(s => s.removeActivityCodeValue);
-  const moveActivityCodeValue = useAppStore(s => s.moveActivityCodeValue);
-  const addCustomField = useAppStore(s => s.addCustomField);
-  const renameCustomField = useAppStore(s => s.renameCustomField);
-  const removeCustomField = useAppStore(s => s.removeCustomField);
 
   const [newTypeName, setNewTypeName] = useState('');
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldType, setNewFieldType] = useState<CustomFieldType>('text');
 
   const close = () => setUI({ showStructureDialog: false });
+  const addType = () => {
+    if (!newTypeName.trim()) return;
+    edit({ action: 'createCodeType', name: newTypeName });
+    setNewTypeName('');
+  };
+  const addField = () => {
+    if (!newFieldName.trim()) return;
+    edit({ action: 'createField', name: newFieldName, type: newFieldType });
+    setNewFieldName('');
+  };
 
   return (
     <Dialog
@@ -49,10 +52,10 @@ export function StructureDialog() {
                   <CommitTextInput
                     className={inputCls + ' font-semibold'}
                     value={type.name}
-                    onCommit={name => renameActivityCodeType(type.id, name)}
+                    onCommit={name => edit({ action: 'renameCodeType', id: type.id, name })}
                   />
                   <button
-                    onClick={() => removeActivityCodeType(type.id)}
+                    onClick={() => edit({ action: 'deleteCodeType', id: type.id })}
                     title={t('structure.removeType')}
                     style={{ color: 'var(--error)' }}
                   >
@@ -65,22 +68,22 @@ export function StructureDialog() {
                       className="input !text-small !leading-4 !px-2 !py-1 !w-24"
                       value={v.code}
                       placeholder={t('structure.valueCode')}
-                      onCommit={code => updateActivityCodeValue(type.id, v.id, { code })}
+                      onCommit={code => edit({ action: 'updateCodeValue', id: v.id, code })}
                     />
                     <CommitTextInput
                       className={inputCls}
                       value={v.description ?? ''}
                       placeholder={t('structure.valueDescription')}
-                      onCommit={description => updateActivityCodeValue(type.id, v.id, { description })}
+                      onCommit={description => edit({ action: 'updateCodeValue', id: v.id, description })}
                     />
                     <CommitColorInput
                       value={v.color ?? '#94A3B8'}
                       label={t('structure.valueColor')}
-                      onCommit={color => updateActivityCodeValue(type.id, v.id, { color })}
+                      onCommit={color => edit({ action: 'updateCodeValue', id: v.id, color })}
                       className="w-7 h-6 rounded cursor-pointer border border-border bg-transparent"
                     />
                     <button
-                      onClick={() => moveActivityCodeValue(type.id, v.id, -1)}
+                      onClick={() => edit({ action: 'moveCodeValue', id: v.id, direction: 'up' })}
                       disabled={index === 0}
                       title={t('structure.moveValueUp')} aria-label={t('structure.moveValueUp')}
                       className="disabled:opacity-30"
@@ -88,7 +91,7 @@ export function StructureDialog() {
                       <span aria-hidden="true">↑</span>
                     </button>
                     <button
-                      onClick={() => moveActivityCodeValue(type.id, v.id, 1)}
+                      onClick={() => edit({ action: 'moveCodeValue', id: v.id, direction: 'down' })}
                       disabled={index === type.values.length - 1}
                       title={t('structure.moveValueDown')} aria-label={t('structure.moveValueDown')}
                       className="disabled:opacity-30"
@@ -96,7 +99,7 @@ export function StructureDialog() {
                       <span aria-hidden="true">↓</span>
                     </button>
                     <button
-                      onClick={() => removeActivityCodeValue(type.id, v.id)}
+                      onClick={() => edit({ action: 'deleteCodeValue', id: v.id })}
                       style={{ color: 'var(--error)' }}
                     >
                       <Icon id="edit.delete" size={12} />
@@ -104,7 +107,7 @@ export function StructureDialog() {
                   </div>
                 ))}
                 <button
-                  onClick={() => addActivityCodeValue(type.id, { code: `${t('structure.newValuePrefix')}${type.values.length + 1}` })}
+                  onClick={() => edit({ action: 'createCodeValue', typeId: type.id, code: `${t('structure.newValuePrefix')}${type.values.length + 1}` })}
                   className="btn btn--sm self-start flex items-center gap-1 !text-body"
                 >
                   <Icon id="planning.code-value-add" size={11} />
@@ -119,14 +122,11 @@ export function StructureDialog() {
                 placeholder={t('structure.newTypePlaceholder')}
                 onChange={e => setNewTypeName(e.target.value)}
                 onKeyDown={e => {
-                  if (e.key === 'Enter' && newTypeName.trim()) {
-                    addActivityCodeType(newTypeName.trim());
-                    setNewTypeName('');
-                  }
+                  if (e.key === 'Enter') addType();
                 }}
               />
               <button
-                onClick={() => { if (newTypeName.trim()) { addActivityCodeType(newTypeName.trim()); setNewTypeName(''); } }}
+                onClick={addType}
                 className="btn btn--sm flex items-center gap-1 whitespace-nowrap"
               >
                 <Icon id="planning.code-type-add" size={12} />
@@ -145,10 +145,10 @@ export function StructureDialog() {
                 <CommitTextInput
                   className={inputCls}
                   value={def.name}
-                  onCommit={name => renameCustomField(def.id, name)}
+                  onCommit={name => edit({ action: 'renameField', id: def.id, name })}
                 />
                 <span className="text-text-secondary w-24 shrink-0">{t(`structure.fieldType.${def.type}`)}</span>
-                <button onClick={() => removeCustomField(def.id)} style={{ color: 'var(--error)' }}>
+                <button onClick={() => edit({ action: 'deleteField', id: def.id })} style={{ color: 'var(--error)' }}>
                   <Icon id="edit.delete" size={13} />
                 </button>
               </div>
@@ -160,10 +160,7 @@ export function StructureDialog() {
                 placeholder={t('structure.newFieldPlaceholder')}
                 onChange={e => setNewFieldName(e.target.value)}
                 onKeyDown={e => {
-                  if (e.key === 'Enter' && newFieldName.trim()) {
-                    addCustomField(newFieldName.trim(), newFieldType);
-                    setNewFieldName('');
-                  }
+                  if (e.key === 'Enter') addField();
                 }}
               />
               <select
@@ -176,7 +173,7 @@ export function StructureDialog() {
                 ))}
               </select>
               <button
-                onClick={() => { if (newFieldName.trim()) { addCustomField(newFieldName.trim(), newFieldType); setNewFieldName(''); } }}
+                onClick={addField}
                 className="btn btn--sm flex items-center gap-1 whitespace-nowrap"
               >
                 <Icon id="planning.custom-field-add" size={12} />

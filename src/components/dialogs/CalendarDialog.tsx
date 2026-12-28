@@ -10,41 +10,52 @@ import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { CalendarForm } from './CalendarForm';
 import type { WorkTimeSessionStart } from '@/services/subdayIo';
 import { calendarScalarBreakIssue } from '@/utils/effectiveWorkTime';
-import { calendarHasHolidayIssue, withCanonicalHolidayEnds } from '@/utils/holidayRange';
+import { calendarHasHolidayIssue } from '@/utils/holidayRange';
+import { runShowingRefusal } from '@/state/runCommand';
+import { libraryWithProjectCalendar } from '@/state/syncProjectCalendar';
+import { mergeCalendarDialogEdits, type CalendarLibrary } from '@/state/calendarDialogMerge';
 import { CALENDARS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
 const calendarInvalid = (calendar: WorkCalendar): boolean =>
   calendarScalarBreakIssue(calendar) !== undefined || calendarHasHolidayIssue(calendar);
+
+function shownDefaultId(calendars: readonly WorkCalendar[], chosenId: string | null, openedDefaultId: string): string {
+  if (chosenId !== null) return chosenId;
+  return calendars.some(c => c.id === openedDefaultId) ? openedDefaultId : calendars[0]?.id ?? openedDefaultId;
+}
 
 export function CalendarDialog() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const project = useAppStore(s => s.project);
   const calculatedEnd = useAppStore(s => s.cpmResult?.projectEnd);
-  const commitCalendarLibrary = useAppStore(s => s.commitCalendarLibrary);
-  const ensureProjectCalendarInLibrary = useAppStore(s => s.ensureProjectCalendarInLibrary);
-  const runCPM = useAppStore(s => s.runCPM);
   const setUI = useAppStore(s => s.setUI);
 
   const [ready, setReady] = useState(false);
   const [localCalendars, setLocalCalendars] = useState<WorkCalendar[]>([]);
-  const [localProjectId, setLocalProjectId] = useState<string>(project.calendarId);
+  const [chosenDefaultId, setChosenDefaultId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scalarTimeTextInvalid, setScalarTimeTextInvalid] = useState(false);
   const [enterCommitRequested, setEnterCommitRequested] = useState(false);
   const [committedSnapshot, setCommittedSnapshot] = useState('');
   const [sessionStarts, setSessionStarts] = useState<Record<string, WorkTimeSessionStart>>({});
+  const [opened, setOpened] = useState<CalendarLibrary>({ calendars: [], projectDefaultId: project.calendarId });
 
-  useLayoutEffect(() => {
-    ensureProjectCalendarInLibrary();
+  const startFromStore = useCallback((keepSelectedId: string | null) => {
     const st = useAppStore.getState();
-    const cals = structuredClone(st.calendars) as WorkCalendar[];
+    const cals = structuredClone(libraryWithProjectCalendar(st)) as WorkCalendar[];
     setLocalCalendars(cals);
-    setLocalProjectId(st.project.calendarId);
-    setSelectedId(cals.find(c => c.id === st.project.calendarId)?.id ?? cals[0]?.id ?? null);
+    setChosenDefaultId(null);
+    setOpened({ calendars: cals, projectDefaultId: st.project.calendarId });
+    const keep = cals.find(c => c.id === keepSelectedId) ?? cals.find(c => c.id === st.project.calendarId) ?? cals[0];
+    setSelectedId(keep?.id ?? null);
     setCommittedSnapshot(JSON.stringify([cals, st.project.calendarId]));
     setReady(true);
-  }, [ensureProjectCalendarInLibrary]);
+  }, []);
+
+  useLayoutEffect(() => startFromStore(null), [startFromStore]);
+
+  const localProjectId = shownDefaultId(localCalendars, chosenDefaultId, opened.projectDefaultId);
 
   const selected = localCalendars.find(c => c.id === selectedId) ?? null;
   const invalid = scalarTimeTextInvalid || localCalendars.some(calendarInvalid);
@@ -52,16 +63,32 @@ export function CalendarDialog() {
 
   const cancel = () => setUI({ showCalendarDialog: false });
 
-  const commit = useCallback(() => {
-    if (commitCalendarLibrary(localCalendars.map(withCanonicalHolidayEnds), localProjectId)) runCPM({ withinEvent: true });
-    setCommittedSnapshot(JSON.stringify([localCalendars, localProjectId]));
-  }, [commitCalendarLibrary, localCalendars, localProjectId, runCPM]);
+  const commit = useCallback(async (): Promise<boolean> => {
+    const st = useAppStore.getState();
+    const merged = mergeCalendarDialogEdits(
+      opened,
+      { calendars: localCalendars, chosenDefaultId },
+      { calendars: libraryWithProjectCalendar(st), projectDefaultId: st.project.calendarId },
+    );
+    const saved = await runShowingRefusal('calendar.replaceAll', { calendars: merged.calendars, projectDefaultId: merged.projectDefaultId, calculate: true });
+    if (!saved.ok) return false;
+    if (merged.editedButDeletedMeanwhile.length > 0) {
+      useAppStore.getState().notify({
+        severity: 'error',
+        messageKey: 'notifications.calendarDeletedMeanwhile',
+        params: { names: merged.editedButDeletedMeanwhile.join(', ') },
+      });
+    }
+    startFromStore(selectedId);
+    return true;
+  }, [opened, localCalendars, chosenDefaultId, selectedId, startFromStore]);
   const dirty = ready && JSON.stringify([localCalendars, localProjectId]) !== committedSnapshot;
 
-  const confirm = () => {
-    if (invalid) return;
-    commit();
-    setUI({ showCalendarDialog: false });
+  const confirm = async (): Promise<boolean> => {
+    if (invalid) return false;
+    const saved = await commit();
+    if (saved) setUI({ showCalendarDialog: false });
+    return saved;
   };
 
   const commitOnInputEnter = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -84,7 +111,7 @@ export function CalendarDialog() {
   useLayoutEffect(() => {
     if (!enterCommitRequested) return;
     setEnterCommitRequested(false);
-    if (!invalid) commit();
+    if (!invalid) void commit();
   }, [enterCommitRequested, invalid, commit]);
 
   const handleNew = () => {
@@ -108,9 +135,10 @@ export function CalendarDialog() {
     if (!selected || localCalendars.length <= 1) return;
     const removedId = selected.id;
     const remaining = localCalendars.filter(c => c.id !== removedId);
-    const nextProjectId = localProjectId === removedId ? (remaining[0]?.id ?? localProjectId) : localProjectId;
+    const nextChosenId = chosenDefaultId === removedId ? null : chosenDefaultId;
+    const nextProjectId = shownDefaultId(remaining, nextChosenId, opened.projectDefaultId);
     setLocalCalendars(remaining);
-    setLocalProjectId(nextProjectId);
+    setChosenDefaultId(nextChosenId);
     if (selectedId === removedId) {
       setSelectedId(remaining.find(c => c.id === nextProjectId)?.id ?? remaining[0]?.id ?? null);
     }
@@ -118,7 +146,7 @@ export function CalendarDialog() {
 
   const handleSetDefault = () => {
     if (!selected) return;
-    setLocalProjectId(selected.id);
+    setChosenDefaultId(selected.id);
   };
 
   const patchSelected = (patch: Partial<WorkCalendar>) => {
@@ -133,7 +161,7 @@ export function CalendarDialog() {
   return (
     <Dialog
       onCancel={cancel}
-      onConfirm={confirm}
+      onConfirm={() => void confirm()}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[860px] max-h-[90vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-ops-calendar-dialog': true, onKeyDown: commitOnInputEnter }}
     >
@@ -142,7 +170,7 @@ export function CalendarDialog() {
           onClose={cancel}
           help={{
             articleId: CALENDARS_HELP_ARTICLE_ID,
-            confirmLeave: { dirty, onSave: () => { if (invalid) return false; confirm(); } },
+            confirmLeave: { dirty, onSave: (openHelp) => { if (invalid) return false; void confirm().then((saved) => { if (saved) openHelp(); }); return 'later'; } },
           }}
         />
 
@@ -229,7 +257,7 @@ export function CalendarDialog() {
           <button onClick={cancel} className="btn btn--sm btn--secondary" data-ops-cal-cancel>
             {tCommon('cancel')}
           </button>
-          <button onClick={confirm} disabled={invalid}
+          <button onClick={() => void confirm()} disabled={invalid}
             className="btn btn--sm btn--primary shadow-[var(--shadow-glow)] disabled:opacity-40" data-ops-cal-apply>
             {tCommon('apply')}
           </button>

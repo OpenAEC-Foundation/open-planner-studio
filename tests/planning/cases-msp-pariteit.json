@@ -1212,9 +1212,8 @@
       }
     },
     {
-      "id": "msp-42-z11-punt2-elapsed-opvolger-uitgesloten",
-      "title": "Z11-fixronde (Opus-review, punt 2, MIDDEN/verplicht) — een ELAPSEDTIME-DUUR-opvolger (`succElapsed`, de opvolger se EIGEN duurtype — niet de lag-eenheid) valt NIET door de nieuwe discriminator-tak. E (durationType ELAPSEDTIME) op Q42, FS+0 (WORKTIME-lag, lag=0) van A op P42 (identieke gedeelde banden + Q42 werkt óók zaterdag) — vóór Z11 liep zo'n opvolger door dezelfde generieke voorganger-eerst-weg als een gewone taak; pint dat Z11 die weg ONGEWIJZIGD laat.",
-      "note": "Handberekening: A(45u, P42) ⇒ A.ef=vr17:00 (identiek aan msp-38). E is `succElapsed` ⇒ de nieuwe `!succElapsed`-uitsluiting blokkeert de discriminator-tak: `lagged=P42.nextWorkInstant(vr17:00)`=ma-erna 08:00 ⇒ E.es=Q42.availableStart(ma-erna 08:00)=ma-erna 08:00. E (2u elapsed) ⇒ E.ef=E.es+2u=ma-erna 10:00. Zónder de uitsluiting zou E.es=za08:00 zijn geweest. Mutatiebewijs: `!succElapsed` weghalen uit de guard → deze case ROOD op E.es/E.ef (ma-erna 08:00/10:00 → za08:00/10:00); herstel → groen.",
+      "id": "msp-42-elapsed-successor-starts-at-finish",
+      "title": "An elapsed-time successor starts at the moment its predecessor finishes, not at the next working moment of its own calendar. A work successor on the same calendars would wait until Saturday 08:00.",
       "anchor": "2026-07-06",
       "calendars": [
         { "name": "P42", "workTime": { "byWeekday": { "1": [{ "start": 480, "end": 1020 }], "2": [{ "start": 480, "end": 1020 }], "3": [{ "start": 480, "end": 1020 }], "4": [{ "start": 480, "end": 1020 }], "5": [{ "start": 480, "end": 1020 }], "6": [], "7": [] } } },
@@ -1228,7 +1227,7 @@
       "expect": {
         "tasks": {
           "A": { "es": "2026-07-06T08:00", "ef": "2026-07-10T17:00" },
-          "E": { "es": "2026-07-13T08:00", "ef": "2026-07-13T10:00" }
+          "E": { "es": "2026-07-10T17:00", "ef": "2026-07-10T19:00" }
         },
         "error": false
       }

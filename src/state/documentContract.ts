@@ -69,6 +69,8 @@ export interface DocumentPayload {
   xerSourceArchive: XerSourceArchive | null;
   xerSourceProjectId: string | null;
   ifcSource: IfcSource | null;
+  ifcxSource: import('@/services/ifc/ifcx/ifcxSource').IfcxSource | null;
+  recoveredIfcxBom: boolean;
   ifcxReferences: import('@/services/ifc/ifcx/modelReferences').IfcxModelReferences | null;
   foreignSourceMark: ForeignSourceMark | null;
   taskTypesVisible: boolean;
@@ -87,6 +89,10 @@ export interface RecoveryIfcxMark {
   readonly targetRecentId?: string;
   readonly targetHandle?: FileSystemFileHandle;
   readonly modelHandle?: FileSystemFileHandle;
+  readonly lossless?: true;
+  readonly utf8Bom?: true;
+  readonly retainedText?: string;
+  readonly mergeBase?: { readonly text: string; readonly written: string };
 }
 
 export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxReferences'> & {
@@ -101,6 +107,8 @@ export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxRefere
   isDirty: boolean;
   datesAsRecorded: boolean;
   ifcx?: RecoveryIfcxMark;
+  ifcxSource?: import('@/services/ifc/ifcx/ifcxSource').IfcxSource;
+  knownTargetFingerprint?: TargetFingerprint;
 };
 
 interface RecoveryDocMeta {
@@ -193,7 +201,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'siteFileId', get: (s) => s.siteFileId, set: (s, v) => { s.siteFileId = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.siteFileId ?? null }),
   field({ key: 'siteFileVersion', get: (s) => s.siteFileVersion, set: (s, v) => { s.siteFileVersion = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.siteFileVersion ?? null }),
   field({ key: 'knownTargetFingerprint', get: (s) => s.knownTargetFingerprint, set: (s, v) => { s.knownTargetFingerprint = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.knownTargetFingerprint ?? null }),
-  field({ key: 'fileFormat', get: (s) => s.fileFormat, set: (s, v) => { s.fileFormat = v; }, fresh: (): DocumentFileFormat => 'ifc', snapshot: 'none', fromPayload: (p) => p.fileFormat ?? 'ifc' }),
+  field({ key: 'fileFormat', get: (s) => s.fileFormat, set: (s, v) => { s.fileFormat = v; }, fresh: (): DocumentFileFormat => 'ifcx', snapshot: 'none', fromPayload: (p) => p.fileFormat ?? 'ifc' }),
   field({ key: 'autoSaveToFile', get: (s) => s.autoSaveToFile, set: (s, v) => { s.autoSaveToFile = v; }, fresh: () => false, snapshot: 'none', fromPayload: (p) => p.autoSaveToFile ?? false }),
   field({ key: 'autoSaveStart', get: (s) => s.autoSaveStart, set: (s, v) => { s.autoSaveStart = v; }, fresh: () => 'off' as const, snapshot: 'none', fromPayload: (p) => p.autoSaveStart ?? 'off' }),
   field({ key: 'isDirty', get: (s) => s.isDirty, set: (s, v) => { s.isDirty = v; }, fresh: () => false, snapshot: 'none' }),
@@ -201,6 +209,8 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'xerSourceArchive', get: (s) => s.xerSourceArchive, set: (s, v) => { s.xerSourceArchive = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerSourceArchive ?? null }),
   field({ key: 'xerSourceProjectId', get: (s) => s.xerSourceProjectId, set: (s, v) => { s.xerSourceProjectId = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerSourceProjectId ?? null }),
   field({ key: 'ifcSource', get: (s) => s.ifcSource, set: (s, v) => { s.ifcSource = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcSource ?? null }),
+  field({ key: 'ifcxSource', get: (s) => s.ifcxSource, set: (s, v) => { s.ifcxSource = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcxSource ?? null }),
+  field({ key: 'recoveredIfcxBom', get: s => s.recoveredIfcxBom, set: (s, v) => { s.recoveredIfcxBom = v; }, fresh: () => false, snapshot: 'none', fromPayload: p => p.recoveredIfcxBom ?? false }),
   field({ key: 'ifcxReferences', get: (s) => s.ifcxReferences, set: (s, v) => { s.ifcxReferences = v; }, fresh: () => null, snapshot: 'data', fromPayload: p => p.ifcxReferences ?? null }),
   field({ key: 'foreignSourceMark', get: (s) => s.foreignSourceMark, set: (s, v) => { s.foreignSourceMark = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.foreignSourceMark ?? null }),
   field({ key: 'taskTypesVisible', get: (s) => s.taskTypesVisible, set: (s, v) => { s.taskTypesVisible = v; }, fresh: () => false, snapshot: 'none', fromPayload: (p) => p.taskTypesVisible ?? false }),
@@ -223,6 +233,7 @@ type AppGlobalKey =
   | 'taskClipboard'
   | 'recentFiles'
   | 'recentFilesLoaded'
+  | 'chosenFiles'
   | 'documents' | 'activeDocumentId'
   | 'historyEvents' | 'nextHistorySequence'
   | 'scheduleShift'
@@ -357,7 +368,10 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
     fileHandle: d.sourceRestored || d.ifcx?.targetRecentId || d.ifcx?.targetHandle ? d.fileHandle ?? null : null,
     siteFileId,
     siteFileVersion: siteFileId ? d.siteFileVersion ?? null : null,
-    ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known } : {}),
+    ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known }
+      : { fileFormat: 'ifc', knownTargetFingerprint: d.knownTargetFingerprint ?? null }),
+    ifcxSource: d.ifcxSource ?? null,
+    recoveredIfcxBom: !d.ifcxSource && d.ifcx?.utf8Bom === true,
     isDirty: d.isDirty,
     scheduleStale: true,
   };

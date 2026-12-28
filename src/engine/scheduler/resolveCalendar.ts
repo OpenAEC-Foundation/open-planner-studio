@@ -2,7 +2,7 @@ import type { WorkCalendar } from '@/types/calendar';
 
 export function resolveCalendar(
   calendarId: string | undefined,
-  registry: WorkCalendar[],
+  registry: readonly WorkCalendar[],
   projectCalendar: WorkCalendar,
 ): WorkCalendar {
   if (!calendarId) return projectCalendar;

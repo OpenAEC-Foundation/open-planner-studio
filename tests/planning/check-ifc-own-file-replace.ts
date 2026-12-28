@@ -2752,19 +2752,23 @@ function libraryRefused(t: Awaited<ReturnType<typeof tabsWithLibrary>>, target: 
       libraryRefused(t, target, before);
       assert.deepEqual(t.store.getState().recentFiles.map(r => r.ref), [{ kind: 'path', path: projectPath }], 'alleen de planning in Recent');
     });
-    await check(`Bibliotheek → Exporteren naar ${name}: geweigerd, niets geschreven`, async () => {
-      const t = await tabsWithLibrary();
-      const target = which === 'A' ? t.path : t.target;
-      const before = hash(readFileSync(target)), from = ipc.calls.length;
-      assert.equal(await withPicks([target], () => t.store.getState().exportLibrary(t.companyId)), 1, 'één kiezer');
-      libraryRefused(t, target, before);
-      assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
-      assert.deepEqual(t.store.getState().recentFiles, [], 'niets in Recent');
-    });
   }
+  await check('Bibliotheek → Exporteren naar het .ifcx-bestand van een open tabblad: geweigerd, niets geschreven', async () => {
+    const t = await tabsWithLibrary();
+    const target = join(t.dir, 'eigen.ifcx'), own = readFileSync(join(root, 'tests/fixtures/ifcx/eigen/datumgevallen.ifcx'));
+    writeFileSync(target, own);
+    await t.store.getState().openOpenedFile({ name: 'eigen.ifcx', content: own.toString('utf8'), bytes: new Uint8Array(own), ref: { kind: 'path', path: target } });
+    t.store.getState().switchDocument(t.firstId);
+    t.store.setState(s => { s.ui.notifications = []; s.recentFiles = []; });
+    const from = ipc.calls.length;
+    assert.equal(await withPicks([target], () => t.store.getState().exportLibrary(t.companyId)), 1, 'één kiezer');
+    libraryRefused(t, target, hash(own));
+    assert.deepEqual(ipc.calls.slice(from).filter(call => call.wrote || call.command === 'plugin:fs|rename'), [], 'nul schrijfacties');
+    assert.deepEqual(t.store.getState().recentFiles, [], 'niets in Recent');
+  });
   await check(`Exporteren → IFC met de resourcebibliotheek en Bibliotheek → Exporteren naar vrije namen: geschreven zoals main`, async () => {
     const t = await tabsWithLibrary();
-    const projectPath = join(t.dir, 'uitgewisseld.ifc'), poolPath = join(t.dir, 'bibliotheek.ifc'), loose = join(t.dir, 'los.ifc');
+    const projectPath = join(t.dir, 'uitgewisseld.ifc'), poolPath = join(t.dir, 'bibliotheek.ifc'), loose = join(t.dir, 'los.ifcx');
     writeFileSync(loose, changedPlain);
     let outcome: ExportResult | undefined;
     // Review ronde 5 van #1116: beide bibliotheekbestanden in de ene schrijfrij, zodat een startbestand dat intussen
@@ -2777,7 +2781,8 @@ function libraryRefused(t: Awaited<ReturnType<typeof tabsWithLibrary>>, target: 
     await withPicks([loose], () => t.store.getState().exportLibrary(t.companyId));
     assert.equal(projectFileWriteTurns() - turnsLoose, 1, 'Bibliotheek → Exporteren: één beurt in de schrijfrij');
     assert.deepEqual(t.errors(), [], 'geen melding');
-    for (const path of [poolPath, loose]) assert(readFileSync(path).toString('latin1').includes('OPS_Library'), `${basename(path)}: de bibliotheek`);
+    assert(readFileSync(poolPath).toString('latin1').includes('OPS_Library'), `${basename(poolPath)}: de bibliotheek`);
+    assert(new RegExp(`"companyId":\\s*"${t.companyId}"`).test(readFileSync(loose, 'utf8')), `${basename(loose)}: de bibliotheek in IFCX`);
     assert.equal(hash(readFileSync(t.path)), hash(plain), 'het bestand van A is onaangeroerd');
     assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van B is onaangeroerd');
   });

@@ -9,7 +9,6 @@
     "ifc": "IFC",
     "report": "Rapporto",
     "ai": "MCP",
-    "aiServer": "Server",
     "aiConnection": "Connessione",
     "aiSafety": "Sicurezza",
     "aiActivity": "Attività",
@@ -214,6 +213,7 @@
     "ganttOnlyHint": "Disponibile solo quando il diagramma di Gantt è visibile",
     "taskListOnlyHint": "Disponibile solo se la tabella attività è visibile",
     "relationLinkSelected": "Collega le attività selezionate",
+    "relationLinkSelectedOrderHint": "Collega le attività nell'ordine in cui le selezioni: ogni attività diventa predecessore della successiva (FS, ritardo 0)",
     "relationSelectAtLeastTwo": "Seleziona almeno due attività",
     "relationSelectionHidden": "Non tutte le attività selezionate sono visibili (filtro o fase compressa)",
     "relationAssignPredecessorsHint": "Scegli i predecessori di questa attività da un elenco ricercabile, con tipo e ritardo",
@@ -371,6 +371,7 @@
     "back": "Indietro",
     "recent": "Recenti",
     "saveAs": "Salva come",
+    "newPlanningInFile": "Nuova pianificazione in questo file",
     "export": "Esporta",
     "settings": "Impostazioni app",
     "closeProject": "Chiudi progetto",
@@ -382,6 +383,7 @@
     "recentLoading": "Caricamento dei file recenti…",
     "recentUnavailable": "Questo browser non può riaprire i file locali da Recenti. Usa Apri per scegliere di nuovo il file del progetto.",
     "recentOnSite": "Sul sito",
+    "recentIfcxSchema": "IFCX, schema {{version}}",
     "examples": "Esempi",
     "examplesTitle": "Progetti di esempio",
     "examplesSubtitle": "Pianificazioni edilizie incluse. Fai clic per aprire in una nuova scheda.",
@@ -469,7 +471,8 @@
     "profileHint": "Il tuo progetto usa ora il profilo {{name}}. Ti consigliamo di usare il profilo {{target}} per la migliore compatibilità con questo formato di file.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, nello schema IFC del progetto (predefinito IFC 4.3 ADD2). Collegamento 4D con modelli BIM.",
-    "csvShort": "CSV"
+    "csvShort": "CSV",
+    "tasksToSite": "Invia attività al sito…"
   },
   "extensions": {
     "title": "Estensioni",

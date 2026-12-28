@@ -7,7 +7,8 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { parseTaskDurationInput } from '@/utils/taskDurationInput';
 import { canSplitTask, type SplitPiece } from '@/engine/scheduler/splitEdit';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
-import { createTaskDialogSave } from '@/state/taskDialogSave';
+import { saveTaskDialog } from '@/state/taskDialogSave';
+import { failedData, showRefusal } from '@/state/runCommand';
 import { checkVoltooid } from './checkKit';
 
 let checks = 0;
@@ -242,16 +243,16 @@ function setupRunning(pc: ProgressCase): { ctx: ReturnType<typeof createAppStore
   return { ctx, S, id };
 }
 
-function changeDuration(ctx: ReturnType<typeof createAppStoreContext>, S: () => AppState, id: string, pc: ProgressCase, route: ProgressRoute): unknown {
+async function changeDuration(ctx: ReturnType<typeof createAppStoreContext>, S: () => AppState, id: string, pc: ProgressCase, route: ProgressRoute): Promise<unknown> {
   const task = S().tasks.find(t => t.id === id)!;
   const time = pc.kind === 'day'
     ? { ...task.time, durationUnit: 'days' as const, scheduleDuration: pc.to, durationMinutes: undefined }
     : { ...task.time, durationUnit: 'hours' as const, durationMinutes: pc.to * HOUR, scheduleDuration: pc.to / 8 };
   if (route === 'store') { S().updateTask(id, { time }); return null; }
   if (route === 'dialog') {
-    return createTaskDialogSave(ctx)({
-      editingTaskId: id, draft: { ...task, time }, startDate: task.time.earlyStart || task.time.scheduleStart,
-    });
+    const ran = await saveTaskDialog({ opened: task, draft: { ...task, time }, today: PROGRESS_STATUS_DATE, session: null }, ctx);
+    if (!ran.ok) showRefusal(ran.error ?? '', failedData(ran), ctx);
+    return ran.ok;
   }
   const value = route === 'grid-unit'
     ? parseTaskDurationInput(pc.kind === 'day' ? `${pc.to}d` : `${pc.to}h`, pc.kind === 'day' ? 'days' : 'hours')
@@ -260,13 +261,13 @@ function changeDuration(ctx: ReturnType<typeof createAppStoreContext>, S: () => 
   return res.ok ? null : res.errors.map(e => e.code);
 }
 
-function runProgressCase(pc: ProgressCase): void {
+async function runProgressCase(pc: ProgressCase): Promise<void> {
   const results = new Map<ProgressRoute, unknown>();
   for (const route of PROGRESS_ROUTES) {
     const { ctx, S, id } = setupRunning(pc);
     const before = S().tasks.find(t => t.id === id)!;
     const beforeDone = before.time.completion * (pc.kind === 'day' ? before.time.scheduleDuration : before.time.durationMinutes!);
-    const response = changeDuration(ctx, S, id, pc, route);
+    const response = await changeDuration(ctx, S, id, pc, route);
     const after = S().tasks.find(t => t.id === id)!;
     if (pc.expect === 'refused') {
       eq(`${pc.label} [${route}]: geweigerd, taak ongewijzigd`, JSON.stringify(after), JSON.stringify(before));
@@ -303,45 +304,45 @@ function runProgressCase(pc: ProgressCase): void {
   }
 }
 
-runProgressCase({
+await runProgressCase({
   label: 'lopend dag: 10 d op 40 % → 12 d ⇒ nog 8 d, 33 %',
   kind: 'day', from: 10, completion: 0.4, to: 12,
   expect: { completion: 0.4 * 10 / 12, remainingTime: 8, status: 'STARTED' },
 });
-runProgressCase({
+await runProgressCase({
   label: 'lopend dag: 7 d op 50 % → 8 d',
   kind: 'day', from: 7, completion: 0.5, to: 8,
   expect: { completion: 3.5 / 8, remainingTime: 4.5, status: 'STARTED' },
 });
-runProgressCase({
+await runProgressCase({
   label: 'lopend dag: 10 d op 40 % → 6 d (krimp) ⇒ nog 2 d',
   kind: 'day', from: 10, completion: 0.4, to: 6,
   expect: { completion: 4 / 6, remainingTime: 2, status: 'STARTED' },
 });
-runProgressCase({
+await runProgressCase({
   label: 'lopend uur: 10 u op 40 % → 12 u ⇒ nog 8 u (480 min)',
   kind: 'hour', from: 10, completion: 0.4, to: 12,
   expect: { completion: 240 / 720, remainingMinutes: 480, remainingTime: 1, status: 'STARTED' },
 });
-runProgressCase({
+await runProgressCase({
   label: 'lopend uur: 10 u op 40 % → 6 u ⇒ nog 2 u',
   kind: 'hour', from: 10, completion: 0.4, to: 6,
   expect: { completion: 240 / 360, remainingMinutes: 120, remainingTime: 0.25, status: 'STARTED' },
 });
-runProgressCase({
+await runProgressCase({
   label: 'gestart op 0 %: 10 d → 12 d ⇒ restduur volgt de nieuwe duur',
   kind: 'day', from: 10, completion: 'started', to: 12,
   expect: { completion: 0, remainingTime: 12, status: 'STARTED' },
 });
-runProgressCase({
+await runProgressCase({
   label: 'lopend dag: 10 d op 40 % → 3 d is korter dan het gedane werk',
   kind: 'day', from: 10, completion: 0.4, to: 3, expect: 'refused',
 });
-runProgressCase({
+await runProgressCase({
   label: 'lopend uur: 10 u op 40 % → 3 u is korter dan het gedane werk',
   kind: 'hour', from: 10, completion: 0.4, to: 3, expect: 'refused',
 });
-runProgressCase({
+await runProgressCase({
   label: 'lopend dag: 10 d op 40 % → 4 d = het gedane werk ⇒ voltooid',
   kind: 'day', from: 10, completion: 0.4, to: 4,
   expect: { completion: 1, remainingTime: 0, status: 'COMPLETED' },

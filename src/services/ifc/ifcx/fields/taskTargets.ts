@@ -6,6 +6,7 @@ export interface TaskWriteSource {
   readonly task: Task;
   readonly path: string;
   readonly parentPath?: string;
+  readonly schedulePath?: string;
   readonly calendarPath?: string;
   readonly place?: number;
   readonly span: SharedSpan;

@@ -1,3 +1,5 @@
+import { fileFingerprint } from '@/services/ifc/fileFingerprint';
+import { ifcxPlanningsOf } from '../../ifcxPlanningQuestion';
 import { documentFields } from '../../documentVersion';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
@@ -5,8 +7,9 @@ import {
 } from '@/services/fileAccess';
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
+import { pathFiles } from '@/services/fileAccess/pathFiles';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { addRecent, removeRecentRef } from '@/services/fileAccess/recentFiles';
+import { addRecent, noteRecentIfcx, removeRecentRef } from '@/services/fileAccess/recentFiles';
 import { announceModelWrite, forgetReplacedModel } from '../../openDocumentFor';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { basename, isIfcxName } from '@/utils/filePath';
@@ -14,14 +17,17 @@ import { documentContentOf, type DocumentContentRef } from '../../documentSaveSt
 import { refusalNotice } from '@/state/refusalNotice';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { IfcxTargetChangedError, IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { OPENAEC_SCHEMA_VERSION } from '@/services/ifc/ifcx/profile';
+import { schemaVersionInText } from '@/services/ifc/ifcx/schemaImport';
+import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import {
-  bomMark, prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, IfcWriteBlockedError, type IfcOutput, type IfcOutputCompute,
+  prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, IfcWriteBlockedError, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
 import type { PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import {
   EXPORT_TARGET_OPEN_DOCUMENT_NOTICE, EXPORT_TARGET_OPEN_IN_TAB_NOTICE, EXPORT_TARGET_OWN_FILE_NOTICE,
-  IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
+  IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_CHANGED_NOTICE, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFCX_SAVE_CLASH_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
   exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, ifcWriteErrorDetail, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { DOCUMENT_READ_OPTIONS, type FormatReadOptions } from '@/services/formatRegistry';
@@ -33,6 +39,7 @@ import { documentProjectCode } from '@/utils/documentProjectCode';
 import type { AppSlice, NotifyInput } from '../types';
 import type { StoreRuntime } from '../../runtime/storeRuntime';
 import type { AppState } from '../../appStore';
+import { otherWorkplansOf } from '../../otherPlannings';
 
 export interface FileSliceDeps {
   readonly runtime: StoreRuntime;
@@ -97,6 +104,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     catch (error) {
       const detail = ifcWriteErrorDetail(error);
       if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
+      else if (error instanceof IfcxTargetChangedError) notify(error.clash ? IFCX_SAVE_CLASH_NOTICE : IFC_FOREIGN_TARGET_CHANGED_NOTICE);
       else if (error instanceof MergeNeedsPhase2Error) {
         const source = state.ifcSource, records = source?.planningRepairRecords;
         notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
@@ -158,10 +166,38 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     }
   };
 
-  const pushRecent = async (ref: FileRef | null, name: string, writtenFormat?: string) => {
+  const recordRecent = async (ref: FileRef | null, name: string, ifcxSchema: string | undefined, writtenFormat?: string, ifcxPlannings?: string[]) => {
     if (!ref || (writtenFormat && replacedIfcx(ref, name, writtenFormat))) return;
-    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences);
+    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences, ifcxSchema, ifcxPlannings);
     set((s) => { s.recentFiles = list; });
+  };
+
+  const writtenIfcxSchema = (document: Pick<DocumentPayload, 'ifcxSource'>): string | undefined =>
+    document.ifcxSource && !document.ifcxSource.own ? schemaVersionInText(document.ifcxSource.text) : OPENAEC_SCHEMA_VERSION;
+
+  const openPlanningsOf = (documentId: string): string[] | undefined => {
+    const documents = get().getOpenDocumentPayloads();
+    const own = documents.find(document => document.id === documentId)?.payload;
+    const planning = own?.ifcxReferences?.planning;
+    if (!own || planning === undefined) return undefined;
+    return [planning, ...otherWorkplansOf(own, documentId, documents)];
+  };
+
+  const pushRecent = (ref: FileRef | null, name: string, writtenFormat?: string) =>
+    recordRecent(ref, name, (writtenFormat ? writtenFormat === 'ifcx' : isIfcxName(name)) ? writtenIfcxSchema(get()) : undefined, writtenFormat,
+      openPlanningsOf(get().activeDocumentId));
+
+  const pushOpenedRecent = (ref: FileRef | null, name: string, opened: OpenedImport) =>
+    recordRecent(ref, name, isMultiDocumentImport(opened) ? opened.results[0]?.ifcxSchema : opened.ifcxSchema, undefined,
+      openPlanningsOf(get().activeDocumentId) ?? ifcxPlanningsOf(opened));
+
+  const noteWrittenIfcxSchema = (documentId: string) => {
+    const state = get();
+    const document = state.activeDocumentId === documentId ? state : state.documents.find(entry => entry.id === documentId)?.payload;
+    const ref = document?.fileFormat === 'ifcx' ? saveTargetRef(document) : null;
+    const version = document && writtenIfcxSchema(document);
+    if (!ref || !version) return;
+    void noteRecentIfcx(ref, version, openPlanningsOf(documentId)).then(list => { if (list) set(s => { s.recentFiles = list; }); }, () => undefined);
   };
 
   const downloadNotice = (outcome: SaveOutcome | null): NotifyInput | null => outcome?.viaDownload ? {
@@ -210,6 +246,10 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     placement: Omit<DesktopPlacement, 'name' | 'filters'>, bytes: Uint8Array, path: string, current: Uint8Array, stopBeforeWrite: () => Promise<boolean>,
   ): Promise<boolean> => {
     const { replacement } = placement;
+    if (!pathFiles()?.replacesWithRecords) {
+      get().notify(replacement.failed(new Error(`${path} exists; without the app a file is only saved under a new name.`)));
+      return false;
+    }
     try {
       const pending = replacement.sha256(bytes);
       const prepared = { bytes, sha256: typeof pending === 'string' ? pending : await pending };
@@ -219,7 +259,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         refuseBeforePlace: placement.refuseBeforePlace,
         planningChanged: replacement.planningChanged,
         mayOverwriteWithoutHelpers: async () => true,
-        commit: () => replacement.commit(path, { sha256: prepared.sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) }),
+        commit: () => replacement.commit(path, { ...fileFingerprint(bytes, prepared.sha256), origin: 'written' }),
       });
       for (const notice of replacement.notices(result, path)) get().notify(notice);
       if (result.code === 'unknown' && result.damagedByOwnWrite) replacement.targetDamaged?.(path);
@@ -243,6 +283,8 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     snapshotContent,
     foreignTargetCheck,
     pushRecent,
+    pushOpenedRecent,
+    noteWrittenIfcxSchema,
     afterPickerWrite,
     pickerEmptied,
     downloadNotice,
