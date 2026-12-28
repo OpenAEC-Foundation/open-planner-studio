@@ -7,7 +7,7 @@ import { errorText } from '@/utils/errors';
 import { withAgentChoice } from './agentHost';
 import { dialogGuard } from '@/commands/runtime';
 import { samePath } from '@/services/fileAccess/foreignSourceTarget';
-import { behindRefusal, continueDocument, type Continued } from './continueDocument';
+import { continueDocument, type Continued } from './continueDocument';
 
 export const AGENT_COMMAND_EVENT = 'ops://agent-command';
 const CONTINUE = 'document.continue';
@@ -75,8 +75,6 @@ export async function startAppLink({ app, listen, invoke, context: assistant }: 
 
   async function carryOut(asked: Asked): Promise<Outcome> {
     if (asked.command === CONTINUE) {
-      const behind = behindRefusal(asked.params);
-      if (behind) return failed(behind);
       const ctx = await context();
       return replyOf(await continueDocument(asked.params, {
         app, run: async (call) => runOne(call, await context()), choose: (path) => state().chooseFile(path), refuse: () => dialogGuard(ctx, CONTINUING)?.error ?? null,

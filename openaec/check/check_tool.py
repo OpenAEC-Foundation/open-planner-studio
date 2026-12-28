@@ -148,6 +148,15 @@ def command(text):
     return {"command": name, "params": json.loads(params or "{}")}
 
 
+def what_it_gave(result):
+    """A tool may wrap what a command gives in `data`, next to its own fields; docs/opdrachten.md fixes no envelope."""
+    return result.get("data", result) if isinstance(result, dict) else result
+
+
+def first_result(answer):
+    return what_it_gave(json.loads(answer)["results"][0])
+
+
 def the_list(tool):
     """The list of commands, and that it is one a person and a program can use."""
     code, out, err = tool.run("commands", "--json")
@@ -251,7 +260,7 @@ def the_document(tool, found, work, given, changes):
     with Assistant(tool) as mcp:
         def do(text):
             good, answer = mcp.call(f"{app}_command_run", commands=[command(text)])
-            return json.loads(answer)["results"][0] if good else {"error": answer}
+            return first_result(answer) if good else {"error": answer}
 
         do("file.open=" + json.dumps({"path": str(file)}))
         done = send(changes[0]) or {}
@@ -267,7 +276,7 @@ def the_document(tool, found, work, given, changes):
             at = json.loads(api.stdout.readline())
             request = urllib.request.Request(at["url"] + "/v1/tools/document.inspect", data=b"{}", headers={"Authorization": f"Bearer {at['key']}", "Content-Type": "application/json"})
             with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
-                state = json.loads(answer.read())
+                state = what_it_gave(json.loads(answer.read()))
             check(state.get("path") == str(file) and state.get("unsaved") is True, "the API works in the same document", state)
         finally:
             timer.cancel()
@@ -311,7 +320,7 @@ def the_switch(tool, found, work, app, given, changes):
         with Assistant(tool) as mcp:
             def do(text):
                 good, answer = mcp.call(run, commands=[command(text)])
-                return json.loads(answer)["results"][0] if good else {"error": answer}
+                return first_result(answer) if good else {"error": answer}
 
             opened = do("file.open=" + json.dumps({"path": str(file)})) or {}
             done = opened if "error" in opened else do(changes[0]) or {}
@@ -557,7 +566,7 @@ def the_file(tool, found, work, given, changes):
             continue
         check(file.read_bytes() == source.read_bytes(), f"{name}: saving without a change leaves every byte", differs(source, file) or "only the layout differs")
         code, _, err = tool.run("run", "--in", file, "--out", copy)
-        check(code == 0 and not differs(source, copy), f"{name}: a copy under another name loses nothing", err or differs(source, copy))
+        check(code == 0 and not differs(source, copy), f"{name}: a copy under another name loses nothing", differs(source, copy) if code == 0 else f"exit {code}: {err}")
         with Assistant(tool, "--headless", "--read-root", work, "--write-root", work) as mcp:
             good, text = mcp.call(find_run, commands=[{"command": "file.open", "params": {"path": str(file)}}])
             check(good, f"{name}: an assistant opens it", text)
@@ -586,7 +595,7 @@ def the_file(tool, found, work, given, changes):
                 gone = lossless.overwritten(*map(lossless.load, (opened, meanwhile, file)))
                 check(not gone, f"{name}: what someone else saved in the meantime stays", gone)
                 check(file.read_bytes() != meanwhile.read_bytes(), f"{name}: the change is in the file")
-                state = lambda: json.loads(mcp.call(find_run, commands=[{"command": "document.inspect"}])[1])["results"][0]
+                state = lambda: first_result(mcp.call(find_run, commands=[{"command": "document.inspect"}])[1])
                 check(state().get("unsaved") is False, "document.inspect says that nothing is unsaved", state().get("unsaved"))
                 good, text = mcp.call(find_run, commands=[{"command": "edit.undo"}])
                 check(good and state().get("unsaved") is True, "edit.undo takes the change back", text)
