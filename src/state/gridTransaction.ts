@@ -149,8 +149,9 @@ function validationError(
 function flattenIntents(intents: readonly GridIntent[]): GridWriteIntent[] {
   const writes: GridWriteIntent[] = [];
   for (const intent of intents) {
-    if (intent.kind === 'paste') writes.push(...intent.writes);
-    else writes.push(intent);
+    if (intent.kind === 'paste') {
+      for (const write of intent.writes) writes.push(write);
+    } else writes.push(intent);
   }
   return writes;
 }
