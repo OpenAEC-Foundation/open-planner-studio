@@ -10,9 +10,7 @@ const root = resolve(here, '..');
 const result = await esbuild.build({
   entryPoints: [
     join(root, 'src', 'main.tsx'),
-    join(root, 'headless', 'mcp-server', 'src', 'node', 'main.ts'),
     join(root, 'headless', 'ops', 'entry.ts'),
-    join(root, 'integrations', 'claude-desktop', 'src', 'main.ts'),
   ],
   outdir: join(root, 'node_modules', '.cache', 'ops-verify-cycles'),
   bundle: true,
@@ -37,7 +35,7 @@ const result = await esbuild.build({
   define: esbuildNodeDefines('', { '__APP_VERSION__': '"0.0.0"' }),
 });
 
-const isOwn = (p) => (p.startsWith('src/') || p.startsWith('headless/mcp-server/src/') || p.startsWith('headless/ops/') || p.startsWith('integrations/'))
+const isOwn = (p) => (p.startsWith('src/') || p.startsWith('headless/mcp-server/src/') || p.startsWith('headless/ops/'))
   && !p.includes('node_modules');
 const graph = new Map();
 for (const [file, info] of Object.entries(result.metafile.inputs)) {

@@ -30,7 +30,7 @@ import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { taskDepths } from '@/utils/wbs';
 import type { Task } from '@/types/task';
-import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from '../mcp/headlessCorpus';
+import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from './oldSources';
 import { answerDigest, corpusCases, FORMS } from '../../headless/server/smoke-corpus.mjs';
 import { checkVoltooid } from './checkKit';
 import { openInStore } from './ifcAppRoute';
