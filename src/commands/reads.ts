@@ -790,8 +790,9 @@ export const readCommands: Command[] = [
     id: 'document.inspect',
     keywords: ['outline', 'structure', 'overview', 'dump'],
     description:
-      'Read the whole document: the WBS tree with every relationship, in one call. `path`: the file it is ' +
-      'saved in (null before the first save); `unsaved`: changes since. Use ' +
+      'Read the whole document: the WBS tree with every relationship, in one call. `path`: the file file.save ' +
+      'writes to (null when there is none yet; a new schedule in a file is in it only once saved); `unsaved`: ' +
+      'changes not yet in that file. Use ' +
       '`id` in other commands and `parentId` (not `parent`) for the tree. In "→2.3 FS+2d #seq-7", `seq-7` is ' +
       'the seqId for dependency.update/dependency.delete. Large; task.list pages.',
     policy: 'read',
