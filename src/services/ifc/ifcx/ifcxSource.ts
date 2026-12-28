@@ -69,7 +69,7 @@ function openedText(text: string): OpenedText {
   };
 }
 
-function inReleaseOf(file: OpenedText, content: string): string {
+function inReleaseOf(file: OpenedText, content: string, refusing = true): string {
   if (file.release === undefined || file.release === OPENAEC_SCHEMA_VERSION) return content;
   const theirs = releaseDefinitions(file.release);
   const ours = releaseDefinitions(OPENAEC_SCHEMA_VERSION)!;
@@ -94,7 +94,7 @@ function inReleaseOf(file: OpenedText, content: string): string {
     else if (difference === 'aangevuld') schemas[name] = valid;
     else delete schemas[name];
   }
-  if (unfit.length) throw new IfcxReleaseRefusedError(file.release, 'unfit', unfit);
+  if (unfit.length && refusing) throw new IfcxReleaseRefusedError(file.release, 'unfit', unfit);
   const imports = document.imports.flatMap(entry => uriOf(entry) !== SCHEMA_IMPORT.uri ? [entry]
     : file.releaseImport === undefined ? [] : [file.releaseImport]);
   return JSON.stringify({ ...document, imports, schemas });
@@ -186,7 +186,7 @@ function withLegacyOwnAttributes(base: string, file: OpenedText): string {
 function fittedOf(entry: Bases): { readonly file: OpenedText; readonly base: string } {
   if (entry.fitted) return entry.fitted;
   const file = openedText(entry.text);
-  return entry.fitted = { file, base: withLegacyOwnAttributes(onlyWhatTheFileHas(inReleaseOf(file, entry.written), file), file) };
+  return entry.fitted = { file, base: withLegacyOwnAttributes(onlyWhatTheFileHas(inReleaseOf(file, entry.written, false), file), file) };
 }
 
 function sameApartFromTime(content: string, text: string, writtenAt: Date): boolean {
