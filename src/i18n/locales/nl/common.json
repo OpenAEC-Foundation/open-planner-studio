@@ -228,7 +228,8 @@
       "openProjectInfo": "Rekenprofiel openen",
       "openHelp": "Help openen",
       "undo": "Ongedaan maken",
-      "savePlanningSeparately": "Planning apart opslaan"
+      "savePlanningSeparately": "Planning apart opslaan",
+      "installCommandLine": "Installeren"
     },
     "xerArchiveUnusable": "Het XER-bronarchief in dit bestand is onbruikbaar en weggelaten; het project zelf is volledig geopend.",
     "xerArchiveUnusableLine": "Het XER-bronarchief in dit bestand was onbruikbaar en is weggelaten.",
@@ -489,7 +490,11 @@
     "ifcStructureConflict": "Deze wijziging zou onleesbare gegevens in {{property}} overschrijven. Maak de wijziging aan de eigen velden of activiteitscodes ongedaan en sla opnieuw op.",
     "externalOpenSourceUnread": "Het geopende bestand {{file}} kon niet worden gelezen. De ankers uit deze bron zijn niet vernieuwd.",
     "importedTextFields": "Als tekstveld overgenomen — {{names}}",
-    "mspdiTextLimit": "In MS Project XML passen {{limit}} eigen tekstvelden. Deze velden zijn weggelaten — {{names}}"
+    "mspdiTextLimit": "In MS Project XML passen {{limit}} eigen tekstvelden. Deze velden zijn weggelaten — {{names}}",
+    "commandLineOffer": "Wil je Open Planner Studio ook vanuit een terminal en door je AI-assistent laten gebruiken? Dan zet de app de opdracht {{command}} in {{path}}. Dit vraagt de app één keer.",
+    "commandLineInstalled": "De opdracht {{command}} werkt nu in een nieuw terminalvenster.",
+    "commandLineInstalledOffPath": "De opdracht {{command}} staat in {{folder}}, maar die map staat nog niet in je PATH. Meld je af en weer aan, of voeg de map zelf toe aan je PATH.",
+    "commandLineInstallFailed": "De opdracht {{command}} kon niet worden geïnstalleerd."
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",

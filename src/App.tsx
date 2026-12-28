@@ -37,6 +37,7 @@ import { useDemoStartExample } from '@/hooks/useDemoStartExample';
 import { useSiteInitialFile } from '@/hooks/useSiteInitialFile';
 import { useLaunchFiles } from '@/hooks/useLaunchFiles';
 import { useAgentLink } from '@/hooks/useAgentLink';
+import { useCommandLineOffer } from '@/hooks/useCommandLineOffer';
 import { useAutoCalcCPM } from '@/hooks/useAutoCalcCPM';
 import { useExternalSourceCheck } from '@/hooks/useExternalSourceCheck';
 import { useDependentProjectsAutoSearch } from '@/hooks/useDependentProjectsAutoSearch';
@@ -253,6 +254,7 @@ function AppContent() {
   // na de herstelkeuze; tot dan houdt Rust de paden vast.
   useLaunchFiles(recoveryResolved, recovery);
   useAgentLink(recoveryResolved, recovery);
+  useCommandLineOffer(recoveryResolved, recovery);
   useEffect(() => {
     if (import.meta.env.DEV && !isTauri() && recoveryResolved && recovery === null) {
       void import('@/utils/devOpenLink').then(({ openDevLinkOnce }) => openDevLinkOnce());

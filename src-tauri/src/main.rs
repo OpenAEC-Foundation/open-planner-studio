@@ -2,6 +2,7 @@
 
 mod agent_link;
 mod agent_settings;
+mod command_line;
 mod commands;
 #[cfg(target_os = "linux")]
 mod desktop_integration;
@@ -203,6 +204,8 @@ fn main() {
             agent_link::agent_link_start,
             agent_link::agent_link_reply,
             agent_link::agent_link_front,
+            command_line::command_line_offer,
+            command_line::command_line_install,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Open Planner Studio")
