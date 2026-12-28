@@ -809,7 +809,7 @@ function applyCellEdits(
     const workRuleBefore = current.workRule;
     const planned = planTaskCellEdits(current, step.edits, {
       ...environment,
-      manualRow,
+      triangle, manualRow,
       plannedDates: edited => {
         const dates = plannedDates(edited);
         progressStart = dates?.earlyStart;

@@ -4,7 +4,7 @@ import { Sequence, SequenceType } from '@/types/sequence';
 import { isoDayOfWeek, parseDate } from '@/utils/dateUtils';
 import { Resource, ResourceAssignment, ResourceType, ResourceCurve } from '@/types/resource';
 import {
-  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, isFlatCurveValues, matchContoursToAssignments,
+  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, combinedContourMinutes, isFlatCurveValues, matchContoursToAssignments,
 } from '@/engine/contour/contourEngine';
 import { contourPeriodsToP6Spread, countSplitTasksWithoutContour } from '@/services/contourIo';
 import { Project } from '@/types/project';
@@ -602,8 +602,13 @@ export function writeP6XMLWithReport(
     const actualPeriods = contour ? contour.periods.filter(p => p.kind === 'actual') : [];
     const remainingPeriods = contour ? contour.periods.filter(p => p.kind === 'remaining') : [];
     const actualSpread = actualPeriods.length > 0 ? contourPeriodsToP6Spread(actualPeriods) : null;
-    const remainingSpread = remainingPeriods.length > 0 ? contourPeriodsToP6Spread(remainingPeriods) : null;
-    const plannedSpread = contour ? contourPeriodsToP6Spread(contour.periods) : null;
+    const combined = combinedContourMinutes(a, contour);
+    const remainingSpread = combined === undefined && remainingPeriods.length ? contourPeriodsToP6Spread(remainingPeriods) : null;
+    const planned = a.plannedWorkMinutes;
+    const plannedPeriods = combined && planned && planned !== combined
+      ? remainingPeriods.map(p => ({ ...p, workMinutes: p.workMinutes * planned / combined }))
+      : contour?.periods;
+    const plannedSpread = plannedPeriods ? contourPeriodsToP6Spread(plannedPeriods) : null;
     const anchorIso = taskStartIso ? toXmlDateTime(taskStartIso) : '';
     const curveObjId = curveObjIdByAssignment.get(a.id);
 

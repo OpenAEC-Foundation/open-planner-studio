@@ -10,15 +10,15 @@ import {
   ratesFromShapeWork, remainingMinutesOfRates,
 } from '@/engine/contour/contourDays';
 import {
-  type ContourPhase, fitPhasesToDays, mergePhaseWithNext, phaseStartDay, phasesFromSlots,
-  phasesTotalDays, setPhaseDays, setPhaseUnits, slotsFromPhases, splitPhase,
+  type ContourPhase, fitPhasesToDays, mergePhaseWithNext, phasesFromSlots,
+  phasesTotalDays, setPhaseDays, setPhaseUnits, splitPhase,
 } from '@/engine/contour/contourPhases';
 import { parseDate } from '@/utils/dateUtils';
 import { useLiveGridNav } from '@/components/panels/hooks/useLiveGridNav';
 import { ContourPhaseStrip } from './ContourPhaseStrip';
 import { useEscapeCapture } from '@/hooks/useEscapeCapture';
 import { CONTOUR_HELP_ARTICLE_ID } from '@/state/helpArticles';
-import { contourEditModel } from '@/engine/contour/contourEditModel';
+import { contourEditModel, editedRates } from '@/engine/contour/contourEditModel';
 import { runShowingRefusal } from '@/state/runCommand';
 
 const PHASE_GRID_FIELDS = ['days', 'units'] as const;
@@ -78,7 +78,9 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
   });
   const anyInvalid = invalidRows.some(Boolean);
   const totalDays = phasesTotalDays(phases);
-  const rates = slotsFromPhases(phases, 1);
+  const starts = [0];
+  for (const phase of phases) starts.push(starts[starts.length - 1] + phase.days);
+  const rates = editedRates(model, phases);
   const remainingMinutes = remainingMinutesOfRates(rates, model.shares, model.mpd);
   const actualMinutes = model.actual.reduce((a, b) => a + b, 0);
   const maxUnits = phases.reduce((m, p) => Math.max(m, p.unitsPerDay), 0);
@@ -91,21 +93,25 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
     try { return dateFmt.format(parseDate(iso)); } catch { return iso; }
   };
   const actualMinutesOfPhase = (index: number) => {
-    const start = phaseStartDay(phases, index);
+    const start = starts[index];
     let sum = 0;
     for (let d = start; d < start + phases[index].days; d++) sum += model.actual[d] ?? 0;
     return sum;
   };
   const remainingMinutesOfPhase = (index: number) => {
-    const start = phaseStartDay(phases, index);
+    const start = starts[index];
     const days = phases[index].days;
     return remainingMinutesOfRates(rates.slice(start, start + days), model.shares.slice(start, start + days), model.mpd);
   };
 
   const applyShape = (shape: ContourShape) => {
-    const total = remainingMinutes > 0 ? remainingMinutes : remainingMinutesOfRates(model.shares.map(() => assignment.unitsPerDay), model.shares, model.mpd);
-    const shaped = ratesFromShapeWork(shapeSlotWork(shape, total, model.n), model.shares, total, model.mpd);
-    setPhases(fitPhasesToDays(phasesFromSlots(shaped.map(r => r * model.mpd), model.mpd), model.n, assignment.unitsPerDay));
+    const total = model.hasActual || remainingMinutes > 0
+      ? remainingMinutes : remainingMinutesOfRates(model.shares.map(() => assignment.unitsPerDay), model.shares, model.mpd);
+    const work = shapeSlotWork(shape, total, model.shares.filter(share => share > 0).length);
+    let next = 0;
+    const weights = model.placement.map(day => day.share > 0 ? work[next++] * (day.freeFraction ?? 1) : 0);
+    const shaped = ratesFromShapeWork(weights, model.shares, total, model.mpd);
+    setPhases(fitPhasesToDays(phasesFromSlots(shaped, 1, model.shares), model.n, assignment.unitsPerDay));
     setSelected(null);
   };
   const commitUnitsText = (index: number, text: string) => {
@@ -174,6 +180,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
           <select
             className="input !text-body !px-1 !py-0.5"
             value=""
+            disabled={model.hasActual && !model.shares.some(share => share > 0)}
             data-ops-contour-shape
             onChange={e => { if (e.target.value) applyShape(e.target.value as ContourShape); }}
           >
@@ -193,6 +200,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
         <div className="px-4 pt-3 pb-1">
           <ContourPhaseStrip
             phases={phases}
+            starts={starts}
             actualSlots={model.actualRate}
             slotMinutes={model.mpd}
             isos={model.isos}
@@ -228,7 +236,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
           </thead>
           <tbody>
             {phases.map((p, i) => {
-              const start = phaseStartDay(phases, i);
+              const start = starts[i];
               const isLast = i === phases.length - 1;
               return (
                 <tr
@@ -261,6 +269,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
                       type="text" inputMode="decimal"
                       value={unitsText[i] ?? ''}
                       aria-label={`${t('properties.assignments.units')} ${i + 1}`}
+                      readOnly={!model.shares.slice(start, starts[i + 1]).some(share => share > 0)}
                       aria-invalid={invalidRows[i]}
                       data-ops-contour-units={i}
                       onChange={e => commitUnitsText(i, e.target.value)}
@@ -269,7 +278,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
                     />
                   </td>
                   <td className={`${cellCls} text-right text-text-secondary`}>{fmtNum(p.unitsPerDay * hoursPerDay)}</td>
-                  {model.hasActual && <td className={`${cellCls} text-right text-text-secondary`}>{fmtHours(actualMinutesOfPhase(i))}</td>}
+                  {model.hasActual && <td className={`${cellCls} text-right text-text-secondary`}>{model.combined ? '—' : fmtHours(actualMinutesOfPhase(i))}</td>}
                   <td className={`${cellCls} text-right`} data-ops-contour-phase-hours={i}>{fmtHours(remainingMinutesOfPhase(i))}</td>
                   <td className={`${cellCls} whitespace-nowrap`}>
                     <button

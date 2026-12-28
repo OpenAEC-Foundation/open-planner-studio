@@ -107,8 +107,6 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
   const workProtected = ruleProtectsWork(rule);
   const showWork = unlocked && workRuleApplies(task);
   const hoursPerDay = taskCalendarHoursPerDay(task, calendars, projectCalendar);
-  const remainingHoursOf = (assignmentId: string, unitsPerDay: number, stored: number | undefined): number =>
-    shownWorkHours(shownRemainingWorkMinutes(task, { unitsPerDay, remainingWorkMinutes: stored }, contourOf.get(assignmentId), hoursPerDay));
   const lockTitle = t('properties.assignments.locked', { rule: t(`workRule.${rule}`) });
   const toggleExpanded = (id: string) => setExpanded(prev => {
     const next = new Set(prev);
@@ -249,7 +247,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                 ) : (
                   <span className="assignment-work relative flex items-center" data-ops-assignment-work={a.remainingWorkMinutes !== undefined ? 'stored' : 'derived'}>
                     <UnitsInput
-                      value={remainingHoursOf(a.id, a.unitsPerDay, a.remainingWorkMinutes)}
+                      value={shownWorkHours(shownRemainingWorkMinutes(task, a, contourOf.get(a.id), hoursPerDay))}
                       title={t('properties.assignments.workHint')}
                       ariaLabel={`${t('properties.assignments.work')} — ${res?.name ?? a.resourceId}`}
                       onCommit={hours => editAssignment({ action: 'update', assignmentId: a.id, remainingWorkMinutes: Math.round(hours * 60) })}

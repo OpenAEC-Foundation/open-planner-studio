@@ -16,7 +16,7 @@ import {
 } from './workPlacement';
 import { isPinnedComplete, isPinnedInProgress } from './duration';
 import {
-  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
+  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, contourForLoad, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
 } from '@/engine/contour/contourEngine';
 import { parseDate, parseInstant, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart, dayOf, diffCalendarDays } from '@/utils/dateUtils';
@@ -87,7 +87,7 @@ export function assignmentDayUnits(
 ): number[] {
   const durationDays = task.time.scheduleDuration;
   const resolved = contour === undefined
-    ? matchContoursToAssignments(task.timephasedContours, siblings ?? [assignment]).get(assignment.id) ?? null
+    ? contourLookup(siblings ?? [assignment])(task, assignment)
     : contour;
   if (resolved && resolved.periods.length > 0) {
     const slotMinutes = Math.max(1, mpd);
@@ -137,7 +137,8 @@ export function contourLookup(
       m = matchContoursToAssignments(task.timephasedContours, byTask.get(task.id) ?? [assignment]);
       cache.set(task.id, m);
     }
-    return m.get(assignment.id) ?? null;
+    const found = m.get(assignment.id);
+    return found ? contourForLoad(task, assignment, found) : null;
   };
 }
 
@@ -158,6 +159,18 @@ export function taskLoadPlacement(
   if (!engine.isHourMode) return null;
   const placement = taskWorkPlacement(task, engine, options, start);
   return placement ? workPlacement(engine, placement) : { days: [], finish: start ?? new Date(NaN) };
+}
+
+export function rateFollowsSpan(task: Task): boolean {
+  return hasManualPlacement(task) || isPinnedComplete(task.time);
+}
+
+export function rateWorkOnPlacement(
+  task: Task, units: number, duration: number, remaining: number, days: readonly PlacementDay[], mpd: number,
+): { actualWorkMinutes: number; remainingWorkMinutes: number } {
+  const minutes = rateFollowsSpan(task) && days.length ? days.reduce((sum, d) => sum + d.share * mpd, 0) : duration;
+  const rest = minutes === duration ? remaining : duration > 0 ? Math.min(minutes, remaining * minutes / duration) : 0;
+  return { actualWorkMinutes: Math.max(0, minutes - rest) * units, remainingWorkMinutes: rest * units };
 }
 
 export function assignmentLoadOnPlacement(
@@ -243,7 +256,8 @@ export function progressPlacement(
   const doneShare = Math.max(0, total - remainingShare);
   const forecast = placedShares(engine, resume, placed.finish);
   const forecastShare = forecast.reduce((sum, d) => sum + d.share, 0);
-  if (Math.abs(forecastShare - remainingShare) > 1e-6 * Math.max(1, remainingShare)) return unsplit;
+  const minuteTolerance = Math.max(0.5 / slot, 1e-6 * Math.max(1, remainingShare));
+  if (Math.abs(forecastShare - remainingShare) > minuteTolerance + SPLIT_EPS) return unsplit;
   if (doneShare <= SPLIT_EPS) {
     const same = forecast.length === placed.days.length
       && forecast.every((d, i) => d.iso === placed.days[i].iso && Math.abs(d.share - placed.days[i].share) <= SPLIT_EPS);

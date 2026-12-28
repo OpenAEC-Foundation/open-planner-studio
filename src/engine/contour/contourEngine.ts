@@ -1,6 +1,7 @@
-import type { DurationType, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod, MspTaskType } from '@/types/task';
+import type { DurationType, Task, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod, MspTaskType } from '@/types/task';
 import type { ResourceAssignment, ResourceCurve } from '@/types/resource';
 import { splitDayPattern } from '@/engine/scheduler/splitWalk';
+import { splitTotalSpanMinutes } from '@/engine/scheduler/duration';
 import { isFiniteNumber } from '@/utils/guards';
 
 export type ContourShape =
@@ -199,6 +200,157 @@ export function contourIndexForAssignment(
   if (!contours || contours.length === 0) return -1;
   const matched = matchContoursToAssignments(contours, siblings).get(assignmentId);
   return matched ? contours.indexOf(matched) : -1;
+}
+
+export function contourWorkAtProgress(
+  periods: readonly TimephasedContourPeriod[], remaining: number, duration: number, recordedActual?: number,
+): { actualWorkMinutes?: number; remainingWorkMinutes: number } {
+  let actual: number | undefined;
+  let rest = 0;
+  let fromStart = false;
+  for (const p of periods) {
+    if (p.kind === 'actual') actual = (actual ?? 0) + p.workMinutes;
+    else rest += p.workMinutes;
+    if (p.afterMinutes === 0) fromStart = true;
+  }
+  if (actual === undefined && recordedActual === undefined && fromStart && duration > 0 && remaining < duration) {
+    actual = rest * (1 - remaining / duration);
+    rest -= actual;
+  }
+  return { actualWorkMinutes: recordedActual ?? actual, remainingWorkMinutes: rest };
+}
+
+export function periodsWithActualWork(
+  periods: TimephasedContourPeriod[], booked: number,
+): TimephasedContourPeriod[] {
+  const done = periods.reduce((s, p) => s + (p.kind === 'actual' ? p.workMinutes : 0), 0);
+  if (Math.abs(done - booked) < 1e-6) return periods;
+  const ordered = [...periods].sort((a, b) => Number(b.kind === 'actual') - Number(a.kind === 'actual')
+    || a.afterMinutes - b.afterMinutes);
+  const out: TimephasedContourPeriod[] = [];
+  let left = booked;
+  for (const p of ordered) {
+    if (left <= 1e-6) out.push(p.kind === 'remaining' ? p : { ...p, kind: 'remaining' });
+    else if (p.workMinutes <= left + 1e-6) {
+      out.push(p.kind === 'actual' ? p : { ...p, kind: 'actual' });
+      left -= p.workMinutes;
+    } else {
+      const elapsed = p.minutes * (left / p.workMinutes);
+      out.push({ ...p, kind: 'actual', minutes: elapsed, workMinutes: left });
+      out.push({
+        afterMinutes: p.afterMinutes + elapsed, minutes: p.minutes - elapsed,
+        workMinutes: p.workMinutes - left, kind: 'remaining',
+      });
+      left = 0;
+    }
+  }
+  return out;
+}
+
+export interface Span {
+  afterMinutes: number;
+  minutes: number;
+}
+
+export function unoccupiedSpans(spans: Span[]) {
+  const ranges: { from: number; to: number }[] = [];
+  for (const p of spans.sort((a, b) => a.afterMinutes - b.afterMinutes)) {
+    const last = ranges[ranges.length - 1];
+    const to = p.afterMinutes + p.minutes;
+    if (last && last.to >= p.afterMinutes) last.to = Math.max(last.to, to);
+    else ranges.push({ from: p.afterMinutes, to });
+  }
+  return (from: number, minutes: number): Span[] => {
+    const end = from + minutes;
+    let lo = 0;
+    let hi = ranges.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (ranges[mid].to <= from) lo = mid + 1;
+      else hi = mid;
+    }
+    const parts: Span[] = [];
+    for (let i = lo; i < ranges.length && ranges[i].from < end; i++) {
+      if (ranges[i].from > from + 1e-9) parts.push({ afterMinutes: from, minutes: ranges[i].from - from });
+      from = ranges[i].to;
+    }
+    if (from + 1e-9 < end) parts.push({ afterMinutes: from, minutes: end - from });
+    return parts;
+  };
+}
+
+function workInSpans(
+  spans: readonly Span[], work: number, kind: TimephasedContourPeriod['kind'],
+): TimephasedContourPeriod[] {
+  const duration = spans.reduce((s, p) => s + p.minutes, 0);
+  return spans.map(p => ({ ...p, kind, workMinutes: work * p.minutes / duration }));
+}
+
+function gapsOf(task: Pick<Task, 'splitGaps'>): Span[] {
+  return (task.splitGaps ?? []).map(g => ({ afterMinutes: g.afterMinutes, minutes: g.gapMinutes }));
+}
+
+export function combinedContourMinutes(
+  assignment: ResourceAssignment, contour: TaskTimephasedContour | null | undefined,
+): number | undefined {
+  const { actualWorkMinutes: actual, remainingWorkMinutes: remaining } = assignment;
+  if (!actual || remaining === undefined || assignment.plannedWorkMinutes === undefined || !contour) return;
+  let total = 0;
+  for (const p of contour.periods) {
+    if (p.kind === 'actual') return;
+    total += p.workMinutes;
+  }
+  return Math.abs(total - actual - remaining) < 1e-6 ? total : undefined;
+}
+
+export function contourForLoad(
+  task: Pick<Task, 'splitGaps'>, assignment: ResourceAssignment, contour: TaskTimephasedContour,
+): TaskTimephasedContour {
+  const actual = assignment.actualWorkMinutes;
+  if (actual === undefined || !(actual > 0) || !contour.periods.length) return contour;
+  let work = 0;
+  let start = Infinity;
+  for (const p of contour.periods) {
+    if (p.kind === 'actual') return contour;
+    work += p.workMinutes;
+    if (p.workMinutes > 0) start = Math.min(start, p.afterMinutes);
+  }
+  const remaining = assignment.remainingWorkMinutes ?? work;
+  if (!(work > 0) || Math.abs(work - actual - remaining) < 1e-6) return contour;
+  if (start > 0) {
+    const history = unoccupiedSpans(gapsOf(task))(0, start);
+    if (history.length) {
+      const rest = contour.periods.filter(p => p.afterMinutes >= start);
+      const factor = remaining / work;
+      return { ...contour, periods: [
+        ...workInSpans(history, actual, 'actual'),
+        ...rest.map(p => ({ ...p, workMinutes: p.workMinutes * factor })),
+      ] };
+    }
+  }
+  const factor = (actual + remaining) / work;
+  const combined = contour.periods.map(p => ({ ...p, workMinutes: p.workMinutes * factor }));
+  return { ...contour, periods: periodsWithActualWork(combined, actual) };
+}
+
+export function periodsWithRemainingWork(
+  periods: TimephasedContourPeriod[], work: number, task: Pick<Task, 'time' | 'splitGaps'>, hoursPerDay: number,
+): TimephasedContourPeriod[] {
+  const remaining = periods.reduce((s, p) => s + (p.kind === 'remaining' ? p.workMinutes : 0), 0);
+  if (Math.abs(remaining - work) < 1e-6) return periods;
+  if (remaining > 0) {
+    const factor = work / remaining;
+    return periods.map(p => p.kind === 'actual' ? p : { ...p, workMinutes: p.workMinutes * factor });
+  }
+  const actual = periods.filter(p => p.kind === 'actual');
+  const free = unoccupiedSpans([...actual, ...gapsOf(task)]);
+  let spans = periods.flatMap(p => p.kind === 'remaining' ? free(p.afterMinutes, p.minutes) : []);
+  if (!spans.length) {
+    const end = splitTotalSpanMinutes(task.splitGaps, taskAxisMinutes(task.time, hoursPerDay));
+    spans = free(0, end);
+  }
+  if (!spans.length) spans.push({ afterMinutes: periodsSpanMinutes(actual), minutes: work });
+  return [...actual, ...workInSpans(spans, work, 'remaining')];
 }
 
 export function rescaleContourForDuration(

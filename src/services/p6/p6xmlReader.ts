@@ -36,11 +36,10 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { deriveP6XmlScheduleOptions, P6XML_PROFILE_ID } from './p6xmlScheduleOptions';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine, seedScalarBands } from '@/utils/effectiveWorkTime';
-import { isFlatCurveValues, matchCurveValues, normalizeCurveValues } from '@/engine/contour/contourEngine';
+import { isFlatCurveValues, matchCurveValues, normalizeCurveValues, taskWorkMinutes } from '@/engine/contour/contourEngine';
 import { attachContours, axisOffsetMinutes, collectContour, p6SpreadToContourPeriods } from '@/services/contourIo';
 import { importedAssignmentRate, importedWorkFields, workRuleFromXerDurationType } from '@/engine/work/workRuleMapping';
 import { DEFAULT_WORK_RULE } from '@/types/workRule';
-import { taskWorkMinutes } from '@/engine/contour/contourEngine';
 import { buildRecordedTime, recordedFloatDays, type RecordedTime } from '@/engine/scheduler/recordedDates';
 import {
   OPS_CUSTOM_TASK_TYPE_UDF_TITLE,
@@ -1102,7 +1101,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       const raw = getElementText(asgnEl, tag);
       if (!raw.trim()) return undefined;
       const hours = parseFloat(raw);
-      return Number.isFinite(hours) ? hours * 60 : undefined;
+      return hours >= 0 && Number.isFinite(hours * 60) ? hours * 60 : undefined;
     };
     const remainingMinutes = unitsMinutes('RemainingUnits');
     const remainingRateRaw = getElementText(asgnEl, 'RemainingUnitsPerTime');
@@ -1115,22 +1114,9 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       : importedAssignmentRate(plannedRate, remainingRate, remainingMinutes);
     const task = leafById.get(taskId);
     const derivedWork = task ? taskWorkMinutes(task.time, engineForTask(task).hoursPerDay) * unitsPerDay : 0;
-    const workFields = importedWorkFields({
-      plannedMinutes: unitsMinutes('PlannedUnits'),
-      actualMinutes: unitsMinutes('ActualUnits'),
-      remainingMinutes,
-    }, derivedWork);
-    assignments.push({
-      id: generateId('asgn'),
-      taskId,
-      resourceId,
-      unitsPerDay,
-      ...(plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay } : {}),
-      ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
-      ...(curveValues ? { curveValues } : {}),
-      ...workFields,
-    });
-
+    const plannedMinutes = unitsMinutes('PlannedUnits');
+    const actualMinutes = unitsMinutes('ActualUnits');
+    const workFields = importedWorkFields({ plannedMinutes, actualMinutes, remainingMinutes }, derivedWork);
     if (task && task.time.scheduleStart && task.childIds.length === 0) {
       const engine = engineForTask(task);
       const taskStart = parseInstant(task.time.scheduleStart);
@@ -1144,13 +1130,33 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
         ...p6SpreadToContourPeriods(actualSpread, anchorOffset('ActualStartDate'), 'actual'),
         ...p6SpreadToContourPeriods(remainingSpread, anchorOffset('RemainingStartDate'), 'remaining'),
       ];
-      if (periods.length === 0 && plannedCurveRaw.indexOf(':') >= 0) {
-        periods = p6SpreadToContourPeriods(plannedCurveRaw, anchorOffset('PlannedStartDate'), 'remaining');
-      }
-      if (periods.length > 1 && periods.some(p => p.workMinutes > 0)) {
+      const plannedOnly = periods.length === 0 && plannedCurveRaw.includes(':');
+      if (plannedOnly) periods = p6SpreadToContourPeriods(plannedCurveRaw, anchorOffset('PlannedStartDate'), 'remaining');
+      const weight = periods.reduce((s, p) => s + p.workMinutes, 0);
+      if (periods.length > 1 && weight > 0) {
+        if (plannedOnly && (actualMinutes || (remainingMinutes !== undefined && remainingMinutes !== weight))) {
+          const actual = actualMinutes ?? 0;
+          const budget = plannedMinutes ?? weight;
+          const rest = remainingMinutes ?? Math.max(0, budget - actual);
+          workFields.plannedWorkMinutes = budget;
+          workFields.actualWorkMinutes = actual;
+          workFields.remainingWorkMinutes = rest;
+          const factor = (actual + rest) / weight;
+          if (factor !== 1) periods = periods.map(p => ({ ...p, workMinutes: p.workMinutes * factor }));
+        }
         collectContour(contoursByTaskId, taskId, { resourceUid: null, resourceId, periods });
       }
     }
+    assignments.push({
+      id: generateId('asgn'),
+      taskId,
+      resourceId,
+      unitsPerDay,
+      ...(plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay } : {}),
+      ...(curve && curve !== 'UNIFORM' ? { curve } : {}),
+      ...(curveValues ? { curveValues } : {}),
+      ...workFields,
+    });
   }
   attachContours(leafById, contoursByTaskId);
   reconstructResourceIds(tasks, assignments);
