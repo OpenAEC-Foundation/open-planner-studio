@@ -196,6 +196,7 @@ fn main() {
             agent_link::agent_link_start,
             agent_link::agent_link_reply,
             agent_link::agent_link_front,
+            agent_link::agent_link_attachment,
             command_line::command_line_offer,
             command_line::command_line_install,
             command_line::command_line_missing,

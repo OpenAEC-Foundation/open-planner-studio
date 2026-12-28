@@ -1,7 +1,8 @@
 //! Where a call goes, of an assistant, a script or another program: to the open app, and when that is closed to whatever the
 //! person chose.
-use crate::link::{in_file, replace, Answer, Choice, WhenClosed, Window, CONTINUE, RUN};
+use crate::link::{in_file, replace, secret, Answer, Choice, WhenClosed, Window, CONTINUE, RUN};
 use crate::{headless::{self, HAND_OVER}, Front, Host, Undone};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::Child;
@@ -18,6 +19,13 @@ const SCRIPT_AT: &str = "agent-script.json";
 const TAKING: Duration = Duration::from_secs(10);
 /// How often the document may go to another program during one call.
 const MOVES: usize = 5;
+
+/// What is in [`SCRIPT_AT`]: who had the document, and as whom the script asked.
+#[derive(Serialize, Deserialize)]
+struct Script {
+    port: u16,
+    caller: String,
+}
 
 /// Starts a program; it stays when this one stops.
 pub type Start = Box<dyn Fn() -> Result<Option<Child>, String>>;
@@ -41,13 +49,15 @@ pub struct Live {
     pub launch_time: Duration,
     /// Who carried out the last command.
     last: Option<u16>,
+    /// As whom it asks ([`crate::link::Request::caller`]).
+    caller: String,
     /// Every command is a program of its own, as in a script.
     script: bool,
 }
 
 impl Live {
     pub fn new(app: &str, dir: PathBuf, launch: Start, headless: Start) -> Self {
-        Self { app: app.into(), dir, when_closed: None, launch, headless, launch_time: LAUNCH, last: None, script: false }
+        Self { app: app.into(), dir, when_closed: None, launch, headless, launch_time: LAUNCH, last: None, caller: secret()[..16].into(), script: false }
     }
 
     /// For one command of a script, which goes on where the one before it was.
@@ -69,7 +79,8 @@ impl Live {
             }
             let stopped = child.as_mut().and_then(|child| child.try_wait().ok().flatten()).filter(|status| !status.success());
             if let Some(status) = stopped {
-                break Err(format!("{what} was started and stopped again ({status})."));
+                let why = headless::readable(&self.dir).err().filter(|_| headless).unwrap_or_default();
+                break Err(format!("{what} was started and stopped again ({status}). {why}").trim_end().into());
             }
             if since.elapsed() > self.launch_time {
                 break Err(format!("{what} was started but does not answer yet. Try again in a moment{}", if headless { "." } else { "; if a question is open on the screen, the person has to answer it first." }));
@@ -94,7 +105,10 @@ impl Live {
         if self.script && self.last.is_none() {
             let at = self.dir.join(SCRIPT_AT);
             let lately = std::fs::metadata(&at).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().map_or(true, |since| since < SCRIPT));
-            self.last = std::fs::read(at).ok().filter(|_| lately).and_then(|port| serde_json::from_slice(&port).ok());
+            let before = std::fs::read(at).ok().filter(|_| lately).and_then(|text| serde_json::from_slice::<Script>(&text).ok());
+            if let Some(Script { port, caller }) = before {
+                (self.last, self.caller) = (Some(port), caller);
+            }
         }
         let last = self.last.map(|port| Front::now_at(&self.dir, port));
         let place = all.iter().position(|w| Some(w.port) == last).unwrap_or(0);
@@ -106,7 +120,7 @@ impl Live {
     fn follow(&mut self, window: &mut Window) -> Result<bool, String> {
         let last = self.last.replace(window.port);
         if self.script {
-            let _ = replace(&self.dir.join(SCRIPT_AT), window.port.to_string().as_bytes());
+            let _ = replace(&self.dir.join(SCRIPT_AT), json!(Script { port: window.port, caller: self.caller.clone() }).to_string().as_bytes());
         }
         let Some(last) = last.filter(|port| *port != window.port) else { return Ok(true) };
         let since = Instant::now();
@@ -162,6 +176,7 @@ impl Live {
                     WhenClosed::Error => return Err(format!("{} is closed. Open it and try again.", self.app)),
                 },
             };
+            window.caller = Some(self.caller.clone());
             if !self.follow(&mut window)? {
                 continue;
             }
@@ -351,6 +366,15 @@ mod tests {
         assert!(add(&mut launch(Box::new(|| Ok(None))), "a").unwrap_err().contains("does not answer yet"));
         #[cfg(unix)]
         assert!(add(&mut launch(Box::new(|| Ok(std::process::Command::new("false").spawn().ok()))), "a").unwrap_err().contains("stopped again"));
+        // Whoever asks hears why, also when the reason is in the work that was kept.
+        #[cfg(unix)]
+        {
+            std::fs::write(dir.join("agent-kept.json"), "{").unwrap();
+            let mut closed = Live::new("Tool", dir.clone(), never(), Box::new(|| Ok(std::process::Command::new("false").spawn().ok())));
+            closed.when_closed = Some(WhenClosed::Headless);
+            assert!(add(&mut closed, "a").unwrap_err().contains("agent-kept.json cannot be read"));
+            std::fs::remove_file(dir.join("agent-kept.json")).unwrap();
+        }
 
         // The choice of the person, and the one on the command line that goes before it.
         set(&dir, WhenClosed::Error);
@@ -436,6 +460,49 @@ mod tests {
         assert_eq!(add(&mut live, "k"), Ok(json!("k")));
         assert_eq!(started.lock().unwrap().len(), 1);
         drop(app(&dir));
+    }
+
+    #[test]
+    fn whoever_has_the_document_hears_who_asks() {
+        /// Answers `who` with the caller it heard.
+        #[derive(Default)]
+        struct Who(Option<String>);
+        impl Host for Who {
+            fn execute(&mut self, _: &str, _: &Value) -> Result<Value, String> {
+                Ok(json!(self.0))
+            }
+            fn caller(&mut self, caller: Option<&str>) {
+                self.0 = caller.map(String::from);
+            }
+        }
+        let who = || [Command::new("who", "")];
+        let ask = |live: &mut Live| live.execute("who", &Value::Null).unwrap().as_str().unwrap().to_string();
+        let live = |dir: &Path| Live::new("Tool", dir.into(), never(), never());
+        let check = |dir: &Path| {
+            let (mut one, mut two) = (live(dir), live(dir));
+            let (first, second) = (ask(&mut one), ask(&mut two));
+            assert_ne!(first, second);
+            assert_eq!((ask(&mut one), ask(&mut two)), (first.clone(), second), "the same for as long as it is connected");
+            // Every command of a script is a program of its own, and still the same caller.
+            let script = ask(&mut live(dir).script());
+            assert_eq!(ask(&mut live(dir).script()), script);
+            assert_ne!(script, first);
+        };
+        let dir = folder("who");
+        let app = Server::start_with_lists(&dir, "1", |r| {
+            let caller = json!(r.caller);
+            r.answer(Ok(caller));
+        });
+        check(&dir);
+        drop(app);
+        let at = dir.clone();
+        let server = std::thread::spawn(move || headless::run(&at, "1", &who(), |_| Ok(Box::new(Who::default())), LONG));
+        until("the server is there", || Window::open(&dir).is_some());
+        let _ = std::fs::remove_file(dir.join(SCRIPT_AT));
+        check(&dir);
+        headless::stop(&dir).unwrap();
+        server.join().unwrap().unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

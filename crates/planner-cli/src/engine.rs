@@ -5,6 +5,7 @@ use deno_core::{
     op2, v8, JsRuntime, ModuleSpecifier, OpState, PollEventLoopOptions, RuntimeOptions,
 };
 use deno_error::JsErrorBox;
+use openaec_command::headless;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, Once};
@@ -194,6 +195,29 @@ fn op_backup_remove(state: &mut OpState, #[string] path: &str) -> Result<(), JsE
     files::remove(&target).map_err(|e| refused(format!("{path}: {e}")))
 }
 
+fn attached() -> Result<PathBuf, JsErrorBox> {
+    openaec_command::settings_dir(crate::APP)
+        .ok_or_else(|| refused("There is no settings folder for OpenAEC on this computer.".into()))
+}
+
+#[op2(fast)]
+fn op_attachment_has(#[string] name: &str) -> Result<bool, JsErrorBox> {
+    let path = headless::attachment(&attached()?, name).map_err(refused)?;
+    Ok(path.is_file())
+}
+
+#[op2(fast)]
+fn op_attachment_write(#[string] name: &str, #[buffer] bytes: &[u8]) -> Result<(), JsErrorBox> {
+    headless::attach(&attached()?, name, bytes).map_err(refused)
+}
+
+#[op2]
+#[buffer]
+fn op_attachment_read(#[string] name: &str) -> Result<Vec<u8>, JsErrorBox> {
+    let path = headless::attachment(&attached()?, name).map_err(refused)?;
+    std::fs::read(&path).map_err(|e| refused(format!("{}: {e}", path.display())))
+}
+
 #[op2]
 #[serde]
 fn op_app_place() -> serde_json::Value {
@@ -230,7 +254,8 @@ deno_core::extension!(
     ops = [
         op_asset, op_random, op_home, op_path_resolve, op_folder, op_file_scope, op_file_stat, op_file_read,
         op_file_stage, op_file_place, op_file_discard, op_backup_folder, op_backup_mkdir, op_backup_write,
-        op_backup_read, op_backup_list, op_backup_remove, op_app_place, op_app_names, op_app_text,
+        op_backup_read, op_backup_list, op_backup_remove, op_attachment_has, op_attachment_write,
+        op_attachment_read, op_app_place, op_app_names, op_app_text,
         op_app_identity, op_app_pid,
     ],
     esm_entry_point = "ext:planner/bootstrap.js",

@@ -8,14 +8,15 @@
 //! - an update is about to replace the program ([`stop`]): the same, at once.
 //!
 //! Unsaved work is also in `agent-kept.json` in the settings folder, so it is still there after a crash, or when it has no
-//! file to be saved in. Whoever comes next goes on with it: this server ([`serve`]) or the app ([`recover`]).
+//! file to be saved in. Whoever comes next goes on with it: this server ([`serve`]) or the app ([`recover`]). A large part of
+//! a document is in a file of its own ([`attach`]).
 use crate::link::{in_file, replace, run_list, Answer, Choice, Request, Server, Window, CONTINUE, RUN};
 use crate::{check, cli::Tool, find, Command, Folders, Front, Host};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,8 @@ pub(crate) const STOP: &str = "document.stop";
 /// One of these runs for a tool: it has this file locked, and the system lets go of that whatever happens.
 const LOCK: &str = "agent-headless.lock";
 const KEPT: &str = "agent-kept.json";
+/// The folder with the attachments, in the settings folder.
+const ATTACHED: &str = "agent-kept";
 /// How long nobody has to ask anything before it stops.
 const UNUSED: Duration = Duration::from_secs(600);
 /// How soon the app has the documents, and unsaved work is kept.
@@ -85,7 +88,8 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
         std::thread::sleep(Duration::from_millis(50));
     }
     let mut folders = Choice::now(dir).settings.folders();
-    let kept = Kept::read(dir);
+    // Whoever starts without it writes over it.
+    let kept = Kept::read(dir)?;
     let mut session = Session { dir, port: 0, host: start(folders.clone())?, stuck: Vec::new(), written: kept.text(), refused: None, changed: true };
     let mut front = kept.front;
     for document in kept.documents {
@@ -129,6 +133,7 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
                     folders = chosen;
                     session.host.allow(folders.clone());
                 }
+                session.host.caller(request.caller.as_deref());
                 let unsaved = session.host.front().unsaved;
                 let answer = match request.command.as_str() {
                     CONTINUE => session.host.execute(CONTINUE, &request.params),
@@ -201,9 +206,9 @@ impl Session<'_> {
         let mut documents = self.host.kept();
         // Whoever works in the one in front stays with it, so that one only goes when all of them do.
         let front = documents.pop();
-        let mut taken: Vec<bool> = documents.into_iter().map(|document| give(&mut app, document)).collect();
+        let mut taken: Vec<bool> = documents.into_iter().map(|document| give(self.dir, &mut app, document)).collect();
         if let Some(front) = front {
-            taken.push(!taken.contains(&false) && give(&mut app, front));
+            taken.push(!taken.contains(&false) && give(self.dir, &mut app, front));
         }
         self.host.gave(&taken);
         self.keep();
@@ -216,8 +221,11 @@ impl Session<'_> {
         self.changed = false;
         let mut documents = self.stuck.clone();
         let mut whole = true;
-        for mut document in self.host.kept().into_iter().filter(|document| document.is_null() || document["unsaved"] == true) {
-            whole &= !document.is_null() && document["behind"] != true;
+        let kept = self.host.kept();
+        let lost = kept.contains(&Value::Null);
+        let named: Vec<String> = documents.iter().chain(&kept).flat_map(attachments).map(String::from).collect();
+        for mut document in kept.into_iter().filter(|document| document.is_null() || document["unsaved"] == true) {
+            whole &= !document.is_null() && complete(self.dir, &document);
             if !document.is_null() {
                 without_steps(&mut document);
                 documents.push(document);
@@ -231,6 +239,10 @@ impl Session<'_> {
             }
             self.written = text;
         }
+        // A document that could not be written down may still need what is there.
+        if !lost {
+            clean(self.dir, &named);
+        }
         self.changed = !whole;
         whole
     }
@@ -243,15 +255,48 @@ fn without_steps(document: &mut Value) {
     }
 }
 
-/// Whether the app goes on with this document. An older version of it stays here, with the newer work.
-fn give(app: &mut Window, mut document: Value) -> bool {
+/// Where the attachment `name` of a document is, in the settings folder `dir`; it is there once it was [`attach`]ed. Whoever goes on
+/// with the document reads it before it answers.
+pub fn attachment(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let right = (1..=128).contains(&name.len()) && !name.starts_with('.') && !name.ends_with('.') && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_.".contains(&b));
+    if right { Ok(dir.join(ATTACHED).join(name)) } else { Err(format!("{name:?} is no name for an attachment: use small letters, digits, -, _ and ., such as the SHA-256 of what is in it.")) }
+}
+
+/// Write an attachment, before a document names it in [`Host::kept`]. It stays for as long as one does; after that it is removed,
+/// so a host looks whether it is still there before it names it again. The same name is always the same contents.
+pub fn attach(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let path = attachment(dir, name)?;
+    std::fs::create_dir_all(dir.join(ATTACHED)).and_then(|()| replace(&path, bytes)).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn attachments(document: &Value) -> impl Iterator<Item = &str> {
+    document["attachments"].as_array().into_iter().flatten().filter_map(Value::as_str)
+}
+
+/// Whether this is all of the document as it is now: no older version, and nothing it names is missing.
+fn complete(dir: &Path, document: &Value) -> bool {
+    document["behind"] != true && attachments(document).all(|name| attachment(dir, name).is_ok_and(|path| path.is_file()))
+}
+
+/// Remove every attachment that no document names.
+fn clean(dir: &Path, named: &[String]) {
+    for file in std::fs::read_dir(dir.join(ATTACHED)).into_iter().flatten().flatten() {
+        if !named.iter().any(|name| file.file_name() == name.as_str()) {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
+}
+
+/// Whether the app goes on with this document. Unsaved work that is not [`complete`] stays here, with the rest of it.
+fn give(dir: &Path, app: &mut Window, mut document: Value) -> bool {
     if document["behind"] == true {
         return false;
     }
     let large = |document: &Value| document.to_string().len() > MOST;
-    if large(&document) {
+    let short = !complete(dir, &document);
+    if short || large(&document) {
         without_steps(&mut document);
-        if large(&document) {
+        if short || large(&document) {
             if document["unsaved"] == true {
                 return false;
             }
@@ -270,8 +315,17 @@ struct Kept {
 }
 
 impl Kept {
-    fn read(dir: &Path) -> Self {
-        std::fs::read(dir.join(KEPT)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    /// Nothing when there is no file. One that is there and cannot be read is an error: there is work in it.
+    fn read(dir: &Path) -> Result<Self, String> {
+        let path = dir.join(KEPT);
+        let wrong = |why: String| format!("The unsaved work in {} cannot be read: {why}. To go on without it, move that file to another place, together with the folder {ATTACHED} next to it.", path.display());
+        match std::fs::read(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(wrong(e.to_string())),
+            // What a power cut can leave: there is nothing in it.
+            Ok(bytes) if bytes.iter().all(|b| *b == 0 || b.is_ascii_whitespace()) => Ok(Self::default()),
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| wrong(e.to_string())),
+        }
     }
 
     /// Empty when there is nothing.
@@ -292,9 +346,14 @@ fn lost(dir: &Path, port: u16) -> bool {
     Front::of(dir, port).is_some_and(|front| front.unsaved && !front.kept)
 }
 
+/// An error when there is kept work that cannot be read: then no server starts.
+pub(crate) fn readable(dir: &Path) -> Result<(), String> {
+    Kept::read(dir).map(|_| ())
+}
+
 /// Whether the document that is in front on this port is written down.
 pub(crate) fn waits(dir: &Path, port: u16) -> bool {
-    Kept::read(dir).front == Some(port)
+    Kept::read(dir).is_ok_and(|kept| kept.front == Some(port))
 }
 
 /// The app opened, on this port: it gets the work that the server without a window kept. While that server still runs it
@@ -305,7 +364,7 @@ pub(crate) fn recover(dir: &Path, port: u16, carry_out: &dyn Fn(Request)) {
     }
     let Ok(only) = lock(dir) else { return };
     let _ = only.lock();
-    let Kept { front, documents } = Kept::read(dir);
+    let Ok(Kept { front, documents }) = Kept::read(dir) else { return };
     if documents.is_empty() {
         return;
     }
@@ -319,8 +378,11 @@ pub(crate) fn recover(dir: &Path, port: u16, carry_out: &dyn Fn(Request)) {
     if let Some(from) = front.filter(|_| last) {
         Front::move_to(dir, from, port, lost(dir, from));
     }
+    let named: Vec<String> = left.iter().flat_map(attachments).map(String::from).collect();
     // Whoever still waits for one that did not go hears that now.
-    let _ = write_kept(dir, &Kept { front: None, documents: left }.text());
+    if write_kept(dir, &Kept { front: None, documents: left }.text()).is_ok() {
+        clean(dir, &named);
+    }
 }
 
 #[cfg(test)]
@@ -367,6 +429,88 @@ mod tests {
         }
     }
 
+    /// A document with a large part in a file of its own, which it writes when `writes`.
+    struct Large {
+        dir: PathBuf,
+        writes: Arc<Mutex<bool>>,
+        open: bool,
+    }
+    impl Host for Large {
+        fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+            let model = std::fs::read(attachment(&self.dir, params["attachments"][0].as_str().unwrap_or(""))?).map_err(|e| e.to_string())?;
+            assert_eq!((id, model.as_slice()), (CONTINUE, b"model".as_slice()));
+            self.open = true;
+            Ok(Value::Null)
+        }
+        fn kept(&self) -> Vec<Value> {
+            if *self.writes.lock().unwrap() {
+                attach(&self.dir, "model-1", b"model").unwrap();
+            }
+            if self.open { vec![json!({ "path": null, "unsaved": true, "attachments": ["model-1"] })] } else { Vec::new() }
+        }
+        fn gave(&mut self, taken: &[bool]) {
+            self.open = taken != [true];
+        }
+    }
+
+    #[test]
+    fn a_large_part_is_kept_in_a_file_of_its_own() {
+        let dir = std::env::temp_dir().join(format!("openaec-large-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let writes = Arc::new(Mutex::new(false));
+        let start = |open: bool| {
+            let (at, writes) = (dir.clone(), Arc::clone(&writes));
+            let server = std::thread::spawn(move || run(&at, "1", &[], |_| Ok(Box::new(Large { dir: at.clone(), writes: Arc::clone(&writes), open })), UNUSED));
+            while Window::open(&dir).is_none() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            server
+        };
+        let file = attachment(&dir, "model-1").unwrap();
+        // Without the model it is not all written down, so it goes on.
+        let first = start(true);
+        assert!(stop(&dir).unwrap_err().contains("goes on"));
+        *writes.lock().unwrap() = true;
+        attach(&dir, "of-nobody", b"x").unwrap();
+        stop(&dir).unwrap();
+        first.join().unwrap().unwrap();
+        assert!(file.is_file() && !attachment(&dir, "of-nobody").unwrap().exists());
+        // The next one goes on with it, and still has it.
+        let second = start(false);
+        stop(&dir).unwrap();
+        second.join().unwrap().unwrap();
+        assert!(file.is_file() && Kept::read(&dir).unwrap().documents.len() == 1);
+        // What was kept cannot be read for a moment: nothing starts, so nothing is lost.
+        let text = std::fs::read(dir.join(KEPT)).unwrap();
+        std::fs::write(dir.join(KEPT), "{").unwrap();
+        assert!(run(&dir, "1", &[], |_| panic!("not started"), UNUSED).unwrap_err().contains("cannot be read"));
+        assert!(file.is_file());
+        for empty in ["", "\0\0"] {
+            std::fs::write(dir.join(KEPT), empty).unwrap();
+            assert!(Kept::read(&dir).unwrap().documents.is_empty());
+        }
+        std::fs::write(dir.join(KEPT), text).unwrap();
+        // The app reads it too, and then nobody needs it any more.
+        let (at, (heard, got)) = (dir.clone(), mpsc::channel());
+        let app = Server::start(&dir, "1", move |r| {
+            let read = std::fs::read(attachment(&at, r.params["attachments"][0].as_str().unwrap()).unwrap());
+            heard.send(read.unwrap()).unwrap();
+            r.answer(Ok(Value::Null));
+        });
+        assert_eq!(got.recv_timeout(OTHER).unwrap(), b"model");
+        let since = Instant::now();
+        while file.exists() {
+            assert!(since.elapsed() < OTHER);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        drop(app);
+        for wrong in ["", "..", ".x", "x.", "X", "a/b", "a\\b", "c:x"] {
+            assert!(attach(&dir, wrong, b"x").is_err(), "{wrong}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn an_older_version_does_not_go_to_the_app() {
         let dir = std::env::temp_dir().join(format!("openaec-behind-{}", std::process::id()));
@@ -391,7 +535,7 @@ mod tests {
         run(&dir, "1", &[], |_| Ok(Box::new(Two(Arc::clone(&seen)))), Duration::from_millis(50)).unwrap();
         assert_eq!(seen.lock().unwrap()[0], [false, false]);
         // It stopped, and both are kept.
-        assert_eq!(Kept::read(&dir).documents.len(), 2);
+        assert_eq!(Kept::read(&dir).unwrap().documents.len(), 2);
         drop(app);
         std::fs::remove_dir_all(&dir).unwrap();
     }

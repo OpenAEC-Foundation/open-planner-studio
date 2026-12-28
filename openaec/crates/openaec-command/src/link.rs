@@ -6,7 +6,8 @@
 //!
 //! Both ends prove that they know the token without sending it, so a program that took over the port learns nothing. The
 //! token is new at every start and its file can only be read by the user. After that every line is one request or one
-//! answer in JSON: `{"command": "report.addSection", "params": {}}` and `{"ok": …}` or `{"error": "…"}`.
+//! answer in JSON: `{"command": "report.addSection", "params": {}}` and `{"ok": …}` or `{"error": "…"}`. A request also
+//! says who asks, in `caller` ([`Request::caller`]).
 //!
 //! The documents move along when the app opens or closes ([`crate::route`]). Whoever listens says in `agent-document-<port>.json`
 //! which one is in front ([`Front`]); that stays when it closes. [`CONTINUE`] gives it one to go on with.
@@ -224,13 +225,18 @@ pub(crate) fn in_file(path: &Value, chosen: &Value, part: &Value) -> Value {
 pub struct Request {
     pub command: String,
     pub params: Value,
+    /// Who asks: the same text for as long as one assistant is connected, for one API, or for the scripts of this user
+    /// (`send`). Another one is somebody else, who may think that another document is in front. `None` is the link itself, or a
+    /// command line from before this. [`CONTINUE`] has one when it comes from somebody who goes on after the app closed: the
+    /// document is the one that was in front, which is not always the one that this caller worked in.
+    pub caller: Option<String>,
     reply: mpsc::Sender<Result<Value, String>>,
 }
 
 impl Request {
     pub(crate) fn new(command: &str, params: Value) -> (Self, mpsc::Receiver<Result<Value, String>>) {
         let (reply, answer) = mpsc::channel();
-        (Self { command: command.into(), params, reply }, answer)
+        (Self { command: command.into(), params, caller: None, reply }, answer)
     }
 
     pub fn answer(self, result: Result<Value, String>) {
@@ -360,7 +366,9 @@ fn serve(stream: TcpStream, dir: &Path, token: &str, headless: bool, stopped: &A
             say(&mut output, &json!({ "error": error }))?;
             continue;
         }
+        let caller = request["caller"].as_str().map(String::from);
         let (request, answer) = Request::new(request["command"].as_str().unwrap_or(""), request["params"].clone());
+        let request = Request { caller, ..request };
         carry_out(request);
         let answer = match answer.recv() {
             Ok(answer) => answer,
@@ -386,6 +394,8 @@ pub struct Window {
     pub(crate) headless: bool,
     /// It takes [`RUN`].
     pub(crate) lists: bool,
+    /// Who asks ([`Request::caller`]).
+    pub(crate) caller: Option<String>,
     input: BufReader<TcpStream>,
     output: TcpStream,
 }
@@ -431,7 +441,7 @@ impl Window {
         };
         stream.set_nodelay(true).ok()?;
         stream.set_read_timeout(Some(HANDSHAKE)).ok()?;
-        let mut window = Self { port: connection.port, headless: connection.headless, lists: connection.lists, input: BufReader::new(stream.try_clone().ok()?), output: stream };
+        let mut window = Self { port: connection.port, headless: connection.headless, lists: connection.lists, caller: None, input: BufReader::new(stream.try_clone().ok()?), output: stream };
         let ours = secret();
         say(&mut window.output, &json!({ "hello": ours })).ok()?;
         let answer = line(&mut window.input, HELLO_BYTES).ok()?;
@@ -450,7 +460,11 @@ impl Window {
 impl Window {
     pub(crate) fn ask(&mut self, id: &str, params: &Value) -> Answer {
         let gone = |e: std::io::Error| format!("The app closed before it answered ({e}). Look at the document before you try again: the command may have been carried out.");
-        let answer = say(&mut self.output, &json!({ "command": id, "params": params })).and_then(|()| line(&mut self.input, LINE_BYTES));
+        let mut request = json!({ "command": id, "params": params });
+        if let Some(caller) = &self.caller {
+            request["caller"] = json!(caller);
+        }
+        let answer = say(&mut self.output, &request).and_then(|()| line(&mut self.input, LINE_BYTES));
         match answer {
             Err(e) => Answer::Done(Err(gone(e))),
             Ok(answer) if answer["moved"] == true => Answer::Moved,
