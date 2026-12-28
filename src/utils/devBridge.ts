@@ -216,50 +216,62 @@ export async function serializeOpsTestResponse(cmd: OpsCommand): Promise<string>
 }
 
 async function startOpsTestPoller(): Promise<void> {
-  const { exists, readTextFile, writeTextFile, remove, rename, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { exists, readDir, readTextFile, writeTextFile, remove, rename, mkdir } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
 
   const baseDir = await join(await appDataDir(), 'ops-test');
   try { await mkdir(baseDir, { recursive: true }); } catch { }
-  const cmdPath = await join(baseDir, 'cmd.json');
-  const resPath = await join(baseDir, 'res.json');
   const readyPath = await join(baseDir, 'ready.json');
   try { await writeTextFile(readyPath, JSON.stringify({ ready: true, baseDir })); } catch { }
   appLog.emit('event', 'opsTest', `poller actief: ${baseDir}`);
 
-  let busy = false;
-  const tick = async (): Promise<void> => {
-    if (busy) return;
-    busy = true;
+  let active = false;
+  const dispatch = async (cmd: OpsCommand): Promise<string> => {
+    if (cmd.op === 'ping' || cmd.op === 'getState' || cmd.op === 'log') return serializeOpsTestResponse(cmd);
+    if (active) return JSON.stringify({ id: cmd.id, ok: false, error: 'another action is still running' });
+    active = true;
     try {
-      if (!(await exists(cmdPath))) return;
-      const activePath = `${cmdPath}.${generateId()}`;
-      try {
-        await rename(cmdPath, activePath);
-      } catch (error) {
-        if (await exists(cmdPath)) throw error;
-        return;
-      }
-      const raw = await readTextFile(activePath).finally(() => remove(activePath));
-      let cmd: OpsCommand;
-      try {
-        cmd = JSON.parse(raw) as OpsCommand;
-      } catch {
-        await writeTextFile(resPath, JSON.stringify({ ok: false, error: 'invalid JSON' }));
-        return;
-      }
-      const expired = () => cmd.expiresAt !== undefined && Date.now() >= cmd.expiresAt;
-      if (expired()) return;
-      const response = await serializeOpsTestResponse(cmd);
-      if (!expired()) await writeTextFile(resPath, response);
-    } catch (err) {
-      appLog.emit('error', 'opsTest', String(err));
+      return await serializeOpsTestResponse(cmd);
     } finally {
-      busy = false;
+      active = false;
     }
   };
 
-  setInterval(() => { void tick(); }, 400);
+  const answer = async (name: string): Promise<void> => {
+    const cmdPath = await join(baseDir, name);
+    const activePath = `${cmdPath}.${generateId()}`;
+    try {
+      await rename(cmdPath, activePath);
+    } catch (error) {
+      if (await exists(cmdPath)) throw error;
+      return;
+    }
+    const raw = await readTextFile(activePath).finally(() => remove(activePath));
+    const resPath = await join(baseDir, name.replace(/^cmd/, 'res'));
+    let cmd: OpsCommand;
+    try {
+      cmd = JSON.parse(raw) as OpsCommand;
+    } catch {
+      await writeTextFile(resPath, JSON.stringify({ ok: false, error: 'invalid JSON' }));
+      return;
+    }
+    const expired = () => cmd.expiresAt !== undefined && Date.now() >= cmd.expiresAt;
+    if (expired()) return;
+    const response = await dispatch(cmd);
+    if (expired()) return;
+    await writeTextFile(resPath, response);
+    if (name !== 'cmd.json' && expired() && await exists(resPath)) await remove(resPath);
+  };
+
+  const logError = (error: unknown) => appLog.emit('error', 'opsTest', String(error));
+  const tick = async (): Promise<void> => {
+    for (const entry of await readDir(baseDir)) {
+      if (entry.isFile && /^cmd(?:-[0-9a-f-]{36})?\.json$/.test(entry.name)) {
+        void answer(entry.name).catch(logError);
+      }
+    }
+  };
+  setInterval(() => { void tick().catch(logError); }, 400);
 }
 
 export interface OpsDevBridge {
