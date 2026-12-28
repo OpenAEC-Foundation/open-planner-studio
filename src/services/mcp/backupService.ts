@@ -7,6 +7,7 @@ import { DEFAULT_PROJECT_FILE_BASE } from '@/utils/documents';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { untilSourceSettled } from '@/state/documentSource';
 import type { CompanyLibrary } from '@/types/library';
+import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 
 export const BACKUP_ROOT = 'ai-backups';
 const LIBRARY_BACKUP_BUCKET = 'library';
@@ -255,13 +256,20 @@ export function createBackupService(deps: BackupDeps): BackupService {
 }
 
 async function realFs(): Promise<BackupFs> {
-  const { writeTextFile, readFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { readFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { writeNewUserBytesTauri } = await import('@/services/fileAccess/atomicWrite');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
   return {
     appDataDir: () => appDataDir(),
     join: (...parts: string[]) => join(...parts),
     mkdir: async (dir: string) => { await mkdir(dir, { recursive: true }); },
-    writeTextFile: (p, c) => writeTextFile(p, c, { createNew: true }),
+    writeTextFile: async (p, c) => {
+      try {
+        await writeNewUserBytesTauri(p, encoder.encode(c));
+      } catch (error) {
+        throw error instanceof ByteWriteError && error.cause !== undefined ? error.cause : error;
+      }
+    },
     readFile: p => readFile(p),
     readDir: async (dir: string) => (await readDir(dir)).map((e) => ({ name: e.name, isDirectory: e.isDirectory })),
     remove: (p: string) => remove(p),
