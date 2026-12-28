@@ -76,19 +76,18 @@ export function overviewTitles(titles: string[], paths: (string | null)[]): stri
 
 interface DocStats {
   taskCount: number;
-  milestoneCount: number;
   criticalCount: number;
   endDate: string | null;
 }
 
 export function buildStats(tasks: Task[], cpm: CPMResult | null, projectEnd: string): DocStats {
-  const leaves = tasks.filter(isLeafTask);
-  const milestoneCount = tasks.filter((t) => t.isMilestone).length;
-  const criticalCount = cpm
-    ? cpm.criticalPath.length
-    : tasks.filter((t) => t.time.isCritical).length;
-  const endDate = (cpm?.projectEnd || projectEnd) || null;
-  return { taskCount: leaves.length, milestoneCount, criticalCount, endDate };
+  let taskCount = 0;
+  let criticalCount = cpm?.criticalPath.length ?? 0;
+  for (const task of tasks) {
+    if (isLeafTask(task)) taskCount++;
+    if (!cpm && task.time.isCritical) criticalCount++;
+  }
+  return { taskCount, criticalCount, endDate: cpm?.projectEnd || projectEnd || null };
 }
 
 export interface ThumbBar {

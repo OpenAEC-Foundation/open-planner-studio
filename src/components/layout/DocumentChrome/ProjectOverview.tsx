@@ -3,49 +3,43 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useDisplayDate } from '@/hooks/displayDate';
 import { useAppData } from '@/hooks/useCommand';
-import { useDocumentCards, useDocumentActions, type DocumentCard } from './useDocumentCards';
+import { useOverviewCards, useDocumentActions, type DocumentCard } from './useDocumentCards';
 import { projectOverviewCloseButtonId, projectOverviewCloseFocusTarget } from './projectOverviewFocus';
 import './DocumentChrome.css';
 
 export function ProjectOverview() {
+  const open = useAppData(s => s.ui.showProjectOverview);
+  return open ? <OpenProjectOverview /> : null;
+}
+
+function OpenProjectOverview() {
   const { t, i18n } = useTranslation(['common', 'menu']);
   const dd = useDisplayDate();
-  const open = useAppData((s) => s.ui.showProjectOverview);
-  const cards = useDocumentCards(open);
+  const cards = useOverviewCards();
   const { switchTo, closeWithGuard, chooseNewOrOpenProject, closeOverview } = useDocumentActions();
   const closeButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const previousDocumentIds = useRef(cards.map(card => card.id));
-  const wasOpen = useRef(false);
+  const previousDocumentIds = useRef<string[] | null>(null);
 
   useLayoutEffect(() => {
+    const previous = previousDocumentIds.current;
     const currentDocumentIds = cards.map(card => card.id);
-    if (!open) {
-      previousDocumentIds.current = currentDocumentIds;
-      wasOpen.current = false;
-      return;
-    }
-
-    if (!wasOpen.current) {
-      wasOpen.current = true;
+    previousDocumentIds.current = currentDocumentIds;
+    if (!previous) {
       const initialTarget = cards.find(card => card.isActive)?.id ?? currentDocumentIds[0] ?? null;
       if (initialTarget) closeButtonRefs.current.get(initialTarget)?.focus({ preventScroll: true });
-      previousDocumentIds.current = currentDocumentIds;
       return;
     }
 
-    const removedDocumentId = previousDocumentIds.current.find(
+    const removedDocumentId = previous.find(
       documentId => !currentDocumentIds.includes(documentId),
     ) ?? null;
     const focusTarget = projectOverviewCloseFocusTarget(
-      previousDocumentIds.current,
+      previous,
       currentDocumentIds,
       removedDocumentId,
     );
-    previousDocumentIds.current = currentDocumentIds;
     if (focusTarget) closeButtonRefs.current.get(focusTarget)?.focus({ preventScroll: true });
-  }, [cards, open]);
-
-  if (!open) return null;
+  }, [cards]);
 
   const percent = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
   const onCard = (card: DocumentCard) => {
