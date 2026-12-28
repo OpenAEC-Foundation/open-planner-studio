@@ -56,7 +56,7 @@ You do this for a resource that you made in the project and use more often, such
 
 That depends on the names in the company:
 
-- The company has no resource with that name. For a resource that is not a cost, the app first asks for the company total: *This sets the capacity for company utilisation. Project quantities stay the same.* The company total is separate from the quantity in your project. After you confirm, a new company resource is made and your resource is linked to it. Above the table it says, for example, *Crane added to* and the name of the company. If you cancel, the company stays as it was.
+- The company has no resource with that name. For a resource that is not a cost, the app first asks for the company total: *This sets the capacity for company utilisation. Project quantities stay the same.* The company total is separate from the quantity in your project. After you confirm, a new company resource is made and your resource is linked to it. Above the table it says, for example, *Crane added to* and the name of the company. If you cancel, the company stays as it was. For a cost resource there is no such question: the new company resource is made at once.
 - The company has one resource with the same name and type. The app asks *Link “Crane” to the matching resource at …? Company values will be applied and task assignments kept.* After you confirm, your resource takes over the data of the company.
 - The company has resources with that name, but not exactly one of the same type. The app says *No unique company resource with the same name and type.* and changes nothing. Rename your resource, or the one in the company, first.
 
@@ -88,7 +88,7 @@ For a deviation you have two choices:
 
 **You see *Link company…* instead of the company name.** The project is not linked to a company. Do step 1.
 
-**You edit the company by accident.** In the resource panel of your project, *This project* only changes the project. The *Company total* value is the company's own capacity: changing it and choosing *Save company total* changes the company resource for all projects linked to the company and falls outside *Undo*. Other company data changes only under *File › Companies*.
+**You edit the company by accident.** In the resource panel of your project, *This project* only changes the project. The *Company total* value is the company's own capacity: changing it and choosing *Save company total* changes the company resource for all projects linked to the company and falls outside *Undo*. Other company data you edit directly only under *File › Companies*; *Adopt file values into the library* (see step 6) also writes the values of your copy into the shared library.
 
 **Briefly you see *1 item updated from the library*.** When you open a project and when you switch tabs, the app compares the copies with the library. It silently updates an unedited copy that is behind. With more copies it says *N items updated from the library*. If a copy differs, it gets the marker *differs — decide*. On a tab switch the *Link resource library* window never opens by itself.
 

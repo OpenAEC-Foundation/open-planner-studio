@@ -56,7 +56,7 @@ Dit doe je bij een resource die je in het project maakte en die je vaker gebruik
 
 Dat hangt af van de namen in het bedrijf:
 
-- Het bedrijf heeft geen resource met die naam. Bij een resource die geen kosten is, vraagt de app eerst om het bedrijfstotaal: *Dit totaal geldt voor de bezetting van het bedrijf. De aantallen in projecten blijven gelijk.* Het bedrijfstotaal staat los van het aantal in je project. Na bevestigen komt er een nieuwe bedrijfsresource en je resource wordt eraan gekoppeld. Boven de tabel staat dan bijvoorbeeld *Kraan toegevoegd aan* en de naam van het bedrijf. Annuleer je, dan blijft het bedrijf zoals het was.
+- Het bedrijf heeft geen resource met die naam. Bij een resource die geen kosten is, vraagt de app eerst om het bedrijfstotaal: *Dit totaal geldt voor de bezetting van het bedrijf. De aantallen in projecten blijven gelijk.* Het bedrijfstotaal staat los van het aantal in je project. Na bevestigen komt er een nieuwe bedrijfsresource en je resource wordt eraan gekoppeld. Boven de tabel staat dan bijvoorbeeld *Kraan toegevoegd aan* en de naam van het bedrijf. Annuleer je, dan blijft het bedrijf zoals het was. Bij een kostenresource is er geen vraag: de nieuwe bedrijfsresource komt meteen.
 - Het bedrijf heeft één resource met dezelfde naam en hetzelfde type. De app vraagt *‘Kraan’ koppelen aan de gelijknamige resource van …? De bedrijfsgegevens worden overgenomen en de taaktoewijzingen blijven behouden.* Na bevestigen neemt je resource de gegevens van het bedrijf over.
 - Het bedrijf heeft resources met die naam, maar niet precies één van hetzelfde type. De app meldt *Geen unieke bedrijfsresource met dezelfde naam en hetzelfde type.* en verandert niets. Geef dan eerst je resource, of die in het bedrijf, een andere naam.
 
@@ -88,7 +88,7 @@ Je hebt bij een afwijking twee keuzes:
 
 **Je ziet *Bedrijf koppelen…* in plaats van de bedrijfsnaam.** Het project is niet aan een bedrijf gekoppeld. Doe stap 1.
 
-**Je bewerkt het bedrijf per ongeluk.** In het resourcepaneel van je project verandert *In dit project* alleen het project. De waarde *Totaal bij bedrijf* is de capaciteit van het bedrijf zelf: pas je die aan en kies je *Bedrijfstotaal opslaan*, dan verandert de bedrijfsresource voor alle projecten die aan het bedrijf gekoppeld zijn, buiten *Ongedaan* om. Andere bedrijfsgegevens veranderen alleen onder *Bestand › Bedrijven*.
+**Je bewerkt het bedrijf per ongeluk.** In het resourcepaneel van je project verandert *In dit project* alleen het project. De waarde *Totaal bij bedrijf* is de capaciteit van het bedrijf zelf: pas je die aan en kies je *Bedrijfstotaal opslaan*, dan verandert de bedrijfsresource voor alle projecten die aan het bedrijf gekoppeld zijn, buiten *Ongedaan* om. Andere bedrijfsgegevens bewerk je rechtstreeks alleen onder *Bestand › Bedrijven*; *Bestandswaarden overnemen in de bibliotheek* (zie stap 6) schrijft ook de waarden van jouw kopie in de gedeelde bibliotheek.
 
 **Er staat kort *1 onderdeel bijgewerkt vanuit de bibliotheek*.** Bij het openen van een project en bij een wissel van tabblad vergelijkt de app de kopieën met de bibliotheek. Een onbewerkte kopie die achterloopt, werkt hij stil bij. Bij meer kopieën staat er *N onderdelen bijgewerkt vanuit de bibliotheek*. Wijkt een kopie af, dan krijgt hij de markering *wijkt af — beslis*. Bij een wissel van tabblad opent het venster *Resourcebibliotheek koppelen* nooit vanzelf.
 
