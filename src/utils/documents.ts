@@ -5,7 +5,6 @@ import { shownStart, shownFinish } from '@/utils/taskDates';
 import { parseInstant } from '@/utils/dateUtils';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
-import { maxOf, minOf } from '@/utils/collections';
 
 export const DOC_PALETTE = [
   '#D97706', '#2563EB', '#16A34A', '#7C3AED',
@@ -98,7 +97,13 @@ export interface ThumbBar {
 }
 
 export function buildThumbnail(tasks: Task[], identityColor: string, maxBars = 9): ThumbBar[] {
-  const points: { start: number; end: number; ms: boolean; crit: boolean }[] = [];
+  type Point = { start: number; end: number; ms: boolean; crit: boolean };
+  const byStart = (a: Point, b: Point) => a.start - b.start;
+  const points: Point[] = [];
+  const limit = Number.isInteger(maxBars) && maxBars > 0 ? maxBars : Infinity;
+  const batchSize = Math.max(128, 2 * limit);
+  let startCutoff = Infinity;
+  let maxEnd = -Infinity;
   for (const t of tasks) {
     if (isSummaryTask(t)) continue;
     const startStr = shownStart(t);
@@ -106,17 +111,22 @@ export function buildThumbnail(tasks: Task[], identityColor: string, maxBars = 9
     const start = parseInstant(startStr).getTime();
     if (Number.isNaN(start)) continue;
     const finStr = shownFinish(t);
-    const endRaw = finStr ? parseInstant(finStr).getTime() : start;
+    const endRaw = finStr && finStr !== startStr ? parseInstant(finStr).getTime() : start;
     const end = Number.isNaN(endRaw) ? start : Math.max(endRaw, start);
+    maxEnd = Math.max(maxEnd, end);
+    if (start >= startCutoff) continue;
     points.push({ start, end, ms: t.isMilestone, crit: t.time.isCritical });
+    if (points.length === batchSize) {
+      points.sort(byStart);
+      points.length = limit;
+      startCutoff = points[limit - 1].start;
+    }
   }
   if (points.length === 0) return [];
 
-  const min = minOf(points.map((p) => p.start));
-  const max = maxOf(points.map((p) => p.end));
-  const span = Math.max(1, max - min);
-
-  points.sort((a, b) => a.start - b.start);
+  points.sort(byStart);
+  const min = points[0].start;
+  const span = Math.max(1, maxEnd - min);
   const shown = points.slice(0, maxBars);
   return shown.map((p, i) => ({
     topPct: shown.length === 1 ? 46 : (i / (shown.length - 1)) * 84 + 8,
