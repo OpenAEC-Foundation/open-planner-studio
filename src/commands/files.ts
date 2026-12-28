@@ -296,6 +296,8 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   const folders = ctx.by === 'assistant' ? ctx.folders?.[kind] : undefined;
   if (!folders) return checkScope(home, input);
   const expanded = expandHome(home, input);
+  const chosen = ctx.chosenFile === undefined ? null : normalizeAbsolutePath(ctx.chosenFile);
+  if (chosen !== null && normalizeAbsolutePath(expanded) === chosen) return { ok: true, path: chosen };
   const checks = folders.map((folder) => checkScope(folder, expanded));
   const inside = checks.find((check) => check.ok);
   if (inside) return inside;
@@ -410,14 +412,14 @@ async function saveTo(path: string, overwrite: boolean, ctx: CommandContext): Pr
   const escaped = await fs.confine?.(scope.path);
   if (escaped) return commandError(ctx, 'SCOPE', escaped);
   const there = await fs.exists(scope.path);
-  if (there && !overwrite) {
-    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Pass overwrite: true to replace it, or choose a name that does not exist yet.`);
+  if (there && !pathFiles()?.replacesWithRecords) {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Without the app, saving only writes a new file: choose a name that does not exist yet.`);
   }
   if (there && ctx.by === 'assistant') {
     return commandError(ctx, 'VALIDATION', `'${path}' already exists. An assistant only saves to a new file: choose a name that does not exist yet, or save the open file with file.save.`);
   }
-  if (there && !pathFiles()?.replacesWithRecords) {
-    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Without the app, saving only writes a new file: choose a name that does not exist yet.`);
+  if (there && !overwrite) {
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Pass overwrite: true to replace it, or choose a name that does not exist yet.`);
   }
   const late = assistantStillOnCheckedDocument(ctx);
   if (late) return late;

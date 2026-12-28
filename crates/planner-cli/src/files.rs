@@ -171,7 +171,7 @@ impl Scope {
         if folders.contains(&found) {
             return Err(format!("Path '{path}' is a folder, not a file in it."));
         }
-        let named = purpose == Purpose::Read && self.named.contains(&found);
+        let named = self.named.contains(&found);
         if !named && !folders.iter().any(|folder| found.starts_with(folder)) {
             return Err(self.outside(path, purpose));
         }
@@ -184,7 +184,7 @@ impl Scope {
         {
             return Err(format!("Path '{path}' is in the settings of an app, where an assistant may not read or write."));
         }
-        if there {
+        if self.assistant && there && !named {
             let links = links(&found).map_err(|e| format!("{path}: {e}"))?;
             if links > 1 {
                 return Err(format!("Path '{path}' is a file with {links} hard links. planner-cli cannot prove that every name of that file is inside the folders it may use, so it does not read or write it. Copy the file first."));

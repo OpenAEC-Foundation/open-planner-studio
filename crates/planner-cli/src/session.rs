@@ -122,9 +122,12 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
             )
         }
     };
+    let chosen_file = named
+        .as_ref()
+        .map_or(Value::Null, |file| json!(file.display().to_string()));
     let first = format!(
         "(async () => {{
-            await ops.init(opsPlatform({{ appLock: {assistant} }}), {{ backup: {assistant} }});
+            await ops.init(opsPlatform({{ appLock: {assistant} }}), {{ backup: {assistant}, chosenFile: {chosen_file} ?? undefined }});
             {opening}
             await ops.allow({chosen});
             return '';
