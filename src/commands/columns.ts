@@ -31,11 +31,14 @@ function surfaceOf(params: unknown): TaskGridSurfaceId {
   return (params as { surface?: TaskGridSurfaceId }).surface ?? 'gantt-task-grid';
 }
 
-function commit(ctx: CommandContext, surface: TaskGridSurfaceId, label: string, after: readonly TaskGridColumnPreference[]): CommandResult {
+function commit(
+  ctx: CommandContext, surface: TaskGridSurfaceId, label: string,
+  after: readonly TaskGridColumnPreference[], addedColumnId?: TaskColumnId,
+): CommandResult {
   const s = ctx.app.store.getState();
   const before = s.taskGridSurfaces[surface].columns;
   const changed = !sameTaskGridColumns(before, after);
-  if (changed) s.commitTaskGridColumns(surface, label, after);
+  if (changed) s.commitTaskGridColumns(surface, label, after, addedColumnId);
   const columns = ctx.app.store.getState().taskGridSurfaces[surface].columns;
   return done(ctx, { surface, changed, columns: columns.map(column => ({ id: column.id, width: column.width, pinned: column.pinned })) });
 }
@@ -66,11 +69,10 @@ function columnCommand(id: CommandId, keywords: string[], description: string, p
       if (!column) return commandError(ctx, 'VALIDATION', `Unknown column '${raw.column}'. column.list names the columns.`);
       const result = change(ctx.app.store.getState().taskGridSurfaces[surface].columns, column, raw);
       if (typeof result === 'string') return commandError(ctx, 'VALIDATION', result);
-      return recordingFor(ctx, () => {
-        const outcome = commit(ctx, surface, screen().text(`taskGrid.history.${result.key}`, 'task', { column: column.label }), result.after);
-        if (result.key === 'addColumn') ctx.app.store.getState().recordRecentTaskColumn(column.id);
-        return outcome;
-      });
+      return recordingFor(ctx, () => commit(
+        ctx, surface, screen().text(`taskGrid.history.${result.key}`, 'task', { column: column.label }),
+        result.after, result.key === 'addColumn' ? column.id : undefined,
+      ));
     },
   };
 }
