@@ -261,7 +261,7 @@ export function runEdit(
       if (e instanceof CommandError) stepError = e;
       throw e;
     }
-  }, { by: ctx.by, calculate: opts?.calculate });
+  }, { by: ctx.by, calculate: opts?.calculate, coalesceKey: ctx.coalesceKey });
   if (!res.ok) {
     if (stepError) return { ...commandError(ctx, stepError.code, stepError.message), ...(stepError.data ? { data: stepError.data } : {}) };
     return commandError(ctx, mapTransactionError(res.error), res.error);

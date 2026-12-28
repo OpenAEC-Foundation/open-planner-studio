@@ -62,8 +62,9 @@ installScreen({
   searchDependents: () => searchDependentProjectsManually(buildImportLabels((key) => i18n.t(key, { ns: 'common' }))),
 });
 
-export function personContext(app: AppStoreContext = appStoreContext): CommandContext {
+export function personContext(app: AppStoreContext = appStoreContext, coalesceKey?: string): CommandContext {
   return {
+    ...(coalesceKey === undefined ? {} : { coalesceKey }),
     by: 'person',
     connectionMode: 'app',
     app,
@@ -97,8 +98,8 @@ export function showRefusal(error: string, data: unknown, app: AppStoreContext =
   for (const notice of notices) s.notify(notice);
 }
 
-export async function runShowingRefusal(id: CommandId, params?: CommandParams): Promise<CommandResult> {
-  const result = await execute(id, params, personContext());
+export async function runShowingRefusal(id: CommandId, params?: CommandParams, opts?: { coalesceKey?: string }): Promise<CommandResult> {
+  const result = await execute(id, params, personContext(appStoreContext, opts?.coalesceKey));
   if (!result.ok) showRefusal(result.error, result.data);
   return result;
 }

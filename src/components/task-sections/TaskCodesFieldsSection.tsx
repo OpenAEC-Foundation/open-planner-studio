@@ -42,7 +42,7 @@ export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
           <CustomFieldInput
             def={def}
             value={ownValue(task.customFields, def.id)}
-            onCommit={value => { void runShowingRefusal('task.setCodes', { items: [{ id: taskId, fields: [{ defId: def.id, value }] }] }); }}
+            onCommit={value => { void runShowingRefusal('task.setCodes', { items: [{ id: taskId, fields: [{ defId: def.id, value }] }] }, { coalesceKey: `customField:${taskId}:${def.id}` }); }}
           />
         </Field>
       ))}

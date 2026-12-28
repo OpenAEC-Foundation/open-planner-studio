@@ -83,6 +83,7 @@ type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
 export interface TransactionRunOptions {
   by: 'person' | 'assistant';
   calculate?: boolean;
+  coalesceKey?: string;
 }
 
 export interface McpTransactions {
@@ -818,6 +819,12 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     if (durationChanged) assignmentDates.durationChanged = true;
   });
   const undoGroups: Record<TransactionRunOptions['by'], Map<string, string> | null> = { person: null, assistant: null };
+  let coalesced: { key: string; documentId: string; eventId: string } | null = null;
+  const coalescedInto = (key: string | undefined, documentId: string): string | undefined => {
+    if (key === undefined || coalesced?.key !== key || coalesced.documentId !== documentId) return undefined;
+    const eventId = coalesced.eventId;
+    return store.getState().historyEvents.some(event => event.id === eventId && event.state === 'applied') ? eventId : undefined;
+  };
 
   const undoGroup: McpTransactions['undoGroup'] = async (by, fn) => {
     if (undoGroups[by] !== null) return fn();
@@ -978,8 +985,10 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
       let recordedSequence: number | undefined;
       store.setState((state) => {
         const group = undoGroups[opts?.by ?? 'assistant'];
-        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, group?.get(documentId), opts?.by === 'person');
+        const extend = group?.get(documentId) ?? coalescedInto(opts?.coalesceKey, documentId);
+        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, extend, opts?.by === 'person');
         if (event && group) group.set(documentId, event.id);
+        coalesced = event && opts?.coalesceKey ? { key: opts.coalesceKey, documentId, eventId: event.id } : null;
         recordedSequence = event?.sequence;
         markDocumentEdited(state);
       });

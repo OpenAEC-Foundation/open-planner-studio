@@ -70,6 +70,7 @@ export interface CommandContext {
   folders?: AgentFolders;
   chosenFiles?: readonly string[];
   refusal?: string;
+  coalesceKey?: string;
 }
 
 interface RecomputedRemainingWork {
