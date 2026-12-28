@@ -1,15 +1,15 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContractTypes';
-import { TARGET_CHUNK_BYTES, type SourceTargetContent } from './sourceTargetContent';
+import { sourceTargetContentOfFile, TARGET_CHUNK_BYTES, type SourceTargetContent } from './sourceTargetContent';
 import type { TargetReaders } from './foreignSourceTarget';
-import { fingerprintSeenOn, fingerprintStillOn, handleStamp, sameBytes, writtenBytesOf } from './fileStamps';
+import { fingerprintSeenOn, fingerprintStillOn, handleStamp, sameBytes, stableHandleTime, writtenBytesOf } from './fileStamps';
 
 interface KnownTargetReader {
   size(): Promise<number>;
   bytes(): Promise<Uint8Array>;
   missing(error: unknown): boolean;
   unchanged?(): Promise<boolean>;
-  confirmed?(): Promise<void>;
+  confirmed?(bytes: Uint8Array): Promise<void>;
 }
 
 export async function compareKnownTarget(reader: KnownTargetReader, known: TargetFingerprint): Promise<SourceTargetContent> {
@@ -23,7 +23,7 @@ export async function compareKnownTarget(reader: KnownTargetReader, known: Targe
   if (bytes.byteLength !== known.byteLength) return 'changed';
   const ours = writtenBytesOf(known);
   if (ours ? !sameBytes(bytes, ours) : (await precomputeSha256(bytes)) !== known.sha256) return 'changed';
-  await reader.confirmed?.();
+  await reader.confirmed?.(bytes);
   return 'same';
 }
 
@@ -38,17 +38,21 @@ async function compareFiles(before: File, current: File): Promise<SourceTargetCo
   return 'same';
 }
 
-async function stillCurrent(handle: FileSystemFileHandle, read: File): Promise<SourceTargetContent> {
+async function stillCurrent(
+  handle: FileSystemFileHandle, read: File, verified?: { bytes: Uint8Array; startedAt: number },
+): Promise<SourceTargetContent> {
   let previous = read;
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
     const current = await handle.getFile();
-    const result = await compareFiles(previous, current);
+    if (pass === 0 && verified && current.size === read.size && current.lastModified === read.lastModified
+        && stableHandleTime(read.lastModified, verified.startedAt)) return 'same';
+    const result = verified ? await sourceTargetContentOfFile(current, verified.bytes) : await compareFiles(read, current);
     if (result !== 'same' || !current.size) return result;
+    const stable = current.lastModified === previous.lastModified;
     previous = current;
+    if (pass > 0 && stable) break;
   }
-  const after = await handle.getFile();
-  if (after.size !== previous.size) return 'changed';
-  return after.lastModified === previous.lastModified ? 'same' : compareFiles(previous, after);
+  return (await previous.slice(-1).arrayBuffer()).byteLength === 1 ? 'same' : 'unreadable';
 }
 
 export async function knownTargetContentOfHandle(
@@ -56,20 +60,21 @@ export async function knownTargetContentOfHandle(
 ): Promise<SourceTargetContent> {
   let file: Promise<File> | undefined;
   const opened = () => (file ??= handle.getFile());
-  let compared: File | undefined;
+  let compared: Uint8Array | undefined;
   const result = await compareKnownTarget({
     size: async () => (await opened()).size,
     bytes: async () => new Uint8Array(await (await opened()).arrayBuffer()),
     missing: error => (error as { name?: unknown } | null)?.name === 'NotFoundError',
     unchanged: async () => fingerprintStillOn(known, handleStamp(await opened(), handle), startedAt),
-    confirmed: async () => { compared = await opened(); },
+    confirmed: async bytes => { compared = bytes; },
   }, known);
   if (!compared) return result;
+  const read = await opened();
   if (startedAt !== undefined) {
-    const current = await stillCurrent(handle, compared);
+    const current = await stillCurrent(handle, read, { bytes: compared, startedAt });
     if (current !== 'same') return current;
   }
-  fingerprintSeenOn(known, handleStamp(compared, handle));
+  fingerprintSeenOn(known, handleStamp(read, handle));
   return 'same';
 }
 

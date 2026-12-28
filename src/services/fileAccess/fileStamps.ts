@@ -200,13 +200,12 @@ function stampOfWritten(target: WrittenTarget, written: Uint8Array | string): Pr
   return confirmWritten(target, written).catch(() => null);
 }
 
+export const stableHandleTime = (at: number | null, startedAt: number): boolean =>
+  at !== null && Number.isSafeInteger(at) && at > 0 && fineStamp(at) && at <= startedAt - STAMP_TICK_MS;
+
 export function fingerprintStillOn(fingerprint: TargetFingerprint, stamp: FileStamp | null, startedAt = Date.now()): boolean {
   const prior = fingerprintStamps.get(fingerprint);
-  if (stamp?.handle) {
-    const { at } = stamp;
-    if (stamp.handle !== prior?.handle || at === null || !Number.isSafeInteger(at) || at <= 0
-      || !fineStamp(at) || at > startedAt - STAMP_TICK_MS) return false;
-  }
+  if (stamp?.handle && (stamp.handle !== prior?.handle || !stableHandleTime(stamp.at, startedAt))) return false;
   return sameStamp(prior, stamp);
 }
 
