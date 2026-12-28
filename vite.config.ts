@@ -132,8 +132,14 @@ const PLATFORM_MODE = 'platform';
 const PLATFORM_OUT_DIR = 'dist-platform';
 const ciBrowserTests = process.env.OPS_BROWSER_TEST_SERVER === '1' && process.env.CI === 'true';
 
+function reactPlugins() {
+  const plugins = react();
+  if (!ciBrowserTests) return plugins;
+  return plugins.map(({ name, enforce, config }) => ({ name, enforce, config }));
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(ciBrowserTests ? { exclude: /.*/ } : undefined), ifcComparisonBoundary(), preloadStartupStore()],
+  plugins: [reactPlugins(), ifcComparisonBoundary(), preloadStartupStore()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __OPS_IFC_MERGE_COMPARISON__: 'false',
