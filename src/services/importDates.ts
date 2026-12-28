@@ -4,6 +4,8 @@ import type { WorkCalendar } from '@/types/calendar';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
+import type { PlacementOptions } from '@/engine/scheduler/workPlacement';
+import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { finishOfTaskDuration, splitTotalSpanDays, taskDurationUnit } from '@/engine/scheduler/duration';
 
 export function parseImportedInstant(raw: string): Date {
@@ -63,20 +65,21 @@ function countsWholeDays(task: Task, calendar: WorkCalendar): boolean {
     && Number.isInteger(t.scheduleDuration) && t.scheduleDuration >= 0;
 }
 
-function datesFromStartAndDuration(task: Task, calendar: WorkCalendar): { start: string; finish: string } {
+function datesFromStartAndDuration(task: Task, calendar: WorkCalendar, options?: PlacementOptions): { start: string; finish: string } {
   const t = task.time;
   const unchanged = { start: t.scheduleStart, finish: t.scheduleStart };
   if (t.scheduleDuration === 0 && !t.durationMinutes) return unchanged;
   if (Number.isNaN(parseInstant(t.scheduleStart).getTime())) return unchanged;
   const engine = new CalendarEngine(calendarForEngine(calendar));
-  if (countsWholeDays(task, calendar)) {
+  if ((!options || !calendar.workTime) && countsWholeDays(task, calendar)) {
     const { date, capped } = engine.addWorkDaysChecked(parseDate(t.scheduleStart), Math.ceil(splitTotalSpanDays(task, engine)));
     return capped ? unchanged : { start: t.scheduleStart, finish: formatDate(date) };
   }
   const start = isDateOnly(t.scheduleStart)
     ? engine.nextWorkInstant(parseDate(t.scheduleStart)) : parseInstant(t.scheduleStart);
   let capped = false;
-  const finish = finishOfTaskDuration(task, engine, start, taskDurationUnit(task) === 'days', (amount, measure) => {
+  const workdays = options ? taskCountsInWorkdays(task, options) : taskDurationUnit(task) === 'days';
+  const finish = finishOfTaskDuration(task, engine, start, workdays, (amount, measure) => {
     const walked = measure === 'workdays'
       ? engine.addMeasuredWorkdaysChecked(start, amount)
       : engine.addWorkMinutesChecked(start, amount);
@@ -114,12 +117,12 @@ export function resolveMissingStarts(
 }
 
 export function resolveMissingFinishes(
-  tasks: Task[], missing: MissingScheduleDates, calendarOf: (task: Task) => WorkCalendar,
+  tasks: Task[], missing: MissingScheduleDates, calendarOf: (task: Task) => WorkCalendar, options?: PlacementOptions,
 ): void {
   if (!missing.finish.size) return;
   for (const t of tasks) {
     if (!missing.finish.has(t.id)) continue;
-    const derived = datesFromStartAndDuration(t, calendarOf(t));
+    const derived = datesFromStartAndDuration(t, calendarOf(t), options);
     if (missing.start.has(t.id)) replaceMissingDate(t.time, 'Start', derived.start);
     replaceMissingDate(t.time, 'Finish', derived.finish);
   }

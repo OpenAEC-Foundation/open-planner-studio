@@ -1084,8 +1084,9 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       ...workFields,
     });
   }
-  attachContours(leafById, contoursByTaskId, engineForTask, effectiveSchedulingOptions(project), missingDates);
-  resolveMissingFinishes(tasks, missingDates, task => resolveCalendar(task.calendarId, resourceCalendars, calendar));
+  const placementOptions = effectiveSchedulingOptions(project);
+  attachContours(leafById, contoursByTaskId, engineForTask, placementOptions, missingDates);
+  resolveMissingFinishes(tasks, missingDates, task => resolveCalendar(task.calendarId, resourceCalendars, calendar), placementOptions);
 
   normalizeImportedProgress(tasks, project.statusDate, runningAtFullIds);
   deriveImportedWorkRules(tasks);

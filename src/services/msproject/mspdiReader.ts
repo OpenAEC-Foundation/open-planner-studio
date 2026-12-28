@@ -760,7 +760,7 @@ export function readMSPDI(content: string): ImportResult {
     activeBaselineId = id;
   }
 
-  resolveMissingFinishes(tasks, missingDates, task => resolveCalendar(task.calendarId, resourceCalendars, calendar));
+  resolveMissingFinishes(tasks, missingDates, task => resolveCalendar(task.calendarId, resourceCalendars, calendar), placementOptions);
 
   normalizeImportedProgress(tasks, project.statusDate, runningAtFullIds);
   deriveImportedWorkRules(tasks);
