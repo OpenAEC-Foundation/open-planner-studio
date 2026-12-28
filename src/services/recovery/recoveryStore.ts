@@ -6,7 +6,7 @@ import { cleanupRecoverySourceCopies, readRecoverySourceCopy, sourceCopyReferenc
 import { ifcSourceMetaFields } from './recoveryIfcSource';
 import { commitSourceCopies, forgetSourceCopies } from './recoverySourceCopyRequests';
 import { snapshotIdentityFields } from './recoveryIdentity';
-import { ifcxMetaFields, matchesWebText, validTextReference, webIfcxFields, type WebIfcxText, type WebTextReference } from './recoveryIfcx';
+import { ifcxMetaFields, matchesWebText, validTextReference, webIfcxFields, type WebIfcxText, type WebTextReference, type CommittedWebText } from './recoveryIfcx';
 import { savedAfterFields, withSavedAfter, type RecoverySavedAfter } from './recoverySavedAfter';
 import { isTauri } from '@/utils/platform';
 import { IndexedDbUpgradeBlockedError, openDbStores } from '@/utils/idb';
@@ -1267,7 +1267,7 @@ async function holdWeb(accepted?: ReadonlySet<string>): Promise<void> {
 }
 
 const WEB_TEXT_VERSION = 7;
-let committedWebText = new Map<string, WebIfcxText>();
+let committedWebText = new Map<string, CommittedWebText>();
 
 function validWebSnapshot(
   record: WebRecord | undefined, generation: string, id: string, document?: WebManifestDoc,
@@ -1797,7 +1797,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   const transferredReferences = new Set<string>();
   const now = Date.now();
   const db = await openRecoveryDb();
-  const pendingText = new Map<string, WebIfcxText>();
+  const pendingText = new Map<string, CommittedWebText>();
   const cleanupClaims = await claimWebCleanup(db, retained, now);
   const captures = captureRows(input);
   let publishedIds: string[] = [];
@@ -1867,8 +1867,21 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
       }
     }
 
-    function putText(id: string, ifcxText: WebIfcxText) {
-      store.put({ id: textKey(sid, id), sessionId: sid, kind: 'ifcx', ifcxText } satisfies WebTextRecord);
+    function putText(id: string, ifcxText: WebIfcxText, reuse = false) {
+      const row = { id: textKey(sid, id), sessionId: sid, kind: 'ifcx', ifcxText } satisfies WebTextRecord;
+      if (!reuse) {
+        store.put(row);
+        return;
+      }
+      const request = store.get(row.id);
+      request.onerror = () => fail(request.error);
+      request.onsuccess = () => {
+        try {
+          if (!sameValue(row, request.result)) store.put(row);
+        } catch (error) {
+          abortWrite(error);
+        }
+      };
     }
 
     function replaceTextReference(id: string, previous: WebManifestDoc | undefined, text: WebIfcxText | undefined) {
@@ -1949,11 +1962,11 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
             const upsert = upserts.get(document.id);
             if (published && !upsert && input.skippedDocumentIds?.has(document.id)) {
               const last = committedWebText.get(document.id);
-              if (last && last.revision === published.textRef?.revision) pendingText.set(document.id, last);
+              if (last && last.textRef.revision === published.textRef?.revision) pendingText.set(document.id, last);
               return published;
             }
             const { text, ...fields } = webIfcxFields(document, published?.textRef, committedWebText.get(document.id), allowSeparation, newRecoveryId);
-            if (text) pendingText.set(document.id, text);
+            if (text && fields.textRef) pendingText.set(document.id, { text, textRef: fields.textRef });
             if (upsert) {
               store.put({
                 id: docKey(sid, document.id), kind: 'doc', sessionId: sid, docId: document.id,
@@ -1962,8 +1975,9 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
             } else if (text?.revision !== published?.textRef?.revision) {
               replaceTextReference(document.id, published, text);
             }
-            if (text && (text.revision !== published?.textRef?.revision || !textKeys.has(textKey(sid, document.id)))) {
-              putText(document.id, text);
+            if (text) {
+              const reuse = text.revision === published?.textRef?.revision && textKeys.has(textKey(sid, document.id));
+              if (!reuse || upsert) putText(document.id, text, reuse);
             }
             return {
               id: document.id,

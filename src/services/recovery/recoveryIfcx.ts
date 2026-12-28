@@ -120,8 +120,13 @@ function sameModelText(a?: ModelText, b?: ModelText): boolean {
   return a?.retainedText === b?.retainedText && a?.mergeBase?.text === b?.mergeBase?.text && a?.mergeBase?.written === b?.mergeBase?.written;
 }
 
+export interface CommittedWebText {
+  text: WebIfcxText;
+  textRef: WebTextReference;
+}
+
 export function webIfcxFields(
-  document: { ifcx?: RecoveryIfcxMark }, previous: WebTextReference | undefined, last: WebIfcxText | undefined,
+  document: { ifcx?: RecoveryIfcxMark }, previous: WebTextReference | undefined, last: CommittedWebText | undefined,
   allowSeparation: () => boolean, newRevision: () => string,
 ): { ifcx?: RecoveryIfcxMark; textRef?: WebTextReference; text?: WebIfcxText } {
   const { ifcx } = ifcxMetaFields(document);
@@ -129,8 +134,8 @@ export function webIfcxFields(
   const { retainedText, mergeBase, ...metadata } = ifcx;
   const size = (retainedText?.length ?? 0) + (mergeBase?.text.length ?? 0) + (mergeBase?.written.length ?? 0);
   if (size <= WEB_INLINE_TEXT_LIMIT || !allowSeparation()) return { ifcx };
-  if (last && last.revision === previous?.revision && sameModelText(last, ifcx)) {
-    return { ifcx: metadata, textRef: previous, text: last };
+  if (last && last.textRef.revision === previous?.revision && sameModelText(last.text, ifcx)) {
+    return { ifcx: metadata, ...last };
   }
   const revision = newRevision();
   return {
