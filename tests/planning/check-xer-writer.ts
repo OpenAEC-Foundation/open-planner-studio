@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { parseXerTables } from '@/services/xer/xerTables';
+import { resourceInternalId } from '@/services/xer/xerResources';
 import { writeXER, encodeWindows1252, type XerWriteInput, type XerWriteResult } from '@/services/xer/xerWriter';
 import { isMultiDocumentImport, type ImportResult } from '@/services/importTypes';
 import { readIFC } from '@/services/ifc/ifcReader';
@@ -20,6 +21,8 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Project } from '@/types/project';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { taskDurationUnit } from '@/engine/scheduler/duration';
+import { effHoursPerDay } from '@/utils/taskDuration';
 import { effectiveWorkRule, remainingMinutesOf, totalMinutesOf } from '@/engine/work/workRuleApply';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { parseDate, parseInstant } from '@/utils/dateUtils';
@@ -187,22 +190,15 @@ function compareRoundTrip(label: string, original: Doc, written: XerWriteResult,
   const summaryRel = original.sequences.length - leafRel(original).length;
   if (summaryRel === 0 && r2.size !== leafRel(original).length) deviations.push(`${label}: ${r1.size} relaties → ${r2.size}`);
 
-  const asgKey = (doc: Doc, a: ResourceAssignment) => {
-    const t = doc.tasks.find(x => x.id === a.taskId)?.name;
-    const r = doc.resources.find(x => x.id === a.resourceId)?.name;
-    return `${t}/${r}`;
-  };
-  const a2 = new Map(reread.assignments.map(a => [asgKey(reread, a), a]));
-  for (const a of original.assignments) {
-    if (!isLeafTask(original.tasks.find(t => t.id === a.taskId))) continue;
-    const other = a2.get(asgKey(original, a));
-    if (!other) { deviations.push(`${label}: toewijzing ${asgKey(original, a)} ontbreekt`); continue; }
-    if (Math.abs(other.unitsPerDay - a.unitsPerDay) > 1e-6) deviations.push(`${label}: toewijzing ${asgKey(original, a)} inzet ${a.unitsPerDay} → ${other.unitsPerDay}`);
-    if ((a.curve ?? 'UNIFORM') !== (other.curve ?? 'UNIFORM')) deviations.push(`${label}: toewijzing ${asgKey(original, a)} curve ${a.curve} → ${other.curve}`);
-  }
+  const parsed = parseXerTables(written.bytes);
+  const cellsOf = (name: string) => (parsed.tables.get(name)?.rows ?? []).map(r => r.cells);
+  const exportedResources = new Map(cellsOf('RSRC').map(row => [
+    original.resources[Number(row.rsrc_seq_num) - 1]?.id, resourceInternalId(row.rsrc_id),
+  ]));
+  const resourcesById = new Map(reread.resources.map(r => [r.id, r]));
   for (const res of original.resources) {
-    const other = reread.resources.find(r => r.name === res.name);
-    if (!other) { deviations.push(`${label}: resource '${res.name}' ontbreekt`); continue; }
+    const other = resourcesById.get(exportedResources.get(res.id) ?? '');
+    if (!other || other.name !== res.name) { deviations.push(`${label}: resource '${res.name}' (${res.id}) ontbreekt`); continue; }
     if (Math.abs(other.maxUnits - res.maxUnits) > 1e-9) deviations.push(`${label}: resource '${res.name}' max ${res.maxUnits} → ${other.maxUnits}`);
     if ((res.costPerHour ?? null) !== (other.costPerHour ?? null)) deviations.push(`${label}: resource '${res.name}' tarief ${res.costPerHour} → ${other.costPerHour}`);
   }
@@ -218,23 +214,49 @@ function compareRoundTrip(label: string, original: Doc, written: XerWriteResult,
       if (type1 !== (other.p6ActivityType ?? 'TT_Task')) deviations.push(`${where}: activiteittype ${type1} → ${other.p6ActivityType}`);
     }
   }
-  const workOf = (doc: Doc, a: ResourceAssignment) => {
+  const workOf = (doc: Doc, a: ResourceAssignment, ratePeriodHours = 1) => {
     const task = doc.tasks.find(t => t.id === a.taskId)!;
     const ctx = { hoursPerDay: effCal(doc, task).hoursPerDay };
-    const planned = a.plannedWorkMinutes ?? (task.isMilestone ? 0 : totalMinutesOf(task, ctx)) * (a.plannedUnitsPerDay ?? a.unitsPerDay);
-    const remaining = a.remainingWorkMinutes ?? (task.isMilestone ? 0 : remainingMinutesOf(task, ctx)) * a.unitsPerDay;
+    const duration = task.isMilestone ? 0 : Math.round(totalMinutesOf(task, ctx));
+    const rest = task.isMilestone || task.status === 'COMPLETED' ? 0 : Math.round(remainingMinutesOf(task, ctx));
+    const planned = a.plannedWorkMinutes ?? duration * (a.plannedUnitsPerDay ?? a.unitsPerDay) / ratePeriodHours;
+    const remaining = a.remainingWorkMinutes ?? rest * a.unitsPerDay / ratePeriodHours;
     const actual = a.actualWorkMinutes ?? Math.max(0, planned - remaining);
     return [planned, remaining, actual].map(v => Math.round(v));
   };
+  const assignmentRows = cellsOf('TASKRSRC');
+  const rows = new Map(assignmentRows.map(row => [`${row.task_id}/${resourceInternalId(row.rsrc_id)}`, row]));
+  if (rows.size !== assignmentRows.length) deviations.push(`${label}: dubbele TASKRSRC voor dezelfde taak en resource`);
+  const exportedTasks = new Map(reread.tasks.map(t => [t.id, t.p6TaskId]));
+  const readAssignments = new Map(reread.assignments.map(a => [`${exportedTasks.get(a.taskId)}/${a.resourceId}`, a]));
   for (const a of original.assignments) {
-    if (!isLeafTask(original.tasks.find(t => t.id === a.taskId))) continue;
-    if (original.resources.find(r => r.id === a.resourceId)?.type === 'MATERIAL') continue;
-    const other = a2.get(asgKey(original, a));
-    if (!other) continue;
-    const w1 = workOf(original, a);
-    const w2 = workOf(reread, other);
-    if (w1.some((v, i) => Math.abs(v - w2[i]) > 1)) deviations.push(`${label}: toewijzing ${asgKey(original, a)} werk begroot/rest/verricht ${w1.join('/')} → ${w2.join('/')} min`);
+    const task = original.tasks.find(t => t.id === a.taskId);
+    if (!task || !isLeafTask(task)) continue;
+    const res = original.resources.find(r => r.id === a.resourceId);
+    const key = `${backTasks.get(task.name)?.p6TaskId}/${exportedResources.get(a.resourceId)}`;
+    const where = `${label}: toewijzing ${task.name}/${res?.name ?? a.resourceId} (${key})`;
+    const row = rows.get(key);
+    const other = readAssignments.get(key);
+    if (!res || !row || !other) { deviations.push(`${where} ontbreekt`); continue; }
+    rows.delete(key);
+    if (Math.abs(other.unitsPerDay - a.unitsPerDay) > 1e-6) deviations.push(`${where} inzet ${a.unitsPerDay} → ${other.unitsPerDay}`);
+    if ((a.curve ?? 'UNIFORM') !== (other.curve ?? 'UNIFORM')) deviations.push(`${where} curve ${a.curve} → ${other.curve}`);
+    let ratePeriodHours = 1;
+    if (res.type === 'MATERIAL') {
+      ratePeriodHours = taskDurationUnit(task) === 'hours'
+        ? effHoursPerDay(effCal(original, task))
+        : (original.calendars.find(c => c.id === res.calendarId) ?? original.calendar).hoursPerDay;
+      if (ratePeriodHours <= 0) ratePeriodHours = 8;
+    } else {
+      const w1 = workOf(original, a);
+      const w2 = workOf(reread, other);
+      if (w1.some((v, i) => Math.abs(v - w2[i]) > 1)) deviations.push(`${where} werk begroot/rest/verricht ${w1.join('/')} → ${w2.join('/')} min`);
+    }
+    const want = workOf(original, a, ratePeriodHours).map(v => Math.round(v / 60 * 100) / 100);
+    const got = [row.target_qty, row.remain_qty, row.act_reg_qty].map(v => v?.trim() ? Math.round(Number(v) * 100) / 100 : NaN);
+    if (!want.every((v, i) => Math.abs(v - got[i]) <= 0.02)) deviations.push(`${where} TASKRSRC begroot/rest/verricht ${want.join('/')} → ${got.join('/')}`);
   }
+  for (const key of rows.keys()) deviations.push(`${label}: onverwachte TASKRSRC ${key}`);
   for (const cal of [original.calendar, ...original.calendars]) {
     const other = cal === original.calendar ? reread.calendar : [reread.calendar, ...reread.calendars].find(c => c.name === cal.name);
     if (!other) { deviations.push(`${label}: kalender '${cal.name}' ontbreekt`); continue; }
@@ -251,20 +273,6 @@ function compareRoundTrip(label: string, original: Doc, written: XerWriteResult,
     }
     if (bad.length > 0) deviations.push(`${label}: kalender '${cal.name}' werktijd per dag: ${bad.join(', ')}`);
   }
-  const parsed = parseXerTables(written.bytes);
-  const cellsOf = (name: string) => (parsed.tables.get(name)?.rows ?? []).map(r => r.cells);
-  const codeByTaskId = new Map(cellsOf('TASK').map(c => [c.task_id, c.task_code]));
-  const nameByRsrcId = new Map(cellsOf('RSRC').map(c => [c.rsrc_id, c.rsrc_name]));
-  for (const row of cellsOf('TASKRSRC')) {
-    const task = original.tasks.find(t => isLeafTask(t) && t.wbsCode === codeByTaskId.get(row.task_id));
-    const res = original.resources.find(r => r.name === nameByRsrcId.get(row.rsrc_id));
-    const a = task && res && original.assignments.find(x => x.taskId === task.id && x.resourceId === res.id);
-    if (!a || res?.type === 'MATERIAL') continue;
-    const want = workOf(original, a).map(v => Math.round(v / 60 * 100) / 100);
-    const got = [row.target_qty, row.remain_qty, row.act_reg_qty].map(v => Math.round(Number(v) * 100) / 100);
-    if (want.some((v, i) => Math.abs(v - got[i]) > 0.02)) deviations.push(`${label}: TASKRSRC ${task!.name}/${res!.name} begroot/rest/verricht ${want.join('/')} → ${got.join('/')} u`);
-  }
-  void written;
   return { deviations };
 }
 

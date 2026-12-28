@@ -11,7 +11,7 @@ import type { WorkTimeBands, WorkingException } from '@/types/calendar';
 import { computeVariance } from '@/engine/variance';
 import {
   computeViewRows, isTreeMode, encodeBandKey, firstRowIndexByTask, NONE_RAWKEY,
-  type ViewRow, type ViewContext,
+  type ViewContext,
 } from '@/engine/view/visibleRows';
 import type { FieldRef, FilterNode, GroupLevel, SortLevel } from '@/types/view';
 import { scaleFromZoom, TIMESCALE_ZOOM } from '@/engine/renderer/timelineTiers';
@@ -743,17 +743,24 @@ interface CaseResult {
 }
 
 function runCase(c: Case): CaseResult {
-  if (MM_RUN) return runMinuteCase(c);
+  try {
+    return MM_RUN ? runMinuteCase(c) : runStandardCase(c);
+  } catch (cause) {
+    if (MM_RUN) {
+      console.error(`Minutenmodel ${MM_LABEL}, ${c.id}: ${c.title}`);
+      throw cause;
+    }
+    const detail = cause instanceof Error ? cause.stack ?? cause.message : String(cause);
+    return { id: c.id, title: c.title, pass: false, diffs: [`THREW: ${detail}`] };
+  }
+}
+
+function runStandardCase(c: Case): CaseResult {
   if (c.sourceParity) {
     const diffs = runSourceParity();
     return { id: c.id, title: c.title, pass: diffs.length === 0, diffs };
   }
-  let built: Built;
-  try {
-    built = buildAndSolve(c);
-  } catch (e) {
-    return { id: c.id, title: c.title, pass: false, diffs: [`THREW: ${String(e)}`] };
-  }
+  const built = buildAndSolve(c);
   const dayCase = !hourCaseReason(c);
   const expected = c.expect ?? {};
   const minute = minuteComparer(built.ids);
@@ -777,12 +784,7 @@ function runMinuteCase(c: Case): CaseResult {
     const pass = diffs.length === 0;
     return { id: c.id, title: c.title, pass, diffs, status: pass ? 'GELIJK' : 'ROOD', rawRed: !pass };
   }
-  let built: Built;
-  try {
-    built = buildAndSolve(c);
-  } catch (e) {
-    return { id: c.id, title: c.title, pass: false, diffs: [`THREW: ${String(e)}`], status: 'ROOD', rawRed: true };
-  }
+  const built = buildAndSolve(c);
   const cmp = minuteComparer(built.ids);
   const rawDiffs = evaluateCase(c, c.expect ?? {}, built, cmp);
   const reason = activeReason(c);
@@ -1085,12 +1087,7 @@ function evaluateCase(c: Case, exp: CaseExpect, built: Built, cmp: Comparer): st
       assignments: S().assignments,
       noneLabel: NONE_LABEL,
     };
-    let rows: ViewRow[] = [];
-    try {
-      rows = computeViewRows(S().tasks, opts, ctx);
-    } catch (e) {
-      diffs.push(`computeViewRows THREW: ${String(e)}`);
-    }
+    const rows = computeViewRows(S().tasks, opts, ctx);
 
     if (v.expectTreeMode !== undefined) {
       const got = isTreeMode({ filter: opts.filter, group: opts.group, sort: opts.sort });

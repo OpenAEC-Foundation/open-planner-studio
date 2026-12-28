@@ -102,7 +102,11 @@ function installFakeFs(): McpFileFs {
       if (index < 0) throw `failed to get metadata of path: ${p} with error: No such file or directory (os error 2)`;
       return { isFile: true, dev: 1, ino: index + 1 };
     },
-    writeTextFile: async (p, c) => { files.set(aliases.get(p) ?? p, c); },
+    writeTextFile: async (p, c) => {
+      const path = aliases.get(p) ?? p;
+      binFiles.delete(path);
+      files.set(path, c);
+    },
     writeNewUserBytes: async (p, bytes) => {
       const path = aliases.get(p) ?? p;
       if (files.has(path) || binFiles.has(path)) throw new ByteWriteError('create-new');

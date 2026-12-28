@@ -120,7 +120,8 @@ async function stopCheck(child) {
   }
 }
 
-async function runProcess(args, env, logPath) {
+async function runProcess(args, env, run) {
+  const logPath = run.log;
   const fd = logPath ? openSync(logPath, 'a') : undefined;
   const report = note => logPath ? appendFileSync(logPath, `${note}\n`) : console.error(note);
   try {
@@ -131,14 +132,15 @@ async function runProcess(args, env, logPath) {
     signal.addEventListener('abort', cancel);
     try {
       const [code, killedBy] = await once(child, 'close');
-      if (killedBy) report(`XX  proces gestopt door ${killedBy}`);
+      run.outcome = killedBy ? `gestopt door ${killedBy}` : `exit ${code}`;
       return code ?? 1;
     } finally {
       signal.removeEventListener('abort', cancel);
       await stopping;
     }
   } catch (error) {
-    report(`XX  testproces: ${error.message}`);
+    run.outcome = `testproces: ${error.message}`;
+    report(`XX  ${run.outcome}`);
     return 127;
   } finally {
     if (fd !== undefined) closeSync(fd);
@@ -159,6 +161,23 @@ async function runPool(runs, jobs, start, onDone) {
 }
 
 const label = (run) => (run.zone === BASE_ZONE ? run.item.id : `${run.item.id} [TZ ${run.zone}]`);
+
+function failureLabel(run) {
+  const zone = run.effectiveTZ ? ` [TZ ${run.effectiveTZ}]` : '';
+  const reason = run.localTimeRead ? ' — lokale tijd gelezen buiten de tijdzonematrix' : '';
+  return `${run.item.id}${zone}: ${run.outcome}${reason}`;
+}
+
+function reportFailures(failed, runs) {
+  const limit = 32;
+  const lines = Array.from(failed, src => `bundelen mislukt: ${basename(src)}`);
+  for (const run of runs) {
+    if (run.code !== 0) lines.push(failureLabel(run));
+  }
+  console.log(`XX  Mislukt (${lines.length}):`);
+  for (const line of lines.slice(0, limit)) console.log(`    ${line}`);
+  if (lines.length > limit) console.log(`    … en nog ${lines.length - limit}`);
+}
 
 async function executeRuns(toRun, { zones, fullPlanning, work, outputs, durations, jobs, started }) {
   const makeRun = ({ item, zone }) => ({ item, zone, index: 0, log: '', code: null, ms: 0 });
@@ -181,12 +200,14 @@ async function executeRuns(toRun, { zones, fullPlanning, work, outputs, duration
       env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(join(ROOT, 'tests/planning/tz-reads.mjs')).href}`.trim();
     }
     Object.assign(env, run.item.env);
+    run.effectiveTZ = env.TZ;
     const t0 = Date.now();
     active.add(run);
-    run.code = await runProcess([outputs.get(run.item.src), ...run.item.args], env, run.log);
+    run.code = await runProcess([outputs.get(run.item.src), ...run.item.args], env, run);
     active.delete(run);
     run.ms = Date.now() - t0;
     if (traced && existsSync(tzReads)) {
+      run.localTimeRead = true;
       const sites = [...new Set(readFileSync(tzReads, 'utf8').split('\n').filter(Boolean))];
       appendFileSync(run.log, `XX  ${run.item.id} leest de lokale tijdzone, maar staat niet in tests/planning/zone-checks.txt:\n`
         + sites.map(site => `      ${site}\n`).join(''));
@@ -200,7 +221,7 @@ async function executeRuns(toRun, { zones, fullPlanning, work, outputs, duration
     while (printed < baseRuns.length && baseRuns[printed].code !== null) {
       const run = baseRuns[printed++];
       if (run.log) process.stdout.write(readFileSync(run.log, 'utf8'));
-      if (run.code !== 0) console.log(`XX  ${run.item.id}: exit ${run.code} — de uitvoer hierboven is van deze check`);
+      if (run.code !== 0) console.log(`XX  ${failureLabel(run)} — de uitvoer hierboven is van deze check`);
     }
   };
   const heartbeat = setInterval(() => {
@@ -222,7 +243,7 @@ async function executeRuns(toRun, { zones, fullPlanning, work, outputs, duration
     }
     console.log(`TZ ${zone}: ROOD — ${red.length} check(s), de eigen uitvoer volgt`);
     for (const run of red) {
-      console.log(`--- ${label(run)}: exit ${run.code} ---`);
+      console.log(`--- ${failureLabel(run)} ---`);
       process.stdout.write(readFileSync(run.log, 'utf8'));
     }
   }
@@ -292,7 +313,9 @@ async function runPlan(plan, [k, n], manifestPath) {
         console.log(`${gaps.length === 0 ? 'OK ' : 'XX '} telling: ${ran} runs gedraaid, ${want} verwacht`);
       }
     }
-    return Number(problems.length > 0 || failed.size > 0 || runs.some(run => run.code !== 0));
+    const hasFailures = failed.size > 0 || runs.some(run => run.code !== 0);
+    if (hasFailures && (plan.targeted || n > 1)) reportFailures(failed, runs);
+    return Number(problems.length > 0 || hasFailures);
   } finally {
     for (const output of outputs.values()) {
       rmSync(output, { force: true });
