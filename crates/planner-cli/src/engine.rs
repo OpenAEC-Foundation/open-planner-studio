@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, Once};
 
 const STACK: usize = 256 << 20;
 
-const STOPPED: &str = "The engine of planner-cli stopped.";
+pub const STOPPED: &str = "The engine of planner-cli stopped.";
 
 type Answer = Result<String, String>;
 

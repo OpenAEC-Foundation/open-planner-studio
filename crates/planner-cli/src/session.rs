@@ -1,5 +1,5 @@
 use crate::embedded;
-use crate::engine::{Engine, Setup, SharedScope};
+use crate::engine::{Engine, Setup, SharedScope, STOPPED};
 use crate::files::{self, Backups, Scope};
 use openaec_command::link::CONTINUE;
 use openaec_command::{Folders, Front, Host, Undone};
@@ -294,6 +294,10 @@ impl Host for Session {
     fn kept(&self) -> Vec<Value> {
         let documents = match self.ask("ops.kept()") {
             Ok(Value::Array(documents)) => documents,
+            Err(why) if why == STOPPED => {
+                eprintln!("planner-cli: {why} The next one goes on with the kept work.");
+                std::process::exit(1);
+            }
             other => {
                 eprintln!("planner-cli: the open documents could not be kept: {other:?}");
                 return vec![Value::Null];
