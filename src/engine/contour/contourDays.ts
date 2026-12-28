@@ -18,15 +18,26 @@ interface ContourDayModel {
 
 const SHARE_EPS = 1e-9;
 
-function distributeActualWork(periods: TimephasedContourPeriod[], booked: number): TimephasedContourPeriod[] {
+function periodsWithActualWork(
+  periods: TimephasedContourPeriod[], booked: number, remaining?: number,
+): TimephasedContourPeriod[] {
+  if (remaining !== undefined) {
+    let total = 0;
+    let done = 0;
+    for (const p of periods) {
+      total += p.workMinutes;
+      if (p.kind === 'actual') done += p.workMinutes;
+    }
+    if (Math.abs(done - booked) < 1e-6 || Math.abs(total - booked - remaining) > 1e-6) return periods;
+  }
   const ordered = [...periods].sort((a, b) => Number(b.kind === 'actual') - Number(a.kind === 'actual')
     || a.afterMinutes - b.afterMinutes);
   const out: TimephasedContourPeriod[] = [];
   let left = booked;
   for (const p of ordered) {
-    if (left <= SHARE_EPS) out.push({ ...p, kind: 'remaining' });
-    else if (p.workMinutes <= left + SHARE_EPS) {
-      out.push({ ...p, kind: 'actual' });
+    if (left <= 1e-9) out.push(p.kind === 'remaining' ? p : { ...p, kind: 'remaining' });
+    else if (p.workMinutes <= left + 1e-9) {
+      out.push(p.kind === 'actual' ? p : { ...p, kind: 'actual' });
       left -= p.workMinutes;
     } else {
       const elapsed = p.minutes * (left / p.workMinutes);
@@ -49,20 +60,16 @@ function periodsForEdit(
   if (!contour) {
     if (actual === 0 || (actual === undefined && remaining === undefined)) return;
     const periods = planned();
-    const booked = actual ?? total(periods) - remaining!;
-    return booked > SHARE_EPS ? distributeActualWork(periods, booked) : undefined;
+    const booked = actual ?? (total(periods) - (remaining ?? 0));
+    return booked > SHARE_EPS ? periodsWithActualWork(periods, booked) : undefined;
   }
   const { periods } = contour;
   if (actual === undefined || remaining === undefined) return periods;
-  const done = total(periods.filter(p => p.kind === 'actual'));
-  if (Math.abs(done - actual) < 1e-6) return periods;
-  const work = total(periods);
-  if (Math.abs(work - actual - remaining) < 1e-6) return distributeActualWork(periods, actual);
-  if (!done && Math.abs(work - remaining) < 1e-6) {
-    const performed = distributeActualWork(planned(), actual).filter(p => p.kind === 'actual');
+  if (actual > 0 && !periods.some(p => p.kind === 'actual') && Math.abs(total(periods) - remaining) < 1e-6) {
+    const performed = periodsWithActualWork(planned(), actual).filter(p => p.kind === 'actual');
     return [...performed, ...periods];
   }
-  return periods;
+  return periodsWithActualWork(periods, actual, remaining);
 }
 
 export function contourDayModel(
@@ -82,9 +89,8 @@ export function contourDayModel(
       : assignment;
     return planned ??= assignmentLoadOnPlacement(task, source, days, engine, null);
   };
-  const periods = periodsForEdit(assignment, contour, () => contourPeriodsFromRates(
-    undefined, load().map((u, i) => shares[i] > SHARE_EPS ? u / shares[i] : 0), days, mpd,
-  ));
+  const ratesOf = (units: number[]) => units.map((u, i) => shares[i] > SHARE_EPS ? Number((u / shares[i]).toPrecision(12)) : 0);
+  const periods = periodsForEdit(assignment, contour, () => contourPeriodsFromRates(undefined, ratesOf(load()), days, mpd));
   const loadOf = (kind: TimephasedContourPeriod['kind']) => {
     const selected = periods?.filter(p => p.kind === kind);
     return selected?.length ? assignmentPlacementLoad(assignment, days, mpd, { resourceUid: null, periods: selected }, () => [])
@@ -97,7 +103,7 @@ export function contourDayModel(
     isos: days.map(d => d.iso),
     shares,
     actualMinutes: actualLoad.map(u => u * mpd),
-    remainingRates: remainingLoad.map((u, i) => (shares[i] > SHARE_EPS ? Number((u / shares[i]).toPrecision(12)) : 0)),
+    remainingRates: ratesOf(remainingLoad),
     mpd,
   };
 }
