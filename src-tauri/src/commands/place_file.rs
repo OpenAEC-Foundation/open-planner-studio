@@ -2538,7 +2538,7 @@ mod tests {
             ],
         ),
         (
-            &["ops-library.json", "ops-library.json.tmp"],
+            &["ops-library.json", "ops-library.json.mhx1q2k90ab31.tmp"],
             &[
                 "mkdir",
                 "exists",
