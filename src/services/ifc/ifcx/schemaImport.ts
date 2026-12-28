@@ -35,8 +35,10 @@ export function schemaVersionOf(document: Parameters<typeof schemaVersionsOf>[0]
 
 const RELEASE_URI = /"uri"\s*:\s*"https:\/\/github\.com\/OpenAEC-Foundation\/ifcx-schema\/releases\/download\/v(\d+\.\d+\.\d+)\/openaec\.ifcx"/;
 
+const HEADER_RELEASE = /"openaecSchema"\s*:\s*"(\d+\.\d+\.\d+)"/;
+
 export function schemaVersionInText(text: string): string | undefined {
-  return RELEASE_URI.exec(text)?.[1];
+  return RELEASE_URI.exec(text)?.[1] ?? HEADER_RELEASE.exec(text)?.[1];
 }
 
 export function otherImports(imports: unknown): readonly unknown[] {
