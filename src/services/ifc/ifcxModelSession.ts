@@ -17,6 +17,7 @@ interface ModelSession {
   opened?: ProtectedPath['opened'];
   elements?: ModelElements;
   checkedLinks?: TaskElementLinks;
+  refused?: true;
 }
 
 const sessions = new WeakMap<IfcxModelReferences, ModelSession>();
@@ -85,6 +86,14 @@ export function continueIfcxModel(from: IfcxModelReferences, to: IfcxModelRefere
   if (session) sessions.set(to, { ...session, checkedLinks: checkedLinksOf(to, session.elements) });
 }
 
+export function ifcxModelPathNextTo(planPath: string, fileName: string): string {
+  return planPath.slice(0, planPath.length - basename(planPath).length) + fileName;
+}
+
+export function refuseIfcxModel(references: IfcxModelReferences): void {
+  sessions.set(references, { ref: null, refused: true });
+}
+
 export function bindIfcxModel(
   references: IfcxModelReferences, ref: FileRef | null, elements?: ModelElements, opened?: ProtectedPath['opened'],
   readAt = beginModelRead(ref),
@@ -129,7 +138,7 @@ export async function findIfcxModel(
   if (!source || plan?.kind === 'site') return;
   let candidates: Exclude<FileRef, { kind: 'site' }>[];
   if (plan?.kind === 'path') {
-    const path = plan.path.slice(0, plan.path.length - basename(plan.path).length) + source.fileName;
+    const path = ifcxModelPathNextTo(plan.path, source.fileName);
     if (await sameLocalFile(plan.path, path, { identityFs })) return;
     candidates = [{ kind: 'path', path }];
   } else if (!plan && previousModel?.kind === 'path' && basename(previousModel.path) === source.fileName) {

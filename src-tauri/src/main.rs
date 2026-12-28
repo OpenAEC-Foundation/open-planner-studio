@@ -190,6 +190,7 @@ fn main() {
             commands::install_kind,
             commands::place_file::place_file_exclusive,
             commands::open_backup_folder::open_backup_folder,
+            commands::real_path::real_path,
             agent_settings::agent_settings_files,
             agent_settings::agent_settings_save,
             agent_link::agent_link_start,
