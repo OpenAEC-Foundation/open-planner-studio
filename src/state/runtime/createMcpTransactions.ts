@@ -87,7 +87,7 @@ export interface TransactionRunOptions {
 
 export interface McpTransactions {
   run<T>(fn: () => Synchronous<T>, opts?: TransactionRunOptions): McpTransactionResult<T>;
-  undoGroup<T>(fn: () => Promise<T>): Promise<T>;
+  undoGroup<T>(by: TransactionRunOptions['by'], fn: () => Promise<T>): Promise<T>;
   deferSchedule<T>(fn: () => Promise<T>): Promise<T>;
   settleDeferredSchedule(): boolean;
   settleStoreEdits(fromSequence: number): boolean;
@@ -817,15 +817,15 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     for (const id of taskIds) assignmentDates.taskIds.add(id);
     if (durationChanged) assignmentDates.durationChanged = true;
   });
-  let undoGroupEvents: Map<string, string> | null = null;
+  const undoGroups: Record<TransactionRunOptions['by'], Map<string, string> | null> = { person: null, assistant: null };
 
-  const undoGroup: McpTransactions['undoGroup'] = async (fn) => {
-    if (undoGroupEvents !== null) return fn();
-    undoGroupEvents = new Map();
+  const undoGroup: McpTransactions['undoGroup'] = async (by, fn) => {
+    if (undoGroups[by] !== null) return fn();
+    undoGroups[by] = new Map();
     try {
       return await fn();
     } finally {
-      undoGroupEvents = null;
+      undoGroups[by] = null;
     }
   };
 
@@ -891,9 +891,10 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
     const recalculate = before.scheduleStale && !before.datesAsRecorded && recalculateUnlessDeferred();
     const documentId = before.activeDocumentId;
     const events = store.getState().historyEvents;
-    const merged = undoGroupEvents && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, undoGroupEvents.get(documentId));
+    const group = undoGroups.assistant;
+    const merged = group && mergeDocumentDataEvents(events, documentId, fromSequence, MCP_EDIT_LABEL, group.get(documentId));
     if (!merged) return recalculate;
-    undoGroupEvents?.set(documentId, merged.id);
+    group?.set(documentId, merged.id);
     if (merged.events !== events) {
       store.setState((state) => replaceSessionHistoryState(state, [...merged.events], state.nextHistorySequence));
       runtime.resetUndoCoalescing();
@@ -976,8 +977,9 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
       runtime.resetUndoCoalescing();
       let recordedSequence: number | undefined;
       store.setState((state) => {
-        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, undoGroupEvents?.get(documentId), opts?.by === 'person');
-        if (event && undoGroupEvents) undoGroupEvents.set(documentId, event.id);
+        const group = undoGroups[opts?.by ?? 'assistant'];
+        const event = runtime.recordDocumentDataHistory(state, snapshot, documentId, MCP_EDIT_LABEL, group?.get(documentId), opts?.by === 'person');
+        if (event && group) group.set(documentId, event.id);
         recordedSequence = event?.sequence;
         markDocumentEdited(state);
       });

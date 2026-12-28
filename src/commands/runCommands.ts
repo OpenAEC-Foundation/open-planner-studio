@@ -79,7 +79,7 @@ function runChecked(
   onRan?: (call: CommandCall, result: CommandResult, ms: number) => void,
   created = new Map<string, string>(),
 ): Promise<CommandsRan> {
-  return ctx.transactions.undoGroup(async () => {
+  return ctx.transactions.undoGroup(ctx.by, async () => {
     const ran = await runAll(calls, ctx, onRan, created);
     if (ctx.transactions.settleDeferredSchedule()) showSettledSchedule(ran.results, ctx);
     return ran;
@@ -125,6 +125,7 @@ interface Before {
   documentId: string;
   saved: readonly unknown[];
   flags: Pick<AppState, 'isDirty' | 'importPristine' | 'autoSaveStart'>;
+  schema: Pick<AppState['project'], 'ifcSchema' | 'ifcSchemaUnconfirmed'>;
   looks: Looks;
 }
 
@@ -148,6 +149,7 @@ function before(app: AppStoreContext): Before {
     documentId: s.activeDocumentId,
     saved: savedAs(s),
     flags: { isDirty: s.isDirty, importPristine: s.importPristine, autoSaveStart: s.autoSaveStart },
+    schema: { ifcSchema: s.project.ifcSchema, ifcSchemaUnconfirmed: s.project.ifcSchemaUnconfirmed },
     looks: looksOf(s),
   };
 }
@@ -222,6 +224,7 @@ function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean
   const saved = same(savedAs(state()), start.saved);
   app.store.setState((s) => {
     s.historyEvents = castDraft([...start.history]);
+    Object.assign(s.project, start.schema);
     if (saved) Object.assign(s, start.flags);
   });
   return 'taken back';
