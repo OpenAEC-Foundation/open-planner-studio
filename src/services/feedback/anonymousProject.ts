@@ -105,6 +105,7 @@ const PROJECT_FIELDS: FieldRules<Project> = {
   dependentProjectsFolder: 'drop', anchorsFromOpenDocuments: 'keep', contact: 'drop', logo: 'drop',
 };
 
+const P6_COLUMN = /^[a-z_]+$/;
 const DATE_VALUE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+)?$/;
 
 function renumber(prefix: string, ids: readonly string[], unchanged?: string): (id: string) => string {
@@ -263,6 +264,9 @@ function anonymousProjectInfo(project: Project, ids: LocalIds): Project {
         leveling: {
           preserveScheduledDates: leveling.preserveScheduledDates,
           levelAllResources: leveling.levelAllResources,
+          priority: leveling.priority?.map(({ field, direction }) => ({
+            field: P6_COLUMN.test(field) ? field : 'other', direction,
+          })),
           ...(leveling.resources ? {
             resources: leveling.resources.map(({ resourceId, maxUnitsPerHour }) => ({
               resourceId: ids.resource(resourceId), maxUnitsPerHour,

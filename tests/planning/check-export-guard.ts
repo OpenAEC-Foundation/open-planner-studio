@@ -145,6 +145,7 @@ const V = () => villa.getState();
 V().setProject({
   name: secret('project'), description: secret('projectDescription'), author: secret('author'), company: secret('company'),
   p6ProjectCode: secret('p6Code'), contact: { email: `${SECRET}@example.com`, addressLines: [secret('address')] },
+  schedulingOptions: { leveling: { levelAllResources: true, priority: [{ field: 'priority_type', direction: 'ASC' }] } },
 });
 const saturday = {
   ...V().calendar,
@@ -201,6 +202,7 @@ eq('feedbackbijlage: relaties gelijk', copy.sequences.length, original.sequences
 eq('feedbackbijlage: onderbreking blijft', copy.tasks.filter(task => task.p6SuspendResume).length, 1);
 eq('feedbackbijlage: tijdelijke werkdag blijft', copy.calendar.boundedWorkingTimes?.map(rule => rule.bands), [[{ start: 480, end: 720 }]]);
 eq('feedbackbijlage: getal en datum blijven, tekst niet', Object.values(copy.tasks[0].customFields ?? {}), ['Text', 42, '2026-06-11']);
+eq('feedbackbijlage: nivellering blijft', copy.project.schedulingOptions?.leveling?.priority, [{ field: 'priority_type', direction: 'ASC' }]);
 eq('feedbackbijlage: leeg project levert niets', projectSnapshot(createAppStoreContext().store.getState()), null);
 
 if (diffs.length === 0) {
