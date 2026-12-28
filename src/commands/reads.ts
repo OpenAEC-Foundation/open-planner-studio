@@ -22,7 +22,7 @@ import type { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
 import { projectView } from './projectView';
-import { computeHistogramReport } from '@/engine/scheduler/ResourceLoad';
+import { computeHistogramReport, computeHistogramSummary } from '@/engine/scheduler/ResourceLoad';
 import { isIsoDay } from '@/engine/reports/reportingPeriod';
 import { dayOf } from '@/utils/dateUtils';
 import { computeVariance, type VarianceRow } from '@/engine/variance';
@@ -598,50 +598,30 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
   };
 
   const scoped = (resourceIds && resourceIds.length > 0) || from !== undefined || to !== undefined;
+  const input = {
+    tasks: s.tasks,
+    sequences: s.sequences,
+    assignments: s.assignments,
+    resources: s.resources,
+    calendar: s.calendar,
+    calendars: s.calendars,
+    cpmResult: s.cpmResult,
+    schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
+  };
 
   if (!scoped) {
-    const dayReport = computeHistogramReport({
-      tasks: s.tasks,
-      sequences: s.sequences,
-      assignments: s.assignments,
-      resources: s.resources,
-      calendar: s.calendar,
-      calendars: s.calendars,
-      cpmResult: s.cpmResult,
-      bucket: 'dag',
-      schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
-    });
     const round2 = (v: number) => Math.round(v * 100) / 100;
-    const resources = dayReport.resources.map((r) => {
-      let peakLoad = 0;
-      let peakDate: string | null = null;
-      let loadSum = 0;
-      let capacitySum = 0;
-      let overallocatedDayCount = 0;
-      let spanStart: string | null = null;
-      let spanEnd: string | null = null;
-      for (const b of r.buckets) {
-        if (b.peakDayLoad > peakLoad) { peakLoad = b.peakDayLoad; peakDate = b.start; }
-        loadSum += b.load;
-        capacitySum += b.capacity;
-        overallocatedDayCount += b.overallocatedDays.length;
-        if (b.load > 0) {
-          if (spanStart === null) spanStart = b.start;
-          spanEnd = b.end;
-        }
-      }
-      return {
-        resourceId: r.resourceId,
-        resourceName: resNameById.get(r.resourceId) ?? null,
-        peakLoad: round2(peakLoad),
-        peakDate,
-        overallocatedDayCount,
-        loadSum: round2(loadSum),
-        capacitySum: round2(capacitySum),
-        spanStart,
-        spanEnd,
-      };
-    });
+    const resources = computeHistogramSummary(input).map((r) => ({
+      resourceId: r.resourceId,
+      resourceName: resNameById.get(r.resourceId) ?? null,
+      peakLoad: round2(r.peakLoad),
+      peakDate: r.peakDate,
+      overallocatedDayCount: r.overallocatedDayCount,
+      loadSum: round2(r.loadSum),
+      capacitySum: round2(r.capacitySum),
+      spanStart: r.spanStart,
+      spanEnd: r.spanEnd,
+    }));
     return {
       mode: 'aggregate' as const,
       detailAvailable: true,
@@ -651,20 +631,7 @@ function getResourceHistogram(ctx: CommandContext, args: HistogramArgs, freshen:
     };
   }
 
-  const report = computeHistogramReport({
-    tasks: s.tasks,
-    sequences: s.sequences,
-    assignments: s.assignments,
-    resources: s.resources,
-    calendar: s.calendar,
-    calendars: s.calendars,
-    cpmResult: s.cpmResult,
-    resourceIds,
-    from,
-    to,
-    bucket,
-    schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
-  }, checkHistogramSize);
+  const report = computeHistogramReport({ ...input, resourceIds, from, to, bucket }, checkHistogramSize);
   const resources = report.resources.map((r) => ({
     resourceId: r.resourceId,
     resourceName: resNameById.get(r.resourceId) ?? null,
