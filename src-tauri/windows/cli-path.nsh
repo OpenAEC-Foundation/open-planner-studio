@@ -44,26 +44,22 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  ClearErrors
-  ReadRegStr $R1 HKCU "${OPS_CLI_KEY}" "${OPS_CLI_OWNED}"
-  ${If} ${Errors}
-    !insertmacro OPS_CLI_PATH_READ
-    ${If} $R3 = 1
-      StrLen $R2 $R0
-      StrLen $R4 $INSTDIR
-      IntOp $R2 $R2 + $R4
-      IntOp $R2 $R2 + 4
-      ${WordReplace} ";$R0;" ";$INSTDIR;" ";" "+" $R1
-      ${If} $R2 < ${NSIS_MAX_STRLEN}
-      ${AndIf} $R1 == ";$R0;"
-        ${If} $R0 == ""
-          StrCpy $R0 "$INSTDIR"
-        ${Else}
-          StrCpy $R0 "$R0;$INSTDIR"
-        ${EndIf}
-        WriteRegStr HKCU "${OPS_CLI_KEY}" "${OPS_CLI_OWNED}" "$INSTDIR"
-        !insertmacro OPS_CLI_PATH_WRITE "$R0"
+  !insertmacro OPS_CLI_PATH_READ
+  ${If} $R3 = 1
+    StrLen $R2 $R0
+    StrLen $R4 $INSTDIR
+    IntOp $R2 $R2 + $R4
+    IntOp $R2 $R2 + 4
+    ${WordReplace} ";$R0;" ";$INSTDIR;" ";" "+" $R1
+    ${If} $R2 < ${NSIS_MAX_STRLEN}
+    ${AndIf} $R1 == ";$R0;"
+      ${If} $R0 == ""
+        StrCpy $R0 "$INSTDIR"
+      ${Else}
+        StrCpy $R0 "$R0;$INSTDIR"
       ${EndIf}
+      WriteRegStr HKCU "${OPS_CLI_KEY}" "${OPS_CLI_OWNED}" "$INSTDIR"
+      !insertmacro OPS_CLI_PATH_WRITE "$R0"
     ${EndIf}
   ${EndIf}
 !macroend

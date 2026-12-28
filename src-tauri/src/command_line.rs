@@ -6,8 +6,7 @@ use tauri::Manager;
 
 const PROGRAM: &str = "planner-cli";
 const ASKED_MARKER: &str = "command-line-offered";
-const WRAPPER_START: &str = "#!/bin/sh\n# Written by Open Planner Studio, which keeps it pointing at the app.\nexec ";
-const WRAPPER_END: &str = "\"$@\"\n";
+const WRAPPER_RECORD: &str = "command-line-wrapper";
 
 struct Place {
     target: PathBuf,
@@ -26,41 +25,15 @@ fn shell_quoted(path: &Path) -> String {
 }
 
 fn wrapper(program: &Path, first_args: &str) -> String {
-    format!("{WRAPPER_START}{} {first_args}{WRAPPER_END}", shell_quoted(program))
+    format!("#!/bin/sh\nexec {} {first_args}\"$@\"\n", shell_quoted(program))
 }
 
 #[cfg(target_os = "linux")]
-fn quoted_program(call: &str) -> Option<String> {
-    let mut rest = call.strip_prefix('\'')?;
-    let mut program = String::new();
-    loop {
-        let end = rest.find('\'')?;
-        program.push_str(&rest[..end]);
-        rest = &rest[end + 1..];
-        match rest.strip_prefix("\\''") {
-            Some(more) => {
-                program.push('\'');
-                rest = more;
-            }
-            None => return Some(program),
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn written_by_app(script: &str) -> bool {
-    script
-        .strip_prefix(WRAPPER_START)
-        .and_then(quoted_program)
-        .is_some_and(|program| script == wrapper(Path::new(&program), "--cli "))
-}
-
-#[cfg(target_os = "linux")]
-pub fn refresh_wrapper() {
+fn refresh_wrapper(record: &Path) {
     let Some(place) = place() else { return };
-    let Ok(current) = std::fs::read_to_string(&place.target) else { return };
-    if current != place.script && written_by_app(&current) {
-        let _ = replace_wrapper(&place);
+    let (Ok(current), Ok(written)) = (std::fs::read_to_string(&place.target), std::fs::read_to_string(record)) else { return };
+    if current == written && current != place.script && replace_wrapper(&place).is_ok() {
+        let _ = std::fs::write(record, &place.script);
     }
 }
 
@@ -99,8 +72,10 @@ fn place() -> Option<Place> {
         return None;
     }
     let image = PathBuf::from(std::env::var_os("APPIMAGE")?);
+    let image_folder = PathBuf::from(std::env::var_os("APPDIR")?).canonicalize().ok()?;
     let home = PathBuf::from(std::env::var_os("HOME")?);
-    let bundled = std::env::current_exe().ok()?.with_file_name(PROGRAM).is_file();
+    let app = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let bundled = app.starts_with(&image_folder) && app.with_file_name(PROGRAM).is_file();
     (bundled && image.is_absolute() && image.is_file() && home.is_absolute())
         .then(|| Place { target: home.join(".local/bin").join(PROGRAM), script: wrapper(&image, "--cli ") })
 }
@@ -122,8 +97,11 @@ fn on_path(folder: &Path) -> bool {
 
 #[tauri::command]
 pub fn command_line_offer(app: tauri::AppHandle) -> Option<String> {
+    let config = app.path().app_config_dir().ok()?;
+    #[cfg(target_os = "linux")]
+    refresh_wrapper(&config.join(WRAPPER_RECORD));
     let place = place().filter(|place| !already_reachable(place))?;
-    let marker = app.path().app_config_dir().ok()?.join(ASKED_MARKER);
+    let marker = config.join(ASKED_MARKER);
     if marker.exists() {
         return None;
     }
@@ -133,11 +111,14 @@ pub fn command_line_offer(app: tauri::AppHandle) -> Option<String> {
 }
 
 #[tauri::command(async)]
-pub fn command_line_install() -> Result<Option<Installed>, String> {
+pub fn command_line_install(app: tauri::AppHandle) -> Result<Option<Installed>, String> {
     let place = place().ok_or_else(|| "this copy of the app has no command line to install".to_string())?;
     let folder = place.target.parent().map(Path::to_path_buf).unwrap_or_default();
     if !install(&place)? {
         return Ok(None);
+    }
+    if let Ok(config) = app.path().app_config_dir() {
+        let _ = std::fs::create_dir_all(&config).and_then(|()| std::fs::write(config.join(WRAPPER_RECORD), &place.script));
     }
     Ok(Some(Installed { on_path: on_path(&folder), folder: folder.display().to_string() }))
 }
