@@ -20,18 +20,6 @@ function portLane(lane) {
   return config;
 }
 
-export function chooseFreePortFor(lane, claimed, isBound) {
-  const { min, max } = portLane(lane);
-  for (let port = min; port <= max; port++) {
-    if (!claimed.has(port) && !isBound(port)) return port;
-  }
-  throw new Error(`Geen vrije ${lane}-poort in ${min}-${max}`);
-}
-
-export function chooseFreePort(claimed, isBound) {
-  return chooseFreePortFor('dev', claimed, isBound);
-}
-
 export function readRecordedPort(root, lane = 'dev', readFile = readFileSync) {
   if (!root) return null;
   const { min, max, marker } = portLane(lane);
@@ -144,22 +132,20 @@ export async function allocateNamedPort(root, lane, deps = {}) {
 
     if (mine != null && !claimed.has(mine)) return mine;
 
-    const bound = new Set();
-    for (let p = min; p <= max; p++) {
-      if (!claimed.has(p) && !(await portFree(p))) bound.add(p);
+    let bound = 0;
+    for (let port = min; port <= max; port++) {
+      if (claimed.has(port)) continue;
+      if (await portFree(port)) {
+        stamp(root, port);
+        return port;
+      }
+      bound++;
     }
-    let port;
-    try {
-      port = chooseFreePortFor(lane, claimed, (p) => bound.has(p));
-    } catch {
-      throw new Error(
-        `Geen vrije ${lane}-poort in ${min}-${max} voor worktree "${worktreeSlug(root)}"`
-        + ` — ${claimed.size} poort(en) geclaimd door andere worktrees, ${bound.size} in gebruik.`
-        + ' Sluit een dev-server af of verruim het bereik in scripts/dev-port.mjs.',
-      );
-    }
-    stamp(root, port);
-    return port;
+    throw new Error(
+      `Geen vrije ${lane}-poort in ${min}-${max} voor worktree "${worktreeSlug(root)}"`
+      + ` — ${claimed.size} poort(en) geclaimd door andere worktrees, ${bound} in gebruik.`
+      + ' Sluit een dev-server af of verruim het bereik in scripts/dev-port.mjs.',
+    );
   });
 }
 

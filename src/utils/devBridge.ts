@@ -24,6 +24,7 @@ import {
 import { setConsentAsker, resetConsentAsker, type ConsentAsker } from '@/extensions';
 import { copyScreenshotToClipboard } from '@/services/feedback/feedbackService';
 import { isTauri } from '@/utils/platform';
+import { generateId } from '@/utils/id';
 import { registerHelpArticles, resetRegisteredHelpArticles } from '@/utils/helpArticleRegistry';
 import { dateX, lastSize, paintCount, taskBarPoint, taskSegmentCount } from '@/utils/ganttTestDriver';
 
@@ -139,6 +140,7 @@ async function scanStoredExtensions(): Promise<Array<{
 
 interface OpsCommand {
   id?: string;
+  expiresAt?: number;
   op: 'ping' | 'getState' | 'roundTrip' | 'save' | 'open' | 'dispatch' | 'feedbackTest' | 'mcpConnection' | 'mcpRestart' | 'mcpStop' | 'log';
   args?: Record<string, unknown>;
 }
@@ -206,12 +208,15 @@ async function runOp(cmd: OpsCommand): Promise<Record<string, unknown>> {
 }
 
 export async function serializeOpsTestResponse(cmd: OpsCommand): Promise<string> {
-  const res = await runOp(cmd);
-  return JSON.stringify({ id: cmd.id, ...res });
+  try {
+    return JSON.stringify({ id: cmd.id, ...await runOp(cmd) });
+  } catch (error) {
+    return JSON.stringify({ id: cmd.id, ok: false, error: String(error) });
+  }
 }
 
 async function startOpsTestPoller(): Promise<void> {
-  const { exists, readTextFile, writeTextFile, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { exists, readTextFile, writeTextFile, remove, rename, mkdir } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
 
   const baseDir = await join(await appDataDir(), 'ops-test');
@@ -222,11 +227,20 @@ async function startOpsTestPoller(): Promise<void> {
   try { await writeTextFile(readyPath, JSON.stringify({ ready: true, baseDir })); } catch { }
   appLog.emit('event', 'opsTest', `poller actief: ${baseDir}`);
 
+  let busy = false;
   const tick = async (): Promise<void> => {
+    if (busy) return;
+    busy = true;
     try {
       if (!(await exists(cmdPath))) return;
-      const raw = await readTextFile(cmdPath);
-      await remove(cmdPath);
+      const activePath = `${cmdPath}.${generateId()}`;
+      try {
+        await rename(cmdPath, activePath);
+      } catch (error) {
+        if (await exists(cmdPath)) throw error;
+        return;
+      }
+      const raw = await readTextFile(activePath).finally(() => remove(activePath));
       let cmd: OpsCommand;
       try {
         cmd = JSON.parse(raw) as OpsCommand;
@@ -234,9 +248,14 @@ async function startOpsTestPoller(): Promise<void> {
         await writeTextFile(resPath, JSON.stringify({ ok: false, error: 'invalid JSON' }));
         return;
       }
-      await writeTextFile(resPath, await serializeOpsTestResponse(cmd));
+      const expired = () => cmd.expiresAt !== undefined && Date.now() >= cmd.expiresAt;
+      if (expired()) return;
+      const response = await serializeOpsTestResponse(cmd);
+      if (!expired()) await writeTextFile(resPath, response);
     } catch (err) {
-      try { await writeTextFile(resPath, JSON.stringify({ ok: false, error: String(err) })); } catch { }
+      appLog.emit('error', 'opsTest', String(err));
+    } finally {
+      busy = false;
     }
   };
 
