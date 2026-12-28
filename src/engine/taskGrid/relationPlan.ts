@@ -13,7 +13,7 @@ import { relationStructureVerdict } from '@/engine/scheduler/relationRules';
 import type { Sequence, SequenceType } from '@/types/sequence';
 import type { ExternalLink, Task } from '@/types/task';
 import { withKeptAnchorProvenance } from '@/engine/externalLinks';
-import type { GridResult } from '@/types/taskGrid';
+import type { GridResult, GridWriteIntent } from '@/types/taskGrid';
 import { parseLagInput, sameLagInput } from '@/utils/lagFormat';
 import {
   buildTaskRelationIndex,
@@ -747,6 +747,37 @@ function nextUniqueId(factory: () => string, used: Set<string>, kind: string): s
     }
   }
   throw new Error(`Kon geen unieke ${kind}-id genereren`);
+}
+
+export function tryClearInternalRelations(
+  state: RelationGraph,
+  draft: RelationPlanState,
+  writes: readonly GridWriteIntent[],
+  tasksById: ReadonlyMap<string, Task>,
+  index: TaskRelationIndex,
+): boolean {
+  if (tasksById.size !== state.tasks.length || index.analysisBySequenceId.size !== state.sequences.length) return false;
+  if (state.tasks.some(task => task.externalLinks !== undefined && !Array.isArray(task.externalLinks))) return false;
+  const removed = new Set<string>();
+  const changedOwners = new Set<Task>();
+  for (const write of writes) {
+    if (write.kind !== 'relation-set' || !isParsedRelationTokenArray(write.value) || write.value.length !== 0) return false;
+    if (write.direction !== 'predecessor' && write.direction !== 'successor') return false;
+    const owner = tasksById.get(write.taskId);
+    if (!owner || typeof write.taskId !== 'string' || index.externalByTaskId.has(write.taskId)) return false;
+    const before = removed.size;
+    for (const entry of taskRelations(index, write.taskId, write.direction)) {
+      if (entry.kind !== 'internal' || typeof entry.sequence.id !== 'string'
+        || typeof entry.otherTaskId !== 'string' || typeof entry.sequence.type !== 'string') return false;
+      removed.add(entry.sequence.id);
+    }
+    if (removed.size > before) changedOwners.add(owner);
+  }
+  if (removed.size > 0) {
+    draft.sequences = state.sequences.filter(sequence => !removed.has(sequence.id));
+    for (const owner of changedOwners) owner.externalLinks = undefined;
+  }
+  return true;
 }
 
 export function applyRelationMutationPlan(
