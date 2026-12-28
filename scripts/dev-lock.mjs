@@ -136,12 +136,16 @@ export async function withAllocLock(root, fn) {
   finally { release(); }
 }
 
+export function worktreeKey(root) {
+  return createHash('sha1').update(root).digest('hex').slice(0, 16);
+}
+
 export function acquireNamedGuardLock(root, port, lane) {
   if (!/^[a-z][a-z0-9-]{0,31}$/.test(lane)) {
     throw new Error(`Ongeldige guard-lane identifier "${lane}"`);
   }
   if (process.env.OPS_DEV_GUARDED) return () => {};
-  const key = createHash('sha1').update(root).digest('hex').slice(0, 16);
+  const key = worktreeKey(root);
   const lockPath = join(tmpdir(), `ops-${lane}-guard-${key}.lock`);
   try {
     return acquireLock(lockPath, {
