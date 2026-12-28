@@ -13,7 +13,7 @@ export const RETRY_DELAY_MS = 30_000;
 
 export const MAX_RETRIES = 10;
 
-export type SettingWriteOrigin = 'user' | 'start';
+export type SettingWriteOrigin = 'user' | 'start' | 'viewport';
 
 interface SettingsStorageLike {
   getItem(key: string): string | null;
@@ -75,6 +75,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
   const dirty = new Set<string>();
   let baseline: Map<string, string | null> | null = null;
   const touched = new Set<string>();
+  const viewportChanges = new Set<string>();
   const listeners = new Set<(event: HostSettingsEvent) => void>();
   let isDelayed = false;
   let inFlight = false;
@@ -110,6 +111,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     unhold();
     dirty.clear();
     touched.clear();
+    viewportChanges.clear();
     clear(flushTimer); flushTimer = null;
     clear(delayTimer); delayTimer = null;
     clear(retryTimer); retryTimer = null;
@@ -183,8 +185,9 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     }
     const changed = changes.map(change => change.key);
     const touchedKeys = [...touched].sort();
-    const refresh = [...new Set([...changed, ...touchedKeys])].sort();
+    const refresh = [...new Set([...changed, ...touchedKeys, ...viewportChanges])].sort();
     touched.clear();
+    viewportChanges.clear();
     activeHost = host;
     isDelayed = false;
     if (late) {
@@ -352,8 +355,9 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     if (phase === 'synced') {
       dirty.add(key);
       schedule();
-    } else if ((phase === 'idle' || phase === 'reading') && origin === 'user') {
-      touched.add(key);
+    } else if (phase === 'idle' || phase === 'reading') {
+      if (origin === 'user') touched.add(key);
+      if (origin === 'viewport') viewportChanges.add(key);
     }
   };
 

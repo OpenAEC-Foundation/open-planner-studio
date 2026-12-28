@@ -108,8 +108,7 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     cancelScheduledScrollPersistence();
     if (!taskGridAutoWriteAllowed || (!scrolled.length && !fit) || siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
     const latest = readTaskGridPreferences();
-    const origin = fit ? 'start' : 'user';
-    if (latest.status === 'missing' && retryInitialSave) return persistAll(origin);
+    if (latest.status === 'missing' && retryInitialSave) return persistAll('viewport');
     if (latest.status !== 'valid') return;
     retryInitialSave = false;
     const { surfaces } = latest.value;
@@ -128,12 +127,12 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
         beforeFit.delete(fit);
       } else if (sameValue(current, previous) || sameValue(current, beforeFit.get(fit))) {
         surfaces[fit].columns = measured;
-        if (saveTaskGridPreferences(latest.value, origin)) beforeFit.delete(fit);
+        if (saveTaskGridPreferences(latest.value, 'viewport')) beforeFit.delete(fit);
         else beforeFit.set(fit, current);
         return;
       }
     }
-    if (changed) saveTaskGridPreferences(latest.value, origin);
+    if (changed) saveTaskGridPreferences(latest.value, 'viewport');
   };
 
   const scheduleScrollPersistence = (surface: TaskGridSurfaceId, previous: number) => {
