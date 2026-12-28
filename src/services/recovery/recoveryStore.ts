@@ -1097,32 +1097,62 @@ function generationNumber(id: string): number {
   return Number(id.split(':')[2] ?? 0);
 }
 
+async function claimNewSession(claims: ReleaseLock[]): Promise<string> {
+  const id = newRecoveryId();
+  const release = await claimLock(id);
+  if (!release) throw new Error('De nieuwe herstelsessie is bezet.');
+  claims.push(release);
+  return id;
+}
+
+function rememberWebRoot(storage: Storage, id: string): boolean {
+  if (storage.getItem(SESSION_KEY) !== id) throw new RecoverySessionError('Sessie gewijzigd.');
+  if (storage.getItem(IFCX_SESSION_KEY) === id) return true;
+  try {
+    storage.setItem(IFCX_SESSION_KEY, id);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'QuotaExceededError') return false;
+    throw error;
+  }
+  if (storage.getItem(IFCX_SESSION_KEY) !== id) throw new RecoverySessionError('Sessie niet opgeslagen.');
+  return true;
+}
+
 async function protectedSession(
-  storage: Storage, stored: string | null, rawHeld: string | null, claims: ReleaseLock[],
+  storage: Storage, stored: string | null, rawHeld: string | null, inherited: readonly string[],
+  claims: ReleaseLock[],
 ): Promise<WebRecoverySession | undefined> {
   const hint = storage.getItem(IFCX_SESSION_KEY);
   const root = hint ?? (stored?.startsWith(WEB_TAB_PREFIX) ? stored : null);
-  if (!root) return;
+  if (!root || (!hint && inherited.length)) return;
   if (root === LEGACY_SHARED_SESSION_ID || root.includes(':')) throw new RecoveryManifestError('invalid-shape');
   const db = await openRecoveryDb();
   const read = (id: string) => withRetry(
     () => webRead<WebRecord | undefined>(() => db.transaction(WEB_STORE).objectStore(WEB_STORE).get(manifestKey(id))),
     { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
-  if (hint && stored !== root) {
-    for (const id of new Set([stored, ...readHeldSessionIds(rawHeld)])) {
+  if (hint && (stored !== root || rawHeld)) {
+    for (const id of new Set([stored, ...inherited])) {
       if (!id || id === root) continue;
       const other = await read(id);
       if (other && (!readableWebManifest(other) || other.generations || webDocumentIds(other).length)) return;
     }
   }
   const release = await claimWithRetry(root);
-  if (!release) {
-    if (!hint) return;
-    throw new Error('De herstelsessie met het gebouwmodel is in gebruik.');
-  }
-  claims.push(release);
+  if (release) claims.push(release);
   const record = await read(root);
-  if (!record || record.kind !== 'manifest' || record.version !== WEB_TEXT_VERSION) {
+  const separated = record?.kind === 'manifest' && record.version === WEB_TEXT_VERSION;
+  const independentSession = async (): Promise<WebRecoverySession> => {
+    for (const claim of claims.splice(0)) claim();
+    if (separated && !hint) rememberWebRoot(storage, root);
+    const id = await claimNewSession(claims);
+    persistWebSession(storage, id, stored, rawHeld, rawHeld ? [] : undefined);
+    return { id, held: [], hasLegacyHeldSession: false };
+  };
+  if (!release) return independentSession();
+  if (!separated) {
+    if (stored === root && !inherited.length) {
+      return { id: root, held: [], hasLegacyHeldSession: false, fresh: !record };
+    }
     claims.pop();
     release();
     return;
@@ -1132,7 +1162,7 @@ async function protectedSession(
   const members = [root, ...header.generations ?? []];
   for (const id of members.slice(1)) {
     const claim = await claimWithRetry(id);
-    if (!claim) throw new Error('Een herstelkopie van het gebouwmodel is in gebruik.');
+    if (!claim) return independentSession();
     claims.push(claim);
   }
   if (stored !== root || rawHeld) persistWebSession(storage, root, stored, rawHeld, []);
@@ -1149,17 +1179,13 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     if (stored === LEGACY_SHARED_SESSION_ID) {
       throw new Error('De gedeelde herstelsessie kan niet aan dit tabblad worden toegewezen.');
     }
-    const protectedGroup = await protectedSession(storage, stored, rawHeld, claims);
+    const protectedGroup = await protectedSession(storage, stored, rawHeld, inherited, claims);
     if (protectedGroup) return protectedGroup;
     const fresh = !stored && inherited.length === 0;
     let id = stored || (fresh ? WEB_TAB_PREFIX : '') + newRecoveryId();
-    let release = await claimWithRetry(id);
-    if (!release) {
-      id = newRecoveryId();
-      release = await claimLock(id);
-      if (!release) throw new Error('De nieuwe herstelsessie is bezet.');
-    }
-    claims.push(release);
+    const release = await claimWithRetry(id);
+    if (release) claims.push(release);
+    else id = await claimNewSession(claims);
     const held: string[] = [];
     for (const previous of new Set(inherited)) {
       if (previous === id || previous === LEGACY_SHARED_SESSION_ID) continue;
@@ -1259,12 +1285,13 @@ let committedWebText = new Map<string, WebIfcxText>();
 
 function webIfcxFields(
   document: RecoveryDocMetadata, previous: WebManifestDoc | undefined, pending: Map<string, WebIfcxText>,
+  allowSeparation: () => boolean,
 ): Pick<WebManifestDoc, 'ifcx' | 'textRef'> {
   const { ifcx } = ifcxMetaFields(document);
   if (!ifcx) return {};
   const { retainedText, mergeBase, ...metadata } = ifcx;
   const retained = retainedText?.length, base = mergeBase?.text.length, written = mergeBase?.written.length;
-  if ((retained ?? 0) + (base ?? 0) + (written ?? 0) <= WEB_INLINE_TEXT_LIMIT) return { ifcx };
+  if ((retained ?? 0) + (base ?? 0) + (written ?? 0) <= WEB_INLINE_TEXT_LIMIT || !allowSeparation()) return { ifcx };
   const last = committedWebText.get(document.id);
   const revision = last && last.revision === previous?.textRef?.revision && last.retainedText === retainedText
     && last.mergeBase?.text === mergeBase?.text && last.mergeBase?.written === mergeBase?.written
@@ -1782,7 +1809,12 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
 ): Promise<WebSourceCleanup> {
   const session = await webSession();
   const { id: sid, held } = session;
-  const compact = !!session.root || (session.fresh && !held.length);
+  let ready: boolean | undefined;
+  const allowSeparation = () => {
+    if (session.root) return true;
+    if (!session.fresh || held.length) return false;
+    return ready ??= rememberWebRoot(sessionStorage, sid);
+  };
   let protectedId: string | undefined;
   const handoff = restoredWeb;
   const unserializedIds = new Set(handoff ? input.openDocumentIds : undefined);
@@ -1942,8 +1974,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
               if (last && last.revision === published.textRef?.revision) pendingText.set(document.id, last);
               return published;
             }
-            const fields: Pick<WebManifestDoc, 'ifcx' | 'textRef'> = compact
-              ? webIfcxFields(document, published, pendingText) : ifcxMetaFields(document);
+            const fields = webIfcxFields(document, published, pendingText, allowSeparation);
             const text = pendingText.get(document.id);
             if (upsert) {
               store.put({
@@ -2003,11 +2034,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           const separated = linked || documents.some(d => d.textRef);
           if (separated) {
             protectedId = session.root ?? sid;
-            if (sessionStorage.getItem(SESSION_KEY) !== protectedId) throw new RecoverySessionError('Sessie gewijzigd.');
-            if (sessionStorage.getItem(IFCX_SESSION_KEY) !== protectedId) {
-              sessionStorage.setItem(IFCX_SESSION_KEY, protectedId);
-              if (sessionStorage.getItem(IFCX_SESSION_KEY) !== protectedId) throw new RecoverySessionError('Sessie niet opgeslagen.');
-            }
+            if (!rememberWebRoot(sessionStorage, protectedId)) throw new RecoverySessionError('Sessie niet opgeslagen.');
           }
           const manifest: WebManifestRecord = {
             id: manifestKey(sid), kind: 'manifest', sessionId: sid,
