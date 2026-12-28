@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
-import { run } from '@/state/runCommand';
+import { run, runInOrder } from '@/state/runCommand';
 import type { AppNotification, NotificationAction } from '@/state/slices/types';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { subscribeDialogStack } from '@/hooks/useDialogKeys';
 import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
-import { clearViewArrangement } from '@/state/viewArrangement';
+import { CLEAR_VIEW_ARRANGEMENT } from '@/state/viewArrangement';
 import { canUndoScheduleShift, openScheduleShiftPanel } from '@/state/scheduleShift';
 import { savePlanningSeparatelyFits } from '@/state/ifcForeignGuard';
 import {
@@ -152,7 +152,7 @@ export function NotificationHost() {
       // *Wissen* (eigenaarsbesluit 2026-10-19 5a): filter, groepering en sortering van
       // het actieve document uit. De melding hoort altijd bij dat document: een
       // documentwissel wist weigeringen (`clearRefusals`, 5b).
-      clearViewArrangement(useAppStore.getState());
+      void runInOrder(CLEAR_VIEW_ARRANGEMENT);
       dismissNotification(n.id);
       return;
     }

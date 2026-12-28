@@ -4,6 +4,7 @@ import { enrichOk, freshDates, okDirect, okEnvelope, projectEndInfo } from './he
 import { isTreeMode } from '@/engine/view/visibleRows';
 import type { AppState } from '@/state/appStore';
 import { hasEditableSelection } from '@/state/editableSelection';
+import { selectNeighbourAfterRemoval } from '@/state/selectionAfterRowChange';
 import { hintsUnder } from './check';
 import type { BulkTaskItem, PhaseAssignmentRun } from '@/state/runtime/createMcpTransactions';
 import { completionPercent, validate, progress, progressView, type ProgressPlan } from '@/state/mcpValidation';
@@ -726,7 +727,9 @@ const deleteTasks: Command = {
         );
       }
     }
+    const { viewRows, selectedTaskIds, ui: { gridActiveRowKey } } = ctx.app.store.getState();
     const res = await runEdit(ctx, (): MutationOutcome => deleteTasksCore(ctx, ids));
+    if (res.ok) ctx.app.store.setState((s) => { selectNeighbourAfterRemoval(s, viewRows, selectedTaskIds, gridActiveRowKey); });
     return enrichOk(res, () => ({
       ...((res as CommandOk).data as object),
       projectEnd: projectEndInfo(ctx.app.store.getState()).projectEnd,

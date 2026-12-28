@@ -165,10 +165,9 @@ function classifyDepUpdates(
     if (Object.keys(changes).length === 0) continue;
 
     const key = relationKey(next);
-    let clash: string | null = null;
-    for (const [otherId, f] of projected) {
-      if (otherId !== seqId && relationKey(f) === key) { clash = otherId; break; }
-    }
+    const clash = key === relationKey(cur)
+      ? undefined
+      : [...projected].find(([otherId, f]) => otherId !== seqId && relationKey(f) === key)?.[0];
     if (clash) {
       rejections.push({
         id: seqId,
@@ -183,17 +182,15 @@ function classifyDepUpdates(
     candidates.push({ seqId, next, changes });
   }
 
-  return { candidates, rejections, projected };
+  return { candidates, rejections };
 }
 
 function updateDependenciesCore(ctx: CommandContext, updates: unknown[]): MutationOutcome {
   const st = ctx.app.store.getState();
-  const { candidates, rejections, projected } = classifyDepUpdates(st, updates);
+  const { candidates, rejections } = classifyDepUpdates(st, updates);
 
-  const cyc = validate.noCycle(
-    { tasks: st.tasks, assignments: st.assignments, sequences: [] },
-    [...projected.values()].map((f) => ({ predecessorId: f.predecessorId, successorId: f.successorId })),
-  );
+  const moved = new Map(candidates.filter((c) => c.changes.predecessorId || c.changes.successorId).map((c) => [c.seqId, c.next]));
+  const cyc = validate.noCycle({ ...st, sequences: st.sequences.filter((s) => !moved.has(s.id)) }, [...moved.values()]);
   if (cyc) throw new CommandError('CYCLE', `circular dependency detected: ${cyc.join(' → ')}`);
 
   if (candidates.length > 0) {
