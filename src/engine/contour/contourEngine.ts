@@ -201,6 +201,33 @@ export function contourIndexForAssignment(
   return matched ? contours.indexOf(matched) : -1;
 }
 
+export function periodsWithActualWork(
+  periods: TimephasedContourPeriod[], booked: number,
+): TimephasedContourPeriod[] {
+  const done = periods.reduce((s, p) => s + (p.kind === 'actual' ? p.workMinutes : 0), 0);
+  if (Math.abs(done - booked) < 1e-6) return periods;
+  const ordered = [...periods].sort((a, b) => Number(b.kind === 'actual') - Number(a.kind === 'actual')
+    || a.afterMinutes - b.afterMinutes);
+  const out: TimephasedContourPeriod[] = [];
+  let left = booked;
+  for (const p of ordered) {
+    if (left <= 1e-9) out.push(p.kind === 'remaining' ? p : { ...p, kind: 'remaining' });
+    else if (p.workMinutes <= left + 1e-9) {
+      out.push(p.kind === 'actual' ? p : { ...p, kind: 'actual' });
+      left -= p.workMinutes;
+    } else {
+      const elapsed = p.minutes * (left / p.workMinutes);
+      out.push({ ...p, kind: 'actual', minutes: elapsed, workMinutes: left });
+      out.push({
+        afterMinutes: p.afterMinutes + elapsed, minutes: p.minutes - elapsed,
+        workMinutes: p.workMinutes - left, kind: 'remaining',
+      });
+      left = 0;
+    }
+  }
+  return out;
+}
+
 export function rescaleContourForDuration(
   periods: readonly TimephasedContourPeriod[],
   oldWorkMinutes: number,

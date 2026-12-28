@@ -151,9 +151,10 @@ console.log('-- het contourvenster verdeelt het bestaande totaal --');
   const assignment = S().assignments.find(a => a.taskId === id && a.resourceId === r)!;
   const engine = new CalendarEngine(S().calendar);
   const model = contourDayModel(task, assignment, null, engine, effectiveSchedulingOptions(S().project));
-  const span = model.shares.reduce((sum, share) => sum + share, 0);
-  near('contourvenster: het restwerk is de inzet over de periode, zonder het gedane werk erbij',
-    remainingMinutesOfRates(model.remainingRates, model.shares, model.mpd) / 60, span * 2 * 8);
+  near('contourvenster: de plaatsing blijft 9,5 dagen', model.shares.reduce((sum, share) => sum + share, 0), 9.5);
+  near('contourvenster: van de 160 uur is 40 uur gedaan', model.actualMinutes.reduce((sum, m) => sum + m, 0) / 60, 40);
+  near('contourvenster: de overige 120 uur zijn bewerkbaar',
+    remainingMinutesOfRates(model.remainingRates, model.shares, model.mpd) / 60, 120);
 }
 
 finish('uren-bij-voorlopen');

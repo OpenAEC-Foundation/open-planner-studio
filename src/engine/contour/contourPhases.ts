@@ -5,14 +5,22 @@ export interface ContourPhase {
 
 const UNITS_EPS = 0.005;
 
-export function phasesFromSlots(slotWork: readonly number[], slotMinutes: number, tolerance = UNITS_EPS): ContourPhase[] {
+export function phasesFromSlots(slotWork: readonly number[], slotMinutes: number, shares?: readonly number[]): ContourPhase[] {
   const mpd = Math.max(1, slotMinutes);
   const out: ContourPhase[] = [];
-  for (const w of slotWork) {
+  let weight = 0;
+  for (const [i, w] of slotWork.entries()) {
     const units = Number.isFinite(w) && w > 0 ? w / mpd : 0;
+    const share = shares?.[i] ?? 1;
     const last = out[out.length - 1];
-    if (last && Math.abs(last.unitsPerDay - units) <= tolerance) last.days += 1;
-    else out.push({ days: 1, unitsPerDay: units });
+    if (last && Math.abs(last.unitsPerDay - units) <= UNITS_EPS * Math.min(1, units, last.unitsPerDay)) {
+      last.days++;
+      weight += share;
+      if (weight > 0) last.unitsPerDay += (units - last.unitsPerDay) * share / weight;
+    } else {
+      out.push({ days: 1, unitsPerDay: units });
+      weight = share;
+    }
   }
   return out;
 }

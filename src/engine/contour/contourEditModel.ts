@@ -8,7 +8,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { contourLookup } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
-import { contourDayModel, contourPeriodsFromRates } from './contourDays';
+import { contourDayModel, contourPeriodsFromRates, unbookedDays } from './contourDays';
 import { type ContourPhase, fitPhasesToDays, phasesFromSlots, slotsFromPhases } from './contourPhases';
 
 export interface ContourEditSource {
@@ -26,14 +26,15 @@ export function contourEditModel(s: ContourEditSource, task: Task, assignment: R
   const days = contourDayModel(task, assignment, contour, engine, effectiveSchedulingOptions(s.project));
   const mpd = days.mpd;
   const n = days.days.length;
-  const exact = days.periods || assignment.remainingWorkMinutes !== undefined;
-  const phases = fitPhasesToDays(phasesFromSlots(days.remainingRates.map(r => r * mpd), mpd, exact ? 1e-10 : undefined), n, assignment.unitsPerDay);
+  const placement = unbookedDays(days);
+  const shares = placement.map(d => d.share);
+  const phases = fitPhasesToDays(phasesFromSlots(days.remainingRates, 1, shares), n, assignment.unitsPerDay);
   return {
     engine, mpd, contour, n, phases,
     periods: days.periods,
-    placement: days.days,
+    placement,
     isos: days.isos,
-    shares: days.shares,
+    shares,
     actual: days.actualMinutes,
     actualRate: days.actualMinutes.map((m, i) => (days.shares[i] > 0 ? m / days.shares[i] : 0)),
     hasActual: days.actualMinutes.some(m => m > 0),
@@ -51,5 +52,6 @@ export function contourPeriodsOfPhases(model: ContourEditModel, phases: readonly
     left -= days;
     return { ...phase, days };
   });
-  return contourPeriodsFromRates(model.periods, slotsFromPhases(withinTask, 1), model.placement, model.mpd);
+  return contourPeriodsFromRates(model.periods, slotsFromPhases(withinTask, 1), model.placement, model.mpd,
+    model.periods ? slotsFromPhases(model.phases, 1) : undefined);
 }
