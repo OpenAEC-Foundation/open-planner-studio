@@ -21,6 +21,23 @@ const BYTES_PER_CPM_TASK = 1250;
 const BYTES_PER_BASELINE_TASK = 176;
 const BYTES_PER_ARRAY_SLOT = 8;
 const BYTES_PER_OTHER_CHANGE = 1024;
+const BYTES_PER_CONTOUR_PERIOD = 80;
+
+function changedContourBytes(before: Snapshot['tasks'][number] | undefined, after: Snapshot['tasks'][number]): number {
+  const contours = after.timephasedContours;
+  if (!contours || contours === before?.timephasedContours) return 0;
+  let bytes = 0;
+  for (let i = 0; i < contours.length; i++) {
+    const periods = contours[i].periods;
+    const previous = before?.timephasedContours?.[i]?.periods;
+    if (periods === previous) continue;
+    bytes += periods.length * BYTES_PER_ARRAY_SLOT;
+    for (let j = 0; j < periods.length; j++) {
+      if (periods[j] !== previous?.[j]) bytes += BYTES_PER_CONTOUR_PERIOD;
+    }
+  }
+  return bytes;
+}
 
 function snapshotChangeBytes(before: Snapshot, after: Snapshot): number {
   let bytes = 0;
@@ -32,9 +49,11 @@ function snapshotChangeBytes(before: Snapshot, after: Snapshot): number {
       const old = new Set<unknown>(Array.isArray(b) ? b : []);
       let changed = 0;
       let baselineTasks = 0;
-      for (const item of a) {
+      for (let i = 0; i < a.length; i++) {
+        const item = a[i];
         if (old.has(item)) continue;
         changed++;
+        if (key === 'tasks' && after.tasks[i]?.timephasedContours) bytes += changedContourBytes(before.tasks?.[i], after.tasks[i]);
         if (key === 'baselines') baselineTasks += (item as { tasks?: unknown[] }).tasks?.length ?? 0;
       }
       bytes += a.length * BYTES_PER_ARRAY_SLOT + changed * BYTES_PER_CHANGED_ITEM + baselineTasks * BYTES_PER_BASELINE_TASK;

@@ -1135,7 +1135,9 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       const weight = periods.reduce((s, p) => s + p.workMinutes, 0);
       const singleRemaining = !plannedOnly && !actualMinutes && !curve && !curveValues && periods[0]?.kind === 'remaining'
         && (remainingMinutes === undefined || Math.abs(remainingMinutes - weight) < 1e-6);
-      if (weight > 0 && (periods.length > 1 || singleRemaining)) {
+      const singleActual = remainingMinutes === 0 && periods[0]?.kind === 'actual'
+        && (actualMinutes === undefined || Math.abs(actualMinutes - weight) < 1e-6);
+      if (weight > 0 && (periods.length > 1 || singleRemaining || singleActual)) {
         if (plannedOnly && (actualMinutes || (remainingMinutes !== undefined && remainingMinutes !== weight))) {
           const actual = actualMinutes ?? 0;
           const budget = plannedMinutes ?? weight;

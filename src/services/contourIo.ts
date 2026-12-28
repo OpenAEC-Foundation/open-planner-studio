@@ -95,11 +95,12 @@ export function absoluteItemsToContourPeriods(axis: TaskAxis, items: readonly Ab
 }
 
 export function splitGapsFromContours(contours: readonly (readonly TimephasedContourPeriod[])[]): TaskSplitGap[] {
-  return intersectAssignmentGaps(contours.map((periods) => gapsBetweenWorkedSpans(
-    periods
-      .filter((p) => p.workMinutes !== 0 && Number.isFinite(p.afterMinutes) && Number.isFinite(p.minutes))
-      .map((p) => ({ start: p.afterMinutes, end: p.afterMinutes + p.minutes })),
-  )));
+  const spans = contours.flatMap(periods => {
+    const worked = periods.filter(p => p.workMinutes > 0 && Number.isFinite(p.afterMinutes) && p.minutes > 0 && Number.isFinite(p.minutes));
+    const assignmentEnd = worked.reduce((end, p) => Math.max(end, p.afterMinutes + p.minutes), 0);
+    return worked.map(p => ({ start: p.afterMinutes, end: p.afterMinutes + p.minutes, assignmentEnd }));
+  });
+  return gapsBetweenWorkedSpans(spans);
 }
 
 export function collectContour(
@@ -124,13 +125,17 @@ export function attachContours(
   }
 }
 
-export function gapsBetweenWorkedSpans(spans: readonly { start: number; end: number }[]): TaskSplitGap[] {
+export function gapsBetweenWorkedSpans(spans: readonly { start: number; end: number; assignmentEnd?: number }[]): TaskSplitGap[] {
   const worked = spans.slice().sort((a, b) => a.start - b.start);
   const gaps: TaskSplitGap[] = [];
-  for (let i = 1; i < worked.length; i++) {
-    const prevEnd = worked[i - 1].end;
-    const nextStart = worked[i].start;
-    if (nextStart > prevEnd + AXIS_EPS) gaps.push({ afterMinutes: prevEnd, gapMinutes: nextStart - prevEnd });
+  let end = -Infinity;
+  let assignmentEnd = -Infinity;
+  for (const p of worked) {
+    if (p.start > end + AXIS_EPS && assignmentEnd > end + AXIS_EPS) {
+      gaps.push({ afterMinutes: end, gapMinutes: p.start - end });
+    }
+    end = Math.max(end, p.end);
+    assignmentEnd = Math.max(assignmentEnd, p.assignmentEnd ?? Infinity);
   }
   return gaps;
 }

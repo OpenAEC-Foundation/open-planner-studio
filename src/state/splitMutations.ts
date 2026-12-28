@@ -1,3 +1,4 @@
+import { current, freeze, isDraft } from 'immer';
 import type { Task, TaskSplitGap } from '@/types/task';
 import { sameValue } from '@/utils/sameValue';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
@@ -70,13 +71,15 @@ export function applyTaskSplits(
   if (resizing || !sameValue(task.splitGaps, nextGaps)) {
     const previous = task.splitGaps;
     task.splitGaps = nextGaps;
-    if (task.timephasedContours?.length) {
+    const contours = task.timephasedContours;
+    if (contours?.length) {
       const keepWork = contourKeepsWork(task, s.project.defaultWorkRule);
-      task.timephasedContours = task.timephasedContours.map(contour => ({
+      const source = isDraft(contours) ? current(contours) : contours;
+      task.timephasedContours = source.map(contour => ({
         ...contour,
-        periods: periodsOnEditedSplits(
+        periods: freeze(periodsOnEditedSplits(
           contour.periods, previous, nextGaps, oldWorkMinutes, totalWorkMinutes, keepWork,
-        ),
+        ), true),
       }));
     }
   }
