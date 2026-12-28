@@ -1326,16 +1326,16 @@ export function TaskGridSurface({
           event.preventDefault();
           const newTaskIds = planned.value.newTaskIds ?? [];
           const newTaskName = tTask('defaultTask', { defaultValue: 'Nieuwe taak' });
-          const run = (intents: readonly GridIntent[]): GridResult<void, readonly CellValidationError[]> => {
+          const pasteCells = (intents: readonly GridIntent[]): GridResult<void, readonly CellValidationError[]> => {
             const created = runGridMutationWithNewTasks(intents, newTaskIds, newTaskName, progressEntryOptions());
             if (!created.ok) return created;
             setSurfaceError(null);
             if (created.value.length > 0) selectTasks([...created.value], false, created.value[0]);
             return { ok: true, value: undefined };
           };
-          const result = run([planned.value]);
+          const result = pasteCells([planned.value]);
           if (!result.ok && !askActualStartAndRetry(
-            [planned.value], result.errors, run,
+            [planned.value], result.errors, pasteCells,
             error => setSurfaceError(validationMessage(error, 'taskGrid.validation.pasteFailed')),
             newRowNames(planned.value, newTaskName),
           )) {
