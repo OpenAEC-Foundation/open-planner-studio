@@ -148,6 +148,11 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
         }
         let stop = leave.is_some() || quiet && used.elapsed() >= unused;
         if stop {
+            let chosen = Choice::now(dir).settings.folders();
+            if chosen != folders {
+                folders = chosen;
+                session.host.allow(folders.clone());
+            }
             session.host.save_all();
         }
         if stop || session.changed && (quiet || kept.elapsed() >= KEEP) {
@@ -207,9 +212,13 @@ impl Session<'_> {
     fn keep(&mut self) -> bool {
         self.changed = false;
         let mut documents = self.stuck.clone();
-        for mut document in self.host.kept().into_iter().filter(|document| document["unsaved"] == true) {
-            without_steps(&mut document);
-            documents.push(document);
+        let mut whole = true;
+        for mut document in self.host.kept().into_iter().filter(|document| document.is_null() || document["unsaved"] == true) {
+            whole &= !document.is_null() && document["behind"] != true;
+            if !document.is_null() {
+                without_steps(&mut document);
+                documents.push(document);
+            }
         }
         let text = Kept { front: self.host.front().unsaved.then_some(self.port), documents }.text();
         if text != self.written {
@@ -219,7 +228,8 @@ impl Session<'_> {
             }
             self.written = text;
         }
-        true
+        self.changed = !whole;
+        whole
     }
 }
 

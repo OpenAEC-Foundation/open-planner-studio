@@ -279,7 +279,9 @@ pub trait Host {
         Front::default()
     }
     /// Every document with something in it, the one in front last: its unsaved work and what can be taken back, as
-    /// [`link::CONTINUE`] takes it. Null for one that cannot be handed over.
+    /// [`link::CONTINUE`] takes it. Null for one that cannot be handed over. Null, or one with `"behind": true`, also
+    /// says that its unsaved work could not be written down, or only an older version of it: the server without a window
+    /// does not stop for that.
     fn kept(&self) -> Vec<Value> {
         Vec::new()
     }

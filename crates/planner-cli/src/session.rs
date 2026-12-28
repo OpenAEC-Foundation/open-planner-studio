@@ -1,6 +1,7 @@
 use crate::embedded;
 use crate::engine::{Engine, Setup, SharedScope};
 use crate::files::{self, Backups, Scope};
+use openaec_command::link::CONTINUE;
 use openaec_command::{Folders, Front, Host};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -177,10 +178,29 @@ impl Session {
         );
         params
     }
+
+    fn chosen(&self, path: Option<&Path>) -> bool {
+        path.is_some()
+            && path.map(files::real).and_then(Result::ok)
+                == self.named.as_deref().map(files::real).and_then(Result::ok)
+    }
+
+    fn resume(&self, document: &Value) -> Result<Value, String> {
+        let answer = self.ask(&format!("ops.continue({document})"))?;
+        if answer["ok"] == true {
+            return Ok(answer);
+        }
+        Err(answer["error"]
+            .as_str()
+            .map_or_else(|| answer.to_string(), String::from))
+    }
 }
 
 impl Host for Session {
     fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+        if id == CONTINUE {
+            return self.resume(params);
+        }
         let params = if params.is_null() {
             json!({})
         } else {
@@ -204,15 +224,33 @@ impl Host for Session {
             return Front::default();
         };
         let path = front["path"].as_str().map(PathBuf::from);
-        let chosen = path.is_some()
-            && path.as_deref().map(files::real).and_then(Result::ok)
-                == self.named.as_deref().map(files::real).and_then(Result::ok);
+        let chosen = self.chosen(path.as_deref());
         Front {
             path,
             chosen,
             unsaved: front["isDirty"] == true,
             ..Front::default()
         }
+    }
+
+    fn kept(&self) -> Vec<Value> {
+        let documents = match self.ask("ops.kept()") {
+            Ok(Value::Array(documents)) => documents,
+            other => {
+                eprintln!("planner-cli: the open documents could not be kept: {other:?}");
+                return Vec::new();
+            }
+        };
+        documents
+            .into_iter()
+            .map(|mut document| {
+                if document.is_object() {
+                    let path = document["path"].as_str().map(PathBuf::from);
+                    document["chosen"] = json!(self.chosen(path.as_deref()));
+                }
+                document
+            })
+            .collect()
     }
 
     fn save_all(&mut self) {

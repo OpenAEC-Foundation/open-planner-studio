@@ -301,6 +301,10 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   if (inside) return inside;
   const unusable = checks.find((check) => !check.ok && !check.outside);
   if (unusable) return unusable;
+  const target = normalizeAbsolutePath(expanded);
+  if (kind === 'read' && ctx.chosenFile !== undefined && target !== null && fs.confine && await fs.confine(target) === null) {
+    return { ok: true, path: target };
+  }
   if (folders.length === 0) {
     return {
       ok: false,
