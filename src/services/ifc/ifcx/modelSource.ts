@@ -16,6 +16,7 @@ export interface ModelSource {
   readonly sha256: string;
   readonly header: { readonly id?: string; readonly author?: string };
   readonly elements: ReadonlyMap<string, ModelElement>;
+  readonly modelPaths: ReadonlySet<string>;
   readonly hasPlanning: boolean;
   readonly schemaVersion?: string;
 }
@@ -146,10 +147,15 @@ function childLookup(local: ReadonlyMap<string, Contribution>, targets: Readonly
   };
 }
 
-function modelElements(data: readonly unknown[], links?: TaskElementLinks): ReadonlyMap<string, ModelElement> {
+function modelElements(data: readonly unknown[], links?: TaskElementLinks) {
   const paths = new Set<string>();
   const local = localContributions(data, paths);
-  for (const targets of links?.values() ?? []) for (const { target } of targets) paths.add(target);
+  const implicitTargets: string[] = [];
+  for (const targets of links?.values() ?? []) for (const { target } of targets) {
+    if (paths.has(target)) continue;
+    paths.add(target);
+    implicitTargets.push(target);
+  }
 
   const childOf = childLookup(local, paths);
   type Values = Contribution['values'];
@@ -174,7 +180,8 @@ function modelElements(data: readonly unknown[], links?: TaskElementLinks): Read
     );
     elements.set(path, name === undefined ? { ifcClass: code } : { ifcClass: code, name });
   }
-  return elements;
+  for (const target of implicitTargets) paths.delete(target);
+  return { elements, modelPaths: paths };
 }
 
 export async function readIfcxModelSource(bytes: Uint8Array, links?: TaskElementLinks): Promise<ModelSource> {
@@ -187,7 +194,7 @@ export async function readIfcxModelSource(bytes: Uint8Array, links?: TaskElement
   return {
     sha256,
     header: { ...(typeof id === 'string' && { id }), ...(typeof author === 'string' && { author }) },
-    elements: modelElements(data, links),
+    ...modelElements(data, links),
     hasPlanning: data.some(entry => isRecord(entry) && isRecord(entry.attributes)
       && Object.keys(entry.attributes).some(key => key.startsWith('openaec::planning::'))),
     ...(schemaVersion !== undefined && { schemaVersion }),

@@ -19,7 +19,7 @@ import { DEFAULT_IFC_SCHEMA, projectIfcSchema } from '@/types/project';
 import { extensionOf, isIfcxName } from '@/utils/filePath';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { screen } from './screen';
-import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
+import { findIfcxModels, ifcxModelsIn } from '@/services/ifc/ifcxModelSession';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, postAwaitGuards } from './runtime';
 import type { Command, CommandContext, CommandResult } from './command';
 import { filePathParam } from './helpers';
@@ -741,9 +741,8 @@ export const fileCommands: Command[] = [
       try {
         if (headlessBytes) ({ parsed, unkept } = await headlessIfcRead(path, input.name, headlessBytes));
         else parsed = await parseOpenedFile(input, undefined, readOptions);
-        for (const result of fileToolDeps.mainRouteUnlessForeign ? [] : isMultiDocumentImport(parsed) ? parsed.results : [parsed]) {
-          if (!result.ifcxRead || !result.ifcxReferences) continue;
-          await findIfcxModel(result.ifcxReferences, { kind: 'path', path }, [],
+        if (!fileToolDeps.mainRouteUnlessForeign) {
+          await findIfcxModels(ifcxModelsIn(parsed), { kind: 'path', path }, [],
             async candidate => await fs.confine?.(candidate) ? null : fs.readFile(candidate), fs);
         }
       } catch (e) {
