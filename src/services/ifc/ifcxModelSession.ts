@@ -153,7 +153,8 @@ export async function findIfcxModel(
       const links = linkedElements(references);
       const key = `${source.sha256}:${source.fileName}`;
       const existing = indexes?.get(key);
-      let elements = existing?.variants.get(variantKey(existing.paths, links));
+      const variant = existing && variantKey(existing.paths, links);
+      let elements = variant ? existing?.variants.get(variant) : undefined;
       if (elements) {
         if (await precomputeSha256(bytes.subarray()) !== source.sha256) continue;
       } else {
@@ -162,7 +163,7 @@ export async function findIfcxModel(
         elements = model.elements;
         if (indexes) {
           const index = existing ?? { paths: model.modelPaths, variants: new Map<string, ModelElements>() };
-          index.variants.set(variantKey(index.paths, links), elements);
+          index.variants.set(variant ?? variantKey(index.paths, links), elements);
           indexes.set(key, index);
         }
       }
