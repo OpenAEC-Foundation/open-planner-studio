@@ -5,14 +5,14 @@ import { remainingMinutesOf, totalMinutesOf } from './workRuleApply';
 
 export function shownRemainingWorkMinutes(
   task: Task,
-  assignment: Pick<ResourceAssignment, 'unitsPerDay' | 'remainingWorkMinutes'>,
+  assignment: Pick<ResourceAssignment, 'unitsPerDay' | 'actualWorkMinutes' | 'remainingWorkMinutes'>,
   contour: TaskTimephasedContour | undefined,
   hoursPerDay: number,
 ): number {
   if (assignment.remainingWorkMinutes !== undefined) return assignment.remainingWorkMinutes;
   const remaining = remainingMinutesOf(task, { hoursPerDay });
   return contour
-    ? contourWorkAtProgress(contour.periods, remaining, totalMinutesOf(task, { hoursPerDay })).remainingWorkMinutes
+    ? contourWorkAtProgress(contour.periods, remaining, totalMinutesOf(task, { hoursPerDay }), assignment.actualWorkMinutes).remainingWorkMinutes
     : remaining * assignment.unitsPerDay;
 }
 

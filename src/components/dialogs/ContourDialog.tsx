@@ -11,14 +11,14 @@ import {
 } from '@/engine/contour/contourDays';
 import {
   type ContourPhase, fitPhasesToDays, mergePhaseWithNext, phasesFromSlots,
-  phasesTotalDays, setPhaseDays, setPhaseUnits, slotsFromPhases, splitPhase,
+  phasesTotalDays, setPhaseDays, setPhaseUnits, splitPhase,
 } from '@/engine/contour/contourPhases';
 import { parseDate } from '@/utils/dateUtils';
 import { useLiveGridNav } from '@/components/panels/hooks/useLiveGridNav';
 import { ContourPhaseStrip } from './ContourPhaseStrip';
 import { useEscapeCapture } from '@/hooks/useEscapeCapture';
 import { CONTOUR_HELP_ARTICLE_ID } from '@/state/helpArticles';
-import { contourEditModel } from '@/engine/contour/contourEditModel';
+import { contourEditModel, editedRates } from '@/engine/contour/contourEditModel';
 import { runShowingRefusal } from '@/state/runCommand';
 
 const PHASE_GRID_FIELDS = ['days', 'units'] as const;
@@ -80,7 +80,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
   const totalDays = phasesTotalDays(phases);
   const starts = [0];
   for (const phase of phases) starts.push(starts[starts.length - 1] + phase.days);
-  const rates = slotsFromPhases(phases, 1);
+  const rates = editedRates(model, phases);
   const remainingMinutes = remainingMinutesOfRates(rates, model.shares, model.mpd);
   const actualMinutes = model.actual.reduce((a, b) => a + b, 0);
   const maxUnits = phases.reduce((m, p) => Math.max(m, p.unitsPerDay), 0);

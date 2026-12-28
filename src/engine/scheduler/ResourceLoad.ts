@@ -16,7 +16,7 @@ import {
 } from './workPlacement';
 import { isPinnedComplete, isPinnedInProgress } from './duration';
 import {
-  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
+  CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, contourForLoad, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
 } from '@/engine/contour/contourEngine';
 import { parseDate, parseInstant, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart, dayOf, diffCalendarDays } from '@/utils/dateUtils';
@@ -87,7 +87,7 @@ export function assignmentDayUnits(
 ): number[] {
   const durationDays = task.time.scheduleDuration;
   const resolved = contour === undefined
-    ? matchContoursToAssignments(task.timephasedContours, siblings ?? [assignment]).get(assignment.id) ?? null
+    ? contourLookup(siblings ?? [assignment])(task, assignment)
     : contour;
   if (resolved && resolved.periods.length > 0) {
     const slotMinutes = Math.max(1, mpd);
@@ -137,7 +137,8 @@ export function contourLookup(
       m = matchContoursToAssignments(task.timephasedContours, byTask.get(task.id) ?? [assignment]);
       cache.set(task.id, m);
     }
-    return m.get(assignment.id) ?? null;
+    const found = m.get(assignment.id);
+    return found ? contourForLoad(task, assignment, found) : null;
   };
 }
 

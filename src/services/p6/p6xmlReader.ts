@@ -36,11 +36,12 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { deriveP6XmlScheduleOptions, P6XML_PROFILE_ID } from './p6xmlScheduleOptions';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine, seedScalarBands } from '@/utils/effectiveWorkTime';
-import { isFlatCurveValues, matchCurveValues, normalizeCurveValues } from '@/engine/contour/contourEngine';
+import {
+  isFlatCurveValues, matchCurveValues, normalizeCurveValues, periodsWithActualWork, taskWorkMinutes,
+} from '@/engine/contour/contourEngine';
 import { attachContours, axisOffsetMinutes, collectContour, p6SpreadToContourPeriods } from '@/services/contourIo';
 import { importedAssignmentRate, importedWorkFields, workRuleFromXerDurationType } from '@/engine/work/workRuleMapping';
 import { DEFAULT_WORK_RULE } from '@/types/workRule';
-import { taskWorkMinutes } from '@/engine/contour/contourEngine';
 import { buildRecordedTime, recordedFloatDays, type RecordedTime } from '@/engine/scheduler/recordedDates';
 import {
   OPS_CUSTOM_TASK_TYPE_UDF_TITLE,
@@ -1146,6 +1147,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       ];
       if (periods.length === 0 && plannedCurveRaw.indexOf(':') >= 0) {
         periods = p6SpreadToContourPeriods(plannedCurveRaw, anchorOffset('PlannedStartDate'), 'remaining');
+        if (workFields.actualWorkMinutes) periods = periodsWithActualWork(periods, workFields.actualWorkMinutes);
       }
       if (periods.length > 1 && periods.some(p => p.workMinutes > 0)) {
         collectContour(contoursByTaskId, taskId, { resourceUid: null, resourceId, periods });

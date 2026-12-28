@@ -33,6 +33,7 @@ export function contourEditModel(s: ContourEditSource, task: Task, assignment: R
   return {
     engine, mpd, contour, n, phases,
     periods: days.periods,
+    remainingRates: days.remainingRates,
     placement,
     isos: days.isos,
     shares,
@@ -45,6 +46,19 @@ export function contourEditModel(s: ContourEditSource, task: Task, assignment: R
 
 export type ContourEditModel = ReturnType<typeof contourEditModel>;
 
+export function editedRates(model: ContourEditModel, phases: readonly ContourPhase[]): number[] {
+  const rates = slotsFromPhases(phases, 1);
+  if (!model.periods) return rates;
+  let day = 0;
+  for (const phase of model.phases) {
+    const end = day + phase.days;
+    for (; day < end; day++) {
+      if (rates[day] === phase.unitsPerDay) rates[day] = model.remainingRates[day];
+    }
+  }
+  return rates;
+}
+
 export function contourPeriodsOfPhases(model: ContourEditModel, phases: readonly ContourPhase[]): TimephasedContourPeriod[] {
   if (model.periods && sameValue(model.phases, phases)) return model.periods;
   let left = model.n;
@@ -53,6 +67,6 @@ export function contourPeriodsOfPhases(model: ContourEditModel, phases: readonly
     left -= days;
     return { ...phase, days };
   });
-  return contourPeriodsFromRates(model.periods, slotsFromPhases(withinTask, 1), model.placement, model.mpd,
-    model.periods ? model.phases : undefined);
+  return contourPeriodsFromRates(model.periods, editedRates(model, withinTask), model.placement, model.mpd,
+    model.periods ? model.remainingRates : undefined);
 }

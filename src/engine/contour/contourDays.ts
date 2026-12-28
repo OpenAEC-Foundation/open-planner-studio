@@ -1,9 +1,8 @@
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
-import type { ContourPhase } from './contourPhases';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { shownRemainingWorkMinutes } from '@/engine/work/shownWork';
 import { remainingMinutesOf, totalMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
-import { contourWorkAtProgress, periodsWithActualWork } from './contourEngine';
+import { contourWorkAtProgress, periodsWithActualWork, periodsWithRemainingWork, unoccupiedSpans, type Span } from './contourEngine';
 import { assignmentDaily, rateWorkOnPlacement, taskLoadPlacement, type LoadProgress } from '@/engine/scheduler/ResourceLoad';
 import { assignmentPlacementLoad, type PlacementDay, type PlacementOptions } from '@/engine/scheduler/workPlacement';
 import type { ResourceAssignment } from '@/types/resource';
@@ -22,7 +21,8 @@ interface ContourDayModel {
 const SHARE_EPS = 1e-9;
 
 function periodsForEdit(
-  assignment: ResourceAssignment, contour: TaskTimephasedContour | null, planned: () => TimephasedContourPeriod[],
+  task: Task, hoursPerDay: number, assignment: ResourceAssignment, contour: TaskTimephasedContour | null,
+  planned: () => TimephasedContourPeriod[],
 ): TimephasedContourPeriod[] | undefined {
   const { actualWorkMinutes: actual, remainingWorkMinutes: remaining } = assignment;
   const total = (periods: TimephasedContourPeriod[]) => periods.reduce((s, p) => s + p.workMinutes, 0);
@@ -34,17 +34,9 @@ function periodsForEdit(
   }
   const { periods } = contour;
   if (actual === undefined || remaining === undefined) return periods;
-  if (actual > 0 && !periods.some(p => p.kind === 'actual') && Math.abs(total(periods) - remaining) < 1e-6) {
-    const performed = periodsWithActualWork(planned(), actual).filter(p => p.kind === 'actual');
-    const start = periods.reduce((min, p) => p.workMinutes > 0 ? Math.min(min, p.afterMinutes) : min, Infinity);
-    const end = performed.reduce((max, p) => Math.max(max, p.afterMinutes + p.minutes), 0);
-    if (start >= end) return [...performed, ...periods];
-    if (start > 0) {
-      const history = performed.filter(p => p.afterMinutes < start)
-        .map(p => ({ ...p, minutes: Math.min(p.minutes, start - p.afterMinutes) }));
-      const done = total(history);
-      if (done > 0) return [...history.map(p => ({ ...p, workMinutes: p.workMinutes * actual / done })), ...periods];
-    }
+  const booked = periods.reduce((s, p) => s + (p.kind === 'actual' ? p.workMinutes : 0), 0);
+  if (Math.abs(booked - actual) < 1e-6) {
+    return periodsWithRemainingWork(periods, remaining, task, hoursPerDay);
   }
   const work = total(periods);
   if (!(work > 0)) return actual + remaining > 0 ? periodsWithActualWork(planned(), actual) : periods;
@@ -93,7 +85,7 @@ export function contourDayModel(
     return planned;
   };
   const ratesOf = (units: number[]) => units.map((u, i) => shares[i] > SHARE_EPS ? Number((u / shares[i]).toPrecision(12)) : 0);
-  const periods = periodsForEdit(assignment, contour, () => contourPeriodsFromRates(undefined, ratesOf(load()), days, mpd));
+  const periods = periodsForEdit(task, engine.hoursPerDay, assignment, contour, () => contourPeriodsFromRates(undefined, ratesOf(load()), days, mpd));
   const loadOf = (kind: TimephasedContourPeriod['kind']) => {
     const selected = periods?.filter(p => p.kind === kind);
     return selected?.length ? assignmentPlacementLoad(assignment, days, mpd, { resourceUid: null, periods: selected }, () => [])
@@ -127,38 +119,6 @@ export function ratesFromShapeWork(work: readonly number[], shares: readonly num
   return work.map((w, i) => (shares[i] > 0 && Number.isFinite(w) && w > 0 ? (w / mpd) * scale : 0));
 }
 
-interface Span {
-  afterMinutes: number;
-  minutes: number;
-}
-
-function outside(spans: Span[]) {
-  const ranges: { from: number; to: number }[] = [];
-  for (const p of spans.sort((a, b) => a.afterMinutes - b.afterMinutes)) {
-    const last = ranges[ranges.length - 1];
-    const to = p.afterMinutes + p.minutes;
-    if (last && last.to >= p.afterMinutes) last.to = Math.max(last.to, to);
-    else ranges.push({ from: p.afterMinutes, to });
-  }
-  return (from: number, minutes: number): Span[] => {
-    const end = from + minutes;
-    let lo = 0;
-    let hi = ranges.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (ranges[mid].to <= from) lo = mid + 1;
-      else hi = mid;
-    }
-    const parts: Span[] = [];
-    for (let i = lo; i < ranges.length && ranges[i].from < end; i++) {
-      if (ranges[i].from > from + SHARE_EPS) parts.push({ afterMinutes: from, minutes: ranges[i].from - from });
-      from = ranges[i].to;
-    }
-    if (from + SHARE_EPS < end) parts.push({ afterMinutes: from, minutes: end - from });
-    return parts;
-  };
-}
-
 type EditDay = Pick<PlacementDay, 'share' | 'residueMinutes'> & {
   axisEnd?: number;
   freeFraction?: number;
@@ -173,7 +133,7 @@ function endOfDay(day: EditDay): number {
 export function unbookedDays({ days, periods, remainingRates }: ContourDayModel): EditDay[] {
   const booked = periods?.filter(p => p.kind === 'actual' && p.workMinutes > 0);
   if (!periods || !booked?.length) return days;
-  const free = outside(booked);
+  const free = unoccupiedSpans(booked);
   return days.map((d, i) => {
     const axisEnd = endOfDay(d);
     const ranges = d.ranges.flatMap(r => free(r.afterMinutes, r.axisMinutes).map(p => ({
@@ -202,7 +162,7 @@ function retainedPeriods(
     if (changed[i]) replaced.push({ afterMinutes: start, minutes: end - start });
     start = end;
   });
-  const keep = outside(replaced);
+  const keep = unoccupiedSpans(replaced);
   return periods.flatMap(p => {
     if (p.kind === 'actual') return [];
     return keep(p.afterMinutes, p.minutes).map(span => span.minutes === p.minutes ? p : {
@@ -216,21 +176,10 @@ export function contourPeriodsFromRates(
   rates: readonly number[],
   days: readonly EditDay[],
   mpd: number,
-  initial?: readonly ContourPhase[],
+  initial?: readonly number[],
 ): TimephasedContourPeriod[] {
   const actual = (existing ?? []).filter(p => p.kind === 'actual');
-  const changed = days.map(() => !initial);
-  let start = 0;
-  for (const phase of initial ?? []) {
-    const end = start + phase.days;
-    for (let i = start; i < end; i++) {
-      if (days[i].share > 0 && (rates[i] ?? 0) !== phase.unitsPerDay) {
-        changed.fill(true, start, end);
-        break;
-      }
-    }
-    start = end;
-  }
+  const changed = days.map((d, i) => !initial || (d.share > 0 && (rates[i] ?? 0) !== initial[i]));
   const remaining = existing && initial ? retainedPeriods(existing, days, changed) : [];
   let lastRate = 0;
   days.forEach((d, i) => {
