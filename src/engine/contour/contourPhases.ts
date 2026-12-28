@@ -5,13 +5,13 @@ export interface ContourPhase {
 
 const UNITS_EPS = 0.005;
 
-export function phasesFromSlots(slotWork: readonly number[], slotMinutes: number): ContourPhase[] {
+export function phasesFromSlots(slotWork: readonly number[], slotMinutes: number, tolerance = UNITS_EPS): ContourPhase[] {
   const mpd = Math.max(1, slotMinutes);
   const out: ContourPhase[] = [];
   for (const w of slotWork) {
     const units = Number.isFinite(w) && w > 0 ? w / mpd : 0;
     const last = out[out.length - 1];
-    if (last && Math.abs(last.unitsPerDay - units) <= UNITS_EPS) last.days += 1;
+    if (last && Math.abs(last.unitsPerDay - units) <= tolerance) last.days += 1;
     else out.push({ days: 1, unitsPerDay: units });
   }
   return out;

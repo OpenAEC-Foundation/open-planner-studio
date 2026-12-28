@@ -1,5 +1,6 @@
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { shownRemainingWorkMinutes } from '@/engine/work/shownWork';
 import { assignmentLoadOnPlacement, taskLoadPlacement } from '@/engine/scheduler/ResourceLoad';
 import { assignmentPlacementLoad, type PlacementDay, type PlacementOptions } from '@/engine/scheduler/workPlacement';
 import type { ResourceAssignment } from '@/types/resource';
@@ -12,13 +13,56 @@ interface ContourDayModel {
   actualMinutes: number[];
   remainingRates: number[];
   mpd: number;
+  periods?: TimephasedContourPeriod[];
 }
 
 const SHARE_EPS = 1e-9;
 
-function withPeriods(contour: TaskTimephasedContour, kind: TimephasedContourPeriod['kind']): TaskTimephasedContour | null {
-  const periods = contour.periods.filter(p => (kind === 'actual' ? p.kind === 'actual' : p.kind !== 'actual'));
-  return periods.length > 0 ? { ...contour, periods } : null;
+function distributeActualWork(periods: TimephasedContourPeriod[], booked: number): TimephasedContourPeriod[] {
+  const ordered = [...periods].sort((a, b) => Number(b.kind === 'actual') - Number(a.kind === 'actual')
+    || a.afterMinutes - b.afterMinutes);
+  const out: TimephasedContourPeriod[] = [];
+  let left = booked;
+  for (const p of ordered) {
+    if (left <= SHARE_EPS) out.push({ ...p, kind: 'remaining' });
+    else if (p.workMinutes <= left + SHARE_EPS) {
+      out.push({ ...p, kind: 'actual' });
+      left -= p.workMinutes;
+    } else {
+      const elapsed = p.minutes * (left / p.workMinutes);
+      out.push({ ...p, kind: 'actual', minutes: elapsed, workMinutes: left });
+      out.push({
+        afterMinutes: p.afterMinutes + elapsed, minutes: p.minutes - elapsed,
+        workMinutes: p.workMinutes - left, kind: 'remaining',
+      });
+      left = 0;
+    }
+  }
+  return out;
+}
+
+function periodsForEdit(
+  assignment: ResourceAssignment, contour: TaskTimephasedContour | null, planned: () => TimephasedContourPeriod[],
+): TimephasedContourPeriod[] | undefined {
+  const { actualWorkMinutes: actual, remainingWorkMinutes: remaining } = assignment;
+  const total = (periods: TimephasedContourPeriod[]) => periods.reduce((s, p) => s + p.workMinutes, 0);
+  if (!contour) {
+    if (actual === 0 || (actual === undefined && remaining === undefined)) return;
+    const periods = planned();
+    const booked = actual ?? total(periods) - remaining!;
+    return booked > SHARE_EPS ? distributeActualWork(periods, booked) : undefined;
+  }
+  const { periods } = contour;
+  if (actual === undefined || remaining === undefined) return periods;
+  const done = total(periods.filter(p => p.kind === 'actual'));
+  if (Math.abs(done - actual) < 1e-6) return periods;
+  const work = total(periods);
+  if (Math.abs(work - actual - remaining) < 1e-6) return distributeActualWork(periods, actual);
+  if (!done && Math.abs(work - remaining) < 1e-6) {
+    const performed = distributeActualWork(planned(), actual).filter(p => p.kind === 'actual');
+    return [...performed, ...periods];
+  }
+  return periods;
 }
 
 export function contourDayModel(
@@ -31,13 +75,25 @@ export function contourDayModel(
   const mpd = minutesPerWorkDay(engine.hoursPerDay);
   const days = taskLoadPlacement(task, engine, options)?.days ?? [];
   const shares = days.map(d => d.share);
-  const loadOf = (c: TaskTimephasedContour | null) => (c ? assignmentPlacementLoad(assignment, days, mpd, c, () => []) : days.map(() => 0));
-  const actualLoad = contour ? loadOf(withPeriods(contour, 'actual')) : days.map(() => 0);
-  const remainingLoad = contour
-    ? loadOf(withPeriods(contour, 'remaining'))
-    : assignmentLoadOnPlacement(task, assignment, days, engine, null);
+  let planned: number[] | undefined;
+  const load = () => {
+    const source = assignment.actualWorkMinutes && assignment.remainingWorkMinutes === undefined
+      ? { ...assignment, remainingWorkMinutes: shownRemainingWorkMinutes(task, assignment, undefined, engine.hoursPerDay) }
+      : assignment;
+    return planned ??= assignmentLoadOnPlacement(task, source, days, engine, null);
+  };
+  const periods = periodsForEdit(assignment, contour, () => contourPeriodsFromRates(
+    undefined, load().map((u, i) => shares[i] > SHARE_EPS ? u / shares[i] : 0), days, mpd,
+  ));
+  const loadOf = (kind: TimephasedContourPeriod['kind']) => {
+    const selected = periods?.filter(p => p.kind === kind);
+    return selected?.length ? assignmentPlacementLoad(assignment, days, mpd, { resourceUid: null, periods: selected }, () => [])
+      : days.map(() => 0);
+  };
+  const actualLoad = loadOf('actual');
+  const remainingLoad = periods ? loadOf('remaining') : load();
   return {
-    days,
+    days, periods,
     isos: days.map(d => d.iso),
     shares,
     actualMinutes: actualLoad.map(u => u * mpd),

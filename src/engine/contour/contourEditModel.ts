@@ -1,4 +1,5 @@
 import type { Task, TimephasedContourPeriod } from '@/types/task';
+import { sameValue } from '@/utils/sameValue';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Project } from '@/types/project';
 import { contourSiblings, costResourceIds, type Resource, type ResourceAssignment } from '@/types/resource';
@@ -25,9 +26,11 @@ export function contourEditModel(s: ContourEditSource, task: Task, assignment: R
   const days = contourDayModel(task, assignment, contour, engine, effectiveSchedulingOptions(s.project));
   const mpd = days.mpd;
   const n = days.days.length;
-  const phases = fitPhasesToDays(phasesFromSlots(days.remainingRates.map(r => r * mpd), mpd), n, assignment.unitsPerDay);
+  const exact = days.periods || assignment.remainingWorkMinutes !== undefined;
+  const phases = fitPhasesToDays(phasesFromSlots(days.remainingRates.map(r => r * mpd), mpd, exact ? 1e-10 : undefined), n, assignment.unitsPerDay);
   return {
     engine, mpd, contour, n, phases,
+    periods: days.periods,
     placement: days.days,
     isos: days.isos,
     shares: days.shares,
@@ -41,11 +44,12 @@ export function contourEditModel(s: ContourEditSource, task: Task, assignment: R
 export type ContourEditModel = ReturnType<typeof contourEditModel>;
 
 export function contourPeriodsOfPhases(model: ContourEditModel, phases: readonly ContourPhase[]): TimephasedContourPeriod[] {
+  if (model.periods && sameValue(model.phases, phases)) return model.periods;
   let left = model.n;
   const withinTask = phases.map((phase) => {
     const days = Math.min(Math.max(0, Math.floor(phase.days)), left);
     left -= days;
     return { ...phase, days };
   });
-  return contourPeriodsFromRates(model.contour?.periods, slotsFromPhases(withinTask, 1), model.placement, model.mpd);
+  return contourPeriodsFromRates(model.periods, slotsFromPhases(withinTask, 1), model.placement, model.mpd);
 }
