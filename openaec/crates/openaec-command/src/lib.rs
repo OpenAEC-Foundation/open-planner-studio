@@ -309,7 +309,8 @@ pub trait Host {
     /// [`link::CONTINUE`] takes it. Null for one that cannot be handed over. Null, or one with `"behind": true`, also
     /// says that its unsaved work could not be written down, or only an older version of it: the server without a window
     /// does not stop for that. One with `behind` stays here when the open app takes the others, because the newer work is
-    /// still here; after a crash it is the best there is, and the app gets it.
+    /// still here; after a crash it is the best there is, and the app gets it. A host that cannot say what is open gives
+    /// only null, never an empty list: what was written down before then stays.
     ///
     /// What is too large for the text of a document, such as the model it was read from, goes in a file of its own
     /// ([`headless::attach`]), and the document names it: `"attachments": ["<name>"]`.

@@ -90,7 +90,7 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
     let mut folders = Choice::now(dir).settings.folders();
     // Whoever starts without it writes over it.
     let kept = Kept::read(dir)?;
-    let mut session = Session { dir, port: 0, host: start(folders.clone())?, stuck: Vec::new(), written: kept.text(), refused: None, changed: true };
+    let mut session = Session { dir, port: 0, host: start(folders.clone())?, stuck: Vec::new(), written: kept.clone(), refused: None, changed: true };
     let mut front = kept.front;
     for document in kept.documents {
         if session.host.execute(CONTINUE, &document).is_err() {
@@ -105,7 +105,7 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
     if let Some(from) = front {
         Front::move_to(dir, from, link.port, lost(dir, from));
     }
-    session.keep();
+    session.keep(None);
     let tell = |front: Front| _ = link.front(&front);
     tell(session.host.front());
     let (mut used, mut kept) = (Instant::now(), Instant::now());
@@ -143,7 +143,7 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
                 tell(session.host.front());
                 // Saved: what was kept is older than the file now, and must not come back after a crash.
                 if unsaved && !session.host.front().unsaved {
-                    session.keep();
+                    session.keep(None);
                 }
                 request.answer(answer);
             }
@@ -165,7 +165,7 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
         }
         if stop || session.changed && (quiet || kept.elapsed() >= KEEP) {
             kept = Instant::now();
-            let done = session.keep();
+            let done = session.keep(None);
             tell(Front { kept: done, ..session.host.front() });
             if let Some(request) = leave {
                 request.answer(Ok(json!(done)));
@@ -188,7 +188,7 @@ struct Session<'a> {
     /// What was kept and does not open here. It stays in the file, for the app.
     stuck: Vec<Value>,
     /// What is in the file with unsaved work.
-    written: String,
+    written: Kept,
     /// When the app did not take everything.
     refused: Option<Instant>,
     /// There may be other work than what is in the file.
@@ -203,49 +203,64 @@ impl Session<'_> {
             return None;
         }
         let mut app = Window::apps(self.dir).next()?;
-        let mut documents = self.host.kept();
+        let documents = self.host.kept();
         // Whoever works in the one in front stays with it, so that one only goes when all of them do.
-        let front = documents.pop();
-        let mut taken: Vec<bool> = documents.into_iter().map(|document| give(self.dir, &mut app, document)).collect();
-        if let Some(front) = front {
-            taken.push(!taken.contains(&false) && give(self.dir, &mut app, front));
+        let mut taken: Vec<bool> = Vec::new();
+        for (i, document) in documents.iter().enumerate() {
+            let waits = i + 1 == documents.len() && taken.contains(&false);
+            taken.push(!waits && give(self.dir, &mut app, document));
         }
         self.host.gave(&taken);
-        self.keep();
+        let left = (!unsure(&documents)).then(|| documents.into_iter().zip(&taken).filter(|(_, taken)| !**taken).map(|(document, _)| document).collect());
+        self.keep(left);
         self.refused = taken.contains(&false).then(Instant::now);
         self.refused.is_none().then_some(app.port)
     }
 
-    /// Write down the work that is in no file; whether that is done.
-    fn keep(&mut self) -> bool {
-        self.changed = false;
-        let mut documents = self.stuck.clone();
-        let mut whole = true;
-        let kept = self.host.kept();
+    /// Write down the work that is in no file; whether that is done. When the host cannot say what is open, that is what
+    /// was `left` of its documents a moment ago, otherwise what was written down before.
+    fn keep(&mut self, left: Option<Vec<Value>>) -> bool {
+        let front = self.host.front();
+        let mut kept = self.host.kept();
         let lost = kept.contains(&Value::Null);
-        let named: Vec<String> = documents.iter().chain(&kept).flat_map(attachments).map(String::from).collect();
-        for mut document in kept.into_iter().filter(|document| document.is_null() || document["unsaved"] == true) {
-            whole &= !document.is_null() && complete(self.dir, &document);
-            if !document.is_null() {
+        let mut whole = !lost;
+        let work = if unsure(&kept) && left.is_none() {
+            // The one in front is saved: what was kept of it is older than its file.
+            let saved = |document: &Value| !front.unsaved && front.path.is_some() && document["path"] == json!(front.path) && document["part"] == json!(front.part);
+            let documents: Vec<Value> = self.written.documents.iter().filter(|document| !saved(document) || self.stuck.contains(document)).cloned().collect();
+            Kept { front: self.written.front.filter(|_| documents.len() == self.written.documents.len()), documents }
+        } else {
+            if unsure(&kept) {
+                kept = left.unwrap_or_default();
+            }
+            let mut documents = self.stuck.clone();
+            for mut document in kept.iter().filter(|document| document["unsaved"] == true).cloned() {
+                whole &= complete(self.dir, &document);
                 without_steps(&mut document);
                 documents.push(document);
             }
-        }
-        let text = Kept { front: self.host.front().unsaved.then_some(self.port), documents }.text();
-        if text != self.written {
-            if write_kept(self.dir, &text).is_err() {
+            Kept { front: front.unsaved.then_some(self.port), documents }
+        };
+        self.changed = !whole;
+        if work != self.written {
+            if write_kept(self.dir, &work.text()).is_err() {
                 self.changed = true;
                 return false;
             }
-            self.written = text;
+            self.written = work;
         }
         // A document that could not be written down may still need what is there.
         if !lost {
+            let named: Vec<String> = self.stuck.iter().chain(&kept).flat_map(attachments).map(String::from).collect();
             clean(self.dir, &named);
         }
-        self.changed = !whole;
         whole
     }
+}
+
+/// Whether the host cannot say what is open, or can write down none of it.
+fn unsure(kept: &[Value]) -> bool {
+    !kept.is_empty() && kept.iter().all(Value::is_null)
 }
 
 /// Without what can be taken back: that is not worth the room.
@@ -288,26 +303,28 @@ fn clean(dir: &Path, named: &[String]) {
 }
 
 /// Whether the app goes on with this document. Unsaved work that is not [`complete`] stays here, with the rest of it.
-fn give(dir: &Path, app: &mut Window, mut document: Value) -> bool {
-    if document["behind"] == true {
+fn give(dir: &Path, app: &mut Window, document: &Value) -> bool {
+    if document.is_null() || document["behind"] == true {
         return false;
     }
     let large = |document: &Value| document.to_string().len() > MOST;
-    let short = !complete(dir, &document);
-    if short || large(&document) {
-        without_steps(&mut document);
-        if short || large(&document) {
-            if document["unsaved"] == true {
-                return false;
-            }
-            document = in_file(&document["path"], &document["chosen"], &document["part"]);
-        }
+    let short = !complete(dir, document);
+    if !short && !large(document) {
+        return app.execute(CONTINUE, document).is_ok();
     }
-    app.execute(CONTINUE, &document).is_ok()
+    let mut less = document.clone();
+    without_steps(&mut less);
+    if short || large(&less) {
+        if document["unsaved"] == true {
+            return false;
+        }
+        less = in_file(&document["path"], &document["chosen"], &document["part"]);
+    }
+    app.execute(CONTINUE, &less).is_ok()
 }
 
 /// The work that is in no file.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Serialize, Deserialize)]
 struct Kept {
     /// The port of the server that kept it, when what was in front there is the last of these.
     front: Option<u16>,
@@ -509,6 +526,94 @@ mod tests {
             assert!(attach(&dir, wrong, b"x").is_err(), "{wrong}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A document that is not in a file, as long as the host can say what is open.
+    struct Unsure(Arc<Mutex<bool>>);
+    impl Host for Unsure {
+        fn execute(&mut self, _: &str, _: &Value) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+        fn kept(&self) -> Vec<Value> {
+            vec![if *self.0.lock().unwrap() { json!({ "path": null, "unsaved": true }) } else { Value::Null }]
+        }
+    }
+
+    #[test]
+    fn what_was_written_down_stays_when_the_host_cannot_say_what_is_open() {
+        let dir = std::env::temp_dir().join(format!("openaec-unsure-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sure = Arc::new(Mutex::new(true));
+        let (at, says) = (dir.clone(), Arc::clone(&sure));
+        let server = std::thread::spawn(move || run(&at, "1", &[], |_| Ok(Box::new(Unsure(Arc::clone(&says)))), UNUSED));
+        while Kept::read(&dir).unwrap().documents.is_empty() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        *sure.lock().unwrap() = false;
+        assert!(stop(&dir).unwrap_err().contains("goes on"));
+        assert_eq!(Kept::read(&dir).unwrap().documents.len(), 1);
+        *sure.lock().unwrap() = true;
+        stop(&dir).unwrap();
+        server.join().unwrap().unwrap();
+        assert_eq!(Kept::read(&dir).unwrap().documents.len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Documents by hand: what the host says is open, and what is in front.
+    #[derive(Default)]
+    struct Says {
+        kept: Vec<Value>,
+        /// After the app took some.
+        then: Option<Vec<Value>>,
+        front: Front,
+    }
+    struct Told(Arc<Mutex<Says>>);
+    impl Host for Told {
+        fn execute(&mut self, _: &str, _: &Value) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+        fn front(&self) -> Front {
+            self.0.lock().unwrap().front.clone()
+        }
+        fn kept(&self) -> Vec<Value> {
+            self.0.lock().unwrap().kept.clone()
+        }
+        fn gave(&mut self, _: &[bool]) {
+            let mut says = self.0.lock().unwrap();
+            if let Some(then) = says.then.take() {
+                says.kept = then;
+            }
+        }
+    }
+
+    #[test]
+    fn work_that_is_saved_or_taken_does_not_come_back_when_the_host_cannot_say_what_is_open() {
+        let dir = std::env::temp_dir().join(format!("openaec-told-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // As the server has it, so the app does not take the kept work itself.
+        let only = lock(&dir).unwrap();
+        only.lock().unwrap();
+        let work = |path: &str| json!({ "path": path, "unsaved": true });
+        let says = Arc::new(Mutex::new(Says { kept: vec![work("a"), work("b")], ..Says::default() }));
+        let mut session = Session { dir: &dir, port: 1, host: Box::new(Told(Arc::clone(&says))), stuck: vec![json!({ "path": "b", "unsaved": true, "now": "stuck" })], written: Kept::default(), refused: None, changed: true };
+        let paths = || Kept::read(&dir).unwrap().documents.iter().map(|d| d["path"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert!(session.keep(None) && paths() == ["b", "a", "b"]);
+        // `b` is in front and saved, and then nothing can be said: only the older version of `b` goes, not what never opened here.
+        *says.lock().unwrap() = Says { kept: vec![Value::Null], front: Front { path: Some("b".into()), ..Front::default() }, ..Says::default() };
+        assert!(!session.keep(None) && session.changed && paths() == ["b", "a"]);
+        // The app takes `a`, and what is left cannot be written down.
+        *says.lock().unwrap() = Says { kept: vec![work("a"), Value::Null], then: Some(vec![Value::Null]), ..Says::default() };
+        let got: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let heard = Arc::clone(&got);
+        let app = Server::start(&dir, "1", move |r| { heard.lock().unwrap().push(r.params["path"].clone()); r.answer(Ok(Value::Null)) }).unwrap();
+        assert_eq!(session.hand_over(), None);
+        assert_eq!(*got.lock().unwrap(), ["a"]);
+        assert_eq!(paths(), ["b"]);
+        assert!(!session.keep(None) && paths() == ["b"]);
+        drop(app);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
