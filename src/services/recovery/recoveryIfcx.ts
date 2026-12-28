@@ -53,9 +53,93 @@ export function sameRecoveryIfcx(a: { ifcx?: RecoveryIfcxMark }, b: { ifcx?: Rec
   const y = b.ifcx?.known ?? null;
   return !!a.ifcx === !!b.ifcx && x?.sha256 === y?.sha256 && x?.byteLength === y?.byteLength && x?.origin === y?.origin
     && x?.utf8Bom === y?.utf8Bom && a.ifcx?.utf8Bom === b.ifcx?.utf8Bom
-    && a.ifcx?.retainedText === b.ifcx?.retainedText
+    && sameModelText(a.ifcx, b.ifcx)
     && a.ifcx?.references === b.ifcx?.references && a.ifcx?.targetRecentId === b.ifcx?.targetRecentId
-    && a.ifcx?.mergeBase?.text === b.ifcx?.mergeBase?.text && a.ifcx?.mergeBase?.written === b.ifcx?.mergeBase?.written
     && a.ifcx?.targetHandle === b.ifcx?.targetHandle && a.ifcx?.modelHandle === b.ifcx?.modelHandle
     && a.ifcx?.modelLocation === b.ifcx?.modelLocation && a.ifcx?.format === b.ifcx?.format && a.ifcx?.lossless === b.ifcx?.lossless;
+}
+
+const WEB_INLINE_TEXT_LIMIT = 65_536;
+type ModelText = Pick<RecoveryIfcxMark, 'retainedText' | 'mergeBase'>;
+
+export interface WebIfcxText extends ModelText {
+  revision: string;
+}
+
+interface TextMark {
+  length: number;
+  checksum: number;
+}
+
+export interface WebTextReference {
+  revision: string;
+  retained?: TextMark;
+  base?: TextMark;
+  written?: TextMark;
+}
+
+function fnv1aCodeUnits(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+function textMark(text?: string): TextMark | undefined {
+  return text === undefined ? undefined : { length: text.length, checksum: fnv1aCodeUnits(text) };
+}
+
+function validMark(mark: TextMark): boolean {
+  return !!mark && !Array.isArray(mark) && Number.isSafeInteger(mark.length) && mark.length >= 0
+    && Number.isInteger(mark.checksum) && (mark.checksum >>> 0) === mark.checksum;
+}
+
+function matchesMark(value: unknown, mark?: TextMark): boolean {
+  if (!mark) return value === undefined;
+  return typeof value === 'string' && value.length === mark.length && fnv1aCodeUnits(value) === mark.checksum;
+}
+
+export function validTextReference({ ifcx, textRef }: { ifcx?: RecoveryIfcxMark; textRef?: WebTextReference }): boolean {
+  if (!textRef || Array.isArray(textRef) || typeof textRef.revision !== 'string' || !textRef.revision
+    || !ifcx || typeof ifcx !== 'object' || Array.isArray(ifcx)
+    || ifcx.retainedText !== undefined || ifcx.mergeBase !== undefined) return false;
+  const { retained, base, written } = textRef;
+  return (retained !== undefined || base !== undefined)
+    && (retained === undefined || (validMark(retained) && retained.length > 0))
+    && (base === undefined ? written === undefined : validMark(base) && written !== undefined && validMark(written));
+}
+
+export function matchesWebText(text: WebIfcxText, ref: WebTextReference): boolean {
+  return !!text && !Array.isArray(text) && text.revision === ref.revision
+    && matchesMark(text.retainedText, ref.retained)
+    && (ref.base === undefined ? text.mergeBase === undefined
+      : !!text.mergeBase && !Array.isArray(text.mergeBase)
+        && matchesMark(text.mergeBase.text, ref.base) && matchesMark(text.mergeBase.written, ref.written));
+}
+
+function sameModelText(a?: ModelText, b?: ModelText): boolean {
+  return a?.retainedText === b?.retainedText && a?.mergeBase?.text === b?.mergeBase?.text && a?.mergeBase?.written === b?.mergeBase?.written;
+}
+
+export interface CommittedWebText {
+  text: WebIfcxText;
+  textRef: WebTextReference;
+}
+
+export function webIfcxFields(
+  document: { ifcx?: RecoveryIfcxMark }, previous: WebTextReference | undefined, last: CommittedWebText | undefined,
+  allowSeparation: () => boolean, newRevision: () => string,
+): { ifcx?: RecoveryIfcxMark; textRef?: WebTextReference; text?: WebIfcxText } {
+  const { ifcx } = ifcxMetaFields(document);
+  if (!ifcx) return {};
+  const { retainedText, mergeBase, ...metadata } = ifcx;
+  const size = (retainedText?.length ?? 0) + (mergeBase?.text.length ?? 0) + (mergeBase?.written.length ?? 0);
+  if (size <= WEB_INLINE_TEXT_LIMIT || !allowSeparation()) return { ifcx };
+  if (last && last.textRef.revision === previous?.revision && sameModelText(last.text, ifcx)) {
+    return { ifcx: metadata, ...last };
+  }
+  const revision = newRevision();
+  return {
+    ifcx: metadata, text: { revision, retainedText, mergeBase },
+    textRef: { revision, retained: textMark(retainedText), base: textMark(mergeBase?.text), written: textMark(mergeBase?.written) },
+  };
 }

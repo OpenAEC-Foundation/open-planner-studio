@@ -471,12 +471,26 @@ async function main(): Promise<void> {
         close: async () => writeFileSync(this.path, bytes) };
     }
   }
+  const webManifest = () => [...db.store('records').values()]
+    .find(value => (value as { kind: string }).kind === 'manifest') as { version: number };
+  const large = app();
+  const largePath = join(dir, 'gevel.ifcx');
+  const source = modelBytes.toString('utf8').replace('Muur A', 'Gevel 🧱'.repeat(12_000));
+  writeFileSync(largePath, source);
+  await open(large, largePath, null);
+  const wall = large.getState().addTask({ name: 'Gevel plaatsen' });
+  assert.equal(await tick(large), true);
+  assert(webManifest().version > 6, 'oudere lezers moeten een herstelset met aparte modeltekst weigeren');
+  const restored = (await restore()).getState();
+  assert.equal(restored.ifcxSource?.text, source);
+  assert.equal(restored.tasks.find(t => t.id === wall)?.name, 'Gevel plaatsen');
+  await clearRecovery();
+
   const browser = app();
   await open(browser, plan, null);
   browser.getState().updateTask(browser.getState().tasks[0].id, { name: 'Browserbewerking' });
   await tick(browser);
-  const webManifest = [...db.store('records').values()].find(value => (value as { kind: string }).kind === 'manifest') as { version: number };
-  assert.equal(webManifest.version, 6);
+  assert.equal(webManifest().version, 6);
   const web = await restore();
   assert.deepEqual(web.getState().ifcxReferences, browser.getState().ifcxReferences);
   assert.equal(saveTargetRef(web.getState()), null);
