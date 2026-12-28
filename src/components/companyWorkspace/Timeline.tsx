@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { OccupancyRow } from '@/services/library/occupancy';
 import { resourceDisplayColor } from '@/engine/renderer/resourcePalette';
 import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { formatDate, parseDate, localTodayIso, addCalendarDays } from '@/utils/dateUtils';
 import type { Resource } from '@/types/resource';
 import type { Selection } from './state';
-import { drag } from './GridControls';
+import { ColumnResize, columnWidth, timelineColumnWidths, type LayoutEditor } from './GridControls';
 import { useLabel } from './controls';
 import { Icon } from '../icons';
 
@@ -21,7 +21,7 @@ export function Timeline({
   view,
   patch,
   layout,
-  resize,
+  editor,
   labels,
   units,
 }: {
@@ -31,7 +31,7 @@ export function Timeline({
   view: Selection;
   patch: (p: Partial<Selection>) => void;
   layout: Layout;
-  resize: (layout: Layout) => void;
+  editor: LayoutEditor<Layout>;
   labels: Record<string, string>;
   units: (x: number) => string;
 }) {
@@ -39,7 +39,7 @@ export function Timeline({
   const l = useLabel();
   const now = today();
   const { zoom, date } = view;
-  const [left, scroll] = useState(0);
+  const [first, setFirst] = useState(0);
   const [width, size] = useState(1000);
   const [limit, more] = useState(() =>
     Math.max(80, Math.ceil(view.scroll / 30) + 40, rows.findIndex((r) => r.libraryItemId === view.resource) + 1),
@@ -70,8 +70,11 @@ export function Timeline({
     return formatDate(v);
   };
   const count = index(end) + 1;
-  const first = Math.max(0, Math.floor(left / cell) - 2);
-  const last = Math.min(count, first + Math.ceil(width / cell) + 5);
+  const visible = Math.ceil(width / cell) + 5;
+  const last = Math.min(count, first + visible);
+  const scroll = useCallback((left: number) => {
+    setFirst(Math.max(0, Math.min(count - visible, Math.floor(left / cell) - 2)));
+  }, [cell, count, visible]);
   const periods = Array.from({ length: Math.max(0, last - first) }, (_, i) => {
     const a = at(first + i),
       b = at(first + i + 1);
@@ -98,19 +101,21 @@ export function Timeline({
   });
   const idx = index(date);
   const previous = useRef('');
+  const header = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = list.current!;
     function wheel(event: WheelEvent) {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.deltaX || !event.deltaY)
         return;
-      if (event.clientX < el.getBoundingClientRect().left + fixed || el.scrollWidth <= el.clientWidth) return;
-      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth - fixed : 1;
+      const side = header.current!.getBoundingClientRect();
+      if (event.clientX < side.right || el.scrollWidth <= el.clientWidth) return;
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth - side.width : 1;
       event.preventDefault();
       el.scrollLeft += event.deltaY * scale;
     }
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, [list, fixed]);
+  }, [list]);
   useLayoutEffect(() => {
     const el = list.current!;
     const observer = new ResizeObserver(() => size(el.clientWidth));
@@ -124,25 +129,22 @@ export function Timeline({
       previous.current !== zoom ||
       view.jump ||
       x < el.scrollLeft ||
-      x + cell > el.scrollLeft + el.clientWidth - fixed
+      x + cell > el.scrollLeft + el.clientWidth - header.current!.offsetWidth
     )
       el.scrollLeft = Math.max(0, x - cell * 2);
     previous.current = zoom;
-    scroll(el.scrollLeft);
-  }, [idx, date, cell, zoom, list, fixed, view.jump]);
-  const full = fixed + cell * count;
-  const side = {
-    width: fixed,
+  }, [idx, date, cell, zoom, list, view.jump]);
+  useLayoutEffect(() => {
+    scroll(list.current!.scrollLeft);
+  }, [idx, date, zoom, list, fixed, view.jump, scroll]);
+  const datesWidth = cell * count;
+  const sideWidth = `calc(100% - ${datesWidth}px)`;
+  const sideStyle = {
+    minWidth: 130 + cols.reduce((n, k) => n + timelineColumnWidths[k], 0),
     gridTemplateColumns:
-      'minmax(130px,1fr) ' + cols.map((k) => (k === 'period' ? '170px' : k === 'deficit' ? '94px' : '74px')).join(' '),
+      'minmax(130px,1fr) ' + cols.map((k) => timelineColumnWidths[k] + 'px').join(' '),
   };
-  const sideWidth = Math.max(
-    fixed - 1,
-    130 + cols.reduce((n, k) => n + (k === 'period' ? 170 : k === 'deficit' ? 94 : 74), 0),
-  );
   const offset = useRef(0);
-  const header = useRef<HTMLDivElement>(null);
-  const sideStyle = { ...side, width: sideWidth };
   const pad = <div style={{ width: cell * first }} />;
   function line(r: OccupancyRow, doc?: OccupancyRow['docs'][number]) {
     const id = r.libraryItemId,
@@ -170,12 +172,11 @@ export function Timeline({
         data-ops-occupancy-row={doc ? undefined : id}
         data-project={doc ? (doc === r.docs[r.docs.length - 1] ? 'last' : 'child') : undefined}
         data-expanded={!doc && expanded}
-        style={{ width: full }}
         data-selected={!doc && id === view.resource}
       >
         <div
           className="rt-side"
-          style={{ width: fixed }}
+          style={{ width: sideWidth }}
           ref={(el) => {
             if (el) el.scrollLeft = offset.current;
           }}
@@ -273,6 +274,7 @@ export function Timeline({
   return (
     <div
       className="rt-scroll"
+      style={{ display: 'grid', alignContent: 'start', gridAutoColumns: fixed + datesWidth }}
       ref={list}
       onScroll={(e) => {
         const el = e.currentTarget;
@@ -280,10 +282,10 @@ export function Timeline({
         if (limit < rows.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 120) more(limit + 80);
       }}
     >
-      <div className="rt-row rt-head" style={{ width: full }}>
+      <div className="rt-row rt-head">
         <div
           className="rt-side"
-          style={{ width: fixed }}
+          style={{ width: sideWidth }}
           ref={header}
           onScroll={(e) => {
             offset.current = e.currentTarget.scrollLeft;
@@ -301,13 +303,19 @@ export function Timeline({
             ))}
           </div>
         </div>
-        <div
-          title={l('resize')}
+        <ColumnResize
+          key={datesWidth}
           className="rt-resize"
-          style={{ left: fixed - 3 }}
-          onPointerDown={(e) =>
-            drag(e, (x) => resize({ ...layout, width: Math.max(160, Math.min(width - 140, fixed + x)) }))
-          }
+          editor={editor}
+          style={{ left: `calc(${columnWidth(fixed)} - 3px)` }}
+          label={l('resize')}
+          width={fixed}
+          min={160}
+          max={Math.max(160, width - 140)}
+          preview={(value) => {
+            if (list.current) list.current.style.gridTemplateColumns = value ? value + datesWidth + 'px' : '';
+          }}
+          resize={(current, width) => current.width === layout.width ? { ...current, width } : current}
         />
         {pad}
         {periods.map(({ a, b, label }) => (

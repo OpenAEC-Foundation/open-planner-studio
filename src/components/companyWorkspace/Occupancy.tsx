@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Timeline } from './Timeline';
-import { Columns, drag, useLayout } from './GridControls';
+import { Columns, drag, timelinePaneWidth, useLayout } from './GridControls';
 import { Icon } from '@/components/icons';
 import { Search, useLabel } from './controls';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -13,6 +13,7 @@ import type { CompanyPool } from '@/types/library';
 import type { OccupancyDocInput, OccupancyRow } from '@/services/library/occupancy';
 import { useCompanyWorkspace, type Selection } from './state';
 
+const defaults = { width: 435, hidden: ['projects', 'period'] };
 const load = (row: OccupancyRow, iso: string) => row.docs.reduce((sum, d) => sum + (d.dailyLoad[iso] ?? 0), 0);
 const missing = (row: OccupancyRow) => row.docs.some((d) => !d.counted);
 const first = (row: OccupancyRow) => row.docs.flatMap((d) => (d.firstDay ? [d.firstDay] : [])).sort()[0];
@@ -99,8 +100,7 @@ export function Occupancy({
     };
   }, [id, view]);
   const { date, resource } = view;
-  const defaults = { width: 435, hidden: ['projects', 'period'] };
-  const [layout, resize] = useLayout('timeline', defaults);
+  const [layout, editor] = useLayout('timeline', defaults);
   const labels = {
     capacity: l('capacity'),
     peak: l('peak'),
@@ -224,15 +224,11 @@ export function Occupancy({
         <Columns
           labels={labels}
           hidden={layout.hidden}
-          toggle={(k) => {
-            const show = layout.hidden.includes(k);
-            const delta = k === 'period' ? 170 : k === 'deficit' ? 94 : 74;
-            resize({
-              width: Math.max(160, layout.width + (show ? delta : -delta)),
-              hidden: show ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k],
-            });
-          }}
-          reset={() => resize(defaults)}
+          toggle={(k) => editor.save((current) => {
+            const hidden = current.hidden.includes(k) ? current.hidden.filter((x) => x !== k) : [...current.hidden, k];
+            return { ...current, width: timelinePaneWidth(current.width, current.hidden, hidden), hidden };
+          })}
+          reset={() => editor.save(() => defaults)}
         />
         <Search
           label={l('searchResources')}
@@ -266,7 +262,7 @@ export function Occupancy({
           rows={visible}
           items={items}
           layout={layout}
-          resize={resize}
+          editor={editor}
           labels={labels}
           units={units}
         />
