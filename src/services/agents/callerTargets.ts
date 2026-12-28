@@ -1,31 +1,48 @@
 import type { CommandContext } from '@/commands/command';
+import type { AppStoreContext } from '@/state/appStoreFactory';
 
 export type Caller = string | null;
 
-export function createCallerTargets() {
-  const targets = new Map<Caller, string>();
+interface Target { documentId: string; projectId: string | null }
 
-  function aim(caller: Caller, documentId: string | null): void {
-    if (documentId === null) targets.delete(caller);
-    else targets.set(caller, documentId);
+export function createCallerTargets(app: () => AppStoreContext) {
+  const targets = new Map<Caller, Target>();
+
+  const inFront = (): Target => {
+    const { activeDocumentId, project } = app().store.getState();
+    return { documentId: activeDocumentId, projectId: project.id };
+  };
+
+  function aim(caller: Caller, documentId: string): void {
+    const front = inFront();
+    if (documentId === front.documentId) targets.set(caller, front);
+    else if (targets.get(caller)?.documentId !== documentId) targets.set(caller, { documentId, projectId: null });
+  }
+
+  function expected(caller: Caller): string | null {
+    const target = targets.get(caller);
+    if (!target) return null;
+    const front = inFront();
+    const replaced = target.documentId === front.documentId && target.projectId !== null && target.projectId !== front.projectId;
+    return replaced ? `${target.documentId} before another file was opened in it` : target.documentId;
   }
 
   return {
-    aim,
     async run<T>(caller: Caller, ctx: CommandContext, run: (ctx: CommandContext) => Promise<T>): Promise<T> {
-      const own = { ...ctx, expectedDocId: targets.get(caller) ?? null };
+      const seen = inFront().documentId;
+      const told = expected(caller);
+      const own = { ...ctx, expectedDocId: told };
       const ran = await run(own);
-      aim(caller, own.expectedDocId);
+      const documentId = own.expectedDocId ?? seen;
+      const stillReplaced = documentId === told && documentId !== targets.get(caller)?.documentId;
+      if (!stillReplaced) aim(caller, documentId);
       return ran;
     },
     callersIn: (documentId: string): string[] =>
-      [...targets].flatMap(([caller, target]) => (caller !== null && target === documentId ? [caller] : [])),
+      [...targets].flatMap(([caller, target]) => (caller !== null && target.documentId === documentId ? [caller] : [])),
     resume(caller: Caller, callers: unknown, documentId: string): void {
       if (caller === null) aim(null, documentId);
       for (const named of Array.isArray(callers) ? callers : []) if (typeof named === 'string') aim(named, documentId);
-    },
-    forget(documentIds: readonly string[]): void {
-      for (const [caller, target] of targets) if (documentIds.includes(target)) targets.delete(caller);
     },
   };
 }

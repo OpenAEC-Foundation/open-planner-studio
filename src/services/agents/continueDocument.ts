@@ -40,7 +40,7 @@ export interface ContinueDeps {
 
 export const CONTINUE_TAKES = 'document.continue takes a kept document or a path.';
 
-export const HAND_OVER_TEXT_LIMIT = 128 << 20;
+export const INLINE_SOURCE_LIMIT = 64 << 20;
 
 export function base64(bytes: Uint8Array): string {
   let text = '';

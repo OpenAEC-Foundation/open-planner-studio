@@ -11,7 +11,7 @@ import { mcpDocumentTitle } from '@/commands/runtime';
 import { isActivePristine } from '@/state/activePlaceholder';
 import type { CallerTargets } from '@/services/agents/callerTargets';
 import type { Attachments } from '../mcp-server/src/platform';
-import { base64, continueDocument, HAND_OVER_TEXT_LIMIT, ownIfc, type ContinueDeps, type Continued, type KeptDocument } from '@/services/agents/continueDocument';
+import { base64, continueDocument, INLINE_SOURCE_LIMIT, ownIfc, type ContinueDeps, type Continued, type KeptDocument } from '@/services/agents/continueDocument';
 
 export type { Continued, KeptDocument };
 
@@ -26,7 +26,7 @@ async function withSourceCopy(doc: KeptDocument, save: RecoverySaveInput, id: st
   const bytes = save.ifcSourceCopies?.get(id)?.bytes;
   const sha256 = doc.recovery?.ifcSource?.sha256;
   if (!bytes || !sha256) return doc;
-  if (Math.ceil(bytes.length / 3) * 4 + JSON.stringify(doc).length <= HAND_OVER_TEXT_LIMIT) return { ...doc, ifcSourceCopy: base64(bytes) };
+  if (Math.ceil(bytes.length / 3) * 4 + JSON.stringify(doc).length <= INLINE_SOURCE_LIMIT) return { ...doc, ifcSourceCopy: base64(bytes) };
   const name = `${sha256}.ifc`;
   try {
     if (!await attachments.has(name)) await attachments.write(name, bytes);
@@ -92,10 +92,10 @@ export function createKeeper(app: AppStoreContext, { attachments, targets, ...de
       const payload = payloads.get(info.id);
       if (!payload) continue;
       const empty = isActivePristine(payload);
-      if (empty && !info.isActive) continue;
+      const callers = targets.callersIn(info.id);
+      if (empty && !info.isActive && callers.length === 0) continue;
       const title = mcpDocumentTitle(info);
       const document = empty ? { path: null, title, unsaved: false } : await entry(info.id, payload, title, save, now.historyEvents);
-      const callers = targets.callersIn(info.id);
       all.push(document && callers.length > 0 ? { ...document, callers } : document);
       listed.push(info.id);
     }
@@ -106,7 +106,6 @@ export function createKeeper(app: AppStoreContext, { attachments, targets, ...de
     const ids = Array.isArray(taken) ? listed.filter((_, at) => taken[at] === true) : [];
     listed = [];
     let closed = 0;
-    targets.forget(ids);
     for (const id of ids) {
       lastKept.delete(id);
       if (state().closeDocument(id)) closed++;

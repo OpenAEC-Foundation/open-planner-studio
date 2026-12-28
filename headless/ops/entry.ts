@@ -28,7 +28,7 @@ export interface Ops {
 
 let host: HeadlessHost | null = null;
 let attachments: Attachments | null = null;
-const targets = createCallerTargets();
+const targets = createCallerTargets(() => started().app);
 let keeper: ReturnType<typeof createKeeper> | null = null;
 
 function started(): HeadlessHost {

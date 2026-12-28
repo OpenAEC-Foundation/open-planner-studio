@@ -74,7 +74,7 @@ const CONTINUING = { id: 'document.switch', policy: 'tab' } as const;
 export async function startAppLink({ app, listen, invoke, context: assistant }: AppLinkDeps): Promise<() => void> {
   const queue = createSerialQueue();
   const state = () => app.store.getState();
-  const targets = createCallerTargets();
+  const targets = createCallerTargets(() => app);
   const context = async (): Promise<CommandContext> => {
     const ctx = await assistant();
     const { chosenFiles } = state();
