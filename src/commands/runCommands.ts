@@ -86,7 +86,7 @@ function runChecked(
   });
 }
 
-export type RanAsOne = { ok: true; results: RanCommand[] } | { ok: false; at: number | null; error: string };
+export type RanAsOne = { ok: true; results: RanCommand[] } | { ok: false; at: number | null; error: string; data?: unknown };
 
 type Step = 'free' | 'taken back' | 'last' | 'alone';
 
@@ -250,11 +250,11 @@ async function runTakenBack(
   const failed = ran.results[at];
   if (!failed || failed.ok) return { ok: false, at: null, error: ran.error ?? 'Nothing was run.' };
   const outcome = takeBackSince(ctx.app, start, byAssistant, seen);
-  if (outcome === 'taken back') return { ok: false, at, error: errorOf(failed) };
+  if (outcome === 'taken back') return { ok: false, at, error: errorOf(failed), data: failed.data };
   const why = outcome === 'changed meanwhile'
     ? 'the document was changed by someone else while they ran, and taking them back would take that change back too'
     : 'they could not be taken back';
-  return { ok: false, at: null, error: `Command ${at + 1} of ${total} failed: ${errorOf(failed)}\nThe commands before it stay done: ${why}.` };
+  return { ok: false, at: null, error: `Command ${at + 1} of ${total} failed: ${errorOf(failed)}\nThe commands before it stay done: ${why}.`, data: failed.data };
 }
 
 export async function runAsOne(calls: readonly CommandCall[], ctx: CommandContext): Promise<RanAsOne> {
@@ -274,7 +274,7 @@ export async function runAsOne(calls: readonly CommandCall[], ctx: CommandContex
     if (!ran.ok) {
       const at = tailFrom + i;
       const stays = at === 0 ? 'Nothing before it was run.' : `Command${at === 1 ? ' 1 was' : `s 1 to ${at} were`} carried out and stay${at === 1 ? 's' : ''} done.`;
-      return { ok: false, at: null, error: `Command ${at + 1} of ${calls.length} (${call.command}) failed: ${errorOf(ran)}\n${stays}` };
+      return { ok: false, at: null, error: `Command ${at + 1} of ${calls.length} (${call.command}) failed: ${errorOf(ran)}\n${stays}`, data: ran.data };
     }
     results.push(ran);
   }
