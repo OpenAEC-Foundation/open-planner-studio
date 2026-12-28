@@ -47,7 +47,7 @@ import { ALL_RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '@/services/i
 import { fixture as roundtripFixture } from './ifcRoundtripFixture';
 import {
   attempt, CLOCK, documentDifferences, documentOf, encode, modelDifferences, NEXT_MAJOR_PROFILE, olderIfcx, OLDER_FORM, openedAsStep, projectionOf, publicRouteProblems,
-  roundTrip, saveInputViaApp, stepRoundtrip, timestampOf,
+  roundTrip, saveInputViaApp, stepRoundtrip,
 } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
 import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
@@ -2143,7 +2143,6 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
   const tally = { geweigerd: 0, 'aanvaard en precies de projectie': 0 };
   for (const text of [...r4Plans().map(plan => writeIfcx(plan, CLOCK)), ...linkedDocuments()]) {
     const base = freeze(documentOf(text), true);
-    const writtenAt = timestampOf(text);
     const seen = new Map<string, number>();
     base.data.forEach((entry, index) => {
       const kind = Object.keys(entry.attributes).sort().join('+');
@@ -2165,7 +2164,7 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
           if (named && located) verdict = 'refused';
           else wrong.push(`${change.label} op ${entry.path}: geweigerd zonder object en veld: ${outcome.code} ${JSON.stringify(outcome.place)} ${outcome.message.slice(0, 160)}`);
         } else {
-          if (projectionOf(outcome, writtenAt, base.imports.length ? undefined : OLDER_FORM) === mutated) verdict = 'accepted';
+          if (projectionOf(outcome, CLOCK, base.imports.length ? undefined : OLDER_FORM) === mutated) verdict = 'accepted';
           else wrong.push(`${change.label} op ${entry.path}: aanvaard, maar het bestand is niet de projectie van wat de lezer teruggeeft`);
         }
         if (!verdict) continue;
