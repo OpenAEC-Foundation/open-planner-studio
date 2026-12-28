@@ -763,7 +763,8 @@ export const fileCommands: Command[] = [
           const allowed: IfcxModelReferences[] = [];
           for (const references of ifcxModelsIn(parsed)) {
             const source = references.modelSource;
-            if (source && !await readable(ifcxModelPathNextTo(path, source.fileName))) refuseIfcxModel(references);
+            const candidate = source && ifcxModelPathNextTo(path, source.fileName);
+            if (candidate && !await readable(candidate) && await fs.exists(candidate)) refuseIfcxModel(references);
             else allowed.push(references);
           }
           await findIfcxModels(allowed, { kind: 'path', path }, [], candidate => fs.readFile(candidate), fs);
