@@ -139,6 +139,7 @@ export interface McpFileFs extends FileIdentityFs {
   readTextFile(path: string): Promise<string>;
   readFile(path: string): Promise<Uint8Array>;
   confine?(path: string): Promise<string | null>;
+  realPath?(path: string): Promise<string>;
   scanTarget?(path: string): Promise<TargetForeignScan | null>;
   readonly replaceUserBytes?: UserFileReplace;
 }
@@ -167,6 +168,7 @@ export async function realFs(): Promise<McpFileFs> {
     readTextFile: (p) => readTextFile(p),
     readFile: (p) => readFile(p),
     scanTarget: (p) => scanTargetPathTauri(p),
+    realPath: async (p) => (await import('@tauri-apps/api/core')).invoke<string>('real_path', { path: p }),
     replaceUserBytes: {
       observe: observeRegularFileTauri,
       replace: async (p, prepared, expected, guards) => replaceOwnPathWithRecovery({
@@ -303,7 +305,7 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   const expanded = expandHome(home, input);
   const checks = folders.map((folder) => checkScope(folder, expanded));
   const inside = checks.find((check) => check.ok);
-  if (inside) return inside;
+  if (inside?.ok) return await throughLink(fs, folders, inside.path, input, kind) ?? inside;
   const unusable = checks.find((check) => !check.ok && !check.outside);
   if (unusable) return unusable;
   const target = normalizeAbsolutePath(expanded);
@@ -322,6 +324,20 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
     ok: false,
     reason: `Path '${input}' is outside the folders the person lets an assistant ${kind === 'read' ? 'open from' : 'save to'}: ` +
       `${folders.join(', ')}. Choose a path inside ${folders.length === 1 ? 'it' : 'one of them'}; app.folders lists them.`,
+  };
+}
+
+async function throughLink(fs: McpFileFs, folders: readonly string[], path: string, input: string, kind: 'read' | 'write'): Promise<ScopeCheck | null> {
+  const realPath = fs.realPath;
+  if (!realPath) return null;
+  const real = (p: string) => realPath(p).catch((error: unknown) => ({ error: errorText(error) }));
+  const [target, ...roots] = await Promise.all([path, ...folders].map(real));
+  if (typeof target !== 'string') return { ok: false, reason: target.error };
+  if (roots.some((root) => typeof root === 'string' && checkScope(root, target).ok)) return null;
+  return {
+    ok: false,
+    reason: `Path '${input}' leads through a link to '${target}', outside the folders the person lets an assistant ` +
+      `${kind === 'read' ? 'open from' : 'save to'}: ${folders.join(', ')}. Choose a path inside ${folders.length === 1 ? 'it' : 'one of them'}.`,
   };
 }
 

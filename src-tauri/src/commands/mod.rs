@@ -21,6 +21,7 @@
 
 pub mod open_backup_folder;
 pub mod place_file;
+pub mod real_path;
 
 /// Detecteer hoe de app op deze machine geïnstalleerd is, zodat de frontend kan
 /// beslissen óf en hoe de in-app updater mag werken.
