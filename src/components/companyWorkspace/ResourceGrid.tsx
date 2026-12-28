@@ -17,7 +17,7 @@ import { runShowingRefusal } from '@/state/runCommand';
 import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { placeMenuInViewport } from '@/components/canvas/ContextMenu';
-import { Columns, drag, useLayout } from './GridControls';
+import { ColumnResize, Columns, columnWidth, useLayout } from './GridControls';
 import { Picker, useLabel } from './controls';
 import { typeKeys } from './ResourceTools';
 
@@ -118,7 +118,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   };
   const extra = managed ? [] : ['origin', 'tasks', 'hours', 'peak', 'over', 'first', 'last'];
   const defaults: Layout = { order: [], hidden: extra, widths: {} };
-  const [layout, save] = useLayout(managed ? 'company' : 'project', defaults);
+  const [layout, editor] = useLayout(managed ? 'company' : 'project', defaults);
   const keys = [...base.filter((k) => k !== 'actions'), ...extra];
   const ordered = [...new Set([...layout.order.filter((k) => keys.includes(k)), ...keys])];
   const columns = [
@@ -210,7 +210,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
     });
   }
   const width = (k: string) => layout.widths[k] ?? widths[k] ?? 115;
-  const tableStyle = { minWidth: columns.reduce((n, k) => n + width(k), 0), tableLayout: 'fixed' as const };
+  const tableStyle = { tableLayout: 'fixed' as const };
   const header = (
     <thead>
       <tr>
@@ -218,7 +218,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
           <th
             key={k}
             data-ops-resource-total-head={k === "total" || undefined}
-            style={{ width: width(k) }}
+            style={{ width: columnWidth(width(k)) }}
             draggable={!draft && k !== 'actions'}
             onDragStart={(e) => e.dataTransfer.setData('application/ops-column', k)}
             onDragOver={(e) => e.preventDefault()}
@@ -228,7 +228,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
               if (draft || !ordered.includes(from) || from === k) return;
               const next = ordered.filter((x) => x !== from);
               next.splice(k === 'actions' ? next.length : ordered.indexOf(k), 0, from);
-              save({ ...layout, order: next });
+              editor.save((current) => ({ ...current, order: next }));
             }}
           >
             {k !== 'actions' && (
@@ -250,17 +250,16 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
                     ⌄
                   </button>
                 )}
-                <span
+                <ColumnResize
+                  key={managed ? 'company' : 'project'}
                   className="rg-size"
-                  onPointerDown={(e) => {
-                    const start = width(k);
-                    drag(e, (x) =>
-                      save({
-                        ...layout,
-                        widths: { ...layout.widths, [k]: Math.max(k === 'color' ? 30 : 65, start + x) },
-                      }),
-                    );
-                  }}
+                  editor={editor}
+                  label={l('resize') + ' ' + labels[k]}
+                  width={width(k)}
+                  min={k === 'color' ? 30 : 65}
+                  resize={(current, width) => current.widths[k] === layout.widths[k]
+                    ? { ...current, widths: { ...current.widths, [k]: width } }
+                    : current}
                 />
               </>
             )}
@@ -382,14 +381,14 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
           labels={Object.fromEntries(keys.filter((k) => k !== 'name').map((k) => [k, labels[k]]))}
           hidden={layout.hidden}
           toggle={(k) => {
-            save({
-              ...layout,
-              hidden: layout.hidden.includes(k) ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k],
-            });
+            editor.save((current) => ({
+              ...current,
+              hidden: current.hidden.includes(k) ? current.hidden.filter((x) => x !== k) : [...current.hidden, k],
+            }));
             if (filter.key === k) setFilter({ key: '', term: '' });
           }}
           reset={() => {
-            save(defaults);
+            editor.save(() => defaults);
             order({ key: '', direction: 1 });
             setFilter({ key: '', term: '' });
           }}

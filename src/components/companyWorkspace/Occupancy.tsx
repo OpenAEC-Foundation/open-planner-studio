@@ -100,7 +100,7 @@ export function Occupancy({
   }, [id, view]);
   const { date, resource } = view;
   const defaults = { width: 435, hidden: ['projects', 'period'] };
-  const [layout, resize] = useLayout('timeline', defaults);
+  const [layout, editor] = useLayout('timeline', defaults);
   const labels = {
     capacity: l('capacity'),
     peak: l('peak'),
@@ -225,14 +225,17 @@ export function Occupancy({
           labels={labels}
           hidden={layout.hidden}
           toggle={(k) => {
-            const show = layout.hidden.includes(k);
             const delta = k === 'period' ? 170 : k === 'deficit' ? 94 : 74;
-            resize({
-              width: Math.max(160, layout.width + (show ? delta : -delta)),
-              hidden: show ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k],
+            editor.save((current) => {
+              const show = current.hidden.includes(k);
+              return {
+                ...current,
+                width: Math.max(160, current.width + (show ? delta : -delta)),
+                hidden: show ? current.hidden.filter((x) => x !== k) : [...current.hidden, k],
+              };
             });
           }}
-          reset={() => resize(defaults)}
+          reset={() => editor.save(() => defaults)}
         />
         <Search
           label={l('searchResources')}
@@ -266,7 +269,7 @@ export function Occupancy({
           rows={visible}
           items={items}
           layout={layout}
-          resize={resize}
+          editor={editor}
           labels={labels}
           units={units}
         />

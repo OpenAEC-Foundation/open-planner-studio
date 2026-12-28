@@ -1,58 +1,184 @@
-import { useState, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
+import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
+import { readLocal, tryReadLocal } from '@/utils/settingsStore';
 import { Popover } from '../common/Popover';
 import { Icon } from '../icons';
 import { useLabel } from './controls';
 
-export function drag(e: PointerEvent, apply: (x: number, y: number) => void) {
+export function drag(e: PointerEvent, apply: (x: number, y: number) => void, finish?: () => void) {
   e.preventDefault();
   e.stopPropagation();
   const el = e.currentTarget as HTMLElement;
-  el.setPointerCapture(e.pointerId);
-  el.onpointermove = (ev) => apply(ev.clientX - e.clientX, ev.clientY - e.clientY);
-  el.onlostpointercapture = () => {
-    el.onpointermove = null;
+  try {
+    el.setPointerCapture(e.pointerId);
+  } catch {
+    return null;
+  }
+  const end = () => {
+    el.onpointermove = el.onpointerup = el.onpointercancel = el.onlostpointercapture = null;
+    window.removeEventListener('pagehide', end);
+    finish?.();
   };
+  el.onpointermove = (ev) => {
+    if (ev.pointerId === e.pointerId) apply(ev.clientX - e.clientX, ev.clientY - e.clientY);
+  };
+  el.onpointerup = el.onpointercancel = el.onlostpointercapture = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    if (ev.type === 'pointerup' && finish) apply(ev.clientX - e.clientX, ev.clientY - e.clientY);
+    end();
+  };
+  if (finish) window.addEventListener('pagehide', end);
+  return end;
 }
 
-const PROJECT_LAYOUT = 'ops-company-layout-v1-project';
-const COMPANY_LAYOUT = 'ops-company-layout-v1-company';
-const TIMELINE_LAYOUT = 'ops-company-layout-v1-timeline';
+const widthProperty = '--resource-width';
+export const columnWidth = (width: number) => `var(${widthProperty}, ${width}px)`;
 
-const layoutKeys = { project: PROJECT_LAYOUT, company: COMPANY_LAYOUT, timeline: TIMELINE_LAYOUT };
+type Edit<T> = (current: T) => T;
+type PendingResize<T> = { apply: Edit<T>; cancel: () => void };
+export type LayoutEditor<T> = {
+  save: (update: Edit<T>) => void;
+  pending: RefObject<PendingResize<T> | null>;
+};
 
-export function useLayout<T>(key: keyof typeof layoutKeys, initial: T) {
-  const [value, set] = useState<T>(() => {
+export function ColumnResize<T>({
+  label,
+  width,
+  min,
+  max,
+  preview,
+  resize,
+  editor,
+  ...props
+}: {
+  className: string;
+  style?: CSSProperties;
+  label: string;
+  width: number;
+  min: number;
+  max?: number;
+  preview?: (width?: number) => void;
+  resize: (current: T, width: number) => T;
+  editor: LayoutEditor<T>;
+}) {
+  const end = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => end.current?.(), [max, width]);
+  const clamp = (value: number) => Math.max(min, Math.min(max ?? Infinity, value));
+  return (
+    <span
+      {...props}
+      role="separator"
+      tabIndex={0}
+      title={label}
+      aria-label={label}
+      aria-orientation="vertical"
+      aria-valuenow={width}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const step = e.shiftKey ? 32 : 8;
+        const next = clamp(width + (e.key === 'ArrowRight' ? step : -step));
+        if (end.current) editor.pending.current?.cancel();
+        if (next !== width) editor.save((current) => resize(current, next));
+      }}
+      onPointerDown={(e) => {
+        if (editor.pending.current || e.button !== 0 || !e.isPrimary) return;
+        const handle = e.currentTarget;
+        const style = handle.parentElement!.style;
+        let next = width;
+        let cancelled = false;
+        const apply = (current: T) => next === width ? current : resize(current, next);
+        end.current = drag(
+          e,
+          (dx) => {
+            const value = dx === 0 ? width : clamp(width + dx);
+            if (value === next) return;
+            next = value;
+            handle.ariaValueText = next + 'px';
+            style.setProperty(widthProperty, next + 'px');
+            preview?.(next);
+          },
+          () => {
+            editor.pending.current = end.current = null;
+            handle.ariaValueText = null;
+            style.removeProperty(widthProperty);
+            preview?.();
+            if (!cancelled && next !== width) editor.save(apply);
+          },
+        );
+        if (!end.current) return;
+        editor.pending.current = {
+          apply,
+          cancel: () => {
+            cancelled = true;
+            end.current?.();
+          },
+        };
+      }}
+    />
+  );
+}
+
+const layoutKeys = {
+  project: 'ops-company-layout-v1-project',
+  company: 'ops-company-layout-v1-company',
+  timeline: 'ops-company-layout-v1-timeline',
+};
+
+type LayoutKey = keyof typeof layoutKeys;
+
+function readLayout<T>(key: LayoutKey, raw = readLocal(layoutKeys[key])) {
+  function parse(): T | undefined {
     try {
-      const value = JSON.parse(localStorage.getItem(layoutKeys[key]) ?? 'null');
+      const value = JSON.parse(raw || 'null');
       const names = (list: unknown) => Array.isArray(list) && list.every((k) => typeof k === 'string');
-      if (!value || !names(value.hidden) || value.hidden.includes('name')) return initial;
-      if (key === 'timeline') return Number.isFinite(value.width) ? value : initial;
+      if (!value || !names(value.hidden) || value.hidden.includes('name')) return;
+      if (key === 'timeline') return Number.isFinite(value.width) ? value : undefined;
       if (
         !names(value.order) ||
         !value.widths ||
         typeof value.widths !== 'object' ||
         !Object.values(value.widths).every((w) => typeof w === 'number' && Number.isFinite(w) && w > 0)
       )
-        return initial;
+        return;
       return value as T;
     } catch {
-      return initial;
+      return;
     }
-  });
-  return [
-    value,
-    (next: T) => {
-      set(next);
+  }
+  return { key, raw, value: parse() };
+}
+
+export function useLayout<T>(key: LayoutKey, initial: T) {
+  const [state, set] = useState(() => readLayout<T>(key));
+  const pending = useRef<PendingResize<T> | null>(null);
+  const reload = useCallback(() => {
+    const raw = tryReadLocal(layoutKeys[key]);
+    set((prev) => prev.key === key && (raw === false || prev.raw === raw) ? prev : readLayout<T>(key, raw || null));
+  }, [key]);
+  useLayoutEffect(reload, [reload]);
+  useStoredSettingRefresh(layoutKeys[key], reload);
+  const value = state.key === key ? state.value ?? initial : initial;
+  const save = (update: Edit<T>) => {
+    const resize = pending.current;
+    resize?.cancel();
+    const stored = tryReadLocal(layoutKeys[key]);
+    let raw = stored === false ? state.raw : stored;
+    const current = raw === state.raw ? value : readLayout<T>(key, raw).value ?? initial;
+    const next = update(resize ? resize.apply(current) : current);
+    if (next !== current && stored !== false) {
       try {
         const json = JSON.stringify(next);
-        if (key === 'project') localStorage.setItem(PROJECT_LAYOUT, json);
-        else if (key === 'company') localStorage.setItem(COMPANY_LAYOUT, json);
-        else localStorage.setItem(TIMELINE_LAYOUT, json);
-      } catch {
-        return;
-      }
-    },
-  ] as const;
+        localStorage.setItem(layoutKeys[key], json);
+        raw = json;
+      } catch {}
+    }
+    set((prev) => prev.key === key ? { key, raw, value: next } : prev);
+  };
+  return [value, { save, pending }] as const;
 }
 
 export function Columns({
