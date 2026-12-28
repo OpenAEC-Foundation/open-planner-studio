@@ -4,11 +4,13 @@ Everything an MCP client can do in Open Planner Studio is a command with a name 
 
 ## How an MCP client reaches the commands
 
-The MCP client sees two tools. `planner_command_search` finds the commands. Without `search` it gives only their names, and which of them change nothing (`changesNothing`), so the list does not fill the MCP client's memory. With `search` it gives the commands that match, best first: per command what it does, its parameters, whether it needs the open app (`needsApp`) and whether it changes something (`changes`). Not every word has to match: `tasks` finds `task`, `postpone` also finds `move`, and every command has English keywords, such as `holiday` for `calendar.update`. It gives at most `max` commands, 20 by default; when some are left out, `total` says how many matched. When nothing matches, `groups` names the groups of commands. `planner_command_run` runs from 1 to 500 commands in one call, in the given order.
+The MCP client sees two tools. `planner_command_search` finds the commands. Without `search` it gives only their names (`names`), so the list does not fill the MCP client's memory. With `search` it gives the commands that match, best first: per command what it does, its parameters, whether it needs the open app (`needsApp`) and whether it changes something (`changes`). Not every word has to match: `tasks` finds `task`, `postpone` also finds `move`, and every command has English keywords, such as `holiday` for `calendar.update`. It gives at most `max` commands, 20 by default; when some are left out, `total` says how many matched. When nothing matches, `groups` names the groups of commands. `planner_command_run` runs from 1 to 500 commands in one call, in the given order.
 
 Before anything runs, the app checks every command in the call. An unknown command name is refused with the names that come closest. An unknown or wrong parameter is refused with the place where it went wrong and the parameters the command does take, sometimes with a hint, for example that the WBS code is derived. Then nothing has run.
 
-Each command is carried out completely or not at all. The run stops at the first command that fails; the commands before it stay done, and the answer says how many there were. Everything one call changes in a document is one step in *Undo*: you or the MCP client take it back at once. A temporary name (`tmp-…`) that one command creates, for example for a new task or resource, can be used by the commands after it in the same call. The answer has a result per command that ran, with its data or its error.
+A call is carried out as one: all of it, or nothing. If a command fails, the app takes back what the commands before it changed, and the MCP client gets an error that names the command and why it failed. Everything one call changes in a document is one step in *Undo*: you or the MCP client take it back at once. A temporary name (`tmp-…`) that one command creates, for example for a new task or resource, can be used by the commands after it in the same call. When it succeeds, the answer has `results`: a result per command, with its data.
+
+Some commands cannot be taken back: saving, exporting, writing a report and changing the library. In a call they come after every command that can be taken back; otherwise nothing runs. They run one by one once the rest has succeeded. If one of them fails, what came before it stays done, and the error says so. A command that changes which document or which step of *Undo* is current (switching tabs, opening or closing a document, `edit.undo`, `edit.redo`) cannot be in a call with other commands: send it on its own.
 
 ## How to read this list
 
@@ -158,7 +160,7 @@ Without `on` or `open`, a switch goes to the other state. The commands without a
 - `view.dialog` — open or close a dialog for you, such as the task dialog, *Project settings*, *App settings*, a calendar, leveling, the baselines, the filter or the shortcuts. What you fill in there stays yours: the MCP client does not fill in dialogs, and while you have one open it cannot open or close a dialog.
 - `window.minimize`, `window.maximize` and `window.close` — operate the app window. Closing asks about unsaved work first.
 
-The commands on the *AI* tab (start and stop the connection, port, token, *Pause*, *Read-only*, *Auto-backup*, the backups and *Access for AI*) are for you only. The MCP client does not see them and cannot run them.
+The commands on the *MCP* tab (*Pause*, *Read-only*, *Auto-backup*, the backups and *Access for AI*) are for you only. The MCP client does not see them and cannot run them.
 
 ## Guide and source provenance
 
@@ -174,31 +176,29 @@ The MCP client then gets an answer with an error code and an explanation.
 - `DIALOG_OPEN` — the command waits for something you have open. That happens only in these cases: the app is closing a document, quitting or installing an update (every change); a dialog is open and the command opens, switches or closes a document (you cannot do that with a dialog open either), opens or closes a dialog, or is `edit.undo` or `edit.redo` (you share the undo history); the app is saving and asks you a question (the file commands and the other commands that write); or the app asks you a question about a task, such as the actual start, and the command could ask another one (`task.insert`, `template.insert`, `task.setProgress`). Reading never waits for a dialog. The answer says why and names what is open by its internal name, for example `showTaskDialog`.
 - `DOC_DRIFT` — you switched tabs while the MCP client was working. It has to confirm with `document.switch` which document it works on.
 - `VALIDATION` — the command or a parameter is unknown, the parameters do not match the description, or the requested change is not allowed. The answer almost always names the field that was wrong, and often what is allowed, such as the valid values.
-- `NEEDS_APP` — the command needs the open app, and the MCP client is connected to the planner without the app.
+- `NEEDS_APP` — the command needs the open app, and the MCP client works with `planner-cli` without a window.
 - `NOT_FOUND` — an id or document does not exist.
 - `CYCLE` — the change would create a circular reference. That command changes nothing.
 - `SCOPE` — the file path lies outside the folders the MCP client may use. `app.folders` names them.
 - `NOT_ALLOWED` — you switched off *Let AI use this app*, or the OpenAEC launcher does not let AI use the app. Every command is refused, also without the app. Only you can change that.
 - `BACKUP_FAILED` — the backup before the change failed; the change was not carried out.
 - `INTERNAL` — an unexpected error while running a command, for example a file operation that failed. The answer gives the original error message.
-- `STALE_PRECONDITION` — is part of the bridge's contract, but none of the current commands returns this code.
+- `STALE_PRECONDITION` — is part of the contract of the commands, but none of the current commands returns this code.
 
-The bridge handles requests strictly one at a time. A request that sat in the queue longer than 110 seconds is no longer carried out by the app: the client has already received a time-out, and carrying it out would change things twice on a retry. A call that takes longer than 120 seconds gets a time-out from the bridge.
+The app carries out the commands of an MCP client strictly one at a time.
 
 ## What the MCP client cannot set
 
-Per task the MCP client cannot set the color or a leveling delay by hand. While automatic WBS numbering is on, the app calculates the WBS code itself. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon. The report settings are out of reach too: with the app, `report.pdf` uses the ones you last chose; the standalone server uses the standard settings.
+Per task the MCP client cannot set the color or a leveling delay by hand. While automatic WBS numbering is on, the app calculates the WBS code itself. Settings, theme, language, extensions and updates are out of reach, except the compact ribbon. The report settings are out of reach too: with the app, `report.pdf` uses the ones you last chose; `planner-cli` without a window uses the standard settings.
 
 ## What the app stores
 
-- **The token** is on this computer, in the stored settings of the app. It is 64 characters long and random. *New token* replaces it.
-- **The port** is 3877 by default and can only be changed while the bridge is stopped.
 - **The activity panel** keeps the last 500 calls, only while the app is open. Arguments and responses are cut off after 20 kB per field. *Clear* empties the list.
-- **Backups** are in the app’s `ai-backups` folder. Choose *Open backup folder* to find them. New backup names start with the project name and a timestamp. They end in `.ops-<hash>.ifc` or `.ops-<hash>.ifcx`. The backups of the resource library are in the folder `library` and end in `.ops-<hash>.json`. During cleanup the app uses the hash to check that each backup is complete and unchanged. An IFCX backup keeps the model reference and links to the building elements. Keep the model itself as well. Place the backup alongside the model to check the links when opening the schedule. A saved project file has one folder across all sessions. A document you never saved gets its own folder per session. Each time you start the bridge, the app makes a backup before the first change to each document. You can make extra backups with *Back up now*.
+- **Backups** are in the app’s `ai-backups` folder. Choose *Open backup folder* to find them. New backup names start with the project name and a timestamp. They end in `.ops-<hash>.ifc` or `.ops-<hash>.ifcx`. The backups of the resource library are in the folder `library` and end in `.ops-<hash>.json`. During cleanup the app uses the hash to check that each backup is complete and unchanged. An IFCX backup keeps the model reference and links to the building elements. Keep the model itself as well. Place the backup alongside the model to check the links when opening the schedule. A saved project file has one folder across all sessions. A document you never saved gets its own folder per session. Each time you start the app, it makes a backup before the first change to each document. You can make extra backups with *Back up now*.
 - **Thinning out** happens by itself, per folder. Of the last 7 days they all stay, up to 20; whatever the running session made always stays. After that one per week remains up to 30 days old, one per month up to a year, and then one per year. The backups of a document you never saved disappear completely after a year. Files in the folder that do not belong to the app are left alone.
 
 ## See also
 
-- [Connecting an MCP client](docs://howto-ai-assistent-koppelen): start the bridge, connect, install the skill.
+- [Connecting an MCP client](docs://howto-ai-assistent-koppelen): connect with `planner-cli`, set limits, install the skill.
 - [App settings](docs://ref-instellingen): the two MCP switches.
 - [Notifications and warnings](docs://ref-meldingen): the MCP dot in the status bar.

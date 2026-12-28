@@ -178,10 +178,10 @@ export function refusedItems(refused: readonly ItemRejection[]): CommandError {
 export function changeGuards(ctx: CommandContext): CommandErr | null {
   if (ctx.by === 'person') return null;
   if (ctx.paused) {
-    return commandError(ctx, 'PAUSED', 'The AI bridge has been paused by the user; commands that change something are refused for now.');
+    return commandError(ctx, 'PAUSED', 'The person has paused the AI in the app; commands that change something are refused for now.');
   }
   if (ctx.readOnly) {
-    return commandError(ctx, 'READ_ONLY', 'The AI bridge is in read-only mode; commands that change something are refused while it is active.');
+    return commandError(ctx, 'READ_ONLY', 'The person has set the AI to read-only in the app; commands that change something are refused while it is on.');
   }
   return dialogGuard(ctx);
 }

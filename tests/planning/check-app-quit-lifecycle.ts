@@ -290,11 +290,10 @@ await check('statusdatum gewijzigd tijdens MCP-opruiming: sluitvraag en hervat h
   win.__OPS_PROCESS__ = { pid: 4242 };
   const { getMcpDiscoveryWriter } = await import('@/services/mcp/discoveryFiles');
   const writer = getMcpDiscoveryWriter()!;
-  await writer.bridgeStarted(3877, 'synthetic-quit-test');
   await writer.setOpenFiles([target]);
   const discoveryDir = join(appDataDir, 'mcp');
   const names = readdirSync(discoveryDir).sort();
-  assert.equal(names.length, 2);
+  assert.equal(names.length, 1);
   const published = () => names.map(name => readFileSync(join(discoveryDir, name), 'utf8'));
   const before = published();
 

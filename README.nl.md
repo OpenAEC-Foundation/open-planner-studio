@@ -47,7 +47,7 @@ Geïnstalleerde apps werken zichzelf bij als er een nieuwe versie is (Windows, m
 - **Werkt met je bestaande bestanden.** Open Microsoft Project- (`.mpp`, `.xml`) en Primavera P6-bestanden (`.xer`, `.xml`) en exporteer naar MS Project XML, P6 XML en CSV.
 - **Rekenregels naar keuze.** Reken per project met de conventies van Primavera P6, Microsoft Project of Open Planner Studio.
 - **Gemaakt voor de bouw.** Feestdagen, bouwvak, werkkalenders, keuringsmomenten, fasering, resource-nivellering.
-- **MCP.** Een ingebouwde MCP-server laat een AI-assistent je planning lezen en bewerken, met veiligheidsschakelaars die jij beheert.
+- **MCP.** De MCP-server `planner-cli` die met de app meekomt, laat een AI-assistent je planning lezen en bewerken, met veiligheidsschakelaars die jij beheert.
 - **Meertalig.** 29 talen, ook Arabisch en Perzisch (van rechts naar links).
 
 ## Schermafbeeldingen
@@ -102,7 +102,7 @@ Planningsgezondheid bevat een DCMA 14-puntencontrole. Rapporten kunnen een rappo
 
 ## MCP
 
-OPS kan een lokale **MCP-server** (Model Context Protocol) draaien, zodat een AI-assistent werkt met de planning die je open hebt. Hij biedt twee tools, `planner_command_search` en `planner_command_run`, waarmee de assistent 100 opdrachten vindt en uitvoert om taken, relaties, resources, kalenders, baselines en documenten te lezen en te wijzigen. Jij bepaalt wat de assistent mag: pauze, alleen-lezen, automatische back-ups en een activiteitenlog staan op het tabblad *AI*. Het commando `planner-cli` dat met de desktop-app meekomt, biedt dezelfde opdrachten aan elke MCP-client of elk script (`planner-cli mcp`, `planner-cli run`), met de app open of zonder. Jij bepaalt of een assistent OPS mag gebruiken en in welke mappen hij mag openen en opslaan.
+De installers zetten **`planner-cli`** op je PATH. `planner-cli mcp` is een lokale **MCP-server** (Model Context Protocol) die werkt in de planning die je in de app open hebt, en die als de app dicht is doet wat je koos onder *Toegang voor AI*. Hij biedt twee tools, `planner_command_search` en `planner_command_run`, waarmee een assistent 100 opdrachten vindt en uitvoert om taken, relaties, resources, kalenders, baselines en documenten te lezen en te wijzigen. `planner-cli connect claude` (of `codex`, `gemini`, `cursor`, `claude-desktop`) voegt hem toe aan je assistent; andere stdio-clients gebruiken `"command": "planner-cli", "args": ["mcp"]`. Scripts gebruiken dezelfde opdrachten met `planner-cli send` en `planner-cli run`. Jij bepaalt wat een assistent mag: of hij OPS überhaupt mag gebruiken en in welke mappen hij mag openen en opslaan (*Instellingen › Geavanceerd › Toegang voor AI*), en pauze, alleen-lezen, automatische back-ups en een activiteitenlog op het tabblad *MCP*.
 
 Zie [Een AI-assistent koppelen](public/docs/nl/howto-ai-assistent-koppelen.md) en de [toolreferentie](public/docs/nl/ref-ai-tools.md).
 
@@ -130,7 +130,7 @@ OPS is jonge software. Ken deze punten voordat je erop vertrouwt:
 - **Geen kostenbeheer.** Resources kunnen een uurtarief hebben, maar OPS kent geen kostenrapporten of kostencurves. Het plant tijd en resources.
 - **Relaties tussen projecten gebruiken een vaste ankerdatum.** Ze worden niet live herberekend met het andere project.
 - **De P6 XML-export laat** baselines, deadlines, activiteitcodes, eigen velden en notities weg.
-- **De MCP-server vraagt de desktop-app.** In de browser is het AI-tabblad zichtbaar, maar de bridge start niet.
+- **De MCP-server vraagt de desktop-app.** `planner-cli` komt mee met de desktop-installers; de browserversie heeft geen MCP-server.
 - **4D BIM staat op de roadmap, is niet gebouwd.** Taken koppelen aan elementen van een IFC-gebouwmodel kan nog niet. Omdat de planning een standaard IFC 4.3-bestand is, kun je hem nu al samenvoegen met een gebouwmodel en taken aan elementen koppelen in andere IFC-tools, zoals IfcOpenShell of Bonsai. Zie [Het IFC-schema kiezen](public/docs/nl/howto-ifc-schema-kiezen.md). Over de werking van die tools geven we geen garanties.
 - **Bekende problemen.** Openstaande problemen staan als [GitHub-issues](https://github.com/OpenAEC-Foundation/open-planner-studio/issues).
 - **Rekenpariteit is gemeten, niet gegarandeerd.** OPS volgt de conventies van P6 en MS Project dicht, maar een bijzondere planning kan toch anders rekenen. Vergelijk kritieke uitkomsten voordat je iets overdraagt.

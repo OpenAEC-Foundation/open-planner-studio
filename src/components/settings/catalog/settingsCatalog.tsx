@@ -5,13 +5,12 @@ import {
   BAR_SPLIT_MODES, DATE_MARKER_MODES, DATE_NOTATIONS, DISSOLVE_SUMMARY_MODES, DURATION_DISPLAYS, TIME_NOTATIONS, UI_FONT_FAMILIES, UI_FONT_SCALES,
 } from '@/state/slices/types';
 import {
-  saveAiAutostart, saveAllowMixedDayHour, saveAutoFitColumns, saveAutoSaveByDefault, saveBarSplitMode, saveCompressNonWorkdays,
+  saveAiMode, saveAllowMixedDayHour, saveAutoFitColumns, saveAutoSaveByDefault, saveBarSplitMode, saveCompressNonWorkdays,
   saveConstructionMode, saveDateMarkers, saveDateNotation, saveDebugTerminalEnabled, saveDissolveSummaryMode, saveDocumentChromeStyle, saveDurationDisplay,
   saveForeignChangesQuestion, saveFormatNoticeHidden, saveRibbonWheelSwitchesTabs, saveShowClassicViewControls, saveShowTaskTypes,
   saveTimeNotation, saveUIFontFamily, saveUIFontScale, saveZoomSettings, startTheme,
 } from '@/utils/settingsStore';
 import { profileCountsWorkdays } from '@/utils/taskDuration';
-import { applyAiModeLive } from '@/services/mcp/server';
 import { AI_MODE_AVAILABLE, DOWNLOAD_STATS_AVAILABLE } from '@/utils/buildFlags';
 import { isTauri } from '@/utils/platform';
 import { displayDate } from '@/utils/displayDate';
@@ -214,15 +213,9 @@ const ENTRIES: readonly SettingEntry[] = [
   },
 
   {
-    kind: 'toggle', id: 'aiMode', group: 'advanced', labelKey: 'settings.aiMode', hintKey: 'settings.aiModeHint',
+    kind: 'toggle', id: 'aiMode', group: 'advanced', labelKey: 'settings.aiTab', hintKey: 'settings.aiTabHint',
     keywordsKey: 'settings.keywords.aiMode', available: AI_MODE_AVAILABLE,
-    binding: { field: 'aiMode', apply: value => { void applyAiModeLive(value as boolean); } },
-  },
-  {
-    kind: 'toggle', id: 'aiAutostart', group: 'advanced', labelKey: 'settings.aiAutostart', hintKey: 'settings.aiAutostartHint',
-    keywordsKey: 'settings.keywords.aiAutostart', available: AI_MODE_AVAILABLE,
-    binding: bind('aiAutostart', saveAiAutostart),
-    requires: { met: s => s.ui.aiMode, reasonKey: 'settings.requiresAiMode' },
+    binding: bind('aiMode', saveAiMode),
   },
   {
     kind: 'custom', id: 'aiAccess', group: 'advanced', labelKey: 'ai.access', hintKey: 'ai.accessHint',

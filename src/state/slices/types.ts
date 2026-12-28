@@ -32,10 +32,6 @@ export type {
 };
 export type { BarColorSelection };
 
-// MCP-bridge: status-shape voor de AI-serverindicator in de ui-state. Type-only import →
-// geen runtime-cyclus (contracts.ts is dependency-vrij).
-import type { McpServerStatus } from '@/services/mcp/contracts';
-// Opslag via de site: de VRAAG van de twee site-dialogen. Type-only import, net als hierboven.
 import type { SiteOpenRequest, SiteSaveRequest } from '@/services/fileAccess/siteDialogs';
 import type { IfcSchemaQuestion } from '@/services/ifc/ifcSchemaQuestion';
 import type { PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
@@ -50,7 +46,6 @@ import type { DependentLink, TightAnchor } from '@/engine/dependentProjects';
  *  (XER-broninformatie die geen writer terugschrijft, uit `detectXerExportLoss`), of een definitie
  *  (activiteitcode, eigen veld). */
 type XerExportLossItem = XerWriteLossCode | 'sourceDetails' | 'activityCodeDefinitions' | 'customFieldDefinitions';
-export type { McpServerStatus };
 
 export type WeekStartDay = 'monday' | 'sunday';
 
@@ -1140,22 +1135,7 @@ export interface UIState {
   /** persisted (`ops-tutorialOfferAnswered`) — de tutorialvraag is beantwoord (Ja, Nee of
    *  weggeklikt) en komt nooit meer terug, ook niet na een volgende voltooide rondleiding. */
   tutorialOfferAnswered: boolean;
-  // --- MCP-bridge / AI-modus. App-globaal (niet per document): de bridge
-  //     bedient de héle app, niet één tabblad. Gevoed door `src/services/mcp/server.ts`. ---
-  /** persisted — AI-modus: AAN ⇒ het AI-ribbontabblad verschijnt (conditioneel, net als de
-   *  debug-terminal-vlag een paneel toont); UIT ⇒ tabblad weg + bridge geforceerd gestopt. De
-   *  bron is de `ops-aiMode`-setting; dit is de opstart-gehydrateerde spiegel voor de reactieve UI. */
   aiMode: boolean;
-  /** persisted — automatisch starten: bij het opstarten van de app de bridge meteen live zetten,
-   *  zodat een AI-client kan koppelen zonder dat de gebruiker eerst het AI-tabblad opent. Alleen
-   *  van kracht wanneer `aiMode` aanstaat én in de Tauri-schil (de bridge is desktop-only). Default
-   *  UIT: de bridge opent een luisterende poort, dus dat blijft een bewuste keuze. */
-  aiAutostart: boolean;
-  /** session — status van de MCP-bridge-server, gevoed door de `mcp://status`-events + de
-   *  poort-bezet-fout van `mcp_bridge_start`. Default off op de default-poort. */
-  aiServerStatus: McpServerStatus;
-  /** session — pauzeknop: bridge blijft live, maar muterende tools krijgen een nette
-   *  "gepauzeerd"-weigering (leestools mogen door). Vlag stroomt via de ctx naar de tool-laag. */
   aiPaused: boolean;
   /** session — alleen-lezen-schakelaar: muterende tools geweigerd zolang actief. */
   aiReadOnly: boolean;

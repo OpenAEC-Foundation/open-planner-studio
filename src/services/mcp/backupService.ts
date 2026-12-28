@@ -49,7 +49,6 @@ export interface BackupService {
   ensureLibraryBackup: EnsureLibraryBackupFn;
   makeManualBackup: () => Promise<string>;
   markDuplicateBorn: (docId: string) => void;
-  resetSession: () => void;
 }
 
 export function sanitizeProjectName(name: string): string {
@@ -252,7 +251,6 @@ export function createBackupService(deps: BackupDeps): BackupService {
     ensureLibraryBackup,
     makeManualBackup,
     markDuplicateBorn: (docId: string) => { duplicateBorn.add(docId); },
-    resetSession: () => { autoBackedUp.clear(); duplicateBorn.clear(); libraryBackedUp = false; unusedLibraryBackup = null; },
   };
 }
 

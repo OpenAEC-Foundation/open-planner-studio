@@ -7,7 +7,7 @@ import { errorText } from '@/utils/errors';
 import { withAgentChoice } from './agentHost';
 import { dialogGuard } from '@/commands/runtime';
 import { samePath } from '@/services/fileAccess/foreignSourceTarget';
-import { behindRefusal, continueDocument, type Continued } from './continueDocument';
+import { continueDocument, type Continued } from './continueDocument';
 
 export const AGENT_COMMAND_EVENT = 'ops://agent-command';
 const CONTINUE = 'document.continue';
@@ -54,9 +54,14 @@ function replyOf(ran: RanCommand | Continued): Outcome {
   return failed(`${ran.error}${data}`);
 }
 
+function commandsOf(asked: Asked): CommandCall[] {
+  return (asked.params as { commands?: CommandCall[] } | null)?.commands ?? [];
+}
+
 function recorded(asked: Asked, { reply, failure }: Outcome, started: number): void {
+  const summary = asked.command === RUN ? commandsOf(asked).map((call) => call.command).join(', ') : asked.command;
   record({
-    ts: started, tool: asked.command, summary: asked.command, durationMs: Date.now() - started, ok: failure === null,
+    ts: started, tool: asked.command, summary, durationMs: Date.now() - started, ok: failure === null,
     ...(failure === null ? {} : { error: failure }),
     argsJson: JSON.stringify(asked.params ?? {}), resultJson: JSON.stringify(reply.ok ?? reply.error),
   });
@@ -67,27 +72,33 @@ const CONTINUING = { id: 'document.switch', policy: 'tab' } as const;
 export async function startAppLink({ app, listen, invoke, context: assistant }: AppLinkDeps): Promise<() => void> {
   const queue = createSerialQueue();
   const state = () => app.store.getState();
+  let expectedDocId: string | null = null;
   const context = async (): Promise<CommandContext> => {
     const ctx = await assistant();
     const { chosenFiles } = state();
-    return chosenFiles.length > 0 ? { ...ctx, chosenFiles } : ctx;
+    return { ...ctx, expectedDocId, ...(chosenFiles.length > 0 ? { chosenFiles } : {}) };
+  };
+  const keepingDocument = async <T>(run: (ctx: CommandContext) => Promise<T>): Promise<T> => {
+    const ctx = await context();
+    const ran = await run(ctx);
+    expectedDocId = ctx.expectedDocId;
+    return ran;
   };
 
   async function carryOut(asked: Asked): Promise<Outcome> {
     if (asked.command === CONTINUE) {
-      const behind = behindRefusal(asked.params);
-      if (behind) return failed(behind);
       const ctx = await context();
-      return replyOf(await continueDocument(asked.params, {
+      const continued = await continueDocument(asked.params, {
         app, run: async (call) => runOne(call, await context()), choose: (path) => state().chooseFile(path), refuse: () => dialogGuard(ctx, CONTINUING)?.error ?? null,
-      }));
+      });
+      if (continued.ok) expectedDocId = state().activeDocumentId;
+      return replyOf(continued);
     }
     if (asked.command === RUN) {
-      const calls = (asked.params as { commands?: CommandCall[] } | null)?.commands ?? [];
-      const ran = await runAsOne(calls, await context());
+      const ran = await keepingDocument((ctx) => runAsOne(commandsOf(asked), ctx));
       return { reply: { ok: ran.ok ? ran.results : { at: ran.at, error: ran.error }, error: null }, failure: ran.ok ? null : ran.error };
     }
-    return replyOf(await runOne({ command: asked.command, params: asked.params ?? {} }, await context()));
+    return replyOf(await keepingDocument((ctx) => runOne({ command: asked.command, params: asked.params ?? {} }, ctx)));
   }
 
   async function obey(asked: Asked): Promise<void> {
@@ -121,7 +132,7 @@ export async function startAppLink({ app, listen, invoke, context: assistant }: 
 
 export async function startDesktopAppLink(): Promise<() => void> {
   const [{ invoke }, { listen }, { buildMcpContext }] = await Promise.all([
-    import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('@/services/mcp/server'),
+    import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('@/services/mcp/appContext'),
   ]);
   return startAppLink({
     app: appStoreContext,

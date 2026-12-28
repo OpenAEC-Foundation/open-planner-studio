@@ -243,7 +243,11 @@ fn without_steps(document: &mut Value) {
     }
 }
 
+/// Whether the app goes on with this document. An older version of it stays here, with the newer work.
 fn give(app: &mut Window, mut document: Value) -> bool {
+    if document["behind"] == true {
+        return false;
+    }
     let large = |document: &Value| document.to_string().len() > MOST;
     if large(&document) {
         without_steps(&mut document);
@@ -336,6 +340,46 @@ mod tests {
         fn gave(&mut self, taken: &[bool]) {
             self.0.lock().unwrap().push(taken.into());
         }
+    }
+
+    /// A document that is written down and one of which only an older version is, until both are saved in their file.
+    #[derive(Default)]
+    struct Behind {
+        saved: bool,
+        gave: Vec<Vec<bool>>,
+    }
+    struct Shared(Arc<Mutex<Behind>>);
+    impl Host for Shared {
+        fn execute(&mut self, _: &str, _: &Value) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+        fn kept(&self) -> Vec<Value> {
+            let seen = self.0.lock().unwrap();
+            let gone = seen.gave.last().cloned().unwrap_or_default();
+            let all = [json!({ "path": "a", "unsaved": true }), json!({ "path": "b", "unsaved": true, "behind": true })];
+            if seen.saved { Vec::new() } else { all.into_iter().enumerate().filter(|(i, _)| gone.get(*i) != Some(&true)).map(|(_, document)| document).collect() }
+        }
+        fn gave(&mut self, taken: &[bool]) {
+            self.0.lock().unwrap().gave.push(taken.into());
+        }
+        fn save_all(&mut self) {
+            self.0.lock().unwrap().saved = true;
+        }
+    }
+
+    #[test]
+    fn an_older_version_does_not_go_to_the_app() {
+        let dir = std::env::temp_dir().join(format!("openaec-behind-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let got: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let heard = Arc::clone(&got);
+        let app = Server::start(&dir, "1", move |r| { heard.lock().unwrap().push(r.params["path"].clone()); r.answer(Ok(Value::Null)) }).unwrap();
+        let seen = Arc::default();
+        run(&dir, "1", &[], |_| Ok(Box::new(Shared(Arc::clone(&seen)))), Duration::from_millis(50)).unwrap();
+        assert_eq!(*got.lock().unwrap(), ["a"]);
+        assert_eq!(seen.lock().unwrap().gave, [[true, false]]);
+        drop(app);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

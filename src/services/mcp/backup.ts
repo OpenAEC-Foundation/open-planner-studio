@@ -13,7 +13,7 @@ let warnedWeb = false;
 function warnWebOnce(): null {
   if (!warnedWeb) {
     warnedWeb = true;
-    console.warn('MCP-backup: geen bridge in de web-build; backup overgeslagen (theoretisch pad).');
+    console.warn('MCP-backup: alleen in de desktop-app; backup overgeslagen.');
   }
   return null;
 }
@@ -32,11 +32,6 @@ export function makeManualBackup(): Promise<string> {
 export function markDuplicateBorn(docId: string): void {
   if (!isTauri()) return;
   service().markDuplicateBorn(docId);
-}
-
-export function resetBackupSession(): void {
-  if (!isTauri()) return;
-  service().resetSession();
 }
 
 export async function openBackupFolder(): Promise<void> {

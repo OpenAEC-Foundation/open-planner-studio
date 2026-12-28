@@ -153,11 +153,6 @@ async function adopt(doc: KeptDocument & { recovery: RecoveryDocContent }, { app
   }
 }
 
-export function behindRefusal(doc: unknown): string | null {
-  const given = doc as Partial<KeptDocument> | null;
-  return given?.behind === true ? `${given.title ?? 'The document'} stays where it is: its last changes could not be written down yet.` : null;
-}
-
 export async function continueDocument(doc: unknown, deps: ContinueDeps): Promise<Continued> {
   const given = (typeof doc === 'object' && doc !== null ? doc : {}) as Partial<KeptDocument>;
   const part = typeof given.part === 'string' ? given.part : undefined;

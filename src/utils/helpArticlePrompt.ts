@@ -21,7 +21,7 @@ export async function fetchHelpDocIndex(base: string, lang: HelpDocLang): Promis
 
 export async function fetchHelpArticle(base: string, id: string, lang: HelpDocLang) {
   const text = await fetchTextAsset(`${base}docs/${lang}/${id}.md`);
-  if (id === AI_CONNECTION_HELP_ARTICLE_ID && !isHelpSourceLang(lang) && !promptBlocksOf(text)[0]?.includes('open-planner-studio-mcp-')) {
+  if (id === AI_CONNECTION_HELP_ARTICLE_ID && !isHelpSourceLang(lang) && !promptBlocksOf(text)[0]?.includes('planner-cli connect')) {
     return { text: await fetchTextAsset(`${base}docs/en/${id}.md`), lang: 'en' as const };
   }
   return { text, lang };

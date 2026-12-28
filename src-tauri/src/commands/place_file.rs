@@ -2515,8 +2515,6 @@ mod tests {
                 "mcp",
                 "mcp/open-files.json",
                 "mcp/open-files.json.tmp",
-                "mcp/runtime.json",
-                "mcp/runtime.t3-proef.json",
             ],
             &["mkdir", "read_dir", "open", "rename", "remove", "exists"],
         ),

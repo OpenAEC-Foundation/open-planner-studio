@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createHeadlessHost, type HeadlessHost } from '../../headless/mcp-server/src/host';
-import { nodePlatform } from '../../headless/mcp-server/src/node/platform';
-import { checkoutAssets } from '../../headless/mcp-server/src/node/checkoutAssets';
+import { opsPlatform } from '../../headless/ops/platform';
+import { nodeHostOps } from './nodeHost';
 import type { AppState } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { computeIfcOutputHere, type IfcSaveJob } from '@/state/prepareIfcOutput';
@@ -369,9 +369,8 @@ export async function callCommand(host: HeadlessHost, command: string, params: R
 }
 
 export async function maakHost(root: string): Promise<HeadlessHost> {
-  mkdirSync(join(root, '.data'), { recursive: true });
   return createHeadlessHost(
-    nodePlatform({ asset: checkoutAssets(join(import.meta.dirname, '../..')), dataDir: join(root, '.data'), discoveryDirs: [] }),
+    opsPlatform({ appLock: false }, nodeHostOps(root, ROOT)),
     { root, backup: false, readOnly: false },
   );
 }

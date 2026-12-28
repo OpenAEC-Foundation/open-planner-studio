@@ -47,7 +47,6 @@ import { useAutoSave } from '@/hooks/useAutoSave';
 import { useAppCloseGuard } from '@/hooks/useAppCloseGuard';
 import { useRecoveryRestore } from '@/hooks/useRecoveryRestore';
 import { useUpdateCheck } from '@/hooks/useUpdateCheck';
-import { useAiAutostart } from '@/hooks/useAiAutostart';
 import { useMcpDiscovery } from '@/hooks/useMcpDiscovery';
 import { useFullscreenSync } from '@/hooks/useFullscreenSync';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -361,10 +360,6 @@ function AppContent() {
 
   // Stille opstart-update-check (Tauri-only).
   useUpdateCheck();
-
-  // MCP-bridge automatisch starten wanneer AI-modus én autostart aanstaan (Tauri-only; de hook
-  // wacht op de asynchrone instellingen-hydratatie en start hoogstens één keer per app-sessie).
-  useAiAutostart();
 
   useMcpDiscovery();
 

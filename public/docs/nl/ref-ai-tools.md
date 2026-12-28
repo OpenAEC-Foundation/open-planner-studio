@@ -4,11 +4,13 @@ Alles wat een MCP-client in Open Planner Studio kan doen, is een opdracht met ee
 
 ## Hoe een MCP-client de opdrachten bereikt
 
-De MCP-client ziet twee tools. `planner_command_search` zoekt de opdrachten. Zonder `search` geeft hij alleen hun namen, en welke daarvan niets wijzigen (`changesNothing`), zodat de lijst het geheugen van de MCP-client niet vult. Met `search` geeft hij de opdrachten die passen, de beste eerst: per opdracht wat hij doet, zijn parameters, of hij de open app nodig heeft (`needsApp`) en of hij iets wijzigt (`changes`). Niet elk woord hoeft te kloppen: `tasks` vindt `task`, `postpone` vindt ook `move`, en elke opdracht heeft Engelse zoekwoorden, zoals `holiday` bij `calendar.update`. Hij geeft hoogstens `max` opdrachten, standaard 20; vallen er een paar weg, dan zegt `total` hoeveel er overeenkwamen. Past er niets, dan noemt `groups` de groepen van opdrachten. `planner_command_run` voert in één aanroep 1 tot 500 opdrachten uit, in de gegeven volgorde.
+De MCP-client ziet twee tools. `planner_command_search` zoekt de opdrachten. Zonder `search` geeft hij alleen hun namen (`names`), zodat de lijst het geheugen van de MCP-client niet vult. Met `search` geeft hij de opdrachten die passen, de beste eerst: per opdracht wat hij doet, zijn parameters, of hij de open app nodig heeft (`needsApp`) en of hij iets wijzigt (`changes`). Niet elk woord hoeft te kloppen: `tasks` vindt `task`, `postpone` vindt ook `move`, en elke opdracht heeft Engelse zoekwoorden, zoals `holiday` bij `calendar.update`. Hij geeft hoogstens `max` opdrachten, standaard 20; vallen er een paar weg, dan zegt `total` hoeveel er overeenkwamen. Past er niets, dan noemt `groups` de groepen van opdrachten. `planner_command_run` voert in één aanroep 1 tot 500 opdrachten uit, in de gegeven volgorde.
 
 Voordat er iets draait, controleert de app elke opdracht in de aanroep. Een onbekende opdrachtnaam wordt geweigerd met de namen die er het dichtst bij liggen. Een onbekende of verkeerde parameter wordt geweigerd met de plek waar het misging en de parameters die de opdracht wel neemt, soms met een hint, bijvoorbeeld dat de WBS-code wordt afgeleid. Dan is er niets uitgevoerd.
 
-Elke opdracht wordt helemaal uitgevoerd of helemaal niet. De reeks stopt bij de eerste opdracht die mislukt; de opdrachten ervoor blijven uitgevoerd, en het antwoord zegt hoeveel dat er waren. Alles wat één aanroep in een document verandert, is één stap in *Ongedaan*: jij of de MCP-client draait het in één keer terug. Een tijdelijke naam (`tmp-…`) die een opdracht aanmaakt, bijvoorbeeld voor een nieuwe taak of resource, kunnen de opdrachten erna in dezelfde aanroep gebruiken. Het antwoord heeft per uitgevoerde opdracht een resultaat, met zijn gegevens of zijn fout.
+Een aanroep wordt als één geheel uitgevoerd: helemaal, of niet. Mislukt een opdracht, dan draait de app terug wat de opdrachten ervoor veranderden, en krijgt de MCP-client een fout die de opdracht noemt en zegt waarom hij mislukte. Alles wat één aanroep in een document verandert, is één stap in *Ongedaan*: jij of de MCP-client draait het in één keer terug. Een tijdelijke naam (`tmp-…`) die een opdracht aanmaakt, bijvoorbeeld voor een nieuwe taak of resource, kunnen de opdrachten erna in dezelfde aanroep gebruiken. Lukt het, dan heeft het antwoord `results`: per opdracht een resultaat, met zijn gegevens.
+
+Sommige opdrachten kunnen niet terug: opslaan, exporteren, een rapport schrijven en de bibliotheek wijzigen. In een aanroep komen die na elke opdracht die wel terug kan; anders draait er niets. Ze draaien een voor een als de rest gelukt is. Mislukt er een, dan blijft wat ervoor kwam uitgevoerd, en de fout zegt dat. Een opdracht die verandert welk document of welke stap van *Ongedaan* actueel is (van tab wisselen, een document openen of sluiten, `edit.undo`, `edit.redo`) kan niet in een aanroep met andere opdrachten: stuur hem los.
 
 ## Hoe je deze lijst leest
 
@@ -158,7 +160,7 @@ Zonder `on` of `open` gaat een schakelaar naar de andere stand. De opdrachten zo
 - `view.dialog` — een dialoog voor jou openen of sluiten, zoals de taakdialoog, *Projectinstellingen*, *App-instellingen*, een kalender, nivelleren, de baselines, het filter of de sneltoetsen. Wat je daarin invult, blijft van jou: de MCP-client vult geen dialogen in, en terwijl jij er een open hebt, kan hij geen dialoog openen of sluiten.
 - `window.minimize`, `window.maximize` en `window.close` — het venster van de app bedienen. Sluiten vraagt eerst naar niet-opgeslagen werk.
 
-De opdrachten van het tabblad *AI* (de verbinding starten en stoppen, poort, token, *Pauzeren*, *Alleen lezen*, *Auto-backup*, de backups en *Toegang voor AI*) zijn alleen voor jou. De MCP-client ziet ze niet en kan ze niet uitvoeren.
+De opdrachten van het tabblad *MCP* (*Pauzeren*, *Alleen lezen*, *Auto-backup*, de backups en *Toegang voor AI*) zijn alleen voor jou. De MCP-client ziet ze niet en kan ze niet uitvoeren.
 
 ## Gids en bronherkomst
 
@@ -174,31 +176,29 @@ De MCP-client krijgt dan een antwoord met een foutcode en een uitleg.
 - `DIALOG_OPEN` — de opdracht wacht op iets wat jij open hebt. Dat gebeurt alleen in deze gevallen: de app sluit een document, sluit af of installeert een update (elke wijziging); er staat een dialoog open en de opdracht opent, wisselt of sluit een document (dat kun jij met een open dialoog ook niet), opent of sluit een dialoog, of is `edit.undo` of `edit.redo` (jullie delen de ongedaan-maakgeschiedenis); de app slaat op en stelt je een vraag (de bestandsopdrachten en de andere opdrachten die schrijven); of de app stelt je een vraag over een taak, zoals de werkelijke start, en de opdracht zou er nog een kunnen stellen (`task.insert`, `template.insert`, `task.setProgress`). Lezen wacht nooit op een dialoog. Het antwoord zegt waarom en noemt wat openstaat met de interne naam, bijvoorbeeld `showTaskDialog`.
 - `DOC_DRIFT` — jij wisselde van tabblad terwijl de MCP-client werkte. Hij moet met `document.switch` bevestigen op welk document hij werkt.
 - `VALIDATION` — de opdracht of een parameter is onbekend, de parameters kloppen niet met de beschrijving, of de gevraagde wijziging mag niet. Het antwoord noemt bijna altijd het veld dat fout was, en vaak wat wel mag, zoals de geldige waarden.
-- `NEEDS_APP` — de opdracht heeft de open app nodig, en de MCP-client is gekoppeld aan de planner zonder app.
+- `NEEDS_APP` — de opdracht heeft de open app nodig, en de MCP-client werkt met `planner-cli` zonder venster.
 - `NOT_FOUND` — een id of document bestaat niet.
 - `CYCLE` — de wijziging zou een kringverwijzing maken. Die opdracht wijzigt niets.
 - `SCOPE` — het bestandspad ligt buiten de mappen die de MCP-client mag gebruiken. `app.folders` noemt ze.
 - `NOT_ALLOWED` — je hebt *AI mag deze app gebruiken* uitgezet, of de OpenAEC-launcher laat AI de app niet gebruiken. Elke opdracht wordt geweigerd, ook zonder de app. Alleen jij kunt dat veranderen.
 - `BACKUP_FAILED` — de backup vóór de wijziging mislukte; de wijziging is niet uitgevoerd.
 - `INTERNAL` — een onverwachte fout bij het uitvoeren van een opdracht, bijvoorbeeld een bestandsbewerking die mislukte. Het antwoord geeft de oorspronkelijke foutmelding.
-- `STALE_PRECONDITION` — staat in het contract van de bridge, maar geen van de huidige opdrachten geeft deze code terug.
+- `STALE_PRECONDITION` — staat in het contract van de opdrachten, maar geen van de huidige opdrachten geeft deze code terug.
 
-De bridge verwerkt aanvragen strikt één voor één. Een aanvraag die langer dan 110 seconden in de wachtrij stond, voert de app niet meer uit: de client heeft dan al een time-out gekregen, en uitvoeren zou bij een nieuwe poging dubbel wijzigen. Een aanroep die langer dan 120 seconden duurt, krijgt een time-out van de bridge.
+De app voert de opdrachten van een MCP-client strikt één voor één uit.
 
 ## Wat de MCP-client niet kan instellen
 
-Per taak kan de MCP-client de kleur en een nivelleervertraging met de hand niet zetten. Zolang de automatische WBS-nummering aan staat, berekent de app de WBS-code zelf. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint. Ook de rapportinstellingen zijn niet bereikbaar: met de app gebruikt `report.pdf` de instellingen die je het laatst koos; de losstaande server gebruikt de standaardinstellingen.
+Per taak kan de MCP-client de kleur en een nivelleervertraging met de hand niet zetten. Zolang de automatische WBS-nummering aan staat, berekent de app de WBS-code zelf. Instellingen, thema, taal, extensies en updates zijn niet bereikbaar, behalve het compacte lint. Ook de rapportinstellingen zijn niet bereikbaar: met de app gebruikt `report.pdf` de instellingen die je het laatst koos; `planner-cli` zonder venster gebruikt de standaardinstellingen.
 
 ## Wat de app bewaart
 
-- **Het token** staat op deze computer, in de opgeslagen instellingen van de app. Het is 64 tekens lang en willekeurig. *Nieuw token* vervangt het.
-- **De poort** staat standaard op 3877 en is alleen te wijzigen als de bridge gestopt is.
 - **Het activiteitenpaneel** bewaart de laatste 500 aanroepen, alleen zolang de app open is. Argumenten en antwoorden worden na 20 kB per veld afgekapt. *Wissen* leegt de lijst.
-- **De backups** vind je via *Backup-map openen* in de map `ai-backups` van de app. De naam van een nieuwe backup begint met de projectnaam en het tijdstip. De naam eindigt op `.ops-<hash>.ifc` of `.ops-<hash>.ifcx`. De backups van de resourcebibliotheek staan in de map `library` en eindigen op `.ops-<hash>.json`. De hash laat de app bij het opruimen controleren of het bestand compleet en ongewijzigd is. Een IFCX-backup bewaart de verwijzing naar het model en de koppelingen naar bouwdelen. Bewaar het model zelf ook. Zet de backup ernaast om de koppelingen bij het openen te controleren. Een opgeslagen projectbestand heeft over alle sessies heen één map. Een document dat je nooit hebt opgeslagen krijgt per sessie een eigen map. Elke keer dat je de bridge start maakt de app een backup vóór de eerste wijziging per document. Je kunt extra backups maken met *Nu backup maken*.
+- **De backups** vind je via *Backup-map openen* in de map `ai-backups` van de app. De naam van een nieuwe backup begint met de projectnaam en het tijdstip. De naam eindigt op `.ops-<hash>.ifc` of `.ops-<hash>.ifcx`. De backups van de resourcebibliotheek staan in de map `library` en eindigen op `.ops-<hash>.json`. De hash laat de app bij het opruimen controleren of het bestand compleet en ongewijzigd is. Een IFCX-backup bewaart de verwijzing naar het model en de koppelingen naar bouwdelen. Bewaar het model zelf ook. Zet de backup ernaast om de koppelingen bij het openen te controleren. Een opgeslagen projectbestand heeft over alle sessies heen één map. Een document dat je nooit hebt opgeslagen krijgt per sessie een eigen map. Elke keer dat je de app start, maakt die een backup vóór de eerste wijziging per document. Je kunt extra backups maken met *Nu backup maken*.
 - **Het uitdunnen** gebeurt vanzelf, per map. Van de laatste 7 dagen blijven ze allemaal staan, tot 20 stuks; wat de lopende sessie maakte, blijft altijd staan. Daarna blijft er één per week over tot 30 dagen oud, één per maand tot een jaar, en daarna één per jaar. De backups van een document dat je nooit hebt opgeslagen verdwijnen na een jaar helemaal. Bestanden in de map die niet van de app zijn, raakt de app niet aan.
 
 ## Zie ook
 
-- [Een MCP-client koppelen](docs://howto-ai-assistent-koppelen): bridge starten, koppelen, skill installeren.
+- [Een MCP-client koppelen](docs://howto-ai-assistent-koppelen): verbinden met `planner-cli`, grenzen stellen, skill installeren.
 - [App-instellingen](docs://ref-instellingen): de twee MCP-schakelaars.
 - [Meldingen en waarschuwingen](docs://ref-meldingen): de MCP-bol in de statusbalk.

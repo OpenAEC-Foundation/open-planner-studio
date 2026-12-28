@@ -11,7 +11,7 @@ interface HostStat { isFile: boolean; size: number; mtimeMs: number; dev: number
 
 type Scoped = { real: string } | { refusal: string };
 
-interface HostOps {
+export interface HostOps {
   op_home(): string;
   op_path_resolve(parts: string[]): string;
   op_folder(path: string): FolderLookup;
