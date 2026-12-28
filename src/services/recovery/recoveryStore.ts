@@ -1,4 +1,5 @@
 import { errorText } from '@/utils/errors';
+import { sameValue } from '@/utils/sameValue';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { withRetry } from '@/services/asyncRetry';
 import { cleanupRecoverySourceCopies, readRecoverySourceCopy, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
@@ -964,6 +965,7 @@ const openRecoveryDb = async (): Promise<IDBDatabase> => {
 };
 const SESSION_KEY = 'ops-recovery-session';
 const HELD_KEY = `${SESSION_KEY}:held`;
+const IFCX_SESSION_KEY = `${SESSION_KEY}:ifcx`;
 const LEGACY_SHARED_SESSION_ID = 'default';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -1034,6 +1036,8 @@ interface WebRecoverySession {
   id: string;
   held: string[];
   hasLegacyHeldSession: boolean;
+  root?: string;
+  fresh?: boolean;
   damaged?: ReadonlySet<string>;
 }
 
@@ -1083,6 +1087,41 @@ function persistWebSession(
   }
 }
 
+function privateRoot(id: string): string {
+  const marker = id.indexOf(':ifcx:');
+  return marker < 0 ? id : id.slice(0, marker);
+}
+
+async function protectedSession(
+  storage: Storage, stored: string | null, rawHeld: string | null, claims: ReleaseLock[],
+): Promise<WebRecoverySession | undefined> {
+  const root = storage.getItem(IFCX_SESSION_KEY);
+  if (!root) return;
+  if (root === LEGACY_SHARED_SESSION_ID || root.includes(':')) throw new RecoveryManifestError('invalid-shape');
+  const db = await openRecoveryDb();
+  const read = (id: string) => webRead<WebRecord | undefined>(
+    () => db.transaction(WEB_STORE).objectStore(WEB_STORE).get(manifestKey(id)));
+  if (stored && stored !== root && await read(stored)) return;
+  const release = await claimWithRetry(root);
+  if (!release) throw new Error('De herstelsessie met het gebouwmodel is in gebruik.');
+  claims.push(release);
+  const record = await read(root);
+  if (!record || record.kind !== 'manifest' || record.version !== WEB_TEXT_VERSION) {
+    claims.pop();
+    release();
+    return;
+  }
+  const header = checkWebManifest(record);
+  const members = [root, ...header.generations ?? []];
+  for (const id of members.slice(1)) {
+    const claim = await claimWithRetry(id);
+    if (!claim) throw new Error('Een herstelkopie van het gebouwmodel is in gebruik.');
+    claims.push(claim);
+  }
+  if (stored !== root || rawHeld) persistWebSession(storage, root, stored, rawHeld, []);
+  return { id: members[members.length - 1], held: members.slice(0, -1), hasLegacyHeldSession: false, root };
+}
+
 async function resolveWebSession(): Promise<WebRecoverySession> {
   const claims: ReleaseLock[] = [];
   try {
@@ -1093,6 +1132,8 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     if (stored === LEGACY_SHARED_SESSION_ID) {
       throw new Error('De gedeelde herstelsessie kan niet aan dit tabblad worden toegewezen.');
     }
+    const protectedGroup = await protectedSession(storage, stored, rawHeld, claims);
+    if (protectedGroup) return protectedGroup;
     let id = stored || newRecoveryId();
     let release = await claimWithRetry(id);
     if (!release) {
@@ -1113,7 +1154,7 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     const hasLegacyHeldSession = inherited.includes(LEGACY_SHARED_SESSION_ID);
     const pointers = heldSessionPointers(held, hasLegacyHeldSession);
     persistWebSession(storage, id, stored, rawHeld, pointers.length === inherited.length ? undefined : pointers);
-    return { id, held, hasLegacyHeldSession };
+    return { id, held, hasLegacyHeldSession, fresh: !stored && inherited.length === 0 };
   } catch (error) {
     for (const release of claims) release();
     throw pauseWebRecovery(error);
@@ -1136,13 +1177,13 @@ export class RecoveryHoldError extends Error {
 async function holdWeb(accepted?: ReadonlySet<string>): Promise<void> {
   const session = await webSession();
   const { id: current, held } = session;
-  const fresh = newRecoveryId();
+  const fresh = session.root ? `${session.root}:ifcx:${newRecoveryId()}` : newRecoveryId();
   let release: ReleaseLock | null;
   let storage: Storage;
   let rawHeld: string | null;
   try {
     storage = sessionStorage;
-    if (storage.getItem(SESSION_KEY) !== current) throw new Error('De actieve herstelsessie is gewijzigd.');
+    if (storage.getItem(SESSION_KEY) !== (session.root ?? current)) throw new Error('De actieve herstelsessie is gewijzigd.');
     rawHeld = storage.getItem(HELD_KEY);
     release = await claimLock(fresh);
     if (!release) throw new Error('De nieuwe herstelsessie is bezet.');
@@ -1162,7 +1203,7 @@ async function holdWeb(accepted?: ReadonlySet<string>): Promise<void> {
       return;
     }
     const nextHeld = [...held, current];
-    persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
+    if (!session.root) persistWebSession(storage, fresh, current, rawHeld, heldSessionPointers(nextHeld, session.hasLegacyHeldSession));
     session.held = nextHeld;
     session.id = fresh;
     committedWebText.clear();
@@ -1213,7 +1254,7 @@ function webIfcxFields(
 
 function validTextReference(document: WebManifestDoc): boolean {
   const ref = document.textRef;
-  return !!ref && typeof ref.revision === 'string' && !!ref.revision && !!document.ifcx && typeof document.ifcx === 'object'
+  return !!ref && !Array.isArray(ref) && !Array.isArray(document.ifcx) && typeof ref.revision === 'string' && !!ref.revision && !!document.ifcx && typeof document.ifcx === 'object'
     && document.ifcx.retainedText === undefined && document.ifcx.mergeBase === undefined
     && ref.retained !== 0 && (ref.retained !== undefined || ref.base !== undefined) && (ref.base === undefined) === (ref.written === undefined)
     && [ref.retained, ref.base, ref.written].every(n => n === undefined || (Number.isSafeInteger(n) && n >= 0));
@@ -1227,7 +1268,7 @@ function validWebSnapshot(
     || typeof record.ifc !== 'string' || !/\S/.test(record.ifc)) return false;
   const ref = document?.textRef, text = record.ifcxText;
   if (!ref) return text === undefined;
-  return document?.ifc === key && !!text && text.revision === ref.revision
+  return document?.ifc === key && !!text && !Array.isArray(text) && !Array.isArray(text.mergeBase) && text.revision === ref.revision
     && (text.retainedText === undefined || typeof text.retainedText === 'string') && text.retainedText?.length === ref.retained
     && (text.mergeBase === undefined || (typeof text.mergeBase?.text === 'string' && typeof text.mergeBase?.written === 'string'))
     && text.mergeBase?.text.length === ref.base && text.mergeBase?.written.length === ref.written;
@@ -1258,6 +1299,7 @@ interface WebManifestRecord {
   activeDocumentId: string | null;
   documents?: WebManifestDoc[];
   docIds?: string[];
+  generations?: string[];
   heldCopies?: { generation: string; restored: string[]; pending?: true }[];
   version?: number;
   addedAt: number;
@@ -1279,6 +1321,14 @@ function checkWebManifest(value: unknown): WebManifestRecord {
     || m.id !== manifestKey(m.sessionId) || typeof m.addedAt !== 'number' || !Number.isFinite(m.addedAt)) {
     throw new RecoveryManifestError('invalid-shape');
   }
+  if (m.generations !== undefined) {
+    checkRecoveryDocumentIds(m.generations);
+    if (!separated || !m.generations.length || m.sessionId.includes(':')
+      || m.generations.some(id => !id.startsWith(`${m.sessionId}:ifcx:`) || id.includes('::'))) {
+      throw new RecoveryManifestError('invalid-shape');
+    }
+  }
+  if (privateRoot(m.sessionId) !== m.sessionId && !separated) throw new RecoveryManifestError('invalid-shape');
   if (m.heldCopies !== undefined) {
     if (!Array.isArray(m.heldCopies)) throw new RecoveryManifestError('invalid-shape');
     const seen = new Set<string>();
@@ -1296,7 +1346,8 @@ function checkWebManifest(value: unknown): WebManifestRecord {
     const version = separated && Array.isArray(m.documents) && m.documents.every(d => d && typeof d === 'object')
       ? recoveryManifestVersion(m.documents) : m.version;
     checkRecoveryDocuments(m.documents, version);
-    if (separated !== m.documents.some(d => d.textRef !== undefined)) throw new RecoveryManifestError('invalid-shape');
+    const linked = !!m.generations || privateRoot(m.sessionId) !== m.sessionId;
+    if (separated !== (linked || m.documents.some(d => d.textRef !== undefined))) throw new RecoveryManifestError('invalid-shape');
     for (const document of m.documents as WebManifestDoc[]) {
       if (document.textRef !== undefined && !validTextReference(document)) throw new RecoveryManifestError('invalid-shape');
       const generation = document.ifcSourceGeneration;
@@ -1332,10 +1383,20 @@ function webKeySession(key: unknown): string | null {
 }
 
 function checkWebGenerations(records: readonly WebRecord[], generations: readonly string[]): void {
+  const members = new Set(generations);
+  const known = new Map<string, WebManifestRecord>();
   for (const candidate of webManifestCandidates(records)) {
     const keySession = webKeySession(candidate.id);
-    if (generations.includes(candidate.sessionId) || (keySession !== null && generations.includes(keySession))) {
-      checkWebManifest(candidate);
+    if (members.has(candidate.sessionId) || (keySession !== null && members.has(keySession))) {
+      const manifest = checkWebManifest(candidate);
+      known.set(manifest.sessionId, manifest);
+    }
+  }
+  for (const manifest of known.values()) {
+    const owner = privateRoot(manifest.sessionId);
+    if ((owner !== manifest.sessionId && !known.get(owner)?.generations?.includes(manifest.sessionId))
+      || manifest.generations?.some(id => !known.has(id))) {
+      throw new RecoveryManifestError('invalid-shape');
     }
   }
 }
@@ -1428,12 +1489,19 @@ async function claimWebCleanup(
   const { keys, manifests } = inventory;
   if (!manifests.every(readableWebManifest)) return claimed;
   const fresh = new Set(manifests.filter(manifest => now - manifest.addedAt <= MAX_AGE_MS)
-    .map(manifest => manifest.sessionId));
+    .map(manifest => privateRoot(manifest.sessionId)));
   const candidates = new Set(keys.map(webKeySession));
   for (const id of candidates) {
-    if (id === null || retained.has(id) || fresh.has(id)) continue;
+    if (id === null || retained.has(id) || fresh.has(privateRoot(id))) continue;
     const release = await claimLock(id).catch(() => null);
     if (release) claimed.set(id, release);
+  }
+  const busy = new Set([...candidates].flatMap(id => id && !claimed.has(id) ? [privateRoot(id)] : []));
+  for (const [id, release] of claimed) {
+    if (busy.has(privateRoot(id))) {
+      release();
+      claimed.delete(id);
+    }
   }
   return claimed;
 }
@@ -1608,6 +1676,10 @@ async function prepareWebSourceCopies(input: RecoverySaveInput) {
 }
 
 function keepHeldWebSessions(session: WebRecoverySession, held: string[]): void {
+  if (session.root) {
+    session.held = held;
+    return;
+  }
   const pointers = heldSessionPointers(held, session.hasLegacyHeldSession);
   try {
     if (pointers.length) sessionStorage.setItem(HELD_KEY, JSON.stringify(pointers));
@@ -1667,6 +1739,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
 ): Promise<WebSourceCleanup> {
   const session = await webSession();
   const { id: sid, held } = session;
+  const compact = !!session.root || (session.fresh && !held.length);
+  let protectedId: string | undefined;
   const handoff = restoredWeb;
   const unserializedIds = new Set(handoff ? input.openDocumentIds : undefined);
   for (const document of input.documents) unserializedIds.delete(document.id);
@@ -1825,7 +1899,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
               if (last && last.revision === published.textRef?.revision) pendingText.set(document.id, last);
               return published;
             }
-            const fields = webIfcxFields(document, published, pendingText);
+            const fields: Pick<WebManifestDoc, 'ifcx' | 'textRef'> = compact
+              ? webIfcxFields(document, published, pendingText) : ifcxMetaFields(document);
             const text = pendingText.get(document.id);
             if (upsert) {
               store.put({
@@ -1881,16 +1956,37 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
               heldCopies.set(generation, { restored, ...(pending && { pending: true as const }) });
             }
           }
+          const linked = session.root && sid !== session.root;
+          const separated = linked || documents.some(d => d.textRef);
+          if (separated) {
+            protectedId = session.root ?? sid;
+            if (sessionStorage.getItem(SESSION_KEY) !== protectedId) throw new RecoverySessionError('Sessie gewijzigd.');
+            if (sessionStorage.getItem(IFCX_SESSION_KEY) !== protectedId) {
+              sessionStorage.setItem(IFCX_SESSION_KEY, protectedId);
+              if (sessionStorage.getItem(IFCX_SESSION_KEY) !== protectedId) throw new RecoverySessionError('Sessie niet opgeslagen.');
+            }
+          }
           const manifest: WebManifestRecord = {
             id: manifestKey(sid), kind: 'manifest', sessionId: sid,
             ...(heldCopies.size ? { heldCopies: Array.from(heldCopies, ([generation, { restored, pending }]) =>
               ({ generation, restored: [...restored], ...(pending && { pending }) })) } : {}),
-            version: documents.some(d => d.textRef) ? WEB_TEXT_VERSION : recoveryManifestVersion(documents),
+            version: separated ? WEB_TEXT_VERSION : recoveryManifestVersion(documents),
             activeDocumentId: input.activeDocumentId,
             documents: documents.map(d => d.ifcx ? markedRow(d, captures.get(d.id)) : d),
             addedAt: now,
           };
           store.put(manifest);
+          if (linked && session.root) {
+            const anchor = manifests.get(session.root);
+            if (anchor?.version !== WEB_TEXT_VERSION) throw new RecoveryManifestError('invalid-shape');
+            const generations = [...held.filter(id => id !== session.root && !consumed.has(id)), sid];
+            if (consumed.has(session.root)) {
+              store.put({ id: anchor.id, sessionId: session.root, kind: 'manifest', addedAt: now,
+                version: WEB_TEXT_VERSION, activeDocumentId: null, documents: [], generations } satisfies WebManifestRecord);
+            } else if (!sameValue(generations, anchor.generations)) {
+              store.put({ ...anchor, generations });
+            }
+          }
 
           const keep = new Set(documents.map(document => docKey(sid, document.id)));
           const expired = unknownManifest ? new Set<string>() : new Set([...cleanupClaims.keys()].filter(id => {
@@ -1901,7 +1997,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           for (const key of recordKeys) {
             const keySession = webKeySession(key);
             if (keySession !== null && consumed.has(keySession)) {
-              store.delete(key);
+              if (!session.root || key !== manifestKey(session.root)) store.delete(key);
               continue;
             }
             if (keySession === sid) {
@@ -1926,12 +2022,16 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   }).finally(() => {
     for (const release of cleanupClaims.values()) release();
   });
+  if (session.root && !protectedId) {
+    try { sessionStorage.removeItem(IFCX_SESSION_KEY); } catch { }
+  }
+  session.root = protectedId;
   committedWebText = pendingText;
   publishCaptures(captures, publishedIds, input.captured);
   if (handoff) handoff.skipped = unserializedIds;
   if (handoffComplete) {
     restoredWeb = undefined;
-    if (consumed.size) keepHeldWebSessions(session, held.filter(id => !consumed.has(id)));
+    if (consumed.size) keepHeldWebSessions(session, held.filter(id => id === session.root || !consumed.has(id)));
     session.damaged = undefined;
   }
   return { generations: new Set([sid, ...held]), transferredReferences };
@@ -1940,6 +2040,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
 async function readWebManifests<T>(
   generations: readonly string[], mode: 'load' | 'hold',
   read: (tx: IDBTransaction, manifests: readonly WebRecord[], generations: readonly string[]) => T,
+  owned: readonly string[] = generations,
 ) {
   const db = await openRecoveryDb();
   const tx = db.transaction(mode === 'load' ? [WEB_STORE, WEB_ARCHIVE_STORE] : WEB_STORE, 'readonly');
@@ -1949,7 +2050,7 @@ async function readWebManifests<T>(
   });
   const result = webRecoveryInventory(db, tx.objectStore(WEB_STORE)).then(({ manifests }) => {
     webStorageProven = true;
-    checkWebGenerations(manifests, generations);
+    checkWebGenerations(manifests, owned);
     return read(tx, manifests, generations);
   });
   const [value] = await Promise.all([result, completed]);
@@ -2067,7 +2168,7 @@ async function loadWeb(): Promise<LoadedRecovery> {
   const { id, held } = session;
   const generations = [id, ...held.slice().reverse()];
   const read = (ordered: readonly string[], fallback?: OlderWebDocument) => withRetry(
-    () => readWebManifests(ordered, 'load', (tx, manifests) => readWebDocuments(tx, manifests, ordered, fallback)),
+    () => readWebManifests(ordered, 'load', (tx, manifests) => readWebDocuments(tx, manifests, ordered, fallback), generations),
     { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
   const { snapshots, damaged, ...loaded } = await read(generations);
   if (webSessionError) throw webSessionError;
@@ -2143,6 +2244,12 @@ async function clearWeb(): Promise<WebSourceCleanup> {
   manifestCaptures.clear();
   restoredWeb = undefined;
   session.damaged = undefined;
+  if (session.root) {
+    session.id = session.root;
+    session.root = undefined;
+    session.fresh = true;
+    try { sessionStorage.removeItem(IFCX_SESSION_KEY); } catch { }
+  }
   keepHeldWebSessions(session, []);
   return { generations, transferredReferences };
 }
