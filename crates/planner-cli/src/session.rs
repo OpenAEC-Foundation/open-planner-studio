@@ -1,5 +1,5 @@
 use crate::embedded;
-use crate::engine::{Engine, Setup, SharedScope};
+use crate::engine::{Engine, Setup, SharedScope, STOPPED};
 use crate::files::{self, Backups, Scope};
 use openaec_command::link::CONTINUE;
 use openaec_command::{Folders, Front, Host, Undone};
@@ -18,6 +18,7 @@ pub struct Session {
     schemas: HashMap<String, Value>,
     cwd: PathBuf,
     home: Option<PathBuf>,
+    caller: Option<String>,
 }
 
 fn params_schemas() -> HashMap<String, Value> {
@@ -152,6 +153,7 @@ pub fn start(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, Stri
         schemas: params_schemas(),
         cwd,
         home,
+        caller: None,
     }))
 }
 
@@ -209,7 +211,7 @@ impl Session {
     }
 
     fn resume(&self, document: &Value) -> Result<Value, String> {
-        let answer = self.ask(&format!("ops.continue({document})"))?;
+        let answer = self.ask(&format!("ops.continue({document}, {})", json!(self.caller)))?;
         if answer["ok"] == true {
             return Ok(answer);
         }
@@ -230,7 +232,11 @@ impl Host for Session {
         } else {
             self.placed(id, params)
         };
-        let ran = self.ask(&format!("ops.execute({}, {params})", json!(id)))?;
+        let ran = self.ask(&format!(
+            "ops.execute({}, {params}, {})",
+            json!(id),
+            json!(self.caller)
+        ))?;
         if ran["ok"] == true {
             return Ok(ran);
         }
@@ -248,7 +254,11 @@ impl Host for Session {
             .iter()
             .map(|(id, params)| json!({ "command": id, "params": if params.is_null() { json!({}) } else { self.placed(id, params) } }))
             .collect();
-        match self.ask(&format!("ops.runAll({})", Value::Array(calls))) {
+        match self.ask(&format!(
+            "ops.runAll({}, {})",
+            Value::Array(calls),
+            json!(self.caller)
+        )) {
             Ok(ran) if ran["ok"] == true => {
                 Some(Ok(ran["results"].as_array().cloned().unwrap_or_default()))
             }
@@ -260,6 +270,10 @@ impl Host for Session {
             })),
             Err(error) => Some(Err(Undone { at: None, error })),
         }
+    }
+
+    fn caller(&mut self, caller: Option<&str>) {
+        self.caller = caller.map(String::from);
     }
 
     fn front(&self) -> Front {
@@ -280,9 +294,13 @@ impl Host for Session {
     fn kept(&self) -> Vec<Value> {
         let documents = match self.ask("ops.kept()") {
             Ok(Value::Array(documents)) => documents,
+            Err(why) if why == STOPPED => {
+                eprintln!("planner-cli: {why} The next one goes on with the kept work.");
+                std::process::exit(1);
+            }
             other => {
                 eprintln!("planner-cli: the open documents could not be kept: {other:?}");
-                return Vec::new();
+                return vec![Value::Null];
             }
         };
         documents

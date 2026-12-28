@@ -1,5 +1,6 @@
 import { useTextEntryAutoCalcHold } from '@/hooks/useTextEntryAutoCalcHold';
 import { useAppStore } from '@/state/appStore';
+import { run, runner, runShowingRefusal } from '@/state/runCommand';
 import { useTranslation } from 'react-i18next';
 import { Task } from '@/types/task';
 import { localTodayIso } from '@/utils/dateUtils';
@@ -30,10 +31,6 @@ export function TaskPropertiesPanel() {
   const activeTaskId = useAppStore(s => s.activeTaskId);
   const tasks = useAppStore(s => s.tasks);
   const updateTask = useAppStore(s => s.updateTask);
-  const setTaskWorkRule = useAppStore(s => s.setTaskWorkRule);
-  const deleteTask = useAppStore(s => s.deleteTask);
-  const recalculate = useAppStore(s => s.recalculate);
-  const setTaskCalendar = useAppStore(s => s.setTaskCalendar);
   const enterTaskProgress = useAppStore(s => s.enterTaskProgress);
   const textEntryHold = useTextEntryAutoCalcHold();
 
@@ -63,12 +60,14 @@ export function TaskPropertiesPanel() {
     updateTask(task.id, updates, coalesceKey ? { coalesceKey } : undefined);
   };
 
+  const chooseField = (fields: Record<string, unknown>) => { void runShowingRefusal('task.update', { updates: [{ id: task.id, fields }] }); };
+
   return (
     <div className="flex flex-col gap-3 p-3 text-small leading-4 overflow-y-auto" {...textEntryHold}>
       <div className="flex items-center justify-between">
         <span className="ui-card-header !text-small !leading-4">{t('properties.task')}</span>
         <button
-          onClick={() => deleteTask(task.id)}
+          onClick={() => run({ id: 'task.delete', params: { ids: [task.id] } })}
           className="p-1 rounded"
           style={{ color: 'var(--error)' }}
           title={t('properties.deleteTask')}
@@ -80,7 +79,7 @@ export function TaskPropertiesPanel() {
       <TaskBasicFields
         task={task}
         onChange={update}
-        onCalendarChange={id => setTaskCalendar(task.id, id)}
+        onCalendarChange={id => chooseField({ calendarId: id ?? null })}
       />
 
       <TaskNotesFields task={task} onChange={update} />
@@ -89,7 +88,7 @@ export function TaskPropertiesPanel() {
 
       <TaskTimeFields task={task} onChange={update} />
 
-      <TaskWorkRuleField task={task} onChange={patch => setTaskWorkRule(task.id, patch.workRule)} />
+      <TaskWorkRuleField task={task} onChange={patch => chooseField({ workRule: patch.workRule ?? null })} />
 
       <TaskFreePeriodWarning taskId={task.id} />
 
@@ -129,7 +128,7 @@ export function TaskPropertiesPanel() {
       <TaskCodesFieldsSection taskId={task.id} />
 
       <button
-        onClick={() => recalculate()}
+        onClick={runner('schedule.calculate')}
         className="btn btn--sm btn--primary mt-2"
         style={{ boxShadow: 'var(--shadow-glow)' }}
       >

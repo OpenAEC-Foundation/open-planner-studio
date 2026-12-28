@@ -2,6 +2,7 @@
 //!
 //! Every word counts by how rare it is (BM25). A word in the id or the keywords weighs more than one in the description,
 //! `scheduleTask` is two words, `tasks` finds `task`, and `postpone` finds `shift`. A command does not need all words.
+//! The more of its id was asked for, the higher it comes.
 //! The list of words that mean the same is general English only: the words of a trade are the `keywords` of an app.
 //!
 //! One file without dependencies: OpenAEC-Blueprint uses the same one, so an app and the launcher rank the same.
@@ -121,7 +122,11 @@ pub fn rank(entries: &[Entry], search: &str) -> Vec<(usize, f64)> {
                     best.max(weight * rare * times * 2.2 / (times + 1.2))
                 })
             });
-            (i, score.sum())
+            // Up to twice the score, when the whole id was asked for: "add a task" is all of `task.add`, not of `taskType.add`.
+            let own = words(entries[i].id);
+            let asked_for = |w: &String| meant.iter().flatten().filter(|(m, _)| m == w).map(|(_, weight)| *weight).fold(0.0, f64::max);
+            let whole = own.iter().map(asked_for).sum::<f64>() / own.len().max(1) as f64;
+            (i, score.sum::<f64>() * (1.0 + whole))
         })
         .filter(|(_, score)| *score > 0.0)
         .collect();
@@ -163,6 +168,13 @@ mod tests {
         let save: &[(&str, &str, &[&str])] = &[("file.saveAs", "Save to another file.", &["save"]), ("file.save", "Write the document to disk.", &[])];
         assert_eq!(best(save, "file.save")[0], "file.save");
         assert_eq!(best(save, " File.Save ")[0], "file.save");
+    }
+
+    #[test]
+    fn a_name_that_is_all_that_was_asked_goes_before_a_longer_one() {
+        let tasks: &[(&str, &str, &[&str])] = &[("taskType.add", "Add a type for tasks.", &[]), ("task.add", "One or more, nested if you like.", &[])];
+        assert_eq!(best(tasks, "add a task")[0], "task.add");
+        assert_eq!(best(tasks, "add a task type")[0], "taskType.add");
     }
 
     #[test]

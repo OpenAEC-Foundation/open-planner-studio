@@ -9,19 +9,35 @@ import { fitsRecord, fitsSaved, writeHistory } from '@/state/historyRecord';
 import type { SessionHistoryEvent } from '@/state/sessionHistory';
 import { mcpDocumentTitle } from '@/commands/runtime';
 import { isActivePristine } from '@/state/activePlaceholder';
-import { base64, continueDocument, HAND_OVER_TEXT_LIMIT, ownIfc, type ContinueDeps, type Continued, type KeptDocument } from '@/services/agents/continueDocument';
+import type { CallerTargets } from '@/services/agents/callerTargets';
+import type { Attachments } from '../mcp-server/src/platform';
+import { base64, continueDocument, INLINE_SOURCE_LIMIT, ownIfc, type ContinueDeps, type Continued, type KeptDocument } from '@/services/agents/continueDocument';
 
 export type { Continued, KeptDocument };
 
 export interface Gave { ok: true; closed: number }
 
-function withSourceCopy(doc: KeptDocument, save: RecoverySaveInput, id: string): KeptDocument {
-  const copy = save.ifcSourceCopies?.get(id);
-  if (!copy || Math.ceil(copy.bytes.length / 3) * 4 + JSON.stringify(doc).length > HAND_OVER_TEXT_LIMIT) return doc;
-  return { ...doc, ifcSourceCopy: base64(copy.bytes) };
+export interface KeeperDeps extends Omit<ContinueDeps, 'app' | 'attachment'> {
+  attachments: Attachments;
+  targets: CallerTargets;
 }
 
-export function createKeeper(app: AppStoreContext, deps: Omit<ContinueDeps, 'app'>) {
+async function withSourceCopy(doc: KeptDocument, save: RecoverySaveInput, id: string, attachments: Attachments): Promise<KeptDocument> {
+  const bytes = save.ifcSourceCopies?.get(id)?.bytes;
+  const sha256 = doc.recovery?.ifcSource?.sha256;
+  if (!bytes || !sha256) return doc;
+  if (Math.ceil(bytes.length / 3) * 4 + JSON.stringify(doc).length <= INLINE_SOURCE_LIMIT) return { ...doc, ifcSourceCopy: base64(bytes) };
+  const name = `${sha256}.ifc`;
+  try {
+    if (!await attachments.has(name)) await attachments.write(name, bytes);
+  } catch (error) {
+    console.error(`planner-cli: the file that ${doc.title} was read from could not be kept: ${error instanceof Error ? error.message : String(error)}`);
+    return { ...doc, behind: true };
+  }
+  return { ...doc, ifcSourceAttachment: name, attachments: [name] };
+}
+
+export function createKeeper(app: AppStoreContext, { attachments, targets, ...deps }: KeeperDeps) {
   const state = () => app.store.getState();
   const tracker = new RecoveryDeltaTracker();
   const lastKept = new Map<string, { kept: KeptDocument; savedAs: string }>();
@@ -50,11 +66,11 @@ export function createKeeper(app: AppStoreContext, deps: Omit<ContinueDeps, 'app
     const known = ownIfc(recovery) ? payload.knownTargetFingerprint : null;
     const undo = writeHistory(history, id, await fitsRecord(recovery));
     const kept: KeptDocument = {
-      ...withSourceCopy({
+      ...await withSourceCopy({
         ...where, unsaved: true, recovery,
         ...(known ? { knownTargetFingerprint: known } : {}),
         ...(archive ? { xerArchive: base64(archive()) } : {}),
-      }, save, id),
+      }, save, id, attachments),
       ...(undo ? { undo } : {}),
     };
     lastKept.set(id, { kept, savedAs: savedAs(payload) });
@@ -76,9 +92,11 @@ export function createKeeper(app: AppStoreContext, deps: Omit<ContinueDeps, 'app
       const payload = payloads.get(info.id);
       if (!payload) continue;
       const empty = isActivePristine(payload);
-      if (empty && !info.isActive) continue;
+      const callers = targets.callersIn(info.id);
+      if (empty && !info.isActive && callers.length === 0) continue;
       const title = mcpDocumentTitle(info);
-      all.push(empty ? { path: null, title, unsaved: false } : await entry(info.id, payload, title, save, now.historyEvents));
+      const document = empty ? { path: null, title, unsaved: false } : await entry(info.id, payload, title, save, now.historyEvents);
+      all.push(document && callers.length > 0 ? { ...document, callers } : document);
       listed.push(info.id);
     }
     return all;
@@ -95,10 +113,11 @@ export function createKeeper(app: AppStoreContext, deps: Omit<ContinueDeps, 'app
     return { ok: true, closed };
   }
 
-  async function resume(doc: unknown): Promise<Continued> {
-    const continued = await continueDocument(doc, { app, ...deps });
+  async function resume(doc: unknown, caller: string | null): Promise<Continued> {
+    const continued = await continueDocument(doc, { app, ...deps, attachment: (name) => attachments.read(name) });
+    if (continued.ok) targets.resume(caller, (doc as KeptDocument).callers, continued.documentId);
     if (continued.ok && typeof doc === 'object' && doc !== null && 'recovery' in doc) {
-      const { behind: _behind, ...usable } = doc as KeptDocument;
+      const { behind: _behind, callers: _callers, ...usable } = doc as KeptDocument;
       const now = state().getOpenDocumentPayloads().find(({ id }) => id === continued.documentId)?.payload;
       if (now) lastKept.set(continued.documentId, { kept: usable, savedAs: savedAs(now) });
     }

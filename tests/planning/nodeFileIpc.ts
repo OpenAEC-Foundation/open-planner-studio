@@ -27,7 +27,7 @@ interface IpcCall {
 export const writeFileCall = (c: { command: string }): boolean =>
   c.command === 'plugin:fs|write_file' || c.command === 'plugin:fs|write_text_file';
 /** Elke aanroep die bytes naar een bestand schrijft, ook via een open handle. */
-export const byteWrite = (c: { command: string }): boolean => c.command === 'plugin:fs|write' || writeFileCall(c);
+export const byteWrite = (c: { command: string }): boolean => c.command === 'plugin:fs|write' || c.command === 'write_backup_exclusive' || writeFileCall(c);
 
 /** Wat de nabootsing van `place_file_exclusive` teruggeeft: `resolve` voor een plaatsing, `reject` voor een fout,
  *  zoals Tauri het `Result` van het commando doorgeeft (proef `place_file_uitkomsten_hebben_vaste_codes`). */
@@ -70,6 +70,14 @@ function placeOnDisk(from: string, to: string, forbidden: ((path: string) => boo
   }
   fs.unlinkSync(from);
   return { resolve: { code: 'placed' } };
+}
+
+function discardPartialBackup(fd: number, path: string): void {
+  try {
+    const file = fs.fstatSync(fd, { bigint: true });
+    const name = fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (file.nlink === 1n && file.dev === name?.dev && file.ino === name.ino) fs.ftruncateSync(fd);
+  } catch { }
 }
 
 const isBytes = (value: unknown): boolean => value instanceof ArrayBuffer || ArrayBuffer.isView(value);
@@ -183,7 +191,8 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     const a = args as Record<string, unknown>;
     const rawBody = isBytes(args);
     const bytesInObject = !rawBody && containsBytes(args);
-    const writeFile = command === 'plugin:fs|write_file' || command === 'plugin:fs|write_text_file';
+    const backup = command === 'write_backup_exclusive';
+    const writeFile = backup || writeFileCall({ command });
     const named = writeFile ? decodeURIComponent(ipcOptions?.headers?.path ?? '') : typeof a.path === 'string' ? a.path : undefined;
     const path = named !== undefined && faults.mapPath ? faults.mapPath(named) : named;
     const sent = writeFile ? sentWriteOptions(ipcOptions?.headers?.options) : {};
@@ -293,6 +302,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         handles.delete(rid);
         return null;
       }
+      case 'write_backup_exclusive':
       case 'plugin:fs|write_text_file':
       case 'plugin:fs|write_file': {
         // plugin-fs 2.7.1 `write_file_inner` (`commands.rs:1125-1210`), in zijn volgorde: de opties uit de kop
@@ -301,7 +311,12 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         // bytes bestaan (0–255, sinds 2.6.0), anders faalt de aanroep ná het openen en blijft een leeg of
         // afgekapt bestand achter. Daarna write_all.
         if (sent.error !== undefined) throw sent.error;
-        const p = String(path), o = writeFileOpenOptions(callOptions);
+        const target = String(path);
+        const dir = nodePath.dirname(target);
+        const p = backup ? nodePath.join(dir, `save-${ipcOptions?.headers?.id ?? ''}.ops-save.tmp`) : target;
+        if (backup && (!options.appDataDir || nodePath.dirname(dir) !== nodePath.join(options.appDataDir, 'ai-backups')
+          || nodePath.dirname(p) !== dir || !isHelperName(nodePath.basename(p)) || faults.forbidden?.(target))) throw { code: 'refused', reason: 'scope' };
+        const o = writeFileOpenOptions(backup ? { createNew: true } : callOptions);
         faults.beforeOpen?.(p);
         if (faults.forbidden?.(p)) throw `forbidden path: ${p}`;
         if (!o.createNew && !o.append && faults.directWriteError !== null) throw faults.directWriteError;
@@ -319,11 +334,22 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
           if (data === null) throw new Error('unexpected invoke body');
           const size = fs.fstatSync(fd).size;
           const room = faults.writeErrorAfter === null ? data.length : Math.max(0, faults.writeErrorAfter - size);
-          const n = Math.min(data.length, room);
-          if (n > 0) fs.writeSync(fd, data, 0, n);
-          if (n < data.length) throw `failed to write bytes to file at path: ${p} with error: No space left on device (os error 28)`;
+          const limit = Math.min(data.length, room);
+          let written = 0;
+          while (written < limit) {
+            const count = fs.writeSync(fd, data, written, limit - written);
+            if (count === 0) throw new Error('Failed to write the entire buffer');
+            written += count;
+          }
+          if (written < data.length) throw `failed to write bytes to file at path: ${p} with error: No space left on device (os error 28)`;
+          if (!backup) return null;
+          const answer = placeOnDisk(p, target, faults.forbidden);
+          if ('reject' in answer) throw answer.reject;
+          return answer.resolve;
+        } catch (error) {
+          if (backup) discardPartialBackup(fd, p);
+          throw error;
         } finally { fs.closeSync(fd); }
-        return null;
       }
       case 'plugin:fs|rename':
         if (faults.renameError !== null) throw faults.renameError;

@@ -28,6 +28,9 @@ export interface HostOps {
   op_backup_read(path: string): Uint8Array<ArrayBuffer>;
   op_backup_list(path: string): { name: string; isDirectory: boolean }[];
   op_backup_remove(path: string): void;
+  op_attachment_has(name: string): boolean;
+  op_attachment_write(name: string, bytes: Uint8Array): void;
+  op_attachment_read(name: string): Uint8Array<ArrayBuffer>;
   op_app_place(): DiscoveryLocation;
   op_app_names(dir: string): Listed;
   op_app_text(file: string): Read;
@@ -116,6 +119,11 @@ export function opsPlatform({ appLock: guarded }: OpsPlatformOptions, host: Host
     folder: async (path) => host.op_folder(path),
     files: async (folders) => scopedFiles(hostFiles(host, folders, appLock)),
     backup: hostBackups(host),
+    attachments: {
+      has: async (name) => host.op_attachment_has(name),
+      write: async (name, bytes) => host.op_attachment_write(name, bytes),
+      read: async (name) => host.op_attachment_read(name),
+    },
     agentChoice: () => ({ settings: { ...DEFAULT_AGENT_SETTINGS }, launcher: false }),
     asset: async (name) => host.op_asset(name),
   };

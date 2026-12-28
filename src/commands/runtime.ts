@@ -94,7 +94,7 @@ const SAVE_QUESTION_FLAGS: readonly DialogFlag[] = [
 ];
 const TASK_QUESTION_FLAGS: readonly DialogFlag[] = ['pendingPhaseAssignmentQuestion', 'pendingActualStartQuestion'];
 const ASKS_TASK_QUESTION: ReadonlySet<CommandId> = new Set<CommandId>(['task.insert', 'template.insert', 'task.setProgress']);
-const SHARES_UNDO_WITH_DIALOG: ReadonlySet<CommandId> = new Set<CommandId>(['edit.undo', 'edit.redo']);
+const SHARES_UNDO_WITH_DIALOG: ReadonlySet<CommandId> = new Set<CommandId>(['edit.undo', 'edit.redo', 'schedule.undoShift']);
 const ONLY_LOOKS: ReadonlySet<CommandPolicy> = new Set<CommandPolicy>(['none', 'read', 'look']);
 
 function openFlag(ui: UIState, flags: readonly DialogFlag[]): DialogFlag | null {

@@ -189,6 +189,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::install_kind,
             commands::place_file::place_file_exclusive,
+            commands::place_file::backup::write_backup_exclusive,
             commands::open_backup_folder::open_backup_folder,
             commands::real_path::real_path,
             agent_settings::agent_settings_files,
@@ -196,6 +197,7 @@ fn main() {
             agent_link::agent_link_start,
             agent_link::agent_link_reply,
             agent_link::agent_link_front,
+            agent_link::agent_link_attachment,
             command_line::command_line_offer,
             command_line::command_line_install,
             command_line::command_line_missing,

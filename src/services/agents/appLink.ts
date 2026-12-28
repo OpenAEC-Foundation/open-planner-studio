@@ -8,7 +8,8 @@ import { errorText } from '@/utils/errors';
 import { withAgentChoice } from './agentHost';
 import { dialogGuard } from '@/commands/runtime';
 import { samePath } from '@/services/fileAccess/foreignSourceTarget';
-import { continueDocument, type Continued } from './continueDocument';
+import { continueDocument, type Continued, type KeptDocument } from './continueDocument';
+import { createCallerTargets } from './callerTargets';
 
 export const AGENT_COMMAND_EVENT = 'ops://agent-command';
 const CONTINUE = 'document.continue';
@@ -18,6 +19,7 @@ interface Asked {
   ticket: number;
   command: string;
   params: unknown;
+  caller: string | null;
 }
 
 interface Reply {
@@ -73,33 +75,31 @@ const CONTINUING = { id: 'document.switch', policy: 'tab' } as const;
 export async function startAppLink({ app, listen, invoke, context: assistant }: AppLinkDeps): Promise<() => void> {
   const queue = createSerialQueue();
   const state = () => app.store.getState();
-  let expectedDocId: string | null = null;
+  const targets = createCallerTargets(() => app);
   const context = async (): Promise<CommandContext> => {
     const ctx = await assistant();
     const { chosenFiles } = state();
-    return { ...ctx, expectedDocId, ...(chosenFiles.length > 0 ? { chosenFiles } : {}) };
+    return { ...ctx, ...(chosenFiles.length > 0 ? { chosenFiles } : {}) };
   };
-  const keepingDocument = async <T>(run: (ctx: CommandContext) => Promise<T>): Promise<T> => {
-    const ctx = await context();
-    const ran = await run(ctx);
-    expectedDocId = ctx.expectedDocId;
-    return ran;
-  };
+  const forCaller = async <T>({ caller }: Asked, run: (ctx: CommandContext) => Promise<T>): Promise<T> =>
+    targets.run(caller, await context(), run);
 
   async function carryOut(asked: Asked): Promise<Outcome> {
     if (asked.command === CONTINUE) {
       const ctx = await context();
       const continued = await continueDocument(asked.params, {
-        app, run: async (call) => runOne(call, await context()), choose: (path) => state().chooseFile(path), refuse: () => dialogGuard(ctx, CONTINUING)?.error ?? null,
+        app, run: async (call) => runOne(call, await context()), choose: (path) => state().chooseFile(path),
+        attachment: async (name) => new Uint8Array(await invoke('agent_link_attachment', { name }) as ArrayBuffer),
+        refuse: () => dialogGuard(ctx, CONTINUING)?.error ?? null,
       });
-      if (continued.ok) expectedDocId = state().activeDocumentId;
+      if (continued.ok) targets.resume(asked.caller, (asked.params as KeptDocument).callers, continued.documentId);
       return replyOf(continued);
     }
     if (asked.command === RUN) {
-      const ran = await keepingDocument((ctx) => runAsOne(commandsOf(asked), ctx));
+      const ran = await forCaller(asked, (ctx) => runAsOne(commandsOf(asked), ctx));
       return { reply: { ok: ran.ok ? ran.results : { at: ran.at, error: ran.error }, error: null }, failure: ran.ok ? null : ran.error };
     }
-    return replyOf(await keepingDocument((ctx) => runOne({ command: asked.command, params: asked.params ?? {} }, ctx)));
+    return replyOf(await forCaller(asked, (ctx) => runOne({ command: asked.command, params: asked.params ?? {} }, ctx)));
   }
 
   async function obey(asked: Asked): Promise<void> {

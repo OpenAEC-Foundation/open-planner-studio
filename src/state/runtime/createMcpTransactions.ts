@@ -6,6 +6,7 @@ import { isAutoCalcHeld } from '../editHold';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
 import { assertMinuteModelTaskDates, normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
 import type { AppState, AppStoreContext } from '../appStore';
+import { taskIndexById } from '../immerDraft';
 import { attachToParent, isSelfOrDescendant, removeTaskSubtrees, reparentTask } from '@/state/taskTree';
 import {
   applyPhaseTransitions, describePhaseRefusal, describePhaseTransitions, firstChildGains, phaseTransitionNotices,
@@ -406,7 +407,7 @@ function createMcpDraft(
   ): McpDurationProgressOutcome {
     let outcome: McpDurationProgressOutcome = null;
     store.setState((s) => {
-      const idx = s.tasks.findIndex((t) => t.id === id);
+      const idx = taskIndexById(s, id);
       if (idx < 0) return;
       const task = s.tasks[idx];
       top = calendarChangePatch(task, top);

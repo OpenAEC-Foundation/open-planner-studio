@@ -5,6 +5,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconId } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
+import { run, runInOrder } from '@/state/runCommand';
 import { Select } from '@/components/common/Select';
 import { HelpButton } from '@/components/common/HelpButton';
 import { ReportBandEditor } from './ReportBandEditor';
@@ -135,7 +136,6 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
   const scheduleError = useAppStore(s => s.cpmResult?.error);
   const scheduleErrorInfo = useAppStore(s => s.cpmResult?.errorInfo);
-  const setStatusDate = useAppStore(s => s.setStatusDate);
   const screenBarColors = useAppStore(s => s.ui.barColorSelection);
   const tableGridColumns = useAppStore(s => s.taskGridSurfaces['full-task-grid'].columns);
   const ganttGridColumns = useAppStore(s => s.taskGridSurfaces['gantt-task-grid'].columns);
@@ -458,12 +458,11 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   }, [scheduleStale, fontPending, columnsPending, runExport, options]);
 
   const recalculateReport = useCallback(() => {
-    useAppStore.getState().recalculate();
+    run({ id: 'schedule.calculate' });
   }, []);
   const chooseStatusDate = useCallback((date: string) => {
-    setStatusDate(date);
-    recalculateReport();
-  }, [setStatusDate, recalculateReport]);
+    void runInOrder([{ id: 'project.update', params: { statusDate: date } }, { id: 'schedule.calculate' }]);
+  }, []);
 
   const lastReset = api.lastReset;
   const { undoReset, dismissReset } = api;

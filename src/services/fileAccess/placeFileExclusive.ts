@@ -1,5 +1,6 @@
 
 import { isTauri } from '@/utils/platform';
+import { generateId } from '@/utils/id';
 import type { invoke as TauriInvoke } from '@tauri-apps/api/core';
 
 /** Welke controle van het commando weigerde. Gelijk aan `RefusalReason` in `place_file.rs`. */
@@ -56,4 +57,17 @@ export async function placeFileExclusiveWith(invoke: typeof TauriInvoke, from: s
   } catch (error) {
     return toPlaceFileOutcome(error);
   }
+}
+
+export async function writeBackupExclusive(path: string, bytes: Uint8Array): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const result = await invoke('write_backup_exclusive', bytes, {
+    headers: { path: encodeURIComponent(path), id: generateId() },
+  }).then(toPlaceFileOutcome, toPlaceFileOutcome);
+  if (result.code === 'placed') return;
+  if (result.code === 'dir-not-synced') {
+    console.warn('MCP-backup: map niet gesynchroniseerd', result.message);
+    return;
+  }
+  throw new Error('message' in result ? result.message : result.code === 'refused' ? result.reason : result.code);
 }

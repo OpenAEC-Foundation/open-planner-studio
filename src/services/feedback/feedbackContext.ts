@@ -79,12 +79,22 @@ function collectionEdits(subject: EditSubject, before: readonly Identified[], af
     changed += 1;
     itemFields.forEach(field => fields.add(field));
   }
+  const moved = added + removed > 0 ? 0 : after.filter((item, index) => item.id !== before[index].id).length;
+  if (moved > 0) fields.add('order');
   const edits: EditAction[] = [
     { change: 'added', subject, count: added, fields: [] },
     { change: 'removed', subject, count: removed, fields: [] },
-    { change: 'changed', subject, count: changed, fields: [...fields] },
+    { change: 'changed', subject, count: Math.max(changed, moved), fields: [...fields] },
   ];
   return edits.filter(({ count }) => count > 0);
+}
+
+function baselineChoice(before: DocumentDataHistoryDelta['before'], after: DocumentDataHistoryDelta['after']): EditAction[] {
+  const fields = [
+    ...(before.activeBaselineId === after.activeBaselineId ? [] : ['active']),
+    ...(JSON.stringify(before.comparedBaselineIds) === JSON.stringify(after.comparedBaselineIds) ? [] : ['compared']),
+  ];
+  return fields.length > 0 ? [{ change: 'changed', subject: 'baselines', count: 1, fields }] : [];
 }
 
 function mainEdit({ before, after }: DocumentDataHistoryDelta): EditAction | null {
@@ -96,6 +106,7 @@ function mainEdit({ before, after }: DocumentDataHistoryDelta): EditAction | nul
     ...collectionEdits('assignments', before.assignments, after.assignments),
     ...collectionEdits('calendars', [before.calendar, ...before.calendars], [after.calendar, ...after.calendars]),
     ...collectionEdits('baselines', before.baselines, after.baselines),
+    ...baselineChoice(before, after),
     ...collectionEdits('fields',
       [...before.activityCodeTypes, ...before.customFieldDefs, ...before.customTaskTypes],
       [...after.activityCodeTypes, ...after.customFieldDefs, ...after.customTaskTypes]),

@@ -1,4 +1,4 @@
-import { expect, test as base, type ConsoleMessage, type Frame, type Page } from '@playwright/test';
+import { errors, expect, test as base, type ConsoleMessage, type Frame, type Page } from '@playwright/test';
 import type { OpsDevBridge } from '@/utils/devBridge';
 import { FORMAT_NOTICE_KINDS } from '@/services/formatNoticeKinds';
 
@@ -74,11 +74,22 @@ interface CapturedBrowserError {
   text: string;
 }
 
+async function waitForStartup<T extends boolean | string>(target: Page | Frame, ready: () => T, message: string) {
+  const timeout = 15_000;
+  try {
+    return await target.waitForFunction(ready, undefined, { timeout, polling: 20 });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    throw new errors.TimeoutError(`${message} na ${timeout} ms`);
+  }
+}
+
 export async function waitForOps(page: Page): Promise<void> {
-  await expect.poll(
-    () => page.evaluate(() => window.__OPS__ !== undefined),
-    { message: 'window.__OPS__ is niet geïnstalleerd', timeout: 15_000 },
-  ).toBe(true);
+  await waitForStartup(
+    page,
+    () => typeof window.__OPS__?.store?.getState === 'function',
+    'window.__OPS__ is niet geïnstalleerd',
+  );
 }
 
 export async function waitForWelcomeDialog(page: Page): Promise<void> {
@@ -86,13 +97,12 @@ export async function waitForWelcomeDialog(page: Page): Promise<void> {
 }
 
 export async function waitForWelcomeCheck(target: Page | Frame): Promise<string> {
-  let outcome = '';
-  await expect.poll(async () => {
-    outcome = await target.evaluate(() => window.__OPS__?.log.snapshot()
-      .find((entry) => entry.channel === 'welkomst')?.text ?? '').catch(() => '');
-    return outcome;
-  }, { message: 'de welkomstcontrole is niet klaar', timeout: 15_000 }).not.toBe('');
-  return outcome;
+  const outcome = await waitForStartup(target, () => {
+    const log = window.__OPS__?.log;
+    if (typeof log?.snapshot !== 'function') return '';
+    return log.snapshot().find(entry => entry.channel === 'welkomst' && entry.text)?.text ?? '';
+  }, 'de welkomstcontrole is niet klaar');
+  return outcome.jsonValue();
 }
 
 export async function state(page: Page): Promise<OpsStateSnapshot> {

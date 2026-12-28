@@ -1,6 +1,7 @@
 import { Occupancy } from '../companyWorkspace/Occupancy';
 import { useEffect, useMemo, useRef } from 'react';
 import { useAppStore } from '@/state/appStore';
+import { runCommand } from '@/state/runCommand';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import type { CompanyPool } from '@/types/library';
@@ -212,13 +213,13 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     openDocumentPayloads, activeDocumentId, pool, companyId, untitledLabel, i18n.language,
   ]);
 
-  return <Occupancy key={companyId} pool={pool} rows={rows} included={included} excluded={excluded} docColors={docColors} open={openBooking}
+  return <Occupancy key={companyId} pool={pool} rows={rows} included={included} excluded={excluded} docColors={docColors} open={(docId, taskId) => { void openBooking(docId, taskId); }}
     chart={(row, poolItem) => <OccupancyHistogram row={row} poolItem={poolItem} untitledLabel={untitledLabel} docColors={docColors} />} />;
 
 }
 
-function openBooking(docId: string, taskId: string) {
-  useAppStore.getState().switchDocument(docId);
+async function openBooking(docId: string, taskId: string) {
+  if (useAppStore.getState().activeDocumentId !== docId) await runCommand('document.switch', { documentId: docId });
   const state = useAppStore.getState();
   if (state.activeDocumentId !== docId || !state.tasks.some(task => task.id === taskId)) return;
   state.focusOnTask(taskId);

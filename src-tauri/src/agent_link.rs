@@ -42,7 +42,7 @@ pub fn agent_link_start(app: AppHandle, link: State<'_, AgentLink>) -> Result<()
     let version = app.package_info().version.to_string();
     let started = Server::start_with_lists(&settings_dir()?, &version, move |request| {
         let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
-        let event = json!({ "ticket": ticket, "command": request.command, "params": request.params });
+        let event = json!({ "ticket": ticket, "command": request.command, "params": request.params, "caller": request.caller });
         lock(&waiting).insert(ticket, request);
         if let Err(error) = app.emit(COMMAND_EVENT, event) {
             if let Some(request) = lock(&waiting).remove(&ticket) {
@@ -59,6 +59,12 @@ pub fn agent_link_reply(ticket: u64, ok: Option<Value>, error: Option<String>, l
     if let Some(request) = lock(&link.waiting).remove(&ticket) {
         request.answer(error.map_or_else(|| Ok(ok.unwrap_or_default()), Err));
     }
+}
+
+#[tauri::command(async)]
+pub fn agent_link_attachment(name: String) -> Result<tauri::ipc::Response, String> {
+    let path = openaec_command::headless::attachment(&settings_dir()?, &name)?;
+    std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[tauri::command]
