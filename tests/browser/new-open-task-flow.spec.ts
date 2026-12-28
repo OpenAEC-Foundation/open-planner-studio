@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { barPoint, expect, seedProject, state, test } from './fixtures/ops';
+import type { Page } from '@playwright/test';
+
+async function openViaInput(page: Page, name: string, buffer: Buffer, mimeType = 'application/octet-stream') {
+  await page.evaluate(() => Reflect.deleteProperty(window, 'showOpenFilePicker'));
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
+  await (await chooser).setFiles({ name, mimeType, buffer });
+}
 
 test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen document', async ({ page, ops }) => {
   const before = await state(page);
@@ -19,11 +27,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await page.locator('[data-ops-project-cancel]').click();
 
   const planning = readFileSync(resolve('public/examples/10-villa-wassenaar.ifc'), 'utf8');
-  const open = async (text: string, name = 'planning.ifc') => {
-    const chooser = page.waitForEvent('filechooser');
-    await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
-    await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
-  };
   // Onbekende XML: Engelse technische details, maar een vertaalde melding voor de planner.
   ops.acceptError(/Failed to open file:.*Unknown XML format/);
   for (const [locale, message] of [
@@ -35,9 +38,7 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
       const { setLocale } = await import(/* @vite-ignore */ modulePath);
       await setLocale(lang);
     }, locale);
-    const chooser = page.waitForEvent('filechooser');
-    await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
-    await (await chooser).setFiles({ name: 'lijst.xml', mimeType: 'application/xml', buffer: Buffer.from('<Lijst/>') });
+    await openViaInput(page, 'lijst.xml', Buffer.from('<Lijst/>'), 'application/xml');
     const toast = page.locator('.ops-toast', { hasText: message });
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('Unknown XML format:');
@@ -71,7 +72,7 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
       const { setLocale } = await import(/* @vite-ignore */ localePath);
       await setLocale(language);
     }, locale);
-    await open('invalid', 'planning.mpp');
+    await openViaInput(page, 'planning.mpp', Buffer.from('invalid'));
     const toast = page.locator('.ops-toast').filter({ hasText: message });
     await expect(toast.locator('.ops-toast-message')).toHaveText(message);
     await expect.poll(() => page.evaluate(() => {
@@ -82,7 +83,7 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
     expect(await mppSnapshot()).toEqual(beforeMpp);
     await toast.locator('[data-ops-toast-close]').click();
   }
-  await open(planning);
+  await openViaInput(page, 'planning.ifc', Buffer.from(planning));
   await expect.poll(() => state(page).then(s => s.tasks.length)).toBeGreaterThan(0);
 
   // Slepen en neerzetten (#771): tijdens een sleep met bestanden ligt de laag over het venster; hij
@@ -167,7 +168,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
     const writable = await handle.createWritable();
     await writable.write(text);
     await writable.close();
-    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
     Object.defineProperty(window, 'showOpenFilePicker', {
       configurable: true, writable: true,
       value: async () => [await (await navigator.storage.getDirectory()).getFileHandle('kantoor.ifc')],
@@ -277,7 +277,6 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
     const writable = await handle.createWritable();
     await writable.write(text);
     await writable.close();
-    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
     Object.defineProperty(window, 'showOpenFilePicker', {
       configurable: true, writable: true,
       value: async () => {
@@ -445,9 +444,7 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   await page.locator(`[data-ops-tab="${copy.id}"]`).click();
   await rename('Drie ploegen');
   await downloadVariant('close', 'Drie ploegen');
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('button.ribbon-btn').filter({ hasText: /^Open$/ }).click();
-  await (await chooser).setFiles({ name: saved.suggestedFilename(), mimeType: 'application/octet-stream', buffer: readFileSync((await saved.path())!) });
+  await openViaInput(page, saved.suggestedFilename(), readFileSync((await saved.path())!));
   await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Nieuwe afspraak');
   expect(await page.evaluate(() => window.__OPS__!.store.getState().baselines.map(b => b.name))).toEqual(['Contract']);
 });

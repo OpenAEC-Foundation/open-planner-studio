@@ -46,6 +46,7 @@ interface Window {
 }
 
 interface FeaturePolicy {
+  features?(): string[];
   allowsFeature(feature?: string, origin?: string): boolean;
 }
 
