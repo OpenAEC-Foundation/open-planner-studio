@@ -2377,19 +2377,19 @@
         "name": "MS Project XML",
         "kept": "Aplikacja przejęła zadania ze strukturą, a także relacje, ograniczenia, kalendarze, zasoby, przydziały, postęp, datę statusu i plan bazowy 0.",
         "limited": "Aplikacja odczytuje niestandardowe pola tekstowe i przejmuje notatkę zadania jako jego opis. Inne pola niestandardowe, kody czynności oraz notatki zasobów i przydziałów nie są uwzględniane. Projekt oblicza według profilu obliczeń Open Planner Studio.",
-        "save": "Zapis tworzy nowy plik IFCX: twój plik XML się nie zmienia. Zapisać z powrotem możesz przez Eksport › MS Project XML."
+        "save": "Zapis tworzy nowy plik IFCX: twój plik XML się nie zmienia. Zapisać z powrotem możesz, wybierając Eksportuj › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Aplikacja przejęła WBS, zadania, relacje, ograniczenia, kalendarze, zasoby, przydziały, postęp oraz datę statusu. Projekt z planem bazowym staje się planem bazowym projektu, do którego należy.",
         "limited": "Terminy ostateczne, kody czynności, pola niestandardowe i notatki nie są uwzględniane. Projekt oblicza jak Primavera P6, z opcjami obliczeń z pliku.",
-        "save": "Zapis tworzy nowy plik IFCX: twój plik XML się nie zmienia. Zapisać z powrotem możesz przez Eksport › Primavera P6 XML."
+        "save": "Zapis tworzy nowy plik IFCX: twój plik XML się nie zmienia. Zapisać z powrotem możesz, wybierając Eksportuj › Primavera P6 XML."
       },
       "csv": {
         "name": "Plik CSV",
         "kept": "Aplikacja odczytała z każdego wiersza jedno zadanie: nazwę, kod WBS, czas trwania, daty, poprzedników, postęp i wybrane pola tekstowe.",
         "limited": "Plik CSV nie zawiera zasobów, kalendarzy, ograniczeń, terminów ostatecznych ani planów bazowych. Projekt nazywa się CSV Import.",
-        "save": "Zapis tworzy nowy plik IFCX: twój plik CSV się nie zmienia. Zapisać z powrotem możesz przez Eksport › CSV (rozdzielany średnikiem)."
+        "save": "Zapis tworzy nowy plik IFCX: twój plik CSV się nie zmienia. Zapisać z powrotem możesz, wybierając Eksportuj › CSV (rozdzielany średnikiem)."
       }
     }
   },
@@ -2531,8 +2531,8 @@
     },
     "writeRefused": "Plik IFCX nie został zapisany. Ten harmonogram zawiera dane, których aplikacja jeszcze nie zapisuje w IFCX, albo kontrola po zapisie wykryła różnicę. Zachowaj harmonogram przez Eksportuj → IFC.",
     "releaseUnfit": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}. Harmonogram z Open Planner Studio nie pasuje do tego wydania bez konwersji. Twoje zmiany są nadal w aplikacji. Wybierz „Zapisz jako”, aby zachować je w nowym pliku w wydaniu {{current}}.",
-    "releaseUnknown": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}, którego ta wersja Open Planner Studio jeszcze nie zna. Twoje zmiany są nadal w aplikacji. Zaktualizuj aplikację albo zachowaj harmonogram przez Eksport → IFC.",
-    "releaseNotConvertible": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}. Część pozostałych danych w nim jest w wydaniu {{current}} zdefiniowana inaczej, a Open Planner Studio tego nie potrafi przekonwertować. Twoje zmiany są nadal w aplikacji. Zachowaj harmonogram przez Eksport → IFC.",
+    "releaseUnknown": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}, którego ta wersja Open Planner Studio jeszcze nie zna. Twoje zmiany są nadal w aplikacji. Zaktualizuj aplikację albo zachowaj harmonogram, wybierając Eksportuj → IFC.",
+    "releaseNotConvertible": "Nie zapisano. Ten plik używa wydania schematu IFCX {{release}}. Część pozostałych danych w nim jest w wydaniu {{current}} zdefiniowana inaczej, a Open Planner Studio tego nie potrafi przekonwertować. Twoje zmiany są nadal w aplikacji. Zachowaj harmonogram, wybierając Eksportuj → IFC.",
     "nameMismatch": "Ta nazwa nie pasuje do formatu harmonogramu. Wybierz nazwę kończącą się na .ifc dla IFC albo na .ifcx dla IFCX. Do tego pliku nic nie zapisano.",
     "nameMismatchWritten": "{{file}} zawiera teraz harmonogram jako IFC. Nazwa kończąca się na .ifcx otwiera się jako IFCX: zmień nazwę pliku tak, by kończyła się na .ifc, aby go znów otworzyć.",
     "saveAs": {

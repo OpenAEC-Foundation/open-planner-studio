@@ -2234,19 +2234,19 @@
         "name": "MS Project XML",
         "kept": "Aplikacija je preuzela zadatke sa strukturom, a uz to ovisnosti, ograničenja, kalendare, resurse, dodjele, napredak, datum stanja i temeljni plan 0.",
         "limited": "Aplikacija čita prilagođena tekstualna polja i preuzima bilješku zadatka kao njegov opis. Ostala prilagođena polja, šifre zadatka i bilješke uz resurse i dodjele nisu uključeni. Projekt računa s profilom izračuna Open Planner Studio.",
-        "save": "Spremi zapisuje novu IFCX datoteku: vaša XML datoteka se ne mijenja. Zapisivanje natrag moguće je u izborniku Izvoz › MS Project XML."
+        "save": "Spremi zapisuje novu IFCX datoteku: vaša XML datoteka se ne mijenja. Zapisivanje natrag moguće je u izborniku Izvezi › MS Project XML."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Aplikacija je preuzela WBS i zadatke, s ovisnostima, ograničenjima, kalendarima, resursima, dodjelama, napretkom i datumom stanja. Projekt temeljnog plana postaje temeljni plan projekta kojem pripada.",
         "limited": "Rokovi za dovršetak, šifre zadatka, prilagođena polja i bilješke nisu uključeni. Projekt računa kao Primavera P6, s opcijama izračuna iz datoteke.",
-        "save": "Spremi zapisuje novu IFCX datoteku: vaša XML datoteka se ne mijenja. Zapisivanje natrag moguće je u izborniku Izvoz › Primavera P6 XML."
+        "save": "Spremi zapisuje novu IFCX datoteku: vaša XML datoteka se ne mijenja. Zapisivanje natrag moguće je u izborniku Izvezi › Primavera P6 XML."
       },
       "csv": {
         "name": "CSV datoteka",
         "kept": "Aplikacija je čitala po jedan zadatak u retku: naziv, WBS-šifru, trajanje, datume, prethodnike, napredak i odabrana tekstualna polja.",
         "limited": "CSV datoteka ne sadrži resurse, kalendare, ograničenja, rokove za dovršetak ni temeljne planove. Projekt se zove CSV Import.",
-        "save": "Spremi zapisuje novu IFCX datoteku: vaša CSV datoteka se ne mijenja. Zapisivanje natrag moguće je u izborniku Izvoz › CSV (odvojeno točka-zarezom)."
+        "save": "Spremi zapisuje novu IFCX datoteku: vaša CSV datoteka se ne mijenja. Zapisivanje natrag moguće je u izborniku Izvezi › CSV (odvojeno točka-zarezom)."
       }
     }
   },
@@ -2378,8 +2378,8 @@
     },
     "writeRefused": "IFCX-datoteka nije zapisana. Ovaj raspored sadrži podatke koje aplikacija još ne sprema u IFCX ili je kontrola nakon pisanja pronašla razliku. Spremite raspored naredbom Izvoz → IFC.",
     "releaseUnfit": "Nije spremljeno. Ova datoteka koristi IFCX shemu izdanja {{release}}. Raspored iz aplikacije Open Planner Studio u njoj ne staje bez pretvorbe. Vaše izmjene su još u aplikaciji. Odaberite „Spremi kao“ da ih spremite u novu datoteku u izdanju {{current}}.",
-    "releaseUnknown": "Nije spremljeno. Ova datoteka koristi IFCX shemu izdanja {{release}}, koje ova verzija aplikacije Open Planner Studio još ne poznaje. Vaše izmjene su još u aplikaciji. Ažurirajte aplikaciju ili spremite raspored pomoću Izvoz → IFC.",
-    "releaseNotConvertible": "Nije spremljeno. Ova datoteka koristi IFCX shemu izdanja {{release}}. Dio ostalih podataka u njoj u izdanju {{current}} drukčije je definiran, a aplikacija Open Planner Studio to ne može pretvoriti. Vaše izmjene su još u aplikaciji. Spremite raspored pomoću Izvoz → IFC.",
+    "releaseUnknown": "Nije spremljeno. Ova datoteka koristi IFCX shemu izdanja {{release}}, koje ova verzija aplikacije Open Planner Studio još ne poznaje. Vaše izmjene su još u aplikaciji. Ažurirajte aplikaciju ili spremite raspored pomoću Izvezi → IFC.",
+    "releaseNotConvertible": "Nije spremljeno. Ova datoteka koristi IFCX shemu izdanja {{release}}. Dio ostalih podataka u njoj u izdanju {{current}} drukčije je definiran, a aplikacija Open Planner Studio to ne može pretvoriti. Vaše izmjene su još u aplikaciji. Spremite raspored pomoću Izvezi → IFC.",
     "nameMismatch": "Ovaj naziv ne odgovara formatu rasporeda. Odaberite naziv koji završava na .ifc za IFC ili na .ifcx za IFCX. U ovu datoteku nije ništa zapisano.",
     "nameMismatchWritten": "{{file}} sada sadrži raspored kao IFC. Naziv koji završava na .ifcx otvara se kao IFCX: preimenujte datoteku tako da završava na .ifc da biste je ponovno otvorili.",
     "saveAs": {
