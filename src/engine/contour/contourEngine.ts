@@ -201,6 +201,15 @@ export function contourIndexForAssignment(
   return matched ? contours.indexOf(matched) : -1;
 }
 
+export function contourActualMinutes(
+  periods: readonly TimephasedContourPeriod[], work: number, remaining: number, duration: number,
+): number {
+  if (periods.some(p => p.kind === 'actual')) {
+    return periods.reduce((sum, p) => sum + (p.kind === 'actual' ? p.workMinutes : 0), 0);
+  }
+  return duration > 0 ? work * Math.max(0, 1 - remaining / duration) : 0;
+}
+
 export function periodsWithActualWork(
   periods: TimephasedContourPeriod[], booked: number,
 ): TimephasedContourPeriod[] {

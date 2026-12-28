@@ -1,8 +1,8 @@
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { shownRemainingWorkMinutes } from '@/engine/work/shownWork';
-import { totalMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
-import { periodsWithActualWork } from './contourEngine';
+import { remainingMinutesOf, totalMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
+import { contourActualMinutes, periodsWithActualWork } from './contourEngine';
 import { assignmentLoadOnPlacement, taskLoadPlacement } from '@/engine/scheduler/ResourceLoad';
 import { assignmentPlacementLoad, hasManualPlacement, type PlacementDay, type PlacementOptions } from '@/engine/scheduler/workPlacement';
 import type { ResourceAssignment } from '@/types/resource';
@@ -62,19 +62,29 @@ export function contourDayModel(
 ): ContourDayModel {
   const mpd = minutesPerWorkDay(engine.hoursPerDay);
   const days = taskLoadPlacement(task, engine, options)?.days ?? [];
-  if (!contour && task.time.completion > 0 && assignment.actualWorkMinutes === undefined
+  const source = assignment;
+  if (task.time.completion > 0 && assignment.actualWorkMinutes === undefined
     && assignment.remainingWorkMinutes === undefined && workRuleApplies(task) && !hasManualPlacement(task)) {
-    const remaining = shownRemainingWorkMinutes(task, assignment, undefined, engine.hoursPerDay);
-    const total = totalMinutesOf(task, engine) * assignment.unitsPerDay;
-    assignment = { ...assignment, actualWorkMinutes: Math.max(0, total - remaining), remainingWorkMinutes: remaining };
+    const duration = totalMinutesOf(task, engine);
+    const remaining = remainingMinutesOf(task, engine);
+    const work = contour ? contour.periods.reduce((sum, p) => sum + p.workMinutes, 0) : duration * assignment.unitsPerDay;
+    const actual = contourActualMinutes(contour?.periods ?? [], work, remaining, duration);
+    assignment = { ...assignment, actualWorkMinutes: actual, remainingWorkMinutes: work - actual };
   }
   const shares = days.map(d => d.share);
   let planned: number[] | undefined;
   const load = () => {
-    const source = assignment.actualWorkMinutes && assignment.remainingWorkMinutes === undefined
-      ? { ...assignment, remainingWorkMinutes: shownRemainingWorkMinutes(task, assignment, undefined, engine.hoursPerDay) }
-      : assignment;
-    return planned ??= assignmentLoadOnPlacement(task, source, days, engine, null);
+    const plannedAssignment = source.actualWorkMinutes && source.remainingWorkMinutes === undefined
+      ? { ...source, remainingWorkMinutes: shownRemainingWorkMinutes(task, source, undefined, engine.hoursPerDay) }
+      : source;
+    if (planned) return planned;
+    planned = assignmentLoadOnPlacement(task, plannedAssignment, days, engine, null);
+    if (source !== assignment) {
+      const loaded = planned.reduce((sum, u) => sum + u * mpd, 0);
+      const total = assignment.actualWorkMinutes! + assignment.remainingWorkMinutes!;
+      if (loaded > 0 && Math.abs(loaded - total) > 1e-6) planned = planned.map(u => u * total / loaded);
+    }
+    return planned;
   };
   const ratesOf = (units: number[]) => units.map((u, i) => shares[i] > SHARE_EPS ? Number((u / shares[i]).toPrecision(12)) : 0);
   const periods = periodsForEdit(assignment, contour, () => contourPeriodsFromRates(undefined, ratesOf(load()), days, mpd));

@@ -6,7 +6,7 @@ import type { Task, TaskTime, TaskTimephasedContour } from '@/types/task';
 import { applyProgressInvariants, defaultActualStart, hourRemainingDays, type PlannedProgressDates } from '@/engine/taskMutationRules';
 import { DEFAULT_WORK_RULE, type WorkRule } from '@/types/workRule';
 import { storedWorkDeviates } from '@/engine/work/workDeviation';
-import { contourIndexForAssignment, matchContoursToAssignments, periodsWithActualWork, taskAxisMinutes, taskWorkMinutes } from '@/engine/contour/contourEngine';
+import { contourActualMinutes, contourIndexForAssignment, matchContoursToAssignments, periodsWithActualWork, taskAxisMinutes, taskWorkMinutes } from '@/engine/contour/contourEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { finishOfTaskDuration, taskDurationUnit } from '@/engine/scheduler/duration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -180,6 +180,25 @@ export function syncCompletionToRemaining(task: Task): void {
   t.completion = completion;
   if (completion > 0 && !t.actualStart) t.actualStart = t.earlyStart || t.scheduleStart;
   if (completion < 1) t.actualFinish = undefined;
+}
+
+export function preserveBookedPeriods(task: Task, captured?: CapturedTriangle | null): void {
+  const contours = task.timephasedContours;
+  if (!captured || !contours?.length || Math.abs(totalMinutesOf(task, captured.ctx) - captured.totalMinutes) < 1e-6) return;
+  const own = contourOwn(captured.assignments, captured.ctx);
+  const matched = matchContoursToAssignments(contours, own);
+  const updates = new Map<TaskTimephasedContour, TaskTimephasedContour>();
+  for (const a of own) {
+    const contour = matched.get(a.id);
+    const actual = a.actualWorkMinutes ?? captured.actualWork.get(a.id);
+    if (!contour || !actual) continue;
+    const remaining = a.remainingWorkMinutes ?? captured.state.remainingMinutes * a.unitsPerDay;
+    const total = contour.periods.reduce((sum, p) => sum + p.workMinutes, 0);
+    if (Math.abs(total - actual - remaining) > 1e-6) continue;
+    const periods = periodsWithActualWork(contour.periods, actual);
+    if (periods !== contour.periods) updates.set(contour, { ...contour, periods });
+  }
+  if (updates.size) task.timephasedContours = contours.map(c => updates.get(c) ?? c);
 }
 
 function reconcileContourWork(
@@ -754,7 +773,8 @@ export function applyDurationProgress(time: TaskTime, progress: Extract<Duration
 
 export function settleEditedDuration(
   task: Task, before: TaskTime, workHoursPerDay: number,
-  { statusDate, calendar, workdayDurationMeasure, keepWork, rescaleContours, deferCompletion, progressGiven }: {
+  { triangle, statusDate, calendar, workdayDurationMeasure, keepWork, rescaleContours, deferCompletion, progressGiven }: {
+    triangle?: CapturedTriangle | null;
     statusDate?: string; calendar?: WorkCalendar; workdayDurationMeasure: boolean;
     keepWork?: boolean; rescaleContours?: boolean; deferCompletion?: boolean; progressGiven?: boolean;
   },
@@ -763,6 +783,7 @@ export function settleEditedDuration(
   if (change?.refused) return { progress: change, timephasedLost: false };
   const progress = task.isMilestone ? null : change;
   if (progress) applyDurationProgress(task.time, progress);
+  if (rescaleContours !== false) preserveBookedPeriods(task, triangle);
   const timephasedLost = applyDurationChangeRules(task, taskAxisMinutes(before, workHoursPerDay), workHoursPerDay, {
     keepWork, rescaleContours,
   });
@@ -799,13 +820,15 @@ export function settleProgressWork(task: Task, assignments: ResourceAssignment[]
     if (a.taskId !== task.id) continue;
     const periods = a.remainingWorkMinutes === undefined && contours && drivesDuration(a, captured.ctx)
       ? contours.get(a.id)?.periods : undefined;
-    const w = a.remainingWorkMinutes ?? periods?.reduce((sum, p) => sum + (p.kind === 'actual' ? 0 : p.workMinutes), 0);
-    if (w === undefined || !Number.isFinite(w)) continue;
-    const work = Math.max(0, w);
+    const combinedPeriods = periods?.reduce((sum, p) => sum + p.workMinutes, 0);
     const doneBefore = a.actualWorkMinutes !== undefined && Number.isFinite(a.actualWorkMinutes)
       ? Math.max(0, a.actualWorkMinutes)
-      : periods?.reduce((sum, p) => sum + (p.kind === 'actual' ? p.workMinutes : 0), 0)
-        ?? Math.max(0, total - restBefore) * a.unitsPerDay;
+      : periods && combinedPeriods !== undefined
+        ? contourActualMinutes(periods, combinedPeriods, restBefore, total)
+        : Math.max(0, total - restBefore) * a.unitsPerDay;
+    const w = a.remainingWorkMinutes ?? (combinedPeriods === undefined ? undefined : combinedPeriods - doneBefore);
+    if (w === undefined || !Number.isFinite(w)) continue;
+    const work = Math.max(0, w);
     const combined = doneBefore + work;
     const nextRest = restAfter >= total
       ? combined
@@ -841,7 +864,7 @@ export function settleDurationAndProgressEdit(
     ? deviatingStoredWork(task, contourOwn(triangle.assignments, triangle.ctx), triangle.state)
     : [];
   if (stageProgress) task.time = durationOnly;
-  const duration = settleEditedDuration(task, before, hoursPerDay, options);
+  const duration = settleEditedDuration(task, before, hoursPerDay, { ...options, triangle });
   const { recomputedWork } = settleDurationEdit(task, triangle);
   if (!stageProgress) {
     settleProgressWork(task, assignments, progressBefore);

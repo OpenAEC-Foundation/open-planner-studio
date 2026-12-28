@@ -4,6 +4,7 @@ import { clamp } from '@/utils/collections';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
   durationCompletionDates, effectiveWorkRule, routeFixedWorkDurationToHours, settleEditedDuration, workRuleApplies,
+  type CapturedTriangle,
 } from '@/engine/work/workRuleApply';
 import { validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
 import { milestoneRefusal, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
@@ -107,6 +108,7 @@ export interface TaskEditPlanEnvironment {
   activityCodeTypes: readonly ActivityCodeType[];
   customFieldDefs: readonly CustomFieldDef[];
   contourKeepsWork?: boolean;
+  triangle?: CapturedTriangle | null;
   defaultWorkRule?: WorkRule;
   startDrivenByPredecessor?: boolean;
   placementOf?: (taskId: string) => TaskPlacement | null | undefined;
@@ -212,6 +214,7 @@ function finishDurationEdit(
     workdayDurationMeasure: environment.workdayDurationMeasure,
     rescaleContours: usableHours,
     keepWork: environment.contourKeepsWork,
+    triangle: environment.triangle,
     deferCompletion: environment.deferDurationCompletion,
     progressGiven: environment.progressFromRow,
   });

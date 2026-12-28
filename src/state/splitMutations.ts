@@ -14,7 +14,7 @@ import { isSummaryTask } from '@/engine/scheduler/relationRules';
 import { contourKeepsWork, invalidateForTimeBaseChange, rescaleTaskContours, taskCalendarHoursPerDay, taskWorkMinutesOf } from '@/utils/taskDefaults';
 import type { ResourceAssignment } from '@/types/resource';
 import {
-  applyDurationProgress, captureTriangle, durationEditProgress, finishDurationProgress, settleDurationEdit,
+  applyDurationProgress, captureTriangle, durationEditProgress, finishDurationProgress, preserveBookedPeriods, settleDurationEdit,
   type RecomputedRemainingWork, type WorkRuleDeps,
 } from '@/engine/work/workRuleApply';
 
@@ -61,6 +61,7 @@ export function applyTaskSplits(
       completed = progress.completion >= 1;
     }
     task.time = time;
+    preserveBookedPeriods(task, triangle);
     rescaleTaskContours(task, oldWorkMinutes, hoursPerDay, contourKeepsWork(task, s.project.defaultWorkRule), { keepGaps: true });
     recomputedWork = settleDurationEdit(task, triangle).recomputedWork;
   }
