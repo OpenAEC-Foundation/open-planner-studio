@@ -46,7 +46,7 @@ impl Server<'_> {
             ),
             tool(
                 &format!("{}_command_run", self.app),
-                format!("Run one or more commands of {}, one after the other. It stops at the first one that fails; what was done before that stays done. It works in the open app, where the person sees it happen; when that is closed, in what the person chose for that. A command that needs the app says so when there is none.", self.name),
+                format!("Run one or more commands of {}, one after the other. It stops at the first one that fails, and says whether what was done before that stays done. It works in the open app, where the person sees it happen; when that is closed, in what the person chose for that. A command that needs the app says so when there is none.", self.name),
                 json!({ "type": "object", "properties": { "commands": { "type": "array", "minItems": 1, "maxItems": BATCH, "items": call } }, "required": ["commands"], "additionalProperties": false }),
                 true,
             ),
@@ -62,6 +62,7 @@ impl Server<'_> {
                 let max = args.get("max").filter(|v| !v.is_null()).map(|v| v.as_u64().filter(|n| *n > 0).ok_or("max is a whole number from 1.")).transpose()?;
                 Ok(search(self.commands, words, max.map(|n| n as usize)))
             }
+            "command_run" if args["commands"].as_array().is_some_and(|calls| calls.len() > BATCH) => Err(format!("At most {BATCH} commands in one call.")),
             "command_run" => match run(self.commands, self.host, &args["commands"]) {
                 Ok(results) => Ok(json!({ "results": results })),
                 Err(Stopped { error, done: None }) => Err(error),

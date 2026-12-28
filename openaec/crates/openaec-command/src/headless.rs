@@ -9,7 +9,7 @@
 //!
 //! Unsaved work is also in `agent-kept.json` in the settings folder, so it is still there after a crash, or when it has no
 //! file to be saved in. Whoever comes next goes on with it: this server ([`serve`]) or the app ([`recover`]).
-use crate::link::{replace, Answer, Choice, Request, Server, Window, CONTINUE};
+use crate::link::{in_file, replace, run_list, Answer, Choice, Request, Server, Window, CONTINUE, RUN};
 use crate::{check, cli::Tool, find, Command, Folders, Front, Host};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -96,7 +96,7 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
     }
     let (ask, asked) = mpsc::channel::<Request>();
     // When nobody listens any more the request is dropped, and whoever asked looks again.
-    let link = Server::listen(dir, version, true, Arc::new(move |request| _ = ask.send(request))).map_err(|e| e.to_string())?;
+    let link = Server::listen(dir, version, true, true, Arc::new(move |request| _ = ask.send(request))).map_err(|e| e.to_string())?;
     session.port = link.port;
     if let Some(from) = front {
         Front::move_to(dir, from, link.port, lost(dir, from));
@@ -130,8 +130,11 @@ pub(crate) fn run(dir: &Path, version: &str, commands: &[Command], start: impl F
                     session.host.allow(folders.clone());
                 }
                 let unsaved = session.host.front().unsaved;
-                let known = if request.command == CONTINUE { Ok(()) } else { find(commands, &request.command).and_then(|command| check(command, &request.params)) };
-                let answer = known.and_then(|()| session.host.execute(&request.command, &request.params));
+                let answer = match request.command.as_str() {
+                    CONTINUE => session.host.execute(CONTINUE, &request.params),
+                    RUN => run_list(commands, session.host.as_mut(), &request.params),
+                    id => find(commands, id).and_then(|command| check(command, &request.params)).and_then(|()| session.host.execute(id, &request.params)),
+                };
                 tell(session.host.front());
                 // Saved: what was kept is older than the file now, and must not come back after a crash.
                 if unsaved && !session.host.front().unsaved {
@@ -248,7 +251,7 @@ fn give(app: &mut Window, mut document: Value) -> bool {
             if document["unsaved"] == true {
                 return false;
             }
-            document = json!({ "path": document["path"], "chosen": document["chosen"] });
+            document = in_file(&document["path"], &document["chosen"], &document["part"]);
         }
     }
     app.execute(CONTINUE, &document).is_ok()
