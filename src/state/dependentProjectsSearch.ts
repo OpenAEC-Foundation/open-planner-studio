@@ -54,7 +54,7 @@ async function readCandidates(
       if (notice) repairs.push({ ...notice, dedupeKey: `ifc-candidate-repair:${file.name}`, replaceOnDedupe: true });
     }
   }
-  return { candidates, repairs };
+  return { candidates, repairs, incomplete: false };
 }
 
 async function search(labels: ImportLabels | undefined, auto?: AutoSearchDeps): Promise<void> {
@@ -64,7 +64,7 @@ async function search(labels: ImportLabels | undefined, auto?: AutoSearchDeps): 
   const document = documentContentOf(before, documentId);
   if (!document || !projectId) return;
   if (auto) {
-    if (before.ui.dependentProjects.some(r => r.documentId === documentId && r.projectId === projectId)) return;
+    if (before.ui.dependentProjects.some(r => r.documentId === documentId && r.projectId === projectId && !r.incomplete)) return;
     for (const other of pending) {
       if (!other.reading || other.projectId !== projectId || other.document.id !== documentId
         || !sameDocumentContent(before, other.document)) continue;
@@ -87,7 +87,12 @@ async function search(labels: ImportLabels | undefined, auto?: AutoSearchDeps): 
       : await pickDependentFolder(before.project, current);
     if (!ref || !current()) return;
     scan.reading = true;
-    const result = await readCandidates(ref, current, labels, auto?.read);
+    const result = await readCandidates(ref, current, labels, auto?.read).catch(error => {
+      if (!auto) throw error;
+      if (!current()) return null;
+      console.warn('Afhankelijke projecten: map niet te lezen:', error);
+      return { candidates: [], repairs: [], incomplete: true };
+    });
     if (!result || !current()) return;
     const s = useAppStore.getState();
     const opened = candidatesFromOpenDocuments(s.getOpenDocumentPayloads(), documentId);
@@ -98,7 +103,8 @@ async function search(labels: ImportLabels | undefined, auto?: AutoSearchDeps): 
         pending.delete(other);
       }
     }
-    s.setUI({ dependentProjects: withDependentResult(s.ui.dependentProjects, { documentId, projectId, links }, open) });
+    const next = { documentId, projectId, links, incomplete: result.incomplete };
+    s.setUI({ dependentProjects: withDependentResult(s.ui.dependentProjects, next, open) });
     for (const notice of result.repairs) {
       if (!current()) return;
       s.notify(notice);
@@ -129,7 +135,7 @@ async function search(labels: ImportLabels | undefined, auto?: AutoSearchDeps): 
   } finally {
     const resume = scan.deferredAuto && current() ? scan.deferredAuto : undefined;
     pending.delete(scan);
-    if (resume) await resume();
+    if (resume) void resume();
   }
 }
 
