@@ -296,8 +296,6 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   const folders = ctx.by === 'assistant' ? ctx.folders?.[kind] : undefined;
   if (!folders) return checkScope(home, input);
   const expanded = expandHome(home, input);
-  const chosen = ctx.chosenFile === undefined ? null : normalizeAbsolutePath(ctx.chosenFile);
-  if (chosen !== null && normalizeAbsolutePath(expanded) === chosen) return { ok: true, path: chosen };
   const checks = folders.map((folder) => checkScope(folder, expanded));
   const inside = checks.find((check) => check.ok);
   if (inside) return inside;
@@ -358,6 +356,7 @@ export async function assistantOwnFileRefusal(ctx: CommandContext, id: string): 
   if (ctx.by !== 'assistant') return null;
   const { filePath } = ctx.app.store.getState();
   if (!filePath) return commandError(ctx, 'VALIDATION', `${id}: this document has no file yet: save it with file.saveAs and a path.`);
+  if (ctx.chosenFile !== undefined && normalizeAbsolutePath(ctx.chosenFile) === normalizeAbsolutePath(filePath)) return null;
   const scope = await scopeFor(ctx, await fileToolDeps.getFs(), filePath, 'write');
   return scope.ok ? null : commandError(ctx, 'SCOPE', `${id}: ${scope.reason} Save it elsewhere with file.saveAs and a path.`);
 }
@@ -413,7 +412,7 @@ async function saveTo(path: string, overwrite: boolean, ctx: CommandContext): Pr
   if (escaped) return commandError(ctx, 'SCOPE', escaped);
   const there = await fs.exists(scope.path);
   if (there && !pathFiles()?.replacesWithRecords) {
-    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Without the app, saving only writes a new file: choose a name that does not exist yet.`);
+    return commandError(ctx, 'VALIDATION', `'${path}' already exists. Without the app, saving to a path only writes a new file: choose a name that does not exist yet, or call file.save without a path to save the open document to its own file.`);
   }
   if (there && ctx.by === 'assistant') {
     return commandError(ctx, 'VALIDATION', `'${path}' already exists. An assistant only saves to a new file: choose a name that does not exist yet, or save the open file with file.save.`);
