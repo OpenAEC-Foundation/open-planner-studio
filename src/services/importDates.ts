@@ -4,7 +4,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
-import { finishOfTaskDuration, taskDurationUnit } from '@/engine/scheduler/duration';
+import { finishOfTaskDuration, splitTotalSpanDays, taskDurationUnit } from '@/engine/scheduler/duration';
 
 export function parseImportedInstant(raw: string): Date {
   return parseInstant(raw.includes('T') ? raw.replace(/(?:[Zz]|[+-]\d{2}:?\d{2})$/, '') : raw);
@@ -46,7 +46,7 @@ export function csvDateOrToday(s: string): string {
   return csvDate(s) ?? localTodayIso();
 }
 
-interface MissingScheduleDates {
+export interface MissingScheduleDates {
   start: Set<string>;
   finish: Set<string>;
 }
@@ -70,7 +70,7 @@ function datesFromStartAndDuration(task: Task, calendar: WorkCalendar): { start:
   if (Number.isNaN(parseInstant(t.scheduleStart).getTime())) return unchanged;
   const engine = new CalendarEngine(calendarForEngine(calendar));
   if (countsWholeDays(task, calendar)) {
-    const { date, capped } = engine.addWorkDaysChecked(parseDate(t.scheduleStart), t.scheduleDuration);
+    const { date, capped } = engine.addWorkDaysChecked(parseDate(t.scheduleStart), Math.ceil(splitTotalSpanDays(task, engine)));
     return capped ? unchanged : { start: t.scheduleStart, finish: formatDate(date) };
   }
   const start = isDateOnly(t.scheduleStart)
@@ -93,11 +93,10 @@ function replaceMissingDate(time: Task['time'], edge: 'Start' | 'Finish', value:
   if (time[`late${edge}`] === placeholder) time[`late${edge}`] = value;
 }
 
-export function resolveMissingScheduleDates(
+export function resolveMissingStarts(
   tasks: Task[],
   missing: MissingScheduleDates,
   fileProjectStart: string,
-  calendarOf: (task: Task) => WorkCalendar,
 ): string {
   let earliest = '';
   for (const t of tasks) {
@@ -108,13 +107,29 @@ export function resolveMissingScheduleDates(
   const anchor = fileProjectStart
     ? fileProjectStart.substring(0, 10)
     : (earliest ? earliest.substring(0, 10) : localTodayIso());
+  if (missing.start.size) {
+    for (const t of tasks) if (missing.start.has(t.id)) replaceMissingDate(t.time, 'Start', anchor);
+  }
+  return anchor;
+}
+
+export function resolveMissingFinishes(
+  tasks: Task[], missing: MissingScheduleDates, calendarOf: (task: Task) => WorkCalendar,
+): void {
+  if (!missing.finish.size) return;
   for (const t of tasks) {
-    if (missing.start.has(t.id)) replaceMissingDate(t.time, 'Start', anchor);
     if (!missing.finish.has(t.id)) continue;
     const derived = datesFromStartAndDuration(t, calendarOf(t));
     if (missing.start.has(t.id)) replaceMissingDate(t.time, 'Start', derived.start);
     replaceMissingDate(t.time, 'Finish', derived.finish);
   }
+}
+
+export function resolveMissingScheduleDates(
+  tasks: Task[], missing: MissingScheduleDates, fileProjectStart: string, calendarOf: (task: Task) => WorkCalendar,
+): string {
+  const anchor = resolveMissingStarts(tasks, missing, fileProjectStart);
+  resolveMissingFinishes(tasks, missing, calendarOf);
   return anchor;
 }
 

@@ -23,7 +23,7 @@ import {
 } from '@/services/xmlDayMeasure';
 import { normalizeImportedProgress, deriveImportedWorkRules, reconstructResourceIds } from '@/services/importNormalize';
 import { flattenOrder } from '@/utils/wbs';
-import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
+import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingFinishes, resolveMissingStarts } from '@/services/importDates';
 import { childElementNames, childElements, descendantElements, directChildText, inXmlNamespace, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
 import type { ImportResult, OpenedImport, P6XmlEmptyReason, P6XmlImportReport } from '@/services/importTypes';
 import type { Baseline } from '@/types/baseline';
@@ -971,87 +971,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   if (projectStartRaw && hourModeCalIds.has(calendar.id)) {
     project.startDate = xmlTaskDate(projectStartRaw, timeRule, true) ?? project.startDate;
   }
-  project.startDate = resolveMissingScheduleDates(tasks, missingDates, projectStartRaw ? project.startDate : '',
-    (task) => resolveCalendar(task.calendarId, resourceCalendars, calendar));
-
-  normalizeImportedProgress(tasks, project.statusDate, runningAtFullIds);
-  deriveImportedWorkRules(tasks);
-  if (writtenByOps) {
-    for (const task of leafTasks) if (inheritsDefaultDurationType.has(task.id)) delete task.workRule;
-  }
-
-  const relElements = scopedElements(scope, 'Relationship');
-  const sequences: Sequence[] = [];
-
-  const crossProjectRelations = new Set<string>();
-  const ownProjectObjId = scope.projectObjectId;
-  const lagKeyOf = (relEl: Element): string => lagRecordKey(getElementInt(relEl, 'PredecessorActivityObjectId', -1),
-    sequenceTypeFromP6Token(getElementText(relEl, 'Type')));
-  const lagKeyCount = new Map<string, number>();
-  for (const relEl of relElements) {
-    const key = `${getElementInt(relEl, 'SuccessorActivityObjectId', -1)}>${lagKeyOf(relEl)}`;
-    lagKeyCount.set(key, (lagKeyCount.get(key) ?? 0) + 1);
-  }
-  const lagRecordsBySuccessor = new Map<number, Map<string, LagRecord>>();
-  const lagRecordOf = (relEl: Element, succObjId: number): LagRecord | undefined => {
-    if (lagKeyCount.get(`${succObjId}>${lagKeyOf(relEl)}`) !== 1) return undefined;
-    let records = lagRecordsBySuccessor.get(succObjId);
-    if (!records) {
-      records = parseLagRecords(dayMeasureLagText.get(succObjId));
-      lagRecordsBySuccessor.set(succObjId, records);
-    }
-    return records.get(lagKeyOf(relEl));
-  };
+  project.startDate = resolveMissingStarts(tasks, missingDates, projectStartRaw ? project.startDate : '');
   const leafById = new Map(leafTasks.map(task => [task.id, task] as const));
-  const boundaryEngines = new Map<string, CalendarEngine>();
-  for (const relEl of relElements) {
-    const predObjId = getElementInt(relEl, 'PredecessorActivityObjectId', -1);
-    const succObjId = getElementInt(relEl, 'SuccessorActivityObjectId', -1);
-    if (predObjId < 0 || succObjId < 0) continue;
-
-    const predId = actObjIdToId.get(predObjId);
-    const succId = actObjIdToId.get(succObjId);
-    if (!predId || !succId) {
-      const predProj = getElementInt(relEl, 'PredecessorProjectObjectId', -1);
-      const succProj = getElementInt(relEl, 'SuccessorProjectObjectId', -1);
-      if (ownProjectObjId != null && ((predProj >= 0 && predProj !== ownProjectObjId)
-        || (succProj >= 0 && succProj !== ownProjectObjId))) {
-        crossProjectRelations.add(getElementText(relEl, 'ObjectId') || `${predObjId}>${succObjId}`);
-      }
-      continue;
-    }
-
-    const p6Type = getElementText(relEl, 'Type');
-    const lagHours = getElementFloat(relEl, 'Lag');
-
-    const record = lagRecordOf(relEl, succObjId);
-    const seq: Sequence = {
-      id: generateId('seq'),
-      predecessorId: predId,
-      successorId: succId,
-      type: sequenceTypeFromP6Token(p6Type),
-      lagDays: 0,
-    };
-    const predTask = leafById.get(predId);
-    const succTask = leafById.get(succId);
-    if (predTask && succTask && seq.type === 'FINISH_START' && sixDecimalHoursToMinutes(lagHours) === 0) {
-      const predCalendar = effCalByTaskId.get(predId) ?? calendar;
-      let engine = boundaryEngines.get(predCalendar.id);
-      if (!engine) { engine = new CalendarEngine(calendarForEngine(predCalendar)); boundaryEngines.set(predCalendar.id, engine); }
-      const predFinish = parseInstant(predTask.time.scheduleFinish);
-      const finishMinute = predFinish.getUTCHours() * 60 + predFinish.getUTCMinutes();
-      if (engine.isHourMode && predFinish.getTime() === parseInstant(succTask.time.scheduleStart).getTime()
-        && engine.effectiveBandsOn(predFinish).some(band => band.end === finishMinute)) {
-        seq.p6StartAtPredecessorFinishBoundary = true;
-      }
-    }
-    if (lagRecordHolds(record, lagHours * 60, lagWorkMinutesPerDay(seq, project.schedulingOptions?.lagCalendar, calendar, effCalByTaskId))) {
-      Object.assign(seq, lagFromRecord(record));
-    } else {
-      seq.lagMinutes = sixDecimalHoursToMinutes(lagHours);
-    }
-    sequences.push(seq);
-  }
 
   const curveByObjId = new Map<number, { name: string; values: number[] }>();
   for (const curveEl of scopedElements(scope, 'ResourceCurve')) {
@@ -1163,7 +1084,87 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       ...workFields,
     });
   }
-  attachContours(leafById, contoursByTaskId, engineForTask, effectiveSchedulingOptions(project));
+  attachContours(leafById, contoursByTaskId, engineForTask, effectiveSchedulingOptions(project), missingDates);
+  resolveMissingFinishes(tasks, missingDates, task => resolveCalendar(task.calendarId, resourceCalendars, calendar));
+
+  normalizeImportedProgress(tasks, project.statusDate, runningAtFullIds);
+  deriveImportedWorkRules(tasks);
+  if (writtenByOps) {
+    for (const task of leafTasks) if (inheritsDefaultDurationType.has(task.id)) delete task.workRule;
+  }
+
+  const relElements = scopedElements(scope, 'Relationship');
+  const sequences: Sequence[] = [];
+
+  const crossProjectRelations = new Set<string>();
+  const ownProjectObjId = scope.projectObjectId;
+  const lagKeyOf = (relEl: Element): string => lagRecordKey(getElementInt(relEl, 'PredecessorActivityObjectId', -1),
+    sequenceTypeFromP6Token(getElementText(relEl, 'Type')));
+  const lagKeyCount = new Map<string, number>();
+  for (const relEl of relElements) {
+    const key = `${getElementInt(relEl, 'SuccessorActivityObjectId', -1)}>${lagKeyOf(relEl)}`;
+    lagKeyCount.set(key, (lagKeyCount.get(key) ?? 0) + 1);
+  }
+  const lagRecordsBySuccessor = new Map<number, Map<string, LagRecord>>();
+  const lagRecordOf = (relEl: Element, succObjId: number): LagRecord | undefined => {
+    if (lagKeyCount.get(`${succObjId}>${lagKeyOf(relEl)}`) !== 1) return undefined;
+    let records = lagRecordsBySuccessor.get(succObjId);
+    if (!records) {
+      records = parseLagRecords(dayMeasureLagText.get(succObjId));
+      lagRecordsBySuccessor.set(succObjId, records);
+    }
+    return records.get(lagKeyOf(relEl));
+  };
+  const boundaryEngines = new Map<string, CalendarEngine>();
+  for (const relEl of relElements) {
+    const predObjId = getElementInt(relEl, 'PredecessorActivityObjectId', -1);
+    const succObjId = getElementInt(relEl, 'SuccessorActivityObjectId', -1);
+    if (predObjId < 0 || succObjId < 0) continue;
+
+    const predId = actObjIdToId.get(predObjId);
+    const succId = actObjIdToId.get(succObjId);
+    if (!predId || !succId) {
+      const predProj = getElementInt(relEl, 'PredecessorProjectObjectId', -1);
+      const succProj = getElementInt(relEl, 'SuccessorProjectObjectId', -1);
+      if (ownProjectObjId != null && ((predProj >= 0 && predProj !== ownProjectObjId)
+        || (succProj >= 0 && succProj !== ownProjectObjId))) {
+        crossProjectRelations.add(getElementText(relEl, 'ObjectId') || `${predObjId}>${succObjId}`);
+      }
+      continue;
+    }
+
+    const p6Type = getElementText(relEl, 'Type');
+    const lagHours = getElementFloat(relEl, 'Lag');
+
+    const record = lagRecordOf(relEl, succObjId);
+    const seq: Sequence = {
+      id: generateId('seq'),
+      predecessorId: predId,
+      successorId: succId,
+      type: sequenceTypeFromP6Token(p6Type),
+      lagDays: 0,
+    };
+    const predTask = leafById.get(predId);
+    const succTask = leafById.get(succId);
+    if (predTask && succTask && seq.type === 'FINISH_START' && sixDecimalHoursToMinutes(lagHours) === 0) {
+      const predCalendar = effCalByTaskId.get(predId) ?? calendar;
+      let engine = boundaryEngines.get(predCalendar.id);
+      if (!engine) { engine = new CalendarEngine(calendarForEngine(predCalendar)); boundaryEngines.set(predCalendar.id, engine); }
+      const predFinish = parseInstant(predTask.time.scheduleFinish);
+      const finishMinute = predFinish.getUTCHours() * 60 + predFinish.getUTCMinutes();
+      if (engine.isHourMode && predFinish.getTime() === parseInstant(succTask.time.scheduleStart).getTime()
+        && engine.effectiveBandsOn(predFinish).some(band => band.end === finishMinute)) {
+        seq.p6StartAtPredecessorFinishBoundary = true;
+      }
+    }
+    if (lagRecordHolds(record, lagHours * 60, lagWorkMinutesPerDay(seq, project.schedulingOptions?.lagCalendar, calendar, effCalByTaskId))) {
+      Object.assign(seq, lagFromRecord(record));
+    } else {
+      seq.lagMinutes = sixDecimalHoursToMinutes(lagHours);
+    }
+    sequences.push(seq);
+  }
+
   reconstructResourceIds(tasks, assignments);
 
   const result: ImportResult = {

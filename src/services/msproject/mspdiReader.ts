@@ -13,7 +13,7 @@ import { Baseline, BaselineTask } from '@/types/baseline';
 import { generateId } from '@/utils/id';
 import { parseInstant, parseDate, localTodayIso } from '@/utils/dateUtils';
 import { normalizeImportedProgress, deriveImportedWorkRules, rebuildImportedHierarchy, reconstructResourceIds } from '@/services/importNormalize';
-import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
+import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingFinishes, resolveMissingStarts } from '@/services/importDates';
 import { childElementNames, childElements, descendantElements, descendantText as getElementText, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
 import { hasMsProjectImportLoss, type ImportResult } from '@/services/importTypes';
 import { scanMspdiImportLoss } from '@/services/msproject/mspdiImportLoss';
@@ -172,12 +172,17 @@ function parseMSPDate(s: string): string {
   return isoDatePrefixOrToday(s);
 }
 
-function mspDurationMinutes(s: string): number | null {
+function mspWorkMinutes(s: string): number | null {
   if (!s) return null;
   const m = s.match(/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/);
   if (!m || (!m[1] && !m[2] && !m[3] && !m[4])) return null;
-  return Math.round(parseFloat(m[1] || '0') * 1440 + parseFloat(m[2] || '0') * 60
-    + parseFloat(m[3] || '0') + parseFloat(m[4] || '0') / 60);
+  return parseFloat(m[1] || '0') * 1440 + parseFloat(m[2] || '0') * 60
+    + parseFloat(m[3] || '0') + parseFloat(m[4] || '0') / 60;
+}
+
+function mspDurationMinutes(s: string): number | null {
+  const minutes = mspWorkMinutes(s);
+  return minutes === null ? null : Math.round(minutes);
 }
 
 function timephasedWorkItems(asgnEl: Element): AbsoluteWorkItem[] {
@@ -675,6 +680,7 @@ export function readMSPDI(content: string): ImportResult {
   }
 
   const assignments: ResourceAssignment[] = [];
+  project.startDate = resolveMissingStarts(tasks, missingDates, projectStartRaw ? project.startDate : '');
   const taskById = new Map(tasks.map(t => [t.id, t] as const));
   const engineCache = new Map<string, CalendarEngine>();
   const engineForTask = (task: Task): CalendarEngine => {
@@ -707,9 +713,9 @@ export function readMSPDI(content: string): ImportResult {
     const workTask = taskById.get(taskId);
     const derivedWork = workTask ? taskWorkMinutes(workTask.time, effHpdByTaskId.get(taskId) ?? hoursPerDay) * unitsPerDay : 0;
     const workFields = importedWorkFields({
-      plannedMinutes: mspDurationMinutes(getElementText(asgnEl, 'Work')) ?? undefined,
-      actualMinutes: mspDurationMinutes(getElementText(asgnEl, 'ActualWork')) ?? undefined,
-      remainingMinutes: mspDurationMinutes(getElementText(asgnEl, 'RemainingWork')) ?? undefined,
+      plannedMinutes: mspWorkMinutes(getElementText(asgnEl, 'Work')) ?? undefined,
+      actualMinutes: mspWorkMinutes(getElementText(asgnEl, 'ActualWork')) ?? undefined,
+      remainingMinutes: mspWorkMinutes(getElementText(asgnEl, 'RemainingWork')) ?? undefined,
     }, derivedWork);
 
     assignments.push({
@@ -735,7 +741,7 @@ export function readMSPDI(content: string): ImportResult {
       }
     }
   }
-  attachContours(taskById, contoursByTaskId, engineForTask, placementOptions);
+  attachContours(taskById, contoursByTaskId, engineForTask, placementOptions, missingDates);
   reconstructResourceIds(tasks, assignments);
 
   const baselines: Baseline[] = [];
@@ -754,8 +760,7 @@ export function readMSPDI(content: string): ImportResult {
     activeBaselineId = id;
   }
 
-  project.startDate = resolveMissingScheduleDates(tasks, missingDates, projectStartRaw ? project.startDate : '',
-    (task) => resolveCalendar(task.calendarId, resourceCalendars, calendar));
+  resolveMissingFinishes(tasks, missingDates, task => resolveCalendar(task.calendarId, resourceCalendars, calendar));
 
   normalizeImportedProgress(tasks, project.statusDate, runningAtFullIds);
   deriveImportedWorkRules(tasks);

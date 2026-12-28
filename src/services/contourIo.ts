@@ -11,6 +11,7 @@ import {
 } from '@/engine/scheduler/workPlacement';
 import { addCalendarDays, formatDate, parseInstant, utcDayStart } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import type { MissingScheduleDates } from './importDates';
 
 type ContourKind = TimephasedContourPeriod['kind'];
 
@@ -127,9 +128,8 @@ function forecastIntervals(periods: readonly TimephasedContourPeriod[]): readonl
 }
 
 function inferredGaps(
-  task: Task, contours: TaskTimephasedContour[], engine: CalendarEngine, options: PlacementOptions,
+  task: Task, periods: TimephasedContourPeriod[][], engine: CalendarEngine, options: PlacementOptions,
 ): TaskSplitGap[] {
-  const periods = contours.map(c => c.periods);
   const gaps = splitGapsFromContours(periods);
   const { scheduleStart, scheduleFinish } = task.time;
   if (!scheduleStart || !scheduleFinish || placementFollowsSpan(task)) return gaps;
@@ -140,28 +140,37 @@ function inferredGaps(
   const finish = parseInstant(scheduleFinish);
   if (!(finish > start)) return gaps;
   const workdays = taskCountsInWorkdays(task, options);
-  const finishWith = (splitGaps: TaskSplitGap[]) => finishOfTaskDuration({ ...task, splitGaps }, engine, start, workdays);
-  if (shared && scheduleFinish.includes('T')) {
+  const timed = scheduleFinish.includes('T');
+  const finishDifference = (splitGaps: TaskSplitGap[]) => {
+    const end = finishOfTaskDuration({ ...task, splitGaps }, engine, start, workdays);
+    return (timed ? end : utcDayStart(end)).getTime() - finish.getTime();
+  };
+  if (shared && timed) {
     const pauses = splitGapsFromContours(forecast);
-    if (pauses.length && Math.abs(finishWith(pauses).getTime() - finish.getTime()) < MS_PER_SECOND) return pauses;
+    if (pauses.length && Math.abs(finishDifference(pauses)) < MS_PER_SECOND) return pauses;
   }
   if (!gaps.length) return gaps;
   const span = splitTotalSpanMinutes(gaps, durationMinutesOf(task, engine));
   if (periods.some(rows => rows.some(p => p.workMinutes > 0 && p.afterMinutes + p.minutes >= span - AXIS_EPS))) return gaps;
-  const end = finishWith(gaps);
-  return (scheduleFinish.includes('T') ? end : utcDayStart(end)) <= finish ? gaps : [];
+  if (finishDifference(gaps) <= 0) return gaps;
+  if (gaps.length < 2 || periods.length < 2) return [];
+  const common = intersectAssignmentGaps(periods.map(rows => splitGapsFromContours([rows])));
+  return common.length && Math.abs(finishDifference(common)) < MS_PER_SECOND ? common : [];
 }
 
 export function attachContours(
   taskById: ReadonlyMap<string, Task>, contoursByTaskId: ReadonlyMap<string, TaskTimephasedContour[]>,
-  engineForTask: (task: Task) => CalendarEngine, options: PlacementOptions,
+  engineForTask: (task: Task) => CalendarEngine, options: PlacementOptions, missing: MissingScheduleDates,
 ): void {
   for (const [taskId, contours] of contoursByTaskId) {
     const task = taskById.get(taskId);
     if (!task || isSummaryTask(task)) continue;
     task.timephasedContours = contours;
     if (!task.splitGaps || task.splitGaps.length === 0) {
-      const gaps = inferredGaps(task, contours, engineForTask(task), options);
+      const periods = contours.map(c => c.periods);
+      const gaps = missing.start.has(taskId) || missing.finish.has(taskId)
+        ? splitGapsFromContours(periods)
+        : inferredGaps(task, periods, engineForTask(task), options);
       if (gaps.length > 0) task.splitGaps = gaps;
     }
   }
@@ -466,10 +475,11 @@ export function mspdiValueToMinutes(value: string): number | null {
   return days * 24 * 60 + hours * 60 + mins + secs / 60;
 }
 
-export function minutesToMspdiValue(minutes: number): string {
-  const totalSeconds = Math.max(0, Math.round(minutes * 60));
+export function minutesToMspdiValue(minutes: number, precision: 1 | 1000 = 1): string {
+  const ticks = Math.max(0, Math.round(minutes * 60 * precision));
+  const totalSeconds = Math.floor(ticks / precision);
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
+  const s = (ticks % (60 * precision)) / precision;
   return `PT${h}H${m}M${s}S`;
 }
