@@ -380,5 +380,5 @@ export function installDevBridge(): void {
     },
   };
   appLog.emit('event', 'devBridge', 'window.__OPS__ klaar (dev-only self-test haak)');
-  if (import.meta.env.DEV && isTauri()) void startOpsTestPoller();
+  if (import.meta.env.DEV && __OPS_TEST_INBOX__ && isTauri()) void startOpsTestPoller();
 }

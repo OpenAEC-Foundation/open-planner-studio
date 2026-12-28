@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { opsTestInbox } from './dev-port.mjs';
 
@@ -11,7 +11,10 @@ if (!rawBaseDir || !rawCommand) {
 }
 
 const inbox = opsTestInbox(new URL('../', import.meta.url));
-const suppliedDir = resolve(rawBaseDir);
+const suppliedDir = await realpath(rawBaseDir).catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+  return resolve(rawBaseDir);
+});
 const baseDir = basename(suppliedDir) === inbox ? suppliedDir : join(suppliedDir, inbox);
 let command;
 try {

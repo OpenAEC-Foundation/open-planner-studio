@@ -44,7 +44,7 @@ export function worktreeRoot(cwd = process.cwd()) {
 }
 
 export function opsTestInbox(root) {
-  return `worktree-${worktreeKey(realpathSync(root))}`;
+  return `worktree-${worktreeKey(realpathSync.native(root))}`;
 }
 
 export function worktreeSlug(root) {
