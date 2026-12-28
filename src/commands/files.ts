@@ -669,6 +669,9 @@ export const fileCommands: Command[] = [
             return commandError(ctx, 'VALIDATION',
               `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${retry}`);
           }
+          if (e instanceof ByteWriteError && e.reason === 'direct-write') return commandError(ctx, 'INTERNAL',
+            `Writing to '${path}' failed after creating the file. It may be incomplete. ` +
+            `Check the file and retry the export to a new file name. ${errorText(e.cause)}`);
           if (e instanceof ByteWriteError && e.reason === 'source-changed') return commandError(ctx, 'INTERNAL',
             `The app does not know whether '${path}' was written correctly: something changed in the folder during the write. ` +
             'Nothing was restored or cleaned up. Check the file, or export again to a new file name.');

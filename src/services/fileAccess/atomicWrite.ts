@@ -308,7 +308,7 @@ async function createNewDirectly(fs: Pick<NewUserBytesFs, 'createNew'>, path: st
     await fs.createNew(path, bytes);
   } catch (error) {
     if (!(error instanceof OwnFileWriteError)) throw new ByteWriteError('create-new', error);
-    throw new ByteWriteError('write', error.cause);
+    throw new ByteWriteError('direct-write', error.cause);
   }
 }
 
