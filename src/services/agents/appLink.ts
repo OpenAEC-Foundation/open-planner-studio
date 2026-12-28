@@ -119,7 +119,7 @@ export async function startAppLink({ app, listen, invoke, context: assistant }: 
 
 export async function startDesktopAppLink(): Promise<() => void> {
   const [{ invoke }, { listen }, { buildMcpContext }] = await Promise.all([
-    import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('@/services/mcp/server'),
+    import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('@/services/mcp/appContext'),
   ]);
   return startAppLink({
     app: appStoreContext,

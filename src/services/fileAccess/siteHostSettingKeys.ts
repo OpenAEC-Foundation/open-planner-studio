@@ -27,7 +27,6 @@ export const HOST_PERSISTED_KEYS: readonly string[] = [
   'ops-experimentalSettingsVisible',
   'ops-featureFlags',
   'ops-aiMode',
-  'ops-aiAutostart',
   'ops-documentChromeStyle',
   'ops-leftPanelWidth',
   'ops-rightPanelWidth',
@@ -67,8 +66,6 @@ export const HOST_PERSISTED_KEYS: readonly string[] = [
 ];
 
 export const HOST_EXCLUDED_KEYS: readonly string[] = [
-  'ops-mcpPort',
-  'ops-mcpToken',
   'ops-downloadStats',
   'ops-autoSaveEnableCount',
   'ops-weeklyMappings',

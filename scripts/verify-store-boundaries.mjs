@@ -217,20 +217,18 @@ if (existsSync(backupFile)) {
   }
 }
 
-const serverFile = resolve(root, 'src/services/mcp/server.ts');
-if (existsSync(serverFile)) {
-  const sourceFile = parse(serverFile);
-  const allowed = {
-    useAppStore: new Set(['applyAiModeLive', 'buildLiveController']),
-    appStoreContext: new Set(['buildMcpContext']),
-  };
-  for (const binding of importsOf(sourceFile, (specifier) => appStoreModule(serverFile, specifier))) {
-    if (!(binding.imported in allowed)) continue;
+const appContextFile = resolve(root, 'src/services/mcp/appContext.ts');
+if (existsSync(appContextFile)) {
+  const sourceFile = parse(appContextFile);
+  for (const binding of importsOf(sourceFile, (specifier) => appStoreModule(appContextFile, specifier))) {
+    if (binding.imported !== 'appStoreContext') {
+      report(appContextFile, sourceFile, binding.declaration, `'${binding.imported}' is verboden in appContext.ts`);
+      continue;
+    }
     for (const use of identifierUses(sourceFile, binding.local)) {
-      const fn = functionName(enclosingFunction(use));
-      if (!allowed[binding.imported].has(fn)) {
-        report(serverFile, sourceFile, use,
-          `'${binding.local}' wordt buiten een toegestane app-compositionfunctie gebruikt`);
+      if (functionName(enclosingFunction(use)) !== 'buildMcpContext') {
+        report(appContextFile, sourceFile, use,
+          `'${binding.local}' wordt buiten buildMcpContext gebruikt`);
       }
     }
   }

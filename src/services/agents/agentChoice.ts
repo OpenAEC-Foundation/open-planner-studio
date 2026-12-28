@@ -1,8 +1,4 @@
 export const AGENT_APP = 'planner';
-export const AGENT_SETTINGS_FILE = 'agents.json';
-export const AGENT_PROGRAM_FILE = 'program.json';
-export const LAUNCHER_DIR = 'launcher';
-export const LAUNCHER_GONE_AFTER_MS = 10 * 60 * 1000;
 
 const networkPath = /^[\\/]{2}/;
 export const isNetworkPath = (path: string): boolean => networkPath.test(path.trim());
@@ -88,37 +84,6 @@ export function agentRefusal(choice: AgentChoice): string | null {
   if (choice.settings.allow) return null;
   const place = choice.launcher ? 'the OpenAEC launcher' : `the app, under ${AGENT_SETTINGS_PLACE}`;
   return `The person does not let assistants use this app. Only the person can change that, in ${place}.`;
-}
-
-export interface SettingsLocation {
-  platform: string;
-  home: string;
-  env: Record<string, string | undefined>;
-}
-
-function joined(windows: boolean, base: string, ...parts: string[]): string {
-  return [base.replace(/[\\/]+$/, ''), ...parts].join(windows ? '\\' : '/');
-}
-
-export function openaecSettingsBase(loc: SettingsLocation): string {
-  const windows = loc.platform === 'win32';
-  if (windows) {
-    const appData = (loc.env.APPDATA ?? '').trim();
-    return joined(true, appData !== '' ? appData : joined(true, loc.home, 'AppData', 'Roaming'), 'OpenAEC');
-  }
-  if (loc.platform === 'darwin') return joined(false, loc.home, 'Library', 'Application Support', 'OpenAEC');
-  const xdg = (loc.env.XDG_CONFIG_HOME ?? '').trim();
-  return joined(false, xdg.startsWith('/') ? xdg : joined(false, loc.home, '.config'), 'openaec');
-}
-
-export function agentSettingsPaths(loc: SettingsLocation, app = AGENT_APP): { own: string; launcher: string; program: string } {
-  const windows = loc.platform === 'win32';
-  const base = openaecSettingsBase(loc);
-  return {
-    own: joined(windows, base, app, AGENT_SETTINGS_FILE),
-    launcher: joined(windows, base, LAUNCHER_DIR, AGENT_SETTINGS_FILE),
-    program: joined(windows, base, app, AGENT_PROGRAM_FILE),
-  };
 }
 
 export interface AgentFolders {

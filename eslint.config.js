@@ -70,7 +70,7 @@ export default tseslint.config(
         paths: [
           { name: 'lucide-react', message: 'Gebruik <Icon id="…" /> uit @/components/icons (OpenAEC B2-iconen).' },
           { name: '@/state/appStore', importNames: ['useAppStore', 'appStoreContext'], message: 'Read with useAppData or readAppData from @/hooks/useCommand; change through a command.' },
-          ...['@/state/taskInsertActions', '@/state/relationActions', '@/state/taskBulkActions', '@/components/settings/applySetting', '@/services/mcp/server', '@/services/mcp/backup']
+          ...['@/state/taskInsertActions', '@/state/relationActions', '@/state/taskBulkActions', '@/components/settings/applySetting', '@/services/mcp/appContext', '@/services/mcp/backup']
             .map((name) => ({ name, message: 'A button changes the app only through a command (run, runCommand or useCommand).' })),
         ],
         patterns: [{ group: ['@/utils/settingsStore'], importNamePattern: '^save', message: 'A button changes a setting only through a command.' }],

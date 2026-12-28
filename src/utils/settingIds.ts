@@ -39,7 +39,6 @@ export const SETTING_IDS = [
   'formatNotices',
   'foreignChangesQuestion',
   'aiMode',
-  'aiAutostart',
   'aiAccess',
   'debugTerminal',
   'classicViewControls',

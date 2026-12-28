@@ -21,8 +21,3 @@ export interface ActivityEntry {
   resultJson: string;
 }
 
-export interface McpServerStatus {
-  state: 'off' | 'live' | 'port-busy' | 'error';
-  port: number;
-  message?: string;
-}

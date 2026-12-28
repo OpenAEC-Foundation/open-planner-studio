@@ -115,48 +115,6 @@ async function changeAgentSettings(ctx: CommandContext, change: (settings: Agent
 const noQuestionPending = (s: AppState): boolean => s.ui.pendingActualStartQuestion === null;
 
 export const appCommands: Command[] = [
-  {
-    id: 'ai.server',
-    keywords: [],
-    description: 'Start or stop the AI connection of the app.',
-    policy: 'look',
-    needsApp: true,
-    onlyPerson: true,
-    params: ON_PARAMS,
-    active: (s) => s.ui.aiServerStatus.state === 'live',
-    run: (params, ctx) => failsAsError(ctx, () => screen().ai.setServer(onOf(params, ctx.app.store.getState().ui.aiServerStatus.state === 'live'))),
-  },
-  {
-    id: 'ai.port',
-    keywords: [],
-    description: 'Choose the port of the AI connection; the connection is stopped.',
-    policy: 'look',
-    needsApp: true,
-    onlyPerson: true,
-    params: {
-      type: 'object',
-      properties: { port: { type: 'integer', minimum: 1, maximum: 65535 } },
-      required: ['port'],
-      additionalProperties: false,
-    },
-    enabled: (s) => s.ui.aiServerStatus.state !== 'live',
-    run: (params, ctx) => {
-      const port = (params as { port: number }).port;
-      screen().ai.savePort(port);
-      ctx.app.store.getState().setAiServerStatus({ state: 'off', port });
-      return done(ctx, { port });
-    },
-  },
-  {
-    id: 'ai.regenerateToken',
-    keywords: [],
-    description: 'Make a new token for the AI connection; connected assistants must connect again.',
-    policy: 'look',
-    needsApp: true,
-    onlyPerson: true,
-    params: NO_PARAMS,
-    run: (_params, ctx) => failsAsError(ctx, () => screen().ai.regenerateToken()),
-  },
   aiSwitch('ai.pause', 'Pause the AI: commands that change something are refused until it resumes.', (s) => s.ui.aiPaused, (s, on) => s.setAiPaused(on)),
   aiSwitch('ai.readOnly', 'Let the AI only read the schedule.', (s) => s.ui.aiReadOnly, (s, on) => s.setAiReadOnly(on)),
   {

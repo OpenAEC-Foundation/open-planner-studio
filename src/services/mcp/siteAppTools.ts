@@ -415,7 +415,7 @@ export function installSiteAppTools(target: { __OPDS_APP__?: SiteAppTools } = wi
     deps ??= (async (): Promise<SiteAppToolsDeps> => {
       const [{ handleMcpMessage }, { buildMcpContext }, { listCommands }] = await Promise.all([
         import('./dispatcher'),
-        import('./server'),
+        import('./appContext'),
         import('@/commands/registry'),
       ]);
       return {

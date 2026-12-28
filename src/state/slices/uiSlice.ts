@@ -1,7 +1,6 @@
 import type { UIState, AppSlice, AppNotification, NotifyInput } from './types';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
-import type { McpServerStatus } from '@/services/mcp/contracts';
-import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
+import { loadFeatureFlags, peekTheme } from '@/utils/settingsStore';
 import { clampViewZoom } from '../viewArrangement';
 import { detectSystemPrefersDark } from '@/utils/theme';
 import { DEFAULT_BAR_COLOR_SELECTION } from '@/types/barColor';
@@ -20,7 +19,6 @@ export interface UiSlice {
   setFeedbackDraft: (draft: FeedbackDraft | null) => void;
   /** MCP-bridge: schrijf de serverstatus (uit/live/poort-bezet/fout) — gevoed door
    *  `server.ts` uit de `mcp://status`-events + de start-fout. */
-  setAiServerStatus: (status: McpServerStatus) => void;
   /** MCP-bridge: zet de pauze-vlag (muterende tools tijdelijk geweigerd, leestools door). */
   setAiPaused: (paused: boolean) => void;
   /** MCP-bridge: zet de alleen-lezen-vlag (muterende tools geweigerd zolang actief). */
@@ -230,11 +228,7 @@ export function createDefaultUI(): UIState {
     welcomePending: false,
     showTutorialOffer: false,
     tutorialOfferAnswered: false,
-    // MCP-bridge / AI-modus: AI-modus default uit (geen AI-tabblad); server staat default
-    // uit op de default-poort; geen pauze/lezen.
     aiMode: false,
-    aiAutostart: false,
-    aiServerStatus: { state: 'off', port: MCP_DEFAULT_PORT },
     aiPaused: false,
     aiReadOnly: false,
     aiActivityOpen: false,
@@ -285,10 +279,6 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       if (updates.debugTerminalEnabled === false) {
         (updates as Partial<UIState>).debugTerminalOpen = false;
       }
-      // Als AI-modus uitgezet wordt terwijl het AI-tabblad actief is, val terug naar 'start'
-      // (het tabblad verdwijnt uit de ribbon; de content mag niet als wees-tab blijven staan). Het
-      // geforceerd stoppen van de bridge is een async neveneffect en gebeurt op de aanroepplek
-      // (`applyAiMode`), niet in deze synchrone reducer.
       if (updates.aiMode === false && (updates.activeRibbonTab ?? s.ui.activeRibbonTab) === 'ai') {
         (updates as Partial<UIState>).activeRibbonTab = 'start';
       }
@@ -377,7 +367,6 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
     }
   },
 
-  setAiServerStatus: (status) => set((s) => { s.ui.aiServerStatus = status; }),
   setAiPaused: (paused) => set((s) => { s.ui.aiPaused = paused; }),
   setAiReadOnly: (readOnly) => set((s) => { s.ui.aiReadOnly = readOnly; }),
   // Sessie-UI-state, dus geen undo-snapshot en niet gepersisteerd — puur een signaal

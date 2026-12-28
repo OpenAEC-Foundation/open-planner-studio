@@ -23,7 +23,6 @@ import type { DateMarkerMode } from '@/types/display';
 import { parseFeatureFlagValues, type FeatureFlagValues } from '@/utils/featureFlags';
 import { sameValue } from '@/utils/sameValue';
 import { migrateSavedFilters } from '@/engine/view/layoutPresets';
-import { AI_MODE_AVAILABLE } from '@/utils/buildFlags';
 import { isTauri } from '@/utils/platform';
 import type { HouseStyle } from '@/utils/houseStyle';
 import { siteHostTheme } from '@/services/fileAccess/siteHostPreferences';
@@ -639,10 +638,6 @@ export async function saveAiMode(value: boolean): Promise<void> {
   await setSetting('aiMode', value);
 }
 
-export async function saveAiAutostart(value: boolean): Promise<void> {
-  await setSetting('aiAutostart', value);
-}
-
 export async function loadAiAutoBackup(): Promise<boolean> {
   const v = await getSetting<boolean>('aiAutoBackup');
   return typeof v === 'boolean' ? v : true;
@@ -650,33 +645,6 @@ export async function loadAiAutoBackup(): Promise<boolean> {
 
 export async function saveAiAutoBackup(value: boolean): Promise<void> {
   await setSetting('aiAutoBackup', value);
-}
-
-export const MCP_DEFAULT_PORT = 3877;
-
-export function loadMcpPort(): number {
-  if (!localStorageAvailable()) return MCP_DEFAULT_PORT;
-  const raw = readLocal('ops-mcpPort');
-  if (raw === null) return MCP_DEFAULT_PORT;
-  let n: number;
-  try { n = Number(JSON.parse(raw)); } catch { return MCP_DEFAULT_PORT; }
-  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : MCP_DEFAULT_PORT;
-}
-
-export function saveMcpPort(value: number): void {
-  if (!localStorageAvailable()) return;
-  writeLocal('ops-mcpPort', JSON.stringify(Math.round(value)));
-}
-
-export function loadMcpToken(): string | null {
-  if (!AI_MODE_AVAILABLE || !localStorageAvailable()) return null;
-  const raw = readLocal('ops-mcpToken');
-  return typeof raw === 'string' && raw ? raw : null;
-}
-
-export function saveMcpToken(value: string): void {
-  if (!AI_MODE_AVAILABLE || !localStorageAvailable()) return;
-  writeLocal('ops-mcpToken', value);
 }
 
 export async function saveFormatNoticeHidden(value: readonly FormatNoticeKind[]): Promise<void> {

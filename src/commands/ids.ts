@@ -1,5 +1,5 @@
 export const COMMAND_IDS = [
-  'ai.allow', 'ai.autoBackup', 'ai.backup', 'ai.folder', 'ai.openBackupFolder', 'ai.pause', 'ai.port', 'ai.readOnly', 'ai.regenerateToken', 'ai.server', 'ai.whenAppClosed',
+  'ai.allow', 'ai.autoBackup', 'ai.backup', 'ai.folder', 'ai.openBackupFolder', 'ai.pause', 'ai.readOnly', 'ai.whenAppClosed',
   'app.folders',
   'assignment.edit',
   'baseline.activate', 'baseline.compare', 'baseline.delete', 'baseline.list', 'baseline.rename', 'baseline.save',

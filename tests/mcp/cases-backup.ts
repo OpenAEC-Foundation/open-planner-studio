@@ -18,7 +18,7 @@ import {
   type BackupFs,
   type BackupDeps,
 } from '@/services/mcp/backup';
-import { buildMcpContext } from '@/services/mcp/server';
+import { buildMcpContext } from '@/services/mcp/appContext';
 import { createAppStoreContext, appStoreContext } from '@/state/appStore';
 
 function makeFakeFs(opts?: { failWrite?: boolean }) {

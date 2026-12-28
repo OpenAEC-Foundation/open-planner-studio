@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { scaleFromZoom } from '@/engine/renderer/timelineTiers';
 import { useDisplayDate, useTimeNotation } from '@/hooks/displayDate';
-import { AI_STATUS_COLOR, AI_STATUS_ICON } from '@/components/ribbon/ai/AiServerGroup';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { BaselineLegend, useBaselineLegendLayers } from '@/components/canvas/BaselineLegend';
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
@@ -44,8 +43,6 @@ export function StatusBar() {
   const timeNotation = useTimeNotation();
   const debugTerminalEnabled = useAppData(s => s.ui.debugTerminalEnabled);
   const debugTerminalOpen = useAppData(s => s.ui.debugTerminalOpen);
-  const aiMode = useAppData(s => s.ui.aiMode);
-  const aiServerStatus = useAppData(s => s.ui.aiServerStatus);
 
   const dd = useDisplayDate();
   const projectCalendar = useAppData(s => s.calendar);
@@ -113,7 +110,7 @@ export function StatusBar() {
 
   const level = useStatusFold(barRef, FOLD_ORDER.length, [
     documentName, tasksText, milestonesText, criticalText, endText, staleText, selectionText, scaleText, saveStateText,
-    ...baselineNames, ...activeWarnings.map(w => w.label), aiMode, debugTerminalEnabled,
+    ...baselineNames, ...activeWarnings.map(w => w.label), debugTerminalEnabled,
   ].join('|'), zoomText);
   const folded = (part: typeof FOLD_ORDER[number]) => FOLD_ORDER.indexOf(part) < level;
 
@@ -188,16 +185,6 @@ export function StatusBar() {
           className="flex items-center px-1.5 py-0.5 rounded hover:bg-surface-hover"
         >
           <Icon id="status.more-hidden" size={16} />
-        </button>
-      )}
-      {aiMode && (
-        <button
-          onClick={runner('view.tab', { tab: 'ai' })}
-          title={tCommon('ai.statusDot', { status: tCommon(`ai.status${aiServerStatus.state === 'live' ? 'Live' : aiServerStatus.state === 'port-busy' ? 'PortBusy' : aiServerStatus.state === 'error' ? 'Error' : 'Off'}`, { port: aiServerStatus.port }) })}
-          className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-hover text-text-secondary"
-        >
-          <Icon id={AI_STATUS_ICON[aiServerStatus.state]} size={10} style={{ color: AI_STATUS_COLOR[aiServerStatus.state] }} />
-          <span>MCP</span>
         </button>
       )}
       {debugTerminalEnabled && (

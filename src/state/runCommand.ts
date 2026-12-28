@@ -14,7 +14,7 @@ import { getCommand } from '@/commands/registry';
 import { installScreen, type WindowAction } from '@/commands/screen';
 import { askActualStart } from '@/state/pendingQuestion';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
-import { saveAiAutoBackup, saveMcpPort } from '@/utils/settingsStore';
+import { saveAiAutoBackup } from '@/utils/settingsStore';
 import { makeManualBackup, openBackupFolder } from '@/services/mcp/backup';
 import { record as recordActivity } from '@/services/mcp/activityLog';
 import { basename } from '@/utils/filePath';
@@ -49,24 +49,14 @@ async function backupNow(): Promise<string> {
   }
 }
 
-const aiServerLive = () => appStoreContext.store.getState().ui.aiServerStatus.state === 'live';
-
 installScreen({
   importLabels: () => buildImportLabels((key) => i18n.t(key, { ns: 'common' })),
   text: (key, ns, options) => (i18n.t as (key: string, options: object) => string)(key, { ...options, ns }),
   window: windowAction,
   askActualStart,
   ai: {
-    setServer: async (on) => {
-      if (!isTauri()) return;
-      const server = await import('@/services/mcp/server');
-      if (on) await server.startMcpServer();
-      else await server.stopMcpServer();
-    },
     backupNow,
     openBackupFolder,
-    regenerateToken: async () => (await import('@/services/mcp/server')).regenerateAndApplyMcpToken(aiServerLive),
-    savePort: saveMcpPort,
     setAutoBackup: saveAiAutoBackup,
   },
   searchDependents: () => searchDependentProjectsManually(buildImportLabels((key) => i18n.t(key, { ns: 'common' }))),

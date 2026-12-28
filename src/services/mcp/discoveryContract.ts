@@ -8,15 +8,6 @@ export const MCP_DISCOVERY_DIR_MODE = 0o700;
 
 export const MCP_DISCOVERY_TMP_SUFFIX = '.tmp';
 
-interface McpRuntimeFile {
-  formatVersion: 1;
-  pid: number;
-  port: number;
-  token: string;
-  appVersion: string;
-  startedAt: string;
-}
-
 interface McpOpenFilesFile {
   formatVersion: 1;
   pid: number;
@@ -57,32 +48,12 @@ export function mcpDiscoveryDirs(loc: DiscoveryLocation): string[] {
 }
 
 export interface McpDiscoveryNames {
-  runtime: string;
   openFiles: string;
 }
 
 export function mcpDiscoveryNames(devInstance: string | null | undefined): McpDiscoveryNames {
   const suffix = devInstance ? `.${devInstance}` : '';
-  return { runtime: `runtime${suffix}.json`, openFiles: `open-files${suffix}.json` };
-}
-
-interface RuntimeFileInput {
-  pid: number;
-  port: number;
-  token: string;
-  appVersion: string;
-  startedAt: Date;
-}
-
-export function buildRuntimeFile(input: RuntimeFileInput): McpRuntimeFile {
-  return {
-    formatVersion: MCP_DISCOVERY_FORMAT_VERSION,
-    pid: input.pid,
-    port: input.port,
-    token: input.token,
-    appVersion: input.appVersion,
-    startedAt: input.startedAt.toISOString(),
-  };
+  return { openFiles: `open-files${suffix}.json` };
 }
 
 interface OpenFilesInput {
@@ -102,7 +73,7 @@ export function buildOpenFilesFile(input: OpenFilesInput): McpOpenFilesFile {
   };
 }
 
-export function serializeDiscoveryFile(file: McpRuntimeFile | McpOpenFilesFile): string {
+export function serializeDiscoveryFile(file: McpOpenFilesFile): string {
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
@@ -150,21 +121,6 @@ function unusable(reason: string, v: unknown): { status: 'unusable'; reason: str
 
 function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
   try { return { ok: true, value: JSON.parse(text) }; } catch { return { ok: false }; }
-}
-
-export function readRuntimeFile(text: string | null): DiscoveryRead<McpRuntimeFile> {
-  if (text === null) return { status: 'missing' };
-  const parsed = parseJson(text);
-  if (!parsed.ok) return unusable('geen geldige JSON', null);
-  const v = parsed.value;
-  if (!isRecord(v)) return unusable('geen object', null);
-  if (v.formatVersion !== MCP_DISCOVERY_FORMAT_VERSION) return unusable(`onbekende formatVersion ${JSON.stringify(v.formatVersion)}`, v);
-  const { pid, port, token, appVersion, startedAt } = v;
-  if (!isPid(pid)) return unusable('pid ongeldig', v);
-  if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) return unusable('port ongeldig', v);
-  if (typeof token !== 'string' || token === '') return unusable('token ongeldig', v);
-  if (typeof appVersion !== 'string' || typeof startedAt !== 'string') return unusable('appVersion of startedAt ongeldig', v);
-  return { status: 'valid', file: { formatVersion: 1, pid, port: port as number, token, appVersion, startedAt } };
 }
 
 export function readOpenFilesFile(text: string | null): DiscoveryRead<McpOpenFilesFile> {
