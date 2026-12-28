@@ -186,7 +186,8 @@ async function runOp(cmd: OpsCommand): Promise<Record<string, unknown>> {
       const dataUrl = await domToPng(root);
       const { writeFile } = await import('@tauri-apps/plugin-fs');
       const { appDataDir, join } = await import('@tauri-apps/api/path');
-      const outPath = await join(await appDataDir(), 'ops-test', 'feedback-capture.png');
+      const fileName = cmd.expiresAt === undefined ? 'feedback-capture.png' : `${generateId('feedback-capture')}.png`;
+      const outPath = await join(await appDataDir(), 'ops-test', fileName);
       const [, b64] = dataUrl.split(',');
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
@@ -237,6 +238,14 @@ async function startOpsTestPoller(): Promise<void> {
     }
   };
 
+  const removeReply = async (path: string): Promise<void> => {
+    try {
+      await remove(path);
+    } catch (error) {
+      if (await exists(path)) throw error;
+    }
+  };
+
   const answer = async (name: string): Promise<void> => {
     const cmdPath = await join(baseDir, name);
     const activePath = `${cmdPath}.${generateId()}`;
@@ -260,14 +269,18 @@ async function startOpsTestPoller(): Promise<void> {
     const response = await dispatch(cmd);
     if (expired()) return;
     await writeTextFile(resPath, response);
-    if (name !== 'cmd.json' && expired() && await exists(resPath)) await remove(resPath);
+    if (name !== 'cmd.json' && expired()) await removeReply(resPath);
   };
 
   const logError = (error: unknown) => appLog.emit('error', 'opsTest', String(error));
   const tick = async (): Promise<void> => {
     for (const entry of await readDir(baseDir)) {
-      if (entry.isFile && /^cmd(?:-[0-9a-f-]{36})?\.json$/.test(entry.name)) {
+      if (!entry.isFile) continue;
+      const request = /^(cmd|res)-(?:(\d+)-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.json$/.exec(entry.name);
+      if (entry.name === 'cmd.json' || request?.[1] === 'cmd') {
         void answer(entry.name).catch(logError);
+      } else if (request?.[2] && Date.now() >= Number(request[2])) {
+        void removeReply(await join(baseDir, entry.name)).catch(logError);
       }
     }
   };

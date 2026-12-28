@@ -22,11 +22,11 @@ if (!command || typeof command !== 'object' || typeof command.id !== 'string' ||
   process.exit(64);
 }
 
-const requestId = randomUUID();
+const deadline = Date.now() + 15_000;
+const requestId = `${deadline}-${randomUUID()}`;
 const cmdPath = join(baseDir, `cmd-${requestId}.json`);
 const tempPath = join(baseDir, `cmd.tmp-${requestId}`);
 const responsePath = join(baseDir, `res-${requestId}.json`);
-const deadline = Date.now() + 15_000;
 
 try {
   await writeFile(tempPath, `${JSON.stringify({ ...command, id: requestId, expiresAt: deadline })}\n`, 'utf8');
