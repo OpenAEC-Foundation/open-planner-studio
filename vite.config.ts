@@ -184,6 +184,7 @@ export default defineConfig(({ mode }) => ({
         path.resolve(__dirname, PLATFORM_OUT_DIR) + '/**',
       ],
     },
+    ...(process.env.OPS_BROWSER_TEST_SERVER === '1' && process.env.CI === 'true' ? { watch: null, hmr: false } : {}),
   },
   build: {
     target: 'es2020',
