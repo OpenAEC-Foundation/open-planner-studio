@@ -758,8 +758,15 @@ export const fileCommands: Command[] = [
         if (headlessBytes) ({ parsed, unkept } = await headlessIfcRead(path, input.name, headlessBytes));
         else parsed = await parseOpenedFile(input, undefined, readOptions);
         if (!fileToolDeps.mainRouteUnlessForeign) {
+          const readable = async (candidate: string) => (await scopeFor(ctx, fs, candidate, 'read')).ok && !await fs.confine?.(candidate);
+          const scopedFs = {
+            stat: async (candidate: string) => {
+              if (!await readable(candidate)) throw new ScopeEscapeError(`'${candidate}' is outside the folders an assistant may open from.`);
+              return fs.stat(candidate);
+            },
+          };
           await findIfcxModels(ifcxModelsIn(parsed), { kind: 'path', path }, [],
-            async candidate => await fs.confine?.(candidate) ? null : fs.readFile(candidate), fs);
+            async candidate => await readable(candidate) ? fs.readFile(candidate) : null, scopedFs);
         }
       } catch (e) {
         return commandError(ctx, 'VALIDATION', `'${path}' could not be read as a schedule: ${errorText(e)}`);
