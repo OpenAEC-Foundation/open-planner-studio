@@ -24,6 +24,7 @@ import {
 import { setConsentAsker, resetConsentAsker, type ConsentAsker } from '@/extensions';
 import { copyScreenshotToClipboard } from '@/services/feedback/feedbackService';
 import { isTauri } from '@/utils/platform';
+import { generateId } from '@/utils/id';
 import { registerHelpArticles, resetRegisteredHelpArticles } from '@/utils/helpArticleRegistry';
 import { dateX, lastSize, paintCount, taskBarPoint, taskSegmentCount } from '@/utils/ganttTestDriver';
 
@@ -139,6 +140,7 @@ async function scanStoredExtensions(): Promise<Array<{
 
 interface OpsCommand {
   id?: string;
+  expiresAt?: number;
   op: 'ping' | 'getState' | 'roundTrip' | 'save' | 'open' | 'dispatch' | 'feedbackTest' | 'mcpConnection' | 'mcpRestart' | 'mcpStop' | 'log';
   args?: Record<string, unknown>;
 }
@@ -184,7 +186,8 @@ async function runOp(cmd: OpsCommand): Promise<Record<string, unknown>> {
       const dataUrl = await domToPng(root);
       const { writeFile } = await import('@tauri-apps/plugin-fs');
       const { appDataDir, join } = await import('@tauri-apps/api/path');
-      const outPath = await join(await appDataDir(), 'ops-test', 'feedback-capture.png');
+      const fileName = cmd.expiresAt === undefined ? 'feedback-capture.png' : `${generateId('feedback-capture')}.png`;
+      const outPath = await join(await appDataDir(), 'ops-test', fileName);
       const [, b64] = dataUrl.split(',');
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
@@ -206,41 +209,82 @@ async function runOp(cmd: OpsCommand): Promise<Record<string, unknown>> {
 }
 
 export async function serializeOpsTestResponse(cmd: OpsCommand): Promise<string> {
-  const res = await runOp(cmd);
-  return JSON.stringify({ id: cmd.id, ...res });
+  try {
+    return JSON.stringify({ id: cmd.id, ...await runOp(cmd) });
+  } catch (error) {
+    return JSON.stringify({ id: cmd.id, ok: false, error: String(error) });
+  }
 }
 
 async function startOpsTestPoller(): Promise<void> {
-  const { exists, readTextFile, writeTextFile, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { exists, readDir, readTextFile, writeTextFile, remove, rename, mkdir } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
 
   const baseDir = await join(await appDataDir(), 'ops-test');
   try { await mkdir(baseDir, { recursive: true }); } catch { }
-  const cmdPath = await join(baseDir, 'cmd.json');
-  const resPath = await join(baseDir, 'res.json');
   const readyPath = await join(baseDir, 'ready.json');
   try { await writeTextFile(readyPath, JSON.stringify({ ready: true, baseDir })); } catch { }
   appLog.emit('event', 'opsTest', `poller actief: ${baseDir}`);
 
-  const tick = async (): Promise<void> => {
+  let active = false;
+  const dispatch = async (cmd: OpsCommand): Promise<string> => {
+    if (cmd.op === 'ping' || cmd.op === 'getState' || cmd.op === 'log') return serializeOpsTestResponse(cmd);
+    if (active) return JSON.stringify({ id: cmd.id, ok: false, error: 'another action is still running' });
+    active = true;
     try {
-      if (!(await exists(cmdPath))) return;
-      const raw = await readTextFile(cmdPath);
-      await remove(cmdPath);
-      let cmd: OpsCommand;
-      try {
-        cmd = JSON.parse(raw) as OpsCommand;
-      } catch {
-        await writeTextFile(resPath, JSON.stringify({ ok: false, error: 'invalid JSON' }));
-        return;
-      }
-      await writeTextFile(resPath, await serializeOpsTestResponse(cmd));
-    } catch (err) {
-      try { await writeTextFile(resPath, JSON.stringify({ ok: false, error: String(err) })); } catch { }
+      return await serializeOpsTestResponse(cmd);
+    } finally {
+      active = false;
     }
   };
 
-  setInterval(() => { void tick(); }, 400);
+  const removeReply = async (path: string): Promise<void> => {
+    try {
+      await remove(path);
+    } catch (error) {
+      if (await exists(path)) throw error;
+    }
+  };
+
+  const answer = async (name: string): Promise<void> => {
+    const cmdPath = await join(baseDir, name);
+    const activePath = `${cmdPath}.${generateId()}`;
+    try {
+      await rename(cmdPath, activePath);
+    } catch (error) {
+      if (await exists(cmdPath)) throw error;
+      return;
+    }
+    const raw = await readTextFile(activePath).finally(() => remove(activePath));
+    const resPath = await join(baseDir, name.replace(/^cmd/, 'res'));
+    let cmd: OpsCommand;
+    try {
+      cmd = JSON.parse(raw) as OpsCommand;
+    } catch {
+      await writeTextFile(resPath, JSON.stringify({ ok: false, error: 'invalid JSON' }));
+      return;
+    }
+    const expired = () => cmd.expiresAt !== undefined && Date.now() >= cmd.expiresAt;
+    if (expired()) return;
+    const response = await dispatch(cmd);
+    if (expired()) return;
+    await writeTextFile(resPath, response);
+    if (name !== 'cmd.json' && expired()) await removeReply(resPath);
+  };
+
+  const logError = (error: unknown) => appLog.emit('error', 'opsTest', String(error));
+  const tick = async (): Promise<void> => {
+    for (const entry of await readDir(baseDir)) {
+      if (!entry.isFile) continue;
+      const request = /^(cmd|res)-(?:(\d+)-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.json$/.exec(entry.name);
+      if (entry.name === 'cmd.json' || request?.[1] === 'cmd') {
+        void answer(entry.name).catch(logError);
+      } else if (request?.[2] && Date.now() >= Number(request[2])) {
+        void removeReply(await join(baseDir, entry.name)).catch(logError);
+      }
+    }
+  };
+  setInterval(() => { void tick().catch(logError); }, 400);
 }
 
 export interface OpsDevBridge {
