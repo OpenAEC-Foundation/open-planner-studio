@@ -1,9 +1,10 @@
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
+import type { ContourPhase } from './contourPhases';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { shownRemainingWorkMinutes } from '@/engine/work/shownWork';
 import { remainingMinutesOf, totalMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
-import { contourActualMinutes, periodsWithActualWork } from './contourEngine';
-import { assignmentLoadOnPlacement, taskLoadPlacement } from '@/engine/scheduler/ResourceLoad';
+import { contourWorkAtProgress, periodsWithActualWork } from './contourEngine';
+import { assignmentDaily, taskLoadPlacement, type LoadProgress } from '@/engine/scheduler/ResourceLoad';
 import { assignmentPlacementLoad, hasManualPlacement, type PlacementDay, type PlacementOptions } from '@/engine/scheduler/workPlacement';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
@@ -59,29 +60,36 @@ export function contourDayModel(
   contour: TaskTimephasedContour | null,
   engine: CalendarEngine,
   options: PlacementOptions,
+  progress?: LoadProgress,
 ): ContourDayModel {
   const mpd = minutesPerWorkDay(engine.hoursPerDay);
-  const days = taskLoadPlacement(task, engine, options)?.days ?? [];
+  const placed = taskLoadPlacement(task, engine, options);
+  const days = placed?.days ?? [];
   const source = assignment;
   if (task.time.completion > 0 && assignment.actualWorkMinutes === undefined
     && assignment.remainingWorkMinutes === undefined && workRuleApplies(task) && !hasManualPlacement(task)) {
-    const duration = totalMinutesOf(task, engine);
+    const duration = task.time.completion === 1 && !contour && days.length > 0
+      ? days.reduce((sum, d) => sum + d.share * mpd, 0)
+      : totalMinutesOf(task, engine);
     const remaining = remainingMinutesOf(task, engine);
-    const work = contour ? contour.periods.reduce((sum, p) => sum + p.workMinutes, 0) : duration * assignment.unitsPerDay;
-    const actual = contourActualMinutes(contour?.periods ?? [], work, remaining, duration);
-    assignment = { ...assignment, actualWorkMinutes: actual, remainingWorkMinutes: work - actual };
+    const work = contour
+      ? contourWorkAtProgress(contour.periods, remaining, duration)
+      : { actualWorkMinutes: Math.max(0, duration - remaining) * assignment.unitsPerDay, remainingWorkMinutes: remaining * assignment.unitsPerDay };
+    assignment = { ...assignment, ...work };
   }
   const shares = days.map(d => d.share);
   let planned: number[] | undefined;
   const load = () => {
+    if (planned) return planned;
     const plannedAssignment = source.actualWorkMinutes && source.remainingWorkMinutes === undefined
       ? { ...source, remainingWorkMinutes: shownRemainingWorkMinutes(task, source, undefined, engine.hoursPerDay) }
       : source;
-    if (planned) return planned;
-    planned = assignmentLoadOnPlacement(task, plannedAssignment, days, engine, null);
-    if (source !== assignment) {
+    const daily = assignmentDaily(task, plannedAssignment, engine, null, placed, progress);
+    const byIso = new Map(daily.isos.map((iso, i) => [iso, daily.units[i]]));
+    planned = days.map(d => byIso.get(d.iso) ?? 0);
+    if (source !== assignment && assignment.actualWorkMinutes !== undefined && assignment.remainingWorkMinutes !== undefined) {
       const loaded = planned.reduce((sum, u) => sum + u * mpd, 0);
-      const total = assignment.actualWorkMinutes! + assignment.remainingWorkMinutes!;
+      const total = assignment.actualWorkMinutes + assignment.remainingWorkMinutes;
       if (loaded > 0 && Math.abs(loaded - total) > 1e-6) planned = planned.map(u => u * total / loaded);
     }
     return planned;
@@ -210,10 +218,21 @@ export function contourPeriodsFromRates(
   rates: readonly number[],
   days: readonly EditDay[],
   mpd: number,
-  initial?: readonly number[],
+  initial?: readonly ContourPhase[],
 ): TimephasedContourPeriod[] {
   const actual = (existing ?? []).filter(p => p.kind === 'actual');
-  const changed = days.map((d, i) => !initial || (d.share > 0 && (rates[i] ?? 0) !== initial[i]));
+  const changed = days.map(() => !initial);
+  let start = 0;
+  for (const phase of initial ?? []) {
+    const end = start + phase.days;
+    for (let i = start; i < end; i++) {
+      if (days[i].share > 0 && (rates[i] ?? 0) !== phase.unitsPerDay) {
+        changed.fill(true, start, end);
+        break;
+      }
+    }
+    start = end;
+  }
   const remaining = existing && initial ? retainedPeriods(existing, days, changed) : [];
   let lastRate = 0;
   days.forEach((d, i) => {

@@ -5,7 +5,7 @@ import type { Project } from '@/types/project';
 import { contourSiblings, costResourceIds, type Resource, type ResourceAssignment } from '@/types/resource';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { contourLookup } from '@/engine/scheduler/ResourceLoad';
+import { contourLookup, loadProgressOf } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { contourDayModel, contourPeriodsFromRates, unbookedDays } from './contourDays';
@@ -16,14 +16,15 @@ export interface ContourEditSource {
   resources: readonly Resource[];
   calendars: WorkCalendar[];
   calendar: WorkCalendar;
-  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions'>;
+  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'statusDate'>;
+  cpmResult?: Parameters<typeof loadProgressOf>[1];
 }
 
 export function contourEditModel(s: ContourEditSource, task: Task, assignment: ResourceAssignment) {
   const engine = new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, s.calendars, s.calendar)));
   const siblings = contourSiblings(s.assignments.filter(a => a.taskId === task.id), costResourceIds(s.resources));
   const contour = contourLookup(siblings)(task, assignment);
-  const days = contourDayModel(task, assignment, contour, engine, effectiveSchedulingOptions(s.project));
+  const days = contourDayModel(task, assignment, contour, engine, effectiveSchedulingOptions(s.project), loadProgressOf(s.project, s.cpmResult));
   const mpd = days.mpd;
   const n = days.days.length;
   const placement = unbookedDays(days);
@@ -53,5 +54,5 @@ export function contourPeriodsOfPhases(model: ContourEditModel, phases: readonly
     return { ...phase, days };
   });
   return contourPeriodsFromRates(model.periods, slotsFromPhases(withinTask, 1), model.placement, model.mpd,
-    model.periods ? slotsFromPhases(model.phases, 1) : undefined);
+    model.periods ? model.phases : undefined);
 }

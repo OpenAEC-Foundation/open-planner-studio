@@ -269,6 +269,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
                       type="text" inputMode="decimal"
                       value={unitsText[i] ?? ''}
                       aria-label={`${t('properties.assignments.units')} ${i + 1}`}
+                      readOnly={!model.shares.slice(start, starts[i + 1]).some(share => share > 0)}
                       aria-invalid={invalidRows[i]}
                       data-ops-contour-units={i}
                       onChange={e => commitUnitsText(i, e.target.value)}

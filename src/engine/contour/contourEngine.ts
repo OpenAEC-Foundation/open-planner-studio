@@ -201,13 +201,22 @@ export function contourIndexForAssignment(
   return matched ? contours.indexOf(matched) : -1;
 }
 
-export function contourActualMinutes(
-  periods: readonly TimephasedContourPeriod[], work: number, remaining: number, duration: number,
-): number {
-  if (periods.some(p => p.kind === 'actual')) {
-    return periods.reduce((sum, p) => sum + (p.kind === 'actual' ? p.workMinutes : 0), 0);
+export function contourWorkAtProgress(
+  periods: readonly TimephasedContourPeriod[], remaining: number, duration: number,
+): { actualWorkMinutes?: number; remainingWorkMinutes: number } {
+  let actual: number | undefined;
+  let rest = 0;
+  let fromStart = false;
+  for (const p of periods) {
+    if (p.kind === 'actual') actual = (actual ?? 0) + p.workMinutes;
+    else rest += p.workMinutes;
+    if (p.afterMinutes === 0) fromStart = true;
   }
-  return duration > 0 ? work * Math.max(0, 1 - remaining / duration) : 0;
+  if (actual === undefined && fromStart && duration > 0 && remaining < duration) {
+    actual = rest * (1 - remaining / duration);
+    rest -= actual;
+  }
+  return { actualWorkMinutes: actual, remainingWorkMinutes: rest };
 }
 
 export function periodsWithActualWork(
@@ -220,8 +229,8 @@ export function periodsWithActualWork(
   const out: TimephasedContourPeriod[] = [];
   let left = booked;
   for (const p of ordered) {
-    if (left <= 1e-9) out.push(p.kind === 'remaining' ? p : { ...p, kind: 'remaining' });
-    else if (p.workMinutes <= left + 1e-9) {
+    if (left <= 1e-6) out.push(p.kind === 'remaining' ? p : { ...p, kind: 'remaining' });
+    else if (p.workMinutes <= left + 1e-6) {
       out.push(p.kind === 'actual' ? p : { ...p, kind: 'actual' });
       left -= p.workMinutes;
     } else {

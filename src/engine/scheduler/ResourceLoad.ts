@@ -243,7 +243,8 @@ export function progressPlacement(
   const doneShare = Math.max(0, total - remainingShare);
   const forecast = placedShares(engine, resume, placed.finish);
   const forecastShare = forecast.reduce((sum, d) => sum + d.share, 0);
-  if (Math.abs(forecastShare - remainingShare) > 1e-6 * Math.max(1, remainingShare)) return unsplit;
+  const minuteTolerance = Math.max(0.5 / slot, 1e-6 * Math.max(1, remainingShare));
+  if (Math.abs(forecastShare - remainingShare) > minuteTolerance + SPLIT_EPS) return unsplit;
   if (doneShare <= SPLIT_EPS) {
     const same = forecast.length === placed.days.length
       && forecast.every((d, i) => d.iso === placed.days[i].iso && Math.abs(d.share - placed.days[i].share) <= SPLIT_EPS);

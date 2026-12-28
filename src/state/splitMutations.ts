@@ -1,4 +1,5 @@
 import type { Task, TaskSplitGap } from '@/types/task';
+import { sameValue } from '@/utils/sameValue';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { WorkCalendar } from '@/types/calendar';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
@@ -66,16 +67,18 @@ export function applyTaskSplits(
     recomputedWork = settleDurationEdit(task, triangle).recomputedWork;
   }
 
-  const oldSlots = (task.timephasedContours ?? [])
-    .map(contour => contourDaySlots(contour.periods, task.splitGaps, slotMinutes).remaining);
-  task.splitGaps = gaps.length > 0 ? gaps : undefined;
-  if (task.timephasedContours && task.timephasedContours.length > 0) {
-    task.timephasedContours = task.timephasedContours.map((contour, index) => ({
-      ...contour,
-      periods: buildEditedContourPeriods(
-        contour.periods, oldSlots[index] ?? [], task.splitGaps, slotMinutes,
-      ),
-    }));
+  const nextGaps = gaps.length > 0 ? gaps : undefined;
+  if (!sameValue(task.splitGaps, nextGaps)) {
+    const previous = task.splitGaps;
+    task.splitGaps = nextGaps;
+    if (task.timephasedContours?.length) {
+      task.timephasedContours = task.timephasedContours.map(contour => ({
+        ...contour,
+        periods: buildEditedContourPeriods(
+          contour.periods, contourDaySlots(contour.periods, previous, slotMinutes).remaining, nextGaps, slotMinutes,
+        ),
+      }));
+    }
   }
 
   const lostTimephasedGuidance = invalidateForTimeBaseChange(task);
