@@ -444,45 +444,9 @@ jobs:
       # ongetekende kopie (gemeten bij de eerste tag van v2026.10.0, run
       # 39657625310: setup.exe Valid, die kopie NotSigned). Zelfde route als
       # windows-sign-check.yml: stil installeren, controleren, verwijderen.
-      - name: Verify Authenticode (installer, program and uninstaller)
+      - name: Verify Authenticode, planner-cli and the PATH (install and uninstall)
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          function Check-File($label, $path) {
-            if (-not (Test-Path $path)) { throw "${label}: bestand ontbreekt ($path)" }
-            $sig = Get-AuthenticodeSignature -FilePath $path
-            Write-Host "${label}: $($sig.Status); $($sig.SignerCertificate.Subject); tijdstempel: $($sig.TimeStamperCertificate.Subject)"
-            if ($sig.Status -ne 'Valid' -or $null -eq $sig.TimeStamperCertificate) { throw "${label}: geen geldige Authenticode-handtekening met tijdstempel" }
-            & $env:OPS_SIGNTOOL verify /pa /v $path
-            if ($LASTEXITCODE -ne 0) { throw "signtool verify faalde voor $label" }
-          }
-
-          $setup = Get-ChildItem "$env:GITHUB_WORKSPACE/src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-          if ($null -eq $setup) { throw "geen *-setup.exe gebouwd" }
-          Check-File 'setup.exe (installer)' $setup.FullName
-
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "stil installeren faalde (exit $($p.ExitCode))" }
-          $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
-          $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -like 'Open Planner Studio*' } | Select-Object -First 1
-          if ($null -eq $entry) { throw "geen Uninstall-sleutel na installeren" }
-          $uninst = $entry.UninstallString.Trim('"')
-          $dir = Split-Path $uninst
-          Check-File 'open-planner-studio.exe (geïnstalleerd)' (Join-Path $dir 'open-planner-studio.exe')
-          Check-File "$(Split-Path $uninst -Leaf) (uninstaller)" $uninst
-          $cli = Join-Path $dir 'planner-cli.exe'
-          Check-File 'planner-cli.exe (geïnstalleerd)' $cli
-          node scripts/check-planner-cli.mjs $cli
-          if ($LASTEXITCODE -ne 0) { throw "planner-cli.exe houdt zich niet aan het launchercontract" }
-          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
-          if ($userPath -notcontains $dir) { throw "de installer zette $dir niet in het gebruikers-PATH" }
-          Write-Host "gebruikers-PATH bevat $dir"
-
-          # Verwijderen ruimt alleen de runner op; dat houdt de release niet tegen.
-          $u = Start-Process -FilePath $uninst -ArgumentList '/S' -Wait -PassThru
-          if ($u.ExitCode -ne 0) { Write-Host "::warning::stil verwijderen gaf exit $($u.ExitCode)" }
+        run: pwsh -NoProfile -File scripts/windows-verify-install.ps1 -Title 'Windows release'
 
       - name: Re-sign updater artifacts after Authenticode signing
         shell: pwsh
