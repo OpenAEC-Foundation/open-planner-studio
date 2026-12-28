@@ -24,7 +24,6 @@ The bar at the bottom shows, from left to right:
 - **Selection: N task(s)** — the number of selected tasks; only visible with a selection.
 - **Scale:** and **Zoom: Npx/day** — the time scale of the timeline and the zoom level. The scale follows from the zoom.
 - **Saving…**, **Saved 14:32** and **Unsaved** — the save status of the project you are looking at. *Saving…* shows from the moment you save until saving is completely finished, also while you keep working or while the window for the file name is open. After that it shows *Saved* with the time of that save, in your time notation. As soon as you change the project again it shows *Unsaved*: the project then has changes that are not in the file. If saving fails you get a notification and *Saving…* disappears. Every open project has its own status: switch tabs and you see the status of the other project.
-- **MCP** — a coloured dot with the word MCP, only when the MCP connection is on. The tooltip says *MCP bridge:* with *Off*, *Live on port N*, *Port N in use* or *Error*. A click opens the *MCP* tab.
 - **Debug terminal** — a terminal button, only when the debug terminal is enabled; it shows or hides the terminal (*Show debug terminal* / *Hide debug terminal*).
 
 ## The Warnings panel

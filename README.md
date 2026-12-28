@@ -57,7 +57,7 @@ The server only serves static files; plans, crash recovery and settings stay in 
 - **Works with your existing files.** Open Microsoft Project (`.mpp`, `.xml`) and Primavera P6 (`.xer`, `.xml`) files, and export to MS Project XML, P6 XML and CSV.
 - **Scheduling rules you can choose.** Calculate with Primavera P6, Microsoft Project or Open Planner Studio conventions, per project.
 - **Built for construction.** Public holidays, building-trade holidays, work calendars, inspection milestones, phasing, resource levelling.
-- **MCP.** A built-in MCP server lets an AI assistant read and edit your schedule, with safety switches you control.
+- **MCP.** The `planner-cli` MCP server that comes with the app lets an AI assistant read and edit your schedule, with safety switches you control.
 - **Multilingual.** 29 languages, including right-to-left Arabic and Persian.
 
 ## Screenshots
@@ -112,7 +112,7 @@ Schedule health includes a DCMA 14-point check. Reports can cover a reporting pe
 
 ## MCP
 
-OPS can run a local **MCP server** (Model Context Protocol) so that an AI assistant works with the schedule you have open. It offers two tools, `planner_command_search` and `planner_command_run`, through which the assistant finds and runs 100 commands to read and change tasks, relations, resources, calendars, baselines and documents. You decide what the assistant may do: pause, read-only mode, automatic backups and an activity log are on the *AI* tab. The `planner-cli` command that comes with the desktop app offers the same commands to any MCP client or script (`planner-cli mcp`, `planner-cli run`), with the app open or without it. You decide whether an assistant may use OPS and which folders it may open and save in.
+The installers put **`planner-cli`** on your PATH. `planner-cli mcp` is a local **MCP server** (Model Context Protocol) that works in the schedule you have open in the app, and when the app is closed does what you chose under *Access for AI*. It offers two tools, `planner_command_search` and `planner_command_run`, through which an assistant finds and runs 100 commands to read and change tasks, relations, resources, calendars, baselines and documents. `planner-cli connect claude` (or `codex`, `gemini`, `cursor`, `claude-desktop`) adds it to your assistant; other stdio clients use `"command": "planner-cli", "args": ["mcp"]`. Scripts use the same commands with `planner-cli send` and `planner-cli run`. You decide what an assistant may do: whether it may use OPS at all and which folders it may open and save in (*Settings › Advanced › Access for AI*), and pause, read-only mode, automatic backups and an activity log on the *MCP* tab.
 
 See [Connecting an AI assistant](public/docs/en/howto-ai-assistent-koppelen.md) and the [tool reference](public/docs/en/ref-ai-tools.md).
 
@@ -140,7 +140,7 @@ OPS is young software. Know these before you rely on it:
 - **No cost management.** Resources can carry an hourly rate, but OPS has no cost reports or cost curves. It schedules time and resources.
 - **Cross-project relations use a fixed anchor date.** They are not recalculated live with the other project.
 - **P6 XML export drops** baselines, deadlines, activity codes, custom fields and notes.
-- **The MCP server needs the desktop app.** In the browser the AI tab is visible but the bridge does not start.
+- **The MCP server needs the desktop app.** `planner-cli` comes with the desktop installers; the browser version has no MCP server.
 - **4D BIM is on the roadmap, not built.** Linking tasks to elements of an IFC building model is not implemented yet. Because the schedule is a standard IFC 4.3 file, you can already merge it with a building model and link tasks to elements in other IFC tools, such as IfcOpenShell or Bonsai. See [Choosing the IFC schema](public/docs/en/howto-ifc-schema-kiezen.md). We give no guarantees about how those tools behave.
 - **Known issues.** Open problems are tracked as [GitHub issues](https://github.com/OpenAEC-Foundation/open-planner-studio/issues).
 - **Calculation parity is measured, not guaranteed.** OPS follows P6 and MS Project conventions closely, but an exotic schedule can still calculate differently. Compare critical results before you hand off.

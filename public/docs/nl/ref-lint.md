@@ -4,10 +4,10 @@ Het lint bovenin het scherm heeft tabbladen, en elk tabblad heeft groepen met kn
 
 ## Hoe het lint zich gedraagt
 
-- **Tabbladen** — links staat *Bestand*, daarna *Start*, *Planning*, *Resources*, *Beeld*, *Instellingen*, *Tabel*, *IFC*, *Rapport* en, alleen met de MCP-koppeling aan, *MCP*.
+- **Tabbladen** — links staat *Bestand*, daarna *Start*, *Planning*, *Resources*, *Beeld*, *Instellingen*, *Tabel*, *IFC*, *Rapport* en, alleen met *Tabblad MCP tonen* aan, *MCP*.
 - **Wisselen met het muiswiel** — draai het muiswiel boven het lint, boven de tabbladen of boven de knoppen. Omlaag gaat naar het volgende tabblad, omhoog naar het vorige. Bij het eerste en het laatste tabblad stopt het. *Bestand* doet niet mee. Uitzetten: *App-instellingen*, groep *Werkruimte*, [Van tab wisselen met het muiswiel](settings://ribbonWheel).
 - **Smal venster** — past het lint niet, dan krimpen knoppen van rechts naar links tot een icoon. De naam staat dan als tooltip op de knop. Elke knop zonder eigen tooltip toont zijn naam.
-- **Lint inklappen** — het pijltje rechtsonder in het lint maakt er een platte strip van, met alleen iconen. De groep *Baselines & voortgang* en de groep *Verbinding* op het MCP-tabblad verdwijnen dan achter één knop met een uitklapvenster. Standaard: uitgeklapt. De keuze blijft bewaard.
+- **Lint inklappen** — het pijltje rechtsonder in het lint maakt er een platte strip van, met alleen iconen. De groep *Baselines & voortgang* verdwijnt dan achter één knop met een uitklapvenster. Standaard: uitgeklapt. De keuze blijft bewaard.
 - **Extensieknoppen** — een extensie kan achteraan een tabblad een eigen groep zetten. Zo'n knop doet wat de extensie hem meegeeft.
 
 ## Bestand
@@ -242,21 +242,15 @@ Het tabblad toont in de werkruimte het rapportscherm, met de rapportkeuzes en de
 
 ## MCP
 
-Het tabblad *MCP* bestaat alleen als [MCP-koppeling toestaan](settings://aiMode) aan staat (*App-instellingen*, groep *Geavanceerd*). Standaard: uit. Uitzetten haalt het tabblad weg en stopt de bridge. Een MCP-client werkt met je planning via een MCP-bridge die je hier start. Zie [Een MCP-client koppelen](docs://howto-ai-assistent-koppelen).
-
-### MCP › Server
-
-- **Bridge starten** en **Bridge stoppen** — start of stopt de MCP-bridge. Ernaast staat de status: *Uit*, *Actief op poort …*, *Poort … bezet* (met de reden) of *Fout*. Uitgeschakeld in de webversie; de tooltip zegt *De bridge werkt alleen in de desktop-app.* Dezelfde status staat als bolletje met *MCP* in de statusbalk.
+Het tabblad *MCP* bestaat alleen als [Tabblad MCP tonen](settings://aiMode) aan staat (*App-instellingen*, groep *Geavanceerd*). Standaard: uit. Het tabblad verbergen houdt een MCP-client niet tegen: wat die mag, stel je in bij *Toegang voor AI*. Een MCP-client werkt met je planning via `planner-cli`. Zie [Een MCP-client koppelen](docs://howto-ai-assistent-koppelen).
 
 ### MCP › Verbinding
 
-- **Poort** — de poort van de bridge. Standaard: 3877. Alleen te wijzigen als de status *Uit* is (tooltip *Alleen wijzigbaar wanneer de server gestopt is.*).
-- **Token** — het wachtwoord van de bridge, verborgen weergegeven. Kleine knoppen *Token tonen*/*Token verbergen*, *Kopiëren* en *Nieuw token*. *Nieuw token* vraagt eerst bevestiging, want een nieuw token verbreekt alle bestaande koppelingen; draait de bridge, dan herstart hij met het nieuwe token.
-- **Verbinden** — toont de verbindingsgegevens: endpoint, token, een configuratiefragment en een koppelprompt die je in je MCP-client plakt.
+- **Verbinden** — toont de verbindingsgegevens: een prompt die je in je assistent plakt, en onder *Zelf instellen* de opdracht `planner-cli connect` of de gegevens voor je MCP-client.
 
 ### MCP › Veiligheid
 
-- **Pauzeren** / **Hervatten** — weigert tijdelijk alle wijzigingen door de MCP-client; lezen blijft toegestaan en de bridge blijft actief. De knop licht rood op zolang het gepauzeerd is.
+- **Pauzeren** / **Hervatten** — weigert tijdelijk alle wijzigingen door de MCP-client; lezen blijft toegestaan. De knop licht rood op zolang het gepauzeerd is.
 - **Alleen lezen** — weigert alle wijzigende tools zolang dit aan staat.
 - **Auto-backup: aan** / **Auto-backup: uit** — maakt vóór de eerste MCP-wijziging per document automatisch een backup in IFC of IFCX. Standaard: aan.
 - **Nu backup maken** — schrijft meteen een backup en meldt de bestandsnaam. Alleen in de desktop-app.
@@ -264,4 +258,4 @@ Het tabblad *MCP* bestaat alleen als [MCP-koppeling toestaan](settings://aiMode)
 
 ### MCP › Activiteit
 
-- **Activiteitenpaneel** — toont of verbergt het paneel *MCP-activiteit* met de aanroepen van de bridge, met hun argumenten en antwoord.
+- **Activiteitenpaneel** — toont of verbergt het paneel *MCP-activiteit* met de opdrachten van een assistent, met hun argumenten en antwoord.

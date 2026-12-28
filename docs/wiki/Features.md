@@ -3,7 +3,7 @@
 Open Planner Studio is a complete construction-planning application. Its core planning, editing,
 reporting and project-file workflows are available in both the desktop app and browser.
 Platform-specific features and limitations are called out below, including the desktop-only MCP
-bridge and automatic updates.
+server and automatic updates.
 
 ## Scheduling
 
@@ -103,9 +103,9 @@ bridge and automatic updates.
 
 ## MCP clients
 
-- **Model Context Protocol server** — enable the MCP connection and start the bridge: an MCP
-  assistant connects to the project you have open, reads it and edits it live, with every change
-  visible immediately and undoable with Ctrl+Z.
+- **Model Context Protocol server** — `planner-cli mcp`, which the desktop installers put on your
+  PATH: an MCP assistant works in the project you have open, reads it and edits it live, with every
+  change visible immediately and undoable with Ctrl+Z.
 - **Two tools, the app's own commands** — `planner_command_search` finds commands by keyword and
   `planner_command_run` runs them. Every button, shortcut and menu item runs such a command, and an
   assistant can use most of them: reading, scheduling, resources, the company library, calendars,
@@ -117,16 +117,15 @@ bridge and automatic updates.
   stay out of reach.
 - **Access for AI** — under *Settings › Advanced* in the desktop app: whether an AI may use the app,
   what happens when it asks while the app is closed, and the folders it may open from and save to.
-- **Desktop only, off by default** — the bridge runs in the desktop shell; it can optionally start
-  automatically with the app.
-- **Local MCP clients** — choose MCP → Connect for a standard stdio setup, a client-specific
-  configuration or direct Streamable HTTP. The MCP ZIP and the Claude Desktop extension share
-  the same server. It finds the running bridge automatically; when the app is closed, *Access for
-  AI* decides what happens.
-- **Headless MCP server** — developers can build the same tools as a standalone Node program,
-  with stdio or authenticated loopback HTTP transport and file access limited to a working folder
-  (`--root`) or otherwise to the folders of *Access for AI*.
-  See [the headless MCP documentation](https://github.com/OpenAEC-Foundation/open-planner-studio/blob/main/docs/headless-mcp.md).
+- **Desktop only** — `planner-cli` comes with the desktop installers. *Show the MCP tab* under
+  *Settings › Advanced* only shows the MCP tab, the activity panel and the connect window.
+- **Connecting a client** — `planner-cli connect claude` (or `codex`, `gemini`, `cursor`,
+  `claude-desktop`) registers the server in that assistant; MCP → Connect shows the command, or for
+  Windsurf, GitHub Copilot and other stdio clients the config with `"command": "planner-cli",
+  `"args": ["mcp"]`. When the app is closed, *Access for AI* decides what happens.
+- **Without a window** — `planner-cli mcp --headless` (and `planner-cli run`) work in a document
+  of their own, limited to the folders you pass with `--read-root` and `--write-root`. Run
+  `planner-cli --help` for all options.
 
 ## Reporting
 

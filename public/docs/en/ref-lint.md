@@ -4,10 +4,10 @@ The ribbon at the top of the screen has tabs, and each tab has groups of buttons
 
 ## How the ribbon behaves
 
-- **Tabs** — *File* is on the left, then *Home*, *Planning*, *Resources*, *View*, *Settings*, *Table*, *IFC*, *Report* and, only with the MCP connection on, *MCP*.
+- **Tabs** — *File* is on the left, then *Home*, *Planning*, *Resources*, *View*, *Settings*, *Table*, *IFC*, *Report* and, only with *Show the MCP tab* on, *MCP*.
 - **Switch with the mouse wheel** — turn the mouse wheel over the ribbon, over the tabs or over the buttons. Down goes to the next tab, up to the previous one. It stops at the first and the last tab. *File* is not included. To turn it off: *App settings*, group *Workspace*, [Switch tabs with the mouse wheel](settings://ribbonWheel).
 - **Narrow window** — when the ribbon does not fit, buttons shrink to an icon from right to left. The name is then the tooltip on the button. Every button without its own tooltip shows its name.
-- **Collapse the ribbon** — the small arrow at the bottom right of the ribbon turns it into a flat strip with icons only. The *Baselines & progress* group and the *Connection* group on the MCP tab then disappear behind a single button with a pop-up. Default: expanded. Your choice is remembered.
+- **Collapse the ribbon** — the small arrow at the bottom right of the ribbon turns it into a flat strip with icons only. The *Baselines & progress* group then disappears behind a single button with a pop-up. Default: expanded. Your choice is remembered.
 - **Extension buttons** — an extension can add its own group at the end of a tab. Such a button does what the extension gave it.
 
 ## File
@@ -242,21 +242,15 @@ The tab shows the report screen in the workspace, with the report choices and *E
 
 ## MCP
 
-The *MCP* tab only exists when [Allow MCP connection](settings://aiMode) is on (*App settings*, group *Advanced*). Default: off. Turning it off removes the tab and stops the bridge. An MCP client works with your schedule through an MCP bridge that you start here. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
-
-### MCP › Server
-
-- **Start bridge** and **Stop bridge** — start or stop the MCP bridge. Next to it is the status: *Off*, *Live on port …*, *Port … in use* (with the reason) or *Error*. Disabled in the web version; the tooltip says *The bridge only works in the desktop app.* The same status shows as a dot with *MCP* in the status bar.
+The *MCP* tab only exists when [Show the MCP tab](settings://aiMode) is on (*App settings*, group *Advanced*). Default: off. Hiding the tab does not stop an MCP client: what it may do is set under *Access for AI*. An MCP client works with your schedule through `planner-cli`. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
 
 ### MCP › Connection
 
-- **Port** — the port of the bridge. Default: 3877. Only editable when the status is *Off* (tooltip *Only editable while the server is stopped.*).
-- **Token** — the password of the bridge, shown hidden. Small buttons *Show token*/*Hide token*, *Copy* and *New token*. *New token* asks for confirmation first, because a new token breaks all existing connections; if the bridge is running, it restarts with the new token.
-- **Connect** — shows the connection details: endpoint, token, a configuration snippet and a connection prompt that you paste into your MCP client.
+- **Connect** — shows the connection details: a prompt that you paste into your assistant, and under *Set it up yourself* the command `planner-cli connect` or the settings for your MCP client.
 
 ### MCP › Safety
 
-- **Pause** / **Resume** — temporarily refuses all changes by the MCP client; reading stays allowed and the bridge stays live. The button lights up red while paused.
+- **Pause** / **Resume** — temporarily refuses all changes by the MCP client; reading stays allowed. The button lights up red while paused.
 - **Read-only** — refuses all mutating tools while this is on.
 - **Auto-backup: on** / **Auto-backup: off** — automatically writes a backup in IFC or IFCX before the first MCP change per document. Default: on.
 - **Back up now** — writes a backup straight away and reports the file name. Desktop app only.
@@ -264,4 +258,4 @@ The *MCP* tab only exists when [Allow MCP connection](settings://aiMode) is on (
 
 ### MCP › Activity
 
-- **Activity panel** — shows or hides the *MCP activity* panel with the calls to the bridge, with their arguments and response.
+- **Activity panel** — shows or hides the *MCP activity* panel with the commands from an assistant, with their arguments and response.

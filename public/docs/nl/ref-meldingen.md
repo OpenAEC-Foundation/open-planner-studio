@@ -24,7 +24,6 @@ De balk onderaan toont van links naar rechts:
 - **Selectie: N taak/taken** — het aantal geselecteerde taken; alleen zichtbaar bij een selectie.
 - **Schaal:** en **Zoom: Npx/dag** — de tijdschaal van de tijdlijn en het zoomniveau. De schaal volgt uit de zoom.
 - **Opslaan…**, **Opgeslagen 14:32** en **Niet opgeslagen** — de opslagstand van het project dat je ziet. *Opslaan…* staat er vanaf het moment dat je opslaat tot het opslaan helemaal klaar is, ook terwijl je doorwerkt of het venster voor de bestandsnaam open is. Daarna staat er *Opgeslagen* met de tijd van die opslag, in je tijdnotatie. Zodra je het project weer wijzigt, staat er *Niet opgeslagen*: het project heeft dan wijzigingen die niet in het bestand staan. Lukt opslaan niet, dan krijg je een melding en verdwijnt *Opslaan…*. Elk geopend project heeft zijn eigen stand: wissel je van tabblad, dan zie je die van het andere project.
-- **MCP** — een gekleurde stip met het woord MCP, alleen als de MCP-koppeling aan staat. De tooltip zegt *MCP-bridge:* met *Uit*, *Actief op poort N*, *Poort N bezet* of *Fout*. Een klik opent het tabblad *MCP*.
 - **Debugterminal** — een terminalknop, alleen als de debugterminal is ingeschakeld; hij toont of verbergt de terminal (*Debug-terminal tonen* / *Debug-terminal verbergen*).
 
 ## Het paneel Waarschuwingen
