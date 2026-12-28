@@ -360,8 +360,6 @@
   "dialog": {
     "editTitle": "Modifier la tâche",
     "newTitle": "Nouvelle tâche",
-    "taskGone": "Cette tâche a entre-temps été supprimée. Vos modifications n'ont pas été enregistrées ; vous pouvez les ajouter comme nouvelle tâche.",
-    "addAsNew": "Ajouter comme nouvelle tâche",
     "name": "Nom",
     "nameRequired": "Nom *",
     "description": "Description",
@@ -475,7 +473,7 @@
       "remaining": "Restant",
       "afterStatusDate": "Postérieure à la date d'état",
       "expectedFinishNotPossible": "Cette fin est impossible : le travail restant tombe après cette date. Saisissez une nouvelle date.",
-      "expectedFinishOff": "Non pris en compte : le fichier source de ce planning a désactivé les dates de fin prévues.",
+      "expectedFinishOff": "Ne compte pas : le fichier source de ce planning a désactivé les dates de fin prévues.",
       "summaryDerived": "Dérivé des sous-tâches : modifiez l'avancement à ce niveau. La tâche récapitulative suit après le calcul (F5)."
     },
     "cpmResult": "Résultat CPM",

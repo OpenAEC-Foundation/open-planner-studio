@@ -356,8 +356,6 @@
   "dialog": {
     "editTitle": "Görevi düzenle",
     "newTitle": "Yeni görev",
-    "taskGone": "Bu görev bu arada silindi. Değişiklikleriniz kaydedilmedi; bunları yeni bir görev olarak ekleyebilirsiniz.",
-    "addAsNew": "Yeni görev olarak ekle",
     "name": "Ad",
     "nameRequired": "Ad *",
     "description": "Açıklama",
@@ -470,8 +468,8 @@
       "actualDate": "Gerçek tarih",
       "remaining": "Kalan",
       "afterStatusDate": "Durum tarihinden sonra",
-      "expectedFinishNotPossible": "Bu bitiş olamaz: kalan iş bu tarihten sonraya düşüyor. Yeni bir tarih girin.",
-      "expectedFinishOff": "Sayılmaz: bu planlamanın alındığı dosyada beklenen bitiş tarihleri kapalı.",
+      "expectedFinishNotPossible": "Bu bitiş olamaz: kalan iş bu tarihten sonraya düşer. Yeni bir tarih girin.",
+      "expectedFinishOff": "Dikkate alınmaz: bu planlamanın kaynak dosyasında beklenen bitiş tarihleri kapalı.",
       "summaryDerived": "Alt görevlerden türetilir: ilerlemeyi orada değiştirin. Özet görev hesaplamadan (F5) sonra güncellenir."
     },
     "cpmResult": "CPM Sonucu",

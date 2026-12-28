@@ -356,8 +356,6 @@
   "dialog": {
     "editTitle": "Muokkaa tehtävää",
     "newTitle": "Uusi tehtävä",
-    "taskGone": "Tämä tehtävä on sillä välin poistettu. Tehtyjä muutoksia ei tallennettu; ne voi lisätä uutena tehtävänä.",
-    "addAsNew": "Lisää uutena tehtävänä",
     "name": "Nimi",
     "nameRequired": "Nimi *",
     "description": "Kuvaus",
@@ -469,9 +467,9 @@
       "expectedFinish": "Odotettu loppu",
       "actualDate": "Todellinen päivämäärä",
       "remaining": "Jäljellä",
-      "afterStatusDate": "Raportointipäivän jälkeen",
+      "afterStatusDate": "On raportointipäivän jälkeen",
       "expectedFinishNotPossible": "Tämä loppu ei ole mahdollinen: jäljellä oleva työ jää tämän päivämäärän jälkeen. Anna uusi päivämäärä.",
-      "expectedFinishOff": "Ei lasketa mukaan: tämän aikataulun lähdetiedostossa odotetut loppupäivät on kytketty pois päältä.",
+      "expectedFinishOff": "Ei huomioida: tämän aikataulun lähdetiedostossa odotetut loppupäivät on kytketty pois päältä.",
       "summaryDerived": "Johdettu alitehtävistä: muuta edistymistä siellä. Yhteenvetotehtävä päivittyy, kun aikataulu on laskettu (F5)."
     },
     "cpmResult": "CPM-tulos",

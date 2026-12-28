@@ -17,7 +17,6 @@
   "notifications": {
     "dismiss": "关闭通知",
     "taskEditRevertBlocked": "一项 MCP 客户端或扩展的更改在此期间插入。之前的任务修改没有被还原，仍作为普通步骤保留在“撤销”中。",
-    "calendarDeletedMeanwhile": "MCP 客户端或某个扩展已删除日历 {{names}}。你对该日历的更改未保存；你的其他更改已保存。",
     "openFailed": "打开文件失败",
     "fileDropBlocked": "未打开：{{names}}。请先关闭当前打开的窗口。",
     "csvInvalidDate": "未打开 CSV：CSV 第 {{row}} 行、“{{column}}”列中的日期“{{value}}”无法识别。请使用 yyyy-mm-dd、dd-mm-yyyy 或 dd/mm/yyyy。",
@@ -146,8 +145,8 @@
     "startSnetCreated": "“{{name}}”不早于 {{date}} 开始 (SNET)。",
     "startSnetUpdated": "“{{name}}”现在不早于 {{date}} 开始 (SNET)。",
     "startSnetMany_other": "{{count}} 个任务不早于其新日期开始 (SNET)。",
-    "startMovedByOther": "其他程序在此文件中移动了“{{name}}”的开始时间。计划将采用该开始时间。保存即可保留。",
-    "startsMovedByOthers_other": "其他程序在此文件中移动了 {{count}} 个任务的开始时间。计划将采用这些开始时间。保存即可保留。",
+    "startMovedByOther": "另一个程序已移动此文件中“{{name}}”的开始日期。计划会采用这一开始日期。保存即可保留。",
+    "startsMovedByOthers_other": "另一个程序已移动此文件中 {{count}} 个任务的开始日期。计划会采用这些开始日期。保存即可保留。",
     "startBlockedByConstraint": "“{{name}}”的新开始日期未应用：该任务有前置任务和限制“$t(task:constraintType.{{type}})” {{date}}，由它们决定开始日期。请修改该限制以移动开始日期。",
     "startBlockedByConstraintNoDate": "“{{name}}”的新开始日期未应用：该任务有前置任务和限制“$t(task:constraintType.{{type}})”，由它们决定开始日期。请修改该限制以移动开始日期。",
     "startBlockedByConstraintMany_other": "{{count}} 个任务的新开始日期未应用：这些任务有前置任务，且限制不是“不得早于…开始 (SNET)”。请修改这些限制以移动开始日期。",
@@ -313,7 +312,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "此 IFC 文件的 {{count}} 个日历中，已没有例外日被读取为工作日：{{calendars}}。另一个程序（例如 IfcOpenShell）对文件重新编号，之后指向工作例外日的引用不再指向带工作时间的例外日。因此这些引用不起作用。保存计划的更改后，它们将被移除。",
     "ifcForeignReplaceBlocked": "未保存。这是你打开的文件。请使用“保存”来更新它，或使用“另存为”并输入新名称来保存副本。",
     "ifcForeignTargetChanged": "未保存。文件在此期间已被另一程序更改。你的更改仍保留在应用中。请选择“另存为”，将其保存到新文件中。",
-    "ifcxSaveClash": "未保存。其他程序在此期间更改了此文件中与你相同的数据。你的更改仍保留在应用中。选择“另存为”，将其保存到新文件中。",
+    "ifcxSaveClash": "未保存。另一个程序同时更改了此文件中与你相同的数据。你的更改仍在应用中。选择“另存为”即可将它们保存到新文件。",
     "ifcForeignTargetGone": "未保存。文件已被移动、删除或无法再读取。你的更改仍保留在应用中。请选择“另存为”，将其保存到新文件中。",
     "ifcForeignReplaceNotRecorded": "未保存。由于无法更新崩溃恢复，此文件现在无法被安全替换。你的更改仍保留在应用中。请选择“另存为”，将其保存到新文件中。",
     "ifcForeignDownloadCopy": "已下载副本 {{file}}。打开的文件未被更新；更改仍标记为未保存。",
@@ -351,7 +350,6 @@
     "foreignChangesWritten_other": "{{file}}：计划之外有 {{count}} 个 IFC 数据指向了计划中已删除的内容。保存时，它们已被调整或删除。",
     "foreignChangesDownloaded_other": "{{file}}（下载）：计划之外有 {{count}} 个 IFC 数据指向了计划中已删除的内容。在下载文件中，它们已被调整或删除。",
     "taskTypeRenameNameTaken": "在此项目中名称仍为“{{oldName}}”：此项目中的另一个工作类别已叫“{{takenName}}”。",
-    "taskTypeNameTaken": "你已有一个名为“{{takenName}}”的自定义工作类别。",
     "otherWork": {
       "durationDays_other": "任务现在工期为 {{days}} 天。",
       "durationHours_other": "任务现在工期为 {{hours}} 小时。",
@@ -648,7 +646,7 @@
       "stats": "统计, 下载",
       "benchmark": "基准测试, 性能, 速度",
       "houseStyle": "企业形象 标志 logo 公司 地址 电话 电子邮件 网站 联系 报表 品牌",
-      "aiAccess": "AI、助手、MCP、允许、文件夹、文档、启动器、关闭、权限"
+      "aiAccess": "AI、助手、MCP、允许、文件夹、文档、启动器、关闭、许可"
     },
     "houseStyle": "默认企业形象",
     "houseStyleHint": "每个新项目在本设备上都会带上的公司、联系方式和标志。之后企业形象属于该项目，并随文件一起保存。"
@@ -690,24 +688,24 @@
     "connectPromptHint": "此提示词包含你的令牌。仅在可信的本地客户端中使用。",
     "connectPromptText": "请连接一个运行在我电脑上的 MCP 服务器：名称 {{name}}，传输方式为流式 HTTP，URL 为 {{url}}，并附带请求头 Authorization: Bearer {{token}}。把它加入你的 MCP 配置（例如作为 mcpServers 块）并建立连接。然后列出工具以做检查：你应当看到 {{count}} 个以 {{prefix}} 为前缀的工具：一个用于列出命令，另一个用于执行命令。请简要说明用这个服务器可以做什么。在做任何修改之前，请先用命令 guide.get 阅读计划指南。",
     "statusDot": "MCP 桥接：{{status}}",
-    "access": "AI 访问权限",
+    "access": "AI 访问",
     "allow": "允许 AI 使用此应用",
-    "allowHint": "应用关闭时也适用。关闭此项后，每个 AI 都会报错。",
+    "allowHint": "即使应用已关闭也生效。若关闭此项，每个 AI 都会收到错误。",
     "whenClosed": "应用关闭时",
     "whenClosedLaunch": "启动应用",
     "whenClosedHeadless": "无窗口运行",
     "whenClosedError": "不执行任何操作",
-    "readFolder": "读取位置",
+    "readFolder": "打开位置",
     "writeFolder": "保存位置",
     "documents": "文档",
     "chooseFolder": "选择文件夹",
-    "useDocuments": "使用文档",
-    "launcherDecides": "OpenAEC 启动器决定此设置，适用于所有 OpenAEC 应用。",
+    "useDocuments": "使用“文档”",
+    "launcherDecides": "OpenAEC 启动器会为所有 OpenAEC 应用决定此设置。",
     "mcpRootOptional": "工作文件夹（可留空）",
-    "mcpRootPlaceholder": "留空：使用 AI 访问权限中的文件夹",
-    "mcpExtensionFolders": "想自行设置？请在 Claude Desktop 中打开此版本的 .mcpb 文件。它会使用你在 AI 访问权限中选择的文件夹。",
-    "accessHint": "适用于本机上的每个 AI，应用关闭时也适用。",
-    "localFolderOnly": "请选择本机上的文件夹；网络文件夹不可用。"
+    "mcpRootPlaceholder": "留空：使用“AI 访问”下的文件夹",
+    "mcpExtensionFolders": "自行设置？在 Claude Desktop 中打开发布版本的 .mcpb 文件。它会使用你在“AI 访问”中选择的文件夹。",
+    "accessHint": "对此计算机上的每个 AI 都有效，即使应用已关闭。",
+    "localFolderOnly": "请选择此计算机上的文件夹；网络文件夹不可用。"
   },
   "aiSafety": {
     "pause": "暂停",
@@ -934,7 +932,7 @@
       "externalSuccessorViolatedSS": "外部后续任务 {{task}}（{{project}}，{{relation}}）时间过紧：它最晚于 {{anchor}} 开始，本任务要到 {{own}} 才开始",
       "externalSuccessorViolatedFS": "外部后续任务 {{task}}（{{project}}，{{relation}}）时间过紧：它最晚于 {{anchor}} 开始，本任务要到 {{own}} 才完成",
       "actualAfterStatusDate": "实际日期 {{date}} 晚于状态日期 {{statusDate}}",
-      "expectedFinishNotPossible": "{{date}} 不能作为预计完成日期：剩余工时将落在此日期之后。请输入新日期",
+      "expectedFinishNotPossible": "预计完成 {{date}} 不可行：剩余工时落在此日期之后。请输入新日期",
       "outOfSequence": "顺序错误：后续任务的进度与关系矛盾",
       "truncatedLead": "提前量被项目开始截断 — 关系未被完全遵守",
       "droppedSequence": "关系被忽略：前置或后续任务缺失或不是叶任务",
@@ -1374,8 +1372,6 @@
       "edit": "编辑…",
       "duplicate": "复制",
       "copyName": "{{name}}（副本）",
-      "deletedMeanwhile": "此布局已被删除。请将其保存为新布局以保留你的更改，或取消。",
-      "saveAsNew": "保存为新布局",
       "needOnePart": "请至少勾选一项。",
       "builtinReadonly": "内置布局：无法修改。请复制后创建自己的版本。",
       "applyOnly": "应用但不保存",
@@ -2075,9 +2071,9 @@
       "step": "这是扩展名为 .ifcx 的 IFC 文件。请将扩展名改为 .ifc，然后重新打开文件。"
     },
     "writeRefused": "IFCX 文件未写入。此计划包含应用尚不会以 IFCX 保存的数据，或写入后的检查发现了差异。请使用 导出 → IFC 保存计划。",
-    "releaseUnfit": "未保存。此文件使用 IFCX 架构版本 {{release}}。Open Planner Studio 的计划在不转换的情况下无法适配该版本。你的更改仍保留在应用中。选择“另存为”，将其保存为版本 {{current}} 的新文件。",
-    "releaseUnknown": "未保存。此文件使用 IFCX 架构版本 {{release}}，当前版本的 Open Planner Studio 尚不支持该版本。你的更改仍保留在应用中。请更新应用，或使用 导出 → IFC 保存计划。",
-    "releaseNotConvertible": "未保存。此文件使用 IFCX 架构版本 {{release}}。其中部分其他数据在版本 {{current}} 中的定义不同，Open Planner Studio 无法转换这些数据。你的更改仍保留在应用中。请使用 导出 → IFC 保存计划。",
+    "releaseUnfit": "未保存。此文件使用 IFCX 架构版本 {{release}}。Open Planner Studio 的计划在不转换的情况下无法适配该版本。你的更改仍在应用中。选择“另存为”即可将它们保存为版本 {{current}} 的新文件。",
+    "releaseUnknown": "未保存。此文件使用 IFCX 架构版本 {{release}}，本版 Open Planner Studio 尚不支持该版本。你的更改仍在应用中。请更新应用，或用导出 → IFC 保存计划。",
+    "releaseNotConvertible": "未保存。此文件使用 IFCX 架构版本 {{release}}。其中部分其他数据在版本 {{current}} 中的定义不同，Open Planner Studio 无法转换。你的更改仍在应用中。请用导出 → IFC 保存计划。",
     "nameMismatch": "这个名称与计划的格式不符。请为 IFC 选择以 .ifc 结尾的名称，或为 IFCX 选择以 .ifcx 结尾的名称。此文件中未写入任何内容。",
     "nameMismatchWritten": "{{file}} 现在以 IFC 格式包含该计划。以 .ifcx 结尾的名称会作为 IFCX 打开：请将文件重命名为以 .ifc 结尾，以便再次打开。",
     "saveAs": {
@@ -2090,20 +2086,20 @@
     "fileDropRefused": "未打开：{{names}}。本应用只打开 IFC、IFCX、XML、MPP、XER 和 CSV。",
     "planSuffix": "计划",
     "model": {
-      "opened": "{{file}} 中的新计划。保存时，计划将写入此文件。文件中已有的内容保持不变。",
+      "opened": "{{file}} 中的新计划。保存时，计划会放入此文件。文件中已有的内容保持不变。",
       "unchecked": "模型 {{file}} 缺失或已更改。构件链接未经检查。",
       "checked": "模型 {{file}} 现已可用。其构件链接已重新检查。",
       "saveAsIfc": "将此计划另存为 IFCX，以保留其模型引用。",
       "ifcExportLoss": "模型引用和构件链接仅存在于 IFCX 计划中。IFC 导出不包含它们。"
     },
     "import": {
-      "opened": "已打开 {{file}} 中的计划。保存时，你的更改将写入此文件。其他程序的数据保持不变。",
+      "opened": "已打开 {{file}} 中的计划。保存时，你的更改会写入此文件。其他程序的数据保持不变。",
       "origin": "文件头中列出的来源：{{origin}}。",
       "schemaVersions": "文件头列出的 IFCX 模式为 {{inHeader}}，但文件使用的是 {{imported}}。以 {{imported}} 为准。",
       "leftBehind": "仅存在于 {{file}} 中：{{items}}。",
       "workplans": "源文件中的其他工作计划（{{total}}）：{{paths}}。",
       "schedules": "源文件中的其他计划（{{total}} 个）位于路径 {{paths}}。",
-      "withoutPlanning": "不属于任何计划的任务和基线会保留在文件中，且不会打开（共 {{total}} 个）：{{names}}。",
+      "withoutPlanning": "不属于任何计划的任务和基线会保留在文件中，不会打开（{{total}}）：{{names}}。",
       "manual": "因日期更改而现已手动排程的任务：{{total}}。",
       "noTasks": "未找到受支持的计划数据。"
     }
@@ -2160,7 +2156,7 @@
   },
   "ifcxPlannings": {
     "title": "打开计划",
-    "hint": "此文件包含多个计划。你选择的每个计划都将在各自的标签页中打开。",
+    "hint": "此文件包含多个计划。你选择的每个计划都会在各自的标签页中打开。",
     "tasks_other": "{{count}} 个任务",
     "open": "打开",
     "newName": "新计划"

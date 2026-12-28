@@ -356,8 +356,6 @@
   "dialog": {
     "editTitle": "Redigera uppgift",
     "newTitle": "Ny uppgift",
-    "taskGone": "Den här uppgiften har tagits bort under tiden. Dina ändringar är inte sparade; du kan lägga till dem som en ny uppgift.",
-    "addAsNew": "Lägg till som ny uppgift",
     "name": "Namn",
     "nameRequired": "Namn *",
     "description": "Beskrivning",
@@ -470,8 +468,8 @@
       "actualDate": "Verkligt datum",
       "remaining": "Återstående",
       "afterStatusDate": "Ligger efter rapportdatumet",
-      "expectedFinishNotPossible": "Det här slutet är inte möjligt: det återstående arbetet infaller efter det datumet. Ange ett nytt datum.",
-      "expectedFinishOff": "Räknas inte med: källfilen till den här tidsplanen har förväntade slutdatum avstängda.",
+      "expectedFinishNotPossible": "Det här slutet går inte: det återstående arbetet infaller efter det här datumet. Ange ett nytt datum.",
+      "expectedFinishOff": "Räknas inte: källfilen för den här tidsplanen har stängt av förväntade slutdatum.",
       "summaryDerived": "Härleds från underuppgifterna: ändra framdriften där. Sammanfattningsuppgiften uppdateras när du har beräknat (F5)."
     },
     "cpmResult": "CPM-resultat",

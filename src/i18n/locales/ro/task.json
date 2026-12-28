@@ -55,7 +55,7 @@
       "activityCodeData": "Date coduri activitate",
       "actualDuration": "Durată reală",
       "actualFinish": "Sfârșit efectiv",
-      "expectedFinish": "Sfârșit preconizat",
+      "expectedFinish": "Sfârșit estimat",
       "actualStart": "Început efectiv",
       "assignedResources": "Resurse atribuite",
       "assignmentCurve": "Curbă de atribuire",
@@ -360,8 +360,6 @@
   "dialog": {
     "editTitle": "Editare activitate",
     "newTitle": "Activitate nouă",
-    "taskGone": "Această activitate a fost ștearsă între timp. Modificările dvs. nu au fost salvate; le puteți adăuga ca activitate nouă.",
-    "addAsNew": "Adăugare ca activitate nouă",
     "name": "Nume",
     "nameRequired": "Nume *",
     "description": "Descriere",
@@ -470,12 +468,12 @@
     "progress": {
       "actualStart": "Început efectiv",
       "actualFinish": "Sfârșit efectiv",
-      "expectedFinish": "Sfârșit preconizat",
+      "expectedFinish": "Sfârșit estimat",
       "actualDate": "Dată reală",
       "remaining": "Rămas",
       "afterStatusDate": "Este după data raportului de stare",
-      "expectedFinishNotPossible": "Acest sfârșit nu este posibil: lucrul rămas cade după această dată. Introduceți o dată nouă.",
-      "expectedFinishOff": "Nu se ia în calcul: fișierul sursă al acestei planificări are datele de sfârșit preconizat dezactivate.",
+      "expectedFinishNotPossible": "Acest sfârșit nu este posibil: lucrul rămas depășește această dată. Introduceți o dată nouă.",
+      "expectedFinishOff": "Nu se ia în calcul: fișierul sursă al acestei planificări a dezactivat datele de sfârșit estimate.",
       "summaryDerived": "Derivat din subactivități: modificați progresul acolo. Activitatea rezumat urmează după calculare (F5)."
     },
     "cpmResult": "Rezultat CPM",

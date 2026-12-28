@@ -364,8 +364,6 @@
   "dialog": {
     "editTitle": "Upraviť úlohu",
     "newTitle": "Nová úloha",
-    "taskGone": "Táto úloha bola medzitým odstránená. Vaše zmeny sa neuložili; môžete ich pridať ako novú úlohu.",
-    "addAsNew": "Pridať ako novú úlohu",
     "name": "Názov",
     "nameRequired": "Názov *",
     "description": "Popis",
@@ -479,7 +477,7 @@
       "remaining": "Zostáva",
       "afterStatusDate": "Je neskôr ako dátum kontroly stavu",
       "expectedFinishNotPossible": "Toto dokončenie nie je možné: zostávajúca práca pripadá po tomto dátume. Zadajte nový dátum.",
-      "expectedFinishOff": "Nepočíta sa: zdrojový súbor tohto plánu má vypnuté očakávané dátumy dokončenia.",
+      "expectedFinishOff": "Nepoužíva sa: zdrojový súbor tohto plánu má vypnuté očakávané dátumy dokončenia.",
       "summaryDerived": "Odvodené z čiastkových úloh: postup tam zmeňte. Súhrnná úloha sa aktualizuje po prepočítaní (F5)."
     },
     "cpmResult": "Výsledok CPM",

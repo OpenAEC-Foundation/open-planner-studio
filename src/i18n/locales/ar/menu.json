@@ -390,7 +390,7 @@
     "recentLoading": "جارٍ تحميل الملفات الأخيرة…",
     "recentUnavailable": "لا يستطيع هذا المتصفح إعادة فتح الملفات المحلية من «الأخيرة». استخدم «فتح» لاختيار ملف المشروع مرة أخرى.",
     "recentOnSite": "على الموقع",
-    "recentIfcxSchema": "IFCX، مخطط {{version}}",
+    "recentIfcxSchema": "IFCX، المخطط {{version}}",
     "examples": "أمثلة",
     "examplesTitle": "مشاريع نموذجية",
     "examplesSubtitle": "جداول بناء مرفقة. انقر للفتح في علامة تبويب جديدة.",

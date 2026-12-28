@@ -356,8 +356,6 @@
   "dialog": {
     "editTitle": "Tevékenység szerkesztése",
     "newTitle": "Új tevékenység",
-    "taskGone": "Ez a tevékenység időközben törlődött. Az Ön módosításai nem lettek mentve; hozzáadhatja őket új tevékenységként.",
-    "addAsNew": "Hozzáadás új tevékenységként",
     "name": "Név",
     "nameRequired": "Név *",
     "description": "Leírás",
@@ -470,8 +468,8 @@
       "actualDate": "Tényleges dátum",
       "remaining": "Hátralévő",
       "afterStatusDate": "Az állapotdátum után van",
-      "expectedFinishNotPossible": "Ez a befejezés nem lehetséges: a hátralévő munka e dátum után esik. Adjon meg új dátumot.",
-      "expectedFinishOff": "Nem vesszük figyelembe: ennek az ütemezésnek a forrásfájlja kikapcsolta a várható befejezési dátumokat.",
+      "expectedFinishNotPossible": "Ez a befejezés nem lehetséges: a hátralévő munka ezen dátum után esik. Adjon meg új dátumot.",
+      "expectedFinishOff": "Nem vesszük figyelembe: az ütemezés forrásfájljában a várható befejezési dátumok ki vannak kapcsolva.",
       "summaryDerived": "Az altevékenységekből származik: az előrehaladást ott módosítsa. Az összefoglaló tevékenység a Számítás (F5) után követi."
     },
     "cpmResult": "CPM-eredmény",
@@ -666,7 +664,7 @@
     "action": "Projektközi kapcsolat…",
     "dialogTitle": "Projektközi kapcsolat",
     "sourceFile": "Forrásfájl",
-    "pickPlanning": "Válasszon másik ütemezést ebben a fájlban.",
+    "pickPlanning": "Válasszon másik ütemezést ebben a fájlban",
     "pickRecent": "Válasszon egy legutóbbi fájlt",
     "noRecent": "Nincs legutóbbi fájl",
     "readOnlyNote": "A forrásfájl csak olvasható módban töltődik be. Nem nyílik meg dokumentumként.",

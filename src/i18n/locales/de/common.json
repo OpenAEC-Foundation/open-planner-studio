@@ -17,7 +17,6 @@
   "notifications": {
     "dismiss": "Benachrichtigung schließen",
     "taskEditRevertBlocked": "Eine Änderung durch den MCP-Client oder eine Erweiterung kam dazwischen. Die davor vorgenommenen Vorgangsänderungen wurden nicht zurückgesetzt und bleiben als normale Schritte unter „Rückgängig“ erhalten.",
-    "calendarDeletedMeanwhile": "Der MCP-Client oder eine Erweiterung hat inzwischen den Kalender {{names}} gelöscht. Ihre Änderungen daran wurden nicht gespeichert; Ihre übrigen Änderungen schon.",
     "openFailed": "Datei konnte nicht geöffnet werden",
     "fileDropBlocked": "Nicht geöffnet: {{names}}. Schließen Sie zuerst das geöffnete Fenster.",
     "csvInvalidDate": "CSV nicht geöffnet: nicht erkennbares Datum „{{value}}“ in CSV-Zeile {{row}}, Spalte „{{column}}“. Verwenden Sie JJJJ-MM-TT, TT-MM-JJJJ oder TT/MM/JJJJ.",
@@ -107,7 +106,7 @@
     "recoveryManifestBlocked": "Die Wiederherstellungsdaten haben eine unbekannte Version oder einen ungültigen Aufbau. Diese App lässt sie unverändert und kann diesen Wiederherstellungssatz nicht lesen oder aktualisieren. Versuchen Sie die App-Version, die die Kopien erstellt hat, oder eine neuere Version. Speichern Sie neue Änderungen selbst.",
     "recoveryStorageBlocked": "Der Wiederherstellungsspeicher ist vorübergehend durch eine andere offene Verbindung blockiert. Vorhandene Kopien bleiben erhalten; diese Seite erstellt keine neuen Wiederherstellungskopien. Speichern Sie Ihre Änderungen selbst, schließen Sie andere Tabs mit dieser App und laden Sie diese Seite neu, um die Wiederherstellung erneut zu versuchen.",
     "recoveryHoldBlocked": "Das Zurückstellen der Wiederherstellung ist fehlgeschlagen. Die vorhandenen Wiederherstellungskopien bleiben erhalten. Speichern Sie neue Arbeit selbst und laden Sie diese Seite neu, um die Wiederherstellungskopien wieder zu sehen.",
-    "recoveryReadPaused": "Die Wiederherstellung ist angehalten, weil die Sicherungskopien nicht gelesen werden konnten. Die Kopien bleiben erhalten. Speichern Sie Ihre Arbeit manuell. Verwenden Sie bei einer IFC-Datei mit Gebäudemodell „Speichern unter“. Laden Sie dann diesen Tab neu, um es erneut zu versuchen.",
+    "recoveryReadPaused": "Die Wiederherstellung ist angehalten, weil die Sicherungskopien nicht gelesen werden konnten. Die Kopien bleiben erhalten. Speichere deine Arbeit manuell. Verwende bei einer IFC-Datei mit Gebäudemodell „Speichern unter“. Lade dann diesen Tab neu, um es erneut zu versuchen.",
     "recoverySessionPaused": "Die Absturzwiederherstellung ist pausiert, weil dieser Tab keine eigene Wiederherstellungssitzung anlegen kann. Vorhandene Wiederherstellungskopien bleiben erhalten. Speichern Sie Ihre Arbeit selbst. Verwenden Sie Speichern unter für eine IFC-Datei mit einem Gebäudemodell.",
     "recoveryReadFailed": "Wiederhergestellte Datei konnte nicht gelesen werden",
     "recoverySavedAfter": "{{file}} wurde nach dem letzten Wiederherstellungspunkt gespeichert. Die Wiederherstellung bietet diesen älteren Stand nicht an; öffnen Sie die Datei, um weiterzuarbeiten.",
@@ -432,7 +431,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "In {{count}} Kalendern dieser IFC-Datei wird keine Ausnahme mehr als Arbeitstag gelesen: {{calendars}}. Ein anderes Programm, etwa IfcOpenShell, hat die Datei neu nummeriert; danach zeigten die Verweise auf die Arbeitsausnahmen nicht mehr auf Ausnahmen mit Arbeitszeiten. Diese Verweise gelten deshalb nicht. Speichern Sie nach einer Änderung am Terminplan, dann verfallen sie.",
     "ifcForeignReplaceBlocked": "Nicht gespeichert. Dies ist die Datei, die Sie geöffnet haben. Verwenden Sie Speichern, um sie zu aktualisieren, oder „Speichern unter“ mit einem neuen Namen für eine Kopie.",
     "ifcForeignTargetChanged": "Nicht gespeichert. Die Datei wurde inzwischen von einem anderen Programm geändert. Ihre Änderungen sind weiterhin in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei zu sichern.",
-    "ifcxSaveClash": "Nicht gespeichert. Ein anderes Programm hat in dieser Datei inzwischen dieselben Daten geändert wie Sie. Ihre Änderungen sind noch in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei zu behalten.",
+    "ifcxSaveClash": "Nicht gespeichert. Ein anderes Programm hat in der Zwischenzeit dieselben Daten in dieser Datei geändert wie Sie. Ihre Änderungen sind noch in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei zu behalten.",
     "ifcForeignTargetGone": "Nicht gespeichert. Die Datei wurde verschoben, gelöscht oder kann nicht mehr gelesen werden. Ihre Änderungen sind weiterhin in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei zu sichern.",
     "ifcForeignReplaceNotRecorded": "Nicht gespeichert. Die Datei kann im Moment nicht sicher ersetzt werden, weil die Wiederherstellung nach einem Absturz nicht aktualisiert werden kann. Ihre Änderungen sind weiterhin in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei zu sichern.",
     "ifcForeignDownloadCopy": "Kopie heruntergeladen als {{file}}. Die geöffnete Datei wurde nicht aktualisiert; die Änderungen bleiben als nicht gespeichert markiert.",
@@ -473,7 +472,6 @@
     "foreignChangesDownloaded_one": "{{file}} (Download): {{count}} IFC-Element außerhalb des Terminplans verwies auf etwas, das aus dem Terminplan gelöscht wurde. Es wurde im Download angepasst oder entfernt.",
     "foreignChangesDownloaded_other": "{{file}} (Download): {{count}} IFC-Elemente außerhalb des Terminplans verwiesen auf etwas, das aus dem Terminplan gelöscht wurde. Sie wurden im Download angepasst oder entfernt.",
     "taskTypeRenameNameTaken": "In diesem Projekt bleibt der Name „{{oldName}}“: Eine andere Arbeitskategorie in diesem Projekt heißt bereits „{{takenName}}“.",
-    "taskTypeNameTaken": "Sie haben bereits eine eigene Arbeitskategorie „{{takenName}}“.",
     "otherWork": {
       "durationDays_one": "Vorgang dauert jetzt {{days}} Tag.",
       "durationDays_other": "Vorgang dauert jetzt {{days}} Tage.",
@@ -817,9 +815,9 @@
     "statusDot": "MCP-Bridge: {{status}}",
     "access": "Zugriff für KI",
     "allow": "KI darf diese App verwenden",
-    "allowHint": "Auch wenn die App geschlossen ist. Ist dies ausgeschaltet, erhält jede KI einen Fehler.",
+    "allowHint": "Auch wenn die App geschlossen ist. Ist das aus, erhält jede KI einen Fehler.",
     "whenClosed": "Wenn die App geschlossen ist",
-    "whenClosedLaunch": "App starten",
+    "whenClosedLaunch": "Die App starten",
     "whenClosedHeadless": "Ohne Fenster arbeiten",
     "whenClosedError": "Nichts tun",
     "readFolder": "Öffnen aus",
@@ -830,7 +828,7 @@
     "launcherDecides": "Der OpenAEC-Launcher entscheidet dies für alle OpenAEC-Apps.",
     "mcpRootOptional": "Arbeitsordner (optional)",
     "mcpRootPlaceholder": "Leer: die Ordner unter „Zugriff für KI“",
-    "mcpExtensionFolders": "Selbst einrichten? Öffnen Sie die .mcpb-Datei der Version in Claude Desktop. Die Datei verwendet die Ordner, die Sie unter „Zugriff für KI“ wählen.",
+    "mcpExtensionFolders": "Selbst einrichten? Öffnen Sie die .mcpb-Datei der Release in Claude Desktop. Sie verwendet die Ordner, die Sie unter „Zugriff für KI“ wählen.",
     "accessHint": "Gilt für jede KI auf diesem Computer, auch wenn die App geschlossen ist.",
     "localFolderOnly": "Wählen Sie einen Ordner auf diesem Computer; ein Netzwerkordner funktioniert nicht."
   },
@@ -1508,8 +1506,6 @@
       "edit": "Bearbeiten…",
       "duplicate": "Duplizieren",
       "copyName": "{{name}} (Kopie)",
-      "deletedMeanwhile": "Dieses Layout wurde inzwischen gelöscht. Speichern Sie es als neues Layout, um Ihre Änderungen zu behalten, oder brechen Sie ab.",
-      "saveAsNew": "Als neues Layout speichern",
       "needOnePart": "Haken Sie mindestens einen Teil an.",
       "builtinReadonly": "Mitgeliefertes Layout: nicht änderbar. Duplizieren Sie es für eine eigene Version.",
       "applyOnly": "Anwenden ohne Speichern",
@@ -2089,7 +2085,7 @@
         "name": "MS Project-Datei (.mpp)",
         "kept": "Die App hat Vorgänge mit Struktur, Dauer und Einschränkungen übernommen, dazu Beziehungen, Kalender, Ressourcen, Zuweisungen und Fortschritt.",
         "limited": "Baselines, Kosten und Tarife, Notizen und die benutzerdefinierten Felder von MS Project werden nicht übernommen. Weicht die Berechnung ab, sehen Sie zuerst die Daten, wie MS Project sie gespeichert hat.",
-        "save": "Speichern schreibt eine neue IFCX-Datei: Ihre .mpp ändert sich nie. Zurückschreiben in .mpp ist nicht möglich. Exportieren nach MS Project XML ist möglich."
+        "save": "Speichern schreibt eine neue IFCX-Datei: Ihre .mpp ändert sich nie. Zurückschreiben in .mpp ist nicht möglich. Export nach MS Project XML ist möglich."
       },
       "mspdi": {
         "name": "MS Project XML",
@@ -2228,9 +2224,9 @@
       "step": "Dies ist eine IFC-Datei mit der Dateiendung .ifcx. Benennen Sie sie so um, dass sie auf .ifc endet, und öffnen Sie sie erneut."
     },
     "writeRefused": "Die IFCX-Datei wurde nicht geschrieben. Dieser Terminplan enthält Daten, die die App noch nicht in IFCX speichert, oder die Prüfung nach dem Schreiben hat einen Unterschied gefunden. Speichern Sie den Terminplan mit Exportieren → IFC.",
-    "releaseUnfit": "Nicht gespeichert. Diese Datei verwendet die IFCX-Schemaversion {{release}}. Der Terminplan von Open Planner Studio passt ohne Umwandlung nicht zu dieser Version. Ihre Änderungen sind noch in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei in Version {{current}} zu behalten.",
-    "releaseUnknown": "Nicht gespeichert. Diese Datei verwendet die IFCX-Schemaversion {{release}}, die diese Version von Open Planner Studio noch nicht kennt. Ihre Änderungen sind noch in der App. Aktualisieren Sie die App, oder speichern Sie den Terminplan mit Exportieren → IFC.",
-    "releaseNotConvertible": "Nicht gespeichert. Diese Datei verwendet die IFCX-Schemaversion {{release}}. Ein Teil der übrigen Daten darin ist in Version {{current}} anders definiert, und Open Planner Studio kann das nicht umwandeln. Ihre Änderungen sind noch in der App. Speichern Sie den Terminplan mit Exportieren → IFC.",
+    "releaseUnfit": "Nicht gespeichert. Diese Datei verwendet das IFCX-Schema-Release {{release}}. Darin passt der Terminplan von Open Planner Studio ohne Umwandlung nicht. Ihre Änderungen sind noch in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei im Release {{current}} zu speichern.",
+    "releaseUnknown": "Nicht gespeichert. Diese Datei verwendet das IFCX-Schema-Release {{release}}, das diese Version von Open Planner Studio noch nicht kennt. Ihre Änderungen sind noch in der App. Aktualisieren Sie die App oder speichern Sie den Terminplan mit Exportieren → IFC.",
+    "releaseNotConvertible": "Nicht gespeichert. Diese Datei verwendet das IFCX-Schema-Release {{release}}. Ein Teil der übrigen Daten darin ist im Release {{current}} anders definiert, und Open Planner Studio kann das nicht umwandeln. Ihre Änderungen sind noch in der App. Speichern Sie den Terminplan mit Exportieren → IFC.",
     "nameMismatch": "Dieser Name passt nicht zum Dateiformat des Terminplans. Wählen Sie einen Namen mit der Endung .ifc für IFC oder .ifcx für IFCX. In diese Datei wurde nichts geschrieben.",
     "nameMismatchWritten": "{{file}} enthält jetzt den Terminplan als IFC. Ein Name, der auf .ifcx endet, öffnet als IFCX: Benennen Sie die Datei so um, dass sie auf .ifc endet, um sie wieder zu öffnen.",
     "saveAs": {
@@ -2243,14 +2239,14 @@
     "fileDropRefused": "Nicht geöffnet: {{names}}. Die App öffnet nur IFC-, IFCX-, XML-, MPP-, XER- und CSV-Dateien.",
     "planSuffix": "Terminplan",
     "model": {
-      "opened": "Neuer Terminplan in {{file}}. Beim Speichern wird der Terminplan in dieser Datei abgelegt. Was bereits darin steht, bleibt bestehen.",
+      "opened": "Neuer Terminplan in {{file}}. Beim Speichern kommt der Terminplan in diese Datei. Was schon darin steht, bleibt erhalten.",
       "unchecked": "Das Modell {{file}} fehlt oder wurde geändert. Die Bauteilverknüpfungen sind nicht geprüft.",
       "checked": "Das Modell {{file}} ist wieder verfügbar. Seine Bauteilverknüpfungen wurden erneut geprüft.",
       "saveAsIfc": "Speichern Sie diesen Terminplan als IFCX, um die Modellverweise zu erhalten.",
       "ifcExportLoss": "Der Modellverweis und die Bauteilverknüpfungen stehen nur im IFCX-Terminplan. Der IFC-Export enthält sie nicht."
     },
     "import": {
-      "opened": "Terminplan aus {{file}} geöffnet. Beim Speichern kommen Ihre Änderungen in diese Datei. Daten anderer Programme bleiben erhalten.",
+      "opened": "Terminplan aus {{file}} geöffnet. Beim Speichern kommen Ihre Änderungen in diese Datei. Die Daten anderer Programme bleiben erhalten.",
       "origin": "Herkunft laut Dateikopf: {{origin}}.",
       "schemaVersions": "Der Dateikopf nennt das IFCX-Schema {{inHeader}}, aber die Datei verwendet {{imported}}. {{imported}} gilt.",
       "leftBehind": "Nur in {{file}}: {{items}}.",
@@ -2315,7 +2311,7 @@
   },
   "ifcxPlannings": {
     "title": "Terminpläne öffnen",
-    "hint": "Diese Datei enthält mehr als einen Terminplan. Jeder Terminplan, den Sie auswählen, wird in einem eigenen Tab geöffnet.",
+    "hint": "Diese Datei enthält mehr als einen Terminplan. Jeder Terminplan, den Sie wählen, öffnet sich in einer eigenen Registerkarte.",
     "tasks_one": "{{count}} Vorgang",
     "tasks_other": "{{count}} Vorgänge",
     "open": "Öffnen",

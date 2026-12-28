@@ -360,8 +360,6 @@
   "dialog": {
     "editTitle": "Editar tarea",
     "newTitle": "Nueva tarea",
-    "taskGone": "Esta tarea se ha eliminado mientras tanto. Sus cambios no se han guardado; puede añadirlos como nueva tarea.",
-    "addAsNew": "Añadir como nueva tarea",
     "name": "Nombre",
     "nameRequired": "Nombre *",
     "description": "Descripción",
@@ -473,7 +471,7 @@
       "expectedFinish": "Fin previsto",
       "actualDate": "Fecha real",
       "remaining": "Restante",
-      "afterStatusDate": "Es posterior a la fecha de estado",
+      "afterStatusDate": "Posterior a la fecha de estado",
       "expectedFinishNotPossible": "Este fin no es posible: el trabajo restante cae después de esta fecha. Introduzca una nueva fecha.",
       "expectedFinishOff": "No se tiene en cuenta: el archivo de origen de esta planificación tiene desactivadas las fechas de fin previsto.",
       "summaryDerived": "Derivado de las subtareas: cambie el progreso allí. La tarea de resumen se actualiza tras calcular (F5)."

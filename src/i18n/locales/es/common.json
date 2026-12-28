@@ -17,7 +17,6 @@
   "notifications": {
     "dismiss": "Cerrar notificación",
     "taskEditRevertBlocked": "Un cambio del cliente MCP o de una extensión se produjo entretanto. Las modificaciones de tarea anteriores no se revirtieron y quedan como pasos normales en «Deshacer».",
-    "calendarDeletedMeanwhile": "El Cliente MCP o una extensión ha eliminado mientras tanto el calendario {{names}}. Sus cambios en él no se han guardado; sus demás cambios sí.",
     "openFailed": "No se pudo abrir el archivo",
     "fileDropBlocked": "No abierto: {{names}}. Cierre primero la ventana abierta.",
     "csvInvalidDate": "CSV no abierto: fecha no reconocida «{{value}}» en la fila CSV {{row}}, columna «{{column}}». Use aaaa-mm-dd, dd-mm-aaaa o dd/mm/aaaa.",
@@ -122,7 +121,7 @@
     "recoveryManifestBlocked": "Los datos de recuperación tienen una versión desconocida o una estructura no válida. Esta aplicación no los modifica y no puede leer ni actualizar este conjunto de recuperación. Pruebe la versión de la aplicación que creó las copias o una versión más reciente. Guarde el trabajo nuevo usted mismo.",
     "recoveryStorageBlocked": "El almacenamiento de recuperación está bloqueado temporalmente por otra conexión abierta. Las copias existentes se conservan; esta página no crea nuevas copias de recuperación. Guarde su trabajo usted mismo, cierre otras pestañas con esta aplicación y vuelva a cargar esta página para intentar la recuperación de nuevo.",
     "recoveryHoldBlocked": "No se pudo aplazar la recuperación. Las copias de recuperación existentes se conservan. Guarde el trabajo nuevo manualmente y vuelva a cargar esta página para volver a ver las copias de recuperación.",
-    "recoveryReadPaused": "La recuperación está en pausa porque no se pudieron leer las copias guardadas. Se conservan las copias. Guarde su trabajo manualmente. Para un IFC con un modelo de edificio, use Guardar como. Luego vuelva a cargar esta pestaña para intentarlo de nuevo.",
+    "recoveryReadPaused": "La recuperación está en pausa porque no se pudieron leer las copias guardadas. Se conservan las copias. Guarda tu trabajo manualmente. Para un IFC con un modelo de edificio, usa Guardar como. Luego vuelve a cargar esta pestaña para intentarlo de nuevo.",
     "recoverySessionPaused": "La recuperación ante fallos está en pausa porque esta pestaña no pudo establecer su propia sesión de recuperación. Las copias de recuperación existentes se conservan. Guarde su trabajo manualmente. Utilice Guardar como para un IFC con modelo de edificio.",
     "recoveryReadFailed": "No se pudo leer el archivo recuperado",
     "recoverySavedAfter": "{{file}} se guardó después del último punto de recuperación. La recuperación no ofrece ese estado anterior; abra el archivo para seguir trabajando.",
@@ -212,10 +211,10 @@
     "startSnetMany_one": "{{count}} tarea no comienza antes de su nueva fecha (SNET).",
     "startSnetMany_many": "{{count}} tareas no comienzan antes de su nueva fecha (SNET).",
     "startSnetMany_other": "{{count}} tareas no comienzan antes de su nueva fecha (SNET).",
-    "startMovedByOther": "Otro programa ha desplazado el inicio de «{{name}}» en este archivo. La planificación adopta ese inicio. Guarde para conservarlo.",
-    "startsMovedByOthers_one": "Otro programa ha desplazado el inicio de {{count}} tarea en este archivo. La planificación adopta ese inicio. Guarde para conservarlo.",
-    "startsMovedByOthers_many": "Otro programa ha desplazado el inicio de {{count}} tareas en este archivo. La planificación adopta esos inicios. Guarde para conservarlos.",
-    "startsMovedByOthers_other": "Otro programa ha desplazado el inicio de {{count}} tareas en este archivo. La planificación adopta esos inicios. Guarde para conservarlos.",
+    "startMovedByOther": "Otro programa ha movido el inicio de '{{name}}' en este archivo. La planificación asume ese inicio. Guarde para conservarlo.",
+    "startsMovedByOthers_one": "Otro programa ha movido el inicio de {{count}} tarea en este archivo. La planificación asume ese inicio. Guarde para conservarlo.",
+    "startsMovedByOthers_many": "Otro programa ha movido el inicio de {{count}} tareas en este archivo. La planificación asume esos inicios. Guarde para conservarlos.",
+    "startsMovedByOthers_other": "Otro programa ha movido el inicio de {{count}} tareas en este archivo. La planificación asume esos inicios. Guarde para conservarlos.",
     "startBlockedByConstraint": "El nuevo comienzo de «{{name}}» no se aplicó: la tarea tiene una predecesora y la restricción $t(task:constraintType.{{type}}) {{date}}, que determinan su comienzo. Cambie esa restricción para mover el comienzo.",
     "startBlockedByConstraintNoDate": "El nuevo comienzo de «{{name}}» no se aplicó: la tarea tiene una predecesora y la restricción $t(task:constraintType.{{type}}), que determinan su comienzo. Cambie esa restricción para mover el comienzo.",
     "startBlockedByConstraintMany_one": "El nuevo comienzo de {{count}} tarea no se aplicó: tiene una predecesora y una restricción distinta de No comenzar antes del (SNET). Cambie esa restricción para mover el comienzo.",
@@ -523,7 +522,7 @@
     "durationUnitSkippedNotExact_one": "{{count}} tarea no convertida: su duración, sus interrupciones o su avance no encajan exactamente en la otra unidad de su calendario.",
     "durationUnitSkippedNotExact_many": "{{count}} tareas no convertidas: sus duraciones, sus interrupciones o sus avances no encajan exactamente en la otra unidad de su calendario.",
     "durationUnitSkippedNotExact_other": "{{count}} tareas no convertidas: sus duraciones, sus interrupciones o sus avances no encajan exactamente en la otra unidad de su calendario.",
-    "editRefused": "Este cambio no se ha aplicado.",
+    "editRefused": "Este cambio no se ha realizado.",
     "costTypeChangeRefused": "La biblioteca de recursos quiere cambiar el tipo entre coste y otro tipo. El recurso tiene asignaciones en este proyecto, así que el tipo se mantiene como está. El recurso ahora aparece como distinto de la biblioteca.",
     "reportLayoutGone": "El diseño del informe ya no existe. El informe vuelve a mostrar todas las tareas.",
     "reportFontNoBold": "{{name}} no tiene variante en negrita. El texto en negrita del informe usa la fuente normal.",
@@ -551,7 +550,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "En {{count}} calendarios de este archivo IFC ninguna excepción se lee ya como día laborable: {{calendars}}. Otro programa, como IfcOpenShell, renumeró el archivo, y después las referencias a las excepciones de día laborable ya no apuntaban a excepciones con horarios de trabajo. Por eso, esas referencias no tienen efecto. Si guarda después de un cambio en la planificación, se eliminarán.",
     "ifcForeignReplaceBlocked": "No se ha guardado. Este es el archivo que tiene abierto. Use «Guardar» para actualizarlo, o «Guardar como» con un nombre nuevo para hacer una copia.",
     "ifcForeignTargetChanged": "No guardado. Otro programa ha modificado el archivo mientras tanto. Sus cambios siguen en la aplicación. Elija «Guardar como» para conservarlos en un archivo nuevo.",
-    "ifcxSaveClash": "No se ha guardado. Otro programa ha cambiado mientras tanto en este archivo el mismo dato que usted. Sus cambios siguen en la aplicación. Elija Guardar como para conservarlos en un archivo nuevo.",
+    "ifcxSaveClash": "No guardado. Otro programa ha cambiado entretanto el mismo dato de este archivo que usted. Sus cambios siguen en la aplicación. Elija «Guardar como» para conservarlos en un archivo nuevo.",
     "ifcForeignTargetGone": "No guardado. El archivo se ha movido o eliminado, o ya no se puede leer. Sus cambios siguen en la aplicación. Elija «Guardar como» para conservarlos en un archivo nuevo.",
     "ifcForeignReplaceNotRecorded": "No guardado. El archivo no se puede reemplazar de forma segura en este momento, porque no se puede actualizar la recuperación ante fallos. Sus cambios siguen en la aplicación. Elija «Guardar como» para conservarlos en un archivo nuevo.",
     "ifcForeignDownloadCopy": "Copia descargada como {{file}}. El archivo abierto no se ha actualizado; los cambios siguen marcados como no guardados.",
@@ -595,7 +594,6 @@
     "foreignChangesDownloaded_many": "{{file}} (descarga): {{count}} elementos IFC fuera de la planificación hacían referencia a algo que se eliminó de la planificación. Se ajustaron o eliminaron en la descarga.",
     "foreignChangesDownloaded_other": "{{file}} (descarga): {{count}} elementos IFC fuera de la planificación hacían referencia a algo que se eliminó de la planificación. Se ajustaron o eliminaron en la descarga.",
     "taskTypeRenameNameTaken": "En este proyecto el nombre sigue siendo «{{oldName}}»: otra categoría de trabajo de este proyecto ya se llama «{{takenName}}».",
-    "taskTypeNameTaken": "Ya tiene una categoría de trabajo propia «{{takenName}}».",
     "otherWork": {
       "durationDays_one": "La tarea dura ahora {{days}} día.",
       "durationDays_many": "La tarea dura ahora {{days}} días.",
@@ -940,9 +938,9 @@
     "connectPromptHint": "Esta indicación contiene su token. Úsela solo en un cliente local de confianza.",
     "connectPromptText": "Conéctate a un servidor MCP que se ejecuta en mi ordenador: nombre {{name}}, transporte HTTP en streaming, URL {{url}}, con el encabezado Authorization: Bearer {{token}}. Añádelo a tu configuración MCP (por ejemplo como bloque mcpServers) y conéctate. Después pide la lista de herramientas para comprobarlo: deberías ver {{count}} herramientas con el prefijo {{prefix}}: una devuelve los comandos, la otra los ejecuta. Resume brevemente qué puedes hacer con este servidor. Antes de cambiar nada, lee primero la guía de planificación con el comando guide.get.",
     "statusDot": "Puente MCP: {{status}}",
-    "access": "Acceso para la IA",
-    "allow": "Permitir a la IA usar esta aplicación",
-    "allowHint": "También si la aplicación está cerrada. Si está desactivado, cada IA recibe un error.",
+    "access": "Acceso para IA",
+    "allow": "Permitir el uso por IA",
+    "allowHint": "También con la aplicación cerrada. Si está desactivado, cada IA recibirá un error.",
     "whenClosed": "Si la aplicación está cerrada",
     "whenClosedLaunch": "Iniciar la app",
     "whenClosedHeadless": "Trabajar sin ventana",
@@ -954,10 +952,10 @@
     "useDocuments": "Usar Documentos",
     "launcherDecides": "El lanzador de OpenAEC decide esto para todas las aplicaciones de OpenAEC.",
     "mcpRootOptional": "Carpeta de trabajo (opcional)",
-    "mcpRootPlaceholder": "Vacío: las carpetas en «Acceso para la IA»",
-    "mcpExtensionFolders": "¿Quiere configurarlo usted mismo? Abra el archivo .mcpb de la versión en Claude Desktop. Usa las carpetas que elija en «Acceso para la IA».",
-    "accessHint": "Vale para cada IA de este ordenador, también si la aplicación está cerrada.",
-    "localFolderOnly": "Elija una carpeta de este ordenador; una carpeta de red no funciona."
+    "mcpRootPlaceholder": "Vacío: las carpetas en «Acceso para IA»",
+    "mcpExtensionFolders": "¿Quiere configurarlo usted mismo? Abra el archivo .mcpb de la versión en Claude Desktop. Se usan las carpetas que elija en «Acceso para IA».",
+    "accessHint": "Vale para toda IA de este equipo, también con la aplicación cerrada.",
+    "localFolderOnly": "Elija una carpeta de este equipo; una carpeta de red no funciona."
   },
   "aiSafety": {
     "pause": "Pausar",
@@ -1190,7 +1188,7 @@
       "externalSuccessorViolatedSS": "Demasiado ajustado para el sucesor externo {{task}} ({{project}}, {{relation}}): comienza a más tardar el {{anchor}}, esta tarea no comienza hasta el {{own}}",
       "externalSuccessorViolatedFS": "Demasiado ajustado para el sucesor externo {{task}} ({{project}}, {{relation}}): comienza a más tardar el {{anchor}}, esta tarea no termina hasta el {{own}}",
       "actualAfterStatusDate": "La fecha real {{date}} es posterior a la fecha de estado {{statusDate}}",
-      "expectedFinishNotPossible": "Fin previsto {{date}} no es posible: el trabajo restante cae después de esta fecha. Introduzca una nueva fecha",
+      "expectedFinishNotPossible": "El fin previsto {{date}} no es posible: el trabajo restante cae después de esta fecha. Introduzca una nueva fecha",
       "outOfSequence": "Fuera de secuencia: el progreso del sucesor contradice la relación",
       "truncatedLead": "Adelanto truncado por el inicio del proyecto — la relación no se respeta por completo",
       "droppedSequence": "Relación ignorada: el predecesor o el sucesor falta o no es una tarea hoja",
@@ -1642,8 +1640,6 @@
       "edit": "Editar…",
       "duplicate": "Duplicar",
       "copyName": "{{name}} (copia)",
-      "deletedMeanwhile": "Este diseño se ha eliminado mientras tanto. Guárdelo como nuevo diseño para conservar sus cambios, o cancele.",
-      "saveAsNew": "Guardar como nuevo diseño",
       "needOnePart": "Marque al menos una parte.",
       "builtinReadonly": "Diseño incluido: no se puede modificar. Duplíquelo para crear su propia versión.",
       "applyOnly": "Aplicar sin guardar",
@@ -2250,7 +2246,7 @@
         "name": "Archivo CSV",
         "kept": "La aplicación leyó una tarea por fila, con su nombre, código WBS, duración, fechas, predecesores, avance y los campos de texto elegidos.",
         "limited": "Un CSV no contiene recursos, calendarios, restricciones, fechas límite ni líneas base. El proyecto se llama CSV Import.",
-        "save": "Al guardar se escribe un archivo IFCX nuevo: su archivo CSV no cambia. Puede volver a escribirlo con Exportar › CSV (separado por punto y coma)."
+        "save": "Al guardar se escribe un archivo IFCX nuevo: su CSV no cambia. Puede volver a escribirlo con Exportar › CSV (separado por punto y coma)."
       }
     }
   },
@@ -2381,9 +2377,9 @@
       "step": "Este es un archivo IFC con la extensión .ifcx. Cambie la extensión a .ifc y vuelva a abrir el archivo."
     },
     "writeRefused": "El archivo IFCX no se ha escrito. Esta planificación contiene datos que la aplicación todavía no guarda en IFCX, o la comprobación posterior a la escritura encontró una diferencia. Guarde la planificación con Exportar → IFC.",
-    "releaseUnfit": "No se ha guardado. Este archivo usa la versión {{release}} del esquema IFCX. Con esa versión, la planificación de Open Planner Studio no encaja sin una conversión. Sus cambios siguen en la aplicación. Elija Guardar como para conservarlos en un archivo nuevo en la versión {{current}}.",
-    "releaseUnknown": "No se ha guardado. Este archivo usa la versión {{release}} del esquema IFCX, que esta versión de Open Planner Studio todavía no conoce. Sus cambios siguen en la aplicación. Actualice la aplicación o conserve la planificación con Exportar → IFC.",
-    "releaseNotConvertible": "No se ha guardado. Este archivo usa la versión {{release}} del esquema IFCX. Parte de los demás datos del archivo se define de otro modo en la versión {{current}}, y Open Planner Studio no puede convertirla. Sus cambios siguen en la aplicación. Conserve la planificación con Exportar → IFC.",
+    "releaseUnfit": "No guardado. Este archivo usa la versión {{release}} del esquema IFCX. La planificación de Open Planner Studio no encaja en esa versión sin una conversión. Sus cambios siguen en la aplicación. Elija «Guardar como» para conservarlos en un archivo nuevo en la versión {{current}}.",
+    "releaseUnknown": "No guardado. Este archivo usa la versión {{release}} del esquema IFCX, que esta versión de Open Planner Studio aún no conoce. Sus cambios siguen en la aplicación. Actualice la aplicación o guarde la planificación con Exportar → IFC.",
+    "releaseNotConvertible": "No guardado. Este archivo usa la versión {{release}} del esquema IFCX. Parte de los demás datos del archivo se define de otra forma en la versión {{current}}, y Open Planner Studio no puede convertirla. Sus cambios siguen en la aplicación. Guarde la planificación con Exportar → IFC.",
     "nameMismatch": "Este nombre no coincide con el formato del archivo de la planificación. Elija un nombre que termine en .ifc para IFC o en .ifcx para IFCX. No se ha escrito nada en este archivo.",
     "nameMismatchWritten": "{{file}} contiene ahora la planificación como IFC. Un nombre que termine en .ifcx se abre como IFCX: cambie el nombre del archivo a .ifc para volver a abrirlo.",
     "saveAs": {
@@ -2396,7 +2392,7 @@
     "fileDropRefused": "No se ha abierto: {{names}}. La aplicación solo abre IFC, IFCX, XML, MPP, XER y CSV.",
     "planSuffix": "planificación",
     "model": {
-      "opened": "Nueva planificación en {{file}}. Al guardar, la planificación pasa a este archivo. Lo que ya hay en él se conserva.",
+      "opened": "Nueva planificación en {{file}}. Al guardar, la planificación pasa a este archivo. Lo que ya contiene se conserva.",
       "unchecked": "El modelo {{file}} falta o ha cambiado. Los vínculos con los elementos de construcción no están comprobados.",
       "checked": "El modelo {{file}} vuelve a estar disponible. Se han vuelto a comprobar los vínculos de sus elementos de construcción.",
       "saveAsIfc": "Guarde esta planificación como IFCX para conservar sus referencias al modelo.",
@@ -2409,7 +2405,7 @@
       "leftBehind": "Solo en {{file}}: {{items}}.",
       "workplans": "Otros planes de trabajo en el archivo de origen ({{total}}): {{paths}}.",
       "schedules": "Otras planificaciones del archivo de origen ({{total}}) en las rutas {{paths}}.",
-      "withoutPlanning": "Las tareas y líneas base que no pertenecen a ninguna planificación se quedan en el archivo y no se abren ({{total}}): {{names}}.",
+      "withoutPlanning": "Las tareas y líneas base que no pertenecen a ninguna planificación permanecen en el archivo y no se abren ({{total}}): {{names}}.",
       "manual": "Tareas que ahora se planifican manualmente porque cambió una fecha: {{total}}.",
       "noTasks": "No se han encontrado datos de planificación compatibles."
     }

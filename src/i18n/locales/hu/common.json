@@ -17,7 +17,6 @@
   "notifications": {
     "dismiss": "Bezárás",
     "taskEditRevertBlocked": "Az MCP-kliens vagy egy bővítmény közben módosított. A korábbi tevékenység-módosításokat nem vontuk vissza; ezek normál lépésekként maradnak a Visszavonás alatt.",
-    "calendarDeletedMeanwhile": "Az MCP-kliens vagy egy bővítmény időközben törölte a(z) {{names}} naptárat. Az Ön ezekkel kapcsolatos módosításai nem lettek mentve; a többi módosítása igen.",
     "openFailed": "A fájl megnyitása sikertelen",
     "fileDropBlocked": "Nem nyílt meg: {{names}}. Először zárja be a megnyitott ablakot.",
     "csvInvalidDate": "CSV nem nyílt meg: felismerhetetlen dátum: „{{value}}” a CSV {{row}}. sorában, „{{column}}” oszlopban. Használja az éééé-hh-nn, nn-hh-éééé vagy nn/hh/éééé formátumot.",
@@ -107,7 +106,7 @@
     "recoveryManifestBlocked": "A helyreállítási adatok ismeretlen verziójúak vagy érvénytelen szerkezetűek. Ez az alkalmazás nem bántja őket, és nem tudja beolvasni vagy frissíteni ezt a helyreállítási készletet. Próbálja meg az alkalmazás azon verzióját, amely a másolatokat készítette, vagy egy újabb verziót. Mentse az új munkát saját maga.",
     "recoveryStorageBlocked": "A helyreállítási tárolót egy másik nyitott kapcsolat átmenetileg zárolja. A meglévő másolatok megmaradnak; ez az oldal nem készít új helyreállítási másolatokat. Mentse a munkáját saját maga, zárja be az ezt az alkalmazást futtató többi lapot, majd töltse újra ezt az oldalt, hogy a helyreállítást újra megkísérelje.",
     "recoveryHoldBlocked": "A helyreállítás elhalasztása nem sikerült. A meglévő helyreállítási másolatok megmaradnak. Mentse kézzel az új módosításait, és töltse újra ezt az oldalt, hogy újra lássa a helyreállítási másolatokat.",
-    "recoveryReadPaused": "A helyreállítás szünetel, mert a mentett másolatokat nem sikerült beolvasni. A másolatok megmaradtak. Mentse a munkáját kézzel. Épületmodellt tartalmazó IFC esetén válassza a „Mentés másként” lehetőséget. Az újrapróbálkozáshoz töltse be újra ezt a lapot.",
+    "recoveryReadPaused": "A helyreállítás szünetel, mert a mentett másolatokat nem sikerült beolvasni. A másolatok megmaradtak. Mentse a munkáját kézzel. Épületmodellt tartalmazó IFC esetén válassza a Mentés másként lehetőséget. Az újrapróbálkozáshoz töltse be újra ezt a lapot.",
     "recoverySessionPaused": "A visszaállás összeomlás után szünetel, mert ez a lap nem tud saját helyreállítási munkamenetet létrehozni. A meglévő helyreállítási másolatok megmaradnak. Mentse a munkáját kézzel. Épületmodellt tartalmazó IFC-fájl esetén használja a Mentés másként parancsot.",
     "recoveryReadFailed": "A visszaállított fájl nem olvasható",
     "recoverySavedAfter": "A(z) {{file}} a legutóbbi helyreállítási pont után lett mentve. A helyreállítás nem kínálja fel ezt a régebbi állapotot; a folytatáshoz nyissa meg a fájlt.",
@@ -179,9 +178,9 @@
     "startSnetUpdated": "„{{name}}” mostantól legkorábban {{date}} napon kezdődik (SNET).",
     "startSnetMany_one": "{{count}} tevékenység nem kezdődik az új dátuma előtt (SNET).",
     "startSnetMany_other": "{{count}} tevékenység nem kezdődik az új dátuma előtt (SNET).",
-    "startMovedByOther": "Egy másik program áthelyezte „{{name}}” kezdését ebben a fájlban. Az ütemezés átveszi ezt a kezdést. Mentse el, hogy megtartsa.",
-    "startsMovedByOthers_one": "Egy másik program áthelyezte {{count}} tevékenység kezdését ebben a fájlban. Az ütemezés átveszi ezt a kezdést. Mentse el, hogy megtartsa.",
-    "startsMovedByOthers_other": "Egy másik program áthelyezte {{count}} tevékenység kezdését ebben a fájlban. Az ütemezés átveszi ezeket a kezdéseket. Mentse el, hogy megtartsa.",
+    "startMovedByOther": "Egy másik program áthelyezte a(z) „{{name}}” kezdését ebben a fájlban. Az ütemezés átveszi ezt a kezdést. A megtartáshoz mentsen.",
+    "startsMovedByOthers_one": "Egy másik program {{count}} tevékenység kezdését helyezte át ebben a fájlban. Az ütemezés ezt a kezdést veszi át. A megtartáshoz mentsen.",
+    "startsMovedByOthers_other": "Egy másik program {{count}} tevékenység kezdését helyezte át ebben a fájlban. Az ütemezés ezeket a kezdéseket veszi át. A megtartáshoz mentsen.",
     "startBlockedByConstraint": "Az új kezdés a(z) „{{name}}” tevékenységnél nem lett alkalmazva: a tevékenységnek van elődje, és a korlátozás ($t(task:constraintType.{{type}}) {{date}}) határozza meg a kezdést. Módosítsa ezt a korlátozást a kezdés áthelyezéséhez.",
     "startBlockedByConstraintNoDate": "A(z) „{{name}}” tevékenység új kezdése nem lépett érvénybe: a tevékenységnek van elődje és $t(task:constraintType.{{type}}) korlátozása, és ezek határozzák meg a kezdést. A kezdés áthelyezéséhez módosítsa ezt a korlátozást.",
     "startBlockedByConstraintMany_one": "{{count}} tevékenység új kezdése nem lett alkalmazva: ennek a tevékenységnek van elődje, és a nem korábban kezdődő (SNET) korlátozástól eltérő korlátozása van. Módosítsa ezt a korlátozást a kezdés áthelyezéséhez.",
@@ -432,7 +431,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "{{count}} naptárban ebben az IFC-fájlban már egyetlen kivétel sem olvasódik munkanapként: {{calendars}}. Egy másik program, például az IfcOpenShell, újraszámozta a fájlt, ezért a munkanapként kezelt kivételekre mutató hivatkozások már nem munkaórákat tartalmazó kivételekre mutattak. Ezek a hivatkozások ezért nem érvényesek. Ha az ütemezés módosítása után menti, megszűnnek.",
     "ifcForeignReplaceBlocked": "Nem lett mentve. Ez a megnyitott fájl. A frissítéshez használja a „Mentés” parancsot, másolathoz pedig a „Mentés másként” parancsot új névvel.",
     "ifcForeignTargetChanged": "Nincs mentve. A fájlt közben egy másik program módosította. A módosításai még az alkalmazásban vannak. Válassza a „Mentés másként” lehetőséget, hogy új fájlban megőrizze őket.",
-    "ifcxSaveClash": "Nem lett mentve. Egy másik program időközben ugyanazt az adatot módosította ebben a fájlban, mint Ön. Az Ön módosításai még az alkalmazásban vannak. Válassza a „Mentés másként” lehetőséget, hogy egy új fájlban mentse őket.",
+    "ifcxSaveClash": "Nem lett elmentve. Egy másik program időközben ugyanazt az adatot módosította ebben a fájlban, mint Ön. Az Ön módosításai még az alkalmazásban vannak. A módosítások új fájlban való megőrzéséhez válassza a „Mentés másként” lehetőséget.",
     "ifcForeignTargetGone": "Nincs mentve. A fájlt áthelyezték vagy törölték, vagy már nem olvasható. A módosításai még az alkalmazásban vannak. Válassza a „Mentés másként” lehetőséget, hogy új fájlban megőrizze őket.",
     "ifcForeignReplaceNotRecorded": "Nincs mentve. A fájlt most nem lehet biztonságosan lecserélni, mert a visszaállás összeomlás után nem frissíthető. A módosításai még az alkalmazásban vannak. Válassza a „Mentés másként” lehetőséget, hogy új fájlban megőrizze őket.",
     "ifcForeignDownloadCopy": "A másolat letöltve: {{file}}. A megnyitott fájl nem lett frissítve; a módosítások továbbra is nincsenek elmentve.",
@@ -473,7 +472,6 @@
     "foreignChangesDownloaded_one": "{{file}} (letöltés): {{count}} IFC-adat az ütemezésen kívül arra mutatott, ami az ütemezésből törlődött. A letöltésben módosult vagy törlődött.",
     "foreignChangesDownloaded_other": "{{file}} (letöltés): {{count}} IFC-adat az ütemezésen kívül arra mutatott, ami az ütemezésből törlődött. A letöltésben módosultak vagy törlődtek.",
     "taskTypeRenameNameTaken": "Ebben a projektben a név továbbra is „{{oldName}}” marad: egy másik munkanem már „{{takenName}}” nevet viseli ebben a projektben.",
-    "taskTypeNameTaken": "Ön már rendelkezik egy saját munkanemmel: „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "A tevékenység időtartama most {{days}} nap.",
       "durationDays_other": "A tevékenység időtartama most {{days}} nap.",
@@ -773,7 +771,7 @@
       "stats": "statisztikák, letöltések",
       "benchmark": "benchmark, teljesítmény, sebesség",
       "houseStyle": "arculat logó cég cím telefon e-mail weboldal kapcsolat jelentés",
-      "aiAccess": "AI, asszisztens, MCP, engedélyezés, mappa, Dokumentumok, indító, bezárva, engedély"
+      "aiAccess": "AI, asszisztens, MCP, engedélyezés, mappa, Dokumentumok, indító, zárva, engedély"
     },
     "houseStyle": "Alapértelmezett arculat",
     "houseStyleHint": "Cég, elérhetőségek és logó, amellyel minden új projekt ezen az eszközön indul. Ezután az arculat a projekthez tartozik, és a fájllal együtt utazik."
@@ -815,23 +813,23 @@
     "connectPromptHint": "Ez a prompt tartalmazza a tokenjét. Csak megbízható helyi kliensben használja.",
     "connectPromptText": "Csatlakozzon a számítógépemen futó MCP-szerverhez: név {{name}}, átvitel streamable HTTP, URL {{url}}, a következő fejléccel: Authorization: Bearer {{token}}. Adja hozzá az MCP-konfigurációhoz (például egy mcpServers-blokként), és csatlakozzon. Ezután ellenőrzésként kérje le az eszközlistát: {{count}} eszközt kell látnia a {{prefix}} előtaggal: az egyik felsorolja a parancsokat, a másik végrehajtja őket. Foglalja össze röviden, mit tud tenni ezzel a szerverrel. Mielőtt bármit módosítana, olvassa el először az ütemezési útmutatót a guide.get paranccsal.",
     "statusDot": "MCP-híd: {{status}}",
-    "access": "AI-hozzáférés",
+    "access": "AI hozzáférése",
     "allow": "AI használhatja az alkalmazást",
     "allowHint": "Az alkalmazás zárt állapotában is. Ha ez ki van kapcsolva, minden AI hibát kap.",
     "whenClosed": "Ha az alkalmazás zárva van",
     "whenClosedLaunch": "Alkalmazás indítása",
-    "whenClosedHeadless": "Működés ablak nélkül",
+    "whenClosedHeadless": "Futtatás ablak nélkül",
     "whenClosedError": "Nincs művelet",
     "readFolder": "Megnyitás innen",
     "writeFolder": "Mentés ide",
     "documents": "Dokumentumok",
     "chooseFolder": "Mappa kiválasztása",
     "useDocuments": "Dokumentumok használata",
-    "launcherDecides": "Ezt az OpenAEC-indító dönti el minden OpenAEC-alkalmazásra nézve.",
-    "mcpRootOptional": "Munkamappa (lehet üres)",
-    "mcpRootPlaceholder": "Üresen: a(z) „AI-hozzáférés” alatti mappák",
-    "mcpExtensionFolders": "Saját maga állítaná be? Nyissa meg a kiadás .mcpb-fájlját a Claude Desktopban. A fájl a(z) „AI-hozzáférés” alatt kiválasztott mappákat használja.",
-    "accessHint": "Minden AI-ra vonatkozik ezen a számítógépen, az alkalmazás zárt állapotában is.",
+    "launcherDecides": "Ezt az OpenAEC-indító határozza meg minden OpenAEC-alkalmazás számára.",
+    "mcpRootOptional": "Munkamappa (elhagyható)",
+    "mcpRootPlaceholder": "Üres: az „AI hozzáférése” alatti mappák",
+    "mcpExtensionFolders": "Saját beállítás? Nyissa meg a kiadás .mcpb-fájlját a Claude Desktopban. Ez a fájl az „AI hozzáférése” alatt kiválasztott mappákat használja.",
+    "accessHint": "Minden AI-ra vonatkozik ezen a számítógépen, akkor is, ha az alkalmazás zárva van.",
     "localFolderOnly": "Válasszon mappát ezen a számítógépen; a hálózati mappa nem működik."
   },
   "aiSafety": {
@@ -1061,8 +1059,8 @@
       "externalSuccessorViolatedFF": "Túl szoros a(z) {{task}} külső utód számára ({{project}}, {{relation}}): legkésőbb {{anchor}} fejeződik be, ez a feladat csak {{own}} fejeződik be",
       "externalSuccessorViolatedSS": "Túl szoros a(z) {{task}} külső utód számára ({{project}}, {{relation}}): legkésőbb {{anchor}} kezdődik, ez a feladat csak {{own}} kezdődik",
       "externalSuccessorViolatedFS": "Túl szoros a(z) {{task}} külső utód számára ({{project}}, {{relation}}): legkésőbb {{anchor}} kezdődik, ez a feladat csak {{own}} fejeződik be",
-      "actualAfterStatusDate": "A tényleges dátum, {{date}}, az állapotdátum, {{statusDate}} után van.",
-      "expectedFinishNotPossible": "A várható befejezés ({{date}}) nem lehetséges: a hátralévő munka e dátum után esik. Adjon meg új dátumot.",
+      "actualAfterStatusDate": "Tényleges dátum {{date}} az állapotdátum {{statusDate}} után van",
+      "expectedFinishNotPossible": "A várható befejezés {{date}} nem lehetséges: a hátralévő munka ezen dátum után esik. Adjon meg új dátumot",
       "outOfSequence": "Sorrenden kívüli előrehaladás: az utód előrehaladása ellentmond a kapcsolatnak",
       "truncatedLead": "Az átfedést a projektkezdés csonkolja — a kapcsolat nincs teljesen kihasználva",
       "droppedSequence": "Kapcsolat figyelmen kívül hagyva: az előd vagy az utód hiányzik, vagy nem levéltevékenység",
@@ -1508,8 +1506,6 @@
       "edit": "Szerkesztés…",
       "duplicate": "Duplikálás",
       "copyName": "{{name}} (másolat)",
-      "deletedMeanwhile": "Ezt az elrendezést időközben törölték. Mentse új elrendezésként, hogy megőrizze a módosításait, vagy szakítsa meg.",
-      "saveAsNew": "Mentés új elrendezésként",
       "needOnePart": "Jelöljön be legalább egy részt.",
       "builtinReadonly": "Beépített elrendezés: nem módosítható. Duplikálja, ha saját változatot szeretne készíteni.",
       "applyOnly": "Alkalmazás mentés nélkül",
@@ -2083,31 +2079,31 @@
         "name": "Primavera-fájl (.xer)",
         "kept": "Az alkalmazás átvette a WBS-t és a tevékenységeket, a kapcsolatokkal, naptárakkal, erőforrásokkal, előrehaladással, tevékenységkódokkal és egyéni mezőkkel együtt. Az alapterv-projekt lesz annak a projektnek az alaptervje, amely rá hivatkozik.",
         "limited": "Két projekt közötti kapcsolat nem lesz kapcsolat az ütemezésben. Ha a számítás eltér, először a Primavera által mentett dátumok jelennek meg.",
-        "save": "A „Mentés” új IFCX-fájlt ír, benne az eredeti .xer-fájllal. Visszaírás .xer-fájlba nem lehetséges: a .xer-fájl soha nem változik."
+        "save": "A Mentés új IFCX-fájlt ír, benne az eredeti .xer-fájllal. Visszaírás .xer-fájlba nem lehetséges: a .xer-fájl soha nem változik."
       },
       "mpp": {
         "name": "MS Project-fájl (.mpp)",
         "kept": "Az alkalmazás átvette a tevékenységeket szerkezetükkel, időtartamukkal és korlátozásaikkal, valamint a kapcsolatokat, naptárakat, erőforrásokat, hozzárendeléseket és előrehaladást.",
         "limited": "Az alapterveket, a költségeket és az alapdíjakat, a megjegyzéseket és az MS Project egyéni mezőit nem veszi át. Ha a számítás eltér, előbb a dátumokat látja úgy, ahogy az MS Project tárolta.",
-        "save": "A „Mentés” új IFCX-fájlt ír: a .mpp-fájl soha nem változik. Visszaírás .mpp-fájlba nem lehetséges. „Exportálás” › MS Project XML lehetséges."
+        "save": "A Mentés új IFCX-fájlt ír: a .mpp-fájl soha nem változik. Visszaírás .mpp-fájlba nem lehetséges. Exportálás › MS Project XML lehetséges."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Az alkalmazás átvette a tevékenységeket szerkezetükkel, valamint a kapcsolatokat, korlátozásokat, naptárakat, erőforrásokat, hozzárendeléseket, előrehaladást, az állapotdátumot és a 0. alaptervet.",
         "limited": "Az alkalmazás beolvassa az egyéni szövegmezőket, és a tevékenység megjegyzését leírásként veszi át. Más egyéni mezők, tevékenységkódok, valamint az erőforrások és hozzárendelések megjegyzései nem kerülnek át. A projekt az Open Planner Studio számítási profil szerint számol.",
-        "save": "A „Mentés” új IFCX-fájlt ír: az XML-fájl nem változik. Visszaírás az „Exportálás” › MS Project XML menüponttal lehetséges."
+        "save": "A Mentés új IFCX-fájlt ír: az XML-fájl nem változik. Visszaírás az Exportálás › MS Project XML menüponttal lehetséges."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Az alkalmazás átvette a WBS-t és a tevékenységeket, a kapcsolatokkal, korlátozásokkal, naptárakkal, erőforrásokkal, hozzárendelésekkel, előrehaladással és az állapotdátummal együtt. Egy alapterv-projekt abban a projektben lesz alapterv, amelyhez tartozik.",
         "limited": "Határidők, tevékenységkódok, egyéni mezők és megjegyzések nem kerülnek át. A projekt a Primavera P6 szerint számol, a fájl számítási beállításaival.",
-        "save": "A „Mentés” új IFCX-fájlt ír: az XML-fájl nem változik. Visszaírás az „Exportálás” › Primavera P6 XML menüponttal lehetséges."
+        "save": "A Mentés új IFCX-fájlt ír: az XML-fájl nem változik. Visszaírás az Exportálás › Primavera P6 XML menüponttal lehetséges."
       },
       "csv": {
         "name": "CSV-fájl",
         "kept": "Az alkalmazás soronként egy tevékenységet olvasott be: név, WBS-kód, időtartam, dátumok, elődök, előrehaladás és a kiválasztott szövegmezők.",
         "limited": "Egy CSV-fájl nem tartalmaz erőforrásokat, naptárakat, korlátozásokat, határidőket vagy alapterveket. A projekt neve CSV Import.",
-        "save": "A „Mentés” új IFCX-fájlt ír: a CSV-fájl nem változik. Visszaírás az „Exportálás” › CSV (pontosvesszővel tagolt) menüponttal lehetséges."
+        "save": "A Mentés új IFCX-fájlt ír: a CSV-fájl nem változik. Visszaírás az Exportálás › CSV (pontosvesszővel tagolt) menüponttal lehetséges."
       }
     }
   },
@@ -2228,9 +2224,9 @@
       "step": "Ez egy IFC-fájl „.ifcx” kiterjesztéssel. Módosítsa a kiterjesztést „.ifc”-re, és nyissa meg újra a fájlt."
     },
     "writeRefused": "Az IFCX-fájl nem lett megírva. Ez az ütemezés olyan adatokat tartalmaz, amelyeket az alkalmazás még nem őriz IFCX-ben, vagy az írás utáni ellenőrzés eltérést talált. Mentse az ütemezést az Exportálás → IFC paranccsal.",
-    "releaseUnfit": "Nem lett mentve. Ez a fájl {{release}} IFCX-sémakiadást használ. Ehhez az Open Planner Studio ütemezése átalakítás nélkül nem illeszkedik. Az Ön módosításai még az alkalmazásban vannak. Válassza a „Mentés másként” lehetőséget, hogy azokat új fájlban mentse, a(z) {{current}} kiadásban.",
-    "releaseUnknown": "Nem lett mentve. Ez a fájl {{release}} IFCX-sémakiadást használ, amelyet ez az Open Planner Studio-verzió még nem ismer. Az Ön módosításai még az alkalmazásban vannak. Frissítse az alkalmazást, vagy mentse el az ütemezést a következővel: „Exportálás → IFC”.",
-    "releaseNotConvertible": "Nem lett mentve. Ez a fájl {{release}} IFCX-sémakiadást használ. Az abban lévő más adatok egy része a(z) {{current}} kiadásban másként van meghatározva, és ezt az Open Planner Studio nem tudja átalakítani. Az Ön módosításai még az alkalmazásban vannak. Mentse el az ütemezést a következővel: „Exportálás → IFC”.",
+    "releaseUnfit": "Nem lett elmentve. Ez a fájl az IFCX-séma {{release}} kiadását használja. Az Open Planner Studio ütemezése átalakítás nélkül nem illeszkedik ebbe a kiadásba. Az Ön módosításai még az alkalmazásban vannak. A módosítások új fájlban, a {{current}} kiadásban való megőrzéséhez válassza a „Mentés másként” lehetőséget.",
+    "releaseUnknown": "Nem lett elmentve. Ez a fájl az IFCX-séma {{release}} kiadását használja, amelyet az Open Planner Studio ezen verziója még nem ismer. Az Ön módosításai még az alkalmazásban vannak. Frissítse az alkalmazást, vagy mentse el az ütemezést az Exportálás → IFC menüponttal.",
+    "releaseNotConvertible": "Nem lett elmentve. Ez a fájl az IFCX-séma {{release}} kiadását használja. Az egyéb adatainak egy része a {{current}} kiadásban másként van meghatározva, és ezt az Open Planner Studio nem tudja átalakítani. Az Ön módosításai még az alkalmazásban vannak. Mentse el az ütemezést az Exportálás → IFC menüponttal.",
     "nameMismatch": "Ez a név nem illik az ütemezés fájlformátumához. Válasszon .ifc végződésű nevet az IFC-hez, vagy .ifcx végződésűt az IFCX-hez. Ebbe a fájlba nem íródott semmi.",
     "nameMismatchWritten": "{{file}} most az ütemezést IFC-ként tartalmazza. Az .ifcx-re végződő név IFCX-ként nyílik meg: nevezze át a fájlt .ifc-re végződő névre, hogy újra meg lehessen nyitni.",
     "saveAs": {
@@ -2243,20 +2239,20 @@
     "fileDropRefused": "Nem nyitva: {{names}}. Az alkalmazás csak IFC, IFCX, XML, MPP, XER és CSV fájlokat nyit meg.",
     "planSuffix": "ütemezés",
     "model": {
-      "opened": "Új ütemezés a(z) {{file}} fájlban. Mentéskor az ütemezés ebbe a fájlba kerül. Ami már benne van, az bent is marad.",
+      "opened": "Új ütemezés a(z) {{file}} fájlban. Mentéskor az ütemezés ebbe a fájlba kerül. Ami már benne van, az megmarad.",
       "unchecked": "A(z) {{file}} modell hiányzik vagy megváltozott. Az épületelem-kapcsolatok nincsenek ellenőrizve.",
       "checked": "A(z) {{file}} modell ismét elérhető. Az építőelem-kapcsolatokat újra ellenőriztük.",
       "saveAsIfc": "Mentse ezt az ütemezést IFCX-ként, hogy megőrizze a modellre mutató hivatkozásokat.",
       "ifcExportLoss": "A modellre mutató hivatkozás és az épületelem-kapcsolatok csak az IFCX-ütemezésben maradnak meg. Az IFC-export ezeket nem tartalmazza."
     },
     "import": {
-      "opened": "Az ütemezés megnyitva a(z) {{file}} fájlból. Mentéskor az Ön módosításai ebbe a fájlba kerülnek. Más programok adatai megmaradnak.",
+      "opened": "Az ütemezés megnyitva a(z) {{file}} fájlból. Mentéskor a módosítások ebbe a fájlba kerülnek. Más programok adatai megmaradnak.",
       "origin": "Eredet a fájlfejléc szerint: {{origin}}.",
       "schemaVersions": "A fájl fejléce {{inHeader}} IFCX-sémát említ, de a fájl {{imported}} sémát használ. A(z) {{imported}} érvényes.",
       "leftBehind": "Csak a(z) {{file}} fájlban: {{items}}.",
       "workplans": "További munkatervek a forrásfájlban ({{total}}): {{paths}}.",
       "schedules": "A forrásfájl további ütemezései ({{total}}) ezeken az útvonalakon: {{paths}}.",
-      "withoutPlanning": "Azok a tevékenységek és alaptervek, amelyek nem tartoznak ütemezéshez, a fájlban maradnak, és nem nyílnak meg ({{total}}): {{names}}.",
+      "withoutPlanning": "Az ütemezéshez nem tartozó tevékenységek és alaptervek a fájlban maradnak, és nem nyílnak meg ({{total}}): {{names}}.",
       "manual": "Egy módosult dátum miatt most kézzel ütemezett tevékenységek: {{total}}.",
       "noTasks": "Nem találhatók támogatott ütemezési adatok."
     }
@@ -2315,7 +2311,7 @@
   },
   "ifcxPlannings": {
     "title": "Ütemezések megnyitása",
-    "hint": "Ez a fájl egynél több ütemezést tartalmaz. Minden kiválasztott ütemezés külön lapon nyílik meg.",
+    "hint": "Ez a fájl egynél több ütemezést tartalmaz. Minden kiválasztott ütemezés a saját lapján nyílik meg.",
     "tasks_one": "{{count}} tevékenység",
     "tasks_other": "{{count}} tevékenység",
     "open": "Megnyitás",

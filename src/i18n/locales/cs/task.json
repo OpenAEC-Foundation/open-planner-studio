@@ -364,8 +364,6 @@
   "dialog": {
     "editTitle": "Upravit úkol",
     "newTitle": "Nový úkol",
-    "taskGone": "Tento úkol byl mezitím odstraněn. Vaše změny nebyly uloženy; můžete je přidat jako nový úkol.",
-    "addAsNew": "Přidat jako nový úkol",
     "name": "Název",
     "nameRequired": "Název *",
     "description": "Popis",
@@ -477,7 +475,7 @@
       "expectedFinish": "Očekávané dokončení",
       "actualDate": "Skutečné datum",
       "remaining": "Zbývající",
-      "afterStatusDate": "Je později než datum stavu",
+      "afterStatusDate": "Leží po datu stavu",
       "expectedFinishNotPossible": "Toto dokončení není možné: zbývající práce připadá až po tomto datu. Zadejte nové datum.",
       "expectedFinishOff": "Nepočítá se: zdrojový soubor tohoto plánu má vypnutá očekávaná data dokončení.",
       "summaryDerived": "Odvozeno z dílčích úkolů: průběh změňte tam. Souhrnný úkol se aktualizuje po přepočítání (F5)."
@@ -690,7 +688,7 @@
     "action": "Vazba mezi projekty…",
     "dialogTitle": "Vazba mezi projekty",
     "sourceFile": "Zdrojový soubor",
-    "pickPlanning": "Vyberte jiný plán v tomto souboru",
+    "pickPlanning": "Zvolte jiný plán v tomto souboru",
     "pickRecent": "Vyberte nedávný soubor",
     "noRecent": "Žádné nedávné soubory",
     "readOnlyNote": "Zdrojový soubor se načte pouze pro čtení — neotevře se jako dokument.",

@@ -352,8 +352,6 @@
   "dialog": {
     "editTitle": "编辑任务",
     "newTitle": "新建任务",
-    "taskGone": "此任务已被删除。你的更改未保存；你可以将其添加为新任务。",
-    "addAsNew": "添加为新任务",
     "name": "名称",
     "nameRequired": "名称 *",
     "description": "描述",
@@ -466,8 +464,8 @@
       "actualDate": "实际日期",
       "remaining": "剩余",
       "afterStatusDate": "晚于状态日期",
-      "expectedFinishNotPossible": "此预计完成日期无法设置：剩余工时将落在此日期之后。请输入新日期。",
-      "expectedFinishOff": "不生效：此计划的源文件已关闭预计完成日期。",
+      "expectedFinishNotPossible": "此完成日期无法实现：剩余工时落在此日期之后。请输入新日期。",
+      "expectedFinishOff": "不计入：此计划的源文件已关闭预计完成日期。",
       "summaryDerived": "由子任务推导得出：请在子任务中修改进度。计算（F5）后摘要任务随之更新。"
     },
     "cpmResult": "CPM 结果",

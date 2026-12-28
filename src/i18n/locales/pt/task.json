@@ -360,8 +360,6 @@
   "dialog": {
     "editTitle": "Editar tarefa",
     "newTitle": "Nova tarefa",
-    "taskGone": "Esta tarefa foi entretanto eliminada. As suas alterações não foram guardadas; pode adicioná-las como nova tarefa.",
-    "addAsNew": "Adicionar como nova tarefa",
     "name": "Nome",
     "nameRequired": "Nome *",
     "description": "Descrição",
@@ -473,9 +471,9 @@
       "expectedFinish": "Fim previsto",
       "actualDate": "Data real",
       "remaining": "Restante",
-      "afterStatusDate": "Fica depois da data de estado",
+      "afterStatusDate": "É posterior à data de estado",
       "expectedFinishNotPossible": "Este fim não é possível: o trabalho restante fica depois desta data. Introduza uma nova data.",
-      "expectedFinishOff": "Não conta: o ficheiro de origem deste planeamento tem as datas de fim previsto desativadas.",
+      "expectedFinishOff": "Não conta: o ficheiro de origem deste planeamento tem as datas de fim previstas desligadas.",
       "summaryDerived": "Derivado das subtarefas: altere o progresso nelas. A tarefa de resumo acompanha após calcular (F5)."
     },
     "cpmResult": "Resultado CPM",
