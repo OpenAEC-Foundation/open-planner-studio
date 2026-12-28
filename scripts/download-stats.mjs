@@ -164,9 +164,7 @@ export async function fetchAllReleases(repo, { token = process.env.GITHUB_TOKEN,
     const batch = await res.json();
     if (!Array.isArray(batch)) throw new Error(`Ongeldig antwoord van GitHub voor ${url}`);
     for (const release of batch) releases.set(release.id ?? release, release);
-    const link = res.headers?.get('link');
-    const hasNext = link ? link.includes('rel="next"') : batch.length === 100;
-    if (!hasNext) break;
+    if (!res.headers?.get('link')?.includes('rel="next"')) break;
   }
   return [...releases.values()];
 }
@@ -175,8 +173,10 @@ function parseArgs(argv) {
   const opts = { format: 'text', repo: DEFAULT_REPO };
   for (const a of argv) {
     if (a.startsWith('--format=')) opts.format = a.slice('--format='.length);
-    else if (a.startsWith('--json-out=')) opts.jsonOut = a.slice('--json-out='.length);
-    else if (a.startsWith('--repo=')) opts.repo = a.slice('--repo='.length);
+    else if (a.startsWith('--json-out=')) {
+      opts.jsonOut = a.slice('--json-out='.length);
+      if (!opts.jsonOut.trim()) throw new Error('Geef een uitvoerpad op bij --json-out.');
+    } else if (a.startsWith('--repo=')) opts.repo = a.slice('--repo='.length);
     else if (a === '--repo') opts.repo = null;
     else if (opts.repo === null) opts.repo = a;
     else throw new Error(`Onbekend argument: ${a}`);
