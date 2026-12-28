@@ -15,7 +15,8 @@ const suppliedDir = await realpath(rawBaseDir).catch(error => {
   if (error.code !== 'ENOENT') throw error;
   return resolve(rawBaseDir);
 });
-const baseDir = basename(suppliedDir) === inbox ? suppliedDir : join(suppliedDir, inbox);
+const direct = basename(resolve(rawBaseDir)) === inbox || basename(suppliedDir) === inbox;
+const baseDir = direct ? suppliedDir : join(suppliedDir, inbox);
 let command;
 try {
   command = JSON.parse(rawCommand);

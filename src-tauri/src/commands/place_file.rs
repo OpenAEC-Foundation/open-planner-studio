@@ -2594,6 +2594,7 @@ mod tests {
                 "ops-test",
                 "ops-test/worktree-0123456789abcdef",
                 "ops-test/worktree-0123456789abcdef/cmd.json",
+                "ops-test/worktree-0123456789abcdef/cmd.json.mh3j2",
                 "ops-test/worktree-0123456789abcdef/cmd-1908000000000-1e9d26a6-2127-4188-b0ef-9780e75ff58a.json.mh3j2",
                 "ops-test/worktree-0123456789abcdef/res.json",
                 "ops-test/worktree-0123456789abcdef/cmd-1908000000000-1e9d26a6-2127-4188-b0ef-9780e75ff58a.json",
