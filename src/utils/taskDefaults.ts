@@ -329,7 +329,17 @@ export function calendarChangePatch(task: Task, updates: Partial<Task>): Partial
   for (const key of Object.keys(patch) as (keyof Task)[]) {
     if (sameValue(task[key], patch[key])) delete patch[key];
   }
-  if (patch.time && sameValue(task.time, mergeTaskTime(task.time, patch.time))) delete patch.time;
+  if (patch.time) {
+    const time = { ...patch.time };
+    const merged = mergeTaskTime(task.time, time);
+    const newMeasure = merged.durationUnit !== task.time.durationUnit || merged.durationMinutes !== task.time.durationMinutes;
+    for (const key of Object.keys(time) as (keyof TaskTime)[]) {
+      if (key === 'scheduleDuration' && newMeasure) continue;
+      if (sameValue(merged[key], task.time[key])) delete time[key];
+    }
+    if (Object.keys(time).length) patch.time = time;
+    else delete patch.time;
+  }
   return patch;
 }
 
