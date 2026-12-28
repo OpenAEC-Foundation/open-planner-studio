@@ -219,7 +219,7 @@ function notifyLibraryLoadFailed(notify: (notification: NotifyInput) => void, de
 
 export async function persistLibrary(
   get: () => LibraryPersistenceState,
-  save: (library: CompanyLibrary) => Promise<void> = saveLibrary,
+  save: (library: CompanyLibrary) => Promise<void> = (lib) => saveLibrary(lib, get),
 ): Promise<void> {
   const s = get();
   if (s.libraryLoadError) notifyLibraryLoadFailed(s.notify, s.libraryLoadError);

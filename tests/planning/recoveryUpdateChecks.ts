@@ -17,6 +17,7 @@ import { createTickQueue } from '@/services/asyncUtil';
 import { IncompleteRecoveryFlushError, registerRecoveryClear, registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites, isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
+import { flushLibraryWrites } from '@/services/library/libraryStore';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
@@ -110,6 +111,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
       '@/services/recovery/recoveryFlush': { flushRecoveryNow, IncompleteRecoveryFlushError },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },
       '@/services/appQuit/shutdownPhase': { claimShutdownWhenFree },
+      '@/services/library/libraryStore': { flushLibraryWrites },
       '@tauri-apps/api/core': { invoke: async () => 'native' },
       '@tauri-apps/plugin-updater': { check: async () => ({
         download: async () => { calls.push('download'); },
@@ -306,6 +308,7 @@ export async function checkUpdaterFinalPhase(): Promise<void> {
       '@/services/recovery/recoveryFlush': { flushRecoveryNow, IncompleteRecoveryFlushError },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },
       '@/services/appQuit/shutdownPhase': { claimShutdownWhenFree },
+      '@/services/library/libraryStore': { flushLibraryWrites },
       '@tauri-apps/api/core': { invoke: async () => 'native' },
       '@tauri-apps/plugin-updater': { check: async () => ({
         download: async () => undefined,
