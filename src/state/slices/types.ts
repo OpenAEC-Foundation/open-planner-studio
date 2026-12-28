@@ -777,6 +777,7 @@ export interface PhaseAssignmentQuestion {
 /** Het zoekresultaat *Afhankelijke projecten* van één document (stap 1.11). */
 export interface DependentProjectsResult {
   documentId: string;
+  incomplete?: boolean;
   /** Het project-id waarop gezocht is; een ander id (bijv. na Opslaan als kopie) telt niet. */
   projectId: string;
   links: DependentLink[];
