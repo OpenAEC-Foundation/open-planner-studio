@@ -55,16 +55,19 @@ export function createKeeper(app: AppStoreContext, open: OpenPath) {
   const state = () => app.store.getState();
   const tracker = new RecoveryDeltaTracker();
   const restored: RecoveryDocInput[] = [];
-  const lastKept = new Map<string, KeptDocument>();
+  const lastKept = new Map<string, { kept: KeptDocument; savedAs: string }>();
+  const savedAs = (payload: DocumentPayload) => JSON.stringify([payload.filePath, payload.knownTargetFingerprint]);
 
   function entry(id: string, payload: DocumentPayload, title: string, save: RecoverySaveInput | null): KeptDocument | null {
     const path = payload.filePath;
     if (!payload.isDirty) {
+      lastKept.delete(id);
       return { path, title, unsaved: false };
     }
     const recovery = save?.upserts.find((record) => record.id === id);
     if (!save || !recovery) {
-      const before = lastKept.get(id);
+      const last = lastKept.get(id);
+      const before = last?.savedAs === savedAs(payload) ? last.kept : undefined;
       console.error(`planner-cli: ${title} could not be written down${before ? '; its last kept version stays' : ''}.`);
       return before ? { ...before, title, behind: true } : null;
     }
@@ -75,7 +78,7 @@ export function createKeeper(app: AppStoreContext, open: OpenPath) {
       ...(known ? { knownTargetFingerprint: known } : {}),
       ...(archive ? { xerArchive: base64(archive()) } : {}),
     }, save, id);
-    lastKept.set(id, kept);
+    lastKept.set(id, { kept, savedAs: savedAs(payload) });
     return kept;
   }
 
@@ -126,7 +129,8 @@ export function createKeeper(app: AppStoreContext, open: OpenPath) {
     if (skippedIds.includes(input.id)) return { ok: false, error: `${doc.title} could not be calculated again, so it does not come back here.` };
     restored.push(input);
     const { behind: _behind, ...usable } = doc;
-    lastKept.set(input.id, usable);
+    const now = state().getOpenDocumentPayloads().find(({ id }) => id === input.id)?.payload;
+    if (now) lastKept.set(input.id, { kept: usable, savedAs: savedAs(now) });
     return { ok: true, documentId: input.id, title: doc.title };
   }
 

@@ -296,6 +296,8 @@ export async function scopeFor(ctx: CommandContext, fs: McpFileFs, input: string
   const folders = ctx.by === 'assistant' ? ctx.folders?.[kind] : undefined;
   if (!folders) return checkScope(home, input);
   const expanded = expandHome(home, input);
+  const chosen = kind === 'read' && ctx.chosenFile !== undefined ? normalizeAbsolutePath(ctx.chosenFile) : null;
+  if (chosen !== null && normalizeAbsolutePath(expanded) === chosen) return { ok: true, path: chosen };
   const checks = folders.map((folder) => checkScope(folder, expanded));
   const inside = checks.find((check) => check.ok);
   if (inside) return inside;
