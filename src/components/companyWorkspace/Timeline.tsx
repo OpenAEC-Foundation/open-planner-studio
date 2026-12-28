@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { OccupancyRow } from '@/services/library/occupancy';
 import { resourceDisplayColor } from '@/engine/renderer/resourcePalette';
 import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
@@ -39,7 +39,7 @@ export function Timeline({
   const l = useLabel();
   const now = today();
   const { zoom, date } = view;
-  const [left, scroll] = useState(0);
+  const [first, setFirst] = useState(0);
   const [width, size] = useState(1000);
   const [limit, more] = useState(() =>
     Math.max(80, Math.ceil(view.scroll / 30) + 40, rows.findIndex((r) => r.libraryItemId === view.resource) + 1),
@@ -70,8 +70,11 @@ export function Timeline({
     return formatDate(v);
   };
   const count = index(end) + 1;
-  const first = Math.max(0, Math.floor(left / cell) - 2);
-  const last = Math.min(count, first + Math.ceil(width / cell) + 5);
+  const visible = Math.ceil(width / cell) + 5;
+  const last = Math.min(count, first + visible);
+  const scroll = useCallback((left: number) => {
+    setFirst(Math.max(0, Math.min(count - visible, Math.floor(left / cell) - 2)));
+  }, [cell, count, visible]);
   const periods = Array.from({ length: Math.max(0, last - first) }, (_, i) => {
     const a = at(first + i),
       b = at(first + i + 1);
@@ -131,7 +134,7 @@ export function Timeline({
       el.scrollLeft = Math.max(0, x - cell * 2);
     previous.current = zoom;
     scroll(el.scrollLeft);
-  }, [idx, date, cell, zoom, list, fixed, view.jump]);
+  }, [idx, date, cell, zoom, list, fixed, view.jump, scroll]);
   const datesWidth = cell * count;
   const sideWidth = `calc(100% - ${datesWidth}px)`;
   const sideStyle = {

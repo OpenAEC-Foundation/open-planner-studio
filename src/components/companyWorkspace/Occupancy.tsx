@@ -13,6 +13,7 @@ import type { CompanyPool } from '@/types/library';
 import type { OccupancyDocInput, OccupancyRow } from '@/services/library/occupancy';
 import { useCompanyWorkspace, type Selection } from './state';
 
+const defaults = { width: 435, hidden: ['projects', 'period'] };
 const load = (row: OccupancyRow, iso: string) => row.docs.reduce((sum, d) => sum + (d.dailyLoad[iso] ?? 0), 0);
 const missing = (row: OccupancyRow) => row.docs.some((d) => !d.counted);
 const first = (row: OccupancyRow) => row.docs.flatMap((d) => (d.firstDay ? [d.firstDay] : [])).sort()[0];
@@ -99,7 +100,6 @@ export function Occupancy({
     };
   }, [id, view]);
   const { date, resource } = view;
-  const defaults = { width: 435, hidden: ['projects', 'period'] };
   const [layout, editor] = useLayout('timeline', defaults);
   const labels = {
     capacity: l('capacity'),

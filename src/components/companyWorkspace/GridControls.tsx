@@ -56,14 +56,14 @@ export function ColumnResize<T>({
   label: string;
   width: number;
   min: number;
-  max?: number;
+  max: number;
   preview?: (width?: number) => void;
   resize: (current: T, width: number) => T;
   editor: LayoutEditor<T>;
 }) {
   const end = useRef<(() => void) | null>(null);
   useLayoutEffect(() => () => end.current?.(), [max, width]);
-  const clamp = (value: number) => Math.max(min, Math.min(max ?? Infinity, value));
+  const clamp = (value: number) => Math.max(min, Math.min(max, value));
   return (
     <span
       {...props}
@@ -73,9 +73,11 @@ export function ColumnResize<T>({
       aria-label={label}
       aria-orientation="vertical"
       aria-valuenow={width}
-      aria-valuemin={min}
+      aria-valuetext={width + 'px'}
+      aria-valuemin={Math.min(min, width)}
       aria-valuemax={max}
       onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
         e.stopPropagation();
@@ -97,13 +99,15 @@ export function ColumnResize<T>({
             const value = dx === 0 ? width : clamp(width + dx);
             if (value === next) return;
             next = value;
+            handle.ariaValueNow = String(next);
             handle.ariaValueText = next + 'px';
             style.setProperty(widthProperty, next + 'px');
             preview?.(next);
           },
           () => {
             editor.pending.current = end.current = null;
-            handle.ariaValueText = null;
+            handle.ariaValueNow = String(width);
+            handle.ariaValueText = width + 'px';
             style.removeProperty(widthProperty);
             preview?.();
             if (!cancelled && next !== width) editor.save(apply);
@@ -130,7 +134,30 @@ const layoutKeys = {
 
 type LayoutKey = keyof typeof layoutKeys;
 
-function readLayout<T>(key: LayoutKey, raw = readLocal(layoutKeys[key])) {
+type Layout = { hidden: string[]; width?: number; widths?: Record<string, number>; order?: string[] };
+
+function mergeUnsaved<T extends Layout>(base: T, local: T, latest: T): T {
+  const hidden = new Set(latest.hidden);
+  for (const id of local.hidden) if (!base.hidden.includes(id)) hidden.add(id);
+  for (const id of base.hidden) if (!local.hidden.includes(id)) hidden.delete(id);
+  const merged = { ...latest, hidden: [...hidden] };
+  if (latest.width === base.width && local.width !== base.width) merged.width = local.width;
+  if (local.order !== base.order && JSON.stringify(latest.order) === JSON.stringify(base.order)) {
+    merged.order = local.order;
+  }
+  if (base.widths && local.widths && latest.widths) {
+    const widths = { ...latest.widths };
+    for (const id of new Set([...Object.keys(base.widths), ...Object.keys(local.widths)])) {
+      if (latest.widths[id] !== base.widths[id]) continue;
+      if (id in local.widths) widths[id] = local.widths[id];
+      else delete widths[id];
+    }
+    merged.widths = widths;
+  }
+  return merged;
+}
+
+function readLayout<T>(key: LayoutKey, initial: T, raw = readLocal(layoutKeys[key])) {
   function parse(): T | undefined {
     try {
       const value = JSON.parse(raw || 'null');
@@ -149,36 +176,49 @@ function readLayout<T>(key: LayoutKey, raw = readLocal(layoutKeys[key])) {
       return;
     }
   }
-  return { key, raw, value: parse() };
+  const value = parse() ?? initial;
+  return { key, raw, value, base: value };
 }
 
-export function useLayout<T>(key: LayoutKey, initial: T) {
-  const [state, set] = useState(() => readLayout<T>(key));
+function refreshLayout<T extends Layout>(
+  state: ReturnType<typeof readLayout<T>>,
+  key: LayoutKey,
+  initial: T,
+  raw: string | null | false,
+) {
+  if (state.key !== key) return readLayout(key, initial, raw || null);
+  if (raw === false || state.raw === raw) return state;
+  const fresh = readLayout(key, initial, raw);
+  if (state.base !== state.value) fresh.value = mergeUnsaved(state.base, state.value, fresh.value);
+  return fresh;
+}
+
+export function useLayout<T extends Layout>(key: LayoutKey, initial: T) {
+  const [state, set] = useState(() => readLayout(key, initial));
   const pending = useRef<PendingResize<T> | null>(null);
   const reload = useCallback(() => {
     const raw = tryReadLocal(layoutKeys[key]);
-    set((prev) => prev.key === key && (raw === false || prev.raw === raw) ? prev : readLayout<T>(key, raw || null));
-  }, [key]);
+    set((prev) => refreshLayout(prev, key, initial, raw));
+  }, [key, initial]);
   useLayoutEffect(reload, [reload]);
   useStoredSettingRefresh(layoutKeys[key], reload);
-  const value = state.key === key ? state.value ?? initial : initial;
   const save = (update: Edit<T>) => {
     const resize = pending.current;
     resize?.cancel();
-    const stored = tryReadLocal(layoutKeys[key]);
-    let raw = stored === false ? state.raw : stored;
-    const current = raw === state.raw ? value : readLayout<T>(key, raw).value ?? initial;
-    const next = update(resize ? resize.apply(current) : current);
-    if (next !== current && stored !== false) {
+    const raw = tryReadLocal(layoutKeys[key]);
+    const current = refreshLayout(state, key, initial, raw);
+    const next = update(resize ? resize.apply(current.value) : current.value);
+    let result = { ...current, value: next };
+    if (next !== current.value && raw !== false) {
       try {
         const json = JSON.stringify(next);
         localStorage.setItem(layoutKeys[key], json);
-        raw = json;
+        result = { key, raw: json, value: next, base: next };
       } catch {}
     }
-    set((prev) => prev.key === key ? { key, raw, value: next } : prev);
+    set((prev) => prev.key === key ? result : prev);
   };
-  return [value, { save, pending }] as const;
+  return [state.key === key ? state.value : initial, { save, pending }] as const;
 }
 
 export function Columns({

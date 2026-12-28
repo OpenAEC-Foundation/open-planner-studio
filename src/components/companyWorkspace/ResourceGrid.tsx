@@ -17,6 +17,7 @@ import { runShowingRefusal } from '@/state/runCommand';
 import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { placeMenuInViewport } from '@/components/canvas/ContextMenu';
+import { TASK_GRID_COLUMN_MAX_WIDTH } from '@/engine/taskGrid/preferences';
 import { ColumnResize, Columns, columnWidth, useLayout } from './GridControls';
 import { Picker, useLabel } from './controls';
 import { typeKeys } from './ResourceTools';
@@ -36,6 +37,8 @@ const widths: Record<string, number> = {
   origin: 155,
 };
 type Layout = { order: string[]; hidden: string[]; widths: Record<string, number> };
+const projectDefaults: Layout = { order: [], hidden: ['origin', 'tasks', 'hours', 'peak', 'over', 'first', 'last'], widths: {} };
+const companyDefaults: Layout = { order: [], hidden: [], widths: {} };
 type ResourcePatches = Map<string, Partial<Resource>>;
 type CompanyChange = { before: ResourcePatches; after: ResourcePatches };
 
@@ -116,10 +119,9 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
     first: l('firstUse'),
     last: l('lastUse'),
   };
-  const extra = managed ? [] : ['origin', 'tasks', 'hours', 'peak', 'over', 'first', 'last'];
-  const defaults: Layout = { order: [], hidden: extra, widths: {} };
+  const defaults = managed ? companyDefaults : projectDefaults;
   const [layout, editor] = useLayout(managed ? 'company' : 'project', defaults);
-  const keys = [...base.filter((k) => k !== 'actions'), ...extra];
+  const keys = [...base.filter((k) => k !== 'actions'), ...defaults.hidden];
   const ordered = [...new Set([...layout.order.filter((k) => keys.includes(k)), ...keys])];
   const columns = [
     ...ordered.filter((k) => !layout.hidden.includes(k) || (draft && ['type', 'maxUnits', 'companyUnits'].includes(k))),
@@ -257,6 +259,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
                   label={l('resize') + ' ' + labels[k]}
                   width={width(k)}
                   min={k === 'color' ? 30 : 65}
+                  max={Math.max(TASK_GRID_COLUMN_MAX_WIDTH, width(k))}
                   resize={(current, width) => current.widths[k] === layout.widths[k]
                     ? { ...current, widths: { ...current.widths, [k]: width } }
                     : current}
