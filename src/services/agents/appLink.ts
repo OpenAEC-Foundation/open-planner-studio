@@ -3,6 +3,7 @@ import type { CommandContext } from '@/commands/command';
 import { appStoreContext, type AppStoreContext } from '@/state/appStore';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { record } from '@/services/mcp/activityLog';
+import { withoutPictures } from '@/services/mcp/pictures';
 import { errorText } from '@/utils/errors';
 import { withAgentChoice } from './agentHost';
 import { dialogGuard } from '@/commands/runtime';
@@ -63,7 +64,7 @@ function recorded(asked: Asked, { reply, failure }: Outcome, started: number): v
   record({
     ts: started, tool: asked.command, summary, durationMs: Date.now() - started, ok: failure === null,
     ...(failure === null ? {} : { error: failure }),
-    argsJson: JSON.stringify(asked.params ?? {}), resultJson: JSON.stringify(reply.ok ?? reply.error),
+    argsJson: JSON.stringify(asked.params ?? {}), resultJson: JSON.stringify(withoutPictures(reply.ok ?? reply.error).rest),
   });
 }
 

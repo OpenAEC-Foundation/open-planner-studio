@@ -1,4 +1,5 @@
 import type { CommandContext } from '@/commands/command';
+import { withoutPictures } from './pictures';
 import { callCommandTool, COMMAND_TOOLS, SEARCH_TOOL, RUN_TOOL, unknownToolMessage, type ToolAnswer } from './commandTools';
 
 export const MCP_SERVER_NAME = 'open-planner-studio';
@@ -30,9 +31,13 @@ function errorMsg(id: JsonRpcId, code: number, message: string): string {
 }
 
 function wrapToolResult(answer: ToolAnswer): object {
+  const { rest, pictures } = withoutPictures(answer.structured);
   return {
-    content: [{ type: 'text', text: JSON.stringify(answer.structured) }],
-    structuredContent: answer.structured,
+    content: [
+      { type: 'text', text: JSON.stringify(rest) },
+      ...pictures.map(({ data, mediaType }) => ({ type: 'image', data, mimeType: mediaType })),
+    ],
+    structuredContent: rest,
     isError: answer.isError,
   };
 }

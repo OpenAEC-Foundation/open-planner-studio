@@ -1,10 +1,12 @@
 import hbSubsetWasmUrl from './vendor/hb-subset.wasm?url';
-import { HB_SUBSET_WASM, type ReportAssets } from './reportAssets';
+import resvgWasmUrl from '@resvg/resvg-wasm/index_bg.wasm?url';
+import { HB_SUBSET_WASM, RESVG_WASM, type ReportAssets } from './reportAssets';
 
+const WASM_URLS: Record<string, string> = { [HB_SUBSET_WASM]: hbSubsetWasmUrl, [RESVG_WASM]: resvgWasmUrl };
 const FONT_URLS = import.meta.glob<string>('./fonts/*.ttf', { query: '?url', import: 'default', eager: true });
 
 function assetUrl(name: string): string {
-  const url = name === HB_SUBSET_WASM ? hbSubsetWasmUrl : FONT_URLS[`./fonts/${name}`];
+  const url = WASM_URLS[name] ?? FONT_URLS[`./fonts/${name}`];
   if (!url) throw new Error(`Gevendord bestand ontbreekt: ${name}`);
   return url;
 }

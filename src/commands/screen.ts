@@ -16,6 +16,7 @@ export interface Screen {
   importLabels: () => ImportLabels;
   text: (key: string, ns: TextNamespace, options?: Record<string, unknown>) => string;
   window: (action: WindowAction) => Promise<void>;
+  picture: () => Promise<{ data: string; width: number; height: number }>;
   askActualStart: (items: readonly ActualStartQuestionItem[]) => Promise<Record<string, string> | null>;
   ai: AiBackups;
   searchDependents: () => Promise<void>;
