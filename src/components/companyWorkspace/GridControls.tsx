@@ -62,7 +62,12 @@ export function ColumnResize<T>({
   editor: LayoutEditor<T>;
 }) {
   const end = useRef<(() => void) | null>(null);
-  useLayoutEffect(() => () => end.current?.(), [max, width]);
+  const committedWidth = useRef(width);
+  useLayoutEffect(() => {
+    committedWidth.current = width;
+    end.current?.();
+  }, [max, width]);
+  useLayoutEffect(() => () => end.current?.(), []);
   const clamp = (value: number) => Math.max(min, Math.min(max, value));
   return (
     <span
@@ -106,8 +111,8 @@ export function ColumnResize<T>({
           },
           () => {
             editor.pending.current = end.current = null;
-            handle.ariaValueNow = String(width);
-            handle.ariaValueText = width + 'px';
+            handle.ariaValueNow = String(committedWidth.current);
+            handle.ariaValueText = committedWidth.current + 'px';
             style.removeProperty(widthProperty);
             preview?.();
             if (!cancelled && next !== width) editor.save(apply);
@@ -134,6 +139,22 @@ const layoutKeys = {
 
 type LayoutKey = keyof typeof layoutKeys;
 
+export const timelineColumnWidths: Readonly<Record<string, number>> = {
+  capacity: 74,
+  peak: 74,
+  deficit: 94,
+  projects: 74,
+  period: 170,
+};
+
+export function timelinePaneWidth(width: number, before: readonly string[], after: readonly string[]): number {
+  for (const [key, pixels] of Object.entries(timelineColumnWidths)) {
+    if (before.includes(key)) width += pixels;
+    if (after.includes(key)) width -= pixels;
+  }
+  return Math.max(160, width);
+}
+
 type Layout = { hidden: string[]; width?: number; widths?: Record<string, number>; order?: string[] };
 
 function mergeUnsaved<T extends Layout>(base: T, local: T, latest: T): T {
@@ -141,7 +162,11 @@ function mergeUnsaved<T extends Layout>(base: T, local: T, latest: T): T {
   for (const id of local.hidden) if (!base.hidden.includes(id)) hidden.add(id);
   for (const id of base.hidden) if (!local.hidden.includes(id)) hidden.delete(id);
   const merged = { ...latest, hidden: [...hidden] };
-  if (latest.width === base.width && local.width !== base.width) merged.width = local.width;
+  if (latest.width !== undefined && base.width !== undefined && local.width !== undefined) {
+    merged.width = latest.width === timelinePaneWidth(base.width, base.hidden, latest.hidden)
+      ? timelinePaneWidth(local.width, local.hidden, merged.hidden)
+      : timelinePaneWidth(latest.width, latest.hidden, merged.hidden);
+  }
   if (local.order !== base.order && JSON.stringify(latest.order) === JSON.stringify(base.order)) {
     merged.order = local.order;
   }

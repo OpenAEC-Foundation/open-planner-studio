@@ -6,7 +6,7 @@ import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { formatDate, parseDate, localTodayIso, addCalendarDays } from '@/utils/dateUtils';
 import type { Resource } from '@/types/resource';
 import type { Selection } from './state';
-import { ColumnResize, columnWidth, type LayoutEditor } from './GridControls';
+import { ColumnResize, columnWidth, timelineColumnWidths, type LayoutEditor } from './GridControls';
 import { useLabel } from './controls';
 import { Icon } from '../icons';
 
@@ -129,18 +129,20 @@ export function Timeline({
       previous.current !== zoom ||
       view.jump ||
       x < el.scrollLeft ||
-      x + cell > el.scrollLeft + el.clientWidth - fixed
+      x + cell > el.scrollLeft + el.clientWidth - header.current!.offsetWidth
     )
       el.scrollLeft = Math.max(0, x - cell * 2);
     previous.current = zoom;
-    scroll(el.scrollLeft);
-  }, [idx, date, cell, zoom, list, fixed, view.jump, scroll]);
+  }, [idx, date, cell, zoom, list, view.jump]);
+  useLayoutEffect(() => {
+    scroll(list.current!.scrollLeft);
+  }, [idx, date, zoom, list, fixed, view.jump, scroll]);
   const datesWidth = cell * count;
   const sideWidth = `calc(100% - ${datesWidth}px)`;
   const sideStyle = {
-    minWidth: 130 + cols.reduce((n, k) => n + (k === 'period' ? 170 : k === 'deficit' ? 94 : 74), 0),
+    minWidth: 130 + cols.reduce((n, k) => n + timelineColumnWidths[k], 0),
     gridTemplateColumns:
-      'minmax(130px,1fr) ' + cols.map((k) => (k === 'period' ? '170px' : k === 'deficit' ? '94px' : '74px')).join(' '),
+      'minmax(130px,1fr) ' + cols.map((k) => timelineColumnWidths[k] + 'px').join(' '),
   };
   const offset = useRef(0);
   const pad = <div style={{ width: cell * first }} />;

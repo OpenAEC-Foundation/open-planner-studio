@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Timeline } from './Timeline';
-import { Columns, drag, useLayout } from './GridControls';
+import { Columns, drag, timelinePaneWidth, useLayout } from './GridControls';
 import { Icon } from '@/components/icons';
 import { Search, useLabel } from './controls';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -224,17 +224,10 @@ export function Occupancy({
         <Columns
           labels={labels}
           hidden={layout.hidden}
-          toggle={(k) => {
-            const delta = k === 'period' ? 170 : k === 'deficit' ? 94 : 74;
-            editor.save((current) => {
-              const show = current.hidden.includes(k);
-              return {
-                ...current,
-                width: Math.max(160, current.width + (show ? delta : -delta)),
-                hidden: show ? current.hidden.filter((x) => x !== k) : [...current.hidden, k],
-              };
-            });
-          }}
+          toggle={(k) => editor.save((current) => {
+            const hidden = current.hidden.includes(k) ? current.hidden.filter((x) => x !== k) : [...current.hidden, k];
+            return { ...current, width: timelinePaneWidth(current.width, current.hidden, hidden), hidden };
+          })}
           reset={() => editor.save(() => defaults)}
         />
         <Search
