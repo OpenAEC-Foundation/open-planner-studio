@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppData } from '@/hooks/useCommand';
+import { documentFields } from '@/state/documentVersion';
 import { run } from '@/state/runCommand';
 import { summaryProgressOf, taskWeightDays } from '@/engine/scheduler/summaryProgress';
 import { isHourModeCalendar } from '@/types/calendar';
@@ -11,7 +12,6 @@ import { documentProjectCode } from '@/utils/documentProjectCode';
 import {
   documentTitle, documentColor, documentCode, buildStats, buildThumbnail,
   untitledOrdinals, displayDocumentTitle, overviewTitles,
-  type ThumbBar,
 } from '@/utils/documents';
 
 export interface DocumentCard {
@@ -22,27 +22,14 @@ export interface DocumentCard {
   color: string;
   isActive: boolean;
   isDirty: boolean;
-  taskCount: number;
-  milestoneCount: number;
-  criticalCount: number;
-  endDate: string | null;
-  scheduleStale?: boolean;
-  statusDate?: string;
-  showStatusTime?: boolean;
-  completion?: number;
-  thumb: ThumbBar[];
 }
 
-export function useDocumentCards(includeOverview = false): DocumentCard[] {
+export function useDocumentCards(disambiguate = false): DocumentCard[] {
   const { t } = useTranslation('common');
   const documents = useAppData((s) => s.documents);
   const activeId = useAppData((s) => s.activeDocumentId);
-  const project = useAppData((s) => s.project);
-  const tasks = useAppData((s) => s.tasks);
-  const calendar = useAppData(s => s.calendar);
-  const calendars = useAppData(s => s.calendars);
-  const scheduleStale = useAppData(s => s.scheduleStale);
-  const cpmResult = useAppData((s) => s.cpmResult);
+  const projectName = useAppData(s => s.project.name);
+  const projectId = useAppData(s => s.project.id);
   const filePath = useAppData((s) => s.filePath);
   const isDirty = useAppData((s) => s.isDirty);
   const activeCode = useAppData((s) => documentProjectCode(s.project, s.xerImportMetadata));
@@ -50,60 +37,72 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
 
   return useMemo(() => {
     const untitled = t('project.untitled');
-    const fileBase = (p: string | null) => (p ? basename(p) : null);
-
     const rawTitles = documents.map((entry) => {
-      const active = entry.id === activeId;
-      const p = active ? project : entry.payload!.project;
-      const fp = active ? filePath : entry.payload!.filePath;
-      const code = active ? activeCode : documentProjectCode(p, entry.payload!.xerImportMetadata);
-      return documentTitle(fp, p.name, code, active ? activePlanning : entry.payload!.ifcxReferences?.planning !== undefined);
+      if (entry.id === activeId) return documentTitle(filePath, projectName, activeCode, activePlanning);
+      const doc = entry.payload!;
+      return documentTitle(doc.filePath, doc.project.name, documentProjectCode(doc.project, doc.xerImportMetadata), doc.ifcxReferences?.planning !== undefined);
     });
     const ordinals = untitledOrdinals(rawTitles);
 
     const titles = rawTitles.map((raw, i) => displayDocumentTitle(raw, ordinals[i], untitled));
-    const labels = includeOverview
+    const labels = disambiguate
       ? overviewTitles(titles, documents.map(entry => entry.id === activeId ? filePath : entry.payload!.filePath))
       : titles;
 
     return documents.map((entry, i) => {
       const active = entry.id === activeId;
-      const p = active ? project : entry.payload!.project;
-      const tl = active ? tasks : entry.payload!.tasks;
-      const cpm = active ? cpmResult : entry.payload!.cpmResult;
       const fp = active ? filePath : entry.payload!.filePath;
-      const dirty = active ? isDirty : entry.payload!.isDirty;
-
-      const color = documentColor(p.id);
       const title = labels[i];
-      const stats = buildStats(tl, cpm, p.endDate);
-      const cal = active ? calendar : entry.payload!.calendar;
-      const cals = active ? calendars : entry.payload!.calendars;
-      const leaves = includeOverview ? tl.filter(task => isLeafTask(task) && !task.isHammock) : [];
-      const completion = leaves.length
-        ? summaryProgressOf(leaves, task => taskWeightDays(task, cal, cals)).completion
-        : undefined;
-
       return {
         id: entry.id,
         title,
-        fileName: title === fp ? null : fileBase(fp),
+        fileName: fp && title !== fp ? basename(fp) : null,
         code: documentCode(title),
-        color,
+        color: documentColor(active ? projectId : entry.payload!.project.id),
         isActive: active,
-        isDirty: dirty,
-        taskCount: stats.taskCount,
-        milestoneCount: stats.milestoneCount,
-        criticalCount: stats.criticalCount,
-        endDate: includeOverview && stats.endDate ? momentLabel(calendarClock(cal), stats.endDate, 'end') : stats.endDate,
-        scheduleStale: active ? scheduleStale : entry.payload!.scheduleStale,
-        statusDate: p.statusDate,
-        showStatusTime: isHourModeCalendar(cal),
-        completion,
-        thumb: includeOverview ? buildThumbnail(tl, color) : [],
+        isDirty: active ? isDirty : entry.payload!.isDirty,
       };
     });
-  }, [documents, activeId, project, tasks, calendar, calendars, scheduleStale, cpmResult, filePath, isDirty, activeCode, activePlanning, t, includeOverview]);
+  }, [documents, activeId, projectName, projectId, filePath, isDirty, activeCode, activePlanning, t, disambiguate]);
+}
+
+export function useOverviewCards() {
+  const cards = useDocumentCards(true);
+  const documents = useAppData(s => s.documents);
+  const project = useAppData(s => s.project);
+  const tasks = useAppData(s => s.tasks);
+  const calendar = useAppData(s => s.calendar);
+  const calendars = useAppData(s => s.calendars);
+  const scheduleStale = useAppData(s => s.scheduleStale);
+  const cpmResult = useAppData(s => s.cpmResult);
+
+  return useMemo(() => {
+    const active = { project, tasks, calendar, calendars, scheduleStale, cpmResult };
+    return cards.map((card, i) => {
+      const doc = card.isActive ? active : documents[i].payload!;
+      const stats = buildStats(doc.tasks, doc.cpmResult, doc.project.endDate);
+      const leaves = doc.tasks.filter(task => isLeafTask(task) && !task.isHammock);
+      return {
+        ...card,
+        ...stats,
+        endDate: stats.endDate ? momentLabel(calendarClock(doc.calendar), stats.endDate, 'end') : null,
+        scheduleStale: doc.scheduleStale,
+        statusDate: doc.project.statusDate,
+        showStatusTime: isHourModeCalendar(doc.calendar),
+        completion: leaves.length
+          ? summaryProgressOf(leaves, task => taskWeightDays(task, doc.calendar, doc.calendars)).completion
+          : undefined,
+        thumb: buildThumbnail(doc.tasks, card.color),
+      };
+    });
+  }, [cards, documents, project, tasks, calendar, calendars, scheduleStale, cpmResult]);
+}
+
+export function useRailStats(id: string | undefined) {
+  const tasks = useAppData(s => id === undefined ? undefined : documentFields(s, id)?.tasks);
+  const cpm = useAppData(s => id === undefined ? undefined : documentFields(s, id)?.cpmResult);
+  const endDate = useAppData(s => id === undefined ? undefined : documentFields(s, id)?.project.endDate);
+  return useMemo(() => tasks ? buildStats(tasks, cpm ?? null, endDate ?? '') : null, [tasks, cpm, endDate]);
 }
 
 export function useDocumentActions() {
