@@ -36,6 +36,17 @@ if (listed.error || listed.status !== 0) {
   }
 }
 
+const engineStarted = Date.now();
+const ran = spawnSync(program, [...before, 'run', '--cmd', 'document.inspect'], { cwd: home, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 << 20 });
+const engineSeconds = (Date.now() - engineStarted) / 1000;
+if (ran.error || ran.status !== 0) {
+  fail(`run --cmd document.inspect: ${ran.error?.message ?? `exit ${ran.status ?? ran.signal}`} ${ran.stderr ?? ''}`.trim());
+} else {
+  const answer = ran.stdout.split('\n').map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((line) => line?.command === 'document.inspect');
+  if (answer?.ok === true && answer.envelope?.activeDocumentId) console.log(`OK  the engine runs document.inspect on a new document in ${engineSeconds.toFixed(1)} s`);
+  else fail(`run --cmd document.inspect did not answer: ${ran.stdout.slice(0, 300)} ${ran.stderr ?? ''}`.trim());
+}
+
 const initialized = await new Promise((done) => {
   const since = Date.now();
   const child = spawn(program, [...before, 'mcp'], { env, stdio: ['pipe', 'pipe', 'inherit'] });
