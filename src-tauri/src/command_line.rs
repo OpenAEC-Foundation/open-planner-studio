@@ -6,6 +6,8 @@ use tauri::Manager;
 
 const PROGRAM: &str = "planner-cli";
 const ASKED_MARKER: &str = "command-line-offered";
+const WRAPPER_START: &str = "#!/bin/sh\n# Written by Open Planner Studio, which keeps it pointing at the app.\nexec ";
+const WRAPPER_END: &str = "\"$@\"\n";
 
 struct Place {
     target: PathBuf,
@@ -24,7 +26,62 @@ fn shell_quoted(path: &Path) -> String {
 }
 
 fn wrapper(program: &Path, first_args: &str) -> String {
-    format!("#!/bin/sh\nexec {} {first_args}\"$@\"\n", shell_quoted(program))
+    format!("{WRAPPER_START}{} {first_args}{WRAPPER_END}", shell_quoted(program))
+}
+
+#[cfg(target_os = "linux")]
+fn quoted_program(call: &str) -> Option<String> {
+    let mut rest = call.strip_prefix('\'')?;
+    let mut program = String::new();
+    loop {
+        let end = rest.find('\'')?;
+        program.push_str(&rest[..end]);
+        rest = &rest[end + 1..];
+        match rest.strip_prefix("\\''") {
+            Some(more) => {
+                program.push('\'');
+                rest = more;
+            }
+            None => return Some(program),
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn written_by_app(script: &str) -> bool {
+    script
+        .strip_prefix(WRAPPER_START)
+        .and_then(quoted_program)
+        .is_some_and(|program| script == wrapper(Path::new(&program), "--cli "))
+}
+
+#[cfg(target_os = "linux")]
+pub fn refresh_wrapper() {
+    let Some(place) = place() else { return };
+    let Ok(current) = std::fs::read_to_string(&place.target) else { return };
+    if current != place.script && written_by_app(&current) {
+        let _ = replace_wrapper(&place);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn replace_wrapper(place: &Place) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut staged = place.target.clone().into_os_string();
+    staged.push(format!(".{}.tmp", std::process::id()));
+    let staged = PathBuf::from(staged);
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o755)
+        .open(&staged)
+        .and_then(|mut file| file.write_all(place.script.as_bytes()))
+        .and_then(|()| std::fs::rename(&staged, &place.target));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&staged);
+    }
+    written
 }
 
 #[cfg(target_os = "macos")]

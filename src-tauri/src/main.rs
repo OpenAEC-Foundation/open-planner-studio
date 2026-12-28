@@ -119,6 +119,8 @@ fn main() {
     // AppImage: menu-item en logo voor de gebruiker neerzetten (zie `desktop_integration`).
     #[cfg(target_os = "linux")]
     std::thread::spawn(desktop_integration::integrate_appimage);
+    #[cfg(target_os = "linux")]
+    std::thread::spawn(command_line::refresh_wrapper);
 
     let mut builder = tauri::Builder::default();
 
