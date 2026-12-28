@@ -299,6 +299,9 @@ pub struct Front {
 /// for a session that others share and that hands its documents over ([`headless`]).
 pub trait Host {
     fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String>;
+    /// Who asks what comes next ([`link::Request::caller`]), in a session that more than one uses. A host with more than
+    /// one document can then see that another one is in front than this caller last worked in.
+    fn caller(&mut self, _caller: Option<&str>) {}
     fn front(&self) -> Front {
         Front::default()
     }
@@ -307,6 +310,9 @@ pub trait Host {
     /// says that its unsaved work could not be written down, or only an older version of it: the server without a window
     /// does not stop for that. One with `behind` stays here when the open app takes the others, because the newer work is
     /// still here; after a crash it is the best there is, and the app gets it.
+    ///
+    /// What is too large for the text of a document, such as the model it was read from, goes in a file of its own
+    /// ([`headless::attach`]), and the document names it: `"attachments": ["<name>"]`.
     fn kept(&self) -> Vec<Value> {
         Vec::new()
     }

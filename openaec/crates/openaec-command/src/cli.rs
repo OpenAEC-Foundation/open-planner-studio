@@ -402,7 +402,19 @@ fn launch(names: &[&str]) -> Result<Child, String> {
     let here = std::env::current_exe().map_err(|e| e.to_string())?;
     let folder = here.parent().unwrap_or(&here);
     let program = app_image().filter(|p| p.is_file()).or_else(|| names.iter().map(|name| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))).find(|p| p.is_file()));
-    detached(Command::new(program.ok_or_else(|| format!("it is not in {}. Open it yourself and try again.", folder.display()))?))
+    let program = program.ok_or_else(|| format!("it is not in {}. Open it yourself and try again.", folder.display()))?;
+    let Some(first) = snap_desktop(&program, std::env::var_os("SNAP").map(PathBuf::from)) else { return detached(Command::new(program)) };
+    let mut command = Command::new(first);
+    command.arg(program);
+    detached(command)
+}
+
+/// What starts an app with a window in a snap: the script that finds GTK and WebKit in the GNOME or KDE snap. For the command of
+/// the app snapd puts it in front, but the command line starts the app itself, because a snap may not run `/snap/bin/…`. From
+/// `core24` on there is a `gpu-…-wrapper` before it, which this does not start.
+fn snap_desktop(program: &std::path::Path, folder: Option<PathBuf>) -> Option<PathBuf> {
+    let folder = folder.filter(|folder| program.starts_with(folder))?;
+    Some(folder.join("snap/command-chain/desktop-launch")).filter(|script| script.is_file())
 }
 
 /// Start the server without a window: this program, in the settings folder. It would keep the folder of whoever starts it in use.
@@ -527,6 +539,19 @@ mod tests {
         assert_eq!(snap("/snap/open-x-studio/12").as_deref(), Some("/snap/bin/open-x-studio.x-cli"));
         assert_eq!(snap("/snap/code/3"), None, "started from another snap");
         assert_eq!(snap_command(program, None, None), None);
+    }
+
+    #[test]
+    fn a_snap_starts_the_app_with_what_its_window_needs() {
+        let snap = std::env::temp_dir().join(format!("openaec-snap-{}", std::process::id()));
+        let (program, script) = (snap.join("usr/bin/open-x-studio"), snap.join("snap/command-chain/desktop-launch"));
+        assert_eq!(snap_desktop(&program, Some(snap.clone())), None, "a snap without the extension");
+        std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+        std::fs::write(&script, "").unwrap();
+        assert_eq!(snap_desktop(&program, Some(snap.clone())), Some(script));
+        assert_eq!(snap_desktop(std::path::Path::new("/usr/bin/open-x-studio"), Some(snap.clone())), None, "started from another snap");
+        assert_eq!(snap_desktop(&program, None), None);
+        std::fs::remove_dir_all(&snap).unwrap();
     }
 
     #[test]

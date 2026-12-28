@@ -21,6 +21,9 @@ export interface KeptDocument {
   knownTargetFingerprint?: TargetFingerprint;
   xerArchive?: string;
   ifcSourceCopy?: string;
+  ifcSourceAttachment?: string;
+  attachments?: string[];
+  callers?: string[];
   behind?: true;
   undo?: HistoryRecord;
 }
@@ -31,12 +34,13 @@ export interface ContinueDeps {
   app: AppStoreContext;
   run: (call: CommandCall) => Promise<RanCommand>;
   choose: (path: string) => void;
+  attachment: (name: string) => Promise<Uint8Array>;
   refuse?: () => string | null;
 }
 
 export const CONTINUE_TAKES = 'document.continue takes a kept document or a path.';
 
-export const HAND_OVER_TEXT_LIMIT = 128 << 20;
+export const INLINE_SOURCE_LIMIT = 64 << 20;
 
 export function base64(bytes: Uint8Array): string {
   let text = '';
@@ -56,10 +60,18 @@ export function ownIfc(recovery: RecoveryDocContent): boolean {
   return !recovery.ifcSource && !recovery.ifcx;
 }
 
-async function withSource(doc: KeptDocument & { recovery: RecoveryDocContent }, input: RecoveryDocInput): Promise<RecoveryDocInput> {
+async function sourceCopyOf(doc: KeptDocument, attachment: ContinueDeps['attachment']): Promise<Uint8Array | null> {
+  if (doc.ifcSourceCopy) return unbase64(doc.ifcSourceCopy);
+  return doc.ifcSourceAttachment ? attachment(doc.ifcSourceAttachment) : null;
+}
+
+async function withSource(
+  doc: KeptDocument & { recovery: RecoveryDocContent }, input: RecoveryDocInput, attachment: ContinueDeps['attachment'],
+): Promise<RecoveryDocInput> {
   const reference = doc.recovery.ifcSource;
-  if (!reference || input.ifcSource || !doc.ifcSourceCopy) return input;
-  return recoveryDocumentWithSource(unbase64(doc.ifcSourceCopy), input, reference).catch(() => input);
+  if (!reference || input.ifcSource) return input;
+  const copy = await sourceCopyOf(doc, attachment);
+  return copy ? recoveryDocumentWithSource(copy, input, reference).catch(() => input) : input;
 }
 
 function withTarget(doc: KeptDocument & { recovery: RecoveryDocContent }, input: RecoveryDocInput): RecoveryDocInput {
@@ -135,7 +147,7 @@ async function reopen(path: string, part: string | undefined, given: Partial<Kep
   return continued;
 }
 
-async function adopt(doc: KeptDocument & { recovery: RecoveryDocContent }, { app, refuse }: ContinueDeps): Promise<Continued> {
+async function adopt(doc: KeptDocument & { recovery: RecoveryDocContent }, { app, refuse, attachment }: ContinueDeps): Promise<Continued> {
   const { recovery, xerArchive, undo, title, path, part } = doc;
   const from = { path, ...(part === undefined ? {} : { part }) };
   const here = `${title} is open here already.`;
@@ -143,7 +155,7 @@ async function adopt(doc: KeptDocument & { recovery: RecoveryDocContent }, { app
   const history = historyOf(undo, recovery.id, title, await fitsRecord(recovery));
   if (!Array.isArray(history)) return history;
   const archives = new Map(recovery.xerArchive && xerArchive ? [[recovery.xerArchive, unbase64(xerArchive)]] : []);
-  const input = withTarget(doc, await withSource(doc, await readRecoveryDocument({ ...recovery, mtime: null }, archives)));
+  const input = withTarget(doc, await withSource(doc, await readRecoveryDocument({ ...recovery, mtime: null }, archives), attachment));
   const refused = refuse?.();
   if (refused) return { ok: false, error: `${title} stays where it is: ${refused}` };
   switch (app.store.getState().adoptDocument(input, history, from)) {

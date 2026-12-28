@@ -81,11 +81,21 @@ apps:
       - audio-playback
   planner-cli:
     command: usr/bin/planner-cli
+    environment:
+      XDG_CONFIG_HOME: $SNAP_USER_DATA/.config
     plugs:
       - home
       - removable-media
       - network
       - network-bind
+      - desktop
+      - desktop-legacy
+      - gsettings
+      - opengl
+      - wayland
+      - x11
+      - browser-support
+      - audio-playback
 
 parts:
   open-planner-studio:

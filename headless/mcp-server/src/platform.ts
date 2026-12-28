@@ -9,6 +9,12 @@ export type ScopedFiles = McpFileFs & { paths: PathFiles };
 
 export type FolderLookup = { real: string; key: string } | 'missing' | 'not-a-folder';
 
+export interface Attachments {
+  has(name: string): Promise<boolean>;
+  write(name: string, bytes: Uint8Array): Promise<void>;
+  read(name: string): Promise<Uint8Array>;
+}
+
 export interface HeadlessPlatform {
   home: string;
   documents: string;
@@ -16,6 +22,7 @@ export interface HeadlessPlatform {
   folder(path: string): Promise<FolderLookup>;
   files(folders: ScopedFolders): Promise<ScopedFiles>;
   backup: BackupFs;
+  attachments: Attachments;
   agentChoice(): AgentChoice;
   asset(name: string): Promise<Uint8Array<ArrayBuffer> | null>;
 }

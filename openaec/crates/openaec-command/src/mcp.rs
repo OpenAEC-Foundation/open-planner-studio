@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(found, json!({ "commands": [commands[1]] }));
         assert_eq!(found["commands"][0]["params"]["properties"]["title"]["type"], "string");
         // At most what was asked for, the best first, and how many there are.
-        let found = look(json!({ "search": "document report chapter", "max": 1 }));
+        let found = look(json!({ "search": "add a chapter to the report of the document", "max": 1 }));
         assert_eq!((found["commands"][0]["id"].as_str(), found["total"].as_u64()), (Some("report.addSection"), Some(3)));
         // Its own keywords find a command; they are not in the answer.
         assert_eq!(look(json!({ "search": "broken" })), json!({ "commands": [{ "id": "report.fail", "description": "Always fails.", "params": commands[2].params, "needsApp": false, "changes": false }] }));

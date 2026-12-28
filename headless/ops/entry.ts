@@ -1,8 +1,10 @@
+import type { CommandContext } from '@/commands/command';
 import { runAsOne, runCommands, runOne, type CommandCall, type RanAsOne, type RanCommand } from '@/commands/runCommands';
 import { mcpDocumentTitle } from '@/commands/runtime';
+import { createCallerTargets } from '@/services/agents/callerTargets';
 import type { AgentFolders } from '@/services/agents/agentChoice';
 import { createHeadlessHost, type HeadlessHost, type HostOptions } from '../mcp-server/src/host';
-import type { HeadlessPlatform } from '../mcp-server/src/platform';
+import type { Attachments, HeadlessPlatform } from '../mcp-server/src/platform';
 import { commandsOutput } from '../mcp-server/src/commandsCli';
 import { opsPlatform } from './platform';
 import { createKeeper, type Gave } from './kept';
@@ -14,17 +16,19 @@ export interface SavedDocument { documentId: string; title: string; ok: boolean;
 
 export interface Ops {
   init(platform: HeadlessPlatform, options?: Partial<HostOptions>): Promise<void>;
-  execute(id: string, params?: unknown): Promise<RanCommand>;
-  runAll(calls: CommandCall[]): Promise<RanAsOne>;
+  execute(id: string, params?: unknown, caller?: string | null): Promise<RanCommand>;
+  runAll(calls: CommandCall[], caller: string | null): Promise<RanAsOne>;
   front(): FrontDocument;
   kept(): Promise<(KeptDocument | null)[]>;
-  continue(doc: unknown): Promise<Continued>;
+  continue(doc: unknown, caller: string | null): Promise<Continued>;
   gave(taken: unknown): Gave;
   saveAll(): Promise<SavedDocument[]>;
   allow(folders: AgentFolders): Promise<AgentFolders>;
 }
 
 let host: HeadlessHost | null = null;
+let attachments: Attachments | null = null;
+const targets = createCallerTargets(() => started().app);
 let keeper: ReturnType<typeof createKeeper> | null = null;
 
 function started(): HeadlessHost {
@@ -32,12 +36,14 @@ function started(): HeadlessHost {
   return host;
 }
 
-async function run(id: string, params: unknown): Promise<RanCommand> {
-  return runOne({ command: id, params }, await started().chosenContext());
+async function forCaller<T>(caller: string | null, run: (ctx: CommandContext) => Promise<T>): Promise<T> {
+  return targets.run(caller, await started().chosenContext(), run);
 }
 
 function keeping(): ReturnType<typeof createKeeper> {
+  if (attachments === null) throw new Error('ops.init(platform) has not run yet.');
   return keeper ??= createKeeper(started().app, {
+    attachments, targets,
     run: async (call) => runOne(call, await started().chosenContext()),
     choose: (path) => started().choose(path),
   });
@@ -45,10 +51,11 @@ function keeping(): ReturnType<typeof createKeeper> {
 
 const ops: Ops = {
   async init(platform, options = {}) {
+    attachments = platform.attachments;
     host = await createHeadlessHost(platform, { root: null, backup: false, readOnly: false, ...options });
   },
-  execute: (id, params = {}) => run(id, params),
-  runAll: async (calls) => runAsOne(calls, await started().chosenContext()),
+  execute: (id, params = {}, caller = null) => forCaller(caller, (ctx) => runOne({ command: id, params }, ctx)),
+  runAll: (calls, caller) => forCaller(caller, (ctx) => runAsOne(calls, ctx)),
   front() {
     const s = started().app.store.getState();
     const info = s.getOpenDocuments().find((doc) => doc.id === s.activeDocumentId);
@@ -59,7 +66,7 @@ const ops: Ops = {
     };
   },
   kept: () => keeping().kept(),
-  continue: (doc) => keeping().continue(doc),
+  continue: (doc, caller) => keeping().continue(doc, caller),
   gave: (taken) => keeping().gave(taken),
   async saveAll() {
     const running = started();
