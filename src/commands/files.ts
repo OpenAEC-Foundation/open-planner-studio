@@ -606,8 +606,6 @@ export const fileCommands: Command[] = [
       if (output.prepared && existed && !replacement) return commandError(ctx, 'VALIDATION',
         replacing ? NOT_SAFELY_REPLACEABLE(path)
           : 'IFC export with a building model or data from other programs requires a new file name, even with overwrite: true.');
-      if (!existed && !fs.writeNewUserBytes) return commandError(ctx, 'VALIDATION',
-        'This file host cannot create an exclusive new byte file. Nothing was written.');
       const ifcSchema = fileToolDeps.mainRouteUnlessForeign && output.prepared ? output.prepared.source.schemaName : projectIfcSchema(input.project);
       const question = ifcSchemaQuestionFor(state.project, state.ifcSource);
       let replaceNotice: string | undefined;
@@ -643,8 +641,7 @@ export const fileCommands: Command[] = [
             const failure = replaceError(ctx, path, result, stopped);
             if (failure) return failure;
             if (result.code === 'replaced') replaceNotice = replacedNotice(path, result);
-          } else if (output.prepared) await fs.writeNewUserBytes!(path, output.prepared.bytes);
-          else {
+          } else {
             let stopped: CommandResult | null = null;
             const refuseModel = () => {
               stopped = commandError(ctx, 'VALIDATION', `'${path}' may be a model linked to an open IFCX schedule. Nothing was written. Export to another path.`);
@@ -654,14 +651,24 @@ export const fileCommands: Command[] = [
               if (!stopped && isIfcxModelPath(ctx.app.store.getState(), path)) refuseModel();
               return stopped !== null;
             }, refuseModel);
-            if (existed) await fs.writeTextFile(path, output.content, guard);
-            else await fs.writeNewUserBytes!(path, new TextEncoder().encode(output.content), guard);
+            if (existed && !output.prepared) {
+              await fs.writeTextFile(path, output.content, guard);
+            } else {
+              if (!fs.writeNewUserBytes) return commandError(ctx, 'VALIDATION',
+                'This file host cannot create an exclusive new byte file. Nothing was written.');
+              const bytes = output.prepared?.bytes ?? output.bytes ?? new TextEncoder().encode(output.content);
+              await fs.writeNewUserBytes(path, bytes, guard);
+            }
             if (stopped) return stopped;
           }
         } catch (e) {
-          if (e instanceof ByteWriteError && e.reason === 'create-new') return commandError(ctx, 'VALIDATION',
-            `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${!output.prepared || fs.replaceUserBytes
-              ? 'export again with overwrite: true if you mean to replace it.' : 'export again to a new file name.'}`);
+          if (e instanceof ByteWriteError && e.reason === 'create-new'
+            && (e.cause === undefined || await fs.exists(path).catch(() => false))) {
+            const retry = !output.prepared || fs.replaceUserBytes
+              ? 'export again with overwrite: true if you mean to replace it.' : 'export again to a new file name.';
+            return commandError(ctx, 'VALIDATION',
+              `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${retry}`);
+          }
           if (e instanceof ByteWriteError && e.reason === 'source-changed') return commandError(ctx, 'INTERNAL',
             `The app does not know whether '${path}' was written correctly: something changed in the folder during the write. ` +
             'Nothing was restored or cleaned up. Check the file, or export again to a new file name.');
