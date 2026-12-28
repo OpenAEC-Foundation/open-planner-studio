@@ -5,7 +5,7 @@ import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import type { RecoverySaveInput } from '@/services/recovery/recoveryStore';
-import { fitsRecord, writeHistory } from '@/state/historyRecord';
+import { fitsRecord, fitsSaved, writeHistory } from '@/state/historyRecord';
 import type { SessionHistoryEvent } from '@/state/sessionHistory';
 import { mcpDocumentTitle } from '@/commands/runtime';
 import { isActivePristine } from '@/state/activePlaceholder';
@@ -36,7 +36,7 @@ export function createKeeper(app: AppStoreContext, deps: Omit<ContinueDeps, 'app
     const where = { path, title, ...(part === undefined ? {} : { part }) };
     if (!payload.isDirty && path !== null) {
       lastKept.delete(id);
-      const undo = writeHistory(history, id, payload.knownTargetFingerprint?.sha256 ?? null);
+      const undo = writeHistory(history, id, fitsSaved(payload));
       return { ...where, unsaved: false, ...(undo ? { undo } : {}) };
     }
     const recovery = save?.upserts.find((record) => record.id === id);

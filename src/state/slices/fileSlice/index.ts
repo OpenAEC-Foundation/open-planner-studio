@@ -52,15 +52,17 @@ export {
   type AppliedOpenedImport, type OpenOpenedFileOptions,
 } from './exportImport';
 
+export type SavedBy = 'person' | 'assistant';
+
 export interface FileSlice {
   openFile: (labels?: ImportLabels) => Promise<void>;
   openOpenedFile: (
     opened: OpenedFile, labels?: ImportLabels, options?: OpenOpenedFileOptions,
   ) => Promise<void>;
-  saveFile: () => Promise<boolean>;
+  saveFile: (by?: SavedBy) => Promise<boolean>;
   saveFileForDocument: (documentId: string) => Promise<boolean>;
   saveDocumentBackup: (documentId: string) => Promise<{ name: string; viaDownload?: boolean } | null>;
-  saveFileAs: (path?: string) => Promise<boolean>;
+  saveFileAs: (path?: string, by?: SavedBy) => Promise<boolean>;
   confirmForeignChangesWrite: (prepared: PreparedIfcWrite, question: ForeignChangesQuestion) => Promise<boolean>;
   commitSavedDocument: (document: DocumentContentRef, savedSource: IFCSaveSource, destination?: SaveDestination, prepared?: PreparedIfcWrite, missingSourceSaveAs?: boolean, written?: TargetFingerprint | null, writtenName?: string,
     ifcxSource?: import('@/services/ifc/ifcx/ifcxSource').IfcxSource) => boolean;
@@ -443,6 +445,14 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     if (!same) get().setUI({ externalSourceUpdates: next });
   };
 
+  const chosenOnSave = async (save: () => Promise<boolean>, documentId: string, by: SavedBy = 'person'): Promise<boolean> => {
+    const saved = await save();
+    const s = get();
+    const path = s.activeDocumentId === documentId ? s.filePath : s.documents.find(({ id }) => id === documentId)?.payload?.filePath;
+    if (saved && by === 'person' && path) s.chooseFile(path);
+    return saved;
+  };
+
   const slice: FileSlice = {
     ...saveFlow,
     ...exportImportActions,
@@ -454,6 +464,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     chooseFile: (path) => set((s) => {
       if (!s.chosenFiles.some((chosen) => samePath(chosen, path))) s.chosenFiles.push(path);
     }),
+
+    saveFile: (by) => chosenOnSave(() => saveFlow.saveFile(), get().activeDocumentId, by),
+    saveFileAs: (path, by) => chosenOnSave(() => saveFlow.saveFileAs(path), get().activeDocumentId, by),
+    saveFileForDocument: (documentId) => chosenOnSave(() => saveFlow.saveFileForDocument(documentId), documentId),
 
     openOpenedFile: async (opened, labels, options) => {
       await exportImportActions.openOpenedFile(opened, labels, options);

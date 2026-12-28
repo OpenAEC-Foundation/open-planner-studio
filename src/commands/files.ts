@@ -404,7 +404,6 @@ async function savedOrNot(ctx: CommandContext, save: () => Promise<boolean>): Pr
     if (store.getState().notify === hearing) store.setState({ notify });
   }
   const file = store.getState().filePath;
-  if (outcome.value && ctx.by === 'person' && file !== null) store.getState().chooseFile(file);
   if (outcome.value) return { ok: true, envelope: buildEnvelope(ctx), data: { file, ...(notices.length > 0 ? { notices } : {}) } };
   const reason = outcome.unasked.length > 0 ? `Not saved. ${outcome.unasked.join(' ')}`
     : notices.length > 0 ? 'Not saved; `notices` says why.' : 'Not saved.';
@@ -433,7 +432,7 @@ async function saveTo(path: string, overwrite: boolean, ctx: CommandContext): Pr
   }
   const late = assistantStillOnCheckedDocument(ctx);
   if (late) return late;
-  return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path));
+  return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(scope.path, ctx.by));
 }
 
 export const fileCommands: Command[] = [
@@ -460,7 +459,7 @@ export const fileCommands: Command[] = [
       if (!saveTargetRef(state) && !canPickSaveTarget()) {
         return commandError(ctx, 'VALIDATION', 'This document has no file yet: save it with file.saveAs and a path.');
       }
-      return savedOrNot(ctx, () => state.saveFile());
+      return savedOrNot(ctx, () => state.saveFile(ctx.by));
     },
   },
   {
@@ -483,7 +482,7 @@ export const fileCommands: Command[] = [
       if (refused) return refused;
       if (ctx.by === 'assistant') return commandError(ctx, 'VALIDATION', 'file.saveAs: path is required.');
       if (!canPickSaveTarget()) return commandError(ctx, 'VALIDATION', 'file.saveAs needs `path` without the app.');
-      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs());
+      return savedOrNot(ctx, () => ctx.app.store.getState().saveFileAs(undefined, ctx.by));
     },
   },
   {
@@ -767,6 +766,7 @@ export const fileCommands: Command[] = [
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });
       bindExpectedDoc(ctx);
+      if (ctx.by === 'person') ctx.app.store.getState().chooseFile(path);
 
       const after = ctx.app.store.getState();
       const payloadById = new Map(after.getOpenDocumentPayloads().map(document => [

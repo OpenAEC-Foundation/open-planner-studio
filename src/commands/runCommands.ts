@@ -2,7 +2,7 @@ import { isRecord } from '@/utils/guards';
 import { castDraft } from 'immer';
 import type { CommandContext, CommandEnvelope, CommandErr, CommandErrorCode, CommandOk, CommandResult } from './command';
 import type { AppState, AppStoreContext } from '@/state/appStoreFactory';
-import { mergeHistoryEvents, type SessionHistoryEvent } from '@/state/sessionHistory';
+import { mergeHistoryEvents, recordingAssistant, type SessionHistoryEvent } from '@/state/sessionHistory';
 import { execute, refuseBeforeRun } from './execute';
 import { getCommand } from './registry';
 import { buildEnvelope } from './runtime';
@@ -77,9 +77,10 @@ function runChecked(
   calls: readonly CommandCall[],
   ctx: CommandContext,
   onRan?: (call: CommandCall, result: CommandResult, ms: number) => void,
+  created = new Map<string, string>(),
 ): Promise<CommandsRan> {
   return ctx.transactions.undoGroup(async () => {
-    const ran = await runAll(calls, ctx, onRan);
+    const ran = await runAll(calls, ctx, onRan, created);
     if (ctx.transactions.settleDeferredSchedule()) showSettledSchedule(ran.results, ctx);
     return ran;
   });
@@ -124,15 +125,20 @@ interface Before {
   documentId: string;
   saved: readonly unknown[];
   flags: Pick<AppState, 'isDirty' | 'importPristine' | 'autoSaveStart'>;
-  selection: Selection;
-  recentTaskColumns: AppState['recentTaskColumns'];
+  looks: Looks;
 }
 
 const savedAs = (s: AppState): readonly unknown[] => [s.filePath, s.knownTargetFingerprint, s.siteFileId, s.siteFileVersion];
-type Selection = Pick<AppState, 'selectedTaskIds' | 'activeTaskId'> & Pick<AppState['ui'], 'selectionAnchor'>;
+type Looks = readonly [Pick<AppState, 'selectedTaskIds' | 'activeTaskId'> & Pick<AppState['ui'], 'selectionAnchor'>, AppState['recentTaskColumns']];
 
-const selectionOf = (s: AppState): Selection => ({ selectedTaskIds: s.selectedTaskIds, activeTaskId: s.activeTaskId, selectionAnchor: s.ui.selectionAnchor });
+const selectionParts = (s: AppState): readonly unknown[] => [s.selectedTaskIds, s.activeTaskId, s.ui.selectionAnchor];
+const looksOf = (s: AppState): Looks => [
+  { selectedTaskIds: s.selectedTaskIds, activeTaskId: s.activeTaskId, selectionAnchor: s.ui.selectionAnchor }, s.recentTaskColumns,
+];
 const same = (left: readonly unknown[], right: readonly unknown[]) => left.every((part, i) => part === right[i]);
+const sameLooks = (left: Looks, right: Looks): [boolean, boolean] => [
+  same(Object.values(left[0]), Object.values(right[0])), left[1] === right[1],
+];
 
 function before(app: AppStoreContext): Before {
   const s = app.store.getState();
@@ -142,24 +148,48 @@ function before(app: AppStoreContext): Before {
     documentId: s.activeDocumentId,
     saved: savedAs(s),
     flags: { isDirty: s.isDirty, importPristine: s.importPristine, autoSaveStart: s.autoSaveStart },
-    selection: selectionOf(s),
-    recentTaskColumns: s.recentTaskColumns,
+    looks: looksOf(s),
   };
+}
+
+interface Watched {
+  pruned: Map<string, SessionHistoryEvent>;
+  others: boolean;
+  left: Looks;
+  stop: () => void;
+}
+
+function watch(app: AppStoreContext, start: Before, byAssistant: boolean): Watched {
+  const ours = owned(start, byAssistant);
+  const seen: Watched = { pruned: new Map(), others: false, left: start.looks, stop: () => {} };
+  seen.stop = app.store.subscribe((now, was) => {
+    if (now.historyEvents !== was.historyEvents) {
+      if (now.historyEvents.some((event) => event.sequence >= start.sequence && !ours(event))) seen.others = true;
+      if (now.nextHistorySequence > was.nextHistorySequence) {
+        const kept = new Set(now.historyEvents.map((event) => event.id));
+        for (const event of was.historyEvents) if (ours(event) && !kept.has(event.id)) seen.pruned.set(event.id, event);
+      }
+    }
+    const moved = !same(selectionParts(now), selectionParts(was)) || now.recentTaskColumns !== was.recentTaskColumns;
+    if (moved && (!byAssistant || recordingAssistant())) seen.left = looksOf(now);
+  });
+  return seen;
 }
 
 function owned(start: Before, byAssistant: boolean) {
   return (event: SessionHistoryEvent) => event.sequence >= start.sequence && (event.by === 'assistant') === byAssistant;
 }
 
-function changedMeanwhile(app: AppStoreContext, start: Before, byAssistant: boolean): boolean {
+function changedMeanwhile(app: AppStoreContext, start: Before, byAssistant: boolean, seen: Watched): boolean {
+  if (seen.others) return true;
   const earlier = new Map(start.history.map((event) => [event.id, event]));
   const ours = owned(start, byAssistant);
   return app.store.getState().historyEvents.some((event) =>
     (event.sequence >= start.sequence ? !ours(event) : earlier.get(event.id) !== event));
 }
 
-function groupSince(app: AppStoreContext, start: Before, byAssistant: boolean): void {
-  if (changedMeanwhile(app, start, byAssistant)) return;
+function groupSince(app: AppStoreContext, start: Before, byAssistant: boolean, seen: Watched): void {
+  if (changedMeanwhile(app, start, byAssistant, seen) || seen.pruned.size > 0) return;
   const ours = owned(start, byAssistant);
   const ids = new Set(app.store.getState().historyEvents.filter(ours).map((event) => event.id));
   if (ids.size < 2) return;
@@ -168,14 +198,17 @@ function groupSince(app: AppStoreContext, start: Before, byAssistant: boolean): 
 
 type TakenBack = 'taken back' | 'changed meanwhile' | 'stuck';
 
-function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean): TakenBack {
+function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean, seen: Watched): TakenBack {
   const state = () => app.store.getState();
-  if (changedMeanwhile(app, start, byAssistant)) return 'changed meanwhile';
+  if (changedMeanwhile(app, start, byAssistant, seen)) return 'changed meanwhile';
   if (state().activeDocumentId !== start.documentId) return 'stuck';
   const ours = owned(start, byAssistant);
+  const [selectionLeft, columnsLeft] = sameLooks(looksOf(state()), seen.left);
+  const [{ selectedTaskIds, activeTaskId, selectionAnchor }, recentTaskColumns] = start.looks;
   app.store.setState((s) => {
-    s.recentTaskColumns = castDraft(start.recentTaskColumns);
-    const { selectedTaskIds, activeTaskId, selectionAnchor } = start.selection;
+    if (seen.pruned.size > 0) s.historyEvents = castDraft([...s.historyEvents, ...seen.pruned.values()].sort((a, b) => a.sequence - b.sequence));
+    if (columnsLeft) s.recentTaskColumns = castDraft(recentTaskColumns);
+    if (!selectionLeft) return;
     s.selectedTaskIds = castDraft(selectedTaskIds);
     s.activeTaskId = activeTaskId;
     s.ui.selectionAnchor = castDraft(selectionAnchor);
@@ -194,18 +227,26 @@ function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean
   return 'taken back';
 }
 
-async function runTakenBack(calls: readonly CommandCall[], total: number, ctx: CommandContext): Promise<RanAsOne> {
+async function runTakenBack(
+  calls: readonly CommandCall[], total: number, ctx: CommandContext, created: Map<string, string>,
+): Promise<RanAsOne> {
   const byAssistant = ctx.by === 'assistant';
   const start = before(ctx.app);
-  const ran = await runChecked(calls, ctx);
+  const seen = watch(ctx.app, start, byAssistant);
+  let ran: CommandsRan;
+  try {
+    ran = await runChecked(calls, ctx, undefined, created);
+  } finally {
+    seen.stop();
+  }
   if (ran.ok) {
-    groupSince(ctx.app, start, byAssistant);
+    groupSince(ctx.app, start, byAssistant, seen);
     return { ok: true, results: ran.results };
   }
   const at = ran.results.length - 1;
   const failed = ran.results[at];
   if (!failed || failed.ok) return { ok: false, at: null, error: ran.error ?? 'Nothing was run.' };
-  const outcome = takeBackSince(ctx.app, start, byAssistant);
+  const outcome = takeBackSince(ctx.app, start, byAssistant, seen);
   if (outcome === 'taken back') return { ok: false, at, error: errorOf(failed) };
   const why = outcome === 'changed meanwhile'
     ? 'the document was changed by someone else while they ran, and taking them back would take that change back too'
@@ -216,16 +257,17 @@ async function runTakenBack(calls: readonly CommandCall[], total: number, ctx: C
 export async function runAsOne(calls: readonly CommandCall[], ctx: CommandContext): Promise<RanAsOne> {
   const refused = refuseAny(calls, ctx);
   if (refused) return { ok: false, at: null, error: refused.error };
-  if (calls.length === 1) return runTakenBack(calls, 1, ctx);
+  const created = new Map<string, string>();
+  if (calls.length === 1) return runTakenBack(calls, 1, ctx, created);
   const steps = calls.map(stepOf);
   const wrongOrder = refuseOrder(steps, calls);
   if (wrongOrder) return { ok: false, at: null, error: wrongOrder };
   const tailFrom = steps.includes('last') ? steps.indexOf('last') : calls.length;
-  const first = tailFrom > 0 ? await runTakenBack(calls.slice(0, tailFrom), calls.length, ctx) : { ok: true as const, results: [] };
+  const first = tailFrom > 0 ? await runTakenBack(calls.slice(0, tailFrom), calls.length, ctx, created) : { ok: true as const, results: [] };
   if (!first.ok) return first;
   const results = [...first.results];
   for (const [i, call] of calls.slice(tailFrom).entries()) {
-    const ran = await runOne(call, ctx);
+    const ran = firstOf(call, await runChecked([call], ctx, undefined, created));
     if (!ran.ok) {
       const at = tailFrom + i;
       const stays = at === 0 ? 'Nothing before it was run.' : `Command${at === 1 ? ' 1 was' : `s 1 to ${at} were`} carried out and stay${at === 1 ? 's' : ''} done.`;
@@ -236,9 +278,12 @@ export async function runAsOne(calls: readonly CommandCall[], ctx: CommandContex
   return { ok: true, results };
 }
 
-export async function runOne(call: CommandCall, ctx: CommandContext): Promise<RanCommand> {
-  const ran = await runCommands([call], ctx);
+function firstOf(call: CommandCall, ran: CommandsRan): RanCommand {
   return ran.results[0] ?? { ok: false, command: call.command, code: ran.code ?? 'VALIDATION', error: ran.error ?? `${call.command} did not run.` };
+}
+
+export async function runOne(call: CommandCall, ctx: CommandContext): Promise<RanCommand> {
+  return firstOf(call, await runCommands([call], ctx));
 }
 
 function showSettledSchedule(results: RanCommand[], ctx: CommandContext): void {
@@ -254,9 +299,9 @@ function showSettledSchedule(results: RanCommand[], ctx: CommandContext): void {
 async function runAll(
   calls: readonly CommandCall[],
   ctx: CommandContext,
-  onRan?: (call: CommandCall, result: CommandResult, ms: number) => void,
+  onRan: ((call: CommandCall, result: CommandResult, ms: number) => void) | undefined,
+  created: Map<string, string>,
 ): Promise<CommandsRan> {
-  const created = new Map<string, string>();
   const results: RanCommand[] = [];
   let lastEnvelope = '';
   for (const [i, call] of calls.entries()) {

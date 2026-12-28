@@ -1,6 +1,7 @@
 import { base64ToBytes, bytesToBase64 } from '@/utils/houseStyle';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { AdoptedHistoryEvent, DocumentHistoryDelta, SessionHistoryEvent } from './sessionHistory';
+import type { DocumentPayload } from './documentContract';
 
 export const HISTORY_RECORD_VERSION = 1;
 
@@ -171,6 +172,10 @@ function stableText(value: unknown): string {
 
 export function fitsRecord(record: unknown): Promise<string> {
   return precomputeSha256(new TextEncoder().encode(stableText(record)));
+}
+
+export function fitsSaved({ knownTargetFingerprint, ifcxReferences }: Pick<DocumentPayload, 'knownTargetFingerprint' | 'ifcxReferences'>): string | null {
+  return knownTargetFingerprint ? JSON.stringify([knownTargetFingerprint.sha256, ifcxReferences?.planning ?? null]) : null;
 }
 
 export function writeHistory(events: readonly SessionHistoryEvent[], documentId: string, fits: string | null): HistoryRecord | null {

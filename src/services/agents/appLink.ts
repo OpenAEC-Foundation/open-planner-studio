@@ -79,7 +79,7 @@ export async function startAppLink({ app, listen, invoke, context: assistant }: 
       if (behind) return failed(behind);
       const ctx = await context();
       return replyOf(await continueDocument(asked.params, {
-        app, run: (call) => runOne(call, ctx), choose: (path) => state().chooseFile(path), refuse: () => dialogGuard(ctx, CONTINUING)?.error ?? null,
+        app, run: async (call) => runOne(call, await context()), choose: (path) => state().chooseFile(path), refuse: () => dialogGuard(ctx, CONTINUING)?.error ?? null,
       }));
     }
     if (asked.command === RUN) {

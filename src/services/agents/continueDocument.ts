@@ -2,8 +2,8 @@ import type { AppStoreContext } from '@/state/appStoreFactory';
 import type { DocumentPayload, RecoveryDocInput, TargetFingerprint } from '@/state/documentContract';
 import { recoveryDocumentWithSource, readRecoveryDocument } from '@/state/readRecoveryDocument';
 import type { RecoveryDocContent } from '@/services/recovery/recoveryStore';
-import { fitsRecord, readHistory, UnfitHistory, type HistoryRecord } from '@/state/historyRecord';
-import type { AdoptedHistoryEvent } from '@/state/sessionHistory';
+import { fitsRecord, fitsSaved, readHistory, UnfitHistory, type HistoryRecord } from '@/state/historyRecord';
+import { touchesDocument, type AdoptedHistoryEvent } from '@/state/sessionHistory';
 import type { CommandCall, RanCommand } from '@/commands/runCommands';
 import { mcpDocumentTitle } from '@/commands/runtime';
 import { workplanOf } from '@/state/otherPlannings';
@@ -118,12 +118,17 @@ function historyOf(undo: unknown, documentId: string, title: string, fits: strin
 async function reopen(path: string, part: string | undefined, given: Partial<KeptDocument>, { app, run }: ContinueDeps): Promise<Continued> {
   const already = new Set(tabsWith(app, path).map(({ id }) => id));
   const continued = await openForContinue(app, path, part, run);
-  if (!continued.ok || given.undo === undefined || already.has(continued.documentId)) return continued;
+  if (!continued.ok || given.undo === undefined) return continued;
+  const { documentId, title } = continued;
   const state = app.store.getState();
-  const opened = state.getOpenDocumentPayloads().find(({ id }) => id === continued.documentId)?.payload;
-  const history = historyOf(given.undo, continued.documentId, continued.title, opened?.knownTargetFingerprint?.sha256 ?? null);
+  const opened = state.getOpenDocumentPayloads().find(({ id }) => id === documentId)?.payload;
+  const wasOpen = already.has(documentId);
+  const ownHistory = wasOpen && (opened?.isDirty !== false || state.historyEvents.some((event) => touchesDocument(event, documentId)));
+  const history = ownHistory
+    ? { ok: false as const, error: `${title} stays where it is: it is open here already, with changes of its own.` }
+    : historyOf(given.undo, documentId, title, opened ? fitsSaved(opened) : null);
   if (!Array.isArray(history)) {
-    state.closeDocument(continued.documentId);
+    if (!wasOpen) state.closeDocument(documentId);
     return history;
   }
   state.adoptHistory(history);

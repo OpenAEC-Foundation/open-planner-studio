@@ -121,6 +121,10 @@ export function recordingForAssistant<T>(fn: () => T): T {
   }
 }
 
+export function recordingAssistant(): boolean {
+  return assistantRecording > 0;
+}
+
 function recordedOwner(sessionKey: string | undefined): Pick<SessionHistoryEvent, 'sessionKey' | 'by'> {
   if (assistantRecording > 0) return { by: 'assistant' };
   return sessionKey ? { sessionKey } : {};
@@ -489,7 +493,7 @@ export function recordDocumentDataHistoryDelta(
   }], sessionKey)!;
 }
 
-function touchesDocument(event: SessionHistoryEvent, documentId: string): boolean {
+export function touchesDocument(event: SessionHistoryEvent, documentId: string): boolean {
   return event.deltas.some(delta => delta.kind !== 'grid-preference' && delta.documentId === documentId);
 }
 
