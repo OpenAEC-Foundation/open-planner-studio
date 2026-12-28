@@ -11,7 +11,7 @@ import { placementOf } from '@/state/currentPlacement';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
-import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
+import { workDaySlotsToPeriods } from './contourFixture';
 import { durationUnitChange, durationUnitPatch } from '@/utils/durationUnitChange';
 import { effectiveCalendarOf, profileCountsWorkdays } from '@/utils/taskDuration';
 import type { TaskDurationUnit } from '@/types/task';

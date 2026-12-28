@@ -166,15 +166,6 @@ export function periodsToWorkDaySlots(
   return out;
 }
 
-export function periodsFromSlotWork(
-  slotWork: readonly number[],
-  slotMinutes: number,
-  kind: 'actual' | 'remaining' = 'remaining',
-): TimephasedContourPeriod[] {
-  const mpd = Math.max(1, slotMinutes);
-  return slotWork.map((w, k) => ({ afterMinutes: k * mpd, minutes: mpd, workMinutes: Math.max(0, w), kind }));
-}
-
 export function matchContoursToAssignments(
   contours: readonly TaskTimephasedContour[] | undefined,
   assignments: readonly ResourceAssignment[],

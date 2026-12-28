@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assignmentWorkDeviation, workDeviationEffectKey } from '@/engine/work/assignmentWorkDeviation';
 import { captureTriangle, remainingMinutesOf, settleDurationEdit, totalMinutesOf } from '@/engine/work/workRuleApply';
-import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
+import { workDaySlotsToPeriods } from './contourFixture';
 import { assignmentDayUnits } from '@/engine/scheduler/ResourceLoad';
 import { createDefaultTaskTime, taskCalendarHoursPerDay } from '@/utils/taskDefaults';
 import { createTaskGridAdapter } from '@/engine/taskGrid/taskGridAdapter';
