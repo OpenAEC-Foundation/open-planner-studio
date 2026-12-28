@@ -55,6 +55,7 @@
       "activityCodeData": "Dados dos códigos de atividade",
       "actualDuration": "Duração real",
       "actualFinish": "Fim real",
+      "expectedFinish": "Fim previsto",
       "actualStart": "Início real",
       "assignedResources": "Recursos atribuídos",
       "assignmentCurve": "Curva de atribuição",
@@ -467,8 +468,12 @@
     "progress": {
       "actualStart": "Início real",
       "actualFinish": "Fim real",
+      "expectedFinish": "Fim previsto",
       "actualDate": "Data real",
       "remaining": "Restante",
+      "afterStatusDate": "É posterior à data de estado",
+      "expectedFinishNotPossible": "Este fim não é possível: o trabalho restante fica depois desta data. Introduza uma nova data.",
+      "expectedFinishOff": "Não conta: o ficheiro de origem deste planeamento tem as datas de fim previstas desligadas.",
       "summaryDerived": "Derivado das subtarefas: altere o progresso nelas. A tarefa de resumo acompanha após calcular (F5)."
     },
     "cpmResult": "Resultado CPM",
@@ -671,6 +676,7 @@
     "action": "Relação externa…",
     "dialogTitle": "Relação externa (entre projetos)",
     "sourceFile": "Ficheiro de origem",
+    "pickPlanning": "Escolha outro planeamento neste ficheiro",
     "pickRecent": "Escolher um ficheiro recente",
     "noRecent": "Sem ficheiros recentes",
     "readOnlyNote": "O ficheiro de origem é lido apenas em modo de leitura — não é aberto como documento.",

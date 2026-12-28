@@ -178,6 +178,9 @@
     "startSnetUpdated": "'{{name}}' artık {{date}} tarihinden önce başlamaz (SNET).",
     "startSnetMany_one": "{{count}} görev yeni tarihinden önce başlamaz (SNET).",
     "startSnetMany_other": "{{count}} görev yeni tarihlerinden önce başlamaz (SNET).",
+    "startMovedByOther": "Başka bir program bu dosyada “{{name}}” görevinin başlangıcını kaydırdı. Planlama bu başlangıcı devralır. Bunu korumak için kaydedin.",
+    "startsMovedByOthers_one": "Başka bir program bu dosyada {{count}} görevin başlangıcını kaydırdı. Planlama bu başlangıcı devralır. Bunu korumak için kaydedin.",
+    "startsMovedByOthers_other": "Başka bir program bu dosyada {{count}} görevin başlangıcını kaydırdı. Planlama bu başlangıçları devralır. Bunları korumak için kaydedin.",
     "startBlockedByConstraint": "'{{name}}' görevinin yeni başlangıcı uygulanmadı: görevin bir öncülü ve $t(task:constraintType.{{type}}) {{date}} kısıtlaması var; başlangıcı bunlar belirliyor. Başlangıcı taşımak için bu kısıtlamayı değiştirin.",
     "startBlockedByConstraintNoDate": "'{{name}}' görevinin yeni başlangıcı uygulanmadı: görevin bir öncülü ve $t(task:constraintType.{{type}}) kısıtlaması var; başlangıcı bunlar belirliyor. Başlangıcı taşımak için bu kısıtlamayı değiştirin.",
     "startBlockedByConstraintMany_one": "{{count}} görevin yeni başlangıcı uygulanmadı: görevin bir öncülü ve Şu tarihten önce başlamaz (SNET) dışında bir kısıtlaması var. Başlangıcı taşımak için bu kısıtlamayı değiştirin.",
@@ -404,6 +407,7 @@
     "durationUnitSkippedStale_other": "{{count}} görev atlandı: önce planlamayı hesaplayın (F5), çünkü dönüştürme görevlerin konumuna bağlıdır.",
     "durationUnitSkippedNotExact_one": "{{count}} görev çevrilmedi: süresi, kesintileri veya ilerlemesi takviminde diğer birimle tam olarak uymuyor.",
     "durationUnitSkippedNotExact_other": "{{count}} görev çevrilmedi: süreleri, kesintileri veya ilerlemeleri takvimlerinde diğer birimle tam olarak uymuyor.",
+    "editRefused": "Bu değişiklik yapılmadı.",
     "costTypeChangeRefused": "Kaynak kitaplığı, maliyet ile başka bir tür arasında türü değiştirmek istiyor. Kaynağın bu projede atamaları var, bu yüzden tür aynı kalıyor. Kaynak şimdi kitaplıktan farklı olarak gösteriliyor.",
     "reportLayoutGone": "Raporun düzeni artık mevcut değil. Rapor yeniden tüm görevleri gösteriyor.",
     "reportFontNoBold": "{{name}} kalın stili içermiyor. Raporda kalın metin normal stille gösterilir.",
@@ -427,6 +431,7 @@
     "ifcWorkingExceptionsRepairedNone_other": "Bu IFC dosyasındaki {{count}} takvimde hiçbir istisna artık iş günü olarak okunmuyor: {{calendars}}. IfcOpenShell gibi başka bir program dosyayı yeniden numaralandırdı; bu yüzden iş günü olan istisnalara yapılan başvurular çalışma saatleri olan istisnalara işaret etmez oldu. Bu başvurular bu nedenle geçerli sayılmaz. Planlamada bir değişiklikten sonra kaydederseniz bunlar kaldırılır.",
     "ifcForeignReplaceBlocked": "Kaydedilmedi. Bu, açık olan dosyanız. Güncellemek için Kaydet'i, kopya için yeni bir adla Farklı kaydet'i kullanın.",
     "ifcForeignTargetChanged": "Kaydedilmedi. Dosya bu sırada başka bir program tarafından değiştirildi. Değişiklikleriniz hâlâ uygulamada. Yeni bir dosyada saklamak için Farklı kaydet seçin.",
+    "ifcxSaveClash": "Kaydedilmedi. Başka bir program, sizin değiştirdiğinizle aynı veriyi bu arada bu dosyada değiştirdi. Değişiklikleriniz hâlâ uygulamada. Bunları yeni bir dosyada saklamak için Farklı kaydet seçin.",
     "ifcForeignTargetGone": "Kaydedilmedi. Dosya taşındı, silindi veya artık okunamıyor. Değişiklikleriniz hâlâ uygulamada. Yeni bir dosyada saklamak için Farklı kaydet seçin.",
     "ifcForeignReplaceNotRecorded": "Kaydedilmedi. Çökme kurtarma güncellenemediği için dosya şu anda güvenli biçimde değiştirilemiyor. Değişiklikleriniz hâlâ uygulamada. Yeni bir dosyada saklamak için Farklı kaydet seçin.",
     "ifcForeignDownloadCopy": "Kopya {{file}} olarak indirildi. Açılan dosya güncellenmedi; değişiklikler kaydedilmemiş olarak işaretli kalır.",
@@ -586,6 +591,7 @@
     "languageHint": "Uygulamanın görüntüleme dili, hemen uygulanır.",
     "version": "Sürüm",
     "versionHint": "Uygulamanın mevcut sürüm numarası.",
+    "ifcxVersion": "IFCX: paylaşılan şema {{schema}}, profil {{profile}}",
     "experimentalSection": "Deneysel",
     "experimentalEmpty": "Şu anda deneysel özellik yok.",
     "experimentalHide": "Gizleyin",
@@ -764,7 +770,8 @@
       "tour": "tur, açıklama, tanıtım, tour",
       "stats": "istatistikler, indirmeler",
       "benchmark": "benchmark, performans, hız",
-      "houseStyle": "kurumsal kimlik logo şirket adres telefon e-posta web sitesi iletişim rapor"
+      "houseStyle": "kurumsal kimlik logo şirket adres telefon e-posta web sitesi iletişim rapor",
+      "aiAccess": "AI, asistan, MCP, izin ver, klasör, Belgeler, başlatıcı, kapalı, izin"
     },
     "houseStyle": "Varsayılan kurumsal kimlik",
     "houseStyleHint": "Bu cihazdaki her yeni projenin başlayacağı şirket, iletişim bilgileri ve logo. Bundan sonra kurumsal kimlik projeye aittir ve dosyayla birlikte taşınır."
@@ -805,7 +812,25 @@
     "connectPrompt": "Bağlantı istemi",
     "connectPromptHint": "Bu istem token’inizi içerir. Yalnızca güvenilir yerel bir istemcide kullanın.",
     "connectPromptText": "Bilgisayarımda çalışan bir MCP sunucusuna bağlanın: ad {{name}}, aktarım akışlı HTTP, URL {{url}}, Authorization: Bearer {{token}} başlığıyla. Bunu MCP yapılandırmanıza ekleyin (örneğin mcpServers bloğu olarak) ve bağlanın. Ardından kontrol için araç listesini isteyin: {{prefix}} önekine sahip {{count}} araç görmelisiniz: biri komutları listeler, diğeri bunları çalıştırır. Bu sunucuyla neler yapabileceğinizi kısaca özetleyin. Bir şeyi değiştirmeden önce planlama kılavuzunu guide.get komutuyla okuyun.",
-    "statusDot": "MCP-köprüsü: {{status}}"
+    "statusDot": "MCP-köprüsü: {{status}}",
+    "access": "AI erişimi",
+    "allow": "AI bu uygulamayı kullanabilsin",
+    "allowHint": "Uygulama kapalıyken de. Bu kapalıysa her AI bir hata alır.",
+    "whenClosed": "Uygulama kapalıyken",
+    "whenClosedLaunch": "Uygulamayı başlat",
+    "whenClosedHeadless": "Pencere olmadan çalış",
+    "whenClosedError": "Hiçbir şey yapma",
+    "readFolder": "Şuradan aç",
+    "writeFolder": "Şuraya kaydet",
+    "documents": "Belgeler",
+    "chooseFolder": "Klasör seç",
+    "useDocuments": "Belgeleri kullan",
+    "launcherDecides": "OpenAEC-başlatıcı bunu tüm OpenAEC-uygulamaları için belirler.",
+    "mcpRootOptional": "Çalışma klasörü (boş bırakılabilir)",
+    "mcpRootPlaceholder": "Boş: AI erişimi altındaki klasörler",
+    "mcpExtensionFolders": "Kendiniz mi ayarlayacaksınız? Sürümün .mcpb dosyasını Claude Desktop'ta açın. Bu, AI erişimi altında seçtiğiniz klasörleri kullanır.",
+    "accessHint": "Bu bilgisayardaki her AI için geçerlidir, uygulama kapalıyken de.",
+    "localFolderOnly": "Bu bilgisayarda bir klasör seçin; ağ klasörü çalışmaz."
   },
   "aiSafety": {
     "pause": "Duraklat",
@@ -1034,6 +1059,8 @@
       "externalSuccessorViolatedFF": "Dış ardıl {{task}} ({{project}}, {{relation}}) için çok sıkı: en geç {{anchor}} tarihinde bitiyor, bu görev ancak {{own}} tarihinde bitiyor",
       "externalSuccessorViolatedSS": "Dış ardıl {{task}} ({{project}}, {{relation}}) için çok sıkı: en geç {{anchor}} tarihinde başlıyor, bu görev ancak {{own}} tarihinde başlıyor",
       "externalSuccessorViolatedFS": "Dış ardıl {{task}} ({{project}}, {{relation}}) için çok sıkı: en geç {{anchor}} tarihinde başlıyor, bu görev ancak {{own}} tarihinde bitiyor",
+      "actualAfterStatusDate": "Gerçek tarih {{date}}, durum tarihi {{statusDate}} tarihinden sonra",
+      "expectedFinishNotPossible": "Beklenen bitiş {{date}} olamaz: kalan iş bu tarihten sonraya düşer. Yeni bir tarih girin.",
       "outOfSequence": "Sıra dışı: ardılın ilerlemesi ilişkiyle çelişiyor",
       "truncatedLead": "Öncelik proje başlangıcıyla kesildi — ilişki tam olarak uygulanmıyor",
       "droppedSequence": "İlişki yok sayıldı: öncül veya ardıl eksik ya da yaprak görev değil",
@@ -2052,31 +2079,31 @@
         "name": "Primavera dosyası (.xer)",
         "kept": "Uygulama WBS’yi ve görevleri; ilişkiler, takvimler, kaynaklar, ilerleme, etkinlik kodları ve özel alanlarla birlikte aktardı. Bir temel plan projesi, ona başvuran projenin temel planı olur.",
         "limited": "Projeler arasındaki bir ilişki planlamanızda ilişki olarak kalmaz. Hesaplama farklıysa önce Primavera’nın kaydettiği tarihleri görürsünüz.",
-        "save": "Kaydettiğinizde, orijinal .xer dosyasını içeren yeni bir IFC dosyası yazılır. Geri .xer dosyasına yazmak mümkün değildir: .xer dosyanız hiçbir zaman değişmez."
+        "save": "Kaydettiğinizde, orijinal .xer dosyasını içeren yeni bir IFCX dosyası yazılır. Geri .xer dosyasına yazmak mümkün değildir: .xer dosyanız hiçbir zaman değişmez."
       },
       "mpp": {
         "name": "MS Project dosyası (.mpp)",
         "kept": "Uygulama yapısı, süresi ve kısıtlamalarıyla görevleri; ayrıca ilişkileri, takvimleri, kaynakları, atamaları ve ilerlemeyi aktardı.",
         "limited": "Temel planlar, maliyetler ve ücretler, notlar ve MS Project’in özel alanları dahil edilmez. Hesaplama farklıysa önce MS Project’in kaydettiği tarihleri görürsünüz.",
-        "save": "Kaydettiğinizde yeni bir IFC dosyası yazılır: .mpp dosyanız hiçbir zaman değişmez. Geri .mpp dosyasına yazmak mümkün değildir. MS Project XML dosyası olarak dışa aktarmak mümkündür."
+        "save": "Kaydettiğinizde yeni bir IFCX dosyası yazılır: .mpp dosyanız hiçbir zaman değişmez. Geri .mpp dosyasına yazmak mümkün değildir. MS Project XML dosyası olarak dışa aktarmak mümkündür."
       },
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Uygulama yapısıyla birlikte görevleri; ayrıca ilişkileri, kısıtlamaları, takvimleri, kaynakları, atamaları, ilerlemeyi, durum tarihini ve temel plan 0’ı aktardı.",
         "limited": "Uygulama özel metin alanlarını okur ve bir görevin notunu açıklaması olarak aktarır. Diğer özel alanlar, etkinlik kodları ile kaynak ve atama notları aktarılmaz. Proje, Open Planner Studio hesaplama profili ile çalışır.",
-        "save": "Kaydet yeni bir IFC dosyası yazar: XML dosyanız değişmez. Geri yazmak için Dışa aktar › MS Project XML seçeneğini kullanın."
+        "save": "Kaydettiğinizde yeni bir IFCX dosyası yazılır: XML dosyanız değişmez. Geri yazmak için Dışa aktar › MS Project XML seçeneğini kullanın."
       },
       "p6xml": {
         "name": "Primavera P6 XML",
         "kept": "Uygulama WBS'yi ve görevleri aldı. İlişkiler, kısıtlamalar, takvimler, kaynaklar, atamalar, ilerleme ve durum tarihi de alındı. Bir temel plan projesi, ait olduğu projenin temel planı olur.",
         "limited": "Son tarihler, etkinlik kodları, özel alanlar ve notlar aktarılmaz. Proje, Primavera P6 olarak hesaplanır, dosyadaki hesaplama seçenekleriyle.",
-        "save": "Kaydet yeni bir IFC dosyası yazar: XML dosyanız değişmez. Geri yazmak için Dışa aktar › Primavera P6 XML seçeneğini kullanın."
+        "save": "Kaydettiğinizde yeni bir IFCX dosyası yazılır: XML dosyanız değişmez. Geri yazmak için Dışa aktar › Primavera P6 XML seçeneğini kullanın."
       },
       "csv": {
         "name": "CSV dosyası",
         "kept": "Uygulama her satırdan bir görev okudu: ad, WBS kodu, süre, tarihler, öncüller, ilerleme ve seçilen metin alanları.",
         "limited": "Bir CSV dosyasında kaynaklar, takvimler, kısıtlamalar, son tarihler veya temel planlar bulunmaz. Proje CSV Import adını alır.",
-        "save": "Kaydet yeni bir IFC dosyası yazar: CSV dosyanız değişmez. Geri yazmak için Dışa aktar › CSV (noktalı virgülle ayrılmış) seçeneğini kullanın."
+        "save": "Kaydettiğinizde yeni bir IFCX dosyası yazılır: CSV dosyanız değişmez. Geri yazmak için Dışa aktar › CSV (noktalı virgülle ayrılmış) seçeneğini kullanın."
       }
     }
   },
@@ -2197,6 +2224,9 @@
       "step": "Bu, .ifcx uzantılı bir IFC dosyası. Uzantıyı .ifc olarak değiştirin ve dosyayı yeniden açın."
     },
     "writeRefused": "IFCX dosyası yazılmadı. Bu planlama, uygulamanın henüz IFCX'te saklamadığı veriler içeriyor veya yazmadan sonraki kontrol bir fark buldu. Planlamayı Dışa aktar → IFC ile saklayın.",
+    "releaseUnfit": "Kaydedilmedi. Bu dosya IFCX şema sürümü {{release}} kullanıyor. Dönüştürme olmadan Open Planner Studio planlaması bu sürüme uymaz. Değişiklikleriniz hâlâ uygulamada. Bunları {{current}} sürümünde yeni bir dosyada saklamak için Farklı kaydet seçin.",
+    "releaseUnknown": "Kaydedilmedi. Bu dosya IFCX şema sürümü {{release}} kullanıyor; Open Planner Studio bu sürümü henüz tanımıyor. Değişiklikleriniz hâlâ uygulamada. Uygulamayı güncelleyin veya planlamayı Dışa aktar → IFC ile saklayın.",
+    "releaseNotConvertible": "Kaydedilmedi. Bu dosya IFCX şema sürümü {{release}} kullanıyor. İçindeki diğer verilerin bir kısmı {{current}} sürümünde farklı tanımlı ve Open Planner Studio bunu dönüştüremez. Değişiklikleriniz hâlâ uygulamada. Planlamayı Dışa aktar → IFC ile saklayın.",
     "nameMismatch": "Bu ad planlamanın dosya biçimiyle eşleşmiyor. IFC için .ifc, IFCX için .ifcx ile biten bir ad seçin. Bu dosyaya hiçbir şey yazılmadı.",
     "nameMismatchWritten": "{{file}} artık planlamayı IFC olarak içeriyor. Adı .ifcx ile biten bir dosya IFCX olarak açılır: dosyayı yeniden açmak için adını .ifc ile bitecek şekilde değiştirin.",
     "saveAs": {
@@ -2209,19 +2239,20 @@
     "fileDropRefused": "Açılmadı: {{names}}. Uygulama yalnızca IFC, IFCX, XML, MPP, XER ve CSV dosyalarını açar.",
     "planSuffix": "planlama",
     "model": {
-      "opened": "{{file}} için yeni planlama. Model değişmez.",
+      "opened": "{{file}} içinde yeni planlama. Kaydettiğinizde planlama bu dosyaya gelir. Dosyada zaten olanlar kalır.",
       "unchecked": "{{file}} modeli eksik veya değiştirilmiş. Yapı elemanı bağlantıları denetlenmedi.",
       "checked": "{{file}} modeli yeniden kullanılabilir. Yapı elemanı bağlantıları yeniden kontrol edildi.",
       "saveAsIfc": "Model başvurularını korumak için bu planlamayı IFCX olarak kaydedin.",
       "ifcExportLoss": "Model başvurusu ve yapı elemanı bağlantıları yalnızca IFCX planlamasında kalır. IFC dışa aktarımı bunları içermez."
     },
     "import": {
-      "opened": "{{file}} dosyasındaki planlama açıldı. Kaydettiğinizde ayrı bir planlama dosyası oluşturulur.",
+      "opened": "{{file}} dosyasındaki planlama açıldı. Kaydettiğinizde değişiklikleriniz bu dosyaya gelir. Diğer programların verileri kalır.",
       "origin": "Dosya başlığında belirtilen köken: {{origin}}.",
       "schemaVersions": "Dosya başlığında IFCX şeması {{inHeader}} yazıyor, ama dosya {{imported}} kullanıyor. {{imported}} geçerlidir.",
       "leftBehind": "Yalnızca {{file}} dosyasında: {{items}}.",
       "workplans": "Kaynak dosyadaki diğer iş planları ({{total}}): {{paths}}.",
       "schedules": "Kaynak dosyadaki diğer planlamalar ({{total}}) şu yollarda: {{paths}}.",
+      "withoutPlanning": "Hiçbir planlamaya ait olmayan görevler ve temel planlar dosyada kalır, açılmaz ({{total}}): {{names}}.",
       "manual": "Tarihi değiştiği için şimdi elle planlanmış görevler: {{total}}.",
       "noTasks": "Desteklenen planlama verisi bulunamadı."
     }
@@ -2277,6 +2308,14 @@
     "all": "Tüm metin sütunlarını seç",
     "open": "Aç",
     "selection": "{{total}} sütundan {{selected}} seçili"
+  },
+  "ifcxPlannings": {
+    "title": "Planlamaları aç",
+    "hint": "Bu dosyada birden fazla planlama var. Seçtiğiniz her planlama kendi sekmesinde açılır.",
+    "tasks_one": "{{count}} görev",
+    "tasks_other": "{{count}} görev",
+    "open": "Aç",
+    "newName": "Yeni planlama"
   },
   "weekly": {
     "title": "Haftalık listeden planlamayı güncelle",

@@ -55,6 +55,7 @@
       "activityCodeData": "Aktivitätscodedaten",
       "actualDuration": "Ist-Dauer",
       "actualFinish": "Ist-Ende",
+      "expectedFinish": "Erwartetes Ende",
       "actualStart": "Ist-Anfang",
       "assignedResources": "Zugewiesene Ressourcen",
       "assignmentCurve": "Zuordnungskurve",
@@ -463,8 +464,12 @@
     "progress": {
       "actualStart": "Ist-Anfang",
       "actualFinish": "Ist-Ende",
+      "expectedFinish": "Erwartetes Ende",
       "actualDate": "Ist-Datum",
       "remaining": "Restdauer",
+      "afterStatusDate": "Liegt nach dem Statusdatum",
+      "expectedFinishNotPossible": "Dieses Ende ist nicht möglich: die Restarbeit fällt nach diesem Datum. Geben Sie ein neues Datum ein.",
+      "expectedFinishOff": "Wird nicht berücksichtigt: Die Quelldatei dieses Terminplans hat erwartete Enddaten ausgeschaltet.",
       "summaryDerived": "Aus den Teilvorgängen abgeleitet: Ändern Sie den Fortschritt dort. Der Sammelvorgang folgt nach dem Berechnen (F5)."
     },
     "cpmResult": "CPM-Ergebnis",
@@ -659,6 +664,7 @@
     "action": "Externe Beziehung…",
     "dialogTitle": "Externe (projektübergreifende) Verknüpfung",
     "sourceFile": "Quelldatei",
+    "pickPlanning": "Wählen Sie einen anderen Terminplan in dieser Datei",
     "pickRecent": "Eine zuletzt verwendete Datei wählen",
     "noRecent": "Keine zuletzt verwendeten Dateien",
     "readOnlyNote": "Die Quelldatei wird schreibgeschützt eingelesen — sie wird nicht als Dokument geöffnet.",

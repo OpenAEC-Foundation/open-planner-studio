@@ -55,6 +55,7 @@
       "activityCodeData": "활동 코드 데이터",
       "actualDuration": "실제 기간",
       "actualFinish": "실제 완료",
+      "expectedFinish": "예상 완료",
       "actualStart": "실제 시작",
       "assignedResources": "배정된 리소스",
       "assignmentCurve": "배정 곡선",
@@ -459,8 +460,12 @@
     "progress": {
       "actualStart": "실제 시작",
       "actualFinish": "실제 완료",
+      "expectedFinish": "예상 완료",
       "actualDate": "실제 날짜",
       "remaining": "남은 기간",
+      "afterStatusDate": "상태 날짜 이후",
+      "expectedFinishNotPossible": "이 예상 완료는 가능하지 않습니다. 남은 작업량이 이 날짜 이후에 걸립니다. 새 날짜를 입력하세요.",
+      "expectedFinishOff": "반영되지 않음: 이 일정의 원본 파일에서 예상 완료 날짜가 꺼져 있습니다.",
       "summaryDerived": "하위 작업에서 산출됩니다. 진행률은 하위 작업에서 변경하세요. 계산(F5) 후 요약 작업에 반영됩니다."
     },
     "cpmResult": "CPM 결과",
@@ -647,6 +652,7 @@
     "action": "외부 관계…",
     "dialogTitle": "외부(프로젝트 간) 링크",
     "sourceFile": "소스 파일",
+    "pickPlanning": "이 파일의 다른 일정 선택",
     "pickRecent": "최근 파일 선택",
     "noRecent": "최근 파일 없음",
     "readOnlyNote": "소스 파일은 읽기 전용으로 읽어옵니다 — 문서로 열리지 않습니다.",

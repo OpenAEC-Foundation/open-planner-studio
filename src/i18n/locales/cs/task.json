@@ -55,6 +55,7 @@
       "activityCodeData": "Data kódů úkolů",
       "actualDuration": "Skutečná doba trvání",
       "actualFinish": "Skutečné dokončení",
+      "expectedFinish": "Očekávané dokončení",
       "actualStart": "Skutečné zahájení",
       "assignedResources": "Přiřazené zdroje",
       "assignmentCurve": "Průběhová křivka přiřazení",
@@ -471,8 +472,12 @@
     "progress": {
       "actualStart": "Skutečné zahájení",
       "actualFinish": "Skutečné dokončení",
+      "expectedFinish": "Očekávané dokončení",
       "actualDate": "Skutečné datum",
       "remaining": "Zbývající",
+      "afterStatusDate": "Leží po datu stavu",
+      "expectedFinishNotPossible": "Toto dokončení není možné: zbývající práce připadá až po tomto datu. Zadejte nové datum.",
+      "expectedFinishOff": "Nepočítá se: zdrojový soubor tohoto plánu má vypnutá očekávaná data dokončení.",
       "summaryDerived": "Odvozeno z dílčích úkolů: průběh změňte tam. Souhrnný úkol se aktualizuje po přepočítání (F5)."
     },
     "cpmResult": "Výsledek CPM",
@@ -683,6 +688,7 @@
     "action": "Vazba mezi projekty…",
     "dialogTitle": "Vazba mezi projekty",
     "sourceFile": "Zdrojový soubor",
+    "pickPlanning": "Zvolte jiný plán v tomto souboru",
     "pickRecent": "Vyberte nedávný soubor",
     "noRecent": "Žádné nedávné soubory",
     "readOnlyNote": "Zdrojový soubor se načte pouze pro čtení — neotevře se jako dokument.",
