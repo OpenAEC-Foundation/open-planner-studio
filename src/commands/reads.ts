@@ -1,4 +1,6 @@
+import { isDraft } from 'immer';
 import type { AppState } from '@/state/appStore';
+import { groupBy } from '@/utils/collections';
 import { ancestorIds, flattenOrder } from '@/utils/wbs';
 import type { ReadFreshResult } from './freshness';
 import { CommandError, runRead } from './runtime';
@@ -290,26 +292,61 @@ function listTasks(s: AppState, args: ListTasksArgs) {
 }
 
 interface GetTaskArgs {
-  taskId?: unknown;
+  taskId: string;
 }
 
-function getTask(s: AppState, args: GetTaskArgs) {
-  const task = s.tasks.find((t) => t.id === args.taskId);
-  if (!task) {
-    throw new CommandError('NOT_FOUND', `Unknown task id: ${args.taskId}`);
-  }
-  const taskById = new Map(s.tasks.map((t) => [t.id, t]));
-  const resById = new Map(s.resources.map((r) => [r.id, r]));
+const TASK_GROUPING_THRESHOLD = 4;
+const taskReadIndexes = new WeakMap<AppState, ReturnType<typeof taskReadIndex>>();
 
-  const assignments = s.assignments
-    .filter((a) => a.taskId === task.id)
+function rowsByTask<T>(rows: readonly T[], taskIdOf: (row: T) => string) {
+  let reads = 0;
+  let grouped: Map<string, T[]> | undefined;
+  return (taskId: string) => {
+    if (++reads === TASK_GROUPING_THRESHOLD && rows.every(Object.isFrozen)) grouped = groupBy(rows, taskIdOf);
+    if (grouped) return grouped.get(taskId) ?? [];
+    const matches: T[] = [];
+    for (const row of rows) if (taskIdOf(row) === taskId) matches.push(row);
+    return matches;
+  };
+}
+
+function taskReadIndex(s: AppState) {
+  const { tasks, resources, assignments, sequences } = s;
+  const taskById = new Map<string, Task>();
+  let cacheable = !isDraft(s) && [tasks, resources, assignments, sequences].every(Object.isFrozen);
+  for (const task of tasks) {
+    taskById.set(task.id, task);
+    cacheable &&= Object.isFrozen(task);
+  }
+  const index = {
+    matches: () => s.tasks === tasks && s.resources === resources && s.assignments === assignments && s.sequences === sequences,
+    taskById,
+    uniqueTasks: taskById.size === tasks.length,
+    resById: new Map(resources.map(r => [r.id, r])),
+    assignments: rowsByTask(assignments, a => a.taskId),
+    predecessors: rowsByTask(sequences, seq => seq.successorId),
+    successors: rowsByTask(sequences, seq => seq.predecessorId),
+  };
+  if (cacheable && resources.every(Object.isFrozen)) taskReadIndexes.set(s, index);
+  return index;
+}
+
+function getTask(s: AppState, { taskId }: GetTaskArgs) {
+  const known = taskReadIndexes.get(s);
+  const cached = known?.matches() ? known : undefined;
+  const task = cached?.uniqueTasks ? cached.taskById.get(taskId) : s.tasks.find(t => t.id === taskId);
+  if (!task) {
+    throw new CommandError('NOT_FOUND', `Unknown task id: ${taskId}`);
+  }
+  const index = cached ?? taskReadIndex(s);
+  const { taskById, resById } = index;
+
+  const assignments = index.assignments(task.id)
     .map((a) => assignmentView(a, resById.get(a.resourceId)));
 
-  const predecessors = s.sequences
-    .filter((seq) => seq.successorId === task.id)
+  const predecessors = index.predecessors(task.id)
     .map((seq) => ({ ...relationView(seq), wbs: wbsOf(taskById, seq.predecessorId) }));
-  const successors = s.sequences
-    .filter((seq) => seq.predecessorId === task.id)
+  const successors = index.successors(task.id)
     .map((seq) => ({ ...relationView(seq), wbs: wbsOf(taskById, seq.successorId) }));
 
   const effCal = resolveCalendar(task.calendarId, s.calendars, s.calendar);
