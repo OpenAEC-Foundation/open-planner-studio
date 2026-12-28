@@ -118,7 +118,7 @@ export function failedData(ran: CommandsRan): unknown {
 
 export async function runTogether(calls: readonly CommandCall[]): Promise<boolean> {
   const ran = await runAsOne(calls.map(call => ({ command: call.id, params: call.params })), personContext());
-  if (!ran.ok) showRefusal(ran.error.split('\n')[0], ran.data);
+  if (!ran.ok) showRefusal(ran.error, ran.data);
   return ran.ok;
 }
 

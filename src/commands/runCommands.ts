@@ -6,6 +6,7 @@ import { mergeHistoryEvents, recordingAssistant, type SessionHistoryEvent } from
 import { execute, refuseBeforeRun } from './execute';
 import { getCommand } from './registry';
 import { buildEnvelope } from './runtime';
+import { markDocumentUnsaved } from '@/state/documentEdited';
 import { TEMP_ID_PATTERN } from './helpers';
 
 export const MAX_COMMANDS_PER_RUN = 500;
@@ -119,13 +120,14 @@ function errorOf(failed: RanCommand & { ok: false }): string {
   return failed.data === undefined ? failed.error : `${failed.error}\n${JSON.stringify(failed.data)}`;
 }
 
+type Schema = Pick<AppState['project'], 'ifcSchema' | 'ifcSchemaUnconfirmed'>;
+
 interface Before {
   sequence: number;
   history: readonly SessionHistoryEvent[];
   documentId: string;
   saved: readonly unknown[];
   flags: Pick<AppState, 'isDirty' | 'importPristine' | 'autoSaveStart'>;
-  schema: Pick<AppState['project'], 'ifcSchema' | 'ifcSchemaUnconfirmed'>;
   looks: Looks;
 }
 
@@ -136,6 +138,8 @@ const selectionParts = (s: AppState): readonly unknown[] => [s.selectedTaskIds, 
 const looksOf = (s: AppState): Looks => [
   { selectedTaskIds: s.selectedTaskIds, activeTaskId: s.activeTaskId, selectionAnchor: s.ui.selectionAnchor }, s.recentTaskColumns,
 ];
+const schemaOf = (s: AppState): Schema => ({ ifcSchema: s.project.ifcSchema, ifcSchemaUnconfirmed: s.project.ifcSchemaUnconfirmed });
+const sameSchema = (left: Schema, right: Schema) => left.ifcSchema === right.ifcSchema && left.ifcSchemaUnconfirmed === right.ifcSchemaUnconfirmed;
 const same = (left: readonly unknown[], right: readonly unknown[]) => left.every((part, i) => part === right[i]);
 const sameLooks = (left: Looks, right: Looks): [boolean, boolean] => [
   same(Object.values(left[0]), Object.values(right[0])), left[1] === right[1],
@@ -149,7 +153,6 @@ function before(app: AppStoreContext): Before {
     documentId: s.activeDocumentId,
     saved: savedAs(s),
     flags: { isDirty: s.isDirty, importPristine: s.importPristine, autoSaveStart: s.autoSaveStart },
-    schema: { ifcSchema: s.project.ifcSchema, ifcSchemaUnconfirmed: s.project.ifcSchemaUnconfirmed },
     looks: looksOf(s),
   };
 }
@@ -158,12 +161,13 @@ interface Watched {
   pruned: Map<string, SessionHistoryEvent>;
   others: boolean;
   left: Looks;
+  schema: { from: Schema; left: Schema } | null;
   stop: () => void;
 }
 
 function watch(app: AppStoreContext, start: Before, byAssistant: boolean): Watched {
   const ours = owned(start, byAssistant);
-  const seen: Watched = { pruned: new Map(), others: false, left: start.looks, stop: () => {} };
+  const seen: Watched = { pruned: new Map(), others: false, left: start.looks, schema: null, stop: () => {} };
   seen.stop = app.store.subscribe((now, was) => {
     if (now.historyEvents !== was.historyEvents) {
       if (now.historyEvents.some((event) => event.sequence >= start.sequence && !ours(event))) seen.others = true;
@@ -174,6 +178,9 @@ function watch(app: AppStoreContext, start: Before, byAssistant: boolean): Watch
     }
     const moved = !same(selectionParts(now), selectionParts(was)) || now.recentTaskColumns !== was.recentTaskColumns;
     if (moved && (!byAssistant || recordingAssistant())) seen.left = looksOf(now);
+    if (!sameSchema(schemaOf(now), schemaOf(was))) {
+      seen.schema = byAssistant === recordingAssistant() ? { from: seen.schema?.from ?? schemaOf(was), left: schemaOf(now) } : null;
+    }
   });
   return seen;
 }
@@ -222,10 +229,12 @@ function takeBackSince(app: AppStoreContext, start: Before, byAssistant: boolean
     if (state().historyEvents.some((event) => event.id === latest.id && event.state === 'applied')) return 'stuck';
   }
   const saved = same(savedAs(state()), start.saved);
+  const schemaBack = seen.schema && sameSchema(schemaOf(state()), seen.schema.left) ? seen.schema.from : null;
   app.store.setState((s) => {
     s.historyEvents = castDraft([...start.history]);
-    Object.assign(s.project, start.schema);
+    if (schemaBack) Object.assign(s.project, schemaBack);
     if (saved) Object.assign(s, start.flags);
+    else if (schemaBack) markDocumentUnsaved(s);
   });
   return 'taken back';
 }
