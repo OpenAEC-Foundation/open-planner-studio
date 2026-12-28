@@ -19,7 +19,8 @@ import { DEFAULT_IFC_SCHEMA, projectIfcSchema } from '@/types/project';
 import { extensionOf, isIfcxName } from '@/utils/filePath';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { screen } from './screen';
-import { findIfcxModels, ifcxModelsIn } from '@/services/ifc/ifcxModelSession';
+import { findIfcxModels, ifcxModelPathNextTo, ifcxModelsIn, refuseIfcxModel } from '@/services/ifc/ifcxModelSession';
+import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
 import { bindExpectedDoc, buildEnvelope, commandError, driftGuard, postAwaitGuards } from './runtime';
 import type { Command, CommandContext, CommandResult } from './command';
 import { filePathParam } from './helpers';
@@ -759,14 +760,13 @@ export const fileCommands: Command[] = [
         else parsed = await parseOpenedFile(input, undefined, readOptions);
         if (!fileToolDeps.mainRouteUnlessForeign) {
           const readable = async (candidate: string) => (await scopeFor(ctx, fs, candidate, 'read')).ok && !await fs.confine?.(candidate);
-          const scopedFs = {
-            stat: async (candidate: string) => {
-              if (!await readable(candidate)) throw new ScopeEscapeError(`'${candidate}' is outside the folders an assistant may open from.`);
-              return fs.stat(candidate);
-            },
-          };
-          await findIfcxModels(ifcxModelsIn(parsed), { kind: 'path', path }, [],
-            async candidate => await readable(candidate) ? fs.readFile(candidate) : null, scopedFs);
+          const allowed: IfcxModelReferences[] = [];
+          for (const references of ifcxModelsIn(parsed)) {
+            const source = references.modelSource;
+            if (source && !await readable(ifcxModelPathNextTo(path, source.fileName))) refuseIfcxModel(references);
+            else allowed.push(references);
+          }
+          await findIfcxModels(allowed, { kind: 'path', path }, [], candidate => fs.readFile(candidate), fs);
         }
       } catch (e) {
         return commandError(ctx, 'VALIDATION', `'${path}' could not be read as a schedule: ${errorText(e)}`);

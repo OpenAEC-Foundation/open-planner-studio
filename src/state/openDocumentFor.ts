@@ -160,6 +160,7 @@ export function switchToOpenDocument(s: AppState, tab: OpenTab, parsed?: OpenedI
   const before = ifcxModelSession(current);
   if (modelReadOutdated(parsed.ifcxReferences)) return;
   const checked = ifcxModelSession(parsed.ifcxReferences);
+  if (checked?.refused) return;
   const ref = checked?.ref ?? before?.ref ?? null;
   const samePath = ref?.kind === 'path' && before?.ref?.kind === 'path' && ref.path === before.ref.path;
   const previous = samePath ? before?.opened : undefined;
