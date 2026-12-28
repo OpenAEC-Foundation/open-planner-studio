@@ -102,7 +102,7 @@ Planningsgezondheid bevat een DCMA 14-puntencontrole. Rapporten kunnen een rappo
 
 ## MCP
 
-OPS kan een lokale **MCP-server** (Model Context Protocol) draaien, zodat een AI-assistent werkt met de planning die je open hebt. Hij biedt twee tools, `planner_command_search` en `planner_command_run`, waarmee de assistent 100 opdrachten vindt en uitvoert om taken, relaties, resources, kalenders, baselines en documenten te lezen en te wijzigen. Jij bepaalt wat de assistent mag: pauze, alleen-lezen, automatische back-ups en een activiteitenlog staan op het tabblad *AI*. De server staat standaard uit en draait alleen in de desktop-app.
+OPS kan een lokale **MCP-server** (Model Context Protocol) draaien, zodat een AI-assistent werkt met de planning die je open hebt. Hij biedt twee tools, `planner_command_search` en `planner_command_run`, waarmee de assistent 100 opdrachten vindt en uitvoert om taken, relaties, resources, kalenders, baselines en documenten te lezen en te wijzigen. Jij bepaalt wat de assistent mag: pauze, alleen-lezen, automatische back-ups en een activiteitenlog staan op het tabblad *AI*. Het commando `planner-cli` dat met de desktop-app meekomt, biedt dezelfde opdrachten aan elke MCP-client of elk script (`planner-cli mcp`, `planner-cli run`), met de app open of zonder. Jij bepaalt of een assistent OPS mag gebruiken en in welke mappen hij mag openen en opslaan.
 
 Zie [Een AI-assistent koppelen](public/docs/nl/howto-ai-assistent-koppelen.md) en de [toolreferentie](public/docs/nl/ref-ai-tools.md).
 
