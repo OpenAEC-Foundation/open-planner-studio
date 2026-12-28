@@ -6,7 +6,7 @@ import { cleanupRecoverySourceCopies, readRecoverySourceCopy, sourceCopyReferenc
 import { ifcSourceMetaFields } from './recoveryIfcSource';
 import { commitSourceCopies, forgetSourceCopies } from './recoverySourceCopyRequests';
 import { snapshotIdentityFields } from './recoveryIdentity';
-import { ifcxMetaFields } from './recoveryIfcx';
+import { ifcxMetaFields, matchesWebText, validTextReference, webIfcxFields, type WebIfcxText, type WebTextReference } from './recoveryIfcx';
 import { savedAfterFields, withSavedAfter, type RecoverySavedAfter } from './recoverySavedAfter';
 import { isTauri } from '@/utils/platform';
 import { IndexedDbUpgradeBlockedError, openDbStores } from '@/utils/idb';
@@ -1129,7 +1129,7 @@ async function protectedSession(
   const db = await openRecoveryDb();
   const read = (id: string) => withRetry(
     () => webRead<WebRecord | undefined>(() => db.transaction(WEB_STORE).objectStore(WEB_STORE).get(manifestKey(id))),
-    { retries: 1, delayMs: 0, shouldRetry: retryableWebRead });
+    { retries: 1, delayMs: 0, shouldRetry: retryableWebRead }).catch(error => { throw asStorageRefusal(error); });
   if (hint && (stored !== root || rawHeld)) {
     for (const id of new Set([stored, ...inherited])) {
       if (!id || id === root) continue;
@@ -1143,9 +1143,9 @@ async function protectedSession(
   const separated = record?.kind === 'manifest' && record.version === WEB_TEXT_VERSION;
   const independentSession = async (): Promise<WebRecoverySession> => {
     for (const claim of claims.splice(0)) claim();
-    if (separated && !hint) rememberWebRoot(storage, root);
     const id = await claimNewSession(claims);
     persistWebSession(storage, id, stored, rawHeld, rawHeld ? [] : undefined);
+    if (hint) storage.removeItem(IFCX_SESSION_KEY);
     return { id, held: [], hasLegacyHeldSession: false };
   };
   if (!release) return independentSession();
@@ -1201,6 +1201,7 @@ async function resolveWebSession(): Promise<WebRecoverySession> {
     return { id, held, hasLegacyHeldSession, fresh };
   } catch (error) {
     for (const release of claims) release();
+    if (error instanceof RecoveryManifestError || error instanceof IndexedDbUpgradeBlockedError || error instanceof RecoveryStorageUnavailableError) throw error;
     throw pauseWebRecovery(error);
   }
 }
@@ -1266,47 +1267,7 @@ async function holdWeb(accepted?: ReadonlySet<string>): Promise<void> {
 }
 
 const WEB_TEXT_VERSION = 7;
-const WEB_INLINE_TEXT_LIMIT = 65_536;
-
-interface WebIfcxText {
-  revision: string;
-  retainedText?: string;
-  mergeBase?: { text: string; written: string };
-}
-
-interface WebTextReference {
-  revision: string;
-  retained?: number;
-  base?: number;
-  written?: number;
-}
-
 let committedWebText = new Map<string, WebIfcxText>();
-
-function webIfcxFields(
-  document: RecoveryDocMetadata, previous: WebManifestDoc | undefined, pending: Map<string, WebIfcxText>,
-  allowSeparation: () => boolean,
-): Pick<WebManifestDoc, 'ifcx' | 'textRef'> {
-  const { ifcx } = ifcxMetaFields(document);
-  if (!ifcx) return {};
-  const { retainedText, mergeBase, ...metadata } = ifcx;
-  const retained = retainedText?.length, base = mergeBase?.text.length, written = mergeBase?.written.length;
-  if ((retained ?? 0) + (base ?? 0) + (written ?? 0) <= WEB_INLINE_TEXT_LIMIT || !allowSeparation()) return { ifcx };
-  const last = committedWebText.get(document.id);
-  const revision = last && last.revision === previous?.textRef?.revision && last.retainedText === retainedText
-    && last.mergeBase?.text === mergeBase?.text && last.mergeBase?.written === mergeBase?.written
-    ? last.revision : newRecoveryId();
-  pending.set(document.id, { revision, retainedText, mergeBase });
-  return { ifcx: metadata, textRef: { revision, retained, base, written } };
-}
-
-function validTextReference(document: WebManifestDoc): boolean {
-  const ref = document.textRef;
-  return !!ref && !Array.isArray(ref) && !Array.isArray(document.ifcx) && typeof ref.revision === 'string' && !!ref.revision && !!document.ifcx && typeof document.ifcx === 'object'
-    && document.ifcx.retainedText === undefined && document.ifcx.mergeBase === undefined
-    && ref.retained !== 0 && (ref.retained !== undefined || ref.base !== undefined) && (ref.base === undefined) === (ref.written === undefined)
-    && [ref.retained, ref.base, ref.written].every(n => n === undefined || (Number.isSafeInteger(n) && n >= 0));
-}
 
 function validWebSnapshot(
   record: WebRecord | undefined, generation: string, id: string, document?: WebManifestDoc,
@@ -1314,16 +1275,32 @@ function validWebSnapshot(
   const key = docKey(generation, id);
   if (record?.kind !== 'doc' || record.id !== key || record.sessionId !== generation || record.docId !== id
     || typeof record.ifc !== 'string' || !/\S/.test(record.ifc)) return false;
-  const ref = document?.textRef, text = record.ifcxText;
-  if (!ref) return text === undefined;
-  return document?.ifc === key && !!text && !Array.isArray(text) && !Array.isArray(text.mergeBase) && text.revision === ref.revision
-    && (text.retainedText === undefined || typeof text.retainedText === 'string') && text.retainedText?.length === ref.retained
-    && (text.mergeBase === undefined || (typeof text.mergeBase?.text === 'string' && typeof text.mergeBase?.written === 'string'))
-    && text.mergeBase?.text.length === ref.base && text.mergeBase?.written.length === ref.written;
+  return document?.textRef
+    ? document.ifc === key && record.textRevision === document.textRef.revision
+    : record.textRevision === undefined;
+}
+
+async function readWebSnapshot(store: IDBObjectStore, generation: string, row: string | WebManifestDoc): Promise<WebSnapshot | null | undefined> {
+  const document = typeof row === 'string' ? undefined : row;
+  const id = typeof row === 'string' ? row : row.id;
+  const get = (key: string) => webRead<WebRecord | undefined>(() => store.get(key));
+  const [record, source] = await Promise.all([get(docKey(generation, id)), document?.textRef && get(textKey(generation, id))]);
+  if (record === undefined) return;
+  if (!validWebSnapshot(record, generation, id, document)) return null;
+  if (document?.textRef && (source?.kind !== 'ifcx' || source.id !== textKey(generation, id)
+    || source.sessionId !== generation || !matchesWebText(source.ifcxText, document.textRef))) return null;
+  return { generation, document: document ?? legacyWebDocument(record), record, text: source?.kind === 'ifcx' ? source.ifcxText : undefined };
+}
+
+interface WebTextRecord {
+  id: string;
+  sessionId: string;
+  kind: 'ifcx';
+  ifcxText: WebIfcxText;
 }
 
 interface WebDocRecord {
-  ifcxText?: WebIfcxText;
+  textRevision?: string;
   id: string;
   kind: 'doc';
   sessionId: string;
@@ -1352,7 +1329,7 @@ interface WebManifestRecord {
   version?: number;
   addedAt: number;
 }
-type WebRecord = WebDocRecord | WebManifestRecord;
+type WebRecord = WebDocRecord | WebManifestRecord | WebTextRecord;
 interface WebArchiveRecord {
   id: string;
   bytes: Uint8Array;
@@ -1469,6 +1446,7 @@ function webArchiveReferences(records: readonly WebRecord[]): Set<string> {
 }
 
 const docKey = (sid: string, docId: string): string => `${sid}::doc::${docId}`;
+const textKey = (sid: string, docId: string): string => `${sid}::ifcx::${docId}`;
 const manifestKey = (sid: string): string => `${sid}::manifest`;
 const webSourceDocumentKey = (document: WebManifestDoc, generation: string) =>
   docKey(document.ifcSourceGeneration ?? generation, document.ifcSourceDocumentId ?? document.id);
@@ -1653,21 +1631,15 @@ function detachedWebDocument<T extends Pick<RecoveryDocMetadata,
 
 interface WebSourceFallback {
   document: WebManifestDoc;
-  snapshot?: WebDocRecord;
+  snapshot?: WebSnapshot;
 }
 
 async function copyWebSourceFallback(
   db: IDBDatabase, manifest: WebManifestRecord, document: WebManifestDoc,
 ): Promise<WebSourceFallback | undefined> {
   const sourceKey = webSourceDocumentKey(document, manifest.sessionId);
-  const snapshot = await new Promise<WebDocRecord | undefined>((resolve, reject) => {
-    const request = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE).get(docKey(manifest.sessionId, document.id));
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const record = request.result as WebRecord | undefined;
-      resolve(validWebSnapshot(record, manifest.sessionId, document.id, document) ? record : undefined);
-    };
-  });
+  const store = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE);
+  const snapshot = await readWebSnapshot(store, manifest.sessionId, document);
   if (!snapshot) return;
   const id = newRecoveryId();
   return { document: { ...detachedWebDocument(document), id, ifcFallbackFor: document.id, ...webSourceAlias(sourceKey, id) }, snapshot };
@@ -1825,10 +1797,10 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   const transferredReferences = new Set<string>();
   const now = Date.now();
   const db = await openRecoveryDb();
+  const pendingText = new Map<string, WebIfcxText>();
   const cleanupClaims = await claimWebCleanup(db, retained, now);
   const captures = captureRows(input);
   let publishedIds: string[] = [];
-  const pendingText = new Map<string, WebIfcxText>();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([WEB_STORE, WEB_ARCHIVE_STORE], 'readwrite');
     const store = tx.objectStore(WEB_STORE);
@@ -1895,15 +1867,19 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
       }
     }
 
-    function replaceText(id: string, previous: WebManifestDoc | undefined, text: WebIfcxText | undefined) {
+    function putText(id: string, ifcxText: WebIfcxText) {
+      store.put({ id: textKey(sid, id), sessionId: sid, kind: 'ifcx', ifcxText } satisfies WebTextRecord);
+    }
+
+    function replaceTextReference(id: string, previous: WebManifestDoc | undefined, text: WebIfcxText | undefined) {
       const request = store.get(docKey(sid, id));
       request.onerror = () => fail(request.error);
       request.onsuccess = () => {
         try {
           const record = request.result as WebRecord | undefined;
           if (!validWebSnapshot(record, sid, id, previous)) throw new RecoveryManifestError('invalid-shape');
-          const { ifcxText: _old, ...snapshot } = record;
-          store.put(text ? { ...snapshot, ifcxText: text } : snapshot);
+          const { textRevision: _old, ...snapshot } = record;
+          store.put(text ? { ...snapshot, textRevision: text.revision } : snapshot);
         } catch (error) {
           abortWrite(error);
         }
@@ -1923,7 +1899,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
         request.onsuccess = () => {
           const record = request.result as WebRecord | undefined;
           if (record?.kind === 'doc' && record.id === key && record.docId === id && record.sessionId === sid) {
-            if (record.ifcxText !== undefined) return abortWrite(new RecoveryManifestError('invalid-shape'));
+            if (record.textRevision !== undefined) return abortWrite(new RecoveryManifestError('invalid-shape'));
             preserved.push(legacyWebDocument(record));
           }
           if (--pending === 0) writeRound(keys, archives, read, preserved);
@@ -1946,6 +1922,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           const upserts = checkedUpserts(input);
           const referenced = referencedArchives(input);
           const ownDocPrefix = `${sid}::doc::`;
+          const ownTextPrefix = `${sid}::ifcx::`;
+          const textKeys = new Set(recordKeys.filter(key => key.startsWith(ownTextPrefix)));
           const existing = new Set(recordKeys.filter((key) => key.startsWith(ownDocPrefix)).map((key) => key.slice(ownDocPrefix.length)));
           for (const document of input.documents) {
             if (!upserts.has(document.id) && !existing.has(document.id)) {
@@ -1974,15 +1952,18 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
               if (last && last.revision === published.textRef?.revision) pendingText.set(document.id, last);
               return published;
             }
-            const fields = webIfcxFields(document, published, pendingText, allowSeparation);
-            const text = pendingText.get(document.id);
+            const { text, ...fields } = webIfcxFields(document, published?.textRef, committedWebText.get(document.id), allowSeparation, newRecoveryId);
+            if (text) pendingText.set(document.id, text);
             if (upsert) {
               store.put({
                 id: docKey(sid, document.id), kind: 'doc', sessionId: sid, docId: document.id,
-                ifc: upsert.ifc, addedAt: now, ...(text && { ifcxText: text }),
+                ifc: upsert.ifc, addedAt: now, ...(text && { textRevision: text.revision }),
               } satisfies WebDocRecord);
             } else if (text?.revision !== published?.textRef?.revision) {
-              replaceText(document.id, published, text);
+              replaceTextReference(document.id, published, text);
+            }
+            if (text && (text.revision !== published?.textRef?.revision || !textKeys.has(textKey(sid, document.id)))) {
+              putText(document.id, text);
             }
             return {
               id: document.id,
@@ -2011,7 +1992,10 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           for (const { document, snapshot } of fallbacks.values()) {
             if (documented.has(document.id)) continue;
             const key = docKey(sid, document.id);
-            if (snapshot) store.put({ ...snapshot, id: key, sessionId: sid, docId: document.id } satisfies WebDocRecord);
+            if (snapshot) {
+              store.put({ ...snapshot.record, id: key, sessionId: sid, docId: document.id } satisfies WebDocRecord);
+              if (snapshot.text) putText(document.id, snapshot.text);
+            }
             documents.push({ ...document, ifc: key });
           }
           publishedIds = documents.map(d => d.id);
@@ -2059,6 +2043,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           }
 
           const keep = new Set(documents.map(document => docKey(sid, document.id)));
+          for (const document of documents) if (document.textRef) keep.add(textKey(sid, document.id));
           const expired = unknownManifest || !cleanupClaims.size ? new Set<string>()
             : expiredWebSessions(recordKeys, manifests.values(), now, id => cleanupClaims.has(id));
           const survivingManifests: WebManifestRecord[] = [manifest];
@@ -2069,7 +2054,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
               continue;
             }
             if (keySession === sid) {
-              if (key.startsWith(ownDocPrefix) && !keep.has(key)) store.delete(key);
+              if ((key.startsWith(ownDocPrefix) || textKeys.has(key)) && !keep.has(key)) store.delete(key);
               continue;
             }
             if (keySession === null ? !unknownManifest : expired.has(keySession)) store.delete(key);
@@ -2128,6 +2113,7 @@ interface WebSnapshot {
   generation: string;
   document: WebManifestDoc;
   record: WebDocRecord;
+  text?: WebIfcxText;
 }
 
 interface OlderWebDocument {
@@ -2164,17 +2150,15 @@ async function readWebDocuments(
       const id = typeof row === 'string' ? row : row.id;
       if (onlyId && id !== onlyId) return;
       if (seen.has(id) || (restored?.has(id) && !failed.has(id))) return;
-      const key = docKey(generation, id);
-      const record = await webRead<WebRecord | undefined>(() => store.get(key));
-      if (!validWebSnapshot(record, generation, id, typeof row === 'string' ? undefined : row)) {
+      const snapshot = await readWebSnapshot(store, generation, row);
+      if (!snapshot) {
         failed.add(id);
-        if (record !== undefined) damaged.add(generation);
+        if (snapshot === null) damaged.add(generation);
         return;
       }
       failed.delete(id);
       seen.add(id);
-      const document = typeof row === 'string' ? legacyWebDocument(record) : row;
-      return { generation, document, record };
+      return snapshot;
     }));
     for (const snapshot of selected) {
       if (!snapshot) continue;
@@ -2193,11 +2177,11 @@ async function readWebDocuments(
   return { activeDocumentId, snapshots, archives, readFailures, damaged };
 }
 
-function loadedWebDocument({ document, generation, record }: WebSnapshot): LoadedRecoveryDoc {
+function loadedWebDocument({ document, generation, record, text }: WebSnapshot): LoadedRecoveryDoc {
   const source = ifcSourceMetaFields(document);
   const mtime = typeof record.addedAt === 'number' ? new Date(record.addedAt) : null;
-  const { retainedText, mergeBase } = record.ifcxText ?? {};
-  const ifcx = document.ifcx && record.ifcxText ? { ...document.ifcx, retainedText, mergeBase } : document.ifcx;
+  const { retainedText, mergeBase } = text ?? {};
+  const ifcx = document.ifcx && text ? { ...document.ifcx, retainedText, mergeBase } : document.ifcx;
   return {
     id: record.docId,
     ...(source.ifcSource ? { sourceCopyDocumentKey: webSourceDocumentKey(document, generation) } : {}),
