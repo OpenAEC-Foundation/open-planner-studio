@@ -728,7 +728,7 @@ const deleteTasks: Command = {
       }
     }
     const { viewRows, selectedTaskIds, ui: { gridActiveRowKey } } = ctx.app.store.getState();
-    const res = await runEdit(ctx, (): MutationOutcome => deleteTasksCore(ctx, ids));
+    const res = runEdit(ctx, (): MutationOutcome => deleteTasksCore(ctx, ids));
     if (res.ok) ctx.app.store.setState((s) => { selectNeighbourAfterRemoval(s, viewRows, selectedTaskIds, gridActiveRowKey); });
     return enrichOk(res, () => ({
       ...((res as CommandOk).data as object),

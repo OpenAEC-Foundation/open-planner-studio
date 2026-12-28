@@ -3,6 +3,7 @@ import { CommandError, runEdit, type MutationOutcome } from './runtime';
 import { enrichOk, freshDates, okDirect, projectEndInfo } from './helpers';
 import type { AppState } from '@/state/appStore';
 import { validate } from '@/state/mcpValidation';
+import { introducedCycle } from '@/engine/scheduler/relationRules';
 import { isAncestorRelation, relationKey } from '@/state/relationRules';
 import {
   ANCESTOR_RELATION_REJECTION,
@@ -188,8 +189,8 @@ function updateDependenciesCore(ctx: CommandContext, updates: unknown[]): Mutati
   const st = ctx.app.store.getState();
   const { candidates, rejections } = classifyDepUpdates(st, updates);
 
-  const moved = new Map(candidates.filter((c) => c.changes.predecessorId || c.changes.successorId).map((c) => [c.seqId, c.next]));
-  const cyc = validate.noCycle({ ...st, sequences: st.sequences.filter((s) => !moved.has(s.id)) }, [...moved.values()]);
+  const nextOf = new Map(candidates.map((c) => [c.seqId, c.next]));
+  const cyc = introducedCycle(st, { tasks: st.tasks, sequences: st.sequences.map((s) => ({ ...s, ...nextOf.get(s.id) })) });
   if (cyc) throw new CommandError('CYCLE', `circular dependency detected: ${cyc.join(' → ')}`);
 
   if (candidates.length > 0) {
