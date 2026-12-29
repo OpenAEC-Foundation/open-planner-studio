@@ -6,7 +6,6 @@ import { useCompanyWorkspace } from '../companyWorkspace/state';
 import { useState, useMemo, useEffect, useCallback, useReducer, type KeyboardEvent } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
-import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { Icon } from '@/components/icons';
 import { RESOURCE_TYPES as ALL_RESOURCE_TYPES, isCostResource, type Resource, type ResourceType, type AvailabilityStep } from '@/types/resource';
 import { addCalendarDays, formatDate, localTodayIso, parseDate } from '@/utils/dateUtils';
@@ -133,8 +132,6 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const resources = useAppStore(s => s.resources);
   const resourceCalendars = useAppStore(s => s.calendars);
   const assignments = useAppStore(s => s.assignments);
-  const tasks = useAppStore(s => s.tasks);
-  const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
   const setUI = useAppStore(s => s.setUI);
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const project = useAppStore(s => s.project);
@@ -308,30 +305,12 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const poolCrews = pool ? pool.resources.filter(r => r.type === 'CREW') : [];
   const poolShowParentColumn = (pool?.resources.length ?? 0) > 0;
 
-  const numberFmt = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    [i18n.language],
-  );
-
-  const costByResource = useMemo(
-    () => resourceCostTotals(resources, assignments, resourceLoadResult?.hours, tasks),
-    [resources, assignments, resourceLoadResult, tasks],
-  );
+  const { numberFmt, costByResource, assignmentCounts } = layout;
 
   const grandTotal = useMemo(() => {
     const vals = Object.values(costByResource).filter((v): v is number => v !== undefined);
     return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) : undefined;
   }, [costByResource]);
-
-  const hasProjectRows = !inPoolView && resourcesView !== 'occupancy' && shown.length > 0;
-  const assignmentCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    if (!hasProjectRows) return counts;
-    for (const { resourceId } of assignments) {
-      counts.set(resourceId, (counts.get(resourceId) ?? 0) + 1);
-    }
-    return counts;
-  }, [assignments, hasProjectRows]);
 
   const removeResource = (resource: Resource, confirmed = false) => {
     const current = useAppStore.getState();
@@ -629,15 +608,11 @@ function ResourceRow({
   cellProps: (rowId: string, field: GridField) => { 'data-ops-grid-cell': string; onKeyDown: (e: KeyboardEvent) => void };
   rowProps: (rowId: string) => { 'data-ops-grid-row': string };
 }) {
-  const { t, i18n } = useTranslation('common');
-  const numberFmt = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    [i18n.language],
-  );
+  const { t, l, numberFmt, unitsFmt } = layout;
+  const companyUnits = companyItem && unitsFmt.format(companyItem.maxUnits);
   const isMaterial = resource.type === 'MATERIAL';
   const isCost = isCostResource(resource);
   const notForCost = <span className={cellStatic} title={t('resource.notForCost')} data-ops-resource-not-for-cost>—</span>;
-  const l = useLabel();
   const promoteLabel = l('addToCompany');
   const isPool = variant === 'pool';
   const onOpenStatusForResource = useAppStore(s => s.onOpenStatusForResource);
@@ -797,9 +772,9 @@ function ResourceRow({
         companyColumn && <td className="px-2 py-1 text-right">
           {companyItem && !isCost && !isCostResource(companyItem) ?
             <button type="button" className="rp-total" data-rp-edit-company onClick={editCompany}
-              aria-label={l('editCompanyTotal') + ' · ' + companyItem.name + ' · ' + companyItem.maxUnits.toLocaleString(i18n.language,{maximumSignificantDigits:12})}
+              aria-label={l('editCompanyTotal') + ' · ' + companyItem.name + ' · ' + companyUnits}
               title={l('editCompanyTotal')}>
-              {companyItem.maxUnits.toLocaleString(i18n.language,{maximumSignificantDigits:12})}
+              {companyUnits}
               <Icon id="object.rename" size={12}/>
             </button> : '—'}
         </td>,

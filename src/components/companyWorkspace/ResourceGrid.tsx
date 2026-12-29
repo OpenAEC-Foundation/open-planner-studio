@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type KeyboardEvent,
 } from 'react';
+import type { ParseKeysWithoutVariables } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
 import { useAppStore } from '@/state/appStore';
@@ -86,9 +87,28 @@ function useCompanyEdits(id: string | undefined, resources: Resource[]) {
   return { submit, undo, redo };
 }
 
+function gridLabels<K extends string>(translate: (key: K) => string) {
+  const labels = new Map<K, string>();
+  return (key: K) => {
+    const cached = labels.get(key);
+    if (cached !== undefined) return cached;
+    const label = translate(key);
+    labels.set(key, label);
+    return label;
+  };
+}
+
 export function useResourceGrid(base: string[], managed?: string, draft = false) {
-  const l = useLabel();
-  const { t, i18n } = useTranslation('common');
+  const label = useLabel();
+  const { t: translate, i18n } = useTranslation('common');
+  const t = useMemo(() => gridLabels<ParseKeysWithoutVariables<'common'>>(translate), [translate]);
+  const l = useMemo(() => gridLabels<ParseKeysWithoutVariables<'common', 'companyWorkspace'>>(label), [label]);
+  const { numberFmt, unitsFmt, detailFmt, collator } = useMemo(() => ({
+    numberFmt: new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    unitsFmt: new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 12 }),
+    detailFmt: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 4 }),
+    collator: new Intl.Collator(i18n.language, { numeric: true }),
+  }), [i18n.language]);
   const project = useAppStore((s) => s.project);
   const company = useAppStore((s) => s.pools[managed ?? project.companyId ?? '']);
   const resources = useAppStore((s) => s.resources);
@@ -151,20 +171,31 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
     company?: () => void;
     occupancy?: () => void;
   };
+  const costByResource = useMemo(
+    () => resourceCostTotals(resources, assignments, loads?.hours, projectTasks),
+    [resources, assignments, loads?.hours, projectTasks],
+  );
+  const needs = (key: string) => columns.includes(key) || sort.key === key || filter.key === key;
+  const showTasks = needs('tasks');
+  const showDays = needs('first') || needs('last') || needs('peak');
+  const { assignmentCounts, taskCounts } = useMemo(() => {
+    const assignmentCounts = new Map<string, number>();
+    const taskCounts = new Map<string, Set<string>>();
+    for (const a of assignments) {
+      assignmentCounts.set(a.resourceId, (assignmentCounts.get(a.resourceId) ?? 0) + 1);
+      if (!showTasks) continue;
+      if (!taskCounts.has(a.resourceId)) taskCounts.set(a.resourceId, new Set());
+      taskCounts.get(a.resourceId)!.add(a.taskId);
+    }
+    return { assignmentCounts, taskCounts };
+  }, [assignments, showTasks]);
   const values = useMemo(() => {
     const map = new Map<string, Record<string, string | number | undefined>>();
-
-    const counts = new Map<string, Set<string>>();
-    for (const a of assignments) {
-      if (!counts.has(a.resourceId)) counts.set(a.resourceId, new Set());
-      counts.get(a.resourceId)!.add(a.taskId);
-    }
-    const costs = resourceCostTotals(resources, assignments, loads?.hours, projectTasks);
     const names = new Map(source.map((r) => [r.id, r.name]));
     const items = new Map(company?.resources.map((r) => [r.id, r]));
     for (const r of source) {
       const day = loads?.load[r.id];
-      const days = day
+      const days = day && showDays
         ? Object.keys(day)
             .filter((d) => day[d] > 0)
             .sort()
@@ -177,9 +208,9 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         parent: r.parentId ? names.get(r.parentId) : undefined,
         companyUnits: origin ? items.get(origin.libraryItemId)?.maxUnits : undefined,
         calendar: calendar?.find((c) => c.id === r.calendarId)?.name ?? (managed ? '—' : t('resource.projectCalendar')),
-        total: costs[r.id],
+        total: costByResource[r.id],
         origin: origin ? (company?.companyName ?? l('external')) : l('project'),
-        tasks: counts.get(r.id)?.size ?? 0,
+        tasks: taskCounts.get(r.id)?.size ?? 0,
         hours: loads?.hours[r.id],
         peak: day ? days.reduce((peak, d) => Math.max(peak, day[d]), 0) : undefined,
         over: day ? (loads?.overallocatedDays[r.id]?.length ?? 0) : undefined,
@@ -190,11 +221,11 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       map.set(r.id, row);
     }
     return map;
-  }, [source, assignments, projectTasks, loads, company, calendar, resources, t, managed, l]);
+  }, [source, taskCounts, costByResource, showDays, loads, company, calendar, t, managed, l]);
   const raw = (r: Resource, k: string) => values.get(r.id)?.[k];
   const display = (r: Resource, k: string) => {
     const v = raw(r, k);
-    return typeof v === 'number' ? v.toLocaleString(i18n.language, { maximumFractionDigits: 4 }) : (v ?? '—');
+    return typeof v === 'number' ? detailFmt.format(v) : (v ?? '—');
   };
   function arrange(rows: Resource[]) {
 
@@ -209,7 +240,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         sort.direction *
         (typeof x === 'number' && typeof y === 'number'
           ? x - y
-          : String(x ?? '').localeCompare(String(y ?? ''), i18n.language, { numeric: true }))
+          : collator.compare(String(x ?? ''), String(y ?? '')))
       );
     });
   }
@@ -528,5 +559,5 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       </>
     );
   };
-  return { arrange, toolbar, header, cells, events, columns, tableStyle };
+  return { arrange, toolbar, header, cells, events, columns, tableStyle, t, l, numberFmt, unitsFmt, costByResource, assignmentCounts };
 }
