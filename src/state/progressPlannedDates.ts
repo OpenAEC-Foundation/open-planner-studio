@@ -1,3 +1,4 @@
+import { asapFromNetwork } from '@/engine/scheduler/asap';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import {
   cloneTasksForSolve, lookupProgressDates, plannedDatesBeforeStatusShift, previewBeforeStatusShift,
@@ -182,12 +183,19 @@ export function taskPlacementChanged(before: Task, after: Task): boolean {
     || before.time.remainingMinutes !== after.time.remainingMinutes;
 }
 
-export function progressCanShiftOtherTasks(state: Pick<AppState, 'tasks' | 'sequences'>): (id: string) => boolean {
+export function progressCanShiftOtherTasks(state: ProgressPlanning): (id: string) => boolean {
   if (state.tasks.some(task => task.isHammock || task.constraint?.type === 'ALAP' || task.constraint2?.type === 'ALAP')) {
     return () => true;
   }
   const { sequences } = expandSummaryRelations(state.tasks, state.sequences);
   const predecessors = new Set(sequences.map(sequence => sequence.predecessorId));
+  if (sequences.length) {
+    const input = progressSolveInput(state);
+    if (asapFromNetwork(input.schedulingOptions) || !supportsProgressLookup(input)) {
+      const successors = new Set(sequences.map(sequence => sequence.successorId));
+      return id => predecessors.has(id) || !successors.has(id);
+    }
+  }
   return id => predecessors.has(id);
 }
 

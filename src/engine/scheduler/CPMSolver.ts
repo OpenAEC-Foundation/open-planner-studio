@@ -1355,17 +1355,37 @@ export class CPMSolver {
     const rankOf = new Map<string, number>();
     order.forEach((id, rank) => rankOf.set(id, rank));
     const lazy = scope === 'requested' && !this.sequences.some(seq => seq.measuredBy);
-    const projectStart = lazy && !this.sequences.length ? null : this.forwardProjectStart();
+    const earliestRoots = new Set<string>();
+    let projectStart = this.sequences.length ? this.forwardProjectStart(earliestRoots) : null;
     const results = new Map<string, { es: Date; ef: Date }>();
     if (!lazy) this.forwardPass(order, results, projectStart);
     if (this.boundedCalendarFailure) return null;
     const dirty = new Set<number>();
     const queue = new LevelingQueue();
-    const markChanged = (taskId: string) => {
+    const invalidate = (taskId: string) => {
       const rank = rankOf.get(taskId);
       if (rank === undefined || dirty.has(rank) || !results.has(taskId)) return;
       dirty.add(rank);
       queue.push(rank);
+    };
+    const markChanged = (taskId: string) => {
+      invalidate(taskId);
+      const task = this.tasks.get(taskId);
+      if (!task || !projectStart || this.predecessors.get(taskId)?.length) return;
+      const floor = this.rootFloor(task, this.calendarFor(task));
+      if (floor.getTime() === projectStart.getTime()) {
+        earliestRoots.add(taskId);
+        return;
+      }
+      if (floor < projectStart) {
+        earliestRoots.clear();
+        earliestRoots.add(taskId);
+        projectStart = floor;
+      } else {
+        if (!earliestRoots.delete(taskId) || earliestRoots.size) return;
+        projectStart = this.forwardProjectStart(earliestRoots);
+      }
+      for (const id of results.keys()) if (this.predecessors.get(id)?.length) invalidate(id);
     };
     const readEarly = (taskId: string) => {
       const target = rankOf.get(taskId);
@@ -1379,7 +1399,7 @@ export class CPMSolver {
         this.completedPhysicalPoints.delete(id);
         for (const seq of this.predecessors.get(id) ?? []) this.seqConstraint.delete(seq.id);
         this.forwardPass([id], results, projectStart);
-        for (const seq of this.successors.get(id) ?? []) markChanged(seq.successorId);
+        for (const seq of this.successors.get(id) ?? []) invalidate(seq.successorId);
       }
       if (!results.has(taskId)) {
         const needed = new Set([taskId]);
@@ -1597,12 +1617,16 @@ export class CPMSolver {
     return base && !isElapsedTask(task) ? this.snapOnOrAfter(cal, base) : base;
   }
 
-  private forwardProjectStart(): Date | null {
+  private forwardProjectStart(earliestRoots?: Set<string>): Date | null {
     let projectStart: Date | null = null;
     for (const t of this.tasks.values()) {
       if ((this.predecessors.get(t.id) || []).length > 0) continue;
       const s = this.rootFloor(t, this.calendarFor(t));
-      if (!projectStart || s < projectStart) projectStart = s;
+      if (!projectStart || s < projectStart) {
+        projectStart = s;
+        earliestRoots?.clear();
+      }
+      if (earliestRoots && s.getTime() === projectStart.getTime()) earliestRoots.add(t.id);
     }
     return projectStart;
   }

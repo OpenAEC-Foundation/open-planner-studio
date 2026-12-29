@@ -87,7 +87,9 @@ function ProgressImportSession() {
   ), [stage, sheet, order, overrides, conflictChoices, inputs, retry]);
   const [ready, setReady] = useState<{ request: typeof request; preview: SheetPreview } | null>(null);
   const preview = ready?.request === request ? ready.preview : null;
-  const plan = preview?.plan;
+  const plan = request && ready?.request?.sheet === request.sheet && ready.request.order === request.order
+    && ready.request.inputs === request.inputs ? ready.preview.plan : undefined;
+  const canApply = preview && preview.plan.appliedCount > 0 && preview.plan.unresolvedConflictCount === 0;
 
   useEffect(() => {
     if (!request || submitting.current) return;
@@ -242,7 +244,7 @@ function ProgressImportSession() {
   };
 
   const runImport = async (): Promise<ProgressImportView | null> => {
-    if (!preview || !plan?.appliedCount || plan.unresolvedConflictCount > 0 || submitting.current) return null;
+    if (!preview || !canApply || submitting.current) return null;
     if (preview.today !== localTodayIso()) {
       refresh(n => n + 1);
       return null;
@@ -266,7 +268,7 @@ function ProgressImportSession() {
   };
 
   const applyAndClose = (openHelp: () => void): 'later' | false => {
-    if (stage !== 'preview' || !plan || plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return false;
+    if (!canApply) return false;
     void runImport().then((applied) => { if (applied) { close(); openHelp(); } });
     return 'later';
   };
@@ -401,7 +403,7 @@ function ProgressImportSession() {
         )}
 
         {stage === 'preview' && plan && (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4" aria-busy={!preview}>
             <div className="flex flex-col gap-1 border border-border rounded-[10px] p-2.5">
               {plan.exportedAt && (
                 <span className="text-text-secondary">
@@ -438,8 +440,8 @@ function ProgressImportSession() {
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-text-secondary">{t('progressImport.sinceExport.allRows')}</span>
                     {renderChoiceButtons(
-                      conflictRows.every(row => row.conflictChoice === 'app') ? 'app'
-                        : conflictRows.every(row => row.conflictChoice === 'sheet') ? 'sheet' : undefined,
+                      conflictRows.every(row => conflictChoices.get(row.rowNumber) === 'app') ? 'app'
+                        : conflictRows.every(row => conflictChoices.get(row.rowNumber) === 'sheet') ? 'sheet' : undefined,
                       chooseAllConflicts,
                     )}
                   </div>
@@ -453,7 +455,7 @@ function ProgressImportSession() {
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span className="font-medium text-text-primary">{row.taskLabel}</span>
-                      {renderChoiceButtons(row.conflictChoice, choice => chooseConflict(row.rowNumber, choice))}
+                      {renderChoiceButtons(conflictChoices.get(row.rowNumber), choice => chooseConflict(row.rowNumber, choice))}
                     </div>
                     <ul className="flex flex-col gap-0.5 pl-4 list-disc text-text-secondary">
                       {row.conflicts?.map(conflict => (
@@ -658,7 +660,10 @@ function ProgressImportSession() {
       </div>
 
       <div className="flex justify-end items-center gap-3 px-4 py-3 border-t border-border">
-        {stage === 'preview' && plan && plan.unresolvedConflictCount > 0 && (
+        {stage === 'preview' && plan && !preview && (
+          <span role="status" className="mr-auto text-small text-text-secondary">{t('resource.leveling.calculating')}</span>
+        )}
+        {preview && preview.plan.unresolvedConflictCount > 0 && (
           <span className="mr-auto text-small text-text-secondary">{t('progressImport.sinceExport.chooseFirst')}</span>
         )}
         {stage === 'result' ? (
@@ -669,7 +674,7 @@ function ProgressImportSession() {
             {stage === 'preview' && (
               <button
                 onClick={() => void confirm()}
-                disabled={!plan || plan.appliedCount === 0 || plan.unresolvedConflictCount > 0}
+                disabled={!canApply}
                 className="btn btn--sm btn--primary"
               >
                 {t('progressImport.confirm')}

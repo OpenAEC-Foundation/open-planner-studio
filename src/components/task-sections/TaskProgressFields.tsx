@@ -127,7 +127,7 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
       return false;
     }
     const percent = staged?.percent;
-    const result = percent !== undefined && percent !== Math.round(task.time.completion * 100)
+    const result = percent !== undefined && percent / 100 !== task.time.completion
       ? setProgress(percent) : undefined;
     const pending = pendingQuestion.current;
     cancelDrag();
