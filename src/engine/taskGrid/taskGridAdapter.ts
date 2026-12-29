@@ -1,6 +1,7 @@
 import { buildTaskColumnRegistry, readOnlyValidationCode, taskColumnLabel } from '@/engine/taskGrid/taskColumnRegistry';
 import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } from '@/engine/taskGrid/editors';
+import { gridRowOrder } from './ghostRow';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Baseline } from '@/types/baseline';
 import type { Resource, ResourceAssignment } from '@/types/resource';
@@ -56,7 +57,6 @@ interface TaskGridTaskRowMeta {
   depth: number;
   dimmed: boolean;
   traceClass: string | null;
-  tooltipData: { task: Task };
 }
 
 interface TaskGridGroupRowMeta {
@@ -280,9 +280,11 @@ export function createTaskGridAdapterDomain(
 ): TaskGridAdapterDomain {
   let relationIndex: TaskRelationIndex | undefined;
   let assignmentsByTaskId: ReadonlyMap<string, readonly ResourceAssignment[]> | undefined;
+  const tasksById = new Map<string, Task>();
+  for (const task of input.tasks) tasksById.set(task.id, task);
   const context: TaskColumnContext = {
     projectId: input.projectId,
-    tasksById: new Map(input.tasks.map(task => [task.id, task] as const)),
+    tasksById,
     get relationIndex() {
       return relationIndex ??= buildTaskRelationIndex(input.tasks, input.sequences, input.cpmResult);
     },
@@ -362,18 +364,12 @@ export function createTaskGridAdapterDomain(
   };
 }
 
-export function createTaskGridAdapter(input: CreateTaskGridAdapterInput): TaskGridAdapter;
-export function createTaskGridAdapter(
-  input: CreateTaskGridAdapterProjectionInput,
-  domain: TaskGridAdapterDomain,
-): TaskGridAdapter;
-export function createTaskGridAdapter(
-  input: CreateTaskGridAdapterInput | CreateTaskGridAdapterProjectionInput,
-  providedDomain?: TaskGridAdapterDomain,
-): TaskGridAdapter {
-  const projection = input as CreateTaskGridAdapterProjectionInput;
-  const domain = providedDomain ?? createTaskGridAdapterDomain(input as CreateTaskGridAdapterInput);
-  const { context, descriptorsById, availableColumns } = domain;
+const gridProjections = new WeakMap<object, Pick<TaskGridAdapter, 'rows' | 'rowMetaByKey'>>();
+
+function projectGridRows(projection: CreateTaskGridAdapterProjectionInput) {
+  const order = projection.trace ? undefined : gridRowOrder(projection.rows);
+  const known = order && gridProjections.get(order);
+  if (known) return known;
   const rowMetaByKey = new Map<string, TaskGridRowMeta>();
   const rows = projection.rows.map<TaskGridAdapterRow>(row => {
     if (row.kind === 'group') {
@@ -406,7 +402,6 @@ export function createTaskGridAdapter(
       depth: row.depth,
       dimmed: row.dimmed,
       traceClass,
-      tooltipData: { task: row.task },
     });
     return {
       kind: 'data',
@@ -416,6 +411,24 @@ export function createTaskGridAdapter(
       traceClass,
     };
   });
+  const data = { rows, rowMetaByKey };
+  if (order) gridProjections.set(order, data);
+  return data;
+}
+
+export function createTaskGridAdapter(input: CreateTaskGridAdapterInput): TaskGridAdapter;
+export function createTaskGridAdapter(
+  input: CreateTaskGridAdapterProjectionInput,
+  domain: TaskGridAdapterDomain,
+): TaskGridAdapter;
+export function createTaskGridAdapter(
+  input: CreateTaskGridAdapterInput | CreateTaskGridAdapterProjectionInput,
+  providedDomain?: TaskGridAdapterDomain,
+): TaskGridAdapter {
+  const projection = input as CreateTaskGridAdapterProjectionInput;
+  const domain = providedDomain ?? createTaskGridAdapterDomain(input as CreateTaskGridAdapterInput);
+  const { context, descriptorsById, availableColumns } = domain;
+  const { rows, rowMetaByKey } = projectGridRows(projection);
 
   function resolveTask(
     rowKey: string,

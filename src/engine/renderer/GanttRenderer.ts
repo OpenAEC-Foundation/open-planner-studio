@@ -15,7 +15,7 @@ import { formatDuration, DEFAULT_DURATION_SUFFIXES, type DurationSuffixes } from
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
-import { firstRowIndexByTask, type ViewRow } from '@/engine/view/visibleRows';
+import { firstRowIndexByTask, treeRowOrder, type ViewRow } from '@/engine/view/visibleRows';
 import { assignmentsForTask, computeBarColors, wbsBarColor, type BarPalette } from '@/services/print/barColors';
 import type { BarColorContext } from '@/engine/view/barColorCategories';
 import type { BarColorSelection } from '@/types/barColor';
@@ -46,11 +46,12 @@ import {
 } from './barDateLabel';
 import { shownStart, shownFinish, floatBandEnd } from '@/utils/taskDates';
 
-const rowIndexCache = new WeakMap<ViewRow[], Map<string, number>>();
+const rowIndexCache = new WeakMap<object, Map<string, number>>();
 function cachedRowIndexByTask(rows: ViewRow[]): Map<string, number> {
   if (!Object.isFrozen(rows)) return firstRowIndexByTask(rows);
-  let map = rowIndexCache.get(rows);
-  if (!map) { map = firstRowIndexByTask(rows); rowIndexCache.set(rows, map); }
+  const order = treeRowOrder(rows) ?? rows;
+  let map = rowIndexCache.get(order);
+  if (!map) { map = firstRowIndexByTask(rows); rowIndexCache.set(order, map); }
   return map;
 }
 
@@ -86,8 +87,6 @@ interface ArrowEntry {
   succIdx: number;
   loIdx: number;
   hiIdx: number;
-  pred: Task;
-  succ: Task;
 }
 function rowTask(row: ViewRow | undefined, id: string): Task | undefined {
   if (row?.kind === 'task') return row.task;
@@ -95,25 +94,22 @@ function rowTask(row: ViewRow | undefined, id: string): Task | undefined {
   return undefined;
 }
 
-const arrowEntryCache = new WeakMap<Sequence[], { rows: ViewRow[]; entries: ArrowEntry[] }>();
+const arrowEntryCache = new WeakMap<Sequence[], { order: object; entries: ArrowEntry[] }>();
 function cachedArrowEntries(sequences: Sequence[], rows: ViewRow[], rowIndexByTask: Map<string, number>): ArrowEntry[] {
   const cacheable = Object.isFrozen(sequences) && Object.isFrozen(rows);
+  const order = treeRowOrder(rows) ?? rows;
   const cached = cacheable ? arrowEntryCache.get(sequences) : undefined;
-  if (cached && cached.rows === rows) return cached.entries;
+  if (cached && cached.order === order) return cached.entries;
   const entries: ArrowEntry[] = [];
   for (const seq of sequences) {
     const predIdx = rowIndexByTask.get(seq.predecessorId) ?? -1;
     const succIdx = rowIndexByTask.get(seq.successorId) ?? -1;
     if (predIdx < 0 || succIdx < 0) continue;
-    const pred = rowTask(rows[predIdx], seq.predecessorId);
-    const succ = rowTask(rows[succIdx], seq.successorId);
-    if (!pred || !succ) continue;
     entries.push({
       seq, predIdx, succIdx, loIdx: Math.min(predIdx, succIdx), hiIdx: Math.max(predIdx, succIdx),
-      pred, succ,
     });
   }
-  if (cacheable) arrowEntryCache.set(sequences, { rows, entries });
+  if (cacheable) arrowEntryCache.set(sequences, { order, entries });
   return entries;
 }
 
@@ -1961,8 +1957,11 @@ export class GanttRenderer {
     const canvasH = this.opts.canvasHeight;
     const cullMargin = rowH / 2 + 8;
     const rightCull = this.opts.canvasWidth + GanttRenderer.ARROW_STUB + 8;
-    for (const { seq, predIdx, succIdx, loIdx, hiIdx, pred, succ } of cachedArrowEntries(this.opts.sequences, this.rows, this.rowIndexByTask)) {
+    for (const { seq, predIdx, succIdx, loIdx, hiIdx } of cachedArrowEntries(this.opts.sequences, this.rows, this.rowIndexByTask)) {
       if (this.rowToY(hiIdx) + rowH / 2 < -cullMargin || this.rowToY(loIdx) + rowH / 2 > canvasH + cullMargin) continue;
+      const pred = rowTask(this.rows[predIdx], seq.predecessorId);
+      const succ = rowTask(this.rows[succIdx], seq.successorId);
+      if (!pred || !succ) continue;
       const group = this.milestoneGroups.get(pred.id);
       if (group && group === this.milestoneGroups.get(succ.id)) continue;
 

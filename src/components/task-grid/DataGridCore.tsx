@@ -358,23 +358,24 @@ export function DataGridCore({
     if (hScrollRef.current) mirrorToBar(hScrollRef.current, 'left', container.scrollLeft);
     if (vScrollRef.current) mirrorToBar(vScrollRef.current, 'top', container.scrollTop);
   }, [showHorizontalBar, showVerticalBar, verticalBarHeight, overflowX, overflowY]);
-  const rowIndexByKey = useMemo(
-    () => new Map(rows.map((row, index) => [row.rowKey, index] as const)),
-    [rows],
-  );
+  const { rowIndexByKey, navigationIndex } = useMemo(() => {
+    const rowIndexByKey = new Map<string, number>();
+    const taskIndexByRowKey = new Map<string, number>();
+    const taskRows: DataGridDataRowModel[] = [];
+    const taskAbsoluteIndices: number[] = [];
+    rows.forEach((row, index) => {
+      rowIndexByKey.set(row.rowKey, index);
+      if (row.kind !== 'data') return;
+      taskIndexByRowKey.set(row.rowKey, taskRows.length);
+      taskRows.push(row);
+      taskAbsoluteIndices.push(index);
+    });
+    return { rowIndexByKey, navigationIndex: { taskRows, taskIndexByRowKey, taskAbsoluteIndices } };
+  }, [rows]);
   const columnIndexById = useMemo(
     () => new Map(columns.map((column, index) => [column.id, index] as const)),
     [columns],
   );
-  const dataRows = useMemo(
-    () => rows.flatMap((row, absoluteIndex) => row.kind === 'data' ? [{ ...row, absoluteIndex }] : []),
-    [rows],
-  );
-  const navigationIndex = useMemo(() => ({
-    taskRows: dataRows,
-    taskIndexByRowKey: new Map(dataRows.map((row, index) => [row.rowKey, index] as const)),
-    taskAbsoluteIndices: dataRows.map(row => row.absoluteIndex),
-  }), [dataRows]);
 
   const registerCell = useCallback((cell: GridCellAddress, node: HTMLDivElement | null) => {
     const key = gridCellKey(cell);

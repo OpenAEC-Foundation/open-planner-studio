@@ -314,8 +314,66 @@ export function leavesWithAncestors(
   return selected;
 }
 
-export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext): ViewRow[] {
+interface TreeOrder {
+  taskIndex?: ReadonlyMap<string, number>;
+}
+
+interface TreeRows {
+  tasks: Task[];
+  collapsed: ReadonlySet<string>;
+  order: TreeOrder;
+}
+
+const treeRows = new WeakMap<readonly ViewRow[], TreeRows>();
+
+export function treeRowOrder(rows: readonly ViewRow[]): object | undefined {
+  return Object.isFrozen(rows) ? treeRows.get(rows)?.order : undefined;
+}
+
+function immutableTask(task: Task): boolean {
+  return Object.isFrozen(task) && Object.isFrozen(task.childIds) && Object.isFrozen(task.time);
+}
+
+function updateTreeRows(rows: ViewRow[], tasks: Task[], collapsed: ReadonlySet<string>): ViewRow[] | undefined {
+  const prior = treeRows.get(rows);
+  if (!prior || !Object.isFrozen(rows) || prior.tasks.length !== tasks.length || prior.collapsed.size !== collapsed.size) return;
+  for (const id of collapsed) if (!prior.collapsed.has(id)) return;
+  if (tasks === prior.tasks) return rows;
+  for (let i = 0; i < tasks.length; i++) {
+    const a = prior.tasks[i], b = tasks[i];
+    if (a === b) continue;
+    if (a.id !== b.id || a.parentId !== b.parentId || a.childIds !== b.childIds
+      || isRunMilestone(a) !== isRunMilestone(b) || !immutableTask(b)) return;
+  }
+
+  const order = prior.order;
+  if (!order.taskIndex) {
+    const index = new Map<string, number>();
+    for (let i = 0; i < tasks.length; i++) index.set(tasks[i].id, i);
+    order.taskIndex = index;
+  }
+  const taskIndex = order.taskIndex;
+  const current = (task: Task) => tasks[taskIndex.get(task.id)!];
+  const next = rows.map(row => {
+    if (row.kind === 'task') {
+      const task = current(row.task);
+      if (row.task !== task) return { ...row, task };
+    } else if (row.kind === 'milestones' && row.tasks.some(task => task !== current(task))) {
+      return { ...row, tasks: row.tasks.map(current) };
+    }
+    return row;
+  });
+  treeRows.set(next, { tasks, collapsed: prior.collapsed, order });
+  return next;
+}
+
+export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext, previous?: ViewRow[]): ViewRow[] {
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
+  const tree = previous && !within && isTreeMode(opts) && Object.isFrozen(tasks);
+  if (tree) {
+    const updated = updateTreeRows(previous, tasks, collapsedTaskIds);
+    if (updated) return updated;
+  }
   const sortSiblings = taskSorter(sort, ctx);
   const byId = new Map<string, Task>();
   for (const task of tasks) byId.set(task.id, task);
@@ -409,6 +467,9 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
     if (!seen.has(t.id) && visible.has(t.id)) {
       rows.push({ kind: 'task', rowKey: t.id, task: t, depth: 0, dimmed: dimmed.get(t.id) });
     }
+  }
+  if (tree && byId.size === tasks.length && tasks.every(immutableTask)) {
+    treeRows.set(rows, { tasks, collapsed: new Set(collapsedTaskIds), order: {} });
   }
   return rows;
 }

@@ -327,11 +327,6 @@ export function TaskGridSurface({
   const recordedDates = useAppStore(state => state.recordedDates);
   const datesAsRecorded = useAppStore(state => state.datesAsRecorded);
   const viewRows = useAppStore(state => state.viewRows);
-  // Eerste mijlpalen van uitgeklapte reeksen (#868): die krijgen het pijltje om in te klappen.
-  const runHeadIds = useMemo(
-    () => new Set(viewRows.flatMap(row => (row.kind === 'task' && row.runSize ? [row.task.id] : []))),
-    [viewRows],
-  );
   const view = useAppStore(state => state.view);
   const dateNotation = useAppStore(state => state.ui.dateNotation);
   const timeNotation = useAppStore(state => state.ui.timeNotation);
@@ -560,7 +555,7 @@ export function TaskGridSurface({
     activeDocumentId, adapterDomain, commitOnGhost, gridRows, runGridMutation, surfaceId, tTask, trace,
   ]);
   const rowIndex = useMemo(() => createTaskGridRowIndex(gridRows), [gridRows]);
-  const tasksById = useMemo(() => new Map(tasks.map(task => [task.id, task] as const)), [tasks]);
+  const tasksById = adapter.context.tasksById;
   const availableIds = useMemo(
     () => new Set(adapter.availableColumns.map(column => column.id)),
     [adapter.availableColumns],
@@ -766,7 +761,7 @@ export function TaskGridSurface({
     if (gesture === 'replace' && onPlainTaskClick) {
       const meta = adapter.rowMetaByKey.get(cell.rowKey);
       const task = meta?.kind === 'task' ? tasksById.get(meta.taskId) : undefined;
-      if (task) onPlainTaskClick(task);
+      if (task && !isGhostTaskId(task.id)) onPlainTaskClick(task);
     }
   }, [adapter.rowMetaByKey, applySelection, editing?.cell, finishEditing, onPlainTaskClick, rowIndex, selection, tasksById, visibleColumnIds]);
 
@@ -825,7 +820,7 @@ export function TaskGridSurface({
       if (!command.extend && onPlainTaskClick) {
         const meta = adapter.rowMetaByKey.get(command.cell.rowKey);
         const task = meta?.kind === 'task' ? tasksById.get(meta.taskId) : undefined;
-        if (task) onPlainTaskClick(task);
+        if (task && !isGhostTaskId(task.id)) onPlainTaskClick(task);
       }
       return;
     }
@@ -1015,7 +1010,7 @@ export function TaskGridSurface({
     const renderNameRow = (summary: Task, body: ReactNode, editingName: boolean): ReactNode => {
       const hasChildren = summary.childIds.length > 0;
       // Een fase, of de eerste mijlpaal van een uitgeklapte reeks (#868): allebei een pijltje.
-      const hasDisclosure = hasChildren || runHeadIds.has(summary.id);
+      const hasDisclosure = hasChildren || !!rowIndex.taskByRowKey.get(row.rowKey)?.runSize;
       // Samenvattingen en mijlpalen krijgen een licht typografisch accent in de
       // naamkolom, gestuurd via dit attribuut — CSS doet de rest (vet, tint, mijlpaalkleur).
       // Tijdens het bewerken van de naam blijft het editorveld ongemoeid (geen attribuut daarop).
@@ -1195,7 +1190,7 @@ export function TaskGridSurface({
         false,
       ) : undefined,
     };
-  }, [activeDocumentId, adapter, applySelection, collapsedTaskIds, dateMarkerLabel, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, runHeadIds, selection, tCommon, tTask, tasksById, validationMessage, visibleColumnIds]);
+  }, [activeDocumentId, adapter, applySelection, collapsedTaskIds, dateMarkerLabel, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, selection, tCommon, tTask, tasksById, validationMessage, visibleColumnIds]);
 
   // Zelfde basis als de Gantt-tijdlijn (`taskGrid/rowHeight.ts`), zodat raster en balken rij-op-rij lopen.
   const rowHeight = Math.max(25, Math.round(TASK_ROW_HEIGHT * uiFontScale / 100));

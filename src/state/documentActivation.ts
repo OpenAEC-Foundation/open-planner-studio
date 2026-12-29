@@ -13,8 +13,7 @@ import {
   type RecordedDatesState,
   type RecordedTime,
 } from '@/engine/scheduler/recordedDates';
-import { computeViewRows, type ViewContext, type ViewRow, type ViewRowOpts } from '@/engine/view/visibleRows';
-import { getNoneLabelValue, getResourceTypeLabelsValue, getTaskTypeSort } from '@/utils/noneLabel';
+import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Company, CompanyPool } from '@/types/library';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
@@ -25,7 +24,7 @@ import {
   classifyResourceOnOpen,
 } from '@/services/library';
 import { markScheduleStale } from './transaction';
-import { applyDerivedResults, frozenViewRows } from './viewRows';
+import { applyDerivedResults, deriveViewRows, frozenViewRows } from './viewRows';
 import type { UIState } from './slices/types';
 import type { DocumentPayload } from './documentContract';
 import { isFreshImportOrigin } from './documentContract';
@@ -210,24 +209,7 @@ function countOpenBoundarySignals(
 }
 
 function derivePayloadViewRows(payload: Readonly<DocumentPayload>): ViewRow[] {
-  const opts: ViewRowOpts = {
-    filter: payload.view.filter ?? null,
-    group: payload.view.group ?? [],
-    sort: payload.view.sort ?? [],
-    collapsedTaskIds: new Set(payload.collapsedTaskIds),
-    collapsedGroupKeys: new Set(payload.view.collapsedGroupKeys ?? []),
-  };
-  const ctx: ViewContext = {
-    activityCodeTypes: payload.activityCodeTypes,
-    customTaskTypes: payload.customTaskTypes,
-    customFieldDefs: payload.customFieldDefs,
-    resources: payload.resources,
-    assignments: payload.assignments,
-    noneLabel: getNoneLabelValue(),
-    resourceTypeLabels: getResourceTypeLabelsValue(),
-    ...getTaskTypeSort(),
-  };
-  return computeViewRows(payload.tasks, opts, ctx);
+  return deriveViewRows({ ...payload, ui: { collapsedTaskIds: payload.collapsedTaskIds } });
 }
 
 export function materializeLibraryBoundary(input: {

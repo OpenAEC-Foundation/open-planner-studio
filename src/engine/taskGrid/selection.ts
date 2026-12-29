@@ -68,6 +68,7 @@ function visibleSelectedTaskIds(
   selectedTaskIds: readonly string[],
   rowIndex: TaskGridRowIndex,
 ): string[] {
+  if (selectedTaskIds.every(id => rowIndex.taskByRowKey.get(id)?.task.id === id)) return selectedTaskIds.slice();
   const visibleIds = new Set(rowIndex.taskRows.map(row => row.task.id));
   for (const run of rowIndex.runByRowKey.values()) for (const task of run.tasks) visibleIds.add(task.id);
   return selectedTaskIds.filter(id => visibleIds.has(id));

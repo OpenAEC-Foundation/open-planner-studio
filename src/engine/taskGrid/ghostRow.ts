@@ -1,6 +1,6 @@
 import type { Task } from '@/types/task';
 import type { GridIntent, GridWriteIntent } from '@/types/taskGrid';
-import { isTreeMode, type ViewRow } from '@/engine/view/visibleRows';
+import { isTreeMode, treeRowOrder, type ViewRow } from '@/engine/view/visibleRows';
 
 export const GHOST_ROW_KEY = 'ops-ghost-row';
 export const GHOST_TASK_ID = 'ops-ghost-task';
@@ -22,9 +22,23 @@ export function lastTaskRow(rows: readonly ViewRow[]): { task: Task; depth: numb
   return null;
 }
 
+const gridOrders = new WeakMap<readonly ViewRow[], object>();
+
+export function gridRowOrder(rows: readonly ViewRow[]): object | undefined {
+  return gridOrders.get(rows);
+}
+
 export function appendGhostRow(rows: readonly ViewRow[], ghostTask: Task): ViewRow[] {
   const last = lastTaskRow(rows);
-  return [...rows, { kind: 'task', rowKey: GHOST_ROW_KEY, task: ghostTask, depth: last?.depth ?? 0, dimmed: false }];
+  const ghost: ViewRow = { kind: 'task', rowKey: GHOST_ROW_KEY, task: ghostTask, depth: last?.depth ?? 0, dimmed: false };
+  const grid = [...rows, ghost];
+  const order = treeRowOrder(rows);
+  if (order && ghostTask.id === GHOST_TASK_ID) {
+    Object.freeze(ghost);
+    Object.freeze(grid);
+    gridOrders.set(grid, order);
+  }
+  return grid;
 }
 
 export function intentsTouchGhost(intents: readonly GridIntent[]): boolean {
