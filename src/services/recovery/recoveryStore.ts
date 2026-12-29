@@ -1,3 +1,4 @@
+import type { RecoveryIfc } from './recoverySnapshotInput';
 import { errorText } from '@/utils/errors';
 import { sameValue } from '@/utils/sameValue';
 import { createSerialQueue } from '@/services/asyncUtil';
@@ -50,7 +51,7 @@ export type RecoveryArchiveSupplier = () => Uint8Array;
 export interface RecoverySaveInput {
   activeDocumentId: string | null;
   documents: RecoveryDocMetadata[];
-  upserts: RecoveryDocContent[];
+  upserts: (RecoveryDocMetadata & { ifc: RecoveryIfc })[];
   openDocumentIds?: ReadonlySet<string>;
   skippedDocumentIds?: ReadonlySet<string>;
   archives?: ReadonlyMap<string, RecoveryArchiveSupplier>;
@@ -460,7 +461,8 @@ function checkedUpserts(input: RecoverySaveInput): Map<string, RecoveryDocConten
       || !sameRecoveryForeignSource(document, metadata)) {
       throw new Error(`Recovery: upsertmetadata voor ${JSON.stringify(document.id)} wijkt af van het manifest.`);
     }
-    upserts.set(document.id, document);
+    if (typeof document.ifc !== 'string') throw new Error('Recovery: IFC-tekst ontbreekt.');
+    upserts.set(document.id, { ...document, ifc: document.ifc });
   }
   return upserts;
 }
@@ -1776,11 +1778,86 @@ function webIfcSourceFields(
   return { ifcSource: { ...source, copyBinding: priorSource.copyBinding } };
 }
 
+export class UnconfirmedRecoveryCommit extends Error {}
+
+export interface WebRecoveryCommit {
+  session: WebRecoverySession;
+  input: RecoverySaveInput;
+  now: number;
+  cleanupClaims: ReadonlySet<string>;
+  captures: Map<string, number>;
+  reusedCopies: ReadonlyMap<string, ReusedWebSource>;
+  fallbacks: ReadonlyMap<string, WebSourceFallback>;
+  resolvedCopies: ReadonlySet<string>;
+}
+
+export type WebCommitResult = Awaited<ReturnType<typeof commitWebRecovery>>;
+type BackgroundCommit = (job: WebRecoveryCommit) => Promise<WebCommitResult | null>;
+
 async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<string, ReusedWebSource>,
-  fallbacks: ReadonlyMap<string, WebSourceFallback>, resolvedCopies: ReadonlySet<string>,
+  fallbacks: ReadonlyMap<string, WebSourceFallback>, resolvedCopies: ReadonlySet<string>, commit?: BackgroundCommit,
 ): Promise<WebSourceCleanup> {
   const session = await webSession();
   const { id: sid, held } = session;
+  const handoff = restoredWeb;
+  const now = Date.now();
+  const db = await openRecoveryDb();
+  const claims = await claimWebCleanup(db, new Set([sid, LEGACY_SHARED_SESSION_ID, ...held]), now);
+  const captures = captureRows(input);
+  let result: WebCommitResult;
+  try {
+    const job = { session, input, now, cleanupClaims: new Set(claims.keys()), captures, reusedCopies, fallbacks, resolvedCopies };
+    const ordinary = !session.root && !held.length && !handoff && !input.archives?.size && !input.ifcSourceCopies?.size
+      && !input.skippedDocumentIds?.size && input.upserts.some(d => typeof d.ifc !== 'string')
+      && !input.documents.some(d => d.ifcSource || d.snapshotIdentities || d.xerArchive || d.ifcx?.references
+        || d.ifcx?.retainedText || d.ifcx?.mergeBase || (d.ifcx && saveMarks?.after(d.id, captures.get(d.id) ?? null).length));
+    const remote = ordinary && commit ? await commit({ ...job, input: { ...input, onSourceCopyFailure: undefined } }) : null;
+    result = remote ?? await commitWebRecovery(db, job);
+  } catch (error) {
+    if (error instanceof UnconfirmedRecoveryCommit) {
+      for (const { id } of input.documents) if (!manifestCaptures.has(id)) manifestCaptures.set(id, 0);
+    }
+    throw error;
+  } finally {
+    for (const release of claims.values()) release();
+  }
+  const { protectedId, pendingText, publishedIds, transferredReferences, consumed, unserializedIds, handoffComplete } = result;
+  if (session.root && !protectedId) {
+    try { sessionStorage.removeItem(IFCX_SESSION_KEY); } catch { }
+  }
+  session.root = protectedId;
+  committedWebText = pendingText;
+  publishCaptures(captures, publishedIds, input.captured);
+  if (handoff) handoff.skipped = unserializedIds;
+  if (handoffComplete) {
+    restoredWeb = undefined;
+    if (consumed.size) keepHeldWebSessions(session, held.filter(id => id === session.root || !consumed.has(id)));
+    session.damaged = undefined;
+  }
+  return { generations: new Set([sid, ...held]), transferredReferences };
+}
+
+export function connectWebCommit(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(WEB_DB, WEB_DB_VERSION);
+    request.onupgradeneeded = () => request.transaction?.abort();
+    request.onblocked = request.onerror = () => reject(new Error('Hersteldatabase niet beschikbaar in de worker.'));
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+  });
+}
+
+export async function commitWebRecovery(db: IDBDatabase, job: WebRecoveryCommit, onTransaction?: (transaction: IDBTransaction) => void) {
+  const { session, now, cleanupClaims, captures, reusedCopies, fallbacks, resolvedCopies } = job;
+  const { id: sid, held } = session;
+  const input = { ...job.input, upserts: job.input.upserts.map(document => {
+    if (typeof document.ifc === 'string') return document;
+    if (!document.ifc.utf8.byteLength) throw new Error('Recovery: IFC-tekst ontbreekt.');
+    return { ...document, ifc: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(document.ifc.utf8) };
+  }) };
   let ready: boolean | undefined;
   const allowSeparation = () => {
     if (session.root) return true;
@@ -1793,16 +1870,12 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   for (const document of input.documents) unserializedIds.delete(document.id);
   const handoffComplete = handoff !== undefined && unserializedIds.size === 0;
   const consumed = new Set(handoffComplete && !handoff.partial ? held.filter(id => id !== sid) : []);
-  const retained = new Set([sid, LEGACY_SHARED_SESSION_ID, ...held]);
   const transferredReferences = new Set<string>();
-  const now = Date.now();
-  const db = await openRecoveryDb();
   const pendingText = new Map<string, CommittedWebText>();
-  const cleanupClaims = await claimWebCleanup(db, retained, now);
-  const captures = captureRows(input);
   let publishedIds: string[] = [];
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([WEB_STORE, WEB_ARCHIVE_STORE], 'readwrite');
+    onTransaction?.(tx);
     const store = tx.objectStore(WEB_STORE);
     const archiveStore = tx.objectStore(WEB_ARCHIVE_STORE);
     let settled = false;
@@ -2086,22 +2159,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           abortWrite(err);
         }
       }
-  }).finally(() => {
-    for (const release of cleanupClaims.values()) release();
   });
-  if (session.root && !protectedId) {
-    try { sessionStorage.removeItem(IFCX_SESSION_KEY); } catch { }
-  }
-  session.root = protectedId;
-  committedWebText = pendingText;
-  publishCaptures(captures, publishedIds, input.captured);
-  if (handoff) handoff.skipped = unserializedIds;
-  if (handoffComplete) {
-    restoredWeb = undefined;
-    if (consumed.size) keepHeldWebSessions(session, held.filter(id => id === session.root || !consumed.has(id)));
-    session.damaged = undefined;
-  }
-  return { generations: new Set([sid, ...held]), transferredReferences };
+  return { protectedId, pendingText, publishedIds, transferredReferences, consumed, unserializedIds, handoffComplete };
 }
 
 async function readWebManifests<T>(
@@ -2334,7 +2393,7 @@ async function quietWhenRefused(action: () => Promise<void>): Promise<void> {
   }
 }
 
-export function saveRecovery(input: RecoverySaveInput): Promise<RecoveryWritten> {
+export function saveRecovery(input: RecoverySaveInput, commit?: BackgroundCommit): Promise<RecoveryWritten> {
   return serializeRecoveryWrite(async () => {
     if (isTauri()) return await saveTauri(input);
     if (webStorageUnavailable) throw new RecoveryStorageUnavailableError();
@@ -2343,7 +2402,7 @@ export function saveRecovery(input: RecoverySaveInput): Promise<RecoveryWritten>
     try {
       const prepared = await prepareWebSourceCopies(input);
       const hadRestoredWeb = restoredWeb !== undefined;
-      const cleanup = await saveWeb(prepared.input, prepared.reusedCopies, prepared.fallbacks, prepared.resolvedCopies);
+      const cleanup = await saveWeb(prepared.input, prepared.reusedCopies, prepared.fallbacks, prepared.resolvedCopies, commit);
       webStorageProven = true;
       commitSourceCopies(new Map(prepared.input.documents.flatMap(document => document.ifcSource
         && prepared.resolvedCopies.has(document.id) && !prepared.retry.has(document.id)

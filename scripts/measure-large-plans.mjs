@@ -143,6 +143,7 @@ function serve(dir, datasets, dataDir) {
     try { key = decodeURIComponent((req.url ?? '/').split('?')[0]); } catch { /* ongeldig pad ⇒ index */ }
     const file = files.get(key) ?? index;
     res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    if (/\/recoveryCommit\.worker-[^/]+\.js$/.test(key)) res.write(WORKER_IDB);
     createReadStream(file).pipe(res);
   });
   return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
@@ -152,23 +153,15 @@ function serve(dir, datasets, dataDir) {
 // Long Tasks, een passieve paintteller op het Gantt-canvas, een passieve wrapper om IndexedDB-transacties op `ops-recovery` (start, einde, bytes),
 // de tijdstempel van de laatste echte invoer (wheel/keydown/pointerdown) en een rAF-lus die wacht op
 // een vaste voorwaarde. Voorwaarden staan hier als vaste functies (geen eval in de pagina).
-const INIT_SCRIPT = `(() => {
-  const nm = window.__nm = { lt: [], idb: [], input: { wheel: 0, keydown: 0, pointerdown: 0 } };
-  try {
-    new PerformanceObserver(list => { for (const e of list.getEntries()) nm.lt.push({ s: e.startTime, d: e.duration }); })
-      .observe({ type: 'longtask', buffered: true });
-  } catch {}
-  for (const type of ['wheel', 'keydown', 'pointerdown']) {
-    window.addEventListener(type, e => { nm.input[type] = e.timeStamp; }, { capture: true, passive: true });
-  }
+const OBSERVE_IDB = `
   const origTx = IDBDatabase.prototype.transaction;
   IDBDatabase.prototype.transaction = function (stores, mode, ...rest) {
     const tx = origTx.call(this, stores, mode, ...rest);
     if (this.name === 'ops-recovery' && mode === 'readwrite') {
       const rec = { start: performance.now(), end: null, bytes: 0, ok: null };
       nm.idb.push(rec);
-      tx.addEventListener('complete', () => { rec.end = performance.now(); rec.ok = true; });
-      tx.addEventListener('abort', () => { rec.end = performance.now(); rec.ok = false; });
+      tx.addEventListener('complete', () => { rec.end = performance.now(); rec.ok = true; nm.finished?.(rec); });
+      tx.addEventListener('abort', () => { rec.end = performance.now(); rec.ok = false; nm.finished?.(rec); });
       const origStore = tx.objectStore;
       tx.objectStore = function (name) {
         const store = origStore.call(this, name);
@@ -184,6 +177,34 @@ const INIT_SCRIPT = `(() => {
       };
     }
     return tx;
+  };
+`;
+
+const WORKER_IDB = `(() => {
+  const channel = new BroadcastChannel('ops-measure-recovery');
+  const publish = row => channel.postMessage({ origin: performance.timeOrigin, row });
+  const nm = { idb: { push: publish }, finished: publish, recoveryMarker: ${fileRoute ? "'Meting-Herstel'" : 'null'} };
+  ${OBSERVE_IDB}
+})();`;
+
+const INIT_SCRIPT = `(() => {
+  const nm = window.__nm = { lt: [], idb: [], input: { wheel: 0, keydown: 0, pointerdown: 0 } };
+  try {
+    new PerformanceObserver(list => { for (const e of list.getEntries()) nm.lt.push({ s: e.startTime, d: e.duration }); })
+      .observe({ type: 'longtask', buffered: true });
+  } catch {}
+  for (const type of ['wheel', 'keydown', 'pointerdown']) {
+    window.addEventListener(type, e => { nm.input[type] = e.timeStamp; }, { capture: true, passive: true });
+  }
+  ${OBSERVE_IDB}
+  const workers = new BroadcastChannel('ops-measure-recovery');
+  workers.onmessage = ({ data: { origin, row } }) => {
+    const start = row.start + (origin - performance.timeOrigin);
+    const end = row.end == null ? null : row.end + (origin - performance.timeOrigin);
+    const record = nm.idb.findLast(r => r.worker === origin && r.start === start);
+    const update = { ...row, start, end, worker: origin, marked: !!nm.recoveryMarker && row.marked };
+    if (record) Object.assign(record, update);
+    else nm.idb.push(update);
   };
   // Gantt-tekeningen: de brug telt paints, maar meet geen duur. Daarom herkent hier een
   // passieve wrapper om fillRect de achtergrondvulling (0,0) waarmee GanttRenderer.render() begint op

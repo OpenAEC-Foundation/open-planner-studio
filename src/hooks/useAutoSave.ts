@@ -48,7 +48,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       if (recoveryStorageUnavailable()) return;
       const { state, docs } = useAppStore.getState().settledOpenDocuments();
       if (!enabled()) return;
-      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource()
+      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.mayHaveStoredSnapshot && !hasPendingIfcSource()
         && !retryIfcxRound && !recoveryHandoffPending()) return;
       try {
         // Vergelijk de echte IFC-bronvelden (Immer-referenties) en niet `isDirty`: zo krijgt één
@@ -95,7 +95,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     const snapshotPending = () => {
       if (retryIfcxRound) return true;
       const { state, docs } = useAppStore.getState().settledOpenDocuments();
-      if (!recoveryDelta.hasPersistedSnapshot && !docs.some(d => d.payload.isDirty)) return false;
+      if (!recoveryDelta.mayHaveStoredSnapshot && !docs.some(d => d.payload.isDirty)) return false;
       return recoveryDelta.hasPendingSnapshot(state.activeDocumentId, docs.map(({ id, payload }) =>
         recoverySourceDocument(id, payload)));
     };

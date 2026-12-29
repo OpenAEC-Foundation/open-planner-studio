@@ -4,7 +4,7 @@ import { untilAllSourcesSettled } from '@/state/documentSource';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
-import type { RecoverySaveInput } from '@/services/recovery/recoveryStore';
+import type { RecoveryDocContent, RecoverySaveInput } from '@/services/recovery/recoveryStore';
 import { fitsRecord, fitsSaved, writeHistory } from '@/state/historyRecord';
 import type { SessionHistoryEvent } from '@/state/sessionHistory';
 import { mcpDocumentTitle } from '@/commands/runtime';
@@ -55,7 +55,7 @@ export function createKeeper(app: AppStoreContext, { attachments, targets, ...de
       const undo = writeHistory(history, id, fitsSaved(payload));
       return { ...where, unsaved: false, ...(undo ? { undo } : {}) };
     }
-    const recovery = save?.upserts.find((record) => record.id === id);
+    const recovery = save?.upserts.find((record): record is RecoveryDocContent => record.id === id && typeof record.ifc === 'string');
     if (!save || !recovery) {
       const last = lastKept.get(id);
       const before = last?.savedAs === savedAs(payload) ? last.kept : undefined;
