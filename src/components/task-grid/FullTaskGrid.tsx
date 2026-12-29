@@ -98,6 +98,8 @@ import type {
   TaskGridColumnPreference, TaskGridSurfaceId,
 } from '@/types/taskGrid';
 import { askActualStart } from '@/state/pendingQuestion';
+import { mountedPendingTextEdits } from '@/state/pendingTextEdits';
+import { holdAutoCalc } from '@/state/editHold';
 import { TASK_ROW_HEIGHT } from '@/engine/taskGrid/rowHeight';
 import { Icon } from '@/components/icons';
 
@@ -713,6 +715,13 @@ export function TaskGridSurface({
     setSurfaceError(null);
     return true;
   }, [editing]);
+
+  useLayoutEffect(() => {
+    if (!editing || editing.documentId !== activeDocumentId) return;
+    const release = holdAutoCalc();
+    const unregister = mountedPendingTextEdits.register({ commit: finishEditing, release });
+    return () => { unregister(); release(); };
+  }, [activeDocumentId, editing, finishEditing]);
 
   const sortFieldByColumn = useMemo(
     () => sortFieldsByColumn(sortFieldList({ activityCodeTypes, customFieldDefs }), project.id),

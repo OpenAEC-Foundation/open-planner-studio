@@ -378,6 +378,9 @@ export function createFileAutoSaveController(deps: {
    *  schrijft (IFC2X3), dan zou automatisch opslaan het bestandstype stil veranderen. Dan wacht het bestand op het eerste
    *  expliciete opslaan, met de vraag. Crashherstel loopt gewoon door. */
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
+    const state = getState();
+    if (id === state.activeDocumentId && (state.calculationPending
+      || (state.ui.autoCalcCPM && payload.scheduleStale && !payload.datesAsRecorded && !payload.cpmResult?.error))) return false;
     const target = autoSaveRef(payload);
     settleRefusal(id, payload, target);
     return !!target && payload.autoSaveToFile && payload.autoSaveStart !== 'awaitingEdit'

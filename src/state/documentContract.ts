@@ -237,6 +237,7 @@ type AppGlobalKey =
   | 'documents' | 'activeDocumentId'
   | 'historyEvents' | 'nextHistorySequence'
   | 'scheduleShift'
+  | 'calculationPending'
   | 'installedExtensions' | 'quarantinedExtensions' | 'extensionRibbonButtons' | 'extensionImporters'
   | 'catalogEntries' | 'catalogIssues' | 'catalogLoading' | 'catalogError' | 'catalogLastFetched'
   | 'companies' | 'defaultCompanyId' | 'pools' | 'libraryLoaded' | 'libraryLoadError'

@@ -1,12 +1,14 @@
-import { castDraft } from 'immer';
-import { assignTaskStatusAt, assignTaskTimeAt } from '../collectionFields';
+import { castDraft, freeze } from 'immer';
+import { replaceTasks } from '../collectionFields';
 import { markDocumentUnsaved } from '../documentEdited';
 import { capturePayload } from '../documentContract';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition } from '../minuteModelTransition';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { RecordedDatesState } from '@/engine/scheduler/recordedDates';
-import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
-import type { TaskTime } from '@/types/task';
+import { rememberProgressPlan } from '@/engine/scheduler/solveProject';
+import { calculateSchedule, type ScheduleCalculation, type ScheduleRequest } from '@/engine/scheduler/scheduleCalculation';
+import { interactiveSchedule, type CalculationReason } from '../runtime/interactiveSchedule';
+import type { AppState } from '../appStore';
 import { solveInputFor, solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
@@ -25,19 +27,12 @@ import {
   scheduleShiftNotice, type ScheduleShift,
 } from '../scheduleShift';
 import { setShowScheduleShiftPanel } from '../uiFields';
-import { buildShiftReport } from '@/engine/scheduler/shiftExplanation';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { HOST_EVENTS } from '@/services/extensionEvents';
 import { notifyLevelingDelayRounded } from '../timephasedLossNotice';
 import { clearLevelingOutput, hasLevelingOutput, writeLevelingResult } from '@/utils/taskDefaults';
 import type { AppSliceFactory } from './types';
 import { recordById } from '@/utils/collections';
-
-function sameTaskTime(a: TaskTime, b: TaskTime): boolean {
-  const keys = Object.keys(a) as (keyof TaskTime)[];
-  return keys.length === Object.keys(b).length && keys.every(key =>
-    Object.prototype.hasOwnProperty.call(b, key) && (a[key] === b[key] || Object.is(a[key], b[key])));
-}
 
 export interface ScheduleSlice {
   cpmResult: CPMResult | null;
@@ -49,6 +44,8 @@ export interface ScheduleSlice {
   scheduleShift: ScheduleShift | null;
   runCPM: (options?: { withinEvent?: boolean; traceDateDrivers?: boolean }) => void;
   recalculate: () => void;
+  requestCalculation: (reason: CalculationReason) => Promise<boolean>;
+  calculationPending: boolean;
   undoScheduleShift: () => void;
   recomputeResourceLoad: () => void;
   levelResources: (options: LevelingOptions) => LevelingResult;
@@ -60,37 +57,35 @@ export interface ScheduleSlice {
   clearLeveling: () => void;
 }
 
-export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => (set, get) => ({
-  cpmResult: null,
-  resourceLoadResult: null,
-  scheduleStale: false,
-  recordedDates: null,
-  datesAsRecorded: false,
-  minuteModelPending: false,
-  scheduleShift: null,
+type CalculationActions = Pick<ScheduleSlice, 'runCPM' | 'recalculate' | 'requestCalculation' | 'calculationPending'>;
 
-  recomputeResourceLoad: () => {
-    const s = get();
-    const result = computeReliableResourceLoad(
-      s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars, effectiveSchedulingOptions(s.project), s.project.statusDate,
-    );
-    set((st) => { st.resourceLoadResult = result; });
-  },
+function requestFor(before: AppState, report: boolean, trace = report): ScheduleRequest {
+  const { project, tasks, sequences, calendar, calendars, resources, assignments } = before;
+  return {
+    input: { ...solveInputFor(project, tasks, sequences, calendar, calendars), traceDateDrivers: trace },
+    resources, assignments,
+    shift: report ? {
+      basis: previousSolveBasis(before),
+      previousProjectEnd: before.cpmResult && !before.cpmResult.error ? before.cpmResult.projectEnd : undefined,
+    } : undefined,
+  };
+}
 
-  runCPM: (options) => {
+const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set, get, store) => {
+  const apply = (request: ScheduleRequest, calculation: ScheduleCalculation, withinEvent?: boolean) => {
     const before = get();
-    const tasks = cloneTasksForSolve(before.tasks);
-    const input = solveInputFor(before.project, tasks, before.sequences, before.calendar, before.calendars);
-    const result = solveProject({ ...input, traceDateDrivers: options?.traceDateDrivers }, before.tasks);
-    const resourceLoad = computeReliableResourceLoad(
-      result, before.resources, before.assignments, tasks, before.calendar, before.calendars, input.schedulingOptions,
-      before.project.statusDate,
-    );
+    const { result, changes, resourceLoad, report } = calculation;
+    const tasks = changes.length ? before.tasks.slice() : before.tasks;
+    for (const { index, time, status } of changes) tasks[index] = { ...before.tasks[index], time, status };
+    rememberProgressPlan(result, request.input);
+    freeze(tasks, true);
+    freeze(result, true);
+    freeze(resourceLoad, true);
 
     const computed = { ...capturePayload(before), tasks, cpmResult: result, resourceLoadResult: resourceLoad,
       scheduleStale: false, datesAsRecorded: false, recordedDates: null };
     const conversion = minuteModelTransition(capturePayload(before), computed);
-    const ownConversionEvent = conversion.shifted.length > 0 && !options?.withinEvent;
+    const ownConversionEvent = conversion.shifted.length > 0 && !withinEvent;
     set((s) => {
       const refreshPreviousEventAfter = !ownConversionEvent && s.scheduleStale && !s.datesAsRecorded;
       let openedHistory = false;
@@ -110,11 +105,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
         return;
       }
 
-      for (let i = 0; i < tasks.length; i++) {
-        const task = tasks[i];
-        if (!sameTaskTime(task.time, before.tasks[i].time)) assignTaskTimeAt(s, i, task.time);
-        if (task.status !== before.tasks[i].status) assignTaskStatusAt(s, i, task.status);
-      }
+      replaceTasks(s, tasks);
       s.cpmResult = result;
       s.minuteModelPending = conversion.after.minuteModelPending;
       s.datesAsRecorded = false;
@@ -139,35 +130,16 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
       error: cpm?.error ?? null,
       criticalTasks: get().tasks.filter((t) => t.time.isCritical).length,
     });
-  },
 
-  recalculate: () => {
-    const before = get();
-    if (before.ui.autoCalcCPM) {
-      before.runCPM();
-      return;
-    }
-    const basis = previousSolveBasis(before);
-    before.runCPM({ traceDateDrivers: true });
+    if (!request.shift) return;
     const after = get();
-    if (!after.cpmResult || after.cpmResult.error) {
+    if (!report) {
       set((s) => {
         clearScheduleShift(s);
         dismissScheduleShiftNotification(s);
       });
       return;
     }
-    const report = buildShiftReport({
-      tasksBefore: before.tasks,
-      tasksAfter: after.tasks,
-      result: after.cpmResult,
-      previousProjectEnd: before.cpmResult && !before.cpmResult.error ? before.cpmResult.projectEnd : undefined,
-      calendar: after.calendar,
-      calendars: after.calendars,
-      assignments: after.assignments,
-      statusDate: after.project.statusDate,
-      basis,
-    });
     if (report.tasks.length === 0 && !before.scheduleStale && !before.datesAsRecorded) return;
     const historyEventId = after.historyEvents.find(event => event.sequence === before.nextHistorySequence)?.id ?? null;
     set((s) => {
@@ -183,7 +155,37 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
       if (report.tasks.length === 0) dismissScheduleShiftNotification(s);
     });
     if (report.tasks.length > 0) get().notify(scheduleShiftNotice(report));
+
+  };
+
+  const runNow = (request: ScheduleRequest, withinEvent?: boolean) => apply(request, calculateSchedule(request), withinEvent);
+
+  return {
+    runCPM: options => runNow(requestFor(get(), false, options?.traceDateDrivers), options?.withinEvent),
+    recalculate: () => runNow(requestFor(get(), !get().ui.autoCalcCPM)),
+    calculationPending: false,
+    requestCalculation: interactiveSchedule(runtime, store, requestFor, apply),
+  };
+};
+
+export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => (set, get, store) => ({
+  cpmResult: null,
+  resourceLoadResult: null,
+  scheduleStale: false,
+  recordedDates: null,
+  datesAsRecorded: false,
+  minuteModelPending: false,
+  scheduleShift: null,
+
+  recomputeResourceLoad: () => {
+    const s = get();
+    const result = computeReliableResourceLoad(
+      s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars, effectiveSchedulingOptions(s.project), s.project.statusDate,
+    );
+    set((st) => { st.resourceLoadResult = result; });
   },
+
+  ...calculationActions(runtime)(set, get, store),
 
   undoScheduleShift: () => {
     const current = get();

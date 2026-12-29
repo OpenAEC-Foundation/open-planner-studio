@@ -669,6 +669,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     return await confirmForeignChangesWrite(write.prepared, question) && !refuseChangedDocumentWrite(state, write);
   };
 
+  const settleSchedule = (requested: DocumentContentRef): Promise<boolean> | undefined => {
+    const state = get();
+    if (state.activeDocumentId !== requested.id || !sameDocumentContent(state, requested)) return;
+    if (!state.calculationPending && (!state.ui.autoCalcCPM || !state.scheduleStale || state.datesAsRecorded || state.cpmResult?.error)) return;
+    return state.requestCalculation('save');
+  };
+
   let saveAttemptSequence = 0;
   const writeActiveDocument = (requested: DocumentContentRef, onTurn: () => void, waitForOpening: boolean): Promise<boolean> => runProjectFileWrite(async () => {
     const startedAt = Date.now();
@@ -693,6 +700,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (refuseForeignDocumentWrite(before)) return false;
     if (!(await settleIfcSchemaQuestion(before, !sleeping))) return false;
     if (!(await settleDependentAnchors(sleeping ? before : get(), !sleeping))) return false;
+    const calculation = !sleeping && settleSchedule(requested);
+    if (calculation && !await calculation) {
+      get().notify(SAVE_CHANGED_NOTICE);
+      return false;
+    }
     const live = get();
     if ((!sleeping && live.activeDocumentId !== documentId) || !sameDocumentContent(live, requested)) {
       live.notify(SAVE_CHANGED_NOTICE);
@@ -973,6 +985,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     } else if (refuseForeignDocumentWrite()) return false;
     if (!(await settleIfcSchemaQuestion())) return false;
     if (!(await settleDependentAnchors())) return false;
+    const calculation = settleSchedule(requested);
+    if (calculation && !await calculation) {
+      get().notify(SAVE_CHANGED_NOTICE);
+      return false;
+    }
     const state = forCopy(get(), 'saveAs');
     const captured = captureRecoveryState();
     const documentId = state.activeDocumentId;
@@ -1036,10 +1053,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const saveDocumentBackup: FileSlice['saveDocumentBackup'] = async id => {
     try {
-      runtime.finishPendingTextEdits();
+      if (!runtime.finishPendingTextEdits()) return null;
       const requested = documentContentOf(get(), id);
       if (!requested) return null;
       await untilSourceSettled(get, () => id);
+      const calculation = settleSchedule(requested);
+      if (calculation && !await calculation) return null;
       const app = get(), fields = saveSourceForDocument(app, id);
       if (!fields || !sameDocumentContent(app, requested) || saveQuestionOpen(app.ui, id)) return null;
       const state = app.activeDocumentId === id ? app : { ...app, ...fields, activeDocumentId: id };
@@ -1099,11 +1118,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   return {
-    saveFile: () => saveActiveDocument(),
+    saveFile: () => runtime.finishPendingTextEdits() ? saveActiveDocument() : Promise.resolve(false),
     saveDocumentBackup,
     saveFileForDocument: (documentId) => saveActiveDocument(documentId),
     saveFileAs: async (path) => {
-      if (siteQuestionOpen()) return false;
+      if (siteQuestionOpen() || !runtime.finishPendingTextEdits()) return false;
       return saveActiveDocumentAs(path);
     },
     confirmForeignChangesWrite,

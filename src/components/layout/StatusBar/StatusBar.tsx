@@ -35,6 +35,7 @@ export function StatusBar() {
   const cpmResult = useAppData(s => s.cpmResult);
   const resourceLoadResult = useAppData(s => s.resourceLoadResult);
   const scheduleStale = useAppData(s => s.scheduleStale);
+  const calculating = useAppData(s => s.calculationPending);
   const autoCalcCPM = useAppData(s => s.ui.autoCalcCPM);
   const selectedTaskIds = useAppData(s => s.selectedTaskIds);
   const zoom = useAppData(s => s.view.zoom);
@@ -93,7 +94,8 @@ export function StatusBar() {
   const milestonesText = `${t('status.milestones')} ${milestoneCount}`;
   const criticalText = cpmResult ? t('status.criticalPath', { count: criticalCount, duration: cpmResult.projectDuration }) : '';
   const endText = cpmResult?.projectEnd ? `${t('status.end')} ${dd.dateTime(momentLabel(calendarClock(projectCalendar), cpmResult.projectEnd, 'end'))}` : '';
-  const staleText = scheduleStale && (!autoCalcCPM || !!cpmResult?.error) ? t('status.scheduleStale') : '';
+  const staleText = calculating ? tCommon('resource.leveling.calculating')
+    : scheduleStale && (!autoCalcCPM || !!cpmResult?.error) ? t('status.scheduleStale') : '';
   const selectionText = selectedTaskIds.length > 0 ? t('status.selection', { count: selectedTaskIds.length }) : '';
   const scaleText = `${t('status.scale')} ${t(`ribbon.${scaleFromZoom(zoom)}`)}`;
   const zoomText = t('status.zoom', { level: Math.round(zoom) });
@@ -150,7 +152,8 @@ export function StatusBar() {
           [...activeWarnings.map(w => w.label), tCommon('warnings.openPanel')].join('\n'),
         )
         : activeWarnings.map(w => warningButton(w.key, w.label, tCommon('warnings.openPanel')))}
-      {staleText && !folded('stale') && (
+      {calculating && !folded('stale') && <span role="status">{staleText}</span>}
+      {!calculating && staleText && !folded('stale') && (
         <span className="inline-flex items-center gap-1" style={{ color: 'var(--theme-warning-text)' }} title={tCommon('resource.histogram.staleHint')}>
           <Icon id="status.warning" size={16} />{staleText}
         </span>

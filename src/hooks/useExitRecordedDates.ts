@@ -36,7 +36,7 @@ export function useExitRecordedDates(): void {
         if (doc === null) return;
         const s = useAppStore.getState();
         if (!needsExitRecompute(doc, observe())) return;
-        s.runCPM({ withinEvent: true });
+        void s.requestCalculation('recorded');
       }, 0);
     });
 

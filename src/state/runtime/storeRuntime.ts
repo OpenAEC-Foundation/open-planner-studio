@@ -29,6 +29,7 @@ export interface StoreRuntimeOptions {
   hostEvent?: (event: HostEventName, data?: unknown) => void;
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
+  scheduleCompute?: import('./interactiveSchedule').ScheduleCompute;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
   ifcxClassify?: IfcxClassify;
 }
@@ -83,8 +84,9 @@ export interface StoreRuntime {
     coalesceKey?: string,
   ): SessionHistoryEvent | null;
   resetUndoCoalescing(): void;
-  finishPendingTextEdits(): void;
+  finishPendingTextEdits(): boolean;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
+  readonly scheduleCompute: StoreRuntimeOptions['scheduleCompute'];
   readonly scanIfcForSave: StoreRuntimeOptions['scanIfcForSave'];
   readonly ifcxClassify: IfcxClassify | undefined;
   openHistorySession(): string;
@@ -289,9 +291,10 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
     },
 
     finishPendingTextEdits() {
-      pendingTextEdits.finish();
+      return pendingTextEdits.finish();
     },
     ifcSaveCompute: opts?.ifcSaveCompute,
+    scheduleCompute: opts?.scheduleCompute,
     scanIfcForSave: opts?.scanIfcForSave,
     ifcxClassify: opts?.ifcxClassify,
     resetUndoCoalescing() {

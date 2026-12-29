@@ -529,8 +529,15 @@ export const selectionCommands: Command[] = [
     description: 'Recalculate the schedule now, as F5 does.',
     policy: 'write',
     params: NO_PARAMS,
-    run: (_params, ctx) => {
-      ctx.app.store.getState().recalculate();
+    run: async (_params, ctx) => {
+      if (ctx.by === 'person' && !ctx.app.runtime.finishPendingTextEdits()) {
+        return commandError(ctx, 'VALIDATION', 'Finish the cell edit before recalculating.');
+      }
+      const state = ctx.app.store.getState();
+      if (ctx.by !== 'person') state.recalculate();
+      else if (!await state.requestCalculation('manual')) {
+        return commandError(ctx, 'STALE_PRECONDITION', 'The schedule changed while calculating. Recalculate the active schedule again.');
+      }
       return done(ctx, { projectEnd: ctx.app.store.getState().cpmResult?.projectEnd ?? null });
     },
   },

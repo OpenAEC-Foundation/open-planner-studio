@@ -44,14 +44,18 @@ export function solveProject(input: SolveProjectInput, originalTasks?: readonly 
 
   applyCpmResult(input.tasks, result, { projectCalendar: input.calendar, calendars: input.calendars });
 
-  if (originalTasks && input.dataDate && !input.schedulingOptions.unstartedIgnoresStatusDate) {
-    progressPlans.set(result, { input: { ...input, tasks: originalTasks } });
-  }
+  if (originalTasks) rememberProgressPlan(result, { ...input, tasks: originalTasks });
   return result;
 }
 
 type ProgressPlanInput = Omit<SolveProjectInput, 'tasks'> & { tasks: readonly Task[] };
 const progressPlans = new WeakMap<CPMResult, { input: ProgressPlanInput } | { dates: Map<string, PlannedProgressDates> }>();
+
+export function rememberProgressPlan(result: CPMResult, input: ProgressPlanInput): void {
+  if (!result.error && input.dataDate && !input.schedulingOptions.unstartedIgnoresStatusDate) {
+    progressPlans.set(result, { input });
+  }
+}
 
 export function plannedDatesBeforeStatusShift(result: CPMResult | null, task: Task): PlannedProgressDates | undefined {
   const computed = result?.tasks.get(task.id);

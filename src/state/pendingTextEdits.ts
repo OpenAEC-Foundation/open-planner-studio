@@ -1,11 +1,11 @@
 interface PendingTextEditEntry {
-  commit?: () => void;
+  commit?: () => boolean | void;
   release?: () => void;
 }
 
 export interface PendingTextEdits {
   register: (entry: PendingTextEditEntry) => () => void;
-  finish: () => void;
+  finish: () => boolean;
 }
 
 export function createPendingTextEdits(): PendingTextEdits {
@@ -17,8 +17,9 @@ export function createPendingTextEdits(): PendingTextEdits {
     },
     finish: () => {
       const all = [...entries];
-      for (const e of all) e.commit?.();
+      for (const e of all) if (e.commit?.() === false) return false;
       for (const e of all) e.release?.();
+      return true;
     },
   };
 }

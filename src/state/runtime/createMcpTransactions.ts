@@ -1,6 +1,8 @@
 import { newTaskStart, rememberProvisionalStart } from '../finishAdvice';
 import { errorText } from '@/utils/errors';
 import { changesOnlyDateNeutralFields, changesPlanningDates } from '../taskDateChanges';
+import { resourceLoadInputsUnchanged } from '../resourceLoadReuse';
+import { backgroundSchedule } from './interactiveSchedule';
 import { markDateMutation } from '../scheduleStale';
 import { isAutoCalcHeld } from '../editHold';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
@@ -959,12 +961,16 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
           const datesMoved = person
             ? assignmentDates.durationChanged || changesPlanningDates(initial, store.getState(), assignmentDates.taskIds)
             : !keepsRecordedDates(context);
-          if (datesMoved) {
-            store.setState(markDateMutation);
-            if (!person || opts.calculate || (store.getState().ui.autoCalcCPM && !isAutoCalcHeld())) recalculateUnlessDeferred();
+          if (datesMoved) store.setState(markDateMutation);
+          const current = store.getState();
+          const solve = datesMoved && (!person || opts.calculate
+            || (current.ui.autoCalcCPM && !isAutoCalcHeld() && !backgroundSchedule(runtime, current)));
+          if (!solve || !recalculateUnlessDeferred()) {
+            store.getState().recomputeViewRows();
+            if (!previousResourceLoad || !resourceLoadInputsUnchanged(initial, store.getState())) {
+              store.getState().recomputeResourceLoad();
+            }
           }
-          store.getState().recomputeViewRows();
-          store.getState().recomputeResourceLoad();
         }
       } catch (error) {
         return rollback(errorText(error));
