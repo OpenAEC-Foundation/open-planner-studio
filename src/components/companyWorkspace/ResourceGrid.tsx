@@ -10,9 +10,12 @@ import {
   type MouseEvent,
   type KeyboardEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
+import type { ParseKeysWithoutVariables } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
 import { useAppStore } from '@/state/appStore';
+import { HOST_EVENTS, subscribeExtensionEvent } from '@/services/extensionEvents';
 import { runShowingRefusal } from '@/state/runCommand';
 import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
@@ -86,9 +89,28 @@ function useCompanyEdits(id: string | undefined, resources: Resource[]) {
   return { submit, undo, redo };
 }
 
-export function useResourceGrid(base: string[], managed?: string, draft = false) {
-  const l = useLabel();
-  const { t, i18n } = useTranslation('common');
+function gridLabels<K extends string>(translate: (key: K) => string) {
+  const labels = new Map<K, string>();
+  return (key: K) => {
+    const cached = labels.get(key);
+    if (cached !== undefined) return cached;
+    const label = translate(key);
+    labels.set(key, label);
+    return label;
+  };
+}
+
+export function useResourceGrid(base: string[], documentKey: string, managed?: string, draft = false) {
+  const label = useLabel();
+  const { t: translate, i18n } = useTranslation('common');
+  const t = useMemo(() => gridLabels<ParseKeysWithoutVariables<'common'>>(translate), [translate]);
+  const l = useMemo(() => gridLabels<ParseKeysWithoutVariables<'common', 'companyWorkspace'>>(label), [label]);
+  const { numberFmt, unitsFmt, detailFmt, collator } = useMemo(() => ({
+    numberFmt: new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    unitsFmt: new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 12 }),
+    detailFmt: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 4 }),
+    collator: new Intl.Collator(i18n.language, { numeric: true }),
+  }), [i18n.language]);
   const project = useAppStore((s) => s.project);
   const company = useAppStore((s) => s.pools[managed ?? project.companyId ?? '']);
   const resources = useAppStore((s) => s.resources);
@@ -133,12 +155,20 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const [selected, select] = useState<string[]>([]);
   const [bulk, edit] = useState('');
   const [value, setValue] = useState('');
-  const [menu, open] = useState<{ x: number; y: number; id: string; actions: Actions }>();
+  const [menu, open] = useState<{
+    x: number; y: number; id: string; documentKey: string; managed?: string; host: Element;
+  }>();
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 });
   useLayoutEffect(() => {
-    if (menu && menuRef.current) setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
-  }, [menu]);
+    if (!menu) return;
+    if (!menuRef.current) open(undefined);
+    else setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
+  }, [menu, source, documentKey, managed]);
+  useLayoutEffect(() => {
+    if (!menu || managed) return;
+    return subscribeExtensionEvent(HOST_EVENTS.projectLoaded, () => open(undefined));
+  }, [menu, managed]);
   type Actions = {
     remove: () => void;
     steps: () => void;
@@ -149,20 +179,31 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
     company?: () => void;
     occupancy?: () => void;
   };
+  const costByResource = useMemo(
+    () => resourceCostTotals(resources, assignments, loads?.hours, projectTasks),
+    [resources, assignments, loads?.hours, projectTasks],
+  );
+  const needs = (key: string) => columns.includes(key) || sort.key === key || filter.key === key;
+  const showTasks = needs('tasks');
+  const showDays = needs('first') || needs('last') || needs('peak');
+  const { assignmentCounts, taskCounts } = useMemo(() => {
+    const assignmentCounts = new Map<string, number>();
+    const taskCounts = new Map<string, Set<string>>();
+    for (const a of assignments) {
+      assignmentCounts.set(a.resourceId, (assignmentCounts.get(a.resourceId) ?? 0) + 1);
+      if (!showTasks) continue;
+      if (!taskCounts.has(a.resourceId)) taskCounts.set(a.resourceId, new Set());
+      taskCounts.get(a.resourceId)!.add(a.taskId);
+    }
+    return { assignmentCounts, taskCounts };
+  }, [assignments, showTasks]);
   const values = useMemo(() => {
     const map = new Map<string, Record<string, string | number | undefined>>();
-
-    const counts = new Map<string, Set<string>>();
-    for (const a of assignments) {
-      if (!counts.has(a.resourceId)) counts.set(a.resourceId, new Set());
-      counts.get(a.resourceId)!.add(a.taskId);
-    }
-    const costs = resourceCostTotals(resources, assignments, loads?.hours, projectTasks);
     const names = new Map(source.map((r) => [r.id, r.name]));
     const items = new Map(company?.resources.map((r) => [r.id, r]));
     for (const r of source) {
       const day = loads?.load[r.id];
-      const days = day
+      const days = day && showDays
         ? Object.keys(day)
             .filter((d) => day[d] > 0)
             .sort()
@@ -175,9 +216,9 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         parent: r.parentId ? names.get(r.parentId) : undefined,
         companyUnits: origin ? items.get(origin.libraryItemId)?.maxUnits : undefined,
         calendar: calendar?.find((c) => c.id === r.calendarId)?.name ?? (managed ? '—' : t('resource.projectCalendar')),
-        total: costs[r.id],
+        total: costByResource[r.id],
         origin: origin ? (company?.companyName ?? l('external')) : l('project'),
-        tasks: counts.get(r.id)?.size ?? 0,
+        tasks: taskCounts.get(r.id)?.size ?? 0,
         hours: loads?.hours[r.id],
         peak: day ? days.reduce((peak, d) => Math.max(peak, day[d]), 0) : undefined,
         over: day ? (loads?.overallocatedDays[r.id]?.length ?? 0) : undefined,
@@ -188,11 +229,11 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       map.set(r.id, row);
     }
     return map;
-  }, [source, assignments, projectTasks, loads, company, calendar, resources, t, managed, l]);
+  }, [source, taskCounts, costByResource, showDays, loads, company, calendar, t, managed, l]);
   const raw = (r: Resource, k: string) => values.get(r.id)?.[k];
   const display = (r: Resource, k: string) => {
     const v = raw(r, k);
-    return typeof v === 'number' ? v.toLocaleString(i18n.language, { maximumFractionDigits: 4 }) : (v ?? '—');
+    return typeof v === 'number' ? detailFmt.format(v) : (v ?? '—');
   };
   function arrange(rows: Resource[]) {
 
@@ -207,7 +248,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         sort.direction *
         (typeof x === 'number' && typeof y === 'number'
           ? x - y
-          : String(x ?? '').localeCompare(String(y ?? ''), i18n.language, { numeric: true }))
+          : collator.compare(String(x ?? ''), String(y ?? '')))
       );
     });
   }
@@ -287,7 +328,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       </Fragment>
     ));
   };
-  function events(r: Resource, rows: Resource[], actions: Actions) {
+  function events(r: Resource, rows: Resource[], remove: () => void) {
     const choose = (e: MouseEvent) => {
       if (e.shiftKey && selected.length) {
         const ids = rows.map((x) => x.id),
@@ -314,7 +355,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         if (e.target !== e.currentTarget) return;
         if (e.key === 'Delete' && selected.length <= 1) {
           e.preventDefault();
-          actions.remove();
+          remove();
         }
         if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
           e.preventDefault();
@@ -336,21 +377,89 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         open({
           x: e.clientX,
           y: e.clientY,
-          id: r.id,
-          actions,
+          id: r.id, documentKey, managed,
+          host: e.currentTarget.closest('[data-rp-grid]') ?? document.body,
         });
       },
     };
   }
+  const start = (key: string) => {
+    setValue(key === 'color' ? '#D97706' : '');
+    edit(key);
+    open(undefined);
+  };
+  const options = ['calendar', 'color', 'costPerHour', 'maxUnits', 'parent'];
+  const copy = (r: Resource) => {
+    const { id, libraryOrigin, ...rest } = structuredClone(r);
+    let name = r.name + l('copy'),
+      i = 2;
+    while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
+    if (!managed) {
+      const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+      const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
+      return void runShowingRefusal('resource.edit', { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] });
+    }
+    const cost = r.type === 'COST';
+    const calendarId = cost ? undefined : company?.calendars.find((c) => c.id === r.calendarId)?.id;
+    const parentId = cost ? undefined : source.find((res) => res.type === 'CREW' && res.id === r.parentId)?.id;
+    const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+    void runShowingRefusal('library.editResources', { companyId: managed, actions: [resourceCreate({ ...rest, name, unitOfMeasure, calendarId, parentId }, 'tmp-copy')] });
+  };
+
+  function rowMenu(target: Resource, rows: Resource[], actions: Actions) {
+    if (!menu || menu.id !== target.id || menu.documentKey !== documentKey || menu.managed !== managed) return null;
+    const chosen = rows.filter(r => selected.includes(r.id));
+    return createPortal(
+      <div
+        className="fixed inset-0 z-[500]"
+        onMouseDown={() => open(undefined)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          open(undefined);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') open(undefined);
+        }}
+      >
+        <div
+          ref={menuRef}
+          className="rp-company-menu rg-menu"
+          style={menuPosition}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => open(undefined)}
+        >
+          <strong>{chosen.length === 1 ? target.name : chosen.length + l('selected')}</strong>
+          {options.map((k, i) => (
+            <button autoFocus={!i} key={k} onClick={() => start(k)}>
+              {labels[k]}…
+            </button>
+          ))}
+          {chosen.length === 1 && (
+            <>
+              <button onClick={() => copy(target)}>{l('duplicate')}</button>
+              {target.type !== 'COST' && <button onClick={actions.steps}>{l('availability')}</button>}
+              {target.calendarId && <button onClick={actions.calendar}>{l('editCalendarLabel')}</button>}
+              {actions.company && <button onClick={actions.company}>{l('editAtCompany')}</button>}
+              {actions.occupancy && <button onClick={actions.occupancy}>{l('viewUtilisation')}</button>}
+              {actions.assign && <button onClick={actions.assign}>{l('addToProject')}</button>}
+              {actions.promote && !target.libraryOrigin && (
+                <button onClick={actions.promote}>{l('addToCompanyLabel')}</button>
+              )}
+              {actions.unlink && target.libraryOrigin && (
+                <button onClick={actions.unlink}>{l('unlinkFromCompany')}</button>
+              )}
+              <button className="rg-danger" onClick={actions.remove}>
+                {l('delete')}
+              </button>
+            </>
+          )}
+        </div>
+      </div>,
+      menu.host,
+    );
+  }
   const toolbar = (rows: Resource[]) => {
     const chosen = rows.filter((r) => selected.includes(r.id));
-    const target = rows.find((r) => r.id === menu?.id);
-    const start = (key: string) => {
-      setValue(key === 'color' ? '#D97706' : '');
-      edit(key);
-      open(undefined);
-    };
-    const options = ['calendar', 'color', 'costPerHour', 'maxUnits', 'parent'];
     const valid =
       bulk === 'color' ||
       bulk === 'calendar' ||
@@ -362,22 +471,6 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         (r.type !== 'COST' || bulk === 'color') &&
         (bulk !== 'parent' || r.type !== 'CREW'),
     );
-    const copy = (r: Resource) => {
-      const { id, libraryOrigin, ...rest } = structuredClone(r);
-      let name = r.name + l('copy'),
-        i = 2;
-      while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
-      if (!managed) {
-        const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
-        const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
-        return void runShowingRefusal('resource.edit', { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] });
-      }
-      const cost = r.type === 'COST';
-      const calendarId = cost ? undefined : company?.calendars.find((c) => c.id === r.calendarId)?.id;
-      const parentId = cost ? undefined : source.find((res) => res.type === 'CREW' && res.id === r.parentId)?.id;
-      const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
-      void runShowingRefusal('library.editResources', { companyId: managed, actions: [resourceCreate({ ...rest, name, unitOfMeasure, calendarId, parentId }, 'tmp-copy')] });
-    };
     return (
       <>
         <Columns
@@ -422,53 +515,6 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
           <button className="btn btn--secondary btn--sm" onClick={() => start('calendar')}>
             {l('edit')} ({chosen.length})
           </button>
-        )}
-        {menu && target && (
-          <div
-            className="fixed inset-0 z-[500]"
-            onMouseDown={() => open(undefined)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              open(undefined);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') open(undefined);
-            }}
-          >
-            <div
-              ref={menuRef}
-              className="rp-company-menu rg-menu"
-              style={menuPosition}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => open(undefined)}
-            >
-              <strong>{chosen.length === 1 ? target.name : chosen.length + l('selected')}</strong>
-              {options.map((k, i) => (
-                <button autoFocus={!i} key={k} onClick={() => start(k)}>
-                  {labels[k]}…
-                </button>
-              ))}
-              {chosen.length === 1 && (
-                <>
-                  <button onClick={() => copy(target)}>{l('duplicate')}</button>
-                  {target.type !== 'COST' && <button onClick={menu.actions.steps}>{l('availability')}</button>}
-                  {target.calendarId && <button onClick={menu.actions.calendar}>{l('editCalendarLabel')}</button>}
-                  {menu.actions.company && <button onClick={menu.actions.company}>{l('editAtCompany')}</button>}
-                  {menu.actions.occupancy && <button onClick={menu.actions.occupancy}>{l('viewUtilisation')}</button>}
-                  {menu.actions.assign && <button onClick={menu.actions.assign}>{l('addToProject')}</button>}
-                  {menu.actions.promote && !target.libraryOrigin && (
-                    <button onClick={menu.actions.promote}>{l('addToCompanyLabel')}</button>
-                  )}
-                  {menu.actions.unlink && target.libraryOrigin && (
-                    <button onClick={menu.actions.unlink}>{l('unlinkFromCompany')}</button>
-                  )}
-                  <button className="rg-danger" onClick={menu.actions.remove}>
-                    {l('delete')}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
         )}
         {bulk && (
           <Picker
@@ -526,5 +572,5 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       </>
     );
   };
-  return { arrange, toolbar, header, cells, events, columns, tableStyle };
+  return { arrange, toolbar, header, cells, events, rowMenu, columns, tableStyle, t, l, numberFmt, unitsFmt, costByResource, assignmentCounts };
 }
