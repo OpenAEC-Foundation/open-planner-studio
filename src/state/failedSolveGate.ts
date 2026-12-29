@@ -34,6 +34,24 @@ function samePlanningInput(a: PlanningInput, b: PlanningInput): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => Object.is(a[k], b[k]));
 }
 
+const failedInputs = new WeakMap<NonNullable<GateState['cpmResult']>, PlanningInput>();
+
+function failureFor(state: GateState) {
+  const result = state.cpmResult;
+  if (!result?.error) return null;
+  const known = failedInputs.get(result);
+  if (known) return known;
+  const input = planningInputOf(state);
+  failedInputs.set(result, input);
+  return input;
+}
+
+export function needsAutomaticCalculation(state: GateState & Pick<AppState, 'scheduleStale' | 'datesAsRecorded'>): boolean {
+  if (!state.scheduleStale || state.datesAsRecorded) return false;
+  const failed = failureFor(state);
+  return !failed || !samePlanningInput(failed, planningInputOf(state));
+}
+
 export interface FailedSolveGate {
   blocks(state: GateState): boolean;
   failed(state: GateState): void;
@@ -41,7 +59,7 @@ export interface FailedSolveGate {
 
 export function createFailedSolveGate(initial: GateState): FailedSolveGate {
   let seen = initial.cpmResult;
-  let failedInput = initial.cpmResult?.error ? planningInputOf(initial) : null;
+  let failedInput = failureFor(initial);
   return {
     failed(state) {
       seen = state.cpmResult;
@@ -50,7 +68,7 @@ export function createFailedSolveGate(initial: GateState): FailedSolveGate {
     blocks(state) {
       if (state.cpmResult !== seen) {
         seen = state.cpmResult;
-        failedInput = state.cpmResult?.error ? planningInputOf(state) : null;
+        failedInput = failureFor(state);
       }
       return failedInput !== null && samePlanningInput(failedInput, planningInputOf(state));
     },

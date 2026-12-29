@@ -100,11 +100,14 @@ export function createBackgroundSchedule() {
     clearTimeout(expiry);
     try {
       const result = await run(worker, request, signal, started);
-      idle = worker;
-      expiry = setTimeout(() => {
-        worker.terminate();
-        idle = undefined;
-      }, 30_000);
+      if (idle) worker.terminate();
+      else {
+        idle = worker;
+        expiry = setTimeout(() => {
+          worker.terminate();
+          idle = undefined;
+        }, 30_000);
+      }
       return result;
     } catch (error) {
       worker.terminate();

@@ -8,9 +8,20 @@ import type { StoreRuntime } from './storeRuntime';
 export type ScheduleCompute = (request: ScheduleRequest, signal: AbortSignal) => Promise<ScheduleCalculation>;
 export type CalculationReason = 'automatic' | 'manual' | 'recorded' | 'save';
 
-export function backgroundSchedule(runtime: StoreRuntime, state: AppState): ScheduleCompute | undefined {
+export function backgroundSchedule(runtime: StoreRuntime, state: Pick<AppState, 'tasks' | 'sequences' | 'assignments'>): ScheduleCompute | undefined {
   if (state.tasks.length + state.sequences.length + state.assignments.length < 500) return undefined;
   return runtime.scheduleCompute;
+}
+
+export async function calculateInBackground(
+  compute: ScheduleCompute, request: ScheduleRequest, signal: AbortSignal,
+): Promise<ScheduleCalculation | undefined> {
+  if (signal.aborted) return;
+  try {
+    return await compute(request, signal);
+  } catch {
+    if (!signal.aborted) return calculateSchedule(request);
+  }
 }
 
 export function sameScheduleInputs(before: AppState, next: AppState): boolean {
@@ -56,14 +67,8 @@ export function interactiveSchedule(
     });
     const run = async () => {
       try {
-        if (signal.aborted) return false;
-        let calculated: ScheduleCalculation;
-        try {
-          calculated = await compute(request, signal);
-        } catch {
-          if (signal.aborted || !valid(store.getState())) return false;
-          calculated = calculateSchedule(request);
-        }
+        const calculated = await calculateInBackground(compute, request, signal);
+        if (!calculated) return false;
         while (!signal.aborted && isAutoCalcHeld()) await waitForEditToFinish(signal);
         if (signal.aborted || !valid(store.getState())) return false;
         const applying = pending?.reason;

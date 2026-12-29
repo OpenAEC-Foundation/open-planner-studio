@@ -73,7 +73,7 @@ export interface StoreRuntime {
   finishUndoable(state: AppState, opts?: { nonEdit?: true }): SessionHistoryEvent | null;
   finishMutation(state: AppState, opts?: { stale?: boolean }): void;
   mutate(set: MutateSet, mutator: StoreMutator, opts?: MutateOptions): void;
-  refreshLatestDocumentDataHistoryAfter(state: AppState): boolean;
+  refreshLatestDocumentDataHistoryAfter(state: AppState, documentId?: string, snapshot?: Snapshot): boolean;
   recordDocumentDataHistory(
     state: AppState,
     before: Snapshot,
@@ -249,7 +249,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       });
     },
 
-    refreshLatestDocumentDataHistoryAfter(state) {
+    refreshLatestDocumentDataHistoryAfter(state, documentId = state.activeDocumentId, snapshot) {
       if (activeMcpLease || batchDepth > 0) return false;
       let selectedIndex = -1;
       let selectedSequence = -1;
@@ -257,16 +257,16 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
         const event = state.historyEvents[index];
         if (event.state !== 'applied' || event.sequence <= selectedSequence) continue;
         if (!event.deltas.some(delta =>
-          delta.kind === 'document-data' && delta.documentId === state.activeDocumentId)) continue;
+          delta.kind === 'document-data' && delta.documentId === documentId)) continue;
         selectedIndex = index;
         selectedSequence = event.sequence;
       }
       if (selectedIndex < 0) return false;
 
-      const after = snapshotOfCurrentState(state);
+      const after = snapshot ?? snapshotOfCurrentState(state);
       const event = state.historyEvents[selectedIndex];
       const deltas = event.deltas.map(delta =>
-        delta.kind === 'document-data' && delta.documentId === state.activeDocumentId
+        delta.kind === 'document-data' && delta.documentId === documentId
           ? { ...delta, after }
           : delta) as [SessionHistoryEvent['deltas'][number], ...SessionHistoryEvent['deltas'][number][]];
       state.historyEvents[selectedIndex] = { ...event, deltas };

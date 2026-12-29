@@ -671,9 +671,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const settleSchedule = (requested: DocumentContentRef): Promise<boolean> | undefined => {
     const state = get();
-    if (state.activeDocumentId !== requested.id || !sameDocumentContent(state, requested)) return;
-    if (!state.calculationPending && (!state.ui.autoCalcCPM || !state.scheduleStale || state.datesAsRecorded || state.cpmResult?.error)) return;
-    return state.requestCalculation('save');
+    if (!sameDocumentContent(state, requested)) return Promise.resolve(false);
+    return state.settleScheduleForSave(requested.id);
   };
 
   let saveAttemptSequence = 0;
@@ -700,17 +699,22 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (refuseForeignDocumentWrite(before)) return false;
     if (!(await settleIfcSchemaQuestion(before, !sleeping))) return false;
     if (!(await settleDependentAnchors(sleeping ? before : get(), !sleeping))) return false;
-    const calculation = !sleeping && settleSchedule(requested);
+    if (sleeping && saveSourceForDocument(get(), documentId) !== source) {
+      get().notify(SAVE_CHANGED_NOTICE);
+      return false;
+    }
+    const calculation = settleSchedule(requested);
     if (calculation && !await calculation) {
       get().notify(SAVE_CHANGED_NOTICE);
       return false;
     }
     const live = get();
-    if ((!sleeping && live.activeDocumentId !== documentId) || !sameDocumentContent(live, requested)) {
+    const current = saveSourceForDocument(live, documentId);
+    if (!current || (live.activeDocumentId !== documentId) !== sleeping || !sameDocumentContent(live, requested)) {
       live.notify(SAVE_CHANGED_NOTICE);
       return false;
     }
-    const state = sleeping ? before : live;
+    const state = sleeping ? { ...live, ...current, activeDocumentId: documentId } : live;
     const captured = captureRecoveryState();
     if (refuseForeignDocumentWrite(state)) return false;
     const format = attemptFormat(state);

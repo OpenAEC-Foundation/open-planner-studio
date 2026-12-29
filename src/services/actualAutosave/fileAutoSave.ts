@@ -1,4 +1,5 @@
 import type { AppState } from '@/state/appStore';
+import { needsAutomaticCalculation } from '@/state/failedSolveGate';
 import type { DocumentPayload, TargetFingerprint } from '@/state/documentContract';
 import { rememberLiteralCalendarsWritten } from '@/state/savedLiteralCalendars';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
@@ -150,6 +151,12 @@ export function createFileAutoSaveController(deps: {
     getState().notify(MODEL_AUTOSAVE_USE_SAVE_NOTICE);
   };
   const payloadOf = (id: string) => getState().getOpenDocumentPayloads().find(d => d.id === id)?.payload;
+  const settleSleeping = (candidate: ActualAutoSaveCandidate) => {
+    const state = getState();
+    if (state.activeDocumentId === candidate.id || !state.ui.autoCalcCPM) return;
+    if (!sameDocumentContent(state, candidate)) return Promise.resolve(false);
+    return state.settleScheduleForSave(candidate.id);
+  };
   const knownTargetOf = (id: string): KnownTargetState => ({ known: payloadOf(id)?.knownTargetFingerprint ?? null });
 
   /**
@@ -188,6 +195,9 @@ export function createFileAutoSaveController(deps: {
 
   const modelRound = async (candidate: ActualAutoSaveCandidate, turn: YieldingTurn, stage: (prepared: PreparedIfcWrite) => void): Promise<ModelRound> => {
     const { yielded } = turn;
+    const calculation = settleSleeping(candidate);
+    if (calculation && !await calculation) return 'stale';
+    if (yielded.aborted) return 'yielded';
     const current = payloadOf(candidate.id);
     if (!current) return false;
     const document: DocumentContentRef = { id: candidate.id, content: candidate.content };
@@ -380,7 +390,7 @@ export function createFileAutoSaveController(deps: {
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
     const state = getState();
     if (id === state.activeDocumentId && (state.calculationPending
-      || (state.ui.autoCalcCPM && payload.scheduleStale && !payload.datesAsRecorded && !payload.cpmResult?.error))) return false;
+      || (state.ui.autoCalcCPM && needsAutomaticCalculation(payload)))) return false;
     const target = autoSaveRef(payload);
     settleRefusal(id, payload, target);
     return !!target && payload.autoSaveToFile && payload.autoSaveStart !== 'awaitingEdit'
@@ -463,6 +473,8 @@ export function createFileAutoSaveController(deps: {
       const known = candidate.start ?? knownTargetOf(candidate.id);
       const { start, onto } = opened?.fileFormat === 'ifcx'
         ? await ifcxOntoCurrent(known, candidate.ref, opened.ifcxSource) : { start: known, onto: undefined };
+      const calculation = settleSleeping(candidate);
+      if (calculation && !await calculation) return 'stale';
       const current = getState().getOpenDocumentPayloads().find((d) => d.id === candidate.id)?.payload;
       const captured = captureRecoveryState();
       if (!current) return false;
