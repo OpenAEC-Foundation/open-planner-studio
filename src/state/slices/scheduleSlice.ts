@@ -99,9 +99,9 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
       if (result.error) {
         s.cpmResult = result;
         s.resourceLoadResult = null;
+        markScheduleStale(s);
         if (openedHistory) runtime.finishUndoable(s, { nonEdit: true });
         else if (refreshPreviousEventAfter) runtime.refreshLatestDocumentDataHistoryAfter(s);
-        markScheduleStale(s);
         return;
       }
 

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { createFailedSolveGate } from '@/state/failedSolveGate';
 import { useAppStore } from '@/state/appStore';
 import { isAutoCalcHeld, onAutoCalcReleased } from '@/state/editHold';
+import { sameScheduleInputs } from '@/state/runtime/interactiveSchedule';
 
 export function useAutoCalcCPM(): void {
   useEffect(() => {
@@ -19,8 +20,12 @@ export function useAutoCalcCPM(): void {
         if (s.ui.autoCalcCPM && s.scheduleStale && !s.calculationPending && !isAutoCalcHeld()) void s.requestCalculation('automatic');
       }, 100);
     };
-    const unsub = useAppStore.subscribe(maybeScheduleRun);
+    const unsub = useAppStore.subscribe((next, prev) => {
+      if (next.ui.autoCalcCPM !== prev.ui.autoCalcCPM || next.calculationPending !== prev.calculationPending
+        || !sameScheduleInputs(prev, next)) maybeScheduleRun();
+    });
     const unsubRelease = onAutoCalcReleased(maybeScheduleRun);
+    maybeScheduleRun();
     return () => {
       if (timer) clearTimeout(timer);
       unsub();

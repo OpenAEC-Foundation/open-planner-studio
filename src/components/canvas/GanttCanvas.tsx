@@ -188,11 +188,12 @@ export function GanttCanvas({
   const setHistogramResource = useAppStore(s => s.setHistogramResource);
 
   const scopedTaskResources = useMemo(
-    () => scopeTaskResources(resources, assignments, selectedTaskIds),
-    [resources, assignments, selectedTaskIds],
+    () => scopeTaskResources(resources, assignments, showHistogram ? selectedTaskIds : []),
+    [resources, assignments, selectedTaskIds, showHistogram],
   );
 
   const scopedResourceLoadResult = useMemo(() => {
+    if (!showHistogram) return null;
     if (!resourceLoadResult || !scopedTaskResources.isFiltered) return resourceLoadResult;
     return computeResourceLoad(
       scopedTaskResources.resources,
@@ -204,7 +205,7 @@ export function GanttCanvas({
       undefined,
       loadProgressOf({ statusDate }, cpmResult),
     );
-  }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions, statusDate, cpmResult]);
+  }, [showHistogram, resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions, statusDate, cpmResult]);
 
   const effectiveHistogramResourceId = scopedTaskResources.resources.some(
     resource => resource.id === histogramResourceId,
@@ -443,8 +444,8 @@ export function GanttCanvas({
   );
 
   const histogramPicker = useMemo<HistogramPickerItem[]>(
-    () => buildHistogramPicker(scopedTaskResources.resources, scopedResourceLoadResult, tCommon('resource.histogram.allResources')),
-    [scopedTaskResources.resources, scopedResourceLoadResult, tCommon],
+    () => showHistogram ? buildHistogramPicker(scopedTaskResources.resources, scopedResourceLoadResult, tCommon('resource.histogram.allResources')) : [],
+    [showHistogram, scopedTaskResources.resources, scopedResourceLoadResult, tCommon],
   );
 
   const histogramSeries = useMemo<HistogramSeries>(

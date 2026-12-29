@@ -13,7 +13,7 @@ export function backgroundSchedule(runtime: StoreRuntime, state: AppState): Sche
   return runtime.scheduleCompute;
 }
 
-function stillCurrent(before: AppState, next: AppState): boolean {
+export function sameScheduleInputs(before: AppState, next: AppState): boolean {
   return next.activeDocumentId === before.activeDocumentId && next.tasks === before.tasks
     && next.sequences === before.sequences && next.project === before.project
     && next.resources === before.resources && next.assignments === before.assignments
@@ -49,7 +49,7 @@ export function interactiveSchedule(
     const controller = new AbortController();
     const { signal } = controller;
     const request = requestFor(before, reason === 'manual' && !before.ui.autoCalcCPM);
-    const valid = (next: AppState) => stillCurrent(before, next) && (!content || sameDocumentContent(next, content))
+    const valid = (next: AppState) => sameScheduleInputs(before, next) && (!content || sameDocumentContent(next, content))
       && (pending?.reason !== 'automatic' || next.ui.autoCalcCPM);
     const unsubscribe = store.subscribe(next => {
       if (!valid(next)) controller.abort();
