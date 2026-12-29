@@ -133,12 +133,14 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const [selected, select] = useState<string[]>([]);
   const [bulk, edit] = useState('');
   const [value, setValue] = useState('');
-  const [menu, open] = useState<{ x: number; y: number; id: string; actions: Actions }>();
+  const [menu, open] = useState<{ x: number; y: number; resource: Resource; actions: Actions }>();
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 });
   useLayoutEffect(() => {
-    if (menu && menuRef.current) setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
-  }, [menu]);
+    if (!menu) return;
+    if (!source.includes(menu.resource)) open(undefined);
+    else if (menuRef.current) setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
+  }, [menu, source]);
   type Actions = {
     remove: () => void;
     steps: () => void;
@@ -336,7 +338,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         open({
           x: e.clientX,
           y: e.clientY,
-          id: r.id,
+          resource: r,
           actions,
         });
       },
@@ -344,7 +346,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   }
   const toolbar = (rows: Resource[]) => {
     const chosen = rows.filter((r) => selected.includes(r.id));
-    const target = rows.find((r) => r.id === menu?.id);
+    const target = menu && rows.includes(menu.resource) ? menu.resource : undefined;
     const start = (key: string) => {
       setValue(key === 'color' ? '#D97706' : '');
       edit(key);
