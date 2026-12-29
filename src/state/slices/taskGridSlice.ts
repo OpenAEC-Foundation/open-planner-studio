@@ -16,7 +16,7 @@ import {
 } from '@/engine/taskGrid/preferences';
 import { readTaskGridPreferences, saveTaskGridPreferences, type SettingWriteOrigin } from '@/utils/settingsStore';
 import { sameValue } from '@/utils/sameValue';
-import { siteHostSettingWriteHeld } from '@/services/fileAccess/siteHostSettings';
+import { refreshOnSiteHostArrival, siteHostSettingWriteHeld } from '@/services/fileAccess/siteHostSettings';
 import type { ColumnConfig } from '@/types/view';
 import { recordGridPreferenceHistoryDelta } from '../sessionHistory';
 import { clearLegacyViewColumns } from '../layoutView';
@@ -74,6 +74,13 @@ const initial = createDefaultTaskGridPreferences({
 
 const TASK_GRID_SCROLL_PERSIST_DELAY_MS = 120;
 
+function refreshIfGridChanged({ taskGridSurfaces: surfaces, recentTaskColumns: recent }: TaskGridSlice) {
+  refreshOnSiteHostArrival('ops-taskGridPreferences', () => {
+    const shared = readTaskGridPreferences();
+    return shared.status === 'valid' && !sameValue(shared.value, { version: 1, surfaces, recent });
+  });
+}
+
 export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
   let preferencesReady = false;
   let pendingLegacyColumns: PendingLegacyTaskGridColumns | null = null;
@@ -108,9 +115,9 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     cancelScheduledScrollPersistence();
     if (!taskGridAutoWriteAllowed || (!scrolled.length && !fit) || siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
     const latest = readTaskGridPreferences();
-    const origin = fit ? 'start' : 'user';
-    if (latest.status === 'missing' && retryInitialSave) return persistAll(origin);
-    if (latest.status !== 'valid') return;
+    if (latest.status === 'invalid' || (latest.status === 'missing' && !retryInitialSave)) return;
+    refreshIfGridChanged(get());
+    if (latest.status === 'missing') return persistAll('start');
     retryInitialSave = false;
     const { surfaces } = latest.value;
     let changed = false;
@@ -128,12 +135,12 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
         beforeFit.delete(fit);
       } else if (sameValue(current, previous) || sameValue(current, beforeFit.get(fit))) {
         surfaces[fit].columns = measured;
-        if (saveTaskGridPreferences(latest.value, origin)) beforeFit.delete(fit);
+        if (saveTaskGridPreferences(latest.value, 'start')) beforeFit.delete(fit);
         else beforeFit.set(fit, current);
         return;
       }
     }
-    if (changed) saveTaskGridPreferences(latest.value, origin);
+    if (changed) saveTaskGridPreferences(latest.value, 'start');
   };
 
   const scheduleScrollPersistence = (surface: TaskGridSurfaceId, previous: number) => {
