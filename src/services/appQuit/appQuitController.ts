@@ -4,7 +4,7 @@ export interface AppQuitDocument {
 }
 
 export interface AppQuitDependencies {
-  finishPendingInput: () => void;
+  finishPendingInput: () => boolean | void;
   listDocuments: () => AppQuitDocument[];
   getPendingCloseDocId: () => string | null;
   setPendingCloseDocId: (id: string) => void;
@@ -132,7 +132,10 @@ export function createAppQuitController(deps: AppQuitDependencies): AppQuitContr
         releaseShutdown = deps.claimShutdown();
         if (!releaseShutdown) return;
       }
-      deps.finishPendingInput();
+      if (deps.finishPendingInput() === false) {
+        abort();
+        return;
+      }
       if (!active) {
         active = true;
         prompting = null;

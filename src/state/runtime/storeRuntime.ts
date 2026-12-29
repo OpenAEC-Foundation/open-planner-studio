@@ -1,11 +1,12 @@
 import { sameHouseStyle } from '@/utils/houseStyle';
 import { assertMinuteModelTaskDates } from '../migrations/minuteModel';
 import { createSnapshot, type Snapshot } from '../snapshot';
-import { currentAppState } from '../immerDraft';
+import { currentAppState, originalAppState } from '../immerDraft';
 import {
   MAX_SESSION_HISTORY_EVENTS_PER_SCOPE,
   recordDocumentDataHistoryDelta,
   recordSessionHistoryDeltas,
+  rewriteDocumentHistorySnapshots,
   type SessionHistoryEvent,
 } from '../sessionHistory';
 import type { AppState } from '../appStore';
@@ -15,6 +16,7 @@ import { markSupersededJson } from '../supersededJson';
 import { emitExtensionEvent, type HostEventName } from '@/services/extensionEvents';
 import type { RecomputedRemainingWork } from '@/engine/work/workRuleApply';
 import { createPendingTextEdits, type PendingTextEdits } from '../pendingTextEdits';
+import type { IFCSaveSource } from '../ifcSaveInput';
 import type { IfcOutputCompute } from '../prepareIfcOutput';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
 
@@ -29,6 +31,7 @@ export interface StoreRuntimeOptions {
   hostEvent?: (event: HostEventName, data?: unknown) => void;
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
+  scheduleCompute?: import('./interactiveSchedule').ScheduleCompute;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
   ifcxClassify?: IfcxClassify;
 }
@@ -72,7 +75,9 @@ export interface StoreRuntime {
   finishUndoable(state: AppState, opts?: { nonEdit?: true }): SessionHistoryEvent | null;
   finishMutation(state: AppState, opts?: { stale?: boolean }): void;
   mutate(set: MutateSet, mutator: StoreMutator, opts?: MutateOptions): void;
-  refreshLatestDocumentDataHistoryAfter(state: AppState): boolean;
+  refreshLatestDocumentDataHistoryAfter(
+    state: AppState, documentId?: string, snapshot?: Snapshot, rebase?: (snapshot: Snapshot) => Snapshot,
+  ): boolean;
   recordDocumentDataHistory(
     state: AppState,
     before: Snapshot,
@@ -83,8 +88,10 @@ export interface StoreRuntime {
     coalesceKey?: string,
   ): SessionHistoryEvent | null;
   resetUndoCoalescing(): void;
-  finishPendingTextEdits(): void;
+  finishPendingTextEdits(): boolean;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
+  readonly scheduleCompute: StoreRuntimeOptions['scheduleCompute'];
+  advanceWaitingSaves?: (documentId: string, before: IFCSaveSource, after: IFCSaveSource) => void;
   readonly scanIfcForSave: StoreRuntimeOptions['scanIfcForSave'];
   readonly ifcxClassify: IfcxClassify | undefined;
   openHistorySession(): string;
@@ -207,7 +214,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
         before: pending.before,
         after,
         ...(nonEdit ? { nonEdit: true as const } : {}),
-      }], activeHistorySession ?? undefined);
+      }], nonEdit ? undefined : activeHistorySession ?? undefined);
       coalesce = pending.coalesceKey && event
         ? { key: pending.coalesceKey, eventId: event.id, documentId: pending.documentId, sequence: event.sequence }
         : null;
@@ -247,24 +254,28 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       });
     },
 
-    refreshLatestDocumentDataHistoryAfter(state) {
+    refreshLatestDocumentDataHistoryAfter(state, documentId = state.activeDocumentId, snapshot, rebase) {
       if (activeMcpLease || batchDepth > 0) return false;
+      if (rebase) {
+        const events = (originalAppState(state) ?? state).historyEvents;
+        state.historyEvents = rewriteDocumentHistorySnapshots(events, documentId, rebase);
+      }
       let selectedIndex = -1;
       let selectedSequence = -1;
       for (let index = 0; index < state.historyEvents.length; index++) {
         const event = state.historyEvents[index];
         if (event.state !== 'applied' || event.sequence <= selectedSequence) continue;
         if (!event.deltas.some(delta =>
-          delta.kind === 'document-data' && delta.documentId === state.activeDocumentId)) continue;
+          delta.kind === 'document-data' && delta.documentId === documentId)) continue;
         selectedIndex = index;
         selectedSequence = event.sequence;
       }
       if (selectedIndex < 0) return false;
 
-      const after = snapshotOfCurrentState(state);
+      const after = snapshot ?? snapshotOfCurrentState(state);
       const event = state.historyEvents[selectedIndex];
       const deltas = event.deltas.map(delta =>
-        delta.kind === 'document-data' && delta.documentId === state.activeDocumentId
+        delta.kind === 'document-data' && delta.documentId === documentId
           ? { ...delta, after }
           : delta) as [SessionHistoryEvent['deltas'][number], ...SessionHistoryEvent['deltas'][number][]];
       state.historyEvents[selectedIndex] = { ...event, deltas };
@@ -289,9 +300,10 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
     },
 
     finishPendingTextEdits() {
-      pendingTextEdits.finish();
+      return pendingTextEdits.finish();
     },
     ifcSaveCompute: opts?.ifcSaveCompute,
+    scheduleCompute: opts?.scheduleCompute,
     scanIfcForSave: opts?.scanIfcForSave,
     ifcxClassify: opts?.ifcxClassify,
     resetUndoCoalescing() {

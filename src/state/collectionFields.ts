@@ -19,14 +19,6 @@ export function replaceTaskAt(s: { tasks: Task[] }, index: number, task: Task): 
   s.tasks[index] = castDraft(task);
 }
 
-export function assignTaskTimeAt(s: { tasks: Task[] }, index: number, time: Task['time']): void {
-  Object.assign(s.tasks[index].time, time);
-}
-
-export function assignTaskStatusAt(s: { tasks: Task[] }, index: number, status: Task['status']): void {
-  s.tasks[index].status = status;
-}
-
 export function replaceResources(s: { resources: Resource[] }, resources: Resource[]): void {
   s.resources = resources;
 }

@@ -11,7 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { effectiveWorkRule } from '@/engine/work/workRuleApply';
-import { leftRecordedDatesMode, needsExitRecompute, type RecordedDatesObservation } from '@/state/recordedDatesExit';
+import { dueCalculation } from '@/state/failedSolveGate';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { DEFAULT_WORK_RULE, WORK_RULES } from '@/types/workRule';
@@ -85,14 +85,8 @@ const OPGESLAGEN = {
 };
 
 function viaUi(f: Fixture, action: () => void): number {
-  const observe = (): RecordedDatesObservation => {
-    const s = f.context.store.getState();
-    return { documentId: s.activeDocumentId, inMode: s.datesAsRecorded, scheduleStale: s.scheduleStale, history: s.historyEvents };
-  };
-  const prev = observe();
   action();
-  const next = observe();
-  if (!leftRecordedDatesMode(prev, next) || !needsExitRecompute(next.documentId, observe())) return 0;
+  if (dueCalculation(f.context.store.getState(), false) !== 'recorded') return 0;
   f.context.store.getState().runCPM({ withinEvent: true });
   return 1;
 }

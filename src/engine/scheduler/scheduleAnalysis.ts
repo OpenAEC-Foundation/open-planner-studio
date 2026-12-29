@@ -50,6 +50,10 @@ interface ScheduleAnalysisInput {
   backwardFloatTrace?: CpmBackwardFloatTrace;
 }
 
+function normalizeZero(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
 export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult {
   const {
     order, earlyDates, lateDates, outOfSequenceSequenceIds,
@@ -337,12 +341,12 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
       earlyFinish: formatInstant(completedDisplayWindow?.ef ?? early.ef, 'hour'),
       lateStart: formatInstant(pinLateToActualWindow ? early.es : late.ls, 'hour'),
       lateFinish: formatInstant(pinLateToActualWindow ? early.ef : late.lf, 'hour'),
-      totalFloat: tf,
-      freeFloat,
-      totalFloatMinutes: tfMinutes,
-      freeFloatMinutes,
+      totalFloat: normalizeZero(tf),
+      freeFloat: normalizeZero(freeFloat),
+      totalFloatMinutes: normalizeZero(tfMinutes),
+      freeFloatMinutes: normalizeZero(freeFloatMinutes),
       isCritical,
-      interferingFloat,
+      interferingFloat: normalizeZero(interferingFloat),
       ...(isNear !== undefined ? { isNearCritical: isNear } : {}),
     });
   }

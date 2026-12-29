@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useAppStore, type AppState } from '@/state/appStore';
 import { run } from '@/state/runCommand';
-import { isAutoCalcHeld } from '@/state/editHold';
 import { isTauri } from '@/utils/platform';
 import { SAVE_COMBO, SHORTCUTS, canRunShortcut, isGlobalShortcutFrozen, matchesCombo } from './shortcutRegistry';
 import { isTypingTarget } from './isTypingTarget';
@@ -55,7 +54,7 @@ export function handleProductionBrowserShortcut(e: KeyboardEvent): boolean {
   e.preventDefault();
   const entry = SHORTCUTS.find(item => BROWSER_SHORTCUT_ACTIONS.has(item.id) && matchesCombo(e, item.combo));
   if (!entry || !canRunShortcut(entry, false)) return true;
-  if (COMMITS_PENDING_TEXT.has(entry.id)) commitPendingTextEdit(e.target, { recalculate: entry.id !== 'file.recalculate' });
+  if (COMMITS_PENDING_TEXT.has(entry.id)) commitPendingTextEdit(e.target);
   run(entry.command);
   return true;
 }
@@ -86,9 +85,6 @@ export function shouldYieldClipboardShortcutToTaskGrid(event: {
  * Eén mechanisme voor het sneltoets-register én de productie-voorpoort hieronder.
  *
  * De blur commit synchroon (React-onBlur ⇒ store), dus de store is bijgewerkt vóór de actie draait.
- * De bewerking is daarmee af: staat Automatisch berekenen aan, dan rekent de planning hier meteen
- * door (wat de auto-calc anders 100 ms later deed), zodat Ctrl+S het doorgerekende schema opslaat.
- * Niet bij F5 (`recalculate: false`): die sneltoets rekent zelf, één keer.
  *
  * Daarna gaat de focus terug naar het veld als het nog in de pagina staat: anders ligt hij op
  * `body` en verwijdert een volgende Backspace de geselecteerde taak. Het veld heeft dan geen draft
@@ -97,14 +93,11 @@ export function shouldYieldClipboardShortcutToTaskGrid(event: {
  * terugzetten meteen weer een rekenblokkade en bleef de planning verouderd (review #401, punt 3).
  * Typt de gebruiker daarna verder, dan houdt `onInput` de berekening weer vast.
  */
-export function commitPendingTextEdit(target: EventTarget | null, opts: { recalculate: boolean }): void {
+export function commitPendingTextEdit(target: EventTarget | null): void {
   // Vanuit een open datumkiezer: eerst terug naar zijn veld, dan rondt de blur dat veld af.
   const el = leaveDatePicker(target) as HTMLElement | null;
   if (!el || !(el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   el.blur();
-  // Alleen vóór opslaan; F5 rekent zelf al (anders twee solves en bij een kring een melding ×2).
-  const s = useAppStore.getState();
-  if (opts.recalculate && s.ui.autoCalcCPM && s.scheduleStale && !isAutoCalcHeld()) s.runCPM({ withinEvent: true });
   if (el.isConnected) {
     el.dataset.opsRefocus = 'true';
     try { el.focus({ preventScroll: true }); } finally { delete el.dataset.opsRefocus; }
@@ -136,7 +129,7 @@ export function useKeyboardShortcuts() {
         if (!canRunShortcut(entry, typing)) continue;
 
         // Forceer een eventuele hangende onBlur-commit vóórdat we herberekenen/opslaan/etc.
-        if (entry.allowInInput && typing) commitPendingTextEdit(target, { recalculate: entry.id !== 'file.recalculate' });
+        if (entry.allowInInput && typing) commitPendingTextEdit(target);
         if (!entry.skipPreventDefault) e.preventDefault();
         run(entry.command);
         return;

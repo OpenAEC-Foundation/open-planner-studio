@@ -44,7 +44,7 @@ interface TableRowDragState {
 interface UseTableRowDragOptions {
   /** De VOLLEDIGE `viewRows` (inclusief groepsrijen) — `resolveDropTarget` indexeert hierin. */
   rows: readonly ViewRow[];
-  tasksById: Map<string, Task>;
+  tasksById: ReadonlyMap<string, Task>;
   moveTaskTo: (id: string, target: DropTarget) => void;
   /** De huidige selectie. Sleep je een rij die daar deel van uitmaakt
    *  én telt de selectie meer dan één taak, dan verhuist de HELE groep (`moveTasksTo`). Sleep je

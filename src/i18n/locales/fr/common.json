@@ -139,6 +139,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} fichiers de récupération n'ont pas pu être chargés et ont été ignorés.",
     "externalOpenSourceUnsaved": "{{file}} contient des modifications non enregistrées ; l'ancrage provient de la version enregistrée.",
     "scheduleFailed": "Le planning n'a pas pu être calculé",
+    "autoSaveCalculationPaused": "L’enregistrement automatique dans le fichier est en pause. Appuyez sur F5 pour relancer le calcul du planning.",
     "ifcParseFailed": "IFC n'a pas pu être lu",
     "ifcAssignmentWindowsConflict": "Impossible d'associer les fenêtres de travail aux affectations de la ressource IFC {{resourceGlobalId}}.",
     "templateSaved": "Branche enregistrée comme modèle '{{name}}'",

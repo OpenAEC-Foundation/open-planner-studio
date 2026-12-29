@@ -79,9 +79,11 @@ export interface TaskDateTextSource {
 }
 
 export function taskIdDateText(source: TaskDateTextSource): TaskIdDateText {
-  const byId = new Map(source.tasks.map(task => [task.id, task]));
+  const tasks = source.tasks;
+  const indexTasks = () => new Map(tasks.map(task => [task.id, task]));
+  let byId = Object.isFrozen(tasks) ? undefined : indexTasks();
   return (taskId, value, side, opts) => {
-    const task = byId.get(taskId);
+    const task = (byId ??= indexTasks()).get(taskId);
     if (!task) return displayDate(value, source.dateNotation);
     return value ? displayDateTime(taskDateLabelIn(task, value, side, source, opts), source.dateNotation, source.timeNotation) : '';
   };

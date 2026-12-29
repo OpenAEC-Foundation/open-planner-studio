@@ -6,10 +6,10 @@ import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import type { LayoutOverlays, ViewState } from '@/types/view';
 import type { AppState } from './appStore';
-import { deriveViewRows } from './viewRows';
+import { deriveViewRows, frozenViewRows, setViewRows } from './viewRows';
 import { sameTaskGridColumns } from '@/engine/taskGrid/preferences';
-import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { resourceLoadOf } from './resourceLoadReuse';
 import type { ViewRow } from '@/engine/view/visibleRows';
 
 export const MAX_SESSION_HISTORY_EVENTS_PER_SCOPE = 100;
@@ -60,12 +60,18 @@ function snapshotChangeBytes(before: Snapshot, after: Snapshot): number {
     const b = before[key];
     if (a === b) continue;
     if (Array.isArray(a)) {
-      const old = new Set<unknown>(Array.isArray(b) ? b : []);
+      const previous: readonly unknown[] = Array.isArray(b) ? b : [];
+      let old: Set<unknown> | undefined;
+      let searched = false;
       let changed = 0;
       let baselineTasks = 0;
       for (let i = 0; i < a.length; i++) {
         const item = a[i];
-        if (old.has(item)) continue;
+        if (i < previous.length && previous[i] === item) continue;
+        if (!searched) {
+          searched = true;
+          if (previous.includes(item)) continue;
+        } else if ((old ??= new Set(previous)).has(item)) continue;
         changed++;
         if (key === 'tasks' && after.tasks[i]?.timephasedContours) bytes += changedContourBytes(before.tasks?.[i], after.tasks[i]);
         if (key === 'baselines') baselineTasks += (item as { tasks?: unknown[] }).tasks?.length ?? 0;
@@ -177,7 +183,7 @@ type MaterializedHistoryTarget =
       snapshot: Snapshot;
       brandingChanged: boolean;
       finishSeed?: FinishSeed | null;
-      viewRows: ViewRow[];
+      viewRows: readonly ViewRow[];
       resourceLoadResult: ResourceLoadResult | null;
       isDirty: true;
       clearImportPristine: boolean;
@@ -187,7 +193,7 @@ type MaterializedHistoryTarget =
       documentId: string;
       view: ViewLayoutHistoryState;
       overlays?: LayoutOverlays;
-      viewRows: ViewRow[];
+      viewRows: readonly ViewRow[];
       isDirty: false;
     }
   | {
@@ -226,17 +232,8 @@ export function materializeHistoryTarget(
       snapshot,
       brandingChanged: !!delta.brandingChanged,
       ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
-      viewRows: deriveViewRows(isolated),
-      resourceLoadResult: computeReliableResourceLoad(
-        isolated.cpmResult,
-        isolated.resources,
-        isolated.assignments,
-        isolated.tasks,
-        isolated.calendar,
-        isolated.calendars,
-        effectiveSchedulingOptions(isolated.project),
-        isolated.project.statusDate,
-      ),
+      viewRows: frozenViewRows(deriveViewRows(isolated)),
+      resourceLoadResult: resourceLoadOf(isolated, state.resourceLoadResult),
       isDirty: true,
       clearImportPristine: delta.nonEdit !== true,
     };
@@ -250,7 +247,7 @@ export function materializeHistoryTarget(
       documentId: delta.documentId,
       view,
       ...(delta.overlays ? { overlays: delta.overlays[side] } : {}),
-      viewRows: deriveViewRows(isolated),
+      viewRows: frozenViewRows(deriveViewRows(isolated)),
       isDirty: false,
     };
   }
@@ -698,7 +695,7 @@ export function reconcileOpeningHistory(
   state.historyEvents = pruneSessionHistory(events);
 }
 
-export function appendAdoptedHistory(state: AppState, events: readonly AdoptedHistoryEvent[]): void {
+export function appendAdoptedHistory(state: AppState, events: readonly (AdoptedHistoryEvent | SessionHistoryEvent)[]): void {
   if (events.length === 0) return;
   const adopted = events.map((event): SessionHistoryEvent => {
     const sequence = state.nextHistorySequence++;
@@ -763,11 +760,11 @@ export function materializeHistoryEventTargets(
     targets.push(target);
     if (target.kind === 'document-data') {
       restoreSnapshot(isolated, target.snapshot);
-      isolated.viewRows = target.viewRows;
+      setViewRows(isolated, target.viewRows, false);
       isolated.resourceLoadResult = target.resourceLoadResult;
     } else if (target.kind === 'document-view') {
       isolated.view = { ...isolated.view, ...target.view };
-      isolated.viewRows = target.viewRows;
+      setViewRows(isolated, target.viewRows, false);
     } else {
       isolated.taskGridSurfaces = {
         ...isolated.taskGridSurfaces,

@@ -107,6 +107,7 @@
     "recoveryDocumentsSkipped_other": "ບໍ່ສາມາດໂຫຼດໄຟລ໌ກູ້ຄືນໄດ້ {{count}} ໄຟລ໌ ແລະ ໄດ້ຂ້າມໄປ.",
     "externalOpenSourceUnsaved": "{{file}} ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ; ຈຸດຍຶດມາຈາກສະບັບທີ່ບັນທຶກໄວ້.",
     "scheduleFailed": "ບໍ່ສາມາດຄິດໄລ່ແຜນງານໄດ້",
+    "autoSaveCalculationPaused": "ການບັນທຶກໃສ່ໄຟລ໌ອັດຕະໂນມັດຖືກຢຸດຊົ່ວຄາວ. ກົດ F5 ເພື່ອລອງຄຳນວນຕາຕະລາງຄືນໃໝ່.",
     "ifcParseFailed": "ບໍ່ສາມາດອ່ານໄຟລ໌ IFC ໄດ້",
     "ifcAssignmentWindowsConflict": "ບໍ່ສາມາດຈັບຄູ່ໜ້າຕ່າງວຽກຂອງຊັບພະຍາກອນ IFC {{resourceGlobalId}} ກັບການມອບໝາຍທີ່ຖືກຕ້ອງໄດ້.",
     "templateSaved": "ບັນທຶກສາຍງານເປັນແມ່ແບບ '{{name}}' ສຳເລັດ",

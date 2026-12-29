@@ -1,8 +1,8 @@
 import { syncCompanyStyle } from './projectCompanyBinding';
 import { markDocumentEdited } from './documentEdited';
 import { normalizeRecordedTimes } from './minuteModelTransition';
-import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { resourceLoadOf } from './resourceLoadReuse';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
 import { rememberCalculatedStarts } from '@/utils/taskDates';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
@@ -13,8 +13,7 @@ import {
   type RecordedDatesState,
   type RecordedTime,
 } from '@/engine/scheduler/recordedDates';
-import { computeViewRows, type ViewContext, type ViewRow, type ViewRowOpts } from '@/engine/view/visibleRows';
-import { getNoneLabelValue, getResourceTypeLabelsValue, getTaskTypeSort } from '@/utils/noneLabel';
+import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Company, CompanyPool } from '@/types/library';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
@@ -25,7 +24,7 @@ import {
   classifyResourceOnOpen,
 } from '@/services/library';
 import { markScheduleStale } from './transaction';
-import { applyDerivedResults, frozenViewRows } from './viewRows';
+import { applyDerivedResults, deriveViewRows, frozenViewRows } from './viewRows';
 import type { UIState } from './slices/types';
 import type { DocumentPayload } from './documentContract';
 import { isFreshImportOrigin } from './documentContract';
@@ -210,24 +209,7 @@ function countOpenBoundarySignals(
 }
 
 function derivePayloadViewRows(payload: Readonly<DocumentPayload>): ViewRow[] {
-  const opts: ViewRowOpts = {
-    filter: payload.view.filter ?? null,
-    group: payload.view.group ?? [],
-    sort: payload.view.sort ?? [],
-    collapsedTaskIds: new Set(payload.collapsedTaskIds),
-    collapsedGroupKeys: new Set(payload.view.collapsedGroupKeys ?? []),
-  };
-  const ctx: ViewContext = {
-    activityCodeTypes: payload.activityCodeTypes,
-    customTaskTypes: payload.customTaskTypes,
-    customFieldDefs: payload.customFieldDefs,
-    resources: payload.resources,
-    assignments: payload.assignments,
-    noneLabel: getNoneLabelValue(),
-    resourceTypeLabels: getResourceTypeLabelsValue(),
-    ...getTaskTypeSort(),
-  };
-  return computeViewRows(payload.tasks, opts, ctx);
+  return deriveViewRows({ ...payload, ui: { collapsedTaskIds: payload.collapsedTaskIds } });
 }
 
 export function materializeLibraryBoundary(input: {
@@ -242,16 +224,7 @@ export function materializeLibraryBoundary(input: {
     : { deviated: 0, removed: 0 };
   const refreshed = materializeBehindOnlyRefresh(input);
   const refreshedCount = refreshed.calendarsChanged + refreshed.resourcesChanged;
-  const resourceLoadResult = computeReliableResourceLoad(
-    refreshed.payload.cpmResult,
-    refreshed.payload.resources,
-    refreshed.payload.assignments,
-    refreshed.payload.tasks,
-    refreshed.payload.calendar,
-    refreshed.payload.calendars,
-    effectiveSchedulingOptions(refreshed.payload.project),
-    refreshed.payload.project.statusDate,
-  );
+  const resourceLoadResult = resourceLoadOf(refreshed.payload, input.payload.resourceLoadResult);
   refreshed.payload.resourceLoadResult = resourceLoadResult;
   return {
     payload: refreshed.payload,
@@ -284,6 +257,7 @@ export function prepareLoadedPayload(
     solveInputFor(payload.project, payload.tasks, payload.sequences, payload.calendar, payload.calendars), originalTasks);
   if (payload.cpmResult.error) rememberCalculatedStarts(payload.tasks);
   payload.scheduleStale = false;
+  payload.recordedRecalcPending = false;
   return payload;
 }
 
@@ -355,5 +329,6 @@ function entersRecordedModeOnOpen(parsed: RecordedSourceInput, prepared: Documen
 function enterRecordedDatesMode(payload: DocumentPayload, times: Record<string, RecordedTime>): void {
   payload.cpmResult = applyRecordedTimesToTasks(payload.tasks, times, payload.calendar, payload.calendars);
   payload.datesAsRecorded = true;
+  payload.recordedRecalcPending = false;
   payload.scheduleStale = false;
 }

@@ -792,7 +792,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         Object.assign(task, normalizeTaskDates(task, s));
         return { stale: true };
       }
-      let keepsRecordedMode = mode === null && s.datesAsRecorded && changesOnlyDateNeutralFields(base, next);
+      let datesUnchanged = mode === null && changesOnlyDateNeutralFields(base, next);
       if (taskTriggerChanges(base, next).timeBase) {
         const refusal = durationEditRefusal(base, next.time, taskCalendarHoursPerDay(next, s.calendars, s.calendar));
         if (refusal) {
@@ -819,7 +819,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (time) task.time = afterRest.time;
       if (replaceStart) {
         lostTimephasedGuidance = applyTimephasedStartEdit(task) || lostTimephasedGuidance;
-        keepsRecordedMode = false;
+        datesUnchanged = false;
       }
       if (changes.timeBase) {
         const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
@@ -833,7 +833,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         recomputedWork = duration.recomputedWork;
       } else settleProgressWork(task, s.assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
-        if (settleRuleChange(task, s.assignments, s, workRule).durationUnitChanged) keepsRecordedMode = false;
+        if (settleRuleChange(task, s.assignments, s, workRule).durationUnitChanged) datesUnchanged = false;
         if (workRule !== undefined) setTaskTypesVisible(s, true);
       }
       reconcileP6SuspendResume(task);
@@ -841,7 +841,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
         effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
-      return { stale: !keepsRecordedMode };
+      return { stale: !datesUnchanged };
     }, { coalesceKey: opts?.coalesceKey });
     for (const notice of refusedNotices) get().notify(notice);
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);

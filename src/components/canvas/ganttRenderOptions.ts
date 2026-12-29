@@ -1,4 +1,3 @@
-import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { resourceHasLoad, resourceIsLevelable, type Resource } from '@/types/resource';
 import { buildBaselineOverlay, type BaselineOverlay } from '@/types/baseline';
@@ -9,8 +8,8 @@ import type { GanttRenderOptions } from '@/engine/renderer/GanttRenderer';
 import type { HistogramSeries, HistogramPickerItem } from '@/engine/renderer/HistogramRenderer';
 import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { diffDays, parseDate } from '@/utils/dateUtils';
-import { resolveTaskFinish } from '@/utils/ganttViewport';
+import { diffCalendarDays, parseDate } from '@/utils/dateUtils';
+import type { TimelineDates } from '@/utils/ganttViewport';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
 
@@ -39,30 +38,22 @@ export function buildSharedAxis(input: SharedAxisInput): GanttAxis {
 }
 
 export function computeContentSpanDays(
-  tasks: Task[],
+  dates: TimelineDates,
   effectiveViewStart: string,
   compressNonWorkdays: boolean,
   axis: GanttAxis,
   navigationEndDates: string[] = [],
 ): number | null {
-  if (tasks.length === 0 && navigationEndDates.length === 0) return null;
+  if (!dates.hasTasks && navigationEndDates.length === 0) return null;
+  const start = parseDate(effectiveViewStart);
   let maxDays = 365;
-  for (const task of tasks) {
-    const end = resolveTaskFinish(task);
-    if (end) {
-      const days = compressNonWorkdays
-        ? axis.daySpan(parseDate(effectiveViewStart), parseDate(end))
-        : diffDays(effectiveViewStart, end);
+  for (const ends of [dates.finishes, navigationEndDates]) {
+    for (const end of ends) {
+      const parsed = parseDate(end);
+      if (Number.isNaN(parsed.getTime())) continue;
+      const days = compressNonWorkdays ? axis.daySpan(start, parsed) : diffCalendarDays(start, parsed);
       if (days > maxDays) maxDays = days;
     }
-  }
-  for (const end of navigationEndDates) {
-    const parsed = parseDate(end);
-    if (Number.isNaN(parsed.getTime())) continue;
-    const days = compressNonWorkdays
-      ? axis.daySpan(parseDate(effectiveViewStart), parsed)
-      : diffDays(effectiveViewStart, end);
-    if (days > maxDays) maxDays = days;
   }
   return maxDays;
 }

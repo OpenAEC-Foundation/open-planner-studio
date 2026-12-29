@@ -35,7 +35,7 @@ import { otherDocumentAutoSaveQuestion, saveQuestionOpen } from '@/state/blockin
 import { askIfcSchema, ifcSchemaBlocksSilentWrite, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
 import { tightAnchorsIfSaved } from '../../dependentCandidates';
 import { askDependentAnchors } from '../../dependentAnchorQuestion';
-import { applyIfcSchemaChoice } from '../../ifcSchemaChoice';
+import { confirmFileSchema } from '../../ifcSchemaChoice';
 import { browserSaveNotice } from '../../browserSaveNotice';
 import { basename, ensureExtension, stripExtension } from '@/utils/filePath';
 import { generateId } from '@/utils/id';
@@ -363,8 +363,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const documentId = before.activeDocumentId;
     const answer = await askIfcSchema(question);
     if (!answer) return false;
-    if (get().activeDocumentId !== documentId) return false;
-    set((s) => { applyIfcSchemaChoice(s.project, answer, s.ifcSource); });
+    const live = get();
+    if (live.activeDocumentId !== documentId) return false;
+    set(s => {
+      const project = confirmFileSchema(s, answer);
+      if (project) advanceWaitingSaves(documentId, live, { ...live, project });
+    });
     return true;
   };
 
@@ -546,6 +550,19 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     notifyForeignChangesWritten(get().notify, prepared, file, downloaded);
   };
 
+  interface WaitingSave {
+    document: DocumentContentRef;
+    matches: (source: IFCSaveSource) => boolean;
+    shared?: Promise<boolean>;
+  }
+  const waitingSaves = new Set<WaitingSave>();
+  const advanceWaitingSaves = (id: string, before: IFCSaveSource, after: IFCSaveSource) => {
+    for (const waiting of waitingSaves) {
+      if (waiting.document.id === id && waiting.matches(before)) waiting.matches = unchangedSaveFields(after);
+    }
+  };
+  runtime.advanceWaitingSaves = advanceWaitingSaves;
+
   let ifcxSaveRevision = 0;
   const commitSavedDocument = (
     document: DocumentContentRef,
@@ -620,6 +637,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       mergeDocumentLiteralCalendarIds(state, documentId, literalIds);
       if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
+    if (waitingSaves.size > 0) {
+      const after = saveSourceForDocument(get(), documentId);
+      if (after) advanceWaitingSaves(documentId, currentSource, {
+        ...currentSource, ifcSource: after.ifcSource, foreignSourceMark: after.foreignSourceMark,
+        ifcGlobalIds: after.ifcGlobalIds, ifcLiteralCalendarIds: after.ifcLiteralCalendarIds,
+        ifcUnreadableJson: after.ifcUnreadableJson, ifcxReferences: after.ifcxReferences,
+      });
+    }
     noteWrittenIfcxSchema(documentId);
     if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
       rememberSavedOrigin(savedSource.ifcSource, prepared.source);
@@ -669,10 +694,56 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     return await confirmForeignChangesWrite(write.prepared, question) && !refuseChangedDocumentWrite(state, write);
   };
 
+  const scheduleFailed = (err: unknown): false => {
+    get().notify({ severity: 'error', messageKey: 'notifications.scheduleFailed', detail: saveErrorDetail(err), dedupeKey: 'cpm-error' });
+    return false;
+  };
+  const acceptedSchedule = (ok: boolean) => {
+    if (!ok) get().notify(SAVE_CHANGED_NOTICE);
+    return ok;
+  };
+  const settleSchedule = (requested: DocumentContentRef): Promise<boolean> | undefined => {
+    const state = get();
+    if (!sameDocumentContent(state, requested)) return Promise.resolve(acceptedSchedule(false));
+    try {
+      return state.settleScheduleForSave(requested.id)?.then(commit => acceptedSchedule(!!commit), scheduleFailed);
+    } catch (error) {
+      return Promise.resolve(scheduleFailed(error));
+    }
+  };
+
+  const queueSave = (
+    requested: DocumentContentRef, write: (captured: () => void) => Promise<boolean>, share: boolean,
+  ): Promise<boolean> => {
+    const state = get();
+    const source = saveSourceForDocument(state, requested.id);
+    if (!source || !sameDocumentContent(state, requested)) return Promise.resolve(acceptedSchedule(false));
+    if (share) {
+      for (const waiting of waitingSaves) {
+        if (waiting.shared && waiting.document.id === requested.id && waiting.document.content === requested.content
+          && waiting.matches(source)) return waiting.shared;
+      }
+    }
+    const waiting: WaitingSave = { document: requested, matches: unchangedSaveFields(source) };
+    const pending = state.settleScheduleForSave(requested.id, undefined, 'pending');
+    const ready = pending?.then(commit => acceptedSchedule(!!commit), scheduleFailed);
+    const captured = () => { waitingSaves.delete(waiting); };
+    waitingSaves.add(waiting);
+    const save = trackSave(requested, runProjectFileWrite(async () => {
+      if (ready && !await ready) return false;
+      const live = get();
+      const fields = saveSourceForDocument(live, requested.id);
+      if (!fields || !waiting.matches(fields) || !sameDocumentContent(live, requested)) return acceptedSchedule(false);
+      return write(captured);
+    }, () => false));
+    if (share) waiting.shared = save;
+    void save.then(captured, captured);
+    return save;
+  };
+
   let saveAttemptSequence = 0;
-  const writeActiveDocument = (requested: DocumentContentRef, onTurn: () => void, waitForOpening: boolean): Promise<boolean> => runProjectFileWrite(async () => {
+  const writeActiveDocument = (requested: DocumentContentRef, waitForOpening: boolean): Promise<boolean> => queueSave(requested, async onCaptured => {
     const startedAt = Date.now();
-    onTurn();
     const documentId = requested.id;
     const app = get();
     const source = saveSourceForDocument(app, documentId);
@@ -693,13 +764,21 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (refuseForeignDocumentWrite(before)) return false;
     if (!(await settleIfcSchemaQuestion(before, !sleeping))) return false;
     if (!(await settleDependentAnchors(sleeping ? before : get(), !sleeping))) return false;
+    if (sleeping && saveSourceForDocument(get(), documentId) !== source) {
+      get().notify(SAVE_CHANGED_NOTICE);
+      return false;
+    }
+    const calculation = settleSchedule(requested);
+    if (calculation && !await calculation) return false;
     const live = get();
-    if ((!sleeping && live.activeDocumentId !== documentId) || !sameDocumentContent(live, requested)) {
+    const current = saveSourceForDocument(live, documentId);
+    if (!current || (live.activeDocumentId !== documentId) !== sleeping || !sameDocumentContent(live, requested)) {
       live.notify(SAVE_CHANGED_NOTICE);
       return false;
     }
-    const state = sleeping ? before : live;
+    const state = sleeping ? { ...live, ...current, activeDocumentId: documentId } : live;
     const captured = captureRecoveryState();
+    onCaptured();
     if (refuseForeignDocumentWrite(state)) return false;
     const format = attemptFormat(state);
     let siteName: string | null = null;
@@ -944,14 +1023,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     } finally {
       if (state.ifcSource?.foreign) runtime.ifcSaveCompute?.finishRename?.(documentId);
     }
-  }, () => false);
+  }, true);
 
   const saveActiveDocumentAs = (chosenPath?: string): Promise<boolean> => {
     const requested = documentContentOf(get(), get().activeDocumentId)!;
     return afterSourceSettled(get, requested.id,
-      () => trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested, chosenPath), () => false)));
+      () => queueSave(requested, captured => saveDocumentAsOnTurn(requested, captured, chosenPath), false));
   };
-  const saveDocumentAsOnTurn = async (requested: DocumentContentRef, chosenPath?: string): Promise<boolean> => {
+  const saveDocumentAsOnTurn = async (requested: DocumentContentRef, onCaptured: () => void, chosenPath?: string): Promise<boolean> => {
     const before = get();
     const startDocumentId = before.activeDocumentId;
     if (!sameDocumentContent(before, requested)) {
@@ -973,8 +1052,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     } else if (refuseForeignDocumentWrite()) return false;
     if (!(await settleIfcSchemaQuestion())) return false;
     if (!(await settleDependentAnchors())) return false;
+    const calculation = settleSchedule(requested);
+    if (calculation && !await calculation) return false;
     const state = forCopy(get(), 'saveAs');
     const captured = captureRecoveryState();
+    onCaptured();
     const documentId = state.activeDocumentId;
     if (documentId !== startDocumentId || !sameDocumentContent(state, requested)) return false;
     if (missingSourceSaveAs) {
@@ -1036,10 +1118,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const saveDocumentBackup: FileSlice['saveDocumentBackup'] = async id => {
     try {
-      runtime.finishPendingTextEdits();
+      if (!runtime.finishPendingTextEdits()) return null;
       const requested = documentContentOf(get(), id);
       if (!requested) return null;
       await untilSourceSettled(get, () => id);
+      const calculation = settleSchedule(requested);
+      if (calculation && !await calculation) return null;
       const app = get(), fields = saveSourceForDocument(app, id);
       if (!fields || !sameDocumentContent(app, requested) || saveQuestionOpen(app.ui, id)) return null;
       const state = app.activeDocumentId === id ? app : { ...app, ...fields, activeDocumentId: id };
@@ -1080,22 +1164,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
   };
 
-  const waitingSaves = new Map<string, Promise<boolean>>();
   const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> => {
     const requested = documentContentOf(get(), expectedDocumentId ?? get().activeDocumentId);
     if (!requested) return Promise.resolve(false);
-    return afterSourceSettled(get, requested.id, () => saveSettledDocument(requested, expectedDocumentId === undefined));
-  };
-  const saveSettledDocument = (requested: DocumentContentRef, waitForOpening: boolean): Promise<boolean> => {
-    if (saveQuestionOpen(get().ui, requested.id)) return Promise.resolve(false);
-    const key = `${requested.id}\\u0000${requested.content}`;
-    const waiting = waitingSaves.get(key);
-    if (waiting) return waiting;
-    const forget = () => { if (waitingSaves.get(key) === save) waitingSaves.delete(key); };
-    const save: Promise<boolean> = trackSave(requested, writeActiveDocument(requested, forget, waitForOpening));
-    waitingSaves.set(key, save);
-    void save.then(forget, forget);
-    return save;
+    return afterSourceSettled(get, requested.id, () => {
+      if (saveQuestionOpen(get().ui, requested.id)) return Promise.resolve(false);
+      return writeActiveDocument(requested, expectedDocumentId === undefined);
+    });
   };
 
   return {

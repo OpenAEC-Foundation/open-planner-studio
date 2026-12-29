@@ -1,3 +1,4 @@
+import { gridRowOrder } from './ghostRow';
 import type { TaskViewRow, ViewRow } from '@/engine/view/visibleRows';
 
 type MilestonesViewRow = Extract<ViewRow, { kind: 'milestones' }>;
@@ -5,43 +6,53 @@ type MilestonesViewRow = Extract<ViewRow, { kind: 'milestones' }>;
 export interface TaskGridRowIndex {
   readonly rows: readonly ViewRow[];
   readonly taskRows: readonly TaskViewRow[];
-  readonly taskByRowKey: ReadonlyMap<string, TaskViewRow>;
+  taskRow(rowKey: string): TaskViewRow | undefined;
   readonly taskIndexByRowKey: ReadonlyMap<string, number>;
   readonly absoluteIndexByRowKey: ReadonlyMap<string, number>;
   readonly taskAbsoluteIndices: readonly number[];
   readonly runByRowKey: ReadonlyMap<string, MilestonesViewRow>;
 }
 
+interface RowPositions {
+  taskIndexByRowKey: Map<string, number>;
+  absoluteIndexByRowKey: Map<string, number>;
+  taskAbsoluteIndices: number[];
+}
+
+const positionsByOrder = new WeakMap<object, RowPositions>();
+
 export function createTaskGridRowIndex(rows: readonly ViewRow[]): TaskGridRowIndex {
+  const order = gridRowOrder(rows);
+  const known = order && positionsByOrder.get(order);
+  const positions: RowPositions = known ?? {
+    taskIndexByRowKey: new Map(), absoluteIndexByRowKey: new Map(), taskAbsoluteIndices: [],
+  };
   const taskRows: TaskViewRow[] = [];
-  const taskByRowKey = new Map<string, TaskViewRow>();
-  const taskIndexByRowKey = new Map<string, number>();
-  const absoluteIndexByRowKey = new Map<string, number>();
-  const taskAbsoluteIndices: number[] = [];
   const runByRowKey = new Map<string, MilestonesViewRow>();
 
   for (let absoluteIndex = 0; absoluteIndex < rows.length; absoluteIndex++) {
     const row = rows[absoluteIndex];
-    if (absoluteIndexByRowKey.has(row.rowKey)) {
-      throw new TypeError(`ViewRow.rowKey moet uniek zijn: ${row.rowKey}`);
+    if (!known) {
+      if (positions.absoluteIndexByRowKey.has(row.rowKey)) {
+        throw new TypeError(`ViewRow.rowKey moet uniek zijn: ${row.rowKey}`);
+      }
+      positions.absoluteIndexByRowKey.set(row.rowKey, absoluteIndex);
+      if (row.kind === 'task') {
+        positions.taskIndexByRowKey.set(row.rowKey, taskRows.length);
+        positions.taskAbsoluteIndices.push(absoluteIndex);
+      }
     }
-    absoluteIndexByRowKey.set(row.rowKey, absoluteIndex);
     if (row.kind === 'milestones') runByRowKey.set(row.rowKey, row);
     if (row.kind !== 'task') continue;
-    taskIndexByRowKey.set(row.rowKey, taskRows.length);
-    taskByRowKey.set(row.rowKey, row);
-    taskAbsoluteIndices.push(absoluteIndex);
     taskRows.push(row);
   }
-
+  if (order && !known) positionsByOrder.set(order, positions);
   return {
-    rows,
-    taskRows,
-    taskByRowKey,
-    taskIndexByRowKey,
-    absoluteIndexByRowKey,
-    taskAbsoluteIndices,
-    runByRowKey,
+    rows, taskRows, runByRowKey, ...positions,
+    taskRow(rowKey) {
+      const index = positions.taskIndexByRowKey.get(rowKey);
+      return index === undefined ? undefined : taskRows[index];
+    },
   };
 }
 

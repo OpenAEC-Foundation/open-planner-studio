@@ -218,7 +218,7 @@ export function userDataSnapshots(state: Pick<AppState, 'historyEvents'>, docume
 const KEPT_ON_REREAD = {
   project: false, calendar: false, tasks: false, sequences: false, resources: false, assignments: false, calendars: false,
   activityCodeTypes: false, customFieldDefs: false, customTaskTypes: false, cpmResult: false, resourceLoadResult: false,
-  scheduleStale: false, recordedDates: false, datesAsRecorded: false, minuteModelPending: false, baselines: false,
+  scheduleStale: false, recordedRecalcPending: false, recordedDates: false, datesAsRecorded: false, minuteModelPending: false, baselines: false,
   activeBaselineId: false, comparedBaselineIds: false, knownTargetFingerprint: false, fileFormat: false, isDirty: false,
   xerImportMetadata: false, xerSourceArchive: false, xerSourceProjectId: false, ifcSource: false, ifcxSource: false, recoveredIfcxBom: false, ifcxReferences: false,
   foreignSourceMark: false, importPristine: false, xerArchiveIssue: false, ifcGlobalIds: false, ifcLiteralCalendarIds: false, ifcUnreadableJson: false,

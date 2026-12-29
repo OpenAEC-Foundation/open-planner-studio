@@ -1,9 +1,11 @@
+import { freeze } from 'immer';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { sameValue } from '@/utils/sameValue';
+import { assignmentsForResources, mergeResourceLoad, resourcesForTasks } from '@/engine/scheduler/resourceLoadChanges';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { Snapshot } from './snapshot';
@@ -72,9 +74,56 @@ export function resourceLoadInputsEqual(before: ResourceLoadInputs, after: Resou
     && sameAssignmentLoad(before.assignments, after.assignments) && sameTaskLoad(before.tasks, after.tasks);
 }
 
-export function resourceLoadOf(
-  next: Pick<Snapshot, 'tasks' | 'assignments' | 'resources' | 'calendar' | 'calendars' | 'cpmResult' | 'project'>,
-): ResourceLoadResult | null {
-  return computeReliableResourceLoad(next.cpmResult, next.resources, next.assignments, next.tasks, next.calendar, next.calendars,
+type LoadSnapshot = Pick<Snapshot, 'tasks' | 'assignments' | 'resources' | 'calendar' | 'calendars' | 'cpmResult' | 'project'>;
+const loadSources = new WeakMap<ResourceLoadResult, ResourceLoadInputs>();
+
+export function rememberResourceLoad(result: ResourceLoadResult | null, input: LoadSnapshot): void {
+  if (!result) return;
+  const { tasks, assignments, resources, calendar, calendars, cpmResult, project } = input;
+  const { schedulingProfile, schedulingOptions, statusDate } = project;
+  if (![tasks, assignments, resources, calendar, calendars, cpmResult, schedulingProfile, schedulingOptions].every(Object.isFrozen)) return;
+  loadSources.set(result, { tasks, assignments, resources, calendar, calendars, cpmResult,
+    project: { schedulingProfile, schedulingOptions, statusDate } });
+}
+
+function affectedResources(before: ResourceLoadInputs, next: ResourceLoadInputs): Set<string> | undefined {
+  if (next.cpmResult?.error || before.resources !== next.resources
+    || before.calendar !== next.calendar || before.calendars !== next.calendars
+    || before.project.schedulingProfile !== next.project.schedulingProfile
+    || before.project.schedulingOptions !== next.project.schedulingOptions
+    || before.project.statusDate !== next.project.statusDate
+    || before.tasks.length !== next.tasks.length || before.assignments.length !== next.assignments.length
+    || !sameValue(before.cpmResult?.remainingStartByTaskId, next.cpmResult?.remainingStartByTaskId)) return;
+  const tasks = new Set<string>();
+  for (let i = 0; i < next.tasks.length; i++) {
+    if (before.tasks[i] === next.tasks[i]) continue;
+    if (before.tasks[i].id !== next.tasks[i].id) return;
+    tasks.add(next.tasks[i].id);
+  }
+  for (let i = 0; i < next.assignments.length; i++) {
+    if (before.assignments[i] === next.assignments[i]) continue;
+    if (before.assignments[i].taskId !== next.assignments[i].taskId
+      || before.assignments[i].resourceId !== next.assignments[i].resourceId) return;
+    tasks.add(next.assignments[i].taskId);
+  }
+  return resourcesForTasks(next.assignments, tasks);
+}
+
+export function currentResourceLoad(state: LoadSnapshot & { resourceLoadResult: ResourceLoadResult | null }): ResourceLoadResult | undefined {
+  const load = state.resourceLoadResult;
+  if (!load || !Object.isFrozen(load)) return;
+  const source = loadSources.get(load);
+  if (source && resourceLoadInputsUnchanged(source, state)) return load;
+}
+
+export function resourceLoadOf(next: LoadSnapshot, previous?: ResourceLoadResult | null): ResourceLoadResult | null {
+  const source = previous && Object.isFrozen(previous) && loadSources.get(previous);
+  const changed = source ? affectedResources(source, next) : undefined;
+  if (previous && changed?.size === 0) return previous;
+  const assignments = changed ? assignmentsForResources(next.assignments, changed) : next.assignments;
+  const fresh = computeReliableResourceLoad(next.cpmResult, next.resources, assignments, next.tasks, next.calendar, next.calendars,
     effectiveSchedulingOptions(next.project), next.project.statusDate);
+  const result = previous && changed && fresh ? mergeResourceLoad(previous, fresh, changed) : fresh;
+  rememberResourceLoad(result, next);
+  return freeze(result, true);
 }

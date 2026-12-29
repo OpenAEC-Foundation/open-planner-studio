@@ -19,7 +19,7 @@ import {
   captureViewLayoutHistoryState,
   type SessionHistoryDelta,
 } from '../sessionHistory';
-import { deriveViewRows, viewRowInputs } from '../viewRows';
+import { deriveViewRows, frozenViewRows, setViewRows, viewRowInputs } from '../viewRows';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 export { deriveViewRows } from '../viewRows';
 
@@ -233,8 +233,8 @@ export const createViewSlice = (runtime: StoreRuntime): AppSlice<ViewSlice> => (
   recomputeViewRows: () => {
     if (runtime.deferViewRows()) return;
     const s = get();
-    const rows = deriveViewRows(s);
-    set((st) => { st.viewRows = rows; });
+    const rows = frozenViewRows(deriveViewRows(s));
+    set((st) => { setViewRows(st, rows, false); });
   },
 
   applyLayout: (layout) => {

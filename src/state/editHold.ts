@@ -20,3 +20,16 @@ export function onAutoCalcReleased(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
+
+export function waitForEditToFinish(signal: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    if (!isAutoCalcHeld() || signal.aborted) return resolve();
+    const finish = () => {
+      listeners.delete(finish);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    listeners.add(finish);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}

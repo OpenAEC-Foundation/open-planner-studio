@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} gjenopprettingsfiler kunne ikke lastes og er hoppet over.",
     "externalOpenSourceUnsaved": "{{file}} har ulagrede endringer; ankeret kommer fra den lagrede versjonen.",
     "scheduleFailed": "Tidsplanen kunne ikke beregnes",
+    "autoSaveCalculationPaused": "Automatisk lagring i filen er satt på pause. Trykk F5 for å prøve å beregne tidsplanen på nytt.",
     "ifcParseFailed": "IFC kunne ikke leses",
     "ifcAssignmentWindowsConflict": "Arbeidsvinduene for IFC-ressursen {{resourceGlobalId}} kunne ikke kobles til de riktige tilordningene.",
     "templateSaved": "Gren lagret som mal '{{name}}'",

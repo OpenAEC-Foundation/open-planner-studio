@@ -13,7 +13,8 @@ import {
   scrollbarRangeRatio,
   computeTimelineZoom,
   clearGanttScrollBounds,
-  computeEffectiveViewStart,
+  createTimelineDatesSelector,
+  viewStartForDates,
   computeFitToProject,
   computeFocusTaskHorizontal,
   computeFocusTaskScrollY,
@@ -71,11 +72,13 @@ export function useGanttViewportCoordinator(
     [input.calendar.holidays, input.tasks.length],
   );
 
+  const selectDates = useMemo(createTimelineDatesSelector, []);
+  const dates = useMemo(() => selectDates(input.tasks), [selectDates, input.tasks]);
   const baselineEarliest = input.baselineReach?.earliest ?? null;
   const baselineLatest = input.baselineReach?.latest ?? null;
   const effectiveViewStart = useMemo(
-    () => computeEffectiveViewStart(input.tasks, input.view.viewStartDate, baselineEarliest),
-    [input.tasks, input.view.viewStartDate, baselineEarliest],
+    () => viewStartForDates(dates.starts, input.view.viewStartDate, baselineEarliest),
+    [dates.starts, input.view.viewStartDate, baselineEarliest],
   );
   const navigationEndDates = useMemo(
     () => baselineLatest ? [...emptyReachDates, baselineLatest] : emptyReachDates,
@@ -120,13 +123,13 @@ export function useGanttViewportCoordinator(
   );
   const contentSpanDays = useMemo(
     () => computeContentSpanDays(
-      input.tasks,
+      dates,
       effectiveViewStart,
       input.compressNonWorkdays,
       spanAxis,
       navigationEndDates,
     ),
-    [input.tasks, effectiveViewStart, input.compressNonWorkdays, spanAxis, navigationEndDates],
+    [dates, effectiveViewStart, input.compressNonWorkdays, spanAxis, navigationEndDates],
   );
   const contentWidthFor = useCallback(
     (zoom: number) => computeContentWidth(contentSpanDays, zoom),

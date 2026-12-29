@@ -81,17 +81,15 @@ export function splitPieceRanges(task: Task, cal: WorkCalendar, workdayDurationM
   });
 }
 
-export function TaskSplitsSection({ taskId }: { taskId: string }) {
+export function TaskSplitsSection({ task }: { task: Task }) {
   const { t } = useTranslation('task');
   const { date, dateTime } = useDisplayDate();
-  const task = useAppStore(s => s.tasks.find(x => x.id === taskId));
   const calendar = useAppStore(s => s.calendar);
   const calendars = useAppStore(s => s.calendars);
   const setTaskSplits = useAppStore(s => s.setTaskSplits);
   const workdayDurationMeasure = useProfileCountsWorkdays();
   const durationDisplay = useEffectiveDurationDisplay();
 
-  if (!task) return null;
   const hoursPerDay = taskCalendarHoursPerDay(task, calendars, calendar);
   const refusal = canSplitTask(task, hoursPerDay, isSummaryTask(task));
   if (refusal !== null && refusal !== 'not-editable') return null;

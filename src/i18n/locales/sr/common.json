@@ -139,6 +139,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} датотека за опоравак нису могле да се учитају и прескочене су.",
     "externalOpenSourceUnsaved": "{{file}} има несачуване измене; сидро потиче из сачуване верзије.",
     "scheduleFailed": "Распоред није могао да се израчуна",
+    "autoSaveCalculationPaused": "Аутоматско чување у датотеци је паузирано. Притисните F5 да бисте поново покушали да израчунате распоред.",
     "ifcParseFailed": "IFC није могао да се прочита",
     "ifcAssignmentWindowsConflict": "Радне прозоре за IFC ресурс {{resourceGlobalId}} није било могуће повезати са одговарајућим доделама.",
     "templateSaved": "Грана је сачувана као шаблон „{{name}}“",

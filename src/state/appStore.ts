@@ -1,6 +1,7 @@
 import { bindDefaultGridTransactionStore } from './gridTransaction';
 import { mountedPendingTextEdits } from './pendingTextEdits';
 import { createAppStoreContext } from './appStoreFactory';
+import { createBackgroundSchedule } from '@/services/backgroundSchedule';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcOutputCompute } from './prepareIfcOutput';
 import { giveSaveWorkerDocumentBases } from './saveWorkerBase';
@@ -18,8 +19,15 @@ compute.finishRename = mergeSaveWorker.compute.finishRename;
 compute.waitForOpening = mergeSaveWorker.compute.waitForOpening;
 compute.stopWaitingForOpening = mergeSaveWorker.compute.stopWaitingForOpening;
 
+function finishMountedTextEdits(): boolean {
+  const waitingForStart = () => useAppStore.getState().ui.pendingActualStartQuestion !== null;
+  return !waitingForStart() && mountedPendingTextEdits.finish() && !waitingForStart();
+}
+
 export const appStoreContext = createAppStoreContext({
-  pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute: compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
+  scheduleCompute: typeof Worker === 'undefined' ? undefined : createBackgroundSchedule(),
+  pendingTextEdits: { ...mountedPendingTextEdits, finish: finishMountedTextEdits },
+  ifcSaveCompute: compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
   scanIfcForSave: mergeSaveWorker.scanIfcForSave,
 });
 export const useAppStore = appStoreContext.store;

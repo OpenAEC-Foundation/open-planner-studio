@@ -33,7 +33,7 @@ export function TaskTimeFields({ task, onChange }: {
       <div className="h-px" style={{ background: 'var(--theme-border-light)' }} />
       <span className="ui-card-header !text-small !leading-4">{t('properties.time')}</span>
 
-      <TaskRecordedDatesNotice taskId={task.id} />
+      <TaskRecordedDatesNotice task={task} />
 
       <div className="grid grid-cols-1 gap-2">
         <Field label={t('properties.start')}>

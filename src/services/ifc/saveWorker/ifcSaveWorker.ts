@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { createSerialQueue } from '@/services/asyncUtil';
+import { createSerialQueue, yieldTurn, type YieldTurn } from '@/services/asyncUtil';
 import { computeIfcOutputHere, intoWithoutUnusedOpened, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
@@ -43,21 +43,6 @@ export type Idle = (run: () => void) => void;
 export const whenIdle: Idle = run => {
   if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS });
   else setTimeout(run, 0);
-};
-
-export type YieldTurn = () => Promise<void>;
-
-export const yieldTurn: YieldTurn = () => {
-  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  if (scheduler && typeof scheduler.yield === 'function') return scheduler.yield();
-  return new Promise(resolve => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      resolve();
-    };
-    channel.port2.postMessage(null);
-  });
 };
 
 export interface IfcSaveWorkerOptions {

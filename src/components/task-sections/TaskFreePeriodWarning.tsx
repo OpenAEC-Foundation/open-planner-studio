@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Task } from '@/types/task';
 import { useAppStore } from '@/state/appStore';
 import { useDisplayDate } from '@/hooks/displayDate';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
@@ -7,23 +8,22 @@ import { findLongFreePeriods } from '@/engine/scheduler/freePeriods';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { Icon } from '@/components/icons';
 
-export function TaskFreePeriodWarning({ taskId }: { taskId: string }) {
+export function TaskFreePeriodWarning({ task }: { task: Task }) {
   const { t } = useTranslation('task');
   const dd = useDisplayDate();
-  const task = useAppStore(s => s.tasks.find(t => t.id === taskId));
   const calendars = useAppStore(s => s.calendars);
   const projectCal = useAppStore(s => s.calendar);
 
-  const start = task && !task.isMilestone ? shownStart(task) : undefined;
-  const finish = task && !task.isMilestone ? shownFinish(task) : undefined;
-  const cal = task ? effectiveCalendarOf(task, projectCal, calendars) : undefined;
+  const start = !task.isMilestone ? shownStart(task) : undefined;
+  const finish = !task.isMilestone ? shownFinish(task) : undefined;
+  const cal = effectiveCalendarOf(task, projectCal, calendars);
 
   const periods = useMemo(
-    () => (cal && start && finish ? findLongFreePeriods(cal, start, finish) : []),
+    () => (start && finish ? findLongFreePeriods(cal, start, finish) : []),
     [cal, start, finish],
   );
 
-  if (!task || task.isMilestone || periods.length === 0) return null;
+  if (task.isMilestone || periods.length === 0) return null;
 
   return (
     <>

@@ -139,6 +139,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} arquivos de recuperação não puderam ser carregados e foram ignorados.",
     "externalOpenSourceUnsaved": "{{file}} tem alterações não salvas; a ancoragem vem da versão salva.",
     "scheduleFailed": "Não foi possível calcular o planejamento",
+    "autoSaveCalculationPaused": "O salvamento automático no arquivo está pausado. Pressione F5 para tentar calcular o cronograma novamente.",
     "ifcParseFailed": "Não foi possível ler o IFC",
     "ifcAssignmentWindowsConflict": "Não foi possível associar as janelas de trabalho do recurso IFC {{resourceGlobalId}} às atribuições corretas.",
     "templateSaved": "Ramo salvo como modelo '{{name}}'",

@@ -147,7 +147,7 @@ export function copyTaskGridSelectionWithExactLags(
   const exactCells: ExactLagCell[] = [];
   for (const rowKey of rectangle.rows) {
     const tasks = environment.rowIndex.runByRowKey.get(rowKey)?.tasks
-      ?? [environment.rowIndex.taskByRowKey.get(rowKey)!.task];
+      ?? [environment.rowIndex.taskRow(rowKey)!.task];
     for (const task of tasks) {
       const values: string[] = [];
       for (const columnId of rectangle.columns) {
@@ -199,7 +199,7 @@ function targetRows(
     return true;
   };
   for (const rowKey of rowKeys) {
-    const task = environment.rowIndex.taskByRowKey.get(rowKey)!.task;
+    const task = environment.rowIndex.taskRow(rowKey)!.task;
     if (isGhostTaskId(task.id)) {
       if (!skipGhostRows && !addNewRow()) return fail('pasteBounds');
     } else {

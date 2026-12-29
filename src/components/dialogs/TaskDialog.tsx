@@ -380,10 +380,10 @@ export function TaskDialog() {
 
           {editingTask && (
             <>
-              <TaskCpmResultSection taskId={editingTask.id} />
+              <TaskCpmResultSection task={editingTask} />
               <TaskDependenciesSection taskId={editingTask.id} interactive={false} />
-              <TaskAssignmentsSection taskId={editingTask.id} />
-              <TaskCodesFieldsSection taskId={editingTask.id} />
+              <TaskAssignmentsSection task={editingTask} />
+              <TaskCodesFieldsSection task={editingTask} />
             </>
           )}
         </div>

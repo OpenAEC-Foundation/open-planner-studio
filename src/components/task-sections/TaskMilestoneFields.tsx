@@ -11,7 +11,6 @@ export function TaskMilestoneFields({ task, onChange }: {
   onChange: (patch: Partial<Task>) => void;
 }) {
   const { t } = useTranslation('task');
-  const hasAssignments = useAppStore(s => hasMilestoneBlockingAssignments(task.id, s.assignments, s.resources));
   const notify = useAppStore(s => s.notify);
 
   return (
@@ -23,6 +22,8 @@ export function TaskMilestoneFields({ task, onChange }: {
             checked={task.isMilestone}
             onChange={e => {
               if (e.target.checked && !task.isMilestone) {
+                const { assignments, resources } = useAppStore.getState();
+                const hasAssignments = hasMilestoneBlockingAssignments(task.id, assignments, resources);
                 const refusal = milestoneRefusal({ hasChildren: task.childIds.length > 0, hasAssignments });
                 if (refusal) {
                   for (const notice of milestoneRefusalNotices([{ id: task.id, name: task.name, refusal }])) notify(notice);

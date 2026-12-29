@@ -403,7 +403,7 @@ console.log('-- (p) tabel: ⚠ in de kolom Resterend werk (eigenaarsbesluit 2026
       effectiveHoursPerDay: (t) => effHoursPerDay(effectiveCalendarOf(t, s.calendar, s.calendars)),
       labelForColumn: (k) => k,
       labelForText: (k, v) => (k.startsWith('properties.assignments.') ? `${k.slice('properties.assignments.'.length)}${JSON.stringify(v ?? {})}` : k),
-      numberLocale: 'nl', surfaceId: 'full-task-grid', rows: s.viewRows, selectedTaskIds: [],
+      numberLocale: 'nl', surfaceId: 'full-task-grid', rows: s.viewRows,
     });
     const row = s.viewRows.find((r) => r.kind === 'task' && r.task.id === byCode(code).id)!;
     return adapter.getCell(row.rowKey, taskColumnId('assignment.remainingWork'))?.warning ?? null;
@@ -469,7 +469,7 @@ console.log('-- (q) besluit V10: de slotzin van de uitleg volgt de regel, in tab
       defaultWorkRule: s.project.defaultWorkRule,
       effectiveHoursPerDay: (t) => effHoursPerDay(effectiveCalendarOf(t, s.calendar, s.calendars)),
       labelForColumn: (k) => k, labelForText: nlText,
-      numberLocale: 'nl', surfaceId: 'full-task-grid', rows: s.viewRows, selectedTaskIds: [],
+      numberLocale: 'nl', surfaceId: 'full-task-grid', rows: s.viewRows,
     });
     const row = s.viewRows.find((r) => r.kind === 'task' && r.task.id === byCode(code).id)!;
     return adapter.getCell(row.rowKey, taskColumnId('assignment.remainingWork'))?.warning?.text ?? null;

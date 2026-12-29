@@ -8,6 +8,7 @@ import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { getNoneLabelValue, getResourceTypeLabelsValue, getTaskTypeSort } from '@/utils/noneLabel';
 
 interface ViewRowsState {
+  viewRows?: ViewRow[];
   tasks: Parameters<typeof computeViewRows>[0];
   view: {
     filter: ViewRowOpts['filter'];
@@ -47,7 +48,7 @@ export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: V
 
 export function deriveViewRows(state: ViewRowsState): ViewRow[] {
   const { opts, ctx } = viewRowInputs(state);
-  return computeViewRows(state.tasks, opts, ctx);
+  return computeViewRows(state.tasks, opts, ctx, state.viewRows ?? []);
 }
 
 interface DerivedResultsState {

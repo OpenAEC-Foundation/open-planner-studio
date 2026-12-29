@@ -15,7 +15,7 @@ export function TaskHammockFields({ task, onChange }: {
 
   if (task.isMilestone || isSummaryTask(task)) return null;
 
-  const incoming = sequences.filter(s => s.successorId === task.id);
+  const incoming = task.isHammock ? sequences.filter(s => s.successorId === task.id) : [];
   const startDrivers = incoming.filter(s => s.type === 'FINISH_START' || s.type === 'START_START');
   const finishDrivers = incoming.filter(s => s.type === 'FINISH_FINISH' || s.type === 'START_FINISH');
   const SEQ_SHORT: Record<SequenceType, string> = {

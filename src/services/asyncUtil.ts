@@ -68,3 +68,18 @@ export function createInFlightKeyed<K, V>(): InFlightKeyed<K, V> {
     },
   };
 }
+
+export type YieldTurn = () => Promise<void>;
+
+export const yieldTurn: YieldTurn = () => {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (scheduler && typeof scheduler.yield === 'function') return scheduler.yield();
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+};

@@ -7,6 +7,7 @@ const DATE_NEUTRAL_TASK_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 export function changesOnlyDateNeutralFields(before: Task, after: Task): boolean {
+  if (before === after) return true;
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Task>;
   for (const key of keys) {
     if (sameValue(before[key], after[key])) continue;

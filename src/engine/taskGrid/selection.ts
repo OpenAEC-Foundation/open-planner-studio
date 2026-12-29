@@ -30,7 +30,7 @@ function validCell(
 }
 
 function selectableRow(rowIndex: TaskGridRowIndex, rowKey: string): { rowKey: string; taskIds: string[] } | null {
-  const task = rowIndex.taskByRowKey.get(rowKey);
+  const task = rowIndex.taskRow(rowKey);
   if (task) return { rowKey, taskIds: [task.task.id] };
   const run = rowIndex.runByRowKey.get(rowKey);
   return run ? { rowKey, taskIds: run.tasks.map(t => t.id) } : null;
@@ -68,6 +68,7 @@ function visibleSelectedTaskIds(
   selectedTaskIds: readonly string[],
   rowIndex: TaskGridRowIndex,
 ): string[] {
+  if (selectedTaskIds.every(id => rowIndex.taskRow(id)?.task.id === id)) return selectedTaskIds.slice();
   const visibleIds = new Set(rowIndex.taskRows.map(row => row.task.id));
   for (const run of rowIndex.runByRowKey.values()) for (const task of run.tasks) visibleIds.add(task.id);
   return selectedTaskIds.filter(id => visibleIds.has(id));
@@ -227,9 +228,9 @@ function nearestOccurrence(
   cursorRowKey: string | null,
   preferredRowKey: string | null,
 ): TaskGridRowIndex['taskRows'][number] | undefined {
-  const preferredRow = preferredRowKey ? rowIndex.taskByRowKey.get(preferredRowKey) : undefined;
+  const preferredRow = preferredRowKey ? rowIndex.taskRow(preferredRowKey) : undefined;
   if (preferredRow?.task.id === taskId) return preferredRow;
-  const cursorRow = cursorRowKey ? rowIndex.taskByRowKey.get(cursorRowKey) : undefined;
+  const cursorRow = cursorRowKey ? rowIndex.taskRow(cursorRowKey) : undefined;
   if (cursorRow?.task.id === taskId) return cursorRow;
   const cursor = cursorRowKey ? rowIndex.taskIndexByRowKey.get(cursorRowKey) : undefined;
   let best: TaskGridRowIndex['taskRows'][number] | undefined;

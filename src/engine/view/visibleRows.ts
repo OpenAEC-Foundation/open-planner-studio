@@ -260,6 +260,7 @@ function splitIntoRuns(siblings: readonly Task[]): (Task | Task[])[] {
   const out: (Task | Task[])[] = [];
   let run: Task[] = [];
   const flush = () => {
+    if (!run.length) return;
     if (run.length >= 2) out.push(run);
     else out.push(...run);
     run = [];
@@ -313,10 +314,71 @@ export function leavesWithAncestors(
   return selected;
 }
 
-export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext): ViewRow[] {
+interface TreeOrder {
+  positions?: (number | number[])[];
+}
+
+interface TreeRows {
+  tasks: Task[];
+  collapsed: ReadonlySet<string>;
+  order: TreeOrder;
+}
+
+const treeRows = new WeakMap<readonly ViewRow[], TreeRows>();
+
+export function treeRowOrder(rows: readonly ViewRow[]): object | undefined {
+  return Object.isFrozen(rows) ? treeRows.get(rows)?.order : undefined;
+}
+
+function immutableTask(task: Task): boolean {
+  return Object.isFrozen(task) && Object.isFrozen(task.childIds) && Object.isFrozen(task.time);
+}
+
+function updateTreeRows(rows: ViewRow[], tasks: Task[], collapsed: ReadonlySet<string>): ViewRow[] | undefined {
+  const prior = treeRows.get(rows);
+  if (!prior || !Object.isFrozen(rows) || prior.tasks.length !== tasks.length || prior.collapsed.size !== collapsed.size) return;
+  for (const id of collapsed) if (!prior.collapsed.has(id)) return;
+  if (tasks === prior.tasks) return rows;
+  for (let i = 0; i < tasks.length; i++) {
+    const a = prior.tasks[i], b = tasks[i];
+    if (a === b) continue;
+    if (a.id !== b.id || a.parentId !== b.parentId || a.childIds !== b.childIds
+      || isRunMilestone(a) !== isRunMilestone(b) || !immutableTask(b)) return;
+  }
+
+  const order = prior.order;
+  if (!order.positions) {
+    const index = new Map<string, number>();
+    for (let i = 0; i < tasks.length; i++) index.set(tasks[i].id, i);
+    order.positions = rows.map(row => row.kind === 'task' ? index.get(row.task.id)!
+      : row.kind === 'milestones' ? row.tasks.map(task => index.get(task.id)!) : []);
+  }
+  let next: ViewRow[] | undefined;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], position = order.positions[i];
+    if (row.kind === 'task' && typeof position === 'number') {
+      const task = tasks[position];
+      if (row.task !== task) (next ??= rows.slice())[i] = { ...row, task };
+    } else if (row.kind === 'milestones' && Array.isArray(position)
+      && row.tasks.some((task, j) => task !== tasks[position[j]])) {
+      (next ??= rows.slice())[i] = { ...row, tasks: position.map(index => tasks[index]) };
+    }
+  }
+  const result = next ?? rows;
+  treeRows.set(result, { tasks, collapsed: prior.collapsed, order });
+  return result;
+}
+
+export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext, previous?: ViewRow[]): ViewRow[] {
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
+  const tree = previous && !within && isTreeMode(opts) && Object.isFrozen(tasks);
+  if (tree) {
+    const updated = updateTreeRows(previous, tasks, collapsedTaskIds);
+    if (updated) return updated;
+  }
   const sortSiblings = taskSorter(sort, ctx);
-  const byId = new Map(tasks.map(t => [t.id, t]));
+  const byId = new Map<string, Task>();
+  for (const task of tasks) byId.set(task.id, task);
 
   const rules = filter?.kind === 'group' && !filter.children.length ? null : filter;
   const selected = !rules && !within ? null : leavesWithAncestors(
@@ -395,6 +457,7 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
           ...(item.runSize ? { runSize: item.runSize } : {}),
         });
       }
+      if (task.childIds.length === 0) continue;
       const hideChildren = hidden || collapsedTaskIds.has(task.id);
       pushSiblings(stack, sortSiblings(childrenOf(task, byId)), depth + 1, hideChildren);
     }
@@ -406,6 +469,9 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
     if (!seen.has(t.id) && visible.has(t.id)) {
       rows.push({ kind: 'task', rowKey: t.id, task: t, depth: 0, dimmed: dimmed.get(t.id) });
     }
+  }
+  if (tree && byId.size === tasks.length && tasks.every(immutableTask)) {
+    treeRows.set(rows, { tasks, collapsed: new Set(collapsedTaskIds), order: {} });
   }
   return rows;
 }

@@ -1,24 +1,24 @@
+import type { Task } from '@/types/task';
 import type { AppState } from '@/state/appStore';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 
 export type RelationStepDirection = 'predecessor' | 'successor';
 
 export function relationStepTarget(
-  state: Pick<AppState, 'tasks' | 'sequences' | 'cpmResult'>,
+  state: Pick<AppState, 'sequences' | 'cpmResult'> & { tasksById: ReadonlyMap<string, Task> },
   taskId: string,
   direction: RelationStepDirection,
-): string | null {
-  const tasksById = new Map(state.tasks.map(task => [task.id, task] as const));
+): Task | undefined {
   const freeFloatKnown = knownDrivingSequenceIds(state.cpmResult) !== undefined;
   const candidates = state.sequences.flatMap(seq => {
     const otherId = direction === 'predecessor'
       ? (seq.successorId === taskId ? seq.predecessorId : undefined)
       : (seq.predecessorId === taskId ? seq.successorId : undefined);
-    const other = otherId === undefined ? undefined : tasksById.get(otherId);
+    const other = otherId === undefined ? undefined : state.tasksById.get(otherId);
     if (!other) return [];
     const freeFloat = freeFloatKnown ? state.cpmResult?.sequenceFreeFloat[seq.id] : undefined;
     return [{
-      id: other.id,
+      task: other,
       freeFloat: freeFloat ?? Infinity,
       totalFloat: other.time?.totalFloat ?? Infinity,
       wbs: other.wbsCode,
@@ -27,5 +27,5 @@ export function relationStepTarget(
   candidates.sort((a, b) => (a.freeFloat - b.freeFloat)
     || (a.totalFloat - b.totalFloat)
     || a.wbs.localeCompare(b.wbs, undefined, { numeric: true }));
-  return candidates[0]?.id ?? null;
+  return candidates[0]?.task;
 }

@@ -107,6 +107,7 @@
     "recoveryDocumentsSkipped_other": "有 {{count}} 个恢复文件无法加载，已被跳过。",
     "externalOpenSourceUnsaved": "{{file}} 有未保存的更改；锚点来自已保存的版本。",
     "scheduleFailed": "无法计算计划",
+    "autoSaveCalculationPaused": "已暂停自动保存到文件。按 F5 重试进度计划计算。",
     "ifcParseFailed": "无法读取 IFC",
     "ifcAssignmentWindowsConflict": "无法将 IFC 资源 {{resourceGlobalId}} 的工作时段与正确的分配对应。",
     "templateSaved": "分支已保存为模板“{{name}}”",

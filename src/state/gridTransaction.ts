@@ -1,3 +1,4 @@
+import { groupBy } from '@/utils/collections';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import { constraintDateField, DayClockCache, normalizeTaskDateInput, normalizeTaskDates, taskDateContext, type TaskDateField } from './migrations/minuteModel';
 import { workdayBoundaryLabel } from '@/engine/calendar/workdayRules';
@@ -6,9 +7,9 @@ import { usesExpectedFinish } from '@/engine/expectedFinish';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { produce } from 'immer';
 import { replaceTaskAt } from './collectionFields';
-import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
+import { resourceLoadInputsUnchanged, resourceLoadOf } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
 import { buildTaskRelationIndex, taskRelations, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import {
@@ -38,7 +39,7 @@ import { startEditNotifications, type StartEditNotice } from './startConstraintN
 import { calculatedStartIds } from '@/engine/startEditConstraint';
 import { markDateMutation, snapshotsEqual } from './transaction';
 import { setTaskTypesVisible, touchProjectStatusDate } from './projectPatch';
-import { applyDerivedResults } from './viewRows';
+import { applyDerivedResults, frozenViewRows } from './viewRows';
 import {
   captureCalendarChange, captureTriangle, remainingMinutesOf, settleAssignmentPlan, settleCalendarChange,
   settleDurationAftermath, settleDurationEdit, settleRuleChange, settleWorkEdit, type AssignmentSettleOp,
@@ -164,18 +165,21 @@ interface GridColumnRuntime {
 function buildGridColumnRuntime(state: Readonly<AppState>): GridColumnRuntime {
   const recordedDates = state.recordedDates;
   const datesAsRecorded = state.datesAsRecorded;
-  const assignmentsByTaskId = new Map<string, AppState['assignments']>();
-  for (const assignment of state.assignments) {
-    const values = assignmentsByTaskId.get(assignment.taskId);
-    if (values) values.push(assignment);
-    else assignmentsByTaskId.set(assignment.taskId, [assignment]);
-  }
+  let assignmentsByTaskId: TaskColumnContext['assignmentsByTaskId'] | undefined;
   let projectEngine: CalendarEngine | undefined;
+  let relationIndex: TaskRelationIndex | undefined;
+  let tasksById: Map<string, Task> | undefined;
   const context: TaskColumnContext = {
     projectId: state.project.id,
-    tasksById: new Map(state.tasks.map(task => [task.id, task])),
-    relationIndex: buildTaskRelationIndex(state.tasks, state.sequences, state.cpmResult),
-    assignmentsByTaskId,
+    get tasksById() {
+      return tasksById ??= new Map(state.tasks.map(task => [task.id, task]));
+    },
+    get relationIndex() {
+      return relationIndex ??= buildTaskRelationIndex(state.tasks, state.sequences, state.cpmResult);
+    },
+    get assignmentsByTaskId() {
+      return assignmentsByTaskId ??= groupBy(state.assignments, assignment => assignment.taskId);
+    },
     resourcesById: new Map(state.resources.map(resource => [resource.id, resource])),
     baselinesById: new Map(state.baselines.map(baseline => [baseline.id, baseline])),
     scheduleStale: state.scheduleStale,
@@ -1044,26 +1048,6 @@ function planGridWrites(
         : calculatedStartIds(state.tasks, state.sequences, state.project);
       return predecessorDriven.has(taskId);
     };
-    const draftTasksById = new Map(draft.tasks.map(task => [task.id, task] as const));
-    const clearedRelations = relationWriteCount > 1 && relationWriteCount === orderedWrites.length
-      && tryClearInternalRelations(state, draft, orderedWrites, draftTasksById, runtime.context.relationIndex);
-    if (clearedRelations && draft.sequences.length !== state.sequences.length) markDateMutation(draft);
-    const draftTaskIndexById = new Map(draft.tasks.map((task, index) => [task.id, index] as const));
-    const draftAssignmentsByTaskId = new Map<string, AppState['assignments']>();
-    for (const assignment of draft.assignments) {
-      const current = draftAssignmentsByTaskId.get(assignment.taskId);
-      if (current) current.push(assignment);
-      else draftAssignmentsByTaskId.set(assignment.taskId, [assignment]);
-    }
-    const assignmentContext = {
-      ...runtime.context, tasksById: draftTasksById, assignmentsByTaskId: draftAssignmentsByTaskId,
-    };
-    const assignmentApplyIndexes: TaskAssignmentApplyIndexes = {
-      assignmentsByTaskId: draftAssignmentsByTaskId,
-      assignmentsById: new Map(draft.assignments.map(assignment => [assignment.id, assignment] as const)),
-      usedAssignmentIds: new Set(draft.assignments.map(assignment => assignment.id)),
-      tasksById: draftTasksById,
-    };
     const cellWritesByTaskId = new Map<string, CellEditIntent[]>();
     for (const write of orderedWrites) {
       if (write.kind !== 'cell-edit') continue;
@@ -1071,6 +1055,27 @@ function planGridWrites(
       if (current) current.push(write);
       else cellWritesByTaskId.set(write.taskId, [write]);
     }
+    const cellsOnly = orderedWrites.every(write => write.kind === 'cell-edit');
+    const draftTasksById = new Map<string, Task>();
+    const draftTaskIndexById = new Map<string, number>();
+    for (let index = 0; index < state.tasks.length; index++) {
+      const id = state.tasks[index].id;
+      if (!cellsOnly) draftTasksById.set(id, draft.tasks[index]);
+      if (cellWritesByTaskId.has(id)) draftTaskIndexById.set(id, index);
+    }
+    const clearedRelations = relationWriteCount > 1 && relationWriteCount === orderedWrites.length
+      && tryClearInternalRelations(state, draft, orderedWrites, draftTasksById, runtime.context.relationIndex);
+    if (clearedRelations && draft.sequences.length !== state.sequences.length) markDateMutation(draft);
+    const draftAssignmentsByTaskId = new Map<string, AppState['assignments']>();
+    for (let index = 0; index < state.assignments.length; index++) {
+      if (cellsOnly && !cellWritesByTaskId.has(state.assignments[index].taskId)) continue;
+      const assignment = draft.assignments[index];
+      const current = draftAssignmentsByTaskId.get(assignment.taskId);
+      if (current) current.push(assignment);
+      else draftAssignmentsByTaskId.set(assignment.taskId, [assignment]);
+    }
+    let assignmentContext: TaskColumnContext | undefined;
+    let assignmentApplyIndexes: TaskAssignmentApplyIndexes | undefined;
     const appliedCellTaskIds = new Set<string>();
     const progressStarts = new Map<string, string>();
     let placementVersion = 0;
@@ -1114,6 +1119,15 @@ function planGridWrites(
           assignmentValidationTaskIds.add(write.taskId);
         }
       } else if (write.kind === 'assignment-set' || write.kind === 'assignment-work-paste') {
+        assignmentContext ??= {
+          ...runtime.context, tasksById: draftTasksById, assignmentsByTaskId: draftAssignmentsByTaskId,
+        };
+        assignmentApplyIndexes ??= {
+          assignmentsByTaskId: draftAssignmentsByTaskId,
+          assignmentsById: new Map(draft.assignments.map(assignment => [assignment.id, assignment] as const)),
+          usedAssignmentIds: new Set(state.assignments.map(assignment => assignment.id)),
+          tasksById: draftTasksById,
+        };
         const task = draftTasksById.get(write.taskId);
         const descriptor = runtime.descriptors.get(write.columnId);
         if (write.columnId === 'assignment.remainingWork' && task
@@ -1210,8 +1224,8 @@ function planGridWrites(
         }
       }
     }
-    const beforeTasksById = today && errors.length === 0
-      ? new Map(state.tasks.map(task => [task.id, task] as const))
+    const beforeTasksById = today && progressTaskIds.size && errors.length === 0
+      ? runtime.context.tasksById
       : null;
     if (beforeTasksById) {
       for (const taskId of progressTaskIds) {
@@ -1291,19 +1305,10 @@ export function prepareGridMutation(
   let viewRows: readonly ViewRow[];
   let resourceLoadResult: ResourceLoadResult | null;
   try {
-    viewRows = deriveViewRows(isolated);
+    viewRows = frozenViewRows(deriveViewRows(isolated));
     resourceLoadResult = state.resourceLoadResult !== null && resourceLoadInputsUnchanged(state, isolated)
       ? state.resourceLoadResult
-      : computeReliableResourceLoad(
-      isolated.cpmResult,
-      isolated.resources,
-      isolated.assignments,
-      isolated.tasks,
-      isolated.calendar,
-      isolated.calendars,
-      effectiveSchedulingOptions(isolated.project),
-      isolated.project.statusDate,
-    );
+      : resourceLoadOf(isolated, state.resourceLoadResult);
   } catch (error) {
     return { ok: false, errors: [validationError('derivedCalculation', undefined, String(error))] };
   }
@@ -1337,7 +1342,7 @@ function commitPreparedAgainstStore(
       set(state => {
         if (state.activeDocumentId !== prepared.documentId) throw new Error('Het actieve document is gewijzigd');
         restoreSnapshot(state, prepared.after);
-        applyDerivedResults(state, prepared.derivedAfter);
+        applyDerivedResults(state, prepared.derivedAfter, { copyViewRows: false });
         markDocumentEdited(state);
         if (recordHistory) {
           recordDocumentDataHistoryDelta(

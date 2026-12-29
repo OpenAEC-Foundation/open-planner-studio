@@ -98,6 +98,9 @@ import type {
   TaskGridColumnPreference, TaskGridSurfaceId,
 } from '@/types/taskGrid';
 import { askActualStart } from '@/state/pendingQuestion';
+import { documentContentOf, sameDocumentContent } from '@/state/documentSaveState';
+import { mountedPendingTextEdits } from '@/state/pendingTextEdits';
+import { holdAutoCalc } from '@/state/editHold';
 import { TASK_ROW_HEIGHT } from '@/engine/taskGrid/rowHeight';
 import { Icon } from '@/components/icons';
 
@@ -180,18 +183,23 @@ function askActualStartAndRetry(
   newRowNames: ReadonlyMap<string, string> = new Map(),
 ): boolean {
   if (errors.length === 0 || errors.some(error => error.code !== 'actualStartRequired')) return false;
-  const tasks = useAppStore.getState().tasks;
+  const state = useAppStore.getState();
+  const document = documentContentOf(state, state.activeDocumentId);
+  if (!document) return false;
   const items = errors.flatMap((error) => {
     const taskName = newRowNames.get(error.taskId ?? '')
-      ?? tasks.find(candidate => candidate.id === error.taskId)?.name;
+      ?? state.tasks.find(candidate => candidate.id === error.taskId)?.name;
     const value = error.value as Pick<ActualStartQuestion, 'statusDate' | 'suggested' | 'latest'>;
     return error.taskId && taskName !== undefined
       ? [{ taskId: error.taskId, taskName, ...value }]
       : [];
   });
   if (items.length !== errors.length) return false;
+  const release = holdAutoCalc();
   void askActualStart(items).then((answers) => {
     if (!answers) return;
+    const live = useAppStore.getState();
+    if (live.activeDocumentId !== document.id || !sameDocumentContent(live, document) || live.tasks !== state.tasks) return;
     const withStarts: GridIntent[] = [...intents, ...items.map((item): CellEditIntent => ({
       kind: 'cell-edit',
       taskId: item.taskId,
@@ -201,7 +209,7 @@ function askActualStartAndRetry(
     }))];
     const retry = run(withStarts);
     if (!retry.ok && retry.errors[0]) onRetryError(retry.errors[0]);
-  });
+  }).finally(release);
   return true;
 }
 
@@ -249,7 +257,7 @@ interface TaskGridSurfaceProps {
 function gridAnchor(selection: GridSelectionState, rowIndex: TaskGridRowIndex): SelectionAnchor | undefined {
   const rowKey = selection.anchor?.rowKey;
   if (!rowKey) return undefined;
-  const taskRow = rowIndex.taskByRowKey.get(rowKey);
+  const taskRow = rowIndex.taskRow(rowKey);
   const taskIds = taskRow
     ? (isGhostTaskId(taskRow.task.id) ? [] : [taskRow.task.id])
     : rowIndex.runByRowKey.get(rowKey)?.tasks.map(task => task.id);
@@ -325,11 +333,6 @@ export function TaskGridSurface({
   const recordedDates = useAppStore(state => state.recordedDates);
   const datesAsRecorded = useAppStore(state => state.datesAsRecorded);
   const viewRows = useAppStore(state => state.viewRows);
-  // Eerste mijlpalen van uitgeklapte reeksen (#868): die krijgen het pijltje om in te klappen.
-  const runHeadIds = useMemo(
-    () => new Set(viewRows.flatMap(row => (row.kind === 'task' && row.runSize ? [row.task.id] : []))),
-    [viewRows],
-  );
   const view = useAppStore(state => state.view);
   const dateNotation = useAppStore(state => state.ui.dateNotation);
   const timeNotation = useAppStore(state => state.ui.timeNotation);
@@ -529,7 +532,6 @@ export function TaskGridSurface({
   const adapter = useMemo(() => createTaskGridAdapter({
     surfaceId,
     rows: gridRows,
-    selectedTaskIds,
     trace,
     callbacks: {
       onPrepareEdit: () => true,
@@ -556,10 +558,10 @@ export function TaskGridSurface({
       },
     },
   }, adapterDomain), [
-    activeDocumentId, adapterDomain, commitOnGhost, gridRows, runGridMutation, selectedTaskIds, surfaceId, tTask, trace,
+    activeDocumentId, adapterDomain, commitOnGhost, gridRows, runGridMutation, surfaceId, tTask, trace,
   ]);
   const rowIndex = useMemo(() => createTaskGridRowIndex(gridRows), [gridRows]);
-  const tasksById = useMemo(() => new Map(tasks.map(task => [task.id, task] as const)), [tasks]);
+  const tasksById = adapter.context.tasksById;
   const availableIds = useMemo(
     () => new Set(adapter.availableColumns.map(column => column.id)),
     [adapter.availableColumns],
@@ -685,7 +687,7 @@ export function TaskGridSurface({
         candidate.kind === 'task' && candidate.rowKey === editing.cell.rowKey
       ));
     if (shouldCancelTaskGridEdit({
-      indexedRowExists: rowIndex.taskByRowKey.has(editing.cell.rowKey),
+      indexedRowExists: rowIndex.taskRow(editing.cell.rowKey) !== undefined,
       liveRowExists,
       columnVisible: visibleColumnIds.includes(editing.cell.columnId),
     })) {
@@ -713,6 +715,13 @@ export function TaskGridSurface({
     setSurfaceError(null);
     return true;
   }, [editing]);
+
+  useLayoutEffect(() => {
+    if (!editing || editing.documentId !== activeDocumentId) return;
+    const release = holdAutoCalc();
+    const unregister = mountedPendingTextEdits.register({ commit: finishEditing, release });
+    return () => { unregister(); release(); };
+  }, [activeDocumentId, editing, finishEditing]);
 
   const sortFieldByColumn = useMemo(
     () => sortFieldsByColumn(sortFieldList({ activityCodeTypes, customFieldDefs }), project.id),
@@ -758,7 +767,7 @@ export function TaskGridSurface({
     if (gesture === 'replace' && onPlainTaskClick) {
       const meta = adapter.rowMetaByKey.get(cell.rowKey);
       const task = meta?.kind === 'task' ? tasksById.get(meta.taskId) : undefined;
-      if (task) onPlainTaskClick(task);
+      if (task && !isGhostTaskId(task.id)) onPlainTaskClick(task);
     }
   }, [adapter.rowMetaByKey, applySelection, editing?.cell, finishEditing, onPlainTaskClick, rowIndex, selection, tasksById, visibleColumnIds]);
 
@@ -817,7 +826,7 @@ export function TaskGridSurface({
       if (!command.extend && onPlainTaskClick) {
         const meta = adapter.rowMetaByKey.get(command.cell.rowKey);
         const task = meta?.kind === 'task' ? tasksById.get(meta.taskId) : undefined;
-        if (task) onPlainTaskClick(task);
+        if (task && !isGhostTaskId(task.id)) onPlainTaskClick(task);
       }
       return;
     }
@@ -848,7 +857,7 @@ export function TaskGridSurface({
     }
     if (command.kind === 'insert-task') {
       if (!finishEditing()) return;
-      const row = rowIndex.taskByRowKey.get(command.anchorRowKey);
+      const row = rowIndex.taskRow(command.anchorRowKey);
       if (!row) return;
       // De grid volgt hier de globale betekenis van de Insert-toets (`structure.insertAbove` in
       // shortcutRegistry.ts): boven de actieve taak invoegen. "Onder" blijft bereikbaar via
@@ -909,17 +918,18 @@ export function TaskGridSurface({
     return () => { rowDragBridge.startRef.current = null; };
   }, [rowDragBridge, startRowDrag]);
 
-  const renderedRows = useMemo(() => adapter.rows.map((row, absoluteIndex) => {
-    if (row.kind !== 'data') return row;
-    const meta = adapter.rowMetaByKey.get(row.rowKey);
+  const selectedIds = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
+  const getRowState = (rowKey: string, absoluteIndex: number) => {
+    const meta = adapter.rowMetaByKey.get(rowKey);
     return {
-      ...row,
-      ghost: row.rowKey === GHOST_ROW_KEY,
+      ghost: rowKey === GHOST_ROW_KEY,
+      selected: meta?.kind === 'task' ? selectedIds.has(meta.taskId)
+        : meta?.kind === 'milestones' && meta.taskIds.every(id => selectedIds.has(id)),
       dragging: (meta?.kind === 'task' && dragState?.taskId === meta.taskId)
         || (meta?.kind === 'milestones' && dragState?.taskId === meta.taskIds[0]),
       dropZone: dragState?.hoverRowIndex === absoluteIndex ? dragState.hoverZone : null,
     };
-  }), [adapter.rowMetaByKey, adapter.rows, dragState]);
+  };
 
   const labels = useMemo<TaskGridLabels>(() => ({
     grid: tTask('table.title', { defaultValue: 'Takentabel' }),
@@ -1006,7 +1016,7 @@ export function TaskGridSurface({
     const renderNameRow = (summary: Task, body: ReactNode, editingName: boolean): ReactNode => {
       const hasChildren = summary.childIds.length > 0;
       // Een fase, of de eerste mijlpaal van een uitgeklapte reeks (#868): allebei een pijltje.
-      const hasDisclosure = hasChildren || runHeadIds.has(summary.id);
+      const hasDisclosure = hasChildren || !!rowIndex.taskRow(row.rowKey)?.runSize;
       // Samenvattingen en mijlpalen krijgen een licht typografisch accent in de
       // naamkolom, gestuurd via dit attribuut — CSS doet de rest (vet, tint, mijlpaalkleur).
       // Tijdens het bewerken van de naam blijft het editorveld ongemoeid (geen attribuut daarop).
@@ -1186,7 +1196,7 @@ export function TaskGridSurface({
         false,
       ) : undefined,
     };
-  }, [activeDocumentId, adapter, applySelection, collapsedTaskIds, dateMarkerLabel, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, runHeadIds, selection, tCommon, tTask, tasksById, validationMessage, visibleColumnIds]);
+  }, [activeDocumentId, adapter, applySelection, collapsedTaskIds, dateMarkerLabel, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, selection, tCommon, tTask, tasksById, validationMessage, visibleColumnIds]);
 
   // Zelfde basis als de Gantt-tijdlijn (`taskGrid/rowHeight.ts`), zodat raster en balken rij-op-rij lopen.
   const rowHeight = Math.max(25, Math.round(TASK_ROW_HEIGHT * uiFontScale / 100));
@@ -1225,7 +1235,8 @@ export function TaskGridSurface({
         availableColumns={adapter.availableColumns}
         defaultColumns={defaultColumns}
         labels={labels}
-        rows={renderedRows}
+        rows={adapter.rows}
+        getRowState={getRowState}
         selection={selection}
         rowHeight={rowHeight}
         headerHeight={headerHeight}
@@ -1234,6 +1245,7 @@ export function TaskGridSurface({
         scrollTop={view.scrollY}
         scrollLeft={surfacePreferences.scrollX}
         mode={editing?.documentId === activeDocumentId ? 'edit' : 'select'}
+        editingRowIndex={editing?.documentId === activeDocumentId ? rowIndex.absoluteIndexByRowKey.get(editing.cell.rowKey) : undefined}
         textDirection={textDirection}
         getCell={getCell}
         onScrollTopChange={top => setScroll(view.scrollX, top)}

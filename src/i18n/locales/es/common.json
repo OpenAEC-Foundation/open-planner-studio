@@ -139,6 +139,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} archivos de recuperación no se pudieron cargar y se omitieron.",
     "externalOpenSourceUnsaved": "{{file}} tiene cambios sin guardar; el anclaje procede de la versión guardada.",
     "scheduleFailed": "No se pudo calcular la planificación",
+    "autoSaveCalculationPaused": "El guardado automático en el archivo está en pausa. Pulsa F5 para volver a calcular la planificación.",
     "ifcParseFailed": "No se pudo leer el IFC",
     "ifcAssignmentWindowsConflict": "No se pudieron asociar las ventanas de trabajo del recurso IFC {{resourceGlobalId}} con las asignaciones correctas.",
     "templateSaved": "Rama guardada como plantilla '{{name}}'",

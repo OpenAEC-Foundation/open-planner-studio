@@ -58,7 +58,7 @@ export function minuteModelTransition(input: DocumentPayload, computed: Document
   if (shifted.length === 0) return { before: input, after, shifted, maxWorkdays: 0 };
   const tasks = recordedModeBase(input.tasks, computed.tasks, normalized.times);
   const cpmResult = applyRecordedTimesToTasks(tasks, normalized.times, input.calendar, input.calendars);
-  const before: DocumentPayload = { ...input, tasks, cpmResult, scheduleStale: false, datesAsRecorded: true, minuteModelPending: false,
+  const before: DocumentPayload = { ...input, tasks, cpmResult, scheduleStale: false, recordedRecalcPending: false, datesAsRecorded: true, minuteModelPending: false,
     recordedDates: { ...normalized, shifted: shifted.length, shiftedTaskIds: shifted, origin: captured.origin ?? 'ifc-own', sourceFormat: captured.sourceFormat ?? 'ifc' } };
   const clocks = new DayClockCache(input.calendar, input.calendars);
   const byId = new Map(computed.tasks.map(t => [t.id, t]));

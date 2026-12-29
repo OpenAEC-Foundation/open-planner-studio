@@ -23,11 +23,14 @@ export interface DataGridDataRowModel {
   rowKey: string;
   depth: number;
   dimmed?: boolean;
-  ghost?: boolean;
-  selected?: boolean;
   traceClass?: string | null;
-  dropZone?: 'before' | 'after' | 'nest' | null;
-  dragging?: boolean;
+}
+
+export interface DataGridRowState {
+  ghost: boolean;
+  selected: boolean;
+  dropZone: 'before' | 'after' | 'nest' | null;
+  dragging: boolean;
 }
 
 interface DataGridGroupRowModel {

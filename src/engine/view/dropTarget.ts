@@ -11,7 +11,7 @@ export function resolveDropTarget(
   rows: readonly ViewRow[],
   rowIndex: number,
   zone: 'before' | 'after' | 'nest',
-  tasksById: Map<string, Task>,
+  tasksById: ReadonlyMap<string, Task>,
   draggedTaskId?: string,
 ): DropTarget | null {
   const row = rows[rowIndex];
@@ -43,7 +43,7 @@ export function resolveDropTarget(
 function siblingIdsOf(
   parentId: string | null,
   rows: readonly ViewRow[],
-  tasksById: Map<string, Task>,
+  tasksById: ReadonlyMap<string, Task>,
 ): string[] {
   if (parentId !== null) {
     return tasksById.get(parentId)?.childIds ?? [];

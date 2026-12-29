@@ -139,6 +139,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} file di ripristino non sono stati caricati e sono stati ignorati.",
     "externalOpenSourceUnsaved": "{{file}} ha modifiche non salvate; l'ancoraggio proviene dalla versione salvata.",
     "scheduleFailed": "Impossibile calcolare la programmazione",
+    "autoSaveCalculationPaused": "Il salvataggio automatico nel file è in pausa. Premi F5 per riprovare a calcolare la pianificazione.",
     "ifcParseFailed": "Impossibile leggere l'IFC",
     "ifcAssignmentWindowsConflict": "Impossibile abbinare le finestre di lavoro alle assegnazioni corrette per la risorsa IFC {{resourceGlobalId}}.",
     "templateSaved": "Ramo salvato come modello '{{name}}'",

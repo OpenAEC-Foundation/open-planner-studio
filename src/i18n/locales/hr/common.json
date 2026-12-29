@@ -139,6 +139,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} datoteka za oporavak nije bilo moguće učitati i preskočeno je.",
     "externalOpenSourceUnsaved": "{{file}} ima nespremljene promjene; referentni datum potječe iz spremljene verzije.",
     "scheduleFailed": "Raspored nije bilo moguće izračunati",
+    "autoSaveCalculationPaused": "Automatsko spremanje u datoteku je pauzirano. Pritisnite F5 za ponovni izračun rasporeda.",
     "ifcParseFailed": "IFC nije bilo moguće pročitati",
     "ifcAssignmentWindowsConflict": "Radne prozore IFC-resursa {{resourceGlobalId}} nije bilo moguće povezati s ispravnim dodjelama.",
     "templateSaved": "Grana spremljena kao predložak '{{name}}'",

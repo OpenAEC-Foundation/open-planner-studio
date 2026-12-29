@@ -2,17 +2,16 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Field, CustomFieldInput } from './shared';
 import { Select } from '@/components/common/Select';
+import type { Task } from '@/types/task';
 import { ownValue } from '@/utils/collections';
 import { runShowingRefusal } from '@/state/runCommand';
 
-export function TaskCodesFieldsSection({ taskId }: { taskId: string }) {
+export function TaskCodesFieldsSection({ task }: { task: Task }) {
   const { t } = useTranslation('task');
-  const tasks = useAppStore(s => s.tasks);
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
 
-  const task = tasks.find(t => t.id === taskId);
-  if (!task) return null;
+  const taskId = task.id;
   if (activityCodeTypes.length === 0 && customFieldDefs.length === 0) return null;
 
   return (
