@@ -254,7 +254,11 @@ export function TaskCellEditor({
 
   useEffect(() => {
     if (!onCommitReady) return;
-    onCommitReady(() => commit(false));
+    onCommitReady(() => {
+      const result = commit(false);
+      if (!result.ok) inputRef.current?.focus();
+      return result;
+    });
     return () => onCommitReady(null);
   }, [commit, onCommitReady]);
 

@@ -567,13 +567,12 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
   })(),
 
   requestCloseDocument: (id) => {
+    if (!get().documents.some(document => document.id === id) || !runtime.finishPendingTextEdits()) return;
     const saving = get().waitForSavesBeforeClose();
     if (saving) {
       void saving.then(() => get().requestCloseDocument(id));
       return;
     }
-    if (!get().documents.some((document) => document.id === id)) return;
-    runtime.finishPendingTextEdits();
     const doc = get().getOpenDocuments().find((d) => d.id === id);
     if (!doc) return;
     if (doc.isDirty) get().setUI({ pendingCloseDocId: id });
@@ -581,6 +580,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
   },
 
   closeDocumentAfterSaves: async (id, options) => {
+    if (!runtime.finishPendingTextEdits()) return false;
     for (let saving = get().waitForSavesBeforeClose(); saving; saving = get().waitForSavesBeforeClose()) await saving;
     return get().closeDocument(id, options);
   },

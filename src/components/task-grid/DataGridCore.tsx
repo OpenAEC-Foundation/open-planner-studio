@@ -45,6 +45,7 @@ export interface DataGridCoreProps {
   scrollLeft?: number;
   overscan?: number;
   mode?: 'select' | 'edit';
+  editingRowIndex?: number;
   textDirection?: 'ltr' | 'rtl';
   getCell: (row: DataGridDataRowModel, column: DataGridColumnModel) => DataGridCellModel;
   labels: DataGridLabels;
@@ -235,6 +236,7 @@ export function DataGridCore({
   scrollLeft = 0,
   overscan,
   mode = 'select',
+  editingRowIndex,
   textDirection = 'ltr',
   getCell,
   labels,
@@ -332,7 +334,8 @@ export function DataGridCore({
     scrollTop,
     overscan,
     headerRowCount: 1,
-  }), [rows.length, rowHeight, viewportHeight, scrollTop, overscan]);
+    retainedIndex: editingRowIndex,
+  }), [rows.length, rowHeight, viewportHeight, scrollTop, overscan, editingRowIndex]);
   const pinned = useMemo(() => computePinnedColumnLayout(columns, viewportWidth), [columns, viewportWidth]);
   const totalWidth = columns.reduce((total, column) => total + column.width, 0);
   const template = columns.map(column => `${column.width}px`).join(' ');
@@ -408,7 +411,7 @@ export function DataGridCore({
   const activeRowIndex = selection.active ? rowIndexByKey.get(selection.active.rowKey) : undefined;
   const activeColumnIndex = selection.active ? columnIndexById.get(selection.active.columnId) : undefined;
   const activeMounted = activeRowIndex !== undefined && activeColumnIndex !== undefined
-    && activeRowIndex >= virtual.startIndex && activeRowIndex < virtual.endIndexExclusive
+    && (activeRowIndex === editingRowIndex || (activeRowIndex >= virtual.startIndex && activeRowIndex < virtual.endIndexExclusive))
     && rows[activeRowIndex]?.kind === 'data';
 
   const activeKey = selection.active ? gridCellKey(selection.active) : null;
@@ -612,7 +615,7 @@ export function DataGridCore({
                   role="row"
                   aria-rowindex={mounted.ariaRowIndex}
                   className="task-grid-group-row"
-                  style={{ height: rowHeight, minWidth: totalWidth, direction: 'ltr' }}
+                  style={{ height: rowHeight, marginTop: mounted.gapBefore, minWidth: totalWidth, direction: 'ltr' }}
                   onContextMenu={event => onGroupContextMenu?.(row, event)}
                 >
                   {columns.length > 0 && (
@@ -657,7 +660,7 @@ export function DataGridCore({
                 data-grid-drop-zone={state.dropZone ?? undefined}
                 data-grid-dragging={state.dragging ? 'true' : undefined}
                 className={`task-grid-data-row${row.traceClass ? ` ${row.traceClass}` : ''}`}
-                style={{ height: rowHeight, minWidth: totalWidth, gridTemplateColumns: template, direction: 'ltr' }}
+                style={{ height: rowHeight, marginTop: mounted.gapBefore, minWidth: totalWidth, gridTemplateColumns: template, direction: 'ltr' }}
                 onMouseDown={event => onDataRowMouseDown?.(row, mounted.index, event)}
               >
                 {columns.map((column, columnIndex) => {

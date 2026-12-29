@@ -1244,6 +1244,7 @@ export function TaskGridSurface({
         scrollTop={view.scrollY}
         scrollLeft={surfacePreferences.scrollX}
         mode={editing?.documentId === activeDocumentId ? 'edit' : 'select'}
+        editingRowIndex={editing?.documentId === activeDocumentId ? rowIndex.absoluteIndexByRowKey.get(editing.cell.rowKey) : undefined}
         textDirection={textDirection}
         getCell={getCell}
         onScrollTopChange={top => setScroll(view.scrollX, top)}

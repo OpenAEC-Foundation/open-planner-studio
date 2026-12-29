@@ -5,11 +5,13 @@ interface VirtualWindowInput {
   scrollTop: number;
   overscan?: number;
   headerRowCount?: number;
+  retainedIndex?: number;
 }
 
 interface VirtualMountedRow {
   index: number;
   ariaRowIndex: number;
+  gapBefore?: number;
 }
 
 interface VirtualWindow {
@@ -40,18 +42,24 @@ export function computeVirtualWindow(input: VirtualWindowInput): VirtualWindow {
   const mountedBudget = Math.ceil(input.viewportHeight / input.rowHeight) + 2 * overscan;
   endIndexExclusive = Math.min(endIndexExclusive, startIndex + mountedBudget);
   const headerRows = Math.max(0, Math.floor(input.headerRowCount ?? 1));
-  const mountedRows = Array.from(
-    { length: Math.max(0, endIndexExclusive - startIndex) },
-    (_, offset) => ({
-      index: startIndex + offset,
-      ariaRowIndex: startIndex + offset + headerRows + 1,
-    }),
-  );
+  const mountedRows: VirtualMountedRow[] = [];
+  const retained = input.retainedIndex;
+  const add = (index: number) => {
+    const row: VirtualMountedRow = { index, ariaRowIndex: index + headerRows + 1 };
+    const previous = mountedRows.at(-1);
+    if (previous && previous.index + 1 < index) row.gapBefore = (index - previous.index - 1) * input.rowHeight;
+    mountedRows.push(row);
+  };
+  if (retained !== undefined && retained >= 0 && retained < startIndex) add(retained);
+  for (let index = startIndex; index < endIndexExclusive; index++) add(index);
+  if (retained !== undefined && retained >= endIndexExclusive && retained < totalRows) add(retained);
+  const first = mountedRows[0]?.index ?? startIndex;
+  const last = mountedRows.at(-1)?.index ?? endIndexExclusive - 1;
   return {
     startIndex,
     endIndexExclusive,
-    topSpacerHeight: startIndex * input.rowHeight,
-    bottomSpacerHeight: (totalRows - endIndexExclusive) * input.rowHeight,
+    topSpacerHeight: first * input.rowHeight,
+    bottomSpacerHeight: (totalRows - last - 1) * input.rowHeight,
     mountedRows,
   };
 }
