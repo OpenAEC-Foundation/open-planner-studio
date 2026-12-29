@@ -6,7 +6,7 @@ import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import { recoverySnapshotInput, writeRecoverySnapshot, type RecoverySnapshot } from './recoverySnapshotInput';
 import type { RecoveryWorkerMessage, RecoveryWorkerRequest, RecoveryWorkerResponse } from './recoverySnapshot.worker';
 
-export type RecoveryWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
+export type RecoveryWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'addEventListener' | 'removeEventListener'>;
 
 class RecoverySerializationError extends Error {}
 
@@ -51,6 +51,7 @@ export function createRecoverySnapshotSerializer(
       const activeWorker = worker;
       const id = ++nextId;
       let timeout: ReturnType<typeof setTimeout> | undefined;
+      const unreadable = () => rejectActive?.(new Error('Crashherstel-worker kon het antwoord niet lezen.'));
       const abort = stop && (() => rejectActive?.(stop.reason));
       try {
         return await new Promise<RecoverySnapshot>((resolve, reject) => {
@@ -66,7 +67,7 @@ export function createRecoverySnapshotSerializer(
             } else resolve(data.identities ? { ifc: data.ifc, identities: data.identities } : { ifc: data.ifc });
           };
           activeWorker.onerror = (event) => { event.preventDefault(); reject(new Error(event.message)); };
-          activeWorker.onmessageerror = () => reject(new Error('Crashherstel-worker kon het antwoord niet lezen.'));
+          activeWorker.addEventListener('messageerror', unreadable);
           void sendSnapshot(activeWorker, { id, snapshot, web: !isTauri() }, () => rejectActive === reject).catch(reject);
         });
       } catch (error) {
@@ -87,7 +88,7 @@ export function createRecoverySnapshotSerializer(
         rejectActive = null;
         activeWorker.onmessage = null;
         activeWorker.onerror = null;
-        activeWorker.onmessageerror = null;
+        activeWorker.removeEventListener('messageerror', unreadable);
       }
     });
   };

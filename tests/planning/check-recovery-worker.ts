@@ -69,10 +69,9 @@ async function main(): Promise<void> {
     assert.equal(inputs.length, latest === old ? 1 : 2, 'Hergebruik alleen een ongewijzigde momentopname.');
   }
 
-  class Transport implements RecoveryWorker {
+  class Transport extends EventTarget implements RecoveryWorker {
     onmessage: Worker['onmessage'] = null;
     onerror: Worker['onerror'] = null;
-    onmessageerror: Worker['onmessageerror'] = null;
     requests: RecoveryWorkerRequest[] = [];
     terminated = false;
     postMessage(message: RecoveryWorkerRequest) { this.requests.push(structuredClone(message)); }
@@ -137,9 +136,9 @@ async function main(): Promise<void> {
   parity(newer, await restartedWrite);
   cancellable.dispose();
 
-  for (const factory of [() => null, () => { throw new Error('CSP'); }, () => ({
-    ...new Transport(), postMessage: () => { throw new Error('DataCloneError'); }, terminate: () => undefined,
-  })]) {
+  const uncloneable = new Transport();
+  uncloneable.postMessage = () => { throw new Error('DataCloneError'); };
+  for (const factory of [() => null, () => { throw new Error('CSP'); }, () => uncloneable]) {
     const fallback = createRecoverySnapshotSerializer(factory);
     parity(old, await fallback.serialize(old));
     fallback.dispose();
