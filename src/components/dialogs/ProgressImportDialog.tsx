@@ -107,10 +107,10 @@ function ProgressImportSession() {
   }, [request]);
 
   const takenTaskIds = useMemo(() => {
-    const ids = new Set<string>();
+    const ids = new Set(overrides.values());
     if (plan) for (const row of plan.rows) if (row.taskId) ids.add(row.taskId);
     return ids;
-  }, [plan]);
+  }, [plan, overrides]);
 
   const needsLinkRows = useMemo(
     () => (plan ? plan.rows.filter(r => r.reason === 'unmatched' || r.reason === 'ambiguousWbs') : []),
@@ -208,6 +208,7 @@ function ProgressImportSession() {
 
   const setOverride = (rowNumber: number, taskId: string) => {
     setOverrides(prev => {
+      for (const [otherRow, selected] of prev) if (otherRow !== rowNumber && selected === taskId) return prev;
       const next = new Map(prev);
       next.set(rowNumber, taskId);
       return next;

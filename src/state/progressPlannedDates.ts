@@ -11,6 +11,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { durationCompletionDates, settleDurationAftermath } from '@/engine/work/workRuleApply';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Task } from '@/types/task';
+import { groupBy } from '@/utils/collections';
 import { clearLevelingGaps, hourInputFinishBasis, taskCalendarHoursPerDay, taskTriggerChanges, taskWorkMinutesOf } from '@/utils/taskDefaults';
 import type { AppState } from './appStore';
 
@@ -189,7 +190,7 @@ export function progressCanShiftOtherTasks(state: ProgressPlanning): (id: string
   }
   const { sequences } = expandSummaryRelations(state.tasks, state.sequences);
   const predecessors = new Set(sequences.map(sequence => sequence.predecessorId));
-  if (sequences.length) {
+  if (sequences.length && !state.datesAsRecorded) {
     const input = progressSolveInput(state);
     if (asapFromNetwork(input.schedulingOptions) || !supportsProgressLookup(input)) {
       const successors = new Set(sequences.map(sequence => sequence.successorId));
@@ -199,13 +200,31 @@ export function progressCanShiftOtherTasks(state: ProgressPlanning): (id: string
   return id => predecessors.has(id);
 }
 
+function recordedProgressChanges(state: ProgressPlanning) {
+  const { sequences } = expandSummaryRelations(state.tasks, state.sequences);
+  const links = groupBy(sequences, sequence => sequence.predecessorId);
+  const affected = new Set<string>();
+  const changed = (id: string) => {
+    const queue = [id];
+    for (const taskId of queue) {
+      for (const { successorId } of links.get(taskId) ?? []) {
+        if (affected.has(successorId)) continue;
+        affected.add(successorId);
+        queue.push(successorId);
+      }
+    }
+  };
+  return { canShift: (id: string) => links.has(id), changed, affected };
+}
+
 export function progressPlacementForBatch(
   state: ProgressPlanning, ids: ReadonlySet<string>, statusDate: string | undefined,
 ) {
   if (ids.size < 2) return;
-  const canShiftOtherTasks = progressCanShiftOtherTasks(state);
+  const recorded = state.datesAsRecorded ? recordedProgressChanges(state) : undefined;
+  const canShiftOtherTasks = recorded?.canShift ?? progressCanShiftOtherTasks(state);
   if (![...ids].some(canShiftOtherTasks)) return;
-  let forward = state.datesAsRecorded ? undefined : createProgressForwardPass(state);
+  let forward = createProgressForwardPass(state);
   const initial = forward ? undefined : solveProgressPlacement(state);
   if (initial?.error) return;
 
@@ -216,12 +235,13 @@ export function progressPlacementForBatch(
   const order = (forward?.order ?? [...initial!.tasks.keys()]).filter(id => ids.has(id));
   return {
     order,
-    plannedDates: (task: Task) => lookup(task),
+    plannedDates: (task: Task) => recorded && !recorded.affected.has(task.id) ? undefined : lookup(task),
     accept: (before: Task, after: Task) => {
       const index = indexes.get(before.id);
       if (index === undefined || !taskPlacementChanged(before, after)) return;
       tasks[index] = after;
       if (canShiftOtherTasks(before.id)) {
+        recorded?.changed(before.id);
         const updated = { ...state, tasks, project: { ...state.project, statusDate } };
         if (activeStatusDate !== statusDate) forward = createProgressForwardPass(updated);
         else if (forward && !forward.accept(after)) forward = undefined;
