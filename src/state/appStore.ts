@@ -1,7 +1,7 @@
 import { bindDefaultGridTransactionStore } from './gridTransaction';
 import { mountedPendingTextEdits } from './pendingTextEdits';
 import { createAppStoreContext } from './appStoreFactory';
-import { calculateInBackground } from '@/services/backgroundSchedule';
+import { createBackgroundSchedule } from '@/services/backgroundSchedule';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcOutputCompute } from './prepareIfcOutput';
 import { giveSaveWorkerDocumentBases } from './saveWorkerBase';
@@ -20,7 +20,7 @@ compute.waitForOpening = mergeSaveWorker.compute.waitForOpening;
 compute.stopWaitingForOpening = mergeSaveWorker.compute.stopWaitingForOpening;
 
 export const appStoreContext = createAppStoreContext({
-  scheduleCompute: typeof Worker === 'undefined' ? undefined : calculateInBackground,
+  scheduleCompute: typeof Worker === 'undefined' ? undefined : createBackgroundSchedule(),
   pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute: compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
   scanIfcForSave: mergeSaveWorker.scanIfcForSave,
 });

@@ -1,39 +1,114 @@
+import { freeze } from 'immer';
 import type { ScheduleCalculation, ScheduleRequest } from '@/engine/scheduler/scheduleCalculation';
+import type { ScheduleInput, ScheduleOutput } from '@/engine/scheduler/scheduleWorker';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { recordById } from '@/utils/collections';
+import { yieldTurn } from './asyncUtil';
 
-function restoreDictionaries({ result, resourceLoad }: ScheduleCalculation): void {
-  for (const record of [result.sequenceFreeFloat, result.floatPathByTask, result.dateDriverByTaskId,
-    result.remainingStartByTaskId, ...Object.values(resourceLoad ?? {})]) {
-    if (record) Object.setPrototypeOf(record, null);
+const BATCH_SIZE = 768;
+
+async function sendSchedule(request: ScheduleRequest, send: (message: ScheduleInput) => void): Promise<void> {
+  const { input, resources, assignments, shift } = request;
+  const basis = shift?.basis;
+  const length = Math.max(input.tasks.length, input.sequences.length, assignments.length, resources.length,
+    basis?.tasks.length ?? 0, basis?.assignments.length ?? 0, basis?.resources.length ?? 0);
+  const rows = <T>(list: T[], from: number) => list.slice(from, from + BATCH_SIZE);
+  send({ kind: 'start', request: {
+    input: { ...input, tasks: rows(input.tasks, 0), sequences: rows(input.sequences, 0) },
+    resources: rows(resources, 0), assignments: rows(assignments, 0),
+    shift: basis && shift ? { ...shift, basis: {
+      ...basis, tasks: rows(basis.tasks, 0), resources: rows(basis.resources, 0), assignments: rows(basis.assignments, 0),
+    } } : shift,
+  } });
+  for (let i = BATCH_SIZE; i < length; i += BATCH_SIZE) {
+    await yieldTurn();
+    send({
+      kind: 'append', sequences: rows(input.sequences, i),
+      current: { tasks: rows(input.tasks, i), assignments: rows(assignments, i), resources: rows(resources, i) },
+      previous: basis ? { tasks: rows(basis.tasks, i), assignments: rows(basis.assignments, i), resources: rows(basis.resources, i) } : undefined,
+    });
   }
+  send({ kind: 'solve' });
 }
 
-export async function calculateInBackground(request: ScheduleRequest, signal: AbortSignal): Promise<ScheduleCalculation> {
-  signal.throwIfAborted();
-  const worker = new Worker(new URL('../engine/scheduler/scheduleWorker.ts', import.meta.url), { type: 'module' });
+async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal, started: boolean): Promise<ScheduleCalculation> {
+  const tasks: ScheduleCalculation['result']['tasks'] = new Map();
+  const changes: ScheduleCalculation['changes'] = [];
+  const load: ResourceLoadResult = {
+    load: recordById(), capacity: recordById(), hours: recordById(),
+    overallocatedDays: recordById(), overallocatedReasons: recordById(),
+  };
   let abort: () => void;
-  let startup: ReturnType<typeof setTimeout>;
+  let startup: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
   const computation = new Promise<ScheduleCalculation>((resolve, reject) => {
     abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
-    startup = setTimeout(() => reject(new Error('Schedule worker failed to start')), 15_000);
+    if (!started) startup = setTimeout(() => reject(new Error('Schedule worker failed to start')), 15_000);
     worker.onerror = event => {
       event.preventDefault();
       reject(new Error(event.message));
     };
     worker.onmessageerror = () => reject(new Error('Cannot read the schedule result'));
-    worker.onmessage = ({ data }: MessageEvent<ScheduleCalculation | 'ready'>) => {
-      if (data === 'ready') clearTimeout(startup);
-      else resolve(data);
+    worker.onmessage = (event: MessageEvent<ScheduleOutput>) => {
+      if (signal.aborted || closed) return;
+      try {
+        const data = event.data;
+        if (data === 'ready') clearTimeout(startup);
+        else if (data.kind === 'tasks') {
+          for (const [id, dates] of data.entries) tasks.set(id, freeze(dates, true));
+        } else if (data.kind === 'changes') {
+          for (const row of data.rows) changes.push(freeze(row, true));
+        } else if (data.kind === 'load') {
+          Object.assign(load[data.field], freeze(data.rows, true));
+        } else {
+          const { result, report } = data;
+          for (const record of [result.sequenceFreeFloat, result.floatPathByTask, result.dateDriverByTaskId,
+            result.remainingStartByTaskId]) {
+            if (record) Object.setPrototypeOf(record, null);
+          }
+          resolve({ result: { ...result, tasks }, resourceLoad: result.error ? null : load, changes, report });
+        }
+      } catch (error) {
+        reject(error);
+      }
     };
-    worker.postMessage(request);
+    void sendSchedule(request, message => {
+      signal.throwIfAborted();
+      if (closed) throw new Error('Schedule request is closed');
+      worker.postMessage(message);
+    }).catch(reject);
   });
   try {
-    const calculation = await computation;
-    restoreDictionaries(calculation);
-    return calculation;
+    return await computation;
   } finally {
-    clearTimeout(startup!);
+    closed = true;
+    clearTimeout(startup);
     signal.removeEventListener('abort', abort!);
-    worker.terminate();
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
   }
+}
+
+export function createBackgroundSchedule() {
+  let idle: Worker | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  return async (request: ScheduleRequest, signal: AbortSignal): Promise<ScheduleCalculation> => {
+    signal.throwIfAborted();
+    const started = !!idle;
+    const worker = idle ?? new Worker(new URL('../engine/scheduler/scheduleWorker.ts', import.meta.url), { type: 'module' });
+    idle = undefined;
+    clearTimeout(expiry);
+    try {
+      const result = await run(worker, request, signal, started);
+      idle = worker;
+      expiry = setTimeout(() => {
+        worker.terminate();
+        idle = undefined;
+      }, 30_000);
+      return result;
+    } catch (error) {
+      worker.terminate();
+      throw error;
+    }
+  };
 }
