@@ -54,20 +54,65 @@ export function splitPanePrimaryWidthCss(ratio: number, splitterWidth: number): 
   return `calc(${clampedRatio * 100}% - ${clampedSplitter * clampedRatio}px)`;
 }
 
+export interface TimelineDates {
+  hasTasks: boolean;
+  starts: ReadonlySet<string>;
+  finishes: ReadonlySet<string>;
+}
+
+function startDates(tasks: readonly Task[]): Set<string> {
+  const starts = new Set<string>();
+  for (const task of tasks) {
+    const start = resolveTaskStart(task);
+    if (start) starts.add(start);
+  }
+  return starts;
+}
+
+export function createTimelineDatesSelector() {
+  let previous: readonly Task[] | undefined;
+  let dates: TimelineDates | undefined;
+  return (tasks: readonly Task[]): TimelineDates => {
+    if (dates && previous === tasks) return dates;
+    let reusable = Object.isFrozen(tasks);
+    let unchanged = previous?.length === tasks.length;
+    for (let i = 0; i < tasks.length; i++) {
+      const current = tasks[i], prior = previous?.[i];
+      if (current === prior) continue;
+      reusable &&= Object.isFrozen(current) && Object.isFrozen(current.time) && Object.isFrozen(current.childIds);
+      unchanged &&= !!prior && resolveTaskStart(current) === resolveTaskStart(prior)
+        && resolveTaskFinish(current) === resolveTaskFinish(prior);
+      if (!reusable && !unchanged) break;
+    }
+    previous = reusable ? tasks : undefined;
+    if (unchanged && dates) return dates;
+    const finishes = new Set<string>();
+    for (const task of tasks) {
+      const finish = resolveTaskFinish(task);
+      if (finish) finishes.add(finish);
+    }
+    dates = { hasTasks: tasks.length > 0, starts: startDates(tasks), finishes };
+    return dates;
+  };
+}
+
 export function computeEffectiveViewStart(
   tasks: Task[],
   viewStartDate: string,
   baselineEarliest: string | null = null,
 ): string {
+  return viewStartForDates(startDates(tasks), viewStartDate, baselineEarliest);
+}
+
+export function viewStartForDates(
+  starts: ReadonlySet<string>,
+  viewStartDate: string,
+  baselineEarliest: string | null,
+): string {
   let earliest = parseDate(viewStartDate);
   if (baselineEarliest) {
     const b = parseDate(baselineEarliest);
     if (b.getTime() < earliest.getTime()) earliest = b;
-  }
-  const starts = new Set<string>();
-  for (const task of tasks) {
-    const start = resolveTaskStart(task);
-    if (start) starts.add(start);
   }
   for (const start of starts) {
     const d = parseDate(start);

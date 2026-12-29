@@ -315,7 +315,7 @@ export function leavesWithAncestors(
 }
 
 interface TreeOrder {
-  taskIndex?: ReadonlyMap<string, number>;
+  positions?: (number | number[])[];
 }
 
 interface TreeRows {
@@ -347,24 +347,26 @@ function updateTreeRows(rows: ViewRow[], tasks: Task[], collapsed: ReadonlySet<s
   }
 
   const order = prior.order;
-  if (!order.taskIndex) {
+  if (!order.positions) {
     const index = new Map<string, number>();
     for (let i = 0; i < tasks.length; i++) index.set(tasks[i].id, i);
-    order.taskIndex = index;
+    order.positions = rows.map(row => row.kind === 'task' ? index.get(row.task.id)!
+      : row.kind === 'milestones' ? row.tasks.map(task => index.get(task.id)!) : []);
   }
-  const taskIndex = order.taskIndex;
-  const current = (task: Task) => tasks[taskIndex.get(task.id)!];
-  const next = rows.map(row => {
-    if (row.kind === 'task') {
-      const task = current(row.task);
-      if (row.task !== task) return { ...row, task };
-    } else if (row.kind === 'milestones' && row.tasks.some(task => task !== current(task))) {
-      return { ...row, tasks: row.tasks.map(current) };
+  let next: ViewRow[] | undefined;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], position = order.positions[i];
+    if (row.kind === 'task' && typeof position === 'number') {
+      const task = tasks[position];
+      if (row.task !== task) (next ??= rows.slice())[i] = { ...row, task };
+    } else if (row.kind === 'milestones' && Array.isArray(position)
+      && row.tasks.some((task, j) => task !== tasks[position[j]])) {
+      (next ??= rows.slice())[i] = { ...row, tasks: position.map(index => tasks[index]) };
     }
-    return row;
-  });
-  treeRows.set(next, { tasks, collapsed: prior.collapsed, order });
-  return next;
+  }
+  const result = next ?? rows;
+  treeRows.set(result, { tasks, collapsed: prior.collapsed, order });
+  return result;
 }
 
 export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext, previous?: ViewRow[]): ViewRow[] {

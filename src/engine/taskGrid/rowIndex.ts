@@ -6,7 +6,7 @@ type MilestonesViewRow = Extract<ViewRow, { kind: 'milestones' }>;
 export interface TaskGridRowIndex {
   readonly rows: readonly ViewRow[];
   readonly taskRows: readonly TaskViewRow[];
-  readonly taskByRowKey: ReadonlyMap<string, TaskViewRow>;
+  taskRow(rowKey: string): TaskViewRow | undefined;
   readonly taskIndexByRowKey: ReadonlyMap<string, number>;
   readonly absoluteIndexByRowKey: ReadonlyMap<string, number>;
   readonly taskAbsoluteIndices: readonly number[];
@@ -28,7 +28,6 @@ export function createTaskGridRowIndex(rows: readonly ViewRow[]): TaskGridRowInd
     taskIndexByRowKey: new Map(), absoluteIndexByRowKey: new Map(), taskAbsoluteIndices: [],
   };
   const taskRows: TaskViewRow[] = [];
-  const taskByRowKey = new Map<string, TaskViewRow>();
   const runByRowKey = new Map<string, MilestonesViewRow>();
 
   for (let absoluteIndex = 0; absoluteIndex < rows.length; absoluteIndex++) {
@@ -45,11 +44,16 @@ export function createTaskGridRowIndex(rows: readonly ViewRow[]): TaskGridRowInd
     }
     if (row.kind === 'milestones') runByRowKey.set(row.rowKey, row);
     if (row.kind !== 'task') continue;
-    taskByRowKey.set(row.rowKey, row);
     taskRows.push(row);
   }
   if (order && !known) positionsByOrder.set(order, positions);
-  return { rows, taskRows, taskByRowKey, runByRowKey, ...positions };
+  return {
+    rows, taskRows, runByRowKey, ...positions,
+    taskRow(rowKey) {
+      const index = positions.taskIndexByRowKey.get(rowKey);
+      return index === undefined ? undefined : taskRows[index];
+    },
+  };
 }
 
 export function nearestIndexedTaskRow(

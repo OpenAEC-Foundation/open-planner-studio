@@ -251,7 +251,7 @@ interface TaskGridSurfaceProps {
 function gridAnchor(selection: GridSelectionState, rowIndex: TaskGridRowIndex): SelectionAnchor | undefined {
   const rowKey = selection.anchor?.rowKey;
   if (!rowKey) return undefined;
-  const taskRow = rowIndex.taskByRowKey.get(rowKey);
+  const taskRow = rowIndex.taskRow(rowKey);
   const taskIds = taskRow
     ? (isGhostTaskId(taskRow.task.id) ? [] : [taskRow.task.id])
     : rowIndex.runByRowKey.get(rowKey)?.tasks.map(task => task.id);
@@ -681,7 +681,7 @@ export function TaskGridSurface({
         candidate.kind === 'task' && candidate.rowKey === editing.cell.rowKey
       ));
     if (shouldCancelTaskGridEdit({
-      indexedRowExists: rowIndex.taskByRowKey.has(editing.cell.rowKey),
+      indexedRowExists: rowIndex.taskRow(editing.cell.rowKey) !== undefined,
       liveRowExists,
       columnVisible: visibleColumnIds.includes(editing.cell.columnId),
     })) {
@@ -851,7 +851,7 @@ export function TaskGridSurface({
     }
     if (command.kind === 'insert-task') {
       if (!finishEditing()) return;
-      const row = rowIndex.taskByRowKey.get(command.anchorRowKey);
+      const row = rowIndex.taskRow(command.anchorRowKey);
       if (!row) return;
       // De grid volgt hier de globale betekenis van de Insert-toets (`structure.insertAbove` in
       // shortcutRegistry.ts): boven de actieve taak invoegen. "Onder" blijft bereikbaar via
@@ -1010,7 +1010,7 @@ export function TaskGridSurface({
     const renderNameRow = (summary: Task, body: ReactNode, editingName: boolean): ReactNode => {
       const hasChildren = summary.childIds.length > 0;
       // Een fase, of de eerste mijlpaal van een uitgeklapte reeks (#868): allebei een pijltje.
-      const hasDisclosure = hasChildren || !!rowIndex.taskByRowKey.get(row.rowKey)?.runSize;
+      const hasDisclosure = hasChildren || !!rowIndex.taskRow(row.rowKey)?.runSize;
       // Samenvattingen en mijlpalen krijgen een licht typografisch accent in de
       // naamkolom, gestuurd via dit attribuut — CSS doet de rest (vet, tint, mijlpaalkleur).
       // Tijdens het bewerken van de naam blijft het editorveld ongemoeid (geen attribuut daarop).

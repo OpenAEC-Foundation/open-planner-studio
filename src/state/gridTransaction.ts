@@ -1,3 +1,4 @@
+import { groupBy } from '@/utils/collections';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import { constraintDateField, DayClockCache, normalizeTaskDateInput, normalizeTaskDates, taskDateContext, type TaskDateField } from './migrations/minuteModel';
 import { workdayBoundaryLabel } from '@/engine/calendar/workdayRules';
@@ -164,12 +165,7 @@ interface GridColumnRuntime {
 function buildGridColumnRuntime(state: Readonly<AppState>): GridColumnRuntime {
   const recordedDates = state.recordedDates;
   const datesAsRecorded = state.datesAsRecorded;
-  const assignmentsByTaskId = new Map<string, AppState['assignments']>();
-  for (const assignment of state.assignments) {
-    const values = assignmentsByTaskId.get(assignment.taskId);
-    if (values) values.push(assignment);
-    else assignmentsByTaskId.set(assignment.taskId, [assignment]);
-  }
+  let assignmentsByTaskId: TaskColumnContext['assignmentsByTaskId'] | undefined;
   let projectEngine: CalendarEngine | undefined;
   let relationIndex: TaskRelationIndex | undefined;
   let tasksById: Map<string, Task> | undefined;
@@ -181,7 +177,9 @@ function buildGridColumnRuntime(state: Readonly<AppState>): GridColumnRuntime {
     get relationIndex() {
       return relationIndex ??= buildTaskRelationIndex(state.tasks, state.sequences, state.cpmResult);
     },
-    assignmentsByTaskId,
+    get assignmentsByTaskId() {
+      return assignmentsByTaskId ??= groupBy(state.assignments, assignment => assignment.taskId);
+    },
     resourcesById: new Map(state.resources.map(resource => [resource.id, resource])),
     baselinesById: new Map(state.baselines.map(baseline => [baseline.id, baseline])),
     scheduleStale: state.scheduleStale,

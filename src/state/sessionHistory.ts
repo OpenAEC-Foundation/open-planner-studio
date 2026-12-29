@@ -60,12 +60,18 @@ function snapshotChangeBytes(before: Snapshot, after: Snapshot): number {
     const b = before[key];
     if (a === b) continue;
     if (Array.isArray(a)) {
-      const old = new Set<unknown>(Array.isArray(b) ? b : []);
+      const previous: readonly unknown[] = Array.isArray(b) ? b : [];
+      let old: Set<unknown> | undefined;
+      let searched = false;
       let changed = 0;
       let baselineTasks = 0;
       for (let i = 0; i < a.length; i++) {
         const item = a[i];
-        if (old.has(item)) continue;
+        if (i < previous.length && previous[i] === item) continue;
+        if (!searched) {
+          searched = true;
+          if (previous.includes(item)) continue;
+        } else if ((old ??= new Set(previous)).has(item)) continue;
         changed++;
         if (key === 'tasks' && after.tasks[i]?.timephasedContours) bytes += changedContourBytes(before.tasks?.[i], after.tasks[i]);
         if (key === 'baselines') baselineTasks += (item as { tasks?: unknown[] }).tasks?.length ?? 0;
