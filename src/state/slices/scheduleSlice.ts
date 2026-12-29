@@ -9,7 +9,12 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { RecordedDatesState } from '@/engine/scheduler/recordedDates';
 import { rememberProgressPlan } from '@/engine/scheduler/solveProject';
 import { calculateSchedule, type ScheduleCalculation, type ScheduleRequest } from '@/engine/scheduler/scheduleCalculation';
-import { backgroundSchedule, calculateInBackground, interactiveSchedule, type CalculationReason, type ScheduleCommit } from '../runtime/interactiveSchedule';
+import type { StoreRuntime } from '../runtime/storeRuntime';
+import { recordSessionHistoryDeltas } from '../sessionHistory';
+import {
+  backgroundSchedule, calculateInBackground, interactiveSchedule, sameScheduleContext,
+  type CalculationReason, type ScheduleCommit, type ScheduleTarget,
+} from '../runtime/interactiveSchedule';
 import type { AppState } from '../appStore';
 import { solveInputFor, solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
@@ -91,11 +96,63 @@ function calculatedPayload(before: DocumentPayload, request: ScheduleRequest, ca
   return minuteModelTransition(before, computed);
 }
 
+function refreshScheduleHistory(
+  state: AppState, runtime: StoreRuntime, target: ScheduleTarget, from: DocumentPayload, after: DocumentPayload,
+) {
+  const { id, versions } = target;
+  const snapshot = snapshotOfPayload(after);
+  if (!versions) return runtime.refreshLatestDocumentDataHistoryAfter(state, id, snapshot);
+
+  const calculated = new Map([[from.tasks, after.tasks]]);
+  return runtime.refreshLatestDocumentDataHistoryAfter(state, id, snapshot, previous => {
+    if (!versions.has(previous.tasks) || !sameScheduleContext(from, previous)) return previous;
+    let tasks = calculated.get(previous.tasks);
+    if (!tasks) {
+      tasks = from.tasks === after.tasks ? previous.tasks : after.tasks.map((updated, index) => {
+        const prior = from.tasks[index], own = previous.tasks[index];
+        if (own === prior) return updated;
+        return prior === updated ? own : { ...own, time: updated.time, status: updated.status };
+      });
+      freeze(tasks, true);
+      calculated.set(previous.tasks, tasks);
+    }
+    return { ...previous, tasks, cpmResult: after.cpmResult, scheduleStale: after.scheduleStale,
+      minuteModelPending: after.minuteModelPending, recordedRecalcPending: after.recordedRecalcPending };
+  });
+}
+
 const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set, get, store) => {
-  const apply = (request: ScheduleRequest, calculation: ScheduleCalculation, withinEvent?: boolean) => {
+  const applySleeping = (payload: DocumentPayload, request: ScheduleRequest, calculation: ScheduleCalculation, target: ScheduleTarget) => {
+    const { id } = target;
+    const conversion = calculatedPayload(payload, request, calculation);
+    set(s => {
+      s.documents.find(d => d.id === id)!.payload = castDraft(conversion.after);
+      if (conversion.shifted.length) recordMinuteModelTransition(s, conversion, id);
+      else if (payload.datesAsRecorded) {
+        recordSessionHistoryDeltas(s, 'Wijziging', [{
+          kind: 'document-data', documentId: id, before: snapshotOfPayload(payload),
+          after: snapshotOfPayload(conversion.after), nonEdit: true,
+        }]);
+      } else if (payload.scheduleStale) {
+        refreshScheduleHistory(s, runtime, target, payload, conversion.after);
+      }
+    });
+    const notice = minuteModelNotice(conversion) ?? scheduleFailedNotice(calculation.result);
+    if (notice) get().notify(notice);
+    return conversion.after;
+  };
+
+  const apply = (request: ScheduleRequest, calculation: ScheduleCalculation, target: ScheduleTarget) => {
     const before = get();
+    if (target.id !== before.activeDocumentId) {
+      const sleeping = before.documents.find(d => d.id === target.id)?.payload;
+      if (sleeping) applySleeping(sleeping, request, calculation, target);
+      return;
+    }
+    const { withinEvent } = target;
+    const payload = capturePayload(before);
     const { result, resourceLoad, report } = calculation;
-    const conversion = calculatedPayload(capturePayload(before), request, calculation);
+    const conversion = calculatedPayload(payload, request, calculation);
     const ownConversionEvent = conversion.shifted.length > 0 && !withinEvent;
     set((s) => {
       const refreshPreviousEventAfter = !ownConversionEvent && s.scheduleStale && !s.datesAsRecorded;
@@ -113,7 +170,7 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
         s.resourceLoadResult = null;
         markScheduleStale(s);
         if (openedHistory) runtime.finishUndoable(s, { nonEdit: true });
-        else if (refreshPreviousEventAfter) runtime.refreshLatestDocumentDataHistoryAfter(s);
+        else if (refreshPreviousEventAfter) refreshScheduleHistory(s, runtime, target, payload, conversion.after);
         return;
       }
 
@@ -126,7 +183,7 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
       s.resourceLoadResult = resourceLoad;
       if (ownConversionEvent) recordMinuteModelTransition(s, conversion);
       else if (openedHistory) runtime.finishUndoable(s, { nonEdit: true });
-      else if (refreshPreviousEventAfter) runtime.refreshLatestDocumentDataHistoryAfter(s);
+      else if (refreshPreviousEventAfter) refreshScheduleHistory(s, runtime, target, payload, conversion.after);
     });
     const conversionNotice = minuteModelNotice(conversion);
     if (conversionNotice) get().notify(conversionNotice);
@@ -170,7 +227,9 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
 
   };
 
-  const runNow = (request: ScheduleRequest, withinEvent?: boolean) => apply(request, calculateSchedule(request), withinEvent);
+  const runNow = (request: ScheduleRequest, withinEvent?: boolean) => apply(request, calculateSchedule(request), {
+    id: get().activeDocumentId, withinEvent: !!withinEvent,
+  });
 
   const active = interactiveSchedule(runtime, store, requestFor, apply);
 
@@ -189,17 +248,10 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
       const compute = backgroundSchedule(runtime, payload);
       const calculated = compute ? await calculateInBackground(compute, request, controller.signal) : calculateSchedule(request);
       if (!calculated || controller.signal.aborted || !valid(get())) return null;
-      const conversion = calculatedPayload(payload, request, calculated);
       unsubscribe();
-      set(s => {
-        s.documents.find(d => d.id === id)!.payload = castDraft(conversion.after);
-        if (conversion.shifted.length) recordMinuteModelTransition(s, conversion, id);
-        else runtime.refreshLatestDocumentDataHistoryAfter(s, id, snapshotOfPayload(conversion.after));
-      });
-      const notice = minuteModelNotice(conversion) ?? scheduleFailedNotice(calculated.result);
+      const committed = applySleeping(payload, request, calculated, { id, withinEvent: true });
       const after = get();
-      if (notice) after.notify(notice);
-      return after.documents.find(d => d.id === id)?.payload === conversion.after ? { before: state, after } : null;
+      return after.documents.find(d => d.id === id)?.payload === committed ? { before: state, after } : null;
     } finally {
       signal?.removeEventListener('abort', abort);
       unsubscribe();
@@ -213,10 +265,11 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
     requestCalculation: reason => active.request(reason).then(Boolean),
     settleScheduleForSave: (id, signal) => {
       const state = get();
+      if (signal?.aborted) return Promise.resolve(null);
+      const running = active.join(id, 'save');
+      if (running) return running;
       if (id === state.activeDocumentId) {
-        if (active.inFlight() || dueCalculation(state, state.ui.autoCalcCPM)) {
-          return active.request('save');
-        }
+        if (dueCalculation(state, state.ui.autoCalcCPM)) return active.request('save');
       } else {
         const payload = state.documents.find(d => d.id === id)?.payload;
         if (payload && dueCalculation(payload, state.ui.autoCalcCPM)) return settleSleeping(id, payload, signal);

@@ -29,7 +29,7 @@ export function useAutoCalcCPM(): void {
     };
     const unsub = useAppStore.subscribe((next, prev) => {
       if (next.ui.autoCalcCPM !== prev.ui.autoCalcCPM || next.calculationPending !== prev.calculationPending
-        || !sameScheduleInputs(prev, next)) maybeScheduleRun();
+        || next.activeDocumentId !== prev.activeDocumentId || !sameScheduleInputs(prev, next)) maybeScheduleRun();
     });
     const unsubRelease = onAutoCalcReleased(maybeScheduleRun);
     maybeScheduleRun();

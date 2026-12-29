@@ -43,11 +43,16 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
   };
   let abort: () => void;
   let startup: ReturnType<typeof setTimeout> | undefined;
+  let response: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   const computation = new Promise<ScheduleCalculation>((resolve, reject) => {
     abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
     if (!started) startup = setTimeout(() => reject(new Error('Schedule worker failed to start')), 15_000);
+    const expectResponse = (ms: number) => {
+      clearTimeout(response);
+      response = setTimeout(() => reject(new DOMException('The schedule worker stopped responding.', 'TimeoutError')), ms);
+    };
     worker.onerror = event => {
       event.preventDefault();
       reject(new Error(event.message));
@@ -57,8 +62,12 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
       if (signal.aborted || closed) return;
       try {
         const data = event.data;
-        if (data === 'ready') clearTimeout(startup);
-        else if (data.kind === 'tasks') {
+        if (data === 'ready') {
+          clearTimeout(startup);
+          return;
+        }
+        if (data.kind !== 'complete') expectResponse(30_000);
+        if (data.kind === 'tasks') {
           for (const [id, dates] of data.entries) tasks.set(id, freeze(dates));
         } else if (data.kind === 'changes') {
           for (const row of data.rows) changes.push(freeze(row, true));
@@ -89,6 +98,10 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
       signal.throwIfAborted();
       if (closed) throw new Error('Schedule request is closed');
       worker.postMessage(message);
+      if (message.kind === 'solve') {
+        const { tasks, sequences } = request.input;
+        expectResponse(60_000 + tasks.length + sequences.length + request.assignments.length);
+      }
     }).catch(reject);
   });
   try {
@@ -99,6 +112,7 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
   } finally {
     closed = true;
     clearTimeout(startup);
+    clearTimeout(response);
     signal.removeEventListener('abort', abort!);
     worker.onmessage = worker.onerror = worker.onmessageerror = null;
   }

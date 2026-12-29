@@ -10,6 +10,7 @@ import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { hasMilestoneBlockingAssignments, milestoneRefusal, taskMilestoneTransition, type MilestoneRefusal } from '@/engine/taskMilestoneTransition';
 import { milestoneRefusalNotices } from '@/state/structuralTransition';
 import { leafTaskIdsOf } from '@/engine/scheduler/summaryProgress';
+import { errorText } from '@/utils/errors';
 import { localTodayIso } from '@/utils/dateUtils';
 import { planStoredProgressEdit } from '@/state/slices/taskSlice';
 import { progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
@@ -535,10 +536,20 @@ export const selectionCommands: Command[] = [
       }
       const state = ctx.app.store.getState();
       if (ctx.by !== 'person') state.recalculate();
-      else if (!await state.requestCalculation('manual')) {
-        return commandError(ctx, 'STALE_PRECONDITION', 'The schedule changed while calculating. Recalculate the active schedule again.');
+      else {
+        try {
+          if (!await state.requestCalculation('manual')) {
+            return commandError(ctx, 'STALE_PRECONDITION', 'The schedule changed while calculating. Recalculate the active schedule again.');
+          }
+        } catch (error) {
+          state.notify({ severity: 'error', messageKey: 'notifications.scheduleFailed', detail: errorText(error), dedupeKey: 'cpm-error' });
+          return commandError(ctx, 'INTERNAL', errorText(error));
+        }
       }
-      return done(ctx, { projectEnd: ctx.app.store.getState().cpmResult?.projectEnd ?? null });
+      const current = ctx.app.store.getState();
+      const plan = current.activeDocumentId === state.activeDocumentId ? current
+        : current.documents.find(d => d.id === state.activeDocumentId)?.payload;
+      return done(ctx, { projectEnd: plan?.cpmResult?.projectEnd ?? null });
     },
   },
   {

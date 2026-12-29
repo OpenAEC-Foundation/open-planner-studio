@@ -46,7 +46,7 @@ export function computeVirtualWindow(input: VirtualWindowInput): VirtualWindow {
   const retained = input.retainedIndex;
   const add = (index: number) => {
     const row: VirtualMountedRow = { index, ariaRowIndex: index + headerRows + 1 };
-    const previous = mountedRows.at(-1);
+    const previous = mountedRows[mountedRows.length - 1];
     if (previous && previous.index + 1 < index) row.gapBefore = (index - previous.index - 1) * input.rowHeight;
     mountedRows.push(row);
   };
@@ -54,7 +54,7 @@ export function computeVirtualWindow(input: VirtualWindowInput): VirtualWindow {
   for (let index = startIndex; index < endIndexExclusive; index++) add(index);
   if (retained !== undefined && retained >= endIndexExclusive && retained < totalRows) add(retained);
   const first = mountedRows[0]?.index ?? startIndex;
-  const last = mountedRows.at(-1)?.index ?? endIndexExclusive - 1;
+  const last = mountedRows[mountedRows.length - 1]?.index ?? endIndexExclusive - 1;
   return {
     startIndex,
     endIndexExclusive,

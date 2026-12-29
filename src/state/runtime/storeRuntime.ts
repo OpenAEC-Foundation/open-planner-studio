@@ -1,11 +1,12 @@
 import { sameHouseStyle } from '@/utils/houseStyle';
 import { assertMinuteModelTaskDates } from '../migrations/minuteModel';
 import { createSnapshot, type Snapshot } from '../snapshot';
-import { currentAppState } from '../immerDraft';
+import { currentAppState, originalAppState } from '../immerDraft';
 import {
   MAX_SESSION_HISTORY_EVENTS_PER_SCOPE,
   recordDocumentDataHistoryDelta,
   recordSessionHistoryDeltas,
+  rewriteDocumentHistorySnapshots,
   type SessionHistoryEvent,
 } from '../sessionHistory';
 import type { AppState } from '../appStore';
@@ -73,7 +74,9 @@ export interface StoreRuntime {
   finishUndoable(state: AppState, opts?: { nonEdit?: true }): SessionHistoryEvent | null;
   finishMutation(state: AppState, opts?: { stale?: boolean }): void;
   mutate(set: MutateSet, mutator: StoreMutator, opts?: MutateOptions): void;
-  refreshLatestDocumentDataHistoryAfter(state: AppState, documentId?: string, snapshot?: Snapshot): boolean;
+  refreshLatestDocumentDataHistoryAfter(
+    state: AppState, documentId?: string, snapshot?: Snapshot, rebase?: (snapshot: Snapshot) => Snapshot,
+  ): boolean;
   recordDocumentDataHistory(
     state: AppState,
     before: Snapshot,
@@ -249,8 +252,12 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       });
     },
 
-    refreshLatestDocumentDataHistoryAfter(state, documentId = state.activeDocumentId, snapshot) {
+    refreshLatestDocumentDataHistoryAfter(state, documentId = state.activeDocumentId, snapshot, rebase) {
       if (activeMcpLease || batchDepth > 0) return false;
+      if (rebase) {
+        const events = (originalAppState(state) ?? state).historyEvents;
+        state.historyEvents = rewriteDocumentHistorySnapshots(events, documentId, rebase);
+      }
       let selectedIndex = -1;
       let selectedSequence = -1;
       for (let index = 0; index < state.historyEvents.length; index++) {
