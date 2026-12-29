@@ -847,8 +847,11 @@ async function main(): Promise<void> {
     S().updateTask(bId, { name: 'Nog eens', priority: S().tasks.find((t) => t.id === bId)!.priority + 1 });
     eq('9D-8 naam + prioriteit: modus uit, vastlegging weg, verouderd', [S().datesAsRecorded, S().recordedDates, S().scheduleStale], [false, null, true]);
     S().runCPM();
+    const naBerekening = S().cpmResult;
     S().updateTask(bId, { name: 'Buiten de modus' });
-    eq('9D-9 buiten de modus: naamwijziging zet de planning (ongewijzigd) op verouderd', S().scheduleStale, true);
+    eq('9D-9 buiten de modus: naamwijziging behoudt de actuele berekening',
+      [S().tasks.find(t => t.id === bId)!.name, S().scheduleStale, S().cpmResult === naBerekening],
+      ['Buiten de modus', false, true]);
   }
 
   {
