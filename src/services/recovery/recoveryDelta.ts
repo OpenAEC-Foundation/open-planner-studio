@@ -7,7 +7,7 @@ import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { foreignSourceTargetOf } from '@/services/ifc/foreign/foreignSourceMark';
 import {
   foreignSourceMetaFields, sameRecoveryForeignSource, sameRecoverySiteMeta, siteMetaFields,
-  type RecoveryArchiveSupplier, type RecoveryDocContent, type RecoveryDocMetadata, type RecoverySaveInput, type RecoveryWritten,
+  type RecoveryArchiveSupplier, type RecoveryDocMetadata, type RecoverySaveInput, type RecoveryWritten,
 } from './recoveryStore';
 import { decodeXerSourceArchive } from '@/services/xerSourceArchive';
 import type { RecoveryBlockedDocument } from './recoveryFlush';
@@ -109,7 +109,7 @@ interface SnapshotIdentities {
   readonly identities?: RecoverySnapshotIdentities;
 }
 
-type CachedSnapshot = { ifc: string; pendingSha256?: string } & SnapshotIdentities;
+type CachedSnapshot = { ifc: RecoverySnapshot['ifc']; pendingSha256?: string } & SnapshotIdentities;
 type SerializeRecovery = (source: IFCSaveSource, identities: boolean, stop?: AbortSignal) => Promise<string | RecoverySnapshot>;
 
 function snapshotOf(output: string | RecoverySnapshot | RecoveryReplacementSnapshot, tracked: boolean): CachedSnapshot {
@@ -129,6 +129,7 @@ function comparisonSource(source: IFCSaveSource): IFCSaveSource {
 
 export class RecoveryDeltaTracker {
   private persisted: PersistedRecoveryState | null = null;
+  private unconfirmed = false;
   private readonly serialized = new Map<string, { source: IFCSaveSource } & CachedSnapshot>();
   private readonly prefetched = new Map<string, { source: IFCSaveSource; snapshot: Promise<string | RecoverySnapshot | undefined> }>();
   private committed = new Map<string, SnapshotIdentities>();
@@ -202,6 +203,7 @@ export class RecoveryDeltaTracker {
         }
         return [document];
       }
+      if (this.unconfirmed) return [];
       const previous = this.persisted?.documents.find(d => d.id === document.id);
       const source = this.persisted?.sources.get(document.id);
       return previous && source ? [{ ...previous, source }] : [];
@@ -209,7 +211,7 @@ export class RecoveryDeltaTracker {
   }
 
   private delta(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): RecoveryDelta {
-    const delta = planRecoveryDelta(activeDocumentId, documents, this.persisted);
+    const delta = planRecoveryDelta(activeDocumentId, documents, this.unconfirmed ? null : this.persisted);
     const changed = new Set(delta.changedDocuments);
     const untracked = documents.filter(d => !changed.has(d) && d.ifcSource !== undefined && this.committed.get(d.id)?.tracked === false
       && hasSharedGlobalIds(d.source.ifcGlobalIds));
@@ -221,6 +223,7 @@ export class RecoveryDeltaTracker {
   private cachedSnapshot(document: RecoverySourceDocument): CachedSnapshot | undefined {
     const cached = this.serialized.get(document.id);
     if (!cached || !sameIFCSource(cached.source, document.source) || (tracksIdentities(document) && !cached.tracked)) return undefined;
+    if (typeof cached.ifc !== 'string' && !cached.ifc.utf8.byteLength) return undefined;
     return { ifc: cached.ifc, ...identitiesOf(cached), ...(cached.pendingSha256 ? { pendingSha256: cached.pendingSha256 } : {}) };
   }
 
@@ -242,11 +245,16 @@ export class RecoveryDeltaTracker {
     return this.delta(activeDocumentId, required).needsPersist;
   }
 
-  get hasPersistedSnapshot(): boolean {
-    return this.persisted !== null;
+  get mayHaveStoredSnapshot(): boolean {
+    return this.unconfirmed || this.persisted !== null;
+  }
+
+  requireFullWrite(): void {
+    this.unconfirmed = true;
   }
 
   forgetPersisted(): void {
+    this.unconfirmed = false;
     this.persisted = null;
     this.committed = new Map();
     this.recordedPending = new Map();
@@ -265,7 +273,7 @@ export class RecoveryDeltaTracker {
     const delta = this.delta(activeDocumentId, documents);
     if (!delta.needsPersist && !rewrite) return null;
     this.upserted = new Map();
-    const upserts: RecoveryDocContent[] = delta.changedDocuments.map((document) => {
+    const upserts: RecoverySaveInput['upserts'] = delta.changedDocuments.map((document) => {
       const tracked = tracksIdentities(document);
       const snapshot = this.cachedSnapshot(document) ?? snapshotOf(serialize(document.source, tracked), tracked);
       this.serialized.set(document.id, { ...snapshot, source: comparisonSource(document.source) });
@@ -285,6 +293,7 @@ export class RecoveryDeltaTracker {
 
   commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], written?: RecoveryWritten): void {
     const retained = this.recoverableDocuments(documents);
+    this.unconfirmed = false;
     this.persisted = persistedRecoveryState(this.recoverableActiveId(activeDocumentId, retained), retained);
     this.recordedPending = written?.pending ?? new Map();
     const retryCopies = written?.retryCopies;

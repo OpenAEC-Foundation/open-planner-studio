@@ -1,3 +1,4 @@
+import type { RecoveryIfc } from './recoverySnapshotInput';
 import { errorText } from '@/utils/errors';
 import { sameValue } from '@/utils/sameValue';
 import { createSerialQueue } from '@/services/asyncUtil';
@@ -50,7 +51,7 @@ export type RecoveryArchiveSupplier = () => Uint8Array;
 export interface RecoverySaveInput {
   activeDocumentId: string | null;
   documents: RecoveryDocMetadata[];
-  upserts: RecoveryDocContent[];
+  upserts: (RecoveryDocMetadata & { ifc: RecoveryIfc })[];
   openDocumentIds?: ReadonlySet<string>;
   skippedDocumentIds?: ReadonlySet<string>;
   archives?: ReadonlyMap<string, RecoveryArchiveSupplier>;
@@ -194,7 +195,14 @@ const ownWritten = new Set<string>();
 const adoptedIfc = new Set<string>();
 const restoredIfc = new Map<string, RecoveryManifestDoc>();
 const trackedArchives = new Set<string>();
-const manifestCaptures = new Map<string, number>();
+interface UnconfirmedCapture {
+  readonly attempted: number;
+  readonly addedAt: number;
+  readonly previous?: number;
+  effective?: number | null;
+  storedMarks?: readonly RecoverySavedAfter[];
+}
+const manifestCaptures = new Map<string, number | UnconfirmedCapture>();
 const pendingTauriRemovals = new Set<string>();
 
 type ManifestOwnership = 'none' | 'own' | 'legacy' | 'foreign';
@@ -460,7 +468,8 @@ function checkedUpserts(input: RecoverySaveInput): Map<string, RecoveryDocConten
       || !sameRecoveryForeignSource(document, metadata)) {
       throw new Error(`Recovery: upsertmetadata voor ${JSON.stringify(document.id)} wijkt af van het manifest.`);
     }
-    upserts.set(document.id, document);
+    if (typeof document.ifc !== 'string') throw new Error('Recovery: IFC-tekst ontbreekt.');
+    upserts.set(document.id, { ...document, ifc: document.ifc });
   }
   return upserts;
 }
@@ -568,7 +577,18 @@ function manifestPaths(dir: string): Promise<{ manifest: string; tmp: string }> 
   return paths;
 }
 
-function markedRow<T extends RecoveryManifestDoc>(document: T, capture: number | undefined): T {
+function matchWrittenCapture(id: string, addedAt: number): void {
+  const capture = manifestCaptures.get(id);
+  if (typeof capture === 'object' && capture.effective === undefined) {
+    capture.effective = addedAt === capture.addedAt ? capture.attempted : capture.previous ?? null;
+  }
+}
+
+function markedRow<T extends RecoveryManifestDoc>(document: T, capture: number | UnconfirmedCapture | undefined): T {
+  if (typeof capture === 'object') {
+    if (capture.effective === null) capture.storedMarks ??= savedAfterFields(document).savedAfter ?? [];
+    return withSavedAfter(document, [...capture.storedMarks ?? [], ...saveMarks?.after(document.id, capture.effective ?? null) ?? []]);
+  }
   return withSavedAfter(document, [...capture === undefined ? savedAfterFields(document).savedAfter ?? [] : [],
     ...saveMarks?.after(document.id, capture ?? null) ?? []]);
 }
@@ -576,12 +596,14 @@ function markedRow<T extends RecoveryManifestDoc>(document: T, capture: number |
 function captureRows(input: RecoverySaveInput): Map<string, number> {
   return new Map(input.documents.flatMap(document => {
     const capture = input.skippedDocumentIds?.has(document.id) ? manifestCaptures.get(document.id) : input.captured;
-    return capture === undefined ? [] : [[document.id, capture] as const];
+    return typeof capture === 'number' ? [[document.id, capture] as const] : [];
   }));
 }
 
 function publishCaptures(captures: Map<string, number>, ids: readonly string[], round?: number): void {
-  manifestCaptures.clear();
+  for (const [id, capture] of manifestCaptures) {
+    if (typeof capture === 'number' || !ids.includes(id)) manifestCaptures.delete(id);
+  }
   for (const [id, capture] of captures) manifestCaptures.set(id, capture);
   saveMarks?.published(new Map(ids.map(id => [id, captures.get(id) ?? null])), round ?? null);
 }
@@ -1039,6 +1061,7 @@ interface WebRecoverySession {
   hasLegacyHeldSession: boolean;
   root?: string;
   fresh?: boolean;
+  lastManifestAt?: number;
   damaged?: ReadonlySet<string>;
 }
 
@@ -1510,8 +1533,9 @@ async function recordWebSave(documentId: string): Promise<void> {
     const manifest = manifests.find(record => record.sessionId === session && record.kind === 'manifest') as WebManifestRecord | undefined;
     const documents = manifest?.documents;
     const row = documents?.find(document => document.id === documentId);
-    if (!documents || !row) continue;
+    if (!manifest || !documents || !row) continue;
     if (!row.ifcx) return;
+    matchWrittenCapture(documentId, manifest.addedAt);
     const marked = markedRow(row, manifestCaptures.get(documentId));
     return new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
@@ -1776,11 +1800,91 @@ function webIfcSourceFields(
   return { ifcSource: { ...source, copyBinding: priorSource.copyBinding } };
 }
 
+export class UnconfirmedRecoveryCommit extends Error {}
+
+export interface WebRecoveryCommit {
+  session: WebRecoverySession;
+  input: RecoverySaveInput;
+  now: number;
+  cleanupClaims: ReadonlySet<string>;
+  captures: Map<string, number>;
+  reusedCopies: ReadonlyMap<string, ReusedWebSource>;
+  fallbacks: ReadonlyMap<string, WebSourceFallback>;
+  resolvedCopies: ReadonlySet<string>;
+}
+
+export type WebCommitResult = Awaited<ReturnType<typeof commitWebRecovery>>;
+type BackgroundCommit = (job: WebRecoveryCommit) => Promise<WebCommitResult | null>;
+
 async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<string, ReusedWebSource>,
-  fallbacks: ReadonlyMap<string, WebSourceFallback>, resolvedCopies: ReadonlySet<string>,
+  fallbacks: ReadonlyMap<string, WebSourceFallback>, resolvedCopies: ReadonlySet<string>, commit?: BackgroundCommit,
 ): Promise<WebSourceCleanup> {
   const session = await webSession();
   const { id: sid, held } = session;
+  const handoff = restoredWeb;
+  const db = await openRecoveryDb();
+  const clock = Date.now();
+  const now = clock === session.lastManifestAt ? clock + 1 : clock;
+  const claims = await claimWebCleanup(db, new Set([sid, LEGACY_SHARED_SESSION_ID, ...held]), now);
+  const captures = captureRows(input);
+  let result: WebCommitResult;
+  try {
+    const job = { session, input, now, cleanupClaims: new Set(claims.keys()), captures, reusedCopies, fallbacks, resolvedCopies };
+    const ordinary = !session.root && !held.length && !handoff && !input.archives?.size && !input.ifcSourceCopies?.size
+      && !input.skippedDocumentIds?.size && input.upserts.some(d => typeof d.ifc !== 'string')
+      && !input.documents.some(d => d.ifcSource || d.snapshotIdentities || d.xerArchive || d.ifcx?.references
+        || d.ifcx?.retainedText || d.ifcx?.mergeBase || (d.ifcx && saveMarks?.after(d.id, captures.get(d.id) ?? null).length));
+    const remote = ordinary && commit ? await commit({ ...job, input: { ...input, onSourceCopyFailure: undefined } }) : null;
+    result = remote ?? await commitWebRecovery(db, job);
+  } catch (error) {
+    if (error instanceof UnconfirmedRecoveryCommit) {
+      for (const [id, attempted] of captures) {
+        const previous = manifestCaptures.get(id);
+        manifestCaptures.set(id, { attempted, addedAt: now, previous: typeof previous === 'number' ? previous : undefined });
+      }
+    }
+    throw error;
+  } finally {
+    for (const release of claims.values()) release();
+  }
+  const { protectedId, pendingText, publishedIds, transferredReferences, consumed, unserializedIds, handoffComplete } = result;
+  if (session.root && !protectedId) {
+    try { sessionStorage.removeItem(IFCX_SESSION_KEY); } catch { }
+  }
+  session.root = protectedId;
+  session.lastManifestAt = now;
+  committedWebText = pendingText;
+  publishCaptures(captures, publishedIds, input.captured);
+  if (handoff) handoff.skipped = unserializedIds;
+  if (handoffComplete) {
+    restoredWeb = undefined;
+    if (consumed.size) keepHeldWebSessions(session, held.filter(id => id === session.root || !consumed.has(id)));
+    session.damaged = undefined;
+  }
+  return { generations: new Set([sid, ...held]), transferredReferences };
+}
+
+export function connectWebCommit(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(WEB_DB, WEB_DB_VERSION);
+    request.onupgradeneeded = () => request.transaction?.abort();
+    request.onblocked = request.onerror = () => reject(new Error('Hersteldatabase niet beschikbaar in de worker.'));
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+  });
+}
+
+export async function commitWebRecovery(db: IDBDatabase, job: WebRecoveryCommit, onTransaction?: (transaction: IDBTransaction) => void) {
+  const { session, now, cleanupClaims, captures, reusedCopies, fallbacks, resolvedCopies } = job;
+  const { id: sid, held } = session;
+  const input = { ...job.input, upserts: job.input.upserts.map(document => {
+    if (typeof document.ifc === 'string') return document;
+    if (!document.ifc.utf8.byteLength) throw new Error('Recovery: IFC-tekst ontbreekt.');
+    return { ...document, ifc: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(document.ifc.utf8) };
+  }) };
   let ready: boolean | undefined;
   const allowSeparation = () => {
     if (session.root) return true;
@@ -1790,19 +1894,18 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   let protectedId: string | undefined;
   const handoff = restoredWeb;
   const unserializedIds = new Set(handoff ? input.openDocumentIds : undefined);
+  for (const id of input.skippedDocumentIds ?? []) {
+    if (typeof manifestCaptures.get(id) === 'object') unserializedIds.add(id);
+  }
   for (const document of input.documents) unserializedIds.delete(document.id);
   const handoffComplete = handoff !== undefined && unserializedIds.size === 0;
   const consumed = new Set(handoffComplete && !handoff.partial ? held.filter(id => id !== sid) : []);
-  const retained = new Set([sid, LEGACY_SHARED_SESSION_ID, ...held]);
   const transferredReferences = new Set<string>();
-  const now = Date.now();
-  const db = await openRecoveryDb();
   const pendingText = new Map<string, CommittedWebText>();
-  const cleanupClaims = await claimWebCleanup(db, retained, now);
-  const captures = captureRows(input);
   let publishedIds: string[] = [];
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([WEB_STORE, WEB_ARCHIVE_STORE], 'readwrite');
+    onTransaction?.(tx);
     const store = tx.objectStore(WEB_STORE);
     const archiveStore = tx.objectStore(WEB_ARCHIVE_STORE);
     let settled = false;
@@ -1949,6 +2052,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           for (const generation of consumed) addTransferredSourceReferences(manifests.get(generation), transferredReferences);
           const preserved = (previous?.documents ?? preservedLegacy)
             .filter(document => unserializedIds.has(document.id) && existing.has(document.id));
+          if (previous) for (const document of preserved) matchWrittenCapture(document.id, previous.addedAt);
 
           for (const sha of referenced) {
             if (archiveKeys.has(sha)) continue;
@@ -2040,7 +2144,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
               ({ generation, restored: [...restored], ...(pending && { pending }) })) } : {}),
             version: separated ? WEB_TEXT_VERSION : recoveryManifestVersion(documents),
             activeDocumentId: input.activeDocumentId,
-            documents: documents.map(d => d.ifcx ? markedRow(d, captures.get(d.id)) : d),
+            documents: documents.map(d => d.ifcx && !unserializedIds.has(d.id) ? markedRow(d, captures.get(d.id)) : d),
             addedAt: now,
           };
           store.put(manifest);
@@ -2086,22 +2190,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
           abortWrite(err);
         }
       }
-  }).finally(() => {
-    for (const release of cleanupClaims.values()) release();
   });
-  if (session.root && !protectedId) {
-    try { sessionStorage.removeItem(IFCX_SESSION_KEY); } catch { }
-  }
-  session.root = protectedId;
-  committedWebText = pendingText;
-  publishCaptures(captures, publishedIds, input.captured);
-  if (handoff) handoff.skipped = unserializedIds;
-  if (handoffComplete) {
-    restoredWeb = undefined;
-    if (consumed.size) keepHeldWebSessions(session, held.filter(id => id === session.root || !consumed.has(id)));
-    session.damaged = undefined;
-  }
-  return { generations: new Set([sid, ...held]), transferredReferences };
+  return { protectedId, pendingText, publishedIds, transferredReferences, consumed, unserializedIds, handoffComplete };
 }
 
 async function readWebManifests<T>(
@@ -2334,7 +2424,7 @@ async function quietWhenRefused(action: () => Promise<void>): Promise<void> {
   }
 }
 
-export function saveRecovery(input: RecoverySaveInput): Promise<RecoveryWritten> {
+export function saveRecovery(input: RecoverySaveInput, commit?: BackgroundCommit): Promise<RecoveryWritten> {
   return serializeRecoveryWrite(async () => {
     if (isTauri()) return await saveTauri(input);
     if (webStorageUnavailable) throw new RecoveryStorageUnavailableError();
@@ -2343,7 +2433,7 @@ export function saveRecovery(input: RecoverySaveInput): Promise<RecoveryWritten>
     try {
       const prepared = await prepareWebSourceCopies(input);
       const hadRestoredWeb = restoredWeb !== undefined;
-      const cleanup = await saveWeb(prepared.input, prepared.reusedCopies, prepared.fallbacks, prepared.resolvedCopies);
+      const cleanup = await saveWeb(prepared.input, prepared.reusedCopies, prepared.fallbacks, prepared.resolvedCopies, commit);
       webStorageProven = true;
       commitSourceCopies(new Map(prepared.input.documents.flatMap(document => document.ifcSource
         && prepared.resolvedCopies.has(document.id) && !prepared.retry.has(document.id)
@@ -2424,6 +2514,9 @@ export function recoveryHandoffPending(): boolean {
 
 export function closedDuringRecoveryHandoff(open: readonly { id: string }[]): boolean {
   const skipped = restoredWeb?.skipped;
+  for (const [id, capture] of manifestCaptures) {
+    if (typeof capture === 'object' && !open.some(document => document.id === id)) return true;
+  }
   if (!skipped?.size) return false;
   const remaining = new Set(open.map(document => document.id));
   for (const id of skipped) if (!remaining.has(id)) return true;

@@ -1,6 +1,7 @@
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import { recoverySnapshotInput, serializeRecoverySnapshot, writeRecoverySnapshot, type RecoverySnapshot } from './recoverySnapshotInput';
-import { closedDuringRecoveryHandoff, saveRecovery } from './recoveryStore';
+import { tryCommitRecovery } from './recoveryCommit';
+import { closedDuringRecoveryHandoff, saveRecovery, UnconfirmedRecoveryCommit } from './recoveryStore';
 import type { RecoveryDeltaTracker, RecoverySourceDocument } from './recoveryDelta';
 import { confirmRecordedPending } from './recoveryPendingSource';
 import { inRecoveryRound, savesBeforeCapture } from './recoverySaveMarks';
@@ -25,9 +26,12 @@ export async function runRecoveryTick(
       const save = await tracker.prepareAsync(active, retained, serialize,
         () => closedDuringRecoveryHandoff(documents) || savesBeforeCapture(captured, retained.map(document => document.id)));
       if (!save || !enabled()) return false;
-      const written = await saveRecovery({ ...save, captured, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
+      const written = await saveRecovery({ ...save, captured, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure }, tryCommitRecovery);
       tracker.commit(active, retained, written);
       return true;
+    } catch (error) {
+      if (error instanceof UnconfirmedRecoveryCommit) tracker.requireFullWrite();
+      throw error;
     } finally {
       confirmRecordedPending(id => tracker.recordedPendingSha256(id));
     }

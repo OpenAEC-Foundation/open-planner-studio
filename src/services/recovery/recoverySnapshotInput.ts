@@ -26,8 +26,10 @@ export function recoverySnapshotInput(source: IFCSaveSource, identities = false)
   };
 }
 
-export interface RecoverySnapshot {
-  readonly ifc: string;
+export type RecoveryIfc = string | { utf8: ArrayBuffer };
+
+export interface RecoverySnapshot<Ifc = RecoveryIfc> {
+  readonly ifc: Ifc;
   readonly identities?: RecoverySnapshotIdentities;
 }
 
@@ -47,7 +49,7 @@ export function writeRecoverySnapshotParts({ input, archive }: RecoverySnapshotI
   return { input, ifc: written.content, issuedGlobalIds: written.issuedGlobalIds };
 }
 
-export function writeRecoverySnapshot(snapshot: RecoverySnapshotInput): RecoverySnapshot {
+export function writeRecoverySnapshot(snapshot: RecoverySnapshotInput): RecoverySnapshot<string> {
   const { input, ifc, issuedGlobalIds } = writeRecoverySnapshotParts(snapshot);
   const identities = snapshot.identities ? snapshotIdentities(input, issuedGlobalIds, ifc, snapshot.identities === 'ifcx') : undefined;
   return { ifc, ...(identities ? { identities } : {}) };

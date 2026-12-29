@@ -1,12 +1,31 @@
 import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
-import { createSerialQueue } from '@/services/asyncUtil';
+import { isTauri } from '@/utils/platform';
+import { createSerialQueue, yieldTurn } from '@/services/asyncUtil';
+import { ValueCursor, weighValue } from '@/services/ifc/saveWorker/writerInputMirror';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import { recoverySnapshotInput, writeRecoverySnapshot, type RecoverySnapshot } from './recoverySnapshotInput';
-import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from './recoverySnapshot.worker';
+import type { RecoveryWorkerMessage, RecoveryWorkerRequest, RecoveryWorkerResponse } from './recoverySnapshot.worker';
 
-export type RecoveryWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
+export type RecoveryWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'addEventListener' | 'removeEventListener'>;
 
 class RecoverySerializationError extends Error {}
+
+const sliceBudget = { nodes: 16_000, bytes: 524_288 };
+
+async function sendSnapshot(worker: RecoveryWorker, request: RecoveryWorkerRequest, active: () => boolean) {
+  const { id, snapshot, web } = request;
+  if (weighValue(snapshot, sliceBudget)) {
+    worker.postMessage(request);
+    return;
+  }
+  const cursor = new ValueCursor(snapshot);
+  for (let index = 0; active(); index++) {
+    const part = cursor.next(sliceBudget);
+    worker.postMessage({ id, index, part, done: cursor.done, web } satisfies RecoveryWorkerMessage);
+    if (cursor.done) return;
+    await yieldTurn();
+  }
+}
 
 export function createRecoverySnapshotSerializer(
   createWorker: () => RecoveryWorker | null = () => typeof Worker === 'undefined' ? null
@@ -32,6 +51,7 @@ export function createRecoverySnapshotSerializer(
       const activeWorker = worker;
       const id = ++nextId;
       let timeout: ReturnType<typeof setTimeout> | undefined;
+      const unreadable = () => rejectActive?.(new Error('Crashherstel-worker kon het antwoord niet lezen.'));
       const abort = stop && (() => rejectActive?.(stop.reason));
       try {
         return await new Promise<RecoverySnapshot>((resolve, reject) => {
@@ -39,6 +59,7 @@ export function createRecoverySnapshotSerializer(
           if (abort) stop.addEventListener('abort', abort, { once: true });
           timeout = setTimeout(() => reject(new Error('Crashherstel-worker antwoordde niet binnen 60 seconden.')), 60_000);
           activeWorker.onmessage = ({ data }: MessageEvent<RecoveryWorkerResponse>) => {
+            if ('unreadable' in data) return unreadable();
             if (data.id !== id) return;
             if ('error' in data) {
               if (data.missingReferenceKey !== undefined) reject(new IfcMissingReferenceError(data.missingReferenceKey));
@@ -47,8 +68,8 @@ export function createRecoverySnapshotSerializer(
             } else resolve(data.identities ? { ifc: data.ifc, identities: data.identities } : { ifc: data.ifc });
           };
           activeWorker.onerror = (event) => { event.preventDefault(); reject(new Error(event.message)); };
-          activeWorker.onmessageerror = () => reject(new Error('Crashherstel-worker kon het antwoord niet lezen.'));
-          activeWorker.postMessage({ id, snapshot } satisfies RecoveryWorkerRequest);
+          activeWorker.addEventListener('messageerror', unreadable);
+          void sendSnapshot(activeWorker, { id, snapshot, web: !isTauri() }, () => rejectActive === reject).catch(reject);
         });
       } catch (error) {
         if (stop?.aborted) {
@@ -68,7 +89,7 @@ export function createRecoverySnapshotSerializer(
         rejectActive = null;
         activeWorker.onmessage = null;
         activeWorker.onerror = null;
-        activeWorker.onmessageerror = null;
+        activeWorker.removeEventListener('messageerror', unreadable);
       }
     });
   };

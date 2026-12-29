@@ -1,3 +1,4 @@
+import { ValueBuilder } from '@/services/ifc/saveWorker/writerInputMirror';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readIFC } from '@/services/ifc/ifcReader';
@@ -10,7 +11,7 @@ import { errorText } from '@/utils/errors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
-import { recoverySnapshotInput, serializeRecoveryInput, serializeRecoverySnapshot, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
+import { type RecoveryIfc, recoverySnapshotInput, serializeRecoveryInput, serializeRecoverySnapshot, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { createRecoverySnapshotSerializer, type RecoveryWorker } from '@/services/recovery/recoverySnapshotSerializer';
 import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from '@/services/recovery/recoverySnapshot.worker';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
@@ -47,9 +48,13 @@ async function main(): Promise<void> {
     return (stamp ? ifc.split(`'${stamp}'`).join("'<tijd>'") : ifc)
       .replace(/^(#\d+=IFCOWNERHISTORY\((?:[^,]*,){7})\d+\)/m, '$1<tijd>)');
   };
-  const parity = (source: IFCSaveSource, actual: string | { ifc: string }) => assert.equal(normalize(typeof actual === 'string' ? actual : actual.ifc), normalize(
-    writeIFC({ ...buildWriteIFCInput(source, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference' }),
-  ));
+  const parity = (source: IFCSaveSource, actual: RecoveryIfc | { ifc: RecoveryIfc }) => {
+    const ifc = typeof actual === 'object' && 'ifc' in actual ? actual.ifc : actual;
+    assert.ok(typeof ifc === 'string');
+    assert.equal(normalize(ifc), normalize(
+      writeIFC({ ...buildWriteIFCInput(source, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference' }),
+    ));
+  };
 
   for (const latest of [old, newer]) {
     const tracker = new RecoveryDeltaTracker(), inputs: IFCSaveSource[] = [];
@@ -64,10 +69,9 @@ async function main(): Promise<void> {
     assert.equal(inputs.length, latest === old ? 1 : 2, 'Hergebruik alleen een ongewijzigde momentopname.');
   }
 
-  class Transport implements RecoveryWorker {
+  class Transport extends EventTarget implements RecoveryWorker {
     onmessage: Worker['onmessage'] = null;
     onerror: Worker['onerror'] = null;
-    onmessageerror: Worker['onmessageerror'] = null;
     requests: RecoveryWorkerRequest[] = [];
     terminated = false;
     postMessage(message: RecoveryWorkerRequest) { this.requests.push(structuredClone(message)); }
@@ -132,9 +136,9 @@ async function main(): Promise<void> {
   parity(newer, await restartedWrite);
   cancellable.dispose();
 
-  for (const factory of [() => null, () => { throw new Error('CSP'); }, () => ({
-    ...new Transport(), postMessage: () => { throw new Error('DataCloneError'); }, terminate: () => undefined,
-  })]) {
+  const uncloneable = new Transport();
+  uncloneable.postMessage = () => { throw new Error('DataCloneError'); };
+  for (const factory of [() => null, () => { throw new Error('CSP'); }, () => uncloneable]) {
     const fallback = createRecoverySnapshotSerializer(factory);
     parity(old, await fallback.serialize(old));
     fallback.dispose();
@@ -220,11 +224,11 @@ async function main(): Promise<void> {
   release(serializeRecoverySnapshot(old));
   assert.equal(await stopped, false);
   assert.equal((await loadRecovery()).docs.length, 0);
-  assert.equal(stoppedTracker.hasPersistedSnapshot, false);
+  assert.equal(stoppedTracker.mayHaveStoredSnapshot, false);
 
   const retryTracker = new RecoveryDeltaTracker();
   await assert.rejects(runRecoveryTick(retryTracker, 'a', [doc(old)], async () => { throw new Error('writerfout'); }));
-  assert.equal(retryTracker.hasPersistedSnapshot, false);
+  assert.equal(retryTracker.mayHaveStoredSnapshot, false);
   assert.equal(await runRecoveryTick(retryTracker, 'a', [doc(newer)]), true);
   const cached = new RecoveryDeltaTracker();
   let count = 0;
@@ -377,10 +381,10 @@ async function main(): Promise<void> {
     await clearRecovery();
     const tracker = new RecoveryDeltaTracker();
     const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, ctx, { app: ctx, showNotification() {} });
-    const workerGlobal = {
+    const workerGlobal = Object.assign(new EventTarget(), {
       onmessage: null as ((event: { data: RecoveryWorkerRequest }) => void) | null,
       postMessage: (data: RecoveryWorkerResponse) => transport.emit(structuredClone(data)),
-    };
+    });
     const transport = new class extends Transport {
       override postMessage(request: RecoveryWorkerRequest) {
         super.postMessage(request);
@@ -391,6 +395,7 @@ async function main(): Promise<void> {
       '@/utils/errors': { errorText },
       '@/services/ifc/ifcErrors': { IfcCalendarTimePrecisionError, IfcMissingReferenceError },
       './recoverySnapshotInput': { writeRecoverySnapshot },
+      '@/services/ifc/saveWorker/writerInputMirror': { ValueBuilder },
     }, { self: workerGlobal });
     const client = createRecoverySnapshotSerializer(() => transport);
     await runRecoveryTick(tracker, 'a', [doc(old), { ...doc(old), id: 'b' }], client.serialize);
