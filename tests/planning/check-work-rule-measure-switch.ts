@@ -10,7 +10,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { leftRecordedDatesMode, needsExitRecompute, type RecordedDatesObservation } from '@/state/recordedDatesExit';
+import { dueCalculation } from '@/state/failedSolveGate';
 import { checkVoltooid } from './checkKit';
 
 let checks = 0;
@@ -79,14 +79,8 @@ function stand(f: Fixture) {
 const OPGESLAGEN = { unit: 'days', minutes: null, days: 3, aStart: WO, aFinish: VR_EINDE, bStart: B_OPGESLAGEN, inMode: true, stale: false };
 
 function viaUi(f: Fixture, action: () => void): number {
-  const observe = (): RecordedDatesObservation => {
-    const s = f.context.store.getState();
-    return { documentId: s.activeDocumentId, inMode: s.datesAsRecorded, scheduleStale: s.scheduleStale, history: s.historyEvents };
-  };
-  const prev = observe();
   action();
-  const next = observe();
-  if (!leftRecordedDatesMode(prev, next) || !needsExitRecompute(next.documentId, observe())) return 0;
+  if (dueCalculation(f.context.store.getState(), false) !== 'recorded') return 0;
   f.context.store.getState().runCPM({ withinEvent: true });
   return 1;
 }

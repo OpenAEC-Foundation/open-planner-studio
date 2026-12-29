@@ -82,24 +82,35 @@ export function preparePromotion(
     || ifcFullWriteBlocked(state) || ifcFullWriteBlocked(main)) return null;
 
   const keepName = state.project.name === link.generatedName || state.project.name === main.project.name;
-  const sameMain = unchangedDocument(state, mainId), sameVariant = unchangedDocument(state, variantId);
-  const current = (live: AppState) => live.activeDocumentId === variantId && activeVariant(live) === link
-    && sameMain(live) && sameVariant(live) && !ifcFullWriteBlocked(live)
-    && !saveQuestionOpen(live.ui) && !live.documents.some(d => (d.id === mainId || d.id === variantId) && d.saveState?.saving)
-    && !live.ui.appClosing && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId;
+  const unchangedMain = unchangedDocument(state, mainId), unchangedVariant = unchangedDocument(state, variantId);
   return {
     mainId, variantId, changed: documentDataChanged(keepMainFields(link.original, main, keepName), snapshotOfPayload(main)),
     backup: async () => {
+      let sameMain = unchangedMain, sameVariant = unchangedVariant;
+      const current = (live: AppState) => live.activeDocumentId === variantId && activeVariant(live) === link
+        && sameMain(live) && sameVariant(live) && !ifcFullWriteBlocked(live)
+        && !saveQuestionOpen(live.ui) && !live.documents.some(d => (d.id === mainId || d.id === variantId) && d.saveState?.saving)
+        && !live.ui.appClosing && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId;
+      for (const id of [variantId, mainId]) {
+        if (!current(get())) return null;
+        const calculation = get().settleScheduleForSave(id);
+        if (!calculation) continue;
+        const commit = await calculation;
+        if (!commit || !current(commit.before)) return null;
+        if (id === mainId) sameMain = unchangedDocument(commit.after, mainId);
+        else sameVariant = unchangedDocument(commit.after, variantId);
+      }
       const live = get();
-      if (!current(live)) return null;
-      const variant = keepMainFields(snapshotOfPayload(capturePayload(live)), main, keepName);
+      const plan = live.documents.find(d => d.id === mainId)?.payload;
+      if (!plan || !current(live)) return null;
+      const variant = keepMainFields(snapshotOfPayload(capturePayload(live)), plan, keepName);
       const promoted: DocumentPayload = {
-        ...main, ...variant,
-        taskTypesVisible: main.taskTypesVisible || live.taskTypesVisible,
+        ...plan, ...variant,
+        taskTypesVisible: plan.taskTypesVisible || live.taskTypesVisible,
         resourceLoadResult: null, selectedTaskIds: [], activeTaskId: null, autoSaveToFile: false,
       };
       markDocumentEdited(promoted);
-      if (main.ifcSource) {
+      if (plan.ifcSource) {
         const compatible = await runProjectFileWrite(async () => {
           if (!current(get())) return false;
           const output = await prepareIfcOutput(promoted, buildWriteIFCInput(promoted, 'merge'),

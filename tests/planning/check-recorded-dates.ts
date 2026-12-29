@@ -27,12 +27,7 @@ import { parseStep } from './ifcSchemaCheck';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { IFC_TASKTIME_SLOTS, TASKTIME_SLOT } from '@/services/ifc/ifcTaskSlots';
 import { externIfc, taskArgs } from '../fixtures/recordedDatesIfc';
-import {
-  leftRecordedDatesMode,
-  needsExitRecompute,
-  restoredFromHistory,
-  type RecordedDatesObservation,
-} from '@/state/recordedDatesExit';
+import { dueCalculation } from '@/state/failedSolveGate';
 import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import { currentRecordedTimes } from '@/state/minuteModelTransition';
 import { markScheduleStale } from '@/state/transaction';
@@ -932,43 +927,30 @@ async function main(): Promise<void> {
   }
 
   {
-    const obs = (o: Partial<RecordedDatesObservation> = {}): RecordedDatesObservation =>
-      ({ documentId: 'doc-1', inMode: false, scheduleStale: false, history: [], ...o });
-
-    truthy('10E-1 modus verlaten binnen hetzelfde document ⇒ inplannen',
-      leftRecordedDatesMode(obs({ inMode: true }), obs({ inMode: false })));
-    truthy('10E-2 modus staat nog aan ⇒ niets in te plannen',
-      !leftRecordedDatesMode(obs({ inMode: true }), obs({ inMode: true })));
-    truthy('10E-3 modus stond al uit ⇒ niets in te plannen',
-      !leftRecordedDatesMode(obs({ inMode: false }), obs({ inMode: false })));
-    truthy('10E-4 documentwissel telt niet als verlaten',
-      !leftRecordedDatesMode(obs({ inMode: true }), obs({ documentId: 'doc-2', inMode: false })));
-
-    truthy('10E-5 bij uitvoeren: verouderd en modus uit ⇒ rekenen',
-      needsExitRecompute('doc-1', obs({ scheduleStale: true })));
-    truthy('10E-6 bij uitvoeren: niet meer verouderd ⇒ niet rekenen',
-      !needsExitRecompute('doc-1', obs({ scheduleStale: false })));
-    truthy('10E-7 bij uitvoeren: modus opnieuw aan (undo) ⇒ niet rekenen',
-      !needsExitRecompute('doc-1', obs({ inMode: true, scheduleStale: true })));
-    truthy('10E-8 bij uitvoeren: intussen van document gewisseld ⇒ niet rekenen',
-      !needsExitRecompute('doc-1', obs({ documentId: 'doc-2', scheduleStale: true })));
-
-    const applied = [{ id: 'e1', state: 'applied' as const }, { id: 'e2', state: 'applied' as const }];
-    const afterUndo = [applied[0], { id: 'e2', state: 'undone' as const }];
-    truthy('10E-9 undo verlaat de modus ⇒ niet inplannen',
-      !leftRecordedDatesMode(obs({ inMode: true, history: applied }), obs({ inMode: false, history: afterUndo })));
-    truthy('10E-10 redo verlaat de modus ⇒ niet inplannen',
-      !leftRecordedDatesMode(obs({ inMode: true, history: afterUndo }), obs({ inMode: false, history: applied })));
-    truthy('10E-11 bewerking met een nieuw event verlaat de modus ⇒ wel inplannen',
-      leftRecordedDatesMode(obs({ inMode: true, history: applied }),
-        obs({ inMode: false, history: [...applied, { id: 'e3', state: 'applied' }] })));
-    truthy('10E-12 bewerking die een undone event opruimt ⇒ wel inplannen',
-      leftRecordedDatesMode(obs({ inMode: true, history: afterUndo }),
-        obs({ inMode: false, history: [applied[0], { id: 'e3', state: 'applied' }] })));
-    truthy('10E-13 modus verlaten zonder historiewijziging ⇒ wel inplannen',
-      leftRecordedDatesMode(obs({ inMode: true, history: applied }), obs({ inMode: false, history: applied })));
-    truthy('10E-14 restoredFromHistory: dezelfde array is geen herstel',
-      !restoredFromHistory(applied, applied));
+    S().newProject();
+    S().applyLoadedProject(inMode(externIfc('10e')), { filePath: null, recompute: true });
+    const first = S().activeDocumentId;
+    const aId = idOfWbs('1.1');
+    const bId = idOfWbs('1.2');
+    const due = () => dueCalculation(S(), false);
+    eq('10E-1 openen laat opgeslagen datums intact', due(), undefined);
+    const time = S().tasks.find(t => t.id === aId)!.time;
+    S().updateTask(aId, { time: { ...time, scheduleDuration: 3 } });
+    eq('10E-2 eerste datumwijziging vergt één berekening', due(), 'recorded');
+    S().undo();
+    eq('10E-3 ongedaan maken herstelt de opgeslagen datums', due(), undefined);
+    eq('10E-4 de oorspronkelijke start blijft staan', earlyStartOf(bId), '2026-03-16T07:00');
+    S().redo();
+    eq('10E-5 opnieuw doen herstelt de openstaande berekening', due(), 'recorded');
+    S().newDocument();
+    eq('10E-6 een ander document wacht nergens op', due(), undefined);
+    S().switchDocument(first);
+    eq('10E-7 terugkeren hervat de openstaande berekening', due(), 'recorded');
+    S().runCPM({ withinEvent: true });
+    eq('10E-8 opvolger gebruikt de nieuwe duur', earlyStartOf(bId), '2026-03-05T07:00');
+    eq('10E-9 na de berekening is de opdracht klaar', due(), undefined);
+    S().updateTask(aId, { time: { ...time, scheduleDuration: 4 } });
+    eq('10E-10 verdere bewerkingen wachten weer op F5', due(), undefined);
   }
 
   {

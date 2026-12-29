@@ -421,6 +421,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       cpmResult: src.cpmResult,
       resourceLoadResult: src.resourceLoadResult,
       scheduleStale: src.scheduleStale,
+      recordedRecalcPending: src.recordedRecalcPending,
       recordedDates: src.recordedDates,
       datesAsRecorded: src.datesAsRecorded,
       minuteModelPending: src.minuteModelPending,
@@ -741,7 +742,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
         if (result.error) continue;
         next = {
           ...payload, tasks, cpmResult: result, scheduleStale: false, resourceLoadResult: null,
-          datesAsRecorded: false, recordedDates: null,
+          datesAsRecorded: false, recordedDates: null, recordedRecalcPending: false,
         };
       } catch {
         continue;

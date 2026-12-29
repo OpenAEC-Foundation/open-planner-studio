@@ -1,5 +1,5 @@
 import type { AppState } from '@/state/appStore';
-import { needsAutomaticCalculation } from '@/state/failedSolveGate';
+import { dueCalculation } from '@/state/failedSolveGate';
 import type { DocumentPayload, TargetFingerprint } from '@/state/documentContract';
 import { rememberLiteralCalendarsWritten } from '@/state/savedLiteralCalendars';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
@@ -151,11 +151,14 @@ export function createFileAutoSaveController(deps: {
     getState().notify(MODEL_AUTOSAVE_USE_SAVE_NOTICE);
   };
   const payloadOf = (id: string) => getState().getOpenDocumentPayloads().find(d => d.id === id)?.payload;
-  const settleSleeping = (candidate: ActualAutoSaveCandidate) => {
+  const settleSleeping = (candidate: ActualAutoSaveCandidate, signal?: AbortSignal) => {
     const state = getState();
-    if (state.activeDocumentId === candidate.id || !state.ui.autoCalcCPM) return;
-    if (!sameDocumentContent(state, candidate)) return Promise.resolve(false);
-    return state.settleScheduleForSave(candidate.id);
+    if (state.activeDocumentId === candidate.id) return;
+    const payload = state.documents.find(d => d.id === candidate.id)?.payload;
+    if (!payload || !sameDocumentContent(state, candidate) || candidate.source.ifcSource !== payload.ifcSource
+      || !sameIFCSource(candidate.source, payload)) return Promise.resolve(null);
+    return state.settleScheduleForSave(candidate.id, signal)
+      ?.then(commit => commit?.after.documents.find(d => d.id === candidate.id)?.payload ?? null);
   };
   const knownTargetOf = (id: string): KnownTargetState => ({ known: payloadOf(id)?.knownTargetFingerprint ?? null });
 
@@ -195,14 +198,14 @@ export function createFileAutoSaveController(deps: {
 
   const modelRound = async (candidate: ActualAutoSaveCandidate, turn: YieldingTurn, stage: (prepared: PreparedIfcWrite) => void): Promise<ModelRound> => {
     const { yielded } = turn;
-    const calculation = settleSleeping(candidate);
-    if (calculation && !await calculation) return 'stale';
+    const calculation = settleSleeping(candidate, yielded);
+    const expected = calculation ? await calculation : candidate.source;
     if (yielded.aborted) return 'yielded';
     const current = payloadOf(candidate.id);
     if (!current) return false;
     const document: DocumentContentRef = { id: candidate.id, content: candidate.content };
     if (!sameDocumentContent(getState(), document)) return 'stale';
-    if (candidate.source.ifcSource !== current.ifcSource || !sameIFCSource(candidate.source, current)) return 'stale';
+    if (!expected || expected.ifcSource !== current.ifcSource || !sameIFCSource(expected, current)) return 'stale';
     const ref = candidate.ref!;
     if (ref.kind === 'site') return 'refused';
     const source = current.ifcSource!;
@@ -390,7 +393,7 @@ export function createFileAutoSaveController(deps: {
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
     const state = getState();
     if (id === state.activeDocumentId && (state.calculationPending
-      || (state.ui.autoCalcCPM && needsAutomaticCalculation(payload)))) return false;
+      || dueCalculation(payload, state.ui.autoCalcCPM))) return false;
     const target = autoSaveRef(payload);
     settleRefusal(id, payload, target);
     return !!target && payload.autoSaveToFile && payload.autoSaveStart !== 'awaitingEdit'
@@ -474,7 +477,7 @@ export function createFileAutoSaveController(deps: {
       const { start, onto } = opened?.fileFormat === 'ifcx'
         ? await ifcxOntoCurrent(known, candidate.ref, opened.ifcxSource) : { start: known, onto: undefined };
       const calculation = settleSleeping(candidate);
-      if (calculation && !await calculation) return 'stale';
+      const expected = calculation ? await calculation : candidate.source;
       const current = getState().getOpenDocumentPayloads().find((d) => d.id === candidate.id)?.payload;
       const captured = captureRecoveryState();
       if (!current) return false;
@@ -489,7 +492,7 @@ export function createFileAutoSaveController(deps: {
         || !target || !sameFileRefSync(target, candidate.ref!)) return 'refused';
       const document = { id: candidate.id, content: candidate.content };
       if (!sameDocumentContent(getState(), document)) return 'stale';
-      if (candidate.source.ifcSource !== current.ifcSource || !sameIFCSource(candidate.source, current)) return 'stale';
+      if (!expected || expected.ifcSource !== current.ifcSource || !sameIFCSource(expected, current)) return 'stale';
       // #804 stap 6: de momentopname en het rekenen onder het schrijfslot, via dezelfde berekenfunctie als Ctrl+S
       // (de opslagworker). Typt de planner intussen, dan schrijft de ronde deze momentopname en blijft het document
       // gewijzigd (`commitSavedDocument`); de volgende ronde neemt het latere werk mee.

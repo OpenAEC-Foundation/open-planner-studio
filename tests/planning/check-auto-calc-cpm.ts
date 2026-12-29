@@ -1,6 +1,6 @@
 import { createAppStoreContext } from '@/state/appStore';
 import { markScheduleStale } from '@/state/transaction';
-import { createFailedSolveGate } from '@/state/failedSolveGate';
+import { createFailedSolveGate, dueCalculation } from '@/state/failedSolveGate';
 import { checkVoltooid } from './checkKit';
 
 const store = createAppStoreContext().store;
@@ -28,7 +28,7 @@ const failedSolve = createFailedSolveGate(S());
 let pending = false;
 const maybeScheduleRun = () => {
   const state = S();
-  if (failedSolve.blocks(state) || !state.ui.autoCalcCPM || !state.scheduleStale) return;
+  if (failedSolve.blocks(state) || !dueCalculation(state, state.ui.autoCalcCPM)) return;
   pending = true;
 };
 store.subscribe(maybeScheduleRun);
@@ -38,7 +38,7 @@ function drain(): number {
   while (pending && runs < MAX_RUNS) {
     pending = false;
     const s = S();
-    if (failedSolve.blocks(s) || !s.ui.autoCalcCPM || !s.scheduleStale) continue;
+    if (failedSolve.blocks(s) || !dueCalculation(s, s.ui.autoCalcCPM)) continue;
     s.runCPM();
     runs++;
   }

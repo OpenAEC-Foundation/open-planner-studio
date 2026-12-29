@@ -42,7 +42,6 @@ import { useAutoCalcCPM } from '@/hooks/useAutoCalcCPM';
 import { useExternalSourceCheck } from '@/hooks/useExternalSourceCheck';
 import { useDependentProjectsAutoSearch } from '@/hooks/useDependentProjectsAutoSearch';
 import { useExternalSourceWatch } from '@/hooks/useExternalSourceWatch';
-import { useExitRecordedDates } from '@/hooks/useExitRecordedDates';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useAppCloseGuard } from '@/hooks/useAppCloseGuard';
 import { useRecoveryRestore } from '@/hooks/useRecoveryRestore';
@@ -287,10 +286,6 @@ function AppContent() {
   useDependentProjectsAutoSearch();
   // Stap 1.6: in de desktop-app de map van elk bronbestand bewaken, zodat de balk meteen komt.
   useExternalSourceWatch();
-
-  // "Datums zoals opgeslagen": rekent één keer door zodra de modus via een BEWERKING
-  // wordt verlaten — F5 en de strook zelf roepen runCPM al rechtstreeks aan, dit dekt de rest.
-  useExitRecordedDates();
 
   // "(geen)"-bandlabel voor de gedeelde viewRows-pijplijn: de vertaalde
   // string wordt vanuit deze consument doorgegeven — de engine/store blijft i18n-vrij.

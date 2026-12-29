@@ -14,7 +14,7 @@ export type Snapshot = Pick<
   DocumentPayload,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
   | 'activityCodeTypes' | 'customFieldDefs' | 'customTaskTypes' | 'cpmResult'
-  | 'scheduleStale' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds' | 'recordedDates' | 'datesAsRecorded'
+  | 'scheduleStale' | 'recordedRecalcPending' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds' | 'recordedDates' | 'datesAsRecorded'
   | 'minuteModelPending' | 'ifcGlobalIds' | 'ifcxReferences' | 'ifcUnreadableJson'
 >;
 
@@ -63,6 +63,7 @@ export function migrateSnapshot(raw: Snapshot): Snapshot {
     ifcUnreadableJson: raw.ifcUnreadableJson ?? null,
     cpmResult: raw.cpmResult ?? null,
     scheduleStale: raw.scheduleStale ?? false,
+    recordedRecalcPending: raw.recordedRecalcPending ?? false,
     baselines: raw.baselines ?? [],
     activeBaselineId: raw.activeBaselineId !== undefined ? raw.activeBaselineId : null,
     comparedBaselineIds: raw.comparedBaselineIds ?? [null, null],

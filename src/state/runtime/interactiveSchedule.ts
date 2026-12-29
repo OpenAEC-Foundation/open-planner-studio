@@ -3,7 +3,14 @@ import type { AppState } from '../appStoreFactory';
 import type { AppSlice } from '../slices/types';
 import { documentContentOf, sameDocumentContent } from '../documentSaveState';
 import { isAutoCalcHeld, waitForEditToFinish } from '../editHold';
+import { changesOnlyDateNeutralFields } from '../taskDateChanges';
+import { resourceLoadInputsUnchanged } from '../resourceLoadReuse';
 import type { StoreRuntime } from './storeRuntime';
+
+export interface ScheduleCommit {
+  before: AppState;
+  after: AppState;
+}
 
 export type ScheduleCompute = (request: ScheduleRequest, signal: AbortSignal) => Promise<ScheduleCalculation>;
 export type CalculationReason = 'automatic' | 'manual' | 'recorded' | 'save';
@@ -24,14 +31,17 @@ export async function calculateInBackground(
   }
 }
 
-export function sameScheduleInputs(before: AppState, next: AppState): boolean {
-  return next.activeDocumentId === before.activeDocumentId && next.tasks === before.tasks
+export function sameScheduleInputs(before: AppState, next: AppState, allowLabels = false): boolean {
+  return next.activeDocumentId === before.activeDocumentId
     && next.sequences === before.sequences && next.project === before.project
     && next.resources === before.resources && next.assignments === before.assignments
     && next.calendar === before.calendar && next.calendars === before.calendars
     && next.cpmResult === before.cpmResult && next.scheduleStale === before.scheduleStale
     && next.datesAsRecorded === before.datesAsRecorded && next.recordedDates === before.recordedDates
-    && next.minuteModelPending === before.minuteModelPending;
+    && next.recordedRecalcPending === before.recordedRecalcPending
+    && next.minuteModelPending === before.minuteModelPending
+    && (next.tasks === before.tasks || (allowLabels && resourceLoadInputsUnchanged(before, next)
+      && next.tasks.every((task, i) => changesOnlyDateNeutralFields(before.tasks[i], task))));
 }
 
 export function interactiveSchedule(
@@ -39,19 +49,21 @@ export function interactiveSchedule(
   store: Parameters<AppSlice<unknown>>[2],
   requestFor: (before: AppState, report: boolean) => ScheduleRequest,
   apply: (request: ScheduleRequest, calculation: ScheduleCalculation, withinEvent?: boolean) => void,
-): (reason: CalculationReason) => Promise<boolean> {
-  let pending: { controller: AbortController; done: Promise<boolean>; reason: CalculationReason } | undefined;
+) {
+  let pending: { controller: AbortController; done: Promise<ScheduleCommit | null>; reason: CalculationReason; saving: boolean } | undefined;
 
-  return (reason) => {
+  const inFlight = () => !!pending && !pending.controller.signal.aborted;
+  const request = (reason: CalculationReason): Promise<ScheduleCommit | null> => {
     const before = store.getState();
     const compute = backgroundSchedule(runtime, before);
     if (!compute) {
       if (reason === 'manual') before.recalculate();
       else before.runCPM({ withinEvent: reason === 'recorded' || reason === 'save' });
-      return Promise.resolve(true);
+      return Promise.resolve({ before, after: store.getState() });
     }
 
-    if (pending && !pending.controller.signal.aborted) {
+    if (pending && inFlight()) {
+      if (reason === 'save') pending.saving = true;
       if (pending.reason === 'automatic' && reason !== 'automatic') pending.reason = reason;
       return pending.done;
     }
@@ -59,23 +71,26 @@ export function interactiveSchedule(
     const content = documentContentOf(before, before.activeDocumentId);
     const controller = new AbortController();
     const { signal } = controller;
-    const request = requestFor(before, reason === 'manual' && !before.ui.autoCalcCPM);
-    const valid = (next: AppState) => sameScheduleInputs(before, next) && (!content || sameDocumentContent(next, content))
-      && (pending?.reason !== 'automatic' || next.ui.autoCalcCPM);
+    const job = requestFor(before, reason === 'manual' && !before.ui.autoCalcCPM);
+    let accepted = before;
+    const valid = (next: AppState) => sameScheduleInputs(accepted, next, !pending?.saving)
+      && (!content || sameDocumentContent(next, content)) && (pending?.reason !== 'automatic' || next.ui.autoCalcCPM);
     const unsubscribe = store.subscribe(next => {
       if (!valid(next)) controller.abort();
+      else accepted = next;
     });
     const run = async () => {
       try {
-        const calculated = await calculateInBackground(compute, request, signal);
-        if (!calculated) return false;
+        const calculated = await calculateInBackground(compute, job, signal);
+        if (!calculated) return null;
         while (!signal.aborted && isAutoCalcHeld()) await waitForEditToFinish(signal);
-        if (signal.aborted || !valid(store.getState())) return false;
+        const current = store.getState();
+        if (signal.aborted || !valid(current)) return null;
         const applying = pending?.reason;
         unsubscribe();
         pending = undefined;
-        apply(request, calculated, applying === 'recorded' || applying === 'save');
-        return true;
+        apply(job, calculated, applying === 'recorded' || applying === 'save');
+        return { before: current, after: store.getState() };
       } finally {
         unsubscribe();
         if (pending?.controller === controller) pending = undefined;
@@ -83,8 +98,9 @@ export function interactiveSchedule(
       }
     };
     const done = Promise.resolve().then(run);
-    pending = { controller, done, reason };
+    pending = { controller, done, reason, saving: reason === 'save' };
     store.setState({ calculationPending: true });
     return done;
   };
+  return { request, inFlight };
 }

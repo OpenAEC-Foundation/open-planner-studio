@@ -46,10 +46,18 @@ function failureFor(state: GateState) {
   return input;
 }
 
-export function needsAutomaticCalculation(state: GateState & Pick<AppState, 'scheduleStale' | 'datesAsRecorded'>): boolean {
-  if (!state.scheduleStale || state.datesAsRecorded) return false;
+export function rememberFailedSolve(state: GateState): void {
+  if (state.cpmResult?.error) failedInputs.set(state.cpmResult, planningInputOf(state));
+}
+
+export function dueCalculation(
+  state: GateState & Pick<AppState, 'scheduleStale' | 'datesAsRecorded' | 'recordedRecalcPending'>,
+  automatic: boolean,
+): 'recorded' | 'automatic' | undefined {
+  if (!state.scheduleStale || state.datesAsRecorded || (!state.recordedRecalcPending && !automatic)) return;
   const failed = failureFor(state);
-  return !failed || !samePlanningInput(failed, planningInputOf(state));
+  if (failed && samePlanningInput(failed, planningInputOf(state))) return;
+  return state.recordedRecalcPending ? 'recorded' : 'automatic';
 }
 
 export interface FailedSolveGate {

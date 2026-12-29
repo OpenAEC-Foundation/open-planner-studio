@@ -671,8 +671,20 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const settleSchedule = (requested: DocumentContentRef): Promise<boolean> | undefined => {
     const state = get();
-    if (!sameDocumentContent(state, requested)) return Promise.resolve(false);
-    return state.settleScheduleForSave(requested.id);
+    const failed = (err: unknown) => {
+      get().notify({ severity: 'error', messageKey: 'notifications.scheduleFailed', detail: saveErrorDetail(err), dedupeKey: 'cpm-error' });
+      return false;
+    };
+    const accepted = (ok: boolean) => {
+      if (!ok) get().notify(SAVE_CHANGED_NOTICE);
+      return ok;
+    };
+    if (!sameDocumentContent(state, requested)) return Promise.resolve(accepted(false));
+    try {
+      return state.settleScheduleForSave(requested.id)?.then(commit => accepted(!!commit), failed);
+    } catch (error) {
+      return Promise.resolve(failed(error));
+    }
   };
 
   let saveAttemptSequence = 0;
@@ -704,10 +716,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return false;
     }
     const calculation = settleSchedule(requested);
-    if (calculation && !await calculation) {
-      get().notify(SAVE_CHANGED_NOTICE);
-      return false;
-    }
+    if (calculation && !await calculation) return false;
     const live = get();
     const current = saveSourceForDocument(live, documentId);
     if (!current || (live.activeDocumentId !== documentId) !== sleeping || !sameDocumentContent(live, requested)) {
@@ -990,10 +999,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (!(await settleIfcSchemaQuestion())) return false;
     if (!(await settleDependentAnchors())) return false;
     const calculation = settleSchedule(requested);
-    if (calculation && !await calculation) {
-      get().notify(SAVE_CHANGED_NOTICE);
-      return false;
-    }
+    if (calculation && !await calculation) return false;
     const state = forCopy(get(), 'saveAs');
     const captured = captureRecoveryState();
     const documentId = state.activeDocumentId;

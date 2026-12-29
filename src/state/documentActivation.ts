@@ -275,6 +275,7 @@ export function prepareLoadedPayload(
     solveInputFor(payload.project, payload.tasks, payload.sequences, payload.calendar, payload.calendars), originalTasks);
   if (payload.cpmResult.error) rememberCalculatedStarts(payload.tasks);
   payload.scheduleStale = false;
+  payload.recordedRecalcPending = false;
   return payload;
 }
 
@@ -346,5 +347,6 @@ function entersRecordedModeOnOpen(parsed: RecordedSourceInput, prepared: Documen
 function enterRecordedDatesMode(payload: DocumentPayload, times: Record<string, RecordedTime>): void {
   payload.cpmResult = applyRecordedTimesToTasks(payload.tasks, times, payload.calendar, payload.calendars);
   payload.datesAsRecorded = true;
+  payload.recordedRecalcPending = false;
   payload.scheduleStale = false;
 }

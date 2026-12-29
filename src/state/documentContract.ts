@@ -48,6 +48,7 @@ export interface DocumentPayload {
   cpmResult: CPMResult | null;
   resourceLoadResult: ResourceLoadResult | null;
   scheduleStale: boolean;
+  recordedRecalcPending: boolean;
   recordedDates: RecordedDatesState | null;
   datesAsRecorded: boolean;
   minuteModelPending: boolean;
@@ -188,6 +189,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'cpmResult', get: (s) => s.cpmResult, set: (s, v) => { s.cpmResult = v; }, fresh: () => null, snapshot: 'derived' }),
   field({ key: 'resourceLoadResult', get: (s) => s.resourceLoadResult, set: (s, v) => { s.resourceLoadResult = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.resourceLoadResult ?? null }),
   field({ key: 'scheduleStale', get: (s) => s.scheduleStale, set: (s, v) => { s.scheduleStale = v; }, fresh: () => false, snapshot: 'derived', fromPayload: (p) => p.scheduleStale ?? false }),
+  field({ key: 'recordedRecalcPending', get: s => s.recordedRecalcPending, set: (s, v) => { s.recordedRecalcPending = v; }, fresh: () => false, snapshot: 'derived', fromPayload: p => p.recordedRecalcPending ?? false }),
   field({ key: 'recordedDates', get: (s) => s.recordedDates, set: (s, v) => { s.recordedDates = v; }, fresh: () => null, snapshot: 'derived', fromPayload: (p) => p.recordedDates ?? null }),
   field({ key: 'datesAsRecorded', get: (s) => s.datesAsRecorded, set: (s, v) => { s.datesAsRecorded = v; }, fresh: () => false, snapshot: 'derived', fromPayload: (p) => p.datesAsRecorded ?? false }),
   field({ key: 'minuteModelPending', get: (s) => s.minuteModelPending, set: (s, v) => { s.minuteModelPending = v; }, fresh: () => false, snapshot: 'derived', fromPayload: (p) => p.minuteModelPending ?? false }),
