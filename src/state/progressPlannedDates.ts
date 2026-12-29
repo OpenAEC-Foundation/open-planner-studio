@@ -1,12 +1,17 @@
+import { asapFromNetwork } from '@/engine/scheduler/asap';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
-import { cloneTasksForSolve, plannedDatesBeforeStatusShift, solveProject } from '@/engine/scheduler/solveProject';
-import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
-import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
+import {
+  cloneTasksForSolve, lookupProgressDates, plannedDatesBeforeStatusShift, previewBeforeStatusShift,
+  progressForwardPass, solveProject, supportsProgressLookup, type ProgressPreview,
+} from '@/engine/scheduler/solveProject';
+import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
+import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { durationCompletionDates, settleDurationAftermath } from '@/engine/work/workRuleApply';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Task } from '@/types/task';
+import { groupBy } from '@/utils/collections';
 import { clearLevelingGaps, hourInputFinishBasis, taskCalendarHoursPerDay, taskTriggerChanges, taskWorkMinutesOf } from '@/utils/taskDefaults';
 import type { AppState } from './appStore';
 
@@ -15,22 +20,62 @@ type ProgressPlanning = Pick<AppState,
   | 'cpmResult' | 'datesAsRecorded' | 'scheduleStale'>;
 
 function progressSolveInput(state: ProgressPlanning) {
-  const input = solveInputFor(state.project, cloneTasksForSolve(state.tasks), state.sequences, state.calendar, state.calendars);
+  const { project, tasks, sequences, calendar, calendars } = state;
+  const input = solveInputFor(project, tasks, sequences, calendar, calendars);
   return {
     ...input,
     schedulingOptions: { ...input.schedulingOptions, unstartedIgnoresStatusDate: true },
   };
 }
 
-function solveProgressPlacement(state: ProgressPlanning): ReturnType<typeof solveProject> {
-  return solveProject(progressSolveInput(state));
+function solveProgressPlacement(state: ProgressPlanning): CPMResult {
+  return solveProject({ ...progressSolveInput(state), tasks: cloneTasksForSolve(state.tasks) });
+}
+
+type ProgressLookup = (id: string) => PlannedProgressDates | undefined;
+type ProgressDates = Map<string, PlannedProgressDates | undefined>;
+type Placement = Pick<ProgressPlanning, 'project' | 'sequences' | 'calendar' | 'calendars'> & {
+  dates: ProgressDates;
+};
+
+const placements = new WeakMap<Task[], Placement>();
+
+function placementsFor(state: ProgressPlanning): ProgressDates | undefined {
+  const cached = placements.get(state.tasks);
+  if (cached && state.project === cached.project && state.sequences === cached.sequences
+    && state.calendar === cached.calendar && state.calendars === cached.calendars) return cached.dates;
+}
+
+function rememberPlacement(state: ProgressPlanning, id: string, value: PlannedProgressDates | undefined): void {
+  let dates = placementsFor(state);
+  if (!dates) {
+    const { tasks, project, sequences, calendar, calendars } = state;
+    dates = new Map();
+    placements.set(tasks, { project, sequences, calendar, calendars, dates });
+  }
+  dates.set(id, value && { earlyStart: value.earlyStart, earlyFinish: value.earlyFinish });
+}
+
+export async function previewProgressDates(
+  state: AppState, taskId: string, preview: ProgressPreview, signal: AbortSignal,
+): Promise<void> {
+  const { tasks, sequences, cpmResult, scheduleStale } = state;
+  if (state.datesAsRecorded || tasks.length + sequences.length < 500) return;
+  const task = tasks.find(item => item.id === taskId);
+  if (!task || task.time.actualFinish || task.time.progressBeforeRecalculation) return;
+  if (!scheduleStale && cpmResult) return previewBeforeStatusShift(cpmResult, taskId, preview, signal);
+  if (placementsFor(state)?.has(taskId)) return;
+  const dates = await preview(progressSolveInput(state), taskId, signal);
+  if (!signal.aborted) rememberPlacement(state, taskId, dates);
 }
 
 export function progressPlannedDates(
   state: ProgressPlanning, placementEdited = false, forward?: ProgressForwardPass, solved?: CPMResult,
 ): (task: Task) => PlannedProgressDates | undefined {
   if (state.datesAsRecorded && !placementEdited) return () => undefined;
-  let result = solved;
+  let lookup: ProgressLookup | undefined;
+  const current = !placementEdited && !state.scheduleStale && state.cpmResult
+    ? plannedDatesBeforeStatusShift(state.cpmResult) : undefined;
   return task => {
     const before = task.time.progressBeforeRecalculation;
     if (before && task.time.actualStart && !task.time.actualFinish) {
@@ -44,24 +89,26 @@ export function progressPlannedDates(
       return result.error ? undefined : result.tasks.get(task.id);
     }
     if (solved) return solved.tasks.get(task.id);
-    const placed = task.time.completion < 1 ? forward?.earlyDates(task.id) : undefined;
+    const placed = forward && (task.time.completion < 1 || (placementEdited && forward.onDemand))
+      ? forward.earlyDates(task.id) : undefined;
     if (placed) return placed;
-    if (!placementEdited && !state.scheduleStale && state.cpmResult) {
-      return plannedDatesBeforeStatusShift(state.cpmResult, task);
+    if (current) return current(task);
+    const cached = placementEdited ? undefined : placementsFor(state);
+    if (cached?.has(task.id)) return cached.get(task.id);
+    lookup ??= lookupProgressDates(progressSolveInput(state));
+    const dates = lookup(task.id);
+    if (!placementEdited && (cached || (Object.isFrozen(state.tasks) && Object.isFrozen(state.project)
+      && Object.isFrozen(state.sequences) && Object.isFrozen(state.calendars) && Object.isFrozen(state.calendar)))) {
+      rememberPlacement(state, task.id, dates);
     }
-    result ??= solveProgressPlacement(state);
-    return result.error ? undefined : result.tasks.get(task.id);
+    return dates;
   };
 }
 
 function createProgressForwardPass(state: ProgressPlanning) {
-  const input = progressSolveInput(state);
-  const tasks = leafTasksForSolve(input.tasks);
-  const byId = new Map(tasks.map(task => [task.id, task]));
-  const { sequences } = expandSummaryRelations(input.tasks, input.sequences);
-  const solver = new CPMSolver(tasks, sequences, input.calendar, input.calendars, input);
-  const forward = solver.createIncrementalForwardPass();
+  const forward = progressForwardPass(progressSolveInput(state), 'edit');
   if (!forward) return;
+  const byId = new Map(forward.tasks.map(task => [task.id, task]));
   const accept = (task: Task): boolean => {
     const work = byId.get(task.id);
     if (!work || (task.time.completion >= 1 && !task.time.actualFinish)
@@ -77,6 +124,7 @@ function createProgressForwardPass(state: ProgressPlanning) {
   return {
     order: forward.order,
     earlyDates: forward.earlyDates,
+    onDemand: forward.onDemand,
     accept,
     projectedDates(task: Task): PlannedProgressDates | undefined {
       const current = byId.get(task.id);
@@ -100,14 +148,18 @@ interface LiveProgressPlan {
 const liveProgressStarts = new WeakMap<AppState, LiveProgressPlan>();
 
 export function liveProgressPlannedDates(state: AppState): ReturnType<typeof progressPlannedDates> {
-  let plan = liveProgressStarts.get(state);
-  if (!plan) {
-    const forward = !state.datesAsRecorded && (state.scheduleStale || !state.cpmResult)
-      ? createProgressForwardPass(state) : undefined;
-    plan = { lookup: progressPlannedDates(state, false, forward), forward };
-    liveProgressStarts.set(state, plan);
-  }
-  return plan.lookup;
+  return task => {
+    let plan = liveProgressStarts.get(state);
+    if (!plan) {
+      const stale = !state.datesAsRecorded && (state.scheduleStale || !state.cpmResult);
+      const cached = stale && !task.time.progressBeforeRecalculation ? placementsFor(state) : undefined;
+      if (cached?.has(task.id) && supportsProgressLookup(progressSolveInput(state))) return cached.get(task.id);
+      const forward = stale ? createProgressForwardPass(state) : undefined;
+      plan = { lookup: progressPlannedDates(state, false, forward), forward };
+      liveProgressStarts.set(state, plan);
+    }
+    return plan.lookup(task);
+  };
 }
 
 export function carryLiveProgressPlan(before: AppState, after: AppState, taskId: string): void {
@@ -132,22 +184,47 @@ export function taskPlacementChanged(before: Task, after: Task): boolean {
     || before.time.remainingMinutes !== after.time.remainingMinutes;
 }
 
-export function progressCanShiftOtherTasks(state: Pick<AppState, 'tasks' | 'sequences'>): (id: string) => boolean {
+export function progressCanShiftOtherTasks(state: ProgressPlanning): (id: string) => boolean {
   if (state.tasks.some(task => task.isHammock || task.constraint?.type === 'ALAP' || task.constraint2?.type === 'ALAP')) {
     return () => true;
   }
   const { sequences } = expandSummaryRelations(state.tasks, state.sequences);
   const predecessors = new Set(sequences.map(sequence => sequence.predecessorId));
+  if (sequences.length && !state.datesAsRecorded) {
+    const input = progressSolveInput(state);
+    if (asapFromNetwork(input.schedulingOptions) || !supportsProgressLookup(input)) {
+      const successors = new Set(sequences.map(sequence => sequence.successorId));
+      return id => predecessors.has(id) || !successors.has(id);
+    }
+  }
   return id => predecessors.has(id);
+}
+
+function recordedProgressChanges(state: ProgressPlanning) {
+  const { sequences } = expandSummaryRelations(state.tasks, state.sequences);
+  const links = groupBy(sequences, sequence => sequence.predecessorId);
+  const affected = new Set<string>();
+  const changed = (id: string) => {
+    const queue = [id];
+    for (const taskId of queue) {
+      for (const { successorId } of links.get(taskId) ?? []) {
+        if (affected.has(successorId)) continue;
+        affected.add(successorId);
+        queue.push(successorId);
+      }
+    }
+  };
+  return { canShift: (id: string) => links.has(id), changed, affected };
 }
 
 export function progressPlacementForBatch(
   state: ProgressPlanning, ids: ReadonlySet<string>, statusDate: string | undefined,
 ) {
   if (ids.size < 2) return;
-  const canShiftOtherTasks = progressCanShiftOtherTasks(state);
+  const recorded = state.datesAsRecorded ? recordedProgressChanges(state) : undefined;
+  const canShiftOtherTasks = recorded?.canShift ?? progressCanShiftOtherTasks(state);
   if (![...ids].some(canShiftOtherTasks)) return;
-  let forward = state.datesAsRecorded ? undefined : createProgressForwardPass(state);
+  let forward = createProgressForwardPass(state);
   const initial = forward ? undefined : solveProgressPlacement(state);
   if (initial?.error) return;
 
@@ -158,12 +235,13 @@ export function progressPlacementForBatch(
   const order = (forward?.order ?? [...initial!.tasks.keys()]).filter(id => ids.has(id));
   return {
     order,
-    plannedDates: (task: Task) => lookup(task),
+    plannedDates: (task: Task) => recorded && !recorded.affected.has(task.id) ? undefined : lookup(task),
     accept: (before: Task, after: Task) => {
       const index = indexes.get(before.id);
       if (index === undefined || !taskPlacementChanged(before, after)) return;
       tasks[index] = after;
       if (canShiftOtherTasks(before.id)) {
+        recorded?.changed(before.id);
         const updated = { ...state, tasks, project: { ...state.project, statusDate } };
         if (activeStatusDate !== statusDate) forward = createProgressForwardPass(updated);
         else if (forward && !forward.accept(after)) forward = undefined;

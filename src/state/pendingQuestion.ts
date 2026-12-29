@@ -1,6 +1,8 @@
 import { setCsvColumnAsker, type CsvColumnQuestion, type CsvColumnsAnswer } from './csvColumnQuestion';
 import { setIfcxPlanningAsker, type IfcxPlanningQuestion, type IfcxPlanningsAnswer } from './ifcxPlanningQuestion';
-import { useAppStore } from '@/state/appStore';
+import { useAppStore, type AppState } from '@/state/appStore';
+import { documentContentOf, sameDocumentContent } from './documentSaveState';
+import { holdAutoCalc } from './editHold';
 import type { ActualStartQuestionItem, ActualStartQuestionRequest } from './slices/types';
 import type { TightAnchor } from '@/engine/dependentProjects';
 import { setVariantDownloadAsker } from './planVariant';
@@ -145,8 +147,24 @@ defineQuestionKind<PlanOnlyReason>('planOnly', {
   cancel: false,
 });
 
-export function askActualStart(items: readonly ActualStartQuestionItem[]): Promise<ActualStartAnswers | null> {
-  return askQuestion('actualStart', { items: [...items] });
+export async function askActualStart(items: readonly ActualStartQuestionItem[]): Promise<ActualStartAnswers | null> {
+  const state = useAppStore.getState();
+  const document = documentContentOf(state, state.activeDocumentId);
+  if (!document) return null;
+  const current = (live: AppState) => live.activeDocumentId === document.id
+    && sameDocumentContent(live, document) && live.tasks === state.tasks;
+  const request = { items: [...items] };
+  const release = holdAutoCalc();
+  const unsubscribe = useAppStore.subscribe(live => {
+    if (live.ui.pendingActualStartQuestion === request && !current(live)) answerActualStartQuestion(null);
+  });
+  try {
+    const answers = await askQuestion<ActualStartAnswers | null>('actualStart', request);
+    return answers && current(useAppStore.getState()) ? answers : null;
+  } finally {
+    unsubscribe();
+    release();
+  }
 }
 
 export function answerActualStartQuestion(answers: ActualStartAnswers | null): void {

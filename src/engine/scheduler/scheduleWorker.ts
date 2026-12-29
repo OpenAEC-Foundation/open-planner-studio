@@ -2,6 +2,8 @@ import { calculateSchedule, type ScheduleCalculation, type ScheduleRequest } fro
 import type { CPMResult, CPMTaskResult } from './cpmResultTypes';
 import type { ResourceLoadResult } from './ResourceLoad';
 import type { ShiftBasis } from './shiftExplanation';
+import type { PlannedProgressDates } from '../taskMutationRules';
+import { lookupProgressDates } from './solveProject';
 
 type ResultIndex = 'dateDriverByTaskId' | 'remainingStartByTaskId' | 'sequenceFreeFloat' | 'floatPathByTask';
 
@@ -10,10 +12,12 @@ type Rows = Pick<ShiftBasis, 'tasks' | 'assignments' | 'resources'>;
 export type ScheduleInput =
   | { kind: 'start'; request: ScheduleRequest; changesOnly: boolean }
   | { kind: 'append'; current: Rows; sequences: ScheduleRequest['input']['sequences']; previous?: Rows }
-  | { kind: 'solve' };
+  | { kind: 'solve' }
+  | { kind: 'progress'; taskId: string };
 
 export type ScheduleOutput =
   | 'ready'
+  | { kind: 'progress'; dates: PlannedProgressDates | undefined }
   | { kind: 'tasks'; entries: [string, CPMTaskResult][] }
   | { kind: 'changes'; rows: ScheduleCalculation['changes'] }
   | { kind: 'index'; field: ResultIndex; entries: [string, unknown][] }
@@ -98,6 +102,11 @@ worker.onmessage = ({ data }) => {
   }
   const input = request;
   request = undefined;
-  reply(calculateSchedule(input, changesOnly));
+  if (data.kind === 'progress') {
+    const dates = lookupProgressDates(input.input)(data.taskId);
+    worker.postMessage({ kind: 'progress', dates: dates && {
+      earlyStart: dates.earlyStart, earlyFinish: dates.earlyFinish,
+    } });
+  } else reply(calculateSchedule(input, changesOnly));
 };
 worker.postMessage('ready');

@@ -6,7 +6,8 @@ import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { sameValue } from '@/utils/sameValue';
 import { assignmentsForResources, mergeResourceLoad, resourcesForTasks } from '@/engine/scheduler/resourceLoadChanges';
-import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { completeSteps } from '@/utils/collections';
+import { reliableResourceLoadSteps, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { Snapshot } from './snapshot';
 
@@ -117,11 +118,17 @@ export function currentResourceLoad(state: LoadSnapshot & { resourceLoadResult: 
 }
 
 export function resourceLoadOf(next: LoadSnapshot, previous?: ResourceLoadResult | null): ResourceLoadResult | null {
+  return completeSteps(prepareResourceLoad(next, previous));
+}
+
+export function* prepareResourceLoad(
+  next: LoadSnapshot, previous?: ResourceLoadResult | null,
+): Generator<void, ResourceLoadResult | null> {
   const source = previous && Object.isFrozen(previous) && loadSources.get(previous);
   const changed = source ? affectedResources(source, next) : undefined;
   if (previous && changed?.size === 0) return previous;
   const assignments = changed ? assignmentsForResources(next.assignments, changed) : next.assignments;
-  const fresh = computeReliableResourceLoad(next.cpmResult, next.resources, assignments, next.tasks, next.calendar, next.calendars,
+  const fresh = yield* reliableResourceLoadSteps(next.cpmResult, next.resources, assignments, next.tasks, next.calendar, next.calendars,
     effectiveSchedulingOptions(next.project), next.project.statusDate);
   const result = previous && changed && fresh ? mergeResourceLoad(previous, fresh, changed) : fresh;
   rememberResourceLoad(result, next);

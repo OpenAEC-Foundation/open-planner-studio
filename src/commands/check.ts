@@ -1,4 +1,4 @@
-import { isRecord } from '@/utils/guards';
+import { hasOwn, isRecord } from '@/utils/guards';
 
 const SUPPORTED_KEYWORDS: readonly string[] = [
   'type',
@@ -81,8 +81,13 @@ function walk(schema: Json, value: Json, path: string, out: string[], hints: Par
   const at = path || 'the parameters';
 
   const t = schema.type;
-  if (typeof t === 'string' || Array.isArray(t)) {
-    const wanted = (Array.isArray(t) ? t : [t]).filter((x): x is string => typeof x === 'string');
+  if (typeof t === 'string') {
+    if (!matchesType(value, t)) {
+      out.push(`${at} must be ${t}, got ${gotLabel(value)}`);
+      return;
+    }
+  } else if (Array.isArray(t)) {
+    const wanted = t.filter((x): x is string => typeof x === 'string');
     if (wanted.length > 0 && !wanted.some((w) => matchesType(value, w))) {
       out.push(`${at} must be ${wanted.join(' or ')}, got ${gotLabel(value)}`);
       return;
@@ -142,23 +147,23 @@ function walk(schema: Json, value: Json, path: string, out: string[], hints: Par
       }
     }
     if (schema.additionalProperties === false && props) {
-      const allowed = Object.keys(props);
       for (const key of Object.keys(value)) {
-        if (allowed.includes(key)) continue;
+        if (Object.prototype.propertyIsEnumerable.call(props, key)) continue;
+        const allowed = Object.keys(props);
         const hint = hints[hintKey(path, key)];
         out.push(`${joinPath(path, key)} is not a parameter${hint ? `: ${hint}` : ''}. ${namesOf(allowed)}`);
       }
     }
     if (props) {
-      for (const [key, sub] of Object.entries(props)) {
-        if (!(key in value) || value[key] === undefined) continue;
-        walk(sub, value[key], joinPath(path, key), out, hints);
+      for (const key in props) {
+        if (!hasOwn(props, key) || value[key] === undefined) continue;
+        walk(props[key], value[key], joinPath(path, key), out, hints);
       }
     }
     if (isRecord(schema.additionalProperties)) {
       const extra = schema.additionalProperties;
       for (const key of Object.keys(value)) {
-        if ((props && Object.prototype.hasOwnProperty.call(props, key)) || value[key] === undefined) continue;
+        if ((props && hasOwn(props, key)) || value[key] === undefined) continue;
         walk(extra, value[key], joinPath(path, key), out, hints);
       }
     }

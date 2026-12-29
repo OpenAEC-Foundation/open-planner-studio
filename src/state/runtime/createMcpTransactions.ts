@@ -8,7 +8,7 @@ import { isAutoCalcHeld } from '../editHold';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
 import { assertMinuteModelTaskDates, normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
 import type { AppState, AppStoreContext } from '../appStore';
-import { taskIndexById } from '../immerDraft';
+import { assignmentDraftsForTaskEdit, taskIndexById } from '../immerDraft';
 import { attachToParent, isSelfOrDescendant, removeTaskSubtrees, reparentTask } from '@/state/taskTree';
 import {
   applyPhaseTransitions, describePhaseRefusal, describePhaseTransitions, firstChildGains, phaseTransitionNotices,
@@ -346,7 +346,7 @@ function createMcpDraft(
   updateTaskFields(id: string, updates: Partial<Task>): McpDurationProgressOutcome {
     let outcome: McpDurationProgressOutcome = null;
     store.setState((s) => {
-      const idx = s.tasks.findIndex((t) => t.id === id);
+      const idx = taskIndexById(s, id);
       if (idx < 0) return;
       const task = s.tasks[idx];
       updates = calendarChangePatch(task, updates);
@@ -364,18 +364,19 @@ function createMcpDraft(
       }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
+      const assignments = assignmentDraftsForTaskEdit(s, id, updates);
       let lost = 'calendarId' in updates && task.calendarId !== calendarId
-        && changeTaskCalendar(task, calendarId, s.assignments, s);
+        && changeTaskCalendar(task, calendarId, assignments, s);
       const afterRest = mergeTaskUpdate(task, time ? { ...rest, time } : rest);
       const changes = taskTriggerChanges(task, afterRest);
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      const triangle = changes.timeBase ? captureTriangle(task, s.assignments, s) : null;
+      const triangle = changes.timeBase ? captureTriangle(task, assignments, s) : null;
       const progressWork = time ? captureProgressWork(task, s) : null;
       const timeBefore = { ...task.time };
       Object.assign(task, rest);
       if (time) task.time = afterRest.time;
       if (changes.timeBase) {
-        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, assignments, s, triangle, progressWork, contourHpd, {
           explicitRemaining: time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
@@ -385,9 +386,9 @@ function createMcpDraft(
         if (duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
         recordRecomputedWork(duration.recomputedWork);
-      } else settleProgressWork(task, s.assignments, progressWork);
+      } else settleProgressWork(task, assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
-        recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));
+        recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, assignments, s, workRule));
         if (workRule !== undefined) s.taskTypesVisible = true;
       }
       reconcileP6SuspendResume(task);
@@ -439,19 +440,20 @@ function createMcpDraft(
       }
       const { workRule, calendarId, ...topRest } = top;
       const finishBasis = hourInputFinishBasis(task);
+      const assignments = assignmentDraftsForTaskEdit(s, id, top, !!tp || !!progress);
       let lost = 'calendarId' in top && task.calendarId !== calendarId
-        && changeTaskCalendar(task, calendarId, s.assignments, s);
+        && changeTaskCalendar(task, calendarId, assignments, s);
       const patchedTime = patchTime();
       const changes = taskTriggerChanges(task, { ...task, ...topRest, time: patchedTime });
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      const triangle = changes.timeBase ? captureTriangle(task, s.assignments, s) : null;
+      const triangle = changes.timeBase ? captureTriangle(task, assignments, s) : null;
       const progressWork = progress ? captureProgressWork(task, s) : null;
       const timeBefore = { ...task.time };
       Object.assign(task, topRest);
       task.time = patchedTime;
       if (progress) task.status = progress.status;
       if (changes.timeBase) {
-        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, assignments, s, triangle, progressWork, contourHpd, {
           explicitRemaining: progress?.time ?? topRest.time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
@@ -461,10 +463,10 @@ function createMcpDraft(
         if (!progress && duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
         recordRecomputedWork(duration.recomputedWork);
-      } else settleProgressWork(task, s.assignments, progressWork);
+      } else settleProgressWork(task, assignments, progressWork);
       if (progress) clearLevelingGaps(task);
       if ('workRule' in top && task.workRule !== workRule) {
-        recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));
+        recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, assignments, s, workRule));
         if (workRule !== undefined) s.taskTypesVisible = true;
       }
       reconcileP6SuspendResume(task);

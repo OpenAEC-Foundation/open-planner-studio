@@ -1,12 +1,11 @@
 import { changesOnlyDateNeutralFields } from '../taskDateChanges';
 import { normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
-import { isElapsedTask } from '@/engine/scheduler/duration';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { Task, type ExternalLink, type TaskDurationUnit } from '@/types/task';
 import type { IfcxPlanningRelation } from '@/services/ifc/ifcx/modelReferences';
 import { relateToOtherPlanning } from '@/state/projectPatch';
-import { currentAppState, originalAppState, taskAssignmentDrafts, taskIndexById } from '@/state/immerDraft';
-import { carryLiveProgressPlan, liveProgressPlannedDates, progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
+import { assignmentDraftsForTaskEdit, currentAppState, originalAppState, taskAssignmentDrafts, taskIndexById } from '@/state/immerDraft';
+import { carryLiveProgressPlan, liveProgressPlannedDates, progressPlannedDates } from '@/state/progressPlannedDates';
 import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { applyTaskSplits } from '@/state/splitMutations';
@@ -26,7 +25,7 @@ import { isSummaryTask } from '@/utils/taskHierarchy';
 import { ancestorIds, applyWbsNumbering, flattenOrder } from '@/utils/wbs';
 import { applyProgressInvariants, type PlannedProgressDates } from '@/engine/taskMutationRules';
 import {
-  actualStartQuestionFor, hasRecordedProgress, planProgressEntry, progressEntryStatusDate,
+  planProgressEntry,
   type ProgressEdit, type ProgressEntryContext, type ProgressEntryPlan, type ProgressEntryResult,
 } from '@/engine/progressEntry';
 import { durationBelowDoneWorkNotice, statusDateSetTodayNotice } from '@/state/progressEntryNotice';
@@ -68,11 +67,10 @@ import type { AppSlice, AppSliceFactory, NotifyInput, PhaseAssignmentQuestion, S
 import type { AppState } from '../appStore';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import { effHoursPerDay } from '@/utils/taskDuration';
-import { buildTaskEditPlanEnvironment } from '../gridTransaction';
-import { planTaskCellEdits } from '@/engine/taskGrid/taskEditPlan';
-import { buildProgressImportPlan } from '@/services/progressImport';
-import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, ProgressRow } from '@/services/progressImport';
-import type { ProgressPlanDeps } from '@/services/progressImport';
+import { completeSteps } from '@/utils/collections';
+import { buildProgressImportPlan } from '@/services/progressImport/buildPlan';
+import type { ProgressImportPlan, ProgressOverrides, ProgressRow } from '@/services/progressImport/types';
+import { applyProgressUpdates, prepareProgressImport, progressImportDeps, type PreparedProgressImport, type ProgressImportEntryOptions } from '../progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 import { durationUnitNotices, planDurationUnitChange, type DurationUnitOutcome } from '../durationUnitBulk';
 import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
@@ -147,41 +145,7 @@ export interface TaskSlice {
     overrides?: ProgressOverrides,
     opts?: ProgressImportEntryOptions,
   ) => ProgressImportPlan;
-}
-
-interface ProgressImportEntryOptions {
-  today?: string;
-  conflictChoices?: ProgressConflictChoices;
-}
-
-function progressImportDeps(s: AppState, today: string | undefined): ProgressPlanDeps {
-  const statusDate = progressEntryStatusDate(s.project.statusDate, today);
-  const statusDateIsToday = !s.project.statusDate;
-  const baseDates = progressPlannedDates(s);
-  return {
-    preparePlacement: ids => progressPlacementForBatch(s, ids, statusDate),
-    planEdits: (task, edits, plannedDates = baseDates) => {
-      const environment = { ...buildTaskEditPlanEnvironment(s, task), plannedDates };
-      const planned = planTaskCellEdits(task, edits, statusDate ? { ...environment, statusDate, statusDateIsToday } : environment);
-      if (!planned.ok || !today) return planned;
-      const wrote = (columnId: string) => edits.some(edit => String(edit.columnId) === columnId && !!edit.value);
-      const question = actualStartQuestionFor(task, planned.value.task, statusDate, {
-        actualStart: wrote('task.time.actualStart'),
-        actualFinish: wrote('task.time.actualFinish'),
-      }, isElapsedTask(task) ? undefined : resolveCalendar(task.calendarId, s.calendars, s.calendar),
-      wrote('task.time.completion') ? () => plannedDates(task)?.earlyStart : undefined, statusDateIsToday);
-      if (!question) return planned;
-      return {
-        ok: false,
-        errors: [{
-          code: 'actualStartRequired',
-          messageKey: 'taskGrid.validation.actualStartRequired',
-          taskId: task.id,
-          value: { statusDate: question.statusDate, suggested: question.suggested, latest: question.latest },
-        }],
-      };
-    },
-  };
+  commitProgressImport: (prepared: PreparedProgressImport) => void;
 }
 
 function sameExternalLink(left: ExternalLink, right: ExternalLink): boolean {
@@ -806,13 +770,14 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       }
       const { time, workRule, calendarId, ...rest } = updates;
       const finishBasis = hourInputFinishBasis(task);
+      const assignments = assignmentDraftsForTaskEdit(s, id, updates);
       if ('calendarId' in updates && task.calendarId !== calendarId) {
-        lostTimephasedGuidance = changeTaskCalendar(task, calendarId, s.assignments, s);
+        lostTimephasedGuidance = changeTaskCalendar(task, calendarId, assignments, s);
       }
       const afterRest = mergeTaskUpdate(task, time ? { ...rest, time } : rest);
       const changes = taskTriggerChanges(task, afterRest);
       const contourHpd = taskCalendarHoursPerDay(task, s.calendars, s.calendar);
-      const triangle = changes.timeBase ? captureTriangle(task, s.assignments, s) : null;
+      const triangle = changes.timeBase ? captureTriangle(task, assignments, s) : null;
       const progressWork = time ? captureProgressWork(task, s) : null;
       const timeBefore = { ...task.time };
       Object.assign(task, rest);
@@ -822,7 +787,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         datesUnchanged = false;
       }
       if (changes.timeBase) {
-        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, assignments, s, triangle, progressWork, contourHpd, {
           explicitRemaining: time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
@@ -831,9 +796,9 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         });
         lostTimephasedGuidance = duration.timephasedLost || lostTimephasedGuidance;
         recomputedWork = duration.recomputedWork;
-      } else settleProgressWork(task, s.assignments, progressWork);
+      } else settleProgressWork(task, assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
-        if (settleRuleChange(task, s.assignments, s, workRule).durationUnitChanged) datesUnchanged = false;
+        if (settleRuleChange(task, assignments, s, workRule).durationUnitChanged) datesUnchanged = false;
         if (workRule !== undefined) setTaskTypesVisible(s, true);
       }
       reconcileP6SuspendResume(task);
@@ -1256,30 +1221,18 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   },
 
   applyProgressImport: (rows, overrides, opts) => {
-    let plan!: ProgressImportPlan;
-    let statusDateToday: string | undefined;
-    runtime.mutate(set, (s) => {
-      const live = originalAppState(s) ?? s;
-      plan = buildProgressImportPlan(rows, live.tasks, progressImportDeps(live, opts?.today), overrides, opts?.conflictChoices);
-      if (plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return false;
-      if (!s.project.statusDate && opts?.today
-        && plan.rows.some(row => row.outcome === 'apply' && row.plannedTask && hasRecordedProgress(row.plannedTask.time))) {
-        touchProjectStatusDate(s, opts.today);
-        statusDateToday = opts.today;
-      }
-      for (const row of plan.rows) {
-        if (row.outcome !== 'apply') continue;
-        const index = s.tasks.findIndex((t) => t.id === row.taskId);
-        if (index >= 0) {
-          const progressWork = captureProgressWork(s.tasks[index], s);
-          s.tasks[index] = normalizeTaskDates(row.plannedTask!, s);
-          settleProgressWork(s.tasks[index], s.assignments, progressWork);
-        }
-      }
-    }, { stale: true });
-    get().recomputeViewRows();
+    const prepared = completeSteps(prepareProgressImport(get(), rows, overrides, opts));
+    get().commitProgressImport(prepared);
+    if (prepared.tasks) get().recomputeViewRows();
+    return prepared.plan;
+  },
+
+  commitProgressImport: prepared => {
+    const { tasks, statusDateToday } = prepared;
+    if (!tasks) return;
+    if (!prepared.current(get())) throw new Error('The planning changed after the progress preview.');
+    runtime.mutate(set, s => applyProgressUpdates(s, prepared), { stale: true });
     if (statusDateToday) get().notify(statusDateSetTodayNotice(statusDateToday, get().ui.dateNotation));
-    return plan;
   },
   };
 };

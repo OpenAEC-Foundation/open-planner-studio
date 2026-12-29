@@ -27,6 +27,12 @@ export function recordById<T>(entries: Iterable<readonly [string, T]> = []): Rec
   return record;
 }
 
+export function completeSteps<T>(steps: Generator<void, T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
 export function minOf(values: Iterable<number>): number {
   let min = Infinity;
   for (const value of values) {

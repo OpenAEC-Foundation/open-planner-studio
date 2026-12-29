@@ -78,7 +78,7 @@ import {
 } from '@/engine/taskGrid/ghostRow';
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
 import { useEffectiveDurationDisplay, useLagHoursPerDay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
-import { useAppStore } from '@/state/appStore';
+import { prepareProgressEdit, useAppStore } from '@/state/appStore';
 import { run, runCommand } from '@/state/runCommand';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
@@ -561,6 +561,9 @@ export function TaskGridSurface({
     activeDocumentId, adapterDomain, commitOnGhost, gridRows, runGridMutation, surfaceId, tTask, trace,
   ]);
   const rowIndex = useMemo(() => createTaskGridRowIndex(gridRows), [gridRows]);
+  const progressTaskId = editing?.cell.columnId === 'task.time.completion' && editing.documentId === activeDocumentId
+    ? rowIndex.taskRow(editing.cell.rowKey)?.task.id : undefined;
+  useEffect(() => progressTaskId ? prepareProgressEdit(progressTaskId) : undefined, [progressTaskId, activeDocumentId]);
   const tasksById = adapter.context.tasksById;
   const availableIds = useMemo(
     () => new Set(adapter.availableColumns.map(column => column.id)),

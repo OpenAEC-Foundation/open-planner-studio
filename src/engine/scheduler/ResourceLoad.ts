@@ -1,6 +1,6 @@
 import { contourSiblings, costResourceIds, resourceHasLoad, type Resource, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import { exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
-import { groupBy, recordById } from '@/utils/collections';
+import { completeSteps, groupBy, recordById } from '@/utils/collections';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import type { Task, TaskTimephasedContour } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
@@ -345,7 +345,11 @@ function taskPlacementCache(options: LoadOptions): (task: Task, engine: Calendar
   };
 }
 
-export function computeResourceLoad(
+export function computeResourceLoad(...args: Parameters<typeof resourceLoadSteps>): ResourceLoadResult {
+  return completeSteps(resourceLoadSteps(...args));
+}
+
+function* resourceLoadSteps(
   resources: Resource[],
   assignments: ResourceAssignment[],
   tasks: Task[],
@@ -358,7 +362,7 @@ export function computeResourceLoad(
     hours: number,
   ) => void,
   progress?: LoadProgress,
-): ResourceLoadResult {
+): Generator<void, ResourceLoadResult> {
   const load: Record<string, DailyLoad> = recordById();
   const capacity: Record<string, DailyLoad> = recordById();
   const overallocatedDays: Record<string, string[]> = recordById();
@@ -380,9 +384,11 @@ export function computeResourceLoad(
     validAssignments.push(a);
   }
 
+  yield;
   const contourOf = contourLookup(validAssignments);
   const placedOf = taskPlacementCache(options);
   for (let index = 0; index < validAssignments.length; index++) {
+    if (index % 32 === 0) yield;
     const a = validAssignments[index];
     const task = taskById.get(a.taskId)!;
     const taskEngine = engineForTask(task);
@@ -416,6 +422,7 @@ export function computeResourceLoad(
     const bucket = load[resource.id];
     if (!bucket) continue;
 
+    yield;
     const calendar = resolveCalendar(resource.calendarId, resourceCalendars, projectCalendar);
     let cached = workDaysByCalendar.get(calendar);
     if (!cached) {
@@ -439,6 +446,7 @@ export function computeResourceLoad(
   }
 
   for (const resId of Object.keys(load)) {
+    yield;
     const bucket = load[resId];
     const cap = capacity[resId] ?? {};
     const nonWorkingDays = nonWorkingDaysByResource[resId];
@@ -459,7 +467,11 @@ export function computeResourceLoad(
   return { load, capacity, overallocatedDays, overallocatedReasons, hours };
 }
 
-export function computeReliableResourceLoad(
+export function computeReliableResourceLoad(...args: Parameters<typeof reliableResourceLoadSteps>): ResourceLoadResult | null {
+  return completeSteps(reliableResourceLoadSteps(...args));
+}
+
+export function* reliableResourceLoadSteps(
   cpmResult: CPMResult | null,
   resources: Resource[],
   assignments: ResourceAssignment[],
@@ -468,10 +480,10 @@ export function computeReliableResourceLoad(
   resourceCalendars: WorkCalendar[],
   options: LoadOptions,
   statusDate?: string,
-): ResourceLoadResult | null {
+): Generator<void, ResourceLoadResult | null> {
   return cpmResult?.error
     ? null
-    : computeResourceLoad(
+    : yield* resourceLoadSteps(
       resources, assignments, tasks, projectCalendar, resourceCalendars, options, undefined,
       loadProgressOf({ statusDate }, cpmResult),
     );

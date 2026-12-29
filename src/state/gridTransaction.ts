@@ -53,6 +53,7 @@ import { generateId } from '@/utils/id';
 import { sameValue } from '@/utils/sameValue';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { actualStartQuestionFor, hasRecordedProgress } from '@/engine/progressEntry';
+import { indexAssignmentDrafts } from './immerDraft';
 import { progressPlacementForBatch, progressPlannedDates } from './progressPlannedDates';
 import { statusDateSetTodayNotice } from './progressEntryNotice';
 import {
@@ -576,7 +577,7 @@ function applyCellEdits(
   skipReadOnlyCells: boolean,
   startDrivenByPredecessor: (taskId: string) => boolean,
   plannedDates: (task: Task) => PlannedProgressDates | undefined,
-  assignmentsForTask: readonly AppState['assignments'][number][] = [],
+  assignmentsForTask: AppState['assignments'],
   statusDateOverride?: string,
   deferDurationCompletion?: boolean,
   placement?: PlacementOf,
@@ -757,7 +758,7 @@ function applyCellEdits(
       timephasedGuidanceLost ||= plannedCalendar.value.timephasedGuidanceLost;
       scheduleStale ||= plannedCalendar.value.scheduleStale;
       replaceTaskAt(state, taskIndex, plannedCalendar.value.task);
-      const calendarSettled = settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state);
+      const calendarSettled = settleCalendarChange(state.tasks[taskIndex], assignmentsForTask, before, state);
       timephasedGuidanceLost = calendarSettled.timephasedLost || timephasedGuidanceLost;
     }
   }
@@ -831,9 +832,9 @@ function applyCellEdits(
       placementMoved ||= planned.value.scheduleStale;
       replaceTaskAt(state, taskIndex, planned.value.task);
       settled.push(...settleDurationEdit(state.tasks[taskIndex], triangle).recomputedWork);
-      settleProgressWork(state.tasks[taskIndex], state.assignments, progressWork);
+      settleProgressWork(state.tasks[taskIndex], assignmentsForTask, progressWork);
       if (state.tasks[taskIndex].workRule !== workRuleBefore) {
-        if (settleRuleChange(state.tasks[taskIndex], state.assignments, state, state.tasks[taskIndex].workRule).durationUnitChanged) {
+        if (settleRuleChange(state.tasks[taskIndex], assignmentsForTask, state, state.tasks[taskIndex].workRule).durationUnitChanged) {
           scheduleStale = true;
           placementMoved = true;
         }
@@ -1066,14 +1067,9 @@ function planGridWrites(
     const clearedRelations = relationWriteCount > 1 && relationWriteCount === orderedWrites.length
       && tryClearInternalRelations(state, draft, orderedWrites, draftTasksById, runtime.context.relationIndex);
     if (clearedRelations && draft.sequences.length !== state.sequences.length) markDateMutation(draft);
-    const draftAssignmentsByTaskId = new Map<string, AppState['assignments']>();
-    for (let index = 0; index < state.assignments.length; index++) {
-      if (cellsOnly && !cellWritesByTaskId.has(state.assignments[index].taskId)) continue;
-      const assignment = draft.assignments[index];
-      const current = draftAssignmentsByTaskId.get(assignment.taskId);
-      if (current) current.push(assignment);
-      else draftAssignmentsByTaskId.set(assignment.taskId, [assignment]);
-    }
+    const draftAssignmentsByTaskId = indexAssignmentDrafts(
+      state.assignments, draft.assignments, cellsOnly ? cellWritesByTaskId : undefined,
+    );
     let assignmentContext: TaskColumnContext | undefined;
     let assignmentApplyIndexes: TaskAssignmentApplyIndexes | undefined;
     const appliedCellTaskIds = new Set<string>();

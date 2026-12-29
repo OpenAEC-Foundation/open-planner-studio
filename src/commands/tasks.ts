@@ -431,7 +431,7 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
   const progressAdjusted: ProgressAdjusted[] = [];
   const startEdits: StartEditReport[] = [];
   let statusDateSet: string | undefined;
-  for (const u of updates) {
+  for (const [index, u] of updates.entries()) {
     const id = u.id;
     const beforeState = ctx.app.store.getState();
     const exists = validate.taskExists(beforeState, id);
@@ -552,7 +552,7 @@ function updateTasksCore(ctx: CommandContext, updates: { id: string; fields?: an
         statusDate = enteredStatusDate;
         statusDateSet = enteredStatusDate;
       }
-      refreshPlannedDates(before, true);
+      if (index + 1 < updates.length) refreshPlannedDates(before, true);
     }
     if (touched) applied.push(id);
     else if (!rejectedHere) rejections.push({ id, reason: 'no `fields` or `progress` given' });

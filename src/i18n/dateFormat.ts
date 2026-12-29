@@ -5,8 +5,14 @@ function uiLocale(locale?: string): string {
   return locale || i18n.language || 'nl';
 }
 
+let displayDate: { language: string; formatter: Intl.DateTimeFormat } | undefined;
+
 export function formatDisplayDate(d: Date, locale?: string): string {
-  return gregorianDateFormat(uiLocale(locale), { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+  const language = uiLocale(locale);
+  if (displayDate?.language !== language) {
+    displayDate = { language, formatter: gregorianDateFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }) };
+  }
+  return displayDate.formatter.format(d);
 }
 
 export function getLocalizedMonths(locale?: string): string[] {
