@@ -48,7 +48,7 @@ function isDateNoop(before: string | undefined, incomingIso: string): boolean {
   return before !== undefined && incomingIso.length === 10 && before.slice(0, 10) === incomingIso;
 }
 
-function isCompletionUnchanged(before: number, incoming: number): boolean {
+function matchesInputPrecision(before: number, incoming: number): boolean {
   const percent = Math.round(incoming * 1e6) / 1e4;
   const decimalDigits = String(Math.abs(percent)).split('.')[1]?.length ?? 0;
   const scale = 100 * 10 ** decimalDigits;
@@ -57,6 +57,11 @@ function isCompletionUnchanged(before: number, incoming: number): boolean {
 
 function isCompletionAsExported(app: number, exported: number): boolean {
   return Math.round(app * 1e6) === Math.round(exported * 1e6);
+}
+
+function sameWorkbookCompletion(a: number, b: number): boolean {
+  if (a === 0 || a === 1 || b === 0 || b === 1) return a === b;
+  return isCompletionAsExported(a, b);
 }
 
 function minuteKey(iso: string): string {
@@ -84,7 +89,7 @@ function verdictFor(
 
 function keepsAppValue(app: Task['time'], planned: Task['time'], field: ProgressField): boolean {
   return field === 'completion'
-    ? isCompletionAsExported(planned.completion, app.completion)
+    ? planned.completion === app.completion
     : isAppDateAsExported(planned[field] || undefined, app[field] || undefined);
 }
 
@@ -229,11 +234,13 @@ export function* progressPlanSteps(
     if (row.completion?.kind === 'value') {
       const app = task.time.completion;
       const incoming = row.completion.value;
-      if (!isCompletionUnchanged(app, incoming)) {
-        routeField('completion', incoming, app, exported?.completion, verdictFor(
-          exported && isCompletionUnchanged(exported.completion, incoming),
-          exported && isCompletionAsExported(app, exported.completion),
-        ));
+      const sheetAsExported = exported && sameWorkbookCompletion(incoming, exported.completion);
+      const appAsExported = exported && isCompletionAsExported(app, exported.completion);
+      const unchanged = exported
+        ? sameWorkbookCompletion(app, incoming) || (sheetAsExported && appAsExported)
+        : matchesInputPrecision(app, incoming);
+      if (!unchanged) {
+        routeField('completion', incoming, app, exported?.completion, verdictFor(sheetAsExported, appAsExported));
       }
     }
     if (row.actualStart?.kind === 'value') {
@@ -315,7 +322,7 @@ export function* progressPlanSteps(
     }
 
     const changes: ProgressFieldChange[] = [];
-    if (!isCompletionUnchanged(task.time.completion, plannedTime.completion)) {
+    if (task.time.completion !== plannedTime.completion) {
       changes.push({ field: 'completion', before: task.time.completion, after: plannedTime.completion });
     }
     if ((row.actualStart || task.time.actualStart) && task.time.actualStart !== plannedTime.actualStart) {
