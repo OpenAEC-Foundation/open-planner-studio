@@ -15,6 +15,7 @@ import type { ParseKeysWithoutVariables } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
 import { useAppStore } from '@/state/appStore';
+import { HOST_EVENTS, subscribeExtensionEvent } from '@/services/extensionEvents';
 import { runShowingRefusal } from '@/state/runCommand';
 import { resourceCreate, resourceUpdate, type ResourceFields } from '@/commands/resources';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
@@ -164,6 +165,10 @@ export function useResourceGrid(base: string[], documentKey: string, managed?: s
     if (!menuRef.current) open(undefined);
     else setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
   }, [menu, source, documentKey, managed]);
+  useLayoutEffect(() => {
+    if (!menu || managed) return;
+    return subscribeExtensionEvent(HOST_EVENTS.projectLoaded, () => open(undefined));
+  }, [menu, managed]);
   type Actions = {
     remove: () => void;
     steps: () => void;
