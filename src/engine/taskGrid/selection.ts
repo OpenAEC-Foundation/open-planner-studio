@@ -1,4 +1,5 @@
 import { uniqueTaskIds } from '@/engine/view/visibleRows';
+import { gridRowOrder } from './ghostRow';
 import type { TaskColumnId } from '@/types/taskGrid';
 import { nearestIndexedTaskRow, type TaskGridRowIndex } from './rowIndex';
 
@@ -232,6 +233,10 @@ function nearestOccurrence(
   if (preferredRow?.task.id === taskId) return preferredRow;
   const cursorRow = cursorRowKey ? rowIndex.taskRow(cursorRowKey) : undefined;
   if (cursorRow?.task.id === taskId) return cursorRow;
+  if (gridRowOrder(rowIndex.rows)) {
+    const row = rowIndex.taskRow(taskId);
+    return row?.task.id === taskId ? row : undefined;
+  }
   const cursor = cursorRowKey ? rowIndex.taskIndexByRowKey.get(cursorRowKey) : undefined;
   let best: TaskGridRowIndex['taskRows'][number] | undefined;
   let bestDistance = Infinity;

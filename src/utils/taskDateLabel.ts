@@ -1,3 +1,4 @@
+import { isFrozenArray } from '@/utils/collections';
 import {
   blocksClock, ELAPSED_CLOCK, isInstant, milestoneWorkdayOf, workdayBoundaryLabel, workdayEdgeAt, type DayClock,
   type InstantSide,
@@ -81,7 +82,7 @@ export interface TaskDateTextSource {
 export function taskIdDateText(source: TaskDateTextSource): TaskIdDateText {
   const tasks = source.tasks;
   const indexTasks = () => new Map(tasks.map(task => [task.id, task]));
-  let byId = Object.isFrozen(tasks) ? undefined : indexTasks();
+  let byId = isFrozenArray(tasks) ? undefined : indexTasks();
   return (taskId, value, side, opts) => {
     const task = (byId ??= indexTasks()).get(taskId);
     if (!task) return displayDate(value, source.dateNotation);

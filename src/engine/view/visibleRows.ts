@@ -10,7 +10,7 @@ import {
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
-import { ownValue } from '@/utils/collections';
+import { isFrozenArray, ownValue } from '@/utils/collections';
 
 export type { ViewContext } from './filterEval';
 
@@ -314,20 +314,17 @@ export function leavesWithAncestors(
   return selected;
 }
 
-interface TreeOrder {
-  positions?: (number | number[])[];
-}
-
 interface TreeRows {
   tasks: Task[];
   collapsed: ReadonlySet<string>;
-  order: TreeOrder;
+  order: object;
 }
 
 const treeRows = new WeakMap<readonly ViewRow[], TreeRows>();
 
 export function treeRowOrder(rows: readonly ViewRow[]): object | undefined {
-  return Object.isFrozen(rows) ? treeRows.get(rows)?.order : undefined;
+  const tree = treeRows.get(rows);
+  return tree && isFrozenArray(rows) ? tree.order : undefined;
 }
 
 function immutableTask(task: Task): boolean {
@@ -336,42 +333,38 @@ function immutableTask(task: Task): boolean {
 
 function updateTreeRows(rows: ViewRow[], tasks: Task[], collapsed: ReadonlySet<string>): ViewRow[] | undefined {
   const prior = treeRows.get(rows);
-  if (!prior || !Object.isFrozen(rows) || prior.tasks.length !== tasks.length || prior.collapsed.size !== collapsed.size) return;
+  if (!prior || !isFrozenArray(rows) || prior.tasks.length !== tasks.length || prior.collapsed.size !== collapsed.size) return;
   for (const id of collapsed) if (!prior.collapsed.has(id)) return;
   if (tasks === prior.tasks) return rows;
+  const changed = new Map<Task, Task>();
   for (let i = 0; i < tasks.length; i++) {
     const a = prior.tasks[i], b = tasks[i];
     if (a === b) continue;
     if (a.id !== b.id || a.parentId !== b.parentId || a.childIds !== b.childIds
       || isRunMilestone(a) !== isRunMilestone(b) || !immutableTask(b)) return;
+    changed.set(a, b);
   }
 
-  const order = prior.order;
-  if (!order.positions) {
-    const index = new Map<string, number>();
-    for (let i = 0; i < tasks.length; i++) index.set(tasks[i].id, i);
-    order.positions = rows.map(row => row.kind === 'task' ? index.get(row.task.id)!
-      : row.kind === 'milestones' ? row.tasks.map(task => index.get(task.id)!) : []);
-  }
   let next: ViewRow[] | undefined;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i], position = order.positions[i];
-    if (row.kind === 'task' && typeof position === 'number') {
-      const task = tasks[position];
-      if (row.task !== task) (next ??= rows.slice())[i] = { ...row, task };
-    } else if (row.kind === 'milestones' && Array.isArray(position)
-      && row.tasks.some((task, j) => task !== tasks[position[j]])) {
-      (next ??= rows.slice())[i] = { ...row, tasks: position.map(index => tasks[index]) };
+  if (changed.size) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.kind === 'task') {
+        const task = changed.get(row.task);
+        if (task) (next ??= rows.slice())[i] = { ...row, task };
+      } else if (row.kind === 'milestones' && row.tasks.some(task => changed.has(task))) {
+        (next ??= rows.slice())[i] = { ...row, tasks: row.tasks.map(task => changed.get(task) ?? task) };
+      }
     }
   }
   const result = next ?? rows;
-  treeRows.set(result, { tasks, collapsed: prior.collapsed, order });
+  treeRows.set(result, { tasks, collapsed: prior.collapsed, order: prior.order });
   return result;
 }
 
 export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext, previous?: ViewRow[]): ViewRow[] {
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
-  const tree = previous && !within && isTreeMode(opts) && Object.isFrozen(tasks);
+  const tree = previous && !within && isTreeMode(opts) && isFrozenArray(tasks);
   if (tree) {
     const updated = updateTreeRows(previous, tasks, collapsedTaskIds);
     if (updated) return updated;
@@ -509,10 +502,14 @@ export function milestonesInDrawnOrder(tasks: readonly Task[]): Task[] {
 }
 
 export function uniqueTaskIds(rows: readonly ViewRow[]): string[] {
+  return [...taskIdsInRows(rows)];
+}
+
+export function taskIdsInRows(rows: readonly ViewRow[]): Set<string> {
   const ids = new Set<string>();
   for (const row of rows) {
     if (row.kind === 'task') ids.add(row.task.id);
     else if (row.kind === 'milestones') for (const t of row.tasks) ids.add(t.id);
   }
-  return [...ids];
+  return ids;
 }

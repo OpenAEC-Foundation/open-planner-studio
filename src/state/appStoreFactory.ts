@@ -1,5 +1,5 @@
 import { create, type Mutate, type StoreApi, type UseBoundStore } from 'zustand';
-import { immer } from 'zustand/middleware/immer';
+import { withStoreDrafts } from './storeDrafts';
 import { enableMapSet } from 'immer';
 import { createProjectSlice, type ProjectSlice } from './slices/projectSlice';
 import { createTaskSlice, type TaskSlice } from './slices/taskSlice';
@@ -57,7 +57,7 @@ export interface AppStoreContext {
 export function createAppStoreContext(opts?: StoreRuntimeOptions): AppStoreContext {
   const runtime = createStoreRuntime(opts);
   const store = create<AppState>()(
-    immer((...a) => ({
+    withStoreDrafts((...a) => ({
       ...createProjectSlice(runtime)(...a),
       ...createTaskSlice(runtime)(...a),
       ...createSelectionSlice(runtime)(...a),

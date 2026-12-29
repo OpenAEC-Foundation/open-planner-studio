@@ -1,5 +1,5 @@
 import { contractWeekLabel } from '@/utils/contractWeeks';
-import { clamp } from '@/utils/collections';
+import { clamp, isFrozenArray } from '@/utils/collections';
 import { Task } from '@/types/task';
 import type { BaselineOverlay } from '@/types/baseline';
 import { Sequence } from '@/types/sequence';
@@ -48,7 +48,7 @@ import { shownStart, shownFinish, floatBandEnd } from '@/utils/taskDates';
 
 const rowIndexCache = new WeakMap<object, Map<string, number>>();
 function cachedRowIndexByTask(rows: ViewRow[]): Map<string, number> {
-  if (!Object.isFrozen(rows)) return firstRowIndexByTask(rows);
+  if (!isFrozenArray(rows)) return firstRowIndexByTask(rows);
   const order = treeRowOrder(rows) ?? rows;
   let map = rowIndexCache.get(order);
   if (!map) { map = firstRowIndexByTask(rows); rowIndexCache.set(order, map); }
@@ -96,7 +96,7 @@ function rowTask(row: ViewRow | undefined, id: string): Task | undefined {
 
 const arrowEntryCache = new WeakMap<Sequence[], { order: object; entries: ArrowEntry[] }>();
 function cachedArrowEntries(sequences: Sequence[], rows: ViewRow[], rowIndexByTask: Map<string, number>): ArrowEntry[] {
-  const cacheable = Object.isFrozen(sequences) && Object.isFrozen(rows);
+  const cacheable = isFrozenArray(sequences) && isFrozenArray(rows);
   const order = treeRowOrder(rows) ?? rows;
   const cached = cacheable ? arrowEntryCache.get(sequences) : undefined;
   if (cached && cached.order === order) return cached.entries;

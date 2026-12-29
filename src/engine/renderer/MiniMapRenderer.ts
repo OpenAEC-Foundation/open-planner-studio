@@ -1,3 +1,4 @@
+import { isFrozenArray } from '@/utils/collections';
 import { parseDate, diffCalendarDays } from '@/utils/dateUtils';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
@@ -58,7 +59,7 @@ function projectSpan(rows: ViewRow[], dayOf: DayOf): Span | null {
 interface Layout { days: Array<{ startDay: number; endDay: number } | null>; span: Span | null }
 const layoutCache = new WeakMap<ViewRow[], { originDate: string; axisDayOf: DayOf | undefined; layout: Layout }>();
 function layoutFor(rows: ViewRow[], originDate: string, axisDayOf: DayOf | undefined): Layout {
-  const cacheable = Object.isFrozen(rows);
+  const cacheable = isFrozenArray(rows);
   const hit = cacheable ? layoutCache.get(rows) : undefined;
   if (hit && hit.originDate === originDate && hit.axisDayOf === axisDayOf) return hit.layout;
   const origin = parseDate(originDate);

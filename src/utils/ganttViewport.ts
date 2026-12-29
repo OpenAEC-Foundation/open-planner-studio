@@ -69,29 +69,42 @@ function startDates(tasks: readonly Task[]): Set<string> {
   return starts;
 }
 
+function timelineDay(date: string | undefined): string | undefined {
+  return date && date.length > 10 && /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : date;
+}
+
+function distinctDays(days: readonly (string | undefined)[]): ReadonlySet<string> {
+  const values = new Set<string>();
+  for (const day of days) if (day) values.add(day);
+  return values;
+}
+
 export function createTimelineDatesSelector() {
-  let previous: readonly Task[] | undefined;
-  let dates: TimelineDates | undefined;
+  const previous: (Task | undefined)[] = [];
+  const starts: (string | undefined)[] = [];
+  const finishes: (string | undefined)[] = [];
+  let dates: TimelineDates = { hasTasks: false, starts: new Set(), finishes: new Set() };
   return (tasks: readonly Task[]): TimelineDates => {
-    if (dates && previous === tasks) return dates;
-    let reusable = Object.isFrozen(tasks);
-    let unchanged = previous?.length === tasks.length;
+    let startsChanged = previous.length !== tasks.length;
+    let finishesChanged = startsChanged;
     for (let i = 0; i < tasks.length; i++) {
-      const current = tasks[i], prior = previous?.[i];
-      if (current === prior) continue;
-      reusable &&= Object.isFrozen(current) && Object.isFrozen(current.time) && Object.isFrozen(current.childIds);
-      unchanged &&= !!prior && resolveTaskStart(current) === resolveTaskStart(prior)
-        && resolveTaskFinish(current) === resolveTaskFinish(prior);
-      if (!reusable && !unchanged) break;
+      const task = tasks[i];
+      if (previous[i] === task) continue;
+      const start = timelineDay(resolveTaskStart(task));
+      const finish = timelineDay(resolveTaskFinish(task));
+      startsChanged ||= starts[i] !== start;
+      finishesChanged ||= finishes[i] !== finish;
+      previous[i] = Object.isFrozen(task) && Object.isFrozen(task.time) && Object.isFrozen(task.childIds) ? task : undefined;
+      starts[i] = start;
+      finishes[i] = finish;
     }
-    previous = reusable ? tasks : undefined;
-    if (unchanged && dates) return dates;
-    const finishes = new Set<string>();
-    for (const task of tasks) {
-      const finish = resolveTaskFinish(task);
-      if (finish) finishes.add(finish);
-    }
-    dates = { hasTasks: tasks.length > 0, starts: startDates(tasks), finishes };
+    if (!startsChanged && !finishesChanged) return dates;
+    previous.length = starts.length = finishes.length = tasks.length;
+    dates = {
+      hasTasks: tasks.length > 0,
+      starts: startsChanged ? distinctDays(starts) : dates.starts,
+      finishes: finishesChanged ? distinctDays(finishes) : dates.finishes,
+    };
     return dates;
   };
 }

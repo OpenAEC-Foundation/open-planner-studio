@@ -1,3 +1,4 @@
+import { isFrozenArray } from '@/utils/collections';
 import { isDraft, original } from 'immer';
 import { sameHouseStyle } from '@/utils/houseStyle';
 import type { FinishSeed } from './documentSaveState';
@@ -465,6 +466,14 @@ function appendAndPrune(
   ]);
 }
 
+function freezeSharedSnapshot(snapshot: Snapshot): void {
+  if (isDraft(snapshot) || Object.isFrozen(snapshot)) return;
+  for (const value of Object.values(snapshot)) {
+    if (Array.isArray(value) ? !isFrozenArray(value) : !Object.isFrozen(value)) return;
+  }
+  Object.freeze(snapshot);
+}
+
 export function recordSessionHistoryDeltas(
   state: AppState,
   label: string,
@@ -483,6 +492,8 @@ export function recordSessionHistoryDeltas(
     state: 'applied',
     deltas: deltas.map(delta => {
       if (delta.kind !== 'document-data') return delta;
+      freezeSharedSnapshot(delta.before);
+      freezeSharedSnapshot(delta.after);
       const brandingChanged = !sameHouseStyle(delta.before.project, delta.after.project);
       const recorded = brandingChanged ? { ...delta, brandingChanged } : delta;
       if (delta.before.project.startDate || !delta.after.project.startDate) return recorded;

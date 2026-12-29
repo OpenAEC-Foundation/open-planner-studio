@@ -11,7 +11,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { durationCompletionDates, settleDurationAftermath } from '@/engine/work/workRuleApply';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Task } from '@/types/task';
-import { groupBy } from '@/utils/collections';
+import { groupBy, isFrozenArray } from '@/utils/collections';
 import { clearLevelingGaps, hourInputFinishBasis, taskCalendarHoursPerDay, taskTriggerChanges, taskWorkMinutesOf } from '@/utils/taskDefaults';
 import type { AppState } from './appStore';
 
@@ -97,8 +97,8 @@ export function progressPlannedDates(
     if (cached?.has(task.id)) return cached.get(task.id);
     lookup ??= lookupProgressDates(progressSolveInput(state));
     const dates = lookup(task.id);
-    if (!placementEdited && (cached || (Object.isFrozen(state.tasks) && Object.isFrozen(state.project)
-      && Object.isFrozen(state.sequences) && Object.isFrozen(state.calendars) && Object.isFrozen(state.calendar)))) {
+    if (!placementEdited && (cached || (isFrozenArray(state.tasks) && Object.isFrozen(state.project)
+      && isFrozenArray(state.sequences) && isFrozenArray(state.calendars) && Object.isFrozen(state.calendar)))) {
       rememberPlacement(state, task.id, dates);
     }
     return dates;

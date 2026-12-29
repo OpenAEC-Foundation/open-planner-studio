@@ -1,5 +1,21 @@
 import { hasOwn } from '@/utils/guards';
 
+const frozenArrays = new WeakSet<readonly unknown[]>();
+
+export function isFrozenArray(items: readonly unknown[]): boolean {
+  if (frozenArrays.has(items)) return true;
+  if (!Object.isFrozen(items)) return false;
+  frozenArrays.add(items);
+  return true;
+}
+
+export function freezeArray<T>(items: T[]): readonly T[] {
+  if (frozenArrays.has(items)) return items;
+  Object.freeze(items);
+  frozenArrays.add(items);
+  return items;
+}
+
 export function groupBy<T, K>(items: Iterable<T>, keyOf: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const item of items) {
