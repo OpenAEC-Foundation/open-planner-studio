@@ -74,6 +74,11 @@ type ResourceView = 'company' | 'project' | 'occupancy';
 type PendingResourceDraft = { variant: 'project' | 'pool'; draft: ResourceDraft };
 type SetUI = ReturnType<typeof useAppStore.getState>['setUI'];
 
+function resourceDocumentKey(state: ReturnType<typeof useAppStore.getState>): string {
+  const { activeDocumentId, documents } = state;
+  return activeDocumentId + '/' + (documents.find(d => d.id === activeDocumentId)?.content ?? 0);
+}
+
 function useResourceViewReset(companyId: string | undefined, linked: boolean, setUI: SetUI): void {
   useEffect(() => {
     const view = useAppStore.getState().ui.resourcesView;
@@ -133,7 +138,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const resourceCalendars = useAppStore(s => s.calendars);
   const assignments = useAppStore(s => s.assignments);
   const setUI = useAppStore(s => s.setUI);
-  const activeDocumentId = useAppStore(s => s.activeDocumentId);
+  const documentKey = useAppStore(resourceDocumentKey);
   const project = useAppStore(s => s.project);
   const companyId = managedId ?? project.companyId;
   const companies = useAppStore(s => s.companies);
@@ -149,7 +154,9 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const [calDialog, setCalDialog] = useState<{ id?: string; poolCompanyId?: string; linkResourceId?: string } | null>(null);
   const ResourceCalendarDialog = useLoadedComponent(calDialog !== null, loadResourceCalendarDialog, () => setCalDialog(null));
   const [expandedSteps, setExpandedSteps] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<{ documentId: string; resource: Resource } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    documentKey: string; resource: Resource; assignments: typeof assignments;
+  } | null>(null);
   const [confirmPoolDelete, setConfirmPoolDelete] = useState<string | null>(null);
   const [poolNotice, setPoolNotice] = useState<string | null>(null);
   const [projectNotice, setProjectNotice] = useState<string | null>(null);
@@ -223,7 +230,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const assigned = useMemo(() => new Set(resources.flatMap(r =>
     r.libraryOrigin?.companyId === companyId && r.libraryOrigin ? [r.libraryOrigin.libraryItemId] : [])), [resources,companyId]);
   const baseColumns=inPoolView ? resourceColumns(false, !!pool?.resources.length) : projectColumns;
-  const layout=useResourceGrid(baseColumns,managedId,!!pendingNew);
+  const layout=useResourceGrid(baseColumns, documentKey, managedId, !!pendingNew);
   const items=inPoolView && pool ? pool.resources : resources;
   const shown=layout.arrange(query ? items.filter(r => normalizeName(r.name).includes(normalizeName(query))) : items);
   const gridRowIds=shown.map(r=>r.id);
@@ -278,7 +285,11 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     setPendingNew(p => (p && resourcesView !== 'occupancy' && p.variant === variantForView(resourcesView) ? p : null));
   }, [resourcesView, variantForView]);
 
-  useEffect(() => { setConfirmDelete(null); }, [activeDocumentId]);
+  const pendingRemoval = confirmDelete?.documentKey === documentKey && confirmDelete.assignments === assignments
+    && resources.includes(confirmDelete.resource) ? confirmDelete.resource : null;
+  useEffect(() => {
+    if (confirmDelete && !pendingRemoval) setConfirmDelete(null);
+  }, [confirmDelete, pendingRemoval]);
 
   const onAssignFromCompany = async (resourceId: string) => {
     const result = await runShowingRefusal('library.useInProject', { resourceIds: [resourceId] });
@@ -314,14 +325,17 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
 
   const removeResource = (resource: Resource, confirmed = false) => {
     const current = useAppStore.getState();
-    if (current.activeDocumentId !== activeDocumentId || !current.resources.includes(resource)) return;
-    const cascade = confirmed && current.assignments === assignments;
-    if (!cascade && current.assignments.some(a => a.resourceId === resource.id)) {
-      setConfirmDelete({ documentId: activeDocumentId, resource });
+    if (resourceDocumentKey(current) !== documentKey || !current.resources.includes(resource)) return;
+    if (confirmed && (pendingRemoval !== resource || current.assignments !== confirmDelete?.assignments)) {
+      setConfirmDelete(null);
+      return;
+    }
+    if (!confirmed && current.assignments.some(a => a.resourceId === resource.id)) {
+      setConfirmDelete({ documentKey, resource, assignments: current.assignments });
       return;
     }
     setConfirmDelete(null);
-    void runShowingRefusal('resource.edit', { actions: [{ action: 'delete', id: resource.id, cascade }] });
+    void runShowingRefusal('resource.edit', { actions: [{ action: 'delete', id: resource.id, cascade: confirmed }] });
   };
 
   const onAddClick = () => {
@@ -476,7 +490,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                 const stepCount = r.availabilitySteps?.length ?? 0;
                 const cost = costByResource[r.id];
                 const assignmentCount = assignmentCounts.get(r.id) ?? 0;
-                const confirmingDelete = confirmDelete?.documentId === activeDocumentId && confirmDelete.resource === r;
+                const confirmingDelete = pendingRemoval === r;
                 const source = r.libraryOrigin?.companyId === companyId && r.libraryOrigin ? companyItems.get(r.libraryOrigin.libraryItemId) : undefined;
                 return (
                   <ResourceRow
@@ -928,13 +942,14 @@ function ResourceRow({
       <tr
         className="border-b border-border-light hover:bg-surface-hover"
         data-ops-pool-resource-row={isPool ? true : undefined}
-        {...rowProps(resource.id)} {...layout.events(resource,shown,{
-          remove:onRequestRemove,steps:onToggleSteps,calendar:onEditCalendar,promote:onPromoteToLibrary,
-          unlink:onUnlink,assign:onAssignToProject,company:editSource,occupancy
-        })}
+        {...rowProps(resource.id)} {...layout.events(resource, shown, onRequestRemove)}
       >
         {layout.cells(resource, cells)}
       </tr>
+      {layout.rowMenu(resource, shown, {
+        remove: onRequestRemove, steps: onToggleSteps, calendar: onEditCalendar, promote: onPromoteToLibrary,
+        unlink: onUnlink, assign: onAssignToProject, company: editSource, occupancy,
+      })}
       {confirmingDelete && (
         <tr style={{ background: 'var(--theme-surface-alt)' }} data-ops-pool-delete-confirm={isPool ? true : undefined}>
           <td colSpan={colCount} className="px-3 py-1.5 !text-body" style={{ color: 'var(--error)' }}>

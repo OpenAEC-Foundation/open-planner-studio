@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type KeyboardEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import type { ParseKeysWithoutVariables } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
@@ -98,7 +99,7 @@ function gridLabels<K extends string>(translate: (key: K) => string) {
   };
 }
 
-export function useResourceGrid(base: string[], managed?: string, draft = false) {
+export function useResourceGrid(base: string[], documentKey: string, managed?: string, draft = false) {
   const label = useLabel();
   const { t: translate, i18n } = useTranslation('common');
   const t = useMemo(() => gridLabels<ParseKeysWithoutVariables<'common'>>(translate), [translate]);
@@ -153,14 +154,16 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const [selected, select] = useState<string[]>([]);
   const [bulk, edit] = useState('');
   const [value, setValue] = useState('');
-  const [menu, open] = useState<{ x: number; y: number; resource: Resource; actions: Actions }>();
+  const [menu, open] = useState<{
+    x: number; y: number; id: string; documentKey: string; managed?: string; host: Element;
+  }>();
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 });
   useLayoutEffect(() => {
     if (!menu) return;
-    if (!source.includes(menu.resource)) open(undefined);
-    else if (menuRef.current) setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
-  }, [menu, source]);
+    if (!menuRef.current) open(undefined);
+    else setMenuPosition(placeMenuInViewport(menuRef.current, menu.x, menu.y));
+  }, [menu, source, documentKey, managed]);
   type Actions = {
     remove: () => void;
     steps: () => void;
@@ -320,7 +323,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       </Fragment>
     ));
   };
-  function events(r: Resource, rows: Resource[], actions: Actions) {
+  function events(r: Resource, rows: Resource[], remove: () => void) {
     const choose = (e: MouseEvent) => {
       if (e.shiftKey && selected.length) {
         const ids = rows.map((x) => x.id),
@@ -347,7 +350,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         if (e.target !== e.currentTarget) return;
         if (e.key === 'Delete' && selected.length <= 1) {
           e.preventDefault();
-          actions.remove();
+          remove();
         }
         if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
           e.preventDefault();
@@ -369,21 +372,89 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         open({
           x: e.clientX,
           y: e.clientY,
-          resource: r,
-          actions,
+          id: r.id, documentKey, managed,
+          host: e.currentTarget.closest('[data-rp-grid]') ?? document.body,
         });
       },
     };
   }
+  const start = (key: string) => {
+    setValue(key === 'color' ? '#D97706' : '');
+    edit(key);
+    open(undefined);
+  };
+  const options = ['calendar', 'color', 'costPerHour', 'maxUnits', 'parent'];
+  const copy = (r: Resource) => {
+    const { id, libraryOrigin, ...rest } = structuredClone(r);
+    let name = r.name + l('copy'),
+      i = 2;
+    while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
+    if (!managed) {
+      const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+      const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
+      return void runShowingRefusal('resource.edit', { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] });
+    }
+    const cost = r.type === 'COST';
+    const calendarId = cost ? undefined : company?.calendars.find((c) => c.id === r.calendarId)?.id;
+    const parentId = cost ? undefined : source.find((res) => res.type === 'CREW' && res.id === r.parentId)?.id;
+    const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
+    void runShowingRefusal('library.editResources', { companyId: managed, actions: [resourceCreate({ ...rest, name, unitOfMeasure, calendarId, parentId }, 'tmp-copy')] });
+  };
+
+  function rowMenu(target: Resource, rows: Resource[], actions: Actions) {
+    if (!menu || menu.id !== target.id || menu.documentKey !== documentKey || menu.managed !== managed) return null;
+    const chosen = rows.filter(r => selected.includes(r.id));
+    return createPortal(
+      <div
+        className="fixed inset-0 z-[500]"
+        onMouseDown={() => open(undefined)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          open(undefined);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') open(undefined);
+        }}
+      >
+        <div
+          ref={menuRef}
+          className="rp-company-menu rg-menu"
+          style={menuPosition}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => open(undefined)}
+        >
+          <strong>{chosen.length === 1 ? target.name : chosen.length + l('selected')}</strong>
+          {options.map((k, i) => (
+            <button autoFocus={!i} key={k} onClick={() => start(k)}>
+              {labels[k]}…
+            </button>
+          ))}
+          {chosen.length === 1 && (
+            <>
+              <button onClick={() => copy(target)}>{l('duplicate')}</button>
+              {target.type !== 'COST' && <button onClick={actions.steps}>{l('availability')}</button>}
+              {target.calendarId && <button onClick={actions.calendar}>{l('editCalendarLabel')}</button>}
+              {actions.company && <button onClick={actions.company}>{l('editAtCompany')}</button>}
+              {actions.occupancy && <button onClick={actions.occupancy}>{l('viewUtilisation')}</button>}
+              {actions.assign && <button onClick={actions.assign}>{l('addToProject')}</button>}
+              {actions.promote && !target.libraryOrigin && (
+                <button onClick={actions.promote}>{l('addToCompanyLabel')}</button>
+              )}
+              {actions.unlink && target.libraryOrigin && (
+                <button onClick={actions.unlink}>{l('unlinkFromCompany')}</button>
+              )}
+              <button className="rg-danger" onClick={actions.remove}>
+                {l('delete')}
+              </button>
+            </>
+          )}
+        </div>
+      </div>,
+      menu.host,
+    );
+  }
   const toolbar = (rows: Resource[]) => {
     const chosen = rows.filter((r) => selected.includes(r.id));
-    const target = menu && rows.includes(menu.resource) ? menu.resource : undefined;
-    const start = (key: string) => {
-      setValue(key === 'color' ? '#D97706' : '');
-      edit(key);
-      open(undefined);
-    };
-    const options = ['calendar', 'color', 'costPerHour', 'maxUnits', 'parent'];
     const valid =
       bulk === 'color' ||
       bulk === 'calendar' ||
@@ -395,22 +466,6 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         (r.type !== 'COST' || bulk === 'color') &&
         (bulk !== 'parent' || r.type !== 'CREW'),
     );
-    const copy = (r: Resource) => {
-      const { id, libraryOrigin, ...rest } = structuredClone(r);
-      let name = r.name + l('copy'),
-        i = 2;
-      while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
-      if (!managed) {
-        const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
-        const parentId = source.some((x) => x.id === r.parentId && x.type === 'CREW') ? r.parentId : undefined;
-        return void runShowingRefusal('resource.edit', { actions: [resourceCreate({ ...rest, name, unitOfMeasure, parentId }, 'tmp-copy')] });
-      }
-      const cost = r.type === 'COST';
-      const calendarId = cost ? undefined : company?.calendars.find((c) => c.id === r.calendarId)?.id;
-      const parentId = cost ? undefined : source.find((res) => res.type === 'CREW' && res.id === r.parentId)?.id;
-      const unitOfMeasure = r.type === 'MATERIAL' ? rest.unitOfMeasure : undefined;
-      void runShowingRefusal('library.editResources', { companyId: managed, actions: [resourceCreate({ ...rest, name, unitOfMeasure, calendarId, parentId }, 'tmp-copy')] });
-    };
     return (
       <>
         <Columns
@@ -455,53 +510,6 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
           <button className="btn btn--secondary btn--sm" onClick={() => start('calendar')}>
             {l('edit')} ({chosen.length})
           </button>
-        )}
-        {menu && target && (
-          <div
-            className="fixed inset-0 z-[500]"
-            onMouseDown={() => open(undefined)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              open(undefined);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') open(undefined);
-            }}
-          >
-            <div
-              ref={menuRef}
-              className="rp-company-menu rg-menu"
-              style={menuPosition}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => open(undefined)}
-            >
-              <strong>{chosen.length === 1 ? target.name : chosen.length + l('selected')}</strong>
-              {options.map((k, i) => (
-                <button autoFocus={!i} key={k} onClick={() => start(k)}>
-                  {labels[k]}…
-                </button>
-              ))}
-              {chosen.length === 1 && (
-                <>
-                  <button onClick={() => copy(target)}>{l('duplicate')}</button>
-                  {target.type !== 'COST' && <button onClick={menu.actions.steps}>{l('availability')}</button>}
-                  {target.calendarId && <button onClick={menu.actions.calendar}>{l('editCalendarLabel')}</button>}
-                  {menu.actions.company && <button onClick={menu.actions.company}>{l('editAtCompany')}</button>}
-                  {menu.actions.occupancy && <button onClick={menu.actions.occupancy}>{l('viewUtilisation')}</button>}
-                  {menu.actions.assign && <button onClick={menu.actions.assign}>{l('addToProject')}</button>}
-                  {menu.actions.promote && !target.libraryOrigin && (
-                    <button onClick={menu.actions.promote}>{l('addToCompanyLabel')}</button>
-                  )}
-                  {menu.actions.unlink && target.libraryOrigin && (
-                    <button onClick={menu.actions.unlink}>{l('unlinkFromCompany')}</button>
-                  )}
-                  <button className="rg-danger" onClick={menu.actions.remove}>
-                    {l('delete')}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
         )}
         {bulk && (
           <Picker
@@ -559,5 +567,5 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       </>
     );
   };
-  return { arrange, toolbar, header, cells, events, columns, tableStyle, t, l, numberFmt, unitsFmt, costByResource, assignmentCounts };
+  return { arrange, toolbar, header, cells, events, rowMenu, columns, tableStyle, t, l, numberFmt, unitsFmt, costByResource, assignmentCounts };
 }
