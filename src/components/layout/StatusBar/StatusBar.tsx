@@ -9,6 +9,7 @@ import { isLeafTask } from '@/utils/taskHierarchy';
 import { BaselineLegend, useBaselineLegendLayers } from '@/components/canvas/BaselineLegend';
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
 import { formatClock } from '@/utils/displayTime';
+import { interruptedCalculation } from '@/state/runtime/interactiveSchedule';
 import { saveStatusOf } from '@/state/documentSaveState';
 import { useDocumentCards } from '@/components/layout/DocumentChrome/useDocumentCards';
 import { useStatusFold } from './useStatusFold';
@@ -36,7 +37,7 @@ export function StatusBar() {
   const resourceLoadResult = useAppData(s => s.resourceLoadResult);
   const scheduleStale = useAppData(s => s.scheduleStale);
   const calculating = useAppData(s => s.calculationPending);
-  const paused = useAppData(s => s.automaticCalculationPaused);
+  const paused = useAppData(s => interruptedCalculation(s)?.retry === false);
   const autoCalcCPM = useAppData(s => s.ui.autoCalcCPM);
   const selectedTaskIds = useAppData(s => s.selectedTaskIds);
   const zoom = useAppData(s => s.view.zoom);

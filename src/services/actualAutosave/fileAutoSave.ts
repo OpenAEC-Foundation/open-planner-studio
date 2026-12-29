@@ -1,5 +1,5 @@
 import type { AppState } from '@/state/appStore';
-import { automaticCalculation } from '@/state/failedSolveGate';
+import { automaticCalculation, interruptedCalculation } from '@/state/runtime/interactiveSchedule';
 import type { DocumentPayload, TargetFingerprint } from '@/state/documentContract';
 import { rememberLiteralCalendarsWritten } from '@/state/savedLiteralCalendars';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
@@ -157,7 +157,8 @@ export function createFileAutoSaveController(deps: {
     const payload = state.documents.find(d => d.id === candidate.id)?.payload;
     if (!payload || !sameDocumentContent(state, candidate) || candidate.source.ifcSource !== payload.ifcSource
       || !sameIFCSource(candidate.source, payload)) return Promise.resolve(null);
-    return state.settleScheduleForSave(candidate.id, signal)
+    if (interruptedCalculation(state, candidate.id)?.retry === false) return Promise.resolve(null);
+    return state.settleScheduleForSave(candidate.id, signal, 'automatic')
       ?.then(commit => commit?.after.documents.find(d => d.id === candidate.id)?.payload ?? null);
   };
   const knownTargetOf = (id: string): KnownTargetState => ({ known: payloadOf(id)?.knownTargetFingerprint ?? null });
@@ -392,7 +393,7 @@ export function createFileAutoSaveController(deps: {
    *  expliciete opslaan, met de vraag. Crashherstel loopt gewoon door. */
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
     const state = getState();
-    if (id === state.activeDocumentId && automaticCalculation(state)) return false;
+    if (id === state.activeDocumentId ? automaticCalculation(state) : interruptedCalculation(state, id)?.retry === false) return false;
     const target = autoSaveRef(payload);
     settleRefusal(id, payload, target);
     return !!target && payload.autoSaveToFile && payload.autoSaveStart !== 'awaitingEdit'

@@ -16,6 +16,7 @@ import { markSupersededJson } from '../supersededJson';
 import { emitExtensionEvent, type HostEventName } from '@/services/extensionEvents';
 import type { RecomputedRemainingWork } from '@/engine/work/workRuleApply';
 import { createPendingTextEdits, type PendingTextEdits } from '../pendingTextEdits';
+import type { IFCSaveSource } from '../ifcSaveInput';
 import type { IfcOutputCompute } from '../prepareIfcOutput';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
 
@@ -90,6 +91,7 @@ export interface StoreRuntime {
   finishPendingTextEdits(): boolean;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
   readonly scheduleCompute: StoreRuntimeOptions['scheduleCompute'];
+  advanceWaitingSaves?: (documentId: string, before: IFCSaveSource, after: IFCSaveSource) => void;
   readonly scanIfcForSave: StoreRuntimeOptions['scanIfcForSave'];
   readonly ifcxClassify: IfcxClassify | undefined;
   openHistorySession(): string;

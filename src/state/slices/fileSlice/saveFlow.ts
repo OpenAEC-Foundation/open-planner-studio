@@ -35,7 +35,7 @@ import { otherDocumentAutoSaveQuestion, saveQuestionOpen } from '@/state/blockin
 import { askIfcSchema, ifcSchemaBlocksSilentWrite, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
 import { tightAnchorsIfSaved } from '../../dependentCandidates';
 import { askDependentAnchors } from '../../dependentAnchorQuestion';
-import { applyIfcSchemaChoice } from '../../ifcSchemaChoice';
+import { confirmFileSchema } from '../../ifcSchemaChoice';
 import { browserSaveNotice } from '../../browserSaveNotice';
 import { basename, ensureExtension, stripExtension } from '@/utils/filePath';
 import { generateId } from '@/utils/id';
@@ -363,8 +363,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const documentId = before.activeDocumentId;
     const answer = await askIfcSchema(question);
     if (!answer) return false;
-    if (get().activeDocumentId !== documentId) return false;
-    set((s) => { applyIfcSchemaChoice(s.project, answer, s.ifcSource); });
+    const live = get();
+    if (live.activeDocumentId !== documentId) return false;
+    set(s => {
+      const project = confirmFileSchema(s, answer);
+      if (project) advanceWaitingSaves(documentId, live, { ...live, project });
+    });
     return true;
   };
 
@@ -552,6 +556,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     shared?: Promise<boolean>;
   }
   const waitingSaves = new Set<WaitingSave>();
+  const advanceWaitingSaves = (id: string, before: IFCSaveSource, after: IFCSaveSource) => {
+    for (const waiting of waitingSaves) {
+      if (waiting.document.id === id && waiting.matches(before)) waiting.matches = unchangedSaveFields(after);
+    }
+  };
+  runtime.advanceWaitingSaves = advanceWaitingSaves;
 
   let ifcxSaveRevision = 0;
   const commitSavedDocument = (
@@ -629,15 +639,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     });
     if (waitingSaves.size > 0) {
       const after = saveSourceForDocument(get(), documentId);
-      for (const waiting of waitingSaves) {
-        if (after && waiting.document.id === documentId && waiting.matches(currentSource)) {
-          waiting.matches = unchangedSaveFields({
-            ...currentSource, ifcSource: after.ifcSource, foreignSourceMark: after.foreignSourceMark,
-            ifcGlobalIds: after.ifcGlobalIds, ifcLiteralCalendarIds: after.ifcLiteralCalendarIds,
-            ifcUnreadableJson: after.ifcUnreadableJson, ifcxReferences: after.ifcxReferences,
-          });
-        }
-      }
+      if (after) advanceWaitingSaves(documentId, currentSource, {
+        ...currentSource, ifcSource: after.ifcSource, foreignSourceMark: after.foreignSourceMark,
+        ifcGlobalIds: after.ifcGlobalIds, ifcLiteralCalendarIds: after.ifcLiteralCalendarIds,
+        ifcUnreadableJson: after.ifcUnreadableJson, ifcxReferences: after.ifcxReferences,
+      });
     }
     noteWrittenIfcxSchema(documentId);
     if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
@@ -719,13 +725,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
     }
     const waiting: WaitingSave = { document: requested, matches: unchangedSaveFields(source) };
-    const pending = state.settleScheduleForSave(requested.id, undefined, true);
-    const ready = pending?.then(commit => {
-      const fields = commit && saveSourceForDocument(commit.after, requested.id);
-      if (!fields) return acceptedSchedule(false);
-      waiting.matches = unchangedSaveFields(fields);
-      return true;
-    }, scheduleFailed);
+    const pending = state.settleScheduleForSave(requested.id, undefined, 'pending');
+    const ready = pending?.then(commit => acceptedSchedule(!!commit), scheduleFailed);
     const captured = () => { waitingSaves.delete(waiting); };
     waitingSaves.add(waiting);
     const save = trackSave(requested, runProjectFileWrite(async () => {

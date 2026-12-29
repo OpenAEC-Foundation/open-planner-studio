@@ -6,7 +6,8 @@ import { unchangedSaveFields } from '../ifcSaveInput';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { sameValue } from '@/utils/sameValue';
 import type { AppSlice } from '../slices/types';
-import { documentContentOf, sameDocumentContent } from '../documentSaveState';
+import { documentContentOf, sameDocumentContent, type DocumentContentRef } from '../documentSaveState';
+import { dueCalculation } from '../failedSolveGate';
 import { isAutoCalcHeld, waitForEditToFinish } from '../editHold';
 import { changesOnlyDateNeutralFields } from '../taskDateChanges';
 import { resourceLoadInputsUnchanged } from '../resourceLoadReuse';
@@ -53,6 +54,26 @@ export function sameScheduleInputs(before: Snapshot, next: Snapshot, allowLabels
   return sameScheduleContext(before, next)
     && (next.tasks === before.tasks || (allowLabels && resourceLoadInputsUnchanged(before, next)
       && next.tasks.every((task, i) => changesOnlyDateNeutralFields(before.tasks[i], task))));
+}
+
+export interface CalculationInterruption {
+  document: DocumentContentRef;
+  input: Snapshot;
+  retry: boolean;
+  detail: string;
+}
+
+export function interruptedCalculation(state: AppState, id = state.activeDocumentId): CalculationInterruption | undefined {
+  const interrupted = state.calculationInterruptions.find(item => item.document.id === id);
+  if (!interrupted || !sameDocumentContent(state, interrupted.document)) return;
+  const fields = documentFields(state, id);
+  if (fields && dueCalculation(fields, state.ui.autoCalcCPM) && sameScheduleInputs(interrupted.input, fields)) return interrupted;
+}
+
+export function automaticCalculation(state: AppState) {
+  if (state.calculationPending) return 'running';
+  const due = dueCalculation(state, state.ui.autoCalcCPM);
+  return due && interruptedCalculation(state)?.retry === false ? 'paused' : due;
 }
 
 interface PendingCalculation {

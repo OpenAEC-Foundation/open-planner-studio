@@ -60,12 +60,6 @@ export function dueCalculation(
   return state.recordedRecalcPending ? 'recorded' : 'automatic';
 }
 
-export function automaticCalculation(state: AppState) {
-  if (state.calculationPending) return 'running';
-  const due = dueCalculation(state, state.ui.autoCalcCPM);
-  return due && state.automaticCalculationPaused ? 'paused' : due;
-}
-
 export interface FailedSolveGate {
   blocks(state: GateState): boolean;
 }

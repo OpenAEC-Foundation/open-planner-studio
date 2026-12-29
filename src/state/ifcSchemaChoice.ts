@@ -9,6 +9,13 @@ export function applyIfcSchemaChoice(project: Project, schema: IfcSchemaId, sour
   return true;
 }
 
+export function confirmFileSchema(state: { project: Project; ifcSource: IfcSource | null }, schema: IfcSchemaId) {
+  const project = { ...state.project };
+  if (!applyIfcSchemaChoice(project, schema, state.ifcSource)) return;
+  state.project = project;
+  return project;
+}
+
 export function splitIfcSchemaPatch(
   patch: Partial<Project>,
   current: Pick<Project, 'ifcSchema'>,
