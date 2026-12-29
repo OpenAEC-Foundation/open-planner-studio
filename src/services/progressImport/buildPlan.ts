@@ -257,10 +257,16 @@ export function* progressPlanSteps(
       const before = task.time.actualFinish;
       const incoming = row.actualFinish.iso;
       if (before !== incoming && !isDateNoop(before, incoming)) {
-        routeField('actualFinish', incoming, before || undefined, exported?.actualFinish, verdictFor(
+        const verdict = verdictFor(
           exported && isSheetDateAsExported(exported.actualFinish, incoming),
           exported && isAppDateAsExported(before || undefined, exported.actualFinish),
-        ));
+        );
+        const completesNewerProgress = task.time.completion !== 1 && (
+          keptApp.some(kept => kept.field === 'completion')
+          || (!row.completion && exported && !isCompletionAsExported(task.time.completion, exported.completion))
+        );
+        routeField('actualFinish', incoming, before || undefined, exported?.actualFinish,
+          verdict === 'edit' && completesNewerProgress ? 'conflict' : verdict);
       }
     }
 
@@ -308,8 +314,10 @@ export function* progressPlanSteps(
 
     const plannedTime = planned.value.task.time;
     const sheetSetsStart = edits.some(edit => String(edit.columnId) === 'task.time.actualStart');
-    const mayFollow = (field: ProgressField) => isZeroDurationMilestone(task)
-      && (field === 'actualStart' || (field === 'actualFinish' && sheetSetsStart));
+    const takeFinish = choice === 'sheet' && conflicts.some(conflict => conflict.field === 'actualFinish');
+    const mayFollow = (field: ProgressField) => field === 'completion'
+      ? takeFinish && plannedTime.completion === 1
+      : isZeroDurationMilestone(task) && (field === 'actualStart' || sheetSetsStart);
     const stillKept = keptApp.filter(kept => keepsAppValue(task.time, plannedTime, kept.field));
     const overwrites = keptApp.some(kept => !stillKept.includes(kept) && !mayFollow(kept.field))
       || (choice === 'app' && conflicts.some(conflict => !keepsAppValue(task.time, plannedTime, conflict.field)));

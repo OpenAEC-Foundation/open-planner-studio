@@ -65,7 +65,9 @@ function ProgressImportSession() {
   const tasks = useAppStore(s => s.tasks);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
   const inputs = useAppStore(useShallow(progressImportInputs));
-  const percent = useMemo(() => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 4 }), [i18n.language]);
+  const percent = useMemo(() => new Intl.NumberFormat(i18n.language, {
+    style: 'percent', maximumSignificantDigits: 17,
+  }), [i18n.language]);
 
   const [stage, setStage] = useState<Stage>('pick');
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
@@ -288,9 +290,8 @@ function ProgressImportSession() {
     if (value === undefined) return emptyLabel;
     if (field === 'completion') {
       const fraction = value as number;
-      if (fraction > 0 && fraction < 0.000001) return `<${percent.format(0.0001)}%`;
-      if (fraction > 0.999999 && fraction < 1) return `>${percent.format(99.9999)}%`;
-      return `${percent.format(fraction * 100)}%`;
+      const nearEndpoint = fraction < 0.000001 || fraction > 0.999999;
+      return percent.format(nearEndpoint ? fraction : Math.round(fraction * 1e6) / 1e6);
     }
     return formatIsoForDisplay(value as string, i18n.language, timeNotation);
   };
