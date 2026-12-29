@@ -74,6 +74,13 @@ const initial = createDefaultTaskGridPreferences({
 
 const TASK_GRID_SCROLL_PERSIST_DELAY_MS = 120;
 
+function refreshIfGridChanged({ taskGridSurfaces: surfaces, recentTaskColumns: recent }: TaskGridSlice) {
+  refreshOnSiteHostArrival('ops-taskGridPreferences', () => {
+    const shared = readTaskGridPreferences();
+    return shared.status === 'valid' && !sameValue(shared.value, { version: 1, surfaces, recent });
+  });
+}
+
 export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
   let preferencesReady = false;
   let pendingLegacyColumns: PendingLegacyTaskGridColumns | null = null;
@@ -108,9 +115,9 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     cancelScheduledScrollPersistence();
     if (!taskGridAutoWriteAllowed || (!scrolled.length && !fit) || siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
     const latest = readTaskGridPreferences();
-    if (latest.status === 'missing' && retryInitialSave) return persistAll('start');
-    if (latest.status !== 'valid') return;
-    refreshOnSiteHostArrival('ops-taskGridPreferences');
+    if (latest.status === 'invalid' || (latest.status === 'missing' && !retryInitialSave)) return;
+    refreshIfGridChanged(get());
+    if (latest.status === 'missing') return persistAll('start');
     retryInitialSave = false;
     const { surfaces } = latest.value;
     let changed = false;

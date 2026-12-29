@@ -52,7 +52,7 @@ interface HostSettingsSync {
   hydrate(timeoutMs?: number): Promise<HydrateOutcome>;
   adoptLateHost(timeoutMs?: number): void;
   noteChanged(key: string, origin?: SettingWriteOrigin): void;
-  refreshOnArrival(key: string): void;
+  refreshOnArrival(key: string, needsRefresh: () => boolean): void;
   flush(): Promise<void>;
   delayed(): boolean;
   takeApplied(): LateSettingsApplied | null;
@@ -76,7 +76,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
   const dirty = new Set<string>();
   let baseline: Map<string, string | null> | null = null;
   const touched = new Set<string>();
-  const pendingRefresh = new Set<string>();
+  const pendingRefresh = new Map<string, () => boolean>();
   const listeners = new Set<(event: HostSettingsEvent) => void>();
   let isDelayed = false;
   let inFlight = false;
@@ -186,7 +186,13 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     }
     const changed = changes.map(change => change.key);
     const touchedKeys = [...touched].sort();
-    const refresh = [...new Set([...changed, ...touchedKeys, ...pendingRefresh])].sort();
+    const refreshKeys = new Set([...changed, ...touchedKeys]);
+    if (late) {
+      for (const [key, needsRefresh] of pendingRefresh) {
+        if (!refreshKeys.has(key) && needsRefresh()) refreshKeys.add(key);
+      }
+    }
+    const refresh = [...refreshKeys].sort();
     touched.clear();
     pendingRefresh.clear();
     activeHost = host;
@@ -351,8 +357,8 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     begin(host, timeoutMs);
   };
 
-  const refreshOnArrival = (key: string) => {
-    if (persisted.has(key) && (phase === 'idle' || phase === 'reading')) pendingRefresh.add(key);
+  const refreshOnArrival = (key: string, needsRefresh: () => boolean) => {
+    if (persisted.has(key) && (phase === 'idle' || phase === 'reading')) pendingRefresh.set(key, needsRefresh);
   };
 
   const noteChanged = (key: string, origin: SettingWriteOrigin = 'user') => {
@@ -434,8 +440,8 @@ export function adoptLateSiteHostSettings(): void {
   sync.adoptLateHost();
 }
 
-export function refreshOnSiteHostArrival(key: string): void {
-  sync.refreshOnArrival(key);
+export function refreshOnSiteHostArrival(key: string, needsRefresh: () => boolean): void {
+  sync.refreshOnArrival(key, needsRefresh);
 }
 
 export function noteSiteHostSettingChanged(key: string, origin: SettingWriteOrigin = 'user'): void {
