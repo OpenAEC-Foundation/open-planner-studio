@@ -1,3 +1,4 @@
+import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import type { Task } from '@/types/task';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Sequence } from '@/types/sequence';
@@ -49,38 +50,97 @@ export function solveProject(input: SolveProjectInput, originalTasks?: readonly 
 }
 
 type ProgressPlanInput = Omit<SolveProjectInput, 'tasks'> & { tasks: readonly Task[] };
-const progressPlans = new WeakMap<CPMResult, { input: ProgressPlanInput } | { dates: Map<string, PlannedProgressDates> }>();
+type ProgressPlan = {
+  input?: ProgressPlanInput;
+  dates: Map<string, PlannedProgressDates | undefined>;
+};
+
+export function supportsProgressLookup(input: ProgressPlanInput): boolean {
+  return !input.schedulingOptions.p6CompletedDataDateWindow
+    && [input.calendar, ...input.calendars].every(cal =>
+      !cal.boundedWorkingTimes?.length && cal.workDays.length > 0 && effectiveWorkTimeBands(cal));
+}
+
+export function progressForwardPass(input: ProgressPlanInput, mode: 'lookup' | 'edit') {
+  const onDemand = supportsProgressLookup(input);
+  if (!onDemand && mode === 'lookup') return;
+  const leaves = leafTasksForSolve(input.tasks);
+  const tasks = mode === 'edit' ? cloneTasksForSolve(leaves) : leaves;
+  const { sequences } = expandSummaryRelations(input.tasks, input.sequences);
+  const solver = new CPMSolver(tasks, sequences, input.calendar, input.calendars, input);
+  const forward = solver.createIncrementalForwardPass(onDemand ? 'requested' : 'all');
+  return forward && { ...forward, tasks, onDemand };
+}
+
+const progressPlans = new WeakMap<CPMResult, ProgressPlan>();
 
 export function rememberProgressPlan(result: CPMResult, input: ProgressPlanInput): void {
   if (!result.error && input.dataDate && !input.schedulingOptions.unstartedIgnoresStatusDate) {
-    progressPlans.set(result, { input });
+    progressPlans.set(result, { input, dates: new Map() });
   }
 }
 
-export function plannedDatesBeforeStatusShift(result: CPMResult | null, task: Task): PlannedProgressDates | undefined {
-  const computed = result?.tasks.get(task.id);
-  if (!result || !computed || computed.earlyStart !== task.time.earlyStart
-    || computed.earlyFinish !== task.time.earlyFinish) return undefined;
-  const plan = progressPlans.get(result);
-  if (!plan) return undefined;
-  if ('dates' in plan) return plan.dates.get(task.id);
+export type ProgressPreview = (input: SolveProjectInput, taskId: string, signal: AbortSignal) =>
+  Promise<PlannedProgressDates | undefined>;
 
-  const input = plan.input;
-  const withoutFloor = solveProject({
-    ...input,
-    tasks: cloneTasksForSolve(input.tasks),
+function progressCalculation(input: ProgressPlanInput) {
+  return progressForwardPass(input, 'lookup')?.earlyDates
+    ?? solveProject({ ...input, tasks: cloneTasksForSolve(input.tasks) });
+}
+
+export function lookupProgressDates(input: ProgressPlanInput) {
+  const result = progressCalculation(input);
+  return typeof result === 'function' ? result : (id: string) => result.error ? undefined : result.tasks.get(id);
+}
+
+function beforeStatusShift(input: ProgressPlanInput) {
+  return {
+    ...input, traceDateDrivers: false,
     schedulingOptions: { ...input.schedulingOptions, unstartedIgnoresStatusDate: true },
-    traceDateDrivers: false,
-  });
-  const dates = new Map<string, PlannedProgressDates>();
-  for (const [id, { earlyStart, earlyFinish }] of withoutFloor.tasks) {
-    const previous = result.tasks.get(id);
-    if (earlyStart !== previous?.earlyStart || earlyFinish !== previous.earlyFinish) {
-      dates.set(id, { earlyStart, earlyFinish });
-    }
+  };
+}
+
+function changedDates(result: CPMResult, id: string, dates?: PlannedProgressDates) {
+  const previous = result.tasks.get(id);
+  if (dates && (dates.earlyStart !== previous?.earlyStart || dates.earlyFinish !== previous.earlyFinish)) {
+    return { earlyStart: dates.earlyStart, earlyFinish: dates.earlyFinish };
   }
-  progressPlans.set(result, { dates });
-  return dates.get(task.id);
+}
+
+export async function previewBeforeStatusShift(
+  result: CPMResult, taskId: string, preview: ProgressPreview, signal: AbortSignal,
+): Promise<void> {
+  const plan = progressPlans.get(result);
+  if (!plan?.input || plan.dates.has(taskId)) return;
+  const input = beforeStatusShift(plan.input);
+  const dates = await preview({ ...input, tasks: input.tasks.slice() }, taskId, signal);
+  if (!signal.aborted) plan.dates.set(taskId, changedDates(result, taskId, dates));
+}
+
+export function plannedDatesBeforeStatusShift(result: CPMResult) {
+  const plan = progressPlans.get(result);
+  let lookup: ReturnType<typeof lookupProgressDates> | undefined;
+  return (task: Task): PlannedProgressDates | undefined => {
+    const computed = result.tasks.get(task.id);
+    if (!plan || !computed || computed.earlyStart !== task.time.earlyStart
+      || computed.earlyFinish !== task.time.earlyFinish) return undefined;
+    if (!plan.input || plan.dates.has(task.id)) return plan.dates.get(task.id);
+    if (!lookup) {
+      const calculation = progressCalculation(beforeStatusShift(plan.input));
+      if (typeof calculation !== 'function') {
+        plan.input = undefined;
+        for (const [id, dates] of calculation.tasks) {
+          const changed = changedDates(result, id, dates);
+          if (changed) plan.dates.set(id, changed);
+        }
+        return plan.dates.get(task.id);
+      }
+      lookup = calculation;
+    }
+    const dates = changedDates(result, task.id, lookup(task.id));
+    plan.dates.set(task.id, dates);
+    return dates;
+  };
 }
 
 export function cloneTasksForSolve(tasks: readonly Task[]): Task[] {

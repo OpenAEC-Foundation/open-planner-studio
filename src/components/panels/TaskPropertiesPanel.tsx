@@ -28,6 +28,7 @@ import { TaskCodesFieldsSection } from '@/components/task-sections/TaskCodesFiel
 export function TaskPropertiesPanel() {
   const { t } = useTranslation('task');
 
+  const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const activeTaskId = useAppStore(s => s.activeTaskId);
   const tasks = useAppStore(s => s.tasks);
   const updateTask = useAppStore(s => s.updateTask);
@@ -105,6 +106,7 @@ export function TaskPropertiesPanel() {
       <TaskDeadlineField task={task} onChange={update} />
 
       <TaskProgressFields
+        key={JSON.stringify([activeDocumentId, task.id])}
         task={task}
         onSetProgress={(v, opts) =>
           enterTaskProgress(task.id, { field: 'completion', value: v }, { ...opts, today: localTodayIso() })}

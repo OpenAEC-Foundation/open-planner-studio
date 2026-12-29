@@ -6,6 +6,9 @@ import { mergeResourceLoad } from '@/engine/scheduler/resourceLoadChanges';
 import { recordById } from '@/utils/collections';
 import { yieldTurn } from './asyncUtil';
 
+type ProgressResult = Extract<ScheduleOutput, { kind: 'progress' }>;
+type Result = ScheduleCalculation | ProgressResult;
+
 const BATCH_SIZE = 768;
 
 async function sendSchedule(request: ScheduleRequest, send: (message: ScheduleInput) => void): Promise<void> {
@@ -32,7 +35,9 @@ async function sendSchedule(request: ScheduleRequest, send: (message: ScheduleIn
   send({ kind: 'solve' });
 }
 
-async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal, started: boolean): Promise<ScheduleCalculation> {
+async function run(
+  worker: Worker, request: ScheduleRequest, signal: AbortSignal, started: boolean, progressTaskId?: string,
+): Promise<Result> {
   const tasks: ScheduleCalculation['result']['tasks'] = new Map();
   const changes: ScheduleCalculation['changes'] = [];
   const indexes: Record<string, Record<string, unknown>> = recordById();
@@ -45,7 +50,7 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
   let startup: ReturnType<typeof setTimeout> | undefined;
   let response: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
-  const computation = new Promise<ScheduleCalculation>((resolve, reject) => {
+  const computation = new Promise<Result>((resolve, reject) => {
     abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
     if (!started) startup = setTimeout(() => reject(new Error('Schedule worker failed to start')), 15_000);
@@ -64,6 +69,10 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
         const data = event.data;
         if (data === 'ready') {
           clearTimeout(startup);
+          return;
+        }
+        if (data.kind === 'progress') {
+          resolve(data);
           return;
         }
         if (data.kind !== 'complete') expectResponse(30_000);
@@ -97,7 +106,8 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
     void sendSchedule(request, message => {
       signal.throwIfAborted();
       if (closed) throw new Error('Schedule request is closed');
-      worker.postMessage(message);
+      worker.postMessage(message.kind === 'solve' && progressTaskId !== undefined
+        ? { kind: 'progress', taskId: progressTaskId } satisfies ScheduleInput : message);
       if (message.kind === 'solve') {
         const { tasks, sequences } = request.input;
         expectResponse(60_000 + tasks.length + sequences.length + request.assignments.length);
@@ -121,14 +131,14 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
 export function createBackgroundSchedule() {
   let idle: Worker | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
-  return async (request: ScheduleRequest, signal: AbortSignal): Promise<ScheduleCalculation> => {
+  async function compute(request: ScheduleRequest, signal: AbortSignal, taskId?: string): Promise<Result> {
     signal.throwIfAborted();
     const started = !!idle;
     const worker = idle ?? new Worker(new URL('../engine/scheduler/scheduleWorker.ts', import.meta.url), { type: 'module' });
     idle = undefined;
     clearTimeout(expiry);
     try {
-      const result = await run(worker, request, signal, started);
+      const result = await run(worker, request, signal, started, taskId);
       if (idle) worker.terminate();
       else {
         idle = worker;
@@ -142,5 +152,17 @@ export function createBackgroundSchedule() {
       worker.terminate();
       throw error;
     }
-  };
+  }
+
+  return Object.assign(async (request: ScheduleRequest, signal: AbortSignal): Promise<ScheduleCalculation> => {
+    const response = await compute(request, signal);
+    if (!('result' in response)) throw new Error('Missing schedule');
+    return response;
+  }, {
+    async progress(input: ScheduleRequest['input'], taskId: string, signal: AbortSignal) {
+      const response = await compute({ input, resources: [], assignments: [] }, signal, taskId);
+      if (!('dates' in response)) throw new Error('Missing progress preview');
+      return response.dates;
+    },
+  });
 }

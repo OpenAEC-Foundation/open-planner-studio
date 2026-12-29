@@ -4,6 +4,7 @@ import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
 import type { Task } from '@/types/task';
 import type { CellEditIntent, CellValidationError, GridResult } from '@/types/taskGrid';
+import { completeSteps } from '@/utils/collections';
 import { computedFinish, computedStart } from '@/utils/taskDates';
 import { matchProgressRows } from './matchRows';
 import type {
@@ -99,13 +100,17 @@ function plannedShifts(task: Task, state: ProgressExportState): ProgressPlannedS
   return shifts;
 }
 
-export function buildProgressImportPlan(
+export function buildProgressImportPlan(...args: Parameters<typeof progressPlanSteps>): ProgressImportPlan {
+  return completeSteps(progressPlanSteps(...args));
+}
+
+export function* progressPlanSteps(
   rows: readonly ProgressRow[],
   tasks: readonly Task[],
   deps: ProgressPlanDeps,
   overrides?: ProgressOverrides,
   conflictChoices?: ProgressConflictChoices,
-): ProgressImportPlan {
+): Generator<void, ProgressImportPlan> {
   const { matches, ignoredOverrideRows } = matchProgressRows(rows, tasks, overrides);
   const tasksById = new Map(tasks.map(task => [task.id, task] as const));
   const matchByRowNumber = new Map(matches.map(match => [match.rowNumber, match] as const));
@@ -131,7 +136,9 @@ export function buildProgressImportPlan(
       }
     }
   }
+  yield;
   const placement = deps.preparePlacement?.(candidates);
+  yield;
   const planRow = (row: ProgressRow): ProgressPlanRow => {
     const match = matchByRowNumber.get(row.rowNumber);
     const needsConfirmation = match?.match === 'wbs' ? true : undefined;
@@ -327,15 +334,17 @@ export function buildProgressImportPlan(
       keptApp: stillKept.length > 0 ? stillKept : undefined,
     };
   };
-  let planRows: ProgressPlanRow[];
+  const planRows: ProgressPlanRow[] = new Array(rows.length);
+  const order = rows.map((_, index) => index);
   if (placement) {
     const rank = new Map(placement.order.map((id, index) => [id, index]));
     const orderOf = (row: ProgressRow) => rank.get(matchByRowNumber.get(row.rowNumber)?.taskId ?? '') ?? rank.size;
-    const ordered = rows.map((row, index) => ({ row, index }))
-      .sort((left, right) => orderOf(left.row) - orderOf(right.row));
-    planRows = new Array(rows.length);
-    for (const { row, index } of ordered) planRows[index] = planRow(row);
-  } else planRows = rows.map(planRow);
+    order.sort((left, right) => orderOf(rows[left]) - orderOf(rows[right]));
+  }
+  for (const index of order) {
+    planRows[index] = planRow(rows[index]);
+    yield;
+  }
 
   const untouchedTaskCount = tasks.reduce(
     (count, task) => count + (claimedTaskIds.has(task.id) ? 0 : 1), 0,

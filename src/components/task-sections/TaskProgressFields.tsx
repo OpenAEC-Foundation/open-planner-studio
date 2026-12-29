@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { holdAutoCalc } from '@/state/editHold';
+import { mountedPendingTextEdits } from '@/state/pendingTextEdits';
+import { documentContentOf, sameDocumentContent, type DocumentContentRef } from '@/state/documentSaveState';
 import { useTranslation } from 'react-i18next';
 import { Task } from '@/types/task';
 import { TaskDateTimeInput } from '@/components/common/TaskDateTimeInput';
@@ -7,7 +9,7 @@ import type { ActualStartQuestion, ProgressEntryResult } from '@/engine/progress
 import { askActualStart } from '@/state/pendingQuestion';
 import { Field } from './shared';
 import { Icon } from '@/components/icons';
-import { useAppStore } from '@/state/appStore';
+import { prepareProgressEdit, useAppStore } from '@/state/appStore';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 import {
   actualAfterStatusDate, expectedFinishCounts, expectedFinishNotPossible, usesExpectedFinish,
@@ -44,7 +46,11 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
   const durationDisplay = useEffectiveDurationDisplay();
   const phaseUnit = usePhaseDurationUnit();
   const [actualError, setActualError] = useState<EntryRefusal | null>(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => editing ? prepareProgressEdit(task.id, 40) : undefined, [editing, task.id]);
   const dragKey = useRef<string | undefined>(undefined);
+  const pointerDown = useRef(false);
+  const deferred = useRef<{ document: DocumentContentRef; taskId: string; percent?: number } | null>(null);
   const statusDate = useAppStore(s => s.project.statusDate);
   const expectedFinishInUse = useAppStore(s => usesExpectedFinish(s.project));
   const calendar = useAppStore(s => effectiveCalendarOf(task, s.calendar, s.calendars));
@@ -96,19 +102,44 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
     return false;
   };
 
-  const endDrag = () => {
-    dragKey.current = undefined;
-    releaseHold.current?.();
-    releaseHold.current = null;
-    const pending = pendingQuestion.current;
-    clearPending();
-    if (pending) void ask(pending.question, pending.retry);
+  const setProgress = (percent: number) => {
+    const completion = percent / 100;
+    return handle(
+      onSetProgress(completion, dragKey.current ? { coalesceKey: dragKey.current } : undefined),
+      actualStart => onSetProgress(completion, { actualStart }),
+      percent,
+    );
   };
   const cancelDrag = () => {
     dragKey.current = undefined;
+    deferred.current = null;
     releaseHold.current?.();
     releaseHold.current = null;
     clearPending();
+  };
+  const endDrag = () => {
+    if (!dragKey.current) return;
+    const staged = deferred.current;
+    const state = useAppStore.getState();
+    if (staged && (staged.taskId !== task.id || staged.document.id !== state.activeDocumentId
+      || !sameDocumentContent(state, staged.document))) {
+      cancelDrag();
+      return false;
+    }
+    const percent = staged?.percent;
+    const result = percent !== undefined && percent !== Math.round(task.time.completion * 100)
+      ? setProgress(percent) : undefined;
+    const pending = pendingQuestion.current;
+    cancelDrag();
+    if (pending) {
+      void ask(pending.question, pending.retry);
+      return false;
+    }
+    return result;
+  };
+  const finishPointer = () => {
+    pointerDown.current = false;
+    endDrag();
   };
 
   return (
@@ -125,25 +156,43 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
             min={0}
             max={100}
             value={pendingPercent ?? Math.round(task.time.completion * 100)}
+            onPointerEnter={() => setEditing(true)}
+            onPointerLeave={e => { if (!e.currentTarget.matches(':focus')) setEditing(false); }}
+            onFocus={() => setEditing(true)}
+            onBlur={() => { endDrag(); setEditing(false); }}
+            onKeyDown={e => {
+              if (deferred.current && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                cancelDrag();
+              }
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && endDrag() === false) e.preventDefault();
+            }}
             onPointerDown={() => {
+              pointerDown.current = true;
               dragKey.current = `progress:${task.id}:${++progressSeq}`;
               releaseHold.current?.();
-              releaseHold.current = holdAutoCalc();
+              const unhold = holdAutoCalc();
+              const state = useAppStore.getState();
+              const document = documentContentOf(state, state.activeDocumentId);
+              deferred.current = document && state.tasks.length + state.sequences.length >= 500
+                ? { document, taskId: task.id } : null;
+              const unregister = deferred.current && mountedPendingTextEdits.register({ commit: endDrag });
+              releaseHold.current = () => { unregister?.(); unhold(); };
             }}
-            onPointerUp={endDrag}
-            onPointerCancel={cancelDrag}
-            onLostPointerCapture={() => { if (dragKey.current) endDrag(); }}
+            onPointerUp={finishPointer}
+            onPointerCancel={() => { pointerDown.current = false; cancelDrag(); }}
+            onLostPointerCapture={finishPointer}
             onChange={e => {
+              if (pointerDown.current && !dragKey.current) return;
               const percent = parseInt(e.target.value);
-              const completion = percent / 100;
-              handle(
-                onSetProgress(completion, dragKey.current ? { coalesceKey: dragKey.current } : undefined),
-                actualStart => onSetProgress(completion, { actualStart }),
-                percent,
-              );
+              if (deferred.current) {
+                deferred.current.percent = percent;
+                setPendingPercent(percent);
+              } else setProgress(percent);
             }}
             disabled={derived}
             data-ops-progress-slider
+            data-ops-app-keys="true"
             className={`flex-1 accent-accent${derived ? ' opacity-60' : ''}`}
           />
           <span className="w-8 text-right">{pendingPercent ?? Math.round(task.time.completion * 100)}%</span>

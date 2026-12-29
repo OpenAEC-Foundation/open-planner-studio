@@ -1,6 +1,7 @@
 import { isElapsedTask } from '@/engine/scheduler/duration';
 
 import type { AppState } from './appStore';
+import { taskAssignmentDrafts, taskIndexById } from './immerDraft';
 import type { Task, TaskTime } from '@/types/task';
 import {
   applyProgressInvariants, datesForProgress, fillMissingActualStart, isActualFinishBeforeStart,
@@ -112,7 +113,7 @@ type ProgressUpdateArgs = [
 
 export const progress = {
   planProgressUpdate(...[draftState, taskId, update, statusDate, getPlannedDates, beforeDuration, statusDateIsNew = false]: ProgressUpdateArgs): ProgressPlan {
-    const task = draftState.tasks.find((t) => t.id === taskId) as Task | undefined;
+    const task = draftState.tasks[taskIndexById(draftState, taskId)];
     if (!task) return { applied: false, reason: `task '${taskId}' does not exist` };
 
     const time = { ...task.time };
@@ -194,11 +195,11 @@ export const progress = {
     const plan = progress.planProgressUpdate(...args);
     if (!plan.applied || !plan.task) return plan;
     const [draftState, taskId] = args;
-    const task = draftState.tasks.find((t) => t.id === taskId)!;
+    const task = draftState.tasks[taskIndexById(draftState, taskId)];
     const progressWork = captureProgressWork(task, draftState);
     Object.assign(task.time, plan.task.time);
     task.status = plan.task.status;
-    settleProgressWork(task, draftState.assignments, progressWork);
+    settleProgressWork(task, taskAssignmentDrafts(draftState, taskId), progressWork);
     clearLevelingGaps(task);
     return { applied: true };
   },

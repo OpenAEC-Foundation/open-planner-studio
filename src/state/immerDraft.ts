@@ -1,4 +1,5 @@
 import { current, isDraft, original, type Draft } from 'immer';
+import type { Task } from '@/types/task';
 import type { AppState } from './appStore';
 import type { ResourceAssignment } from '@/types/resource';
 
@@ -41,17 +42,17 @@ export function currentAppState(state: AppState): AppState {
   return current<AppState>(state);
 }
 
-export function taskIndexById(s: AppState, id: string): number {
-  const base = originalAppState(s);
+export function taskIndexById(s: Pick<AppState, 'tasks'>, id: string): number {
+  const base = isDraft(s.tasks) ? original(s.tasks) : undefined;
   if (base) {
-    const i = base.tasks.findIndex((t) => t.id === id);
+    const i = base.findIndex((t) => t.id === id);
     if (i >= 0 && i < s.tasks.length && s.tasks[i].id === id) return i;
   }
   return s.tasks.findIndex((t) => t.id === id);
 }
 
-export function taskAssignmentDrafts(s: AppState, taskId: string): ResourceAssignment[] {
-  const base = originalAppState(s)?.assignments;
+export function taskAssignmentDrafts(s: Pick<AppState, 'assignments'>, taskId: string): ResourceAssignment[] {
+  const base = isDraft(s.assignments) ? original(s.assignments) : undefined;
   if (base && base.length === s.assignments.length) {
     const out: ResourceAssignment[] = [];
     let intact = true;
@@ -64,6 +65,26 @@ export function taskAssignmentDrafts(s: AppState, taskId: string): ResourceAssig
     if (intact) return out;
   }
   return s.assignments.filter((a) => a.taskId === taskId);
+}
+
+export function assignmentDraftsForTaskEdit(
+  s: Pick<AppState, 'assignments'>, taskId: string, patch: Partial<Task>, hasTimePatch = false,
+): ResourceAssignment[] {
+  return hasTimePatch || patch.time || 'calendarId' in patch || 'workRule' in patch ? taskAssignmentDrafts(s, taskId) : [];
+}
+
+export function indexAssignmentDrafts(
+  source: readonly ResourceAssignment[], drafts: ResourceAssignment[], tasks?: { has: (id: string) => boolean },
+): Map<string, ResourceAssignment[]> {
+  const groups = new Map<string, ResourceAssignment[]>();
+  for (let index = 0; index < source.length; index++) {
+    if (tasks && !tasks.has(source[index].taskId)) continue;
+    const assignment = drafts[index];
+    const current = groups.get(assignment.taskId);
+    if (current) current.push(assignment);
+    else groups.set(assignment.taskId, [assignment]);
+  }
+  return groups;
 }
 
 export function baseList(list: readonly string[]): readonly string[] {

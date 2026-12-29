@@ -17,8 +17,20 @@ export function constraintDateSide(type: string): InstantSide | null {
   return null;
 }
 
+const clocks = new WeakMap<WorkCalendar, DayClock>();
+
+function frozenClockInput(value: unknown, depth = 4): boolean {
+  return value === null || typeof value !== 'object'
+    || (depth > 0 && Object.isFrozen(value) && Object.values(value).every(child => frozenClockInput(child, depth - 1)));
+}
+
 export function blocksClock(calendar: WorkCalendar): DayClock {
-  return { kind: 'blocks', engine: new CalendarEngine(calendarForEngine(calendar)), calendar };
+  const cached = clocks.get(calendar);
+  if (cached) return cached;
+  const clock: DayClock = { kind: 'blocks', engine: new CalendarEngine(calendarForEngine(calendar)), calendar };
+  if (Object.isFrozen(calendar) && [calendar.workDays, calendar.holidays, calendar.workTime,
+    calendar.boundedWorkingTimes, calendar.workingExceptions].every(value => frozenClockInput(value))) clocks.set(calendar, clock);
+  return clock;
 }
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;

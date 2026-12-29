@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { documentContentOf } from '@/state/documentSaveState';
+import { progressImportInputs } from '@/state/progressImport';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
@@ -13,29 +16,20 @@ import { extensionOf } from '@/utils/filePath';
 import { isTauri } from '@/utils/platform';
 import { ProgressImportLinkPicker } from './ProgressImportLinkPicker';
 import { runShowingRefusal } from '@/state/runCommand';
-import type { ProgressImportView } from '@/commands/progressImport';
-import { detectDateOrder, finalizeProgressRows } from '@/services/progressImport/sheetValues';
+import { previewProgressSheet, type ProgressImportView } from '@/commands/progressImport';
+import { detectDateOrder } from '@/services/progressImport/sheetValues';
+import { readProgressSheet } from '@/services/progressImport/readProgressSheet';
 import type {
   DateOrder,
   DateOrderDetection,
   ProgressConflictChoice,
-  ProgressConflictChoices,
   ProgressFieldChange,
   ProgressFileIssue,
-  ProgressImportPlan,
-  ProgressOverrides,
   ProgressPlanRow,
-  ProgressRow,
   ProgressSheet,
 } from '@/services/progressImport/types';
 
-type Stage = 'pick' | 'dateOrder' | 'preview' | 'result';
-
-type ProgressImportPlanFn = (
-  rows: readonly ProgressRow[],
-  overrides?: ProgressOverrides,
-  opts?: { today?: string; conflictChoices?: ProgressConflictChoices },
-) => ProgressImportPlan;
+type Stage = 'pick' | 'reading' | 'dateOrder' | 'preview' | 'result';
 
 const MAX_RENDERED_ROWS = 200;
 
@@ -57,52 +51,58 @@ function localMinuteIso(iso: string): string {
   return `${localTodayIso(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function formatPercent(value: number, locale: string): string {
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value * 100)}%`;
-}
-
-function formatChangeValue(
-  field: ProgressFieldChange['field'],
-  value: string | number | undefined,
-  locale: string,
-  emptyLabel: string,
-  timeNotation: TimeNotation,
-): string {
-  if (value === undefined) return emptyLabel;
-  if (field === 'completion') return formatPercent(value as number, locale);
-  return formatIsoForDisplay(value as string, locale, timeNotation);
-}
-
-function findSheetRow(rows: readonly ProgressRow[] | null, rowNumber: number): ProgressRow | undefined {
-  return rows?.find(r => r.rowNumber === rowNumber);
-}
+type SheetPreview = NonNullable<Awaited<ReturnType<typeof previewProgressSheet>>>;
 
 export function ProgressImportDialog() {
-  const { t, i18n } = useTranslation();
   const open = useAppStore(s => s.ui.showProgressImportDialog);
+  const session = useAppStore(s => JSON.stringify(documentContentOf(s, s.activeDocumentId)));
+  return open ? <ProgressImportSession key={session} /> : null;
+}
+
+function ProgressImportSession() {
+  const { t, i18n } = useTranslation();
   const setUI = useAppStore(s => s.setUI);
   const tasks = useAppStore(s => s.tasks);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
-  const previewProgressImport = useAppStore(s => s.previewProgressImport) as ProgressImportPlanFn;
+  const inputs = useAppStore(useShallow(progressImportInputs));
+  const percent = useMemo(() => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }), [i18n.language]);
 
   const [stage, setStage] = useState<Stage>('pick');
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [fileIssue, setFileIssue] = useState<ProgressFileIssue | null>(null);
   const [sheet, setSheet] = useState<ProgressSheet | null>(null);
   const [detection, setDetection] = useState<DateOrderDetection | null>(null);
-  const [rows, setRows] = useState<readonly ProgressRow[] | null>(null);
   const [overrides, setOverrides] = useState<Map<number, string>>(new Map());
   const [conflictChoices, setConflictChoices] = useState<Map<number, ProgressConflictChoice>>(new Map());
   const [result, setResult] = useState<ProgressImportView | null>(null);
   const [order, setOrder] = useState<DateOrder | null>(null);
   const [editingRows, setEditingRows] = useState<Set<number>>(new Set());
 
-  const plan = useMemo(
-    () => (stage === 'preview' && rows
-      ? previewProgressImport(rows, overrides, { today: localTodayIso(), conflictChoices })
-      : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stage, rows, overrides, conflictChoices, tasks, previewProgressImport],
-  );
+  const [retry, refresh] = useState(0);
+  const submitting = useRef(false);
+  const request = useMemo(() => (
+    stage === 'preview' && sheet && order
+      ? { sheet, order, overrides, conflictChoices, inputs, retry, today: localTodayIso() }
+      : null
+  ), [stage, sheet, order, overrides, conflictChoices, inputs, retry]);
+  const [ready, setReady] = useState<{ request: typeof request; preview: SheetPreview } | null>(null);
+  const preview = ready?.request === request ? ready.preview : null;
+  const plan = preview?.plan;
+
+  useEffect(() => {
+    if (!request || submitting.current) return;
+    const controller = new AbortController();
+    const { sheet, order, overrides, conflictChoices, today } = request;
+    void previewProgressSheet(useAppStore.getState(), sheet, order, overrides, conflictChoices, today, controller.signal)
+      .then(result => {
+        if (result && !controller.signal.aborted) setReady({ request, preview: result });
+      }).catch(() => {
+        if (controller.signal.aborted) return;
+        setFileIssue('unreadable');
+        setStage('pick');
+      });
+    return () => controller.abort();
+  }, [request]);
 
   const takenTaskIds = useMemo(() => {
     const ids = new Set<string>();
@@ -127,38 +127,58 @@ export function ProgressImportDialog() {
     [plan],
   );
 
-  const loadSheet = async (res: { name: string; content: string; bytes?: Uint8Array }) => {
+  const loadSheet = (res: { name: string; bytes?: Uint8Array }) => {
     const extension = extensionOf(res.name);
     if (extension === 'csv') { setFileIssue('csvNotSupported'); return; }
     if (extension !== 'xlsx' || !res.bytes) { setFileIssue('unreadable'); return; }
-    const { parseProgressXlsx } = await import('@/services/progressImport/parseProgressXlsx');
-    const parsed: ProgressSheet = await parseProgressXlsx(res.bytes);
-    if (parsed.fileIssue) {
-      setFileIssue(parsed.fileIssue);
-      return;
-    }
-    setSheet(parsed);
-    const det = detectDateOrder(parsed.detectionCells, tasks);
-    setDetection(det);
-    if (det.order === 'ambiguous') {
-      setStage('dateOrder');
-    } else {
-      setOrder(det.order);
-      setRows(finalizeProgressRows(parsed, det.order));
-      setStage('preview');
-    }
+    setStage('reading');
+    setBytes(res.bytes);
   };
 
   useEffect(() => {
-    if (!import.meta.env.DEV || isTauri()) return;
-    void import('@/utils/devOpenLink').then(({ takeDevProgressSheet }) => {
-      const opened = takeDevProgressSheet();
-      if (opened) void loadSheet(opened);
+    if (!bytes) return;
+    const controller = new AbortController();
+    const read = async () => {
+      const parsed = await readProgressSheet(bytes, controller.signal);
+      if (controller.signal.aborted) return;
+      setBytes(null);
+      if (parsed.fileIssue) {
+        setFileIssue(parsed.fileIssue);
+        setStage('pick');
+        return;
+      }
+      setSheet(parsed);
+      setOverrides(new Map());
+      setConflictChoices(new Map());
+      setEditingRows(new Set());
+      const det = detectDateOrder(parsed.detectionCells, useAppStore.getState().tasks);
+      setDetection(det);
+      if (det.order === 'ambiguous') {
+        setStage('dateOrder');
+      } else {
+        setOrder(det.order);
+        setStage('preview');
+      }
+    };
+    void read().catch(() => {
+      if (controller.signal.aborted) return;
+      setBytes(null);
+      setFileIssue('unreadable');
+      setStage('pick');
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => controller.abort();
+  }, [bytes]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!import.meta.env.DEV || isTauri()) return;
+    let closed = false;
+    void import('@/utils/devOpenLink').then(({ takeDevProgressSheet }) => {
+      if (closed) return;
+      const opened = takeDevProgressSheet();
+      if (opened) loadSheet(opened);
+    });
+    return () => { closed = true; };
+  }, []);
 
   const close = () => {
     setUI({ showProgressImportDialog: false });
@@ -172,7 +192,7 @@ export function ProgressImportDialog() {
         { binaryExtensions: ['xlsx'] },
       );
       if (!res) return;
-      await loadSheet(res);
+      loadSheet(res);
     } catch {
       setFileIssue('unreadable');
     }
@@ -181,7 +201,6 @@ export function ProgressImportDialog() {
   const chooseOrder = (order: DateOrder) => {
     if (!sheet) return;
     setOrder(order);
-    setRows(finalizeProgressRows(sheet, order));
     setStage('preview');
   };
 
@@ -223,21 +242,23 @@ export function ProgressImportDialog() {
   };
 
   const runImport = async (): Promise<ProgressImportView | null> => {
-    if (!sheet || !order) return null;
-    const applied = await runShowingRefusal('progress.import', {
-      rows: sheet.rawRows.map(row => ({
-        row: row.rowNumber, taskId: row.taskId, wbsCode: row.wbsCode, name: row.name,
-        completion: row.rawCompletion, actualStart: row.rawActualStart, actualFinish: row.rawActualFinish, exportState: row.rawExportState,
-      })),
-      dateOrder: order,
-      matches: [...overrides].map(([row, taskId]) => ({ row, taskId })),
-      keep: [...conflictChoices].map(([row, value]) => ({ row, value })),
-    });
-    return applied.ok ? applied.data as ProgressImportView : null;
+    if (!preview || !plan?.appliedCount || plan.unresolvedConflictCount > 0 || submitting.current) return null;
+    if (preview.today !== localTodayIso()) {
+      refresh(n => n + 1);
+      return null;
+    }
+    submitting.current = true;
+    try {
+      const applied = await runShowingRefusal('progress.import', preview.params);
+      if (applied.ok) return applied.data as ProgressImportView;
+      refresh(n => n + 1);
+      return null;
+    } finally {
+      submitting.current = false;
+    }
   };
 
   const confirm = async () => {
-    if (!rows) return;
     const applied = await runImport();
     if (!applied) return;
     setResult(applied);
@@ -245,7 +266,7 @@ export function ProgressImportDialog() {
   };
 
   const applyAndClose = (openHelp: () => void): 'later' | false => {
-    if (stage !== 'preview' || !rows || !plan || plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return false;
+    if (stage !== 'preview' || !plan || plan.appliedCount === 0 || plan.unresolvedConflictCount > 0) return false;
     void runImport().then((applied) => { if (applied) { close(); openHelp(); } });
     return 'later';
   };
@@ -260,21 +281,24 @@ export function ProgressImportDialog() {
 
   const emptyLabel = t('progressImport.empty');
 
+  const showFieldValue = (field: ProgressFieldChange['field'], value: string | number | undefined) => {
+    if (value === undefined) return emptyLabel;
+    if (field === 'completion') return `${percent.format((value as number) * 100)}%`;
+    return formatIsoForDisplay(value as string, i18n.language, timeNotation);
+  };
+
   const renderChanges = (row: ProgressPlanRow) => (
     <ul className="flex flex-col gap-0.5 pl-4 list-disc text-text-secondary">
       {row.changes.map(change => (
         <li key={change.field}>
           {t(`progressImport.field.${change.field}`)}:{' '}
-          {formatChangeValue(change.field, change.before, i18n.language, emptyLabel, timeNotation)}
+          {showFieldValue(change.field, change.before)}
           {' → '}
-          {formatChangeValue(change.field, change.after, i18n.language, emptyLabel, timeNotation)}
+          {showFieldValue(change.field, change.after)}
         </li>
       ))}
     </ul>
   );
-
-  const showFieldValue = (field: ProgressFieldChange['field'], value: string | number | undefined) =>
-    formatChangeValue(field, value, i18n.language, emptyLabel, timeNotation);
 
   const renderSinceExport = (row: ProgressPlanRow) => {
     if (!row.keptApp && !row.plannedShifts) return null;
@@ -370,6 +394,10 @@ export function ProgressImportDialog() {
               </button>
             </div>
           </div>
+        )}
+
+        {(stage === 'reading' || (stage === 'preview' && !plan)) && (
+          <span role="status">{t('resource.leveling.calculating')}</span>
         )}
 
         {stage === 'preview' && plan && (
@@ -469,7 +497,7 @@ export function ProgressImportDialog() {
               <div className="flex flex-col gap-2">
                 <p className="font-medium">{t('progressImport.sectionNeedsLink')}</p>
                 {cappedNeedsLink.shown.map(row => {
-                  const sheetRow = findSheetRow(rows, row.rowNumber);
+                  const sheetRow = sheet?.rawRows.find(r => r.rowNumber === row.rowNumber);
                   const sheetLabel = [sheetRow?.wbsCode, sheetRow?.name].filter(Boolean).join(' ');
                   const sheetTaskId = sheetRow?.taskId
                     ? t('progressImport.sheetTaskId', { id: sheetRow.taskId })

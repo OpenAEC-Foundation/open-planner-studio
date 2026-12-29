@@ -2,6 +2,7 @@ import { bindDefaultGridTransactionStore } from './gridTransaction';
 import { mountedPendingTextEdits } from './pendingTextEdits';
 import { createAppStoreContext } from './appStoreFactory';
 import { createBackgroundSchedule } from '@/services/backgroundSchedule';
+import { previewProgressDates } from './progressPlannedDates';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcOutputCompute } from './prepareIfcOutput';
 import { giveSaveWorkerDocumentBases } from './saveWorkerBase';
@@ -24,8 +25,23 @@ function finishMountedTextEdits(): boolean {
   return !waitingForStart() && mountedPendingTextEdits.finish() && !waitingForStart();
 }
 
+const scheduleCompute = typeof Worker === 'undefined' ? undefined : createBackgroundSchedule();
+
+export function prepareProgressEdit(taskId: string, delay = 0): (() => void) | undefined {
+  if (!scheduleCompute) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    void previewProgressDates(useAppStore.getState(), taskId, scheduleCompute.progress, controller.signal)
+      .catch(() => undefined);
+  }, delay);
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+}
+
 export const appStoreContext = createAppStoreContext({
-  scheduleCompute: typeof Worker === 'undefined' ? undefined : createBackgroundSchedule(),
+  scheduleCompute,
   pendingTextEdits: { ...mountedPendingTextEdits, finish: finishMountedTextEdits },
   ifcSaveCompute: compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
   scanIfcForSave: mergeSaveWorker.scanIfcForSave,

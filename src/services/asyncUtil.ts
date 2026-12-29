@@ -74,10 +74,17 @@ export type YieldTurn = () => Promise<void>;
 export const yieldTurn: YieldTurn = () => {
   const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
   if (scheduler && typeof scheduler.yield === 'function') return scheduler.yield();
+  return yieldToEvents();
+};
+
+export const yieldToEvents: YieldTurn = () => {
+  const scheduler = (globalThis as { scheduler?: { postTask?: (task: () => void) => Promise<void> } }).scheduler;
+  if (scheduler && typeof scheduler.postTask === 'function') return scheduler.postTask(() => undefined);
   return new Promise(resolve => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       channel.port1.close();
+      channel.port2.close();
       resolve();
     };
     channel.port2.postMessage(null);

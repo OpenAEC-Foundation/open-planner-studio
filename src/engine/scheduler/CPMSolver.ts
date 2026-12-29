@@ -1242,7 +1242,7 @@ export class CPMSolver {
     return eng.workMinutesBetween(a, b);
   }
 
-  private prepareSolve(): CPMResult | null {
+  private prepareSolve(): CPMResult | string[] {
     this.seqConstraint.clear();
     this.requiredFinishAtShiftOpening.clear();
     this.completedOutOfSequenceEs.clear();
@@ -1265,10 +1265,15 @@ export class CPMSolver {
     this.rawDataDate = null;
     this.projectStartRaw = null;
 
-    const cycle = this.detectCycle();
-    if (cycle) {
-      const cycleNames = cycle.map(id => this.tasks.get(id)?.name || id);
-      return emptyResult({ code: 'cycle', cycleNames }, [...new Set(cycle)]);
+    const order = this.topologicalSort();
+    if (order.length < this.tasks.size) {
+      const cycle = this.detectCycle();
+      if (cycle) {
+        const cycleNames = cycle.map(id => this.tasks.get(id)?.name || id);
+        return emptyResult({ code: 'cycle', cycleNames }, [...new Set(cycle)]);
+      }
+      const sorted = new Set(order);
+      for (const id of this.tasks.keys()) if (!sorted.has(id)) order.push(id);
     }
 
     if (!this.projectEngine.hasWorkingDays() && [...this.tasks.values()].some(needsWorkingTime)) {
@@ -1319,12 +1324,12 @@ export class CPMSolver {
     const psd = this.options.projectStartDate ? parseInstant(dayStartInstant(projectClock, this.options.projectStartDate) ?? this.options.projectStartDate) : null;
     this.projectStartRaw = psd && !isNaN(psd.getTime()) ? psd : null;
 
-    return null;
+    return order;
   }
 
   solveEarlyStarts(): Map<string, string> | null {
-    if (this.prepareSolve()) return null;
-    const order = this.topologicalSort();
+    const order = this.prepareSolve();
+    if (!Array.isArray(order)) return null;
     const earlyDates = this.forwardPass(order);
     if (this.boundedCalendarFailure) return null;
     const out = new Map<string, string>();
@@ -1336,7 +1341,7 @@ export class CPMSolver {
     return out;
   }
 
-  createIncrementalForwardPass(): {
+  createIncrementalForwardPass(scope: 'all' | 'requested' = 'all'): {
     order: readonly string[];
     markChanged: (taskId: string) => void;
     earlyStart: (taskId: string) => string | undefined;
@@ -1345,17 +1350,20 @@ export class CPMSolver {
     if ([...this.tasks.values()].some(t => t.isHammock
       || t.constraint?.type === 'ALAP' || t.constraint2?.type === 'ALAP'
       || (t.time.completion >= 1 && !t.time.actualFinish))) return null;
-    if (this.prepareSolve()) return null;
-    const order = this.topologicalSort();
-    const rankOf = new Map(order.map((id, rank) => [id, rank]));
-    const projectStart = this.forwardProjectStart();
-    const results = this.forwardPass(order, new Map(), projectStart);
+    const order = this.prepareSolve();
+    if (!Array.isArray(order)) return null;
+    const rankOf = new Map<string, number>();
+    order.forEach((id, rank) => rankOf.set(id, rank));
+    const lazy = scope === 'requested' && !this.sequences.some(seq => seq.measuredBy);
+    const projectStart = lazy && !this.sequences.length ? null : this.forwardProjectStart();
+    const results = new Map<string, { es: Date; ef: Date }>();
+    if (!lazy) this.forwardPass(order, results, projectStart);
     if (this.boundedCalendarFailure) return null;
     const dirty = new Set<number>();
     const queue = new LevelingQueue();
     const markChanged = (taskId: string) => {
       const rank = rankOf.get(taskId);
-      if (rank === undefined || dirty.has(rank)) return;
+      if (rank === undefined || dirty.has(rank) || !results.has(taskId)) return;
       dirty.add(rank);
       queue.push(rank);
     };
@@ -1372,6 +1380,16 @@ export class CPMSolver {
         for (const seq of this.predecessors.get(id) ?? []) this.seqConstraint.delete(seq.id);
         this.forwardPass([id], results, projectStart);
         for (const seq of this.successors.get(id) ?? []) markChanged(seq.successorId);
+      }
+      if (!results.has(taskId)) {
+        const needed = new Set([taskId]);
+        for (const id of needed) {
+          for (const { predecessorId } of this.predecessors.get(id) ?? []) {
+            if (!results.has(predecessorId)) needed.add(predecessorId);
+          }
+        }
+        const pending = [...needed].sort((a, b) => rankOf.get(a)! - rankOf.get(b)!);
+        this.forwardPass(pending, results, projectStart);
       }
       return this.boundedCalendarFailure ? undefined : results.get(taskId);
     };
@@ -1393,11 +1411,10 @@ export class CPMSolver {
   }
 
   solve(): CPMResult {
-    const guardResult = this.prepareSolve();
-    if (guardResult) return guardResult;
+    const order = this.prepareSolve();
+    if (!Array.isArray(order)) return order;
 
     this.dateDrivers = this.options.traceDateDrivers ? recordById() : null;
-    const order = this.topologicalSort();
     const earlyDates = this.forwardPass(order);
     if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
     if (this.sequences.some(seq => seq.startsAfterPhase)) {
@@ -1543,46 +1560,35 @@ export class CPMSolver {
 
   private topologicalSort(): string[] {
     const inDegree = new Map<string, number>();
-    for (const id of this.tasks.keys()) {
-      inDegree.set(id, 0);
-    }
-    const waiting = new Map<string, string[]>();
-    const waitFor = (id: string, successorId: string) => {
-      inDegree.set(successorId, (inDegree.get(successorId) || 0) + 1);
-      const successorIds = waiting.get(id);
-      if (successorIds) successorIds.push(successorId);
-      else waiting.set(id, [successorId]);
-    };
-    for (const seq of this.sequences) {
-      waitFor(seq.predecessorId, seq.successorId);
-      if (!seq.measuredBy) continue;
-      waitFor(seq.measuredBy.start, seq.successorId);
-      waitFor(seq.measuredBy.finish, seq.successorId);
-    }
+    for (const [id, predecessors] of this.predecessors) inDegree.set(id, predecessors.length);
 
-    const queue: string[] = [];
-    for (const [id, deg] of inDegree) {
-      if (deg === 0) queue.push(id);
-    }
-
-    const result: string[] = [];
-    const inResult = new Set<string>();
-    for (let head = 0; head < queue.length; head++) {
-      const id = queue[head];
-      result.push(id);
-      inResult.add(id);
-      for (const successorId of waiting.get(id) || []) {
-        const newDeg = (inDegree.get(successorId) || 1) - 1;
-        inDegree.set(successorId, newDeg);
-        if (newDeg === 0) queue.push(successorId);
+    let waiting = this.successors;
+    if (this.sequences.some(seq => seq.measuredBy)) {
+      waiting = new Map();
+      const waitFor = (id: string, seq: ExpandedSequence) => {
+        const list = waiting.get(id);
+        if (list) list.push(seq);
+        else waiting.set(id, [seq]);
+      };
+      for (const seq of this.sequences) {
+        waitFor(seq.predecessorId, seq);
+        if (!seq.measuredBy) continue;
+        waitFor(seq.measuredBy.start, seq);
+        waitFor(seq.measuredBy.finish, seq);
+        inDegree.set(seq.successorId, inDegree.get(seq.successorId)! + 2);
       }
     }
 
-    for (const id of this.tasks.keys()) {
-      if (!inResult.has(id)) result.push(id);
+    const order: string[] = [];
+    for (const [id, degree] of inDegree) if (!degree) order.push(id);
+    for (let head = 0; head < order.length; head++) {
+      for (const { successorId } of waiting.get(order[head]) ?? []) {
+        const remaining = inDegree.get(successorId)! - 1;
+        inDegree.set(successorId, remaining);
+        if (!remaining) order.push(successorId);
+      }
     }
-
-    return result;
+    return order;
   }
 
   private asapRootStart(task: Task, cal: CalendarEngine): Date | null {

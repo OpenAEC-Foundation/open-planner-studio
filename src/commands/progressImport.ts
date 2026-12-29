@@ -1,3 +1,9 @@
+import { freeze } from 'immer';
+import { yieldToEvents } from '@/services/asyncUtil';
+import { completeSteps } from '@/utils/collections';
+import { prepareProgressImport, type PreparedProgressImport } from '@/state/progressImport';
+import type { AppState } from '@/state/appStore';
+import type { ProgressConflictChoices, ProgressOverrides } from '@/services/progressImport/types';
 import type { Command, CommandContext, CommandResult } from './command';
 import { commandError, runEdit } from './runtime';
 import { done, filePathParam } from './helpers';
@@ -24,7 +30,14 @@ function planView(plan: ProgressImportPlan): ProgressImportView {
   return { ...plan, rows: plan.rows.map(({ plannedTask: _plannedTask, ...row }) => row) };
 }
 
-function sheetOfRows(rows: RowParam[]): ProgressSheet {
+function progressDecisions(p: ImportParams) {
+  return {
+    matches: new Map(p.matches?.map(m => [m.row, m.taskId])),
+    choices: new Map(p.keep?.map(k => [k.row, k.value])),
+  };
+}
+
+function sheetOfRows(rows: RowParam[], order?: DateOrder): ProgressSheet {
   const rawRows = rows.map((r): RawProgressRow => ({
     rowNumber: r.row,
     ...(r.taskId?.trim() ? { taskId: r.taskId.trim() } : {}),
@@ -37,7 +50,7 @@ function sheetOfRows(rows: RowParam[]): ProgressSheet {
   }));
   return {
     rawRows,
-    detectionCells: rows.flatMap((r) => (['actualStart', 'actualFinish'] as const).flatMap((field) => (r[field] === undefined ? [] : [{
+    detectionCells: order ? [] : rows.flatMap((r) => (['actualStart', 'actualFinish'] as const).flatMap((field) => (r[field] === undefined ? [] : [{
       rowNumber: r.row, field, raw: r[field]!, ...(r.taskId?.trim() ? { taskId: r.taskId.trim() } : {}),
     }]))),
   };
@@ -58,6 +71,41 @@ async function sheetOfFile(ctx: CommandContext, file: string): Promise<ProgressS
     return sheet.fileIssue ? commandError(ctx, 'VALIDATION', `'${file}' cannot be imported: ${sheet.fileIssue}.`) : sheet;
   } catch (e) {
     return commandError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'VALIDATION', `could not read '${file}': ${errorText(e)}`);
+  }
+}
+
+const previews = new WeakMap<ImportParams, { prepared: PreparedProgressImport; today: string }>();
+
+export async function previewProgressSheet(
+  state: AppState, sheet: ProgressSheet, dateOrder: DateOrder,
+  overrides: ProgressOverrides, conflictChoices: ProgressConflictChoices,
+  today: string, signal: AbortSignal,
+) {
+  const params = {
+    rows: sheet.rawRows.map(row => ({
+      row: row.rowNumber, taskId: row.taskId, wbsCode: row.wbsCode, name: row.name,
+      completion: row.rawCompletion, actualStart: row.rawActualStart, actualFinish: row.rawActualFinish, exportState: row.rawExportState,
+    })),
+    dateOrder,
+    matches: [...overrides].map(([row, taskId]) => ({ row, taskId })),
+    keep: [...conflictChoices].map(([row, value]) => ({ row, value })),
+  };
+  freeze(params, true);
+  if (signal.aborted) return;
+  const rows = finalizeProgressRows(sheetOfRows(params.rows, dateOrder), dateOrder);
+  const { matches, choices } = progressDecisions(params);
+  const steps = prepareProgressImport(state, rows, matches, { today, conflictChoices: choices, prepareLoad: true });
+  let until = performance.now() + 6;
+  while (!signal.aborted) {
+    const next = steps.next();
+    if (next.done) {
+      previews.set(params, { prepared: next.value, today });
+      return { params, plan: planView(next.value.plan), today };
+    }
+    if (performance.now() >= until) {
+      await yieldToEvents();
+      until = performance.now() + 6;
+    }
   }
 }
 
@@ -112,24 +160,38 @@ const importProgress: Command = {
     const repeated = new Set<number>();
     for (const r of p.rows ?? []) (seen.has(r.row) ? repeated : seen).add(r.row);
     if (repeated.size > 0) return commandError(ctx, 'VALIDATION', `Row number(s) ${[...repeated].join(', ')} occur more than once; each row needs its own \`row\`.`);
-    const sheet = p.file !== undefined ? await sheetOfFile(ctx, p.file) : sheetOfRows(p.rows!);
-    if ('ok' in sheet) return sheet;
-    const detected = detectDateOrder(sheet.detectionCells, ctx.app.store.getState().tasks);
-    const order = p.dateOrder ?? (detected.order === 'ambiguous' ? null : detected.order);
-    if (!order) {
-      const [dmy, mdy] = detected.order === 'ambiguous' ? detected.sampleAlternatives : ['', ''];
-      return commandError(ctx, 'VALIDATION', `The dates are ambiguous ('${detected.order === 'ambiguous' ? detected.sample : ''}' is ${dmy} as dmy, ${mdy} as mdy): give \`dateOrder\`.`);
+    const cached = previews.get(p);
+    let prepared: PreparedProgressImport;
+    if (cached) {
+      if (cached.today !== localTodayIso() || !cached.prepared.current(ctx.app.store.getState())) {
+        return commandError(ctx, 'VALIDATION', 'The planning or the date changed. Check the refreshed preview and try again.');
+      }
+      prepared = cached.prepared;
+    } else {
+      const sheet = p.file !== undefined ? await sheetOfFile(ctx, p.file) : sheetOfRows(p.rows!, p.dateOrder);
+      if ('ok' in sheet) return sheet;
+      const detected = detectDateOrder(sheet.detectionCells, ctx.app.store.getState().tasks);
+      const order = p.dateOrder ?? (detected.order === 'ambiguous' ? null : detected.order);
+      if (!order) {
+        const [dmy, mdy] = detected.order === 'ambiguous' ? detected.sampleAlternatives : ['', ''];
+        return commandError(ctx, 'VALIDATION', `The dates are ambiguous ('${detected.order === 'ambiguous' ? detected.sample : ''}' is ${dmy} as dmy, ${mdy} as mdy): give \`dateOrder\`.`);
+      }
+      const rows = finalizeProgressRows(sheet, order);
+      const { matches: overrides, choices } = progressDecisions(p);
+      const opts = { today: localTodayIso(), conflictChoices: choices };
+      const state = ctx.app.store.getState();
+      if (p.dryRun) return done(ctx, planView(state.previewProgressImport(rows, overrides, opts)));
+      prepared = completeSteps(prepareProgressImport(state, rows, overrides, opts));
     }
-    const rows = finalizeProgressRows(sheet, order);
-    const overrides = new Map((p.matches ?? []).map((m) => [m.row, m.taskId] as const));
-    const opts = { today: localTodayIso(), conflictChoices: new Map((p.keep ?? []).map((k) => [k.row, k.value] as const)) };
-    const preview = ctx.app.store.getState().previewProgressImport(rows, overrides, opts);
-    if (p.dryRun) return done(ctx, planView(preview));
+    const preview = prepared.plan;
     if (preview.unresolvedConflictCount > 0) {
       const open = preview.rows.filter((r) => r.conflicts && !r.conflictChoice).map((r) => r.rowNumber);
       return commandError(ctx, 'VALIDATION', `Rows ${open.join(', ')} changed both in the sheet and in the planning since the export: say per row which wins with \`keep\`. Nothing was changed.`);
     }
-    return runEdit(ctx, () => ({ data: planView(ctx.app.store.getState().applyProgressImport(rows, overrides, opts)) }));
+    return runEdit(ctx, () => {
+      ctx.app.store.getState().commitProgressImport(prepared);
+      return { data: planView(preview) };
+    });
   },
 };
 
