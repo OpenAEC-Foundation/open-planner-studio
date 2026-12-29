@@ -13,7 +13,7 @@ import type { StoreRuntime } from '../runtime/storeRuntime';
 import { appendAdoptedHistory, recordSessionHistoryDeltas, rewriteDocumentHistorySnapshots, touchesDocument } from '../sessionHistory';
 import { originalAppState } from '../immerDraft';
 import {
-  backgroundSchedule, calculateInBackground, interactiveSchedule, sameScheduleContext, sameScheduleInputs,
+  backgroundSchedule, calculateInBackground, interactiveSchedule, sameScheduleInputs,
   type CalculationReason, type ScheduleCommit, type ScheduleTarget,
 } from '../runtime/interactiveSchedule';
 import type { AppState } from '../appStore';
@@ -54,7 +54,7 @@ export interface ScheduleSlice {
   runCPM: (options?: { withinEvent?: boolean; traceDateDrivers?: boolean }) => void;
   recalculate: () => void;
   requestCalculation: (reason: CalculationReason) => Promise<boolean>;
-  settleScheduleForSave: (documentId: string, signal?: AbortSignal) => Promise<ScheduleCommit | null> | undefined;
+  settleScheduleForSave: (documentId: string, signal?: AbortSignal, pendingOnly?: boolean) => Promise<ScheduleCommit | null> | undefined;
   calculationPending: boolean;
   undoScheduleShift: () => void;
   recomputeResourceLoad: () => void;
@@ -97,11 +97,10 @@ function calculatedPayload(before: DocumentPayload, request: ScheduleRequest, ca
   return minuteModelTransition(before, computed);
 }
 
-function rebaseSchedule(from: Snapshot, after: Snapshot, versions?: ScheduleTarget['versions']) {
+function rebaseSchedule(from: Snapshot, after: Snapshot) {
   const calculated = new Map([[from.tasks, after.tasks]]);
   return (previous: Snapshot): Snapshot => {
-    if (versions ? !versions.has(previous.tasks) || !sameScheduleContext(from, previous)
-      : !sameScheduleInputs(from, previous, true)) return previous;
+    if (!sameScheduleInputs(from, previous, true)) return previous;
     let tasks = calculated.get(previous.tasks);
     if (!tasks) {
       tasks = from.tasks === after.tasks ? previous.tasks : after.tasks.map((updated, index) => {
@@ -121,21 +120,22 @@ function rebaseSchedule(from: Snapshot, after: Snapshot, versions?: ScheduleTarg
 function refreshScheduleHistory(
   state: AppState, runtime: StoreRuntime, target: ScheduleTarget, from: DocumentPayload, after: DocumentPayload,
 ) {
-  const rebase = target.versions && rebaseSchedule(from, after, target.versions);
+  const rebase = target.previousHistory && rebaseSchedule(from, after);
   runtime.refreshLatestDocumentDataHistoryAfter(state, target.id, snapshotOfPayload(after), rebase);
 }
 
 function preserveInterveningRedo(
   state: AppState, target: ScheduleTarget, from: DocumentPayload, after: DocumentPayload,
 ) {
-  const { id, historyStart, versions } = target;
-  if (historyStart === undefined) return;
+  const { id, previousHistory } = target;
+  if (!previousHistory) return;
   const before = originalAppState(state);
-  if (!before || before.nextHistorySequence === historyStart || before.nextHistorySequence === state.nextHistorySequence) return;
+  if (!before || before.nextHistorySequence === state.nextHistorySequence) return;
+  const previouslyUndone = new Set(previousHistory.filter(e => e.state === 'undone').map(e => e.id));
   const undone = before.historyEvents.filter(event =>
-    event.sequence >= historyStart && event.state === 'undone' && touchesDocument(event, id));
+    event.state === 'undone' && !previouslyUndone.has(event.id) && touchesDocument(event, id));
   if (!undone.length) return;
-  appendAdoptedHistory(state, rewriteDocumentHistorySnapshots(undone, id, rebaseSchedule(from, after, versions)));
+  appendAdoptedHistory(state, rewriteDocumentHistorySnapshots(undone, id, rebaseSchedule(from, after)));
 }
 
 const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set, get, store) => {
@@ -236,7 +236,7 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
         after: castDraft(createSnapshot(after)),
         historyEventId,
         historyUpdate: historyEventId === null && before.scheduleStale && !before.datesAsRecorded
-          ? target.versions ? 'concurrent' : 'latest' : null,
+          ? target.previousHistory ? 'concurrent' : 'latest' : null,
       };
       if (report.tasks.length === 0) dismissScheduleShiftNotification(s);
     });
@@ -280,11 +280,11 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
     recalculate: () => runNow(requestFor(get(), !get().ui.autoCalcCPM)),
     calculationPending: false,
     requestCalculation: reason => active.request(reason).then(Boolean),
-    settleScheduleForSave: (id, signal) => {
+    settleScheduleForSave: (id, signal, pendingOnly) => {
       const state = get();
       if (signal?.aborted) return Promise.resolve(null);
       const running = active.join(id, 'save');
-      if (running) return running;
+      if (running || pendingOnly) return running;
       if (id === state.activeDocumentId) {
         if (dueCalculation(state, state.ui.autoCalcCPM)) return active.request('save');
       } else {

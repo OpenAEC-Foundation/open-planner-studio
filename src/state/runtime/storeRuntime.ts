@@ -212,7 +212,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
         before: pending.before,
         after,
         ...(nonEdit ? { nonEdit: true as const } : {}),
-      }], activeHistorySession ?? undefined);
+      }], nonEdit ? undefined : activeHistorySession ?? undefined);
       coalesce = pending.coalesceKey && event
         ? { key: pending.coalesceKey, eventId: event.id, documentId: pending.documentId, sequence: event.sequence }
         : null;

@@ -1,6 +1,10 @@
 import { calculateSchedule, type ScheduleCalculation, type ScheduleRequest } from '@/engine/scheduler/scheduleCalculation';
 import type { AppState } from '../appStoreFactory';
 import type { Snapshot } from '../snapshot';
+import { documentFields } from '../documentVersion';
+import { unchangedSaveFields } from '../ifcSaveInput';
+import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { sameValue } from '@/utils/sameValue';
 import type { AppSlice } from '../slices/types';
 import { documentContentOf, sameDocumentContent } from '../documentSaveState';
 import { isAutoCalcHeld, waitForEditToFinish } from '../editHold';
@@ -34,8 +38,9 @@ export async function calculateInBackground(
   }
 }
 
-export function sameScheduleContext(before: Snapshot, next: Snapshot): boolean {
-  return next.sequences === before.sequences && next.project === before.project
+function sameScheduleContext(before: Snapshot, next: Snapshot): boolean {
+  return next.sequences === before.sequences
+    && (next.project === before.project || sameValue(solveOptionsFor(next.project), solveOptionsFor(before.project)))
     && next.resources === before.resources && next.assignments === before.assignments
     && next.calendar === before.calendar && next.calendars === before.calendars
     && next.cpmResult === before.cpmResult && next.scheduleStale === before.scheduleStale
@@ -59,8 +64,7 @@ interface PendingCalculation {
 export interface ScheduleTarget {
   id: string;
   withinEvent: boolean;
-  versions?: WeakSet<Snapshot['tasks']>;
-  historyStart?: number;
+  previousHistory?: AppState['historyEvents'];
 }
 
 export function interactiveSchedule(
@@ -79,14 +83,13 @@ export function interactiveSchedule(
     const calculationPending = !!pendingFor(state.activeDocumentId);
     if (calculationPending !== state.calculationPending) store.setState({ calculationPending });
   };
-  const sourceOf = (state: AppState, id: string): Snapshot | null | undefined =>
-    state.activeDocumentId === id ? state : state.documents.find(d => d.id === id)?.payload;
   const waitForResult = (pending: PendingCalculation, id: string, reason: CalculationReason) => {
     if (reason !== 'save') return pending.done;
-    const source = sourceOf(store.getState(), id);
+    const source = documentFields(store.getState(), id);
+    const matches = source && unchangedSaveFields(source);
     return pending.done.then(commit => {
-      const current = commit && sourceOf(commit.before, id);
-      return source && current && sameScheduleInputs(source, current) ? commit : null;
+      const current = commit && documentFields(commit.before, id);
+      return current && matches?.(current) ? commit : null;
     });
   };
   const join = (id: string, reason: CalculationReason) => {
@@ -112,17 +115,12 @@ export function interactiveSchedule(
     const { signal } = controller;
     const job = requestFor(before, reason === 'manual' && !before.ui.autoCalcCPM);
     let accepted: Snapshot = before;
-    let versions: ScheduleTarget['versions'];
     const valid = (state: AppState) => {
       if (signal.aborted || (content && !sameDocumentContent(state, content))) return false;
       if (pending.reason === 'automatic' && !state.ui.autoCalcCPM) return false;
       if (state.activeDocumentId !== id && pending.reason !== 'manual') return false;
-      const next = sourceOf(state, id);
+      const next = documentFields(state, id);
       if (!next || !sameScheduleInputs(accepted, next, true)) return false;
-      if (next.tasks !== accepted.tasks) {
-        versions ??= new WeakSet([accepted.tasks]);
-        versions.add(next.tasks);
-      }
       accepted = next;
       return true;
     };
@@ -142,7 +140,8 @@ export function interactiveSchedule(
         unsubscribe();
         running.delete(id);
         const withinEvent = pending.reason === 'recorded' || pending.reason === 'save';
-        apply(job, calculated, { id, withinEvent, versions, historyStart: before.nextHistorySequence });
+        const previousHistory = current.historyEvents !== before.historyEvents ? before.historyEvents : undefined;
+        apply(job, calculated, { id, withinEvent, previousHistory });
         return { before: current, after: store.getState() };
       } finally {
         unsubscribe();
