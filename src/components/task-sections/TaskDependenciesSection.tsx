@@ -10,6 +10,7 @@ import { SequenceLagInput } from '@/components/common/SequenceLagInput';
 import { useLagShown } from '@/hooks/useDurationMeasure';
 import { HoverTooltip } from '@/components/canvas/HoverTooltip';
 import { TaskTooltipContent } from '@/components/canvas/TaskTooltipContent';
+import { groupBy } from '@/utils/collections';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { GANTT_TRACE_COLORS } from '@/engine/renderer/themePalette';
 import { relationTaskOptions } from '@/engine/taskGrid/relationCell';
@@ -52,10 +53,20 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   const cpmResult = useAppStore(s => s.cpmResult);
   const focusOnTask = useAppStore(s => s.focusOnTask);
   const lagShown = useLagShown();
-  const stepTargets = useMemo(() => ({
-    predecessor: relationStepTarget({ tasks, sequences, cpmResult }, taskId, 'predecessor'),
-    successor: relationStepTarget({ tasks, sequences, cpmResult }, taskId, 'successor'),
-  }), [tasks, sequences, cpmResult, taskId]);
+  const tasksById = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
+  const predecessors = useMemo(() => groupBy(sequences, seq => seq.successorId), [sequences]);
+  const successors = useMemo(() => groupBy(sequences, seq => seq.predecessorId), [sequences]);
+  const taskSequences = useMemo(() => [
+    ...(predecessors.get(taskId) ?? []).filter(seq => seq.predecessorId !== taskId),
+    ...successors.get(taskId) ?? [],
+  ], [predecessors, successors, taskId]);
+  const stepTargets = useMemo(() => {
+    const input = { tasksById, sequences: taskSequences, cpmResult };
+    return {
+      predecessor: relationStepTarget(input, taskId, 'predecessor'),
+      successor: relationStepTarget(input, taskId, 'successor'),
+    };
+  }, [tasksById, taskSequences, cpmResult, taskId]);
   const [hover, setHover] = useState<HoverState | null>(null);
   const [focusedSequenceId, setFocusedSequenceId] = useState<string | null>(null);
   const pointerHeld = useRef(false);
@@ -118,9 +129,6 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   );
 
   const drivingIds = knownDrivingSequenceIds(cpmResult);
-  const taskSequences = sequences.filter(
-    s => s.predecessorId === taskId || s.successorId === taskId
-  );
   if (taskSequences.length === 0 && !interactive) return null;
 
   const COLUMN_KEYS = { predecessor: 'properties.predecessors', successor: 'properties.successors' } as const;
@@ -130,7 +138,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   }));
 
   const pickedTasks = (draft?.picked ?? [])
-    .map(id => tasks.find(t => t.id === id))
+    .map(id => tasksById.get(id))
     .filter((task): task is Task => task !== undefined);
   const draftOther = pickedTasks.length === 1 ? pickedTasks[0] : undefined;
   const draftSequenceWith = (otherId: string): Sequence => ({
@@ -193,8 +201,8 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
         <span className="ui-card-header !text-small !leading-4">{t('properties.dependencies')}</span>
         {interactive && (
           <span className="dependency-step">
-            <StepButton direction="predecessor" targetId={stepTargets.predecessor} onStep={focusOnTask} />
-            <StepButton direction="successor" targetId={stepTargets.successor} onStep={focusOnTask} />
+            <StepButton direction="predecessor" target={stepTargets.predecessor} onStep={focusOnTask} />
+            <StepButton direction="successor" target={stepTargets.successor} onStep={focusOnTask} />
           </span>
         )}
       </div>
@@ -207,8 +215,8 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
             <div className="dependency-list">
         {seqs.map(seq => {
         const other = seq.predecessorId === taskId
-          ? tasks.find(t => t.id === seq.successorId)
-          : tasks.find(t => t.id === seq.predecessorId);
+          ? tasksById.get(seq.successorId)
+          : tasksById.get(seq.predecessorId);
         const role = seq.predecessorId === taskId ? 'successor' : 'predecessor';
         const isDriving = drivingIds?.includes(seq.id);
         return (
@@ -291,8 +299,8 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
           {focusedSequenceId === seq.id && (
             <RelationSentence
               type={seq.type}
-              predecessorName={relationSentenceName(tasks.find(t => t.id === seq.predecessorId))}
-              successorName={relationSentenceName(tasks.find(t => t.id === seq.successorId))}
+              predecessorName={relationSentenceName(tasksById.get(seq.predecessorId))}
+              successorName={relationSentenceName(tasksById.get(seq.successorId))}
             />
           )}
           </div>
@@ -450,8 +458,8 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
           {draftOther && (
             <RelationSentence
               type={draft.type}
-              predecessorName={relationSentenceName(tasks.find(t => t.id === draftSequence.predecessorId))}
-              successorName={relationSentenceName(tasks.find(t => t.id === draftSequence.successorId))}
+              predecessorName={relationSentenceName(tasksById.get(draftSequence.predecessorId))}
+              successorName={relationSentenceName(tasksById.get(draftSequence.successorId))}
             />
           )}
         </div>
@@ -475,13 +483,12 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   );
 }
 
-function StepButton({ direction, targetId, onStep }: {
+function StepButton({ direction, target, onStep }: {
   direction: RelationStepDirection;
-  targetId: string | null;
+  target: Task | undefined;
   onStep: (taskId: string) => void;
 }) {
   const { t } = useTranslation('task');
-  const target = useAppStore(s => (targetId ? s.tasks.find(task => task.id === targetId) : undefined));
   const label = target
     ? t(direction === 'predecessor' ? 'properties.stepPredecessor' : 'properties.stepSuccessor', {
       task: `${target.wbsCode} ${target.name}`.trim(),

@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { groupBy } from '@/utils/collections';
 import { useAppStore } from '@/state/appStore';
 import { runShowingRefusal } from '@/state/runCommand';
 import { refusalNotice } from '@/state/refusalNotice';
@@ -65,7 +66,7 @@ function editAssignment(action: Record<string, unknown>): void {
   void runShowingRefusal('assignment.edit', { actions: [action] });
 }
 
-export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
+export function TaskAssignmentsSection({ task }: { task: Task }) {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
   const tasks = useAppStore(s => s.tasks);
@@ -91,10 +92,10 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
     [tasks, assignments, costResourceIds],
   );
 
-  const task = tasks.find(t => t.id === taskId);
-  if (!task) return null;
+  const taskId = task.id;
 
-  const taskAssignments = assignments.filter(a => a.taskId === taskId);
+  const assignmentsByTask = useMemo(() => groupBy(assignments, a => a.taskId), [assignments]);
+  const taskAssignments = assignmentsByTask.get(taskId) ?? [];
   const contourList = contourSiblings(taskAssignments, costResourceIds);
   const contouredIds = contouredAssignmentIds(task, contourList);
   const contourOf = matchContoursToAssignments(task.timephasedContours, contourList);

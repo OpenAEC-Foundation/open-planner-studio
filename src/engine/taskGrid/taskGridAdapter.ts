@@ -45,7 +45,6 @@ type TaskGridAdapterRow =
       rowKey: string;
       depth: number;
       dimmed?: boolean;
-      selected?: boolean;
       traceClass?: string | null;
     }
   | { kind: 'group'; rowKey: string; label: string; count: number; depth: number; collapsed: boolean };
@@ -56,7 +55,6 @@ interface TaskGridTaskRowMeta {
   kind: 'task';
   depth: number;
   dimmed: boolean;
-  selected: boolean;
   traceClass: string | null;
   tooltipData: { task: Task };
 }
@@ -65,7 +63,6 @@ interface TaskGridGroupRowMeta {
   rowKey: string;
   kind: 'group';
   depth: number;
-  selected: false;
   traceClass: null;
 }
 
@@ -74,7 +71,6 @@ interface TaskGridMilestonesRowMeta {
   kind: 'milestones';
   taskIds: string[];
   depth: number;
-  selected: boolean;
   traceClass: null;
 }
 
@@ -163,7 +159,6 @@ export function dateMarkerColumnSide(columnId: TaskColumnId): DateMarkerSide | u
 interface CreateTaskGridAdapterProjectionInput {
   surfaceId: TaskGridSurfaceId;
   rows: readonly ViewRow[];
-  selectedTaskIds: readonly string[] | ReadonlySet<string>;
   trace?: TaskTrace;
   callbacks?: TaskGridAdapterCallbacks;
 }
@@ -379,9 +374,6 @@ export function createTaskGridAdapter(
   const projection = input as CreateTaskGridAdapterProjectionInput;
   const domain = providedDomain ?? createTaskGridAdapterDomain(input as CreateTaskGridAdapterInput);
   const { context, descriptorsById, availableColumns } = domain;
-  const selectedTaskIds = projection.selectedTaskIds instanceof Set
-    ? projection.selectedTaskIds
-    : new Set(projection.selectedTaskIds);
   const rowMetaByKey = new Map<string, TaskGridRowMeta>();
   const rows = projection.rows.map<TaskGridAdapterRow>(row => {
     if (row.kind === 'group') {
@@ -389,7 +381,6 @@ export function createTaskGridAdapter(
         rowKey: row.rowKey,
         kind: 'group',
         depth: row.depth,
-        selected: false,
         traceClass: null,
       });
       return {
@@ -402,20 +393,19 @@ export function createTaskGridAdapter(
       };
     }
     if (row.kind === 'milestones') {
-      const selected = row.tasks.every(t => selectedTaskIds.has(t.id));
       rowMetaByKey.set(row.rowKey, {
-        rowKey: row.rowKey, kind: 'milestones', taskIds: row.tasks.map(t => t.id), depth: row.depth, selected, traceClass: null,
+        rowKey: row.rowKey, kind: 'milestones', taskIds: row.tasks.map(t => t.id), depth: row.depth, traceClass: null,
       });
-      return { kind: 'data', rowKey: row.rowKey, depth: row.depth, dimmed: row.dimmed, selected, traceClass: null };
+      return { kind: 'data', rowKey: row.rowKey, depth: row.depth, dimmed: row.dimmed, traceClass: null };
     }
+    const traceClass = taskGridTraceClass(classifyTraceTask(projection.trace, row.task.id));
     rowMetaByKey.set(row.rowKey, {
       rowKey: row.rowKey,
       taskId: row.task.id,
       kind: 'task',
       depth: row.depth,
       dimmed: row.dimmed,
-      selected: selectedTaskIds.has(row.task.id),
-      traceClass: taskGridTraceClass(classifyTraceTask(projection.trace, row.task.id)),
+      traceClass,
       tooltipData: { task: row.task },
     });
     return {
@@ -423,8 +413,7 @@ export function createTaskGridAdapter(
       rowKey: row.rowKey,
       depth: row.depth,
       dimmed: row.dimmed,
-      selected: selectedTaskIds.has(row.task.id),
-      traceClass: taskGridTraceClass(classifyTraceTask(projection.trace, row.task.id)),
+      traceClass,
     };
   });
 

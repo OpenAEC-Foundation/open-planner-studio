@@ -60,7 +60,6 @@ function adapter(): TaskGridAdapter {
     baselineVarianceDays: (a, b, side) => varianceWorkDays(engine, a, b, side),
     labelForColumn: key => key,
     rows: s.viewRows,
-    selectedTaskIds: [],
     callbacks: {
       onPrepareEdit: () => true,
       onCommitEdit: (_target, intents) => S().runGridMutation(intents),

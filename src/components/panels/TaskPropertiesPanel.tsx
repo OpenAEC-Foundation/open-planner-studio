@@ -90,9 +90,9 @@ export function TaskPropertiesPanel() {
 
       <TaskWorkRuleField task={task} onChange={patch => chooseField({ workRule: patch.workRule ?? null })} />
 
-      <TaskFreePeriodWarning taskId={task.id} />
+      <TaskFreePeriodWarning task={task} />
 
-      <TaskTimephasedNotice taskId={task.id} />
+      <TaskTimephasedNotice task={task} />
 
       <TaskElementLinksNotice taskId={task.id} />
 
@@ -115,17 +115,17 @@ export function TaskPropertiesPanel() {
         onSetExpectedFinish={d => update({ p6ExpectedFinish: d })}
       />
 
-      <TaskCpmResultSection taskId={task.id} />
+      <TaskCpmResultSection task={task} />
 
       <TaskDependenciesSection taskId={task.id} />
 
       <TaskDependentsSection taskId={task.id} />
 
-      <TaskSplitsSection taskId={task.id} />
+      <TaskSplitsSection task={task} />
 
-      <TaskAssignmentsSection taskId={task.id} />
+      <TaskAssignmentsSection task={task} />
 
-      <TaskCodesFieldsSection taskId={task.id} />
+      <TaskCodesFieldsSection task={task} />
 
       <button
         onClick={runner('schedule.calculate')}

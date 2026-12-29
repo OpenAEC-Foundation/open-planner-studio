@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { Task } from '@/types/task';
 import { useAppStore } from '@/state/appStore';
 import { recordedNoticeState, recordedTaskWillShift, unrecordedAxes } from '@/state/recordedDatesSelectors';
 import { recordedDatesTaskMissingKey, recordedDatesTaskShownKey } from '@/components/layout/recordedDatesNoticeText';
@@ -12,15 +13,13 @@ const AXIS_COLUMN_KEY: Record<RecordedTaskAxis, 'taskGrid.columns.lateStart' | '
   ff: 'taskGrid.columns.freeFloat',
 };
 
-export function TaskRecordedDatesNotice({ taskId }: { taskId: string }) {
+export function TaskRecordedDatesNotice({ task }: { task: Task }) {
   const { t } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
-  const task = useAppStore(s => s.tasks.find(x => x.id === taskId));
   const recordedDates = useAppStore(s => s.recordedDates);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
   const openHelpArticle = useAppStore(s => s.openHelpArticle);
 
-  if (!task) return null;
   const state = recordedNoticeState(recordedDates, datesAsRecorded, task);
   if (!state) return null;
   const origin = recordedDates?.origin;

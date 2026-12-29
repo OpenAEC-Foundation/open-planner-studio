@@ -1,15 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { useAppStore } from '@/state/appStore';
+import type { Task } from '@/types/task';
 import { useTaskDateText } from '@/hooks/displayDate';
 import { formatWorkDaysText } from '@/utils/taskDuration';
 import { formatReportNumber } from '@/utils/reportNumber';
 
-export function TaskCpmResultSection({ taskId }: { taskId: string }) {
+export function TaskCpmResultSection({ task }: { task: Task }) {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
   const taskDate = useTaskDateText();
-  const task = useAppStore(s => s.tasks.find(t => t.id === taskId));
-  if (!task || task.time.isCritical === undefined) return null;
+  if (task.time.isCritical === undefined) return null;
   const days = (value: number) => formatWorkDaysText(value, {
     locale: i18n.language,
     suffixes: { day: ` ${tCommon('dayUnitLong', { count: Number(formatReportNumber(value, 'en')) })}`, hour: 'h', minute: 'm' },

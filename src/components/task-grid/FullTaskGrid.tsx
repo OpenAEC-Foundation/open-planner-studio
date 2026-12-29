@@ -531,7 +531,6 @@ export function TaskGridSurface({
   const adapter = useMemo(() => createTaskGridAdapter({
     surfaceId,
     rows: gridRows,
-    selectedTaskIds,
     trace,
     callbacks: {
       onPrepareEdit: () => true,
@@ -558,7 +557,7 @@ export function TaskGridSurface({
       },
     },
   }, adapterDomain), [
-    activeDocumentId, adapterDomain, commitOnGhost, gridRows, runGridMutation, selectedTaskIds, surfaceId, tTask, trace,
+    activeDocumentId, adapterDomain, commitOnGhost, gridRows, runGridMutation, surfaceId, tTask, trace,
   ]);
   const rowIndex = useMemo(() => createTaskGridRowIndex(gridRows), [gridRows]);
   const tasksById = useMemo(() => new Map(tasks.map(task => [task.id, task] as const)), [tasks]);
@@ -918,17 +917,18 @@ export function TaskGridSurface({
     return () => { rowDragBridge.startRef.current = null; };
   }, [rowDragBridge, startRowDrag]);
 
-  const renderedRows = useMemo(() => adapter.rows.map((row, absoluteIndex) => {
-    if (row.kind !== 'data') return row;
-    const meta = adapter.rowMetaByKey.get(row.rowKey);
+  const selectedIds = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
+  const getRowState = (rowKey: string, absoluteIndex: number) => {
+    const meta = adapter.rowMetaByKey.get(rowKey);
     return {
-      ...row,
-      ghost: row.rowKey === GHOST_ROW_KEY,
+      ghost: rowKey === GHOST_ROW_KEY,
+      selected: meta?.kind === 'task' ? selectedIds.has(meta.taskId)
+        : meta?.kind === 'milestones' && meta.taskIds.every(id => selectedIds.has(id)),
       dragging: (meta?.kind === 'task' && dragState?.taskId === meta.taskId)
         || (meta?.kind === 'milestones' && dragState?.taskId === meta.taskIds[0]),
       dropZone: dragState?.hoverRowIndex === absoluteIndex ? dragState.hoverZone : null,
     };
-  }), [adapter.rowMetaByKey, adapter.rows, dragState]);
+  };
 
   const labels = useMemo<TaskGridLabels>(() => ({
     grid: tTask('table.title', { defaultValue: 'Takentabel' }),
@@ -1234,7 +1234,8 @@ export function TaskGridSurface({
         availableColumns={adapter.availableColumns}
         defaultColumns={defaultColumns}
         labels={labels}
-        rows={renderedRows}
+        rows={adapter.rows}
+        getRowState={getRowState}
         selection={selection}
         rowHeight={rowHeight}
         headerHeight={headerHeight}

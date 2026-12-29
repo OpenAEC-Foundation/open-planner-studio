@@ -336,8 +336,7 @@ export function GanttCanvas({
     if (!startString || !finishString) return;
     const state = useAppStore.getState();
     const currentView = state.view;
-    const rect = canvas.getBoundingClientRect();
-    const usableWidth = rect.width;
+    const usableWidth = primaryChartWidth || canvas.getBoundingClientRect().width;
     if (usableWidth <= 0) return;
     const hourMode = startString.includes('T') || finishString.includes('T');
     const start = hourMode ? parseInstant(startString) : parseDate(startString);
@@ -349,7 +348,7 @@ export function GanttCanvas({
     const visibleRight = visibleLeft + usableWidth;
     if (finishX > visibleLeft && startX < visibleRight) return;
     state.setScroll(Math.max(0, startX - 40), currentView.scrollY);
-  }, [canvasRef, sharedAxis]);
+  }, [canvasRef, primaryChartWidth, sharedAxis]);
 
   const handledRevealNonceRef = useRef<number | null>(null);
   useEffect(() => {

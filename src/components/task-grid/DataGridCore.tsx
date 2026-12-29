@@ -24,6 +24,7 @@ import {
   type DataGridDataRowModel,
   type DataGridLabels,
   type DataGridRowModel,
+  type DataGridRowState,
 } from './taskGridContext';
 import { sameCellAddress, type GridCellAddress, type GridSelectionState } from '@/engine/taskGrid/selection';
 import type { TaskColumnId } from '@/types/taskGrid';
@@ -33,6 +34,7 @@ import { Icon } from '@/components/icons';
 
 export interface DataGridCoreProps {
   rows: readonly DataGridRowModel[];
+  getRowState: (rowKey: string, index: number) => DataGridRowState;
   columns: readonly DataGridColumnModel[];
   selection: Readonly<GridSelectionState>;
   rowHeight: number;
@@ -222,6 +224,7 @@ function isEcho(echo: { top: number | null; left: number | null }, axis: 'top' |
 
 export function DataGridCore({
   rows,
+  getRowState,
   columns,
   selection,
   rowHeight,
@@ -638,6 +641,7 @@ export function DataGridCore({
                 </div>
               );
             }
+            const state = getRowState(row.rowKey, mounted.index);
             return (
               <div
                 key={row.rowKey}
@@ -647,11 +651,11 @@ export function DataGridCore({
                 data-grid-row-key={row.rowKey}
                 data-ops-row-index={mounted.index}
                 data-grid-dimmed={row.dimmed ? 'true' : undefined}
-                data-grid-ghost={row.ghost ? 'true' : undefined}
-                data-grid-row-selected={row.selected ? 'true' : undefined}
+                data-grid-ghost={state.ghost ? 'true' : undefined}
+                data-grid-row-selected={state.selected ? 'true' : undefined}
                 data-grid-trace-role={row.traceClass?.replace('task-grid-trace-', '')}
-                data-grid-drop-zone={row.dropZone ?? undefined}
-                data-grid-dragging={row.dragging ? 'true' : undefined}
+                data-grid-drop-zone={state.dropZone ?? undefined}
+                data-grid-dragging={state.dragging ? 'true' : undefined}
                 className={`task-grid-data-row${row.traceClass ? ` ${row.traceClass}` : ''}`}
                 style={{ height: rowHeight, minWidth: totalWidth, gridTemplateColumns: template, direction: 'ltr' }}
                 onMouseDown={event => onDataRowMouseDown?.(row, mounted.index, event)}
