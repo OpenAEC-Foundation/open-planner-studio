@@ -253,7 +253,22 @@ const isBytes = (value: object): value is ArrayBuffer | ArrayBufferView => value
 const openable = (value: unknown): boolean => typeof value === 'string'
   || (isObject(value) && (Array.isArray(value) || value instanceof Map || value instanceof Set || isBytes(value) || isPlainRecord(value)));
 
-export function weighValue(value: unknown, limit: SliceBudget, visited?: { nodes: number }): SliceWeight | null {
+const frozenRecordKeys = new WeakMap<Fields, readonly string[]>();
+
+function recordKeys(value: Fields, opened?: WeakMap<Fields, readonly string[]>): readonly string[] {
+  const cached = frozenRecordKeys.get(value) ?? opened?.get(value);
+  if (cached) return cached;
+  const keys = Object.keys(value);
+  if (keys.length >= 4_096) {
+    if (Object.isFrozen(value)) frozenRecordKeys.set(value, keys);
+    else opened?.set(value, keys);
+  }
+  return keys;
+}
+
+export function weighValue(
+  value: unknown, limit: SliceBudget, visited?: { nodes: number }, opened?: WeakMap<Fields, readonly string[]>,
+): SliceWeight | null {
   const stack: unknown[] = [value];
   let nodes = 0;
   let bytes = 0;
@@ -281,9 +296,13 @@ export function weighValue(value: unknown, limit: SliceBudget, visited?: { nodes
       for (const item of next) stack.push(item);
     } else if (isPlainRecord(next)) {
       bytes += RECORD_BYTES;
-      for (const key of Object.keys(next)) {
+      const keys = recordKeys(next, opened);
+      if (over(stack.length + keys.length)) return null;
+      for (const key of keys) {
         bytes += textBytes(key);
-        stack.push(next[key]);
+        const item = next[key];
+        if (Array.isArray(item) && over(stack.length + 1 + item.length)) return null;
+        stack.push(item);
         if (over(stack.length)) return null;
       }
     } else bytes += PLAIN_BYTES;
@@ -303,6 +322,7 @@ type Take = (nodes: number, bytes: number, ...parts: unknown[]) => void;
 
 export class ValueCursor {
   private readonly stack: Frame[];
+  private readonly opened = new WeakMap<Fields, readonly string[]>();
   weighed = 0;
   sentNodes = 0;
 
@@ -409,7 +429,7 @@ export class ValueCursor {
 
   private weigh(value: unknown, budget: SliceBudget, overheadNodes: number, overheadBytes: number): SliceWeight | null {
     const visited = { nodes: 0 };
-    const weight = weighValue(value, { nodes: budget.nodes - overheadNodes, bytes: budget.bytes - OPS_HEADER_BYTES - overheadBytes }, visited);
+    const weight = weighValue(value, { nodes: budget.nodes - overheadNodes, bytes: budget.bytes - OPS_HEADER_BYTES - overheadBytes }, visited, this.opened);
     this.weighed += visited.nodes;
     return weight;
   }
@@ -433,7 +453,7 @@ export class ValueCursor {
         () => ({ kind: 'bytes', bytes, at: 0 }));
     }
     if (isPlainRecord(value)) {
-      return opened(RECORD, undefined, 0, 0, () => ({ kind: 'record', record: value, keys: Object.keys(value), at: 0, phase: 'entry' }));
+      return opened(RECORD, undefined, 0, 0, () => ({ kind: 'record', record: value, keys: recordKeys(value, this.opened), at: 0, phase: 'entry' }));
     }
     throw new TypeError('Een waarde past niet in een brok en is niet te splitsen.');
   }

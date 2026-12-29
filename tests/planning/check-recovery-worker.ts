@@ -381,10 +381,10 @@ async function main(): Promise<void> {
     await clearRecovery();
     const tracker = new RecoveryDeltaTracker();
     const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, ctx, { app: ctx, showNotification() {} });
-    const workerGlobal = {
+    const workerGlobal = Object.assign(new EventTarget(), {
       onmessage: null as ((event: { data: RecoveryWorkerRequest }) => void) | null,
       postMessage: (data: RecoveryWorkerResponse) => transport.emit(structuredClone(data)),
-    };
+    });
     const transport = new class extends Transport {
       override postMessage(request: RecoveryWorkerRequest) {
         super.postMessage(request);

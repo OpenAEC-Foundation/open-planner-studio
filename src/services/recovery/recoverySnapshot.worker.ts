@@ -6,7 +6,9 @@ import { writeRecoverySnapshot, type RecoverySnapshot, type RecoverySnapshotInpu
 export type RecoveryWorkerRequest = { id: number; snapshot: RecoverySnapshotInput; web?: boolean };
 export type RecoveryWorkerMessage = RecoveryWorkerRequest
   | { id: number; index: number; part: SliceOps; done: boolean; web?: boolean };
-export type RecoveryWorkerResponse = { id: number } & (RecoverySnapshot | { error: string; calendarTimeMinutes?: number; missingReferenceKey?: string });
+export type RecoveryWorkerResponse =
+  | { unreadable: true }
+  | ({ id: number } & (RecoverySnapshot | { error: string; calendarTimeMinutes?: number; missingReferenceKey?: string }));
 
 let incoming: { id: number; index: number; builder: ValueBuilder } | undefined;
 
@@ -21,11 +23,20 @@ function inputOf(data: RecoveryWorkerMessage): RecoverySnapshotInput | undefined
   if (data.done) return incoming.builder.result() as RecoverySnapshotInput;
 }
 
+function unreadable() {
+  incoming = undefined;
+  self.postMessage({ unreadable: true } satisfies RecoveryWorkerResponse);
+}
+
+self.addEventListener('messageerror', unreadable);
 self.onmessage = ({ data }: MessageEvent<RecoveryWorkerMessage>) => {
+  let snapshot: RecoverySnapshotInput | undefined;
+  try { snapshot = inputOf(data); }
+  catch { return unreadable(); }
+  if (!snapshot) return;
+  incoming = undefined;
   let response: RecoveryWorkerResponse;
   try {
-    const snapshot = inputOf(data);
-    if (!snapshot) return;
     const result = writeRecoverySnapshot(snapshot);
     const ifc = data.web && !snapshot.identities && !snapshot.archive && result.ifc.length >= 4 * 1024 * 1024
       && !/[\uD800-\uDFFF]/u.test(result.ifc)
@@ -37,7 +48,6 @@ self.onmessage = ({ data }: MessageEvent<RecoveryWorkerMessage>) => {
       ...(error instanceof IfcMissingReferenceError ? { missingReferenceKey: error.referenceKey } : {}),
     };
   }
-  incoming = undefined;
   const transfer = 'ifc' in response && typeof response.ifc !== 'string' ? [response.ifc.utf8] : [];
   self.postMessage(response, { transfer });
 };

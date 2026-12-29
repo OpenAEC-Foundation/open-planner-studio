@@ -26,9 +26,24 @@ export function installPickers({ flags, file }) {
     };
     return stream;
   };
+  const starts = new WeakMap();
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
-    if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
+    const marker = state().recoveryMarker;
+    if (marker && message?.snapshot?.input?.tasks?.some(t => t.name === marker)) state().snapshotStart = performance.now();
+    if (marker && message?.web && Array.isArray(message.part)) {
+      if (message.index === 0) starts.set(this, { id: message.id, time: performance.now() });
+      const start = starts.get(this);
+      const containsMarker = value => {
+        if (value === marker || value?.name === marker) return true;
+        const tasks = Array.isArray(value) ? value : value?.tasks;
+        return Array.isArray(tasks) && tasks.some(task => task?.name === marker);
+      };
+      if (start && start.id === message.id && message.part.some(containsMarker)) {
+        state().snapshotStart = start.time;
+      }
+      if (message.done) starts.delete(this);
+    }
     if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources
       || message?.calendars || message?.projectSettings) {
       const { id } = message;

@@ -59,6 +59,7 @@ export function createRecoverySnapshotSerializer(
           if (abort) stop.addEventListener('abort', abort, { once: true });
           timeout = setTimeout(() => reject(new Error('Crashherstel-worker antwoordde niet binnen 60 seconden.')), 60_000);
           activeWorker.onmessage = ({ data }: MessageEvent<RecoveryWorkerResponse>) => {
+            if ('unreadable' in data) return unreadable();
             if (data.id !== id) return;
             if ('error' in data) {
               if (data.missingReferenceKey !== undefined) reject(new IfcMissingReferenceError(data.missingReferenceKey));
