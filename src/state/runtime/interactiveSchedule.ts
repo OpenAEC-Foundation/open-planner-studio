@@ -54,13 +54,13 @@ interface PendingCalculation {
   controller: AbortController;
   done: Promise<ScheduleCommit | null>;
   reason: CalculationReason;
-  saving: boolean;
 }
 
 export interface ScheduleTarget {
   id: string;
   withinEvent: boolean;
   versions?: WeakSet<Snapshot['tasks']>;
+  historyStart?: number;
 }
 
 export function interactiveSchedule(
@@ -79,12 +79,21 @@ export function interactiveSchedule(
     const calculationPending = !!pendingFor(state.activeDocumentId);
     if (calculationPending !== state.calculationPending) store.setState({ calculationPending });
   };
+  const sourceOf = (state: AppState, id: string): Snapshot | null | undefined =>
+    state.activeDocumentId === id ? state : state.documents.find(d => d.id === id)?.payload;
+  const waitForResult = (pending: PendingCalculation, id: string, reason: CalculationReason) => {
+    if (reason !== 'save') return pending.done;
+    const source = sourceOf(store.getState(), id);
+    return pending.done.then(commit => {
+      const current = commit && sourceOf(commit.before, id);
+      return source && current && sameScheduleInputs(source, current) ? commit : null;
+    });
+  };
   const join = (id: string, reason: CalculationReason) => {
     const pending = pendingFor(id);
     if (!pending) return;
-    if (reason === 'save') pending.saving = true;
     if (reason === 'manual' || pending.reason === 'automatic') pending.reason = reason;
-    return pending.done;
+    return waitForResult(pending, id, reason);
   };
   const request = (reason: CalculationReason): Promise<ScheduleCommit | null> => {
     const before = store.getState();
@@ -107,9 +116,9 @@ export function interactiveSchedule(
     const valid = (state: AppState) => {
       if (signal.aborted || (content && !sameDocumentContent(state, content))) return false;
       if (pending.reason === 'automatic' && !state.ui.autoCalcCPM) return false;
-      const next = state.activeDocumentId === id ? state
-        : pending.reason === 'manual' && state.documents.find(d => d.id === id)?.payload;
-      if (!next || !sameScheduleInputs(accepted, next, !pending.saving)) return false;
+      if (state.activeDocumentId !== id && pending.reason !== 'manual') return false;
+      const next = sourceOf(state, id);
+      if (!next || !sameScheduleInputs(accepted, next, true)) return false;
       if (next.tasks !== accepted.tasks) {
         versions ??= new WeakSet([accepted.tasks]);
         versions.add(next.tasks);
@@ -133,7 +142,7 @@ export function interactiveSchedule(
         unsubscribe();
         running.delete(id);
         const withinEvent = pending.reason === 'recorded' || pending.reason === 'save';
-        apply(job, calculated, { id, withinEvent, versions });
+        apply(job, calculated, { id, withinEvent, versions, historyStart: before.nextHistorySequence });
         return { before: current, after: store.getState() };
       } finally {
         unsubscribe();
@@ -141,10 +150,11 @@ export function interactiveSchedule(
         publishStatus();
       }
     };
-    const pending: PendingCalculation = { controller, done: Promise.resolve().then(run), reason, saving: reason === 'save' };
+    const pending: PendingCalculation = { controller, done: Promise.resolve().then(run), reason };
     running.set(id, pending);
+    const result = waitForResult(pending, id, reason);
     publishStatus();
-    return pending.done;
+    return result;
   };
   return { request, join };
 }

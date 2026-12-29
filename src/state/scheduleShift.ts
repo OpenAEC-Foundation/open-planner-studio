@@ -16,7 +16,7 @@ export interface ScheduleShift {
   beforeResourceLoad: ResourceLoadResult | null;
   after: Snapshot;
   historyEventId: string | null;
-  refreshedHistoryEvent: boolean;
+  historyUpdate: 'latest' | 'concurrent' | null;
 }
 
 export function previousSolveBasis(state: AppState): ShiftBasis | null {

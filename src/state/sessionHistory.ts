@@ -689,7 +689,7 @@ export function reconcileOpeningHistory(
   state.historyEvents = pruneSessionHistory(events);
 }
 
-export function appendAdoptedHistory(state: AppState, events: readonly AdoptedHistoryEvent[]): void {
+export function appendAdoptedHistory(state: AppState, events: readonly (AdoptedHistoryEvent | SessionHistoryEvent)[]): void {
   if (events.length === 0) return;
   const adopted = events.map((event): SessionHistoryEvent => {
     const sequence = state.nextHistorySequence++;
