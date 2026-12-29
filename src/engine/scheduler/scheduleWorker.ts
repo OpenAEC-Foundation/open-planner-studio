@@ -3,10 +3,12 @@ import type { CPMResult, CPMTaskResult } from './cpmResultTypes';
 import type { ResourceLoadResult } from './ResourceLoad';
 import type { ShiftBasis } from './shiftExplanation';
 
+type ResultIndex = 'dateDriverByTaskId' | 'remainingStartByTaskId' | 'sequenceFreeFloat' | 'floatPathByTask';
+
 type Rows = Pick<ShiftBasis, 'tasks' | 'assignments' | 'resources'>;
 
 export type ScheduleInput =
-  | { kind: 'start'; request: ScheduleRequest }
+  | { kind: 'start'; request: ScheduleRequest; changesOnly: boolean }
   | { kind: 'append'; current: Rows; sequences: ScheduleRequest['input']['sequences']; previous?: Rows }
   | { kind: 'solve' };
 
@@ -14,8 +16,10 @@ export type ScheduleOutput =
   | 'ready'
   | { kind: 'tasks'; entries: [string, CPMTaskResult][] }
   | { kind: 'changes'; rows: ScheduleCalculation['changes'] }
+  | { kind: 'index'; field: ResultIndex; entries: [string, unknown][] }
+  | { kind: 'shifts'; rows: NonNullable<ScheduleCalculation['report']>['tasks'] }
   | { kind: 'load'; field: keyof ResourceLoadResult; rows: object }
-  | { kind: 'complete'; result: Omit<CPMResult, 'tasks'>; report: ScheduleCalculation['report'] };
+  | { kind: 'complete'; result: Omit<CPMResult, 'tasks'>; report: ScheduleCalculation['report']; changedResources?: Set<string> };
 
 interface ScheduleWorker {
   onmessage: (event: MessageEvent<ScheduleInput>) => void;
@@ -24,6 +28,7 @@ interface ScheduleWorker {
 
 const worker = self as unknown as ScheduleWorker;
 let request: ScheduleRequest | undefined;
+let changesOnly = false;
 
 function sendLoad(load: ResourceLoadResult) {
   for (const field of Object.keys(load) as (keyof ResourceLoadResult)[]) {
@@ -42,7 +47,7 @@ function sendLoad(load: ResourceLoadResult) {
   }
 }
 
-function reply(calculation: ScheduleCalculation) {
+function reply(calculation: ReturnType<typeof calculateSchedule>) {
   const { changes, report, resourceLoad } = calculation;
   const { tasks, ...result } = calculation.result;
   const entries = Array.from(tasks);
@@ -52,13 +57,30 @@ function reply(calculation: ScheduleCalculation) {
   for (let i = 0; i < changes.length; i += 1024) {
     worker.postMessage({ kind: 'changes', rows: changes.slice(i, i + 1024) });
   }
+  for (const field of ['dateDriverByTaskId', 'remainingStartByTaskId', 'sequenceFreeFloat', 'floatPathByTask'] as const) {
+    const values = result[field];
+    if (!values) continue;
+    const entries = Object.entries(values);
+    if (entries.length < 1024) continue;
+    for (let i = 0; i < entries.length; i += 1024) {
+      worker.postMessage({ kind: 'index', field, entries: entries.slice(i, i + 1024) });
+    }
+    result[field] = {};
+  }
+  if (report && report.tasks.length >= 1024) {
+    for (let i = 0; i < report.tasks.length; i += 1024) {
+      worker.postMessage({ kind: 'shifts', rows: report.tasks.slice(i, i + 1024) });
+    }
+    report.tasks = [];
+  }
   if (resourceLoad) sendLoad(resourceLoad);
-  worker.postMessage({ kind: 'complete', result, report });
+  worker.postMessage({ kind: 'complete', result, report, changedResources: calculation.changedResources });
 }
 
 worker.onmessage = ({ data }) => {
   if (data.kind === 'start') {
     request = data.request;
+    changesOnly = data.changesOnly;
     return;
   }
   if (!request) throw new Error('Missing schedule request');
@@ -76,6 +98,6 @@ worker.onmessage = ({ data }) => {
   }
   const input = request;
   request = undefined;
-  reply(calculateSchedule(input));
+  reply(calculateSchedule(input, changesOnly));
 };
 worker.postMessage('ready');

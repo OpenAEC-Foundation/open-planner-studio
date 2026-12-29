@@ -2,6 +2,7 @@ import { freeze } from 'immer';
 import type { ScheduleCalculation, ScheduleRequest } from '@/engine/scheduler/scheduleCalculation';
 import type { ScheduleInput, ScheduleOutput } from '@/engine/scheduler/scheduleWorker';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { mergeResourceLoad } from '@/engine/scheduler/resourceLoadChanges';
 import { recordById } from '@/utils/collections';
 import { yieldTurn } from './asyncUtil';
 
@@ -13,7 +14,7 @@ async function sendSchedule(request: ScheduleRequest, send: (message: ScheduleIn
   const length = Math.max(input.tasks.length, input.sequences.length, assignments.length, resources.length,
     basis?.tasks.length ?? 0, basis?.assignments.length ?? 0, basis?.resources.length ?? 0);
   const rows = <T>(list: T[], from: number) => list.slice(from, from + BATCH_SIZE);
-  send({ kind: 'start', request: {
+  send({ kind: 'start', changesOnly: !!request.currentLoad, request: {
     input: { ...input, tasks: rows(input.tasks, 0), sequences: rows(input.sequences, 0) },
     resources: rows(resources, 0), assignments: rows(assignments, 0),
     shift: basis && shift ? { ...shift, basis: {
@@ -34,6 +35,8 @@ async function sendSchedule(request: ScheduleRequest, send: (message: ScheduleIn
 async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal, started: boolean): Promise<ScheduleCalculation> {
   const tasks: ScheduleCalculation['result']['tasks'] = new Map();
   const changes: ScheduleCalculation['changes'] = [];
+  const indexes: Record<string, Record<string, unknown>> = recordById();
+  const shifts: NonNullable<ScheduleCalculation['report']>['tasks'] = [];
   const load: ResourceLoadResult = {
     load: recordById(), capacity: recordById(), hours: recordById(),
     overallocatedDays: recordById(), overallocatedReasons: recordById(),
@@ -56,18 +59,27 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
         const data = event.data;
         if (data === 'ready') clearTimeout(startup);
         else if (data.kind === 'tasks') {
-          for (const [id, dates] of data.entries) tasks.set(id, freeze(dates, true));
+          for (const [id, dates] of data.entries) tasks.set(id, freeze(dates));
         } else if (data.kind === 'changes') {
           for (const row of data.rows) changes.push(freeze(row, true));
+        } else if (data.kind === 'index') {
+          const index = indexes[data.field] ??= recordById();
+          for (const [id, value] of data.entries) index[id] = freeze(value, true);
+        } else if (data.kind === 'shifts') {
+          for (const row of data.rows) shifts.push(freeze(row, true));
         } else if (data.kind === 'load') {
           Object.assign(load[data.field], freeze(data.rows, true));
         } else {
-          const { result, report } = data;
+          const { result, report, changedResources } = data;
           for (const record of [result.sequenceFreeFloat, result.floatPathByTask, result.dateDriverByTaskId,
             result.remainingStartByTaskId]) {
             if (record) Object.setPrototypeOf(record, null);
           }
-          resolve({ result: { ...result, tasks }, resourceLoad: result.error ? null : load, changes, report });
+          for (const index of Object.values(indexes)) freeze(index);
+          if (report && shifts.length) report.tasks = freeze(shifts);
+          const resourceLoad = result.error ? null : changedResources && request.currentLoad
+            ? mergeResourceLoad(request.currentLoad, load, changedResources) : load;
+          resolve({ result: { ...result, ...indexes, tasks: freeze(tasks) }, resourceLoad, changes, report });
         }
       } catch (error) {
         reject(error);
@@ -80,7 +92,10 @@ async function run(worker: Worker, request: ScheduleRequest, signal: AbortSignal
     }).catch(reject);
   });
   try {
-    return await computation;
+    const calculation = await computation;
+    await yieldTurn();
+    signal.throwIfAborted();
+    return calculation;
   } finally {
     closed = true;
     clearTimeout(startup);

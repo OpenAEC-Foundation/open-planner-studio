@@ -5,7 +5,7 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { sameValue } from '@/utils/sameValue';
-import { recordById } from '@/utils/collections';
+import { assignmentsForResources, mergeResourceLoad, resourcesForTasks } from '@/engine/scheduler/resourceLoadChanges';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { Snapshot } from './snapshot';
@@ -106,43 +106,24 @@ function affectedResources(before: ResourceLoadInputs, next: ResourceLoadInputs)
       || before.assignments[i].resourceId !== next.assignments[i].resourceId) return;
     tasks.add(next.assignments[i].taskId);
   }
-  const resources = new Set<string>();
-  for (const assignment of next.assignments) {
-    if (tasks.has(assignment.taskId)) resources.add(assignment.resourceId);
-  }
-  return resources;
+  return resourcesForTasks(next.assignments, tasks);
 }
 
-function replaceAffected<T>(current: Record<string, T>, fresh: Record<string, T>, changed: Set<string>): Record<string, T> {
-  const updated = Object.assign(recordById<T>(), current);
-  for (const id of changed) {
-    if (fresh[id] === undefined) delete updated[id];
-    else updated[id] = fresh[id];
-  }
-  return updated;
+export function currentResourceLoad(state: LoadSnapshot & { resourceLoadResult: ResourceLoadResult | null }): ResourceLoadResult | undefined {
+  const load = state.resourceLoadResult;
+  if (!load || !Object.isFrozen(load)) return;
+  const source = loadSources.get(load);
+  if (source && resourceLoadInputsUnchanged(source, state)) return load;
 }
 
 export function resourceLoadOf(next: LoadSnapshot, previous?: ResourceLoadResult | null): ResourceLoadResult | null {
   const source = previous && Object.isFrozen(previous) && loadSources.get(previous);
   const changed = source ? affectedResources(source, next) : undefined;
   if (previous && changed?.size === 0) return previous;
-  let assignments = next.assignments;
-  if (changed) {
-    const tasks = new Set<string>();
-    for (const assignment of assignments) {
-      if (changed.has(assignment.resourceId)) tasks.add(assignment.taskId);
-    }
-    assignments = assignments.filter(a => tasks.has(a.taskId));
-  }
+  const assignments = changed ? assignmentsForResources(next.assignments, changed) : next.assignments;
   const fresh = computeReliableResourceLoad(next.cpmResult, next.resources, assignments, next.tasks, next.calendar, next.calendars,
     effectiveSchedulingOptions(next.project), next.project.statusDate);
-  const result = previous && changed && fresh ? {
-    load: replaceAffected(previous.load, fresh.load, changed),
-    capacity: replaceAffected(previous.capacity, fresh.capacity, changed),
-    overallocatedDays: replaceAffected(previous.overallocatedDays, fresh.overallocatedDays, changed),
-    overallocatedReasons: replaceAffected(previous.overallocatedReasons, fresh.overallocatedReasons, changed),
-    hours: replaceAffected(previous.hours, fresh.hours, changed),
-  } : fresh;
+  const result = previous && changed && fresh ? mergeResourceLoad(previous, fresh, changed) : fresh;
   rememberResourceLoad(result, next);
   return freeze(result, true);
 }

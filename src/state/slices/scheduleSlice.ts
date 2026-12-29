@@ -14,7 +14,7 @@ import type { AppState } from '../appStore';
 import { solveInputFor, solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { rememberResourceLoad, resourceLoadOf } from '../resourceLoadReuse';
+import { currentResourceLoad, rememberResourceLoad, resourceLoadOf } from '../resourceLoadReuse';
 import {
   levelResources as computeLeveling,
   type LevelingInput,
@@ -67,7 +67,7 @@ function requestFor(before: AppState, report: boolean, trace = report): Schedule
   const { project, tasks, sequences, calendar, calendars, resources, assignments } = before;
   return {
     input: { ...solveInputFor(project, tasks, sequences, calendar, calendars), traceDateDrivers: trace },
-    resources, assignments,
+    resources, assignments, currentLoad: currentResourceLoad(before),
     shift: report ? {
       basis: previousSolveBasis(before),
       previousProjectEnd: before.cpmResult && !before.cpmResult.error ? before.cpmResult.projectEnd : undefined,
