@@ -34,7 +34,7 @@ export function runNativeShortcut(id: NativeShortcutId): void {
   // Elke toegestane invoeractie commit eerst, zoals het toetsenbordregister: ook Presentatie
   // moet de veldwaarde bewaren voordat het eigenschappenpaneel verdwijnt.
   if (entry.allowInInput && typing) {
-    commitPendingTextEdit(target, { recalculate: id !== 'file.recalculate' });
+    commitPendingTextEdit(target);
   }
   run(entry.command);
 }

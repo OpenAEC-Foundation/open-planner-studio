@@ -1118,11 +1118,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   return {
-    saveFile: () => runtime.finishPendingTextEdits() ? saveActiveDocument() : Promise.resolve(false),
+    saveFile: () => saveActiveDocument(),
     saveDocumentBackup,
     saveFileForDocument: (documentId) => saveActiveDocument(documentId),
     saveFileAs: async (path) => {
-      if (siteQuestionOpen() || !runtime.finishPendingTextEdits()) return false;
+      if (siteQuestionOpen()) return false;
       return saveActiveDocumentAs(path);
     },
     confirmForeignChangesWrite,

@@ -3,6 +3,7 @@ import { createFailedSolveGate } from '@/state/failedSolveGate';
 import { useAppStore } from '@/state/appStore';
 import { isAutoCalcHeld, onAutoCalcReleased } from '@/state/editHold';
 import { sameScheduleInputs } from '@/state/runtime/interactiveSchedule';
+import { errorText } from '@/utils/errors';
 
 export function useAutoCalcCPM(): void {
   useEffect(() => {
@@ -13,11 +14,16 @@ export function useAutoCalcCPM(): void {
       if (failedSolve.blocks(state) || !state.ui.autoCalcCPM || !state.scheduleStale || state.calculationPending) return;
       if (timer) clearTimeout(timer);
       if (isAutoCalcHeld()) { timer = null; return; }
-      timer = setTimeout(() => {
+      timer = setTimeout(async () => {
         timer = null;
-        if (failedSolve.blocks(useAppStore.getState())) return;
         const s = useAppStore.getState();
-        if (s.ui.autoCalcCPM && s.scheduleStale && !s.calculationPending && !isAutoCalcHeld()) void s.requestCalculation('automatic');
+        if (failedSolve.blocks(s) || !s.ui.autoCalcCPM || !s.scheduleStale || s.calculationPending || isAutoCalcHeld()) return;
+        try {
+          await s.requestCalculation('automatic');
+        } catch (error) {
+          failedSolve.failed(s);
+          s.notify({ severity: 'error', messageKey: 'notifications.scheduleFailed', detail: errorText(error), dedupeKey: 'cpm-error' });
+        }
       }, 100);
     };
     const unsub = useAppStore.subscribe((next, prev) => {

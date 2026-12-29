@@ -36,12 +36,17 @@ function samePlanningInput(a: PlanningInput, b: PlanningInput): boolean {
 
 export interface FailedSolveGate {
   blocks(state: GateState): boolean;
+  failed(state: GateState): void;
 }
 
 export function createFailedSolveGate(initial: GateState): FailedSolveGate {
   let seen = initial.cpmResult;
   let failedInput = initial.cpmResult?.error ? planningInputOf(initial) : null;
   return {
+    failed(state) {
+      seen = state.cpmResult;
+      failedInput = planningInputOf(state);
+    },
     blocks(state) {
       if (state.cpmResult !== seen) {
         seen = state.cpmResult;

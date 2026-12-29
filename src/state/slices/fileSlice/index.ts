@@ -30,7 +30,7 @@ import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSour
 import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import type { IFCSaveSource } from '../../ifcSaveInput';
 import type { FileData, OpenedFile, SaveTargetCheck } from '@/services/fileAccess/fileAccessTypes';
-import type { DocumentContentRef } from '../../documentSaveState';
+import { documentContentOf, sameDocumentContent, type DocumentContentRef } from '../../documentSaveState';
 import type { TargetFingerprint } from '../../documentContractTypes';
 import type { ImportLabels, OpenedImport, ReadImportResult, ImportResult } from '@/services/importTypes';
 import type { MinuteModelTransition } from '../../minuteModelTransition';
@@ -446,6 +446,11 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   };
 
   const chosenOnSave = async (save: () => Promise<boolean>, documentId: string, by: SavedBy = 'person'): Promise<boolean> => {
+    if (by === 'person' && get().activeDocumentId === documentId) {
+      const document = documentContentOf(get(), documentId);
+      if (!runtime.finishPendingTextEdits() || get().activeDocumentId !== documentId
+        || (document && !sameDocumentContent(get(), document))) return false;
+    }
     const saved = await save();
     const s = get();
     const path = s.activeDocumentId === documentId ? s.filePath : s.documents.find(({ id }) => id === documentId)?.payload?.filePath;
