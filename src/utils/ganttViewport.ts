@@ -64,12 +64,14 @@ export function computeEffectiveViewStart(
     const b = parseDate(baselineEarliest);
     if (b.getTime() < earliest.getTime()) earliest = b;
   }
+  const starts = new Set<string>();
   for (const task of tasks) {
     const start = resolveTaskStart(task);
-    if (start) {
-      const d = parseDate(start);
-      if (d.getTime() < earliest.getTime()) earliest = d;
-    }
+    if (start) starts.add(start);
+  }
+  for (const start of starts) {
+    const d = parseDate(start);
+    if (d.getTime() < earliest.getTime()) earliest = d;
   }
   if (Number.isNaN(earliest.getTime())) return viewStartDate;
   return formatDate(addCalendarDays(earliest, -ORIGIN_PADDING_DAYS));

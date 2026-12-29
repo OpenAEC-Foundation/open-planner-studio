@@ -9,7 +9,7 @@ import type { GanttRenderOptions } from '@/engine/renderer/GanttRenderer';
 import type { HistogramSeries, HistogramPickerItem } from '@/engine/renderer/HistogramRenderer';
 import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { diffDays, parseDate } from '@/utils/dateUtils';
+import { diffCalendarDays, parseDate } from '@/utils/dateUtils';
 import { resolveTaskFinish } from '@/utils/ganttViewport';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
@@ -46,22 +46,17 @@ export function computeContentSpanDays(
   navigationEndDates: string[] = [],
 ): number | null {
   if (tasks.length === 0 && navigationEndDates.length === 0) return null;
-  let maxDays = 365;
+  const start = parseDate(effectiveViewStart);
+  const ends = new Set(navigationEndDates);
   for (const task of tasks) {
     const end = resolveTaskFinish(task);
-    if (end) {
-      const days = compressNonWorkdays
-        ? axis.daySpan(parseDate(effectiveViewStart), parseDate(end))
-        : diffDays(effectiveViewStart, end);
-      if (days > maxDays) maxDays = days;
-    }
+    if (end) ends.add(end);
   }
-  for (const end of navigationEndDates) {
+  let maxDays = 365;
+  for (const end of ends) {
     const parsed = parseDate(end);
     if (Number.isNaN(parsed.getTime())) continue;
-    const days = compressNonWorkdays
-      ? axis.daySpan(parseDate(effectiveViewStart), parsed)
-      : diffDays(effectiveViewStart, end);
+    const days = compressNonWorkdays ? axis.daySpan(start, parsed) : diffCalendarDays(start, parsed);
     if (days > maxDays) maxDays = days;
   }
   return maxDays;

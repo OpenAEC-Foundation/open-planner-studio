@@ -1,3 +1,4 @@
+import { freeze } from 'immer';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource, ResourceAssignment } from '@/types/resource';
@@ -86,12 +87,13 @@ export function rememberResourceLoad(result: ResourceLoadResult | null, input: L
 }
 
 function affectedResources(before: ResourceLoadInputs, next: ResourceLoadInputs): Set<string> | undefined {
-  if (before.cpmResult !== next.cpmResult || before.resources !== next.resources
+  if (next.cpmResult?.error || before.resources !== next.resources
     || before.calendar !== next.calendar || before.calendars !== next.calendars
     || before.project.schedulingProfile !== next.project.schedulingProfile
     || before.project.schedulingOptions !== next.project.schedulingOptions
     || before.project.statusDate !== next.project.statusDate
-    || before.tasks.length !== next.tasks.length || before.assignments.length !== next.assignments.length) return;
+    || before.tasks.length !== next.tasks.length || before.assignments.length !== next.assignments.length
+    || !sameValue(before.cpmResult?.remainingStartByTaskId, next.cpmResult?.remainingStartByTaskId)) return;
   const tasks = new Set<string>();
   for (let i = 0; i < next.tasks.length; i++) {
     if (before.tasks[i] === next.tasks[i]) continue;
@@ -142,5 +144,5 @@ export function resourceLoadOf(next: LoadSnapshot, previous?: ResourceLoadResult
     hours: replaceAffected(previous.hours, fresh.hours, changed),
   } : fresh;
   rememberResourceLoad(result, next);
-  return result;
+  return freeze(result, true);
 }

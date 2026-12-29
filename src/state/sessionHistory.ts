@@ -6,7 +6,7 @@ import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import type { LayoutOverlays, ViewState } from '@/types/view';
 import type { AppState } from './appStore';
-import { deriveViewRows } from './viewRows';
+import { deriveViewRows, frozenViewRows, setViewRows } from './viewRows';
 import { sameTaskGridColumns } from '@/engine/taskGrid/preferences';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { resourceLoadOf } from './resourceLoadReuse';
@@ -177,7 +177,7 @@ type MaterializedHistoryTarget =
       snapshot: Snapshot;
       brandingChanged: boolean;
       finishSeed?: FinishSeed | null;
-      viewRows: ViewRow[];
+      viewRows: readonly ViewRow[];
       resourceLoadResult: ResourceLoadResult | null;
       isDirty: true;
       clearImportPristine: boolean;
@@ -187,7 +187,7 @@ type MaterializedHistoryTarget =
       documentId: string;
       view: ViewLayoutHistoryState;
       overlays?: LayoutOverlays;
-      viewRows: ViewRow[];
+      viewRows: readonly ViewRow[];
       isDirty: false;
     }
   | {
@@ -226,7 +226,7 @@ export function materializeHistoryTarget(
       snapshot,
       brandingChanged: !!delta.brandingChanged,
       ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
-      viewRows: deriveViewRows(isolated),
+      viewRows: frozenViewRows(deriveViewRows(isolated)),
       resourceLoadResult: resourceLoadOf(isolated, state.resourceLoadResult),
       isDirty: true,
       clearImportPristine: delta.nonEdit !== true,
@@ -241,7 +241,7 @@ export function materializeHistoryTarget(
       documentId: delta.documentId,
       view,
       ...(delta.overlays ? { overlays: delta.overlays[side] } : {}),
-      viewRows: deriveViewRows(isolated),
+      viewRows: frozenViewRows(deriveViewRows(isolated)),
       isDirty: false,
     };
   }
@@ -754,11 +754,11 @@ export function materializeHistoryEventTargets(
     targets.push(target);
     if (target.kind === 'document-data') {
       restoreSnapshot(isolated, target.snapshot);
-      isolated.viewRows = target.viewRows;
+      setViewRows(isolated, target.viewRows, false);
       isolated.resourceLoadResult = target.resourceLoadResult;
     } else if (target.kind === 'document-view') {
       isolated.view = { ...isolated.view, ...target.view };
-      isolated.viewRows = target.viewRows;
+      setViewRows(isolated, target.viewRows, false);
     } else {
       isolated.taskGridSurfaces = {
         ...isolated.taskGridSurfaces,

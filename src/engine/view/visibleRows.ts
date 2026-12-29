@@ -260,6 +260,7 @@ function splitIntoRuns(siblings: readonly Task[]): (Task | Task[])[] {
   const out: (Task | Task[])[] = [];
   let run: Task[] = [];
   const flush = () => {
+    if (!run.length) return;
     if (run.length >= 2) out.push(run);
     else out.push(...run);
     run = [];
@@ -316,7 +317,8 @@ export function leavesWithAncestors(
 export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewContext): ViewRow[] {
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
   const sortSiblings = taskSorter(sort, ctx);
-  const byId = new Map(tasks.map(t => [t.id, t]));
+  const byId = new Map<string, Task>();
+  for (const task of tasks) byId.set(task.id, task);
 
   const rules = filter?.kind === 'group' && !filter.children.length ? null : filter;
   const selected = !rules && !within ? null : leavesWithAncestors(
@@ -395,6 +397,7 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
           ...(item.runSize ? { runSize: item.runSize } : {}),
         });
       }
+      if (task.childIds.length === 0) continue;
       const hideChildren = hidden || collapsedTaskIds.has(task.id);
       pushSiblings(stack, sortSiblings(childrenOf(task, byId)), depth + 1, hideChildren);
     }
