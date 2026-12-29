@@ -346,6 +346,7 @@ export type NotificationMessageKey =
   | 'notifications.browserCannotOverwrite'
   | 'notifications.browserSavesAsDownload'
   | 'notifications.autoSaveFailed'
+  | 'notifications.autoSaveCalculationPaused'
   | 'notifications.autoSaveNotWritable'
   | 'notifications.recoveryManifestBlocked'
   | 'notifications.recoveryStorageBlocked'

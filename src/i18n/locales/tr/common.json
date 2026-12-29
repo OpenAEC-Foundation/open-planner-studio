@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} kurtarma dosyası yüklenemedi ve atlandı.",
     "externalOpenSourceUnsaved": "{{file}} kaydedilmemiş değişiklikler içeriyor; bağlantı noktası kaydedilmiş sürümden alınır.",
     "scheduleFailed": "Planlama hesaplanamadı",
+    "autoSaveCalculationPaused": "Dosyaya otomatik kaydetme duraklatıldı. Zaman çizelgesini yeniden hesaplamayı denemek için F5 tuşuna basın.",
     "ifcParseFailed": "IFC okunamadı",
     "ifcAssignmentWindowsConflict": "Çalışma pencereleri, IFC kaynağı {{resourceGlobalId}} için doğru atamalarla eşleştirilemedi.",
     "templateSaved": "Dal, '{{name}}' şablonu olarak kaydedildi",

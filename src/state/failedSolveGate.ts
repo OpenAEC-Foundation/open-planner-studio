@@ -60,19 +60,20 @@ export function dueCalculation(
   return state.recordedRecalcPending ? 'recorded' : 'automatic';
 }
 
+export function automaticCalculation(state: AppState) {
+  if (state.calculationPending) return 'running';
+  const due = dueCalculation(state, state.ui.autoCalcCPM);
+  return due && state.automaticCalculationPaused ? 'paused' : due;
+}
+
 export interface FailedSolveGate {
   blocks(state: GateState): boolean;
-  failed(state: GateState): void;
 }
 
 export function createFailedSolveGate(initial: GateState): FailedSolveGate {
   let seen = initial.cpmResult;
   let failedInput = failureFor(initial);
   return {
-    failed(state) {
-      seen = state.cpmResult;
-      failedInput = planningInputOf(state);
-    },
     blocks(state) {
       if (state.cpmResult !== seen) {
         seen = state.cpmResult;

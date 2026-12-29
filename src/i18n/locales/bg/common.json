@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} файла за възстановяване не можаха да се заредят и са пропуснати.",
     "externalOpenSourceUnsaved": "{{file}} има незапазени промени; котвата идва от запазената версия.",
     "scheduleFailed": "Графикът не можа да се изчисли",
+    "autoSaveCalculationPaused": "Автоматичното записване във файла е на пауза. Натиснете F5, за да опитате отново да изчислите графика.",
     "ifcParseFailed": "IFC не можа да се прочете",
     "ifcAssignmentWindowsConflict": "Работните прозорци на IFC ресурс {{resourceGlobalId}} не можаха да бъдат свързани с правилните назначения.",
     "templateSaved": "Клонът е запазен като шаблон „{{name}}“",

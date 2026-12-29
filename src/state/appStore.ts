@@ -19,9 +19,15 @@ compute.finishRename = mergeSaveWorker.compute.finishRename;
 compute.waitForOpening = mergeSaveWorker.compute.waitForOpening;
 compute.stopWaitingForOpening = mergeSaveWorker.compute.stopWaitingForOpening;
 
+function finishMountedTextEdits(): boolean {
+  const waitingForStart = () => useAppStore.getState().ui.pendingActualStartQuestion !== null;
+  return !waitingForStart() && mountedPendingTextEdits.finish() && !waitingForStart();
+}
+
 export const appStoreContext = createAppStoreContext({
   scheduleCompute: typeof Worker === 'undefined' ? undefined : createBackgroundSchedule(),
-  pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute: compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
+  pendingTextEdits: { ...mountedPendingTextEdits, finish: finishMountedTextEdits },
+  ifcSaveCompute: compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
   scanIfcForSave: mergeSaveWorker.scanIfcForSave,
 });
 export const useAppStore = appStoreContext.store;

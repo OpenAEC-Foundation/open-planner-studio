@@ -98,6 +98,7 @@ import type {
   TaskGridColumnPreference, TaskGridSurfaceId,
 } from '@/types/taskGrid';
 import { askActualStart } from '@/state/pendingQuestion';
+import { documentContentOf, sameDocumentContent } from '@/state/documentSaveState';
 import { mountedPendingTextEdits } from '@/state/pendingTextEdits';
 import { holdAutoCalc } from '@/state/editHold';
 import { TASK_ROW_HEIGHT } from '@/engine/taskGrid/rowHeight';
@@ -182,18 +183,23 @@ function askActualStartAndRetry(
   newRowNames: ReadonlyMap<string, string> = new Map(),
 ): boolean {
   if (errors.length === 0 || errors.some(error => error.code !== 'actualStartRequired')) return false;
-  const tasks = useAppStore.getState().tasks;
+  const state = useAppStore.getState();
+  const document = documentContentOf(state, state.activeDocumentId);
+  if (!document) return false;
   const items = errors.flatMap((error) => {
     const taskName = newRowNames.get(error.taskId ?? '')
-      ?? tasks.find(candidate => candidate.id === error.taskId)?.name;
+      ?? state.tasks.find(candidate => candidate.id === error.taskId)?.name;
     const value = error.value as Pick<ActualStartQuestion, 'statusDate' | 'suggested' | 'latest'>;
     return error.taskId && taskName !== undefined
       ? [{ taskId: error.taskId, taskName, ...value }]
       : [];
   });
   if (items.length !== errors.length) return false;
+  const release = holdAutoCalc();
   void askActualStart(items).then((answers) => {
     if (!answers) return;
+    const live = useAppStore.getState();
+    if (live.activeDocumentId !== document.id || !sameDocumentContent(live, document) || live.tasks !== state.tasks) return;
     const withStarts: GridIntent[] = [...intents, ...items.map((item): CellEditIntent => ({
       kind: 'cell-edit',
       taskId: item.taskId,
@@ -203,7 +209,7 @@ function askActualStartAndRetry(
     }))];
     const retry = run(withStarts);
     if (!retry.ok && retry.errors[0]) onRetryError(retry.errors[0]);
-  });
+  }).finally(release);
   return true;
 }
 

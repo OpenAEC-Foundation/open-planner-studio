@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} herstelbestanden konden niet worden geladen en zijn overgeslagen.",
     "externalOpenSourceUnsaved": "{{file}} heeft niet-opgeslagen wijzigingen; het anker komt uit de opgeslagen versie.",
     "scheduleFailed": "Planning kon niet worden berekend",
+    "autoSaveCalculationPaused": "Automatisch opslaan in het bestand is gepauzeerd. Druk op F5 om de planning opnieuw te berekenen.",
     "ifcParseFailed": "IFC kon niet worden gelezen",
     "ifcAssignmentWindowsConflict": "De werkvensters van IFC-resource {{resourceGlobalId}} konden niet aan de juiste toewijzingen worden gekoppeld.",
     "templateSaved": "Tak bewaard als sjabloon '{{name}}'",

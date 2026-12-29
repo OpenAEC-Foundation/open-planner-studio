@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} palautustiedostoa ei voitu ladata ja ne ohitettiin.",
     "externalOpenSourceUnsaved": "Tiedostossa {{file}} on tallentamattomia muutoksia; ankkuri tulee tallennetusta versiosta.",
     "scheduleFailed": "Aikataulua ei voitu laskea",
+    "autoSaveCalculationPaused": "Automaattinen tallennus tiedostoon on keskeytetty. Yritä laskea aikataulu uudelleen painamalla F5.",
     "ifcParseFailed": "IFC-tiedostoa ei voitu lukea",
     "ifcAssignmentWindowsConflict": "Työikkunoita ei voitu yhdistää IFC-resurssin {{resourceGlobalId}} oikeisiin resurssikohdistuksiin.",
     "templateSaved": "Haara tallennettiin mallina '{{name}}'",

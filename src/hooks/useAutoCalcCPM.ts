@@ -1,39 +1,64 @@
 import { useEffect } from 'react';
-import { createFailedSolveGate, dueCalculation } from '@/state/failedSolveGate';
+import { automaticCalculation } from '@/state/failedSolveGate';
 import { useAppStore } from '@/state/appStore';
 import { isAutoCalcHeld, onAutoCalcReleased } from '@/state/editHold';
 import { sameScheduleInputs } from '@/state/runtime/interactiveSchedule';
 import { errorText } from '@/utils/errors';
 
+const PAUSE_NOTICE = 'automatic-calculation-paused';
+
 export function useAutoCalcCPM(): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const failedSolve = createFailedSolveGate(useAppStore.getState());
+    let retrying = false;
+    let disposed = false;
     const maybeScheduleRun = () => {
-      const state = useAppStore.getState();
-      const reason = dueCalculation(state, state.ui.autoCalcCPM);
-      if (!reason || failedSolve.blocks(state) || state.calculationPending) return;
       if (timer) clearTimeout(timer);
-      if (isAutoCalcHeld()) { timer = null; return; }
+      timer = null;
+      const reason = automaticCalculation(useAppStore.getState());
+      if (!reason || reason === 'paused' || reason === 'running' || isAutoCalcHeld()) return;
       timer = setTimeout(async () => {
         timer = null;
         const s = useAppStore.getState();
-        if (dueCalculation(s, s.ui.autoCalcCPM) !== reason || failedSolve.blocks(s) || s.calculationPending || isAutoCalcHeld()) return;
+        if (automaticCalculation(s) !== reason || isAutoCalcHeld()) return;
         try {
           await s.requestCalculation(reason);
         } catch (error) {
-          failedSolve.failed(s);
-          s.notify({ severity: 'error', messageKey: 'notifications.scheduleFailed', detail: errorText(error), dedupeKey: 'cpm-error' });
+          const live = useAppStore.getState();
+          if (disposed || live.activeDocumentId !== s.activeDocumentId || automaticCalculation(live) !== reason
+            || !sameScheduleInputs(s, live)) return;
+          if (!retrying && error instanceof DOMException && error.name === 'TimeoutError') {
+            retrying = true;
+            maybeScheduleRun();
+            return;
+          }
+          useAppStore.setState({ automaticCalculationPaused: true });
+          const saving = live.autoSaveToFile && live.autoSaveStart !== 'awaitingEdit' && live.isDirty;
+          live.notify({
+            severity: 'error', dedupeKey: PAUSE_NOTICE,
+            messageKey: saving ? 'notifications.autoSaveCalculationPaused' : 'notifications.scheduleFailed',
+            detail: saving ? undefined : errorText(error),
+          });
         }
-      }, reason === 'recorded' ? 0 : 100);
+      }, retrying ? 1000 : reason === 'recorded' ? 0 : 100);
     };
     const unsub = useAppStore.subscribe((next, prev) => {
-      if (next.ui.autoCalcCPM !== prev.ui.autoCalcCPM || next.calculationPending !== prev.calculationPending
-        || next.activeDocumentId !== prev.activeDocumentId || !sameScheduleInputs(prev, next)) maybeScheduleRun();
+      const changed = next.ui.autoCalcCPM !== prev.ui.autoCalcCPM || next.activeDocumentId !== prev.activeDocumentId
+        || !sameScheduleInputs(prev, next);
+      if (changed) {
+        retrying = false;
+        if (next.automaticCalculationPaused) {
+          useAppStore.setState({ automaticCalculationPaused: false });
+          const notice = next.ui.notifications.find(n => n.dedupeKey === PAUSE_NOTICE);
+          if (notice) next.dismissNotification(notice.id);
+        }
+      }
+      if (changed || next.calculationPending !== prev.calculationPending) maybeScheduleRun();
     });
     const unsubRelease = onAutoCalcReleased(maybeScheduleRun);
     maybeScheduleRun();
     return () => {
+      disposed = true;
       if (timer) clearTimeout(timer);
       unsub();
       unsubRelease();

@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} återställningsfiler kunde inte läsas in och hoppades över.",
     "externalOpenSourceUnsaved": "{{file}} har osparade ändringar; ankaret kommer från den sparade versionen.",
     "scheduleFailed": "Tidsplanen kunde inte beräknas",
+    "autoSaveCalculationPaused": "Automatiskt sparande i filen har pausats. Tryck på F5 för att försöka beräkna tidplanen igen.",
     "ifcParseFailed": "IFC kunde inte läsas",
     "ifcAssignmentWindowsConflict": "Arbetsfönstren för IFC-resursen {{resourceGlobalId}} kunde inte kopplas till rätt tilldelningar.",
     "templateSaved": "Gren sparad som mall '{{name}}'",

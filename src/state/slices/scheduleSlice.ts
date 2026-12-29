@@ -1,7 +1,7 @@
-import { castDraft, freeze } from 'immer';
+import { freeze } from 'immer';
 import { replaceTasks } from '../collectionFields';
 import { markDocumentUnsaved } from '../documentEdited';
-import { capturePayload, type DocumentPayload } from '../documentContract';
+import { capturePayload, replaceDocumentPayload, type DocumentPayload } from '../documentContract';
 import { documentContentOf, sameDocumentContent } from '../documentSaveState';
 import { dueCalculation, rememberFailedSolve } from '../failedSolveGate';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition } from '../minuteModelTransition';
@@ -32,7 +32,7 @@ import { keptLevelingResult } from '../levelingResultMemo';
 import { restoreSnapshot, createSnapshot, snapshotOfPayload, type Snapshot } from '../snapshot';
 import {
   canUndoScheduleShift, clearScheduleShift, dismissScheduleShiftNotification, previousSolveBasis,
-  scheduleShiftNotice, type ScheduleShift,
+  scheduleShiftNotice, setDocumentShift, type ScheduleShift,
 } from '../scheduleShift';
 import { setShowScheduleShiftPanel } from '../uiFields';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
@@ -56,6 +56,7 @@ export interface ScheduleSlice {
   requestCalculation: (reason: CalculationReason) => Promise<boolean>;
   settleScheduleForSave: (documentId: string, signal?: AbortSignal, pendingOnly?: boolean) => Promise<ScheduleCommit | null> | undefined;
   calculationPending: boolean;
+  automaticCalculationPaused: boolean;
   undoScheduleShift: () => void;
   recomputeResourceLoad: () => void;
   levelResources: (options: LevelingOptions) => LevelingResult;
@@ -67,7 +68,7 @@ export interface ScheduleSlice {
   clearLeveling: () => void;
 }
 
-type CalculationActions = Pick<ScheduleSlice, 'runCPM' | 'recalculate' | 'requestCalculation' | 'calculationPending' | 'settleScheduleForSave'>;
+type CalculationActions = Pick<ScheduleSlice, 'runCPM' | 'recalculate' | 'requestCalculation' | 'calculationPending' | 'automaticCalculationPaused' | 'settleScheduleForSave'>;
 
 function requestFor(before: AppState, report: boolean, trace = report): ScheduleRequest {
   const { project, tasks, sequences, calendar, calendars, resources, assignments } = before;
@@ -161,12 +162,24 @@ function preserveInterveningRedo(
   appendAdoptedHistory(state, rewriteDocumentHistorySnapshots(undone, id, rebaseSchedule(from, after)));
 }
 
+function shiftFor(
+  target: ScheduleTarget, report: ScheduleShift['report'], before: Snapshot, beforeResourceLoad: ResourceLoadResult | null,
+  after: Snapshot, historyEventId: string | null,
+): ScheduleShift {
+  return {
+    documentId: target.id, report, before, beforeResourceLoad, after, historyEventId,
+    historyUpdate: historyEventId === null && before.scheduleStale && !before.datesAsRecorded
+      ? target.previousHistory ? 'concurrent' : 'latest' : null,
+  };
+}
+
 const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set, get, store) => {
   const applySleeping = (payload: DocumentPayload, request: ScheduleRequest, calculation: ScheduleCalculation, target: ScheduleTarget) => {
     const { id } = target;
     const conversion = calculatedPayload(payload, request, calculation);
+    const sequence = get().nextHistorySequence;
     set(s => {
-      s.documents.find(d => d.id === id)!.payload = castDraft(conversion.after);
+      replaceDocumentPayload(s, id, conversion.after);
       if (conversion.shifted.length) recordMinuteModelTransition(s, conversion, id);
       else if (payload.datesAsRecorded) {
         recordSessionHistoryDeltas(s, 'Wijziging', [{
@@ -177,6 +190,13 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
         refreshScheduleHistory(s, runtime, target, payload, conversion.after);
       }
       preserveInterveningRedo(s, target, payload, conversion.after);
+      if (request.shift && calculation.report?.tasks.length) {
+        const eventId = s.historyEvents.find(event => event.sequence === sequence)?.id ?? null;
+        setDocumentShift(s, id, shiftFor(target, calculation.report, snapshotOfPayload(payload),
+          payload.resourceLoadResult, snapshotOfPayload(conversion.after), eventId));
+      } else {
+        setDocumentShift(s, id, null);
+      }
     });
     const notice = minuteModelNotice(conversion) ?? scheduleFailedNotice(calculation.result);
     if (notice) get().notify(notice);
@@ -251,16 +271,8 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
     if (report.tasks.length === 0 && !before.scheduleStale && !before.datesAsRecorded) return;
     const historyEventId = after.historyEvents.find(event => event.sequence === before.nextHistorySequence)?.id ?? null;
     set((s) => {
-      s.scheduleShift = {
-        documentId: s.activeDocumentId,
-        report,
-        before: castDraft(createSnapshot(before)),
-        beforeResourceLoad: before.resourceLoadResult,
-        after: castDraft(createSnapshot(after)),
-        historyEventId,
-        historyUpdate: historyEventId === null && before.scheduleStale && !before.datesAsRecorded
-          ? target.previousHistory ? 'concurrent' : 'latest' : null,
-      };
+      setDocumentShift(s, target.id, shiftFor(target, report, createSnapshot(before), before.resourceLoadResult,
+        createSnapshot(after), historyEventId));
       if (report.tasks.length === 0) dismissScheduleShiftNotification(s);
     });
     if (report.tasks.length > 0) get().notify(scheduleShiftNotice(report));
@@ -302,6 +314,7 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
     runCPM: options => runNow(requestFor(get(), false, options?.traceDateDrivers), options?.withinEvent),
     recalculate: () => runNow(requestFor(get(), !get().ui.autoCalcCPM)),
     calculationPending: false,
+    automaticCalculationPaused: false,
     requestCalculation: reason => active.request(reason).then(Boolean),
     settleScheduleForSave: (id, signal, pendingOnly) => {
       const state = get();

@@ -139,6 +139,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} de fișiere de restaurare nu au putut fi încărcate și au fost omise.",
     "externalOpenSourceUnsaved": "{{file}} are modificări nesalvate; ancora provine din versiunea salvată.",
     "scheduleFailed": "Planificarea nu a putut fi calculată",
+    "autoSaveCalculationPaused": "Salvarea automată în fișier este suspendată. Apăsați F5 pentru a încerca din nou calcularea planificării.",
     "ifcParseFailed": "Fișierul IFC nu a putut fi citit",
     "ifcAssignmentWindowsConflict": "Ferestrele de lucru ale resursei IFC {{resourceGlobalId}} nu au putut fi asociate cu atribuirile corecte.",
     "templateSaved": "Ramura a fost salvată ca șablon „{{name}}”",

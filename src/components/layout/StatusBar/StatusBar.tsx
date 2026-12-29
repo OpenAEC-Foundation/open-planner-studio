@@ -36,6 +36,7 @@ export function StatusBar() {
   const resourceLoadResult = useAppData(s => s.resourceLoadResult);
   const scheduleStale = useAppData(s => s.scheduleStale);
   const calculating = useAppData(s => s.calculationPending);
+  const paused = useAppData(s => s.automaticCalculationPaused);
   const autoCalcCPM = useAppData(s => s.ui.autoCalcCPM);
   const selectedTaskIds = useAppData(s => s.selectedTaskIds);
   const zoom = useAppData(s => s.view.zoom);
@@ -95,7 +96,7 @@ export function StatusBar() {
   const criticalText = cpmResult ? t('status.criticalPath', { count: criticalCount, duration: cpmResult.projectDuration }) : '';
   const endText = cpmResult?.projectEnd ? `${t('status.end')} ${dd.dateTime(momentLabel(calendarClock(projectCalendar), cpmResult.projectEnd, 'end'))}` : '';
   const staleText = calculating ? tCommon('resource.leveling.calculating')
-    : scheduleStale && (!autoCalcCPM || !!cpmResult?.error) ? t('status.scheduleStale') : '';
+    : scheduleStale && (paused || !autoCalcCPM || !!cpmResult?.error) ? t('status.scheduleStale') : '';
   const selectionText = selectedTaskIds.length > 0 ? t('status.selection', { count: selectedTaskIds.length }) : '';
   const scaleText = `${t('status.scale')} ${t(`ribbon.${scaleFromZoom(zoom)}`)}`;
   const zoomText = t('status.zoom', { level: Math.round(zoom) });

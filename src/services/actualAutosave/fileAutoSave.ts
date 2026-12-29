@@ -1,5 +1,5 @@
 import type { AppState } from '@/state/appStore';
-import { dueCalculation } from '@/state/failedSolveGate';
+import { automaticCalculation } from '@/state/failedSolveGate';
 import type { DocumentPayload, TargetFingerprint } from '@/state/documentContract';
 import { rememberLiteralCalendarsWritten } from '@/state/savedLiteralCalendars';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
@@ -392,8 +392,7 @@ export function createFileAutoSaveController(deps: {
    *  expliciete opslaan, met de vraag. Crashherstel loopt gewoon door. */
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
     const state = getState();
-    if (id === state.activeDocumentId && (state.calculationPending
-      || dueCalculation(payload, state.ui.autoCalcCPM))) return false;
+    if (id === state.activeDocumentId && automaticCalculation(state)) return false;
     const target = autoSaveRef(payload);
     settleRefusal(id, payload, target);
     return !!target && payload.autoSaveToFile && payload.autoSaveStart !== 'awaitingEdit'

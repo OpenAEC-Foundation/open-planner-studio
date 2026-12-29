@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} Wiederherstellungsdateien konnten nicht geladen werden und wurden übersprungen.",
     "externalOpenSourceUnsaved": "{{file}} hat nicht gespeicherte Änderungen; der Anker stammt aus der gespeicherten Version.",
     "scheduleFailed": "Terminplan konnte nicht berechnet werden",
+    "autoSaveCalculationPaused": "Das automatische Speichern in der Datei pausiert. Drücken Sie F5, um die Berechnung des Terminplans erneut zu starten.",
     "ifcParseFailed": "IFC konnte nicht gelesen werden",
     "ifcAssignmentWindowsConflict": "Die Arbeitsfenster der IFC-Ressource {{resourceGlobalId}} konnten nicht den richtigen Zuweisungen zugeordnet werden.",
     "templateSaved": "Zweig als Vorlage '{{name}}' gespeichert",

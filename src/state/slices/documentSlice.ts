@@ -55,6 +55,7 @@ import { withXerArchiveIssueNotice } from '../xerArchiveIssueNotice';
 import { finishModelRead, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { resetDocumentScopedUI } from '../documentScopedUi';
+import { scheduleShiftMatches, scheduleShiftNotice, setDocumentShift, type ScheduleShift } from '../scheduleShift';
 import { applyActivationResults } from '../documentActivation';
 import { primeSupersededJson } from '../supersededJson';
 import { setSavingBeforeClose } from '../uiFields';
@@ -70,6 +71,7 @@ interface DocumentEntry {
   reportZones?: ReportZones;
   payload: DocumentPayload | null;
   pendingWorkRuleSettle?: CalendarLibrarySettle;
+  pendingScheduleShift?: ScheduleShift;
   saveState?: DocumentSaveState;
   content?: number;
   finishSeed?: FinishSeed;
@@ -304,6 +306,15 @@ function initialDocumentRegistry(): Pick<DocumentSlice, 'documents' | 'activeDoc
   return { documents: [{ id, payload: null }], activeDocumentId: id };
 }
 
+function announcePendingShift(
+  entry: DocumentEntry, set: Parameters<AppSlice<DocumentSlice>>[0], get: () => AppState,
+): void {
+  const shift = entry.pendingScheduleShift;
+  if (!shift || !scheduleShiftMatches(get(), shift)) return;
+  set(s => setDocumentShift(s, entry.id, shift));
+  get().notify(scheduleShiftNotice(shift.report));
+}
+
 function activateOpenDocument(
   runtime: StoreRuntime, set: Parameters<AppSlice<DocumentSlice>>[0], get: () => AppState, id: string, promotion?: DocumentPayload,
 ): void {
@@ -325,6 +336,7 @@ function activateOpenDocument(
     if (inc) {
       inc.payload = null;
       delete inc.pendingWorkRuleSettle;
+      delete inc.pendingScheduleShift;
     }
     s.activeDocumentId = id;
     resetDocumentScopedUI(s);
@@ -332,6 +344,7 @@ function activateOpenDocument(
     publishActivation(s, activation);
     if (promotion) runtime.recordDocumentDataHistory(s, snapshotOfPayload(before), id, 'Variant overnemen');
   });
+  announcePendingShift(target, set, get);
   announceWorkRuleSettle(get().notify, id, target, activation);
   runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
     tasks: incoming.tasks.length,
@@ -543,12 +556,14 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       if (n) {
         n.payload = null;
         delete n.pendingWorkRuleSettle;
+        delete n.pendingScheduleShift;
       }
       s.activeDocumentId = neighbor.id;
       resetDocumentScopedUI(s);
       if (activation.invalidateRedoScope) invalidateDocumentRedo(s, neighbor.id);
       publishActivation(s, activation);
     });
+    announcePendingShift(neighbor, set, get);
     announceWorkRuleSettle(get().notify, neighbor.id, neighbor, activation);
     runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
       tasks: incoming.tasks.length,

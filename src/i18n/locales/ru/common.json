@@ -155,6 +155,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} файла восстановления не загружено и пропущено.",
     "externalOpenSourceUnsaved": "В {{file}} есть несохранённые изменения; привязка берётся из сохранённой версии.",
     "scheduleFailed": "Не удалось рассчитать график",
+    "autoSaveCalculationPaused": "Автосохранение в файл приостановлено. Нажмите F5, чтобы повторить расчёт графика.",
     "ifcParseFailed": "Не удалось прочитать IFC",
     "ifcAssignmentWindowsConflict": "Не удалось сопоставить рабочие окна с назначениями для ресурса IFC {{resourceGlobalId}}.",
     "templateSaved": "Ветка сохранена как шаблон «{{name}}»",

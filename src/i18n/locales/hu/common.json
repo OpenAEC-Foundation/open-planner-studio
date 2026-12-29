@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} visszaállítási fájl nem tölthető be, ezért ki lett hagyva.",
     "externalOpenSourceUnsaved": "A(z) {{file}} nem mentett módosításokat tartalmaz; a horgony a mentett verzióból származik.",
     "scheduleFailed": "Az ütemezés nem számítható ki",
+    "autoSaveCalculationPaused": "A fájl automatikus mentése szünetel. Az ütemterv újbóli kiszámításához nyomja meg az F5 billentyűt.",
     "ifcParseFailed": "Az IFC nem olvasható be",
     "ifcAssignmentWindowsConflict": "Az IFC-erőforrás {{resourceGlobalId}} munkaablakait nem sikerült a megfelelő hozzárendelésekhez kapcsolni.",
     "templateSaved": "Ág mentve sablonként: „{{name}}”",

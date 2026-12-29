@@ -46,7 +46,10 @@ export function previousSolveBasis(state: AppState): ShiftBasis | null {
 }
 
 export function canUndoScheduleShift(state: AppState): boolean {
-  const shift = state.scheduleShift;
+  return scheduleShiftMatches(state, state.scheduleShift);
+}
+
+export function scheduleShiftMatches(state: AppState, shift: ScheduleShift | null): boolean {
   if (!shift || shift.documentId !== state.activeDocumentId || shift.report.tasks.length === 0) return false;
   if (shift.historyEventId !== null
     && !state.historyEvents.some(event => event.id === shift.historyEventId && event.state === 'applied')) return false;
@@ -85,6 +88,17 @@ export function openScheduleShiftPanel(store: AppState): void {
     showScheduleShiftPanel: true,
     ...(tab === 'ifc' || tab === 'report' || tab === 'file' ? { activeRibbonTab: 'start' as const } : {}),
   });
+}
+
+export function setDocumentShift(s: AppState, id: string, shift: ScheduleShift | null): void {
+  if (s.activeDocumentId === id) {
+    s.scheduleShift = shift;
+    return;
+  }
+  const entry = s.documents.find(document => document.id === id);
+  if (!entry) return;
+  if (shift) entry.pendingScheduleShift = shift;
+  else delete entry.pendingScheduleShift;
 }
 
 export function clearScheduleShift(s: { scheduleShift: ScheduleShift | null }): void {

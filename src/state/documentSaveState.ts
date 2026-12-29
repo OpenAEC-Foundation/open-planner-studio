@@ -9,7 +9,7 @@ export interface FinishSeed {
   anchors: Record<string, string>;
 }
 
-type Registry = { documents: Array<{ id: string; content?: number; finishSeed?: FinishSeed; reportZones?: unknown; saveState?: DocumentSaveState; changedOnDisk?: true; sourceScan?: unknown }> };
+type Registry = { documents: Array<{ id: string; content?: number; finishSeed?: FinishSeed; reportZones?: unknown; pendingScheduleShift?: unknown; saveState?: DocumentSaveState; changedOnDisk?: true; sourceScan?: unknown }> };
 
 export interface DocumentContentRef {
   readonly id: string;
@@ -37,6 +37,7 @@ export function replaceDocumentContent(s: Registry, documentId: string, finishSe
   if (!entry) return;
   entry.content = (entry.content ?? 0) + 1;
   delete entry.reportZones;
+  delete entry.pendingScheduleShift;
   delete entry.saveState;
   if (finishSeed) entry.finishSeed = { date: finishSeed, anchors: {} };
   else delete entry.finishSeed;

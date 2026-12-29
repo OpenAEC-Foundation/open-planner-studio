@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} فایل بازیابی بارگذاری نشد و نادیده گرفته شد.",
     "externalOpenSourceUnsaved": "{{file}} تغییرات ذخیره‌نشده دارد؛ لنگر از نسخهٔ ذخیره‌شده گرفته می‌شود.",
     "scheduleFailed": "محاسبهٔ برنامه ممکن نشد",
+    "autoSaveCalculationPaused": "ذخیرهٔ خودکار در فایل موقتاً متوقف شده است. برای تلاش دوباره جهت محاسبهٔ زمان‌بندی، F5 را فشار دهید.",
     "ifcParseFailed": "خواندن IFC ناموفق بود",
     "ifcAssignmentWindowsConflict": "نتوانستیم بازه‌های کاری منبع IFC {{resourceGlobalId}} را به تخصیص‌های درست وصل کنیم.",
     "templateSaved": "شاخه به عنوان الگوی «{{name}}» ذخیره شد",

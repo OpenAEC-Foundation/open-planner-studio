@@ -123,6 +123,7 @@
     "recoveryDocumentsSkipped_other": "{{count}} genoprettelsesfiler kunne ikke indlæses og blev sprunget over.",
     "externalOpenSourceUnsaved": "{{file}} har ændringer, der ikke er gemt; ankeret kommer fra den gemte version.",
     "scheduleFailed": "Tidsplanen kunne ikke beregnes",
+    "autoSaveCalculationPaused": "Automatisk lagring i filen er sat på pause. Tryk på F5 for at beregne tidsplanen igen.",
     "ifcParseFailed": "IFC kunne ikke læses",
     "ifcAssignmentWindowsConflict": "Arbejdsvinduerne for IFC-ressource {{resourceGlobalId}} kunne ikke knyttes til de rigtige tildelinger.",
     "templateSaved": "Gren gemt som skabelon '{{name}}'",

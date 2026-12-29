@@ -187,6 +187,7 @@
     "recoveryDocumentsSkipped_other": "تعذّر تحميل {{count}} من ملفات الاسترداد وتم تخطّيها.",
     "externalOpenSourceUnsaved": "يحتوي {{file}} على تغييرات غير محفوظة؛ تأتي المرساة من الإصدار المحفوظ.",
     "scheduleFailed": "تعذّر حساب الجدول الزمني",
+    "autoSaveCalculationPaused": "توقف الحفظ التلقائي للملف مؤقتًا. اضغط على F5 لإعادة محاولة حساب الجدول الزمني.",
     "ifcParseFailed": "تعذّرت قراءة IFC",
     "ifcAssignmentWindowsConflict": "تعذّر ربط نوافذ العمل لمورد IFC {{resourceGlobalId}} بالتعيينات الصحيحة.",
     "templateSaved": "تم حفظ الفرع كقالب '{{name}}'",
