@@ -13,7 +13,7 @@ export const RETRY_DELAY_MS = 30_000;
 
 export const MAX_RETRIES = 10;
 
-export type SettingWriteOrigin = 'user' | 'start' | 'viewport';
+export type SettingWriteOrigin = 'user' | 'start';
 
 interface SettingsStorageLike {
   getItem(key: string): string | null;
@@ -52,6 +52,7 @@ interface HostSettingsSync {
   hydrate(timeoutMs?: number): Promise<HydrateOutcome>;
   adoptLateHost(timeoutMs?: number): void;
   noteChanged(key: string, origin?: SettingWriteOrigin): void;
+  refreshOnArrival(key: string): void;
   flush(): Promise<void>;
   delayed(): boolean;
   takeApplied(): LateSettingsApplied | null;
@@ -75,7 +76,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
   const dirty = new Set<string>();
   let baseline: Map<string, string | null> | null = null;
   const touched = new Set<string>();
-  const viewportChanges = new Set<string>();
+  const pendingRefresh = new Set<string>();
   const listeners = new Set<(event: HostSettingsEvent) => void>();
   let isDelayed = false;
   let inFlight = false;
@@ -111,7 +112,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     unhold();
     dirty.clear();
     touched.clear();
-    viewportChanges.clear();
+    pendingRefresh.clear();
     clear(flushTimer); flushTimer = null;
     clear(delayTimer); delayTimer = null;
     clear(retryTimer); retryTimer = null;
@@ -185,9 +186,9 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     }
     const changed = changes.map(change => change.key);
     const touchedKeys = [...touched].sort();
-    const refresh = [...new Set([...changed, ...touchedKeys, ...viewportChanges])].sort();
+    const refresh = [...new Set([...changed, ...touchedKeys, ...pendingRefresh])].sort();
     touched.clear();
-    viewportChanges.clear();
+    pendingRefresh.clear();
     activeHost = host;
     isDelayed = false;
     if (late) {
@@ -350,14 +351,17 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     begin(host, timeoutMs);
   };
 
+  const refreshOnArrival = (key: string) => {
+    if (persisted.has(key) && (phase === 'idle' || phase === 'reading')) pendingRefresh.add(key);
+  };
+
   const noteChanged = (key: string, origin: SettingWriteOrigin = 'user') => {
     if (!persisted.has(key)) return;
     if (phase === 'synced') {
       dirty.add(key);
       schedule();
-    } else if (phase === 'idle' || phase === 'reading') {
-      if (origin === 'user') touched.add(key);
-      if (origin === 'viewport') viewportChanges.add(key);
+    } else if ((phase === 'idle' || phase === 'reading') && origin === 'user') {
+      touched.add(key);
     }
   };
 
@@ -373,7 +377,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
   };
 
   return {
-    hydrate, adoptLateHost, noteChanged, flush, takeApplied, subscribe, settle, release,
+    hydrate, adoptLateHost, noteChanged, refreshOnArrival, flush, takeApplied, subscribe, settle, release,
     writeHeld: (key: string) => phase === 'applying' && held.has(key),
     delayed: () => phase === 'reading' && isDelayed,
     unavailable: () => phase === 'off' && offLocally,
@@ -428,6 +432,10 @@ export async function hydrateSiteHostSettings(timeoutMs = HYDRATE_TIMEOUT_MS): P
 
 export function adoptLateSiteHostSettings(): void {
   sync.adoptLateHost();
+}
+
+export function refreshOnSiteHostArrival(key: string): void {
+  sync.refreshOnArrival(key);
 }
 
 export function noteSiteHostSettingChanged(key: string, origin: SettingWriteOrigin = 'user'): void {

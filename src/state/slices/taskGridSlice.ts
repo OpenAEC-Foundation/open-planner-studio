@@ -16,7 +16,7 @@ import {
 } from '@/engine/taskGrid/preferences';
 import { readTaskGridPreferences, saveTaskGridPreferences, type SettingWriteOrigin } from '@/utils/settingsStore';
 import { sameValue } from '@/utils/sameValue';
-import { siteHostSettingWriteHeld } from '@/services/fileAccess/siteHostSettings';
+import { refreshOnSiteHostArrival, siteHostSettingWriteHeld } from '@/services/fileAccess/siteHostSettings';
 import type { ColumnConfig } from '@/types/view';
 import { recordGridPreferenceHistoryDelta } from '../sessionHistory';
 import { clearLegacyViewColumns } from '../layoutView';
@@ -108,8 +108,9 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     cancelScheduledScrollPersistence();
     if (!taskGridAutoWriteAllowed || (!scrolled.length && !fit) || siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
     const latest = readTaskGridPreferences();
-    if (latest.status === 'missing' && retryInitialSave) return persistAll('viewport');
+    if (latest.status === 'missing' && retryInitialSave) return persistAll('start');
     if (latest.status !== 'valid') return;
+    refreshOnSiteHostArrival('ops-taskGridPreferences');
     retryInitialSave = false;
     const { surfaces } = latest.value;
     let changed = false;
@@ -127,12 +128,12 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
         beforeFit.delete(fit);
       } else if (sameValue(current, previous) || sameValue(current, beforeFit.get(fit))) {
         surfaces[fit].columns = measured;
-        if (saveTaskGridPreferences(latest.value, 'viewport')) beforeFit.delete(fit);
+        if (saveTaskGridPreferences(latest.value, 'start')) beforeFit.delete(fit);
         else beforeFit.set(fit, current);
         return;
       }
     }
-    if (changed) saveTaskGridPreferences(latest.value, 'viewport');
+    if (changed) saveTaskGridPreferences(latest.value, 'start');
   };
 
   const scheduleScrollPersistence = (surface: TaskGridSurfaceId, previous: number) => {
