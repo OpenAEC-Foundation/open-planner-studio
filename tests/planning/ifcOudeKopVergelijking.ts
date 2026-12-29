@@ -142,7 +142,8 @@ async function measureHeaders(root: string, cases: OldHeaderCase[], verifyCopies
   const payload = (store: ReturnType<typeof createAppStoreContext>['store']) => {
     const captured = capturePayload(store.getState());
     const { ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known,
-      fileFormat, ifcxReferences, ifcxSource, recoveredIfcxBom, ifcUnreadableJson, autoSaveStart, ...planning } = captured;
+      fileFormat, ifcxReferences, ifcxSource, recoveredIfcxBom, ifcUnreadableJson, autoSaveStart, recordedRecalcPending, ...planning } = captured;
+    if (recordedRecalcPending !== false) throw new Error('oude kop: een geopende planning wacht ten onrechte op herberekening');
     if ('autoSaveStart' in captured && autoSaveStart !== 'off') throw new Error('oude kop: AutoSave staat standaard aan bij openen');
     const rest = ifcUnreadableJson === null ? planning : { ...planning, ifcUnreadableJson };
     if (fileFormat !== 'ifc') throw new Error(`oude kop: een STEP-bestand werd een ${fileFormat}-document`);
