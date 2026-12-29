@@ -203,6 +203,7 @@ export class RecoveryDeltaTracker {
         }
         return [document];
       }
+      if (this.unconfirmed) return [];
       const previous = this.persisted?.documents.find(d => d.id === document.id);
       const source = this.persisted?.sources.get(document.id);
       return previous && source ? [{ ...previous, source }] : [];

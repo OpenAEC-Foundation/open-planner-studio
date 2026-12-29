@@ -195,7 +195,8 @@ const ownWritten = new Set<string>();
 const adoptedIfc = new Set<string>();
 const restoredIfc = new Map<string, RecoveryManifestDoc>();
 const trackedArchives = new Set<string>();
-const manifestCaptures = new Map<string, number>();
+type UnconfirmedCapture = { attempted: number; storedMarks?: readonly RecoverySavedAfter[] };
+const manifestCaptures = new Map<string, number | UnconfirmedCapture>();
 const pendingTauriRemovals = new Set<string>();
 
 type ManifestOwnership = 'none' | 'own' | 'legacy' | 'foreign';
@@ -570,7 +571,11 @@ function manifestPaths(dir: string): Promise<{ manifest: string; tmp: string }> 
   return paths;
 }
 
-function markedRow<T extends RecoveryManifestDoc>(document: T, capture: number | undefined): T {
+function markedRow<T extends RecoveryManifestDoc>(document: T, capture: number | UnconfirmedCapture | undefined): T {
+  if (typeof capture === 'object') {
+    capture.storedMarks ??= savedAfterFields(document).savedAfter ?? [];
+    return withSavedAfter(document, [...capture.storedMarks, ...saveMarks?.after(document.id, capture.attempted) ?? []]);
+  }
   return withSavedAfter(document, [...capture === undefined ? savedAfterFields(document).savedAfter ?? [] : [],
     ...saveMarks?.after(document.id, capture ?? null) ?? []]);
 }
@@ -578,12 +583,14 @@ function markedRow<T extends RecoveryManifestDoc>(document: T, capture: number |
 function captureRows(input: RecoverySaveInput): Map<string, number> {
   return new Map(input.documents.flatMap(document => {
     const capture = input.skippedDocumentIds?.has(document.id) ? manifestCaptures.get(document.id) : input.captured;
-    return capture === undefined ? [] : [[document.id, capture] as const];
+    return typeof capture === 'number' ? [[document.id, capture] as const] : [];
   }));
 }
 
 function publishCaptures(captures: Map<string, number>, ids: readonly string[], round?: number): void {
-  manifestCaptures.clear();
+  for (const [id, capture] of manifestCaptures) {
+    if (typeof capture === 'number' || !ids.includes(id)) manifestCaptures.delete(id);
+  }
   for (const [id, capture] of captures) manifestCaptures.set(id, capture);
   saveMarks?.published(new Map(ids.map(id => [id, captures.get(id) ?? null])), round ?? null);
 }
@@ -1815,7 +1822,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
     result = remote ?? await commitWebRecovery(db, job);
   } catch (error) {
     if (error instanceof UnconfirmedRecoveryCommit) {
-      for (const { id } of input.documents) if (!manifestCaptures.has(id)) manifestCaptures.set(id, 0);
+      for (const [id, attempted] of captures) manifestCaptures.set(id, { attempted });
     }
     throw error;
   } finally {
@@ -1867,6 +1874,9 @@ export async function commitWebRecovery(db: IDBDatabase, job: WebRecoveryCommit,
   let protectedId: string | undefined;
   const handoff = restoredWeb;
   const unserializedIds = new Set(handoff ? input.openDocumentIds : undefined);
+  for (const id of input.skippedDocumentIds ?? []) {
+    if (typeof manifestCaptures.get(id) === 'object') unserializedIds.add(id);
+  }
   for (const document of input.documents) unserializedIds.delete(document.id);
   const handoffComplete = handoff !== undefined && unserializedIds.size === 0;
   const consumed = new Set(handoffComplete && !handoff.partial ? held.filter(id => id !== sid) : []);
@@ -2113,7 +2123,7 @@ export async function commitWebRecovery(db: IDBDatabase, job: WebRecoveryCommit,
               ({ generation, restored: [...restored], ...(pending && { pending }) })) } : {}),
             version: separated ? WEB_TEXT_VERSION : recoveryManifestVersion(documents),
             activeDocumentId: input.activeDocumentId,
-            documents: documents.map(d => d.ifcx ? markedRow(d, captures.get(d.id)) : d),
+            documents: documents.map(d => d.ifcx && !unserializedIds.has(d.id) ? markedRow(d, captures.get(d.id)) : d),
             addedAt: now,
           };
           store.put(manifest);
@@ -2483,6 +2493,9 @@ export function recoveryHandoffPending(): boolean {
 
 export function closedDuringRecoveryHandoff(open: readonly { id: string }[]): boolean {
   const skipped = restoredWeb?.skipped;
+  for (const [id, capture] of manifestCaptures) {
+    if (typeof capture === 'object' && !open.some(document => document.id === id)) return true;
+  }
   if (!skipped?.size) return false;
   const remaining = new Set(open.map(document => document.id));
   for (const id of skipped) if (!remaining.has(id)) return true;
