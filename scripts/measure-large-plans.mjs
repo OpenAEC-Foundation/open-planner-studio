@@ -28,7 +28,7 @@
 // Exit 0 = alle metingen gelukt; 1 = minstens één fase mislukt of time-out (staat in de JSON).
 // Niet in `npm run verify` en niet in CI: zwaar en machine-afhankelijk.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem, tmpdir, release, platform, arch } from 'node:os';
@@ -153,7 +153,9 @@ function serve(dir, datasets, dataDir) {
 // Long Tasks, een passieve paintteller op het Gantt-canvas, een passieve wrapper om IndexedDB-transacties op `ops-recovery` (start, einde, bytes),
 // de tijdstempel van de laatste echte invoer (wheel/keydown/pointerdown) en een rAF-lus die wacht op
 // een vaste voorwaarde. Voorwaarden staan hier als vaste functies (geen eval in de pagina).
+const recoveryName = fileRoute ? 'Meting-Herstel-' + randomUUID() : null;
 const OBSERVE_IDB = `
+  const recoveryName = ${JSON.stringify(recoveryName)};
   const origTx = IDBDatabase.prototype.transaction;
   IDBDatabase.prototype.transaction = function (stores, mode, ...rest) {
     const tx = origTx.call(this, stores, mode, ...rest);
@@ -169,7 +171,7 @@ const OBSERVE_IDB = `
         store.put = function (value, ...r) {
           if (value && typeof value.ifc === 'string') {
             rec.bytes += value.ifc.length;
-            if (nm.recoveryMarker && value.kind === 'doc' && value.ifc.includes(nm.recoveryMarker)) rec.marked = true;
+            if (recoveryName && value.kind === 'doc' && value.ifc.includes(recoveryName)) rec.marked = value.docId;
           }
           return origPut.call(this, value, ...r);
         };
@@ -183,7 +185,7 @@ const OBSERVE_IDB = `
 const WORKER_IDB = `(() => {
   const channel = new BroadcastChannel('ops-measure-recovery');
   const publish = row => channel.postMessage({ origin: performance.timeOrigin, row });
-  const nm = { idb: { push: publish }, finished: publish, recoveryMarker: ${fileRoute ? "'Meting-Herstel'" : 'null'} };
+  const nm = { idb: { push: publish }, finished: publish };
   ${OBSERVE_IDB}
 })();`;
 
@@ -202,7 +204,7 @@ const INIT_SCRIPT = `(() => {
     const start = row.start + (origin - performance.timeOrigin);
     const end = row.end == null ? null : row.end + (origin - performance.timeOrigin);
     const record = nm.idb.findLast(r => r.worker === origin && r.start === start);
-    const update = { ...row, start, end, worker: origin, marked: !!nm.recoveryMarker && row.marked };
+    const update = { ...row, start, end, worker: origin };
     if (record) Object.assign(record, update);
     else nm.idb.push(update);
   };
@@ -592,7 +594,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
     // Gemeten zonder productcode: de tick serialiseert synchroon (één long task) en schrijft daarna
     // in één IndexedDB-readwrite-transactie. Tick = start van die long task → einde transactie.
     const recoveryTaskId = route && r.phases.open?.ok
-      ? await route.fileActions({ page, dataset, flags, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP }) : null;
+      ? await route.fileActions({ page, dataset, flags, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP, recoveryName }) : null;
     if (!route && !SKIP.has('autosave') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('autosave: document was niet gewijzigd; geen tick verwacht');
@@ -638,7 +640,8 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         const inRestore = await ev(() => window.__nm.input.pointerdown);
         const done = await until('store', { paint: true });
         if (!done) fail('recoveryRestore', 'time-out');
-        else if (route && !await ev(id => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === 'Meting-Herstel', recoveryTaskId)) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
+        else if (route && !await ev(({ id, name }) => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === name,
+          { id: recoveryTaskId, name: recoveryName })) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
           isDirtyAfter: await ev(() => window.__OPS__.store.getState().isDirty) };
       }

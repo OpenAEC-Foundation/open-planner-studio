@@ -29,20 +29,23 @@ export function installPickers({ flags, file }) {
   const starts = new WeakMap();
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
-    const marker = state().recoveryMarker;
-    if (marker && message?.snapshot?.input?.tasks?.some(t => t.name === marker)) state().snapshotStart = performance.now();
-    if (marker && message?.web && Array.isArray(message.part)) {
-      if (message.index === 0) starts.set(this, { id: message.id, time: performance.now() });
-      const start = starts.get(this);
-      const containsMarker = value => {
-        if (value === marker || value?.name === marker) return true;
-        const tasks = Array.isArray(value) ? value : value?.tasks;
-        return Array.isArray(tasks) && tasks.some(task => task?.name === marker);
-      };
-      if (start && start.id === message.id && message.part.some(containsMarker)) {
-        state().snapshotStart = start.time;
+    const target = state().recoveryTask;
+    if (target) {
+      const renamed = task => task?.id === target.id && task.name === target.name;
+      if (message?.snapshot?.input?.tasks?.some(renamed)) target.starts.push(performance.now());
+      if (message?.web && Array.isArray(message.part)) {
+        if (message.index === 0) starts.set(this, { id: message.id, time: performance.now() });
+        const start = starts.get(this);
+        if (start && start.id === message.id && message.part.some(value => {
+          if (value === target.name) return renamed(window.__OPS__.store.getState().tasks[0]);
+          const tasks = Array.isArray(value) ? value : value?.tasks;
+          return renamed(value) || (Array.isArray(tasks) && tasks.some(renamed));
+        })) {
+          target.starts.push(start.time);
+          starts.delete(this);
+        }
+        if (message.done) starts.delete(this);
       }
-      if (message.done) starts.delete(this);
     }
     if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources
       || message?.calendars || message?.projectSettings) {
@@ -499,7 +502,7 @@ async function completedWrite(page, timeout, fileName, allowDownload) {
   throw new Error('Geen voltooide schrijfactie');
 }
 
-export async function fileActions({ page, dataset, flags, phases, timeout, longest, fail, skip }) {
+export async function fileActions({ page, dataset, flags, phases, timeout, longest, fail, skip, recoveryName }) {
   const toggle = page.locator('[data-ops-autosave]');
   const setAutoSave = async enabled => {
     if (await toggle.getAttribute('aria-checked') !== String(enabled)) await toggle.click();
@@ -631,13 +634,22 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
   let recoveryTaskId;
   if (!skip.has('recovery') || !skip.has('autosave')) await attempt('autosave', async () => {
     await setAutoSave(false);
-    await page.evaluate(() => { window.__nm.recoveryMarker = 'Meting-Herstel'; });
-    const { taskId, at: edit } = await rename(page, 'Meting-Herstel', timeout);
+    await page.evaluate(name => {
+      const { activeDocumentId, tasks } = window.__OPS__.store.getState();
+      window.__nm.recoveryTask = { documentId: activeDocumentId, id: tasks[0].id, name, starts: [] };
+    }, recoveryName);
+    const { taskId, at: edit } = await rename(page, recoveryName, timeout);
     recoveryTaskId = taskId;
-    const handle = await page.waitForFunction(() => window.__nm.idb.find(x => x.marked && x.ok), null, { timeout });
-    const tx = await handle.jsonValue();
-    const start = await page.evaluate(() => window.__nm.snapshotStart);
-    if (start == null || start < edit || tx.end < start) throw new Error('Geen begin van de bijbehorende herstelserialisatie gezien');
+    const handle = await page.waitForFunction(({ taskId, edit }) => {
+      const { recoveryTask, idb } = window.__nm;
+      if (recoveryTask.id !== taskId) throw new Error('Andere taak hernoemd tijdens de herstelmeting');
+      const tx = idb.find(x => x.marked === recoveryTask.documentId && x.ok && x.start >= edit);
+      if (!tx) return;
+      const start = recoveryTask.starts.findLast(time => time >= edit && time <= tx.start);
+      if (start == null) throw new Error('Geen begin van de bijbehorende herstelserialisatie gezien');
+      return { tx, start };
+    }, { taskId, edit }, { timeout });
+    const { tx, start } = await handle.jsonValue();
     phases.autosave = { ok: true, ms: tx.end - start, editToCommitMs: tx.end - edit, idbTransactionMs: tx.end - tx.start,
       ifcChars: tx.bytes, longestTaskMs: await longest(start, tx.end) };
   });
