@@ -1,8 +1,8 @@
 import { syncCompanyStyle } from './projectCompanyBinding';
 import { markDocumentEdited } from './documentEdited';
 import { normalizeRecordedTimes } from './minuteModelTransition';
-import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { resourceLoadOf } from './resourceLoadReuse';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
 import { rememberCalculatedStarts } from '@/utils/taskDates';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
@@ -242,16 +242,7 @@ export function materializeLibraryBoundary(input: {
     : { deviated: 0, removed: 0 };
   const refreshed = materializeBehindOnlyRefresh(input);
   const refreshedCount = refreshed.calendarsChanged + refreshed.resourcesChanged;
-  const resourceLoadResult = computeReliableResourceLoad(
-    refreshed.payload.cpmResult,
-    refreshed.payload.resources,
-    refreshed.payload.assignments,
-    refreshed.payload.tasks,
-    refreshed.payload.calendar,
-    refreshed.payload.calendars,
-    effectiveSchedulingOptions(refreshed.payload.project),
-    refreshed.payload.project.statusDate,
-  );
+  const resourceLoadResult = resourceLoadOf(refreshed.payload, input.payload.resourceLoadResult);
   refreshed.payload.resourceLoadResult = resourceLoadResult;
   return {
     payload: refreshed.payload,

@@ -8,8 +8,8 @@ import type { LayoutOverlays, ViewState } from '@/types/view';
 import type { AppState } from './appStore';
 import { deriveViewRows } from './viewRows';
 import { sameTaskGridColumns } from '@/engine/taskGrid/preferences';
-import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { resourceLoadOf } from './resourceLoadReuse';
 import type { ViewRow } from '@/engine/view/visibleRows';
 
 export const MAX_SESSION_HISTORY_EVENTS_PER_SCOPE = 100;
@@ -227,16 +227,7 @@ export function materializeHistoryTarget(
       brandingChanged: !!delta.brandingChanged,
       ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
       viewRows: deriveViewRows(isolated),
-      resourceLoadResult: computeReliableResourceLoad(
-        isolated.cpmResult,
-        isolated.resources,
-        isolated.assignments,
-        isolated.tasks,
-        isolated.calendar,
-        isolated.calendars,
-        effectiveSchedulingOptions(isolated.project),
-        isolated.project.statusDate,
-      ),
+      resourceLoadResult: resourceLoadOf(isolated, state.resourceLoadResult),
       isDirty: true,
       clearImportPristine: delta.nonEdit !== true,
     };

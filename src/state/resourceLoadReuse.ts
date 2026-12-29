@@ -4,6 +4,7 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { sameValue } from '@/utils/sameValue';
+import { recordById } from '@/utils/collections';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { Snapshot } from './snapshot';
@@ -72,9 +73,74 @@ export function resourceLoadInputsEqual(before: ResourceLoadInputs, after: Resou
     && sameAssignmentLoad(before.assignments, after.assignments) && sameTaskLoad(before.tasks, after.tasks);
 }
 
-export function resourceLoadOf(
-  next: Pick<Snapshot, 'tasks' | 'assignments' | 'resources' | 'calendar' | 'calendars' | 'cpmResult' | 'project'>,
-): ResourceLoadResult | null {
-  return computeReliableResourceLoad(next.cpmResult, next.resources, next.assignments, next.tasks, next.calendar, next.calendars,
+type LoadSnapshot = Pick<Snapshot, 'tasks' | 'assignments' | 'resources' | 'calendar' | 'calendars' | 'cpmResult' | 'project'>;
+const loadSources = new WeakMap<ResourceLoadResult, ResourceLoadInputs>();
+
+export function rememberResourceLoad(result: ResourceLoadResult | null, input: LoadSnapshot): void {
+  if (!result) return;
+  const { tasks, assignments, resources, calendar, calendars, cpmResult, project } = input;
+  const { schedulingProfile, schedulingOptions, statusDate } = project;
+  if (![tasks, assignments, resources, calendar, calendars, cpmResult, schedulingProfile, schedulingOptions].every(Object.isFrozen)) return;
+  loadSources.set(result, { tasks, assignments, resources, calendar, calendars, cpmResult,
+    project: { schedulingProfile, schedulingOptions, statusDate } });
+}
+
+function affectedResources(before: ResourceLoadInputs, next: ResourceLoadInputs): Set<string> | undefined {
+  if (before.cpmResult !== next.cpmResult || before.resources !== next.resources
+    || before.calendar !== next.calendar || before.calendars !== next.calendars
+    || before.project.schedulingProfile !== next.project.schedulingProfile
+    || before.project.schedulingOptions !== next.project.schedulingOptions
+    || before.project.statusDate !== next.project.statusDate
+    || before.tasks.length !== next.tasks.length || before.assignments.length !== next.assignments.length) return;
+  const tasks = new Set<string>();
+  for (let i = 0; i < next.tasks.length; i++) {
+    if (before.tasks[i] === next.tasks[i]) continue;
+    if (before.tasks[i].id !== next.tasks[i].id) return;
+    tasks.add(next.tasks[i].id);
+  }
+  for (let i = 0; i < next.assignments.length; i++) {
+    if (before.assignments[i] === next.assignments[i]) continue;
+    if (before.assignments[i].taskId !== next.assignments[i].taskId
+      || before.assignments[i].resourceId !== next.assignments[i].resourceId) return;
+    tasks.add(next.assignments[i].taskId);
+  }
+  const resources = new Set<string>();
+  for (const assignment of next.assignments) {
+    if (tasks.has(assignment.taskId)) resources.add(assignment.resourceId);
+  }
+  return resources;
+}
+
+function replaceAffected<T>(current: Record<string, T>, fresh: Record<string, T>, changed: Set<string>): Record<string, T> {
+  const updated = Object.assign(recordById<T>(), current);
+  for (const id of changed) {
+    if (fresh[id] === undefined) delete updated[id];
+    else updated[id] = fresh[id];
+  }
+  return updated;
+}
+
+export function resourceLoadOf(next: LoadSnapshot, previous?: ResourceLoadResult | null): ResourceLoadResult | null {
+  const source = previous && Object.isFrozen(previous) && loadSources.get(previous);
+  const changed = source ? affectedResources(source, next) : undefined;
+  if (previous && changed?.size === 0) return previous;
+  let assignments = next.assignments;
+  if (changed) {
+    const tasks = new Set<string>();
+    for (const assignment of assignments) {
+      if (changed.has(assignment.resourceId)) tasks.add(assignment.taskId);
+    }
+    assignments = assignments.filter(a => tasks.has(a.taskId));
+  }
+  const fresh = computeReliableResourceLoad(next.cpmResult, next.resources, assignments, next.tasks, next.calendar, next.calendars,
     effectiveSchedulingOptions(next.project), next.project.statusDate);
+  const result = previous && changed && fresh ? {
+    load: replaceAffected(previous.load, fresh.load, changed),
+    capacity: replaceAffected(previous.capacity, fresh.capacity, changed),
+    overallocatedDays: replaceAffected(previous.overallocatedDays, fresh.overallocatedDays, changed),
+    overallocatedReasons: replaceAffected(previous.overallocatedReasons, fresh.overallocatedReasons, changed),
+    hours: replaceAffected(previous.hours, fresh.hours, changed),
+  } : fresh;
+  rememberResourceLoad(result, next);
+  return result;
 }

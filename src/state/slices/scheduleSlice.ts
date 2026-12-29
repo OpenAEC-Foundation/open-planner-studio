@@ -11,8 +11,8 @@ import { interactiveSchedule, type CalculationReason } from '../runtime/interact
 import type { AppState } from '../appStore';
 import { solveInputFor, solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
-import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { rememberResourceLoad, resourceLoadOf } from '../resourceLoadReuse';
 import {
   levelResources as computeLeveling,
   type LevelingInput,
@@ -84,6 +84,7 @@ const calculationActions: AppSliceFactory<CalculationActions> = runtime => (set,
 
     const computed = { ...capturePayload(before), tasks, cpmResult: result, resourceLoadResult: resourceLoad,
       scheduleStale: false, datesAsRecorded: false, recordedDates: null };
+    rememberResourceLoad(resourceLoad, computed);
     const conversion = minuteModelTransition(capturePayload(before), computed);
     const ownConversionEvent = conversion.shifted.length > 0 && !withinEvent;
     set((s) => {
@@ -179,9 +180,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
 
   recomputeResourceLoad: () => {
     const s = get();
-    const result = computeReliableResourceLoad(
-      s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars, effectiveSchedulingOptions(s.project), s.project.statusDate,
-    );
+    const result = resourceLoadOf(s, s.resourceLoadResult);
     set((st) => { st.resourceLoadResult = result; });
   },
 
