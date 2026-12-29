@@ -117,11 +117,34 @@ function rebaseSchedule(from: Snapshot, after: Snapshot) {
   };
 }
 
+function interveningSnapshots(state: AppState, documentId: string, previous: AppState['historyEvents']) {
+  const unchanged = new Set(previous);
+  const snapshots = new Set<Snapshot>();
+  let anchor: Snapshot | undefined;
+  let sequence = -1;
+  for (const event of (originalAppState(state) ?? state).historyEvents) {
+    for (const delta of event.deltas) {
+      if (delta.kind !== 'document-data' || delta.documentId !== documentId) continue;
+      if (!unchanged.has(event)) {
+        snapshots.add(delta.before);
+        snapshots.add(delta.after);
+      } else if (event.state === 'applied' && event.sequence > sequence) {
+        sequence = event.sequence;
+        anchor = delta.after;
+      }
+    }
+  }
+  if (anchor && snapshots.size) snapshots.add(anchor);
+  return snapshots;
+}
+
 function refreshScheduleHistory(
   state: AppState, runtime: StoreRuntime, target: ScheduleTarget, from: DocumentPayload, after: DocumentPayload,
 ) {
-  const rebase = target.previousHistory && rebaseSchedule(from, after);
-  runtime.refreshLatestDocumentDataHistoryAfter(state, target.id, snapshotOfPayload(after), rebase);
+  const changed = target.previousHistory && interveningSnapshots(state, target.id, target.previousHistory);
+  const rebase = rebaseSchedule(from, after);
+  runtime.refreshLatestDocumentDataHistoryAfter(state, target.id, snapshotOfPayload(after),
+    changed?.size ? snapshot => changed.has(snapshot) ? rebase(snapshot) : snapshot : undefined);
 }
 
 function preserveInterveningRedo(
