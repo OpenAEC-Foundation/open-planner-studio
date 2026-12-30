@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-30T14:01:20.315Z",
-  "downloads": 8701,
+  "generatedAt": "2026-12-30T16:01:16.180Z",
+  "downloads": 8712,
   "releases": [
     {
       "tag": "v2026.53.0",
@@ -11,36 +11,36 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 197,
-          "update": 118,
+          "install": 203,
+          "update": 119,
           "both": 0,
           "byKind": {
-            "exe": 197,
-            "nsis.zip": 118
+            "exe": 203,
+            "nsis.zip": 119
           }
         },
         "macos": {
-          "install": 36,
+          "install": 38,
           "update": 37,
           "both": 0,
           "byKind": {
-            "dmg": 36,
+            "dmg": 38,
             "app.tar.gz": 37
           }
         },
         "linux": {
           "install": 16,
           "update": 0,
-          "both": 144,
+          "both": 147,
           "byKind": {
             "snap": 16,
             "rpm": 30,
-            "AppImage": 57,
-            "deb": 57
+            "AppImage": 58,
+            "deb": 59
           }
         }
       },
-      "polls": 1317
+      "polls": 1375
     },
     {
       "tag": "v2026.52.0",
@@ -1150,36 +1150,36 @@
   ],
   "totals": {
     "windows": {
-      "install": 4780,
-      "update": 2821,
+      "install": 4786,
+      "update": 2822,
       "both": 0,
       "byKind": {
-        "exe": 4780,
-        "nsis.zip": 2821
+        "exe": 4786,
+        "nsis.zip": 2822
       }
     },
     "macos": {
-      "install": 922,
+      "install": 924,
       "update": 441,
       "both": 0,
       "byKind": {
-        "dmg": 922,
+        "dmg": 924,
         "app.tar.gz": 441
       }
     },
     "linux": {
       "install": 207,
       "update": 0,
-      "both": 2792,
+      "both": 2795,
       "byKind": {
         "snap": 207,
         "rpm": 381,
-        "AppImage": 1418,
-        "deb": 993
+        "AppImage": 1419,
+        "deb": 995
       }
     }
   },
-  "polls": 32085,
+  "polls": 32143,
   "unknown": [
     "v2026.53.0: open-planner-studio-2026.53.0.mcpb",
     "v2026.53.0: open-planner-studio-mcp-2026.53.0.zip",
