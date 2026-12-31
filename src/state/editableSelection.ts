@@ -1,15 +1,18 @@
+import { isFrozenArray } from '@/utils/collections';
 import type { AppState } from './appStore';
-import { uniqueTaskIds, type ViewRow } from '@/engine/view/visibleRows';
+import { taskIdsInRows, treeRowOrder } from '@/engine/view/visibleRows';
 import { isTaskListInView } from './ganttVisibility';
 
-const visibleIdsByRows = new WeakMap<readonly ViewRow[], ReadonlySet<string>>();
+const visibleIdsByOrder = new WeakMap<object, ReadonlySet<string>>();
 
 export function selectionInView(state: Pick<AppState, 'selectedTaskIds' | 'viewRows'>): boolean {
+  if (!state.selectedTaskIds.length) return true;
   const rows = state.viewRows;
-  let visible = visibleIdsByRows.get(rows);
+  const order = treeRowOrder(rows) ?? rows;
+  let visible = visibleIdsByOrder.get(order);
   if (!visible) {
-    visible = new Set(uniqueTaskIds(rows));
-    if (Object.isFrozen(rows)) visibleIdsByRows.set(rows, visible);
+    visible = taskIdsInRows(rows);
+    if (isFrozenArray(rows)) visibleIdsByOrder.set(order, visible);
   }
   return state.selectedTaskIds.every(taskId => visible.has(taskId));
 }

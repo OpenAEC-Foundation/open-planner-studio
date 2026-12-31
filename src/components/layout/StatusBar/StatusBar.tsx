@@ -57,8 +57,14 @@ export function StatusBar() {
   const barRef = useRef<HTMLDivElement>(null);
   const baselineLayers = useBaselineLegendLayers();
 
-  const leafCount = useMemo(() => tasks.filter(isLeafTask).length, [tasks]);
-  const milestoneCount = useMemo(() => tasks.filter(t => t.isMilestone).length, [tasks]);
+  const { leafCount, milestoneCount } = useMemo(() => {
+    let leafCount = 0, milestoneCount = 0;
+    for (const task of tasks) {
+      if (isLeafTask(task)) leafCount++;
+      if (task.isMilestone) milestoneCount++;
+    }
+    return { leafCount, milestoneCount };
+  }, [tasks]);
   const criticalCount = cpmResult?.criticalPath.length || 0;
   const overallocatedCount = resourceLoadResult
     ? Object.values(resourceLoadResult.overallocatedDays).filter(days => days.length > 0).length

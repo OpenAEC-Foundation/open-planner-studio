@@ -1,3 +1,4 @@
+import { isFrozenArray } from '@/utils/collections';
 import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import { milestoneAnchorDate as anchorDate, milestonesInDrawnOrder, type ViewRow } from '@/engine/view/visibleRows';
@@ -8,7 +9,7 @@ const EMPTY: MilestoneGroups = new Map();
 const cache = new WeakMap<ViewRow[], MilestoneGroups>();
 
 export function milestoneGroups(rows: ViewRow[]): MilestoneGroups {
-  const cacheable = Object.isFrozen(rows);
+  const cacheable = isFrozenArray(rows);
   const cached = cacheable ? cache.get(rows) : undefined;
   if (cached) return cached;
   let groups: Map<string, readonly Task[]> | null = null;

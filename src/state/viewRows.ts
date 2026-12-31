@@ -1,3 +1,4 @@
+import { freezeArray } from '@/utils/collections';
 import {
   computeViewRows,
   type ViewContext,
@@ -61,7 +62,7 @@ export function frozenViewRows(rows: ViewRow[]): readonly ViewRow[] {
     if (row.kind === 'milestones') Object.freeze(row.tasks);
     Object.freeze(row);
   }
-  return Object.freeze(rows);
+  return freezeArray(rows);
 }
 
 export function setViewRows(s: { viewRows: ViewRow[] }, rows: readonly ViewRow[], copy = true): void {

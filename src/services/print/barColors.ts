@@ -1,3 +1,4 @@
+import { isFrozenArray } from '@/utils/collections';
 import { RESOURCE_PALETTE, ensureCustomBarVisible, paletteColorForId, resourceDisplayColor } from '@/engine/renderer/resourcePalette';
 import {
   effectiveBarColorSelection,
@@ -39,9 +40,9 @@ export function assignmentsForTask(
   resources: ReadonlyArray<Resource>,
   assignments: ReadonlyArray<ResourceAssignment>,
 ): AssignmentRow[] {
-  if (!Object.isFrozen(assignments) || !Object.isFrozen(resources)) return assignmentsFor(taskId, resources, assignments);
   let cached = assignmentRowCache.get(assignments);
   if (!cached || cached.resources !== resources) {
+    if (!isFrozenArray(assignments) || !isFrozenArray(resources)) return assignmentsFor(taskId, resources, assignments);
     const byId = new Map(resources.map(resource => [resource.id, resource]));
     const byTask = new Map<string, AssignmentRow[]>();
     for (const assignment of assignments) {

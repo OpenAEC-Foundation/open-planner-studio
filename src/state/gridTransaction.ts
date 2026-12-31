@@ -5,7 +5,7 @@ import { workdayBoundaryLabel } from '@/engine/calendar/workdayRules';
 import { normalizeActualDate } from '@/engine/taskMutationRules';
 import { usesExpectedFinish } from '@/engine/expectedFinish';
 import { isElapsedTask } from '@/engine/scheduler/duration';
-import { produce } from 'immer';
+import { editStore } from './storeDrafts';
 import { replaceTaskAt } from './collectionFields';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
@@ -1040,7 +1040,7 @@ function planGridWrites(
   }
   const startNotices: StartEditNotice[] = [];
   const recomputedWork: RecomputedRemainingWork[] = [];
-  const isolated = produce(state as AppState, draft => {
+  const isolated = editStore(state as AppState, draft => {
     let predecessorDriven: ReadonlySet<string> | null = null;
     let relationsChanged = false;
     const startDrivenByPredecessor = (taskId: string): boolean => {

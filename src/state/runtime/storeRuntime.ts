@@ -1,7 +1,10 @@
+import { current, isDraft } from 'immer';
+import { isFrozenArray } from '@/utils/collections';
+import { freezeRecord } from '../storeDrafts';
 import { sameHouseStyle } from '@/utils/houseStyle';
 import { assertMinuteModelTaskDates } from '../migrations/minuteModel';
 import { createSnapshot, type Snapshot } from '../snapshot';
-import { currentAppState, originalAppState } from '../immerDraft';
+import { currentAppState, draftValue, originalAppState } from '../immerDraft';
 import {
   MAX_SESSION_HISTORY_EVENTS_PER_SCOPE,
   recordDocumentDataHistoryDelta,
@@ -114,7 +117,17 @@ export interface StoreRuntime {
 }
 
 function snapshotOfCurrentState(state: AppState): Snapshot {
-  return createSnapshot(currentAppState(state));
+  const snapshot = createSnapshot(state);
+  if (!isDraft(state)) return snapshot;
+  const fields = snapshot as Record<string, unknown>;
+  for (const key of Object.keys(fields)) {
+    const value = draftValue(state, key);
+    if (value === fields[key]) continue;
+    if (isDraft(value)) fields[key] = current(value);
+    else if (Array.isArray(value) ? isFrozenArray(value) : Object.isFrozen(value)) fields[key] = value;
+    else return freezeRecord(createSnapshot(currentAppState(state)));
+  }
+  return freezeRecord(snapshot);
 }
 
 export function snapshotsEqual(left: Snapshot, right: Snapshot): boolean {

@@ -10,7 +10,6 @@ import { SequenceLagInput } from '@/components/common/SequenceLagInput';
 import { useLagShown } from '@/hooks/useDurationMeasure';
 import { HoverTooltip } from '@/components/canvas/HoverTooltip';
 import { TaskTooltipContent } from '@/components/canvas/TaskTooltipContent';
-import { groupBy } from '@/utils/collections';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { GANTT_TRACE_COLORS } from '@/engine/renderer/themePalette';
 import { relationTaskOptions } from '@/engine/taskGrid/relationCell';
@@ -53,13 +52,21 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   const cpmResult = useAppStore(s => s.cpmResult);
   const focusOnTask = useAppStore(s => s.focusOnTask);
   const lagShown = useLagShown();
-  const tasksById = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
-  const predecessors = useMemo(() => groupBy(sequences, seq => seq.successorId), [sequences]);
-  const successors = useMemo(() => groupBy(sequences, seq => seq.predecessorId), [sequences]);
-  const taskSequences = useMemo(() => [
-    ...(predecessors.get(taskId) ?? []).filter(seq => seq.predecessorId !== taskId),
-    ...successors.get(taskId) ?? [],
-  ], [predecessors, successors, taskId]);
+  const [draft, setDraft] = useState<RelationDraft | null>(null);
+  const taskSequences = useMemo(() => sequences.filter(seq =>
+    seq.predecessorId === taskId || seq.successorId === taskId), [sequences, taskId]);
+  const picked = draft?.picked;
+  const tasksById = useMemo(() => {
+    const ids = new Set(picked);
+    ids.add(taskId);
+    for (const seq of taskSequences) {
+      ids.add(seq.predecessorId);
+      ids.add(seq.successorId);
+    }
+    const related = new Map<string, Task>();
+    for (const task of tasks) if (ids.has(task.id)) related.set(task.id, task);
+    return related;
+  }, [tasks, taskSequences, taskId, picked]);
   const stepTargets = useMemo(() => {
     const input = { tasksById, sequences: taskSequences, cpmResult };
     return {
@@ -98,7 +105,6 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
     setFocusedSequenceId(focused?.dataset.opsSequenceId ?? null);
   }, [taskId]);
 
-  const [draft, setDraft] = useState<RelationDraft | null>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
   const documentId = useAppStore(s => s.activeDocumentId);
@@ -128,7 +134,10 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
     [query, taskId, tasks],
   );
 
-  const drivingIds = knownDrivingSequenceIds(cpmResult);
+  const drivingIds = useMemo(() => {
+    const ids = knownDrivingSequenceIds(cpmResult);
+    return ids && new Set(ids);
+  }, [cpmResult]);
   if (taskSequences.length === 0 && !interactive) return null;
 
   const COLUMN_KEYS = { predecessor: 'properties.predecessors', successor: 'properties.successors' } as const;
@@ -218,7 +227,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
           ? tasksById.get(seq.successorId)
           : tasksById.get(seq.predecessorId);
         const role = seq.predecessorId === taskId ? 'successor' : 'predecessor';
-        const isDriving = drivingIds?.includes(seq.id);
+        const isDriving = drivingIds?.has(seq.id);
         return (
           <div
             key={seq.id}

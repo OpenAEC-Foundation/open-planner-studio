@@ -6,7 +6,7 @@ import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { sameValue } from '@/utils/sameValue';
 import { assignmentsForResources, mergeResourceLoad, resourcesForTasks } from '@/engine/scheduler/resourceLoadChanges';
-import { completeSteps } from '@/utils/collections';
+import { completeSteps, isFrozenArray } from '@/utils/collections';
 import { reliableResourceLoadSteps, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { Snapshot } from './snapshot';
@@ -82,7 +82,8 @@ export function rememberResourceLoad(result: ResourceLoadResult | null, input: L
   if (!result) return;
   const { tasks, assignments, resources, calendar, calendars, cpmResult, project } = input;
   const { schedulingProfile, schedulingOptions, statusDate } = project;
-  if (![tasks, assignments, resources, calendar, calendars, cpmResult, schedulingProfile, schedulingOptions].every(Object.isFrozen)) return;
+  if (![tasks, assignments, resources, calendars].every(isFrozenArray)
+    || ![calendar, cpmResult, schedulingProfile, schedulingOptions].every(Object.isFrozen)) return;
   loadSources.set(result, { tasks, assignments, resources, calendar, calendars, cpmResult,
     project: { schedulingProfile, schedulingOptions, statusDate } });
 }
