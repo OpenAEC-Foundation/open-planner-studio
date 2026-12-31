@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-31T00:01:27.972Z",
-  "downloads": 8738,
+  "generatedAt": "2026-12-31T02:01:28.164Z",
+  "downloads": 8740,
   "releases": [
     {
       "tag": "v2026.53.0",
@@ -31,16 +31,16 @@
         "linux": {
           "install": 17,
           "update": 0,
-          "both": 156,
+          "both": 158,
           "byKind": {
             "snap": 17,
             "rpm": 30,
             "AppImage": 64,
-            "deb": 62
+            "deb": 64
           }
         }
       },
-      "polls": 1514
+      "polls": 1529
     },
     {
       "tag": "v2026.52.0",
@@ -1170,16 +1170,16 @@
     "linux": {
       "install": 208,
       "update": 0,
-      "both": 2805,
+      "both": 2807,
       "byKind": {
         "snap": 208,
         "rpm": 381,
         "AppImage": 1426,
-        "deb": 998
+        "deb": 1000
       }
     }
   },
-  "polls": 32282,
+  "polls": 32297,
   "unknown": [
     "v2026.53.0: open-planner-studio-2026.53.0.mcpb",
     "v2026.53.0: open-planner-studio-mcp-2026.53.0.zip",
