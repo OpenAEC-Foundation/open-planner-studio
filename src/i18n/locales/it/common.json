@@ -275,7 +275,8 @@
       "openProjectInfo": "Apri profilo di calcolo",
       "openHelp": "Apri la guida",
       "undo": "Annulla",
-      "savePlanningSeparately": "Salva la pianificazione separatamente"
+      "savePlanningSeparately": "Salva la pianificazione separatamente",
+      "installCommandLine": "Installa"
     },
     "xerArchiveUnusable": "L'archivio sorgente XER di questo file è inutilizzabile ed è stato omesso; il progetto stesso è stato aperto per intero.",
     "xerArchiveUnusableLine": "L'archivio sorgente XER di questo file era inutilizzabile ed è stato omesso.",
@@ -614,7 +615,11 @@
     "ifcStructureConflict": "Questa modifica sovrascriverebbe dati non leggibili in {{property}}. Annulla la modifica ai campi personalizzati o ai codici attività e salva di nuovo.",
     "externalOpenSourceUnread": "Impossibile leggere il file aperto {{file}}. Gli ancoraggi di questa fonte non sono stati aggiornati.",
     "importedTextFields": "Importato come campi di testo — {{names}}",
-    "mspdiTextLimit": "In MS Project XML c'è spazio per {{limit}} campi di testo personalizzati. Questi campi sono stati omessi — {{names}}"
+    "mspdiTextLimit": "In MS Project XML c'è spazio per {{limit}} campi di testo personalizzati. Questi campi sono stati omessi — {{names}}",
+    "commandLineOffer": "Vuoi usare Open Planner Studio anche da un terminale e lasciare che anche il tuo assistente IA lo usi? Allora l'app inserisce il comando {{command}} in {{path}}. L'app lo chiede una sola volta.",
+    "commandLineInstalled": "Il comando {{command}} ora funziona in una nuova finestra del terminale.",
+    "commandLineInstalledOffPath": "Il comando {{command}} si trova in {{folder}}, ma quella cartella non è ancora nel tuo PATH. Esci e rientra nella sessione, oppure aggiungi tu stesso la cartella al tuo PATH.",
+    "commandLineInstallFailed": "Non è stato possibile installare il comando {{command}}."
   },
   "scheduleErrors": {
     "cycle": "Dipendenza circolare tra attività: {{path}}",
@@ -823,6 +828,8 @@
     "fontFamilySerif": "Serif",
     "fontFamilyMono": "Monospace",
     "fontHint": "Il carattere di tutta l'interfaccia; un'app web non segue da sola il carattere del sistema.",
+    "aiTab": "Mostra la scheda MCP",
+    "aiTabHint": "Mostra la scheda MCP con la finestra per connettere, i pulsanti di sicurezza e il pannello dell'attività MCP. Se un assistente può usare l'app, lo stabilisci in «Accesso per l'AI».",
     "classicViewControls": "Mostra i pulsanti di vista classici",
     "classicViewControlsHint": "Rimette i pulsanti separati Colonne, Filtro, Raggruppa e Ordina nella scheda Vista.",
     "groups": {
@@ -884,7 +891,7 @@
       "dissolveSummaryMode": "dissolvere, attività di riepilogo, fase, sottoattività, catena, relazioni",
       "formatNotices": "spiegazione, avviso, importare, aprire, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "salva, chiedi, modello edilizio, IFC, collegamento",
-      "aiMode": "AI, MCP, assistente, Claude, Cursor, Windsurf, Codex, GitHub Copilot, bridge, collegamento",
+      "aiMode": "AI, IA, MCP, assistente, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, collegamento, scheda",
       "debugTerminal": "debug, log, terminale, console, problema",
       "classicViewControls": "colonne, filtro, raggruppa, ordina, Vista, legacy",
       "experimental": "sperimentale, feature flag, anteprima",
@@ -899,13 +906,17 @@
     "houseStyleHint": "Azienda, dati di contatto e logo con cui ogni nuovo progetto su questo dispositivo parte. Dopo, lo stile aziendale appartiene al progetto e viaggia con il file."
   },
   "ai": {
-    "desktopOnly": "Il bridge funziona solo nell'app desktop.",
+    "desktopOnly": "Solo nell'app desktop.",
     "copy": "Copia",
     "connect": "Connetti",
     "connectHint": "Copia il prompt per far configurare il collegamento al tuo assistente.",
     "connectionDetailsTitle": "Dettagli di connessione",
     "mcpClient": "Client MCP",
-    "mcpInstallHint": "Incolla il prompt in una nuova chat con il tuo assistente locale. Lo configura e lo verifica. A volte devi ancora dare l'autorizzazione o riavviare il programma.",
+    "mcpInstallHint": "Incolla il prompt in una nuova chat con il tuo assistente su questo computer. Si collega da solo a planner-cli. A volte devi approvare un comando o avviare una nuova sessione.",
+    "setUpYourself": "Imposta da solo",
+    "commandLineMissing": "Il comando {{command}} non è ancora installato su questo computer. Senza quel comando nessun assistente può raggiungere Open Planner Studio.",
+    "connectCommandHint": "Esegui questo in un terminale su questo computer. Il tuo assistente vede gli strumenti in una nuova sessione.",
+    "mcpConfigHint": "Inserisci questo nel file e lascia invariati i tuoi altri server. planner-cli fa parte dell'app.",
     "mcpProfile": "VS Code · mcp.json del tuo profilo utente",
     "access": "Accesso per l'AI",
     "allow": "L'AI può usare l'app",
@@ -926,7 +937,7 @@
   "aiSafety": {
     "pause": "Metti in pausa",
     "resume": "Riprendi",
-    "pauseHint": "Le modifiche vengono temporaneamente rifiutate; la lettura resta possibile. Il bridge rimane attivo.",
+    "pauseHint": "Le modifiche vengono temporaneamente rifiutate; la lettura resta possibile.",
     "readOnly": "Sola lettura",
     "readOnlyHint": "Tutti gli strumenti di modifica vengono rifiutati finché questa opzione è attiva.",
     "autoBackupOn": "Backup automatico: attivo",
@@ -946,7 +957,7 @@
     "title": "Attività MCP",
     "panelButton": "Pannello attività",
     "clear": "Cancella",
-    "empty": "Ancora nessuna attività MCP. Le chiamate del bridge compaiono qui.",
+    "empty": "Ancora nessuna voce in «Attività MCP». I comandi di un assistente compaiono qui.",
     "args": "Argomenti",
     "result": "Risposta"
   },

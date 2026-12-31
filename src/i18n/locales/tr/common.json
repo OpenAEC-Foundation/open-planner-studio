@@ -229,7 +229,8 @@
       "openProjectInfo": "Hesaplama profilini aç",
       "openHelp": "Yardımı aç",
       "undo": "Geri al",
-      "savePlanningSeparately": "Planlamayı ayrı kaydet"
+      "savePlanningSeparately": "Planlamayı ayrı kaydet",
+      "installCommandLine": "Yükle"
     },
     "xerArchiveUnusable": "Bu dosyadaki XER kaynak arşivi kullanılamaz durumda ve dışarıda bırakıldı; projenin kendisi eksiksiz açıldı.",
     "xerArchiveUnusableLine": "Bu dosyadaki XER kaynak arşivi kullanılamaz durumdaydı ve dışarıda bırakıldı.",
@@ -490,7 +491,11 @@
     "ifcStructureConflict": "Bu değişiklik {{property}} içindeki okunamayan verilerin üzerine yazardı. Özel alanlar veya etkinlik kodları üzerindeki değişikliği geri alın ve yeniden kaydedin.",
     "externalOpenSourceUnread": "Açılan dosya {{file}} okunamadı. Bu kaynaktaki çapalar yenilenmedi.",
     "importedTextFields": "Metin alanı olarak aktarıldı — {{names}}",
-    "mspdiTextLimit": "MS Project XML: {{limit}} özel metin alanı sığar. Bu alanlar atlandı — {{names}}"
+    "mspdiTextLimit": "MS Project XML: {{limit}} özel metin alanı sığar. Bu alanlar atlandı — {{names}}",
+    "commandLineOffer": "Open Planner Studio'yu bir terminalden kullanmak ve yapay zeka asistanınızın da kullanmasını ister misiniz? O zaman uygulama {{command}} komutunu {{path}} içine ekler. Uygulama bunu yalnızca bir kez sorar.",
+    "commandLineInstalled": "{{command}} komutu artık yeni bir terminal penceresinde çalışıyor.",
+    "commandLineInstalledOffPath": "{{command}} komutu {{folder}} içinde, ama bu klasör henüz PATH'inizde yok. Oturumu kapatıp yeniden açın veya klasörü kendiniz PATH'inize ekleyin.",
+    "commandLineInstallFailed": "{{command}} komutu yüklenemedi."
   },
   "scheduleErrors": {
     "cycle": "Görevler arasında döngüsel ilişki: {{path}}",
@@ -698,6 +703,8 @@
     "fontFamilySerif": "Serif",
     "fontFamilyMono": "Monospace",
     "fontHint": "Arayüzün tüm yazı tipi; bir web uygulaması sistemdeki yazı tipini kendiliğinden izlemez.",
+    "aiTab": "MCP sekmesini göster",
+    "aiTabHint": "MCP sekmesini gösterir; bağlanma penceresi, güvenlik düğmeleri ve etkinlik paneli bu sekmededir. Bir asistanın uygulamayı kullanıp kullanamayacağı “AI erişimi” altında ayarlanır.",
     "classicViewControls": "Klasik görünüm düğmelerini göster",
     "classicViewControlsHint": "Ayrı Sütunlar, Filtre, Grupla ve Sırala düğmelerini Görünüm sekmesine geri koyar.",
     "groups": {
@@ -759,7 +766,7 @@
       "dissolveSummaryMode": "dağıt, özet görev, faz, alt görevler, zincir, ilişkiler",
       "formatNotices": "açıklama, bildirim, içe aktar, aç, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "kaydet, sor, yapı modeli, IFC, bağlantı",
-      "aiMode": "AI, MCP, asistan, Claude, Cursor, Windsurf, Codex, GitHub Copilot, köprü, bağlantı",
+      "aiMode": "AI, MCP, yapay zeka asistanı, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, bağlantı, sekme",
       "debugTerminal": "hata ayıklama, log, terminal, console, sorun",
       "classicViewControls": "sütunlar, filtre, grupla, sırala, Görünüm, eski",
       "experimental": "deneysel, feature flag, deneme",
@@ -774,13 +781,17 @@
     "houseStyleHint": "Bu cihazdaki her yeni projenin başlayacağı şirket, iletişim bilgileri ve logo. Bundan sonra kurumsal kimlik projeye aittir ve dosyayla birlikte taşınır."
   },
   "ai": {
-    "desktopOnly": "Köprü yalnızca masaüstü uygulamasında çalışır.",
+    "desktopOnly": "Yalnızca masaüstü uygulamasında.",
     "copy": "Kopyala",
     "connect": "Bağlan",
     "connectHint": "Bağlantıyı asistanınızın kurması için istemi kopyalayın.",
     "connectionDetailsTitle": "Bağlantı bilgileri",
     "mcpClient": "MCP istemcisi",
-    "mcpInstallHint": "İstemi yerel asistanınızla yeni bir sohbete yapıştırın. Asistan bağlantıyı kurar ve test eder. Erişim izni vermeniz veya programınızı yeniden başlatmanız gerekebilir.",
+    "mcpInstallHint": "İstemi, bu bilgisayardaki yapay zeka asistanınızla yeni bir sohbete yapıştırın. Asistan kendini planner-cli ile bağlar. Bir komutu onaylamanız veya yeni bir oturum başlatmanız gerekebilir.",
+    "setUpYourself": "Kendiniz kurun",
+    "commandLineMissing": "{{command}} komutu bu bilgisayarda henüz yüklü değil. Bu komut olmadan hiçbir yapay zeka asistanı Open Planner Studio'ya ulaşamaz.",
+    "connectCommandHint": "Bunu bu bilgisayardaki bir terminalde çalıştırın. Yapay zeka asistanınız araçları yeni bir oturumda görür.",
+    "mcpConfigHint": "Bunu dosyaya ekleyin, diğer sunucularınızı olduğu gibi bırakın. planner-cli uygulamayla birlikte gelir.",
     "mcpProfile": "VS Code · kullanıcı profilinizin mcp.json dosyası",
     "access": "AI erişimi",
     "allow": "AI bu uygulamayı kullanabilsin",
@@ -801,7 +812,7 @@
   "aiSafety": {
     "pause": "Duraklat",
     "resume": "Devam ettir",
-    "pauseHint": "Değişiklikler geçici olarak reddedilir; okuma çalışmaya devam eder. Köprü aktif kalır.",
+    "pauseHint": "Değişiklikler geçici olarak reddedilir; okuma işlemleri hâlâ çalışır.",
     "readOnly": "Salt okunur",
     "readOnlyHint": "Bu açıkken tüm değiştiren araçlar reddedilir.",
     "autoBackupOn": "Otomatik yedekleme: açık",
@@ -821,7 +832,7 @@
     "title": "MCP etkinliği",
     "panelButton": "Etkinlik paneli",
     "clear": "Temizle",
-    "empty": "Henüz MCP etkinliği yok. Köprü çağrıları burada görünür.",
+    "empty": "Henüz MCP etkinliği yok. Yapay zeka asistanından gelen komutlar burada görünür.",
     "args": "Bağımsız değişkenler",
     "result": "Yanıt"
   },

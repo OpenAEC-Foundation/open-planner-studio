@@ -229,7 +229,8 @@
       "openProjectInfo": "Számítási profil megnyitása",
       "openHelp": "Súgó megnyitása",
       "undo": "Visszavonás",
-      "savePlanningSeparately": "Ütemezés külön mentése"
+      "savePlanningSeparately": "Ütemezés külön mentése",
+      "installCommandLine": "Telepítés"
     },
     "xerArchiveUnusable": "Az XER-forrásarchívum ebben a fájlban használhatatlan, ezért kimaradt; maga a projekt teljes egészében megnyílt.",
     "xerArchiveUnusableLine": "Az XER-forrásarchívum ebben a fájlban használhatatlan volt, ezért kimaradt.",
@@ -490,7 +491,11 @@
     "ifcStructureConflict": "Ez a módosítás felülírná az olvashatatlan adatokat ebben: {{property}}. Vonja vissza az egyéni mezőkön vagy a tevékenységkódokon végzett módosítást, majd mentse újra.",
     "externalOpenSourceUnread": "A megnyitott fájl („{{file}}”) nem olvasható be. Ennek a forrásnak a horgonyait nem frissítettük.",
     "importedTextFields": "Szövegmezőként átvéve — {{names}}",
-    "mspdiTextLimit": "Az MS Project XML {{limit}} egyéni szövegmezőt tud befogadni. Ezek a mezők kimaradtak — {{names}}"
+    "mspdiTextLimit": "Az MS Project XML {{limit}} egyéni szövegmezőt tud befogadni. Ezek a mezők kimaradtak — {{names}}",
+    "commandLineOffer": "Szeretné, hogy az Open Planner Studio terminálból is elérhető legyen, és az AI-segítőtárs is használhassa? Ebben az esetben az alkalmazás a(z) {{command}} parancsot a(z) {{path}} helyre teszi. Az alkalmazás ezt csak egyszer kérdezi meg.",
+    "commandLineInstalled": "A(z) {{command}} parancs most már új terminálablakban működik.",
+    "commandLineInstalledOffPath": "A(z) {{command}} parancs a(z) {{folder}} mappában van, de ez a mappa még nincs a PATH-ban. Jelentkezzen ki és újra be, vagy maga adja hozzá a mappát a PATH-hoz.",
+    "commandLineInstallFailed": "A(z) {{command}} parancsot nem lehetett telepíteni."
   },
   "scheduleErrors": {
     "cycle": "Körkörös kapcsolat a tevékenységek között: {{path}}",
@@ -698,6 +703,8 @@
     "fontFamilySerif": "Talpas",
     "fontFamilyMono": "Fix szélességű",
     "fontHint": "A teljes felület betűtípusa; egy webalkalmazás nem veszi át automatikusan a rendszer betűtípusát.",
+    "aiTab": "MCP-lap megjelenítése",
+    "aiTabHint": "Megjeleníti az MCP-lapot a csatlakoztatási ablakkal, a biztonsági gombokkal és az MCP-tevékenység panellel. Azt, hogy egy AI-segítőtárs használhatja-e az alkalmazást, az „AI hozzáférése” alatt lehet beállítani.",
     "classicViewControls": "Klasszikus nézetgombok megjelenítése",
     "classicViewControlsHint": "Visszateszi a külön Oszlopok, Szűrő, Csoportosítás és Rendezés gombokat a Nézet lapra.",
     "groups": {
@@ -759,7 +766,7 @@
       "dissolveSummaryMode": "feloldás, összefoglaló tevékenység, fázis, altevékenységek, lánc, kapcsolatok",
       "formatNotices": "magyarázat, értesítés, importálás, megnyitás, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "mentés, kérdés, épületmodell, IFC, kapcsolat",
-      "aiMode": "AI, MCP, asszisztens, Claude, Cursor, Windsurf, Codex, GitHub Copilot, híd, kapcsolat",
+      "aiMode": "AI, MCP, AI-segítőtárs, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, kapcsolat, lap",
       "debugTerminal": "hibakeresés, napló, terminál, konzol, probléma",
       "classicViewControls": "oszlopok, szűrő, csoportosítás, rendezés, Nézet, régi",
       "experimental": "kísérleti, funkciókapcsoló, előzetes",
@@ -774,13 +781,17 @@
     "houseStyleHint": "Cég, elérhetőségek és logó, amellyel minden új projekt ezen az eszközön indul. Ezután az arculat a projekthez tartozik, és a fájllal együtt utazik."
   },
   "ai": {
-    "desktopOnly": "A híd csak az asztali alkalmazásban működik.",
+    "desktopOnly": "Csak az asztali alkalmazásban.",
     "copy": "Másolás",
     "connect": "Csatlakozás",
     "connectHint": "Másolja a promptot, hogy az asszisztense beállíthassa a kapcsolatot.",
     "connectionDetailsTitle": "Kapcsolat adatai",
     "mcpClient": "MCP-kliens",
-    "mcpInstallHint": "Illessze a promptot egy új beszélgetésbe a helyi asszisztensével. Az beállítja és teszteli a kapcsolatot. Előfordulhat, hogy még engedélyt kell adnia, vagy újra kell indítania a programját.",
+    "mcpInstallHint": "Illessze be a promptot egy új beszélgetésbe az AI-segítőtárssal ezen a számítógépen. A kapcsolatot a planner-cli-vel maga hozza létre. Előfordulhat, hogy jóvá kell hagynia egy parancsot, vagy új munkamenetet kell indítania.",
+    "setUpYourself": "Kézi beállítás",
+    "commandLineMissing": "A(z) {{command}} parancs még nincs telepítve erre a számítógépre. Enélkül egyetlen AI-segítőtárs sem éri el az Open Planner Studio-t.",
+    "connectCommandHint": "Futtassa ezt egy terminálban ezen a számítógépen. Az AI-segítőtárs az eszközöket egy új munkamenetben látja.",
+    "mcpConfigHint": "Módosítsa a fájlt ezzel a bejegyzéssel, és hagyja meg a többi szervert. A planner-cli az alkalmazással együtt érkezik.",
     "mcpProfile": "VS Code · a felhasználói profil mcp.json",
     "access": "AI hozzáférése",
     "allow": "AI használhatja az alkalmazást",
@@ -801,7 +812,7 @@
   "aiSafety": {
     "pause": "Szüneteltetés",
     "resume": "Folytatás",
-    "pauseHint": "A módosításokat ideiglenesen elutasítja; az olvasás továbbra is működik. A híd aktív marad.",
+    "pauseHint": "A módosításokat átmenetileg elutasítja; az olvasás továbbra is engedélyezett.",
     "readOnly": "Csak olvasható",
     "readOnlyHint": "Ha ez be van kapcsolva, minden módosító eszköz el lesz utasítva.",
     "autoBackupOn": "Auto-mentés: be",
@@ -821,7 +832,7 @@
     "title": "MCP-tevékenység",
     "panelButton": "Tevékenységpanel",
     "clear": "Törlés",
-    "empty": "Még nincs MCP-tevékenység. A híd hívásai itt jelennek meg.",
+    "empty": "Még nincs MCP-tevékenység. Az AI-segítőtárs parancsai itt jelennek meg.",
     "args": "Argumentumok",
     "result": "Válasz"
   },

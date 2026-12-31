@@ -321,7 +321,8 @@
       "openProjectInfo": "Otevřít profil výpočtu",
       "openHelp": "Otevřít nápovědu",
       "undo": "Vrátit zpět",
-      "savePlanningSeparately": "Uložit plán samostatně"
+      "savePlanningSeparately": "Uložit plán samostatně",
+      "installCommandLine": "Nainstalovat"
     },
     "xerArchiveUnusable": "Zdrojový archiv XER v tomto souboru je nepoužitelný a byl vynechán; samotný projekt byl otevřen úplně.",
     "xerArchiveUnusableLine": "Zdrojový archiv XER v tomto souboru byl nepoužitelný a byl vynechán.",
@@ -738,7 +739,11 @@
     "ifcStructureConflict": "Tato změna by přepsala nečitelné údaje v {{property}}. Vraťte změnu u vlastního pole nebo kódu aktivity a uložte znovu.",
     "externalOpenSourceUnread": "Otevřený soubor {{file}} nebylo možné přečíst. Jeho kotvy z tohoto zdroje nebyly obnoveny.",
     "importedTextFields": "Převzato jako textová pole — {{names}}",
-    "mspdiTextLimit": "Do MS Project XML se vejde {{limit}} vlastních textových polí. Tato pole byla vynechána — {{names}}"
+    "mspdiTextLimit": "Do MS Project XML se vejde {{limit}} vlastních textových polí. Tato pole byla vynechána — {{names}}",
+    "commandLineOffer": "Chcete Open Planner Studio používat také z terminálu a mít ho k dispozici i pro svého AI asistenta? Pak aplikace umístí příkaz {{command}} do {{path}}. Aplikace se na to zeptá jen jednou.",
+    "commandLineInstalled": "Příkaz {{command}} nyní funguje v novém okně terminálu.",
+    "commandLineInstalledOffPath": "Příkaz {{command}} je v {{folder}}, ale tato složka zatím není v PATH. Odhlaste se a znovu přihlaste, nebo složku do PATH přidejte sami.",
+    "commandLineInstallFailed": "Příkaz {{command}} se nepodařilo nainstalovat."
   },
   "scheduleErrors": {
     "cycle": "Cyklus závislostí mezi úkoly: {{path}}",
@@ -948,6 +953,8 @@
     "fontFamilySerif": "Patkové",
     "fontFamilyMono": "Monospace",
     "fontHint": "Písmo celého rozhraní; webová aplikace automaticky nepřebírá písmo vašeho systému.",
+    "aiTab": "Zobrazit kartu MCP",
+    "aiTabHint": "Zobrazí kartu MCP s oknem pro připojení, bezpečnostními tlačítky a panelem aktivity. Zda smí AI asistent aplikaci používat, je nastaveno v části „Přístup pro AI“.",
     "classicViewControls": "Zobrazit klasická tlačítka zobrazení",
     "classicViewControlsHint": "Vrátí samostatná tlačítka Sloupce, Filtr, Seskupit a Řadit zpět na kartu Zobrazení.",
     "groups": {
@@ -1009,7 +1016,7 @@
       "dissolveSummaryMode": "rozpustit, souhrnný úkol, fáze, dílčí úkoly, řetěz, závislosti",
       "formatNotices": "vysvětlení, upozornění, import, otevřít, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "uložit, ptát se, model budovy, IFC, propojení",
-      "aiMode": "AI, MCP, asistent, Claude, Cursor, Windsurf, Codex, GitHub Copilot, most, připojení",
+      "aiMode": "AI, MCP, asistent, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, připojení, karta",
       "debugTerminal": "ladění, log, terminál, konzole, problém",
       "classicViewControls": "sloupce, filtr, seskupit, řadit, Zobrazení, zastaralé",
       "experimental": "experimentální, funkční příznak, náhled",
@@ -1024,13 +1031,17 @@
     "houseStyleHint": "Firma, kontaktní údaje a logo, se kterými každý nový projekt na tomto zařízení začíná. Potom firemní styl patří k projektu a putuje s ním v souboru."
   },
   "ai": {
-    "desktopOnly": "Most funguje pouze v desktopové aplikaci.",
+    "desktopOnly": "Pouze v desktopové aplikaci.",
     "copy": "Kopírovat",
     "connect": "Připojit",
     "connectHint": "Zkopírujte prompt, aby váš asistent nastavil připojení.",
     "connectionDetailsTitle": "Údaje o připojení",
     "mcpClient": "Klient MCP",
-    "mcpInstallHint": "Vložte prompt do nové konverzace s místním asistentem. Ten nastaví připojení a otestuje je. Možná bude třeba přístup potvrdit nebo program restartovat.",
+    "mcpInstallHint": "Vložte prompt do nového rozhovoru s AI asistentem na tomto počítači. Ten se k planner-cli připojí sám. Někdy je třeba schválit příkaz nebo spustit novou relaci.",
+    "setUpYourself": "Nastavit samostatně",
+    "commandLineMissing": "Příkaz {{command}} zatím na tomto počítači není nainstalován. Bez něj se žádný AI asistent nedostane k Open Planner Studio.",
+    "connectCommandHint": "Spusťte to v terminálu na tomto počítači. Váš AI asistent uvidí nástroje v nové relaci.",
+    "mcpConfigHint": "Vložte to do souboru a ostatní servery ponechte beze změny. planner-cli patří k aplikaci.",
     "mcpProfile": "VS Code · mcp.json z vašeho uživatelského profilu",
     "access": "Přístup pro AI",
     "allow": "AI smí tuto aplikaci používat",
@@ -1051,7 +1062,7 @@
   "aiSafety": {
     "pause": "Pozastavit",
     "resume": "Pokračovat",
-    "pauseHint": "Změny se dočasně odmítají; čtení zůstává povoleno. Most zůstává aktivní.",
+    "pauseHint": "Změny se dočasně odmítají; čtení zůstává povoleno.",
     "readOnly": "Jen pro čtení",
     "readOnlyHint": "Dokud je toto zapnuto, všechny nástroje, které mění data, se odmítají.",
     "autoBackupOn": "Auto-záloha: zapnuto",
@@ -1071,7 +1082,7 @@
     "title": "Aktivita MCP",
     "panelButton": "Panel činnosti",
     "clear": "Vymazat",
-    "empty": "Zatím žádná aktivita MCP. Volání mostu se zobrazí zde.",
+    "empty": "Zatím žádná aktivita MCP. Příkazy od AI asistenta se zde zobrazí.",
     "args": "Argumenty",
     "result": "Odpověď"
   },

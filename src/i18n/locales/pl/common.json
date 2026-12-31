@@ -321,7 +321,8 @@
       "openProjectInfo": "Otwórz profil obliczeń",
       "openHelp": "Otwórz pomoc",
       "undo": "Cofnij",
-      "savePlanningSeparately": "Zapisz harmonogram osobno"
+      "savePlanningSeparately": "Zapisz harmonogram osobno",
+      "installCommandLine": "Zainstaluj"
     },
     "xerArchiveUnusable": "Archiwum źródłowe XER w tym pliku jest bezużyteczne i zostało pominięte; sam projekt otwarto w całości.",
     "xerArchiveUnusableLine": "Archiwum źródłowe XER w tym pliku było bezużyteczne i zostało pominięte.",
@@ -738,7 +739,11 @@
     "ifcStructureConflict": "Ta zmiana nadpisałaby nieczytelne dane w {{property}}. Cofnij zmianę pola niestandardowego lub kodu czynności i zapisz ponownie.",
     "externalOpenSourceUnread": "Nie udało się odczytać otwartego pliku {{file}}. Kotwice z tego źródła nie zostały odświeżone.",
     "importedTextFields": "Zaimportowano jako pola tekstowe — {{names}}",
-    "mspdiTextLimit": "W MS Project XML jest miejsce na {{limit}} pól tekstowych niestandardowych. Te pola zostały pominięte — {{names}}"
+    "mspdiTextLimit": "W MS Project XML jest miejsce na {{limit}} pól tekstowych niestandardowych. Te pola zostały pominięte — {{names}}",
+    "commandLineOffer": "Chcesz używać Open Planner Studio także z terminala i pozwolić, by korzystał z niego także asystent AI? Wtedy aplikacja umieści polecenie {{command}} w {{path}}. Aplikacja zapyta o to tylko raz.",
+    "commandLineInstalled": "Polecenie {{command}} działa teraz w nowym oknie terminala.",
+    "commandLineInstalledOffPath": "Polecenie {{command}} znajduje się w {{folder}}, ale ten folder nie jest jeszcze w Twoim PATH. Wyloguj się i zaloguj ponownie albo dodaj folder samodzielnie do PATH.",
+    "commandLineInstallFailed": "Nie udało się zainstalować polecenia {{command}}."
   },
   "scheduleErrors": {
     "cycle": "Zależność cykliczna między zadaniami: {{path}}",
@@ -948,6 +953,8 @@
     "fontFamilySerif": "Szeryfowa",
     "fontFamilyMono": "Monospace",
     "fontHint": "Czcionka całego interfejsu; aplikacja internetowa nie przejmuje automatycznie czcionki systemu.",
+    "aiTab": "Pokaż kartę MCP",
+    "aiTabHint": "Pokazuje kartę MCP z oknem do połączenia, przyciskami bezpieczeństwa i panelem aktywności. Czy asystent może korzystać z aplikacji, ustawisz w sekcji „Dostęp dla AI”.",
     "classicViewControls": "Pokaż klasyczne przyciski widoku",
     "classicViewControlsHint": "Przywraca osobne przyciski Kolumny, Filtr, Grupuj i Sortuj na karcie Widok.",
     "groups": {
@@ -1009,7 +1016,7 @@
       "dissolveSummaryMode": "rozwiąż, zadanie sumaryczne, faza, podzadania, łańcuch, relacje",
       "formatNotices": "wyjaśnienie, komunikat, importowanie, otwieranie, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "zapisz, pytaj, model budynku, IFC, powiązanie",
-      "aiMode": "AI, MCP, asystent, Claude, Cursor, Windsurf, Codex, GitHub Copilot, mostek, połączenie",
+      "aiMode": "AI, MCP, asystent, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, połączenie, karta",
       "debugTerminal": "debug, log, terminal, konsola, problem",
       "classicViewControls": "kolumny, filtr, grupowanie, sortowanie, Widok, starsze",
       "experimental": "eksperymentalne, flaga funkcji, podgląd",
@@ -1024,13 +1031,17 @@
     "houseStyleHint": "Firma, dane kontaktowe i logo, z którymi każdy nowy projekt na tym urządzeniu zaczyna. Potem styl firmowy należy do projektu i wędruje razem z plikiem."
   },
   "ai": {
-    "desktopOnly": "Mostek działa tylko w aplikacji desktopowej.",
+    "desktopOnly": "Tylko w aplikacji desktopowej.",
     "copy": "Kopiuj",
     "connect": "Połącz",
     "connectHint": "Skopiuj prompt, aby asystent skonfigurował połączenie.",
     "connectionDetailsTitle": "Szczegóły połączenia",
     "mcpClient": "Klient MCP",
-    "mcpInstallHint": "Wklej prompt do nowej rozmowy z lokalnym asystentem. Ten skonfiguruje połączenie i je przetestuje. Może być potrzebna zgoda na dostęp lub ponowne uruchomienie programu.",
+    "mcpInstallHint": "Wklej prompt do nowej rozmowy z asystentem AI na tym komputerze. Asystent AI sam się połączy z planner-cli. Czasem trzeba zatwierdzić polecenie albo uruchomić nową sesję.",
+    "setUpYourself": "Skonfiguruj samodzielnie",
+    "commandLineMissing": "Polecenie {{command}} nie jest jeszcze zainstalowane na tym komputerze. Bez niego żaden asystent AI nie dotrze do Open Planner Studio.",
+    "connectCommandHint": "Uruchom to w terminalu na tym komputerze. Asystent AI zobaczy narzędzia w nowej sesji.",
+    "mcpConfigHint": "Wstaw to do pliku i zachowaj pozostałe serwery. planner-cli jest częścią aplikacji.",
     "mcpProfile": "VS Code · mcp.json z profilu użytkownika",
     "access": "Dostęp dla AI",
     "allow": "AI może używać tej aplikacji",
@@ -1051,7 +1062,7 @@
   "aiSafety": {
     "pause": "Wstrzymaj",
     "resume": "Wznów",
-    "pauseHint": "Modyfikacje są tymczasowo odrzucane; odczyt nadal działa. Mostek pozostaje aktywny.",
+    "pauseHint": "Modyfikacje są tymczasowo odrzucane; odczyt nadal działa.",
     "readOnly": "Tylko do odczytu",
     "readOnlyHint": "Wszystkie narzędzia modyfikujące są odrzucane, dopóki ta opcja jest włączona.",
     "autoBackupOn": "Automatyczna kopia zapasowa: włączona",
@@ -1071,7 +1082,7 @@
     "title": "Aktywność MCP",
     "panelButton": "Panel aktywności",
     "clear": "Wyczyść",
-    "empty": "Nie ma jeszcze aktywności MCP. Wywołania mostka pojawią się tutaj.",
+    "empty": "Aktywność MCP jest jeszcze pusta. Polecenia od asystenta AI pojawią się tutaj.",
     "args": "Argumenty",
     "result": "Odpowiedź"
   },

@@ -275,7 +275,8 @@
       "openProjectInfo": "Otvori profil izračuna",
       "openHelp": "Otvori pomoć",
       "undo": "Poništi",
-      "savePlanningSeparately": "Spremi raspored zasebno"
+      "savePlanningSeparately": "Spremi raspored zasebno",
+      "installCommandLine": "Instaliraj"
     },
     "xerArchiveUnusable": "Izvorni XER arhiv u ovoj datoteci je neupotrebljiv i izostavljen je; sam projekt je potpuno otvoren.",
     "xerArchiveUnusableLine": "Izvorni XER arhiv u ovoj datoteci bio je neupotrebljiv i izostavljen je.",
@@ -614,7 +615,11 @@
     "ifcStructureConflict": "Ova promjena bi prepisala nečitljive podatke u {{property}}. Poništite promjenu prilagođenog polja ili šifre zadatka i ponovno spremite.",
     "externalOpenSourceUnread": "Otvorenu datoteku {{file}} nije bilo moguće pročitati. Sidra iz ovog izvora nisu osvježena.",
     "importedTextFields": "Uvezeno kao tekstualna polja — {{names}}",
-    "mspdiTextLimit": "U MS Project XML-u ima mjesta za {{limit}} prilagođenih tekstualnih polja. Ova polja su izostavljena — {{names}}"
+    "mspdiTextLimit": "U MS Project XML-u ima mjesta za {{limit}} prilagođenih tekstualnih polja. Ova polja su izostavljena — {{names}}",
+    "commandLineOffer": "Želite li da se Open Planner Studio može koristiti i iz terminala te da ga koristi i vaš AI pomoćnik? Tada aplikacija u {{path}} stavlja naredbu {{command}}. Aplikacija to pita samo jednom.",
+    "commandLineInstalled": "Naredba {{command}} sada radi u novom prozoru terminala.",
+    "commandLineInstalledOffPath": "Naredba {{command}} nalazi se u {{folder}}, ali ta mapa još nije u vašem PATH-u. Odjavite se pa ponovno prijavite ili sami dodajte mapu u PATH.",
+    "commandLineInstallFailed": "Naredba {{command}} nije se mogla instalirati."
   },
   "scheduleErrors": {
     "cycle": "Kružna ovisnost između zadataka: {{path}}",
@@ -823,6 +828,8 @@
     "fontFamilySerif": "Serifno",
     "fontFamilyMono": "Monospace",
     "fontHint": "Font cijelog sučelja; web-aplikacija sama od sebe ne prati font vašeg sustava.",
+    "aiTab": "Prikaži karticu MCP",
+    "aiTabHint": "Prikazuje karticu MCP s prozorom za povezivanje, gumbima za sigurnost i panelom aktivnosti. Hoće li AI pomoćniku biti dopušteno koristiti aplikaciju, postavlja se pod „Pristup za AI“.",
     "classicViewControls": "Prikaži klasične gumbe prikaza",
     "classicViewControlsHint": "Vraća zasebne gumbe „Stupci“, „Filtar“, „Grupiraj“ i „Sortiraj“ na karticu „Prikaz“.",
     "groups": {
@@ -884,7 +891,7 @@
       "dissolveSummaryMode": "ukidanje, zadatak sažetka, faza, podzadaci, lanac, ovisnosti",
       "formatNotices": "objašnjenje, obavijest, uvoz, otvaranje, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "spremi, pitaj, model zgrade, IFC, veza",
-      "aiMode": "AI, MCP, asistent, Claude, Cursor, Windsurf, Codex, GitHub Copilot, most, veza",
+      "aiMode": "AI, MCP, pomoćnik, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, veza, kartica",
       "debugTerminal": "debug, dnevnik, terminal, konzola, problem",
       "classicViewControls": "stupci, filtar, grupiraj, sortiraj, Prikaz, legacy",
       "experimental": "eksperimentalno, zastavica značajke, proba",
@@ -899,13 +906,17 @@
     "houseStyleHint": "Tvrtka, kontaktni podaci i logotip s kojima svaki novi projekt na ovom uređaju počinje. Nakon toga korporativni stil pripada projektu i putuje s datotekom."
   },
   "ai": {
-    "desktopOnly": "Most radi samo u desktop-aplikaciji.",
+    "desktopOnly": "Samo u desktop-aplikaciji.",
     "copy": "Kopiraj",
     "connect": "Poveži",
     "connectHint": "Kopirajte upit kako bi vaš pomoćnik postavio povezivanje.",
     "connectionDetailsTitle": "Podaci za povezivanje",
     "mcpClient": "MCP-klijent",
-    "mcpInstallHint": "Zalijepite upit u novi razgovor s vašim lokalnim pomoćnikom. On postavlja povezivanje i testira ga. Ponekad ćete morati odobriti pristup ili ponovno pokrenuti program.",
+    "mcpInstallHint": "Zalijepite upit u novi razgovor s vašim AI pomoćnikom na ovom računalu. Taj se sam povezuje s planner-cli. Ponekad morate odobriti naredbu ili pokrenuti novu sesiju.",
+    "setUpYourself": "Postavi sam",
+    "commandLineMissing": "Naredba {{command}} još nije instalirana na ovom računalu. Bez te naredbe nijedan AI pomoćnik ne može pristupiti aplikaciji Open Planner Studio.",
+    "connectCommandHint": "Izvršite ovo u terminalu na ovom računalu. Vaš AI pomoćnik vidi alate u novoj sesiji.",
+    "mcpConfigHint": "Stavite ovo u datoteku i ostavite svoje druge poslužitelje. planner-cli dolazi uz aplikaciju.",
     "mcpProfile": "VS Code · mcp.json vašeg korisničkog profila",
     "access": "Pristup za AI",
     "allow": "AI smije koristiti aplikaciju",
@@ -926,7 +937,7 @@
   "aiSafety": {
     "pause": "Pauziraj",
     "resume": "Nastavi",
-    "pauseHint": "Promjene se privremeno odbijaju; čitanje ostaje dopušteno. Most ostaje aktivan.",
+    "pauseHint": "Izmjene se privremeno odbijaju; čitanje ostaje dopušteno.",
     "readOnly": "Samo za čitanje",
     "readOnlyHint": "Dok je ovo uključeno, svi alati koji mijenjaju podatke odbijaju se.",
     "autoBackupOn": "Automatska sigurnosna kopija: uključena",
@@ -946,7 +957,7 @@
     "title": "MCP-aktivnost",
     "panelButton": "Panel zadatka",
     "clear": "Obriši",
-    "empty": "Još nema MCP-aktivnosti. Pozivi mosta prikazat će se ovdje.",
+    "empty": "Zapisnik MCP-a je još prazan. Naredbe AI pomoćnika pojavit će se ovdje.",
     "args": "Argumenti",
     "result": "Odgovor"
   },

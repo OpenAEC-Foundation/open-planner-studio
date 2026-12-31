@@ -275,7 +275,8 @@
       "openProjectInfo": "Abrir perfil de cálculo",
       "openHelp": "Abrir ajuda",
       "undo": "Desfazer",
-      "savePlanningSeparately": "Guardar planeamento separadamente"
+      "savePlanningSeparately": "Guardar planeamento separadamente",
+      "installCommandLine": "Instalar"
     },
     "xerArchiveUnusable": "O ficheiro de origem XER deste ficheiro é inutilizável e foi omitido; o projeto em si foi aberto por completo.",
     "xerArchiveUnusableLine": "O ficheiro de origem XER deste ficheiro era inutilizável e foi omitido.",
@@ -614,7 +615,11 @@
     "ifcStructureConflict": "Esta alteração substituiria dados ilegíveis em {{property}}. Desfaça a alteração aos campos personalizados ou aos códigos de atividade e volte a guardar.",
     "externalOpenSourceUnread": "Não foi possível ler o ficheiro aberto {{file}}. As âncoras desta fonte não foram atualizadas.",
     "importedTextFields": "Importado como campos de texto — {{names}}",
-    "mspdiTextLimit": "Em MS Project XML cabem {{limit}} campos de texto personalizados. Estes campos foram omitidos — {{names}}"
+    "mspdiTextLimit": "Em MS Project XML cabem {{limit}} campos de texto personalizados. Estes campos foram omitidos — {{names}}",
+    "commandLineOffer": "Pretende utilizar o Open Planner Studio também a partir de um terminal e deixar que o seu assistente de IA também o utilize? Nesse caso, a aplicação coloca o comando {{command}} em {{path}}. A aplicação pergunta isto apenas uma vez.",
+    "commandLineInstalled": "O comando {{command}} já funciona numa nova janela do terminal.",
+    "commandLineInstalledOffPath": "O comando {{command}} está em {{folder}}, mas essa pasta ainda não está no seu PATH. Termine a sessão e volte a iniciá-la, ou acrescente a pasta ao seu PATH manualmente.",
+    "commandLineInstallFailed": "Não foi possível instalar o comando {{command}}."
   },
   "scheduleErrors": {
     "cycle": "Dependência circular entre tarefas: {{path}}",
@@ -823,6 +828,8 @@
     "fontFamilySerif": "Serif",
     "fontFamilyMono": "Monoespaçada",
     "fontHint": "O tipo de letra de toda a interface; uma aplicação web não segue automaticamente o tipo de letra do seu sistema.",
+    "aiTab": "Mostrar o separador MCP",
+    "aiTabHint": "Mostra o separador MCP com a janela para ligar, os botões de segurança e o painel de atividade. Se um assistente pode utilizar a aplicação, fica definido em «Acesso para IA».",
     "classicViewControls": "Mostrar os botões de vista clássicos",
     "classicViewControlsHint": "Repõe os botões separados Colunas, Filtro, Agrupar e Ordenar no separador Vista.",
     "groups": {
@@ -884,7 +891,7 @@
       "dissolveSummaryMode": "dissolver, tarefa de resumo, fase, subtarefas, cadeia, relações",
       "formatNotices": "explicação, aviso, importar, abrir, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "guardar, perguntar, modelo de edifício, IFC, ligação",
-      "aiMode": "IA, MCP, assistente, Claude, Cursor, Windsurf, Codex, GitHub Copilot, ponte, ligação",
+      "aiMode": "IA, MCP, assistente, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, ligação, separador",
       "debugTerminal": "depuração, registo, terminal, consola, problema",
       "classicViewControls": "colunas, filtro, agrupar, ordenar, Vista, legado",
       "experimental": "experimental, sinalizador de funcionalidade, teste",
@@ -899,13 +906,17 @@
     "houseStyleHint": "Empresa, dados de contacto e logótipo com que cada projeto novo neste dispositivo começa. Depois disso, a identidade visual pertence ao projeto e segue com o ficheiro."
   },
   "ai": {
-    "desktopOnly": "A ponte só funciona na aplicação desktop.",
+    "desktopOnly": "Só na aplicação desktop.",
     "copy": "Copiar",
     "connect": "Conectar",
     "connectHint": "Copie o prompt para que o seu assistente configure a ligação.",
     "connectionDetailsTitle": "Detalhes de ligação",
     "mcpClient": "Cliente MCP",
-    "mcpInstallHint": "Cole o prompt numa nova conversa com o seu assistente local. Este configura a ligação e testa-a. Por vezes ainda é preciso autorizar o acesso ou reiniciar o programa.",
+    "mcpInstallHint": "Cole o prompt numa nova conversa com o seu assistente de IA neste computador. Este liga-se sozinho ao planner-cli. Por vezes, tem de aprovar um comando ou iniciar uma nova sessão.",
+    "setUpYourself": "Configurar por si",
+    "commandLineMissing": "O comando {{command}} ainda não está instalado neste computador. Sem ele, nenhum assistente de IA consegue aceder ao Open Planner Studio.",
+    "connectCommandHint": "Execute isto num terminal neste computador. O seu assistente de IA vê as ferramentas numa nova sessão.",
+    "mcpConfigHint": "Acrescente isto ao ficheiro e mantenha os outros servidores. O planner-cli faz parte da aplicação.",
     "mcpProfile": "VS Code · mcp.json do seu perfil de utilizador",
     "access": "Acesso para IA",
     "allow": "A IA pode usar esta aplicação",
@@ -926,7 +937,7 @@
   "aiSafety": {
     "pause": "Pausar",
     "resume": "Retomar",
-    "pauseHint": "As alterações são temporariamente recusadas; a leitura continua a funcionar. A ponte permanece ativa.",
+    "pauseHint": "As alterações são recusadas temporariamente; a leitura continua permitida.",
     "readOnly": "Só leitura",
     "readOnlyHint": "Todas as ferramentas de alteração são recusadas enquanto isto estiver ativo.",
     "autoBackupOn": "Cópia de segurança automática: ativada",
@@ -946,7 +957,7 @@
     "title": "Atividade MCP",
     "panelButton": "Painel de atividade",
     "clear": "Limpar",
-    "empty": "Ainda sem atividade MCP. As chamadas à ponte aparecerão aqui.",
+    "empty": "Ainda não há nada em «Atividade MCP». Os comandos de um assistente de IA aparecem aqui.",
     "args": "Argumentos",
     "result": "Resposta"
   },
