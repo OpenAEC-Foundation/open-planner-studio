@@ -24,6 +24,10 @@ function fileIssueFor(issue: XlsxReadIssue): ProgressFileIssue {
   }
 }
 
+const percentCell = new Intl.NumberFormat('en-US', {
+  style: 'percent', maximumSignificantDigits: 17, useGrouping: false,
+});
+
 function cellText(cell: XlsxCell | undefined, epoch1904: boolean): string | undefined {
   if (cell === undefined) return undefined;
   if (cell.num !== undefined) {
@@ -32,7 +36,7 @@ function cellText(cell: XlsxCell | undefined, epoch1904: boolean): string | unde
       return iso ?? cell.text;
     }
     if (cell.isPercent === true) {
-      return String(Math.round(cell.num * 1e6) / 1e4);
+      return percentCell.format(cell.num).replace('%', '');
     }
   }
   return cell.text;
