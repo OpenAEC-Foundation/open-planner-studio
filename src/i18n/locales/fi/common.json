@@ -704,7 +704,7 @@
     "fontFamilyMono": "Monospace",
     "fontHint": "Koko käyttöliittymän fontti; verkkosovellus ei seuraa järjestelmän fonttia automaattisesti.",
     "aiTab": "Näytä MCP-välilehti",
-    "aiTabHint": "Näyttää MCP-välilehden, jossa voi yhdistää sovelluksen, turvapainikkeet ja toimintapaneelin. Sen, saako tekoälyavustaja käyttää sovellusta, voi määrittää kohdassa ”AI-pääsy”.",
+    "aiTabHint": "Näyttää MCP-välilehden, jossa on sovelluksen yhdistämisikkuna, turvapainikkeet ja toimintapaneeli. Sen, saako tekoälyavustaja käyttää sovellusta, voi määrittää kohdassa ”AI-pääsy”.",
     "classicViewControls": "Näytä klassiset näkymäpainikkeet",
     "classicViewControlsHint": "Palauta erilliset painikkeet ”Sarakkeet”, ”Suodatus”, ”Ryhmittely” ja ”Lajittelu” välilehdelle ”Näytä”.",
     "groups": {

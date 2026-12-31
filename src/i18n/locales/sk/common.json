@@ -740,7 +740,7 @@
     "externalOpenSourceUnread": "Otvorený súbor „{{file}}“ sa nepodarilo prečítať. Jeho kotvy z tohto zdroja neboli obnovené.",
     "importedTextFields": "Prevzaté ako textové polia — {{names}}",
     "mspdiTextLimit": "V MS Project XML je miesto pre {{limit}} vlastných textových polí. Tieto polia sa vynechali — {{names}}",
-    "commandLineOffer": "Chcete používať Open Planner Studio aj z terminálu a nechať ho používať aj váš AI asistent? Aplikácia potom umiestni príkaz „{{command}}“ do priečinka „{{path}}“. Aplikácia sa na to opýta iba raz.",
+    "commandLineOffer": "Chcete používať Open Planner Studio aj z terminálu a nechať ho používať aj váš AI asistent? Aplikácia potom umiestni príkaz „{{command}}“ do „{{path}}“. Aplikácia sa na to opýta iba raz.",
     "commandLineInstalled": "Príkaz „{{command}}“ teraz funguje v novom okne terminálu.",
     "commandLineInstalledOffPath": "Príkaz „{{command}}“ je v priečinku „{{folder}}“, ale tento priečinok ešte nie je vo vašej premennej PATH. Odhláste sa a znova sa prihláste, alebo priečinok do premennej PATH pridajte sami.",
     "commandLineInstallFailed": "Príkaz „{{command}}“ sa nepodarilo nainštalovať."
