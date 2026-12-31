@@ -183,7 +183,8 @@
       "openProjectInfo": "打开计算配置文件",
       "openHelp": "打开帮助",
       "undo": "撤销",
-      "savePlanningSeparately": "单独保存计划"
+      "savePlanningSeparately": "单独保存计划",
+      "installCommandLine": "安装"
     },
     "xerArchiveUnusable": "此文件中的 XER 源存档不可用，已被略去；项目本身已完整打开。",
     "xerArchiveUnusableLine": "此文件中的 XER 源存档不可用，已被略去。",
@@ -366,7 +367,11 @@
     "ifcStructureConflict": "此更改会覆盖 {{property}} 中无法读取的数据。请撤销对自定义字段或活动代码的更改，然后再次保存。",
     "externalOpenSourceUnread": "无法读取已打开的文件 {{file}}。此源的锚点未刷新。",
     "importedTextFields": "已导入为文本字段 — {{names}}",
-    "mspdiTextLimit": "MS Project XML 最多可容纳 {{limit}} 个自定义文本字段。以下字段已省略 — {{names}}"
+    "mspdiTextLimit": "MS Project XML 最多可容纳 {{limit}} 个自定义文本字段。以下字段已省略 — {{names}}",
+    "commandLineOffer": "你想在终端中使用 Open Planner Studio，并让你的 AI 助手也能使用它吗？那么应用会把命令 {{command}} 放到 {{path}} 中。应用只会询问这一次。",
+    "commandLineInstalled": "命令 {{command}} 现在可以在新的终端窗口中使用。",
+    "commandLineInstalledOffPath": "命令 {{command}} 位于 {{folder}} 中，但该文件夹尚未加入你的 PATH。请注销后重新登录，或自行将该文件夹添加到 PATH 中。",
+    "commandLineInstallFailed": "无法安装命令 {{command}}。"
   },
   "scheduleErrors": {
     "cycle": "任务之间存在循环依赖：{{path}}",
@@ -573,6 +578,8 @@
     "fontFamilySerif": "衬线",
     "fontFamilyMono": "等宽",
     "fontHint": "界面所用的字体；网页应用不会自动跟随系统字体。",
+    "aiTab": "显示 MCP 选项卡",
+    "aiTabHint": "显示 MCP 选项卡，其中包含连接窗口、安全按钮和活动面板。助手是否可以使用应用，在“AI 访问”下设置。",
     "classicViewControls": "显示经典视图按钮",
     "classicViewControlsHint": "将单独的“列”“筛选”“分组”和“排序”按钮放回“视图”选项卡。",
     "groups": {
@@ -634,7 +641,7 @@
       "dissolveSummaryMode": "拆解, 摘要任务, 阶段, 子任务, 链, 关系",
       "formatNotices": "说明, 提示, 导入, 打开, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "保存, 询问, 建筑模型, IFC, 链接",
-      "aiMode": "AI, MCP, 助手, Claude, Cursor, Windsurf, Codex, GitHub Copilot, 桥接, 连接",
+      "aiMode": "AI, MCP, 助手, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, 连接, 选项卡",
       "debugTerminal": "调试, 日志, 终端, 控制台, 问题",
       "classicViewControls": "列, 筛选, 分组, 排序, 视图, 旧版",
       "experimental": "实验性, 功能标志, 预览",
@@ -649,13 +656,17 @@
     "houseStyleHint": "每个新项目在本设备上都会带上的公司、联系方式和标志。之后企业形象属于该项目，并随文件一起保存。"
   },
   "ai": {
-    "desktopOnly": "桥接功能仅在桌面应用中可用。",
+    "desktopOnly": "仅限桌面应用。",
     "copy": "复制",
     "connect": "连接",
     "connectHint": "复制提示词，让你的助手完成连接设置。",
     "connectionDetailsTitle": "连接信息",
     "mcpClient": "MCP 客户端",
-    "mcpInstallHint": "将提示词粘贴到与本地助手的新对话中。它会设置并测试连接。你可能需要授予权限或重启程序。",
+    "mcpInstallHint": "请在本计算机上与你的助手开启的新对话中粘贴该提示词。助手会自行连接 planner-cli。你可能需要批准某个命令，或开启新的会话。",
+    "setUpYourself": "自行设置",
+    "commandLineMissing": "本机尚未安装命令 {{command}}。没有该命令，任何助手都无法连接到 Open Planner Studio。",
+    "connectCommandHint": "请在本机的终端中运行此命令。你的助手会在新会话中看到这些工具。",
+    "mcpConfigHint": "将此内容添加到文件中，并保留你的其他服务器。planner-cli 随应用一同提供。",
     "mcpProfile": "VS Code · 用户配置文件中的 mcp.json",
     "access": "AI 访问",
     "allow": "允许 AI 使用此应用",
@@ -676,7 +687,7 @@
   "aiSafety": {
     "pause": "暂停",
     "resume": "恢复",
-    "pauseHint": "修改操作会被临时拒绝；读取仍然可用。桥接服务保持运行。",
+    "pauseHint": "修改操作会被暂时拒绝；读取操作仍然可用。",
     "readOnly": "只读",
     "readOnlyHint": "启用此选项时，所有修改类工具都会被拒绝。",
     "autoBackupOn": "自动备份：开",
@@ -696,7 +707,7 @@
     "title": "MCP 活动",
     "panelButton": "活动面板",
     "clear": "清除",
-    "empty": "还没有 MCP 活动。桥接调用会显示在这里。",
+    "empty": "还没有 MCP 活动。助手的命令会显示在这里。",
     "args": "参数",
     "result": "响应"
   },

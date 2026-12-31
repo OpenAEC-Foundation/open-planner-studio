@@ -275,7 +275,8 @@
       "openProjectInfo": "Abrir perfil de cálculo",
       "openHelp": "Abrir ajuda",
       "undo": "Desfazer",
-      "savePlanningSeparately": "Salvar planejamento separadamente"
+      "savePlanningSeparately": "Salvar planejamento separadamente",
+      "installCommandLine": "Instalar"
     },
     "xerArchiveUnusable": "O arquivo de origem XER incorporado neste arquivo é inutilizável e foi omitido; o projeto em si foi aberto por completo.",
     "xerArchiveUnusableLine": "O arquivo de origem XER incorporado neste arquivo estava inutilizável e foi omitido.",
@@ -618,6 +619,10 @@
     "externalOpenSourceUnread": "O arquivo aberto {{file}} não pôde ser lido. As âncoras desta origem não foram atualizadas.",
     "importedTextFields": "Importado como campos de texto — {{names}}",
     "mspdiTextLimit": "No MS Project XML cabem {{limit}} campos de texto personalizados. Estes campos foram omitidos — {{names}}",
+    "commandLineOffer": "Deseja usar o Open Planner Studio também em um terminal e deixar seu assistente de IA usá-lo? Nesse caso, o aplicativo coloca o comando {{command}} em {{path}}. O aplicativo pergunta isso só uma vez.",
+    "commandLineInstalled": "O comando {{command}} agora funciona em uma nova janela do terminal.",
+    "commandLineInstalledOffPath": "O comando {{command}} está em {{folder}}, mas essa pasta ainda não está no seu PATH. Encerre a sessão e entre novamente, ou adicione você mesmo a pasta ao seu PATH.",
+    "commandLineInstallFailed": "Não foi possível instalar o comando {{command}}.",
     "fileDropRefused": "Não aberto: {{names}}. O aplicativo só abre IFC, XML, MPP, XER e CSV."
   },
   "scheduleErrors": {
@@ -830,6 +835,8 @@
     "fontFamilySerif": "Serif",
     "fontFamilyMono": "Monoespaçada",
     "fontHint": "A fonte de toda a interface; um aplicativo web não segue sozinho a fonte do seu sistema.",
+    "aiTab": "Mostrar a aba MCP",
+    "aiTabHint": "Mostra a aba MCP com a janela para conectar, os botões de segurança e o painel de atividades. Se um assistente de IA pode usar o aplicativo, é definido em “Acesso para IA”.",
     "classicViewControls": "Mostrar os botões clássicos de exibição",
     "classicViewControlsHint": "Coloca de volta os botões separados Colunas, Filtro, Agrupar e Classificar na aba Exibição.",
     "groups": {
@@ -891,7 +898,7 @@
       "dissolveSummaryMode": "dissolver, tarefa de resumo, fase, subtarefas, cadeia, relações",
       "formatNotices": "explicação, aviso, importar, abrir, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "salvar, perguntar, modelo de edificação, IFC, vínculo",
-      "aiMode": "IA, MCP, assistente, Claude, Cursor, Windsurf, Codex, GitHub Copilot, ponte, conexão",
+      "aiMode": "IA, MCP, assistente, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, conexão, aba",
       "debugTerminal": "depuração, log, registro, terminal, console, solução de problemas",
       "classicViewControls": "colunas, filtro, agrupar, classificar, ordenar, Exibição, legado",
       "experimental": "experimental, sinalizador de recurso, prévia, teste",
@@ -909,13 +916,17 @@
     "constructionModeSection": "Modo construção"
   },
   "ai": {
-    "desktopOnly": "A ponte só funciona no aplicativo para desktop.",
+    "desktopOnly": "Só no aplicativo para desktop.",
     "copy": "Copiar",
     "connect": "Conectar",
     "connectHint": "Copie o prompt para que seu assistente configure a conexão.",
     "connectionDetailsTitle": "Detalhes de conexão",
     "mcpClient": "Cliente MCP",
-    "mcpInstallHint": "Cole o prompt em um novo chat com seu assistente local. Ele configura a conexão e a testa. Talvez seja preciso autorizar o acesso ou reiniciar o programa.",
+    "mcpInstallHint": "Cole o prompt em um novo chat com seu assistente de IA neste computador. Ele se conecta sozinho ao planner-cli. Às vezes é preciso aprovar um comando ou iniciar uma nova sessão.",
+    "setUpYourself": "Configurar manualmente",
+    "commandLineMissing": "O comando {{command}} ainda não está instalado neste computador. Sem ele, nenhum assistente de IA consegue acessar o Open Planner Studio.",
+    "connectCommandHint": "Execute isto em um terminal neste computador. Seu assistente de IA vê as ferramentas em uma nova sessão.",
+    "mcpConfigHint": "Coloque isto no arquivo e mantenha seus outros servidores. O planner-cli faz parte do aplicativo.",
     "mcpProfile": "VS Code · mcp.json do seu perfil de usuário",
     "access": "Acesso para IA",
     "allow": "A IA pode usar este aplicativo",
@@ -936,7 +947,7 @@
   "aiSafety": {
     "pause": "Pausar",
     "resume": "Retomar",
-    "pauseHint": "As alterações são temporariamente recusadas; a leitura continua funcionando. A ponte permanece ativa.",
+    "pauseHint": "As alterações são temporariamente recusadas; a leitura continua funcionando.",
     "readOnly": "Somente leitura",
     "readOnlyHint": "Todas as ferramentas que fazem alterações são recusadas enquanto esta opção estiver ativada.",
     "autoBackupOn": "Backup automático: ativado",
@@ -956,7 +967,7 @@
     "title": "Atividade MCP",
     "panelButton": "Painel de atividade",
     "clear": "Limpar",
-    "empty": "Ainda não há atividade MCP. As chamadas à ponte aparecerão aqui.",
+    "empty": "A Atividade MCP ainda está vazia. Comandos de um assistente de IA aparecem aqui.",
     "args": "Argumentos",
     "result": "Resposta"
   },

@@ -183,7 +183,8 @@
       "openProjectInfo": "計算プロファイルを開く",
       "openHelp": "ヘルプを開く",
       "undo": "元に戻す",
-      "savePlanningSeparately": "スケジュールを別に保存"
+      "savePlanningSeparately": "スケジュールを別に保存",
+      "installCommandLine": "インストール"
     },
     "xerArchiveUnusable": "このファイルの XER ソースアーカイブは使用できないため除外しました。プロジェクト自体はすべて開かれています。",
     "xerArchiveUnusableLine": "このファイルの XER ソースアーカイブは使用できなかったため除外しました。",
@@ -366,7 +367,11 @@
     "ifcStructureConflict": "この変更により、{{property}} 内の読み取れないデータが上書きされます。カスタムフィールドまたはアクティビティコードの変更を取り消してから、もう一度保存してください。",
     "externalOpenSourceUnread": "開いたファイル {{file}} を読み取れませんでした。このソースのアンカーは更新されていません。",
     "importedTextFields": "テキストフィールドとしてインポートしました — {{names}}",
-    "mspdiTextLimit": "MS Project XML には {{limit}} 個のカスタムテキストフィールドを格納できます。次のフィールドは省略されました — {{names}}"
+    "mspdiTextLimit": "MS Project XML には {{limit}} 個のカスタムテキストフィールドを格納できます。次のフィールドは省略されました — {{names}}",
+    "commandLineOffer": "Open Planner Studio をターミナルから使い、AI アシスタントからも使えるようにしますか？ その場合、アプリは {{path}} にコマンド {{command}} を配置します。この確認はアプリが一度だけ行います。",
+    "commandLineInstalled": "コマンド {{command}} が、新しいターミナルウィンドウで使えるようになりました。",
+    "commandLineInstalledOffPath": "コマンド {{command}} は {{folder}} にありますが、そのフォルダーはまだ PATH に含まれていません。サインアウトしてから再度サインインするか、そのフォルダーを PATH に自分で追加してください。",
+    "commandLineInstallFailed": "コマンド {{command}} をインストールできませんでした。"
   },
   "scheduleErrors": {
     "cycle": "タスク間に循環依存があります: {{path}}",
@@ -573,6 +578,8 @@
     "fontFamilySerif": "セリフ",
     "fontFamilyMono": "等幅",
     "fontHint": "インターフェース全体のフォントです。ウェブアプリは、システムのフォントに自動では従いません。",
+    "aiTab": "MCP タブを表示",
+    "aiTabHint": "接続するためのウィンドウ、安全ボタン、アクティビティパネルを含む MCP タブを表示します。AI アシスタントにアプリの使用を許可するかどうかは、「AI向けのアクセス」で設定します。",
     "classicViewControls": "従来の表示ボタンを表示",
     "classicViewControlsHint": "「列」「フィルター」「グループ化」「並べ替え」の個別ボタンを、表示タブに戻します。",
     "groups": {
@@ -634,7 +641,7 @@
       "dissolveSummaryMode": "解除, サマリータスク, フェーズ, サブタスク, チェーン, 関係",
       "formatNotices": "説明, 通知, インポート, 開く, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "保存, 確認, 建物モデル, IFC, 紐付け",
-      "aiMode": "AI, MCP, アシスタント, Claude, Cursor, Windsurf, Codex, GitHub Copilot, ブリッジ, 接続",
+      "aiMode": "AI, MCP, AI アシスタント, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, 接続, タブ",
       "debugTerminal": "デバッグ, ログ, ターミナル, コンソール, 問題",
       "classicViewControls": "列, フィルター, グループ化, 並べ替え, 表示, レガシー",
       "experimental": "実験的, 機能フラグ, 試験",
@@ -649,13 +656,17 @@
     "houseStyleHint": "このデバイス上で新しく作成するすべてのプロジェクトに最初から入っている、会社・連絡先・ロゴです。その後、ハウススタイルはプロジェクトに属し、ファイルとともに引き継がれます。"
   },
   "ai": {
-    "desktopOnly": "ブリッジはデスクトップアプリでのみ動作します。",
+    "desktopOnly": "デスクトップアプリでのみ利用できます。",
     "copy": "コピー",
     "connect": "接続",
     "connectHint": "アシスタントに接続を設定させるには、プロンプトをコピーしてください。",
     "connectionDetailsTitle": "接続情報",
     "mcpClient": "MCP クライアント",
-    "mcpInstallHint": "新しいチャットで、ローカルのアシスタントにプロンプトを貼り付けてください。アシスタントが接続を設定してテストします。アクセスを許可したり、プログラムを再起動したりする必要がある場合があります。",
+    "mcpInstallHint": "プロンプトを、このコンピューターで AI アシスタントと行う新しいチャットに貼り付けてください。AI アシスタントは planner-cli で自分自身を接続します。コマンドの承認や、新しいセッションの開始が必要になる場合があります。",
+    "setUpYourself": "自分で設定",
+    "commandLineMissing": "コマンド {{command}} はまだこのコンピューターにインストールされていません。このコマンドがないと、どの AI アシスタントも Open Planner Studio に接続できません。",
+    "connectCommandHint": "このコンピューターのターミナルで実行してください。AI アシスタントは新しいセッションでツールを認識します。",
+    "mcpConfigHint": "このファイルに追加してください。他のサーバーの設定はそのまま残してください。planner-cli はアプリに含まれています。",
     "mcpProfile": "VS Code · ユーザープロファイルの mcp.json",
     "access": "AI向けのアクセス",
     "allow": "AIにこのアプリの使用を許可",
@@ -676,7 +687,7 @@
   "aiSafety": {
     "pause": "一時停止",
     "resume": "再開",
-    "pauseHint": "変更は一時的に拒否されますが、読み取りは引き続き可能です。ブリッジは稼働したままです。",
+    "pauseHint": "変更は一時的に拒否されます。読み取りは引き続き許可されます。",
     "readOnly": "読み取り専用",
     "readOnlyHint": "これが有効な間は、変更を行うツールはすべて拒否されます。",
     "autoBackupOn": "自動バックアップ: オン",
@@ -696,7 +707,7 @@
     "title": "MCP アクティビティ",
     "panelButton": "アクティビティパネル",
     "clear": "クリア",
-    "empty": "まだ MCP アクティビティはありません。ブリッジへの呼び出しがここに表示されます。",
+    "empty": "MCP アクティビティはまだありません。AI アシスタントからのコマンドがここに表示されます。",
     "args": "引数",
     "result": "応答"
   },

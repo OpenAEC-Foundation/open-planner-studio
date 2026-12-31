@@ -275,7 +275,8 @@
       "openProjectInfo": "Ouvrir le profil de calcul",
       "openHelp": "Ouvrir l'aide",
       "undo": "Annuler",
-      "savePlanningSeparately": "Enregistrer le planning séparément"
+      "savePlanningSeparately": "Enregistrer le planning séparément",
+      "installCommandLine": "Installer"
     },
     "xerArchiveUnusable": "L'archive source XER de ce fichier est inutilisable et a été omise ; le projet lui-même s'est ouvert en entier.",
     "xerArchiveUnusableLine": "L'archive source XER de ce fichier était inutilisable et a été omise.",
@@ -614,7 +615,11 @@
     "ifcStructureConflict": "Cette modification écraserait des données illisibles dans {{property}}. Annulez la modification apportée aux champs personnalisés ou aux codes d'activité, puis enregistrez à nouveau.",
     "externalOpenSourceUnread": "Le fichier ouvert {{file}} n'a pas pu être lu. Les ancres de cette source n'ont pas été actualisées.",
     "importedTextFields": "Importés comme champs de texte — {{names}}",
-    "mspdiTextLimit": "Dans MS Project XML, {{limit}} champs de texte personnalisés sont disponibles. Ces champs ont été omis — {{names}}"
+    "mspdiTextLimit": "Dans MS Project XML, {{limit}} champs de texte personnalisés sont disponibles. Ces champs ont été omis — {{names}}",
+    "commandLineOffer": "Souhaitez-vous utiliser Open Planner Studio depuis un terminal et laisser aussi votre assistant IA l'utiliser ? Dans ce cas, l'application place la commande {{command}} dans {{path}}. L'application ne pose cette question qu'une seule fois.",
+    "commandLineInstalled": "La commande {{command}} fonctionne maintenant dans une nouvelle fenêtre de terminal.",
+    "commandLineInstalledOffPath": "La commande {{command}} se trouve dans {{folder}}, mais ce dossier ne figure pas encore dans votre PATH. Déconnectez-vous puis reconnectez-vous, ou ajoutez vous-même le dossier à votre PATH.",
+    "commandLineInstallFailed": "La commande {{command}} n'a pas pu être installée."
   },
   "scheduleErrors": {
     "cycle": "Dépendance circulaire entre les tâches : {{path}}",
@@ -823,6 +828,8 @@
     "fontFamilySerif": "Serif",
     "fontFamilyMono": "Monospace",
     "fontHint": "La police de toute l'interface ; une application web ne suit pas automatiquement celle de votre système.",
+    "aiTab": "Afficher l'onglet MCP",
+    "aiTabHint": "Affiche l'onglet MCP avec la fenêtre de connexion, les boutons de sécurité et le panneau d'activité. Le fait qu'un assistant IA puisse utiliser l'application se règle sous « Accès pour l'IA ».",
     "classicViewControls": "Afficher les boutons d’affichage classiques",
     "classicViewControlsHint": "Remet les boutons séparés « Colonnes », « Filtre », « Grouper » et « Trier » dans l'onglet « Affichage ».",
     "groups": {
@@ -884,7 +891,7 @@
       "dissolveSummaryMode": "dissoudre, tâche récapitulative, phase, sous-tâches, chaîne, relations",
       "formatNotices": "explication, notification, importer, ouvrir, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "enregistrer, demander, modèle de bâtiment, IFC, lien",
-      "aiMode": "IA, MCP, assistant, Claude, Cursor, Windsurf, Codex, GitHub Copilot, pont, connexion",
+      "aiMode": "IA, MCP, assistant IA, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, connexion, onglet",
       "debugTerminal": "débogage, journal, terminal, console, problème",
       "classicViewControls": "colonnes, filtre, grouper, trier, Affichage, ancien",
       "experimental": "expérimental, indicateur de fonctionnalité, aperçu",
@@ -899,13 +906,17 @@
     "houseStyleHint": "Entreprise, coordonnées et logo avec lesquels chaque nouveau projet de cet appareil démarre. Ensuite, l'identité visuelle appartient au projet et voyage avec le fichier."
   },
   "ai": {
-    "desktopOnly": "Le pont ne fonctionne que dans l'application de bureau.",
+    "desktopOnly": "Application de bureau uniquement.",
     "copy": "Copier",
     "connect": "Se connecter",
     "connectHint": "Copiez l’invite pour que votre assistant configure la connexion.",
     "connectionDetailsTitle": "Détails de connexion",
     "mcpClient": "Client MCP",
-    "mcpInstallHint": "Collez l’invite dans une nouvelle conversation avec votre assistant local. Il configure la connexion et la teste. Vous devrez parfois encore autoriser l’accès ou redémarrer votre programme.",
+    "mcpInstallHint": "Collez l'invite dans une nouvelle conversation avec votre assistant IA sur cet ordinateur. Il se connecte lui-même à planner-cli. Vous devrez parfois approuver une commande ou démarrer une nouvelle session.",
+    "setUpYourself": "Configurer vous-même",
+    "commandLineMissing": "La commande {{command}} n'est pas encore installée sur cet ordinateur. Sans elle, aucun assistant IA ne peut atteindre Open Planner Studio.",
+    "connectCommandHint": "Exécutez ceci dans un terminal sur cet ordinateur. Votre assistant IA voit les outils dans une nouvelle session.",
+    "mcpConfigHint": "Ajoutez ceci au fichier en laissant vos autres serveurs en place. planner-cli est fourni avec l'application.",
     "mcpProfile": "VS Code · mcp.json du profil utilisateur",
     "access": "Accès pour l'IA",
     "allow": "Autoriser l'IA",
@@ -926,7 +937,7 @@
   "aiSafety": {
     "pause": "Mettre en pause",
     "resume": "Reprendre",
-    "pauseHint": "Les modifications sont temporairement refusées ; la lecture reste possible. Le pont reste actif.",
+    "pauseHint": "Les modifications sont temporairement refusées ; la lecture reste possible.",
     "readOnly": "Lecture seule",
     "readOnlyHint": "Tous les outils de modification sont refusés tant que ceci est activé.",
     "autoBackupOn": "Sauvegarde automatique : activée",
@@ -946,7 +957,7 @@
     "title": "Activité MCP",
     "panelButton": "Panneau d'activité",
     "clear": "Effacer",
-    "empty": "Aucune activité MCP pour l'instant. Les appels du pont apparaîtront ici.",
+    "empty": "Les demandes d'un assistant IA apparaissent dans « Activité MCP ». Aucune pour l'instant.",
     "args": "Arguments",
     "result": "Réponse"
   },

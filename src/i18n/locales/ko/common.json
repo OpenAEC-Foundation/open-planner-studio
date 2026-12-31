@@ -183,7 +183,8 @@
       "openProjectInfo": "계산 프로필 열기",
       "openHelp": "도움말 열기",
       "undo": "실행 취소",
-      "savePlanningSeparately": "일정 따로 저장"
+      "savePlanningSeparately": "일정 따로 저장",
+      "installCommandLine": "설치"
     },
     "xerArchiveUnusable": "이 파일의 XER 원본 아카이브는 사용할 수 없어 제외했습니다. 프로젝트 자체는 모두 열렸습니다.",
     "xerArchiveUnusableLine": "이 파일의 XER 원본 아카이브는 사용할 수 없어 제외했습니다.",
@@ -366,7 +367,11 @@
     "ifcStructureConflict": "이 변경으로 {{property}}의 읽을 수 없는 데이터가 덮어써집니다. 사용자 지정 필드 또는 활동 코드의 변경을 실행 취소한 후 다시 저장하세요.",
     "externalOpenSourceUnread": "열린 파일 {{file}}을(를) 읽을 수 없었습니다. 이 원본의 앵커는 새로 고쳐지지 않았습니다.",
     "importedTextFields": "텍스트 필드로 가져옴 — {{names}}",
-    "mspdiTextLimit": "MS Project XML에는 사용자 지정 텍스트 필드를 {{limit}}개까지 담을 수 있습니다. 다음 필드는 제외되었습니다 — {{names}}"
+    "mspdiTextLimit": "MS Project XML에는 사용자 지정 텍스트 필드를 {{limit}}개까지 담을 수 있습니다. 다음 필드는 제외되었습니다 — {{names}}",
+    "commandLineOffer": "Open Planner Studio를 터미널에서도 사용하고 AI 도우미도 사용하게 하시겠습니까? 그러면 앱이 {{path}}에 {{command}} 명령을 설정합니다. 앱이 이 설정에 대한 확인을 한 번만 요청합니다.",
+    "commandLineInstalled": "{{command}} 명령을 이제 새 터미널 창에서 사용할 수 있습니다.",
+    "commandLineInstalledOffPath": "{{command}} 명령은 {{folder}}에 있지만 이 폴더가 아직 PATH에 없습니다. 로그아웃했다가 다시 로그인하거나 이 폴더를 PATH에 직접 추가하세요.",
+    "commandLineInstallFailed": "{{command}} 명령을 설치할 수 없습니다."
   },
   "scheduleErrors": {
     "cycle": "작업 간 순환 관계: {{path}}",
@@ -573,6 +578,8 @@
     "fontFamilySerif": "세리프",
     "fontFamilyMono": "고정 폭",
     "fontHint": "인터페이스 전체의 글꼴입니다. 웹 앱은 시스템 글꼴을 자동으로 따르지 않습니다.",
+    "aiTab": "MCP 탭 표시",
+    "aiTabHint": "연결 창, 안전 버튼, 활동 패널이 있는 MCP 탭을 표시합니다. 어시스턴트가 앱을 사용할 수 있는지는 ‘AI 접근’에서 설정합니다.",
     "classicViewControls": "기존 보기 버튼 표시",
     "classicViewControlsHint": "“열”, “필터”, “그룹화”, “정렬” 단추를 보기 탭에 다시 표시합니다.",
     "groups": {
@@ -634,7 +641,7 @@
       "dissolveSummaryMode": "해제, 요약 작업, 단계, 하위 작업, 체인, 관계",
       "formatNotices": "설명, 알림, 가져오기, 열기, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "저장, 묻기, 건물 모델, IFC, 연결",
-      "aiMode": "AI, MCP, 어시스턴트, Claude, Cursor, Windsurf, Codex, GitHub Copilot, 브리지, 연결",
+      "aiMode": "AI, MCP, AI 도우미, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, 연결, 탭",
       "debugTerminal": "디버그, 로그, 터미널, 콘솔, 문제",
       "classicViewControls": "열, 필터, 그룹화, 정렬, 보기, 레거시",
       "experimental": "실험적, 기능 플래그, 미리보기",
@@ -649,13 +656,17 @@
     "houseStyleHint": "이 기기에서 만드는 모든 새 프로젝트가 처음부터 갖게 되는 회사, 연락처 및 로고입니다. 그 뒤 하우스 스타일은 프로젝트에 속하며 파일과 함께 이동합니다."
   },
   "ai": {
-    "desktopOnly": "브리지는 데스크톱 앱에서만 작동합니다.",
+    "desktopOnly": "데스크톱 앱에서만 사용할 수 있습니다.",
     "copy": "복사",
     "connect": "연결",
     "connectHint": "프롬프트를 복사하여 어시스턴트가 연결을 설정하도록 하세요.",
     "connectionDetailsTitle": "연결 정보",
     "mcpClient": "MCP 클라이언트",
-    "mcpInstallHint": "새 대화에서 로컬 어시스턴트에 프롬프트를 붙여넣으세요. 어시스턴트가 연결을 설정하고 테스트합니다. 때로는 액세스를 허용하거나 프로그램을 다시 시작해야 할 수 있습니다.",
+    "mcpInstallHint": "이 컴퓨터에서 AI 도우미와 새 대화를 열고 프롬프트를 붙여넣으세요. 도우미가 planner-cli로 스스로 연결합니다. 때로는 명령을 승인하거나 새 세션을 시작해야 할 수 있습니다.",
+    "setUpYourself": "직접 설정",
+    "commandLineMissing": "{{command}} 명령이 아직 이 컴퓨터에 설치되어 있지 않습니다. 이 명령이 없으면 어떤 AI 도우미도 Open Planner Studio에 접근할 수 없습니다.",
+    "connectCommandHint": "이 컴퓨터의 터미널에서 이것을 실행하세요. 새 세션에서 AI 도우미가 도구를 볼 수 있습니다.",
+    "mcpConfigHint": "이것을 파일에 넣고 다른 서버 설정은 그대로 두세요. planner-cli는 앱에 포함되어 있습니다.",
     "mcpProfile": "VS Code · 사용자 프로필의 mcp.json",
     "access": "AI 접근",
     "allow": "AI가 이 앱을 사용하도록 허용",
@@ -676,7 +687,7 @@
   "aiSafety": {
     "pause": "일시 중지",
     "resume": "재개",
-    "pauseHint": "변경 작업은 일시적으로 거부되지만 읽기는 계속 가능합니다. 브리지는 계속 실행됩니다.",
+    "pauseHint": "변경 작업은 일시적으로 거부되지만 읽기는 계속 가능합니다.",
     "readOnly": "읽기 전용",
     "readOnlyHint": "이 옵션이 켜져 있는 동안에는 변경을 수행하는 모든 도구가 거부됩니다.",
     "autoBackupOn": "자동 백업: 켜짐",
@@ -696,7 +707,7 @@
     "title": "MCP 활동",
     "panelButton": "활동 패널",
     "clear": "지우기",
-    "empty": "아직 MCP 활동이 없습니다. 브리지 호출이 여기에 표시됩니다.",
+    "empty": "아직 MCP 활동이 없습니다. AI 도우미의 명령이 여기에 표시됩니다.",
     "args": "인수",
     "result": "응답"
   },

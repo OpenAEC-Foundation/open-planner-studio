@@ -229,7 +229,8 @@
       "openProjectInfo": "Öppna beräkningsprofil",
       "openHelp": "Öppna hjälp",
       "undo": "Ångra",
-      "savePlanningSeparately": "Spara tidsplanen separat"
+      "savePlanningSeparately": "Spara tidsplanen separat",
+      "installCommandLine": "Installera"
     },
     "xerArchiveUnusable": "XER-källarkivet i den här filen är oanvändbart och har utelämnats. Projektet självt öppnades helt.",
     "xerArchiveUnusableLine": "XER-källarkivet i den här filen var oanvändbart och har utelämnats.",
@@ -490,7 +491,11 @@
     "ifcStructureConflict": "Den här ändringen skulle skriva över oläsbara data i {{property}}. Ångra ändringen i egna fält eller uppgiftskoder och spara igen.",
     "externalOpenSourceUnread": "Den öppnade filen {{file}} kunde inte läsas. Ankarna från den här källan har inte uppdaterats.",
     "importedTextFields": "Importerad som textfält — {{names}}",
-    "mspdiTextLimit": "MS Project XML har plats för {{limit}} egna textfält. Dessa fält har utelämnats — {{names}}"
+    "mspdiTextLimit": "MS Project XML har plats för {{limit}} egna textfält. Dessa fält har utelämnats — {{names}}",
+    "commandLineOffer": "Vill du också använda Open Planner Studio från en terminal och låta din AI-assistent använda den? Då lägger appen kommandot {{command}} i {{path}}. Appen frågar bara en gång.",
+    "commandLineInstalled": "Kommandot {{command}} fungerar nu i ett nytt terminalfönster.",
+    "commandLineInstalledOffPath": "Kommandot {{command}} finns i {{folder}}, men mappen finns ännu inte i din PATH. Logga ut och in igen, eller lägg till mappen i din PATH själv.",
+    "commandLineInstallFailed": "Kommandot {{command}} kunde inte installeras."
   },
   "scheduleErrors": {
     "cycle": "Cirkulärt samband mellan uppgifter: {{path}}",
@@ -698,6 +703,8 @@
     "fontFamilySerif": "Med serifer",
     "fontFamilyMono": "Monospace",
     "fontHint": "Typsnittet för hela gränssnittet; en webbapp följer inte automatiskt ditt systems typsnitt.",
+    "aiTab": "Visa fliken MCP",
+    "aiTabHint": "Visar fliken MCP med fönstret för att ansluta, säkerhetsknapparna och aktivitetspanelen. Om en AI-assistent får använda appen, avgör du under Åtkomst för AI.",
     "classicViewControls": "Visa klassiska vyknappar",
     "classicViewControlsHint": "Sätter tillbaka de separata knapparna Kolumner, Filter, Gruppera och Sortera på fliken Vy.",
     "groups": {
@@ -759,7 +766,7 @@
       "dissolveSummaryMode": "upplösa, sammanfattningsuppgift, fas, underuppgifter, kedja, samband",
       "formatNotices": "förklaring, meddelande, importera, öppna, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "spara, fråga, byggnadsmodell, IFC, koppling",
-      "aiMode": "AI, MCP, assistent, Claude, Cursor, Windsurf, Codex, GitHub Copilot, bryggan, koppling",
+      "aiMode": "AI, MCP, AI-assistent, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, koppling, flik",
       "debugTerminal": "felsökning, logg, terminal, konsol, problem",
       "classicViewControls": "kolumner, filter, gruppera, sortera, Vy, äldre",
       "experimental": "experimentell, funktionsflagga, förhandsvisning",
@@ -774,13 +781,17 @@
     "houseStyleHint": "Företag, kontaktuppgifter och logotyp som varje nytt projekt på den här enheten börjar med. Därefter hör den grafiska profilen till projektet och följer med filen."
   },
   "ai": {
-    "desktopOnly": "Bryggan fungerar bara i desktopappen.",
+    "desktopOnly": "Endast i desktopappen.",
     "copy": "Kopiera",
     "connect": "Anslut",
     "connectHint": "Kopiera prompten så att din assistent kan ställa in kopplingen.",
     "connectionDetailsTitle": "Anslutningsuppgifter",
     "mcpClient": "MCP-klient",
-    "mcpInstallHint": "Klistra in prompten i en ny chatt med din lokala assistent. Den ställer in kopplingen och testar den. Du måste ibland ge tillåtelse eller starta om ditt program.",
+    "mcpInstallHint": "Klistra in prompten i en ny chatt med din AI-assistent på den här datorn. Den ansluter sig själv till planner-cli. Ibland måste du godkänna ett kommando eller starta en ny session.",
+    "setUpYourself": "Ställ in själv",
+    "commandLineMissing": "Kommandot {{command}} finns ännu inte på den här datorn. Utan det kommandot kan ingen AI-assistent nå Open Planner Studio.",
+    "connectCommandHint": "Kör det i en terminal på den här datorn. Din AI-assistent ser verktygen i en ny session.",
+    "mcpConfigHint": "Lägg in detta i filen och låt dina andra servrar vara kvar. planner-cli hör till appen.",
     "mcpProfile": "VS Code · mcp.json i din användarprofil",
     "access": "Åtkomst för AI",
     "allow": "AI får använda den här appen",
@@ -801,7 +812,7 @@
   "aiSafety": {
     "pause": "Stoppa tillfälligt",
     "resume": "Återuppta",
-    "pauseHint": "Ändringar nekas tillfälligt. Läsning fungerar fortfarande. Bryggan förblir aktiv.",
+    "pauseHint": "Ändringar nekas tillfälligt. Läsning fungerar fortfarande.",
     "readOnly": "Skrivskyddad",
     "readOnlyHint": "Alla verktyg som ändrar något nekas så länge detta är på.",
     "autoBackupOn": "Auto-backup: på",
@@ -821,7 +832,7 @@
     "title": "MCP-aktivitet",
     "panelButton": "Uppgiftspanel",
     "clear": "Rensa",
-    "empty": "Ingen MCP-aktivitet ännu. Anrop till bryggan visas här.",
+    "empty": "Ingen MCP-aktivitet ännu. Kommandon från en AI-assistent visas här.",
     "args": "Argument",
     "result": "Svar"
   },

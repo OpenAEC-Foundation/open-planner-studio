@@ -275,7 +275,8 @@
       "openProjectInfo": "Deschidere profil de calcul",
       "openHelp": "Deschidere ajutor",
       "undo": "Anulare",
-      "savePlanningSeparately": "Salvare separată a planificării"
+      "savePlanningSeparately": "Salvare separată a planificării",
+      "installCommandLine": "Instalare"
     },
     "xerArchiveUnusable": "Arhiva sursă XER din acest fișier nu este utilizabilă și a fost omisă; proiectul în sine a fost deschis complet.",
     "xerArchiveUnusableLine": "Arhiva sursă XER din acest fișier nu era utilizabilă și a fost omisă.",
@@ -614,7 +615,11 @@
     "ifcStructureConflict": "Această modificare ar suprascrie date necitibile în {{property}}. Anulați modificarea făcută la câmpuri particularizate sau la coduri de activitate și salvați din nou.",
     "externalOpenSourceUnread": "Fișierul deschis {{file}} nu a putut fi citit. Ancorele din această sursă nu au fost actualizate.",
     "importedTextFields": "Importat ca câmpuri de text — {{names}}",
-    "mspdiTextLimit": "În MS Project XML încap {{limit}} câmpuri de text particularizate. Aceste câmpuri au fost omise — {{names}}"
+    "mspdiTextLimit": "În MS Project XML încap {{limit}} câmpuri de text particularizate. Aceste câmpuri au fost omise — {{names}}",
+    "commandLineOffer": "Doriți să folosiți Open Planner Studio și dintr-un terminal, iar asistentul de inteligență artificială să îl poată folosi și el? Atunci aplicația plasează comanda {{command}} în {{path}}. Aplicația vă cere acest lucru o singură dată.",
+    "commandLineInstalled": "Comanda {{command}} funcționează acum într-o nouă fereastră de terminal.",
+    "commandLineInstalledOffPath": "Comanda {{command}} se află în {{folder}}, dar acest folder nu este încă în PATH-ul dumneavoastră. Deconectați-vă și conectați-vă din nou, sau adăugați folderul în PATH-ul dumneavoastră.",
+    "commandLineInstallFailed": "Comanda {{command}} nu a putut fi instalată."
   },
   "scheduleErrors": {
     "cycle": "Dependență circulară între activități: {{path}}",
@@ -823,6 +828,8 @@
     "fontFamilySerif": "Cu serife",
     "fontFamilyMono": "Monospațiat",
     "fontHint": "Fontul întregii interfețe; o aplicație web nu urmează automat fontul sistemului.",
+    "aiTab": "Afișare filă MCP",
+    "aiTabHint": "Afișează fila MCP cu fereastra de conectare, butoanele de siguranță și panoul de activitate. Dacă asistentul de inteligență artificială are voie să folosească aplicația, se stabilește sub „Acces pentru AI“.",
     "classicViewControls": "Afișare butoane clasice de vizualizare",
     "classicViewControlsHint": "Readuce butoanele separate „Coloane”, „Filtru”, „Grupare” și „Sortare” pe fila Vizualizare.",
     "groups": {
@@ -884,7 +891,7 @@
       "dissolveSummaryMode": "desființare, activitate rezumat, etapă, subactivități, lanț, dependențe",
       "formatNotices": "explicație, notificare, import, deschidere, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "salvare, întrebare, model de clădire, IFC, legătură",
-      "aiMode": "AI, MCP, asistent, Claude, Cursor, Windsurf, Codex, GitHub Copilot, punte, conexiune",
+      "aiMode": "AI, MCP, asistent, Claude, Cursor, Windsurf, Codex, Gemini, GitHub Copilot, planner-cli, conexiune, filă",
       "debugTerminal": "depanare, jurnal, terminal, consolă, problemă",
       "classicViewControls": "coloane, filtru, grupare, sortare, Vizualizare, vechi",
       "experimental": "experimental, indicator de funcție, previzualizare",
@@ -899,13 +906,17 @@
     "houseStyleHint": "Compania, datele de contact și logoul cu care pornește fiecare proiect nou de pe acest dispozitiv. După aceea, identitatea vizuală aparține proiectului și se transmite odată cu fișierul."
   },
   "ai": {
-    "desktopOnly": "Puntea funcționează doar în aplicația desktop.",
+    "desktopOnly": "Doar în aplicația desktop.",
     "copy": "Copiere",
     "connect": "Conectare",
     "connectHint": "Copiați promptul pentru ca asistentul dumneavoastră să configureze conexiunea.",
     "connectionDetailsTitle": "Date de conectare",
     "mcpClient": "Client MCP",
-    "mcpInstallHint": "Lipiți promptul într-o conversație nouă cu asistentul local. Acesta configurează conexiunea și o testează. Uneori trebuie să acordați permisiunea sau să reporniți programul.",
+    "mcpInstallHint": "Lipiți promptul într-o conversație nouă cu asistentul de inteligență artificială de pe acest calculator. Acesta se conectează singur la planner-cli. Uneori trebuie să aprobați o comandă sau să porniți o sesiune nouă.",
+    "setUpYourself": "Configurare manuală",
+    "commandLineMissing": "Comanda {{command}} nu este instalată încă pe acest calculator. Fără ea, niciun asistent de inteligență artificială nu poate ajunge la Open Planner Studio.",
+    "connectCommandHint": "Rulați aceasta într-un terminal de pe acest calculator. Asistentul de inteligență artificială vede instrumentele într-o sesiune nouă.",
+    "mcpConfigHint": "Adăugați aceasta în fișier și lăsați celelalte servere neschimbate. planner-cli vine odată cu aplicația.",
     "mcpProfile": "VS Code · mcp.json din profilul de utilizator",
     "access": "Acces pentru AI",
     "allow": "AI poate folosi aplicația",
@@ -926,7 +937,7 @@
   "aiSafety": {
     "pause": "Pauzare",
     "resume": "Reluare",
-    "pauseHint": "Modificările sunt refuzate temporar; citirea rămâne permisă. Puntea rămâne activă.",
+    "pauseHint": "Modificările sunt refuzate temporar; citirea rămâne permisă.",
     "readOnly": "Doar în citire",
     "readOnlyHint": "Toate instrumentele care modifică datele sunt refuzate cât timp este activată această opțiune.",
     "autoBackupOn": "Backup automat: activat",
@@ -946,7 +957,7 @@
     "title": "Jurnal MCP",
     "panelButton": "Panou de activitate",
     "clear": "Ștergere",
-    "empty": "Încă nu există nicio intrare în Jurnal MCP. Apelurile către punte apar aici.",
+    "empty": "Încă nu există nicio activitate MCP. Comenzile asistentului de inteligență artificială apar în Jurnal MCP.",
     "args": "Argumente",
     "result": "Răspuns"
   },
