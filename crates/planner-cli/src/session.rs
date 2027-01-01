@@ -287,6 +287,7 @@ impl Host for Session {
             chosen,
             unsaved: front["isDirty"] == true,
             part: front["part"].as_str().map(String::from),
+            callers: serde_json::from_value(front["callers"].clone()).ok(),
             ..Front::default()
         }
     }

@@ -131,18 +131,30 @@ impl Live {
             before = Front::now_at(&self.dir, last);
         }
         if before == window.port {
-            let short = Front::of(&self.dir, last).is_some_and(|front| front.moved.is_some() && front.unsaved);
+            let left = Front::of(&self.dir, last).unwrap_or_default();
+            if left.callers.is_some() && !not_new(window) {
+                self.last = Some(last);
+                return Ok(false);
+            }
+            let short = left.moved.is_some() && left.unsaved;
             return if short { Err(self.moved("It stopped by itself, and the last changes may be missing.")) } else { Ok(true) };
         }
         let front = Front::of(&self.dir, before);
-        if let Some(Front { path: Some(path), chosen, part, .. }) = &front {
-            match window.ask(CONTINUE, &in_file(&json!(path), &json!(chosen), &json!(part))) {
-                Answer::Done(answer) => answer.map_err(|why| self.moved(&format!("{} is not in front any more: {why}", path.display())))?,
+        let knows = front.as_ref().is_some_and(|front| front.callers.is_some());
+        if let Some(Front { path: Some(path), chosen, part, callers, .. }) = &front {
+            match window.ask(CONTINUE, &in_file(&json!(path), &json!(chosen), &json!(part), &json!(callers))) {
+                Answer::Done(answer) => answer.map_err(|why| {
+                    _ = knows && not_new(window);
+                    self.moved(&format!("{} is not in front any more: {why}", path.display()))
+                })?,
                 Answer::Moved => {
                     self.last = Some(last);
                     return Ok(false);
                 }
             };
+        } else if knows && !not_new(window) {
+            self.last = Some(last);
+            return Ok(false);
         }
         self.nothing_lost(front).map(|()| true)
     }
@@ -160,6 +172,13 @@ impl Live {
             None => Err(self.moved("Another document may be open.")),
         }
     }
+}
+
+/// The document of the caller may not have come along. Then the one that is in front is somebody else's, and the caller is
+/// not new in it ([`crate::Callers::go_on`]). `false` when this window just stopped too.
+fn not_new(window: &mut Window) -> bool {
+    let nothing = in_file(&Value::Null, &json!(false), &Value::Null, &json!([]));
+    !matches!(window.ask(CONTINUE, &nothing), Answer::Moved)
 }
 
 impl Live {
@@ -224,12 +243,16 @@ mod tests {
         now: String,
         saved: String,
         part: Option<String>,
+        /// Who worked in it where it came from.
+        callers: Value,
         folders: Folders,
     }
 
     impl Host for Doc {
         fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
             match id {
+                "callers" => return Ok(self.callers.clone()),
+                CONTINUE if params["path"].is_null() && params["now"].is_null() => self.callers = params["callers"].clone(),
                 "add" => self.now += params["text"].as_str().unwrap_or("+"),
                 CONTINUE if params["now"].is_null() && self.path.as_deref() == params["path"].as_str() => {}
                 CONTINUE if self.now != self.saved => return Err("Something else is open.".into()),
@@ -237,6 +260,7 @@ mod tests {
                     let path = params["path"].as_str().unwrap();
                     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
                     (self.path, self.now, self.saved, self.part) = (Some(path.into()), text.clone(), text, params["part"].as_str().map(String::from));
+                    self.callers = params["callers"].clone();
                 }
                 CONTINUE => (self.path, self.now, self.saved) = (params["path"].as_str().map(String::from), params["now"].as_str().unwrap().into(), params["saved"].as_str().unwrap().into()),
                 "save" => {
@@ -252,7 +276,7 @@ mod tests {
             Ok(json!(self.now))
         }
         fn front(&self) -> Front {
-            Front { path: self.path.clone().map(Into::into), chosen: true, unsaved: self.now != self.saved, part: self.part.clone(), ..Front::default() }
+            Front { path: self.path.clone().map(Into::into), chosen: true, unsaved: self.now != self.saved, part: self.part.clone(), callers: Some(vec!["somebody".into()]), ..Front::default() }
         }
         fn kept(&self) -> Vec<Value> {
             let kept = json!({ "path": self.path, "now": self.now, "saved": self.saved, "unsaved": self.now != self.saved });
@@ -310,8 +334,8 @@ mod tests {
         std::thread::spawn(move || headless::run(&dir, "1", &commands(), |folders| Ok(Box::new(Doc { folders, ..Doc::default() })), unused))
     }
 
-    fn commands() -> [Command; 7] {
-        ["add", "file.open", "save", "folders", "slow", "part", "fail"].map(|id| Command { params: json!({ "type": "object", "properties": { "path": {}, "text": {} } }), ..Command::new(id, "") })
+    fn commands() -> [Command; 8] {
+        ["callers", "add", "file.open", "save", "folders", "slow", "part", "fail"].map(|id| Command { params: json!({ "type": "object", "properties": { "path": {}, "text": {} } }), ..Command::new(id, "") })
     }
     const LONG: Duration = Duration::from_secs(600);
 
@@ -420,6 +444,8 @@ mod tests {
         started.lock().unwrap().pop().unwrap().join().unwrap().unwrap();
         assert_eq!(first.1.lock().unwrap().now, "abc");
         assert_eq!((add(&mut live, "d"), add(&mut script, "e")), (Ok(json!("abcd")), Ok(json!("abcde"))));
+        // The app hears that they come from there, so they are not new to it.
+        assert_eq!(live.execute("callers", &Value::Null), Ok(json!([])));
 
         // It is saved and the app closes: on without a window, in the same file and the same part of it, also for a script
         // that knows of nothing.
@@ -429,6 +455,7 @@ mod tests {
         let (script, second) = caller(&dir, LONG);
         assert_eq!(add(&mut script.script(), "f"), Ok(json!("abcdef")));
         assert_eq!(live.execute("part", &Value::Null), Ok(json!("planning 2")));
+        assert_eq!(live.execute("callers", &Value::Null), Ok(json!(["somebody"])));
         assert_eq!((add(&mut live, "g"), second.lock().unwrap().len()), (Ok(json!("abcdefg")), 1));
 
         // An app with other work in it keeps that, and so does the server; whoever is new works in the app.
@@ -444,6 +471,7 @@ mod tests {
         add(&mut other, "!").unwrap();
         drop(busy);
         assert!(add(&mut other, "i").unwrap_err().contains("never saved, so it is gone"));
+        assert_eq!(other.execute("callers", &Value::Null), Ok(json!([])), "the next one hears that it is not new");
         assert_eq!(add(&mut other, "i"), Ok(json!("abcdefghi")));
 
         // A second app that opens changes nothing for whoever works in the first.

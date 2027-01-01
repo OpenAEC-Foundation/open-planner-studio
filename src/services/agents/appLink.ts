@@ -33,6 +33,7 @@ interface Front {
   elsewhere: boolean;
   unsaved: boolean;
   part?: string;
+  callers: string[];
 }
 
 export interface AppLinkDeps {
@@ -106,6 +107,7 @@ export async function startAppLink({ app, listen, invoke, context: assistant }: 
     const started = Date.now();
     const outcome = await carryOut(asked).catch((error: unknown) => failed(errorText(error)));
     if (asked.command !== CONTINUE) recorded(asked, outcome, started);
+    tell();
     await invoke('agent_link_reply', { ticket: asked.ticket, ...outcome.reply });
   }
 
@@ -117,6 +119,7 @@ export async function startAppLink({ app, listen, invoke, context: assistant }: 
     const front: Front = {
       path, chosen: path !== null && s.chosenFiles.some((chosen) => samePath(chosen, path)),
       elsewhere: path === null && s.siteFileId !== null, unsaved: s.isDirty,
+      callers: targets.callersIn(s.activeDocumentId, s.project.id),
       ...(part === undefined ? {} : { part }),
     };
     const text = JSON.stringify(front);

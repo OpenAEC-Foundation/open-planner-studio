@@ -1,9 +1,12 @@
 import type { CommandContext } from '@/commands/command';
 import type { AppStoreContext } from '@/state/appStoreFactory';
+import { isActivePristine } from '@/state/activePlaceholder';
 
 export type Caller = string | null;
 
 interface Target { documentId: string; projectId: string | null }
+
+const LEFT_BEHIND: Target = { documentId: 'the one you worked in, which is not open here', projectId: null };
 
 export function createCallerTargets(app: () => AppStoreContext) {
   const targets = new Map<Caller, Target>();
@@ -38,11 +41,20 @@ export function createCallerTargets(app: () => AppStoreContext) {
       if (!stillReplaced) aim(caller, documentId);
       return ran;
     },
-    callersIn: (documentId: string): string[] =>
-      [...targets].flatMap(([caller, target]) => (caller !== null && target.documentId === documentId ? [caller] : [])),
-    resume(caller: Caller, callers: unknown, documentId: string): void {
-      if (caller === null) aim(null, documentId);
-      for (const named of Array.isArray(callers) ? callers : []) if (typeof named === 'string') aim(named, documentId);
+    callersIn: (documentId: string, projectId: string): string[] =>
+      [...targets].flatMap(([caller, target]) => (
+        caller !== null && target.documentId === documentId && (target.projectId ?? projectId) === projectId ? [caller] : []
+      )),
+    resume(caller: Caller, callers: unknown, documentId: string | null): void {
+      if (caller === null && documentId !== null) aim(null, documentId);
+      if (!Array.isArray(callers)) return;
+      const elsewhere = () => (isActivePristine(app().store.getState()) ? inFront() : LEFT_BEHIND);
+      for (const named of callers) {
+        if (typeof named !== 'string') continue;
+        if (documentId === null) targets.set(named, elsewhere());
+        else aim(named, documentId);
+      }
+      if (caller !== null && !targets.has(caller)) targets.set(caller, elsewhere());
     },
   };
 }

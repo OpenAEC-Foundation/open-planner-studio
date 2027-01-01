@@ -10,7 +10,7 @@ import { opsPlatform } from './platform';
 import { createKeeper, type Gave } from './kept';
 import type { Continued, KeptDocument } from '@/services/agents/continueDocument';
 
-export interface FrontDocument { documentId: string; title: string; path: string | null; isDirty: boolean; part?: string }
+export interface FrontDocument { documentId: string; title: string; path: string | null; isDirty: boolean; part?: string; callers: string[] }
 
 export interface SavedDocument { documentId: string; title: string; ok: boolean; error?: string; notices?: unknown }
 
@@ -62,6 +62,7 @@ const ops: Ops = {
     const part = s.ifcxReferences?.planning;
     return {
       documentId: s.activeDocumentId, title: mcpDocumentTitle(info), path: s.filePath, isDirty: info?.isDirty ?? false,
+      callers: targets.callersIn(s.activeDocumentId, s.project.id),
       ...(part === undefined ? {} : { part }),
     };
   },
