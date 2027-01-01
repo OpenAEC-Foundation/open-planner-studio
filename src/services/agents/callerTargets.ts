@@ -24,7 +24,7 @@ export function createCallerTargets(app: () => AppStoreContext) {
 
   function expected(caller: Caller): string | null {
     const target = targets.get(caller);
-    if (!target) return null;
+    if (!target || (target === LEFT_BEHIND && isActivePristine(app().store.getState()))) return null;
     const front = inFront();
     const replaced = target.documentId === front.documentId && target.projectId !== null && target.projectId !== front.projectId;
     return replaced ? `${target.documentId} before another file was opened in it` : target.documentId;
@@ -48,13 +48,13 @@ export function createCallerTargets(app: () => AppStoreContext) {
     resume(caller: Caller, callers: unknown, documentId: string | null): void {
       if (caller === null && documentId !== null) aim(null, documentId);
       if (!Array.isArray(callers)) return;
-      const elsewhere = () => (isActivePristine(app().store.getState()) ? inFront() : LEFT_BEHIND);
+      const choseHere = (named: string) => app().store.getState().documents.some(({ id }) => id === targets.get(named)?.documentId);
       for (const named of callers) {
-        if (typeof named !== 'string') continue;
-        if (documentId === null) targets.set(named, elsewhere());
+        if (typeof named !== 'string' || choseHere(named)) continue;
+        if (documentId === null) targets.set(named, LEFT_BEHIND);
         else aim(named, documentId);
       }
-      if (caller !== null && !targets.has(caller)) targets.set(caller, elsewhere());
+      if (caller !== null && !targets.has(caller)) targets.set(caller, LEFT_BEHIND);
     },
   };
 }

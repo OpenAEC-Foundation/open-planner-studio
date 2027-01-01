@@ -5,7 +5,7 @@ import { canWriteToRefWithoutPrompt, sameFileRefSync, saveTargetRef, supportsHan
 import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/settingsStore';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { errorText } from '@/utils/errors';
-import { bindExpectedDoc, commandError, postAwaitGuards } from './runtime';
+import { bindExpectedDoc, commandError, driftGuard, postAwaitGuards } from './runtime';
 import { exampleList, exampleText } from '@/services/examples';
 import { applyDemoLibraryToShowcaseProject } from '@/state/demoLibraryShowcase';
 import { done, NO_PARAMS, ON_PARAM } from './helpers';
@@ -365,7 +365,10 @@ export const appCommands: Command[] = [
     enabled: noQuestionPending,
     run: (params, ctx) => {
       const s = ctx.app.store.getState();
-      const documentId = (params as { documentId?: string }).documentId ?? s.activeDocumentId;
+      const named = (params as { documentId?: string }).documentId;
+      const drifted = named === undefined ? driftGuard(ctx) : null;
+      if (drifted) return drifted;
+      const documentId = named ?? s.activeDocumentId;
       if (!s.documents.some((d) => d.id === documentId)) return commandError(ctx, 'NOT_FOUND', `Unknown document '${documentId}'; see document.list.`);
       s.requestCloseDocument(documentId);
       return done(ctx, { documentId });
