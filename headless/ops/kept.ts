@@ -108,6 +108,7 @@ export function createKeeper(app: AppStoreContext, { attachments, targets, ...de
     let closed = 0;
     for (const id of ids) {
       lastKept.delete(id);
+      targets.leave(id);
       if (state().closeDocument(id)) closed++;
     }
     return { ok: true, closed };

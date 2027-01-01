@@ -82,7 +82,7 @@ export async function startAppLink({ app, listen, invoke, context: assistant }: 
     const { chosenFiles } = state();
     return { ...ctx, ...(chosenFiles.length > 0 ? { chosenFiles } : {}) };
   };
-  const forCaller = async <T>({ caller }: Asked, run: (ctx: CommandContext) => Promise<T>): Promise<T> =>
+  const forCaller = async <T extends { ok: boolean }>({ caller }: Asked, run: (ctx: CommandContext) => Promise<T>): Promise<T> =>
     targets.run(caller, await context(), run);
 
   async function carryOut(asked: Asked): Promise<Outcome> {

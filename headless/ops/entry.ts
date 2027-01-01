@@ -36,7 +36,7 @@ function started(): HeadlessHost {
   return host;
 }
 
-async function forCaller<T>(caller: string | null, run: (ctx: CommandContext) => Promise<T>): Promise<T> {
+async function forCaller<T extends { ok: boolean }>(caller: string | null, run: (ctx: CommandContext) => Promise<T>): Promise<T> {
   return targets.run(caller, await started().chosenContext(), run);
 }
 
