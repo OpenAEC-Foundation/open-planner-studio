@@ -97,9 +97,10 @@ test('update_tasks: 19 geldig + 1 rotte regel ⇒ niets toegepast, de rotte rege
 
 test('update_tasks progress 40% ⇒ completion 0.4 + STARTED + actualStart (via de tool)', async () => {
   reset();
+  store.getState().setProject({ startDate: '2026-06-01' });
   const id = store.getState().addTask({ name: 'pg' });
   store.getState().runCPM();
-  store.getState().setProject({ statusDate: '2027-01-01' });
+  store.getState().setProject({ statusDate: '2026-06-03' });
   const t0 = taskById(id)!;
   const expectStart = t0.time.earlyStart || t0.time.scheduleStart;
 
