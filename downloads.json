@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2027-01-01T12:01:25.181Z",
-  "downloads": 8830,
+  "generatedAt": "2027-01-01T14:01:16.938Z",
+  "downloads": 8837,
   "releases": [
     {
       "tag": "v2026.53.0",
@@ -11,11 +11,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 272,
+          "install": 276,
           "update": 137,
           "both": 0,
           "byKind": {
-            "exe": 272,
+            "exe": 276,
             "nsis.zip": 137
           }
         },
@@ -31,16 +31,16 @@
         "linux": {
           "install": 18,
           "update": 0,
-          "both": 185,
+          "both": 186,
           "byKind": {
             "snap": 18,
             "rpm": 31,
-            "AppImage": 75,
+            "AppImage": 76,
             "deb": 79
           }
         }
       },
-      "polls": 2070
+      "polls": 2112
     },
     {
       "tag": "v2026.52.0",
@@ -85,11 +85,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 252,
+          "install": 254,
           "update": 348,
           "both": 0,
           "byKind": {
-            "exe": 252,
+            "exe": 254,
             "nsis.zip": 348
           }
         },
@@ -1150,11 +1150,11 @@
   ],
   "totals": {
     "windows": {
-      "install": 4856,
+      "install": 4862,
       "update": 2840,
       "both": 0,
       "byKind": {
-        "exe": 4856,
+        "exe": 4862,
         "nsis.zip": 2840
       }
     },
@@ -1170,16 +1170,16 @@
     "linux": {
       "install": 209,
       "update": 0,
-      "both": 2837,
+      "both": 2838,
       "byKind": {
         "snap": 209,
         "rpm": 383,
-        "AppImage": 1438,
+        "AppImage": 1439,
         "deb": 1016
       }
     }
   },
-  "polls": 32838,
+  "polls": 32880,
   "unknown": [
     "v2026.53.0: open-planner-studio-2026.53.0.mcpb",
     "v2026.53.0: open-planner-studio-mcp-2026.53.0.zip",
