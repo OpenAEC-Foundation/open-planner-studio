@@ -92,7 +92,7 @@ export function createKeeper(app: AppStoreContext, { attachments, targets, ...de
       const payload = payloads.get(info.id);
       if (!payload) continue;
       const empty = isActivePristine(payload);
-      const callers = targets.callersIn(info.id);
+      const callers = targets.callersIn(info.id, payload.project.id);
       if (empty && !info.isActive && callers.length === 0) continue;
       const title = mcpDocumentTitle(info);
       const document = empty ? { path: null, title, unsaved: false } : await entry(info.id, payload, title, save, now.historyEvents);
@@ -108,6 +108,7 @@ export function createKeeper(app: AppStoreContext, { attachments, targets, ...de
     let closed = 0;
     for (const id of ids) {
       lastKept.delete(id);
+      targets.leave(id);
       if (state().closeDocument(id)) closed++;
     }
     return { ok: true, closed };
@@ -116,7 +117,7 @@ export function createKeeper(app: AppStoreContext, { attachments, targets, ...de
   async function resume(doc: unknown, caller: string | null): Promise<Continued> {
     const continued = await continueDocument(doc, { app, ...deps, attachment: (name) => attachments.read(name) });
     if (continued.ok) targets.resume(caller, (doc as KeptDocument).callers, continued.documentId);
-    if (continued.ok && typeof doc === 'object' && doc !== null && 'recovery' in doc) {
+    if (continued.ok && continued.documentId !== null && typeof doc === 'object' && doc !== null && 'recovery' in doc) {
       const { behind: _behind, callers: _callers, ...usable } = doc as KeptDocument;
       const now = state().getOpenDocumentPayloads().find(({ id }) => id === continued.documentId)?.payload;
       if (now) lastKept.set(continued.documentId, { kept: usable, savedAs: savedAs(now) });

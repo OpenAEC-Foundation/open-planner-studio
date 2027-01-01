@@ -28,7 +28,9 @@ export interface KeptDocument {
   undo?: HistoryRecord;
 }
 
-export type Continued = { ok: true; documentId: string; title: string } | { ok: false; error: string };
+type Opened = { ok: true; documentId: string; title: string } | { ok: false; error: string };
+
+export type Continued = Opened | { ok: true; documentId: null };
 
 export interface ContinueDeps {
   app: AppStoreContext;
@@ -85,7 +87,7 @@ function tabsWith(app: AppStoreContext, path: string): { id: string; payload: Do
 
 export async function openForContinue(
   app: AppStoreContext, path: string, part: string | undefined, run: (call: CommandCall) => Promise<RanCommand>,
-): Promise<Continued> {
+): Promise<Opened> {
   const state = () => app.store.getState();
   const wanted = () => tabsWith(app, path).find(({ payload }) => part === undefined || workplanOf(payload) === part);
   const before = new Set(tabsWith(app, path).map(({ id }) => id));
@@ -105,12 +107,12 @@ export async function openForContinue(
   return inFront(app);
 }
 
-function inFront(app: AppStoreContext): Continued {
+function inFront(app: AppStoreContext): Opened {
   const state = app.store.getState();
   return { ok: true, documentId: state.activeDocumentId, title: mcpDocumentTitle(state.getOpenDocuments().find((info) => info.isActive)) };
 }
 
-async function freshForContinue(app: AppStoreContext, run: (call: CommandCall) => Promise<RanCommand>): Promise<Continued> {
+async function freshForContinue(app: AppStoreContext, run: (call: CommandCall) => Promise<RanCommand>): Promise<Opened> {
   if (!isActivePristine(app.store.getState())) {
     const made = await run({ command: 'file.new', params: {} });
     if (!made.ok) return { ok: false, error: made.error };
@@ -118,7 +120,7 @@ async function freshForContinue(app: AppStoreContext, run: (call: CommandCall) =
   return inFront(app);
 }
 
-function historyOf(undo: unknown, documentId: string, title: string, fits: string | null): AdoptedHistoryEvent[] | Continued {
+function historyOf(undo: unknown, documentId: string, title: string, fits: string | null): AdoptedHistoryEvent[] | Extract<Opened, { ok: false }> {
   try {
     return undo === undefined ? [] : readHistory(undo, documentId, fits);
   } catch (error) {
@@ -127,7 +129,7 @@ function historyOf(undo: unknown, documentId: string, title: string, fits: strin
   }
 }
 
-async function reopen(path: string, part: string | undefined, given: Partial<KeptDocument>, { app, run }: ContinueDeps): Promise<Continued> {
+async function reopen(path: string, part: string | undefined, given: Partial<KeptDocument>, { app, run }: ContinueDeps): Promise<Opened> {
   const already = new Set(tabsWith(app, path).map(({ id }) => id));
   const continued = await openForContinue(app, path, part, run);
   if (!continued.ok || given.undo === undefined) return continued;
@@ -147,7 +149,7 @@ async function reopen(path: string, part: string | undefined, given: Partial<Kep
   return continued;
 }
 
-async function adopt(doc: KeptDocument & { recovery: RecoveryDocContent }, { app, refuse, attachment }: ContinueDeps): Promise<Continued> {
+async function adopt(doc: KeptDocument & { recovery: RecoveryDocContent }, { app, refuse, attachment }: ContinueDeps): Promise<Opened> {
   const { recovery, xerArchive, undo, title, path, part } = doc;
   const from = { path, ...(part === undefined ? {} : { part }) };
   const here = `${title} is open here already.`;
@@ -172,5 +174,6 @@ export async function continueDocument(doc: unknown, deps: ContinueDeps): Promis
   if (isKept(doc)) return adopt(doc, deps);
   if (typeof given.path === 'string') return reopen(given.path, part, given, deps);
   if (given.path === null && given.unsaved === false) return freshForContinue(deps.app, deps.run);
+  if (given.path === null && given.unsaved === undefined) return { ok: true, documentId: null };
   return { ok: false, error: CONTINUE_TAKES };
 }

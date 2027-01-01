@@ -318,7 +318,7 @@ fn give(dir: &Path, app: &mut Window, document: &Value) -> bool {
         if document["unsaved"] == true {
             return false;
         }
-        less = in_file(&document["path"], &document["chosen"], &document["part"]);
+        less = in_file(&document["path"], &document["chosen"], &document["part"], &document["callers"]);
     }
     app.execute(CONTINUE, &less).is_ok()
 }

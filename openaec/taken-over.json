@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint",
-  "commit": "8ad47a4f931b0b4aab11897dcc700386a8229f7a",
+  "commit": "469dd75f41bdbcb3f88076988586f7c6ca3f495b",
   "app": "planner",
   "name": "Open Planner Studio",
   "screen": "web",
@@ -11,14 +11,15 @@
     "openaec/check/shared.ifcx": "99cfe61fb6c3d8af36fc3a8f9362cd448f71954ac5895aa358a4feeb6f21d942",
     "openaec/crates/openaec-command/Cargo.toml": "23907d6cf4e8645034df891ca5de3944c13bd31b44889300c9b89899a2b549cc",
     "openaec/crates/openaec-command/src/api.rs": "03f310dd1953f1f314fc18e2bd4d49d1e7388958af444cb0a6883f507ebcc50d",
+    "openaec/crates/openaec-command/src/callers.rs": "1ce391dc8637f0fb99da0f20241dd4e7a08581b39080b270cf6b09a8c5c23c53",
     "openaec/crates/openaec-command/src/cli.rs": "84b47911e560b5ea5e6e4f0304f47e235021dee56ed9db44da7876807be73511",
     "openaec/crates/openaec-command/src/connect.rs": "ba03c063e443b7d6fd5af378377839fe992fbdde0be2f9a170c1179212e7cb3a",
     "openaec/crates/openaec-command/src/folders.rs": "a619fe490f85004f1201ac58f3687294030fd852f2901ee0c8ca1beae9492243",
-    "openaec/crates/openaec-command/src/headless.rs": "7a83ba034ce959dd7df1498d1cb1e134474554b7ce90c2d0f1e3de61c636c375",
-    "openaec/crates/openaec-command/src/lib.rs": "640a869c86eb9d6d82500bc736cde260fe23308eb251dec8dd00fcc8ab11a09b",
-    "openaec/crates/openaec-command/src/link.rs": "cb09a28014065838f4d25d6658e578176738e144ed9e003d94b3dad7060f807e",
+    "openaec/crates/openaec-command/src/headless.rs": "7f8698717710c7f0faebc9881fa88bbc3d96faf2b5bf5d3b179f90a741a0b93f",
+    "openaec/crates/openaec-command/src/lib.rs": "cefaa2fa52c9b9285acbfe9e36f472d56d4b4066978e10dcea12c0a26a246610",
+    "openaec/crates/openaec-command/src/link.rs": "109cb6afb341ced8a0a03fa600467ce055c61e67dafb8e41c74f2adb95ea158a",
     "openaec/crates/openaec-command/src/mcp.rs": "2296fccbcee24236554005e8ac1d8e4fa7ac02e790bb03a700e22003d5ae99ae",
     "openaec/crates/openaec-command/src/rank.rs": "243cd9ea77ec452d60d405f4e7527f3383d9c5a56153ba505b31f9a7663013c2",
-    "openaec/crates/openaec-command/src/route.rs": "9a66a4936a1c7af2c528b342e842454348ee9bd6bfcd23877db835f75cebd22a"
+    "openaec/crates/openaec-command/src/route.rs": "a1c943c6e98c3320344dd658432d0315efe502e671dfc40c2fe457fefc40ff17"
   }
 }

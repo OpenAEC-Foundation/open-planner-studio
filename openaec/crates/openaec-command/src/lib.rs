@@ -18,6 +18,7 @@ pub mod api;
 pub mod cli;
 #[cfg(feature = "link")]
 pub mod connect;
+pub mod callers;
 pub mod folders;
 #[cfg(feature = "link")]
 pub mod headless;
@@ -29,6 +30,7 @@ pub mod rank;
 #[cfg(feature = "link")]
 pub mod route;
 
+pub use callers::Callers;
 pub use folders::Folders;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -293,6 +295,9 @@ pub struct Front {
     /// host reads it: one that gets a `part` goes on with exactly that document or refuses, never with another one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<String>,
+    /// Who works in it ([`Callers::working_in`]); none when the host does not know.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub callers: Option<Vec<String>>,
 }
 
 /// Whatever carries out the commands of a tool: the open app ([`link::Window`]) or a session without a window. The rest is
@@ -300,7 +305,7 @@ pub struct Front {
 pub trait Host {
     fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String>;
     /// Who asks what comes next ([`link::Request::caller`]), in a session that more than one uses. A host with more than
-    /// one document can then see that another one is in front than this caller last worked in.
+    /// one document can then see that another one is in front than this caller last worked in ([`Callers`]).
     fn caller(&mut self, _caller: Option<&str>) {}
     fn front(&self) -> Front {
         Front::default()
@@ -311,6 +316,8 @@ pub trait Host {
     /// does not stop for that. One with `behind` stays here when the open app takes the others, because the newer work is
     /// still here; after a crash it is the best there is, and the app gets it. A host that cannot say what is open gives
     /// only null, never an empty list: what was written down before then stays.
+    ///
+    /// `"callers"` says who works in it, when the host knows ([`Callers::working_in`]).
     ///
     /// What is too large for the text of a document, such as the model it was read from, goes in a file of its own
     /// ([`headless::attach`]), and the document names it: `"attachments": ["<name>"]`.

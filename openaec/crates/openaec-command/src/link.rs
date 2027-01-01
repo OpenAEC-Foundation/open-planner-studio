@@ -197,7 +197,9 @@ impl Front {
 
     /// The documents that were on the port `from` are on `port` now; `lost` says that the last changes are not.
     pub(crate) fn move_to(dir: &Path, from: u16, port: u16, lost: bool) {
-        let _ = serde_json::to_vec(&Self { moved: Some(port), unsaved: lost, ..Self::default() }).map(|text| replace(&front_file(dir, from), &text));
+        // None of them by name: the documents themselves say who worked in them.
+        let callers = Self::of(dir, from).and_then(|front| front.callers).map(|_| Vec::new());
+        let _ = serde_json::to_vec(&Self { moved: Some(port), unsaved: lost, callers, ..Self::default() }).map(|text| replace(&front_file(dir, from), &text));
     }
 }
 
@@ -213,10 +215,12 @@ pub fn run_list(commands: &[Command], host: &mut dyn Host, params: &Value) -> Re
 }
 
 /// What [`CONTINUE`] takes to go on with a file.
-pub(crate) fn in_file(path: &Value, chosen: &Value, part: &Value) -> Value {
+pub(crate) fn in_file(path: &Value, chosen: &Value, part: &Value, callers: &Value) -> Value {
     let mut file = json!({ "path": path, "chosen": chosen });
-    if !part.is_null() {
-        file["part"] = part.clone();
+    for (name, value) in [("part", part), ("callers", callers)] {
+        if !value.is_null() {
+            file[name] = value.clone();
+        }
     }
     file
 }
@@ -395,7 +399,7 @@ pub struct Window {
     /// It takes [`RUN`].
     pub(crate) lists: bool,
     /// Who asks ([`Request::caller`]).
-    pub(crate) caller: Option<String>,
+    pub caller: Option<String>,
     input: BufReader<TcpStream>,
     output: TcpStream,
 }

@@ -99,9 +99,9 @@ test('update_tasks progress 40% ⇒ completion 0.4 + STARTED + actualStart (via 
   reset();
   const id = store.getState().addTask({ name: 'pg' });
   store.getState().runCPM();
-  store.getState().setProject({ statusDate: '2027-01-01' });
   const t0 = taskById(id)!;
   const expectStart = t0.time.earlyStart || t0.time.scheduleStart;
+  store.getState().setProject({ statusDate: expectStart.slice(0, 10) });
 
   const ctx = makeCtx();
   const res = await call('task.update', { updates: [{ id, progress: { completion: 40 } }] }, ctx);
